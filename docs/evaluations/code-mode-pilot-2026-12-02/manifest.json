@@ -1,0 +1,76 @@
+{
+  "model": "gpt-6-luna",
+  "effort": "medium",
+  "seed": 260926,
+  "repeats": 1,
+  "ceiling": 150000,
+  "slots": [
+    {
+      "suite": "s1",
+      "task": "FILTER-1",
+      "repeat": 1,
+      "arm": "code-only"
+    },
+    {
+      "suite": "s1",
+      "task": "FILTER-1",
+      "repeat": 1,
+      "arm": "off"
+    },
+    {
+      "suite": "s1",
+      "task": "FILTER-1",
+      "repeat": 1,
+      "arm": "both"
+    },
+    {
+      "suite": "s1",
+      "task": "JOIN-1",
+      "repeat": 1,
+      "arm": "both"
+    },
+    {
+      "suite": "s1",
+      "task": "JOIN-1",
+      "repeat": 1,
+      "arm": "off"
+    },
+    {
+      "suite": "s1",
+      "task": "JOIN-1",
+      "repeat": 1,
+      "arm": "code-only"
+    }
+  ],
+  "dryRun": false,
+  "out": "docs/evaluations/code-mode-pilot-2026-12-02",
+  "phase": "pilot",
+  "provider": "codex",
+  "revision": "59151730b87fa0d8fff8aeedf52b3ec9b9111ce5",
+  "node": "v24.9.0",
+  "hashes": {
+    "test-human/benchmarks/code-mode/GATES.md": "b8c4dfdf3255c0460b99104badaf1f5e2cfff35405212211662f39439d35f6cc",
+    "test-human/benchmarks/code-mode/README.md": "4a1ca3642a5bec18f59d2e6320063bddbd962e7fc5c24acd016e1dfa21d0eed7",
+    "test-human/benchmarks/code-mode/analyze.ts": "ee756aca7f39ced7538b603afda58cfbefd999e8474d24d8973fb2aad946cf76",
+    "test-human/benchmarks/code-mode/attempt.ts": "4424e5309f7c01a767bd86c011754e8bfc6ea3baea85e3468f11df61420a3707",
+    "test-human/benchmarks/code-mode/evidence.ts": "0ae68d9b3e9ad64c91c8d3a097b5983d37dafe2ef47abe992b56451203b4df4a",
+    "test-human/benchmarks/code-mode/offline.ts": "e21fa7330dcdef95bc56114fa1db107c7a22d47bc0e2474291ee98f8075fc9f8",
+    "test-human/benchmarks/code-mode/overhead.ts": "767bc676c5da9f0bb8aa7622cab0b42fd98803e1373b6132ca61cbc71a946603",
+    "test-human/benchmarks/code-mode/plan.ts": "0c990ce10a0890f16f29e83c7b4eac49a1a3bae44a6922bebe241b806b04dbf6",
+    "test-human/benchmarks/code-mode/ptc-v1.json": "f801f6047e75c9cf904a31a0c67067fa34e3a1e25b035029da86fe07b0750254",
+    "test-human/benchmarks/code-mode/run.ts": "70449e56c6f5942f33e878f80550b83140b7362d501fb05124f6ebcacfd5e842",
+    "test-human/benchmarks/code-mode/scripted.ts": "c752431385ab2e19a6f81a6496869b0b5a6ea0b0910299f77bfce7d3a12f92f9",
+    "test-human/benchmarks/code-mode/tasks.ts": "4580877aca889987d1325f1c1d7611818861060f8d3d55029a8d141159eb496a",
+    "test-human/spikes/code-mode/b/fixture.ts": "680e8e05516e07c4b80944f54e404dc1c029c514c493c94eb37bda93a328e6d0",
+    "test-human/spikes/code-mode/c/fixture.ts": "66dd814bd00d92c058fdb5e532801bc6093abafa044f56cf9a7680a27a11961f",
+    "test-human/spikes/ptc-integrity.ts": "240dd0c88088df865a33268778b790a3865417d6d760f30f29809789204a59eb",
+    "test-human/spikes/prepare-ptc.ts": "dd20f29fefc51b31c15723944dd9a1232b1e5bbea9fcce572b327599432eae31",
+    "test-human/evaluation/paired-tools.ts": "e38ce9b6ed76161324101bd7c874529e42f518790c1ffb4d5903a591dbbc3e62",
+    "test-human/evaluation/cases.ts": "a91e3d9689b8dae757cdf3339b0dcc8f84f07874ee1c12143dbdfc86e25fb786",
+    "test-human/evaluation/grading.ts": "3509df295587aca5fa4ca3e23df4608289611be7cc1ecc79a9983a6bb6aeb903",
+    "test-human/evaluation/integrity.ts": "044485389a752ca590845a369bbce2c3c7f773cb125dc7f74fb18006526273a2",
+    "test-human/evaluation/bundle-statistics.ts": "bac96ade65232e9e26a7ad9fe769339ef46f71a7491bc17ee8a5ce3dba2709f0",
+    "pnpm-lock.yaml": "4de99cf04789a850286ef64aa14daa0c844fc95a796d21cf8e83a364275ae83a"
+  },
+  "fixtureSha256": "c2c821ba61fb863f34637d863ca964194d8b52c70271286e2afd4394da6a398f"
+}

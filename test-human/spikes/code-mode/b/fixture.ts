@@ -4,7 +4,10 @@ import { defineTool } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
 const FIXTURE = 'artifacts/spikes/ptc-preparation-2026-09-26T04-51-14-586Z/fixtures.json'
 const FIXTURE_SHA256 = 'f801f6047e75c9cf904a31a0c67067fa34e3a1e25b035029da86fe07b0750254'
-const encoded = await readFile(FIXTURE)
+const encoded = await readFile(FIXTURE).catch((error: NodeJS.ErrnoException) => {
+  if (error.code !== 'ENOENT') throw error
+  return readFile(new URL('../../../benchmarks/code-mode/ptc-v1.json', import.meta.url))
+})
 const hash = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
 if (hash(encoded) !== FIXTURE_SHA256) throw new Error('Frozen PTC fixture hash mismatch')
 type Row = { id: string; group: number; amount: number; active: boolean; note: string }
