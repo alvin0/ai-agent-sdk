@@ -2,6 +2,16 @@
 
 All notable changes to the AI Agent SDK are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Experimental code mode packages:
+  - `@alvin0/ai-agent-sdk-code-mode` defines the `CodeModeExecutor` contract and `createCodeModeTool`.
+  - `@alvin0/ai-agent-sdk-code-mode-quickjs` provides `createQuickJsCodeExecutor`, a QuickJS/WASM executor in a Node worker.
+
+  Programs call other tools only through the scheduler's nested tool port, granted with `experimentalPrograms`. Children go through the same policy, approval and interceptor stages as direct calls. A missing executor fails closed with `EXECUTOR_UNAVAILABLE`. Defaults are 60 s wall clock and 5 s guest CPU. This promotes the `samples/programmatic-tools` executor to packages.
+
 ## 0.1.18 - 2026-11-19
 
 ### Added

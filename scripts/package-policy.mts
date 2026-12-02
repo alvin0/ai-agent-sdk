@@ -119,6 +119,13 @@ export const PACKAGE_RULES: Readonly<Record<string, PackageRule>> = {
     workspaceDependencies: [scoped('core')],
     externalRuntimeDependencies: ['@a2a-js/sdk'],
   },
+  [scoped('code-mode')]: {
+    runtime: 'universal', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [],
+  },
+  [scoped('code-mode-quickjs')]: {
+    runtime: 'node', workspaceDependencies: [scoped('core'), scoped('code-mode')],
+    externalRuntimeDependencies: ['quickjs-emscripten'],
+  },
   [scoped('sandbox')]: {
     runtime: 'universal', workspaceDependencies: [], externalRuntimeDependencies: [],
   },

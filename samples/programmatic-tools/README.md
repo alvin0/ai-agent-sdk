@@ -1,5 +1,10 @@
 # Programmatic tool calling (experimental)
 
+> **For new code, use the packages** [`@alvin0/ai-agent-sdk-code-mode`](../../packages/code-mode/README.md) and
+> [`@alvin0/ai-agent-sdk-code-mode-quickjs`](../../packages/code-mode-quickjs/README.md). They ship this
+> executor behind the `CodeModeExecutor` contract. This sample stays unchanged because the SP-01 and
+> code-mode benchmark evidence fingerprints its files.
+
 A model can write a short program that pages, filters, joins or aggregates many tool
 results itself, and only the program's result enters its context. This sample adds
 an `execute_program` tool that runs that program in a QuickJS/WASM guest inside a
