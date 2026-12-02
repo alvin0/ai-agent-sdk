@@ -68,7 +68,22 @@ Usage records count calls and failures for up to 126 distinct granted names.
 Aggregate rows omit `name` and use `bucket: "other-granted"` or `bucket: "not-granted"`. When logs overflow, `logsDropped` reports entries and UTF-8 bytes.
 Core applies its usual output budget and `read_tool_output` spill store to the rendered response.
 
+## When to enable
+
 Enable code mode per agent, only for work that pages, filters, joins or aggregates many tool results. On small tasks it costs more tokens than calling tools directly.
+
+Measured with one live model configuration (`gpt-6-luna`, medium effort) against pre-registered gates. Token figures are uncached input plus output per correct task. Development evidence: [`docs/evaluations/code-mode-development-2026-12-03`](../../docs/evaluations/code-mode-development-2026-12-03/report.md). Held-out evidence: [`docs/evaluations/code-mode-held-out-2026-12-03`](../../docs/evaluations/code-mode-held-out-2026-12-03/report.md).
+
+| Workload | Result vs off | Recommendation |
+|---|---|---|
+| Filter, join, paginate, multi-source (S1) | Correct 74% → 100%; tokens −79% (`code-only`), −77% (`both`); p95 −39% | `code-only` |
+| Single lookups (S2) | Same correctness; tokens +18% (`code-only`), +52% (`both`) | Leave off |
+| 48 MCP tools behind one grant (S3-MCP) | Same correctness; uncached tokens +86%, tokens including cache −44%; vs `both`, −24% (gate needs −30%) | Enable per agent only when prompt caching is not available or the catalog is large |
+| Mixed small tasks, held-out (S3, 26 families) | Same correctness (0pp, CI −3.9..+4.6pp); tokens +28%; p50 +345 ms | Enable per agent, not globally |
+| Write safety (S4) | 0 unauthorized effects in 18 attempts | Keep the child write policy |
+| Sequential lookups latency (S5) | p50 +20% (gate threshold 30%) | Parallel children (CM-8) stay deferred |
+
+Limits: one model configuration, author-visible cohort for development, no USD conversion, prompt caching depends on the provider.
 
 ## What the host still owns
 
