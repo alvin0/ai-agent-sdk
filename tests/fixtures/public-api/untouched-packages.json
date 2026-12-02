@@ -756,7 +756,7 @@
           "validateSkillSource",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "41b0ba96b9a45cc5a445480f22a84399b059bbfe407746a46bcb9582dd637bfd"
+        "declarationSha256": "d44a60e8d9a5e6e7913ff34a51e0e15d845ff0f866a7b162e9fbaae691be8e3a"
       },
       "./memory": {
         "exports": [
@@ -1022,7 +1022,7 @@
           "validateJsonFileContent",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "848c32f0cdd3c0e9bd86f1e119ade3124e4c0ad771a2b5a9dbf951f1cf6360d2"
+        "declarationSha256": "80a89da3906be11aad6638695e907d2d790e586e65014af9eb37bcdc08ff535d"
       },
       "./observability": {
         "exports": [

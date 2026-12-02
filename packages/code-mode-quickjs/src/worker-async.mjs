@@ -104,6 +104,10 @@ vm.setProp(vm.global, '__catalog', catalog); catalog.dispose()
 const prelude = `
 ${GUEST_JSON_PRELUDE}
 const TOOLS = JSON.parse(__catalog);
+// Only string names are tools; 'then' stays undefined so the namespace is never mistaken for a promise.
+const tools = new Proxy(Object.create(null), {
+  get: (_, name) => typeof name === 'string' && name !== 'then' ? args => callTool(name, args) : undefined,
+});
 async function callToolResult(name, args, options) {
   const encoded = __encodeArguments(args === undefined ? {} : args);
   return JSON.parse(await __callTool(String(name), encoded, !!(options && options.retain)));

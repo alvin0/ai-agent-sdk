@@ -32,6 +32,7 @@ export interface StepRuntime {
   readonly maxDurationMs: number | undefined
   readonly teardownTimeoutMs: number
   readonly maxResultBytes: number
+  readonly programCatalog: ToolCallHost['catalog']
   readonly programs: ReadonlyMap<string, ProgramGrant>
   readonly programResults: ProgramResultStore | undefined
 }
@@ -72,7 +73,7 @@ export class ProgramRun {
     private readonly grant: ProgramGrant,
     private readonly outer: { readonly call: ToolCallRequest; readonly trace: TraceRef; readonly signal: AbortSignal },
   ) {
-    this.captured = new Map(grant.allow.map(name => [name, options.catalog.get(name)]))
+    this.captured = new Map(grant.allow.map(name => [name, step.programCatalog.get(name)]))
     const descriptors = Object.freeze(grant.allow.flatMap(name => {
       const definition = this.captured.get(name)
       return definition === undefined ? [] : [describe(definition)]
@@ -123,7 +124,7 @@ export class ProgramRun {
     // The owner is the program tool, never anything the program says it is.
     let loaded: ReturnType<ProgramResultStore['load']>
     try { loaded = store.load(handle, this.outer.call.toolName,
-      name => this.options.catalog.get(name)) } catch (error) {
+      name => this.step.programCatalog.get(name)) } catch (error) {
       this.fatal ??= ToolError.fatal(messageOf(error), errorCode(error), { cause: error })
       this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'retained-result authority could not be checked')
       throw this.fatal
@@ -312,7 +313,7 @@ export class ProgramRun {
 
   private prepareChildCall(call: ToolCallRequest, signal: AbortSignal, teardownTimeoutMs: number) {
     return prepareToolCall({
-      catalog: this.options.catalog, call, position: this.options.position, signal,
+      catalog: this.step.programCatalog, call, position: this.options.position, signal,
       teardownTimeoutMs,
       parentCallId: this.outer.call.callId,
       ...(this.options.logger === undefined ? {} : { logger: this.options.logger }),
@@ -341,7 +342,7 @@ export class ProgramRun {
   }
 
   private current(toolName: string): boolean {
-    return this.options.catalog.get(toolName) === this.captured.get(toolName)
+    return this.step.programCatalog.get(toolName) === this.captured.get(toolName)
   }
 
   private stale(toolName: string): NestedToolResult {

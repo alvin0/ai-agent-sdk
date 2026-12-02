@@ -13,3 +13,4 @@ export {
   DEFAULT_CODE_MODE_TOOL_NAME,
   type CodeModeToolOptions,
 } from './tool.ts'
+export { renderCodeModeTypes } from './render-types.ts'

@@ -6,6 +6,9 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ### Added
 
+- Code mode exposes granted tools as `tools.name(args)` with TypeScript declarations refreshed each model round.
+  Use `exposure: 'code-only'` on a program grant to require calls through the program.
+
 - Experimental code mode packages:
   - `@alvin0/ai-agent-sdk-code-mode` defines the `CodeModeExecutor` contract and `createCodeModeTool`.
   - `@alvin0/ai-agent-sdk-code-mode-quickjs` provides `createQuickJsCodeExecutor`, a QuickJS/WASM executor in a Node worker.

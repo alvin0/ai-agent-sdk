@@ -18,6 +18,7 @@
  * @module ai-agent-sdk/agent/tool/definition
  */
 
+import type { NestedToolDescriptor } from './nested.ts'
 import type { ToolSchema } from '../../contract/index.ts'
 import type { ContentBlock } from '../../message/index.ts'
 import type { ToolCallId } from '../../primitives/index.ts'
@@ -207,6 +208,9 @@ export interface ToolDefinition<Args = unknown> extends ToolSchema {
    * provider. Without it, a program receives the value marked as unchecked.
    */
   readonly experimentalOutputSchema?: JsonObject
+
+  /** Context contributed before each model round from the currently granted tools. */
+  readonly experimentalProgramContext?: (catalog: readonly NestedToolDescriptor[]) => string | undefined
 }
 
 /** A tool call that succeeded. */

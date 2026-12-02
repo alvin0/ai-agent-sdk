@@ -2,6 +2,7 @@ import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import { snapshotJsonObject } from '../../primitives/json-snapshot.ts'
 import type { JsonObject, JsonValue } from '../../primitives/json.ts'
 import type { ContentBlock } from '../../message/content.ts'
+import type { NestedToolDescriptor } from './nested.ts'
 import type { ToolRunContext, ToolDefinition } from './definition.ts'
 import { TOOL_DEFINITION_LIMITS, TOOL_REGISTRY_ERROR_CODES } from './config.ts'
 
@@ -106,7 +107,9 @@ function captureBehavior<Args>(receiver: object) {
   const awaitsPerson = captureTrueFlag(receiver, 'awaitsPerson')
   const completionExempt = captureTrueFlag(receiver, 'completionExempt')
   const maxOutputTokens = captureMaxOutputTokens(receiver)
-  return { execute, parse, render, meta, isConcurrencySafe, timeoutMs, budgetExempt, awaitsPerson,
+  const context = method<[readonly NestedToolDescriptor[]], string | undefined>(
+    receiver, 'experimentalProgramContext', false)
+  return { context, execute, parse, render, meta, isConcurrencySafe, timeoutMs, budgetExempt, awaitsPerson,
     completionExempt, maxOutputTokens, omitResultValue: captureTrueFlag(receiver, 'omitResultValue') }
 }
 
@@ -144,6 +147,7 @@ function freezeCapturedTool<Args>(input: {
     ...(meta === undefined ? {} : { meta }),
     ...(timeoutMs === undefined ? {} : { timeoutMs: Number(timeoutMs) }),
     ...(isConcurrencySafe === undefined ? {} : { isConcurrencySafe }),
+    ...input.behavior.context === undefined ? {} : { experimentalProgramContext: input.behavior.context },
     ...capturedFlags(input.behavior),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens: Number(maxOutputTokens) }),
     ...(outputSchema === undefined ? {} : { experimentalOutputSchema: outputSchema }),

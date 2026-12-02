@@ -87,6 +87,7 @@ export interface InternalScheduleOptions {
    * Program tools and what each may call. Research seam for SP-01; the public
    * way to enable programs is not decided.
    */
+  readonly programCatalog?: ToolCatalog
   readonly programs?: ReadonlyMap<string, ProgramGrant>
   /** Where programs retain values; owned and closed by the caller. */
   readonly programResults?: ProgramResultStore

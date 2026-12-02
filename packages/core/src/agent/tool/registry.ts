@@ -102,7 +102,7 @@ function assertValid(definition: ToolDefinition): void {
  * into the first: `view({ deny: ['exec'] })` would silently freeze the toolset,
  * and a tool added afterwards would go missing with nothing to point at.
  */
-class FilteredCatalog implements ToolCatalog {
+export class FilteredCatalog implements ToolCatalog {
   private readonly source: ToolCatalog
   private readonly allow: ReadonlySet<string> | undefined
   private readonly deny: ReadonlySet<string>

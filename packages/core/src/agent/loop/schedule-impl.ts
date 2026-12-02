@@ -22,6 +22,7 @@ export function createScheduleContext(
   const admission = createToolAdmission(admissionLimit)
   const step: StepRuntime = {
     admission, maxDurationMs, teardownTimeoutMs, maxResultBytes,
+    programCatalog: internal.programCatalog ?? options.catalog,
     programs: validPrograms(internal.programs), programResults: internal.programResults,
   }
   return { options, internal, step, maxParallel, maxResultBytes }

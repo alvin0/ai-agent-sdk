@@ -1,3 +1,5 @@
+import { programSectionId } from '../tool/nested.ts'
+import { describe } from '../loop/program-support.ts'
 import { runAgent } from '../mode/run-agent.ts'
 import type { AgentRunEvent } from '../mode/run-agent.ts'
 import type { AgentInvocationOptions, AgentSession } from './session.ts'
@@ -39,6 +41,25 @@ function sessionBounds(host: SessionDefinitionHost): Record<string, unknown> {
   }
 }
 
+function sessionSections(host: SessionDefinitionHost) {
+  const grants = host.options.experimentalPrograms
+  if (!grants?.length) return host.contextSections
+  return [...host.contextSections ?? [], ...grants.map(grant => ({
+    id: programSectionId(grant.tool),
+    resolve() {
+      const catalog = host.effectiveCatalog()
+      const context = catalog?.get(grant.tool)?.experimentalProgramContext
+      if (context === undefined) return undefined
+      const descriptors = grant.allow.flatMap(name => {
+        const tool = catalog?.get(name)
+        return tool === undefined ? [] : [describe(tool)]
+      })
+      const text = context(Object.freeze(descriptors))
+      return text === undefined ? undefined : { revision: text, text }
+    },
+  }))]
+}
+
 function sessionCommon(
   host: SessionDefinitionHost,
   invocation: AgentInvocationOptions,
@@ -74,7 +95,7 @@ function sessionCommon(
     ...optional('spillStore', host.options.spillStore),
     ...optional('experimentalPrograms', host.options.experimentalPrograms),
     ...optional('interceptors', host.options.interceptors),
-    ...optional('contextSections', host.contextSections),
+    ...optional('contextSections', sessionSections(host)),
     ...optional('hooks', host.combinedHooks(accounting)),
     ...optional('signal', invocation.signal),
     ...optional('accounting', accounting),

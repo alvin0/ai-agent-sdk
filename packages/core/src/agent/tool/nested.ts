@@ -13,6 +13,8 @@ import type { ToolRunContext } from './definition.ts'
 export interface ProgramGrant {
   /** Tools the program may call, by name. Resolved once when the program starts. */
   readonly allow: readonly string[]
+  /** Hide allowed children from direct model calls when set to code-only. */
+  readonly exposure?: 'both' | 'code-only'
   /** Hard cap on child requests, counted whether or not they spend budget. */
   readonly maxCalls: number
 }
@@ -27,6 +29,10 @@ export interface ProgramGrant {
 export interface ExperimentalProgramGrant extends ProgramGrant {
   /** The program tool this grant belongs to. */
   readonly tool: string
+}
+
+export function programSectionId(tool: string): string {
+  return 'program-' + Array.from(tool, char => char.codePointAt(0)!.toString(16)).join('-')
 }
 
 const MAX_PROGRAM_GRANTS = 16
@@ -60,6 +66,15 @@ function rejectNestedPrograms(grants: ReadonlyMap<string, ProgramGrant>): void {
   }
 }
 
+function captureExposure(entry: object, tool: string): Pick<ProgramGrant, 'exposure'> {
+  const exposure: unknown = Reflect.get(entry, 'exposure')
+  if (exposure === undefined) return {}
+  if (exposure !== 'both' && exposure !== 'code-only') {
+    throw new TypeError(`program "${tool}" exposure must be both or code-only`)
+  }
+  return { exposure }
+}
+
 /**
  * Validate and detach host grants.
  * @param value - What the host passed.
@@ -80,7 +95,8 @@ export function captureProgramGrants(value: unknown): ReadonlyMap<string, Progra
     if (grants.has(tool)) throw new TypeError(`program "${tool}" is granted twice`)
     const names = grantedToolNames(allow, tool)
     validateMaxCalls(maxCalls, tool)
-    grants.set(tool, Object.freeze({ allow: Object.freeze([...new Set(names as string[])]), maxCalls }))
+    grants.set(tool, Object.freeze({ ...captureExposure(entry, tool),
+      allow: Object.freeze([...new Set(names as string[])]), maxCalls }))
   }
   rejectNestedPrograms(grants)
   return grants

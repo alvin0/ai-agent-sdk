@@ -26,6 +26,7 @@ const runCode = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
 
 | Name | What it does |
 |---|---|
+| `tools.name(args)`, `tools['a-b']` | Calls a granted tool. Await in async mode and use the value directly in sync mode. |
 | `callTool(name, args)` | Returns the tool's value, or throws |
 | `callToolResult(name, args, { retain: true })` | Also returns `schema` (`validated` or `unchecked`) and a `handle` |
 | `loadResult(handle)` | Reads a retained value back in a later run of the same turn |

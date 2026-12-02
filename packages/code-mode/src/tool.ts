@@ -1,12 +1,14 @@
 import { defineTool, experimentalNestedToolPort, ToolError } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
 import type { JsonValue } from '@alvin0/ai-agent-sdk-core/tools'
+import { renderCodeModeTypes } from './render-types.ts'
 import { DEFAULT_CODE_MODE_LIMITS, type CodeModeExecutor, type CodeModeLimits } from './types.ts'
 
 export const DEFAULT_CODE_MODE_TOOL_NAME = 'run_code'
 
 const DEFAULT_DESCRIPTION = [
   'Run a short async JavaScript function body that calls tools and returns JSON.',
+  'Use `await tools.<name>(args)` with the declarations in context when available.',
   '`await callTool(name, args)` resolves to the tool\'s value and rejects on failure.',
   'End with `return <json>`; only that result comes back to you.',
   'TOOLS lists the tools it may call with their parameters and output schema.',
@@ -20,6 +22,7 @@ export interface CodeModeToolOptions {
   /** Defaults to `run_code`. Grant it in `experimentalPrograms` under the same name. */
   readonly name?: string
   readonly description?: string
+  readonly types?: false
   readonly limits?: Partial<CodeModeLimits>
   /** Host-supplied code run before the model's code. */
   readonly prelude?: string
@@ -56,6 +59,10 @@ export function createCodeModeTool(options: CodeModeToolOptions): ToolDefinition
   return defineTool({
     name: options.name ?? DEFAULT_CODE_MODE_TOOL_NAME,
     description: options.description ?? DEFAULT_DESCRIPTION,
+    ...options.types === false ? {} : {
+      experimentalProgramContext: catalog => 'Call these tools inside the program with await tools.name(args).\n'
+        + renderCodeModeTypes(catalog),
+    },
     parameters: {
       type: 'object',
       properties: {

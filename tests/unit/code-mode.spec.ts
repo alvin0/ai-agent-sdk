@@ -5,7 +5,7 @@ import { defineTool } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
 import { defineModelProviderPlugin } from '@alvin0/ai-agent-sdk-core/provider'
 import {
-  createCodeModeTool, DEFAULT_CODE_MODE_LIMITS, resolveCodeModeLimits,
+  createCodeModeTool, DEFAULT_CODE_MODE_LIMITS, renderCodeModeTypes, resolveCodeModeLimits,
   type CodeModeExecutor, type CodeModeRequest,
 } from '../../packages/code-mode/src/index.ts'
 import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/index.ts'
@@ -137,11 +137,18 @@ describe('code-mode tool', () => {
 
 describe('code-mode-quickjs executor', () => {
   it.each([
-    ['async', 'const a = await callTool("double", { n: 2 }); const [b, c] = await Promise.all([callTool("double", { n: a.value }), callTool("double", { n: 1 })]); return [a.value, b.value, c.value]'],
-    ['sync', 'const a = callTool("double", { n: 2 }); return [a.value, callTool("double", { n: a.value }).value, callTool("double", { n: 1 }).value]'],
+    ['async', 'const a = await tools.double({ n: 2 }); const [b, c] = await Promise.all([callTool("double", { n: a.value }), callTool("double", { n: 1 })]); return [a.value, b.value, c.value]'],
+    ['sync', 'const a = tools.double({ n: 2 }); return [a.value, callTool("double", { n: a.value }).value, callTool("double", { n: 1 }).value]'],
   ] as const)('runs %s code in a real QuickJS worker', async (mode, code) => {
     const outputs = await runCode(createCodeModeTool({ executor: createQuickJsCodeExecutor({ mode }) }), code)
     expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: [4, 8, 2] } }))
+  }, 20_000)
+
+  it.each(['sync', 'async'] as const)('supports quoted names in %s mode', async mode => {
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor({ mode }) })
+    const code = (mode === 'sync' ? 'return ' : 'return await ') + "tools['a-b']({n: 3})"
+    const outputs = await runCode(tool, code, { tools: [{ ...double, name: 'a-b' }] })
+    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: { value: 6 } } }))
   }, 20_000)
 
   it('exposes the granted catalog as TOOLS', async () => {
@@ -174,9 +181,68 @@ describe('code-mode-quickjs executor', () => {
     expect(text(outputs)).toContain('PROGRAM_TOOL_NOT_ALLOWED')
   }, 20_000)
 
+  it.each([
+    ['async', 'const thenable = tools.then; const promised = await Promise.resolve(tools); return [typeof thenable, promised === tools, typeof tools[Symbol.iterator]]'],
+    ['sync', 'return [typeof tools.then, typeof tools[Symbol.iterator], typeof tools.double]'],
+  ] as const)('keeps the %s tools namespace from posing as a promise', async (mode, code) => {
+    const outputs = await runCode(createCodeModeTool({ executor: createQuickJsCodeExecutor({ mode }) }), code)
+    const expected = mode === 'async' ? ['undefined', true, 'undefined'] : ['undefined', 'undefined', 'function']
+    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: expected } }))
+  }, 20_000)
+
   it('validates options eagerly', () => {
     expect(() => createQuickJsCodeExecutor({ workerHeapMb: 0 })).toThrow(RangeError)
     expect(() => createQuickJsCodeExecutor({ mode: 'eval' as 'async' })).toThrow(TypeError)
     expect(createQuickJsCodeExecutor({ mode: 'sync' }).id).toBe('quickjs-sync')
+  })
+})
+
+describe('code mode declarations', () => {
+  const descriptor = {
+    name: 'search-issue', description: 'Find */ issues.', output: 'declared' as const,
+    parameters: {
+      type: 'object', required: ['filter'], additionalProperties: false,
+      $defs: { 'a/b': { type: 'array', items: { enum: ['open', 'closed'] } } },
+      definitions: { limit: { type: ['integer', 'null'] } },
+      properties: { filter: { $ref: '#/$defs/a~1b' }, limit: { $ref: '#/definitions/limit' } },
+    },
+    outputSchema: { type: 'object', additionalProperties: { type: 'number' } },
+  }
+
+  it('renders escaped comments, quoted names, optional fields and local references', () => {
+    expect(renderCodeModeTypes([descriptor])).toBe([
+      'declare const tools: {', '  /** Find * / issues. */',
+      '  \'search-issue\'(input: { filter: Array<"open" | "closed">; limit?: number | null }): Promise<Record<string, number>>;',
+      '};',
+    ].join('\n'))
+    expect(renderCodeModeTypes([{ ...descriptor, output: 'unsupported' }])).toContain('Promise<unknown>')
+    const recursive = { definitions: { node: { $ref: '#/definitions/node' } }, $ref: '#/definitions/node' }
+    expect(renderCodeModeTypes([{ ...descriptor, parameters: recursive }])).toContain('(input: unknown)')
+  })
+
+  it('adds an index signature only for an explicit extra-property schema', () => {
+    const open = { type: 'object', properties: { a: { type: 'string' } } }
+    const typed = { ...open, additionalProperties: { type: 'number' } }
+    const render = (parameters: Record<string, unknown>) => renderCodeModeTypes([{ ...descriptor, parameters }])
+    expect(render(open)).toContain('(input: { a?: string })')
+    expect(render({ ...open, additionalProperties: true })).toContain('(input: { a?: string })')
+    expect(render(typed)).toContain('(input: { a?: string; [key: string]: number | string | undefined })')
+  })
+
+  it('budgets UTF-8 bytes, skips oversized entries and lists omissions', () => {
+    const tools = [{ ...descriptor, name: 'large', description: '界'.repeat(200) }, descriptor]
+    const result = renderCodeModeTypes(tools, { maxBytes: 230 })
+    expect(Buffer.byteLength(result)).toBeLessThanOrEqual(230)
+    expect(result).toContain("'search-issue'(input:")
+    expect(result).toContain('/* Omitted: large */')
+    expect(renderCodeModeTypes(tools, { maxBytes: 1 })).toBe('')
+  })
+
+  it('publishes types by default and supports disabling the context', () => {
+    const executor = fakeExecutor(async () => ({ logs: [] }))
+    const tool = createCodeModeTool({ executor })
+    expect(tool.experimentalProgramContext?.([descriptor])).toContain(renderCodeModeTypes([descriptor]))
+    expect(tool.description).not.toContain('declare const')
+    expect(createCodeModeTool({ executor, types: false }).experimentalProgramContext).toBeUndefined()
   })
 })

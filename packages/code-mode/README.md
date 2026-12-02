@@ -28,9 +28,13 @@ const runCode = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
 const agent = runtime.agent({ id: 'analyst', model, instructions, tools: [runCode, listRows, listOwners] })
 const session = agent.createSession({
   // The host decides which tools code may call. The model cannot widen this.
-  experimentalPrograms: [{ tool: 'run_code', allow: ['list_rows', 'list_owners'], maxCalls: 50 }],
+  experimentalPrograms: [{ tool: 'run_code', allow: ['list_rows', 'list_owners'], maxCalls: 50, exposure: 'code-only' }],
 })
 ```
+
+Use `await tools.list_rows(args)` or bracket notation for names such as `tools['search-issue']`. Each model round receives TypeScript declarations for the effective grant. `renderCodeModeTypes(catalog, { maxBytes })` defaults to 24 KiB. Pass `types: false` to the tool to disable the declarations.
+
+For code-mode agents, use the code-only grant shown above. Omit `exposure` or set it to `'both'` to also expose direct model calls.
 
 Without a grant in `experimentalPrograms`, the tool refuses to run (`PROGRAM_NOT_GRANTED`).
 
