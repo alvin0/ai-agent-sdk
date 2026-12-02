@@ -15,7 +15,9 @@ import { type AgentRunEvent, type AgentRunOutcome } from '../mode/run-agent.ts'
 import { runSessionDefinition } from './session-run-definition.ts'
 import { createSessionRunHandle } from './session-run-handle.ts'
 import { combinedSessionHooks, sessionSkillLookup, sessionActivationSnapshot } from './session-hooks.ts'
-import { sessionContextSections, sessionSkills, sessionCatalog, teamAttachmentOptions } from './session-init.ts'
+import {
+  sessionContextSections, sessionSkills, sessionCatalog, sessionCodeMode, teamAttachmentOptions,
+} from './session-init.ts'
 import type { RunAccountingPort } from '../accounting/contracts.ts'
 import type { LegacyRunReport } from '../accounting/report.ts'
 import { SkillCatalog, type SkillLookupOptions } from '../skill/index.ts'
@@ -74,14 +76,16 @@ export class AgentSession {
     }
     this.definition = definition
     options = normalizeSessionOptions(options)
-    this.options = options
     this.runtimeLimits = resolveRuntimeLimits(options.runtimeLimits)
     this.contextSections = sessionContextSections(definition, options)
     this.currentConversationId = conversationId(options.conversationId)
     this.currentHistory = options.history ?? new History(options.historyLimits)
     if (options.imageRetention !== undefined) this.currentHistory.configureImageRetention(options.imageRetention)
     this.skillCatalog = sessionSkills(definition, options)
-    this.catalog = sessionCatalog(definition, options, this.skillCatalog, () => this.skillLookup())
+    const catalog = sessionCatalog(definition, options, this.skillCatalog, () => this.skillLookup())
+    const configured = sessionCodeMode(definition, options, catalog)
+    this.options = configured.options
+    this.catalog = configured.catalog
     this.currentMemory = createSessionMemory(options.memory, definition)
     captureResumedObjective(this.currentMemory, this.currentHistory, this.definition.memory.autoCaptureObjective)
     this.compactor = this.createCompactor()

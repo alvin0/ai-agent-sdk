@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_CODE_MODE_LIMITS } from '../../packages/code-mode/src/index.ts'
+import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/index.ts'
+
+describe.each(['sync', 'async'] as const)('%s QuickJS source forms', mode => {
+  const executor = createQuickJsCodeExecutor({ mode })
+  const bridge = { call() { throw Error('unexpected call') }, load() { throw Error('unexpected load') } }
+  const run = (code: string, prelude = '') => executor.execute({
+    code, prelude, catalog: [], limits: DEFAULT_CODE_MODE_LIMITS, signal: new AbortController().signal,
+  }, bridge)
+  it.each([
+    'return sum(2, 3)', 'async () => { return sum(2, 3) }', 'async () => sum(2, 3)',
+    'const x = 2; sum(x, 3);', 'const x = 2\nsum(x, 3)',
+    'const x = 2; sum(x, 3); // done', 'const x = 2; sum(x, 3) // ; 10',
+    'const text = `import("x")`; return text.length - 6',
+    ...['js', 'ts', 'javascript', ''].map(lang => '```' + lang + '\nreturn sum(2, 3)\n```'),
+  ])('returns the value of %s', async source => {
+    expect(await run(source, 'const sum = (a, b) => a + b')).toEqual({ result: 5, logs: [] })
+  })
+  it.each([
+    ['return (', 'PROGRAM_FAILED'], ['import x from "x"', 'PROGRAM_MODULES_UNSUPPORTED'],
+    ['const x = `value ${import("x")}`', 'PROGRAM_MODULES_UNSUPPORTED'],
+    ['import("x")', 'PROGRAM_MODULES_UNSUPPORTED'], ['require("x")', 'PROGRAM_MODULES_UNSUPPORTED'],
+  ])('diagnoses %s', async (source, code) => {
+    expect((await run(source)).error?.code).toBe(code)
+  })
+  it('awaits child calls from successive arrow continuations', async () => {
+    const program = 'async () => { const a = await tools.read({}); return a + await tools.read({}) }'
+    const out = await executor.execute({ code: program, signal: new AbortController().signal,
+      catalog: [], limits: DEFAULT_CODE_MODE_LIMITS }, {
+      ...bridge, async call() { return { ok: true, value: 2, schema: 'unchecked' } },
+    })
+    expect(out).toEqual({ result: 4, logs: [] })
+  })
+
+  it('keeps statement boundaries outside comments', async () => {
+    expect((await run('const n = 1 // ; 7')).error?.code).toBe('PROGRAM_NO_RESULT')
+    expect((await run('const n = 1 // initialize\nn + 4')).result).toBe(5)
+  })
+
+  it('aborts while the wall clock is paused', async () => {
+    const controller = new AbortController()
+    let unsubscribed = false
+    const pending = executor.execute({
+      code: 'return 1', catalog: [], limits: DEFAULT_CODE_MODE_LIMITS, signal: controller.signal,
+      waits(listener) {
+        listener(true)
+        queueMicrotask(() => controller.abort())
+        return () => { unsubscribed = true }
+      },
+    }, bridge)
+    expect((await pending).error?.code).toBe('TOOL_ABORTED')
+    expect(unsubscribed).toBe(true)
+  })
+  it('distinguishes missing results from explicit null', async () => {
+    expect(await run('console.log("seen"); const n = 1')).toEqual({
+      logs: ['seen'], error: { code: 'PROGRAM_NO_RESULT', message: expect.stringContaining('return <json>') },
+    })
+    expect(await run('return null')).toEqual({ logs: [], result: null })
+  })
+  it.each(['const =', 'throw Error("host helper")', 'Promise.reject(Error("setup"))'])
+  ('attributes prelude failure %s', async prelude => {
+    expect((await run('return 1', prelude)).error?.code).toBe('PRELUDE_FAILED')
+  })
+})
+
+it('settles asynchronous prelude setup before the model runs', async () => {
+  const executor = createQuickJsCodeExecutor()
+  const bridge = { async call() { return { ok: true as const, value: 5, schema: 'unchecked' as const } },
+    load() { throw Error('unexpected load') } }
+  const request = { code: 'return initialized', catalog: [], limits: DEFAULT_CODE_MODE_LIMITS,
+    signal: new AbortController().signal }
+  const prelude = 'let initialized; tools.read({}).then(value => { initialized = value })'
+  expect(await executor.execute({ ...request, prelude }, bridge)).toEqual({ logs: [], result: 5 })
+  expect((await executor.execute({ ...request, prelude: 'Promise.reject(Error("setup"))' }, bridge)).error)
+    .toEqual({ code: 'PRELUDE_FAILED', message: 'setup' })
+})

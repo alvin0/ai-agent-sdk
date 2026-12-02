@@ -1,3 +1,4 @@
+import { captureCodeProvider } from '../../agent/tool/code-mode.ts'
 import type { DeliveryMode } from '../../observation/index.ts'
 import type { LogLevel } from '../../logging/types.ts'
 import { timeoutValue } from '../../platform/config.ts'
@@ -7,7 +8,8 @@ import type { RuntimeObservationResourceInput, RuntimeOwnerObservabilityOptions,
 import { captureOpenSpan, captureProcessors, captureRedactors } from '../observation/extensions.ts'
 
 export const RUNTIME_OWNER_DEFAULTS = Object.freeze({ startupTimeoutMs: 30_000, closeTimeoutMs: 30_000 })
-const ROOT_KEYS = new Set(['providers', 'defaultProvider', 'signal', 'resource', 'observability',
+const ROOT_KEYS = new Set(['experimentalCodeMode', 'providers', 'defaultProvider', 'signal', 'resource',
+  'observability',
   'closeTimeoutMs', 'startupTimeoutMs', 'diagnosticMaxEvents', 'diagnosticMaxBytes'])
 const OBSERVABILITY_KEYS = new Set(['mode', 'content', 'minimumLogLevel', 'exporters', 'maxQueueEvents',
   'maxQueueBytes', 'maxBatchEvents', 'maxBatchBytes', 'flushTimeoutMs', 'shutdownTimeoutMs',
@@ -83,6 +85,7 @@ export function captureRuntimeOwnerOptions(input: unknown): CapturedRuntimeOwner
   const processors = captureProcessors(optional(observation, 'processors'))
   const redactors = captureRedactors(optional(observation, 'redactors'))
   const openSpan = captureOpenSpan(observation, optional(observation, 'openSpan'))
+  const experimentalCodeMode = captureCodeProvider(optional(source, 'experimentalCodeMode'))
   const defaultProvider = optional(source, 'defaultProvider')
   const signal = optionalAbortSignal(optional(source, 'signal'))
   const resource = optional(source, 'resource')
@@ -94,6 +97,7 @@ export function captureRuntimeOwnerOptions(input: unknown): CapturedRuntimeOwner
       'flushTimeoutMs', 'shutdownTimeoutMs']),
   })
   return Object.freeze({ providers: ownData(source, 'providers') as RuntimeOwnerOptions['providers'],
+    ...experimentalCodeMode ? { experimentalCodeMode } : {},
     ...(defaultProvider === undefined ? {} : { defaultProvider: defaultProvider as string }),
     ...(signal === undefined ? {} : { signal: signal as AbortSignal }),
     ...(resource === undefined ? {} : { resource: resource as RuntimeObservationResourceInput }),

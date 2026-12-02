@@ -6,6 +6,10 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ### Added
 
+- Configure experimental code mode per agent with a shared runtime executor and narrower session grants.
+  QuickJS accepts fenced code, arrows and final expressions, captures bounded logs, reports child usage,
+  and excludes human waits from the wall-clock budget.
+
 - Code mode exposes granted tools as `tools.name(args)` with TypeScript declarations refreshed each model round.
   Use `exposure: 'code-only'` on a program grant to require calls through the program.
 

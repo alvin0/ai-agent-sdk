@@ -20,7 +20,7 @@ const runCode = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
 ## Modes
 
 - **`async` (default):** the code is the body of an async function. `await callTool(name, args)` and `Promise.all` work. Child calls still run one at a time.
-- **`sync`:** the code is the body of a synchronous function. `callTool` returns the value directly, and code that uses `async`/`await` is refused (`PROGRAM_ASYNC_UNSUPPORTED`).
+- **`sync`:** the code is the body of a synchronous function. `callTool` returns the value directly, including inside an `async () =>` arrow that awaits successive calls. Top-level `await` in a synchronous body is refused (`PROGRAM_ASYNC_UNSUPPORTED`).
 
 ## What the guest sees
 
@@ -32,7 +32,10 @@ const runCode = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
 | `loadResult(handle)` | Reads a retained value back in a later run of the same turn |
 | `TOOLS` | The granted tools, with their parameters and output contract |
 
-The code must end with `return <json>`.
+Both modes accept fenced JavaScript, function bodies with `return`, standalone async arrows and a final expression.
+QuickJS compiles candidate wrappers and executes the first match once. A missing result reports `PROGRAM_NO_RESULT`.
+A host prelude can define helpers in the guest. Syntax and execution errors in that setup report `PRELUDE_FAILED`.
+Guest console calls appear in `logs`, including logs emitted before a program error.
 
 ## Options
 
@@ -50,7 +53,7 @@ CPU, wall-clock, heap, source and result limits come from the code mode tool's `
 
 - **The guest:** no filesystem, network, environment or module access. Its only way out is the bridge to the scheduler.
   - A QuickJS interrupt enforces guest CPU time.
-  - A timer enforces wall-clock time.
+  - The wall timer pauses for child approval and user-input waits. Cancellation stays active.
   - The QuickJS heap is capped.
 - **The worker around the guest:** ordinary host code, spawned with an empty `env` and a capped V8 heap. It is not a security boundary by itself. For untrusted workloads with sensitive data, run the host in a container or VM.
 - **Missing QuickJS:** if the QuickJS entry is missing, every run fails closed with `EXECUTOR_UNAVAILABLE`.

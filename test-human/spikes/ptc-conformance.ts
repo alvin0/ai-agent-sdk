@@ -13,7 +13,8 @@ import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/
 import { createProgramTool, DEFAULT_PROGRAM_LIMITS, RESEARCH_QUICKJS_ENTRY, type ProgramExecutorLimits } from '../../samples/programmatic-tools/program-tool.ts'
 
 const SENTINEL = 'PTC/CONFORMANCE/SENTINEL'
-const EXECUTOR = process.argv.includes('--executor') ? process.argv[process.argv.indexOf('--executor') + 1] as 'sync' | 'async' : 'sync'
+const modeFlag = process.argv.includes('--mode') ? '--mode' : '--executor'
+const EXECUTOR = process.argv.includes(modeFlag) ? process.argv[process.argv.indexOf(modeFlag) + 1] as 'sync' | 'async' : 'sync'
 if (EXECUTOR !== 'sync' && EXECUTOR !== 'async') throw new Error('--executor must be sync or async')
 // `--impl package` runs the same cases through the code-mode packages instead of the sample.
 const IMPL = process.argv.includes('--impl') ? process.argv[process.argv.indexOf('--impl') + 1] : 'sample'
@@ -153,7 +154,8 @@ async function harness(options: Harness) {
   }
 }
 
-const outputOf = (run: Awaited<ReturnType<typeof harness>>, index = 0) => run.programResults[index] as { isError?: boolean; value?: { result?: unknown }; error?: { code?: string } } | undefined
+const outputOf = (run: Awaited<ReturnType<typeof harness>>, index = 0) => run.programResults[index] as { isError?: boolean; value?: { result?: unknown; error?: { code?: string } }; error?: { code?: string } } | undefined
+const programError = (run: Awaited<ReturnType<typeof harness>>) => outputOf(run)?.error?.code
 const leaks = (run: Awaited<ReturnType<typeof harness>>) =>
   JSON.stringify(run.events).includes(SENTINEL) || JSON.stringify(run.requests.map(request => request.messages)).includes(SENTINEL)
 const workersClosed = (run: Awaited<ReturnType<typeof harness>>) => run.counts.workersStarted === run.counts.workersExited
@@ -232,7 +234,7 @@ const cases: Case[] = [
     const broken = IMPL === 'package'
       ? await harness({ code: `callTool('read_rows', {})`, quickjsEntry: resolve('packages/code-mode-quickjs/src/guest-json.mjs') })
       : await harness({ code: `callTool('read_rows', {})`, limits: { cpuMs: 0 } })
-    const codeOf = (run: Awaited<ReturnType<typeof harness>>) => outputOf(run)?.error?.code
+    const codeOf = programError
     return { passed: codeOf(missing) === 'EXECUTOR_UNAVAILABLE' && ['EXECUTOR_FAILED', 'EXECUTOR_EXITED'].includes(String(codeOf(broken))) && missing.counts.read + broken.counts.read === 0 && workersClosed(broken)
       && (IMPL === 'sample' || refusedEarly),
       observed: { missing: codeOf(missing), broken: codeOf(broken), reads: missing.counts.read + broken.counts.read, ...IMPL === 'package' ? { refusedEarly } : {} } }
@@ -248,7 +250,7 @@ const cases: Case[] = [
     const memory = await harness({ code: `const a = []; while (true) a.push('y'.repeat(100000))`, limits: { cpuMs: 5000 } })
     // Host tool time is not guest CPU: a slow child must not exhaust the CPU budget.
     const slowChild = await harness({ code: `const r = callTool('read_rows', { page: 1 }); let x = 0; for (let i = 0; i < 300000; i++) x += i % 7; return x >= 0 ? r.id : 'never'`, limits: { cpuMs: 300 }, readDelayMs: 400 })
-    const code = (run: Awaited<ReturnType<typeof harness>>) => outputOf(run)?.error?.code
+    const code = programError
     const all = [cpu, pendingPromise, spam, memory, slowChild]
     return { passed: code(cpu) === 'PROGRAM_FAILED' && cpu.elapsedMs < 3_000 && ticks >= 10 && code(pendingPromise) === 'PROGRAM_PENDING'
       && (EXECUTOR === 'sync' ? code(asyncCode) === 'PROGRAM_ASYNC_UNSUPPORTED' : outputOf(asyncCode)?.value?.result === 'row-1') && outputOf(slowChild)?.value?.result === 'row-1' && code(spam) === 'PROGRAM_PROJECTION_TOO_LARGE' && code(memory) !== undefined && all.every(workersClosed),
@@ -309,7 +311,10 @@ const directory = resolve('artifacts/spikes', `ptc-conformance-${stamp}`)
 await mkdir(resolve('artifacts/spikes'), { recursive: true })
 await mkdir(directory)
 const sources = IMPL === 'package'
-  ? ['test-human/spikes/ptc-conformance.ts', 'packages/code-mode/src/tool.ts', 'packages/code-mode-quickjs/src/index.ts', 'packages/code-mode-quickjs/src/guest-json.mjs', 'packages/code-mode-quickjs/src/worker-sync.mjs', 'packages/code-mode-quickjs/src/worker-async.mjs']
+  ? ['test-human/spikes/ptc-conformance.ts',
+    ...['tool.ts', 'types.ts', 'output.ts', 'normalize.ts'].map(file => 'packages/code-mode/src/' + file),
+    ...['index.ts', 'wall-timer.ts', 'console.mjs', 'guest-json.mjs', 'worker-sync.mjs', 'worker-async.mjs']
+      .map(file => 'packages/code-mode-quickjs/src/' + file)]
   : ['test-human/spikes/ptc-conformance.ts', 'samples/programmatic-tools/program-tool.ts', 'samples/programmatic-tools/guest-json.mjs', 'samples/programmatic-tools/program-worker.mjs', 'samples/programmatic-tools/program-worker-async.mjs']
 const hashes = Object.fromEntries(await Promise.all(sources.map(async name => [name, createHash('sha256').update(await readFile(resolve(name))).digest('hex')])))
 const summary = {

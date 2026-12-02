@@ -64,7 +64,8 @@ const __encodeArguments = (() => {
 // VM dump uses JSON conversion for objects. Validate in the guest before dump
 // can remove undefined fields or turn NaN into null.
 export function encodeGuestProjection(vm, value, maxBytes) {
-  const source = `value => __encodeArguments(value === undefined ? null : value, ${maxBytes}, 'NON_JSON_VALUE')`
+  if (vm.typeof(value) === 'undefined') throw new Error('PROGRAM_NO_RESULT: End with return <json>')
+  const source = `value => __encodeArguments(value, ${maxBytes}, 'NON_JSON_VALUE')`
   const serializer = vm.evalCode(source)
   if (serializer.error) { serializer.error.dispose(); throw new Error('NON_JSON_VALUE: serializer unavailable') }
   try {
@@ -80,7 +81,13 @@ export function encodeGuestProjection(vm, value, maxBytes) {
 
 export function projectionFailureCode(error) {
   const message = error instanceof Error ? error.message : ''
+  if (message.startsWith('PROGRAM_NO_RESULT')) return 'PROGRAM_NO_RESULT'
   if (message.startsWith('NON_JSON_VALUE')) return 'NON_JSON_VALUE'
   if (message.startsWith('PROGRAM_PROJECTION_TOO_LARGE')) return 'PROGRAM_PROJECTION_TOO_LARGE'
   return 'PROGRAM_FAILED'
+}
+
+export function programErrorCode(error) {
+  return ['PROGRAM_MODULES_UNSUPPORTED', 'PROGRAM_ASYNC_UNSUPPORTED'].includes(error?.code)
+    ? error.code : 'PROGRAM_FAILED'
 }

@@ -1,3 +1,7 @@
+import {
+  bindCodeMode, captureAgentCodeMode, codeModeField, type ExperimentalCodeModeProvider,
+} from '../../agent/tool/code-mode.ts'
+import type { ExperimentalCodeModeConfig } from '../../agent/tool/code-mode.ts'
 import { defineAgent, type DefinedAgent } from '../../agent/define/definition.ts'
 import { ReasoningEffortId } from '../../primitives/brand.ts'
 import { objectValue, ownData } from '../common/data.ts'
@@ -21,10 +25,11 @@ import type { ModelModality } from '../../contract/index.ts'
 const KEYS = new Set(['id', 'name', 'description', 'model', 'instructions', 'effort', 'maxTokens', 'mode',
   'contextWindow', 'inputModalities',
   'tools', 'nativeTools', 'toolChoice', 'outputFormat', 'toolSources', 'skills', 'allowedSkillIds', 'memory',
-  'contextSections', 'compaction',
+  'contextSections', 'compaction', 'experimentalCodeMode',
   'maxTurns', 'maxToolCalls', 'commentary', 'providerOptions'])
 
 export interface BoundRuntimeAgentDefinition {
+  readonly experimentalCodeMode?: NonNullable<RuntimeAgentDefinitionInput['experimentalCodeMode']>
   readonly model: ModelTarget
   readonly effort?: ReturnType<typeof ReasoningEffortId>
   readonly maxTokens?: number
@@ -40,10 +45,11 @@ export function defineRuntimeAgentDefinition(input: RuntimeAgentDefinitionInput)
     id: 'definition-author', displayName: 'Definition author', family: 'definition-author',
     routes: Object.freeze([target.provider]), defaultModel: target,
   })]) })
-  const bound = bindRuntimeAgentDefinition(input, selection)
+  const bound = bindRuntimeAgentDefinition(input, selection, undefined, true)
   const legacy = bound.legacy
   return Object.freeze({ id: legacy.id, name: legacy.name,
     ...(legacy.description === undefined ? {} : { description: legacy.description }),
+    ...codeModeField(bound.experimentalCodeMode),
     model: target, instructions: legacy.instructions,
     ...(bound.effort === undefined ? {} : { effort: bound.effort }),
     ...(bound.maxTokens === undefined ? {} : { maxTokens: bound.maxTokens }),
@@ -149,8 +155,9 @@ function legacyRunFields(values: Record<string, unknown>, providerOptions: Captu
 }
 
 function createLegacyDefinition(values: Record<string, unknown>, target: ModelTarget,
-  captured: CapturedBindingOptions): DefinedAgent {
+  captured: CapturedBindingOptions, config?: ExperimentalCodeModeConfig): DefinedAgent {
   return defineAgent({
+    ...codeModeField(config),
     ...legacyIdentityFields(values),
     provider: target.provider, model: target.id,
     ...legacyModelFields(captured),
@@ -169,7 +176,7 @@ function captureEffort(values: Record<string, unknown>): BoundRuntimeAgentDefini
 /** Capture one runtime definition and resolve its immutable target before any model operation. */
 export function bindRuntimeAgentDefinition(
   input: RuntimeAgentBindingInput,
-  selection: ProviderSelection,
+  selection: ProviderSelection, provider?: ExperimentalCodeModeProvider, authoring = false,
 ): BoundRuntimeAgentDefinition {
   const source = objectValue(input)
   if (Reflect.ownKeys(source).some(key => typeof key !== 'string' || !KEYS.has(key))) {
@@ -192,8 +199,11 @@ export function bindRuntimeAgentDefinition(
   const captured = { effort, maxTokens, contextWindow, inputModalities, tools, nativeTools,
     memory, skills, contextSections, providerOptions, toolChoice }
   assertBindingIdentity(values, captured)
-  const legacy = createLegacyDefinition(values, target, captured)
-  return Object.freeze({ model: target, ...(effort === undefined ? {} : { effort }),
+  const experimentalCodeMode = captureAgentCodeMode(values.experimentalCodeMode)
+  const config = authoring ? undefined : bindCodeMode(provider, experimentalCodeMode)
+  const legacy = createLegacyDefinition(values, target, captured, config)
+  return Object.freeze({ model: target, ...codeModeField(experimentalCodeMode),
+    ...(effort === undefined ? {} : { effort }),
     ...(maxTokens === undefined ? {} : { maxTokens }), legacy, toolSources,
     ...(memory === undefined ? {} : { memory }) })
 }

@@ -1,3 +1,4 @@
+import type { ExperimentalCodeModeConfig, ExperimentalCodeModeScope } from '../../agent/tool/code-mode.ts'
 import type { ExperimentalProgramGrant } from '../../agent/tool/nested.ts'
 import type { AgentInput } from '../../agent/define/session/types.ts'
 import type { Message } from '../../message/index.ts'
@@ -29,6 +30,7 @@ import type { SkillDiagnosticObserver } from '../../agent/skill/index.ts'
 import type { ToolErrorRendering } from '../../agent/tool/errors.ts'
 
 export interface RuntimeAgentDefinitionInput {
+  readonly experimentalCodeMode?: true | ExperimentalCodeModeConfig
   readonly id: string
   readonly name?: string
   readonly description?: string
@@ -84,6 +86,7 @@ export interface RuntimeAgentLimits extends AgentRuntimeLimits {
 }
 
 export interface RuntimeAgentSessionOptions {
+  readonly experimentalCodeMode?: false | ExperimentalCodeModeScope
   readonly conversationId?: string
   readonly tools?: readonly ToolDefinition[]
   readonly toolSources?: readonly ToolSource[]

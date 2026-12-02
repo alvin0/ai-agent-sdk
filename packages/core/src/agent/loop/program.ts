@@ -1,4 +1,5 @@
 /** Programs: the scheduler-granted port through which one tool calls others. Internal to the loop. */
+import { attachChildWaits, ProgramWaits } from '../tool/program-waits.ts'
 import type { ToolAdmission } from './admission.ts'
 import {
   emitEvent, errorCode, immutableResult, messageOf, now, raceWithSignal, withApprovalEvents,
@@ -61,6 +62,7 @@ export class ProgramRun {
   private closedMessage = ''
   private readonly shutdown = new AbortController()
   private inFlight: Promise<NestedToolResult> | undefined
+  private readonly waits = new ProgramWaits()
   private requests = 0
   private sequence = 0
   private unbindExecutionSignal: (() => void) | undefined
@@ -81,6 +83,7 @@ export class ProgramRun {
     this.port = Object.freeze({
       call: (toolName: string, args: JsonValue, callOptions?: NestedCallOptions) => this.request(toolName, args,
         callOptions?.retain === true),
+      experimentalOnWait: this.waits.subscribe,
       catalog: () => descriptors,
       load: (handle: string) => this.load(handle),
       release: (handle: string) => this.step.programResults?.release(handle, this.outer.call.toolName) === true,
@@ -263,7 +266,7 @@ export class ProgramRun {
       return this.budgetRefusal()
     }
     try {
-      const authorizing = authorizeToolCall(withApprovalEvents(this.options, prepared, trace))
+      const authorizing = authorizeToolCall(withApprovalEvents(this.options, prepared, trace, this.waits))
       let authorization: Awaited<typeof authorizing>
       try {
         authorization = await raceWithSignal(authorizing, signal)
@@ -312,6 +315,7 @@ export class ProgramRun {
   }
 
   private prepareChildCall(call: ToolCallRequest, signal: AbortSignal, teardownTimeoutMs: number) {
+    attachChildWaits(call, this.waits)
     return prepareToolCall({
       catalog: this.step.programCatalog, call, position: this.options.position, signal,
       teardownTimeoutMs,

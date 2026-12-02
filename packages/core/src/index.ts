@@ -31,6 +31,9 @@ export * from './stream/index.ts'
 export * from './contract/index.ts'
 export * from './runtime/index.ts'
 export * from './http/index.ts'
+export type {
+  ExperimentalCodeModeConfig, ExperimentalCodeModeProvider, ExperimentalCodeModeScope,
+} from './agent/tool/code-mode.ts'
 export * from './memory.ts'
 export * from './skills.ts'
 export { createAgentRuntime } from './composition/runtime/public.ts'

@@ -11,7 +11,7 @@ import type { JsonValue } from '@alvin0/ai-agent-sdk-core/tools'
  * (worker heap, reply size); these are the ones a host reasons about.
  */
 export interface CodeModeLimits {
-  /** Wall-clock allowance for one run, including child tool calls. */
+  /** Wall-clock allowance for one run, excluding time children spend waiting for a person. */
   readonly wallMs: number
   /** Guest CPU allowance. Time spent waiting for the host does not count. */
   readonly cpuMs: number
@@ -19,6 +19,8 @@ export interface CodeModeLimits {
   readonly memoryBytes: number
   /** Largest accepted source, in UTF-8 bytes. */
   readonly maxSourceBytes: number
+  /** Maximum retained console payload in UTF-8 bytes. */
+  readonly maxLogBytes: number
   /** Largest result the run may return, in UTF-8 bytes of its JSON form. */
   readonly maxResultBytes: number
 }
@@ -28,6 +30,7 @@ export const DEFAULT_CODE_MODE_LIMITS: CodeModeLimits = Object.freeze({
   cpuMs: 5_000,
   memoryBytes: 16 * 1024 * 1024,
   maxSourceBytes: 32 * 1024,
+  maxLogBytes: 16 * 1024,
   maxResultBytes: 16 * 1024,
 })
 
@@ -50,6 +53,7 @@ export interface CodeModeRequest {
   readonly limits: CodeModeLimits
   /** Host-supplied code run before the model's code, with no extra authority. */
   readonly prelude?: string
+  readonly waits?: (listener: (waiting: boolean) => void) => () => void
   /** Aborted when the turn is cancelled. The executor must stop the guest. */
   readonly signal: AbortSignal
 }
@@ -65,6 +69,7 @@ export interface CodeModeRunResult {
   readonly result?: JsonValue
   readonly error?: CodeModeError
   /** Console output captured from the guest, in order. */
+  readonly logsDropped?: { readonly entries: number; readonly bytes: number }
   readonly logs: readonly string[]
 }
 

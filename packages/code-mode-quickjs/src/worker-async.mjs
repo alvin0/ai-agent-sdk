@@ -4,7 +4,9 @@
 // the host port only ever sees one in flight. Every authority decision stays with
 // the host port, exactly as in the synchronous executor.
 import { parentPort, workerData } from 'node:worker_threads'
-import { GUEST_JSON_PRELUDE, encodeGuestProjection, projectionFailureCode } from './guest-json.mjs'
+import { GUEST_JSON_PRELUDE, encodeGuestProjection, programErrorCode, projectionFailureCode } from './guest-json.mjs'
+
+import { installConsole, CONSOLE_PRELUDE } from './console.mjs'
 
 const LIMITS = workerData.limits
 const QUICKJS = workerData.quickjsEntry
@@ -101,7 +103,9 @@ vm.setProp(vm.global, '__loadResult', loadResult); loadResult.dispose()
 const catalog = vm.newString(encode(workerData.catalog))
 vm.setProp(vm.global, '__catalog', catalog); catalog.dispose()
 
+installConsole(vm, parentPort, LIMITS.maxLogBytes, workerData.dropped)
 const prelude = `
+${CONSOLE_PRELUDE}
 ${GUEST_JSON_PRELUDE}
 const TOOLS = JSON.parse(__catalog);
 // Only string names are tools; 'then' stays undefined so the namespace is never mistaken for a promise.
@@ -116,14 +120,16 @@ async function callTool(name, args) { return (await callToolResult(name, args)).
 async function loadResult(handle) { return JSON.parse(await __loadResult(String(handle))).value; }
 `
 
-const fail = (code, message) => parentPort.postMessage({ type: 'error', code, message: String(message).slice(0, 512) })
-const failWith = (handle) => {
+const fail = (code, message) => parentPort.postMessage({
+  type: 'error', code, message: String(message).slice(0, 512),
+})
+const failWith = (handle, setup) => {
   const error = vm.dump(handle); handle.dispose()
-  fail('PROGRAM_FAILED', error?.message ?? error)
+  fail(setup ? 'PRELUDE_FAILED' : programErrorCode(error), error?.message ?? error)
 }
 
 /** Post the fulfilled program value, or why it cannot be returned. */
-function report(state) {
+function report(state, program) {
   let encoded
   try { encoded = inGuest(() => encodeGuestProjection(vm, state.value, LIMITS.maxProjectionBytes)) }
   finally { if (state.value !== program) state.value.dispose() }
@@ -132,41 +138,54 @@ function report(state) {
   } else parentPort.postMessage({ type: 'result', value: JSON.parse(encoded) })
 }
 
-/** Run pending guest jobs once, then hand the guest its next host reply. Returns true when the program ended. */
-async function step() {
-  const jobs = inGuest(() => runtime.executePendingJobs())
-  if (jobs.error) { failWith(jobs.error); return true }
-  jobs.dispose()
-  const state = vm.getPromiseState(program)
-  if (state.type === 'fulfilled') { report(state); return true }
-  if (state.type === 'rejected') { failWith(state.error); return true }
-  pump()
-  if (inFlight === undefined && !runtime.hasPendingJob()) {
-    fail('PROGRAM_PENDING', 'the program is waiting on a promise nothing will settle')
-    return true
+function finishValue(state, program, setup) {
+  if (!setup) report(state, program)
+  else if (state.value !== program) state.value.dispose()
+}
+
+/** Drive either the host prelude or the model's program to settlement. */
+async function settle(program, setup) {
+  for (;;) {
+    const jobs = inGuest(() => runtime.executePendingJobs())
+    if (jobs.error) { failWith(jobs.error, setup); return false }
+    jobs.dispose()
+    const state = vm.getPromiseState(program)
+    if (state.type === 'fulfilled') {
+      finishValue(state, program, setup)
+      return true
+    }
+    if (state.type === 'rejected') { failWith(state.error, setup); return false }
+    pump()
+    if (inFlight === undefined && !runtime.hasPendingJob()) {
+      fail(setup ? 'PRELUDE_FAILED' : 'PROGRAM_PENDING', 'waiting on a promise nothing will settle')
+      return false
+    }
+    await receiveReply()
   }
+}
+
+async function receiveReply() {
   if (inFlight !== undefined && !replies.has(inFlight.id)) await nextEvent()
   if (inFlight !== undefined && replies.has(inFlight.id)) {
     const answer = replies.get(inFlight.id)
     replies.delete(inFlight.id)
     inGuest(() => settleInFlight(answer))
   }
-  return false
 }
 
-let program
+async function evaluate(source, setup) {
+  const evaluated = inGuest(() => vm.evalCode(source, setup ? 'prelude.js' : 'program.js', { type: 'global' }))
+  if (evaluated.error) { failWith(evaluated.error, setup); return false }
+  try { return await settle(evaluated.value, setup) } finally { evaluated.value.dispose() }
+}
+
 try {
-  const source = `${prelude}\n(async function program() {\n${workerData.code}\n})()`
-  const evaluated = inGuest(() => vm.evalCode(source, 'program.js'))
-  if (evaluated.error) failWith(evaluated.error)
-  else {
-    program = evaluated.value
-    while (!await step()) { /* until the program settles */ }
+  if (await evaluate(`${prelude}\n${workerData.prelude ?? ''}`, true)) {
+    await evaluate(`(async function program() {\n${workerData.code}\n})()`, false)
   }
 } catch (error) {
   fail(projectionFailureCode(error), error instanceof Error ? error.message : 'guest failure')
 } finally {
-  program?.dispose()
   for (const entry of queue) entry.deferred.dispose()
   if (inFlight !== undefined) inFlight.deferred.dispose()
   vm.dispose()

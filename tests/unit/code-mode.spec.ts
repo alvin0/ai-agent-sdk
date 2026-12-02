@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createAgentRuntime, ModelAdapter, ToolCallId } from '@alvin0/ai-agent-sdk-core'
 import type { GenerateOptions, StreamChunk, RuntimeAgentRunEvent, RuntimeAgentSessionOptions } from '@alvin0/ai-agent-sdk-core'
-import { defineTool } from '@alvin0/ai-agent-sdk-core/agent'
+import { createMemorySpillStore, defineTool } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
 import { defineModelProviderPlugin } from '@alvin0/ai-agent-sdk-core/provider'
 import {
@@ -29,6 +29,7 @@ const slow = defineTool({
 })
 
 interface RunOptions {
+  readonly mode?: 'basic' | 'deep-human-in-loop'
   readonly tools?: readonly ToolDefinition[]
   readonly session?: RuntimeAgentSessionOptions
   readonly grant?: readonly string[] | false
@@ -59,7 +60,7 @@ async function runCode(tool: ToolDefinition, code: string, options: RunOptions =
     const grant = options.grant ?? children.map(child => child.name)
     const session = runtime.agent({
       id: 'code', model: { provider: 'fixture', id: 'scripted' }, instructions: 'Use code.',
-      tools: [tool, ...children], maxTurns: 4, compaction: false,
+      mode: options.mode ?? 'basic', tools: [tool, ...children], maxTurns: 4, compaction: false,
     }).createSession({
       ...grant === false ? {} : { experimentalPrograms: [{ tool: tool.name, allow: [...grant], maxCalls: 10 }] },
       ...options.session,
@@ -86,7 +87,7 @@ describe('code-mode tool', () => {
       return { logs: [], result: child.ok ? child.value : child.code }
     })
     const outputs = await runCode(createCodeModeTool({ executor, prelude: 'const helper = 1' }), 'return 42')
-    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: { value: 42 } } }))
+    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: { value: 42 }, toolsUsed: [{ name: "double", calls: 1, failed: 0 }] } }))
     const [request] = executor.requests
     expect(request?.code).toBe('return 42')
     expect(request?.prelude).toBe('const helper = 1')
@@ -104,7 +105,7 @@ describe('code-mode tool', () => {
   it('passes executor errors to the model with their code', async () => {
     const executor = fakeExecutor(async () => ({ logs: [], error: { code: 'PROGRAM_FAILED', message: 'boom' } }))
     const outputs = await runCode(createCodeModeTool({ executor }), 'throw 1')
-    expect(outputs).toContainEqual(expect.objectContaining({ isError: true }))
+    expect(text(outputs)).toContain('PROGRAM_FAILED')
     expect(text(outputs)).toContain('PROGRAM_FAILED')
   })
 
@@ -124,7 +125,45 @@ describe('code-mode tool', () => {
   it('returns captured logs next to the result', async () => {
     const executor = fakeExecutor(async () => ({ logs: ['a', 'b'], result: true }))
     const outputs = await runCode(createCodeModeTool({ executor }), 'return true')
-    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: true, logs: ['a', 'b'] } }))
+    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: true, logs: ['a', 'b'], toolsUsed: [] } }))
+  })
+
+  it('retains usage and bounded logs on a guest error', async () => {
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { maxLogBytes: 9 } })
+    const code = 'console.info("ok");console.warn("x");console.error("界");await tools.double({n: 1});await tools.denied({})'
+    const out = await runCode(tool, code)
+    // A failed program stays a failed tool call; the diagnostics ride in the model-facing message.
+    const failure = out.find(entry => (entry as { isError?: boolean }).isError) as
+      { error: { code: string; message: string } } | undefined
+    expect(failure?.error.code).toBe('PROGRAM_FAILED')
+    const [summary, details] = failure!.error.message.split('\n')
+    expect(summary).toContain('PROGRAM_TOOL_NOT_ALLOWED')
+    expect(JSON.parse(details!)).toEqual({
+      logs: ['ok', 'warn: x'], logsDropped: { entries: 1, bytes: 10 },
+      toolsUsed: [{ name: 'double', calls: 1, failed: 0 }, { name: 'denied', calls: 1, failed: 1 }],
+    })
+  })
+
+  it('spills the rendered envelope through the core store', async () => {
+    const store = createMemorySpillStore()
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
+    const out = await runCode({ ...tool, maxOutputTokens: 20 }, 'console.log("seen"); return "x".repeat(4000)',
+      { session: { spillStore: store } })
+    expect(text(out)).toContain('read_tool_output')
+    const record = out[0] as { meta: { outputSpilled: { locator: string } } }
+    const saved = await store.read(record.meta.outputSpilled.locator, { offset: 0, limit: 8000 })
+    expect(JSON.parse(saved!.text)).toEqual({ result: 'x'.repeat(4000), logs: ['seen'], toolsUsed: [] })
+  })
+
+  it('lets post-policy replace the complete outer output', async () => {
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
+    const out = await runCode(tool, 'console.log("secret");return "secret"', { session: {
+      interceptors: [{ name: 'redact', async after() {
+        return { kind: 'replace', content: [{ type: 'text', text: 'redacted' }] }
+      } }],
+    } })
+    expect(text(out)).toContain('redacted')
+    expect(text(out)).not.toContain('secret')
   })
 
   it('validates options eagerly', () => {
@@ -141,19 +180,19 @@ describe('code-mode-quickjs executor', () => {
     ['sync', 'const a = tools.double({ n: 2 }); return [a.value, callTool("double", { n: a.value }).value, callTool("double", { n: 1 }).value]'],
   ] as const)('runs %s code in a real QuickJS worker', async (mode, code) => {
     const outputs = await runCode(createCodeModeTool({ executor: createQuickJsCodeExecutor({ mode }) }), code)
-    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: [4, 8, 2] } }))
+    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: [4, 8, 2], toolsUsed: [{ name: "double", calls: 3, failed: 0 }] } }))
   }, 20_000)
 
   it.each(['sync', 'async'] as const)('supports quoted names in %s mode', async mode => {
     const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor({ mode }) })
     const code = (mode === 'sync' ? 'return ' : 'return await ') + "tools['a-b']({n: 3})"
     const outputs = await runCode(tool, code, { tools: [{ ...double, name: 'a-b' }] })
-    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: { value: 6 } } }))
+    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: { value: 6 }, toolsUsed: [{ name: 'a-b', calls: 1, failed: 0 }] } }))
   }, 20_000)
 
   it('exposes the granted catalog as TOOLS', async () => {
     const outputs = await runCode(createCodeModeTool({ executor: createQuickJsCodeExecutor() }), 'return TOOLS.map(tool => tool.name)')
-    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: ['double'] } }))
+    expect(outputs).toContainEqual(expect.objectContaining({ value: { result: ['double'], toolsUsed: [] } }))
   }, 20_000)
 
   it('fails closed when QuickJS is not installed', async () => {
@@ -165,8 +204,42 @@ describe('code-mode-quickjs executor', () => {
   it('stops a CPU loop with the guest CPU limit', async () => {
     const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { cpuMs: 100 } })
     const outputs = await runCode(tool, 'for (;;) {}')
-    expect(outputs).toContainEqual(expect.objectContaining({ isError: true }))
+    expect(text(outputs)).toContain('PROGRAM_FAILED')
   }, 20_000)
+
+  it('excludes time waiting for child approval from the wall-clock budget', async () => {
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs: 300 } })
+    let asked = false
+    const out = await runCode(tool, 'return await tools.double({ n: 3 })', { session: {
+      interceptors: [{ name: 'ask', async before(call) {
+        return call.toolName === 'double' ? { kind: 'ask' } : { kind: 'allow' }
+      } }],
+      approvals: { async request(_request, signal) {
+        asked = true
+        await new Promise(resolve => setTimeout(resolve, 600))
+        return signal?.aborted ? 'abort' : 'allow'
+      } },
+    } })
+    expect(asked).toBe(true)
+    expect(out).toContainEqual(expect.objectContaining({ value: {
+      result: { value: 6 }, toolsUsed: [{ name: 'double', calls: 1, failed: 0 }],
+    } }))
+  })
+  it('excludes time waiting for SDK user input', async () => {
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs: 300 } })
+    const questions = [{ id: 'pick', header: 'Pick', question: 'Choose one', options: [
+      { label: 'One', description: 'First' }, { label: 'Two', description: 'Second' },
+    ] }]
+    const out = await runCode(tool, 'return await tools.request_user_input(' + JSON.stringify({ questions }) + ')', {
+      grant: ['request_user_input'], mode: 'deep-human-in-loop', session: { userInput: { async request() {
+        await new Promise(resolve => setTimeout(resolve, 600))
+        return { answers: { pick: { answers: ['One'] } } }
+      } } },
+    })
+    expect(out).toContainEqual(expect.objectContaining({ value: {
+      result: { answers: { pick: { answers: ['One'] } } }, toolsUsed: [{ name: 'request_user_input', calls: 1, failed: 0 }],
+    } }))
+  })
 
   it('enforces the wall-clock limit across child calls', async () => {
     const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs: 300 } })
@@ -187,7 +260,7 @@ describe('code-mode-quickjs executor', () => {
   ] as const)('keeps the %s tools namespace from posing as a promise', async (mode, code) => {
     const outputs = await runCode(createCodeModeTool({ executor: createQuickJsCodeExecutor({ mode }) }), code)
     const expected = mode === 'async' ? ['undefined', true, 'undefined'] : ['undefined', 'undefined', 'function']
-    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: expected } }))
+    expect(outputs).toContainEqual(expect.objectContaining({ isError: false, value: { result: expected, toolsUsed: [] } }))
   }, 20_000)
 
   it('validates options eagerly', () => {

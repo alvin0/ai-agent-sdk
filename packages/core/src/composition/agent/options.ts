@@ -1,3 +1,4 @@
+import { captureSessionCodeMode } from '../../agent/tool/code-mode.ts'
 import { captureProgramGrants } from '../../agent/tool/nested.ts'
 import { captureOutputFormat } from '../../agent/define/output-format.ts'
 import { objectValue, optionalAbortSignal, ownData } from '../common/data.ts'
@@ -19,7 +20,8 @@ import { resolveToolErrorRendering } from '../../agent/tool/errors.ts'
 const KEYS = new Set(['signal', 'additionalInstructions', 'onEvent', 'imagePolicy', 'documentPolicy',
   'structuredOutput', 'includeTraceEvents', 'model', 'maxTokens'])
 const SESSION_KEYS = new Set(['conversationId', 'tools', 'toolSources', 'skills', 'memory', 'skillCwd',
-  'userInput', 'approvals', 'spillStore', 'experimentalPrograms', 'interceptors', 'contextSections', 'hooks',
+  'userInput', 'approvals', 'spillStore', 'experimentalCodeMode', 'experimentalPrograms',
+  'interceptors', 'contextSections', 'hooks',
     'usagePolicy', 'historyLimits',
   'imageRetention', 'toolErrorRendering', 'strictSkillCandidates', 'onSkillDiagnostic',
   'ledgerLimits',
@@ -71,6 +73,7 @@ export function captureRuntimeSessionOptions(input: unknown): RuntimeAgentSessio
   return Object.freeze(definedFields({
     conversationId: value.conversationId as string, tools, toolSources, skills, memory,
     skillCwd: value.skillCwd as string, userInput, approvals, spillStore, experimentalPrograms,
+    experimentalCodeMode: captureSessionCodeMode(value.experimentalCodeMode),
     interceptors, contextSections, hooks, usagePolicy,
     imageRetention, toolErrorRendering,
     strictSkillCandidates, onSkillDiagnostic,

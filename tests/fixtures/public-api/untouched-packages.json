@@ -81,6 +81,9 @@
           "EmbeddingResult",
           "EmbeddingUsageReport",
           "EndProviderAttemptInput",
+          "ExperimentalCodeModeConfig",
+          "ExperimentalCodeModeProvider",
+          "ExperimentalCodeModeScope",
           "FAILOVER_POLICY",
           "FailoverEvent",
           "FailoverMember",
@@ -403,7 +406,7 @@
           "withRetry",
           "withoutRunReport"
         ],
-        "declarationSha256": "d3a8c7b717d4f1c2e84743adad72e3af116ea2e40b6eb7f017b58f571a5f1635"
+        "declarationSha256": "1e8503d7acc80bc678f378063deb460264e8ff212530f1f5f40011f703dc7572"
       },
       "./agent": {
         "exports": [

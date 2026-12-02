@@ -37,7 +37,7 @@ export function programSectionId(tool: string): string {
 
 const MAX_PROGRAM_GRANTS = 16
 const MAX_GRANTED_TOOLS = 64
-const MAX_PROGRAM_CALLS = 1_000
+export const MAX_PROGRAM_CALLS = 1_000
 
 function grantedToolNames(allow: unknown, tool: string): unknown[] {
   // Copy once, then validate the copy: the host's array is read exactly one time.
@@ -153,6 +153,7 @@ export type NestedLoadResult =
 
 /** The capability a program tool uses to call other tools. */
 export interface NestedToolPort {
+  experimentalOnWait?(listener: (waiting: boolean) => void): () => void
   /**
    * With `retain`, a successful result also carries `handle`, or
    * `retainRefused` with the reason the store refused it.

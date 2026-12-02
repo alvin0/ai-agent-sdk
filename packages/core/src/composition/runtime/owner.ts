@@ -29,6 +29,7 @@ import { createRuntimeAgentTeam } from '../team/runtime.ts'
 import type { RuntimeAgentTeam, RuntimeAgentTeamOptions, RuntimeTeamRegistration } from '../team/types.ts'
 
 interface RuntimeCompositionOwnerInput {
+  codeMode?: RuntimeOwnerOptions['experimentalCodeMode']
   registry: ModelRegistry
   operations: RuntimeOperations
   platform: RuntimePlatform
@@ -48,6 +49,7 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
   readonly registry: ModelRegistry
   readonly operations: RuntimeOperations
   private closing: Promise<RuntimeCloseReport> | undefined
+  private readonly codeMode: RuntimeOwnerOptions['experimentalCodeMode']
   private readonly catalogs: RuntimeModelCatalog
   private readonly embeddings: RuntimeEmbedding
   private readonly teams: RuntimeTeamRegistration[] = []
@@ -68,6 +70,7 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
   constructor(input: RuntimeCompositionOwnerInput) {
     const { registry, operations, platform, resources, observation, resource, topology, selection,
       providersOwned, exporters, closeTimeoutMs, embeddingRegistry = new EmbeddingRegistry() } = input
+    this.codeMode = input.codeMode
     this.platform = platform
     this.resources = resources
     this.observation = observation
@@ -105,7 +108,7 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
   }
   agent(input: RuntimeAgentBindingInput): RuntimeAgent {
     this.operations.assertActive()
-    return createRuntimeAgent(this, bindRuntimeAgentDefinition(input, this.selection))
+    return createRuntimeAgent(this, bindRuntimeAgentDefinition(input, this.selection, this.codeMode))
   }
   team(input: RuntimeAgentTeamOptions): RuntimeAgentTeam {
     const registration = createRuntimeAgentTeam(this, input, closed => this.retireTeam(closed))
@@ -193,6 +196,7 @@ export async function createRuntimeCompositionOwner(
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       })
     return new RuntimeCompositionOwner({
+      codeMode: options.experimentalCodeMode,
       registry, operations: new RuntimeOperations(resources), platform, resources, observation, resource,
       topology: providerTopology(plan.selection), selection: plan.selection,
       providersOwned: capabilities.providers, exporters: capabilities.exporters,

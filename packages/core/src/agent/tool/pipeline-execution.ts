@@ -4,6 +4,7 @@ import {
   renderJsonValue, type ToolExecutionResult, type ToolFailure, type ToolRunContext, type ToolSuccess,
 } from './definition.ts'
 import { TOOL_ERROR_CODES, ToolError, toolErrorDisposition } from './errors.ts'
+import { bindChildWaits } from './program-waits.ts'
 import { bindNestedToolPort } from './nested.ts'
 import type { AuthorizedToolCall } from './pipeline.ts'
 import { messageOf, toolFailure } from './pipeline-support.ts'
@@ -23,6 +24,7 @@ export async function executeToolBody(call: AuthorizedToolCall, signal: AbortSig
       else extraContext.push(...content)
     },
   }
+  bindChildWaits(call.options.call, runContext)
   bindNestedToolPort(call, runContext)
   let value: JsonValue | undefined
   try {

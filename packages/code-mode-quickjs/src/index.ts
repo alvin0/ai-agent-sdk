@@ -1,5 +1,7 @@
+import { normalizeCode } from '@alvin0/ai-agent-sdk-code-mode'
 import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { wallTimer } from './wall-timer.ts'
 import { Worker } from 'node:worker_threads'
 import type {
   CodeModeBridge, CodeModeExecutor, CodeModeRequest, CodeModeRunResult,
@@ -17,7 +19,7 @@ export interface QuickJsCodeExecutorOptions {
    * `async` (default): code is the body of an async function; `await` and
    * `Promise.all` work, children still run one at a time.
    * `sync`: code is the body of a synchronous function; `callTool` returns
-   * the value directly and code using `async`/`await` is refused.
+   * the value directly. Standalone async arrows can await these calls.
    */
   readonly mode?: 'async' | 'sync'
   /**
@@ -66,12 +68,13 @@ function entryUrl(entry: string): { readonly url: string; readonly path: string 
 }
 
 /** Forward one guest request to the bridge and post the answer back. */
-function answer(worker: Worker, bridge: CodeModeBridge, message: WorkerMessage, settled: () => boolean): void {
+function answer(post: (message: unknown) => void, bridge: CodeModeBridge,
+  message: WorkerMessage, settled: () => boolean): void {
   const id = message.id
   if (id === undefined) return
   if (message.type === 'load') {
     const loaded = bridge.load(String(message.handle))
-    worker.postMessage(loaded.ok
+    post(loaded.ok
       ? { id, ok: true, body: { value: loaded.value, schema: loaded.schema, provenance: loaded.provenance } }
       : { id, ok: false, code: loaded.code, message: loaded.message })
     return
@@ -80,44 +83,65 @@ function answer(worker: Worker, bridge: CodeModeBridge, message: WorkerMessage, 
   void bridge.call(String(message.tool), message.args ?? {}, { retain: message.retain === true }).then((result) => {
     if (settled()) return
     if (!result.ok) {
-      worker.postMessage({ id, ok: false, code: result.code, message: result.message })
+      post({ id, ok: false, code: result.code, message: result.message })
       return
     }
-    worker.postMessage({ id, ok: true, body: {
+    post({ id, ok: true, body: {
       value: result.value, schema: result.schema,
       ...result.handle === undefined ? {} : { handle: result.handle },
       ...result.retainRefused === undefined ? {} : { retainRefused: result.retainRefused },
     } })
-  }, () => { if (!settled()) worker.postMessage(refused) })
+  }, () => { if (!settled()) post(refused) })
 }
 
 const failure = (code: string, message: string): CodeModeRunResult => ({ logs: [], error: { code, message } })
 
+interface WorkerRun {
+  settled: boolean
+  readonly dropped: BigInt64Array
+  readonly wake: Int32Array | undefined
+}
+
+function replyToWorker(worker: Worker, run: WorkerRun) {
+  return (message: unknown) => {
+    worker.postMessage(message)
+    if (run.wake) {
+      Atomics.add(run.wake, 0, 1)
+      Atomics.notify(run.wake, 0)
+    }
+  }
+}
+
 /** Settle one run from the worker's messages, the wall-clock timer and the abort signal. */
 function settleWorker(
-  worker: Worker, request: CodeModeRequest, bridge: CodeModeBridge, run: { settled: boolean },
+  worker: Worker, request: CodeModeRequest, bridge: CodeModeBridge, run: WorkerRun,
 ): Promise<CodeModeRunResult> {
   const { limits, signal } = request
+  const logs: string[] = []
+  const post = replyToWorker(worker, run)
   const isSettled = (): boolean => run.settled
   return new Promise<CodeModeRunResult>((settle) => {
-    const timer = setTimeout(() => finish(failure('PROGRAM_DEADLINE',
-      `the program exceeded ${String(limits.wallMs)}ms`)), limits.wallMs)
+    const cancelTimer = wallTimer(request, () => finish(failure('PROGRAM_DEADLINE',
+      `the program exceeded ${String(limits.wallMs)}ms`)))
     const abort = (): void => finish(failure('TOOL_ABORTED', 'the program was cancelled'))
     function finish(result: CodeModeRunResult): void {
       if (run.settled) return
       run.settled = true
-      clearTimeout(timer)
+      cancelTimer()
       signal.removeEventListener('abort', abort)
-      settle(result)
+      const entries = Number(Atomics.load(run.dropped, 0))
+      const bytes = Number(Atomics.load(run.dropped, 1))
+      settle({ ...result, logs, ...entries ? { logsDropped: { entries, bytes } } : {} })
     }
     if (signal.aborted) { abort(); return }
     signal.addEventListener('abort', abort, { once: true })
     worker.on('message', (message: WorkerMessage) => {
       if (run.settled) return
       try {
-        if (message.type === 'result') finish({ logs: [], result: message.value as JsonValue })
+        if (message.type === 'log') logs.push(String(message.value))
+        else if (message.type === 'result') finish({ logs: [], result: message.value as JsonValue })
         else if (message.type === 'error') finish(failure(String(message.code), String(message.message)))
-        else if (message.type === 'call' || message.type === 'load') answer(worker, bridge, message, isSettled)
+        else if (message.type === 'call' || message.type === 'load') answer(post, bridge, message, isSettled)
       } catch {
         finish(failure('EXECUTOR_FAILED', 'the host could not process the program request'))
       }
@@ -154,14 +178,19 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
         return failure('EXECUTOR_UNAVAILABLE', 'the code executor is not installed')
       }
       const { limits } = request
-      const code = request.prelude === undefined ? request.code : `${request.prelude}\n${request.code}`
+      if (Buffer.byteLength(request.code) > limits.maxSourceBytes) {
+        return failure('PROGRAM_SOURCE_TOO_LARGE', 'program source exceeds the byte limit')
+      }
+      const code = normalizeCode(request.code, mode)
+      const wake = mode === 'sync' ? new Int32Array(new SharedArrayBuffer(4)) : undefined
+      const run = { settled: false, dropped: new BigInt64Array(new SharedArrayBuffer(16)), wake }
       const worker = new Worker(workerFile, {
         workerData: {
-          code, quickjsEntry: entry.url, catalog: request.catalog,
+          code, wake, prelude: request.prelude, dropped: run.dropped, quickjsEntry: entry.url, catalog: request.catalog,
           limits: {
-            cpuMs: limits.cpuMs, heapBytes: limits.memoryBytes,
-            // The source limit applies to the model's code; the host's prelude is extra.
-            maxSourceBytes: limits.maxSourceBytes + Buffer.byteLength(code) - Buffer.byteLength(request.code),
+            maxLogBytes: limits.maxLogBytes, cpuMs: limits.cpuMs, heapBytes: limits.memoryBytes,
+            // The raw source was checked before generating the guest wrapper.
+            maxSourceBytes: Buffer.byteLength(code),
             maxProjectionBytes: limits.maxResultBytes, maxReplyBytes,
           },
         },
@@ -169,7 +198,6 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
         resourceLimits: { maxOldGenerationSizeMb: workerHeapMb, maxYoungGenerationSizeMb: 16 },
       })
       const exited = new Promise<void>(resolve => worker.once('exit', () => { observe('workerExited'); resolve() }))
-      const run = { settled: false }
       try {
         observe('workerStarted')
         return await settleWorker(worker, request, bridge, run)

@@ -1,6 +1,7 @@
 import {
   ModelRegistry, defineAgent, defineSkill, defineTool,
   type AgentCompactionOptions, type CapabilityIdentityConflict, type NativeToolSchema,
+  type ExperimentalCodeModeProvider, type RuntimeAgentSessionOptions, type AgentRuntimeOptions,
 } from '@alvin0/ai-agent-sdk-core'
 import type {
   AgentInvocationOptions, AgentRuntimeLimits, AgentSessionSnapshot,
@@ -65,9 +66,20 @@ const compaction = {
   auto: true, maxInputTokens: 8_000, retainTokens: 2_000, maxSummaryTokens: 512,
 } satisfies AgentCompactionOptions
 
+const codeProvider = {
+  id: 'installed-provider', limits: { wallMs: 1000 },
+  createTool({ name }) { return defineTool({ name, description: 'Fixture', parameters: {}, execute: () => 1 }) },
+} satisfies ExperimentalCodeModeProvider
+const infrastructure = {
+  experimentalCodeMode: codeProvider,
+} satisfies Pick<AgentRuntimeOptions, 'experimentalCodeMode'>
+const scope = { experimentalCodeMode: { maxCalls: 1 } } satisfies RuntimeAgentSessionOptions
+void infrastructure
+
 const definition = defineAgent({
   id: 'installed-author-agent', provider: 'fixture', model: 'fixture-model',
   instructions: 'Use the installed author surfaces.', tools: [tool], nativeTools,
+  experimentalCodeMode: { provider: codeProvider, allow: [tool.name] },
   skills: [skill], compaction, maxTurns: 7, maxToolCalls: 11,
 })
 declare const registry: ModelRegistry
@@ -75,7 +87,7 @@ const runtimeLimits = {
   modelTimeoutMs: 2_000, maxModelRequestBytes: 32_768, maxModelStreamEvents: 128,
   maxToolDurationMs: 1_000, maxParallelToolCalls: 2, observerTimeoutMs: 1_000,
 } satisfies AgentRuntimeLimits
-const session = definition.createSession({ registry, runtimeLimits })
+const session = definition.createSession({ registry, runtimeLimits, ...scope })
 const snapshot = session.snapshot() satisfies AgentSessionSnapshot
 const resumed = definition.resumeSession({ registry, snapshot, compaction: false })
 const invocation = { signal: new AbortController().signal,

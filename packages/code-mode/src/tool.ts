@@ -1,6 +1,6 @@
 import { defineTool, experimentalNestedToolPort, ToolError } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
-import type { JsonValue } from '@alvin0/ai-agent-sdk-core/tools'
+import { countedBridge, programFailure, programOutput } from './output.ts'
 import { renderCodeModeTypes } from './render-types.ts'
 import { DEFAULT_CODE_MODE_LIMITS, type CodeModeExecutor, type CodeModeLimits } from './types.ts'
 
@@ -10,7 +10,7 @@ const DEFAULT_DESCRIPTION = [
   'Run a short async JavaScript function body that calls tools and returns JSON.',
   'Use `await tools.<name>(args)` with the declarations in context when available.',
   '`await callTool(name, args)` resolves to the tool\'s value and rejects on failure.',
-  'End with `return <json>`; only that result comes back to you.',
+  'End with `return <json>`; the response includes the result and diagnostics.',
   'TOOLS lists the tools it may call with their parameters and output schema.',
   '`await callToolResult(name, args, { retain: true })` also returns a handle;',
   '`await loadResult(handle)` reads it back in a later run this turn.',
@@ -83,24 +83,20 @@ export function createCodeModeTool(options: CodeModeToolOptions): ToolDefinition
       if (port === undefined) {
         throw ToolError.respondToModel('code execution is not enabled for this session', 'PROGRAM_NOT_GRANTED')
       }
-      const bridge = { call: port.call.bind(port), load: port.load.bind(port) }
+      const { bridge, counts } = countedBridge(port)
       let run
       try {
         run = await executor.execute({
           code: args.code, catalog: port.catalog(), limits, signal: context.signal,
+          ...port.experimentalOnWait ? { waits: port.experimentalOnWait.bind(port) } : {},
           ...prelude === undefined ? {} : { prelude },
         }, bridge)
       } catch {
-        // An executor bug is not a sandbox escape, but it is not a result either.
-        throw ToolError.respondToModel('the code executor failed', 'EXECUTOR_FAILED')
+        run = { logs: [], error: { code: 'EXECUTOR_FAILED', message: 'the code executor failed' } }
       }
-      if (run.error !== undefined) throw ToolError.respondToModel(run.error.message, run.error.code)
-      const result: JsonValue = run.result ?? null
-      if (byteLength(JSON.stringify(result)) > limits.maxResultBytes) {
-        const message = `the result exceeds ${String(limits.maxResultBytes)} bytes`
-        throw ToolError.respondToModel(message, 'PROGRAM_RESULT_TOO_LARGE')
-      }
-      return run.logs.length === 0 ? { result } : { result, logs: [...run.logs] }
+      const output = programOutput(run, limits, Array.from(counts.values(), count => ({ ...count })))
+      if (output.error !== undefined) throw programFailure(output)
+      return output
     },
   })
 }

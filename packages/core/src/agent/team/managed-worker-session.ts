@@ -30,3 +30,15 @@ export async function workerDefinition(options: ManagedAgentTeamOptions,
   const specialty = request.specialty === undefined ? '' : ` Your specialization is: ${request.specialty}.`
   return cloneAgent(template, { id: request.name, name: request.name, instructions: template.instructions + specialty })
 }
+
+export function roleCode(definition: DefinedAgent, tools: readonly string[],
+  available: readonly string[], session: AgentSessionOptions['experimentalCodeMode'],
+): NonNullable<AgentSessionOptions['experimentalCodeMode']> {
+  const config = definition.experimentalCodeMode
+  if (!config || session === false) return false
+  const agent = config === true ? {} : config
+  const name = agent.toolName ?? 'run_code'
+  if (!tools.includes(name)) return false
+  const allow = (session?.allow ?? agent.allow ?? available).filter(child => child !== name && tools.includes(child))
+  return { ...session, allow }
+}

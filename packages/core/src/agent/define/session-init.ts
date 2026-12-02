@@ -1,9 +1,11 @@
+import { captureSessionCodeMode, resolveCodeMode } from '../tool/code-mode.ts'
+import { captureProgramGrants } from '../tool/nested.ts'
 import { captureContextSections } from '../context/section.ts'
 import type { ContextSection } from '../context/types.ts'
 import { SkillCatalog, createSkillTools, type SkillLookupOptions } from '../skill/index.ts'
 import type { AgentDefinition } from './definition.ts'
 import type { AgentSessionOptions } from './session/types.ts'
-import { type ToolCatalog } from '../tool/registry.ts'
+import { ToolRegistry } from '../tool/registry.ts'
 import { toolCatalog } from './session/common.ts'
 
 export function sessionContextSections(
@@ -41,7 +43,7 @@ function skillCandidateOptions(options: AgentSessionOptions) {
 export function sessionCatalog(
   definition: AgentDefinition, options: AgentSessionOptions, skills: SkillCatalog | undefined,
   lookup: () => SkillLookupOptions,
-): ToolCatalog | undefined {
+): ToolRegistry | undefined {
   const skillTools = skills === undefined ? [] : createSkillTools(skills, definition.skillOptions, lookup)
   const access = options.team?.tools === 'reporting' ? 'reporting' as const : 'full' as const
   const teamTools = options.team?.tools === false
@@ -61,3 +63,30 @@ export function teamAttachmentOptions(options: AgentSessionOptions): Record<stri
   }
 }
 
+
+// `defaults` excludes generated skill and team tools: a code-only grant must not take them from the model.
+function codeModeNames(definition: AgentDefinition, options: AgentSessionOptions, catalog?: ToolRegistry) {
+  return {
+    names: catalog?.names() ?? [],
+    defaults: toolCatalog(definition.tools, options.tools)?.names() ?? [],
+  }
+}
+
+export function sessionCodeMode(definition: AgentDefinition, options: AgentSessionOptions, catalog?: ToolRegistry) {
+  if (definition.experimentalCodeMode === undefined && options.experimentalCodeMode === undefined) {
+    return { options, catalog }
+  }
+  const scoped = captureSessionCodeMode(options.experimentalCodeMode)
+  const code = resolveCodeMode(undefined, definition.experimentalCodeMode, scoped,
+    codeModeNames(definition, options, catalog))
+  if (!code) return { options, catalog }
+  const registry = catalog ?? new ToolRegistry()
+  if (registry.has(code.tool.name) || definition.nativeTools.some(tool => tool.name === code.tool.name)) {
+    throw new TypeError('Code mode tool name already exists: ' + code.tool.name)
+  }
+  const programs = [...options.experimentalPrograms ?? [], code.grant]
+  const experimentalPrograms = Object.freeze(Array.from(captureProgramGrants(programs),
+    ([tool, grant]) => Object.freeze({ tool, ...grant })))
+  registry.register(code.tool)
+  return { catalog: registry, options: Object.freeze({ ...options, experimentalPrograms }) }
+}

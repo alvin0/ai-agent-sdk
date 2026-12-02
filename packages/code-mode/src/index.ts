@@ -14,3 +14,5 @@ export {
   type CodeModeToolOptions,
 } from './tool.ts'
 export { renderCodeModeTypes } from './render-types.ts'
+export { normalizeCode } from './normalize.ts'
+export { codeMode } from './provider.ts'

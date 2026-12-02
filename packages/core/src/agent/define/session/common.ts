@@ -46,7 +46,7 @@ export function toolCatalog(
   defined: readonly ToolDefinition<any>[],
   additional: ToolCatalog | readonly ToolDefinition<any>[] | undefined,
   generated: readonly ToolDefinition<any>[] = [],
-): ToolCatalog | undefined {
+): ToolRegistry | undefined {
   if (defined.length === 0 && additional === undefined && generated.length === 0) return undefined
   const registry = new ToolRegistry()
   for (const tool of defined) registry.register(tool)

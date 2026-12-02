@@ -67,6 +67,7 @@ function sessionCapabilityFields(options: RuntimeAgentSessionOptions) {
 
 function sessionExecutionFields(options: RuntimeAgentSessionOptions) {
   return {
+    ...options.experimentalCodeMode === undefined ? {} : { experimentalCodeMode: options.experimentalCodeMode },
     ...(options.experimentalPrograms === undefined ? {} : { experimentalPrograms: options.experimentalPrograms }),
     ...(options.interceptors === undefined ? {} : { interceptors: options.interceptors }),
     ...(options.contextSections === undefined ? {} : { contextSections: options.contextSections }),

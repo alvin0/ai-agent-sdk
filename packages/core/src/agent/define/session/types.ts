@@ -1,3 +1,4 @@
+import type { ExperimentalCodeModeScope } from '../../tool/code-mode.ts'
 import type { ExperimentalProgramGrant } from '../../tool/nested.ts'
 import type { ApprovalBroker } from '../../tool/approval.ts'
 import type { ToolDefinition } from '../../tool/definition.ts'
@@ -120,6 +121,7 @@ export interface AgentRunEventBufferLimits {
 }
 
 export interface AgentSessionOptions {
+  readonly experimentalCodeMode?: false | ExperimentalCodeModeScope
   readonly registry: ModelRegistry
   /** Stable application-facing id; generated automatically when omitted. */
   readonly conversationId?: string

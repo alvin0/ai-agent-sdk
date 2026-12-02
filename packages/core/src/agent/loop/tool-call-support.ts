@@ -4,6 +4,7 @@ import type { ApprovalBroker } from '../tool/approval.ts'
 import type { ToolCallPosition, ToolExecutionResult } from '../tool/definition.ts'
 import { TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
 import { toolFailure, type prepareToolCall, type ToolInterceptor } from '../tool/pipeline.ts'
+import type { ProgramWaits } from '../tool/program-waits.ts'
 import type { ToolCatalog } from '../tool/registry.ts'
 import type { TraceRef } from '../trace/trace.ts'
 import type { History } from '../history/history.ts'
@@ -28,22 +29,25 @@ export interface ToolCallHost {
 export function withApprovalEvents(
   options: ToolCallHost,
   prepared: ReturnType<typeof prepareToolCall>,
-  trace: TraceRef,
+  trace: TraceRef, waits?: ProgramWaits,
 ): ReturnType<typeof prepareToolCall> {
+  let resume: (() => void) | undefined
   let approvalOperation: string | undefined
   return {
     ...prepared,
     options: {
       ...prepared.options,
       onApprovalRequest: async (request: Parameters<NonNullable<typeof prepared.options.onApprovalRequest>>[0]) => {
+        resume = waits?.start()
         approvalOperation = options.accounting?.startOperation('user-input', {
           toolCallId: request.callId,
           data: { action: 'approval', toolName: request.toolName },
         })
         await emitEvent(options, { type: 'approval-request', request, trace })
       },
-      ...options.accounting === undefined ? {} : {
+      ...options.accounting === undefined && !waits ? {} : {
         onApprovalSettled: (status: 'success' | 'error' | 'aborted', error?: unknown) => {
+          resume?.()
           if (approvalOperation !== undefined) {
             options.accounting?.endOperation(approvalOperation, status, error === undefined ? {} : { error })
             approvalOperation = undefined
