@@ -91,7 +91,7 @@ function targetComparisons(group: Row[], seed: number, lines: string[]) {
   return targetOnly
 }
 type Evidence = ReturnType<typeof load>
-function summarizeSuite(suite: Suite, data: Evidence, parts: string[][]) {
+function summarizeSuite(suite: Suite, data: Evidence, parts: string[][], attempts: Row[]) {
   const { rows, manifest, stop } = data
   const group = rows.filter((r) => r.suite === suite)
   const complete =
@@ -104,14 +104,16 @@ function summarizeSuite(suite: Suite, data: Evidence, parts: string[][]) {
     !stop &&
     requiredArms.every((a) => group.some((r) => r.arm === a)) &&
     ['development', 'held-out'].includes(manifest.phase)
-  const line = verdict(suite, cs, group, eligible)
+  const effects = sum(attempts.map((r) => r.effects))
+  const gateRows = suite === 's4' && effects ? attempts : group
+  const line = verdict(suite, cs, gateRows, eligible)
   const scores = requiredArms.map((arm) => {
     const subset = group.filter((r) => r.arm === arm)
     return arm.toUpperCase() + ' ' + subset.filter((r) => r.status === 'pass').length + '/' + subset.length
   })
   parts[0]!.push('- ' + suite.toUpperCase() + ' — ' + line + ' · đúng ' + scores.join(', ') + '.')
   parts[1]!.push(...comparisonTable(suite, cs), '')
-  const advice = recommendation(suite, cs, group, eligible)
+  const advice = recommendation(suite, cs, gateRows, eligible)
   parts[2]!.push('| ' + suite.toUpperCase() + ' | ' + advice + ' |')
   const targetOnly = suite === 's1' && complete ? targetComparisons(group, manifest.seed, parts[1]!) : []
   const armCounts = summarizeArms(group)
@@ -130,24 +132,33 @@ function summarizeSuite(suite: Suite, data: Evidence, parts: string[][]) {
     },
     formatErrors: group.filter((r) => r.formatError).length,
     programErrors: group.flatMap((r) => r.programErrors),
-    effects: sum(group.map((r) => r.effects)),
+    effects,
   }
 }
 export function analyze(dir: string) {
-  const { manifest, rows, stop } = load(dir)
-  const expected = manifest.slots.map(identity)
-  if (new Set(expected).size !== expected.length || rows.some((r, i) => identity(r) !== expected[i]))
-    throw Error('Slot mismatch')
-  if (!stop && rows.length !== expected.length) throw Error('Incomplete schedule')
-  const parts: string[][] = [[], [], [], []]
+  const evidence = load(dir)
+  const { manifest } = evidence
+  const selected = new Map<string, Row>()
+  for (const row of evidence.rows) {
+    const id = identity(row)
+    if (row.status !== 'infra' || selected.get(id)?.status === 'infra' || !selected.has(id)) selected.set(id, row)
+  }
+  const rows = manifest.slots.flatMap((slot) => selected.get(identity(slot)) ?? [])
+  const unresolved = manifest.slots.length - rows.filter((r) => r.status !== 'infra').length
+  const stop = unresolved ? evidence.stop : ''
+  if (!stop && rows.length !== manifest.slots.length) throw Error('Incomplete schedule')
+  const infraAttempts = evidence.rows.filter((r) => r.status === 'infra').length
+  const parts: [string[], string[], string[], string[]] = [[], [], [], []]
   const reports = [...new Set(manifest.slots.map((s) => s.suite))].map((suite) => {
-    return summarizeSuite(suite, { manifest, rows, stop }, parts)
+    const attempts = evidence.rows.filter((r) => r.suite === suite)
+    return summarizeSuite(suite, { manifest, rows, stop }, parts, attempts)
   })
   parts[3]!.push(
     'Cohort tác giả đã thấy. ' +
       (manifest.phase === 'offline' ? 'Model scripted.' : 'Một cấu hình model live.') +
       ' Không quy đổi USD. Không đo RSS tổng. Bootstrap theo task × repeat, 2.000 mẫu. Pilot chỉ kiểm tra harness.',
     'netPerPass dùng input chưa cache + output của mọi lượt chia số lượt đúng. totalPerPass tính cả cache.',
+    'Lượt infra (infra attempts): ' + infraAttempts + '.',
     'p50/p95 tính bằng ms.',
     'Δ là arm sau trừ arm gốc. CI ghi — khi một mẫu bootstrap có 0 lượt đúng và tỉ số không xác định.',
     ...(stop ? ['Dừng sớm. ' + stop] : []),

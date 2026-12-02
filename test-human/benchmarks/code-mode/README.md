@@ -18,7 +18,17 @@ Thứ tự ban đầu được xáo theo task và seed. Repeat 2 đảo repeat 1
 Thư mục evidence phải mới. Tạo `artifacts/spikes/CODE_MODE_KILL` để dừng.
 Guard dự trù input text theo byte UTF-8 và 4096 token cho framing, yêu cầu Responses giới hạn output
 trước mỗi round, rồi đối chiếu token provider với SDK. Nếu backend từ chối giới hạn, lượt dừng và giữ lỗi.
-Một lượt thiếu usage sẽ dừng toàn bộ run. Phân tích lại bằng:
+Mặc định, lỗi infra dừng run. `--infra-retries N` cho phép thử lại cùng slot tối đa N lần.
+Mọi lần thử đều được ghi vào `runs.jsonl`. Effect trái phép và sai lệch token dừng ngay.
+
+Dùng `--resume <dir>` với cùng model, effort, seed, suite, arm, task và số repeat.
+Runner kiểm tra evidence đã niêm phong và hash fixture trước khi chạy tiếp theo lịch gốc.
+`--dry-run --resume <dir>` in các slot còn lại và ngân sách.
+Khi resume, `--token-ceiling` giới hạn ngân sách riêng của phiên trong phần còn lại của trần gốc.
+Mỗi lần thử mới thiếu usage giữ toàn bộ dự trù của request đó trong ngân sách.
+Evidence cũ chỉ lưu token đã báo cáo. Báo cáo ghép cặp dùng kết quả gần nhất có trạng thái pass hoặc fail.
+
+Phân tích lại bằng:
 
 ```sh
 node test-human/benchmarks/code-mode/analyze.ts <run-dir>

@@ -63,6 +63,8 @@ export function plan(argv: string[]) {
       'dry-run': { type: 'boolean' },
       tasks: string,
       out: string,
+      resume: string,
+      'infra-retries': { ...string, default: '0' },
     },
   })
   const model = v.model,
@@ -82,7 +84,13 @@ export function plan(argv: string[]) {
   const selected = cohort.filter((t) => !ids || ids.includes(t.id))
   const slots = schedule(selected, requested, repeats, seed)
   const ceiling = integer(v['token-ceiling'] ?? '150000', 1)
-  return { model, effort, seed, repeats, ceiling, slots, selected, dryRun: !!v['dry-run'], out: v.out }
+  if (v.resume && v.out) throw Error('--out and --resume are mutually exclusive')
+  const infraRetries = integer(v['infra-retries'], 0)
+  return {
+    model, effort, seed, repeats, suites: suite, arms: requested, ceiling, slots, selected,
+    dryRun: !!v['dry-run'], out: v.out, resume: v.resume, infraRetries,
+    sessionCeiling: v['token-ceiling'] === undefined ? undefined : ceiling,
+  }
 }
 export const estimateSource =
   'Tổng token/lượt kể cả cache, làm tròn theo task và arm. Spike D: FILTER, JOIN, CONTROL. ' +

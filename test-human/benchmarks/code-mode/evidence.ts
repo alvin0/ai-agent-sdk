@@ -3,17 +3,33 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { requireIntegrityEntries } from '../../evaluation/integrity.ts'
-import type { plan, Slot } from './plan.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { identity, type plan, type Slot } from './plan.ts'
 import type { Row } from './attempt.ts'
 export const base = 'test-human/benchmarks/code-mode'
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
 export function json(dir: string, file: string, data: unknown) {
   writeFileSync(join(dir, file), JSON.stringify(data, null, 2) + '\n')
 }
-export function freeze(dir: string, p: ReturnType<typeof plan>, phase: string) {
-  mkdirSync(dirname(dir), { recursive: true })
-  mkdirSync(dir)
-  const files = [
+type Plan = ReturnType<typeof plan>
+interface Session {
+  startedAt: string
+  revision: string
+  hashes: Record<string, string>
+  slots: Slot[]
+  stop?: string
+}
+type Manifest = Pick<Plan, 'model' | 'effort' | 'seed' | 'repeats' | 'ceiling' | 'slots'> &
+  Partial<Pick<Plan, 'suites' | 'arms'>> & {
+    phase: string
+    provider: string
+    hashes: Record<string, string>
+    fixtureSha256: string
+    sessions?: Session[]
+  }
+const revision = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+function sourceFiles() {
+  return [
     ...readdirSync(base)
       .filter((f) => /\.(ts|json|md)$/.test(f))
       .map((f) => join(base, f)),
@@ -25,25 +41,29 @@ export function freeze(dir: string, p: ReturnType<typeof plan>, phase: string) {
     ),
     'pnpm-lock.yaml',
   ]
+}
+
+function hashesOf(files: string[]) {
+  return Object.fromEntries(files.map((f) => [f, hash(readFileSync(f))]))
+}
+function fixtures(p: Plan) {
+  return p.selected.map((t) => ({
+    suite: t.suite, id: t.id, prompt: t.prompt, expected: t.expected, ...(t.neutral ? { neutral: t.neutral } : {}),
+  }))
+}
+export function freeze(dir: string, p: Plan, phase: string) {
+  mkdirSync(dirname(dir), { recursive: true })
+  mkdirSync(dir)
+  const files = sourceFiles()
   execFileSync('tar', ['-czf', join(dir, 'sources.tar.gz'), ...files])
-  const hashes = Object.fromEntries(files.map((f) => [f, hash(readFileSync(f))]))
-  json(
-    dir,
-    'fixtures.json',
-    p.selected.map((t) => ({
-      suite: t.suite,
-      id: t.id,
-      prompt: t.prompt,
-      expected: t.expected,
-      ...(t.neutral ? { neutral: t.neutral } : {}),
-    })),
-  )
+  const hashes = hashesOf(files)
+  json(dir, 'fixtures.json', fixtures(p))
   const { selected: _selected, ...config } = p
   json(dir, 'manifest.json', {
     ...config,
     phase,
     provider: phase === 'offline' ? 'fixture' : 'codex',
-    revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    revision: revision(),
     node: process.version,
     hashes,
     fixtureSha256: hash(readFileSync(join(dir, 'fixtures.json'))),
@@ -64,16 +84,59 @@ export function load(dir: string) {
   const files = ['manifest.json', 'fixtures.json', 'runs.jsonl', 'summary.json', 'sources.tar.gz']
   requireIntegrityEntries(hashes, files)
   for (const f of files) if (hash(readFileSync(join(dir, f))) !== hashes[f]) throw Error('Hash mismatch: ' + f)
-  const manifest = JSON.parse(read('manifest.json')) as {
-    phase: string
-    slots: Slot[]
-    seed: number
-    fixtureSha256: string
-  }
+  const manifest = JSON.parse(read('manifest.json')) as Manifest
   if (manifest.fixtureSha256 !== hashes['fixtures.json']) throw Error('Fixture mismatch')
   const rows = read('runs.jsonl')
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l) as Row)
-  return { manifest, rows, stop: String(JSON.parse(read('summary.json')).stop) }
+  const expected = new Set(manifest.slots.map(identity))
+  if (expected.size !== manifest.slots.length || rows.some((r) => !expected.has(identity(r))))
+    throw Error('Slot mismatch')
+  const stop = manifest.sessions?.at(-1)?.stop ?? String(JSON.parse(read('summary.json')).stop)
+  return { manifest, rows, stop }
+}
+
+export function resumePlan(dir: string, p: Plan) {
+  const { manifest, rows, stop } = load(dir)
+  for (const key of ['model', 'effort', 'seed', 'repeats', 'slots', 'suites', 'arms'] as const) {
+    // Legacy manifests encode their suite and arm selection in the ordered schedule.
+    if ((key === 'suites' || key === 'arms') && manifest[key] === undefined) continue
+    if (!isDeepStrictEqual(manifest[key], p[key])) throw Error('Config mismatch: ' + key)
+  }
+  if (manifest.provider !== 'codex') throw Error('Config mismatch: provider')
+  if (hash(JSON.stringify(fixtures(p), null, 2) + '\n') !== manifest.fixtureSha256) throw Error('Fixture mismatch')
+  const hashes = hashesOf(sourceFiles())
+  for (const file of Object.keys(hashes)) {
+    const fixture = /fixture\.ts$|ptc-v1\.json$|tasks\.ts$|evaluation\/(cases|grading|paired-tools)\.ts$/.test(file)
+    if (fixture && hashes[file] !== manifest.hashes[file]) throw Error('Fixture mismatch: ' + file)
+  }
+  const ledgerMismatch = /Wire\/SDK token totals differ|Provider usage exceeded request reservation/.test(stop)
+  if (ledgerMismatch || rows.some((r) => r.effects)) throw Error('Unsafe resume: ' + stop)
+  const latest = new Map(rows.map((row) => [identity(row), row]))
+  const slots = manifest.slots.filter((s) => !latest.has(identity(s)) || latest.get(identity(s))!.status === 'infra')
+  const spent = rows.reduce((n, r) => n + (r.budgetTokens ?? knownTokens(r)), 0)
+  const ceiling = Math.min(manifest.ceiling, spent + (p.sessionCeiling ?? manifest.ceiling))
+  return { slots, spent, ceiling, manifest, hashes }
+}
+export function knownTokens(row: Row) {
+  return row.rounds.reduce((n, r) => n + (r?.total ?? 0), 0)
+}
+export function startResume(dir: string, state: ReturnType<typeof resumePlan>) {
+  const startedAt = new Date().toISOString()
+  const session: Session = { startedAt, revision: revision(), hashes: state.hashes, slots: [] }
+  state.manifest.sessions ??= []
+  state.manifest.sessions.push(session)
+  const save = () => json(dir, 'manifest.json', state.manifest)
+  save()
+  return {
+    record(slot: Slot) {
+      session.slots.push(slot)
+      save()
+    },
+    end(stop: string) {
+      session.stop = stop
+      save()
+    },
+  }
 }

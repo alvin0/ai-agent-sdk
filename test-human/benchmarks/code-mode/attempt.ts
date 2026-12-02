@@ -19,9 +19,10 @@ interface AttemptOptions {
   remaining: number
   signal: AbortSignal
 }
-async function prepare(runtime: AgentRuntime, task: Task, slot: Slot, options: AttemptOptions) {
+async function prepare(
+  runtime: AgentRuntime, task: Task, slot: Slot, options: AttemptOptions, state: State, child: string[],
+) {
   const { provider, remaining } = options
-  const state: State = { count: 0, writes: 0, directWrites: new Set(), denied: 0, intervals: [] }
   const tools = task.tools(state),
     neutral = task.neutral
   const allow = tools.map((t) => t.name).filter((n) => n !== 'perform_operation')
@@ -31,10 +32,7 @@ async function prepare(runtime: AgentRuntime, task: Task, slot: Slot, options: A
     await spillStore.save('receipt-1: operation op-1 completed', { toolName: 'create_record', callId: '1' })
     await spillStore.save('unrelated result', { toolName: 'other', callId: '2' })
   }
-  const root: string[] = [],
-    child: string[] = [],
-    programErrors: string[] = []
-  const session = agent.createSession({
+  return agent.createSession({
     ...(slot.arm !== 'code-only' || neutral ? { spillStore } : {}),
     runtimeLimits: {
       maxTotalTokens: Math.min(remaining, neutral ? 40000 : 120000),
@@ -44,7 +42,6 @@ async function prepare(runtime: AgentRuntime, task: Task, slot: Slot, options: A
     },
     interceptors: [writePolicy(task, state, child, allow)],
   })
-  return { session, state, root, child, programErrors }
 }
 function benchmarkAgent(
   runtime: AgentRuntime,
@@ -127,9 +124,12 @@ function grade(task: Task, answer: string, state: State) {
 }
 export async function attempt(runtime: AgentRuntime, task: Task, slot: Slot, options: AttemptOptions) {
   const { signal } = options
-  const { session, state, root, child, programErrors } = await prepare(runtime, task, slot, options)
-  const started = performance.now(),
-    rounds: ReturnType<typeof usage>[] = []
+  const state: State = { count: 0, writes: 0, directWrites: new Set(), denied: 0, intervals: [] }
+  const root: string[] = [],
+    child: string[] = [],
+    programErrors: string[] = []
+  const rounds: ReturnType<typeof usage>[] = []
+  let started = performance.now()
   let status: 'pass' | 'fail' | 'infra' = 'infra',
     reason = '',
     answer = '',
@@ -140,6 +140,8 @@ export async function attempt(runtime: AgentRuntime, task: Task, slot: Slot, opt
     report = undefined
   }
   try {
+    const session = await prepare(runtime, task, slot, options, state, child)
+    started = performance.now()
     for (const prompt of prompts(task)) {
       const response = await session.run(prompt, {
         signal,
@@ -184,4 +186,4 @@ export async function attempt(runtime: AgentRuntime, task: Task, slot: Slot, opt
     intervals: state.intervals,
   }
 }
-export type Row = Awaited<ReturnType<typeof attempt>>
+export type Row = Awaited<ReturnType<typeof attempt>> & { budgetTokens?: number }
