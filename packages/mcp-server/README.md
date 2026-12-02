@@ -18,3 +18,6 @@ import { createMcpServer } from '@alvin0/ai-agent-sdk-mcp-server'
 
 Composition: `host.mcp-server`. Lifecycle: `inert-host-mounted`; the host owns
 authentication and request mounting, while each request owns its resources.
+
+To publish a single experimental `code` tool for local tools and connected MCP sources, pass the catalog from
+`experimentalMcpCodeTools()` as `tools`. See the [code mode hosting example](../code-mode/README.md#publish-one-mcp-code-tool-experimental).

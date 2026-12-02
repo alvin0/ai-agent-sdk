@@ -14,6 +14,8 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ### Added
 
+- Publish a single experimental MCP `code` tool over explicitly granted local and upstream tools.
+
 - Code mode and program grants accept `{ source }` selectors and up to 256 resolved tool names.
 
 - Configure experimental code mode per agent with a shared runtime executor and narrower session grants.

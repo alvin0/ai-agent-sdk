@@ -16,3 +16,4 @@ export {
 export { renderCodeModeTypes } from './render-types.ts'
 export { normalizeCode } from './normalize.ts'
 export { codeMode } from './provider.ts'
+export { experimentalMcpCodeTools, type ExperimentalMcpCodeOptions } from './mcp.ts'

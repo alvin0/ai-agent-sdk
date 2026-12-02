@@ -944,6 +944,7 @@
           "ExperimentalNestedToolPort",
           "ExperimentalNestedToolResult",
           "ExperimentalProgramGrant",
+          "ExperimentalProgramHostOptions",
           "InteractiveApprovalBroker",
           "InteractiveApprovalBrokerOptions",
           "JsonObject",
@@ -1009,6 +1010,7 @@
           "estimateTextBlockTokens",
           "estimateTextTokens",
           "executionModeOf",
+          "experimentalCreateProgramHost",
           "experimentalNestedToolPort",
           "finalizeToolCall",
           "fixedApprovalBroker",
@@ -1025,7 +1027,7 @@
           "validateJsonFileContent",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "1e51b7c1b839b23047d9227829e5c151fba74cfb90f7f70068c3b2e4effc5ab5"
+        "declarationSha256": "517f9243aff55e6ecf781fc56a5f1dce506bca61bd8177a7bb7fca7079ff6450"
       },
       "./observability": {
         "exports": [

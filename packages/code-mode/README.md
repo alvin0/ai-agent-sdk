@@ -114,3 +114,30 @@ An executor must:
 - **Return errors as `{ code, message }`,** never stack traces.
 
 If an executor throws instead of returning, the tool reports `EXECUTOR_FAILED` and hides the message from the model.
+
+## Publish one MCP code tool (experimental)
+
+Mount the catalog returned by `experimentalMcpCodeTools` on a Web MCP server. Connect upstream MCP clients before
+publishing. The host owns their lifecycle and the executor.
+
+```ts
+import { experimentalMcpCodeTools } from '@alvin0/ai-agent-sdk-code-mode'
+import { createQuickJsCodeExecutor } from '@alvin0/ai-agent-sdk-code-mode-quickjs'
+import { createMcpServer } from '@alvin0/ai-agent-sdk-mcp-server'
+
+const executor = createQuickJsCodeExecutor()
+const tools = experimentalMcpCodeTools({
+  executor, tools: [listOwners], toolSources: [githubMcp],
+  allow: ['list_owners', { source: githubMcp.id }], maxCalls: 10,
+})
+const server = createMcpServer({ id: 'analytics', tools })
+```
+
+MCP clients list one tool named `code` (override with `name`). Its description and input schema carry the granted
+TypeScript declarations, rendered with the 24 KiB budget. Send `{ code: 'return await tools.list_owners({})' }`.
+The response contains `{ result }`. Errors use MCP's `isError` and `structuredContent.error`.
+
+Each discovery and execution takes a fresh snapshot of the configured sources. Each execution owns its call cap
+and retained result handles. Set `limits` to bound the executor. Supply host policy through `interceptors` and
+optional `checkpoint`. Approval requests are denied by default. A host can supply an `approvals` broker for its
+own approval channel. The MCP client cannot approve a child call through this tool.

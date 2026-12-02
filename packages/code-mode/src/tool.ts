@@ -63,6 +63,10 @@ export function resolveCodeModeLimits(limits: Partial<CodeModeLimits> = {}): Cod
  * grant in `experimentalPrograms` it refuses to run.
  */
 export function createCodeModeTool(options: CodeModeToolOptions): ToolDefinition {
+  return createProgramTool(options, false)
+}
+
+export function createProgramTool(options: CodeModeToolOptions, resultOnly: boolean): ToolDefinition {
   const { executor, prelude } = options
   if (typeof executor?.execute !== 'function' || typeof executor.id !== 'string') {
     throw new TypeError('createCodeModeTool requires an executor with an id and execute()')
@@ -108,7 +112,11 @@ export function createCodeModeTool(options: CodeModeToolOptions): ToolDefinition
         run = { logs: [], error: { code: 'EXECUTOR_FAILED', message: 'the code executor failed' } }
       }
       const output = programOutput(run, limits, Array.from(counts.values(), count => ({ ...count })))
-      if (output.error !== undefined) throw programFailure(output)
+      if (output.error !== undefined) {
+        if (resultOnly) throw ToolError.respondToModel(output.error.message, output.error.code)
+        throw programFailure(output)
+      }
+      if (resultOnly) return { result: output.result! }
       return output
     },
   })
