@@ -79,6 +79,8 @@ export interface CodeModeRunResult {
  * the host.
  */
 export interface CodeModeExecutor {
+  /** How guest code calls tools. Defaults to `await`. */
+  readonly callStyle?: 'await' | 'direct'
   /** Short identifier for traces and diagnostics, e.g. `quickjs-async`. */
   readonly id: string
   execute(request: CodeModeRequest, bridge: CodeModeBridge): Promise<CodeModeRunResult>

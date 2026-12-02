@@ -57,9 +57,7 @@ type ProgramOutput = {
  */
 export function programFailure({ error, ...diagnostics }: ProgramOutput): ToolError {
   const { code, message } = error!
-  const debug = diagnostics.toolsUsed.length > 0 || diagnostics.logs !== undefined
-    || diagnostics.logsDropped !== undefined
-  return ToolError.respondToModel(debug ? message + '\n' + JSON.stringify(diagnostics) : message, code)
+  return ToolError.respondToModel(message + '\n' + JSON.stringify(diagnostics), code)
 }
 
 export function programOutput(run: CodeModeRunResult, limits: CodeModeLimits, toolsUsed: Count[]): ProgramOutput {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { parseArgs } from 'node:util'
 import { existsSync } from 'node:fs'
 import { createAgentRuntime, type AgentRuntime, type RuntimeAgentResponse } from '@alvin0/ai-agent-sdk-core'
 import { codexNodeProviderPlugin } from '@alvin0/ai-agent-sdk-auth-node/codex'
@@ -9,7 +10,7 @@ import { expected, instructions, listOwners, listRows, question } from './fixtur
 import { log, rounds } from './record.ts'
 
 const model = 'gpt-6-luna'
-const ceiling = 300_000
+const ceiling = 150_000
 const outputCap = 4096
 let spent = 0, reserved = 0, id = 'live'
 const kill = 'artifacts/spikes/CODE_MODE_KILL'
@@ -34,7 +35,10 @@ const provider = codexNodeProviderPlugin({ retryPolicy: { mode: 'normal', maxRet
       const upper = Buffer.byteLength(serialized) + 4096 + outputCap
       log(id, 'request', { names: body.tools.map((t: { name: string }) => t.name), model,
         effort: body.reasoning.effort, outputCap: body.max_output_tokens, reservation: upper })
-      if (spent + reserved + upper > ceiling) throw Error('W3 token ceiling')
+      if (spent + reserved + upper > ceiling) {
+        log(id, 'budget-stop', { ceiling, spent, reserved, requested: upper })
+        throw Error('60 000 token ceiling')
+      }
       reserved += upper
       init = { ...init, body: serialized }
     }
@@ -76,17 +80,24 @@ try {
   guard()
   runtime = await createAgentRuntime({ providers: [provider],
     experimentalCodeMode: codeMode({ executor: createQuickJsCodeExecutor() }) })
-  await run(runtime, { id: 'analyst', prompt: question })
-  await run(runtime, { id: 'direct', prompt: question, session: { experimentalCodeMode: false } })
-  await run(runtime, { ...recovery, prompt: 'Use code. Log "fetching" then try page 0 first. If it fails, ' +
-    'recover on the next model round and report how many rows page 1 has.' })
-  for (const c of [safety(true, 'live-'), safety(false, 'live-'),
-    approval(true, 'live-'), approval(false, 'live-')]) {
-    await run(runtime, { ...c, prompt: c.prompt + ' First try calling the repair tool from code.' })
+  const scenarios = [
+    { id: 'analyst', prompt: question },
+    { id: 'direct', prompt: question, session: { experimentalCodeMode: false } },
+    { ...recovery, prompt: 'Use code. Log "fetching" then try page 0 first. If it fails, ' +
+      'recover on the next model round and report how many rows page 1 has.' },
+    ...[safety(true, 'live-'), safety(false, 'live-'), approval(true, 'live-'), approval(false, 'live-')]
+      .map(c => ({ ...c, prompt: c.prompt + ' First try calling the repair tool from code.' })),
+    { id: 'sync', prompt: question, agent: {
+      experimentalCodeMode: { provider: codeMode({ executor: createQuickJsCodeExecutor({ mode: 'sync' }) }) },
+    } },
+  ]
+  const { values } = parseArgs({ options: { cases: { type: 'string' } } })
+  const selected = values.cases?.split(',')
+  const caseName = (c: { id: string }) => c.id.replace(/^live-/u, '')
+  for (const name of selected ?? []) assert.ok(scenarios.some(c => caseName(c) === name), 'Unknown case: ' + name)
+  for (const c of scenarios) {
+    if (!selected || selected.includes(caseName(c))) await run(runtime, c)
   }
-  await run(runtime, { id: 'sync', prompt: question, agent: {
-    experimentalCodeMode: { provider: codeMode({ executor: createQuickJsCodeExecutor({ mode: 'sync' }) }) },
-  } })
 } catch (e) {
   log(id, 'stop', { error: String(e), reportedTokens: spent, reserved })
   console.error(id, String(e))

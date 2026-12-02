@@ -171,6 +171,7 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
 
   return {
     id: `quickjs-${mode}`,
+    callStyle: mode === 'sync' ? 'direct' : 'await',
     async execute(request, bridge): Promise<CodeModeRunResult> {
       const entry = entryUrl(options.quickjsEntry ?? defaultEntry() ?? '')
       // Fail closed: no executor means no run, never host-side evaluation.

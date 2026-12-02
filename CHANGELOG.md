@@ -19,6 +19,10 @@ All notable changes to the AI Agent SDK are documented in this file.
 
   Programs call other tools only through the scheduler's nested tool port, granted with `experimentalPrograms`. Children go through the same policy, approval and interceptor stages as direct calls. A missing executor fails closed with `EXECUTOR_UNAVAILABLE`. Defaults are 60 s wall clock and 5 s guest CPU. This promotes the `samples/programmatic-tools` executor to packages.
 
+### Fixed
+
+- Code mode shows executor-specific call syntax, guides sampling and aggregation, and includes JSON diagnostics on every program failure.
+
 ## 0.1.18 - 2026-11-19
 
 ### Added

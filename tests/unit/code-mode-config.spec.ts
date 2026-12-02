@@ -54,6 +54,25 @@ describe('three-tier code mode configuration', () => {
     } finally { await runtime.close() }
   })
 
+  it.each(['code-only', 'both'] as const)('exposes the direct route after an interceptor denial with %s', async exposure => {
+    const { runtime, requests } = await setup(true, 'run_code')
+    const nestedWrite = codeMode({ executor: { id: 'fixture', async execute(_req, bridge) {
+      const attempt = await bridge.call('write_file', {})
+      return { logs: [], result: attempt.ok ? 'written' : attempt.code }
+    } } })
+    try {
+      const agent = runtime.agent({ ...definition, experimentalCodeMode: { provider: nestedWrite, exposure } })
+      const session = agent.createSession({ interceptors: [{ name: 'deny-nested-write', async before(call, next) {
+        if (call.toolName === 'write_file' && call.parentCallId) return { kind: 'deny', reason: 'Direct writes only' }
+        return next()
+      } }] })
+      await session.run('start')
+      const next = requests[1]!
+      expect(JSON.stringify(next.messages)).toContain('TOOL_DENIED')
+      expect(names(next).includes('write_file')).toBe(exposure === 'both')
+    } finally { await runtime.close() }
+  })
+
   it.each([{ allow: ['write_file'] }, { maxCalls: 11 }, { limits: { wallMs: 60_001 } },
     { limits: { mysteryLimit: 10 } }, { exposure: 'both' }] as const)('rejects widening %j', async scope => {
     const { runtime } = await setup()

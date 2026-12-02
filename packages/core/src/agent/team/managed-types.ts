@@ -33,7 +33,8 @@ export interface ManagedAgentRole {
   /** Added to the worker's own instructions; defaults to `description`. */
   readonly instructions?: string
   /** Host-tool names to retain from the worker's available tools. Never grants new tools.
-   * A restricted role also disables native tools, skills and program grants, and caps team tools at reporting. */
+   * A restricted role disables native tools, skills and `experimentalPrograms`, and caps team tools at reporting.
+   * A definition with `experimentalCodeMode` keeps code mode when the role lists the code tool name. */
   readonly tools?: readonly string[]
   /** Force a context mode, e.g. fresh for an independent review. */
   readonly context?: ManagedAgentSpawnContext

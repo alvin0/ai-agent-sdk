@@ -110,8 +110,9 @@ worker use, including concurrent execution across sessions. The SDK does not clo
 tools, never a source of tool implementations. Unknown names grant nothing. The role is applied
 after all host worker overrides, including `workerFactory` and `workerSessionOptionsFactory`.
 Allowlist arrays are copied when constructing the team so later host mutation cannot widen a role.
-Restricted roles also disable provider-native tools, skill discovery and activation, and experimental
-program grants, and cap team tools at reporting so they cannot issue active peer follow-ups.
+Restricted roles also disable provider-native tools, skill discovery and activation, and
+`experimentalPrograms`, and cap team tools at reporting so they cannot issue active peer follow-ups.
+A definition with `experimentalCodeMode` keeps code mode when the role lists its code tool name.
 SDK reporting and scoped dependency-result readers remain available independently of application tools.
 
 The built-in explorer/reviewer presets have no application tools until the host supplies

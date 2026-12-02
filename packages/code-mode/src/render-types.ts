@@ -1,5 +1,7 @@
 import type { ExperimentalNestedToolDescriptor } from '@alvin0/ai-agent-sdk-core/agent'
+import type { CodeModeExecutor } from './types.ts'
 
+type RenderOptions = Pick<CodeModeExecutor, 'callStyle'> & { readonly maxBytes?: number }
 type Schema = Record<string, unknown>
 type Render = (schema: unknown) => string
 const bytes = (text: string) => new TextEncoder().encode(text).length
@@ -79,12 +81,16 @@ function byteLimit(value: number) {
   return value
 }
 
-function entry(tool: ExperimentalNestedToolDescriptor, limit: number): string | undefined {
+function entry(
+  tool: ExperimentalNestedToolDescriptor, limit: number, style: CodeModeExecutor['callStyle'],
+): string | undefined {
   try {
     const input = schemaType(tool.parameters, limit)
     const output = tool.output === 'declared' && tool.outputSchema ? schemaType(tool.outputSchema, limit) : 'unknown'
+    const result = style === 'direct' ? output : 'Promise<' + output + '>'
+    const hint = output === 'unknown' ? ' /* output shape unknown: inspect a sample first */' : ''
     return '  /** ' + comment(tool.description) + ' */\n  ' + key(tool.name) + '(input: ' + input
-      + '): Promise<' + output + '>;\n'
+      + '): ' + result + ';' + hint + '\n'
   } catch (error) {
     if (error !== tooLarge) throw error
     return undefined
@@ -101,12 +107,12 @@ function omission(names: readonly string[], room: number): string {
 
 /** Render whole TypeScript declarations within a UTF-8 byte budget (default 24 KiB). */
 export function renderCodeModeTypes(
-  descriptors: readonly ExperimentalNestedToolDescriptor[], options: { readonly maxBytes?: number } = {},
+  descriptors: readonly ExperimentalNestedToolDescriptor[], options: RenderOptions = {},
 ): string {
   const limit = byteLimit(options.maxBytes ?? 24 * 1024)
   let room = limit - bytes(header + footer)
   if (room < 0) return ''
-  const entries = descriptors.map(tool => entry(tool, limit))
+  const entries = descriptors.map(tool => entry(tool, limit, options.callStyle))
   const sizes = entries.map(text => text === undefined ? Infinity : bytes(text))
   if (sizes.reduce((a, b) => a + b, 0) <= room) return header + entries.join('') + footer
   const omitted = new Set(descriptors.map((_, i) => i))

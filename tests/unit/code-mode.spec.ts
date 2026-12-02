@@ -105,8 +105,9 @@ describe('code-mode tool', () => {
   it('passes executor errors to the model with their code', async () => {
     const executor = fakeExecutor(async () => ({ logs: [], error: { code: 'PROGRAM_FAILED', message: 'boom' } }))
     const outputs = await runCode(createCodeModeTool({ executor }), 'throw 1')
-    expect(text(outputs)).toContain('PROGRAM_FAILED')
-    expect(text(outputs)).toContain('PROGRAM_FAILED')
+    expect(outputs).toContainEqual(expect.objectContaining({ isError: true, error: expect.objectContaining({
+      code: 'PROGRAM_FAILED', message: 'boom\n{"toolsUsed":[]}',
+    }) }))
   })
 
   it('fails closed when the executor itself throws', async () => {
@@ -291,6 +292,32 @@ describe('code mode declarations', () => {
     expect(renderCodeModeTypes([{ ...descriptor, output: 'unsupported' }])).toContain('Promise<unknown>')
     const recursive = { definitions: { node: { $ref: '#/definitions/node' } }, $ref: '#/definitions/node' }
     expect(renderCodeModeTypes([{ ...descriptor, parameters: recursive }])).toContain('(input: unknown)')
+  })
+
+  it.each(['async', 'sync'] as const)('shows %s syntax on every model-facing surface', mode => {
+    const executor = createQuickJsCodeExecutor({ mode })
+    const direct = mode === 'sync'
+    const tool = createCodeModeTool({ executor })
+    const context = tool.experimentalProgramContext?.([descriptor])
+    const call = (direct ? '' : 'await ') + 'tools.name(args)'
+    expect(executor.callStyle).toBe(direct ? 'direct' : 'await')
+    expect(tool.description).toContain(call)
+    expect(tool.description.split('\n').length).toBeLessThanOrEqual(10)
+    expect(tool.description).toContain('first return a small sample')
+    expect(tool.description).toContain('count inside the program')
+    expect(tool.parameters).toMatchObject({ properties: { code: { description: expect.stringContaining(call) } } })
+    expect(context).toContain('with ' + call)
+    expect(context).toContain(direct ? '): Record<string, number>;' : '): Promise<Record<string, number>>;')
+    if (direct) expect([tool.description, JSON.stringify(tool.parameters), context].join(' ')).not.toMatch(/await|async|Promise/u)
+    expect(createCodeModeTool({ executor, description: 'Custom' }).description).toBe('Custom')
+  })
+
+  it.each(['await', 'direct'] as const)('budgets the unknown output hint with its %s declaration', callStyle => {
+    const tools = [{ ...descriptor, output: 'unsupported' as const }]
+    const block = renderCodeModeTypes(tools, { callStyle })
+    const type = callStyle === 'await' ? 'Promise<unknown>' : 'unknown'
+    expect(block).toContain(type + '; /* output shape unknown: inspect a sample first */')
+    expect(renderCodeModeTypes(tools, { callStyle, maxBytes: Buffer.byteLength(block) - 1 })).toContain('Omitted')
   })
 
   it('adds an index signature only for an explicit extra-property schema', () => {

@@ -1,21 +1,30 @@
 import { defineTool, experimentalNestedToolPort, ToolError } from '@alvin0/ai-agent-sdk-core/agent'
-import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
+import type { ExperimentalNestedToolDescriptor, ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
 import { countedBridge, programFailure, programOutput } from './output.ts'
 import { renderCodeModeTypes } from './render-types.ts'
 import { DEFAULT_CODE_MODE_LIMITS, type CodeModeExecutor, type CodeModeLimits } from './types.ts'
 
 export const DEFAULT_CODE_MODE_TOOL_NAME = 'run_code'
 
-const DEFAULT_DESCRIPTION = [
-  'Run a short async JavaScript function body that calls tools and returns JSON.',
-  'Use `await tools.<name>(args)` with the declarations in context when available.',
-  '`await callTool(name, args)` resolves to the tool\'s value and rejects on failure.',
-  'End with `return <json>`; the response includes the result and diagnostics.',
-  'TOOLS lists the tools it may call with their parameters and output schema.',
-  '`await callToolResult(name, args, { retain: true })` also returns a handle;',
-  '`await loadResult(handle)` reads it back in a later run this turn.',
-  'Use it to page, filter, join or aggregate many tool results before answering.',
-].join(' ')
+function programSurface(executor: CodeModeExecutor) {
+  const callStyle = executor.callStyle ?? 'await'
+  const prefix = callStyle === 'direct' ? '' : 'await '
+  const kind = callStyle === 'direct' ? 'synchronous' : 'async'
+  const call = prefix + 'tools.name(args)'
+  const body = `Body of a ${kind} JavaScript function. Use ${call} and end with return.`
+  const description = [
+    `Run a short ${kind} JavaScript function body. Call tools with \`${call}\`.`,
+    'For an unknown output shape, first return a small sample such as `return rows[0]`.',
+    'Then filter, join and count inside the program. Never return bulk data to count yourself.',
+    `TOOLS lists granted tools and schemas. Use \`${prefix}callTool(name, args)\` for dynamic names.`,
+    `\`${prefix}callToolResult(name, args, { retain: true })\` can return a handle.`,
+    `\`${prefix}loadResult(handle)\` reads it back later this turn.`,
+    'End with `return <json>` and return only the final answer.',
+  ].join('\n')
+  const context = (catalog: readonly ExperimentalNestedToolDescriptor[]) =>
+    `Call these tools inside the program with ${call}.\n` + renderCodeModeTypes(catalog, { callStyle })
+  return { description, body, context }
+}
 
 export interface CodeModeToolOptions {
   readonly executor: CodeModeExecutor
@@ -56,17 +65,17 @@ export function createCodeModeTool(options: CodeModeToolOptions): ToolDefinition
     throw new TypeError('createCodeModeTool requires an executor with an id and execute()')
   }
   const limits = resolveCodeModeLimits(options.limits)
+  const surface = programSurface(executor)
   return defineTool({
     name: options.name ?? DEFAULT_CODE_MODE_TOOL_NAME,
-    description: options.description ?? DEFAULT_DESCRIPTION,
+    description: options.description ?? surface.description,
     ...options.types === false ? {} : {
-      experimentalProgramContext: catalog => 'Call these tools inside the program with await tools.name(args).\n'
-        + renderCodeModeTypes(catalog),
+      experimentalProgramContext: surface.context,
     },
     parameters: {
       type: 'object',
       properties: {
-        code: { type: 'string', description: 'Body of an async JavaScript function; end with return.' },
+        code: { type: 'string', description: surface.body },
       },
       required: ['code'],
       additionalProperties: false,

@@ -40,7 +40,9 @@ with the model. List dynamic source tools by name.
 Granted tools default to `code-only` exposure. Use `both` to expose them directly as well.
 Sessions may disable code mode with `false` or narrow its grant and limits.
 
-Use `await tools.list_rows(args)` or bracket notation for names such as `tools['search-issue']`. Each model round receives TypeScript declarations for the effective grant. `renderCodeModeTypes(catalog, { maxBytes })` defaults to 24 KiB. Pass `types: false` to the tool to disable the declarations.
+Use `await tools.list_rows(args)` with the default call style and `tools.list_rows(args)` with a synchronous executor.
+Bracket notation supports names such as `tools['search-issue']`. Each model round receives TypeScript declarations for the
+effective grant. `renderCodeModeTypes(catalog, { callStyle, maxBytes })` defaults to `'await'` and 24 KiB. Pass `types: false` to the tool to disable the declarations.
 
 For low-level control, register `createCodeModeTool({ executor, name })` alongside your tools and supply
 `experimentalPrograms: [{ tool: name, allow, maxCalls }]` on the session. This seam defaults to `both`.
@@ -61,6 +63,8 @@ Every tool call made from code goes through the same admission, policy, approval
 - carry `parentCallId` (the outer code call) on the context that interceptors receive.
 
 To block mutating tools inside code, deny them in an interceptor `before` hook when `parentCallId` is set.
+With `code-only`, a granted tool denied inside code is unreachable. Prefer leaving mutating tools out of
+`allow`. To grant one in code while preserving direct calls, use `exposure: 'both'`.
 
 ## Limits
 
@@ -80,6 +84,7 @@ Every limit must be a positive safe integer. Invalid values throw when the tool 
 ```ts
 interface CodeModeExecutor {
   readonly id: string
+  readonly callStyle?: 'await' | 'direct'
   execute(request: CodeModeRequest, bridge: CodeModeBridge): Promise<CodeModeRunResult>
   close?(): Promise<void>
 }
