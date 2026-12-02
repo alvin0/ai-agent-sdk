@@ -204,12 +204,7 @@ export class ProgramRun {
     try {
       result = immutableResult(await this.execute(call, definition, trace, signal), this.step.maxResultBytes)
     } catch (error: unknown) {
-      // Tool bodies already become results inside the pipeline. What escapes
-      // here — a throwing interceptor, a teardown timeout, a fatal ToolError —
-      // fails a model-issued call's whole turn, so it fails the program too.
-      this.fatal ??= ToolError.fatal(messageOf(error), errorCode(error), { cause: error })
-      this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'an earlier tool call failed fatally')
-      result = toolFailure(messageOf(error), errorCode(error))
+      result = this.executionFailure(error)
     }
     // Authority is checked again at publication: a result produced under a
     // grant that changed while it ran is not handed to the program.
@@ -224,6 +219,14 @@ export class ProgramRun {
     if (!publishable) return this.refusal()
     if (result.concludesTurn) this.concludedBy ??= toolName
     return this.publishResult({ toolName, definition, call }, result, retain)
+  }
+
+  private executionFailure(error: unknown): ToolExecutionResult {
+    if (!(error instanceof ToolError && error.disposition === 'respond-to-model')) {
+      this.fatal ??= ToolError.fatal(messageOf(error), errorCode(error), { cause: error })
+      this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'an earlier tool call failed fatally')
+    }
+    return toolFailure(messageOf(error), errorCode(error))
   }
 
   private publishResult(

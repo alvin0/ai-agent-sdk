@@ -47,6 +47,9 @@ export function createSdkMcpServer(
   if (request.requestInfo && snapshot) {
     const scope = new AbortController()
     const signal = AbortSignal.any([scope.signal, request.requestInfo.signal])
+    // The HTTP handler also closes rejected exchanges before a transport exists.
+    const close = server.close.bind(server)
+    server.close = () => { scope.abort(); return close() }
     const onclose = server.server.onclose
     server.server.onclose = () => { scope.abort(); onclose?.() }
     try {

@@ -186,3 +186,34 @@ it('prevents a granted MCP descriptor from reaching a replacement generation', a
     expect(second.callTool).not.toHaveBeenCalled()
   } finally { await connection.closeWithReport() }
 })
+
+it.each(['around', 'after'] as const)('publishes a recoverable child %s error to the MCP program', async stage => {
+  const reject = () => { throw ToolError.respondToModel('public-test', 'PUBLIC_TEST') }
+  const tools = experimentalMcpCodeTools({
+    tools: [constant('child', () => 1)], allow: ['child'], maxCalls: 1,
+    executor: createQuickJsCodeExecutor(),
+    interceptors: [{ name: 'reject-child',
+      around: (call, next) => stage === 'around' && call.parentCallId ? reject() : next(),
+      after: (call, _result, next) => stage === 'after' && call.parentCallId ? reject() : next(),
+    }],
+  })
+  const connection = await connect('child-errors', tools)
+  try {
+    const result = await connection.withClient(client => client.callTool({ name: 'code', arguments: {
+      code: "try { await tools.child({}); return null } catch (error) { return error.message }",
+    } }))
+    expect(result.structuredContent).toEqual({ result: 'PUBLIC_TEST: public-test' })
+  } finally { await connection.closeWithReport() }
+})
+
+it.each([[0, 16384], [257, 16383]])('budgets %i tools with a %i-byte custom description', (count, size) => {
+  const children = Array.from({ length: count! }, (_, i) => constant('item_' + i, () => i))
+  const description = '語'.repeat(Math.floor(size! / 3)) + 'x'.repeat(size! % 3)
+  const options = { description, executor: createQuickJsCodeExecutor(), allow: [{ source: 'many' }], maxCalls: 1,
+    toolSources: [defineToolSource({ id: 'many', snapshot: () => ({ revision: '1', tools: children }) })] }
+  const listed = experimentalMcpCodeTools(options).schemas()[0]!.description
+  expect(listed).toContain(description)
+  expect(Buffer.byteLength(listed)).toBeLessThanOrEqual(16384)
+  const oversized = { ...options, description: description + '語' }
+  expect(() => experimentalMcpCodeTools(oversized)).toThrow(TypeError)
+})

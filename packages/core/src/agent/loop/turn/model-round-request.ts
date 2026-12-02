@@ -1,6 +1,7 @@
 import type { GenerateOptions } from '../../../contract/index.ts'
 import type { ModelFailure } from '../../../errors/index.ts'
 import type { Message } from '../../../message/index.ts'
+import { modelToolSchemas } from '../../tool/program-exposure.ts'
 import { normalizeToolPairing } from '../../history/normalize.ts'
 import { createSpanId } from '../../trace/trace.ts'
 import type { RunTurnOptions, RoundResult } from './types.ts'
@@ -25,13 +26,6 @@ const PREVIEW_MESSAGES = 8
 function resolveOutputFormat(options: RunTurnOptions, finalOutput: boolean): GenerateOptions['outputFormat'] {
   if (!finalOutput && options.outputFormat?.type === 'json_schema') return { type: 'text' as const }
   return options.outputFormat
-}
-
-function requestToolChoice(
-  options: RunTurnOptions, finalOutput: boolean, toolCount: number,
-): Record<string, unknown> {
-  if (finalOutput && toolCount > 0) return { toolChoice: 'none' }
-  return options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }
 }
 
 function clip(text: string): string {
@@ -205,21 +199,25 @@ function projectDecision(context: ModelRoundContext, decision: StepDecision | un
   return messages
 }
 
+function requestTools(options: RunTurnOptions, finalOutput: boolean): Pick<GenerateOptions, 'tools' | 'toolChoice'> {
+  const choice = finalOutput ? 'none' : options.toolChoice
+  const tools = [...modelToolSchemas(options.tools, choice), ...options.nativeTools ?? []]
+  if (!tools.length) {
+    if (finalOutput && options.experimentalPrograms?.length) return {}
+    return options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }
+  }
+  return { tools, ...choice === undefined ? {} : { toolChoice: choice } }
+}
+
 function createRequest(context: ModelRoundContext, messages: readonly Message[]): GenerateOptions {
   const { options, forcedFinal, finalOutput } = context
   const system = systemText(options, forcedFinal)
-  const availableTools = [
-    ...options.tools?.schemas() ?? [],
-    ...options.nativeTools ?? [],
-  ]
-  const tools = availableTools
   const outputFormat = resolveOutputFormat(options, finalOutput)
   return {
     ...options.config,
     messages,
     ...system.length === 0 ? {} : { system },
-    ...tools.length === 0 ? {} : { tools },
-    ...requestToolChoice(options, finalOutput, tools.length),
+    ...requestTools(options, finalOutput),
     ...options.imagePolicy === undefined ? {} : { imagePolicy: options.imagePolicy },
     ...options.documentPolicy === undefined ? {} : { documentPolicy: options.documentPolicy },
     ...outputFormat === undefined ? {} : { outputFormat },

@@ -36,22 +36,37 @@ function usesSource(scope: GrantScope): boolean {
   return bounds.some(entries => entries.some(entry => typeof entry !== 'string'))
 }
 
+class LiveProgramCatalog extends FilteredCatalog {
+  constructor(catalog: ToolCatalog, hidden: Pick<ReadonlySet<string>, 'has'>,
+    private readonly snapshot: (forced?: string) => FilteredCatalog) {
+    super(catalog, undefined, hidden)
+  }
+
+  override schemas(choice?: ToolChoice) {
+    return this.snapshot(forcedName(choice)).schemas()
+  }
+
+  override names() { return this.snapshot().names() }
+}
+
+function forcedName(choice?: ToolChoice) {
+  return typeof choice === 'object' && choice.type === 'tool' ? choice.name : undefined
+}
+
+export function modelToolSchemas(catalog: ToolCatalog | undefined, choice: ToolChoice | undefined) {
+  return catalog instanceof LiveProgramCatalog ? catalog.schemas(choice) : catalog?.schemas() ?? []
+}
+
 export function modelToolCatalog(catalog: ToolCatalog | undefined, grants: readonly ExperimentalProgramGrant[] = [],
   choice?: ToolChoice): ToolCatalog | undefined {
   const scopes = grants.filter(grant => grant.exposure === 'code-only').map(hiddenScope)
   if (!catalog || !scopes.length) return catalog
   const programs = new Set(grants.map(grant => grant.tool))
   const hidden = { has: (name: string) => scopes.some(scope => resolveGrant(scope, catalog, programs, name).has(name)) }
-  const forced = typeof choice === 'object' && choice.type === 'tool' ? choice.name : undefined
+  const forced = forcedName(choice)
   // Literal membership is independent of registration. Source membership follows the effective catalog.
   if (!scopes.some(usesSource)) return snapshotView(catalog, scopes, programs, forced)
   validateChoice(forced, hidden)
   // Dispatch observes live registrations. Enumeration resolves each grant once for the entire model round.
-  const live = new FilteredCatalog(catalog, undefined, hidden)
-  return {
-    get: name => live.get(name), has: name => live.has(name),
-    executionMode: (name, args) => live.executionMode(name, args),
-    schemas: () => snapshotView(catalog, scopes, programs, forced).schemas(),
-    names: () => snapshotView(catalog, scopes, programs).names(),
-  }
+  return new LiveProgramCatalog(catalog, hidden, name => snapshotView(catalog, scopes, programs, name))
 }

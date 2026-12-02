@@ -8,13 +8,13 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 - Narrowing a code grant preserves agent-level `code-only` visibility for inherited grants of any size. Visibility resolves once per catalog snapshot.
 - Program tool names can no longer collide with reserved SDK mode control names. Completion controls always stay at the top level. A concluding child ends the turn after the program result enters history.
-- A forced `toolChoice` naming a child hidden before any model request now raises `TypeError`. Managed leads can force a visible program tool.
+- A forced `toolChoice` naming a child hidden before any model request now raises `TypeError`. Managed leads can force a visible program tool. Final requests validate their effective choice.
 - Native tools remain model-facing, and active explicit grants naming them raise `TypeError`.
 - Resuming with code mode disabled restores normal tools and retracts SDK-owned program declarations once.
 
 ### Added
 
-- Publish a single experimental MCP `code` tool over explicitly granted local and upstream tools. Requests pin their upstream generation, cap descriptions at 16 KiB, report oversized grants as tool errors, and redact internal exceptions.
+- Publish a single experimental MCP `code` tool over explicitly granted local and upstream tools. Each request releases its pinned upstream generation on completion, rejection, or cancellation. Discovery fits custom descriptions and grant notes within 16 KiB. Calls report oversized grants and preserve public child interceptor errors while redacting internal exceptions.
 
 - Code mode and program grants accept `{ source }` selectors and up to 256 existing tools. Missing names consume no slots.
 
