@@ -5,7 +5,8 @@
 export function normalizeCode(source: string, mode: 'async' | 'sync' = 'async'): string {
   const fence = /^\s*```(?:js|ts|javascript)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/iu.exec(source)
   const body = (fence?.[1] ?? source).trim()
-  const arrow = /^async\s*\(\s*\)\s*=>/u.test(body)
+  const leadingTrivia = /^(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/)+/u
+  const arrow = /^async\s*\(\s*\)\s*=>/u.test(body.replace(leadingTrivia, ''))
   const sync = mode === 'sync'
   return `const source = ${JSON.stringify(body)}, arrow = ${String(arrow)}, sync = ${String(sync)};\n` + NORMALIZE
 }
@@ -53,7 +54,7 @@ const NORMALIZE = String.raw`
   for (const cut of cuts) {
     const head = source.slice(0, cut), tail = source.slice(cut).trim();
     if (!tail || /^(?:(?:async\s+)?function|class)\b/.test(tail)) continue;
-    if (cut && !head.endsWith(';') && /^[+*/.?([\x60-]/.test(tail)) continue;
+    if (cut && !head.endsWith(';') && !/^(?:\+\+|--)/.test(tail) && /^[+*/.?([\x60-]/.test(tail)) continue;
     const fn = expression(head, tail, false);
     if (fn && (!cut || (attempt(head) && !inLiteral(cut)))) return fn();
   }

@@ -5,13 +5,25 @@ import type { CodeModeBridge, CodeModeLimits, CodeModeRunResult } from './types.
 type Count = { name: string; calls: number; failed: number }
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
-export function countedBridge(port: CodeModeBridge) {
+const MAX_USAGE_ENTRIES = 128
+
+export function countedBridge(port: CodeModeBridge, catalog: readonly { readonly name: string }[]) {
+  const granted = new Set(catalog.map(tool => tool.name))
+  const named = new Set<string>()
+  function usageName(name: string): string {
+    if (!granted.has(name)) return '(not granted)'
+    if (named.has(name)) return name
+    if (named.size >= MAX_USAGE_ENTRIES - 2) return '(other granted)'
+    named.add(name)
+    return name
+  }
   const counts = new Map<string, Count>()
   const bridge: CodeModeBridge = {
     load: handle => port.load(handle),
     async call(name, args, options) {
-      const count = counts.get(name) ?? { name, calls: 0, failed: 0 }
-      counts.set(name, count)
+      const key = usageName(name)
+      const count = counts.get(key) ?? { name: key, calls: 0, failed: 0 }
+      counts.set(key, count)
       count.calls++
       try {
         const result = await port.call(name, args, options)

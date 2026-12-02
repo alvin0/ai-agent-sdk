@@ -45,6 +45,7 @@ const encode = value => {
 // Host requests: queued, one in flight, each settling one guest promise.
 const queue = []
 let inFlight
+let projecting = false
 let sequence = 0
 const replies = new Map()
 parentPort.on('message', event => {
@@ -56,6 +57,7 @@ let wake
 const nextEvent = () => new Promise(resolve => { wake = () => { wake = undefined; resolve() } })
 
 function enqueue(message) {
+  if (projecting) throw new Error('PROGRAM_CLOSED: result projection has started')
   const deferred = vm.newPromise()
   queue.push({ message, deferred })
   return deferred.handle
@@ -130,6 +132,7 @@ const failWith = (handle, setup) => {
 
 /** Post the fulfilled program value, or why it cannot be returned. */
 function report(state, program) {
+  projecting = true
   let encoded
   try { encoded = inGuest(() => encodeGuestProjection(vm, state.value, LIMITS.maxProjectionBytes)) }
   finally { if (state.value !== program) state.value.dispose() }
@@ -180,7 +183,7 @@ async function evaluate(source, setup) {
 }
 
 try {
-  if (await evaluate(`${prelude}\n${workerData.prelude ?? ''}`, true)) {
+  if (await evaluate(prelude, true) && await evaluate(workerData.prelude ?? '', true)) {
     await evaluate(`(async function program() {\n${workerData.code}\n})()`, false)
   }
 } catch (error) {

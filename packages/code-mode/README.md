@@ -57,7 +57,8 @@ For low-level control, register `createCodeModeTool({ executor, name })` alongsi
 
 A successful program returns `{ result, toolsUsed, logs? }`. A failed program is a failed tool call with the error
 `code`; its message is followed by one JSON line with `toolsUsed` and any `logs`, so the model can debug it.
-Each usage record counts calls and failures by name. When logs overflow, `logsDropped` reports entries and UTF-8 bytes.
+Usage records count calls and failures for up to 126 distinct granted names.
+Additional granted names share `(other granted)`. Names outside the catalog share `(not granted)`. When logs overflow, `logsDropped` reports entries and UTF-8 bytes.
 Core applies its usual output budget and `read_tool_output` spill store to the rendered response.
 
 Enable code mode per agent, only for work that pages, filters, joins or aggregates many tool results. On small tasks it costs more tokens than calling tools directly.
@@ -78,8 +79,8 @@ With `code-only`, a granted tool denied inside code is unreachable. Prefer leavi
 
 | Limit | Default | Meaning |
 |---|---|---|
-| `wallMs` | 60 000 | Wall-clock time for one run, including child execution, excluding approval and user-input waits |
-| `cpuMs` | 5 000 | Guest CPU time; waiting for the host does not count |
+| `wallMs` | 60 000 | Maximum 2 147 483 647 ms. Wall-clock time for one run, including child execution, excluding approval and user-input waits |
+| `cpuMs` | 5 000 | Guest CPU time; waiting for the host does not count. Maximum 2 147 483 647 ms |
 | `memoryBytes` | 16 MiB | Guest heap (not a total process limit) |
 | `maxSourceBytes` | 32 KiB | Largest accepted source |
 | `maxLogBytes` | 16 KiB | Total console payload (empty entries cost one byte of capacity) |

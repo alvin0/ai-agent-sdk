@@ -68,7 +68,7 @@ function entryUrl(entry: string): { readonly url: string; readonly path: string 
 }
 
 /** Forward one guest request to the bridge and post the answer back. */
-function answer(post: (message: unknown) => void, bridge: CodeModeBridge,
+function answer(post: ReturnType<typeof replyToWorker>, bridge: CodeModeBridge,
   message: WorkerMessage, settled: () => boolean): void {
   const id = message.id
   if (id === undefined) return
@@ -80,7 +80,8 @@ function answer(post: (message: unknown) => void, bridge: CodeModeBridge,
     return
   }
   const refused = { id, ok: false, code: 'PROGRAM_CLOSED', message: 'the host refused the call' }
-  void bridge.call(String(message.tool), message.args ?? {}, { retain: message.retain === true }).then((result) => {
+  const args = message.args === undefined ? {} : message.args
+  void bridge.call(String(message.tool), args, { retain: message.retain === true }).then((result) => {
     if (settled()) return
     if (!result.ok) {
       post({ id, ok: false, code: result.code, message: result.message })
@@ -103,8 +104,13 @@ interface WorkerRun {
 }
 
 function replyToWorker(worker: Worker, run: WorkerRun) {
-  return (message: unknown) => {
-    worker.postMessage(message)
+  return (message: { id: number } & Record<string, unknown>) => {
+    try {
+      worker.postMessage(message)
+    } catch {
+      worker.postMessage({ id: message.id, ok: false, code: 'TOOL_RESULT_UNCLONEABLE',
+        message: 'the host reply could not be cloned' })
+    }
     if (run.wake) {
       Atomics.add(run.wake, 0, 1)
       Atomics.notify(run.wake, 0)

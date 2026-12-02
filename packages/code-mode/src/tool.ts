@@ -47,6 +47,9 @@ const byteLength = (text: string): number => encoder.encode(text).byteLength
 export function resolveCodeModeLimits(limits: Partial<CodeModeLimits> = {}): CodeModeLimits {
   const resolved = { ...DEFAULT_CODE_MODE_LIMITS, ...limits }
   for (const [key, value] of Object.entries(resolved)) {
+    if ((key === 'wallMs' || key === 'cpuMs') && value > 2_147_483_647) {
+      throw new RangeError(`code mode limit ${key} must be at most 2147483647 ms`)
+    }
     if (!Number.isSafeInteger(value) || value <= 0) {
       throw new RangeError(`code mode limit ${key} must be a positive safe integer`)
     }
@@ -92,11 +95,12 @@ export function createCodeModeTool(options: CodeModeToolOptions): ToolDefinition
       if (port === undefined) {
         throw ToolError.respondToModel('code execution is not enabled for this session', 'PROGRAM_NOT_GRANTED')
       }
-      const { bridge, counts } = countedBridge(port)
+      const catalog = port.catalog()
+      const { bridge, counts } = countedBridge(port, catalog)
       let run
       try {
         run = await executor.execute({
-          code: args.code, catalog: port.catalog(), limits, signal: context.signal,
+          code: args.code, catalog, limits, signal: context.signal,
           ...port.experimentalOnWait ? { waits: port.experimentalOnWait.bind(port) } : {},
           ...prelude === undefined ? {} : { prelude },
         }, bridge)

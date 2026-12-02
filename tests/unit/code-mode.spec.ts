@@ -8,6 +8,7 @@ import {
   createCodeModeTool, DEFAULT_CODE_MODE_LIMITS, renderCodeModeTypes, resolveCodeModeLimits,
   type CodeModeExecutor, type CodeModeRequest,
 } from '../../packages/code-mode/src/index.ts'
+import { countedBridge } from '../../packages/code-mode/src/output.ts'
 import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/index.ts'
 
 const double = defineTool({
@@ -123,6 +124,20 @@ describe('code-mode tool', () => {
     expect(text(outputs)).toContain('PROGRAM_RESULT_TOO_LARGE')
   })
 
+  it('bounds usage rows while preserving totals for a large granted catalog', async () => {
+    const catalog = Array.from({ length: 130 }, (_, index) => ({ name: `tool_${index}` }))
+    const { bridge, counts } = countedBridge({
+      async call() { return { ok: true, value: 1, schema: 'unchecked' } },
+      load() { throw Error('unexpected load') },
+    }, catalog)
+    for (const tool of catalog) await bridge.call(tool.name, {})
+    await bridge.call('missing', {})
+    expect(counts.size).toBe(128)
+    expect(counts.get('(other granted)')).toEqual({ name: '(other granted)', calls: 4, failed: 0 })
+    expect(counts.get('(not granted)')).toEqual({ name: '(not granted)', calls: 1, failed: 0 })
+    expect([...counts.values()].reduce((total, row) => total + row.calls, 0)).toBe(131)
+  })
+
   it('returns captured logs next to the result', async () => {
     const executor = fakeExecutor(async () => ({ logs: ['a', 'b'], result: true }))
     const outputs = await runCode(createCodeModeTool({ executor }), 'return true')
@@ -141,7 +156,7 @@ describe('code-mode tool', () => {
     expect(summary).toContain('PROGRAM_TOOL_NOT_ALLOWED')
     expect(JSON.parse(details!)).toEqual({
       logs: ['ok', 'warn: x'], logsDropped: { entries: 1, bytes: 10 },
-      toolsUsed: [{ name: 'double', calls: 1, failed: 0 }, { name: 'denied', calls: 1, failed: 1 }],
+      toolsUsed: [{ name: 'double', calls: 1, failed: 0 }, { name: '(not granted)', calls: 1, failed: 1 }],
     })
   })
 
@@ -168,6 +183,10 @@ describe('code-mode tool', () => {
   })
 
   it('validates options eagerly', () => {
+    for (const key of ['wallMs', 'cpuMs'] as const) {
+      expect(resolveCodeModeLimits({ [key]: 2_147_483_647 })[key]).toBe(2_147_483_647)
+      expect(() => resolveCodeModeLimits({ [key]: 2_147_483_648 })).toThrow(RangeError)
+    }
     expect(() => resolveCodeModeLimits({ wallMs: 0 })).toThrow(RangeError)
     expect(() => resolveCodeModeLimits({ cpuMs: 1.5 })).toThrow(RangeError)
     expect(() => createCodeModeTool({ executor: {} as CodeModeExecutor })).toThrow(TypeError)

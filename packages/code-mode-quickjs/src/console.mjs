@@ -1,11 +1,12 @@
 export const CONSOLE_PRELUDE = `
 const console = (() => {
+  const stringify = JSON.stringify;
   const format = value => {
     if (typeof value === 'string') return value;
     try { const json = JSON.stringify(value); if (json !== undefined) return json; } catch {}
     try { return String(value); } catch { return '[unprintable]'; }
   };
-  const log = prefix => (...args) => __log(prefix + args.map(format).join(' '));
+  const log = prefix => (...args) => __log(stringify(prefix + args.map(format).join(' ')));
   return Object.freeze({ log: log(''), info: log(''), warn: log('warn: '), error: log('error: ') });
 })();
 `
@@ -13,7 +14,8 @@ const console = (() => {
 export function installConsole(vm, port, limit, dropped) {
   let used = 0
   const log = vm.newFunction('__log', handle => {
-    const value = vm.getString(handle)
+    const value = JSON.parse(vm.getString(handle))
+    if (typeof value !== 'string') throw new Error('invalid console message')
     const bytes = Buffer.byteLength(value)
     if (used + Math.max(1, bytes) > limit) {
       Atomics.add(dropped, 1, BigInt(bytes))

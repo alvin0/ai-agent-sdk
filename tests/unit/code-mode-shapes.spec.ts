@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { Worker } from 'node:worker_threads'
+import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CODE_MODE_LIMITS } from '../../packages/code-mode/src/index.ts'
 import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/index.ts'
 
@@ -9,6 +10,7 @@ describe.each(['sync', 'async'] as const)('%s QuickJS source forms', mode => {
     code, prelude, catalog: [], limits: DEFAULT_CODE_MODE_LIMITS, signal: new AbortController().signal,
   }, bridge)
   it.each([
+    'let x = 4\n++x', '// helper\nasync () => 5',
     'return sum(2, 3)', 'async () => { return sum(2, 3) }', 'async () => sum(2, 3)',
     'const x = 2; sum(x, 3);', 'const x = 2\nsum(x, 3)',
     'const x = 2; sum(x, 3); // done', 'const x = 2; sum(x, 3) // ; 10',
@@ -31,6 +33,43 @@ describe.each(['sync', 'async'] as const)('%s QuickJS source forms', mode => {
       ...bridge, async call() { return { ok: true, value: 2, schema: 'unchecked' } },
     })
     expect(out).toEqual({ result: 4, logs: [] })
+  })
+
+  it('executes the selected wrapper once', async () => {
+    expect(await run('console.log("once"); let x = 1\n++x')).toEqual({ logs: ['once'], result: 2 })
+  })
+
+  it('preserves NUL in console strings', async () => {
+    expect(await run('console.log("a\\u0000b"); return 1')).toEqual({ logs: ['a\0b'], result: 1 })
+  })
+
+  it('encodes arrays independently of prelude formatting', async () => {
+    expect(await run('return [1, 2]', 'Array.prototype.join = () => "0"')).toEqual({ logs: [], result: [1, 2] })
+  })
+
+  it('keeps explicit null and defaults omitted arguments', async () => {
+    const prefix = mode === 'sync' ? '' : 'await '
+    expect(await executor.execute({ code: `return [${prefix}tools.echo(null), ${prefix}tools.echo()]`,
+      signal: new AbortController().signal, catalog: [], limits: DEFAULT_CODE_MODE_LIMITS }, {
+      ...bridge, async call(_name, value) { return { ok: true, value, schema: 'unchecked' } },
+    })).toEqual({ logs: [], result: [null, {}] })
+  })
+
+  it('delivers transport clone failures to the guest', async () => {
+    const send = Worker.prototype.postMessage
+    const spy = vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (this: Worker, message) {
+      if (message.ok === true) throw new DOMException('simulated transport failure', 'DataCloneError')
+      send.call(this, message)
+    })
+    try {
+      const call = mode === 'sync' ? 'tools.echo()' : 'await tools.echo()'
+      const code = `try { ${call} } catch (error) { return String(error.message) }`
+      const out = await executor.execute({ code, catalog: [], limits: DEFAULT_CODE_MODE_LIMITS,
+        signal: new AbortController().signal }, {
+        ...bridge, async call() { return { ok: true, value: 1, schema: 'unchecked' } },
+      })
+      expect(out.result).toContain('TOOL_RESULT_UNCLONEABLE')
+    } finally { spy.mockRestore() }
   })
 
   it('keeps statement boundaries outside comments', async () => {

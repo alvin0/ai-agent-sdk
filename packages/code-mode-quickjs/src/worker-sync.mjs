@@ -35,11 +35,13 @@ const encode = value => {
   return encoded
 }
 
+let projecting = false
 let sequence = 0
 // Block only this worker, keeping the child bridge synchronous even when
 // QuickJS is running an async arrow's continuation. Load the sequence before
 // receiving so a reply posted between receive and wait cannot lose its wakeup.
 function ask(message) {
+  if (projecting) throw new Error('PROGRAM_CLOSED: result projection has started')
   const id = ++sequence
   const wake = workerData.wake
   parentPort.postMessage({ ...message, id })
@@ -101,6 +103,7 @@ function failWith(handle, setup) {
 }
 
 function report(value) {
+  projecting = true
   const encoded = encodeGuestProjection(vm, value, LIMITS.maxProjectionBytes)
   if (Buffer.byteLength(encoded) > LIMITS.maxProjectionBytes) {
     fail('PROGRAM_PROJECTION_TOO_LARGE', `result exceeds ${LIMITS.maxProjectionBytes} bytes`)
@@ -127,7 +130,7 @@ function evaluate(source, setup) {
 }
 
 try {
-  if (evaluate(`${prelude}\n${workerData.prelude ?? ''}`, true)) {
+  if (evaluate(prelude, true) && evaluate(workerData.prelude ?? '', true)) {
     evaluate(`(function program() {\n${workerData.code}\n})()`, false)
   }
 } catch (error) {
