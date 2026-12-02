@@ -16,6 +16,7 @@ import {
   chain, messageOf, parseRawArguments, positiveSafeInteger, raceWithSignal, toolFailure, withTimeout,
 } from './pipeline-support.ts'
 export { toolFailure } from './pipeline-support.ts'
+import type { ProgramWaits } from './program-waits.ts'
 import type { SdkLogger } from '../../logging/types.ts'
 
 export interface ToolCallRequest {
@@ -139,7 +140,9 @@ export async function authorizeToolCall(prepared: PreparedToolCall): Promise<Aut
 }
 
 /** Body/around stage; this is the only stage the scheduler overlaps. */
-export async function dispatchAuthorizedToolCall(call: AuthorizedToolCall): Promise<ToolExecutionResult> {
+export async function dispatchAuthorizedToolCall(
+  call: AuthorizedToolCall, waits?: ProgramWaits,
+): Promise<ToolExecutionResult> {
   const { context, tool } = call
   if (context.signal.aborted) return toolFailure(
     'the call was cancelled before it started', TOOL_ERROR_CODES.ABORTED_BEFORE_DISPATCH,
@@ -152,7 +155,7 @@ export async function dispatchAuthorizedToolCall(call: AuthorizedToolCall): Prom
       tool.timeoutMs ?? call.options.defaultTimeoutMs,
       context.signal,
       body,
-      call.options.teardownTimeoutMs ?? 30_000,
+      { teardownTimeoutMs: call.options.teardownTimeoutMs ?? 30_000, waits },
     ),
   )()
   if (!executed.isError || executed.meta !== undefined || tool.meta === undefined) return executed

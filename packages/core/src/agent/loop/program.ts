@@ -62,7 +62,7 @@ export class ProgramRun {
   private closedMessage = ''
   private readonly shutdown = new AbortController()
   private inFlight: Promise<NestedToolResult> | undefined
-  private readonly waits = new ProgramWaits()
+  private readonly waits: ProgramWaits
   private requests = 0
   private sequence = 0
   private unbindExecutionSignal: (() => void) | undefined
@@ -73,8 +73,12 @@ export class ProgramRun {
     private readonly options: ToolCallHost,
     private readonly step: StepRuntime,
     private readonly grant: { maxCalls: number; tools: ReadonlyMap<string, ToolDefinition | undefined> },
-    private readonly outer: { readonly call: ToolCallRequest; readonly trace: TraceRef; readonly signal: AbortSignal },
+    private readonly outer: {
+      readonly call: ToolCallRequest; readonly trace: TraceRef; readonly signal: AbortSignal
+      readonly waits: ProgramWaits | undefined
+    },
   ) {
+    this.waits = outer.waits ?? new ProgramWaits()
     this.captured = grant.tools
     const descriptors = Object.freeze([...this.captured.values()].flatMap(tool => tool ? [describe(tool)] : []))
     this.port = Object.freeze({

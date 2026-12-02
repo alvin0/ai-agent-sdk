@@ -13,7 +13,12 @@ import type { StepRuntime } from './program.ts'
 import { emitEvent, messageOf, now, raceWithSignal, teardownFailure, withApprovalEvents } from './tool-call-support.ts'
 import { attachNestedToolPort, NESTED_TOOL_ERROR_CODES, type ProgramGrant } from '../tool/nested.ts'
 import { commit } from './schedule-commit.ts'
+import { ProgramWaits } from '../tool/program-waits.ts'
 import type { Slot } from './schedule-types.ts'
+
+interface DispatchOptions extends InternalScheduleOptions {
+  readonly program?: { waits: ProgramWaits; deadline: AbortSignal; maxDurationMs: number | undefined }
+}
 
 function cancelledResult(deadline: AbortSignal, maxDurationMs?: number): ToolExecutionResult {
   const limit = maxDurationMs === undefined ? 'configured time limit' : `${maxDurationMs}ms time limit`
@@ -21,18 +26,44 @@ function cancelledResult(deadline: AbortSignal, maxDurationMs?: number): ToolExe
     : toolFailure('the call was cancelled', TOOL_ERROR_CODES.ABORTED)
 }
 
+function duration(options: RunToolCallsOptions, call: ToolCallRequest, step: StepRuntime) {
+  // Human-facing tools have their own wait allowance.
+  const definition = options.catalog.get(call.toolName)
+  return definition?.awaitsPerson === true ? definition.timeoutMs : step.maxDurationMs
+}
+
+export async function dispatchExclusive(
+  options: RunToolCallsOptions, prepared: ReturnType<typeof prepareToolCall>, step: StepRuntime,
+  internal: InternalScheduleOptions,
+): Promise<{ slot: Slot; result: ToolExecutionResult }> {
+  const call = prepared.options.call
+  const dispatch = async (config: DispatchOptions) => {
+    const slot = await start(options, prepared, step, config)
+    return { slot, result: await commit(options, slot, step.maxResultBytes) }
+  }
+  if (!step.programs.has(call.toolName)) return await dispatch(internal)
+  const waits = new ProgramWaits()
+  const controller = new AbortController()
+  const ms = duration(options, call, step)
+  const dispose = ms === undefined ? undefined : waits.timer(ms, () =>
+    controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')))
+  try {
+    return await dispatch({ ...internal, program: { waits, deadline: controller.signal, maxDurationMs: ms } })
+  } finally { dispose?.() }
+}
+
 export async function start(
   options: RunToolCallsOptions,
   prepared: ReturnType<typeof prepareToolCall>,
   step: StepRuntime,
-  internal: InternalScheduleOptions,
+  internal: DispatchOptions,
 ): Promise<Slot> {
   const { teardownTimeoutMs } = step
-  const definition = options.catalog.get(prepared.options.call.toolName)
-  // A call that waits for a person is bounded by its own limit, not the turn's
-  // tool limit; without one it ends only with the run.
-  const maxDurationMs = definition?.awaitsPerson === true ? definition.timeoutMs : step.maxDurationMs
-  const deadline = maxDurationMs === undefined ? new AbortController().signal : AbortSignal.timeout(maxDurationMs)
+
+  const maxDurationMs = internal.program === undefined
+    ? duration(options, prepared.options.call, step) : internal.program.maxDurationMs
+  const deadline = internal.program?.deadline ?? (maxDurationMs === undefined
+    ? new AbortController().signal : AbortSignal.timeout(maxDurationMs))
   const signal = AbortSignal.any([options.signal, deadline])
   const boundedPrepared = {
     ...prepared,
@@ -78,7 +109,7 @@ async function dispatchReserved(context: Omit<StartContext, 'maxDurationMs' | 'r
   // Every path below that does not start the body returns the reservation.
   try {
     return await authorizeAndDispatch({ options, boundedPrepared, call, trace, signal, deadline,
-      ticket, step, grant, internal })
+      ticket, step, grant, internal, waits: internal.program?.waits })
   } finally {
     ticket.release()
   }
@@ -95,7 +126,7 @@ interface StartContext {
   readonly maxDurationMs: number | undefined
   readonly recovered: ToolExecutionResult | undefined
   readonly step: StepRuntime
-  readonly internal: InternalScheduleOptions
+  readonly internal: DispatchOptions
 }
 
 type Preflight = { readonly slot: Slot } | { readonly exempt: boolean; readonly grant: ProgramGrant | undefined }
@@ -165,14 +196,15 @@ interface DispatchContext {
   readonly trace: TraceRef
   readonly signal: AbortSignal
   readonly deadline: AbortSignal
+  readonly waits: ProgramWaits | undefined
   readonly ticket: AdmissionTicket
   readonly step: StepRuntime
   readonly grant: ProgramGrant | undefined
-  readonly internal: InternalScheduleOptions
+  readonly internal: DispatchOptions
 }
 
 async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
-  const { options, call, trace, signal, deadline, ticket, step, internal } = context
+  const { options, call, trace, signal, deadline, ticket, step, internal, waits } = context
   const { maxDurationMs, teardownTimeoutMs } = step
   if (options.signal.aborted) return { call, trace, signal, deadline, teardownTimeoutMs,
     dispatched: false, pending: Promise.resolve(toolFailure('the call was cancelled before it started',
@@ -197,7 +229,7 @@ async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
   ticket.confirm()
   const awaitsPerson = authorization.call.tool.awaitsPerson === true
   internal.onToolActivity?.(awaitsPerson, true)
-  const pending = dispatchAuthorizedToolCall(authorization.call)
+  const pending = dispatchAuthorizedToolCall(authorization.call, waits)
   // Observe rejection in the same turn in which dispatch creates the promise.
   // commit() still receives and propagates the original rejection in order.
   const settled = (): void => { internal.onToolActivity?.(awaitsPerson, false) }
@@ -210,14 +242,14 @@ async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
   }
 }
 
-function startProgram({ options, step, grant, call, trace, signal, deadline }: DispatchContext):
+function startProgram({ options, step, grant, call, trace, signal, deadline, waits }: DispatchContext):
   { program?: ProgramRun } | { slot: Slot } {
   if (!grant) return {}
   const tools = resolveGrant(grant, step.programCatalog, new Set(step.programs.keys()))
   const failure = grantSizeError(tools.size)
   if (failure) return { slot: { call, trace, signal, deadline, teardownTimeoutMs: step.teardownTimeoutMs,
     dispatched: false, pending: Promise.resolve(toolFailure(failure.message, failure.code)) } }
-  return { program: new ProgramRun(options, step, { maxCalls: grant.maxCalls, tools }, { call, trace, signal }) }
+  return { program: new ProgramRun(options, step, { maxCalls: grant.maxCalls, tools }, { call, trace, signal, waits }) }
 }
 
 type AuthorizationResult = Awaited<ReturnType<typeof authorizeToolCall>>

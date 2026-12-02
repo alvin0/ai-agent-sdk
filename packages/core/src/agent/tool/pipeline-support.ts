@@ -3,6 +3,7 @@ import type { JsonObject } from '../../primitives/index.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { ToolExecutionResult, ToolFailure } from './definition.ts'
 import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
+import type { ProgramWaits } from './program-waits.ts'
 import type { ToolInterceptor } from './pipeline.ts'
 
 export function toolFailure(
@@ -50,31 +51,35 @@ export function chain<T>(
   }
   return next
 }
+function fixedTimer(ms: number, expire: () => void): () => void {
+  const timer = setTimeout(expire, ms)
+  return () => clearTimeout(timer)
+}
+
 export async function withTimeout(
   timeoutMs: number | undefined,
   outer: AbortSignal,
   run: (signal: AbortSignal) => Promise<ToolExecutionResult>,
-  teardownTimeoutMs: number,
+  { teardownTimeoutMs, waits }: { teardownTimeoutMs: number; waits: ProgramWaits | undefined },
 ): Promise<ToolExecutionResult> {
   if (timeoutMs === undefined) return await run(outer)
   const expiry = new AbortController()
-  let expired = false
-  const timer = setTimeout(() => {
-    expired = true
+  const expire = () => {
     expiry.abort(new Error(`tool timed out after ${timeoutMs}ms`))
-  }, timeoutMs)
+  }
+  const dispose = waits === undefined ? fixedTimer(timeoutMs, expire) : waits.timer(timeoutMs, expire)
   try {
     const signal = AbortSignal.any([outer, expiry.signal])
     const pending = run(signal)
     try {
       const result = await raceWithSignal(pending, signal)
-      return expired
+      return expiry.signal.aborted
         ? toolFailure(`the tool exceeded its ${timeoutMs}ms time limit`, TOOL_ERROR_CODES.TIMEOUT)
         : result
     } catch (error: unknown) {
-      const timedOut = expired
+      const timedOut = expiry.signal.aborted
       if (!timedOut && !outer.aborted) throw error
-      clearTimeout(timer)
+      dispose()
       const settled = await waitForSettlement(pending, teardownTimeoutMs)
       if (!settled) {
         throw ToolError.fatal(
@@ -88,7 +93,7 @@ export async function withTimeout(
       return toolFailure(`the tool exceeded its ${timeoutMs}ms time limit`, TOOL_ERROR_CODES.TIMEOUT)
     }
   } finally {
-    clearTimeout(timer)
+    dispose()
   }
 }
 
