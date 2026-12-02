@@ -21,7 +21,7 @@ class Model extends ModelAdapter {
   }
 }
 
-async function setup(throwOn?: number) {
+async function setup(throwOn?: number, initialTools = 0) {
   const model = new Model()
   const runtime = await createAgentRuntime({ providers: [defineModelProviderPlugin({
     id: 'fixture', routes: ['fixture'], displayName: 'Exposure fixture',
@@ -46,7 +46,8 @@ async function setup(throwOn?: number) {
     ...throwOn === undefined ? {} : { outputFormat: { type: 'json_schema' as const, name: 'answer', schema: {} } },
     compaction: false, tools: [program], toolSources: [{
       kind: 'tool-source', apiVersion: 1, id: 'source',
-      snapshot: () => ({ revision: String(generation), tools: generation === 1 ? [read] : [] }),
+      snapshot: () => ({ revision: String(generation), tools: generation === 1 ? [read] :
+          Array.from({ length: initialTools }, (_, i) => ({ ...read, name: 'item_' + i })) }),
     }] })
   return { runtime, agent, execute, model, advance: () => ++generation }
 }
@@ -113,5 +114,55 @@ it('keeps the previous section on callback failure and refreshes for the structu
     expect(sections[1]).toContain('catalog-1[Source child]')
     expect(sections[2]).toContain('catalog-3[Source child]')
     expect(sections[2]).not.toContain('catalog-1[Source child]')
+  } finally { await runtime.close() }
+})
+
+it('refreshes a source selector and runs its newly discovered child through approval', async () => {
+  const { runtime, agent, execute, model, advance } = await setup(undefined, 2)
+  try {
+    const parents: (string | undefined)[] = []
+    const approve = vi.fn(async () => 'allow' as const)
+    const session = agent.createSession({
+      experimentalPrograms: [{ tool: 'run', allow: ['absent', { source: 'source' }], maxCalls: 1, exposure: 'code-only' }],
+      approvals: { request: approve }, interceptors: [{ name: 'policy', async before(call) {
+        if (call.toolName !== 'read') return { kind: 'allow' }
+        parents.push(call.parentCallId)
+        return { kind: 'ask' }
+      } }],
+    })
+    await session.run('first generation')
+    expect(JSON.stringify(model.requests[0]?.messages)).toContain('[Source child,Source child]')
+    advance()
+    model.calls = ['read', 'run']
+    const outputs: unknown[] = []
+    await session.run('second generation', { onEvent(e) { if (e.type === 'tool-result') outputs.push(e.output) } })
+    expect(outputs[0]).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } })
+    expect(outputs[1]).toMatchObject({ value: 7 })
+    expect(parents).toEqual(['call-3'])
+    expect(approve).toHaveBeenCalledTimes(1)
+    expect(execute).toHaveBeenCalledTimes(1)
+    for (const request of model.requests) expect(request.tools?.map(t => t.name)).toEqual(['run'])
+    expect(JSON.stringify(model.requests[1]?.messages)).toContain('catalog-2[Source child]')
+  } finally { await runtime.close() }
+})
+
+it.each([256, 257])('handles a source containing %i tools at program start', async count => {
+  const { runtime, agent, model } = await setup(undefined, count)
+  try {
+    const session = agent.createSession({ experimentalPrograms: [{ tool: 'run', maxCalls: 1,
+      allow: [{ source: 'source' }, 'item_0'], exposure: 'code-only' }] })
+    model.calls = ['run']
+    const outputs: unknown[] = []
+    await session.run('start', { onEvent(e) { if (e.type === 'tool-result') outputs.push(e.output) } })
+    const messages = JSON.stringify(model.requests[0]?.messages)
+    expect(model.requests[0]?.tools?.map(t => t.name)).toEqual(['run'])
+    if (count === 257) {
+      expect(messages).toContain('PROGRAM_GRANT_TOO_LARGE')
+      expect(messages).not.toContain('Source child')
+      expect(outputs[0]).toMatchObject({ error: { code: 'PROGRAM_GRANT_TOO_LARGE' } })
+    } else {
+      expect(messages).toContain('Source child')
+      expect(outputs[0]).toMatchObject({ value: 'PROGRAM_TOOL_NOT_ALLOWED' })
+    }
   } finally { await runtime.close() }
 })

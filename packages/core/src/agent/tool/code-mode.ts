@@ -1,6 +1,7 @@
+import { captureAllow, grantConstraints, mayNarrow, type GrantAllow } from './program-grant.ts'
 import type { ToolDefinition } from './definition.ts'
 import { captureProgramGrants, MAX_PROGRAM_CALLS, type ExperimentalProgramGrant } from './nested.ts'
-import { arrayData, capturedMethod, objectValue, ownData } from '../../capability/common/data.ts'
+import { capturedMethod, objectValue, ownData } from '../../capability/common/data.ts'
 
 type Limits = Readonly<Record<string, number>>
 
@@ -12,7 +13,7 @@ export interface ExperimentalCodeModeProvider {
 }
 
 export interface ExperimentalCodeModeScope {
-  readonly allow?: readonly string[]
+  readonly allow?: GrantAllow
   readonly maxCalls?: number
   readonly exposure?: 'both' | 'code-only'
   readonly limits?: Limits
@@ -52,9 +53,7 @@ export function captureCodeProvider(raw: unknown): ExperimentalCodeModeProvider 
 const scopeKeys = ['allow', 'maxCalls', 'exposure', 'limits']
 function allowedTools(raw: unknown) {
   if (raw === undefined) return {}
-  const allow = arrayData(raw, 64)
-  if (allow.some(name => typeof name !== 'string' || !name)) throw new TypeError('Invalid code mode allow')
-  return { allow: allow as readonly string[] }
+  return { allow: captureAllow(raw) }
 }
 
 function callCap(raw: unknown) {
@@ -111,9 +110,15 @@ function narrowLimits(base: Limits, overrides: Limits = {}): Limits {
   return Object.freeze({ ...base, ...overrides })
 }
 
+interface CodeModeCatalog {
+  readonly names: readonly string[]
+  readonly defaults: GrantAllow
+  readonly role?: readonly string[]
+}
+
 export function resolveCodeMode(runtime: ExperimentalCodeModeProvider | undefined,
   agent: true | ExperimentalCodeModeConfig | undefined, session: false | ExperimentalCodeModeScope | undefined,
-  catalog: { readonly names: readonly string[]; readonly defaults: readonly string[] }) {
+  catalog: CodeModeCatalog) {
   const base = bindCodeMode(runtime, agent)
   if (session === false) return undefined
   if (!base) {
@@ -136,10 +141,14 @@ function widensExposure(exposure: ExperimentalCodeModeScope['exposure'], base: E
   return exposure === 'both' && defaultExposure(base) === 'code-only'
 }
 
+function grantBounds(session: ExperimentalCodeModeScope, allowed: GrantAllow, role?: readonly string[]) {
+  return [...session.allow ? [captureAllow(allowed)] : [], ...role ? [role] : []]
+}
+
 // `defaults` holds only the agent's and session's own tools: skill and team tools stay with the
 // model, because code-only would otherwise hide `activate_skill` or team control from it.
 function narrowerGrant(tool: string, base: ExperimentalCodeModeConfig, session: ExperimentalCodeModeScope,
-  { names, defaults }: { readonly names: readonly string[]; readonly defaults: readonly string[] },
+  { names, defaults, role }: CodeModeCatalog,
 ): ExperimentalProgramGrant {
   if (names.includes(tool)) throw new TypeError('Code mode tool name already exists: ' + tool)
   const allowed = base.allow ?? defaults
@@ -147,9 +156,10 @@ function narrowerGrant(tool: string, base: ExperimentalCodeModeConfig, session: 
   const cap = base.maxCalls ?? MAX_PROGRAM_CALLS
   const maxCalls = session.maxCalls ?? cap
   const exposure = session.exposure ?? defaultExposure(base)
-  if (allow.some(name => !allowed.includes(name)) || maxCalls > cap
+  if (allow.some(name => !mayNarrow(name, allowed)) || maxCalls > cap
     || widensExposure(exposure, base)) throw new TypeError('Session widens code mode access')
-  const grant = Object.freeze({ tool, allow: Object.freeze([...allow]), maxCalls, exposure })
+  const constraints = grantBounds(session, allowed, role)
+  const grant = Object.freeze({ tool, allow, maxCalls, exposure, [grantConstraints]: Object.freeze(constraints) })
   captureProgramGrants([grant])
   return grant
 }

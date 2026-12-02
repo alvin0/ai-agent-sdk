@@ -35,10 +35,18 @@ const session = agent.createSession({ experimentalCodeMode: { allow: ['list_rows
 ```
 
 Runtime configuration supplies an executor. Each agent opts in with `true` or an object.
-The default grant covers the agent's and session's own tools when the session starts. Skill and team tools stay
-with the model. List dynamic source tools by name.
+The default grant includes agent and session tools and their tool sources. Skill and team tools stay with the model.
 Granted tools default to `code-only` exposure. Use `both` to expose them directly as well.
 Sessions may disable code mode with `false` or narrow its grant and limits.
+
+Mix literal names and tool source IDs in either grant API. Each program snapshots the current names. A grant accepts up to 64 entries and refuses to start with `PROGRAM_GRANT_TOO_LARGE` if they resolve to more than 256 tools.
+
+```ts
+const ops = runtime.agent({
+  id: 'ops', model, instructions, toolSources: [githubMcp],
+  experimentalCodeMode: { allow: [{ source: 'github' }], exposure: 'code-only' },
+})
+```
 
 Use `await tools.list_rows(args)` with the default call style and `tools.list_rows(args)` with a synchronous executor.
 Bracket notation supports names such as `tools['search-issue']`. Each model round receives TypeScript declarations for the

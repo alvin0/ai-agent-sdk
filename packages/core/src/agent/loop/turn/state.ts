@@ -1,3 +1,4 @@
+import { resolveGrant } from '../../tool/program-grant.ts'
 import { type Message } from '../../../message/index.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
 import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
@@ -45,12 +46,11 @@ function hasCallableTools(options: RunTurnOptions): boolean {
 }
 
 function modelOptions(options: RunTurnOptions, programs: ReturnType<typeof captureProgramGrants> | undefined) {
-  const hidden = new Set<string>()
-  for (const grant of programs?.values() ?? []) {
-    if (grant.exposure !== 'code-only') continue
-    for (const name of grant.allow) hidden.add(name)
-  }
-  if (hidden.size === 0) return options
+  const codeOnly = Array.from(programs?.values() ?? []).filter(grant => grant.exposure === 'code-only')
+  if (!codeOnly.length) return options
+  const programNames = new Set(programs?.keys())
+  const hidden = { has: (name: string) =>
+    codeOnly.some(grant => resolveGrant(grant, options.tools, programNames, name).has(name)) }
   const imageRetention = imageRetentionForRun(options, options.imageRetention)
   return { ...options, ...imageRetention === undefined ? {} : { imageRetention },
     ...options.tools === undefined ? {} : { tools: new FilteredCatalog(options.tools, undefined, hidden) },

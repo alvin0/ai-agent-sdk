@@ -39,6 +39,7 @@ export function roleCode(definition: DefinedAgent, tools: readonly string[],
   const agent = config === true ? {} : config
   const name = agent.toolName ?? 'run_code'
   if (!tools.includes(name)) return false
-  const allow = (session?.allow ?? agent.allow ?? available).filter(child => child !== name && tools.includes(child))
+  const allow = (session?.allow ?? agent.allow ?? available)
+    .filter(child => child !== name && (typeof child !== 'string' || tools.includes(child)))
   return { ...session, allow }
 }

@@ -72,14 +72,11 @@ export class ProgramRun {
   constructor(
     private readonly options: ToolCallHost,
     private readonly step: StepRuntime,
-    private readonly grant: ProgramGrant,
+    private readonly grant: { maxCalls: number; tools: ReadonlyMap<string, ToolDefinition | undefined> },
     private readonly outer: { readonly call: ToolCallRequest; readonly trace: TraceRef; readonly signal: AbortSignal },
   ) {
-    this.captured = new Map(grant.allow.map(name => [name, step.programCatalog.get(name)]))
-    const descriptors = Object.freeze(grant.allow.flatMap(name => {
-      const definition = this.captured.get(name)
-      return definition === undefined ? [] : [describe(definition)]
-    }))
+    this.captured = grant.tools
+    const descriptors = Object.freeze([...this.captured.values()].flatMap(tool => tool ? [describe(tool)] : []))
     this.port = Object.freeze({
       call: (toolName: string, args: JsonValue, callOptions?: NestedCallOptions) => this.request(toolName, args,
         callOptions?.retain === true),

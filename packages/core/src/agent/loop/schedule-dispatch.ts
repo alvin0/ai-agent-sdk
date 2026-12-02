@@ -1,3 +1,4 @@
+import { resolveGrant, grantSizeError } from '../tool/program-grant.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { ToolExecutionResult } from '../tool/definition.ts'
 import { TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
@@ -171,7 +172,7 @@ interface DispatchContext {
 }
 
 async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
-  const { options, call, trace, signal, deadline, ticket, step, grant, internal } = context
+  const { options, call, trace, signal, deadline, ticket, step, internal } = context
   const { maxDurationMs, teardownTimeoutMs } = step
   if (options.signal.aborted) return { call, trace, signal, deadline, teardownTimeoutMs,
     dispatched: false, pending: Promise.resolve(toolFailure('the call was cancelled before it started',
@@ -188,9 +189,9 @@ async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
     call, trace, signal, deadline, teardownTimeoutMs, dispatched: false,
     pending: Promise.resolve(cancelledResult(deadline, maxDurationMs)),
   }
-  const program = grant === undefined
-    ? undefined
-    : new ProgramRun(options, step, grant, { call, trace, signal })
+  const started = startProgram(context)
+  if ('slot' in started) return started.slot
+  const { program } = started
   if (program !== undefined) attachNestedToolPort(authorization.call, program.port,
     signal => program.bindExecutionSignal(signal))
   ticket.confirm()
@@ -207,6 +208,16 @@ async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
     ...program === undefined ? {} : { program },
     pending,
   }
+}
+
+function startProgram({ options, step, grant, call, trace, signal, deadline }: DispatchContext):
+  { program?: ProgramRun } | { slot: Slot } {
+  if (!grant) return {}
+  const tools = resolveGrant(grant, step.programCatalog, new Set(step.programs.keys()))
+  const failure = grantSizeError(tools.size)
+  if (failure) return { slot: { call, trace, signal, deadline, teardownTimeoutMs: step.teardownTimeoutMs,
+    dispatched: false, pending: Promise.resolve(toolFailure(failure.message, failure.code)) } }
+  return { program: new ProgramRun(options, step, { maxCalls: grant.maxCalls, tools }, { call, trace, signal }) }
 }
 
 type AuthorizationResult = Awaited<ReturnType<typeof authorizeToolCall>>

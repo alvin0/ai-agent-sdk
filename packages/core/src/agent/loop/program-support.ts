@@ -1,3 +1,4 @@
+import { captureProgramGrants } from '../tool/nested.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { ToolDefinition, ToolExecutionResult } from '../tool/definition.ts'
 import { TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
@@ -8,21 +9,7 @@ import { messageOf, raceWithSignal, teardownFailure } from './tool-call-support.
 
 export function validPrograms(programs: ReadonlyMap<string, ProgramGrant> | undefined): ReadonlyMap<string,
   ProgramGrant> {
-  const valid = new Map<string, ProgramGrant>()
-  for (const [name, grant] of programs ?? []) {
-    if (!Number.isSafeInteger(grant.maxCalls) || grant.maxCalls < 1) {
-      throw new RangeError(`program "${name}" maxCalls must be a positive safe integer`)
-    }
-    const allow = Object.freeze([...new Set(grant.allow)])
-    for (const target of allow) {
-      if (typeof target !== 'string'
-        || target.length === 0) throw new TypeError(`program "${name}" grants an invalid tool name`)
-      // No recursion and no program-in-program: nested admission is one level.
-      if (programs?.has(target) === true) throw new RangeError(`program "${name}" may not call program "${target}"`)
-    }
-    valid.set(name, Object.freeze({ allow, maxCalls: grant.maxCalls }))
-  }
-  return valid
+  return captureProgramGrants(Array.from(programs ?? [], ([tool, grant]) => ({ ...grant, tool })))
 }
 
 export function describe(definition: ToolDefinition): NestedToolDescriptor {

@@ -1,3 +1,4 @@
+import { codeModeRoleTools } from '../tool/program-grant.ts'
 /** Resolves, prepares, and dispatches newly commissioned managed workers. */
 import { progressActivity } from './team-progress-internal.ts'
 import { startBatchWorker, spawnManagedBatch,
@@ -289,7 +290,7 @@ export class ManagedWorkerSpawning {
     const catalog = managedWorkerTools(this.host.options, definition, sessionOptions, role)
     return worker.createSession(observeTeamSession(this.host.team, resolved.name, {
       ...sessionOptions,
-      ...(restricted ? { skills: [], experimentalPrograms: [],
+      ...(restricted ? { skills: [], experimentalPrograms: [], [codeModeRoleTools]: Object.freeze([...role.tools!]),
         experimentalCodeMode: roleCode(definition, role.tools!, catalog.names(), sessionOptions.experimentalCodeMode),
       } : {}),
       tools: mergeTools(catalog, dependencies.length === 0 ? [] : [this.dependencyReadTool(dependencies)]),

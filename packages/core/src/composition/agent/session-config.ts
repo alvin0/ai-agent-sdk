@@ -1,3 +1,4 @@
+import { codeModeSourceIds } from '../../agent/tool/program-grant.ts'
 import { configureRuntimeSessionModel, type AgentSession } from '../../agent/define/session.ts'
 import type { AgentTeamMemberOptions } from '../../agent/define/session/types.ts'
 import type { CapturedToolSource } from '../tool-source/types.ts'
@@ -31,7 +32,8 @@ export function createConfiguredSession(
   const limits = options.runtimeLimits
   const { maxSteps: _maxSteps, maxToolCalls: _maxToolCalls, ...agentRuntimeLimits } = limits ?? {}
   const selected = selectedDefinition(definition, limits)
-  const shared = { registry: host.registry, observation: host.observation, observationResource: host.resource,
+  const shared = { [codeModeSourceIds]: toolSources.map(source => source.id),
+    registry: host.registry, observation: host.observation, observationResource: host.resource,
     ...sessionCapabilityFields(options), ...sessionExecutionFields(options),
     ...sessionLimitFields(options, team, agentRuntimeLimits),
   }

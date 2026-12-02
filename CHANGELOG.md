@@ -6,6 +6,8 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ### Added
 
+- Code mode and program grants accept `{ source }` selectors and up to 256 resolved tool names.
+
 - Configure experimental code mode per agent with a shared runtime executor and narrower session grants.
   QuickJS accepts fenced code, arrows and final expressions, captures bounded logs, reports child usage,
   and excludes human waits from the wall-clock budget.

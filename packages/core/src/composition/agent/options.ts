@@ -1,5 +1,5 @@
 import { captureSessionCodeMode } from '../../agent/tool/code-mode.ts'
-import { captureProgramGrants } from '../../agent/tool/nested.ts'
+import { captureGrantList } from '../../agent/tool/nested.ts'
 import { captureOutputFormat } from '../../agent/define/output-format.ts'
 import { objectValue, optionalAbortSignal, ownData } from '../common/data.ts'
 import { captureAdditionalInstructions } from './instructions.ts'
@@ -55,8 +55,7 @@ export function captureRuntimeSessionOptions(input: unknown): RuntimeAgentSessio
   const spillStore = captureSpillStore(value.spillStore)
   const experimentalPrograms = value.experimentalPrograms === undefined
     ? undefined
-    : Object.freeze([...captureProgramGrants(value.experimentalPrograms)].map(([tool,
-      grant]) => Object.freeze({ tool, ...grant })))
+    : captureGrantList(value.experimentalPrograms)
   const userInput = captureUserInputBroker(value.userInput)
   const interceptors = captureInterceptors(value.interceptors)
   const contextSections = captureRuntimeContextSections(value.contextSections)

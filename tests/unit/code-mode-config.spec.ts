@@ -1,3 +1,5 @@
+import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/agent'
+import { defineToolSource } from '@alvin0/ai-agent-sdk-core/tools'
 import { describe, expect, it } from 'vitest'
 import { createAgentRuntime, defineAgent, defineSkill, ModelAdapter, ToolCallId, type ExperimentalCodeModeConfig,
   type GenerateOptions, type RuntimeAgentSessionOptions, type StreamChunk } from '@alvin0/ai-agent-sdk-core'
@@ -141,4 +143,90 @@ describe('three-tier code mode configuration', () => {
     expect(names(request).includes('read_file')).toBe(!listed)
     expect(names(request)).not.toContain('write_file')
   })
+})
+
+function source(id: string, ...names: string[]) {
+  return defineToolSource({ id, snapshot: () => ({ revision: '1', tools: names.map(name => ({ ...read, name })) }) })
+}
+
+it('includes agent and session sources in the default grant', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    const agent = runtime.agent({ ...definition, experimentalCodeMode: true, toolSources: [source('a', 'remote_a')] })
+    await agent.createSession({ toolSources: [source('b', 'remote_b')] }).run('start')
+    expect(names(requests[0]!)).toEqual(['run_code'])
+    const block = JSON.stringify(requests[0]?.messages)
+    for (const name of ['read_file', 'write_file', 'remote_a', 'remote_b']) expect(block).toContain(name)
+  } finally { await runtime.close() }
+})
+
+it.each([
+  { allow: [{ source: 'a' }], expected: ['remote_a', 'remote_b'] },
+  { allow: ['remote_b', 'remote_c', 'write_file'], expected: ['remote_b'] },
+])('intersects the session grant $allow with the agent on all three paths', async ({ allow, expected }) => {
+  const { runtime, requests } = await setup(true, 'run_code')
+  const executor = codeMode({ executor: { id: 'probe', async execute(request, bridge) {
+    const refused = await bridge.call('remote_c', {})
+    return { result: [request.catalog.map(tool => tool.name), !refused.ok && refused.code], logs: [] }
+  } } })
+  try {
+    const agent = runtime.agent({ ...definition, toolSources: [source('a', 'remote_a', 'remote_b')],
+      experimentalCodeMode: { provider: executor, allow: ['read_file', { source: 'a' }] } })
+    expect(() => agent.createSession({ experimentalCodeMode: { allow: [{ source: 'b' }] } })).toThrow(TypeError)
+    const session = agent.createSession({ toolSources: [source('b', 'remote_c')], experimentalCodeMode: { allow } })
+    const outputs: unknown[] = []
+    await session.run('start', { onEvent(e) { if (e.type === 'tool-result') outputs.push(e.output) } })
+    expect(outputs[0]).toMatchObject({ value: { result: [expected, 'PROGRAM_TOOL_NOT_ALLOWED'] } })
+    for (const name of ['remote_a', 'remote_b', 'remote_c', 'read_file', 'write_file']) {
+      expect(names(requests[0]!).includes(name)).toBe(!expected.includes(name))
+      expect(JSON.stringify(requests[0]?.messages).includes(name)).toBe(expected.includes(name))
+    }
+  } finally { await runtime.close() }
+})
+
+it('validates selector shape and the 64-entry limit at every configuration tier', async () => {
+  const { runtime } = await setup()
+  try {
+    const agent = runtime.agent({ ...definition, experimentalCodeMode: true })
+    for (const allow of [[{ source: '' }], [{ source: 'a', other: true }], [{ typo: 'a' }],
+      [{ get source() { throw new Error('getter ran') } }], Array(65).fill({ source: 'a' })]) {
+      expect(() => runtime.agent({ ...definition, experimentalCodeMode: { allow: allow as never } })).toThrow(TypeError)
+      expect(() => agent.createSession({ experimentalCodeMode: { allow: allow as never } })).toThrow(TypeError)
+      expect(() => agent.createSession({ experimentalPrograms: [{ tool: 'p', maxCalls: 1, allow: allow as never }] }))
+        .toThrow(TypeError)
+    }
+  } finally { await runtime.close() }
+})
+
+it('keeps team controls visible alongside a default source grant', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    const agent = runtime.agent({ ...definition, experimentalCodeMode: true, toolSources: [source('a', 'remote')] })
+    const team = runtime.team({ id: 'ops', members: [{ name: 'lead', agent, tools: true }] })
+    await team.run('lead', 'start')
+    const visible = names(requests[0]!)
+    expect(visible).toEqual(expect.arrayContaining(['list_agents', 'send_message', 'run_code']))
+    expect(visible).not.toContain('remote')
+  } finally { await runtime.close() }
+})
+
+it('preserves source selectors in a restricted worker role', async () => {
+  const { runtime } = await setup(true, 'remote')
+  const captured: ToolDefinition[] = []
+  try {
+    const agent = runtime.agent({ ...definition, toolSources: [source('a', 'remote')] })
+    await agent.createSession({ interceptors: [{ name: 'collect', async before(call) {
+      if (call.tool) captured.push(call.tool)
+      return { kind: 'allow' }
+    } }] }).run('start')
+    expect(captured.map(tool => tool.name)).toEqual(['remote'])
+    const workerTemplate = defineAgent({ ...definition, model: 'scripted', provider: 'test',
+      experimentalCodeMode: { provider, allow: [{ source: 'a' }] } })
+    const { request } = await workerRequest({ workerTemplate, workerSessionOptions: { tools: [...captured, write] },
+      roles: [{ name: 'reader', description: 'Read', tools: ['run_code', 'remote', 'write_file'] }] },
+    { task: 'Read', role: 'reader' })
+    expect(names(request)).toEqual(expect.arrayContaining(['run_code', 'write_file']))
+    expect(names(request)).not.toContain('remote')
+    expect(JSON.stringify(request.messages)).toContain('remote')
+  } finally { await runtime.close() }
 })

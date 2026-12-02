@@ -105,12 +105,12 @@ function assertValid(definition: ToolDefinition): void {
 export class FilteredCatalog implements ToolCatalog {
   private readonly source: ToolCatalog
   private readonly allow: ReadonlySet<string> | undefined
-  private readonly deny: ReadonlySet<string>
+  private readonly deny: Pick<ReadonlySet<string>, 'has'>
 
   constructor(
     source: ToolCatalog,
     allow: ReadonlySet<string> | undefined,
-    deny: ReadonlySet<string>,
+    deny: Pick<ReadonlySet<string>, 'has'>,
   ) {
     this.source = source
     this.allow = allow
