@@ -243,7 +243,7 @@ it.each(['submit_result', 'request_user_input'])('reserves %s for SDK control', 
 })
 
 it.each(['legacy', 'lean'] as const)('keeps %s managed controls outside the default grant', async modelToolSurface => {
-  const lead = defineAgent({ ...definition, model: 'scripted', provider: 'test', tools: [],
+  const lead = defineAgent({ ...definition, model: 'scripted', provider: 'test', tools: [], toolChoice: { type: 'tool', name: 'run_code' },
     experimentalCodeMode: { provider } })
   const { managed } = managedSetup({ lead, modelToolSurface })
   try { expect(managed.lead.options.experimentalPrograms?.[0]?.allow).toEqual([]) }
@@ -272,7 +272,7 @@ it('rejects native children in both grant APIs', async () => {
     await runtime.agent({ ...definition, nativeTools, experimentalCodeMode: true }).createSession().run('search')
     expect(names(requests[0]!)).toEqual(['run_code', 'web-search'])
     const declaration = requests[0]!.messages?.find(message =>
-      message.source.kind === 'app' && message.source.producer.startsWith('context-section:program-'))
+      message.source.kind === 'app' && message.source.producer.startsWith('context-section:program:'))
     const block = declaration?.content[0]
     expect(block?.type).toBe('text')
     if (block?.type === 'text') expect(block.text).not.toContain('web-search')
@@ -297,7 +297,13 @@ it('retires declarations when resuming with code mode disabled', async () => {
     const first = agent.createSession()
     await first.run('start')
     expect(JSON.stringify(requests[0]?.messages)).toContain('declare const tools')
-    await agent.resumeSession(first.snapshot(), { experimentalCodeMode: false }).run('continue')
+    const resumed = agent.resumeSession(first.snapshot(), { experimentalCodeMode: false })
+    await resumed.run('continue')
+    const declarationWrites = () => resumed.snapshot().history.entries.filter(({ event }) =>
+      event.kind === 'user' && event.message.source.kind === 'app' && event.message.source.producer.includes('program'))
+    expect(declarationWrites()).toHaveLength(2)
+    await resumed.run('again')
+    expect(declarationWrites()).toHaveLength(2)
     expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain('declare const tools')
   } finally { await runtime.close() }
 })
@@ -311,4 +317,47 @@ it.each(['basic', 'deep'] as const)('budgets only model-visible schemas in %s mo
     const schemas: GenerateOptions['tools'] = managed.lead['compactor']!['input'].tools()
     expect(schemas?.map(tool => tool.name)).toEqual(names(adapter.requests[0]!))
   } finally { await managed.dispose() }
+})
+
+it('keeps an application-owned program-like section across resume', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    const agent = runtime.agent(definition)
+    const first = agent.createSession({ contextSections: [{ id: 'program-ab', resolve: () =>
+      ({ revision: '1', text: 'application-owned instructions' }) }] })
+    await first.run('start')
+    await agent.resumeSession(first.snapshot()).run('continue')
+    expect(JSON.stringify(requests.at(-1)?.messages)).toContain('application-owned instructions')
+  } finally { await runtime.close() }
+})
+
+it('refuses a top-level submission in both grant APIs', async () => {
+  const { runtime } = await setup()
+  try {
+    const allow = ['submit_result']
+    expect(() => runtime.agent({ ...definition, mode: 'deep', experimentalCodeMode: { allow } }).createSession())
+      .toThrow(TypeError)
+    expect(() => runtime.agent(definition).createSession({ experimentalPrograms: [{ tool: 'p', maxCalls: 1, allow }] }))
+      .toThrow(TypeError)
+  } finally { await runtime.close() }
+})
+
+it('narrows 65 inherited static tools to one', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    const tools = Array.from({ length: 65 }, (_, i) => ({ ...read, name: 'item_' + i }))
+    await runtime.agent({ ...definition, tools, experimentalCodeMode: true })
+      .createSession({ experimentalCodeMode: { allow: ['item_64'] } }).run('start')
+    expect(names(requests[0]!)).toEqual(['run_code'])
+    expect(JSON.stringify(requests[0]?.messages)).toContain('item_64')
+  } finally { await runtime.close() }
+})
+
+it('skips the inactive native grant when disabled', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    await runtime.agent({ ...definition, nativeTools: [{ type: 'native', name: 'web-search' }],
+      experimentalCodeMode: { allow: ['web-search'] } }).createSession({ experimentalCodeMode: false }).run('start')
+    expect(names(requests[0]!)).toContain('web-search')
+  } finally { await runtime.close() }
 })

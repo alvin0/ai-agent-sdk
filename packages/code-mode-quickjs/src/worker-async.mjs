@@ -4,7 +4,8 @@
 // the host port only ever sees one in flight. Every authority decision stays with
 // the host port, exactly as in the synchronous executor.
 import { parentPort, workerData } from 'node:worker_threads'
-import { GUEST_JSON_PRELUDE, encodeGuestProjection, programErrorCode, projectionFailureCode } from './guest-json.mjs'
+import { GUEST_JSON_PRELUDE, encodeGuestProjection, programErrorCode, projectionFailureCode,
+  settledState } from './guest-json.mjs'
 
 import { installConsole, CONSOLE_PRELUDE } from './console.mjs'
 
@@ -105,7 +106,7 @@ vm.setProp(vm.global, '__loadResult', loadResult); loadResult.dispose()
 const catalog = vm.newString(encode(workerData.catalog))
 vm.setProp(vm.global, '__catalog', catalog); catalog.dispose()
 
-installConsole(vm, parentPort, LIMITS.maxLogBytes, workerData.dropped)
+installConsole(vm, parentPort, { limit: LIMITS.maxLogBytes, dropped: workerData.dropped, projecting: () => projecting })
 const prelude = `
 ${CONSOLE_PRELUDE}
 ${GUEST_JSON_PRELUDE}
@@ -126,6 +127,7 @@ const fail = (code, message) => parentPort.postMessage({
   type: 'error', code, message: String(message).slice(0, 512),
 })
 const failWith = (handle, setup) => {
+  projecting = !setup
   const error = vm.dump(handle); handle.dispose()
   fail(setup ? 'PRELUDE_FAILED' : programErrorCode(error), error?.message ?? error)
 }
@@ -149,10 +151,7 @@ function finishValue(state, program, setup) {
 /** Drive either the host prelude or the model's program to settlement. */
 async function settle(program, setup) {
   for (;;) {
-    const jobs = inGuest(() => runtime.executePendingJobs())
-    if (jobs.error) { failWith(jobs.error, setup); return false }
-    jobs.dispose()
-    const state = vm.getPromiseState(program)
+    const state = inGuest(() => settledState(vm, program, setup))
     if (state.type === 'fulfilled') {
       finishValue(state, program, setup)
       return true
@@ -184,7 +183,7 @@ async function evaluate(source, setup) {
 
 try {
   if (await evaluate(prelude, true) && await evaluate(workerData.prelude ?? '', true)) {
-    await evaluate(`(async function program() {\n${workerData.code}\n})()`, false)
+    await evaluate(`(function program() {\n${workerData.code}\n})()`, false)
   }
 } catch (error) {
   fail(projectionFailureCode(error), error instanceof Error ? error.message : 'guest failure')

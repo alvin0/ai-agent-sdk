@@ -34,14 +34,15 @@ export function experimentalCreateProgramHost(program: ToolDefinition, options: 
   const interceptors = Object.freeze([...(options.interceptors ?? [])])
   function catalog(signal: AbortSignal) {
     const registry = new ToolRegistry()
-    registry.registerAll(local)
-    registry.registerAll(snapshotToolSources(sources, signal, logger, registry.names()).tools)
+    for (const tool of local) registry.register(tool)
+    const snapshot = snapshotToolSources(sources, signal, logger, registry.names())
+    for (const tool of snapshot.tools) registry.register(tool)
     return registry
   }
   return {
     descriptors() {
       const granted = resolveGrant(grant, catalog(new AbortController().signal), new Set(programs.keys()))
-      const error = grantSizeError(granted.size)
+      const error = grantSizeError(granted)
       if (error) throw ToolError.respondToModel(error.message, error.code)
       return [...granted.values()].flatMap(tool => tool ? [describe(tool)] : [])
     },

@@ -1,4 +1,5 @@
 /** Programs: the scheduler-granted port through which one tool calls others. Internal to the loop. */
+import { AGENT_CONTROL_TOOLS } from '../mode/control-tools.ts'
 import { attachChildWaits, ProgramWaits } from '../tool/program-waits.ts'
 import type { ToolAdmission } from './admission.ts'
 import {
@@ -295,7 +296,7 @@ export class ProgramRun {
       const refused = this.dispatchRefusal(call, signal)
       if (refused !== undefined) return refused
       ticket.confirm()
-      const executing = dispatchAuthorizedToolCall(authorization.call)
+      const executing = this.dispatchChild(authorization.call)
       void executing.catch(() => undefined)
       const executed = await settleWithin(executing, signal, teardownTimeoutMs,
         { toolName: call.toolName, stage: 'execution' })
@@ -307,6 +308,13 @@ export class ProgramRun {
     } finally {
       ticket.release()
     }
+  }
+
+  private async dispatchChild(call: Parameters<typeof dispatchAuthorizedToolCall>[0]) {
+    // The SDK broker marks its precise wait interval, including early release before publishing its answer.
+    const human = call.tool.awaitsPerson && call.tool.name !== AGENT_CONTROL_TOOLS.requestUserInput
+    const resume = human ? this.waits.start() : undefined
+    try { return await dispatchAuthorizedToolCall(call) } finally { resume?.() }
   }
 
   private budgetRefusal(): ToolExecutionResult {

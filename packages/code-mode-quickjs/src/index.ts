@@ -1,4 +1,4 @@
-import { normalizeCode } from '@alvin0/ai-agent-sdk-code-mode'
+import { normalizeCode, resolveCodeModeLimits } from '@alvin0/ai-agent-sdk-code-mode'
 import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { wallTimer } from './wall-timer.ts'
@@ -185,6 +185,9 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
         return failure('EXECUTOR_UNAVAILABLE', 'the code executor is not installed')
       }
       const { limits } = request
+      try { resolveCodeModeLimits(limits) } catch (error) {
+        return failure('INVALID_EXECUTOR_CONFIG', error instanceof Error ? error.message : 'Invalid executor limits')
+      }
       if (Buffer.byteLength(request.code) > limits.maxSourceBytes) {
         return failure('PROGRAM_SOURCE_TOO_LARGE', 'program source exceeds the byte limit')
       }

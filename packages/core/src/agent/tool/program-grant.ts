@@ -1,3 +1,4 @@
+import { isTopLevelControl } from '../mode/control-tools.ts'
 import { isGeneratedControl } from './generated-control.ts'
 import { arrayData, boundedText, objectValue, ownData } from '../../capability/common/data.ts'
 import type { ToolDefinition } from './definition.ts'
@@ -24,9 +25,21 @@ export function defaultSource(source: string) {
   return selector
 }
 
+const inherited = new WeakSet<object>()
+
+export function inheritedAllow(entries: GrantAllow): GrantAllow {
+  const allow = Object.freeze([...entries])
+  inherited.add(allow)
+  return allow
+}
+
 export function captureAllow(value: unknown): GrantAllow {
+  if (Array.isArray(value) && inherited.has(value)) return value
   return Object.freeze(arrayData(value, 64).map(entry => {
-    if (typeof entry === 'string' && entry.length > 0) return entry
+    if (typeof entry === 'string' && entry.length > 0) {
+      if (isTopLevelControl(entry)) throw new TypeError('Cannot grant top-level control ' + entry)
+      return entry
+    }
     const selector = objectValue(entry)
     if (Reflect.ownKeys(selector).length !== 1) throw new TypeError('Expected a single source selector in allow')
     const source = boundedText(ownData(selector, 'source'), 256)
@@ -78,13 +91,15 @@ export function resolveGrant(grant: GrantScope, catalog: ToolCatalog | undefined
     : [[candidate, catalog?.get(candidate)]] as const
   const scopes = [grant.allow, ...grant[grantConstraints] ?? []]
   for (const [name, tool] of candidates) {
-    if (programs.has(name)) continue
+    if (programs.has(name) || isTopLevelControl(name)) continue
     if (scopes.every(entries => matches(entries, name, tool))) tools.set(name, tool)
   }
   return tools
 }
 
-export function grantSizeError(size: number) {
+export function grantSizeError(tools: ReadonlyMap<string, ToolDefinition | undefined>) {
+  if (tools.size <= 256) return undefined
+  const size = [...tools.values()].filter(tool => tool !== undefined).length
   if (size > 256) return { code: 'PROGRAM_GRANT_TOO_LARGE',
     message: `Program grant resolved to ${size} tools (maximum 256)` }
   return undefined

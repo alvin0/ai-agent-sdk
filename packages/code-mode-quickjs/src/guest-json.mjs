@@ -103,3 +103,20 @@ export function programErrorCode(error) {
   return ['PROGRAM_MODULES_UNSUPPORTED', 'PROGRAM_ASYNC_UNSUPPORTED'].includes(error?.code)
     ? error.code : 'PROGRAM_FAILED'
 }
+
+// Stop at settlement before running detached jobs. Prelude jobs retain their setup semantics.
+export function settledState(vm, program, setup) {
+  if (setup) {
+    const jobs = vm.runtime.executePendingJobs()
+    if (jobs.error) return { type: 'rejected', error: jobs.error }
+    jobs.dispose()
+  }
+  let state = vm.getPromiseState(program)
+  while (state.type === 'pending' && vm.runtime.hasPendingJob()) {
+    const jobs = vm.runtime.executePendingJobs(1)
+    if (jobs.error) return { type: 'rejected', error: jobs.error }
+    jobs.dispose()
+    state = vm.getPromiseState(program)
+  }
+  return state
+}

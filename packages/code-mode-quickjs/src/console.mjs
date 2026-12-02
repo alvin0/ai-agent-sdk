@@ -11,9 +11,10 @@ const console = (() => {
 })();
 `
 
-export function installConsole(vm, port, limit, dropped) {
+export function installConsole(vm, port, { limit, dropped, projecting }) {
   let used = 0
   const log = vm.newFunction('__log', handle => {
+    if (projecting()) return
     const value = JSON.parse(vm.getString(handle))
     if (typeof value !== 'string') throw new Error('invalid console message')
     const bytes = Buffer.byteLength(value)

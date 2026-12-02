@@ -207,13 +207,20 @@ export class ContextSectionRuntime {
     return false
   }
 
+  private retract(section: ContextSection, node: LiveNode): void {
+    const text = retraction(section)
+    if (node.text === text) {
+      this.live.set(section.id, { ...node, revision: undefined, retracted: true })
+      return
+    }
+    this.write(section, text, { revision: undefined, retracted: true, previous: node.seq })
+  }
+
   private applyState(section: ContextSection, node: LiveNode | undefined, next: ContextSectionState | undefined): void {
     if (next === undefined) {
       // A section that stays retracted must not rewrite the notice on every
       // step; one notice replaces the content and then stands.
-      if (node !== undefined && !node.retracted) {
-        this.write(section, retraction(section), { revision: undefined, retracted: true, previous: node.seq })
-      }
+      if (node !== undefined && !node.retracted) this.retract(section, node)
       return
     }
     if (!this.validState(section, next)) return

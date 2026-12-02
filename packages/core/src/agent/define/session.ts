@@ -89,7 +89,9 @@ export class AgentSession {
     this.options = configured.options
     this.catalog = configured.catalog
     validateNativeGrants(this.options.experimentalPrograms ?? [], definition.nativeTools)
-    modelToolCatalog(this.effectiveCatalog(), this.options.experimentalPrograms, definition.toolChoice)
+    if (typeof definition.toolChoice === 'object') {
+      modelToolCatalog(this.catalog, this.options.experimentalPrograms, definition.toolChoice)
+    }
     this.currentMemory = createSessionMemory(options.memory, definition)
     captureResumedObjective(this.currentMemory, this.currentHistory, this.definition.memory.autoCaptureObjective)
     this.compactor = this.createCompactor()

@@ -228,11 +228,10 @@ async function authorizeAndDispatch(context: DispatchContext): Promise<Slot> {
     signal => program.bindExecutionSignal(signal))
   ticket.confirm()
   const awaitsPerson = authorization.call.tool.awaitsPerson === true
-  internal.onToolActivity?.(awaitsPerson, true)
+  const settled = ProgramWaits.trackActivity(internal.onToolActivity, awaitsPerson, waits)
   const pending = dispatchAuthorizedToolCall(authorization.call, waits)
   // Observe rejection in the same turn in which dispatch creates the promise.
   // commit() still receives and propagates the original rejection in order.
-  const settled = (): void => { internal.onToolActivity?.(awaitsPerson, false) }
   void pending.then(settled, settled)
   return {
     call, trace, signal, deadline, teardownTimeoutMs,
@@ -246,7 +245,7 @@ function startProgram({ options, step, grant, call, trace, signal, deadline, wai
   { program?: ProgramRun } | { slot: Slot } {
   if (!grant) return {}
   const tools = resolveGrant(grant, step.programCatalog, new Set(step.programs.keys()))
-  const failure = grantSizeError(tools.size)
+  const failure = grantSizeError(tools)
   if (failure) return { slot: { call, trace, signal, deadline, teardownTimeoutMs: step.teardownTimeoutMs,
     dispatched: false, pending: Promise.resolve(toolFailure(failure.message, failure.code)) } }
   return { program: new ProgramRun(options, step, { maxCalls: grant.maxCalls, tools }, { call, trace, signal, waits }) }

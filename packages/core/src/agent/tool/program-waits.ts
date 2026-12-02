@@ -12,6 +12,20 @@ export class ProgramWaits {
     return () => { this.listeners.delete(listener) }
   }
 
+  static trackActivity(activity: ((person: boolean, active: boolean) => void) | undefined,
+    direct: boolean, waits?: ProgramWaits): () => void {
+    let person = direct
+    activity?.(person, true)
+    const unsubscribe = waits?.subscribe(waiting => {
+      const next = direct || waiting
+      if (next === person) return
+      activity?.(person, false)
+      person = next
+      activity?.(person, true)
+    })
+    return () => { unsubscribe?.(); activity?.(person, false) }
+  }
+
   // Both the scheduler and the tool body charge active time to their own deadline.
   // Only child human waits stop these clocks. Caller cancellation stays live.
   timer(remaining: number, expire: () => void): () => void {

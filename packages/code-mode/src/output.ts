@@ -2,7 +2,15 @@ import { ToolError } from '@alvin0/ai-agent-sdk-core/agent'
 import type { JsonValue } from '@alvin0/ai-agent-sdk-core/tools'
 import type { CodeModeBridge, CodeModeLimits, CodeModeRunResult } from './types.ts'
 
-type Count = { name: string; calls: number; failed: number }
+const denied = Symbol('not-granted')
+const overflow = Symbol('other-granted')
+type UsageKey = string | typeof denied | typeof overflow
+type Count = ({ name: string } | { bucket: 'not-granted' | 'other-granted' }) & { calls: number; failed: number }
+
+function usageRow(key: UsageKey): Count {
+  if (typeof key === 'string') return { name: key, calls: 0, failed: 0 }
+  return { bucket: key === denied ? 'not-granted' : 'other-granted', calls: 0, failed: 0 }
+}
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
 const MAX_USAGE_ENTRIES = 128
@@ -10,19 +18,19 @@ const MAX_USAGE_ENTRIES = 128
 export function countedBridge(port: CodeModeBridge, catalog: readonly { readonly name: string }[]) {
   const granted = new Set(catalog.map(tool => tool.name))
   const named = new Set<string>()
-  function usageName(name: string): string {
-    if (!granted.has(name)) return '(not granted)'
+  function usageName(name: string): UsageKey {
+    if (!granted.has(name)) return denied
     if (named.has(name)) return name
-    if (named.size >= MAX_USAGE_ENTRIES - 2) return '(other granted)'
+    if (named.size >= MAX_USAGE_ENTRIES - 2) return overflow
     named.add(name)
     return name
   }
-  const counts = new Map<string, Count>()
+  const counts = new Map<UsageKey, Count>()
   const bridge: CodeModeBridge = {
     load: handle => port.load(handle),
     async call(name, args, options) {
       const key = usageName(name)
-      const count = counts.get(key) ?? { name: key, calls: 0, failed: 0 }
+      const count = counts.get(key) ?? usageRow(key)
       counts.set(key, count)
       count.calls++
       try {

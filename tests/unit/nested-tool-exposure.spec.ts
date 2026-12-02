@@ -150,7 +150,7 @@ it.each([256, 257])('handles a source containing %i tools at program start', asy
   const { runtime, agent, model } = await setup(undefined, count)
   try {
     const session = agent.createSession({ experimentalPrograms: [{ tool: 'run', maxCalls: 1,
-      allow: [{ source: 'source' }, 'item_0'], exposure: 'code-only' }] })
+      allow: [{ source: 'source' }, 'item_0', 'absent'], exposure: 'code-only' }] })
     model.calls = ['run']
     const outputs: unknown[] = []
     await session.run('start', { onEvent(e) { if (e.type === 'tool-result') outputs.push(e.output) } })

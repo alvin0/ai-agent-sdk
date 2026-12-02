@@ -1,5 +1,5 @@
 import type { NativeToolSchema, ToolChoice } from '../../contract/tool.ts'
-import { inheritedHidden, resolveGrant, type GrantAllow, type GrantScope } from './program-grant.ts'
+import { grantConstraints, inheritedHidden, resolveGrant, type GrantAllow, type GrantScope } from './program-grant.ts'
 import type { ExperimentalProgramGrant } from './nested.ts'
 import { FilteredCatalog, type ToolCatalog } from './registry.ts'
 
@@ -17,17 +17,35 @@ export function validateNativeGrants(grants: readonly ExperimentalProgramGrant[]
   for (const grant of grants) validateNativeAllow(grant.allow, native)
 }
 
-export function modelToolCatalog(catalog: ToolCatalog | undefined, grants?: readonly ExperimentalProgramGrant[],
+function snapshotView(catalog: ToolCatalog, scopes: readonly GrantScope[], programs: ReadonlySet<string>) {
+  const hidden = new Set<string>()
+  for (const scope of scopes) {
+    for (const name of resolveGrant(scope, catalog, programs).keys()) hidden.add(name)
+  }
+  return new FilteredCatalog(catalog, undefined, hidden)
+}
+
+function usesSource(scope: GrantScope): boolean {
+  const bounds = [scope.allow, ...scope[grantConstraints] ?? []]
+  return bounds.some(entries => entries.some(entry => typeof entry !== 'string'))
+}
+
+export function modelToolCatalog(catalog: ToolCatalog | undefined, grants: readonly ExperimentalProgramGrant[] = [],
   choice?: ToolChoice): ToolCatalog | undefined {
-  const scopes = grants?.filter(grant => grant.exposure === 'code-only').map(hiddenScope)
-  if (!scopes?.length) return catalog
-  const programs = new Set(grants?.map(grant => grant.tool))
+  const scopes = grants.filter(grant => grant.exposure === 'code-only').map(hiddenScope)
+  if (!catalog || !scopes.length) return catalog
+  const programs = new Set(grants.map(grant => grant.tool))
+  const hidden = { has: (name: string) => scopes.some(scope => resolveGrant(scope, catalog, programs, name).has(name)) }
   const forced = typeof choice === 'object' && choice.type === 'tool' ? choice.name : undefined
-  const hidden = { has(name: string) {
-    const matches = scopes.some(scope => resolveGrant(scope, catalog, programs, name).has(name))
-    if (matches && name === forced) throw new TypeError('toolChoice names ' + name + ', hidden by code-only exposure')
-    return matches
-  } }
-  if (forced) hidden.has(forced)
-  return catalog && new FilteredCatalog(catalog, undefined, hidden)
+  if (forced && hidden.has(forced)) throw new TypeError('toolChoice names ' + forced + ', hidden by code-only exposure')
+  // Literal membership is independent of registration. Source membership follows the effective catalog.
+  if (!scopes.some(usesSource)) return snapshotView(catalog, scopes, programs)
+  // Dispatch observes live registrations. Enumeration resolves each grant once for the entire model round.
+  const live = new FilteredCatalog(catalog, undefined, hidden)
+  return {
+    get: name => live.get(name), has: name => live.has(name),
+    executionMode: (name, args) => live.executionMode(name, args),
+    schemas: () => snapshotView(catalog, scopes, programs).schemas(),
+    names: () => snapshotView(catalog, scopes, programs).names(),
+  }
 }

@@ -39,11 +39,11 @@ The default grant includes agent and session tools and their tool sources. Skill
 Granted tools default to `code-only` exposure. Use `both` to expose them directly as well.
 Narrowing a session grant keeps every agent-level `code-only` tool hidden from direct calls, including tools selected by source.
 Setting `experimentalCodeMode: false` restores the normal tool catalog and retracts earlier code declarations on resume.
-The SDK reserves `submit_result` and `request_user_input` as program names. Either mode control can be granted explicitly as a child when available.
+The SDK reserves `submit_result` and `request_user_input` as program names. A grant may explicitly include `request_user_input`. The model submits `submit_result` directly. Naming it in `allow` raises `TypeError`.
 A forced `toolChoice` naming a hidden tool raises `TypeError`.
 Native tools stay available to the model. Naming a configured native tool in `allow` raises `TypeError`.
 
-Mix literal names and tool source IDs in either grant API. Each program snapshots the current names. A grant accepts up to 64 entries and refuses to start with `PROGRAM_GRANT_TOO_LARGE` if they resolve to more than 256 tools.
+Mix literal names and tool source IDs in either grant API. Each program snapshots the current names. Each user-supplied `allow` accepts up to 64 entries. Inherited defaults can be larger. A program refuses to start with `PROGRAM_GRANT_TOO_LARGE` when more than 256 existing tools resolve.
 
 ```ts
 const ops = runtime.agent({
@@ -62,7 +62,7 @@ For low-level control, register `createCodeModeTool({ executor, name })` alongsi
 A successful program returns `{ result, toolsUsed, logs? }`. A failed program is a failed tool call with the error
 `code`; its message is followed by one JSON line with `toolsUsed` and any `logs`, so the model can debug it.
 Usage records count calls and failures for up to 126 distinct granted names.
-Additional granted names share `(other granted)`. Names outside the catalog share `(not granted)`. When logs overflow, `logsDropped` reports entries and UTF-8 bytes.
+Aggregate rows omit `name` and use `bucket: "other-granted"` or `bucket: "not-granted"`. When logs overflow, `logsDropped` reports entries and UTF-8 bytes.
 Core applies its usual output budget and `read_tool_output` spill store to the rendered response.
 
 Enable code mode per agent, only for work that pages, filters, joins or aggregates many tool results. On small tasks it costs more tokens than calling tools directly.

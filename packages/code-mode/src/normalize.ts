@@ -41,7 +41,7 @@ const NORMALIZE = String.raw`
   const ended = /;(?:(?:\s|;)|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*$/;
   function expression(head, tail, call) {
     const close = call ? '\n)()' : '\n)';
-    const wrap = expr => attempt(head + '\nreturn (' + expr + close);
+    const wrap = expr => attempt(head + '\nreturn (' + expr + close, call ? Function : compile);
     return wrap(tail) || wrap(tail.replace(ended, ''));
   }
   // Invoke a standalone arrow, then try the longest complete expression

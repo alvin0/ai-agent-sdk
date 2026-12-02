@@ -1,5 +1,6 @@
 import { isModeControl } from '../mode/control-tools.ts'
-import { captureAllow, grantConstraints, inheritedHidden, mayNarrow, type GrantAllow } from './program-grant.ts'
+import { captureAllow, grantConstraints, inheritedAllow, inheritedHidden, mayNarrow,
+  type GrantAllow } from './program-grant.ts'
 import type { ToolDefinition } from './definition.ts'
 import { captureProgramGrants, MAX_PROGRAM_CALLS, type ExperimentalProgramGrant } from './nested.ts'
 import { capturedMethod, objectValue, ownData } from '../../capability/common/data.ts'
@@ -151,7 +152,7 @@ function widensExposure(exposure: ExperimentalCodeModeScope['exposure'], base: E
 }
 
 function grantBounds(session: ExperimentalCodeModeScope, allowed: GrantAllow, role?: readonly string[]) {
-  return [...session.allow ? [captureAllow(allowed)] : [], ...role ? [role] : []]
+  return [...session.allow ? [allowed] : [], ...role ? [role] : []]
 }
 
 // `defaults` holds only the agent's and session's own tools: skill and team tools stay with the
@@ -159,7 +160,7 @@ function grantBounds(session: ExperimentalCodeModeScope, allowed: GrantAllow, ro
 function narrowerGrant(tool: string, base: ExperimentalCodeModeConfig, session: ExperimentalCodeModeScope,
   { defaults, role }: CodeModeCatalog,
 ): ExperimentalProgramGrant {
-  const allowed = base.allow ?? defaults
+  const allowed = base.allow ?? inheritedAllow(defaults)
   const allow = session.allow ?? allowed
   const cap = base.maxCalls ?? MAX_PROGRAM_CALLS
   const maxCalls = session.maxCalls ?? cap

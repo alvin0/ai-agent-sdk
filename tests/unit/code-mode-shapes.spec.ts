@@ -39,6 +39,13 @@ describe.each(['sync', 'async'] as const)('%s QuickJS source forms', mode => {
     expect(await run('console.log("once"); let x = 1\n++x')).toEqual({ logs: ['once'], result: 2 })
   })
 
+  it.each([
+    'console.log("body"); Promise.resolve().then(() => console.log("detached")); return 4',
+    'async () => { await 0; console.log("body"); Promise.resolve().then(() => console.log("detached")); return 4 }',
+  ])('delivers logs only until the returned value settles', async code => {
+    expect(await run(code)).toEqual({ logs: ['body'], result: 4 })
+  })
+
   it('preserves NUL in console strings', async () => {
     expect(await run('console.log("a\\u0000b"); return 1')).toEqual({ logs: ['a\0b'], result: 1 })
   })

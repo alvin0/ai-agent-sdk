@@ -6,21 +6,21 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ### Fixed
 
-- Narrowing a code grant preserves agent-level `code-only` visibility for names and source selectors.
-- Program tool names can no longer collide with reserved SDK mode control names.
-- A forced `toolChoice` naming a hidden child now raises `TypeError`.
-- Native tools remain model-facing, and explicit grants naming them raise `TypeError`.
-- Resuming with code mode disabled restores normal tools and retracts obsolete program declarations.
+- Narrowing a code grant preserves agent-level `code-only` visibility for inherited grants of any size. Visibility resolves once per catalog snapshot.
+- Program tool names can no longer collide with reserved SDK mode control names. Completion controls always stay at the top level.
+- A forced `toolChoice` naming a hidden child now raises `TypeError`. Managed leads can force a visible program tool.
+- Native tools remain model-facing, and active explicit grants naming them raise `TypeError`.
+- Resuming with code mode disabled restores normal tools and retracts SDK-owned program declarations once.
 
 ### Added
 
 - Publish a single experimental MCP `code` tool over explicitly granted local and upstream tools.
 
-- Code mode and program grants accept `{ source }` selectors and up to 256 resolved tool names.
+- Code mode and program grants accept `{ source }` selectors and up to 256 existing tools. Missing names consume no slots.
 
 - Configure experimental code mode per agent with a shared runtime executor and narrower session grants.
-  QuickJS accepts fenced code, arrows and final expressions, captures bounded logs, reports child usage,
-  and excludes child approval and user-input waits from both the executor wall-clock budget and program tool deadlines.
+  QuickJS accepts fenced code, arrows and final expressions, closes logs before projection, rejects oversized timers, reports named and aggregate usage separately,
+  and excludes child approval and user-input waits from turn, executor and program deadlines.
 
 - Code mode exposes granted tools as `tools.name(args)` with TypeScript declarations refreshed each model round.
   Use `exposure: 'code-only'` on a program grant to require calls through the program.

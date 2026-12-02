@@ -4,4 +4,8 @@ export const AGENT_CONTROL_TOOLS = Object.freeze({
 } as const)
 
 const reserved = new Set<string>(Object.values(AGENT_CONTROL_TOOLS))
+export function isTopLevelControl(name: string): boolean {
+  return reserved.has(name) && name !== AGENT_CONTROL_TOOLS.requestUserInput
+}
+
 export function isModeControl(name: string): boolean { return reserved.has(name) }

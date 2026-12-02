@@ -50,6 +50,10 @@ async function runCode(tool: ToolDefinition, code: string, options: RunOptions =
           name: options.directCall?.name ?? tool.name, arguments: JSON.stringify(options.directCall?.args ?? { code }),
         } }
         yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      } else if (round === 2 && options.session?.runtimeLimits?.maxTurnDurationMs) {
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: ToolCallId('submit'), name: 'submit_result',
+          arguments: JSON.stringify({ summary: 'Answered', evidence: ['User selected One'] }) } }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
       } else {
         yield { type: 'block-end', index: 0, block: { type: 'text', text: 'done' } }
         yield { type: 'finish', reason: { kind: 'stop' } }
@@ -70,9 +74,10 @@ async function runCode(tool: ToolDefinition, code: string, options: RunOptions =
       ...grant === false ? {} : { experimentalPrograms: [{ tool: tool.name, allow: [...grant], maxCalls: 10 }] },
       ...options.session,
     })
-    await session.run('Start.', { ...options.signal ? { signal: options.signal } : {}, onEvent(event: RuntimeAgentRunEvent) {
+    const response = await session.run('Start.', { ...options.signal ? { signal: options.signal } : {}, onEvent(event: RuntimeAgentRunEvent) {
       if (event.type === 'tool-result') outputs.push(event.output)
     } })
+    if (options.session?.runtimeLimits?.maxTurnDurationMs) expect(response.stopReason).toBe('completed')
     return outputs
   } finally { await runtime.close() }
 }
@@ -130,6 +135,7 @@ describe('code-mode tool', () => {
 
   it('bounds usage rows while preserving totals for a large granted catalog', async () => {
     const catalog = Array.from({ length: 130 }, (_, index) => ({ name: `tool_${index}` }))
+    catalog[0]!.name = '(not granted)'
     const { bridge, counts } = countedBridge({
       async call() { return { ok: true, value: 1, schema: 'unchecked' } },
       load() { throw Error('unexpected load') },
@@ -137,8 +143,9 @@ describe('code-mode tool', () => {
     for (const tool of catalog) await bridge.call(tool.name, {})
     await bridge.call('missing', {})
     expect(counts.size).toBe(128)
-    expect(counts.get('(other granted)')).toEqual({ name: '(other granted)', calls: 4, failed: 0 })
     expect(counts.get('(not granted)')).toEqual({ name: '(not granted)', calls: 1, failed: 0 })
+    expect([...counts.values()]).toContainEqual({ bucket: 'other-granted', calls: 4, failed: 0 })
+    expect([...counts.values()]).toContainEqual({ bucket: 'not-granted', calls: 1, failed: 0 })
     expect([...counts.values()].reduce((total, row) => total + row.calls, 0)).toBe(131)
   })
 
@@ -160,7 +167,7 @@ describe('code-mode tool', () => {
     expect(summary).toContain('PROGRAM_TOOL_NOT_ALLOWED')
     expect(JSON.parse(details!)).toEqual({
       logs: ['ok', 'warn: x'], logsDropped: { entries: 1, bytes: 10 },
-      toolsUsed: [{ name: 'double', calls: 1, failed: 0 }, { name: '(not granted)', calls: 1, failed: 1 }],
+      toolsUsed: [{ name: 'double', calls: 1, failed: 0 }, { bucket: 'not-granted', calls: 1, failed: 1 }],
     })
   })
 
@@ -261,7 +268,7 @@ describe('code-mode-quickjs executor', () => {
       const out = await runCode({ ...tool, timeoutMs: 400 }, code, {
         ...direct ? { directCall: { name: 'request_user_input', args: { questions } } } : {},
         grant: ['request_user_input'], mode: 'deep-human-in-loop', session: {
-          runtimeLimits: { maxToolDurationMs: 400, userInputTimeoutMs: 3000 },
+          runtimeLimits: { maxTurnDurationMs: 400, maxToolDurationMs: 400, userInputTimeoutMs: 3000 },
           userInput: { async request() {
             await new Promise(resolve => setTimeout(resolve, 700))
             return answer
@@ -414,4 +421,25 @@ describe('code mode declarations', () => {
     expect(tool.description).not.toContain('declare const')
     expect(createCodeModeTool({ executor, types: false }).experimentalProgramContext).toBeUndefined()
   })
+})
+
+it.each(['wallMs', 'cpuMs'])('rejects direct executor %s overflow before worker startup', async key => {
+  let started = 0
+  const executor = createQuickJsCodeExecutor({ observer: { workerStarted() { started++ } } })
+  const result = await executor.execute({ code: 'return 1', catalog: [], signal: new AbortController().signal,
+    limits: { ...DEFAULT_CODE_MODE_LIMITS, [key]: 2 ** 31 } }, {
+    call() { throw Error('unexpected call') }, load() { throw Error('unexpected load') },
+  })
+  expect(result.error?.code).toBe('INVALID_EXECUTOR_CONFIG')
+  expect(started).toBe(0)
+})
+
+it('excludes a custom nested awaitsPerson tool from the turn budget', async () => {
+  const tool = createCodeModeTool({ executor: fakeExecutor(async (_request, bridge) => {
+    const answer = await bridge.call('pause', { ms: 650 })
+    return { result: answer.ok, logs: [] }
+  }) })
+  await runCode(tool, 'return true', { tools: [{ ...slow, name: 'pause', awaitsPerson: true }],
+    mode: 'deep-human-in-loop', session: { runtimeLimits: { maxTurnDurationMs: 400 },
+      userInput: { async request() { return 'abort' } } } })
 })

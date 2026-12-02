@@ -2,7 +2,8 @@
 // The worker owns isolation and resource limits only. Every authority decision
 // (allowlist, budget, program cap, policy, approval) is the host port's.
 import { parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads'
-import { GUEST_JSON_PRELUDE, encodeGuestProjection, programErrorCode, projectionFailureCode } from './guest-json.mjs'
+import { GUEST_JSON_PRELUDE, encodeGuestProjection, programErrorCode, projectionFailureCode,
+  settledState } from './guest-json.mjs'
 
 import { installConsole, CONSOLE_PRELUDE } from './console.mjs'
 
@@ -76,7 +77,7 @@ vm.setProp(vm.global, '__loadResult', loadResult); loadResult.dispose()
 const catalog = vm.newString(encode(workerData.catalog))
 vm.setProp(vm.global, '__catalog', catalog); catalog.dispose()
 
-installConsole(vm, parentPort, LIMITS.maxLogBytes, workerData.dropped)
+installConsole(vm, parentPort, { limit: LIMITS.maxLogBytes, dropped: workerData.dropped, projecting: () => projecting })
 const prelude = `
 ${CONSOLE_PRELUDE}
 ${GUEST_JSON_PRELUDE}
@@ -97,6 +98,7 @@ const fail = (code, message) => parentPort.postMessage({
 })
 
 function failWith(handle, setup) {
+  projecting = !setup
   const error = vm.dump(handle)
   handle.dispose()
   fail(setup ? 'PRELUDE_FAILED' : programErrorCode(error), error?.message ?? error)
@@ -114,10 +116,7 @@ function evaluate(source, setup) {
   const evaluated = vm.evalCode(source, setup ? 'prelude.js' : 'program.js', { type: 'global' })
   if (evaluated.error) { failWith(evaluated.error, setup); return false }
   try {
-    const jobs = vm.runtime.executePendingJobs()
-    if (jobs.error) { failWith(jobs.error, setup); return false }
-    jobs.dispose()
-    const state = vm.getPromiseState(evaluated.value)
+    const state = settledState(vm, evaluated.value, setup)
     if (state.type === 'rejected') { failWith(state.error, setup); return false }
     if (state.type === 'pending') {
       fail(setup ? 'PRELUDE_FAILED' : 'PROGRAM_PENDING', 'waiting on a promise nothing will settle')

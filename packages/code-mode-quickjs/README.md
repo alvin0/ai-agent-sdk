@@ -47,7 +47,7 @@ Guest console calls appear in `logs`, including logs emitted before a program er
 | `maxReplyBytes` | 256 KiB | Largest tool result passed into the guest |
 | `observer` | — | `workerStarted` / `workerExited` diagnostics; a throwing observer is ignored |
 
-CPU, wall-clock, heap, source and result limits come from the code mode tool's `limits`.
+CPU, wall-clock, heap, source and result limits come from the code mode tool's `limits`. Direct executor calls return `INVALID_EXECUTOR_CONFIG` for a wall or CPU limit above 2,147,483,647 ms.
 
 ## Isolation
 
@@ -57,6 +57,6 @@ CPU, wall-clock, heap, source and result limits come from the code mode tool's `
   - The QuickJS heap is capped.
   - The result encoder captures its intrinsics before host prelude and program execution.
     Reflection can run Proxy traps inside the guest. Both worker modes close tool and retained-result access
-    before encoding begins. CPU and wall limits still apply during encoding.
+    and stop forwarding or counting console output before encoding begins. CPU and wall limits still apply during encoding.
 - **The worker around the guest:** ordinary host code, spawned with an empty `env` and a capped V8 heap. It is not a security boundary by itself. For untrusted workloads with sensitive data, run the host in a container or VM.
 - **Missing QuickJS:** if the QuickJS entry is missing, every run fails closed with `EXECUTOR_UNAVAILABLE`.

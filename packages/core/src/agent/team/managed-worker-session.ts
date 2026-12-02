@@ -1,4 +1,5 @@
 /** Session configuration helpers shared by immediate and queued worker setup. */
+import { captureAllow, inheritedAllow } from '../tool/program-grant.ts'
 import { cloneAgent, type DefinedAgent } from '../define/definition.ts'
 import type { AgentSession, AgentSessionOptions } from '../define/session.ts'
 import { History } from '../history/index.ts'
@@ -39,7 +40,8 @@ export function roleCode(definition: DefinedAgent, tools: readonly string[],
   const agent = config === true ? {} : config
   const name = agent.toolName ?? 'run_code'
   if (!tools.includes(name)) return false
-  const allow = (session?.allow ?? agent.allow ?? available)
+  const configured = session?.allow ?? agent.allow
+  const allow = (configured ? captureAllow(configured) : available)
     .filter(child => child !== name && (typeof child !== 'string' || tools.includes(child)))
-  return { ...session, allow }
+  return { ...session, allow: inheritedAllow(allow) }
 }

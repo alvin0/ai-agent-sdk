@@ -14,7 +14,7 @@ function programSection(name: string, grant: ProgramGrant, programs: ReadonlySet
       const render = catalog?.get(name)?.experimentalProgramContext
       if (!render) return undefined
       const tools = resolveGrant(grant, catalog, programs)
-      const failure = grantSizeError(tools.size)
+      const failure = grantSizeError(tools)
       const text = failure ? failure.code + ': ' + failure.message
         : render(Object.freeze([...tools.values()].flatMap(tool => tool ? [describe(tool)] : [])))
       return text === undefined ? undefined : { revision: text, text }
@@ -25,16 +25,15 @@ function programSection(name: string, grant: ProgramGrant, programs: ReadonlySet
 export function turnProgramSections(options: RunTurnOptions, grants?: ReadonlyMap<string, ProgramGrant>) {
   const names = new Set(grants?.keys())
   const current = Array.from(grants ?? [], ([name, grant]) => programSection(name, grant, names, options.tools))
-  const authored = options.contextSections ?? []
-  const known = new Set([...current, ...authored].map(section => section.id))
-  const prefix = CONTEXT_SECTION_PRODUCER_PREFIX + 'program-'
+  const known = new Set(current.map(section => section.id))
+  const prefix = CONTEXT_SECTION_PRODUCER_PREFIX + 'program:'
   for (const { message: { source } } of options.history.surface()) {
     if (source.kind !== 'app' || !source.producer.startsWith(prefix)) continue
     const id = source.producer.slice(CONTEXT_SECTION_PRODUCER_PREFIX.length)
-    if (!/^program-[a-f0-9]+(?:-[a-f0-9]+)*$/u.test(id) || known.has(id)) continue
+    if (known.has(id)) continue
     known.add(id)
     current.push({ id, resolve: () => undefined })
   }
   if (!current.length) return options.contextSections
-  return captureContextSections([...authored, ...current])
+  return Object.freeze([...captureContextSections(options.contextSections) ?? [], ...current])
 }

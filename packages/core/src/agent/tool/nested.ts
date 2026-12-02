@@ -34,7 +34,7 @@ export interface ExperimentalProgramGrant extends ProgramGrant {
 }
 
 export function programSectionId(tool: string): string {
-  return 'program-' + Array.from(tool, char => char.codePointAt(0)!.toString(16)).join('-')
+  return 'program:' + Array.from(tool, char => char.codePointAt(0)!.toString(16)).join('-')
 }
 
 const MAX_PROGRAM_GRANTS = 16

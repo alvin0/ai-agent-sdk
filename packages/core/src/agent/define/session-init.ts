@@ -1,3 +1,4 @@
+import { isTopLevelControl } from '../mode/control-tools.ts'
 import { validateNativeAllow } from '../tool/program-exposure.ts'
 import { isGeneratedControl } from '../tool/generated-control.ts'
 import { codeModeSourceIds, codeModeRoleTools, defaultSource } from '../tool/program-grant.ts'
@@ -76,7 +77,7 @@ function codeModeNames(definition: AgentDefinition, options: AgentSessionOptions
   return {
     ...role && { role },
     names: catalog?.names() ?? [],
-    defaults: [...own?.names().filter(name => !isGeneratedControl(own.get(name)!)) ?? [],
+    defaults: [...own?.names().filter(name => !isTopLevelControl(name) && !isGeneratedControl(own.get(name)!)) ?? [],
       ...options[codeModeSourceIds]?.map(defaultSource) ?? []],
   }
 }
@@ -87,7 +88,8 @@ function withPrograms(options: AgentSessionOptions, programs = options.experimen
 }
 
 export function sessionCodeMode(definition: AgentDefinition, options: AgentSessionOptions, catalog?: ToolRegistry) {
-  if (definition.experimentalCodeMode === undefined && options.experimentalCodeMode === undefined) {
+  const config = options.experimentalCodeMode ?? definition.experimentalCodeMode
+  if (!config) {
     return { options: withPrograms(options), catalog }
   }
   const base = definition.experimentalCodeMode
