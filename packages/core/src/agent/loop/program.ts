@@ -1,5 +1,4 @@
 /** Programs: the scheduler-granted port through which one tool calls others. Internal to the loop. */
-import { AGENT_CONTROL_TOOLS } from '../mode/control-tools.ts'
 import { attachChildWaits, ProgramWaits } from '../tool/program-waits.ts'
 import type { ToolAdmission } from './admission.ts'
 import {
@@ -56,6 +55,7 @@ const ARGUMENT_LIMITS = Object.freeze({
  * reads, and that result is bounded like any other.
  */
 export class ProgramRun {
+  concludedBy: string | undefined
   readonly port: NestedToolPort
   /** A fatal child failure, rethrown as the outer call's own. */
   fatal: unknown
@@ -222,6 +222,7 @@ export class ProgramRun {
       ...result.isError ? { error: { type: 'ToolError', message: result.error.message, code: result.error.code } } : {},
     })
     if (!publishable) return this.refusal()
+    if (result.concludesTurn) this.concludedBy ??= toolName
     return this.publishResult({ toolName, definition, call }, result, retain)
   }
 
@@ -290,13 +291,13 @@ export class ProgramRun {
           })
         }
       } catch (error: unknown) {
-        return checkpointFailure(error)
+        return checkpointFailure(error, this.options.publicErrorsOnly)
       }
       // Approval and checkpoint both await. Whatever changed meanwhile decides.
       const refused = this.dispatchRefusal(call, signal)
       if (refused !== undefined) return refused
       ticket.confirm()
-      const executing = this.dispatchChild(authorization.call)
+      const executing = dispatchAuthorizedToolCall(authorization.call)
       void executing.catch(() => undefined)
       const executed = await settleWithin(executing, signal, teardownTimeoutMs,
         { toolName: call.toolName, stage: 'execution' })
@@ -310,13 +311,6 @@ export class ProgramRun {
     }
   }
 
-  private async dispatchChild(call: Parameters<typeof dispatchAuthorizedToolCall>[0]) {
-    // The SDK broker marks its precise wait interval, including early release before publishing its answer.
-    const human = call.tool.awaitsPerson && call.tool.name !== AGENT_CONTROL_TOOLS.requestUserInput
-    const resume = human ? this.waits.start() : undefined
-    try { return await dispatchAuthorizedToolCall(call) } finally { resume?.() }
-  }
-
   private budgetRefusal(): ToolExecutionResult {
     const message = 'the turn has spent its tool-call budget'
     this.latch(NESTED_TOOL_ERROR_CODES.BUDGET_EXHAUSTED, message)
@@ -326,6 +320,7 @@ export class ProgramRun {
   private prepareChildCall(call: ToolCallRequest, signal: AbortSignal, teardownTimeoutMs: number) {
     attachChildWaits(call, this.waits)
     return prepareToolCall({
+      publicErrorsOnly: this.options.publicErrorsOnly,
       catalog: this.step.programCatalog, call, position: this.options.position, signal,
       teardownTimeoutMs,
       parentCallId: this.outer.call.callId,

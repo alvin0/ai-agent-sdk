@@ -24,6 +24,8 @@ import { TOOL_REGISTRY_ERROR_CODES } from './config.ts'
 
 /** Read-only view of a set of tools. */
 export interface ToolCatalog {
+  /** Pin schemas and dispatch to one generation for a single request. */
+  experimentalForRequest?(signal: AbortSignal): ToolCatalog
   /** Look up a tool, or `undefined` when it is absent from this view. */
   get(name: string): ToolDefinition | undefined
   /** Whether this view exposes a tool by that name. */

@@ -72,12 +72,13 @@ export async function runExclusive(
   prepared: ReturnType<typeof prepareToolCall>,
 ): Promise<ScheduleProgress> {
   const { slot, result } = await dispatchExclusive(context.options, prepared, context.step, context.internal)
+  const concludedBy = slot.program?.concludedBy ?? (result.concludesTurn ? call.toolName : undefined)
   return {
     nextIndex: index + 1,
     results: [result],
     dispatched: slot.dispatched ? 1 : 0,
     declined: slot.declined === true ? 1 : 0,
-    ...(result.isError || !result.concludesTurn ? {} : { concludedBy: call.toolName }),
+    ...concludedBy === undefined ? {} : { concludedBy },
   }
 }
 
@@ -181,6 +182,7 @@ async function commitSegment(context: CommitSegmentContext): Promise<SchedulePro
 
 export function prepare(options: RunToolCallsOptions, call: ToolCallRequest) {
   return prepareToolCall({
+    publicErrorsOnly: options.publicErrorsOnly,
     catalog: options.catalog, call, position: options.position, signal: options.signal,
     ...(options.logger === undefined ? {} : { logger: options.logger }),
     ...options.interceptors === undefined ? {} : { interceptors: options.interceptors },

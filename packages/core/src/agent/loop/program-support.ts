@@ -1,7 +1,7 @@
 import { captureProgramGrants } from '../tool/nested.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { ToolDefinition, ToolExecutionResult } from '../tool/definition.ts'
-import { TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
+import { publicToolException, TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
 import type { NestedToolDescriptor, ProgramGrant } from '../tool/nested.ts'
 import { outputSchemaSupported } from '../tool/output-schema.ts'
 import { toolFailure } from '../tool/pipeline.ts'
@@ -48,9 +48,10 @@ export function programSpanStatus(signal: AbortSignal, result: ToolExecutionResu
   return result.isError ? 'error' : 'success'
 }
 
-export function checkpointFailure(error: unknown): ToolExecutionResult {
+export function checkpointFailure(error: unknown, publicOnly?: boolean): ToolExecutionResult {
   if (error instanceof ToolError && error.code === TOOL_ERROR_CODES.TEARDOWN_TIMEOUT) throw error
-  return toolFailure(`history checkpoint failed: ${messageOf(error)}`, TOOL_ERROR_CODES.CHECKPOINT_FAILED)
+  const reason = publicToolException(error, publicOnly)
+  return toolFailure(`history checkpoint failed: ${messageOf(reason)}`, TOOL_ERROR_CODES.CHECKPOINT_FAILED)
 }
 
 function schemaDeclarationStatus(

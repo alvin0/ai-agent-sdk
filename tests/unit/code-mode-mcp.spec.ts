@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { experimentalMcpCodeTools } from '@alvin0/ai-agent-sdk-code-mode'
 import { createQuickJsCodeExecutor } from '@alvin0/ai-agent-sdk-code-mode-quickjs'
-import { defineTool, ToolRegistry, type ToolCatalog } from '@alvin0/ai-agent-sdk-core/tools'
+import { defineTool, defineToolSource, ToolError, ToolRegistry, type ToolCatalog } from '@alvin0/ai-agent-sdk-core/tools'
 import { createMcpHttpClient } from '@alvin0/ai-agent-sdk-mcp/client'
 import { createMcpServer } from '@alvin0/ai-agent-sdk-mcp-server'
 
@@ -105,9 +105,84 @@ it('bounds UTF-8 declarations in both MCP discovery fields', async () => {
     const listed = await connection.withClient(client => client.listTools())
     const tool = listed.tools[0]!
     const declarations = tool.inputSchema?.description
+    expect(Buffer.byteLength(tool.description!)).toBeLessThanOrEqual(16 * 1024)
     expect(typeof declarations).toBe('string')
     expect(Buffer.byteLength(String(declarations))).toBeLessThanOrEqual(24 * 1024)
     expect(declarations).toContain('/* Omitted')
     expect(tool.description?.endsWith(String(declarations))).toBe(true)
+  } finally { await connection.closeWithReport() }
+})
+
+it.each(['before', 'around', 'after'] as const)('redacts ordinary %s exceptions and preserves public messages', async stage => {
+  for (const visible of [false, true]) {
+    const tools = experimentalMcpCodeTools({ executor: createQuickJsCodeExecutor(), allow: [], maxCalls: 1,
+      interceptors: [{ name: 'reject', [stage]() {
+        throw visible ? ToolError.respondToModel('public fixture') : new Error('internal fixture')
+      } }] })
+    const connection = await connect('errors', tools)
+    try {
+      const result = await connection.withClient(client => client.callTool({ name: 'code', arguments: { code: 'return 1' } }))
+      expect(result).toMatchObject({ isError: true, structuredContent: { error: { code: 'TOOL_FAILED' } } })
+      if (visible) expect(JSON.stringify(result)).toContain('public fixture')
+      else expect(JSON.stringify(result)).not.toContain('internal fixture')
+    } finally { await connection.closeWithReport() }
+  }
+})
+
+it('lists an oversized grant and reports its cap on call', async () => {
+  const children = Array.from({ length: 257 }, (_, i) => constant('item_' + i, () => i))
+  const tools = experimentalMcpCodeTools({ executor: createQuickJsCodeExecutor(), allow: [{ source: 'many' }], maxCalls: 1,
+    toolSources: [defineToolSource({ id: 'many', snapshot: () => ({ revision: '1', tools: children }) })] })
+  expect(tools.schemas()[0]?.description).toContain('256')
+  const connection = await connect('cap', tools)
+  try {
+    const result = await connection.withClient(client => client.callTool({ name: 'code', arguments: { code: 'return 1' } }))
+    expect(result).toMatchObject({ isError: true, structuredContent: { error: { code: 'PROGRAM_GRANT_TOO_LARGE' } } })
+  } finally { await connection.closeWithReport() }
+})
+
+it('releases discovery signals and takes one source snapshot per MCP call', async () => {
+  const signals: AbortSignal[] = []
+  const tools = experimentalMcpCodeTools({ executor: createQuickJsCodeExecutor(), allow: [{ source: 'changing' }], maxCalls: 1,
+    toolSources: [defineToolSource({ id: 'changing', snapshot({ signal }) {
+      signals.push(signal)
+      const index = signals.length
+      return { revision: String(index), tools: [constant('generation', () => index)] }
+    } })] })
+  tools.schemas()
+  expect.soft(signals[0]?.aborted).toBe(true)
+  const connection = await connect('once', tools)
+  try {
+    await connection.withClient(async client => {
+      await client.listTools()
+      const next = signals.length + 1
+      const result = await client.callTool({ name: 'code', arguments: { code: 'return await tools.generation({})' } })
+      expect(signals).toHaveLength(next)
+      expect(result.structuredContent).toEqual({ result: next })
+      await vi.waitFor(() => expect(signals.every(signal => signal.aborted)).toBe(true))
+    })
+  } finally { await connection.closeWithReport() }
+})
+
+it('prevents a granted MCP descriptor from reaching a replacement generation', async () => {
+  const { bridgeRemoteTool } = await import('../../packages/mcp/src/client/tool-bridge.ts')
+  const first = { callTool: vi.fn(async () => ({ content: [], structuredContent: { value: 1 } })) }
+  const second = { callTool: vi.fn(async () => ({ content: [], structuredContent: { value: 2 } })) }
+  let generation = first
+  const child = bridgeRemoteTool({ serverName: 'remote', toolCallTimeoutMs: 2000, maxToolResultBytes: 2048,
+    integrationFamily: 'mcp-http-client', trustReadOnlyAnnotations: undefined,
+    generation: () => generation as never, authorizationFailure: async () => {} },
+  'read', { name: 'read', inputSchema: { type: 'object' } })
+  const tools = experimentalMcpCodeTools({ tools: [child], allow: ['read'], maxCalls: 1,
+    executor: { id: 'fixture', async execute(_request, bridge) {
+      generation = second
+      const read = await bridge.call('read', {})
+      return { result: read.ok ? read.value : read.code, logs: [] }
+    } } })
+  const connection = await connect('generation', tools)
+  try {
+    const result = await connection.withClient(client => client.callTool({ name: 'code', arguments: { code: 'read' } }))
+    expect(result.structuredContent).toEqual({ result: 'PROGRAM_STALE_CATALOG' })
+    expect(second.callTool).not.toHaveBeenCalled()
   } finally { await connection.closeWithReport() }
 })

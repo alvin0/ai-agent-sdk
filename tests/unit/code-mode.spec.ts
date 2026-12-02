@@ -33,6 +33,7 @@ interface RunOptions {
   readonly mode?: 'basic' | 'deep-human-in-loop'
   readonly tools?: readonly ToolDefinition[]
   readonly session?: RuntimeAgentSessionOptions
+  readonly checkRounds?: (rounds: number) => void
   readonly directCall?: { name: string; args: unknown }
   readonly signal?: AbortSignal
   readonly grant?: readonly string[] | false
@@ -78,6 +79,7 @@ async function runCode(tool: ToolDefinition, code: string, options: RunOptions =
       if (event.type === 'tool-result') outputs.push(event.output)
     } })
     if (options.session?.runtimeLimits?.maxTurnDurationMs) expect(response.stopReason).toBe('completed')
+    options.checkRounds?.(round)
     return outputs
   } finally { await runtime.close() }
 }
@@ -239,16 +241,16 @@ describe('code-mode-quickjs executor', () => {
   }, 20_000)
 
   it('excludes child approval from the executor, tool and scheduler deadlines', async () => {
-    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs: 300 } })
+    const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs: 1200 } })
     let asked = false
-    const out = await runCode({ ...tool, timeoutMs: 400 }, 'return await tools.double({ n: 3 })', { session: {
-      runtimeLimits: { maxToolDurationMs: 400 },
+    const out = await runCode({ ...tool, timeoutMs: 1500 }, 'return await tools.double({ n: 3 })', { session: {
+      runtimeLimits: { maxToolDurationMs: 1500 },
       interceptors: [{ name: 'ask', async before(call) {
         return call.toolName === 'double' ? { kind: 'ask' } : { kind: 'allow' }
       } }],
       approvals: { async request(_request, signal) {
         asked = true
-        await new Promise(resolve => setTimeout(resolve, 600))
+        await new Promise(resolve => setTimeout(resolve, 2200))
         return signal?.aborted ? 'abort' : 'allow'
       } },
     } })
@@ -257,20 +259,20 @@ describe('code-mode-quickjs executor', () => {
       result: { value: 6 }, toolsUsed: [{ name: 'double', calls: 1, failed: 0 }],
     } }))
   })
-  it.each([{ direct: false, wallMs: 300 }, { direct: false, wallMs: 2000 }, { direct: true, wallMs: 2000 }])(
-    'allows a 700ms user-input wait with a 400ms tool deadline (direct=$direct, wallMs=$wallMs)', async ({ direct, wallMs }) => {
+  it.each([{ direct: false, wallMs: 1200 }, { direct: false, wallMs: 4500 }, { direct: true, wallMs: 4500 }])(
+    'allows a 2200ms user-input wait with a 1500ms tool deadline (direct=$direct, wallMs=$wallMs)', async ({ direct, wallMs }) => {
       const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs } })
       const questions = [{ id: 'pick', header: 'Pick', question: 'Choose one', options: [
         { label: 'One', description: 'First' }, { label: 'Two', description: 'Second' },
       ] }]
       const answer = { answers: { pick: { answers: ['One'] } } }
       const code = 'return await tools.request_user_input(' + JSON.stringify({ questions }) + ')'
-      const out = await runCode({ ...tool, timeoutMs: 400 }, code, {
+      const out = await runCode({ ...tool, timeoutMs: 1500 }, code, {
         ...direct ? { directCall: { name: 'request_user_input', args: { questions } } } : {},
         grant: ['request_user_input'], mode: 'deep-human-in-loop', session: {
-          runtimeLimits: { maxTurnDurationMs: 400, maxToolDurationMs: 400, userInputTimeoutMs: 3000 },
+          runtimeLimits: { maxTurnDurationMs: 1500, maxToolDurationMs: 1500, userInputTimeoutMs: 6500 },
           userInput: { async request() {
-            await new Promise(resolve => setTimeout(resolve, 700))
+            await new Promise(resolve => setTimeout(resolve, 2200))
             return answer
           } },
         },
@@ -442,4 +444,49 @@ it('excludes a custom nested awaitsPerson tool from the turn budget', async () =
   await runCode(tool, 'return true', { tools: [{ ...slow, name: 'pause', awaitsPerson: true }],
     mode: 'deep-human-in-loop', session: { runtimeLimits: { maxTurnDurationMs: 400 },
       userInput: { async request() { return 'abort' } } } })
+})
+
+it('records the program result and ends the turn when nested user input aborts', async () => {
+  const questions = [{ id: 'pick', header: 'Pick', question: 'Choose one', options: [
+    { label: 'One', description: 'First' }, { label: 'Two', description: 'Second' },
+  ] }]
+  const executor = fakeExecutor(async (_request, bridge) => {
+    const child = await bridge.call('request_user_input', { questions })
+    return { logs: [], result: child.ok ? child.value : child.code }
+  })
+  const outputs = await runCode(createCodeModeTool({ executor }), 'return answer', {
+    grant: ['request_user_input'], mode: 'deep-human-in-loop', session: { userInput: { async request() { return 'abort' } } },
+    checkRounds: rounds => expect(rounds).toBe(1),
+  })
+  expect(outputs).toMatchObject([{ isError: false, concludesTurn: true, value: { result: { aborted: true } } }])
+})
+
+it('marks only the custom human tool body as waiting', async () => {
+  let waiting = false
+  const seen: boolean[] = []
+  const executor = fakeExecutor(async (request, bridge) => {
+    const dispose = request.waits!(active => { waiting = active })
+    try { await bridge.call('person', {}); return { logs: [], result: true } }
+    finally { dispose() }
+  })
+  await runCode(createCodeModeTool({ executor }), 'return true', {
+    tools: [{ ...double, name: 'person', awaitsPerson: true, execute() { seen.push(waiting); return 1 } }],
+    session: { interceptors: [{ name: 'observe', async around(call, next) {
+      if (!call.parentCallId) return next()
+      seen.push(waiting)
+      const result = await next()
+      seen.push(waiting)
+      return result
+    } }] },
+  })
+  expect(seen).toEqual([false, true, false])
+})
+
+it('fills omitted limits for direct QuickJS execution', async () => {
+  const { memoryBytes: _memory, ...limits } = DEFAULT_CODE_MODE_LIMITS
+  const result = await createQuickJsCodeExecutor().execute({ code: 'return 42', catalog: [],
+    limits: limits as CodeModeRequest['limits'], signal: new AbortController().signal }, {
+    call() { throw Error('unexpected call') }, load() { throw Error('unexpected load') },
+  })
+  expect(result).toMatchObject({ result: 42 })
 })

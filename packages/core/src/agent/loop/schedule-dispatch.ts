@@ -1,7 +1,7 @@
 import { resolveGrant, grantSizeError } from '../tool/program-grant.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { ToolExecutionResult } from '../tool/definition.ts'
-import { TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
+import { publicToolException, TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
 import { authorizeToolCall, dispatchAuthorizedToolCall, prepareToolCall, toolFailure,
   type ToolCallRequest } from '../tool/pipeline.ts'
 import { createSpanId, type TraceRef } from '../trace/trace.ts'
@@ -274,8 +274,9 @@ async function runDispatchCheckpoint(context: DispatchContext): Promise<Slot | u
   try { await awaitDispatchCheckpoint(context); return undefined }
   catch (error: unknown) {
     if (error instanceof ToolError && error.code === TOOL_ERROR_CODES.TEARDOWN_TIMEOUT) throw error
+    const reason = publicToolException(error, context.options.publicErrorsOnly)
     return { call, trace, signal, deadline, teardownTimeoutMs: step.teardownTimeoutMs, dispatched: false,
-      pending: Promise.resolve(toolFailure(`history checkpoint failed: ${messageOf(error)}`,
+      pending: Promise.resolve(toolFailure(`history checkpoint failed: ${messageOf(reason)}`,
         TOOL_ERROR_CODES.CHECKPOINT_FAILED)) }
   }
 }

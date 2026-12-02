@@ -17,11 +17,17 @@ export function validateNativeGrants(grants: readonly ExperimentalProgramGrant[]
   for (const grant of grants) validateNativeAllow(grant.allow, native)
 }
 
-function snapshotView(catalog: ToolCatalog, scopes: readonly GrantScope[], programs: ReadonlySet<string>) {
+function validateChoice(forced: string | undefined, hidden: Pick<ReadonlySet<string>, 'has'>) {
+  if (forced && hidden.has(forced)) throw new TypeError('toolChoice names ' + forced + ', hidden by code-only exposure')
+}
+
+function snapshotView(catalog: ToolCatalog, scopes: readonly GrantScope[], programs: ReadonlySet<string>,
+  forced?: string) {
   const hidden = new Set<string>()
   for (const scope of scopes) {
     for (const name of resolveGrant(scope, catalog, programs).keys()) hidden.add(name)
   }
+  validateChoice(forced, hidden)
   return new FilteredCatalog(catalog, undefined, hidden)
 }
 
@@ -37,15 +43,15 @@ export function modelToolCatalog(catalog: ToolCatalog | undefined, grants: reado
   const programs = new Set(grants.map(grant => grant.tool))
   const hidden = { has: (name: string) => scopes.some(scope => resolveGrant(scope, catalog, programs, name).has(name)) }
   const forced = typeof choice === 'object' && choice.type === 'tool' ? choice.name : undefined
-  if (forced && hidden.has(forced)) throw new TypeError('toolChoice names ' + forced + ', hidden by code-only exposure')
   // Literal membership is independent of registration. Source membership follows the effective catalog.
-  if (!scopes.some(usesSource)) return snapshotView(catalog, scopes, programs)
+  if (!scopes.some(usesSource)) return snapshotView(catalog, scopes, programs, forced)
+  validateChoice(forced, hidden)
   // Dispatch observes live registrations. Enumeration resolves each grant once for the entire model round.
   const live = new FilteredCatalog(catalog, undefined, hidden)
   return {
     get: name => live.get(name), has: name => live.has(name),
     executionMode: (name, args) => live.executionMode(name, args),
-    schemas: () => snapshotView(catalog, scopes, programs).schemas(),
+    schemas: () => snapshotView(catalog, scopes, programs, forced).schemas(),
     names: () => snapshotView(catalog, scopes, programs).names(),
   }
 }

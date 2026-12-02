@@ -17,6 +17,8 @@ export interface ToolCallHost {
   readonly catalog: ToolCatalog
   readonly history: History
   readonly position: ToolCallPosition
+  /** Limit exception details to explicitly model-facing errors at a remote boundary. */
+  readonly publicErrorsOnly?: boolean | undefined
   readonly logger?: SdkLogger
   readonly interceptors?: readonly ToolInterceptor[]
   readonly approvals?: ApprovalBroker

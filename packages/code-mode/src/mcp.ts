@@ -6,28 +6,42 @@ import { createProgramTool, type CodeModeToolOptions } from './tool.ts'
 export interface ExperimentalMcpCodeOptions extends ExperimentalProgramHostOptions,
   Pick<CodeModeToolOptions, 'executor' | 'name' | 'limits' | 'prelude'> {}
 
-/** A single MCP-facing tool. Sources are snapshotted independently for discovery and execution. */
+/** A single MCP-facing tool. Each request shares its catalog between registration and execution. */
 export function experimentalMcpCodeTools(options: ExperimentalMcpCodeOptions): ToolCatalog {
   const program = createProgramTool({ ...options, name: options.name ?? 'code' }, true)
   const host = experimentalCreateProgramHost(program, options)
-  const catalog = new ToolRegistry()
-  catalog.register({
-    name: program.name, description: program.description, parameters: program.parameters,
-    async execute(args, context) {
-      const result = await host.run(args, context)
-      if (result.isError) throw ToolError.respondToModel(result.error.message, result.error.code)
-      return result.value
-    },
-  })
-  const view = catalog.view({ allow: [program.name] })
   const callStyle = options.executor.callStyle ?? 'await'
-  return Object.freeze({
-    get: view.get.bind(view), has: view.has.bind(view), names: view.names.bind(view),
-    executionMode: view.executionMode.bind(view),
-    schemas() {
-      const declarations = renderCodeModeTypes(host.descriptors(), { callStyle })
-      return [{ name: program.name, description: program.description + '\n' + declarations,
-        parameters: { ...program.parameters, description: declarations } }]
-    },
-  })
+  function view(bound: Pick<typeof host, 'descriptors' | 'run'>): ToolCatalog {
+    const catalog = new ToolRegistry()
+    catalog.register({
+      name: program.name, description: program.description, parameters: program.parameters,
+      async execute(args, context) {
+        try {
+          const result = await bound.run(args, context)
+          if (result.isError) throw ToolError.respondToModel(result.error.message, result.error.code)
+          return result.value
+        } catch (error) {
+          if (error instanceof ToolError && error.disposition === 'respond-to-model') throw error
+          throw ToolError.respondToModel('The program call failed')
+        }
+      },
+    })
+    return {
+      get: catalog.get.bind(catalog), has: catalog.has.bind(catalog), names: catalog.names.bind(catalog),
+      executionMode: catalog.executionMode.bind(catalog),
+      schemas() {
+        const prefix = program.description + '\n'
+        const maxBytes = 16 * 1024 - new TextEncoder().encode(prefix).length
+        let declarations: string
+        try { declarations = renderCodeModeTypes(bound.descriptors(), { callStyle, maxBytes }) }
+        catch (error) {
+          if (!(error instanceof ToolError) || error.code !== 'PROGRAM_GRANT_TOO_LARGE') throw error
+          declarations = error.message
+        }
+        return [{ name: program.name, description: prefix + declarations,
+          parameters: { ...program.parameters, description: declarations } }]
+      },
+    }
+  }
+  return Object.freeze({ ...view(host), experimentalForRequest: (signal: AbortSignal) => view(host.snapshot(signal)) })
 }

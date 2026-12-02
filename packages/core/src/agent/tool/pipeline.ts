@@ -8,7 +8,7 @@ import {
   executionModeOf, type ToolCallPosition, type ToolDefinition,
   type ToolExecutionMode, type ToolExecutionResult, type ToolFailure,
 } from './definition.ts'
-import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
+import { publicToolException, TOOL_ERROR_CODES, ToolError } from './errors.ts'
 import type { ToolCatalog } from './registry.ts'
 import { executeToolBody } from './pipeline-execution.ts'
 import { approveToolCall } from './pipeline-authorization.ts'
@@ -61,6 +61,8 @@ export interface DispatchToolCallOptions {
   readonly call: ToolCallRequest
   readonly position: ToolCallPosition
   readonly signal: AbortSignal
+  /** Limit exception details to explicitly model-facing errors at a remote boundary. */
+  readonly publicErrorsOnly?: boolean | undefined
   readonly logger?: SdkLogger
   readonly interceptors?: readonly ToolInterceptor[]
   readonly approvals?: ApprovalBroker
@@ -101,7 +103,8 @@ export function prepareToolCall(options: DispatchToolCallOptions): PreparedToolC
     else {
       try { args = tool.parse(parsed.value) }
       catch (error: unknown) {
-        argumentFailure = toolFailure(`invalid arguments: ${messageOf(error)}`, TOOL_ERROR_CODES.INVALID_ARGUMENTS)
+        const reason = publicToolException(error, options.publicErrorsOnly)
+        argumentFailure = toolFailure(`invalid arguments: ${messageOf(reason)}`, TOOL_ERROR_CODES.INVALID_ARGUMENTS)
       }
     }
   }

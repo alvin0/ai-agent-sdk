@@ -39,27 +39,38 @@ export function experimentalCreateProgramHost(program: ToolDefinition, options: 
     for (const tool of snapshot.tools) registry.register(tool)
     return registry
   }
+  function descriptors(tools: ToolRegistry) {
+    const granted = resolveGrant(grant, tools, new Set(programs.keys()))
+    const error = grantSizeError(granted)
+    if (error) throw ToolError.respondToModel(error.message, error.code)
+    return [...granted.values()].flatMap(tool => tool ? [describe(tool)] : [])
+  }
+  async function run(tools: ToolRegistry, args: unknown, context: ToolRunContext) {
+    const programResults = new ProgramResultStore()
+    try {
+      const traceId = createTraceId()
+      const outcome = await scheduleToolCalls({
+        calls: [{ callId: context.callId, toolName: name, rawArguments: JSON.stringify(args) }],
+        catalog: tools, position: { turn: context.turn, step: context.step, runId: traceId },
+        signal: context.signal, history: new History(),
+        parentTrace: { traceId, spanId: createSpanId(), parentSpanId: null },
+        publicErrorsOnly: true, logger, approvals, interceptors, ...checkpoint === undefined ? {} : { checkpoint },
+      }, { programs, programResults, admissionLimit: 1 + grant.maxCalls })
+      return outcome.results[0]!
+    } finally { programResults.close() }
+  }
   return {
     descriptors() {
-      const granted = resolveGrant(grant, catalog(new AbortController().signal), new Set(programs.keys()))
-      const error = grantSizeError(granted)
-      if (error) throw ToolError.respondToModel(error.message, error.code)
-      return [...granted.values()].flatMap(tool => tool ? [describe(tool)] : [])
+      const discovery = new AbortController()
+      try { return descriptors(catalog(discovery.signal)) } finally { discovery.abort() }
     },
-    async run(args: unknown, context: ToolRunContext) {
-      const tools = catalog(context.signal)
-      const programResults = new ProgramResultStore()
-      try {
-        const traceId = createTraceId()
-        const outcome = await scheduleToolCalls({
-          calls: [{ callId: context.callId, toolName: name, rawArguments: JSON.stringify(args) }],
-          catalog: tools, position: { turn: context.turn, step: context.step, runId: traceId },
-          signal: context.signal, history: new History(),
-          parentTrace: { traceId, spanId: createSpanId(), parentSpanId: null },
-          logger, approvals, interceptors, ...checkpoint === undefined ? {} : { checkpoint },
-        }, { programs, programResults, admissionLimit: 1 + grant.maxCalls })
-        return outcome.results[0]!
-      } finally { programResults.close() }
+    run: (args: unknown, context: ToolRunContext) => run(catalog(context.signal), args, context),
+    snapshot(signal: AbortSignal) {
+      const tools = catalog(signal)
+      return {
+        descriptors: () => descriptors(tools),
+        run: (args: unknown, context: ToolRunContext) => run(tools, args, context),
+      }
     },
   }
 }

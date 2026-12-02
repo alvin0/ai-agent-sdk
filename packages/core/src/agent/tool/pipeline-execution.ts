@@ -3,8 +3,9 @@ import { isJsonValue, type JsonObject, type JsonValue } from '../../primitives/i
 import {
   renderJsonValue, type ToolExecutionResult, type ToolFailure, type ToolRunContext, type ToolSuccess,
 } from './definition.ts'
-import { TOOL_ERROR_CODES, ToolError, toolErrorDisposition } from './errors.ts'
-import { bindChildWaits } from './program-waits.ts'
+import { publicToolException, TOOL_ERROR_CODES, ToolError, toolErrorDisposition } from './errors.ts'
+import { AGENT_CONTROL_TOOLS } from '../mode/control-tools.ts'
+import { bindChildWaits, startChildWait } from './program-waits.ts'
 import { bindNestedToolPort } from './nested.ts'
 import type { AuthorizedToolCall } from './pipeline.ts'
 import { messageOf, toolFailure } from './pipeline-support.ts'
@@ -27,12 +28,14 @@ export async function executeToolBody(call: AuthorizedToolCall, signal: AbortSig
   bindChildWaits(call.options.call, runContext)
   bindNestedToolPort(call, runContext)
   let value: JsonValue | undefined
+  const resume = tool.awaitsPerson && tool.name !== AGENT_CONTROL_TOOLS.requestUserInput
+    ? startChildWait(runContext) : undefined
   try {
     const returned = await tool.execute(context.args as never, runContext)
     value = returned === undefined ? undefined : returned
   } catch (error: unknown) {
-    return executionFailure(error, signal, extraContext)
-  }
+    return executionFailure(error, signal, extraContext, call.options.publicErrorsOnly)
+  } finally { resume?.() }
   if (value !== undefined && !isJsonValue(value)) return toolFailure(
     `tool "${tool.name}" returned a value that is not lossless JSON; `
       + 'return plain objects, arrays, strings, finite numbers, booleans, or null',
@@ -69,11 +72,13 @@ function renderToolResult(call: AuthorizedToolCall, state: {
   } satisfies ToolSuccess
 }
 
-function executionFailure(error: unknown, signal: AbortSignal, extraContext: readonly ContentBlock[]): ToolFailure {
+function executionFailure(error: unknown, signal: AbortSignal, extraContext: readonly ContentBlock[],
+  publicOnly?: boolean): ToolFailure {
   if (toolErrorDisposition(error) === 'fatal') throw error
   if (signal.aborted && !(error instanceof ToolError)) return toolFailure('the call was cancelled',
     TOOL_ERROR_CODES.ABORTED)
-  return toolFailure(messageOf(error), error instanceof ToolError ? error.code : TOOL_ERROR_CODES.FAILED, {
+  const reason = publicToolException(error, publicOnly)
+  return toolFailure(messageOf(reason), error instanceof ToolError ? error.code : TOOL_ERROR_CODES.FAILED, {
     ...extraContext.length === 0 ? {} : { additionalContext: extraContext },
   })
 }

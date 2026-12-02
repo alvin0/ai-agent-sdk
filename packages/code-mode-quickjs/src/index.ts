@@ -184,8 +184,8 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
       if (entry === undefined || !existsSync(entry.path)) {
         return failure('EXECUTOR_UNAVAILABLE', 'the code executor is not installed')
       }
-      const { limits } = request
-      try { resolveCodeModeLimits(limits) } catch (error) {
+      let limits: CodeModeRequest['limits']
+      try { limits = resolveCodeModeLimits(request.limits) } catch (error) {
         return failure('INVALID_EXECUTOR_CONFIG', error instanceof Error ? error.message : 'Invalid executor limits')
       }
       if (Buffer.byteLength(request.code) > limits.maxSourceBytes) {
@@ -210,7 +210,7 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
       const exited = new Promise<void>(resolve => worker.once('exit', () => { observe('workerExited'); resolve() }))
       try {
         observe('workerStarted')
-        return await settleWorker(worker, request, bridge, run)
+        return await settleWorker(worker, { ...request, limits }, bridge, run)
       } finally {
         run.settled = true
         await worker.terminate()

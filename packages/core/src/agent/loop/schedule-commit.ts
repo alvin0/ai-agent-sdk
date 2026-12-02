@@ -2,7 +2,8 @@ import { boundOutput } from './schedule-output.ts'
 import { createToolResultMessage, createUserMessage } from '../../message/index.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { ToolExecutionResult } from '../tool/definition.ts'
-import { TOOL_ERROR_CODES, ToolError, renderToolError, toolErrorDisposition } from '../tool/errors.ts'
+import { TOOL_ERROR_CODES, ToolError, publicToolException, renderToolError,
+  toolErrorDisposition } from '../tool/errors.ts'
 import { finalizeToolCall, toolFailure } from '../tool/pipeline.ts'
 import { emitEvent, errorCode, immutableResult, messageOf, now, raceWithSignal, teardownFailure,
 } from './tool-call-support.ts'
@@ -23,13 +24,14 @@ export async function commit(
     const finalized = slot.authorized === undefined ? pending
       : await settleSlot(slot, finalizeToolCall(slot.authorized, pending), 'finalization')
     // Render before bounding so the output budget applies to the text the model reads.
-    const rendered = renderToolError(finalized, options.toolErrorRendering)
+    const rendered = renderToolError(withChildConclusion(slot, finalized), options.toolErrorRendering)
     result = immutableResult(await boundOutput(options, slot.call, rendered), maxResultBytes)
   } catch (error: unknown) {
     slot.program?.abort(error)
     hasFatal = toolErrorDisposition(error) === 'fatal'
     fatal = error
-    const failure = renderToolError(toolFailure(messageOf(error), errorCode(error)), options.toolErrorRendering)
+    const reason = publicToolException(error, options.publicErrorsOnly)
+    const failure = renderToolError(toolFailure(messageOf(reason), errorCode(reason)), options.toolErrorRendering)
     result = immutableResult(await boundFailure(options, slot, failure), maxResultBytes)
   }
   const publication = { spanEnded: false }
@@ -71,6 +73,10 @@ async function settleSlot(
     }
     return cancelledResult(slot.deadline)
   }
+}
+
+function withChildConclusion(slot: Slot, result: ToolExecutionResult): ToolExecutionResult {
+  return !result.isError && slot.program?.concludedBy !== undefined ? { ...result, concludesTurn: true } : result
 }
 
 async function closeSlotProgram(slot: Slot): Promise<void> {

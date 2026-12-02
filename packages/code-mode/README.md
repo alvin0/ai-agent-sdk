@@ -40,7 +40,7 @@ Granted tools default to `code-only` exposure. Use `both` to expose them directl
 Narrowing a session grant keeps every agent-level `code-only` tool hidden from direct calls, including tools selected by source.
 Setting `experimentalCodeMode: false` restores the normal tool catalog and retracts earlier code declarations on resume.
 The SDK reserves `submit_result` and `request_user_input` as program names. A grant may explicitly include `request_user_input`. The model submits `submit_result` directly. Naming it in `allow` raises `TypeError`.
-A forced `toolChoice` naming a hidden tool raises `TypeError`.
+The SDK checks a forced `toolChoice` before each model request. Naming a hidden tool raises `TypeError`.
 Native tools stay available to the model. Naming a configured native tool in `allow` raises `TypeError`.
 
 Mix literal names and tool source IDs in either grant API. Each program snapshots the current names. Each user-supplied `allow` accepts up to 64 entries. Inherited defaults can be larger. A program refuses to start with `PROGRAM_GRANT_TOO_LARGE` when more than 256 existing tools resolve.
@@ -58,6 +58,9 @@ effective grant. `renderCodeModeTypes(catalog, { callStyle, maxBytes })` default
 
 For low-level control, register `createCodeModeTool({ executor, name })` alongside your tools and supply
 `experimentalPrograms: [{ tool: name, allow, maxCalls }]` on the session. This seam defaults to `both`.
+
+When a granted child concludes the turn, the program can finish processing its result. The scheduler
+records the outer program result in history and ends the turn before another model request.
 
 A successful program returns `{ result, toolsUsed, logs? }`. A failed program is a failed tool call with the error
 `code`; its message is followed by one JSON line with `toolsUsed` and any `logs`, so the model can debug it.
@@ -134,10 +137,11 @@ const server = createMcpServer({ id: 'analytics', tools })
 ```
 
 MCP clients list one tool named `code` (override with `name`). Its description and input schema carry the granted
-TypeScript declarations, rendered with the 24 KiB budget. Send `{ code: 'return await tools.list_owners({})' }`.
+TypeScript declarations. The full description fits within 16 KiB and lists omitted tools when space permits.
+Send `{ code: 'return await tools.list_owners({})' }`.
 The response contains `{ result }`. Errors use MCP's `isError` and `structuredContent.error`.
 
-Each discovery and execution takes a fresh snapshot of the configured sources. Each execution owns its call cap
-and retained result handles. Set `limits` to bound the executor. Supply host policy through `interceptors` and
+Each HTTP request takes one snapshot of the configured sources for registration and execution.
+Each execution owns its call cap and retained result handles. Set `limits` to bound the executor. Supply host policy through `interceptors` and
 optional `checkpoint`. Approval requests are denied by default. A host can supply an `approvals` broker for its
 own approval channel. The MCP client cannot approve a child call through this tool.

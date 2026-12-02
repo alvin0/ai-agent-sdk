@@ -21,6 +21,8 @@ export interface RunToolCallsOptions {
   readonly history: History
   readonly position: ToolCallPosition
   readonly signal: AbortSignal
+  /** Limit exception details to explicitly model-facing errors at a remote boundary. */
+  readonly publicErrorsOnly?: boolean | undefined
   readonly logger?: SdkLogger
   readonly parentTrace: TraceRef
   readonly maxParallel?: number
