@@ -4,6 +4,14 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- Narrowing a code grant preserves agent-level `code-only` visibility for names and source selectors.
+- Program tool names can no longer collide with reserved SDK mode control names.
+- A forced `toolChoice` naming a hidden child now raises `TypeError`.
+- Native tools remain model-facing, and explicit grants naming them raise `TypeError`.
+- Resuming with code mode disabled restores normal tools and retracts obsolete program declarations.
+
 ### Added
 
 - Code mode and program grants accept `{ source }` selectors and up to 256 resolved tool names.

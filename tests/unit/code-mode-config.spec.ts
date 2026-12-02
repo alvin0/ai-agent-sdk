@@ -5,7 +5,7 @@ import { createAgentRuntime, defineAgent, defineSkill, ModelAdapter, ToolCallId,
   type GenerateOptions, type RuntimeAgentSessionOptions, type StreamChunk } from '@alvin0/ai-agent-sdk-core'
 import { defineModelProviderPlugin } from '@alvin0/ai-agent-sdk-core/provider'
 import { codeMode } from '../../packages/code-mode/src/index.ts'
-import { names, read, workerRequest, write } from '../helpers/managed-team.ts'
+import { names, read, setup as managedSetup, workerRequest, write } from '../helpers/managed-team.ts'
 
 const provider = codeMode({ executor: { id: 'fixture', async execute() { return { logs: [], result: 1 } } } })
 const definition = { id: 'fixture', instructions: 'Test', model: { provider: 'fixture', id: 'scripted' },
@@ -42,6 +42,7 @@ const cases: [string, AgentConfig | undefined, SessionConfig, string[]][] = [
   ['agent true', true, undefined, ['run_code']],
   ['agent object', { toolName: 'js', allow: ['write_file'] }, undefined, ['read_file', 'js']],
   ['session disables', true, false, ['read_file', 'write_file']],
+  ['session keeps agent tools hidden', true, { allow: ['read_file'] }, ['run_code']],
   ['session narrows', { exposure: 'both' }, { exposure: 'code-only', allow: ['read_file'],
     limits: { wallMs: 100 }, maxCalls: 1 }, ['write_file', 'run_code']],
 ]
@@ -178,7 +179,7 @@ it.each([
     await session.run('start', { onEvent(e) { if (e.type === 'tool-result') outputs.push(e.output) } })
     expect(outputs[0]).toMatchObject({ value: { result: [expected, 'PROGRAM_TOOL_NOT_ALLOWED'] } })
     for (const name of ['remote_a', 'remote_b', 'remote_c', 'read_file', 'write_file']) {
-      expect(names(requests[0]!).includes(name)).toBe(!expected.includes(name))
+      expect(names(requests[0]!).includes(name)).toBe(['remote_c', 'write_file'].includes(name))
       expect(JSON.stringify(requests[0]?.messages).includes(name)).toBe(expected.includes(name))
     }
   } finally { await runtime.close() }
@@ -229,4 +230,85 @@ it('preserves source selectors in a restricted worker role', async () => {
     expect(names(request)).not.toContain('remote')
     expect(JSON.stringify(request.messages)).toContain('remote')
   } finally { await runtime.close() }
+})
+
+it.each(['submit_result', 'request_user_input'])('reserves %s for SDK control', async tool => {
+  const { runtime } = await setup()
+  try {
+    expect(() => runtime.agent({ ...definition, experimentalCodeMode: { toolName: tool } }).createSession())
+      .toThrow(TypeError)
+    expect(() => runtime.agent(definition).createSession({ experimentalPrograms: [{ tool, allow: [], maxCalls: 1 }] }))
+      .toThrow(TypeError)
+  } finally { await runtime.close() }
+})
+
+it.each(['legacy', 'lean'] as const)('keeps %s managed controls outside the default grant', async modelToolSurface => {
+  const lead = defineAgent({ ...definition, model: 'scripted', provider: 'test', tools: [],
+    experimentalCodeMode: { provider } })
+  const { managed } = managedSetup({ lead, modelToolSurface })
+  try { expect(managed.lead.options.experimentalPrograms?.[0]?.allow).toEqual([]) }
+  finally { await managed.dispose() }
+})
+
+it('rejects a forced hidden choice during session creation', async () => {
+  const { runtime } = await setup()
+  try {
+    const agent = runtime.agent({ ...definition, toolChoice: { type: 'tool', name: 'write_file' },
+      experimentalCodeMode: true })
+    expect(() => agent.createSession()).toThrow(/toolChoice.*write_file.*code-only/)
+    expect(() => agent.createSession({ experimentalCodeMode: false })).not.toThrow()
+  } finally { await runtime.close() }
+})
+
+it('rejects native children in both grant APIs', async () => {
+  const { runtime, requests } = await setup()
+  const nativeTools = [{ type: 'native', name: 'web-search' }] as const
+  try {
+    expect(() => runtime.agent({ ...definition, nativeTools, experimentalCodeMode: { allow: ['web-search'] } })
+      .createSession()).toThrow(/native.*web-search/i)
+    expect(() => runtime.agent({ ...definition, nativeTools }).createSession({
+      experimentalPrograms: [{ tool: 'program', allow: ['web-search'], maxCalls: 1 }],
+    })).toThrow(/native.*web-search/i)
+    await runtime.agent({ ...definition, nativeTools, experimentalCodeMode: true }).createSession().run('search')
+    expect(names(requests[0]!)).toEqual(['run_code', 'web-search'])
+    const declaration = requests[0]!.messages?.find(message =>
+      message.source.kind === 'app' && message.source.producer.startsWith('context-section:program-'))
+    const block = declaration?.content[0]
+    expect(block?.type).toBe('text')
+    if (block?.type === 'text') expect(block.text).not.toContain('web-search')
+  } finally { await runtime.close() }
+})
+
+it('declares explicitly granted mode tools', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    const agent = runtime.agent({ ...definition, mode: 'deep-human-in-loop', maxTurns: 1,
+      experimentalCodeMode: { allow: ['request_user_input'] } })
+    await agent.createSession({ userInput: { async request() { return 'abort' } } }).run('start')
+    expect(JSON.stringify(requests[0]?.messages)).toContain('request_user_input')
+    expect(names(requests[0]!)).not.toContain('request_user_input')
+  } finally { await runtime.close() }
+})
+
+it('retires declarations when resuming with code mode disabled', async () => {
+  const { runtime, requests } = await setup()
+  try {
+    const agent = runtime.agent({ ...definition, experimentalCodeMode: true })
+    const first = agent.createSession()
+    await first.run('start')
+    expect(JSON.stringify(requests[0]?.messages)).toContain('declare const tools')
+    await agent.resumeSession(first.snapshot(), { experimentalCodeMode: false }).run('continue')
+    expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain('declare const tools')
+  } finally { await runtime.close() }
+})
+
+it.each(['basic', 'deep'] as const)('budgets only model-visible schemas in %s mode', async mode => {
+  const lead = defineAgent({ ...definition, model: 'scripted', provider: 'test', compaction: {}, mode, maxTurns: 1,
+    experimentalCodeMode: { provider } })
+  const { managed, adapter } = managedSetup({ lead })
+  try {
+    await managed.lead.run('start')
+    const schemas: GenerateOptions['tools'] = managed.lead['compactor']!['input'].tools()
+    expect(schemas?.map(tool => tool.name)).toEqual(names(adapter.requests[0]!))
+  } finally { await managed.dispose() }
 })

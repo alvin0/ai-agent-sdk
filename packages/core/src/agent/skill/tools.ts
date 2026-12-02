@@ -1,3 +1,4 @@
+import { markControl } from '../tool/generated-control.ts'
 /** Progressive-disclosure prompt and tools for a SkillCatalog. */
 
 import { defineTool, type ToolDefinition } from '../tool/definition.ts'
@@ -130,7 +131,7 @@ export function createSkillTools(
   const load = createLoadSkillTool(catalog, options, lookup)
   const read = createReadSkillTool(catalog, options, lookup)
   const search = createSearchSkillTool(catalog, options, lookup)
-  return Object.freeze([load, search, read])
+  return Object.freeze([load, search, read].map(markControl))
 }
 
 function createLoadSkillTool(

@@ -1,3 +1,4 @@
+import { modeCatalog, newDeepState } from './mode-catalog.ts'
 /** High-level agent modes built on the provider-neutral bounded tool loop. */
 
 import { timerMs } from '../loop/turn/config.ts'
@@ -8,15 +9,13 @@ import { runTurn, type RunTurnOptions } from '../loop/run-turn.ts'
 import { AwaitedEventQueue } from '../loop/queue.ts'
 import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
 import type { AgentEvent, TurnBounds, TurnHooks, TurnOutcome } from '../loop/types.ts'
-import type { ToolDefinition } from '../tool/definition.ts'
-import { readSpillTool } from '../tool/output-budget.ts'
 import type { ToolCatalog } from '../tool/registry.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type {
   UserInputBroker, UserInputRequest, UserInputResponse,
 } from './user-input.ts'
 import {
-  combineTools, completionTool, invalidateDraftAfterSteering, isMarkerPrefix,
+  invalidateDraftAfterSteering, isMarkerPrefix,
   keptAnswerMessage, keptAnswerOutcome, positiveFinite, restoreKeptAnswer,
   taskChangedSince,
 } from './run-agent-support.ts'
@@ -250,7 +249,6 @@ function createAgentEmitter(emitRaw: (event: AgentRunEvent) => Promise<void>): (
 }
 
 import { buildAgentTurnOptions } from './run-agent-setup.ts'
-import { userInputTool } from './run-agent-input.ts'
 import { deepHooks } from './run-agent-hooks.ts'
 type PreparedAgentRun = {
   mode: AgentMode; maxTurns: number | 'auto'; deep: boolean; tools: ToolCatalog | undefined
@@ -274,24 +272,6 @@ function validateAgentMode(options: RunAgentOptions): {
   return { mode, maxTurns, broker }
 }
 
-function createAgentInternalTools(setup: {
-  options: RunAgentOptions; mode: AgentMode; state: DeepState; broker: UserInputBroker | undefined
-  emit: (event: AgentRunEvent) => Promise<void>
-}): ToolDefinition[] {
-  const { options, mode, state, broker, emit } = setup
-  const internalTools: ToolDefinition[] = []
-  if (options.spillStore !== undefined) internalTools.push(readSpillTool(options.spillStore) as ToolDefinition)
-  if (mode !== 'basic') internalTools.push(completionTool(state, options.history, options.tools))
-  if (broker !== undefined) {
-    const waitMs = userInputWait(options)
-    internalTools.push(userInputTool({
-      mode: mode as Exclude<AgentMode, 'basic'>, broker, state, emit, waitMs,
-      accounting: options.accounting,
-    }))
-  }
-  return internalTools
-}
-
 /** No default deadline: the run waits for the person unless the host opts in to one. */
 function userInputWait(options: RunAgentOptions): number | undefined {
   const configured = ('userInputTimeoutMs' in options ? options.userInputTimeoutMs : undefined)
@@ -304,13 +284,11 @@ async function prepareAgentRun(
 ): Promise<PreparedAgentRun> {
   const { mode, maxTurns, broker } = validateAgentMode(options)
   await emit({ type: 'agent-start', mode, maxTurns })
-  const state: DeepState = {
-    completion: undefined, userAborted: false, unverifiedAnswers: 0, completionInvalidated: undefined,
-    draftAnswer: undefined, draftSeq: undefined, orphanMarkerNudged: false, markerCut: false, markerReply: false,
-  }
+  const state = newDeepState()
   const deep = mode !== 'basic'
-  const internalTools = createAgentInternalTools({ options, mode, state, broker, emit })
-  const tools = internalTools.length === 0 ? options.tools : combineTools(options.tools, internalTools)
+  const tools = modeCatalog({ mode, broker, tools: options.tools, history: options.history,
+    spillStore: options.spillStore }, state, emit, { waitMs: broker && userInputWait(options),
+    accounting: options.accounting })
   const hooks = deep ? deepHooks(options.hooks, options.history, state) : options.hooks
   const turnOptions = buildAgentTurnOptions({ options, signal, mode, deep, broker, tools, hooks, state, maxTurns })
   return { mode, maxTurns, deep, tools, state, broker, turnOptions }

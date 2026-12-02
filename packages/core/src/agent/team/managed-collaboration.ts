@@ -1,3 +1,4 @@
+import { markControl } from '../tool/generated-control.ts'
 import { recordTeamTimeline } from './team-observation-internal.ts'
 import { AgentSdkError } from '../../errors/index.ts'
 import type { AgentResponse } from '../define/session.ts'
@@ -88,7 +89,7 @@ export class ManagedTeamCollaboration implements TeamPort {
     const tools = this.host.basePort.toolsFor(sender, access).filter(tool => tool.name !== 'followup_task').map(tool =>
       tool.name === 'send_message' ? this.messageTool(sender, tool.name) : tool)
     const boardTools = collaborationBoardTools(this.board, sender, this.host.lead)
-    return Object.freeze([...tools, ...boardTools].map(tool => ({ ...tool,
+    return Object.freeze([...tools, ...boardTools].map(tool => markControl({ ...tool,
       execute: async (args: unknown, ctx: ToolRunContext) => {
         const signal = combineSignals(ctx.signal, controller.signal, this.host.signal)
         signal.throwIfAborted()

@@ -1,4 +1,5 @@
-import { resolveGrant } from '../../tool/program-grant.ts'
+import { modelToolCatalog, validateNativeGrants } from '../../tool/program-exposure.ts'
+import { turnProgramSections } from './program-sections.ts'
 import { type Message } from '../../../message/index.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
 import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
@@ -6,7 +7,6 @@ import { createSpanId, createTraceId, type TraceRef } from '../../trace/trace.ts
 import type { ToolDefinition, ToolExecutionResult } from '../../tool/definition.ts'
 import type { AgentEvent, ExhaustedBudget, TurnOutcome } from '../types.ts'
 import { imageRetentionForRun } from '../../history/image-retention.ts'
-import { FilteredCatalog } from '../../tool/registry.ts'
 import { captureProgramGrants, programSectionId } from '../../tool/nested.ts'
 import { ProgramResultStore } from '../../tool/program-results.ts'
 import { type RunTurnOptions } from './types.ts'
@@ -46,16 +46,13 @@ function hasCallableTools(options: RunTurnOptions): boolean {
 }
 
 function modelOptions(options: RunTurnOptions, programs: ReturnType<typeof captureProgramGrants> | undefined) {
-  const codeOnly = Array.from(programs?.values() ?? []).filter(grant => grant.exposure === 'code-only')
-  if (!codeOnly.length) return options
-  const programNames = new Set(programs?.keys())
-  const hidden = { has: (name: string) =>
-    codeOnly.some(grant => resolveGrant(grant, options.tools, programNames, name).has(name)) }
+  const grants = Array.from(programs ?? [], ([tool, grant]) => ({ tool, ...grant }))
+  validateNativeGrants(grants, options.nativeTools ?? [])
+  const tools = modelToolCatalog(options.tools, grants, options.toolChoice)
+  const contextSections = turnProgramSections(options, programs)
   const imageRetention = imageRetentionForRun(options, options.imageRetention)
-  return { ...options, ...imageRetention === undefined ? {} : { imageRetention },
-    ...options.tools === undefined ? {} : { tools: new FilteredCatalog(options.tools, undefined, hidden) },
-    ...options.nativeTools === undefined ? {} : { nativeTools: options.nativeTools.filter(t => !hidden.has(t.name)) },
-  }
+  return { ...options, ...imageRetention && { imageRetention }, ...tools && { tools },
+    ...contextSections && { contextSections } }
 }
 
 function toolState(options: RunTurnOptions, programs: ReturnType<typeof captureProgramGrants> | undefined) {

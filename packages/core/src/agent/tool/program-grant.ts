@@ -1,3 +1,4 @@
+import { isGeneratedControl } from './generated-control.ts'
 import { arrayData, boundedText, objectValue, ownData } from '../../capability/common/data.ts'
 import type { ToolDefinition } from './definition.ts'
 import type { ToolCatalog } from './registry.ts'
@@ -8,9 +9,19 @@ export const sourceOfTool = new WeakMap<ToolDefinition, string>()
 export const codeModeSourceIds = Symbol('code mode source ids')
 export const codeModeRoleTools = Symbol('code mode role tools')
 export const grantConstraints = Symbol('program grant constraints')
+export const inheritedHidden = Symbol('agent code-only grant')
 export interface GrantScope {
+  readonly [inheritedHidden]?: GrantAllow
   readonly allow: GrantAllow
   readonly [grantConstraints]?: readonly GrantAllow[]
+}
+
+const defaultSelectors = new WeakSet<object>()
+
+export function defaultSource(source: string) {
+  const selector = Object.freeze({ source })
+  defaultSelectors.add(selector)
+  return selector
 }
 
 export function captureAllow(value: unknown): GrantAllow {
@@ -18,7 +29,8 @@ export function captureAllow(value: unknown): GrantAllow {
     if (typeof entry === 'string' && entry.length > 0) return entry
     const selector = objectValue(entry)
     if (Reflect.ownKeys(selector).length !== 1) throw new TypeError('Expected a single source selector in allow')
-    return Object.freeze({ source: boundedText(ownData(selector, 'source'), 256) })
+    const source = boundedText(ownData(selector, 'source'), 256)
+    return defaultSelectors.has(selector) ? defaultSource(source) : Object.freeze({ source })
   }))
 }
 
@@ -27,8 +39,10 @@ export function mayNarrow(entry: GrantEntry, base: GrantAllow): boolean {
   return base.some(item => typeof item !== 'string' && item.source === entry.source)
 }
 
-function matches(entries: GrantAllow, name: string, source: string | undefined): boolean {
-  return entries.some(entry => typeof entry === 'string' ? entry === name : entry.source === source)
+function matches(entries: GrantAllow, name: string, tool: ToolDefinition | undefined): boolean {
+  const source = tool && sourceOfTool.get(tool)
+  return entries.some(entry => typeof entry === 'string' ? entry === name
+    : entry.source === source && !(defaultSelectors.has(entry) && tool && isGeneratedControl(tool)))
 }
 
 function toolsBySource(catalog: ToolCatalog | undefined) {
@@ -65,8 +79,7 @@ export function resolveGrant(grant: GrantScope, catalog: ToolCatalog | undefined
   const scopes = [grant.allow, ...grant[grantConstraints] ?? []]
   for (const [name, tool] of candidates) {
     if (programs.has(name)) continue
-    const source = tool && sourceOfTool.get(tool)
-    if (scopes.every(entries => matches(entries, name, source))) tools.set(name, tool)
+    if (scopes.every(entries => matches(entries, name, tool))) tools.set(name, tool)
   }
   return tools
 }

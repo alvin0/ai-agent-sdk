@@ -1,3 +1,4 @@
+import { modelToolCatalog, validateNativeGrants } from '../tool/program-exposure.ts'
 import type { SessionRunHost } from './session/run-host.ts'
 import { createSessionCompactor } from './session/compactor.ts'
 import { sessionSystemInstructions } from './session/system-instructions.ts'
@@ -11,6 +12,7 @@ import { ContextCompactor, type CompactionResult } from '../memory/compaction.ts
 import { bindCompactionAccounting } from '../memory/accounting-binding.ts'
 import { AgentMemory } from '../memory/memory.ts'
 import type { ContextSection } from '../context/types.ts'
+import { compactionModeCatalog } from '../mode/mode-catalog.ts'
 import { type AgentRunEvent, type AgentRunOutcome } from '../mode/run-agent.ts'
 import { runSessionDefinition } from './session-run-definition.ts'
 import { createSessionRunHandle } from './session-run-handle.ts'
@@ -86,6 +88,8 @@ export class AgentSession {
     const configured = sessionCodeMode(definition, options, catalog)
     this.options = configured.options
     this.catalog = configured.catalog
+    validateNativeGrants(this.options.experimentalPrograms ?? [], definition.nativeTools)
+    modelToolCatalog(this.effectiveCatalog(), this.options.experimentalPrograms, definition.toolChoice)
     this.currentMemory = createSessionMemory(options.memory, definition)
     captureResumedObjective(this.currentMemory, this.currentHistory, this.definition.memory.autoCaptureObjective)
     this.compactor = this.createCompactor()
@@ -271,7 +275,12 @@ export class AgentSession {
       history: () => this.currentHistory,
       system: () => this.systemInstructions(this.activeAdditionalInstructions),
       memory: () => this.currentMemory,
-      tools: () => [...this.effectiveCatalog()?.schemas() ?? [], ...this.definition.nativeTools],
+      tools: () => {
+        const catalog = compactionModeCatalog({ mode: this.definition.mode, tools: this.effectiveCatalog(),
+          history: this.history, broker: this.options.userInput, spillStore: this.options.spillStore })
+        const visible = modelToolCatalog(catalog, this.options.experimentalPrograms)
+        return [...visible?.schemas() ?? [], ...this.definition.nativeTools]
+      },
     })
   }
   effectiveCatalog(): ToolCatalog | undefined {

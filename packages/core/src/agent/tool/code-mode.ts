@@ -1,4 +1,5 @@
-import { captureAllow, grantConstraints, mayNarrow, type GrantAllow } from './program-grant.ts'
+import { isModeControl } from '../mode/control-tools.ts'
+import { captureAllow, grantConstraints, inheritedHidden, mayNarrow, type GrantAllow } from './program-grant.ts'
 import type { ToolDefinition } from './definition.ts'
 import { captureProgramGrants, MAX_PROGRAM_CALLS, type ExperimentalProgramGrant } from './nested.ts'
 import { capturedMethod, objectValue, ownData } from '../../capability/common/data.ts'
@@ -83,14 +84,21 @@ export function captureSessionCodeMode(raw: unknown) {
   return scopeOf(obj)
 }
 
+function captureToolName(name: unknown) {
+  if (name === undefined) return undefined
+  if (typeof name !== 'string' || !name) throw new TypeError('Invalid toolName')
+  if (isModeControl(name)) throw new TypeError('Reserved SDK control tool: ' + name)
+  return name
+}
+
 export function captureAgentCodeMode(raw: unknown): true | ExperimentalCodeModeConfig | undefined {
   if (raw === true || raw === undefined) return raw
   const obj = objectValue(raw)
   fields(obj, [...scopeKeys, 'toolName', 'provider'])
   const provider = captureCodeProvider(ownData(obj, 'provider', false))
   const toolName = ownData(obj, 'toolName', false)
-  if (toolName !== undefined && (typeof toolName !== 'string' || !toolName)) throw new TypeError('Invalid toolName')
-  return Object.freeze({ ...scopeOf(obj), ...provider ? { provider } : {}, ...toolName ? { toolName } : {} })
+  const name = captureToolName(toolName)
+  return Object.freeze({ ...scopeOf(obj), ...provider ? { provider } : {}, ...name ? { toolName: name } : {} })
 }
 
 export function bindCodeMode(runtime: ExperimentalCodeModeProvider | undefined,
@@ -126,6 +134,7 @@ export function resolveCodeMode(runtime: ExperimentalCodeModeProvider | undefine
     return undefined
   }
   const name = base.toolName ?? 'run_code'
+  if (catalog.names.includes(name)) throw new TypeError('Code mode tool name already exists: ' + name)
   const grant = narrowerGrant(name, base, session ?? {}, catalog)
   const limits = narrowLimits({ ...base.provider.limits, ...base.limits }, session?.limits)
   const tool = base.provider.createTool({ name, limits })
@@ -148,9 +157,8 @@ function grantBounds(session: ExperimentalCodeModeScope, allowed: GrantAllow, ro
 // `defaults` holds only the agent's and session's own tools: skill and team tools stay with the
 // model, because code-only would otherwise hide `activate_skill` or team control from it.
 function narrowerGrant(tool: string, base: ExperimentalCodeModeConfig, session: ExperimentalCodeModeScope,
-  { names, defaults, role }: CodeModeCatalog,
+  { defaults, role }: CodeModeCatalog,
 ): ExperimentalProgramGrant {
-  if (names.includes(tool)) throw new TypeError('Code mode tool name already exists: ' + tool)
   const allowed = base.allow ?? defaults
   const allow = session.allow ?? allowed
   const cap = base.maxCalls ?? MAX_PROGRAM_CALLS
@@ -159,7 +167,9 @@ function narrowerGrant(tool: string, base: ExperimentalCodeModeConfig, session: 
   if (allow.some(name => !mayNarrow(name, allowed)) || maxCalls > cap
     || widensExposure(exposure, base)) throw new TypeError('Session widens code mode access')
   const constraints = grantBounds(session, allowed, role)
-  const grant = Object.freeze({ tool, allow, maxCalls, exposure, [grantConstraints]: Object.freeze(constraints) })
+  const hidden = defaultExposure(base) === 'code-only' ? allowed : undefined
+  const grant = Object.freeze({ tool, allow, maxCalls, exposure, [inheritedHidden]: hidden,
+    [grantConstraints]: Object.freeze(constraints) })
   captureProgramGrants([grant])
   return grant
 }

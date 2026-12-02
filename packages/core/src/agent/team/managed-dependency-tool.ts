@@ -1,3 +1,4 @@
+import { markControl } from '../tool/generated-control.ts'
 import { defineTool, type ToolDefinition } from '../tool/definition.ts'
 import type { WorkerRuntime } from './managed-types.ts'
 import {
@@ -11,7 +12,7 @@ export function managedDependencyReadTool(
   dependencies: readonly WorkerRuntime[], maxReportBytes: number,
 ): ToolDefinition {
   const scope = new Map(dependencies.map(runtime => [runtime.request.name, runtime.evidence]))
-  return defineTool({
+  return markControl(defineTool({
     name: 'read_dependency_result',
     description: 'Read a bounded page from an original dependency result, including after closure. '
       + 'Full handoffs already contain the same result. Use nextOffset until null; '
@@ -38,5 +39,5 @@ export function managedDependencyReadTool(
         nextOffset: next < text.length ? next : null }
     },
     isConcurrencySafe: () => true,
-  })
+  }))
 }

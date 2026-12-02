@@ -1,3 +1,4 @@
+import { markControl } from '../tool/generated-control.ts'
 import type { TeamPort, TeamMemberAttachmentOptions, TeamToolAccess } from './contracts.ts'
 import type { AgentTeam } from './team.ts'
 import type { ManagedAgentTeamOptions, WorkerRuntime } from './managed-types.ts'
@@ -51,7 +52,7 @@ export class ManagedModelSurface {
   private toolsFor(sender: string, access: TeamToolAccess = 'full'): readonly ToolDefinition<any>[] {
     const full = access === 'full'
     return [this.sendTool(sender, full), ...full ? [this.waitTool(sender),
-      this.resultTool(sender, access)] : []]
+      this.resultTool(sender, access)] : []].map(markControl)
   }
 
   private resultTool(sender: string, access: TeamToolAccess): ToolDefinition<any> {

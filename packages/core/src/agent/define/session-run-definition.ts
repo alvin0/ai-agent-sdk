@@ -1,6 +1,3 @@
-import { resolveGrant, grantSizeError } from '../tool/program-grant.ts'
-import { programSectionId } from '../tool/nested.ts'
-import { describe } from '../loop/program-support.ts'
 import { runAgent } from '../mode/run-agent.ts'
 import type { AgentRunEvent } from '../mode/run-agent.ts'
 import type { AgentInvocationOptions, AgentSession } from './session.ts'
@@ -42,29 +39,6 @@ function sessionBounds(host: SessionDefinitionHost): Record<string, unknown> {
   }
 }
 
-function sessionSections(host: SessionDefinitionHost) {
-  const grants = host.options.experimentalPrograms
-  if (!grants?.length) return host.contextSections
-  const programs = new Set(grants.map(grant => grant.tool))
-  return [...host.contextSections ?? [], ...grants.map(grant => ({
-    id: programSectionId(grant.tool),
-    resolve() {
-      const catalog = host.effectiveCatalog()
-      const context = catalog?.get(grant.tool)?.experimentalProgramContext
-      if (context === undefined) return undefined
-      const tools = resolveGrant(grant, catalog, programs)
-      const failure = grantSizeError(tools.size)
-      if (failure) {
-        const text = failure.code + ': ' + failure.message
-        return { revision: text, text }
-      }
-      const descriptors = [...tools.values()].flatMap(tool => tool ? [describe(tool)] : [])
-      const text = context(Object.freeze(descriptors))
-      return text === undefined ? undefined : { revision: text, text }
-    },
-  }))]
-}
-
 function sessionCommon(
   host: SessionDefinitionHost,
   invocation: AgentInvocationOptions,
@@ -100,7 +74,7 @@ function sessionCommon(
     ...optional('spillStore', host.options.spillStore),
     ...optional('experimentalPrograms', host.options.experimentalPrograms),
     ...optional('interceptors', host.options.interceptors),
-    ...optional('contextSections', sessionSections(host)),
+    ...optional('contextSections', host.contextSections),
     ...optional('hooks', host.combinedHooks(accounting)),
     ...optional('signal', invocation.signal),
     ...optional('accounting', accounting),

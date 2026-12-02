@@ -1,4 +1,6 @@
-import { codeModeSourceIds, codeModeRoleTools } from '../tool/program-grant.ts'
+import { validateNativeAllow } from '../tool/program-exposure.ts'
+import { isGeneratedControl } from '../tool/generated-control.ts'
+import { codeModeSourceIds, codeModeRoleTools, defaultSource } from '../tool/program-grant.ts'
 import { captureSessionCodeMode, resolveCodeMode } from '../tool/code-mode.ts'
 import { captureGrantList } from '../tool/nested.ts'
 import { captureContextSections } from '../context/section.ts'
@@ -70,11 +72,12 @@ function codeModeNames(definition: AgentDefinition, options: AgentSessionOptions
   [codeModeSourceIds]?: readonly string[]; [codeModeRoleTools]?: readonly string[]
 }, catalog?: ToolRegistry) {
   const role = options[codeModeRoleTools]
+  const own = toolCatalog(definition.tools, options.tools)
   return {
     ...role && { role },
     names: catalog?.names() ?? [],
-    defaults: [...toolCatalog(definition.tools, options.tools)?.names() ?? [],
-      ...options[codeModeSourceIds]?.map(source => ({ source })) ?? []],
+    defaults: [...own?.names().filter(name => !isGeneratedControl(own.get(name)!)) ?? [],
+      ...options[codeModeSourceIds]?.map(defaultSource) ?? []],
   }
 }
 
@@ -87,6 +90,8 @@ export function sessionCodeMode(definition: AgentDefinition, options: AgentSessi
   if (definition.experimentalCodeMode === undefined && options.experimentalCodeMode === undefined) {
     return { options: withPrograms(options), catalog }
   }
+  const base = definition.experimentalCodeMode
+  if (base && base !== true) validateNativeAllow(base.allow, definition.nativeTools)
   const scoped = captureSessionCodeMode(options.experimentalCodeMode)
   const code = resolveCodeMode(undefined, definition.experimentalCodeMode, scoped,
     codeModeNames(definition, options, catalog))

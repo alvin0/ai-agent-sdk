@@ -1,3 +1,4 @@
+import { isGeneratedControl, markControl } from './generated-control.ts'
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import { snapshotJsonObject } from '../../primitives/json-snapshot.ts'
 import type { JsonObject, JsonValue } from '../../primitives/json.ts'
@@ -34,7 +35,8 @@ export function captureToolDefinition<Args>(input: ToolDefinition<Args>): ToolDe
         maxBytes: TOOL_DEFINITION_LIMITS.schemaBytes,
       })
     const behavior = captureBehavior<Args>(receiver)
-    return freezeCapturedTool({ name, description, parameters, outputSchema, behavior })
+    const tool = freezeCapturedTool({ name, description, parameters, outputSchema, behavior })
+    return isGeneratedControl(receiver) ? markControl(tool) : tool
   } catch (error) {
     if (error instanceof AgentSdkError && error.code === TOOL_REGISTRY_ERROR_CODES.INVALID_TOOL) throw error
     throw new AgentSdkError('tool definition is invalid', TOOL_REGISTRY_ERROR_CODES.INVALID_TOOL, { cause: error })

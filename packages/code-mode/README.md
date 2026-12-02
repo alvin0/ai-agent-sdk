@@ -37,7 +37,11 @@ const session = agent.createSession({ experimentalCodeMode: { allow: ['list_rows
 Runtime configuration supplies an executor. Each agent opts in with `true` or an object.
 The default grant includes agent and session tools and their tool sources. Skill and team tools stay with the model.
 Granted tools default to `code-only` exposure. Use `both` to expose them directly as well.
-Sessions may disable code mode with `false` or narrow its grant and limits.
+Narrowing a session grant keeps every agent-level `code-only` tool hidden from direct calls, including tools selected by source.
+Setting `experimentalCodeMode: false` restores the normal tool catalog and retracts earlier code declarations on resume.
+The SDK reserves `submit_result` and `request_user_input` as program names. Either mode control can be granted explicitly as a child when available.
+A forced `toolChoice` naming a hidden tool raises `TypeError`.
+Native tools stay available to the model. Naming a configured native tool in `allow` raises `TypeError`.
 
 Mix literal names and tool source IDs in either grant API. Each program snapshots the current names. A grant accepts up to 64 entries and refuses to start with `PROGRAM_GRANT_TOO_LARGE` if they resolve to more than 256 tools.
 

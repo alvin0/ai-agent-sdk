@@ -1,3 +1,4 @@
+import { isModeControl } from '../mode/control-tools.ts'
 /**
  * Experimental seam for programmatic tool calling (SP-01). Public entry points
  * expose it only under explicitly experimental names.
@@ -8,7 +9,7 @@
  */
 import type { JsonObject, JsonValue } from '../../primitives/index.ts'
 import type { ToolRunContext } from './definition.ts'
-import { captureAllow, grantConstraints, type GrantAllow, type GrantScope } from './program-grant.ts'
+import { captureAllow, grantConstraints, inheritedHidden, type GrantAllow, type GrantScope } from './program-grant.ts'
 
 /** What the host grants one program tool. */
 export interface ProgramGrant {
@@ -66,7 +67,7 @@ function captureExposure(entry: object, tool: string): Pick<ProgramGrant, 'expos
 
 function assertGrantObject(entry: unknown): asserts entry is object {
   if (typeof entry !== 'object' || entry === null) throw new TypeError('program grant must be an object')
-  const keys = new Set<PropertyKey>(['allow', 'maxCalls', 'tool', 'exposure', grantConstraints])
+  const keys = new Set<PropertyKey>(['allow', 'maxCalls', 'tool', 'exposure', grantConstraints, inheritedHidden])
   if (Reflect.ownKeys(entry).some(key => !keys.has(key))) throw new TypeError('Unsupported program grant option')
 }
 
@@ -87,11 +88,14 @@ export function captureProgramGrants(value: unknown): ReadonlyMap<string, Progra
     const maxCalls: unknown = Reflect.get(entry, 'maxCalls')
     if (typeof tool !== 'string'
       || tool.length === 0) throw new TypeError('program grant tool must be a non-empty string')
+    if (isModeControl(tool)) throw new TypeError('Reserved SDK control tool: ' + tool)
     if (grants.has(tool)) throw new TypeError(`program "${tool}" is granted twice`)
+    const hidden = (entry as GrantScope)[inheritedHidden]
     const names = captureAllow(allow)
     const constraints = (entry as GrantScope)[grantConstraints]
     validateMaxCalls(maxCalls, tool)
     grants.set(tool, Object.freeze({ ...captureExposure(entry, tool),
+      ...hidden && { [inheritedHidden]: captureAllow(hidden) },
       ...constraints && { [grantConstraints]: constraints }, allow: names, maxCalls }))
   }
   rejectNestedPrograms(grants)
