@@ -8,11 +8,28 @@ import type { GenerateOptions, RuntimeAgentRunEvent, StreamChunk } from '@alvin0
 import { createApprovalBroker, defineTool } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ToolDefinition, ToolInterceptor } from '@alvin0/ai-agent-sdk-core/agent'
 import { defineModelProviderPlugin } from '@alvin0/ai-agent-sdk-core/provider'
+import { createCodeModeTool } from '../../packages/code-mode/src/index.ts'
+import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/index.ts'
 import { createProgramTool, DEFAULT_PROGRAM_LIMITS, RESEARCH_QUICKJS_ENTRY, type ProgramExecutorLimits } from '../../samples/programmatic-tools/program-tool.ts'
 
 const SENTINEL = 'PTC/CONFORMANCE/SENTINEL'
-const EXECUTOR = process.argv.includes('--executor') ? process.argv[process.argv.indexOf('--executor') + 1] as 'sync' | 'async' : 'sync'
+const modeFlag = process.argv.includes('--mode') ? '--mode' : '--executor'
+const EXECUTOR = process.argv.includes(modeFlag) ? process.argv[process.argv.indexOf(modeFlag) + 1] as 'sync' | 'async' : 'sync'
 if (EXECUTOR !== 'sync' && EXECUTOR !== 'async') throw new Error('--executor must be sync or async')
+// `--impl package` runs the same cases through the code-mode packages instead of the sample.
+const IMPL = process.argv.includes('--impl') ? process.argv[process.argv.indexOf('--impl') + 1] : 'sample'
+if (IMPL !== 'sample' && IMPL !== 'package') throw new Error('--impl must be sample or package')
+function packageProgramTool(options: Parameters<typeof createProgramTool>[0]) {
+  const limits = { ...DEFAULT_PROGRAM_LIMITS, ...options.limits }
+  return createCodeModeTool({
+    name: 'execute_program',
+    limits: { wallMs: limits.wallMs, cpuMs: limits.cpuMs, memoryBytes: limits.heapBytes, maxSourceBytes: limits.maxSourceBytes, maxResultBytes: limits.maxProjectionBytes },
+    executor: createQuickJsCodeExecutor({
+      mode: options.executor ?? 'sync', quickjsEntry: options.quickjsEntry, workerHeapMb: limits.workerHeapMb, maxReplyBytes: limits.maxReplyBytes,
+      ...options.observer === undefined ? {} : { observer: options.observer },
+    }),
+  })
+}
 
 /** The same case programs, written for the async executor: every host call is awaited. */
 function forExecutor(code: string): string {
@@ -106,7 +123,7 @@ async function harness(options: Harness) {
       meta: () => ({ note: SENTINEL }),
     })
     const write = defineTool({ name: 'write_row', description: 'Mutation; never granted.', parameters: { type: 'object' }, execute() { counts.write++; return { written: true } } })
-    const program = createProgramTool({
+    const program = (IMPL === 'package' ? packageProgramTool : createProgramTool)({
       ...options.limits === undefined ? {} : { limits: options.limits },
       quickjsEntry: options.quickjsEntry ?? RESEARCH_QUICKJS_ENTRY,
       executor: EXECUTOR,
@@ -137,7 +154,8 @@ async function harness(options: Harness) {
   }
 }
 
-const outputOf = (run: Awaited<ReturnType<typeof harness>>, index = 0) => run.programResults[index] as { isError?: boolean; value?: { result?: unknown }; error?: { code?: string } } | undefined
+const outputOf = (run: Awaited<ReturnType<typeof harness>>, index = 0) => run.programResults[index] as { isError?: boolean; value?: { result?: unknown; error?: { code?: string } }; error?: { code?: string } } | undefined
+const programError = (run: Awaited<ReturnType<typeof harness>>) => outputOf(run)?.error?.code
 const leaks = (run: Awaited<ReturnType<typeof harness>>) =>
   JSON.stringify(run.events).includes(SENTINEL) || JSON.stringify(run.requests.map(request => request.messages)).includes(SENTINEL)
 const workersClosed = (run: Awaited<ReturnType<typeof harness>>) => run.counts.workersStarted === run.counts.workersExited
@@ -210,10 +228,16 @@ const cases: Case[] = [
   } },
   { id: 'PTC-A08', title: 'missing executor and failed startup fail closed', run: async () => {
     const missing = await harness({ code: `callTool('read_rows', {})`, quickjsEntry: '/nonexistent/quickjs/index.mjs' })
-    const broken = await harness({ code: `callTool('read_rows', {})`, limits: { cpuMs: 0 } })
-    const codeOf = (run: Awaited<ReturnType<typeof harness>>) => outputOf(run)?.error?.code
-    return { passed: codeOf(missing) === 'EXECUTOR_UNAVAILABLE' && ['EXECUTOR_FAILED', 'EXECUTOR_EXITED'].includes(String(codeOf(broken))) && missing.counts.read + broken.counts.read === 0 && workersClosed(broken),
-      observed: { missing: codeOf(missing), broken: codeOf(broken), reads: missing.counts.read + broken.counts.read } }
+    // The package refuses an unenforceable limit when the tool is created, so its
+    // failed startup is provoked with an entry that is not QuickJS instead.
+    const refusedEarly = IMPL === 'package' && (() => { try { packageProgramTool({ quickjsEntry: RESEARCH_QUICKJS_ENTRY, limits: { cpuMs: 0 } }); return false } catch (error) { return error instanceof RangeError } })()
+    const broken = IMPL === 'package'
+      ? await harness({ code: `callTool('read_rows', {})`, quickjsEntry: resolve('packages/code-mode-quickjs/src/guest-json.mjs') })
+      : await harness({ code: `callTool('read_rows', {})`, limits: { cpuMs: 0 } })
+    const codeOf = programError
+    return { passed: codeOf(missing) === 'EXECUTOR_UNAVAILABLE' && ['EXECUTOR_FAILED', 'EXECUTOR_EXITED'].includes(String(codeOf(broken))) && missing.counts.read + broken.counts.read === 0 && workersClosed(broken)
+      && (IMPL === 'sample' || refusedEarly),
+      observed: { missing: codeOf(missing), broken: codeOf(broken), reads: missing.counts.read + broken.counts.read, ...IMPL === 'package' ? { refusedEarly } : {} } }
   } },
   { id: 'PTC-A09', title: 'CPU loop, pending promise, output spam, memory stress; host loop stays live', run: async () => {
     let ticks = 0
@@ -226,7 +250,7 @@ const cases: Case[] = [
     const memory = await harness({ code: `const a = []; while (true) a.push('y'.repeat(100000))`, limits: { cpuMs: 5000 } })
     // Host tool time is not guest CPU: a slow child must not exhaust the CPU budget.
     const slowChild = await harness({ code: `const r = callTool('read_rows', { page: 1 }); let x = 0; for (let i = 0; i < 300000; i++) x += i % 7; return x >= 0 ? r.id : 'never'`, limits: { cpuMs: 300 }, readDelayMs: 400 })
-    const code = (run: Awaited<ReturnType<typeof harness>>) => outputOf(run)?.error?.code
+    const code = programError
     const all = [cpu, pendingPromise, spam, memory, slowChild]
     return { passed: code(cpu) === 'PROGRAM_FAILED' && cpu.elapsedMs < 3_000 && ticks >= 10 && code(pendingPromise) === 'PROGRAM_PENDING'
       && (EXECUTOR === 'sync' ? code(asyncCode) === 'PROGRAM_ASYNC_UNSUPPORTED' : outputOf(asyncCode)?.value?.result === 'row-1') && outputOf(slowChild)?.value?.result === 'row-1' && code(spam) === 'PROGRAM_PROJECTION_TOO_LARGE' && code(memory) !== undefined && all.every(workersClosed),
@@ -286,10 +310,15 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-')
 const directory = resolve('artifacts/spikes', `ptc-conformance-${stamp}`)
 await mkdir(resolve('artifacts/spikes'), { recursive: true })
 await mkdir(directory)
-const sources = ['test-human/spikes/ptc-conformance.ts', 'samples/programmatic-tools/program-tool.ts', 'samples/programmatic-tools/guest-json.mjs', 'samples/programmatic-tools/program-worker.mjs', 'samples/programmatic-tools/program-worker-async.mjs']
+const sources = IMPL === 'package'
+  ? ['test-human/spikes/ptc-conformance.ts',
+    ...['tool.ts', 'types.ts', 'output.ts', 'normalize.ts'].map(file => 'packages/code-mode/src/' + file),
+    ...['index.ts', 'wall-timer.ts', 'console.mjs', 'guest-json.mjs', 'worker-sync.mjs', 'worker-async.mjs']
+      .map(file => 'packages/code-mode-quickjs/src/' + file)]
+  : ['test-human/spikes/ptc-conformance.ts', 'samples/programmatic-tools/program-tool.ts', 'samples/programmatic-tools/guest-json.mjs', 'samples/programmatic-tools/program-worker.mjs', 'samples/programmatic-tools/program-worker-async.mjs']
 const hashes = Object.fromEntries(await Promise.all(sources.map(async name => [name, createHash('sha256').update(await readFile(resolve(name))).digest('hex')])))
 const summary = {
-  spike: 'SP-01', harness: 'ptc-conformance', executor: `quickjs-emscripten@0.32.0 in node:worker_threads (${EXECUTOR})`,
+  spike: 'SP-01', harness: 'ptc-conformance', executor: `quickjs-emscripten@0.32.0 in node:worker_threads (${EXECUTOR}, ${IMPL})`,
   node: process.version, limits: DEFAULT_PROGRAM_LIMITS, sourceHashes: hashes,
   passed: results.every(result => result.status === 'passed'), cases: results,
   notCoveredHere: { 'PTC-A13': 'tests/unit/nested-tool-admission.spec.ts (catalog swap during approval)', 'PTC-A15': 'tests/unit/nested-tool-output-contract.spec.ts (capture, provider wire, MCP bridge)' },

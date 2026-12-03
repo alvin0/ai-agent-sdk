@@ -1,3 +1,5 @@
+import { managedLifecycleOptions } from '../hooks/session.ts'
+import { codeModeRoleTools } from '../tool/program-grant.ts'
 /** Resolves, prepares, and dispatches newly commissioned managed workers. */
 import { progressActivity } from './team-progress-internal.ts'
 import { startBatchWorker, spawnManagedBatch,
@@ -6,7 +8,7 @@ import { ManagedSpawnQueue } from './managed-spawn-queue.ts'
 import { observeTeamSession, recordTeamTimeline } from './team-observation-internal.ts'
 import { createTextMessage } from '../../message/index.ts'
 import { cloneAgent, type DefinedAgent } from '../define/definition.ts'
-import { forkWorkerHistory, mergeWorkerSessionOptions, workerDefinition } from './managed-worker-session.ts'
+import { forkWorkerHistory, mergeWorkerSessionOptions, roleCode, workerDefinition } from './managed-worker-session.ts'
 import type { AgentSession } from '../define/session.ts'
 import type { ToolDefinition } from '../tool/definition.ts'
 import { ManagedSpawnObservation } from './managed-spawn-observation.ts'
@@ -286,20 +288,21 @@ export class ManagedWorkerSpawning {
       id: definition.id, tools: [],
       ...(restricted ? { nativeTools: [], skills: [], skillIds: [] } : {}),
     })
+    const catalog = managedWorkerTools(this.host.options, definition, sessionOptions, role)
     return worker.createSession(observeTeamSession(this.host.team, resolved.name, {
       ...sessionOptions,
-      ...(restricted ? { skills: [], experimentalPrograms: [] } : {}),
-      tools: mergeTools(managedWorkerTools(this.host.options, definition, sessionOptions, role),
-        dependencies.length === 0 ? [] : [this.dependencyReadTool(dependencies)]),
+      ...managedLifecycleOptions(this.host.options.lifecycleHooks, sessionOptions.lifecycleHooks),
+      ...(restricted ? { skills: [], experimentalPrograms: [], [codeModeRoleTools]: Object.freeze([...role.tools!]),
+        experimentalCodeMode: roleCode(definition, role.tools!, catalog.names(), sessionOptions.experimentalCodeMode),
+      } : {}),
+      tools: mergeTools(catalog, dependencies.length === 0 ? [] : [this.dependencyReadTool(dependencies)]),
       ...(resolved.context === 'fork'
         ? { history: forkWorkerHistory(this.host.lead(), sessionOptions.historyLimits) } : {}),
-      registry: this.host.options.registry,
-      team: {
+      registry: this.host.options.registry, team: {
         team: this.host.sessionTeam,
-        name: resolved.name,
-        role: 'peer',
-        tools: workerTeamTools,
-        instructions: this.workerInstructions(resolved, role, workerTeamTools),
+        name: resolved.name, role: 'peer',
+        agentType: role?.name ?? 'worker', lifecycleTask: resolved.task,
+        tools: workerTeamTools, instructions: this.workerInstructions(resolved, role, workerTeamTools),
         ...(resolved.specialty === undefined ? {} : { description: resolved.specialty }),
       },
     }))

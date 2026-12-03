@@ -1,5 +1,6 @@
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import type { SdkLogger } from '../../logging/types.ts'
+import { sourceOfTool } from '../../agent/tool/program-grant.ts'
 import { captureToolDefinitions } from '../../agent/tool/capture.ts'
 import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import { boundedText, objectValue, ownData } from '../common/data.ts'
@@ -39,6 +40,7 @@ export function snapshotToolSources(
           TOOL_SOURCE_ERROR_CODES.NAME_CONFLICT, 'tool-name', first, index,
         )
         names.set(tool.name, index)
+        sourceOfTool.set(tool, source.id)
         tools.push(tool)
       }
       references.push(Object.freeze({ sourceId: source.id, revision }))

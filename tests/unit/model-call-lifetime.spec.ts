@@ -25,10 +25,10 @@ describe('model call lifetime', () => {
     // Isolate SDK references from V8's concurrent optimizing compiler in this ownership check.
     const flags = ['--jitless', '--expose-gc', fileURLToPath(probe)]
     const output = execFileSync(process.execPath, flags, {
-      encoding: 'utf8', timeout: 15_000, windowsHide: true,
+      encoding: 'utf8', timeout: 60_000, windowsHide: true,
     })
     expect(JSON.parse(output.split('\n')[0]!)).toMatchObject({ handlesAndIteratorsKept: 1000, inputsRetained: 0 })
-  })
+  }, 90_000) // above the child deadline: the probe loads the built SDK and forces garbage collection
 
   it('settles the report without dispatch and preserves single use', async () => {
     const { handle, iterator, calls } = call()

@@ -2,6 +2,13 @@ import { createCoreSpan, createOperationId, type ObservationEvent } from '@alvin
 import type { FileHandle } from 'node:fs/promises'
 import { vi } from 'vitest'
 
+export type JournalFileHandle = Omit<FileHandle, 'write'> & {
+  write(buffer: Buffer, offset: number, length: number, position: number): Promise<{
+    bytesWritten: number
+    buffer: Buffer
+  }>
+}
+
 export function event(sequence: number): ObservationEvent {
   return { schemaVersion: 1, eventId: createOperationId(), sequence, name: 'sdk.model.call',
     phase: 'point', occurredAt: new Date().toISOString(), monotonicMs: 0, priority: 'normal',

@@ -47,12 +47,12 @@ not hide in a health UI.
 
 | Property | Status |
 | --- | --- |
-| Version | `0.1.18` |
+| Version | `0.1.19` |
 | npm publication | Merge to `main` triggers guarded publication |
 | Release path | A `main` merge triggers guarded npm publication with provenance |
 
 ```bash
-pnpm add ./artifacts/alvin0-ai-agent-sdk-core-0.1.18.tgz
+pnpm add ./artifacts/alvin0-ai-agent-sdk-core-0.1.19.tgz
 ```
 
 Every `pnpm add @alvin0/ai-agent-sdk-...` command in this documentation uses the
@@ -85,6 +85,20 @@ budget boundaries. `defineActionFusion` builds a sequential tool/grant pair;
 it does not provide rollback or automatic mutation replay.
 See [program tools](/en/12-experimental/programmatic-tools) and
 [upgrading from 0.1.4](/en/01-introduction/upgrading-from-0-1-4).
+
+## 6. Code mode is opt-in per agent
+
+| Package | Runtime | Role |
+| --- | --- | --- |
+| `@alvin0/ai-agent-sdk-code-mode` | Universal | Executor contract, `codeMode`, `createCodeModeTool`, MCP `code` tool |
+| `@alvin0/ai-agent-sdk-code-mode-quickjs` | Node 22.18+ | QuickJS/WASM executor in a Node worker |
+
+Code mode lets the model write one program that calls granted tools as
+`tools.name(args)`. It stays off until an agent sets `experimentalCodeMode` and
+an executor is configured; a missing executor fails closed. Child calls keep the
+same policy, approval and interceptor stages as direct calls. Enable it only for
+agents whose work pages, filters, joins or aggregates many tool results.
+See [code mode](/en/12-experimental/code-mode).
 
 ## What is *not* provisional
 

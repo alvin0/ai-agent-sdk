@@ -122,6 +122,12 @@ export class ToolError extends AgentSdkError {
   }
 }
 
+/** Keep host exception details private at a remote program boundary. */
+export function publicToolException(error: unknown, publicOnly?: boolean): unknown {
+  if (!publicOnly || (error instanceof ToolError && error.disposition === 'respond-to-model')) return error
+  return ToolError.respondToModel('The program call failed')
+}
+
 /**
  * Read the disposition of an arbitrary thrown value.
  *

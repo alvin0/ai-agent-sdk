@@ -18,6 +18,32 @@ function provider(adapter: ModelAdapter): ComposableModelProviderPlugin {
 }
 
 describe('runtime agent run handle', () => {
+  it.each(['error', 'abort'] as const)('untracks a one-shot lifecycle after %s', async outcome => {
+    const runtime = await createRuntimeCompositionOwner({ providers: [provider(new CompleteAdapter())] })
+    const controller = new AbortController()
+    const end = vi.fn()
+    const trackedAtStart: number[] = []
+    try {
+      const agent = runtime.agent({ id: 'one-shot-hooks', instructions: 'Complete', compaction: false,
+        lifecycleHooks: {
+          SessionStart: [{ handler: () => { trackedAtStart.push(runtime.sessionLifecycles.size) } }],
+          UserPromptSubmit: [{ handler: () => {
+            if (outcome === 'abort') { controller.abort(); return }
+            return { decision: 'block', reason: 'blocked in test' }
+          } }],
+          SessionEnd: [{ handler: end }],
+        },
+      })
+      await expect(agent.generate('test', { signal: controller.signal })).rejects.toMatchObject({
+        report: { status: outcome === 'abort' ? 'aborted' : 'error' },
+      })
+      expect(trackedAtStart).toEqual([1])
+      expect(end).toHaveBeenCalledWith(expect.objectContaining({ reason: outcome === 'abort' ? 'close' : 'error' }))
+      expect(runtime.sessionLifecycles.size).toBe(0)
+    } finally { await runtime.close() }
+    expect(end).toHaveBeenCalledOnce()
+  })
+
   it('keeps one generation active through terminal observation checkpointing', async () => {
     let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })

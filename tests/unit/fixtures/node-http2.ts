@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { nodeTypeScriptFlags } from '../../helpers/node-typescript-flags.ts'
 import { createSecureServer, type Http2SecureServer, type ServerHttp2Stream, type Settings } from 'node:http2'
 import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net'
 import { createNodeHttp2Fetch, type NodeHttp2Fetch } from '../../../packages/auth-node/src/http2.ts'
@@ -22,7 +23,7 @@ interface H2Fixture {
 /** Run an ES module script in a child Node process with `gc()` exposed; resolves when it exits. */
 export async function runWithGc(script: string, url: string): Promise<{ output: string; code: number | null }> {
   const { spawn } = await import('node:child_process')
-  const args = ['--expose-gc', '--experimental-transform-types', '--no-warnings', '--input-type=module', '-e', script]
+  const args = ['--expose-gc', ...nodeTypeScriptFlags, '--no-warnings', '--input-type=module', '-e', script]
   const child = spawn(process.execPath, args, {
     env: { ...process.env, H2_CA: cert.toString(), H2_URL: url },
     stdio: ['ignore', 'pipe', 'pipe'],

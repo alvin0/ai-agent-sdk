@@ -43,7 +43,21 @@ export function createSdkMcpServer(
     },
   )
   const names = new Set<string>()
-  registerExports({ server, names, options, request }, limits)
+  const snapshot = options.tools?.experimentalForRequest
+  if (request.requestInfo && snapshot) {
+    const scope = new AbortController()
+    const signal = AbortSignal.any([scope.signal, request.requestInfo.signal])
+    // The HTTP handler also closes rejected exchanges before a transport exists.
+    const close = server.close.bind(server)
+    server.close = () => { scope.abort(); return close() }
+    const onclose = server.server.onclose
+    server.server.onclose = () => { scope.abort(); onclose?.() }
+    try {
+      const scoped = { ...options, tools: snapshot.call(options.tools, signal) }
+      copyPreferredState(options, scoped)
+      registerExports({ server, names, options: scoped, request }, limits)
+    } catch (error) { scope.abort(); throw error }
+  } else registerExports({ server, names, options, request }, limits)
   return server as unknown as SdkMcpServer
 }
 

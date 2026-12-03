@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 
 const tree = fileURLToPath(new URL('../../', import.meta.url))
 const { AgentTeam } = await import(pathToFileURL(`${tree}/packages/core/src/agent/team/team.ts`))
-if (!global.gc) throw new Error('Use --expose-gc --experimental-transform-types')
+if (!global.gc) throw new Error('Use --expose-gc')
 const count = 100
 const payloadBytes = 64 * 1024
 const held = []

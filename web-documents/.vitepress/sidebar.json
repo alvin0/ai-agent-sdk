@@ -5,6 +5,10 @@
       "collapsed": false,
       "items": [
         {
+          "text": "Upgrading to 0.1.19",
+          "link": "/en/01-introduction/upgrading-to-0-1-19"
+        },
+        {
           "text": "Upgrading to 0.1.14",
           "link": "/en/01-introduction/upgrading-to-0-1-14"
         },
@@ -81,6 +85,10 @@
         {
           "text": "Lifecycle",
           "link": "/en/02-agents/lifecycle"
+        },
+        {
+          "text": "Lifecycle Hooks",
+          "link": "/en/02-agents/hooks"
         }
       ]
     },
@@ -386,8 +394,18 @@
       "text": "12. Experimental",
       "collapsed": true,
       "items": [
-        { "text": "Overview", "link": "/en/12-experimental/" },
-        { "text": "Program Tools", "link": "/en/12-experimental/programmatic-tools" }
+        {
+          "text": "Overview",
+          "link": "/en/12-experimental/"
+        },
+        {
+          "text": "Program Tools",
+          "link": "/en/12-experimental/programmatic-tools"
+        },
+        {
+          "text": "Code Mode",
+          "link": "/en/12-experimental/code-mode"
+        }
       ]
     },
     {
@@ -465,6 +483,10 @@
       "collapsed": false,
       "items": [
         {
+          "text": "Nâng cấp lên 0.1.19",
+          "link": "/vi/01-introduction/upgrading-to-0-1-19"
+        },
+        {
           "text": "Nâng cấp lên 0.1.14",
           "link": "/vi/01-introduction/upgrading-to-0-1-14"
         },
@@ -541,6 +563,10 @@
         {
           "text": "Lifecycle",
           "link": "/vi/02-agents/lifecycle"
+        },
+        {
+          "text": "Lifecycle Hooks",
+          "link": "/vi/02-agents/hooks"
         }
       ]
     },
@@ -846,8 +872,18 @@
       "text": "12. Experimental",
       "collapsed": true,
       "items": [
-        { "text": "Tổng quan", "link": "/vi/12-experimental/" },
-        { "text": "Program tool", "link": "/vi/12-experimental/programmatic-tools" }
+        {
+          "text": "Tổng quan",
+          "link": "/vi/12-experimental/"
+        },
+        {
+          "text": "Program tool",
+          "link": "/vi/12-experimental/programmatic-tools"
+        },
+        {
+          "text": "Code Mode",
+          "link": "/vi/12-experimental/code-mode"
+        }
       ]
     },
     {

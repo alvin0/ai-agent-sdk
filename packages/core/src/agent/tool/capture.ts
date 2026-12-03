@@ -1,7 +1,9 @@
+import { isGeneratedControl, markControl } from './generated-control.ts'
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import { snapshotJsonObject } from '../../primitives/json-snapshot.ts'
 import type { JsonObject, JsonValue } from '../../primitives/json.ts'
 import type { ContentBlock } from '../../message/content.ts'
+import type { NestedToolDescriptor } from './nested.ts'
 import type { ToolRunContext, ToolDefinition } from './definition.ts'
 import { TOOL_DEFINITION_LIMITS, TOOL_REGISTRY_ERROR_CODES } from './config.ts'
 
@@ -33,7 +35,8 @@ export function captureToolDefinition<Args>(input: ToolDefinition<Args>): ToolDe
         maxBytes: TOOL_DEFINITION_LIMITS.schemaBytes,
       })
     const behavior = captureBehavior<Args>(receiver)
-    return freezeCapturedTool({ name, description, parameters, outputSchema, behavior })
+    const tool = freezeCapturedTool({ name, description, parameters, outputSchema, behavior })
+    return isGeneratedControl(receiver) ? markControl(tool) : tool
   } catch (error) {
     if (error instanceof AgentSdkError && error.code === TOOL_REGISTRY_ERROR_CODES.INVALID_TOOL) throw error
     throw new AgentSdkError('tool definition is invalid', TOOL_REGISTRY_ERROR_CODES.INVALID_TOOL, { cause: error })
@@ -106,7 +109,9 @@ function captureBehavior<Args>(receiver: object) {
   const awaitsPerson = captureTrueFlag(receiver, 'awaitsPerson')
   const completionExempt = captureTrueFlag(receiver, 'completionExempt')
   const maxOutputTokens = captureMaxOutputTokens(receiver)
-  return { execute, parse, render, meta, isConcurrencySafe, timeoutMs, budgetExempt, awaitsPerson,
+  const context = method<[readonly NestedToolDescriptor[]], string | undefined>(
+    receiver, 'experimentalProgramContext', false)
+  return { context, execute, parse, render, meta, isConcurrencySafe, timeoutMs, budgetExempt, awaitsPerson,
     completionExempt, maxOutputTokens, omitResultValue: captureTrueFlag(receiver, 'omitResultValue') }
 }
 
@@ -144,6 +149,7 @@ function freezeCapturedTool<Args>(input: {
     ...(meta === undefined ? {} : { meta }),
     ...(timeoutMs === undefined ? {} : { timeoutMs: Number(timeoutMs) }),
     ...(isConcurrencySafe === undefined ? {} : { isConcurrencySafe }),
+    ...input.behavior.context === undefined ? {} : { experimentalProgramContext: input.behavior.context },
     ...capturedFlags(input.behavior),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens: Number(maxOutputTokens) }),
     ...(outputSchema === undefined ? {} : { experimentalOutputSchema: outputSchema }),

@@ -115,10 +115,18 @@ interface RuntimeAgentSession {
   snapshot(): RuntimeAgentSessionSnapshot
   compact(options?: RuntimeAgentInvocationOptions): Promise<CompactionResult | null>
   reset(): void
+  close(): Promise<void>
   whenIdle(signal?: AbortSignal): Promise<void>
   imageRetentionStats(): ImageRetentionSnapshot | undefined   // undefined without imageRetention
 }
 ```
+
+`close()` is idempotent and fires `SessionEnd` with reason `close` once for a
+started lifecycle. It rejects during active work, matching `AgentSession.close()`.
+Await `whenIdle()` before retrying. After close, operations that modify or run the
+session fail with `SESSION_CLOSED`. `snapshot()` remains available.
+Team member views reject direct close with `TEAM_AGENT_OWNERSHIP_INVALID`.
+Use `team.close()` to close member sessions.
 
 ### `RuntimeAgentSessionOptions`
 
@@ -288,7 +296,9 @@ Every event carries `runId`, `traceId`, and a monotonic `sequence`.
 | { type: 'error';                 error: RuntimeRunReport['errors'][number]; report: RuntimeRunReport }
 ```
 
-## Lifecycle hooks
+## Turn hooks
+
+For session lifecycle hooks (`lifecycleHooks`), see [Lifecycle Hooks](/en/02-agents/hooks).
 
 ```ts
 interface TurnHooks {

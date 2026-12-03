@@ -1,3 +1,4 @@
+import { markControl } from '../tool/generated-control.ts'
 import { statusOnly } from './team-results.ts'
 import { resultTool } from './team-result-tool.ts'
 import { executeTeamWait } from './team-wait-operation.ts'
@@ -57,7 +58,7 @@ export class TeamTools {
         ),
       })],
       ...!coordinating ? [] : [this.waitTool(name, sender, whenIdle)],
-    ])
+    ].map(markControl))
   }
 
   private waitTool(name: string, sender: string,

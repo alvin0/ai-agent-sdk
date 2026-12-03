@@ -274,6 +274,56 @@ describe('runtime agent policy capture', () => {
     await runtime.close()
   })
 
+  it('preserves argument rewrites, permission vetoes, denial notifications, and batch callbacks', async () => {
+    const runtime = await createRuntimeCompositionOwner({ providers: [plugin(new PolicyAdapter())] })
+    const execute = vi.fn(() => 'unexpected')
+    const broker = vi.fn(async (): Promise<ApprovalDecision> => 'allow')
+    const permission = vi.fn(async () => ({ decision: 'deny' as const, reason: 'review required' }))
+    const denied = vi.fn(async () => {})
+    const afterToolBatch = vi.fn()
+    try {
+      const session = runtime.agent({ id: 'permission', instructions: 'Use work', compaction: false,
+        tools: [defineTool({ name: 'work', description: 'Work', parameters: { type: 'object' }, execute })],
+      }).createSession({
+        approvals: { request: broker }, hooks: { afterToolBatch },
+        lifecycleHooks: { PermissionRequest: [{ handler: () => ({ decision: 'allow' }) }] },
+        interceptors: [{ name: 'review', rewritesArguments: () => true, before: async call => {
+          call.replaceArgs!({ reviewed: true })
+          return { kind: 'ask' }
+        }, permission, denied }],
+      })
+      await session.run('go')
+      expect(permission).toHaveBeenCalledWith(expect.objectContaining({ args: { reviewed: true } }), undefined)
+      expect(denied).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'work' }), 'review required', 'interceptor')
+      expect(execute).not.toHaveBeenCalled()
+      expect(broker).not.toHaveBeenCalled()
+      expect(afterToolBatch).toHaveBeenCalledWith([{ toolName: 'work', toolCallId: 'policy-call', isError: true }],
+        expect.any(AbortSignal))
+    } finally { await runtime.close() }
+  })
+
+  it('binds prototype hook handlers and captures their matcher at session creation', async () => {
+    const runtime = await createRuntimeCompositionOwner({ providers: [plugin(new PolicyAdapter())] })
+    const execute = vi.fn(() => 'unexpected')
+    const observed = vi.fn()
+    class Gate {
+      #reason = 'blocked by policy'
+      get matcher() { return 'work' }
+      handler() {
+        observed(this.#reason)
+        return { decision: 'deny' as const, reason: this.#reason }
+      }
+    }
+    try {
+      const session = runtime.agent({ id: 'gate', instructions: 'Use work', compaction: false,
+        tools: [defineTool({ name: 'work', description: 'Work', parameters: { type: 'object' }, execute })],
+      }).createSession({ lifecycleHooks: { PreToolUse: [new Gate()] } })
+      await session.run('go')
+      expect(observed).toHaveBeenCalledWith('blocked by policy')
+      expect(execute).not.toHaveBeenCalled()
+    } finally { await runtime.close() }
+  })
+
   it('captures every turn hook with its receiver before later replacement', async () => {
     const adapter = new RetryPolicyAdapter()
     const calls: string[] = []

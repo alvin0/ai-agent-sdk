@@ -23,9 +23,10 @@ export class CompactionSummarizer {
     messages: readonly Message[],
     system: string,
     tools: readonly ModelToolSchema[],
-    signal: AbortSignal,
+    options: { signal: AbortSignal; customInstructions: string | undefined },
   ): Promise<{ summary: string; provider: string; model: string; usage?: TokenUsage }> {
-    const prepared = await this.prepare(messages, system, tools, signal)
+    const { signal } = options
+    const prepared = await this.prepare(messages, system, tools, options)
     const { provider, model, accounting, request, handle, assembler, policy } = prepared
     let failure = await this.collect(handle, assembler, signal, policy)
     failure = await this.recordAccounting({ handle, accounting, request, failure })
@@ -37,8 +38,9 @@ export class CompactionSummarizer {
     messages: readonly Message[],
     system: string,
     tools: readonly ModelToolSchema[],
-    signal: AbortSignal,
+    options: { signal: AbortSignal; customInstructions: string | undefined },
   ) {
+    const { signal, customInstructions } = options
     const policy = this.input.policy
     const active = this.input.config()
     const provider = policy.summarizationProvider ?? active.provider
@@ -66,7 +68,7 @@ export class CompactionSummarizer {
       .map(message => sanitizeForSummary(message, policy.maxSummaryInputChars, characterBudget))
     const instruction = createUserMessage({
       source: { kind: 'app', producer: 'agent-compaction' },
-      content: [{ type: 'text', text: COMPACTION_INSTRUCTION }],
+      content: [{ type: 'text', text: [COMPACTION_INSTRUCTION, customInstructions].filter(Boolean).join('\n\n') }],
     })
     const assembler = new BlockAssembler()
     const request = {

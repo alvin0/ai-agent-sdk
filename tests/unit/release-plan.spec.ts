@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, it } from 'vitest'
 
 const script = fileURLToPath(new URL('../../scripts/plan-npm-release.mts', import.meta.url))
@@ -37,7 +37,7 @@ it('checks bytes and npm source before recovering a fully published version with
         ? ${JSON.stringify({ attestations })} : ${JSON.stringify({ dist: { integrity: registryIntegrity } })})`)
       const output = join(cwd, 'job-output')
       writeFileSync(output, '')
-      const result = spawnSync(process.execPath, ['--import', registry, script, 'artifacts'], { cwd, encoding: 'utf8',
+      const result = spawnSync(process.execPath, ['--import', pathToFileURL(registry).href, script, 'artifacts'], { cwd, encoding: 'utf8',
         env: { ...process.env, GITHUB_REPOSITORY: 'owner/sdk', GITHUB_OUTPUT: output } })
       return { code: result.status, error: result.stderr, pending: result.stdout, output: readFileSync(output, 'utf8') }
     }
@@ -47,4 +47,4 @@ it('checks bytes and npm source before recovering a fully published version with
     git('-c', 'tag.gpgSign=false', 'tag', 'v1.0.0')
     expect(run(head, 'sha512-changed')).toMatchObject({ code: 0, pending: '', output: 'can_create_tag=false\n' })
   } finally { rmSync(cwd, { recursive: true, force: true }) }
-})
+}, 20_000)

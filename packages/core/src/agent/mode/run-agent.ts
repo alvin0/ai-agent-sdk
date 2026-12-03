@@ -1,3 +1,7 @@
+import type { LifecycleScope, HookMessageEvent, LifecycleHooksConfig } from '../hooks/registry.ts'
+import { lifecycleInterceptor, lifecycleTurnHooks, notifyFromEvent } from '../hooks/adapters.ts'
+import { driveWithLifecycle } from '../hooks/run.ts'
+import { modeCatalog, newDeepState } from './mode-catalog.ts'
 /** High-level agent modes built on the provider-neutral bounded tool loop. */
 
 import { timerMs } from '../loop/turn/config.ts'
@@ -8,15 +12,13 @@ import { runTurn, type RunTurnOptions } from '../loop/run-turn.ts'
 import { AwaitedEventQueue } from '../loop/queue.ts'
 import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
 import type { AgentEvent, TurnBounds, TurnHooks, TurnOutcome } from '../loop/types.ts'
-import type { ToolDefinition } from '../tool/definition.ts'
-import { readSpillTool } from '../tool/output-budget.ts'
 import type { ToolCatalog } from '../tool/registry.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type {
   UserInputBroker, UserInputRequest, UserInputResponse,
 } from './user-input.ts'
 import {
-  combineTools, completionTool, invalidateDraftAfterSteering, isMarkerPrefix,
+  invalidateDraftAfterSteering, isMarkerPrefix,
   keptAnswerMessage, keptAnswerOutcome, positiveFinite, restoreKeptAnswer,
   taskChangedSince,
 } from './run-agent-support.ts'
@@ -53,6 +55,9 @@ interface AgentRunCommon extends Omit<RunTurnOptions,
   readonly bounds?: Omit<Partial<TurnBounds>, 'maxSteps'>
   readonly commentary?: RunTurnOptions['commentary']
   readonly hooks?: TurnHooks
+  readonly lifecycleHooks?: LifecycleHooksConfig
+  /** @internal Session-owned lifecycle scope. */
+  readonly lifecycleScope?: LifecycleScope
 }
 
 export interface BasicAgentOptions extends AgentRunCommon {
@@ -119,7 +124,7 @@ interface AssistantReplacementEvent {
   readonly message: Message
 }
 
-export type AgentRunEvent = AgentEvent | AssistantReplacementEvent
+export type AgentRunEvent = AgentEvent | HookMessageEvent | AssistantReplacementEvent
   | AgentModeStartEvent
   | UserInputRequestEvent
   | UserInputResponseEvent
@@ -191,7 +196,7 @@ export function runAgent(options: RunAgentOptions): AsyncIterable<AgentRunEvent>
         tail = next.catch(() => undefined)
         return next
       }
-      const task = driveAgent(options, signal, emit)
+      const task = driveWithLifecycle(options, signal, emit, driveAgent)
         .then(async () => { await tail; queue.close() }, async error => { await tail; queue.fail(error) })
 
       try {
@@ -250,7 +255,6 @@ function createAgentEmitter(emitRaw: (event: AgentRunEvent) => Promise<void>): (
 }
 
 import { buildAgentTurnOptions } from './run-agent-setup.ts'
-import { userInputTool } from './run-agent-input.ts'
 import { deepHooks } from './run-agent-hooks.ts'
 type PreparedAgentRun = {
   mode: AgentMode; maxTurns: number | 'auto'; deep: boolean; tools: ToolCatalog | undefined
@@ -274,24 +278,6 @@ function validateAgentMode(options: RunAgentOptions): {
   return { mode, maxTurns, broker }
 }
 
-function createAgentInternalTools(setup: {
-  options: RunAgentOptions; mode: AgentMode; state: DeepState; broker: UserInputBroker | undefined
-  emit: (event: AgentRunEvent) => Promise<void>
-}): ToolDefinition[] {
-  const { options, mode, state, broker, emit } = setup
-  const internalTools: ToolDefinition[] = []
-  if (options.spillStore !== undefined) internalTools.push(readSpillTool(options.spillStore) as ToolDefinition)
-  if (mode !== 'basic') internalTools.push(completionTool(state, options.history, options.tools))
-  if (broker !== undefined) {
-    const waitMs = userInputWait(options)
-    internalTools.push(userInputTool({
-      mode: mode as Exclude<AgentMode, 'basic'>, broker, state, emit, waitMs,
-      accounting: options.accounting,
-    }))
-  }
-  return internalTools
-}
-
 /** No default deadline: the run waits for the person unless the host opts in to one. */
 function userInputWait(options: RunAgentOptions): number | undefined {
   const configured = ('userInputTimeoutMs' in options ? options.userInputTimeoutMs : undefined)
@@ -304,15 +290,24 @@ async function prepareAgentRun(
 ): Promise<PreparedAgentRun> {
   const { mode, maxTurns, broker } = validateAgentMode(options)
   await emit({ type: 'agent-start', mode, maxTurns })
-  const state: DeepState = {
-    completion: undefined, userAborted: false, unverifiedAnswers: 0, completionInvalidated: undefined,
-    draftAnswer: undefined, draftSeq: undefined, orphanMarkerNudged: false, markerCut: false, markerReply: false,
-  }
+  const state = newDeepState()
+  const scope = options.lifecycleScope
   const deep = mode !== 'basic'
-  const internalTools = createAgentInternalTools({ options, mode, state, broker, emit })
-  const tools = internalTools.length === 0 ? options.tools : combineTools(options.tools, internalTools)
-  const hooks = deep ? deepHooks(options.hooks, options.history, state) : options.hooks
-  const turnOptions = buildAgentTurnOptions({ options, signal, mode, deep, broker, tools, hooks, state, maxTurns })
+  const tools = modeCatalog({ mode, broker, tools: options.tools, history: options.history,
+    spillStore: options.spillStore }, state, scope === undefined ? emit : async event => {
+    await notifyFromEvent(scope, event)
+    await emit(event)
+  }, { waitMs: broker && userInputWait(options),
+    accounting: options.accounting })
+  const base = deep ? deepHooks(options.hooks, options.history, state) : options.hooks
+  const hooks = scope === undefined ? base : lifecycleTurnHooks(
+    scope, base, options.history, () => !deep || state.completion !== undefined,
+  )
+  const setup = buildAgentTurnOptions({ options, signal, mode, deep, broker, tools, hooks, state, maxTurns })
+  const turnOptions = scope === undefined ? setup :
+    { ...setup, lifecycleScope: scope, interceptors: [
+      lifecycleInterceptor(scope, options.approvals !== undefined), ...setup.interceptors ?? [],
+    ] }
   return { mode, maxTurns, deep, tools, state, broker, turnOptions }
 }
 
@@ -345,6 +340,7 @@ async function runAgentTurnLoop(ctx: AgentTurnLoopContext): Promise<{ terminal: 
   for await (const event of runTurn(turnOptions)) {
     processAgentTurnProgress(event, progress)
     if (event.type === 'turn-end') {
+      if (options.lifecycleScope !== undefined) await notifyFromEvent(options.lifecycleScope, event)
       terminal = await processAgentTurnEnd(event, ctx)
       continue
     }

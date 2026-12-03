@@ -1,4 +1,4 @@
-import { AGENT_CONTROL_TOOLS  } from '../control-tools.ts'
+import { isModeControl } from '../control-tools.ts'
 import type { ToolInterceptor  } from '../../tool/pipeline.ts'
 import { type ToolDefinition, type ToolExecutionMode  } from '../../tool/definition.ts'
 import type { ToolCatalog  } from '../../tool/registry.ts'
@@ -45,17 +45,27 @@ export function combineTools(base: ToolCatalog | undefined, additions: readonly 
 
 /** Control tools are host protocol, not application capabilities subject to tool policy. */
 export function shieldControlTools(interceptors: readonly ToolInterceptor[]): readonly ToolInterceptor[] {
-  const reserved = new Set<string>(Object.values(AGENT_CONTROL_TOOLS))
   return interceptors.map(interceptor => ({
     name: interceptor.name,
+    ...interceptor.rewritesArguments === undefined ? {} : {
+      rewritesArguments: call => !isModeControl(call.toolName) && interceptor.rewritesArguments!(call),
+    },
+    ...interceptor.permission === undefined ? {} : {
+      permission: async (call, reason) => isModeControl(call.toolName) ? {} : interceptor.permission!(call, reason),
+    },
+    ...interceptor.denied === undefined ? {} : {
+      denied: async (call, reason, by) => {
+        if (!isModeControl(call.toolName)) await interceptor.denied!(call, reason, by)
+      },
+    },
     ...interceptor.before === undefined ? {} : {
-      before: (call, next) => reserved.has(call.toolName) ? next() : interceptor.before!(call, next),
+      before: (call, next) => isModeControl(call.toolName) ? next() : interceptor.before!(call, next),
     },
     ...interceptor.around === undefined ? {} : {
-      around: (call, next) => reserved.has(call.toolName) ? next() : interceptor.around!(call, next),
+      around: (call, next) => isModeControl(call.toolName) ? next() : interceptor.around!(call, next),
     },
     ...interceptor.after === undefined ? {} : {
-      after: (call, result, next) => reserved.has(call.toolName) ? next() : interceptor.after!(call, result, next),
+      after: (call, result, next) => isModeControl(call.toolName) ? next() : interceptor.after!(call, result, next),
     },
   }))
 }

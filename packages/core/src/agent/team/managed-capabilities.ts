@@ -1,5 +1,7 @@
 /** Worker application tools are inherited separately from parent-bound coordination tools. */
 import type { DefinedAgent } from '../define/definition.ts'
+import type { LifecycleHooksConfig } from '../hooks/registry.ts'
+import type { HooksConfig } from '../hooks/types.ts'
 import type { ToolDefinition } from '../tool/definition.ts'
 import { ToolRegistry, type ToolCatalog } from '../tool/registry.ts'
 import { AGENT_CONTROL_TOOLS } from '../mode/control-tools.ts'
@@ -64,9 +66,7 @@ function defaultWorkerTools(
   supplied: ManagedAgentTeamOptions['workerSessionOptions'],
 ): readonly ToolDefinition<any>[] {
   if (suppliesOwnWorker(options)) return definition.tools
-  const inherited = inheritedLeadTools(options)
-  if (inherited.length > 0) assertInheritedToolSafeguards(options, supplied)
-  return inherited
+  return checkedInheritedTools(options, supplied)
 }
 
 function suppliesOwnWorker(options: ManagedAgentTeamOptions): boolean {
@@ -76,19 +76,41 @@ function suppliesOwnWorker(options: ManagedAgentTeamOptions): boolean {
 /** Static configuration that would refuse every generated worker fails at construction, not at first spawn. */
 export function assertWorkerToolInheritance(options: ManagedAgentTeamOptions): void {
   if (suppliesOwnWorker(options) || options.workerSessionOptionsFactory !== undefined
-    || options.workerSessionOptions?.tools !== undefined || inheritedLeadTools(options).length === 0) return
-  assertInheritedToolSafeguards(options, options.workerSessionOptions)
+    || options.workerSessionOptions?.tools !== undefined) return
+  checkedInheritedTools(options, options.workerSessionOptions)
 }
 
-function inheritedLeadTools(options: ManagedAgentTeamOptions): readonly ToolDefinition<any>[] {
+function checkedInheritedTools(options: ManagedAgentTeamOptions,
+  supplied: ManagedAgentTeamOptions['workerSessionOptions']): readonly ToolDefinition<any>[] {
   if (options.inheritLeadTools === false) return []
   const excluded = new Set<string>([
     ...Object.values(TEAM_TOOL_NAMES), ...Object.values(AGENT_CONTROL_TOOLS),
     'spawn_agent', 'spawn_agents', 'close_agent', 'send_input', 'wait_agents', 'get_agent_result',
     'progress_updates', 'request_user_input_async', 'ask_user', ...options.leadOnlyTools ?? [],
   ])
-  return [...options.lead.tools, ...toolDefinitions(options.leadSessionOptions?.tools)]
+  const tools = [...options.lead.tools, ...toolDefinitions(options.leadSessionOptions?.tools)]
     .filter(tool => !excluded.has(tool.name) && tool.awaitsPerson !== true)
+  if (tools.length || (supplied?.experimentalCodeMode !== false && inheritedCodeMode(options))) {
+    assertInheritedToolSafeguards(options, supplied)
+  }
+  return tools
+}
+
+export function inheritedCodeMode(options: ManagedAgentTeamOptions) {
+  const config = options.lead.experimentalCodeMode
+  if (!config || options.inheritLeadTools === false) return undefined
+  const name = config === true ? 'run_code' : config.toolName ?? 'run_code'
+  return options.leadOnlyTools?.includes(name) ? undefined : config
+}
+
+function hookSources(config?: LifecycleHooksConfig): readonly HooksConfig[] {
+  if (config === undefined) return []
+  return Array.isArray(config) ? config : [config as HooksConfig]
+}
+
+function hasToolGate(config: HooksConfig): boolean {
+  return [config.PreToolUse, config.PermissionRequest, config.PostToolUse, config.PostToolBatch]
+    .some(registrations => registrations?.some(hook => !hook.async))
 }
 
 /** Refuse automatic sharing of guarded tools unless the host explicitly shares the same safeguards. */
@@ -100,6 +122,10 @@ function assertInheritedToolSafeguards(
   const missing = []
   if (lead.interceptors?.length && worker.interceptors !== lead.interceptors) missing.push('interceptors')
   if (lead.approvals !== undefined && worker.approvals !== lead.approvals) missing.push('approvals')
+  const workerHooks = [...hookSources(options.lifecycleHooks), ...hookSources(worker.lifecycleHooks)]
+  if (hookSources(lead.lifecycleHooks).some(source => hasToolGate(source) && !workerHooks.includes(source))) {
+    missing.push('tool lifecycle hooks')
+  }
   if (missing.length === 0) return
   throw new Error(`managed worker tool inheritance requires the lead's same ${missing.join(' and ')}; `
     + 'configure those workerSessionOptions explicitly, set inheritLeadTools: false, '

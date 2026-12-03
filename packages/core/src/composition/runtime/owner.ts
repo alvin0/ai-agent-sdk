@@ -12,6 +12,8 @@ import type { ProviderRegistration } from '../provider/activation.ts'
 import type { RuntimeProviderInfo } from '../provider/types.ts'
 import { activateRuntimeCapabilities } from '../startup.ts'
 import { RuntimeOperations } from '../lifecycle/operations.ts'
+import { atDeadline } from '../lifecycle/bounded.ts'
+import { SessionLifecycleTracker } from '../../agent/hooks/session.ts'
 import type { QuiescenceReport } from '../lifecycle/types.ts'
 import type { RuntimeComponentCloseReport } from '../common/errors.ts'
 import type { SdkLogger } from '../../logging/types.ts'
@@ -29,6 +31,7 @@ import { createRuntimeAgentTeam } from '../team/runtime.ts'
 import type { RuntimeAgentTeam, RuntimeAgentTeamOptions, RuntimeTeamRegistration } from '../team/types.ts'
 
 interface RuntimeCompositionOwnerInput {
+  codeMode?: RuntimeOwnerOptions['experimentalCodeMode']
   registry: ModelRegistry
   operations: RuntimeOperations
   platform: RuntimePlatform
@@ -47,7 +50,9 @@ interface RuntimeCompositionOwnerInput {
 export class RuntimeCompositionOwner implements RuntimeCompositionView {
   readonly registry: ModelRegistry
   readonly operations: RuntimeOperations
+  readonly sessionLifecycles = new SessionLifecycleTracker()
   private closing: Promise<RuntimeCloseReport> | undefined
+  private readonly codeMode: RuntimeOwnerOptions['experimentalCodeMode']
   private readonly catalogs: RuntimeModelCatalog
   private readonly embeddings: RuntimeEmbedding
   private readonly teams: RuntimeTeamRegistration[] = []
@@ -68,6 +73,7 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
   constructor(input: RuntimeCompositionOwnerInput) {
     const { registry, operations, platform, resources, observation, resource, topology, selection,
       providersOwned, exporters, closeTimeoutMs, embeddingRegistry = new EmbeddingRegistry() } = input
+    this.codeMode = input.codeMode
     this.platform = platform
     this.resources = resources
     this.observation = observation
@@ -105,7 +111,7 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
   }
   agent(input: RuntimeAgentBindingInput): RuntimeAgent {
     this.operations.assertActive()
-    return createRuntimeAgent(this, bindRuntimeAgentDefinition(input, this.selection))
+    return createRuntimeAgent(this, bindRuntimeAgentDefinition(input, this.selection, this.codeMode))
   }
   team(input: RuntimeAgentTeamOptions): RuntimeAgentTeam {
     const registration = createRuntimeAgentTeam(this, input, closed => this.retireTeam(closed))
@@ -144,6 +150,10 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
     const deadlineAt = this.operations.closeDeadlineAt()
     const components: RuntimeComponentCloseReport[] = [...this.closedTeams]
     for (const team of [...this.teams].reverse()) components.push(await team.closeForRuntime(deadlineAt))
+    if (this.sessionLifecycles.size > 0) {
+      const sessions = this.sessionLifecycles.close()
+      await atDeadline(this.resources, deadlineAt, () => sessions).catch(() => undefined)
+    }
     for (const [reverseIndex, registration] of [...this.providersOwned].reverse().entries()) {
       const originalIndex = this.providersOwned.length - reverseIndex - 1
       if (this.platform.monotonicNow() >= deadlineAt) components.push(timedOutProvider(originalIndex))
@@ -193,6 +203,7 @@ export async function createRuntimeCompositionOwner(
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       })
     return new RuntimeCompositionOwner({
+      codeMode: options.experimentalCodeMode,
       registry, operations: new RuntimeOperations(resources), platform, resources, observation, resource,
       topology: providerTopology(plan.selection), selection: plan.selection,
       providersOwned: capabilities.providers, exporters: capabilities.exporters,

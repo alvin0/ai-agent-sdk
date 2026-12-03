@@ -1,5 +1,6 @@
 import { publicMessage } from './public-message.ts'
 import { AgentRunError } from '../../agent/accounting/error.ts'
+import { LifecycleHookStop } from '../../agent/hooks/registry.ts'
 import type { AgentRunHandle as LegacyRunHandle } from '../../agent/define/session/types.ts'
 import { diagnosticErrorCode, ownErrorField } from '../../errors/diagnostic-code.ts'
 import type { JsonValue } from '../../primitives/index.ts'
@@ -70,8 +71,9 @@ export function runtimeFailure(value: unknown, report: RuntimeRunReport, code: s
   const publicCode = code === 'AGENT_RUN_FAILED' ? origin ?? code : code
   const nested = typeof value === 'object' && value !== null ? ownErrorField(value, 'cause') : undefined
   const cause = diagnosticCause(nested ?? (origin === publicCode ? undefined : value))
+  const message = nested instanceof LifecycleHookStop ? nested.message : 'Agent run did not complete'
   return inheritCapabilityIdentityConflict(
-    new AgentRunError('Agent run did not complete', publicCode, report as never,
+    new AgentRunError(message, publicCode, report as never,
       cause === undefined ? undefined : { cause }), value,
   )
 }

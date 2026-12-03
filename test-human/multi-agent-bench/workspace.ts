@@ -2,8 +2,8 @@ import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile }
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { defineTool, type ToolDefinition } from '../../packages/core/dist/index.js'
-import * as coreTools from '../../packages/core/dist/tools.js'
-import type { JsonWriteGuardOptions } from '../../packages/core/dist/tools.js'
+import * as coreTools from '@alvin0/ai-agent-sdk-core/tools'
+import type { JsonWriteGuardOptions } from '@alvin0/ai-agent-sdk-core/tools'
 import { artifactChecks, checkCount, fixtureRoot, type Task } from './tasks.ts'
 
 import { auditChecks } from './volume-grade.ts'
@@ -19,6 +19,8 @@ function validatePage(offset: number, limit: number) {
     throw new Error('Expected byte offset >=0 and limit between 1 and 16384')
   }
 }
+
+const toolPath = (path: string) => path.split(sep).join('/')
 function pageEnd(bytes: Buffer, offset: number, limit: number): number {
   if (offset < bytes.length && (bytes[offset]! & 0xc0) === 0x80) throw new Error('Offset splits a UTF-8 character')
   let end = Math.min(bytes.length, offset + limit)
@@ -61,7 +63,7 @@ export class Workspace {
   async files(directory = '.'): Promise<string[]> {
     const entries = await readdir(await this.path(directory), { withFileTypes: true })
     const groups = await Promise.all(entries.map(async entry => {
-      const name = join(directory, entry.name)
+      const name = toolPath(join(directory, entry.name))
       return entry.isDirectory() ? this.files(name) : [name]
     }))
     return groups.flat().sort()
@@ -77,13 +79,17 @@ export class Workspace {
   async read(name: string, offset = 0, limit = 16384) { return (await this.page(name, offset, limit)).content }
   async write(name: string, content: string) {
     if (Buffer.byteLength(content) > 65536) throw new Error('Write exceeds 64 KiB')
-    const files = await this.files()
-    if (files.length >= 128 && !files.includes(name)) throw new Error('Workspace file limit exceeded')
     const path = await this.path(name)
-    if (this.task.frozen?.includes(relative(this.root, path))) {
+    const rel = toolPath(relative(this.root, path))
+    const pathKey = (file: string) => process.platform === 'win32' ? file.toLowerCase() : file
+    const files = await this.files()
+    if (files.length >= 128 && !files.some(file => pathKey(file) === pathKey(rel))) {
+      throw new Error('Workspace file limit exceeded')
+    }
+    if (this.task.frozen?.some(file => pathKey(file) === pathKey(rel))) {
       throw new Error('Frozen shared interface or healthy module')
     }
-    coreTools.validateJsonFileContent(relative(this.root, path), content, this.options)
+    coreTools.validateJsonFileContent(rel, content, this.options)
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, content)
     return { written: name }

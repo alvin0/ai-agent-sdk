@@ -8,14 +8,15 @@ import {
   executionModeOf, type ToolCallPosition, type ToolDefinition,
   type ToolExecutionMode, type ToolExecutionResult, type ToolFailure,
 } from './definition.ts'
-import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
+import { publicToolException, TOOL_ERROR_CODES, ToolError } from './errors.ts'
 import type { ToolCatalog } from './registry.ts'
 import { executeToolBody } from './pipeline-execution.ts'
-import { approveToolCall } from './pipeline-authorization.ts'
+import { ToolAuthorization } from './pipeline-authorization.ts'
 import {
   chain, messageOf, parseRawArguments, positiveSafeInteger, raceWithSignal, toolFailure, withTimeout,
 } from './pipeline-support.ts'
 export { toolFailure } from './pipeline-support.ts'
+import type { ProgramWaits } from './program-waits.ts'
 import type { SdkLogger } from '../../logging/types.ts'
 
 export interface ToolCallRequest {
@@ -33,13 +34,14 @@ export interface ToolCallContext extends ToolCallPosition {
   readonly toolName: string
   readonly tool: ToolDefinition | undefined
   readonly rawArguments: string
+  readonly replaceArgs?: (args: unknown) => void
   readonly args: unknown
   readonly signal: AbortSignal
   readonly logger?: SdkLogger
 }
 export type PreToolDecision =
   | { kind: 'allow' }
-  | { kind: 'deny'; reason: string }
+  | { kind: 'deny'; reason: string; by?: 'hook' | 'interceptor' }
   | { kind: 'ask'; reason?: string }
 export type PostToolDecision =
   | { kind: 'accept' }
@@ -47,6 +49,13 @@ export type PostToolDecision =
   | { kind: 'block'; feedback: readonly ContentBlock[]; code?: string }
 export interface ToolInterceptor {
   readonly name: string
+  /** Identify calls whose arguments this policy can rewrite. Permission callbacks default to exclusive dispatch. */
+  readonly rewritesArguments?: (call: ToolCallContext) => boolean
+  /** Answer an approval request. Each policy can veto, and replacing the arguments clears earlier approvals. */
+  readonly permission?: (call: ToolCallContext, reason?: string) => Promise<{
+    decision?: 'allow' | 'deny' | 'abort'; reason?: string; updatedArgs?: unknown; by?: 'hook' | 'interceptor'
+  }>
+  readonly denied?: (call: ToolCallContext, reason: string, by: 'hook' | 'interceptor' | 'approver') => Promise<void>
   readonly before?: (call: ToolCallContext, next: () => Promise<PreToolDecision>) => Promise<PreToolDecision>
   readonly around?: (call: ToolCallContext, next: () => Promise<ToolExecutionResult>) => Promise<ToolExecutionResult>
   readonly after?: (
@@ -60,6 +69,8 @@ export interface DispatchToolCallOptions {
   readonly call: ToolCallRequest
   readonly position: ToolCallPosition
   readonly signal: AbortSignal
+  /** Limit exception details to explicitly model-facing errors at a remote boundary. */
+  readonly publicErrorsOnly?: boolean | undefined
   readonly logger?: SdkLogger
   readonly interceptors?: readonly ToolInterceptor[]
   readonly approvals?: ApprovalBroker
@@ -100,7 +111,8 @@ export function prepareToolCall(options: DispatchToolCallOptions): PreparedToolC
     else {
       try { args = tool.parse(parsed.value) }
       catch (error: unknown) {
-        argumentFailure = toolFailure(`invalid arguments: ${messageOf(error)}`, TOOL_ERROR_CODES.INVALID_ARGUMENTS)
+        const reason = publicToolException(error, options.publicErrorsOnly)
+        argumentFailure = toolFailure(`invalid arguments: ${messageOf(reason)}`, TOOL_ERROR_CODES.INVALID_ARGUMENTS)
       }
     }
   }
@@ -113,24 +125,28 @@ export function prepareToolCall(options: DispatchToolCallOptions): PreparedToolC
   return {
     options, context,
     ...argumentFailure === undefined ? {} : { argumentFailure },
-    mode: argumentFailure === undefined ? executionModeOf(tool, args) : 'exclusive',
+    mode: preparedMode(options, context, argumentFailure),
   }
+}
+
+function preparedMode(
+  options: DispatchToolCallOptions, context: ToolCallContext, failure: ToolFailure | undefined,
+): ToolExecutionMode {
+  // A replacement can change argument-dependent execution mode.
+  if (failure !== undefined || options.interceptors?.some(policy =>
+    policy.rewritesArguments?.(context) ?? policy.permission !== undefined)) {
+    return 'exclusive'
+  }
+  return executionModeOf(context.tool, context.args)
 }
 
 /** Ordered pre-policy and approval stage. */
 export async function authorizeToolCall(prepared: PreparedToolCall): Promise<AuthorizationOutcome> {
   if (prepared.argumentFailure !== undefined) return { kind: 'final', result: prepared.argumentFailure }
-  const interceptors = prepared.options.interceptors ?? []
-  const decision = await chain<PreToolDecision>(
-    interceptors,
-    interceptor => interceptor.before?.bind(interceptor, prepared.context),
-    () => Promise.resolve({ kind: 'allow' } as const),
-  )()
-  if (decision.kind === 'deny') return { kind: 'final', result: toolFailure(decision.reason, TOOL_ERROR_CODES.DENIED) }
-  if (decision.kind === 'ask') {
-    const final = await approveToolCall(prepared, decision)
-    if (final !== undefined) return final
-  }
+  const authorization = new ToolAuthorization(prepared)
+  const final = await authorization.evaluate()
+  if (final !== undefined) return final
+  prepared = { ...prepared, context: authorization.context }
   const tool = prepared.context.tool
   if (tool === undefined) return { kind: 'final', result: toolFailure(
     `no tool named "${prepared.context.toolName}" is available`, TOOL_ERROR_CODES.UNKNOWN_TOOL,
@@ -139,7 +155,9 @@ export async function authorizeToolCall(prepared: PreparedToolCall): Promise<Aut
 }
 
 /** Body/around stage; this is the only stage the scheduler overlaps. */
-export async function dispatchAuthorizedToolCall(call: AuthorizedToolCall): Promise<ToolExecutionResult> {
+export async function dispatchAuthorizedToolCall(
+  call: AuthorizedToolCall, waits?: ProgramWaits,
+): Promise<ToolExecutionResult> {
   const { context, tool } = call
   if (context.signal.aborted) return toolFailure(
     'the call was cancelled before it started', TOOL_ERROR_CODES.ABORTED_BEFORE_DISPATCH,
@@ -152,7 +170,7 @@ export async function dispatchAuthorizedToolCall(call: AuthorizedToolCall): Prom
       tool.timeoutMs ?? call.options.defaultTimeoutMs,
       context.signal,
       body,
-      call.options.teardownTimeoutMs ?? 30_000,
+      { teardownTimeoutMs: call.options.teardownTimeoutMs ?? 30_000, waits },
     ),
   )()
   if (!executed.isError || executed.meta !== undefined || tool.meta === undefined) return executed

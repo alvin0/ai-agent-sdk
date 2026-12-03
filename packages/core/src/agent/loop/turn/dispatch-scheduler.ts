@@ -17,6 +17,7 @@ type SchedulerContext = {
   toolActivity: (awaitsPerson: boolean, active: boolean) => void; finalizeUntil: number | undefined
   finalizeTools: Set<string>; finalizeReason: ExhaustedBudget | undefined; repeatedLimitBeforeDispatch: boolean
   individuallyRepeatedCallIds: Set<string>; programs: ReturnType<typeof captureProgramGrants> | undefined
+  programCatalog: RunTurnOptions['tools']
   programResults: ProgramResultStore | undefined
 }
 
@@ -70,6 +71,7 @@ export async function dispatchRoundTools(ctx: SchedulerContext) {
         decline: (call: typeof round.calls[number]): ToolDeclineReason | undefined =>
           individuallyRepeatedCallIds.has(String(call.callId)) ? 'repeated-tool-call' : undefined,
       },
+      ...optionalDispatch('programCatalog', ctx.programCatalog),
       ...optionalDispatch('programs', programs),
       ...optionalDispatch('programResults', programResults),
     })

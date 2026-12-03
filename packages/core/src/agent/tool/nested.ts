@@ -1,3 +1,4 @@
+import { isModeControl } from '../mode/control-tools.ts'
 /**
  * Experimental seam for programmatic tool calling (SP-01). Public entry points
  * expose it only under explicitly experimental names.
@@ -8,11 +9,14 @@
  */
 import type { JsonObject, JsonValue } from '../../primitives/index.ts'
 import type { ToolRunContext } from './definition.ts'
+import { captureAllow, grantConstraints, inheritedHidden, type GrantAllow, type GrantScope } from './program-grant.ts'
 
 /** What the host grants one program tool. */
 export interface ProgramGrant {
-  /** Tools the program may call, by name. Resolved once when the program starts. */
-  readonly allow: readonly string[]
+  /** Tools the program may call, by name or tool source. Resolved once when the program starts. */
+  readonly allow: GrantAllow
+  /** Hide allowed children from direct model calls when set to code-only. */
+  readonly exposure?: 'both' | 'code-only'
   /** Hard cap on child requests, counted whether or not they spend budget. */
   readonly maxCalls: number
 }
@@ -29,20 +33,12 @@ export interface ExperimentalProgramGrant extends ProgramGrant {
   readonly tool: string
 }
 
-const MAX_PROGRAM_GRANTS = 16
-const MAX_GRANTED_TOOLS = 64
-const MAX_PROGRAM_CALLS = 1_000
-
-function grantedToolNames(allow: unknown, tool: string): unknown[] {
-  // Copy once, then validate the copy: the host's array is read exactly one time.
-  const names: unknown[] = Array.isArray(allow)
-    && allow.length <= MAX_GRANTED_TOOLS ? Array.from(allow as unknown[]) : []
-  if (!Array.isArray(allow) || names.length !== allow.length
-    || !names.every(name => typeof name === 'string' && name.length > 0)) {
-    throw new TypeError(`program "${tool}" allow must list at most ${MAX_GRANTED_TOOLS} tool names`)
-  }
-  return names
+export function programSectionId(tool: string): string {
+  return 'program:' + Array.from(tool, char => char.codePointAt(0)!.toString(16)).join('-')
 }
+
+const MAX_PROGRAM_GRANTS = 16
+export const MAX_PROGRAM_CALLS = 1_000
 
 function validateMaxCalls(maxCalls: unknown, tool: string): asserts maxCalls is number {
   if (typeof maxCalls !== 'number' || !Number.isSafeInteger(maxCalls) || maxCalls < 1
@@ -55,9 +51,24 @@ function rejectNestedPrograms(grants: ReadonlyMap<string, ProgramGrant>): void {
   // One level only: a program may not call a program, itself included. Refused
   // when the session is created rather than on the first turn.
   for (const [tool, grant] of grants) {
-    const nested = grant.allow.find(name => grants.has(name))
+    const nested = grant.allow.find(name => typeof name === 'string' && grants.has(name))
     if (nested !== undefined) throw new RangeError(`program "${tool}" may not call program "${nested}"`)
   }
+}
+
+function captureExposure(entry: object, tool: string): Pick<ProgramGrant, 'exposure'> {
+  const exposure: unknown = Reflect.get(entry, 'exposure')
+  if (exposure === undefined) return {}
+  if (exposure !== 'both' && exposure !== 'code-only') {
+    throw new TypeError(`program "${tool}" exposure must be both or code-only`)
+  }
+  return { exposure }
+}
+
+function assertGrantObject(entry: unknown): asserts entry is object {
+  if (typeof entry !== 'object' || entry === null) throw new TypeError('program grant must be an object')
+  const keys = new Set<PropertyKey>(['allow', 'maxCalls', 'tool', 'exposure', grantConstraints, inheritedHidden])
+  if (Reflect.ownKeys(entry).some(key => !keys.has(key))) throw new TypeError('Unsupported program grant option')
 }
 
 /**
@@ -71,19 +82,28 @@ export function captureProgramGrants(value: unknown): ReadonlyMap<string, Progra
   }
   const grants = new Map<string, ProgramGrant>()
   for (const entry of value as unknown[]) {
-    if (typeof entry !== 'object' || entry === null) throw new TypeError('program grant must be an object')
+    assertGrantObject(entry)
     const tool: unknown = Reflect.get(entry, 'tool')
     const allow: unknown = Reflect.get(entry, 'allow')
     const maxCalls: unknown = Reflect.get(entry, 'maxCalls')
     if (typeof tool !== 'string'
       || tool.length === 0) throw new TypeError('program grant tool must be a non-empty string')
+    if (isModeControl(tool)) throw new TypeError('Reserved SDK control tool: ' + tool)
     if (grants.has(tool)) throw new TypeError(`program "${tool}" is granted twice`)
-    const names = grantedToolNames(allow, tool)
+    const hidden = (entry as GrantScope)[inheritedHidden]
+    const names = captureAllow(allow)
+    const constraints = (entry as GrantScope)[grantConstraints]
     validateMaxCalls(maxCalls, tool)
-    grants.set(tool, Object.freeze({ allow: Object.freeze([...new Set(names as string[])]), maxCalls }))
+    grants.set(tool, Object.freeze({ ...captureExposure(entry, tool),
+      ...hidden && { [inheritedHidden]: captureAllow(hidden) },
+      ...constraints && { [grantConstraints]: constraints }, allow: names, maxCalls }))
   }
   rejectNestedPrograms(grants)
   return grants
+}
+
+export function captureGrantList(value: unknown): readonly ExperimentalProgramGrant[] {
+  return Object.freeze(Array.from(captureProgramGrants(value), ([tool, grant]) => Object.freeze({ tool, ...grant })))
 }
 
 /** A child result as the program sees it: only the finalized, post-policy value. */
@@ -137,6 +157,7 @@ export type NestedLoadResult =
 
 /** The capability a program tool uses to call other tools. */
 export interface NestedToolPort {
+  experimentalOnWait?(listener: (waiting: boolean) => void): () => void
   /**
    * With `retain`, a successful result also carries `handle`, or
    * `retainRefused` with the reason the store refused it.

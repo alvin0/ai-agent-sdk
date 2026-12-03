@@ -7,7 +7,7 @@ createAgentRuntime()  ── provider sẵn sàng ── các lượt chạy ─
       │
       runtime.agent()  ── gắn kết đã đóng băng, không I/O ────────── (không có gì để đóng)
             │
-            createSession()  ── lịch sử + bộ nhớ + skill ── reset() / bỏ tham chiếu
+            createSession()  ── lịch sử + bộ nhớ + skill ── reset() / close()
                   │
                   run() / stream()  ── turn hook ── sự kiện kết thúc ── RuntimeRunReport
 ```
@@ -59,7 +59,17 @@ thực thi bình thường không thể cùng lúc ghi đè một lịch sử.
 hoạt skill trong phạm vi hội thoại, đồng thời phục hồi các mầm bộ nhớ ở mức định
 nghĩa.
 
-Session không có `close()`. Muốn lưu thì chụp snapshot; muốn bỏ thì bỏ tham chiếu.
+Gọi `await session.close()` để đóng hẳn session của runtime. Nếu vòng đời đã bắt
+đầu, [hook vòng đời](/vi/02-agents/hooks) `SessionEnd` chạy đúng một lần với lý do
+`close`. Bạn có thể gọi lại `close()` an toàn và vẫn dùng được `snapshot()` sau
+khi đóng. Giống session của `defineAgent()`, session của runtime từ chối đóng khi
+đang có thao tác chạy. Hãy chờ `session.whenIdle()` rồi gọi lại. Với session của
+thành viên trong team, hãy đóng team bằng `team.close()`.
+
+Việc reset hoặc lỗi trong lượt chạy cũng kết thúc vòng đời đã bắt đầu. Lượt chạy
+tiếp theo mở một vòng đời mới. Khi đóng runtime hoặc team, các vòng đời đã bắt đầu
+của những session còn tồn tại cũng kết thúc. Chỉ bỏ tham chiếu thì không kích hoạt
+`SessionEnd`.
 
 ## Turn hook
 
@@ -81,6 +91,10 @@ const session = agent.createSession({
 | `checkpoint` | `(ctx) => void` | Điểm bền vững — lưu lại tiến độ |
 | `beforeCompletion` | `(ctx) => void \| TurnEndDecision` | Cổng của ứng dụng trước khi một lần dừng tự nguyện hoàn tất |
 | `onTurnEnd` | `(ctx) => void \| TurnEndDecision` | Hạch toán kết thúc cho một lượt |
+
+Các turn hook này tách biệt với `lifecycleHooks`, tuỳ chọn chạy các handler lọc
+bằng matcher trên những sự kiện có tên như `PreToolUse`, `Stop` và
+`SessionStart`. Xem [Lifecycle Hooks](/vi/02-agents/hooks).
 
 Hook nằm ở đâu trong một lượt:
 

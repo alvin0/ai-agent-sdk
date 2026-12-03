@@ -33,7 +33,8 @@ export interface ManagedAgentRole {
   /** Added to the worker's own instructions; defaults to `description`. */
   readonly instructions?: string
   /** Host-tool names to retain from the worker's available tools. Never grants new tools.
-   * A restricted role also disables native tools, skills and program grants, and caps team tools at reporting. */
+   * A restricted role disables native tools, skills and `experimentalPrograms`, and caps team tools at reporting.
+   * A definition with `experimentalCodeMode` keeps code mode when the role lists the code tool name. */
   readonly tools?: readonly string[]
   /** Force a context mode, e.g. fresh for an independent review. */
   readonly context?: ManagedAgentSpawnContext
@@ -106,6 +107,7 @@ export interface ManagedAgentWorker {
 }
 
 export interface ManagedAgentTeamOptions {
+  readonly lifecycleHooks?: AgentSessionOptions['lifecycleHooks']
   readonly registry: ModelRegistry
   readonly lead: DefinedAgent
   readonly leadName?: string
@@ -135,8 +137,8 @@ export interface ManagedAgentTeamOptions {
    * Hosts composing nested teams must pass the child depth. Opaque host tools remain host-owned. */
   readonly maxDepth?: number
   /** Inherit application tools only for generated workers without explicit tools/template/factory. Default true.
-   * False also clears cloned lead nativeTools, skills and skillIds; explicit worker grants remain available.
-   * Guarded lead tools require the exact same interceptors and approval broker in worker session options. */
+   * False also clears cloned lead code mode, nativeTools, skills and skillIds. Explicit worker grants remain available.
+   * Guarded lead tools require the same interceptors, approval broker and tool lifecycle gates on the worker. */
   readonly inheritLeadTools?: boolean
   /** Host tool names that must not be inherited (e.g. deploy, commit). Team/control and user-input tools
    * are always excluded from inheritance, including tools marked awaitsPerson. Default empty. */

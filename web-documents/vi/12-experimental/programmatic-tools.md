@@ -4,6 +4,8 @@ Các API này thuộc **0.1.5**. Tool thông thường vẫn hoạt động mà
 không cần chúng. Program là tool exclusive do host định nghĩa, gọi child tool
 được cấp grant qua scheduler hiện có, không cần model round trung gian.
 
+Với chương trình do chính model viết, xem [Code Mode](/vi/12-experimental/code-mode).
+
 ## Grant rõ ràng
 
 Đăng ký program và child như tool bình thường, rồi cấu hình session:

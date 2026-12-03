@@ -123,6 +123,11 @@ Một cú ném ở đây trở thành `ToolFailure` mà model đọc được. D
 chính sách máy quyết được, và dùng broker phê duyệt cho quyết định mà một con
 người phải đưa ra.
 
+Muốn khai báo cùng các quy tắc đó theo tên sự kiện, hoặc nạp chúng từ tệp
+settings hay một lệnh bên ngoài, hãy dùng [lifecycle hook](/vi/02-agents/hooks)
+`PreToolUse` và `PermissionRequest`. Chúng chạy trên chính đường interceptor và
+phê duyệt này.
+
 ## Thu hẹp ngay từ những gì tồn tại
 
 Quyền rẻ nhất là một tool mà model không bao giờ thấy:

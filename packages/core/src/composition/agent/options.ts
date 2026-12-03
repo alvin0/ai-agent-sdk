@@ -1,11 +1,12 @@
-import { captureProgramGrants } from '../../agent/tool/nested.ts'
+import { captureSessionCodeMode } from '../../agent/tool/code-mode.ts'
+import { captureGrantList } from '../../agent/tool/nested.ts'
 import { captureOutputFormat } from '../../agent/define/output-format.ts'
 import { objectValue, optionalAbortSignal, ownData } from '../common/data.ts'
 import { captureAdditionalInstructions } from './instructions.ts'
 import { captureToolDefinitions } from '../../agent/tool/capture.ts'
 import {
-  captureApprovalBroker, captureInterceptors, captureRuntimeContextSections, captureSpillStore,
-  captureTurnHooks, captureUsagePolicy, captureUserInputBroker,
+  captureApprovalBroker, captureInterceptors, captureLifecycleHookOptions, captureRuntimeContextSections,
+  captureSpillStore, captureTurnHooks, captureUsagePolicy, captureUserInputBroker,
 } from './policy.ts'
 import type { RuntimeAgentInvocationOptions, RuntimeAgentSessionOptions } from './types.ts'
 import { resolveAgentModel } from '../provider/model-selection.ts'
@@ -19,7 +20,8 @@ import { resolveToolErrorRendering } from '../../agent/tool/errors.ts'
 const KEYS = new Set(['signal', 'additionalInstructions', 'onEvent', 'imagePolicy', 'documentPolicy',
   'structuredOutput', 'includeTraceEvents', 'model', 'maxTokens'])
 const SESSION_KEYS = new Set(['conversationId', 'tools', 'toolSources', 'skills', 'memory', 'skillCwd',
-  'userInput', 'approvals', 'spillStore', 'experimentalPrograms', 'interceptors', 'contextSections', 'hooks',
+  'userInput', 'approvals', 'spillStore', 'experimentalCodeMode', 'experimentalPrograms',
+  'interceptors', 'contextSections', 'hooks', 'lifecycleHooks',
     'usagePolicy', 'historyLimits',
   'imageRetention', 'toolErrorRendering', 'strictSkillCandidates', 'onSkillDiagnostic',
   'ledgerLimits',
@@ -53,8 +55,7 @@ export function captureRuntimeSessionOptions(input: unknown): RuntimeAgentSessio
   const spillStore = captureSpillStore(value.spillStore)
   const experimentalPrograms = value.experimentalPrograms === undefined
     ? undefined
-    : Object.freeze([...captureProgramGrants(value.experimentalPrograms)].map(([tool,
-      grant]) => Object.freeze({ tool, ...grant })))
+    : captureGrantList(value.experimentalPrograms)
   const userInput = captureUserInputBroker(value.userInput)
   const interceptors = captureInterceptors(value.interceptors)
   const contextSections = captureRuntimeContextSections(value.contextSections)
@@ -71,7 +72,9 @@ export function captureRuntimeSessionOptions(input: unknown): RuntimeAgentSessio
   return Object.freeze(definedFields({
     conversationId: value.conversationId as string, tools, toolSources, skills, memory,
     skillCwd: value.skillCwd as string, userInput, approvals, spillStore, experimentalPrograms,
+    experimentalCodeMode: captureSessionCodeMode(value.experimentalCodeMode),
     interceptors, contextSections, hooks, usagePolicy,
+    ...captureLifecycleHookOptions(value.lifecycleHooks),
     imageRetention, toolErrorRendering,
     strictSkillCandidates, onSkillDiagnostic,
     historyLimits: value.historyLimits as NonNullable<RuntimeAgentSessionOptions['historyLimits']>,

@@ -81,6 +81,9 @@
           "EmbeddingResult",
           "EmbeddingUsageReport",
           "EndProviderAttemptInput",
+          "ExperimentalCodeModeConfig",
+          "ExperimentalCodeModeProvider",
+          "ExperimentalCodeModeScope",
           "FAILOVER_POLICY",
           "FailoverEvent",
           "FailoverMember",
@@ -102,6 +105,7 @@
           "JsonObject",
           "JsonSchemaOutputFormat",
           "JsonValue",
+          "LifecycleHooksConfig",
           "LogLevel",
           "MAX_CONTEXT_SECTION_TEXT_BYTES",
           "MAX_SKILL_CANDIDATES",
@@ -403,7 +407,7 @@
           "withRetry",
           "withoutRunReport"
         ],
-        "declarationSha256": "d3a8c7b717d4f1c2e84743adad72e3af116ea2e40b6eb7f017b58f571a5f1635"
+        "declarationSha256": "06c23beb7d76009447a80e1c02b06510927f3486af53adef29050556b2133b06"
       },
       "./agent": {
         "exports": [
@@ -477,9 +481,11 @@
           "ContextOptimizationMetrics",
           "ContextOptimizerOptions",
           "CreateCollaborationTask",
+          "DEFAULT_HOOK_TIMEOUT_MS",
           "DEFAULT_IMAGE_RETENTION_PLACEHOLDER",
           "DEFAULT_MIN_WAIT_TIMEOUT_MS",
           "DEFAULT_SPAWN_SETUP_TIMEOUT_MS",
+          "DEFAULT_STOP_HOOK_CONTINUATION_LIMIT",
           "DEFAULT_WORKER_CLOSE_TIMEOUT_MS",
           "DELEGATION_STRATEGY",
           "DeepAgentOptions",
@@ -500,12 +506,27 @@
           "ExperimentalNestedToolPort",
           "ExperimentalNestedToolResult",
           "ExperimentalProgramGrant",
+          "HOOK_EVENT_NAMES",
+          "HOOK_MATCH_FIELD",
           "History",
           "HistoryEntry",
           "HistoryEvent",
           "HistoryLimits",
           "HistorySnapshot",
           "HistorySurfaceNode",
+          "HookBaseInput",
+          "HookCommonOutput",
+          "HookErrorInfo",
+          "HookEventInputMap",
+          "HookEventName",
+          "HookEventOutputMap",
+          "HookFailurePolicy",
+          "HookHandler",
+          "HookInput",
+          "HookMessageEvent",
+          "HookOutput",
+          "HookRegistration",
+          "HooksConfig",
           "HumanInLoopAgentOptions",
           "ImageRetentionInfo",
           "ImageRetentionMetrics",
@@ -518,6 +539,7 @@
           "InteractiveUserInputBroker",
           "InteractiveUserInputBrokerOptions",
           "JsonWriteGuardOptions",
+          "LifecycleHooksConfig",
           "LinkAgentOptions",
           "LinkedAgentResult",
           "LinkedAgentSendInput",
@@ -707,6 +729,7 @@
           "createUserInputBroker",
           "defineActionFusion",
           "defineAgent",
+          "defineHooks",
           "defineSkill",
           "defineSkillProvider",
           "defineTool",
@@ -756,7 +779,7 @@
           "validateSkillSource",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "41b0ba96b9a45cc5a445480f22a84399b059bbfe407746a46bcb9582dd637bfd"
+        "declarationSha256": "d0a7d54822da387a96d75e0d37a690a19b59e3f8b849b5be889061a81ff74b20"
       },
       "./memory": {
         "exports": [
@@ -941,6 +964,7 @@
           "ExperimentalNestedToolPort",
           "ExperimentalNestedToolResult",
           "ExperimentalProgramGrant",
+          "ExperimentalProgramHostOptions",
           "InteractiveApprovalBroker",
           "InteractiveApprovalBrokerOptions",
           "JsonObject",
@@ -1006,6 +1030,7 @@
           "estimateTextBlockTokens",
           "estimateTextTokens",
           "executionModeOf",
+          "experimentalCreateProgramHost",
           "experimentalNestedToolPort",
           "finalizeToolCall",
           "fixedApprovalBroker",
@@ -1022,7 +1047,7 @@
           "validateJsonFileContent",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "848c32f0cdd3c0e9bd86f1e119ade3124e4c0ad771a2b5a9dbf951f1cf6360d2"
+        "declarationSha256": "517f9243aff55e6ecf781fc56a5f1dce506bca61bd8177a7bb7fca7079ff6450"
       },
       "./observability": {
         "exports": [

@@ -1,10 +1,13 @@
+import { modelToolCatalog, validateNativeGrants } from '../../tool/program-exposure.ts'
+import { turnProgramSections } from './program-sections.ts'
 import { type Message } from '../../../message/index.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
 import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
 import { createSpanId, createTraceId, type TraceRef } from '../../trace/trace.ts'
 import type { ToolDefinition, ToolExecutionResult } from '../../tool/definition.ts'
 import type { AgentEvent, ExhaustedBudget, TurnOutcome } from '../types.ts'
-import { captureProgramGrants } from '../../tool/nested.ts'
+import { imageRetentionForRun } from '../../history/image-retention.ts'
+import { captureProgramGrants, programSectionId } from '../../tool/nested.ts'
 import { ProgramResultStore } from '../../tool/program-results.ts'
 import { type RunTurnOptions } from './types.ts'
 import { resolveBounds } from './config.ts'
@@ -42,10 +45,18 @@ function hasCallableTools(options: RunTurnOptions): boolean {
   return (options.tools?.names().length ?? 0) > 0 || (options.nativeTools?.length ?? 0) > 0
 }
 
-function toolState(options: RunTurnOptions) {
+function modelOptions(options: RunTurnOptions, programs: ReturnType<typeof captureProgramGrants> | undefined) {
+  const grants = Array.from(programs ?? [], ([tool, grant]) => ({ tool, ...grant }))
+  validateNativeGrants(grants, options.nativeTools ?? [])
+  const tools = modelToolCatalog(options.tools, grants, options.toolChoice)
+  const contextSections = turnProgramSections(options, programs)
+  const imageRetention = imageRetentionForRun(options, options.imageRetention)
+  return { ...options, ...imageRetention && { imageRetention }, ...tools && { tools },
+    ...contextSections && { contextSections } }
+}
+
+function toolState(options: RunTurnOptions, programs: ReturnType<typeof captureProgramGrants> | undefined) {
   const callableTools = hasCallableTools(options)
-  const programs = options.experimentalPrograms === undefined
-    ? undefined : captureProgramGrants(options.experimentalPrograms)
   return {
     toolCalls: 0, consecutiveErrors: 0, actionSteps: [] as string[],
     lastRepeat: undefined as { key: string; count: number; callId: string; succeeded: boolean } | undefined,
@@ -61,7 +72,8 @@ function toolState(options: RunTurnOptions) {
   }
 }
 
-function baseState(options: RunTurnOptions, signal: AbortSignal, emit: (event: AgentEvent) => Promise<void>) {
+function baseState(options: RunTurnOptions, programs: ReturnType<typeof captureProgramGrants> | undefined,
+  signal: AbortSignal, emit: (event: AgentEvent) => Promise<void>) {
   const budgets = budgetState(options)
   const traceId = options.trace?.traceId ?? createTraceId()
   const root: TraceRef = { traceId, spanId: createSpanId(), parentSpanId: options.trace?.parentSpanId ?? null }
@@ -71,7 +83,7 @@ function baseState(options: RunTurnOptions, signal: AbortSignal, emit: (event: A
   const clock = createTurnClock()
   const contextSections = createTurnContextSections(options, signal)
   return {
-    ...budgets, ...toolState(options), ...clock, options, signal, emit, root, traceId, turn,
+    ...budgets, ...toolState(options, programs), ...clock, options, signal, emit, root, traceId, turn,
     startedAt, steps: 0, retriedRounds: 0, consecutiveFailures: 0, grantedRetries: 0, text: '',
     modelCallReports: [] as ModelCallReport[],
     reason: undefined as TurnOutcome['reason'] | undefined,
@@ -100,11 +112,23 @@ function admissionStop(state: BaseState, pendingReport?: ModelCallReport): TurnO
 export function createTurnState(
   options: RunTurnOptions, signal: AbortSignal, emit: (event: AgentEvent) => Promise<void>,
 ) {
-  const state = baseState(options, signal, emit)
+  const programCatalog = options.tools
+  const programs = options.experimentalPrograms === undefined
+    ? undefined : captureProgramGrants(options.experimentalPrograms)
+  options = modelOptions(options, programs)
+  const state = baseState(options, programs, signal, emit)
   const workSteps = (): number => state.steps - state.retriedRounds
   const position = () => ({ workStep: workSteps() + 1, finalizing: state.finalizeUntil !== undefined })
   const stop = (pendingReport?: ModelCallReport) => admissionStop(state, pendingReport)
+  // Work rounds already reconcile all sections. Finalization and its retries take a separate path.
+  const programIds = new Set(Array.from(programs?.keys() ?? [], programSectionId))
+  const sections = options.contextSections?.filter(section => programIds.has(section.id))
+  const finalSections = sections?.length ? createTurnContextSections({ ...options, contextSections: sections }, signal)
+    : undefined
   const finalContext: FinalRoundContext = {
+    ...finalSections === undefined ? {} : {
+      reconcileProgramContext: step => finalSections.reconcile(step, state.contextTouches, signal),
+    },
     options, signal, emit, emitMaintenance: state.emitMaintenance, root: state.root,
     turn: state.turn, modelCallReports: state.modelCallReports,
     get steps() { return state.steps }, set steps(value: number) { state.steps = value },
@@ -117,7 +141,7 @@ export function createTurnState(
     set grantedRetries(value: number) { state.grantedRetries = value },
     position, admissionStop: stop,
   }
-  return Object.assign(state, { workSteps, position, admissionStop: stop, finalContext })
+  return Object.assign(state, { workSteps, position, admissionStop: stop, finalContext, programCatalog })
 }
 
 export type TurnState = ReturnType<typeof createTurnState>

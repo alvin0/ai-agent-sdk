@@ -170,7 +170,7 @@ interface AgentMemoryItem extends AgentMemorySeed {
 Accessor `.memory` nằm trên `AgentSession` của **tầng `defineAgent()`**.
 `RuntimeAgentSession` — thứ `runtime.agent().createSession()` trả về — chỉ có
 `conversationId`, `isRunning`, `run`, `stream`, `inject`, `snapshot`, `compact`,
-`reset` và `whenIdle`.
+`reset`, `close` và `whenIdle`.
 
 ```ts
 const session = ada.createSession({ registry })

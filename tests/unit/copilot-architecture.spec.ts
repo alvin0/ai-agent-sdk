@@ -159,9 +159,19 @@ function currentSurface(): PackageSurface {
         )
       }
       const declarations = readFileSync(path, 'utf8')
+      // The core barrel re-exports this interface from a separate declaration.
+      // Include the interface itself so changes to its members affect the digest.
+      let surface = declarations
+      if (directory === 'core' && subpath === '.') {
+        const types = readFileSync(join(WORKSPACE_ROOT, 'packages', 'core', 'dist', 'composition', 'agent',
+          'types.d.ts'), 'utf8')
+        const session = /^interface RuntimeAgentSession \{[\s\S]*?^\}/m.exec(types)?.[0]
+        if (session === undefined) throw new Error('Missing RuntimeAgentSession declaration')
+        surface += '\n' + session
+      }
       entries[subpath] = {
         exports: exportedNames(declarations),
-        declarationSha256: declarationDigest(declarations),
+        declarationSha256: declarationDigest(surface),
       }
     }
     packages[manifestOf(directory).name] = entries

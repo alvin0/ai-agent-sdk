@@ -11,6 +11,7 @@ import type { RunReport } from '../accounting/delivery-types.ts'
 import { createRunTerminalRecord, withTerminalDelivery } from '../accounting/delivery/terminal.ts'
 import type { AgentInput, AgentInvocationOptions, AgentResponse, AgentRunHandle } from './session/types.ts'
 import { userMessage, deferred, messageOf, errorCodeOf } from './session/common.ts'
+import { appendInspectedPrompt } from '../hooks/adapters.ts'
 import type { ToolSourceRunReference } from '../tool/source-types.ts'
 import { accountTraceEvent } from './session/trace-accounting.ts'
 import { commitRuntimeMemory, loadRuntimeMemory } from './session/runtime-memory.ts'
@@ -79,15 +80,35 @@ async function prepareSessionTools(options: {
   return generation.references
 }
 
-function appendSessionInput(host: SessionRunHost, input: AgentInput | undefined, ledger: SessionRunLedger): void {
+function appendSessionInput(
+  host: SessionRunHost, input: AgentInput | undefined, ledger: SessionRunLedger,
+  rewritten?: ReturnType<typeof userMessage>,
+): void {
   if (input === undefined) return
-  const message = userMessage(input)
+  const message = rewritten ?? userMessage(input)
   if (host.definition.memory.autoCaptureObjective) {
     const operation = ledger.startOperation('memory', { data: { action: 'capture-objective' } })
     try { host.currentMemory.captureOriginalObjective(message); ledger.endOperation(operation, 'success') }
     catch (error) { ledger.endOperation(operation, 'error', { error }); throw error }
   }
-  host.currentHistory.append({ kind: 'user', message })
+  if (rewritten === undefined) host.currentHistory.append({ kind: 'user', message })
+  else appendInspectedPrompt(host.currentHistory, rewritten)
+}
+
+async function beginSessionLifecycle(
+  host: SessionRunHost, input: AgentInput | undefined, invocation: AgentInvocationOptions,
+): Promise<void> {
+  const task = input === undefined || host.lifecycle.scope?.identity.agentId === undefined
+    ? undefined : userMessage(input).content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+  const initialModel = host.runtime() === undefined ? undefined : host.callConfig()
+  await host.lifecycle.begin(host.callConfig(invocation), task, initialModel)
+}
+
+async function appendLifecycleInput(
+  host: SessionRunHost, input: AgentInput | undefined, ledger: SessionRunLedger,
+): Promise<void> {
+  await host.lifecycle.inspectStoredPrompts()
+  if (input !== undefined) appendSessionInput(host, input, ledger, await host.lifecycle.prompt(userMessage(input)))
 }
 
 async function validateSessionModality(
@@ -145,8 +166,10 @@ async function executeSessionWork(ctx: SessionTaskState): Promise<SessionWorkRes
       host, runtime, signal, ledger, references: toolSourceReferences,
     })
     toolSourcesDeferred.resolve(toolSourceReferences)
+    if (host.lifecycle.scope !== undefined) await beginSessionLifecycle(host, input, invocation)
     await host.prepareSkills(signal, ledger)
-    appendSessionInput(host, input, ledger)
+    if (host.lifecycle.scope === undefined) appendSessionInput(host, input, ledger)
+    else await appendLifecycleInput(host, input, ledger)
     await validateSessionModality(host, invocation, signal, 'image')
     await validateSessionModality(host, invocation, signal, 'document')
     outcome = await consumeSessionEvents({ host, invocation, signal, ledger, buffer, spanOperations })
@@ -226,6 +249,8 @@ host.releaseRun()
 
 async function runSessionTask(ctx: SessionTaskState): Promise<void> {
   const work = await executeSessionWork({ ...ctx, toolSourceReferences: ctx.toolSourceReferences })
+  const failed = !ctx.signal.aborted && (work.failure !== undefined || work.outcome?.reason.kind === 'error')
+  await ctx.host.lifecycle.finishRun(work.failure !== undefined, failed, ctx.host.runtime()?.oneShot === true)
   const terminal = await finishSessionTask(ctx, work.failure, work.outcome)
   ctx.terminal = terminal
   ctx.toolSourceReferences = work.toolSourceReferences
@@ -334,6 +359,7 @@ export function createSessionRunHandle(
   if (host.skillCatalog !== undefined) {
     bindSkillProviderLogger(host.skillCatalog, ledger.modelInvocation.logger)
   }
+  host.lifecycle.scope = host.lifecycle.createScope(signal, event => { buffer.push(event) }, ledger)
   host.active = true
   observeTeamInvocation(host, signal)
   bindSessionBoundaries(host)

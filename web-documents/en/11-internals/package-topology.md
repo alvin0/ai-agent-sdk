@@ -32,7 +32,7 @@ ledger to keep in sync.
 Schema v5 freezes these baselines explicitly, **so a runtime label cannot pass
 merely because the imports look clean**.
 
-## The 27 target packages
+## The 31 target packages
 
 | Package | Tier | Roles |
 | --- | --- | --- |
@@ -49,6 +49,7 @@ merely because the imports look clean**.
 | `provider-codex` | universal | model-provider |
 | `provider-copilot` | universal | model-provider |
 | `provider-gemini` | universal | model-provider |
+| `provider-antigravity` | universal | model-provider |
 | `mcp` | universal | mcp-client, tool-source |
 | `mcp-server` | universal | mcp-server |
 | `mcp-node` | node | mcp-client-transport |
@@ -63,6 +64,9 @@ merely because the imports look clean**.
 | `observability-otel` | universal | observation-processor |
 | `observability-browser` | browser | observation-exporter |
 | `observability-node` | node | observation-exporter, diagnostics |
+| `hooks-node` | node | lifecycle-hooks |
+| `code-mode` | universal | code-mode-contract |
+| `code-mode-quickjs` | node | code-mode-executor |
 
 (`testkit` is a private dev-only package outside the published target set.)
 
@@ -75,7 +79,7 @@ Seven packages have more than one public entrypoint:
 | `core` | `.` `./agent` `./memory` `./provider` `./skills` `./tools` `./embedding` `./observability` |
 | `decision-adapter` | `.` `./transport` |
 | `provider-openai` | `.` `./decisions` |
-| `auth-node` | `.` `./env` `./codex` `./copilot` |
+| `auth-node` | `.` `./env` `./codex` `./copilot` `./antigravity` `./http2` |
 | `a2a` | `.` `./client` `./server` |
 | `mcp` | `.` `./client` `./server` |
 | `observability-node` | `.` `./journal` `./diagnostic` |
@@ -83,11 +87,11 @@ Seven packages have more than one public entrypoint:
 MCP `/server`, auth `/codex` and auth `/copilot` are **optional-peer views**;
 identity routes are recorded separately.
 
-Across the 27 packages that is 45 public specifiers, excluding package metadata exports.
+Across the 31 packages that is 51 public specifiers, excluding package metadata exports.
 
 ## Manifest rules
 
-All 27 packages:
+All 31 packages:
 
 - **forbid wildcard and `require` routes**;
 - include an explicit `"./package.json"` export;

@@ -44,9 +44,10 @@ async function continueAfterHook(
 ): Promise<'continue' | 'end' | 'yield'> {
   const { outcome, canContinue, phase } = context
   const entriesBeforeHook = options.history.entries().length
+  const hookSignal = signal.aborted ? new AbortController().signal : signal
   const decision = await runOptionalHook(options.hooks?.[phase], [{
-    outcome, snapshot: options.history.snapshot(), canContinue,
-  }], options, { signal: signal.aborted ? new AbortController().signal : signal, name: phase })
+    outcome, snapshot: options.history.snapshot(), canContinue, signal: hookSignal,
+  }], options, { signal: hookSignal, name: phase })
   if (signal.aborted) return 'end'
   if (decision?.kind === 'yield') return 'yield'
   if (!canContinue) return 'end'

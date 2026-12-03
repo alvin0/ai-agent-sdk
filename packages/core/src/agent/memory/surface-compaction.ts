@@ -1,11 +1,27 @@
 /** Surface range selection and lossless-log tool-result pruning. */
 
-import type { ContentBlock } from '../../message/index.ts'
+import type { ContentBlock, Message } from '../../message/index.ts'
 import { createMessage } from '../../message/index.ts'
 import type { ToolCallId } from '../../primitives/index.ts'
 import type { History } from '../history/history.ts'
 import type { HistorySurfaceNode } from '../history/project.ts'
+import { retainLatestImagesInMessages } from '../history/image-retention.ts'
 import { estimateMessageTokens } from './token-estimator.ts'
+
+/** Measure and summarize the same retained images the next model request will receive. */
+export function compactionModelView(
+  history: History, surface: readonly HistorySurfaceNode[], pinned: readonly Message[],
+): { pinned: readonly Message[]; surface: readonly HistorySurfaceNode[] } {
+  const policy = history.imageRetentionPolicy()
+  if (policy === undefined) return { pinned, surface }
+  const { messages } = retainLatestImagesInMessages([...pinned, ...surface.map(node => node.message)], policy)
+  return {
+    pinned: messages.slice(0, pinned.length),
+    surface: Object.freeze(surface.map((node, index) => Object.freeze({
+      seq: node.seq, message: messages[pinned.length + index]!,
+    }))),
+  }
+}
 
 export function selectCompactablePrefix(
   surface: readonly HistorySurfaceNode[],

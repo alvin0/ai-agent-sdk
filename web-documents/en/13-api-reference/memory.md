@@ -171,7 +171,7 @@ interface AgentMemoryItem extends AgentMemorySeed {
 The `.memory` accessor is on the **`defineAgent()` layer's `AgentSession`**.
 `RuntimeAgentSession` — what `runtime.agent().createSession()` returns — exposes
 only `conversationId`, `isRunning`, `run`, `stream`, `inject`, `snapshot`,
-`compact`, `reset`, and `whenIdle`.
+`compact`, `reset`, `close`, and `whenIdle`.
 
 ```ts
 const session = ada.createSession({ registry })

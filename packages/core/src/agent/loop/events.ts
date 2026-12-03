@@ -228,6 +228,7 @@ export type CheckpointContext =
 export interface TurnEndContext {
   readonly outcome: TurnOutcome
   readonly snapshot: HistorySnapshot
+  readonly signal?: AbortSignal
   /** True when the loop still has capacity to consume context appended by this hook. */
   readonly canContinue: boolean
 }
@@ -237,6 +238,9 @@ export type TurnEndDecision =
    * Every message must have source.kind 'app'; this does not create human input. */
   | { readonly kind: 'continue'; readonly messages: readonly UserMessage[] }
 export interface TurnHooks {
+  readonly afterToolBatch?: (calls: readonly {
+    readonly toolName: string; readonly toolCallId: ToolCallId; readonly isError: boolean
+  }[], signal: AbortSignal) => void | Promise<void>
   /** Application completion gate, called only for a voluntary model stop while
    * capacity remains, before empty-answer terminal recovery and onTurnEnd.
    * Return app context to continue within this run, including a commentary-only stop. */

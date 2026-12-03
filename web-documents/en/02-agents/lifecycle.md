@@ -7,7 +7,7 @@ createAgentRuntime()  ──── providers ready ──── runs ───�
       │
       runtime.agent()  ──── frozen binding, no I/O ────────────────────── (nothing to close)
             │
-            createSession()  ── history + memory + skills ── reset() / drop
+            createSession()  ── history + memory + skills ── reset() / close()
                   │
                   run() / stream()  ── turn hooks ── terminal event ── RuntimeRunReport
 ```
@@ -59,8 +59,16 @@ and normal execution cannot rewrite one history concurrently.
 conversation-scoped skill activation, while restoring definition-level memory
 seeds.
 
-A session has no `close()`. To persist it, take a snapshot; to discard it, drop
-the reference.
+Call `await session.close()` to close a runtime session permanently. It runs the
+`SessionEnd` [lifecycle hook](/en/02-agents/hooks) once with reason `close` if the
+session has a started lifecycle. Repeated calls are safe, and `snapshot()` still
+works after close. Like `defineAgent()` sessions, runtime sessions reject close
+during an active operation. Await `session.whenIdle()` before retrying. For a
+team member, close the owning team with `team.close()`.
+
+Reset and run failure also end a started lifecycle. The next run starts a new
+one. Closing the runtime or owning team ends started lifecycles of sessions still
+alive. Dropping a reference alone does not trigger `SessionEnd`.
 
 ## Turn hooks
 
@@ -82,6 +90,10 @@ const session = agent.createSession({
 | `checkpoint` | `(ctx) => void` | Durability point — persist progress |
 | `beforeCompletion` | `(ctx) => void \| TurnEndDecision` | Application gate before a voluntary stop completes |
 | `onTurnEnd` | `(ctx) => void \| TurnEndDecision` | Terminal accounting for one turn |
+
+These turn hooks are separate from `lifecycleHooks`, which runs matcher-filtered
+handlers on named events such as `PreToolUse`, `Stop` and `SessionStart`. See
+[Lifecycle Hooks](/en/02-agents/hooks).
 
 Where the hooks sit inside one turn:
 

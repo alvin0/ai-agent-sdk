@@ -4,6 +4,8 @@ These are additions in **0.1.5**. Ordinary tools work without
 them. A program is a host-defined exclusive tool that calls granted child tools
 through the existing scheduler, without an intermediate model round.
 
+For programs the model writes itself, see [Code Mode](/en/12-experimental/code-mode).
+
 ## Explicit grants
 
 Register the program and children as normal tools, then configure its session:

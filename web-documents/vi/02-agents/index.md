@@ -28,7 +28,7 @@ Ba đối tượng, ba vòng đời:
   └──────────────────────────────────────────────────────────────┘
 
    đóng: runtime  ✓        agent: không có gì để đóng
-                           session: không có close() — chụp snapshot hoặc bỏ tham chiếu
+                           session: close() đóng session, snapshot() lưu trạng thái
 ```
 
 ## Hai kiểu khai báo
@@ -84,3 +84,4 @@ không-streaming riêng.
 | [Structured Output](/vi/02-agents/structured-output) | Văn bản và kết quả JSON Schema do nhà cung cấp ràng buộc |
 | [Streaming](/vi/02-agents/streaming) | Run handle và mọi sự kiện nó phát ra |
 | [Lifecycle](/vi/02-agents/lifecycle) | Khởi động, turn hook, huỷ, bằng chứng đóng |
+| [Lifecycle Hooks](/vi/02-agents/hooks) | Handler theo sự kiện để quan sát, viết lại hoặc chặn prompt, lời gọi tool và lần dừng |

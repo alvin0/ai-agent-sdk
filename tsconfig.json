@@ -39,6 +39,9 @@
   "exclude": [
     "tests/negative-fixtures",
     "test-human/workspaces",
-    "test-human/agentcode/multi-skill/fixture"
+    "test-human/agentcode/multi-skill/fixture",
+    // Throwaway code-mode spike harnesses (2026-12-02) kept only to reproduce
+    // the plan's evidence; the benchmark harness proper replaces them.
+    "test-human/spikes/code-mode"
   ]
 }

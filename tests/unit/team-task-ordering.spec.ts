@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AgentTeam, createManagedAgentTeam, defineAgent } from '@alvin0/ai-agent-sdk-core/agent'
+import { AgentTeam, createManagedAgentTeam, defineAgent, defineHooks } from '@alvin0/ai-agent-sdk-core/agent'
 import type { ManagedAgentTeam } from '@alvin0/ai-agent-sdk-core/agent'
 import { ModelAdapter, ModelRegistry, ReasoningEffortId } from '@alvin0/ai-agent-sdk-core'
 import type { GenerateOptions, ResolvedModelInfo, StreamChunk } from '@alvin0/ai-agent-sdk-core'
@@ -136,7 +136,10 @@ describe('write claims during follow-up and bounded close', () => {
       }
     }
     const adapter = new Workers()
-    const team = teamOf(adapter, { team: new HeldCancel(), closeTimeoutMs: 10 })
+    const ended: string[] = []
+    const lifecycleHooks = defineHooks({ SessionEnd: [{ handler: input => { ended.push(input.agentId!) } }] })
+    const team = teamOf(adapter, { team: new HeldCancel(), closeTimeoutMs: 10,
+      workerSessionOptions: { lifecycleHooks } })
     try {
       await team.spawn({ name: 'writer', task: 'Write.', writes: ['src'] })
       await adapter.runningOf('writer')
@@ -149,6 +152,7 @@ describe('write claims during follow-up and bounded close', () => {
       if (close) {
         await team.team.followup('lead', 'writer', 'One more queued write.')
         await team.closeWorker('writer')
+        expect(ended).not.toContain('writer')
       }
       await expect(team.spawn({ name: 'conflict', task: 'Write.', writes: ['src/file.ts'] })).rejects.toThrow(/also writes/)
       // A bounded close must still allow unrelated work to proceed.
@@ -161,6 +165,7 @@ describe('write claims during follow-up and bounded close', () => {
       }
       releaseCancel(); adapter.finish('writer'); adapter.finish('reader')
       await team.team.whenIdle('writer')
+      if (close) await expect.poll(() => ended.filter(name => name === 'writer')).toEqual(['writer'])
       await team.spawn({ name: 'replacement', task: 'Write.', writes: ['src/file.ts'] })
       adapter.finish('replacement')
     } finally { releaseCancel(); await team.dispose(); await team.team.dispose() }
