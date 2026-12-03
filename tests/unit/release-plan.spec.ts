@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, it } from 'vitest'
 
 const script = fileURLToPath(new URL('../../scripts/plan-npm-release.mts', import.meta.url))
@@ -86,7 +86,7 @@ function runPlan(cwd: string, source: string) {
   const output = join(cwd, 'job-output')
   writeFileSync(registry, source)
   writeFileSync(output, '')
-  const result = spawnSync(process.execPath, ['--import', registry, script, 'artifacts'], {
+  const result = spawnSync(process.execPath, ['--import', pathToFileURL(registry).href, script, 'artifacts'], {
     cwd, encoding: 'utf8', env: { ...process.env, GITHUB_REPOSITORY: repository, GITHUB_OUTPUT: output },
   })
   return { code: result.status, error: result.stderr, pending: result.stdout, output: readFileSync(output, 'utf8') }
@@ -115,7 +115,7 @@ it('checks bytes and npm source before recovering a fully published version with
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
-})
+}, 20_000)
 
 it.each(['missing', 'legacy'] as const)('rejects a %s protocol WASM module before consulting npm', wasm => {
   const cwd = mkdtempSync(join(tmpdir(), 'npm-wasm-release-'))

@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "ai-agent-sdk-core"
-version = "0.1.18"
+version = "0.1.19"
 
 [[package]]
 name = "ai-agent-sdk-native"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "ai-agent-sdk-core",
  "napi",
@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "ai-agent-sdk-wasm"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "ai-agent-sdk-core",
  "wasm-bindgen",

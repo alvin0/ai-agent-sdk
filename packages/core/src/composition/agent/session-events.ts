@@ -88,6 +88,11 @@ function projectTranscriptEvent(event: AgentRunEvent): ProjectedEvent | undefine
 }
 
 function projectLifecycleEvent(event: AgentRunEvent): ProjectedEvent | undefined {
+  if (event.type === 'hook-system-message') {
+    // Background output may originate in an earlier run. The envelope belongs to this stream.
+    const { runId: _sourceRunId, ...message } = event
+    return message
+  }
   if (event.type === 'compaction-start' || event.type === 'compaction-end'
     || event.type === 'turn-start' || event.type === 'step-start' || event.type === 'step-end'
     || event.type === 'assistant-text' || event.type === 'assistant-reasoning') {

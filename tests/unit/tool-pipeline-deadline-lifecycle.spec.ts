@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { nodeTypeScriptFlags } from '../helpers/node-typescript-flags.ts'
 import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ToolCallId } from '../../packages/core/src/index.ts'
@@ -181,7 +182,7 @@ it('keeps facade-only deadlines unrefed when no other work keeps Node alive', ()
     console.log('started')
   `
   const result = spawnSync(process.execPath,
-    ['--experimental-transform-types', '--input-type=module', '-e', source, pipeline, registry],
+    [...nodeTypeScriptFlags, '--input-type=module', '-e', source, pipeline, registry],
     { encoding: 'utf8', timeout: 3_000 })
   expect(result.status, result.stderr).toBe(0)
   expect(result.stdout.trim()).toBe('started')

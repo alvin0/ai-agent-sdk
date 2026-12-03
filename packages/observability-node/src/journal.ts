@@ -297,7 +297,7 @@ export class JsonlObservationJournalExporter implements ObservationExporter {
     const day = dateDay(now)
     const id = safeSegmentId(this.options.segmentId())
     const name = `${day}-${process.pid}-${id}.jsonl`
-    const handle = await openExclusiveFile(root, name)
+    const handle = await openExclusiveFile(root, name, 'positioned')
     this.current = { name, day, handle, bytes: 0 }
   }
 

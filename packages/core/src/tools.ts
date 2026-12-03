@@ -8,3 +8,6 @@ export type {
 export type { ToolSchema } from './contract/tool.ts'
 export type { JsonObject, JsonValue } from './primitives/index.ts'
 export type { SdkLogger } from './observability/types.ts'
+export {
+  experimentalCreateProgramHost, type ExperimentalProgramHostOptions,
+} from './composition/tool-source/program-host.ts'

@@ -11,7 +11,7 @@
 
 ## Install
 
-The workspace has 27 publishable packages under the `@alvin0` scope, built and
+The workspace has 31 publishable packages under the `@alvin0` scope, built and
 signed from CI with SLSA provenance.
 
 ```text

@@ -24,6 +24,8 @@ import { TOOL_REGISTRY_ERROR_CODES } from './config.ts'
 
 /** Read-only view of a set of tools. */
 export interface ToolCatalog {
+  /** Pin schemas and dispatch to one generation for a single request. */
+  experimentalForRequest?(signal: AbortSignal): ToolCatalog
   /** Look up a tool, or `undefined` when it is absent from this view. */
   get(name: string): ToolDefinition | undefined
   /** Whether this view exposes a tool by that name. */
@@ -102,15 +104,15 @@ function assertValid(definition: ToolDefinition): void {
  * into the first: `view({ deny: ['exec'] })` would silently freeze the toolset,
  * and a tool added afterwards would go missing with nothing to point at.
  */
-class FilteredCatalog implements ToolCatalog {
+export class FilteredCatalog implements ToolCatalog {
   private readonly source: ToolCatalog
   private readonly allow: ReadonlySet<string> | undefined
-  private readonly deny: ReadonlySet<string>
+  private readonly deny: Pick<ReadonlySet<string>, 'has'>
 
   constructor(
     source: ToolCatalog,
     allow: ReadonlySet<string> | undefined,
-    deny: ReadonlySet<string>,
+    deny: Pick<ReadonlySet<string>, 'has'>,
   ) {
     this.source = source
     this.allow = allow

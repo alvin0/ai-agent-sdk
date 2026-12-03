@@ -1,0 +1,3 @@
+# Benchmark manifests record SHA-256 hashes of the sealed evidence bytes.
+docs/evaluations/code-mode-*/*.json text eol=lf
+docs/evaluations/code-mode-*/*.jsonl text eol=lf

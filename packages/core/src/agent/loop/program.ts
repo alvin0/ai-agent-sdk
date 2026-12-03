@@ -1,4 +1,5 @@
 /** Programs: the scheduler-granted port through which one tool calls others. Internal to the loop. */
+import { attachChildWaits, ProgramWaits } from '../tool/program-waits.ts'
 import type { ToolAdmission } from './admission.ts'
 import {
   emitEvent, errorCode, immutableResult, messageOf, now, raceWithSignal, withApprovalEvents,
@@ -32,6 +33,7 @@ export interface StepRuntime {
   readonly maxDurationMs: number | undefined
   readonly teardownTimeoutMs: number
   readonly maxResultBytes: number
+  readonly programCatalog: ToolCallHost['catalog']
   readonly programs: ReadonlyMap<string, ProgramGrant>
   readonly programResults: ProgramResultStore | undefined
 }
@@ -53,6 +55,7 @@ const ARGUMENT_LIMITS = Object.freeze({
  * reads, and that result is bounded like any other.
  */
 export class ProgramRun {
+  concludedBy: string | undefined
   readonly port: NestedToolPort
   /** A fatal child failure, rethrown as the outer call's own. */
   fatal: unknown
@@ -60,6 +63,7 @@ export class ProgramRun {
   private closedMessage = ''
   private readonly shutdown = new AbortController()
   private inFlight: Promise<NestedToolResult> | undefined
+  private readonly waits: ProgramWaits
   private requests = 0
   private sequence = 0
   private unbindExecutionSignal: (() => void) | undefined
@@ -69,17 +73,19 @@ export class ProgramRun {
   constructor(
     private readonly options: ToolCallHost,
     private readonly step: StepRuntime,
-    private readonly grant: ProgramGrant,
-    private readonly outer: { readonly call: ToolCallRequest; readonly trace: TraceRef; readonly signal: AbortSignal },
+    private readonly grant: { maxCalls: number; tools: ReadonlyMap<string, ToolDefinition | undefined> },
+    private readonly outer: {
+      readonly call: ToolCallRequest; readonly trace: TraceRef; readonly signal: AbortSignal
+      readonly waits: ProgramWaits | undefined
+    },
   ) {
-    this.captured = new Map(grant.allow.map(name => [name, options.catalog.get(name)]))
-    const descriptors = Object.freeze(grant.allow.flatMap(name => {
-      const definition = this.captured.get(name)
-      return definition === undefined ? [] : [describe(definition)]
-    }))
+    this.waits = outer.waits ?? new ProgramWaits()
+    this.captured = grant.tools
+    const descriptors = Object.freeze([...this.captured.values()].flatMap(tool => tool ? [describe(tool)] : []))
     this.port = Object.freeze({
       call: (toolName: string, args: JsonValue, callOptions?: NestedCallOptions) => this.request(toolName, args,
         callOptions?.retain === true),
+      experimentalOnWait: this.waits.subscribe,
       catalog: () => descriptors,
       load: (handle: string) => this.load(handle),
       release: (handle: string) => this.step.programResults?.release(handle, this.outer.call.toolName) === true,
@@ -123,7 +129,7 @@ export class ProgramRun {
     // The owner is the program tool, never anything the program says it is.
     let loaded: ReturnType<ProgramResultStore['load']>
     try { loaded = store.load(handle, this.outer.call.toolName,
-      name => this.options.catalog.get(name)) } catch (error) {
+      name => this.step.programCatalog.get(name)) } catch (error) {
       this.fatal ??= ToolError.fatal(messageOf(error), errorCode(error), { cause: error })
       this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'retained-result authority could not be checked')
       throw this.fatal
@@ -203,12 +209,7 @@ export class ProgramRun {
     try {
       result = immutableResult(await this.execute(call, definition, trace, signal), this.step.maxResultBytes)
     } catch (error: unknown) {
-      // Tool bodies already become results inside the pipeline. What escapes
-      // here — a throwing interceptor, a teardown timeout, a fatal ToolError —
-      // fails a model-issued call's whole turn, so it fails the program too.
-      this.fatal ??= ToolError.fatal(messageOf(error), errorCode(error), { cause: error })
-      this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'an earlier tool call failed fatally')
-      result = toolFailure(messageOf(error), errorCode(error))
+      result = this.executionFailure(error)
     }
     // Authority is checked again at publication: a result produced under a
     // grant that changed while it ran is not handed to the program.
@@ -221,7 +222,16 @@ export class ProgramRun {
       ...result.isError ? { error: { type: 'ToolError', message: result.error.message, code: result.error.code } } : {},
     })
     if (!publishable) return this.refusal()
+    if (result.concludesTurn) this.concludedBy ??= toolName
     return this.publishResult({ toolName, definition, call }, result, retain)
+  }
+
+  private executionFailure(error: unknown): ToolExecutionResult {
+    if (!(error instanceof ToolError && error.disposition === 'respond-to-model')) {
+      this.fatal ??= ToolError.fatal(messageOf(error), errorCode(error), { cause: error })
+      this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'an earlier tool call failed fatally')
+    }
+    return toolFailure(messageOf(error), errorCode(error))
   }
 
   private publishResult(
@@ -267,7 +277,7 @@ export class ProgramRun {
       return this.budgetRefusal()
     }
     try {
-      const authorizing = authorizeToolCall(withApprovalEvents(this.options, prepared, trace))
+      const authorizing = authorizeToolCall(withApprovalEvents(this.options, prepared, trace, this.waits))
       let authorization: Awaited<typeof authorizing>
       try {
         authorization = await raceWithSignal(authorizing, signal)
@@ -289,7 +299,7 @@ export class ProgramRun {
           })
         }
       } catch (error: unknown) {
-        return checkpointFailure(error)
+        return checkpointFailure(error, this.options.publicErrorsOnly)
       }
       // Approval and checkpoint both await. Whatever changed meanwhile decides.
       const refused = this.dispatchRefusal(call, signal)
@@ -316,8 +326,10 @@ export class ProgramRun {
   }
 
   private prepareChildCall(call: ToolCallRequest, signal: AbortSignal, teardownTimeoutMs: number) {
+    attachChildWaits(call, this.waits)
     return prepareToolCall({
-      catalog: this.options.catalog, call, position: this.options.position, signal,
+      publicErrorsOnly: this.options.publicErrorsOnly,
+      catalog: this.step.programCatalog, call, position: this.options.position, signal,
       teardownTimeoutMs,
       parentCallId: this.outer.call.callId,
       ...(this.options.logger === undefined ? {} : { logger: this.options.logger }),
@@ -346,7 +358,7 @@ export class ProgramRun {
   }
 
   private current(toolName: string): boolean {
-    return this.options.catalog.get(toolName) === this.captured.get(toolName)
+    return this.step.programCatalog.get(toolName) === this.captured.get(toolName)
   }
 
   private stale(toolName: string): NestedToolResult {

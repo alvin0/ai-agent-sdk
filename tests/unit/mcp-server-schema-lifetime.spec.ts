@@ -120,3 +120,41 @@ it('keeps cancellation during asynchronous session creation from starting the se
   expect(result.isError).toBe(true)
   expect(run).not.toHaveBeenCalled()
 })
+
+it('releases each snapshot on rejection before connect, explicit close, and client abort', async () => {
+  const { createSdkMcpServer, createSdkMcpHandler } = await import('../../packages/mcp-server/src/server/advanced.ts')
+  const { ToolRegistry } = await import('@alvin0/ai-agent-sdk-core/tools')
+  const signals: AbortSignal[] = []
+  class Catalog extends ToolRegistry {
+    experimentalForRequest(signal: AbortSignal) { signals.push(signal); return this }
+  }
+  const tools = new Catalog()
+  tools.register({ name: 'read', description: 'Read', execute: () => true, parameters: {
+    type: 'object', properties: { key: { type: 'string', 'x-mcp-header': 'key' } },
+  } })
+  const options = { name: 'test', version: '1', tools }
+  const url = 'https://mcp.example.test/'
+  const controller = new AbortController()
+  const requestInfo = new Request(url, { signal: controller.signal })
+  const direct = createSdkMcpServer(options, { era: 'modern', requestInfo })
+  const aborted = createSdkMcpServer(options, { era: 'modern', requestInfo })
+  await direct.close()
+  expect.soft(signals.map(signal => signal.aborted)).toEqual([true, false])
+  controller.abort()
+  expect(signals[1]?.aborted).toBe(true)
+  await aborted.close()
+  const handler = createSdkMcpHandler(options)
+  const version = '2026-07-28'
+  try {
+    for (let id = 1; id <= 2; id++) {
+      const response = await handler.fetch(new Request(url, { method: 'POST', headers: {
+        'content-type': 'application/json', 'mcp-protocol-version': version, 'mcp-method': 'tools/call', 'mcp-name': 'read',
+      }, body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'read', arguments: { key: 'a' },
+        _meta: { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} },
+      } }) }))
+      expect(response.status).toBe(400)
+      expect(signals).toHaveLength(2 + id)
+      expect.soft(signals.at(-1)?.aborted).toBe(true)
+    }
+  } finally { await handler.close() }
+})

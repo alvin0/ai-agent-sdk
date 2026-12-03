@@ -21,6 +21,7 @@ tarball.
 | `@alvin0/ai-agent-sdk-provider-codex` | Universal | ChatGPT-backed Codex, injected `CodexAuthStore` |
 | `@alvin0/ai-agent-sdk-provider-gemini` | Universal | Gemini Interactions API, injected `apiKey` |
 | `@alvin0/ai-agent-sdk-provider-copilot` | Universal | GitHub Copilot subscription surface, injected `CopilotCredentialStore` |
+| `@alvin0/ai-agent-sdk-provider-antigravity` | Universal | Antigravity OAuth provider; login via `auth-node/antigravity` |
 | `@alvin0/ai-agent-sdk-provider-http` | Universal | Shared HTTP adapter base for custom providers |
 | `@alvin0/ai-agent-sdk-protocol-responses` | Universal | One Responses implementation shared by openai + codex |
 | `@alvin0/ai-agent-sdk-protocol-openai-chat-completions` | Universal | OpenAI Chat Completions wire protocol, dialect-configurable |
@@ -42,6 +43,9 @@ tarball.
 | `@alvin0/ai-agent-sdk-observability-node` | Node | JSONL journal + crash recovery |
 | `@alvin0/ai-agent-sdk-observability-otel` | Universal | Bridge to caller-supplied OpenTelemetry objects |
 | `@alvin0/ai-agent-sdk-a2a` | Node | A2A protocol v1.0 client + server |
+| `@alvin0/ai-agent-sdk-hooks-node` | Node | `commandHook`, `httpHook`, `loadHooksSettings` for `lifecycleHooks` (see hooks.md) |
+| `@alvin0/ai-agent-sdk-code-mode` | Universal | Experimental: `CodeModeExecutor` contract, `createCodeModeTool` (see code-mode.md) |
+| `@alvin0/ai-agent-sdk-code-mode-quickjs` | Node | Experimental: `createQuickJsCodeExecutor`, QuickJS/WASM in a worker |
 
 `@alvin0/ai-agent-sdk-a2a` is Node-elevated because the upstream binary codec
 calls `Buffer.from`. Do not advertise it for Edge/Worker.

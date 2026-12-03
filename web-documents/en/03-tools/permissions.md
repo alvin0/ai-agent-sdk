@@ -122,6 +122,11 @@ call to the approval broker instead of answering it. A `deny` (or a throw from
 machine-decidable policy and the approval broker for decisions a person must
 make.
 
+To declare the same rules by event name instead, or load them from a settings
+file or an external command, use `PreToolUse` and `PermissionRequest`
+[lifecycle hooks](/en/02-agents/hooks). They run on this same interceptor and
+approval path.
+
 ## Narrowing what exists at all
 
 The cheapest permission is a tool the model never sees:

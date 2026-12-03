@@ -168,7 +168,7 @@ Seeds and `autoCaptureObjective` live on this config — **not** on
 ## Reading and writing items at runtime
 
 `RuntimeAgentSession` (from `runtime.agent()`) exposes only `conversationId`,
-`isRunning`, `run`, `stream`, `inject`, `snapshot`, `compact`, `reset`,
+`isRunning`, `run`, `stream`, `inject`, `snapshot`, `compact`, `reset`, `close`,
 `whenIdle`. It has **no** `.memory` accessor.
 
 The `defineAgent()` layer's `AgentSession` does:

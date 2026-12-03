@@ -1,6 +1,6 @@
 {
   "name": "@alvin0/ai-agent-sdk-core-native-linux-arm64-musl",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Native Node-API binding for ai-agent-sdk core on linux-arm64-musl",
   "license": "MIT",
   "repository": {

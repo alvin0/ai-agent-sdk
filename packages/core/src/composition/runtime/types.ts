@@ -38,6 +38,7 @@ export interface RuntimeObservationResourceInput extends ObservationResourceInpu
 
 /** Internal I3 owner input. Remaining public agent/processor fields join at their composition layer. */
 export interface RuntimeOwnerOptions {
+  readonly experimentalCodeMode?: import('../../agent/tool/code-mode.ts').ExperimentalCodeModeProvider
   /**
    * Both provider plugin kinds in ONE list, discriminated by `kind` at preflight.
    *

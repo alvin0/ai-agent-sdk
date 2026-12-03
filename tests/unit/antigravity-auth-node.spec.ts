@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFile } from 'node:child_process'
 import { request as httpRequest } from 'node:http'
 import { promisify } from 'node:util'
-import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import fs, { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   antigravityFileRevision, completeAntigravityLogin, createAntigravityAuthorization,
   antigravityAccountAuthPath, fileAntigravityCredentialStore, resolveAntigravityAuthPath,
@@ -27,8 +28,9 @@ afterEach(async () => {
 
 describe('Antigravity Node credentials', () => {
   it('resolves project-local paths and rejects account traversal', () => {
-    expect(resolveAntigravityAuthPath(undefined, { cwd: '/project', env: {} })).toBe('/project/.providers/.antigravity/auth.json')
-    expect(resolveAntigravityAuthPath(undefined, { cwd: '/project', env: { AI_AGENT_SDK_ANTIGRAVITY_AUTH: 'custom.json' } })).toBe('/project/custom.json')
+    const cwd = resolve('/project')
+    expect(resolveAntigravityAuthPath(undefined, { cwd, env: {} })).toBe(join(cwd, '.providers', '.antigravity', 'auth.json'))
+    expect(resolveAntigravityAuthPath(undefined, { cwd, env: { AI_AGENT_SDK_ANTIGRAVITY_AUTH: 'custom.json' } })).toBe(join(cwd, 'custom.json'))
     expect(antigravityAccountAuthPath('backup')).toBe('.providers/.antigravity/accounts/backup.json')
     expect(() => antigravityAccountAuthPath('../escape')).toThrow()
     expect(() => resolveAntigravityAuthPath('bad\0path')).toThrow()
@@ -56,10 +58,35 @@ describe('Antigravity Node credentials', () => {
   it('refuses symlinks and malformed files without leaking their contents', async () => {
     const directory = await temporary()
     const target = join(directory, 'target.json')
-    await writeFile(target, 'invalid-secret-content')
+    await writeFile(target, JSON.stringify(file()))
     const link = join(directory, 'link.json')
-    await symlink(target, link)
-    await expect(fileAntigravityCredentialStore(link).read(operation())).rejects.toThrow()
+    let hasFileSymlink = true
+    try {
+      await symlink(target, link, 'file')
+    } catch (error) {
+      if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error
+      hasFileSymlink = false
+    }
+    if (hasFileSymlink) {
+      await expect(fileAntigravityCredentialStore(link).read(operation())).rejects.toThrow()
+    } else {
+      // Windows can deny file symlink creation. Exercise the post-open guard with
+      // a real valid credential file whose directory entry reports a symlink.
+      const lstat = fs.lstat
+      const directoryEntry = await lstat(target)
+      vi.spyOn(directoryEntry, 'isSymbolicLink').mockReturnValue(true)
+      const probe = vi.spyOn(fs, 'lstat').mockImplementation((path, options) => (
+        path === target ? Promise.resolve(directoryEntry) : lstat(path, options)
+      ))
+      syncBuiltinESMExports()
+      try {
+        await expect(fileAntigravityCredentialStore(target).read(operation())).rejects.toThrow('must be a stable regular file')
+      } finally {
+        probe.mockRestore()
+        syncBuiltinESMExports()
+      }
+    }
+    await writeFile(target, 'invalid-secret-content')
     await expect(fileAntigravityCredentialStore(target).read(operation())).rejects.toMatchObject({
       message: 'Antigravity credential file is invalid; sign in again', code: 'ANTIGRAVITY_AUTH_INVALID',
     })
@@ -89,13 +116,14 @@ describe('Antigravity Node credentials', () => {
     const directory = await temporary()
     const cli = fileURLToPath(new URL('../../packages/auth-node/bin/ai-agent-sdk-antigravity-login.mjs', import.meta.url))
     const run = promisify(execFile)
-    const help = await run(process.execPath, [cli, '--help'], { cwd: directory })
+    const options = { cwd: directory, timeout: 10_000 }
+    const help = await run(process.execPath, [cli, '--help'], options)
     expect(help.stdout).toContain('localhost:51121')
-    await expect(run(process.execPath, [cli, '--status'], { cwd: directory })).rejects.toMatchObject({
+    await expect(run(process.execPath, [cli, '--status'], options)).rejects.toMatchObject({
       code: 1, stdout: expect.stringContaining('Not signed in'),
     })
-    await expect(run(process.execPath, [cli, '--path'], { cwd: directory })).rejects.toMatchObject({ code: 1 })
-  })
+    await expect(run(process.execPath, [cli, '--path'], options)).rejects.toMatchObject({ code: 1 })
+  }, 35_000)
 })
 
 describe('Antigravity browser sign-in', () => {

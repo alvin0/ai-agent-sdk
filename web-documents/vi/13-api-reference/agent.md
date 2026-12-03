@@ -115,10 +115,18 @@ interface RuntimeAgentSession {
   snapshot(): RuntimeAgentSessionSnapshot
   compact(options?: RuntimeAgentInvocationOptions): Promise<CompactionResult | null>
   reset(): void
+  close(): Promise<void>
   whenIdle(signal?: AbortSignal): Promise<void>
   imageRetentionStats(): ImageRetentionSnapshot | undefined   // undefined without imageRetention
 }
 ```
+
+Bạn có thể gọi `close()` nhiều lần. Nếu vòng đời đã bắt đầu, hook `SessionEnd`
+chạy đúng một lần với lý do `close`. Giống `AgentSession.close()`, phương thức này
+từ chối đóng khi session đang xử lý. Hãy chờ `whenIdle()` rồi gọi lại. Sau khi
+đóng, các thao tác thay đổi hoặc chạy session báo lỗi `SESSION_CLOSED`. Bạn vẫn
+có thể dùng `snapshot()`. Gọi trực tiếp `close()` trên session của thành viên
+trong team sẽ báo lỗi `TEAM_AGENT_OWNERSHIP_INVALID`. Hãy dùng `team.close()`.
 
 ### `RuntimeAgentSessionOptions`
 
@@ -286,7 +294,9 @@ Mọi sự kiện đều mang `runId`, `traceId`, và `sequence` tăng đơn đi
 | { type: 'error';                 error: RuntimeRunReport['errors'][number]; report: RuntimeRunReport }
 ```
 
-## Hook vòng đời
+## Turn hook
+
+Với lifecycle hook của session (`lifecycleHooks`), xem [Lifecycle Hooks](/vi/02-agents/hooks).
 
 ```ts
 interface TurnHooks {

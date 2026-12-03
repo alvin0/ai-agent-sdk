@@ -2,6 +2,7 @@ import type { CallConfig } from '../../../contract/index.ts'
 import type { CorrelationContext } from '../../../observation/index.ts'
 import type { SdkLogger } from '../../../logging/types.ts'
 import type { RuntimeMemoryPersistence } from '../../memory/persistence-types.ts'
+import type { SpillStore } from '../../tool/output-budget/types.ts'
 import type {
   ToolSourceRunReference, ToolSourceRunSnapshot,
 } from '../../tool/source-types.ts'
@@ -12,6 +13,7 @@ import type { LegacyRunReport } from '../../accounting/report.ts'
 
 export interface RuntimeSessionConfiguration
   extends Readonly<Pick<CallConfig, 'provider' | 'model' | 'reasoningEffort' | 'maxTokens'>> {
+  readonly oneShot?: boolean
   readonly logger?: (correlation: CorrelationContext) => SdkLogger
   readonly prepareTools?: (
     signal: AbortSignal,
@@ -19,6 +21,8 @@ export interface RuntimeSessionConfiguration
     occupiedNames: readonly string[],
   ) => ToolSourceRunSnapshot
   readonly memory?: RuntimeMemoryPersistence
+  readonly memoryBindingId?: string
+  readonly spillStore?: SpillStore
 }
 
 export type RuntimeSessionRunHandle = AgentRunHandle & {
@@ -106,6 +110,17 @@ export function configureRuntimeSessionModel(
 ): void {
   const onConfigure = configured.get(session)
   if (onConfigure === undefined) throw new TypeError('Runtime session is unavailable')
-  configurations.set(session, Object.freeze({ ...configuration }))
+  const bindingId = configuration.memory?.bindingId
+  configurations.set(session, Object.freeze({ ...configuration,
+    ...(bindingId === undefined ? {} : { memoryBindingId: bindingId }) }))
   onConfigure()
+}
+
+/** Drop the execution bindings while retaining the metadata needed for snapshots. */
+export function releaseRuntimeSessionBinding(session: AgentSession): void {
+  const configuration = configurations.get(session)
+  if (configuration === undefined) return
+  const { provider, model, memoryBindingId } = configuration
+  configurations.set(session, Object.freeze({ provider, model,
+    ...(memoryBindingId === undefined ? {} : { memoryBindingId }) }))
 }

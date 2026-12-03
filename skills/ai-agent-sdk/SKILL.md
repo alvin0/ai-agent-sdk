@@ -77,6 +77,7 @@ Load only the file the task needs. Each is self-contained.
 | --- | --- |
 | Pick packages, install profile, runtime tier, credentials | [references/packages.md](references/packages.md) |
 | `createAgentRuntime`, `runtime.agent`, `defineAgent`, sessions, hooks, close | [references/runtime-and-agents.md](references/runtime-and-agents.md) |
+| Upgrade to 0.1.19; lifecycle hooks, hooks-node, experimental code mode, program-grant `TypeError`s | [references/upgrading-to-0.1.19.md](references/upgrading-to-0.1.19.md) |
 | Upgrade to 0.1.14; `[CODE] message` tool errors, lenient skill discovery, image retention, completion gate | [references/upgrading-to-0.1.14.md](references/upgrading-to-0.1.14.md) |
 | Upgrade to 0.1.13; opt-in limits and deadlines, lean managed teams | [references/upgrading-to-0.1.13.md](references/upgrading-to-0.1.13.md) |
 | Upgrade to 0.1.12; reasoning labels, image search and history | [references/upgrading-to-0.1.12.md](references/upgrading-to-0.1.12.md) |
@@ -84,6 +85,8 @@ Load only the file the task needs. Each is self-contained.
 | Upgrade from 0.1.6; pending steering, draft replacement, Stop | [references/upgrading-from-0.1.6.md](references/upgrading-from-0.1.6.md) |
 | Stream events, render a live UI, cancellation, `stopReason` | [references/streaming.md](references/streaming.md) |
 | `defineTool`, approvals, program grants, action fusion | [references/tools.md](references/tools.md) |
+| `lifecycleHooks`: block, rewrite or observe tools, prompts, stops, compaction; command and HTTP hooks | [references/hooks.md](references/hooks.md) |
+| Experimental code mode: model-written programs over granted tools, QuickJS executor, MCP `code` tool | [references/code-mode.md](references/code-mode.md) |
 | Force JSON output with a schema | [references/structured-output.md](references/structured-output.md) |
 | Typed choice/score/boolean decisions over native OpenAI Decisions, Responses, Chat Completions, Messages or TypeSafe | [references/decision.md](references/decision.md) |
 | Progressive-disclosure skills the model loads on demand | [references/skills.md](references/skills.md) |
@@ -155,7 +158,7 @@ option type and protocol dialect before copying a gateway configuration.
 
 The context optimizer, evidence reducer, action fusion, and experimental program
 APIs described here were introduced in 0.1.5 and are absent from npm 0.1.4.
-The workspace targets 0.1.18. Merging into `main` triggers guarded npm publication.
+The workspace targets 0.1.19. Merging into `main` triggers guarded npm publication.
 Check installed package typings when applying these APIs.
 
 For 0.1.8 exact-repeat recovery limits and terminal embedding provider facts, read
@@ -168,3 +171,6 @@ tools, read [references/upgrading-to-0.1.13.md](references/upgrading-to-0.1.13.m
 For 0.1.14 tool error codes, skill candidate diagnostics, image retention,
 `beforeCompletion` continuation and usage totals, read
 [references/upgrading-to-0.1.14.md](references/upgrading-to-0.1.14.md).
+For 0.1.19 lifecycle hooks, out-of-process hooks, experimental code mode and
+the program-grant `TypeError` changes, read
+[references/upgrading-to-0.1.19.md](references/upgrading-to-0.1.19.md).

@@ -22,6 +22,8 @@ export interface RunToolCallsOptions {
   readonly history: History
   readonly position: ToolCallPosition
   readonly signal: AbortSignal
+  /** Limit exception details to explicitly model-facing errors at a remote boundary. */
+  readonly publicErrorsOnly?: boolean | undefined
   readonly logger?: SdkLogger
   readonly parentTrace: TraceRef
   readonly maxParallel?: number
@@ -88,6 +90,7 @@ export interface InternalScheduleOptions {
    * Program tools and what each may call. Research seam for SP-01; the public
    * way to enable programs is not decided.
    */
+  readonly programCatalog?: ToolCatalog
   readonly programs?: ReadonlyMap<string, ProgramGrant>
   /** Where programs retain values; owned and closed by the caller. */
   readonly programResults?: ProgramResultStore

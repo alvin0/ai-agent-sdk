@@ -1,3 +1,4 @@
+import { markControl } from '../tool/generated-control.ts'
 /** Assemble model controls without changing the initial lazy catalog. */
 import type { ToolDefinition } from '../tool/definition.ts'
 import type { ManagedAgentTeamOptions, ManagedAgentRole, WorkerRuntime,
@@ -54,5 +55,5 @@ export function managedTools(host: ManagedToolsHost): readonly ToolDefinition<an
     notice: coverage => host.settlements.trackBatch(coverage),
   })
   return filterToolsByDepth([...tools.slice(0, 1), batch, ...tools.slice(1),
-    ...host.progress.enabled ? [progressTool(host.progress)] : []], host.options)
+    ...host.progress.enabled ? [progressTool(host.progress)] : []], host.options).map(markControl)
 }

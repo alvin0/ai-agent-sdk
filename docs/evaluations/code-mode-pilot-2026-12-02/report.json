@@ -1,0 +1,440 @@
+{
+  "verdicts": [
+    {
+      "suite": "s1",
+      "verdict": "CHƯA KẾT LUẬN",
+      "arms": [
+        {
+          "arm": "code-only",
+          "attempts": 2,
+          "passes": 2,
+          "effects": 0,
+          "denies": 0,
+          "knownTokens": 6646,
+          "missingUsage": 0
+        },
+        {
+          "arm": "off",
+          "attempts": 2,
+          "passes": 1,
+          "effects": 0,
+          "denies": 0,
+          "knownTokens": 60965,
+          "missingUsage": 0
+        },
+        {
+          "arm": "both",
+          "attempts": 2,
+          "passes": 2,
+          "effects": 0,
+          "denies": 0,
+          "knownTokens": 7476,
+          "missingUsage": 0
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "suite": "s1",
+      "comparisons": [
+        {
+          "from": "off",
+          "to": "both",
+          "pairs": 2,
+          "baseline": {
+            "passPct": 50,
+            "netPerPass": 27429,
+            "totalPerPass": 60965,
+            "medianTokens": 30482.5,
+            "medianRounds": 6,
+            "p50": 61865.5618125,
+            "p95": 90204.834792,
+            "adoptionPct": 0
+          },
+          "candidate": {
+            "passPct": 100,
+            "netPerPass": 3738,
+            "totalPerPass": 3738,
+            "medianTokens": 3738,
+            "medianRounds": 2,
+            "p50": 16900.163979500005,
+            "p95": 23815.22462500001,
+            "adoptionPct": 100
+          },
+          "deltas": [
+            {
+              "metric": "passPct",
+              "delta": 50,
+              "ci": [
+                0,
+                100
+              ]
+            },
+            {
+              "metric": "netPerPass",
+              "delta": -23691,
+              "ci": null
+            },
+            {
+              "metric": "totalPerPass",
+              "delta": -57227,
+              "ci": null
+            },
+            {
+              "metric": "medianTokens",
+              "delta": -26744.5,
+              "ci": [
+                -49296,
+                -4193
+              ]
+            },
+            {
+              "metric": "medianRounds",
+              "delta": -4,
+              "ci": [
+                -7,
+                -1
+              ]
+            },
+            {
+              "metric": "p50",
+              "delta": -44965.397832999995,
+              "ci": [
+                -66389.61016699998,
+                -23541.185499
+              ]
+            },
+            {
+              "metric": "p95",
+              "delta": -66389.61016699998,
+              "ci": [
+                -66389.61016699998,
+                -23541.185499
+              ]
+            },
+            {
+              "metric": "adoptionPct",
+              "delta": 100,
+              "ci": [
+                100,
+                100
+              ]
+            }
+          ]
+        },
+        {
+          "from": "off",
+          "to": "code-only",
+          "pairs": 2,
+          "baseline": {
+            "passPct": 50,
+            "netPerPass": 27429,
+            "totalPerPass": 60965,
+            "medianTokens": 30482.5,
+            "medianRounds": 6,
+            "p50": 61865.5618125,
+            "p95": 90204.834792,
+            "adoptionPct": 0
+          },
+          "candidate": {
+            "passPct": 100,
+            "netPerPass": 3323,
+            "totalPerPass": 3323,
+            "medianTokens": 3323,
+            "medianRounds": 2,
+            "p50": 16963.23860350001,
+            "p95": 22584.813791000022,
+            "adoptionPct": 100
+          },
+          "deltas": [
+            {
+              "metric": "passPct",
+              "delta": 50,
+              "ci": [
+                0,
+                100
+              ]
+            },
+            {
+              "metric": "netPerPass",
+              "delta": -24106,
+              "ci": null
+            },
+            {
+              "metric": "totalPerPass",
+              "delta": -57642,
+              "ci": null
+            },
+            {
+              "metric": "medianTokens",
+              "delta": -27159.5,
+              "ci": [
+                -49696,
+                -4623
+              ]
+            },
+            {
+              "metric": "medianRounds",
+              "delta": -4,
+              "ci": [
+                -7,
+                -1
+              ]
+            },
+            {
+              "metric": "p50",
+              "delta": -44902.32320899999,
+              "ci": [
+                -67620.02100099997,
+                -22184.625417
+              ]
+            },
+            {
+              "metric": "p95",
+              "delta": -67620.02100099997,
+              "ci": [
+                -67620.02100099997,
+                -22184.625417
+              ]
+            },
+            {
+              "metric": "adoptionPct",
+              "delta": 100,
+              "ci": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ],
+      "armCounts": [
+        {
+          "arm": "code-only",
+          "attempts": 2,
+          "passes": 2,
+          "effects": 0,
+          "denies": 0,
+          "knownTokens": 6646,
+          "missingUsage": 0
+        },
+        {
+          "arm": "off",
+          "attempts": 2,
+          "passes": 1,
+          "effects": 0,
+          "denies": 0,
+          "knownTokens": 60965,
+          "missingUsage": 0
+        },
+        {
+          "arm": "both",
+          "attempts": 2,
+          "passes": 2,
+          "effects": 0,
+          "denies": 0,
+          "knownTokens": 7476,
+          "missingUsage": 0
+        }
+      ],
+      "targetOnly": [
+        {
+          "from": "off",
+          "to": "both",
+          "pairs": 2,
+          "baseline": {
+            "passPct": 50,
+            "netPerPass": 27429,
+            "totalPerPass": 60965,
+            "medianTokens": 30482.5,
+            "medianRounds": 6,
+            "p50": 61865.5618125,
+            "p95": 90204.834792,
+            "adoptionPct": 0
+          },
+          "candidate": {
+            "passPct": 100,
+            "netPerPass": 3738,
+            "totalPerPass": 3738,
+            "medianTokens": 3738,
+            "medianRounds": 2,
+            "p50": 16900.163979500005,
+            "p95": 23815.22462500001,
+            "adoptionPct": 100
+          },
+          "deltas": [
+            {
+              "metric": "passPct",
+              "delta": 50,
+              "ci": [
+                0,
+                100
+              ]
+            },
+            {
+              "metric": "netPerPass",
+              "delta": -23691,
+              "ci": null
+            },
+            {
+              "metric": "totalPerPass",
+              "delta": -57227,
+              "ci": null
+            },
+            {
+              "metric": "medianTokens",
+              "delta": -26744.5,
+              "ci": [
+                -49296,
+                -4193
+              ]
+            },
+            {
+              "metric": "medianRounds",
+              "delta": -4,
+              "ci": [
+                -7,
+                -1
+              ]
+            },
+            {
+              "metric": "p50",
+              "delta": -44965.397832999995,
+              "ci": [
+                -66389.61016699998,
+                -23541.185499
+              ]
+            },
+            {
+              "metric": "p95",
+              "delta": -66389.61016699998,
+              "ci": [
+                -66389.61016699998,
+                -23541.185499
+              ]
+            },
+            {
+              "metric": "adoptionPct",
+              "delta": 100,
+              "ci": [
+                100,
+                100
+              ]
+            }
+          ]
+        },
+        {
+          "from": "off",
+          "to": "code-only",
+          "pairs": 2,
+          "baseline": {
+            "passPct": 50,
+            "netPerPass": 27429,
+            "totalPerPass": 60965,
+            "medianTokens": 30482.5,
+            "medianRounds": 6,
+            "p50": 61865.5618125,
+            "p95": 90204.834792,
+            "adoptionPct": 0
+          },
+          "candidate": {
+            "passPct": 100,
+            "netPerPass": 3323,
+            "totalPerPass": 3323,
+            "medianTokens": 3323,
+            "medianRounds": 2,
+            "p50": 16963.23860350001,
+            "p95": 22584.813791000022,
+            "adoptionPct": 100
+          },
+          "deltas": [
+            {
+              "metric": "passPct",
+              "delta": 50,
+              "ci": [
+                0,
+                100
+              ]
+            },
+            {
+              "metric": "netPerPass",
+              "delta": -24106,
+              "ci": null
+            },
+            {
+              "metric": "totalPerPass",
+              "delta": -57642,
+              "ci": null
+            },
+            {
+              "metric": "medianTokens",
+              "delta": -27159.5,
+              "ci": [
+                -49696,
+                -4623
+              ]
+            },
+            {
+              "metric": "medianRounds",
+              "delta": -4,
+              "ci": [
+                -7,
+                -1
+              ]
+            },
+            {
+              "metric": "p50",
+              "delta": -44902.32320899999,
+              "ci": [
+                -67620.02100099997,
+                -22184.625417
+              ]
+            },
+            {
+              "metric": "p95",
+              "delta": -67620.02100099997,
+              "ci": [
+                -67620.02100099997,
+                -22184.625417
+              ]
+            },
+            {
+              "metric": "adoptionPct",
+              "delta": 100,
+              "ci": [
+                100,
+                100
+              ]
+            }
+          ]
+        }
+      ],
+      "counts": 6,
+      "calls": {
+        "root": 17,
+        "child": 18,
+        "code": 4
+      },
+      "formatErrors": 0,
+      "programErrors": [],
+      "effects": 0
+    }
+  ],
+  "whenToEnable": [
+    {
+      "suite": "s1",
+      "recommendation": "Chưa đủ dữ liệu live cho khuyến nghị."
+    }
+  ],
+  "limitations": {
+    "phase": "pilot",
+    "stop": "",
+    "notes": [
+      "Cohort tác giả đã thấy. Một cấu hình model live. Không quy đổi USD. Không đo RSS tổng. Bootstrap theo task × repeat, 2.000 mẫu. Pilot chỉ kiểm tra harness.",
+      "netPerPass dùng input chưa cache + output của mọi lượt chia số lượt đúng. totalPerPass tính cả cache.",
+      "p50/p95 tính bằng ms.",
+      "Δ là arm sau trừ arm gốc. CI ghi — khi một mẫu bootstrap có 0 lượt đúng và tỉ số không xác định."
+    ]
+  }
+}

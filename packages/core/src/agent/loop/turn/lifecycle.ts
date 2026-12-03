@@ -84,7 +84,7 @@ export async function executeTurn(state: TurnState) {
 
 export async function recoverTurnFailure(state: TurnState, error: unknown): Promise<void> {
   if (state.options.hooks?.onTerminalRecovery === undefined || state.signal.aborted || state.rootEnded
-    || errorCodeOf(error) === 'TOOL_ABORTED') throw error
+    || ['TOOL_ABORTED', 'LIFECYCLE_HOOK_STOP'].includes(errorCodeOf(error) ?? '')) throw error
   state.reason = { kind: 'error', failure: { code: errorCodeOf(error) ?? 'TURN_RUNTIME_ERROR',
     message: messageOf(error) } }
   await ensureTerminalAnswer(state)

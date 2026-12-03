@@ -1,3 +1,4 @@
+import { startChildWait } from '../tool/program-waits.ts'
 import { AGENT_CONTROL_TOOLS } from './control-tools.ts'
 import type { JsonObject } from '../../primitives/index.ts'
 import { defineTool, type ToolDefinition } from '../tool/definition.ts'
@@ -108,6 +109,7 @@ export function userInputTool(
       // Start the broker first: an event consumer may resolve synchronously, and
       // the waiter must already exist when the request event becomes visible.
       const unanswered = waitMs === undefined ? new AbortController().signal : AbortSignal.timeout(waitMs)
+      const resume = startChildWait(ctx)
       try {
         const pending = broker.request(request, AbortSignal.any([ctx.signal, unanswered]))
         // Observe the broker immediately, including rejection while publication
@@ -118,6 +120,7 @@ export function userInputTool(
         // answer arriving after it, or never, cannot keep the run waiting,
         // since `awaitsPerson` leaves no scheduler deadline above it.
         const response = await waitForInput(pending, unanswered, ctx.signal)
+        resume?.()
         await emit({ type: 'user-input-response', request, response })
         const result = finishInputResponse({
           response, questions, waitMs, unanswered, ctx, state, operation, accounting,
@@ -131,7 +134,7 @@ export function userInputTool(
           { error },
         )
         throw error
-      }
+      } finally { resume?.() }
     },
   })
 }

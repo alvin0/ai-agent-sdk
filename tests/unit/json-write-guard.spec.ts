@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ToolCallId } from '@alvin0/ai-agent-sdk-core'
 import {
   dispatchToolCall, ToolRegistry, validateJsonFileContent, type JsonWriteGuardOptions,
@@ -207,9 +207,26 @@ describe('portable JSON diagnostics', () => {
 })
 
 describe('resolved host targets and benchmark startup', () => {
-  it.each([
+  const directoryLink = process.platform === 'win32' ? 'junction' : 'dir'
+  let fileSymlinkUnavailable: string | undefined
+  beforeAll(async () => {
+    if (process.platform !== 'win32') return
+    const root = await mkdtemp(join(tmpdir(), 'json-guard-link-probe-'))
+    try {
+      await writeFile(join(root, 'target'), '')
+      await symlink('target', join(root, 'link'), 'file').catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EPERM') throw error
+        fileSymlinkUnavailable = 'Windows denied file symlink creation (EPERM)'
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.for([
     ['chat', 'write'], ['chat', 'edit'], ['agentcode', 'write'], ['agentcode', 'edit'],
-  ])('validates %s symlink targets before %s', async (host, operation) => {
+  ] as const)('validates %s symlink targets before %s', async ([host, operation], { skip }) => {
+    if (fileSymlinkUnavailable) skip(fileSymlinkUnavailable)
     const f = await fixture(host)
     await f.write('x.json', '[1, 2]')
     await symlink('x.json', join(f.root, 'alias.txt'))
@@ -227,7 +244,7 @@ describe('resolved host targets and benchmark startup', () => {
     const f = await fixture(host)
     const outside = await mkdtemp(join(tmpdir(), 'json-guard-outside-'))
     roots.push(outside)
-    await symlink(outside, join(f.root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(outside, join(f.root, 'linked'), directoryLink)
     expect((await f.write('linked/new/x.json', '{}')).isError).toBe(true)
     await expect(readFile(join(outside, 'new'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
@@ -235,7 +252,7 @@ describe('resolved host targets and benchmark startup', () => {
   it('resolves missing chat targets through symlink parents without creating directories', async () => {
     const f = await fixture('chat')
     await mkdir(join(f.root, 'actual'))
-    await symlink('actual', join(f.root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(join(f.root, 'actual'), join(f.root, 'linked'), directoryLink)
     expect(await f.write('linked/new/x.json', '[1 2]'))
       .toMatchObject({ isError: true, error: { code: 'INVALID_ARGUMENTS' } })
     await expect(readFile(join(f.root, 'actual/new'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -247,7 +264,7 @@ describe('resolved host targets and benchmark startup', () => {
     const f = await fixture('chat')
     const parent = await mkdtemp(join(tmpdir(), 'json-guard-root-'))
     roots.push(parent)
-    await symlink(f.root, join(parent, 'workspace'), process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(f.root, join(parent, 'workspace'), directoryLink)
     const tools = createSampleTools(join(parent, 'workspace'))
     const result = await dispatchToolCall({
       catalog: tools,
@@ -259,12 +276,13 @@ describe('resolved host targets and benchmark startup', () => {
     expect(await readFile(join(f.root, 'x.json'), 'utf8')).toBe('{}')
   })
 
-  it.each(['alias.txt', 'linked/x.json'])(
-    'preserves benchmark symlink rejection for %s writes and edits', async path => {
+  it.for(['alias.txt', 'linked/x.json'])(
+    'preserves benchmark symlink rejection for %s writes and edits', async (path, { skip }) => {
+      if (path === 'alias.txt' && fileSymlinkUnavailable) skip(fileSymlinkUnavailable)
       const f = await fixture('benchmark')
       await f.write('x.json', '[1, 2]')
-      await symlink('x.json', join(f.root, 'alias.txt'))
-      await symlink(f.root, join(f.root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
+      if (path === 'alias.txt') await symlink('x.json', join(f.root, 'alias.txt'))
+      else await symlink(f.root, join(f.root, 'linked'), directoryLink)
       const rejected = { isError: true, error: { message: expect.stringContaining('Symlinks are forbidden') } }
       expect(await f.write(path, '[3, 4]')).toMatchObject(rejected)
       expect(await f.edit(path, '1, 2', '3, 4')).toMatchObject(rejected)
@@ -272,7 +290,8 @@ describe('resolved host targets and benchmark startup', () => {
     },
   )
 
-  it('validates the actual chat suffix rather than a JSON-named symlink alias', async () => {
+  it('validates the actual chat suffix rather than a JSON-named symlink alias', async ({ skip }) => {
+    if (fileSymlinkUnavailable) skip(fileSymlinkUnavailable)
     const f = await fixture('chat')
     await f.write('x.txt', 'text')
     await symlink('x.txt', join(f.root, 'alias.json'))
@@ -281,7 +300,8 @@ describe('resolved host targets and benchmark startup', () => {
     expect(await readFile(join(f.root, 'x.txt'), 'utf8')).toBe('')
   })
 
-  it.each(['write', 'edit'])('rejects a chat symlink to an outside file before %s', async operation => {
+  it.for(['write', 'edit'])('rejects a chat symlink to an outside file before %s', async (operation, { skip }) => {
+    if (fileSymlinkUnavailable) skip(fileSymlinkUnavailable)
     const f = await fixture('chat')
     const outside = await mkdtemp(join(tmpdir(), 'json-guard-outside-'))
     roots.push(outside)
@@ -293,23 +313,24 @@ describe('resolved host targets and benchmark startup', () => {
     expect(await readFile(join(outside, 'x.json'), 'utf8')).toBe('[1, 2]')
   })
 
-  it('rejects dangling chat symlinks without creating their target', async () => {
+  it('rejects dangling chat symlinks without creating their target', async ({ skip }) => {
+    if (fileSymlinkUnavailable) skip(fileSymlinkUnavailable)
     const f = await fixture('chat')
-    await symlink('missing.json', join(f.root, 'alias.txt'))
+    await symlink('missing.json', join(f.root, 'alias.txt'), 'file')
     expect((await f.write('alias.txt', '[1 2]')).isError).toBe(true)
     await expect(readFile(join(f.root, 'missing.json'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it.each([undefined, {}])('fails clearly at benchmark startup with an unusable dist hook: %j', async hook => {
     vi.resetModules()
-    vi.doMock('../../packages/core/dist/tools.js', async importOriginal => ({
+    vi.doMock('@alvin0/ai-agent-sdk-core/tools', async importOriginal => ({
       ...await importOriginal<object>(), validateJsonFileContent: hook,
     }))
     try {
       await expect(import('../../test-human/multi-agent-bench/workspace.ts'))
         .rejects.toThrow('Benchmark requires core validateJsonFileContent; rebuild @alvin0/ai-agent-sdk-core')
     } finally {
-      vi.doUnmock('../../packages/core/dist/tools.js')
+      vi.doUnmock('@alvin0/ai-agent-sdk-core/tools')
       vi.resetModules()
     }
   })

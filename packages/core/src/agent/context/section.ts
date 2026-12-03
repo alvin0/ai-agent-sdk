@@ -212,12 +212,21 @@ export class ContextSectionRuntime {
     }
   }
 
+  private retract(section: ContextSection, node: LiveNode): void {
+    const text = retraction(section)
+    if (node.text === text) {
+      this.live.set(section.id, { ...node, revision: undefined, retracted: true })
+      return
+    }
+    this.write(section, text, { revision: undefined, retracted: true, previous: node.seq })
+  }
+
   private applyState(section: ContextSection, node: LiveNode | undefined, next: ContextSectionState | undefined): void {
     const input: ContextFacts = { node, next, bytes: 0 }
     const decision = contextAction(fact => readContextFact(input, fact), this.maxTextBytes)
     switch (decision) {
       case ContextAction.retract:
-        this.write(section, retraction(section), { revision: undefined, retracted: true, previous: node!.seq })
+        this.retract(section, node!)
         break
       case ContextAction.invalid:
         this.logger?.warn('context section returned an invalid state', { section: section.id })

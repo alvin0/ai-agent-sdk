@@ -249,7 +249,7 @@ export class RuntimeJsonlJournal {
     const day = now.toISOString().slice(0, 10)
     const id = safeSegmentId(this.options.segmentId())
     const name = `${day}-${process.pid}-${id}-${randomBytes(4).toString('hex')}.jsonl`
-    this.current = { name, day, handle: await openExclusiveFile(root, name), bytes: 0 }
+    this.current = { name, day, handle: await openExclusiveFile(root, name, 'positioned'), bytes: 0 }
   }
 
   private async rotateIfNeeded(root: string, incomingBytes: number): Promise<void> {

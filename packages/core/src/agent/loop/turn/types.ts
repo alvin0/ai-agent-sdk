@@ -39,6 +39,8 @@ export interface TurnFinalize {
 }
 
 export interface RunTurnOptions {
+  /** @internal Inspect late steering before capturing the model request. */
+  readonly lifecycleScope?: import('../../hooks/registry.ts').LifecycleScope
   /**
    * Lets a mode confirm an answer the budget forced, for up to
    * `bounds.finalizeSteps` more steps in which only `tools` run. The turn still

@@ -1,21 +1,13 @@
 /** The live session owns its active operation, run lifecycle, and team port. */
-import type {
-  RuntimeAgentHost,
-} from './session-host.ts'
-import type {
-  AgentInput,
-} from '../../agent/define/session/types.ts'
+import type { RuntimeAgentHost } from './session-host.ts'
+import type { AgentInput } from '../../agent/define/session/types.ts'
 import {
   isJsonValue, detachedFrozen, type JsonValue,
 } from '../../primitives/index.ts'
+import { freezeMessage } from '../../message/index.ts'
+import { streamRuntimeSession, type AgentSession } from '../../agent/define/session.ts'
 import {
-  freezeMessage,
-} from '../../message/index.ts'
-import {
-  streamRuntimeSession, type AgentSession,
-} from '../../agent/define/session.ts'
-import {
-  compactRuntimeSession, streamPendingRuntimeSession, type RuntimeSessionRunHandle,
+  compactRuntimeSession, releaseRuntimeSessionBinding, streamPendingRuntimeSession, type RuntimeSessionRunHandle,
 } from '../../agent/define/session/runtime-binding.ts'
 import type {
   AgentRunEvent,
@@ -76,6 +68,7 @@ interface RuntimeSessionValueInput {
 
 class RuntimeAgentSessionValue implements RuntimeAgentSession {
   private active: SessionOperation | undefined
+  private closing: Promise<void> | undefined
   private readonly observerTimeoutMs: number
   readonly teamPort: TeamSessionPort
 
@@ -108,6 +101,7 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   get isRunning(): boolean { return this.active !== undefined }
 
   stream(input: AgentInput, rawOptions?: RuntimeAgentInvocationOptions): RuntimeAgentRunHandle {
+    this.assertOpen()
     if (typeof input !== 'string') {
       if (input === null || typeof input !== 'object'
         || input.role !== 'user') throw new TypeError('Runtime input must be text or a user message')
@@ -166,6 +160,7 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   }
 
   async run(input: AgentInput, rawOptions?: RuntimeAgentInvocationOptions): Promise<RuntimeAgentResponse> {
+    this.assertOpen()
     const options = captureInvocationOptions(rawOptions, this.host.selection)
     const handle = this.stream(input, options)
     try {
@@ -184,6 +179,7 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   }
 
   inject(input: AgentInput): number {
+    this.assertOpen()
     this.host.operations.assertActive()
     this.assertOwnerActive()
     // A run in flight is the case steering exists for. The underlying session
@@ -204,6 +200,7 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   imageRetentionStats() { return this.session.imageRetentionStats() }
 
   async runPending(rawOptions?: RuntimeAgentInvocationOptions): Promise<RuntimeAgentResponse> {
+    this.assertOpen()
     const options = captureInvocationOptions(rawOptions, this.host.selection)
     const started = this.start(undefined, options)
     const handle = runtimeHandle(started.legacy, started.report, started.result, { nativeProvider: this.nativeProvider,
@@ -223,6 +220,7 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   snapshot(): RuntimeAgentSessionSnapshot { return this.session.snapshot() }
 
   compact(rawOptions?: RuntimeAgentInvocationOptions): Promise<CompactionResult | null> {
+    this.assertOpen()
     const options = captureInvocationOptions(rawOptions, this.host.selection)
     const operation = this.beginOperation()
     let pending: Promise<CompactionResult | null>
@@ -255,10 +253,30 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   }
 
   reset(): void {
+    this.assertOpen()
     this.host.operations.assertActive()
     this.assertOwnerActive()
     if (this.active !== undefined) throw new Error('Cannot reset while a runtime session is active')
     this.session.reset()
+  }
+
+  close(): Promise<void> {
+    if (this.closing !== undefined) return this.closing
+    if (this.host.operations.status !== 'active') return Promise.resolve()
+    if (this.ownerSignal !== undefined) return Promise.reject(new AgentSdkError(
+      'The team owns its member session lifetimes. Close the team instead.', 'TEAM_AGENT_OWNERSHIP_INVALID',
+    ))
+    if (this.active !== undefined) return Promise.reject(
+      new Error('Cannot close while a runtime session is active'),
+    )
+    this.closing = Promise.resolve().then(() => this.session.close())
+      .finally(() => releaseRuntimeSessionBinding(this.session))
+    return this.closing
+  }
+
+  async closeForTeam(): Promise<void> {
+    await this.whenIdle()
+    await this.session.lifecycle.close()
   }
 
   whenIdle(signal?: AbortSignal): Promise<void> {
@@ -297,6 +315,7 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
   }
 
   private beginOperation(): SessionOperation {
+    this.assertOpen()
     this.assertOwnerActive()
     if (this.active !== undefined) throw new Error('Cannot start while a runtime session is active')
     const operation: SessionOperation = { waiters: new Set() }
@@ -314,6 +333,10 @@ class RuntimeAgentSessionValue implements RuntimeAgentSession {
     if (this.ownerSignal?.aborted === true) {
       throw new AgentSdkError('Runtime team session is closed', 'TEAM_CLOSED')
     }
+  }
+
+  private assertOpen(): void {
+    if (this.closing !== undefined) throw new AgentSdkError('Runtime agent session is closed', 'SESSION_CLOSED')
   }
 
   private async observe(

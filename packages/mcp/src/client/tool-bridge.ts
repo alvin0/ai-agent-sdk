@@ -1,6 +1,6 @@
 import { type Client, type Tool } from '@modelcontextprotocol/client'
 import type { JsonValue } from '@alvin0/ai-agent-sdk-core'
-import type { ToolDefinition } from '@alvin0/ai-agent-sdk-core/tools'
+import { EXPERIMENTAL_NESTED_TOOL_ERROR_CODES, ToolError, type ToolDefinition } from '@alvin0/ai-agent-sdk-core/tools'
 import { beginIntegrationOperation, integrationErrorCode, type McpIntegrationFamily }
   from '../common/integration-operation.ts'
 import { McpRemoteToolError, normalizeResult, renderMcpResult } from './result.ts'
@@ -19,6 +19,7 @@ interface RemoteToolOwner {
 export function bridgeRemoteTool(
   owner: RemoteToolOwner, publicName: string, remote: Tool,
 ): ToolDefinition<Record<string, JsonValue>> {
+  const target = { remote, generation: owner.generation() }
   const inputSchema = isJsonObject(remote.inputSchema)
     ? structuredClone(remote.inputSchema)
     : { type: 'object', additionalProperties: true }
@@ -40,7 +41,7 @@ export function bridgeRemoteTool(
       if (!isJsonObject(raw)) throw new TypeError('MCP tool arguments must be a JSON object')
       return raw
     },
-    execute: (args, context) => executeRemoteTool(owner, remote, args, context),
+    execute: (args, context) => executeRemoteTool(owner, target, args, context),
     render: value => renderMcpResult(value),
     meta: () => ({ kind: 'mcp', serverName: owner.serverName, remoteToolName: remote.name }),
     ...(owner.trustReadOnlyAnnotations === true && remote.annotations?.readOnlyHint === true
@@ -52,9 +53,13 @@ export function bridgeRemoteTool(
 type RemoteToolContext = Parameters<ToolDefinition<Record<string, JsonValue>>['execute']>[1]
 
 async function executeRemoteTool(
-  owner: RemoteToolOwner, remote: Tool, args: Record<string, JsonValue>, context: RemoteToolContext,
+  owner: RemoteToolOwner, target: { remote: Tool; generation: Client | undefined },
+  args: Record<string, JsonValue>, context: RemoteToolContext,
 ) {
-  const generation = owner.generation()
+  const { remote, generation } = target
+  if (generation !== owner.generation()) throw ToolError.respondToModel(
+    'The MCP connection changed after tool discovery', EXPERIMENTAL_NESTED_TOOL_ERROR_CODES.STALE_CATALOG,
+  )
   if (generation === undefined) throw new Error(`MCP server '${owner.serverName}' is not connected`)
   const operation = beginIntegrationOperation(context.logger, owner.integrationFamily, 'tool-call')
   const attempt = operation.attempt(1)

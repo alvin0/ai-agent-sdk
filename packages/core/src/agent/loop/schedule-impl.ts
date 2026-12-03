@@ -5,7 +5,7 @@ import type { ToolExecutionResult } from '../tool/definition.ts'
 import { prepareToolCall, type ToolCallRequest } from '../tool/pipeline.ts'
 import { createToolAdmission } from './admission.ts'
 import { validPrograms, type StepRuntime } from './program.ts'
-import { start, drainSegment } from './schedule-dispatch.ts'
+import { start, dispatchExclusive, drainSegment } from './schedule-dispatch.ts'
 import { commit } from './schedule-commit.ts'
 import type { Slot } from './schedule-types.ts'
 import type { RunToolCallsOptions, ToolCallsOutcome, InternalScheduleOptions } from './schedule.ts'
@@ -27,6 +27,7 @@ export function createScheduleContext(
   const admission = createToolAdmission(admissionLimit)
   const step: StepRuntime = {
     admission, maxDurationMs, teardownTimeoutMs, maxResultBytes,
+    programCatalog: internal.programCatalog ?? options.catalog,
     programs, programResults: internal.programResults,
   }
   return { options, internal, step, maxParallel, maxResultBytes, action }
@@ -76,14 +77,14 @@ export async function runExclusive(
   index: number,
   prepared: ReturnType<typeof prepareToolCall>,
 ): Promise<ScheduleProgress> {
-  const slot = await start(context.options, prepared, context.step, context.internal)
-  const result = await commit(context.options, slot, context.maxResultBytes)
+  const { slot, result } = await dispatchExclusive(context.options, prepared, context.step, context.internal)
+  const concludedBy = slot.program?.concludedBy ?? (result.concludesTurn ? call.toolName : undefined)
   return {
     nextIndex: index + 1,
     results: [result],
     dispatched: slot.dispatched ? 1 : 0,
     declined: slot.declined === true ? 1 : 0,
-    ...(result.isError || !result.concludesTurn ? {} : { concludedBy: call.toolName }),
+    ...concludedBy === undefined ? {} : { concludedBy },
   }
 }
 
@@ -180,6 +181,7 @@ async function commitSegment(context: CommitSegmentContext): Promise<SchedulePro
 
 export function prepare(options: RunToolCallsOptions, call: ToolCallRequest) {
   return prepareToolCall({
+    publicErrorsOnly: options.publicErrorsOnly,
     catalog: options.catalog, call, position: options.position, signal: options.signal,
     ...(options.logger === undefined ? {} : { logger: options.logger }),
     ...options.interceptors === undefined ? {} : { interceptors: options.interceptors },

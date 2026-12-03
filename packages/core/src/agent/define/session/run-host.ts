@@ -14,7 +14,7 @@ export type SessionRunLedger = ReturnType<typeof createSessionLedger>
 
 export interface SessionRunHost extends Pick<AgentSession,
   'definition' | 'options' | 'currentHistory' | 'currentConversationId' | 'history'
-  | 'callConfig' | 'observeRoundBoundary' | 'runDefinition' | 'activeAdditionalInstructions'> {
+  | 'lifecycle' | 'callConfig' | 'observeRoundBoundary' | 'runDefinition' | 'activeAdditionalInstructions'> {
   readonly catalog: ToolCatalog | undefined
   readonly skillCatalog: SkillCatalog | undefined
   readonly compactor: ContextCompactor | undefined

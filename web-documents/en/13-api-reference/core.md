@@ -131,6 +131,7 @@ interface RuntimeAgentSession {
   snapshot(): RuntimeAgentSessionSnapshot
   compact(options?: RuntimeAgentInvocationOptions): Promise<CompactionResult | null>
   reset(): void
+  close(): Promise<void>
   whenIdle(signal?: AbortSignal): Promise<void>
   imageRetentionStats(): ImageRetentionSnapshot | undefined   // undefined without imageRetention
 }
@@ -232,6 +233,31 @@ import {
 It re-exports the same runtime types as the root — `AgentRuntime`,
 `RuntimeAgent`, `RuntimeAgentSession`, `RunReport`, `RunTerminalRecord`,
 `SupportSafeError` — so an agent-focused module needs only this specifier.
+
+### Lifecycle hooks
+
+Only from `/agent`; the root facade does not re-export them.
+
+```ts
+defineHooks<const T extends HooksConfig>(config: T): T
+
+HOOK_EVENT_NAMES                       // the 21 event names
+HOOK_MATCH_FIELD                       // event → input field its matcher tests
+DEFAULT_HOOK_TIMEOUT_MS                // 60_000
+DEFAULT_STOP_HOOK_CONTINUATION_LIMIT   // 8
+```
+
+Types: `HooksConfig`, `LifecycleHooksConfig` (`HooksConfig | readonly HooksConfig[]`),
+`HookRegistration` (`id`, `matcher`, `handler`, `timeoutMs`, `onFailure`,
+`async`), `HookHandler`, `HookInput`, `HookOutput`, `HookEventName`,
+`HookEventInputMap`, `HookEventOutputMap`, `HookBaseInput`, `HookCommonOutput`,
+`HookErrorInfo`, `HookFailurePolicy`, `HookMessageEvent` (the
+`hook-system-message` run event).
+
+Pass the config as `lifecycleHooks` to `createSession`/`resumeSession` on a
+`defineAgent()` agent, to `runAgent`, or to `createManagedAgentTeam`. Out-of-process
+handlers live in `@alvin0/ai-agent-sdk-hooks-node`. See
+[Lifecycle Hooks](/en/02-agents/hooks).
 
 ---
 

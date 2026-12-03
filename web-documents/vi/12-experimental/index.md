@@ -49,12 +49,12 @@ HTTP**, và phương án dự phòng cố ý quan sát được để một tri�
 
 | Thuộc tính | Trạng thái |
 | --- | --- |
-| Phiên bản | `0.1.18` |
+| Phiên bản | `0.1.19` |
 | Publish npm | Merge vào `main` kích hoạt publish sau các kiểm tra |
 | Quy trình release | Merge vào `main` kích hoạt publish npm có gate và provenance |
 
 ```bash
-pnpm add ./artifacts/alvin0-ai-agent-sdk-core-0.1.18.tgz
+pnpm add ./artifacts/alvin0-ai-agent-sdk-core-0.1.19.tgz
 ```
 
 Mọi lệnh `pnpm add @alvin0/ai-agent-sdk-...` trong tài liệu này dùng đúng tên
@@ -86,6 +86,20 @@ hiện có. `defineActionFusion` tạo cặp tool/grant cho chuỗi tuần tự;
 cung cấp rollback hay tự replay mutation.
 Xem [program tool](/vi/12-experimental/programmatic-tools) và
 [nâng cấp từ 0.1.4](/vi/01-introduction/upgrading-from-0-1-4).
+
+## 6. Code mode là opt-in theo từng agent
+
+| Package | Runtime | Vai trò |
+| --- | --- | --- |
+| `@alvin0/ai-agent-sdk-code-mode` | Universal | Hợp đồng executor, `codeMode`, `createCodeModeTool`, MCP tool `code` |
+| `@alvin0/ai-agent-sdk-code-mode-quickjs` | Node 22.18+ | Executor QuickJS/WASM trong worker của Node |
+
+Code mode cho phép model viết một chương trình gọi các tool được grant dưới dạng
+`tools.name(args)`. Nó vẫn tắt cho tới khi agent đặt `experimentalCodeMode` và có
+executor được cấu hình; thiếu executor thì fail closed. Child call vẫn đi qua đủ
+các bước policy, approval và interceptor như lời gọi trực tiếp. Chỉ bật cho agent
+có công việc phân trang, lọc, join hoặc tổng hợp nhiều kết quả tool.
+Xem [code mode](/vi/12-experimental/code-mode).
 
 ## Phần nào *không* tạm thời
 

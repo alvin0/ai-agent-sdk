@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { nodeTypeScriptFlags } from '../../helpers/node-typescript-flags.ts'
 import { expect, it } from 'vitest'
 
 it('collects cancelled idle waiters while the session operation remains active', () => {
@@ -49,6 +50,6 @@ it('collects cancelled idle waiters while the session operation remains active',
     await runtime.close()
   `
   expect(() => execFileSync(process.execPath, [
-    '--expose-gc', '--experimental-transform-types', '--no-warnings', '--input-type=module', '-e', script,
-  ], { timeout: 15_000, stdio: 'pipe' })).not.toThrow()
-})
+    '--expose-gc', ...nodeTypeScriptFlags, '--no-warnings', '--input-type=module', '-e', script,
+  ], { timeout: 60_000, stdio: 'pipe' })).not.toThrow()
+}, 90_000) // above the child deadline: the probe transforms TypeScript at boot (~13s alone, more under a parallel run)

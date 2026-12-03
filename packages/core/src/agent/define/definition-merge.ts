@@ -1,3 +1,4 @@
+import { codeModeField } from '../tool/code-mode.ts'
 import type { AgentDefinition, AgentDefinitionInput, AgentDefinitionOverrides } from './definition.ts'
 import type { AgentCompactionConfig, AgentCompactionOptions } from '../memory/compaction-config.ts'
 
@@ -16,6 +17,7 @@ export function mergedInput(
   const inputModalities = mergedField('inputModalities', source, overrides)
   const providerOptions = mergedField('providerOptions', source, overrides)
   return {
+    ...codeModeField(mergedField('experimentalCodeMode', source, overrides)),
     id: mergedField('id', source, overrides),
     name: mergedField('name', source, overrides),
     ...(description === undefined ? {} : { description }),

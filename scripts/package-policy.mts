@@ -96,6 +96,9 @@ export const PACKAGE_RULES: Readonly<Record<string, PackageRule>> = {
   [scoped('instructions-node')]: {
     runtime: 'node', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [],
   },
+  [scoped('hooks-node')]: {
+    runtime: 'node', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [],
+  },
   [scoped('mcp')]: {
     runtime: 'universal',
     workspaceDependencies: [scoped('core'), scoped('mcp-server')],
@@ -118,6 +121,13 @@ export const PACKAGE_RULES: Readonly<Record<string, PackageRule>> = {
     runtime: 'node',
     workspaceDependencies: [scoped('core')],
     externalRuntimeDependencies: ['@a2a-js/sdk'],
+  },
+  [scoped('code-mode')]: {
+    runtime: 'universal', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [],
+  },
+  [scoped('code-mode-quickjs')]: {
+    runtime: 'node', workspaceDependencies: [scoped('core'), scoped('code-mode')],
+    externalRuntimeDependencies: ['quickjs-emscripten'],
   },
   [scoped('sandbox')]: {
     runtime: 'universal', workspaceDependencies: [], externalRuntimeDependencies: [],

@@ -1,6 +1,6 @@
 {
   "name": "@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Native Node-API binding for ai-agent-sdk core on win32-arm64-msvc",
   "license": "MIT",
   "repository": {

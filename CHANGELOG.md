@@ -2,6 +2,72 @@
 
 All notable changes to the AI Agent SDK are documented in this file.
 
+## 0.1.19 - 2026-12-03
+
+### Added
+
+- `RuntimeAgentSession.close()` permanently closes a standalone session and fires
+  `SessionEnd` once for a started lifecycle. It rejects during active work, so
+  callers can wait with `whenIdle()` before closing. The team owns member sessions.
+
+- Lifecycle hooks in core. Pass `lifecycleHooks` (one `HooksConfig` or an array) to runtime agent
+  definitions, runtime or `defineAgent()` sessions, `runAgent`, and managed teams. Runtime definitions
+  register their hooks before session hooks. The 21 events include `SessionStart`, `SessionEnd`,
+  `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PermissionDenied`, `PostToolUse`,
+  `PostToolUseFailure`, `PostToolBatch`, `Stop`, `StopFailure`, `PreCompact`, `PostCompact`,
+  `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `InstructionsLoaded`,
+  `PreModelSwitch`, `PostModelSwitch` and `Notification`. Hooks compile onto the existing tool
+  interceptors, turn hooks and approval broker, so a hook decision goes through the same policy path
+  as a direct call.
+  - Matchers are an exact name, a `|` list, `'*'` or an unanchored `RegExp`, tested against the
+    field `HOOK_MATCH_FIELD` names for the event.
+  - Matching handlers run concurrently. `PreToolUse` resolves deny > ask > allow, `PermissionRequest`
+    resolves abort > deny > allow, `block` wins and `additionalContext` is concatenated. Conflicting
+    `updated*` outputs count as a hook failure.
+  - `continue: false` stops the run with its `stopReason`. `systemMessage` reaches the application as
+    a `hook-system-message` run event and never reaches the model.
+  - Each handler has a deadline (`DEFAULT_HOOK_TIMEOUT_MS`, 60 s), an `onFailure` policy
+    (`ignore` by default, or `block`) and an optional fire-and-forget `async` mode: the event does
+    not wait, and only `systemMessage` and `additionalContext` are delivered, on the next step. `Stop` hooks may continue the run at most `DEFAULT_STOP_HOOK_CONTINUATION_LIMIT`
+    (8) times; `stopHookActive` tells the handler it is running for a continuation.
+  - `defineHooks`, `HOOK_EVENT_NAMES` and the per-event input and output types are exported from
+    `@alvin0/ai-agent-sdk-core/agent`. See the [hooks guide](docs/hooks.md).
+- `@alvin0/ai-agent-sdk-hooks-node` runs hooks out of process with the Claude Code wire protocol.
+  `commandHook` runs a command with snake_case JSON on stdin: exit 0 returns JSON or plain text,
+  exit 2 blocks with stderr as the reason, and any other exit raises `HookHandlerError`. `httpHook`
+  POSTs the same payload to an endpoint. `loadHooksSettings` merges the `hooks` blocks of
+  Claude Code style settings files into one `HooksConfig` and honours `disableAllHooks`.
+- Experimental code mode packages:
+  - `@alvin0/ai-agent-sdk-code-mode` defines the `CodeModeExecutor` contract and `createCodeModeTool`.
+  - `@alvin0/ai-agent-sdk-code-mode-quickjs` provides `createQuickJsCodeExecutor`, a QuickJS/WASM executor in a Node worker.
+
+  Enable code mode with `experimentalCodeMode`: `codeMode({ executor })` in the runtime configuration, then `true` or a grant object per agent or session. Programs call other tools only through the scheduler's nested tool port; `experimentalPrograms` remains the lower-level grant seam. Children go through the same policy, approval and interceptor stages as direct calls. A missing executor fails closed with `EXECUTOR_UNAVAILABLE`. Defaults are 60 s wall clock and 5 s guest CPU. This promotes the `samples/programmatic-tools` executor to packages.
+- Configure experimental code mode per agent with a shared runtime executor and narrower session grants.
+  QuickJS accepts fenced code, arrows and final expressions, closes logs before projection, fills omitted limits, rejects `wallMs` and `cpuMs` above the platform timer limit, reports named and aggregate usage separately,
+  and excludes child approval and user-input waits (only the body for custom human-facing tools) from turn, executor and program deadlines.
+- Code mode exposes granted tools as `tools.name(args)` with TypeScript declarations refreshed each model round.
+  Use `exposure: 'code-only'` on a program grant to require calls through the program.
+- Code mode and program grants accept `{ source }` selectors and up to 256 existing tools. Missing names consume no slots.
+- Publish a single experimental MCP `code` tool over explicitly granted local and upstream tools. Each request releases its pinned upstream generation on completion, rejection, or cancellation. Discovery fits custom descriptions and grant notes within 16 KiB. Calls report oversized grants and preserve public child interceptor errors while redacting internal exceptions.
+
+### Changed
+
+- A forced `toolChoice` naming a child hidden before any model request now raises `TypeError`. Managed leads can force a visible program tool. Final requests validate their effective choice.
+- Native tools remain model-facing, and active explicit grants naming them raise `TypeError`.
+
+### Fixed
+
+- Narrowing a code grant preserves agent-level `code-only` visibility for inherited grants of any size. Visibility resolves once per catalog snapshot.
+- Program tool names can no longer collide with reserved SDK mode control names. Completion controls always stay at the top level. A concluding child ends the turn after the program result enters history.
+- Resuming with code mode disabled restores normal tools and retracts SDK-owned program declarations once.
+- Code mode shows executor-specific call syntax, guides sampling and aggregation, and includes JSON diagnostics on every program failure.
+- The Node observation journals write segments with explicit offsets instead of append-only handles.
+  Windows cannot truncate an append-only handle, so a failed write could not be rolled back there;
+  a retried write now resumes at the committed size.
+- On Windows, replacing a journal cursor retries a bounded number of times when another process
+  (antivirus, the search indexer) briefly holds the file open, instead of failing the commit with
+  `EPERM`.
+
 ## 0.1.18 - 2026-11-19
 
 ### Added

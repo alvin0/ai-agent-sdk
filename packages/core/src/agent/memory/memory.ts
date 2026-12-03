@@ -29,6 +29,8 @@ export interface AgentMemoryItem {
 export interface AgentMemorySnapshot {
   readonly version: 1
   readonly items: readonly AgentMemoryItem[]
+  /** The application supplied the reserved original-objective record. */
+  readonly explicitOriginalObjective?: true
 }
 
 export interface AgentMemoryConfigInput {
@@ -56,6 +58,7 @@ export interface AgentMemoryConfig {
 
 export class AgentMemory {
   private readonly records = new Map<string, AgentMemoryItem>()
+  private explicitOriginalObjective = false
   private readonly limits: Pick<AgentMemoryConfig, 'maxItems' | 'maxItemChars' | 'maxStoredChars'>
   private readonly capacity: ReturnType<typeof createMemoryCapacity>
 
@@ -81,11 +84,18 @@ export class AgentMemory {
       validateItem(item)
       memory.restoreItem(item)
     }
+    memory.explicitOriginalObjective = snapshot.explicitOriginalObjective === true
     return memory
   }
 
   /** Add or update one stable memory item. Supplying the same id is an upsert. */
   remember(input: AgentMemorySeed): AgentMemoryItem {
+    const item = this.store(input)
+    if (item.id === 'original-objective') this.explicitOriginalObjective = item.kind === 'objective'
+    return item
+  }
+
+  private store(input: AgentMemorySeed): AgentMemoryItem {
     validateSeed(input)
     const explicitId = input.id
     const generatedId = explicitId == null ? this.capacity.nextId() : undefined
@@ -119,6 +129,7 @@ export class AgentMemory {
     if (item === undefined) return false
     this.capacity.forget(item.content.length)
     this.records.delete(id)
+    if (id === 'original-objective') this.explicitOriginalObjective = false
     return true
   }
 
@@ -130,18 +141,33 @@ export class AgentMemory {
     return Object.freeze({
       version: 1,
       items: Object.freeze(this.items().map(item => Object.freeze(structuredClone(item)))),
+      ...(this.explicitOriginalObjective ? { explicitOriginalObjective: true as const } : {}),
     })
   }
 
   /** Capture the first user request verbatim enough to survive every later compaction. */
   captureOriginalObjective(message: UserMessage): AgentMemoryItem | undefined {
     if ([...this.records.values()].some(item => item.kind === 'objective')) return undefined
-    const text = collectTextPrefix(message, this.limits.maxItemChars).trim()
-    return this.remember({
+    return this.store({
       id: 'original-objective',
       kind: 'objective',
-      content: text.length > 0 ? text : '[The original request contained non-text input.]',
+      content: this.objectiveText(message),
     })
+  }
+
+  /** @internal Keep a pending prompt's automatically captured objective in sync with its rewrite. */
+  rewriteCapturedObjective(originals: readonly UserMessage[], rewritten: UserMessage): void {
+    const captured = this.records.get('original-objective')
+    if (this.explicitOriginalObjective || captured?.kind !== 'objective') return
+    const content = this.objectiveText(rewritten)
+    if (captured.content !== content && originals.some(original => captured.content === this.objectiveText(original))) {
+      this.store({ id: captured.id, kind: 'objective', content })
+    }
+  }
+
+  private objectiveText(message: UserMessage): string {
+    const text = collectTextPrefix(message, this.limits.maxItemChars).trim()
+    return text || '[The original request contained non-text input.]'
   }
 
   /** Render bounded pinned context, ordered by importance rather than insertion accident. */
@@ -257,10 +283,15 @@ function collectTextPrefix(message: UserMessage, maxChars: number): string {
 }
 
 function validateSnapshot(snapshot: AgentMemorySnapshot): void {
-    if (typeof snapshot !== 'object' || snapshot === null
-      || snapshot.version !== 1 || !Array.isArray(snapshot.items)) {
-      throw new TypeError('unsupported agent memory snapshot')
-    }
+  if (typeof snapshot !== 'object' || snapshot === null
+    || snapshot.version !== 1 || !Array.isArray(snapshot.items)
+    || (snapshot.explicitOriginalObjective !== undefined && snapshot.explicitOriginalObjective !== true)) {
+    throw new TypeError('unsupported agent memory snapshot')
+  }
+  if (snapshot.explicitOriginalObjective && !snapshot.items.some(item => item?.id === 'original-objective'
+    && item.kind === 'objective')) {
+    throw new TypeError('explicitOriginalObjective requires an original-objective memory item')
+  }
 }
 
 function validateInjectedLimit(maxInjectedChars: number): void {

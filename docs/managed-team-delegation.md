@@ -62,20 +62,23 @@ verify changes, and return concise evidence or a concrete blocker.
 Generated workers inherit the lead definition's and lead session's eligible application tools only
 when no explicit worker tools, `workerTemplate`, or `workerFactory` is supplied. Templates/factories
 keep only their own definition tools; no lead tools are added. `inheritLeadTools: false` disables
-automatic inheritance, including the lead definition's application tools, provider-native tools,
+automatic inheritance, including the lead definition's application tools, code executor, provider-native tools,
 skill sources, and skill ID allowlist. With generated workers, that leaves no application/native tools
 or skills unless the host supplies explicit worker grants. Worker session `skills` still work without
 the lead's allowlist; use a `workerTemplate` or `workerFactory` to supply native tools and/or a worker
 skill allowlist explicitly. Custom templates/factories retain their own native tools and skills.
 
-Use `leadOnlyTools: ['deploy', 'commit']` to exclude host tools from inheritance. Team tools, managed
+Use `leadOnlyTools: ['deploy', 'commit']` to exclude host tools from inheritance. Include the configured
+code tool name (default `run_code`) to keep the code executor on the lead. Team tools, managed
 controls, agent completion/user-input controls, and tools marked `awaitsPerson` are always excluded.
 Custom user-input names without that metadata must be listed in `leadOnlyTools`. These exclusions
 apply to inheritance; explicit worker tools and custom definitions remain host-owned. Team reporting
 tools are created with the worker's own identity, under the existing `workerTeamTools` setting.
 
 Inheritance fails closed with a host-facing error if the lead has interceptors or an approval broker
-and the worker does not explicitly supply the same interceptor array and broker object. Static options
+and the worker does not explicitly supply the same interceptor array and broker object. For lead-local
+synchronous `PreToolUse`, `PermissionRequest`, `PostToolUse` or `PostToolBatch` registrations, supply
+the same lifecycle hook configuration objects in the worker options or register the gates team-wide. Static options
 fail at team construction; a `workerSessionOptionsFactory` is checked at each spawn. The SDK
 does not assume a different policy is equivalent or copy session-bound guard closures automatically.
 The check uses the final merged worker session options, including per-worker overrides. Either share
@@ -110,8 +113,9 @@ worker use, including concurrent execution across sessions. The SDK does not clo
 tools, never a source of tool implementations. Unknown names grant nothing. The role is applied
 after all host worker overrides, including `workerFactory` and `workerSessionOptionsFactory`.
 Allowlist arrays are copied when constructing the team so later host mutation cannot widen a role.
-Restricted roles also disable provider-native tools, skill discovery and activation, and experimental
-program grants, and cap team tools at reporting so they cannot issue active peer follow-ups.
+Restricted roles also disable provider-native tools, skill discovery and activation, and
+`experimentalPrograms`, and cap team tools at reporting so they cannot issue active peer follow-ups.
+A definition with `experimentalCodeMode` keeps code mode when the role lists its code tool name.
 SDK reporting and scoped dependency-result readers remain available independently of application tools.
 
 The built-in explorer/reviewer presets have no application tools until the host supplies

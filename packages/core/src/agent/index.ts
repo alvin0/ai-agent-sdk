@@ -1,3 +1,5 @@
+export * from './hooks/types.ts'
+export type { HookMessageEvent, LifecycleHooksConfig } from './hooks/registry.ts'
 export * from './team/index.ts'
 export * from './accounting/index.ts'
 export * from './define/index.ts'

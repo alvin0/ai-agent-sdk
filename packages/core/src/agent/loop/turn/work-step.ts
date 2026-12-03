@@ -14,6 +14,7 @@ import { forceAnswer } from './final-round.ts'
 import { toolRoundPolicy, ToolRoundPolicy } from './tool-round-policy.ts'
 import { turnStepsAvailable } from './turn-limits.ts'
 
+import { runOptionalHook } from './hooks.ts'
 import type { TurnState } from './state.ts'
 
 type Round = Awaited<ReturnType<typeof modelRound>>
@@ -114,6 +115,14 @@ export async function dispatchWorkRound(state: TurnState, round: Round, step: nu
   const prepared = prepareDispatch({ ...state, round })
   const scheduled = await dispatchRoundTools({ ...state, ...prepared, round, step })
   recordDispatch(state, round, prepared, scheduled)
+  const afterToolBatch = state.options.hooks?.afterToolBatch
+  if (afterToolBatch !== undefined && scheduled.results.length > 0) {
+    const calls = scheduled.results.map((result, index) => ({
+      toolName: round.calls[index]!.toolName, toolCallId: round.calls[index]!.callId, isError: result.isError,
+    }))
+    await runOptionalHook(({ signal }) => afterToolBatch(calls, signal), [{ signal: state.signal }],
+      state.options, { signal: state.signal, name: 'afterToolBatch' })
+  }
   await state.emit({ type: 'step-end', turn: state.turn, step, trace: round.trace })
   const repeatedLimit = recordProgress(state, round, prepared, scheduled)
   return finishDispatch(state, { round, prepared, scheduled, repeatedLimit })

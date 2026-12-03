@@ -18,15 +18,15 @@ import type { TokenUsage } from '../../stream/index.ts'
 import type { History } from '../history/history.ts'
 import { rememberDetachedMessage } from '../../message/detached.ts'
 import { isStoredHistorySurface, type HistorySurfaceNode } from '../history/project.ts'
-import { retainLatestImagesInMessages } from '../history/image-retention.ts'
 import type {
   AgentMaintenanceEvent, BeforeStepContext, CompactionBackoffReason, CompactionTrigger, RequestErrorContext,
 } from '../loop/events.ts'
 import type { AgentCompactionConfig } from './compaction-config.ts'
+import type { LifecycleScope } from '../hooks/registry.ts'
 import type { RunReport } from '../accounting/delivery-types.ts'
 import { selectMeasuredCompactablePrefix } from './compaction-prefix.ts'
 import { createCompactionState } from './compaction-state.ts'
-import { pruneToolResults } from './surface-compaction.ts'
+import { compactionModelView, pruneToolResults } from './surface-compaction.ts'
 import { estimateContextTokens, measureContextWithEstimates } from './token-estimator.ts'
 
 export interface CompactionResult {
@@ -48,7 +48,12 @@ export interface CompactionResult {
   readonly report?: RunReport
 }
 
+type CompactionInvocation = {
+  signal: AbortSignal; deadline: AbortSignal; operationSignal: AbortSignal
+  emit: ((event: AgentMaintenanceEvent) => Promise<void>) | undefined
+}
 export interface ContextCompactorOptions {
+  readonly lifecycle?: () => LifecycleScope | undefined
   readonly registry: ModelRegistry
   /**
    * The call configuration in force RIGHT NOW, not when the compactor was built.
@@ -64,25 +69,6 @@ export interface ContextCompactorOptions {
   readonly pinnedMessages?: () => readonly Message[]
   readonly tools: () => readonly ModelToolSchema[]
   readonly policy: AgentCompactionConfig
-}
-
-/**
- * The surface as the model request will see it, with the history's image
- * retention applied, so pressure, selection, and summaries measure the same
- * images the model actually receives.
- */
-function modelView(
-  history: History, surface: readonly HistorySurfaceNode[], pinned: readonly Message[],
-): { pinned: readonly Message[]; surface: readonly HistorySurfaceNode[] } {
-  const policy = history.imageRetentionPolicy()
-  if (policy === undefined) return { pinned, surface }
-  const { messages } = retainLatestImagesInMessages([...pinned, ...surface.map(node => node.message)], policy)
-  return {
-    pinned: messages.slice(0, pinned.length),
-    surface: Object.freeze(surface.map((node, index) => Object.freeze({
-      seq: node.seq, message: messages[pinned.length + index]!,
-    }))),
-  }
 }
 
 function measureCompactionRequest(
@@ -143,7 +129,8 @@ export class ContextCompactor {
       if (lastResult?.thresholdTokens !== undefined) {
         this.state.finishPressure(lastResult.estimatedTokensAfter, lastResult.thresholdTokens)
       }
-    } catch {
+    } catch (error) {
+      if (errorCode(error) === 'LIFECYCLE_HOOK_STOP') throw error
       // Pressure maintenance is fail-open; the provider's canonical overflow
       // error still gets one forced recovery path below. Avoid retrying the same
       // broken maintenance request on every tool step and flooding logs/traces.
@@ -163,7 +150,8 @@ export class ContextCompactor {
       if (result === null || context.signal.aborted) return undefined
       this.state.completeOverflow()
       return 'retry'
-    } catch {
+    } catch (error) {
+      if (errorCode(error) === 'LIFECYCLE_HOOK_STOP') throw error
       return undefined
     }
   }
@@ -188,31 +176,58 @@ export class ContextCompactor {
     operationSignal.throwIfAborted()
     this.active = true
     try {
-      const plan = await this.prepareCompaction(trigger, operationSignal)
-      if (plan === null) return null
-      return await this.executeCompaction(plan, { trigger, signal, deadline, operationSignal, emit })
+      return await this.compactWithLifecycle(trigger, { signal, deadline, operationSignal, emit })
     } finally {
       this.active = false
     }
   }
 
-  private async prepareCompaction(trigger: CompactionTrigger, operationSignal: AbortSignal) {
+  private async compactWithLifecycle(
+    trigger: CompactionTrigger, invocation: CompactionInvocation,
+  ): Promise<CompactionResult | null> {
+    const { operationSignal } = invocation
+    const candidate = await this.compactionCandidate(trigger, operationSignal)
+    if (candidate === null) return null
+    const scope = this.input.lifecycle?.()
+    const before = await scope?.fire('PreCompact', { trigger }, operationSignal)
+    scope?.assertRunning()
+    operationSignal.throwIfAborted()
+    if (before?.decision === 'block') return null
+    const plan = await this.prepareCompaction(trigger, operationSignal, candidate)
+    if (plan === null) return null
+    const result = await this.executeCompaction(plan, {
+      ...invocation, trigger, instructions: before?.customInstructions,
+    })
+    if (scope !== undefined) {
+      await scope.fire('PostCompact', { trigger, summary: result.summary }, operationSignal)
+      scope.assertRunning()
+    }
+    return result
+  }
+
+  private async compactionCandidate(trigger: CompactionTrigger, operationSignal: AbortSignal) {
     const history = this.input.history()
-    let raw = history.surface()
+    const raw = history.surface()
     if (raw.length < 2) return null
     const tools = this.input.tools()
     const system = this.input.system()
-    let { pinned, surface } = modelView(history, raw, this.input.pinnedMessages?.() ?? [])
-    let measured = measureCompactionRequest(system, tools, pinned, surface)
-    let budget = await this.resolveBudget(measured.total, operationSignal)
+    const { pinned, surface } = compactionModelView(history, raw, this.input.pinnedMessages?.() ?? [])
+    const measured = measureCompactionRequest(system, tools, pinned, surface)
+    const budget = await this.resolveBudget(measured.total, operationSignal)
     operationSignal.throwIfAborted()
     if (belowPressure(trigger, budget, measured.total, true)) return null
+    return { history, raw, tools, system, pinned, surface, measured, budget }
+  }
+
+  private async prepareCompaction(trigger: CompactionTrigger, operationSignal: AbortSignal,
+    candidate: NonNullable<Awaited<ReturnType<ContextCompactor['compactionCandidate']>>>) {
+    const { history, raw, tools, system } = candidate
+    let { pinned, surface, measured, budget } = candidate
     // Pruning rewrites stored entries, so it reads the raw surface; a retained
     // view would persist image placeholders into history.
     const pruned = pruneToolResults(history, raw, this.input.policy.maxToolResultChars)
     if (pruned > 0) {
-      raw = history.surface()
-      const view = modelView(history, raw, this.input.pinnedMessages?.() ?? [])
+      const view = compactionModelView(history, history.surface(), this.input.pinnedMessages?.() ?? [])
       pinned = view.pinned
       surface = view.surface
       measured = measureCompactionRequest(system, tools, pinned, surface)
@@ -241,13 +256,7 @@ export class ContextCompactor {
 
   private async executeCompaction(
     plan: NonNullable<Awaited<ReturnType<ContextCompactor['prepareCompaction']>>>,
-    invocation: {
-      trigger: CompactionTrigger
-      signal: AbortSignal
-      deadline: AbortSignal
-      operationSignal: AbortSignal
-      emit: ((event: AgentMaintenanceEvent) => Promise<void>) | undefined
-    },
+    invocation: CompactionInvocation & { instructions: string | undefined; trigger: CompactionTrigger },
   ): Promise<CompactionResult> {
     const { history, totalBefore } = plan
     const { trigger, signal, deadline, emit } = invocation
@@ -280,6 +289,7 @@ export class ContextCompactor {
   private async completeCompaction(
     plan: NonNullable<Awaited<ReturnType<ContextCompactor['prepareCompaction']>>>,
     invocation: {
+      instructions: string | undefined
       trigger: CompactionTrigger
       operationSignal: AbortSignal
       emit: ((event: AgentMaintenanceEvent) => Promise<void>) | undefined
@@ -292,7 +302,8 @@ export class ContextCompactor {
       type: 'compaction-start', compactionId, trigger, estimatedInputTokens: totalBefore,
     })
     const summarized = await new CompactionSummarizer(this.input, this).summarize(
-      [...pinned, ...selected.map(node => node.message)], system, tools, operationSignal,
+      [...pinned, ...selected.map(node => node.message)], system, tools,
+      { signal: operationSignal, customInstructions: invocation.instructions },
     )
     // Adapters are contractually expected to honor cancellation, but the
     // compactor must not commit stale maintenance if one fails to do so.

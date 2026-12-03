@@ -94,7 +94,9 @@ function captureToolCatalog(value: unknown): ToolCatalog | undefined {
   const catalog = objectValue(value) as ToolCatalog
   const get = method(catalog, 'get'), has = method(catalog, 'has'), names = method(catalog, 'names')
   const schemas = method(catalog, 'schemas'), executionMode = method(catalog, 'executionMode')
+  const forRequest = catalog.experimentalForRequest
   return Object.freeze({
+    ...forRequest && { experimentalForRequest: (signal: AbortSignal) => forRequest.call(catalog, signal) },
     get: (name: string) => Reflect.apply(get, catalog, [name]) as ReturnType<ToolCatalog['get']>,
     has: (name: string) => Reflect.apply(has, catalog, [name]) as boolean,
     names: () => Reflect.apply(names, catalog, []) as readonly string[],

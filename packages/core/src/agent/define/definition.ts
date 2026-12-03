@@ -1,3 +1,5 @@
+import { bindCodeMode, captureAgentCodeMode, codeModeField, type ExperimentalCodeModeConfig,
+} from '../tool/code-mode.ts'
 /** Declarative, code-first agent definitions. */
 
 import type { ModelOutputFormat, ToolChoice, NativeToolSchema, ModelModality } from '../../contract/index.ts'
@@ -43,6 +45,7 @@ export interface AgentProviderOptions {
 }
 
 export interface AgentDefinitionInput {
+  readonly experimentalCodeMode?: true | ExperimentalCodeModeConfig
   /** Stable code-owned identity used by traces and catalogs. */
   readonly id: string
   /** Human-readable display name; defaults to `id`. */
@@ -109,6 +112,7 @@ export interface AgentDefinitionInput {
 }
 
 export interface AgentDefinition {
+  readonly experimentalCodeMode?: true | ExperimentalCodeModeConfig
   readonly id: string
   readonly name: string
   readonly description: string | undefined
@@ -149,6 +153,7 @@ export type AgentDefinitionOverrides = Partial<Omit<AgentDefinitionInput, 'id'>>
 export type CloneAgentOverrides = AgentDefinitionOverrides & { readonly id: string }
 
 class DefinedAgentValue implements DefinedAgent {
+  readonly experimentalCodeMode?: true | ExperimentalCodeModeConfig
   readonly id: string
   readonly name: string
   readonly description: string | undefined
@@ -177,6 +182,8 @@ class DefinedAgentValue implements DefinedAgent {
 
   constructor(input: AgentDefinitionInput) {
     validateDefinition(input)
+    const code = bindCodeMode(undefined, captureAgentCodeMode(input.experimentalCodeMode))
+    Object.assign(this, codeModeField(code))
     this.id = input.id
     this.name = input.name ?? input.id
     this.description = input.description

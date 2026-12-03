@@ -2,13 +2,16 @@
 import { spawn } from 'node:child_process'
 import { cp, mkdir, mkdtemp, realpath, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs, treeHash } from './run.ts'
 
 type Command = (command: string, args: string[], cwd: string) => Promise<number>
 const command: Command = (command, args, cwd) => new Promise((accept, reject) => {
-  const child = spawn(command, args, { cwd, stdio: 'inherit' })
+  // Only the fixed pnpm invocations need cmd.exe to run the Windows shim.
+  const child = process.platform === 'win32' && command === 'pnpm'
+    ? spawn(['pnpm', ...args].join(' '), { cwd, stdio: 'inherit', shell: true })
+    : spawn(command, args, { cwd, stdio: 'inherit' })
   child.once('error', reject)
   child.once('exit', (code, signal) => signal ? reject(new Error(`Command killed: ${signal}`)) : accept(code ?? 1))
 })
@@ -49,6 +52,11 @@ function options(args: string[]) {
   return { worktrees, config, runArgs }
 }
 
+function contains(parent: string, path: string) {
+  const rel = relative(parent, path)
+  return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
+}
+
 async function destinations(worktrees: { root: string }[], out: string, source: string) {
   const roots = await Promise.all(worktrees.map(w => realpath(w.root)))
   if (new Set(roots).size !== roots.length) throw new Error('Worktree directories must be distinct')
@@ -57,11 +65,11 @@ async function destinations(worktrees: { root: string }[], out: string, source: 
     await stat(join(root, '.git'))
     await stat(join(root, 'package.json'))
   }
-  if ([source, ...roots].some(root => out === root || root.startsWith(out + '/'))) {
+  if ([source, ...roots].some(root => contains(out, root))) {
     throw new Error('Output must not contain the harness or any worktree')
   }
   if ([source, ...roots.map(root => join(root, 'test-human/multi-agent-bench'))]
-    .some(bench => out === resolve(bench) || out.startsWith(resolve(bench) + '/'))) {
+    .some(bench => contains(bench, out))) {
     throw new Error('Keep result directories outside the bench so harness hashes remain stable')
   }
   await mkdir(dirname(out), { recursive: true })

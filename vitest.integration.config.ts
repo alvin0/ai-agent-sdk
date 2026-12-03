@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config'
  * them into `npm test` would discourage running the fast suite.
  */
 export default defineConfig({
+  // Same drive-letter pin as vitest.config.ts, so `vi.mock` ids match on Windows.
+  root: process.cwd().replace(/^[a-z]:/, drive => drive.toUpperCase()),
   test: {
     environment: 'node',
     include: ['tests/integration/**/*.spec.ts'],

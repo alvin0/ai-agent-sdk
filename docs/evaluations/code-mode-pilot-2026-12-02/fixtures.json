@@ -1,0 +1,416 @@
+[
+  {
+    "suite": "s1",
+    "id": "FILTER-1",
+    "prompt": "Return source IDs of active rows with amount >= 30. Answer with only JSON: {\"ids\": [\"row-…\", …]} listing every matching row ID.",
+    "expected": [
+      "row-1",
+      "row-101",
+      "row-103",
+      "row-104",
+      "row-107",
+      "row-109",
+      "row-110",
+      "row-113",
+      "row-115",
+      "row-116",
+      "row-119",
+      "row-121",
+      "row-122",
+      "row-124",
+      "row-125",
+      "row-127",
+      "row-128",
+      "row-13",
+      "row-130",
+      "row-131",
+      "row-133",
+      "row-134",
+      "row-136",
+      "row-137",
+      "row-139",
+      "row-14",
+      "row-140",
+      "row-142",
+      "row-143",
+      "row-145",
+      "row-148",
+      "row-149",
+      "row-151",
+      "row-154",
+      "row-155",
+      "row-157",
+      "row-19",
+      "row-2",
+      "row-20",
+      "row-23",
+      "row-25",
+      "row-26",
+      "row-29",
+      "row-31",
+      "row-32",
+      "row-35",
+      "row-37",
+      "row-38",
+      "row-41",
+      "row-43",
+      "row-44",
+      "row-47",
+      "row-49",
+      "row-50",
+      "row-53",
+      "row-55",
+      "row-56",
+      "row-59",
+      "row-61",
+      "row-62",
+      "row-65",
+      "row-67",
+      "row-68",
+      "row-7",
+      "row-71",
+      "row-73",
+      "row-74",
+      "row-77",
+      "row-79",
+      "row-8",
+      "row-80",
+      "row-83",
+      "row-85",
+      "row-86",
+      "row-89",
+      "row-91",
+      "row-92",
+      "row-95",
+      "row-97",
+      "row-98"
+    ]
+  },
+  {
+    "suite": "s1",
+    "id": "JOIN-1",
+    "prompt": "Join rows to enabled owners by group; amount >= 0. Return row ID and owner pairs. Answer with only JSON: {\"pairs\": [{\"id\": \"row-…\", \"owner\": \"owner-…\"}, …]} listing every matching pair.",
+    "expected": [
+      {
+        "id": "row-0",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-10",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-100",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-102",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-104",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-106",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-108",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-110",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-112",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-114",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-116",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-118",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-12",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-120",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-122",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-124",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-126",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-128",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-130",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-132",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-134",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-136",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-138",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-14",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-140",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-142",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-144",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-146",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-148",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-150",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-152",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-154",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-156",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-158",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-16",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-18",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-2",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-20",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-22",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-24",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-26",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-28",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-30",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-32",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-34",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-36",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-38",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-4",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-40",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-42",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-44",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-46",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-48",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-50",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-52",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-54",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-56",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-58",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-6",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-60",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-62",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-64",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-66",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-68",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-70",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-72",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-74",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-76",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-78",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-8",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-80",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-82",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-84",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-86",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-88",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-90",
+        "owner": "owner-2"
+      },
+      {
+        "id": "row-92",
+        "owner": "owner-4"
+      },
+      {
+        "id": "row-94",
+        "owner": "owner-6"
+      },
+      {
+        "id": "row-96",
+        "owner": "owner-0"
+      },
+      {
+        "id": "row-98",
+        "owner": "owner-2"
+      }
+    ]
+  }
+]

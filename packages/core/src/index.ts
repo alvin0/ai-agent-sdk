@@ -31,6 +31,9 @@ export * from './stream/index.ts'
 export * from './contract/index.ts'
 export * from './runtime/index.ts'
 export * from './http/index.ts'
+export type {
+  ExperimentalCodeModeConfig, ExperimentalCodeModeProvider, ExperimentalCodeModeScope,
+} from './agent/tool/code-mode.ts'
 export * from './memory.ts'
 export * from './skills.ts'
 export { createAgentRuntime } from './composition/runtime/public.ts'
@@ -53,6 +56,7 @@ export type {
   RuntimeAgentRunEvent, RuntimeAgentRunEventContext, RuntimeAgentRunHandle, RuntimeAgentSession,
   RuntimeAgentSessionOptions, RuntimeAgentSessionSnapshot,
 } from './composition/agent/types.ts'
+export type { LifecycleHooksConfig } from './agent/hooks/registry.ts'
 export type { RuntimeProviderInfo } from './composition/provider/types.ts'
 export type { RuntimeModelCatalogSnapshot } from './composition/model-catalog/types.ts'
 export type {
