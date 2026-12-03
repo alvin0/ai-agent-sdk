@@ -1,7 +1,10 @@
 import type { McpConnectionHost, PendingHttpAuthorization } from './connection-host.ts'
 import { connectGeneration } from './connection-startup.ts'
+import {
+  createMcpPolicy, RECONNECT_DISABLED, RECONNECT_EXHAUSTED, RECONNECT_IGNORED,
+} from './connection-policy.ts'
+import type { McpPolicy } from '../internal/rust-runtime/index.ts'
 import { enqueueToolSync, clearTools } from './connection-catalog.ts'
-/** MCP client lifecycle and remote-tool bridge for Universal runtimes. */
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import {
   ToolRegistry,
@@ -74,6 +77,8 @@ export class McpClientConnection implements ToolSource {
   private readonly maxCatalogBytes: number
   private readonly maxToolResultBytes: number
   private readonly reconnect: ResolvedMcpReconnectOptions
+  private readonly policy: McpPolicy
+  private readonly generations = new WeakMap<Client, number>()
   private readonly registry = new ToolRegistry()
   private toolDisposers: (() => void)[] = []
   private current: Client | undefined
@@ -82,9 +87,7 @@ export class McpClientConnection implements ToolSource {
   private syncTail: Promise<void> = Promise.resolve()
   private pendingToolSyncs = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  private reconnectAttempts = 0
   private catalogRevision = 0
-  private connectedAt: number | undefined
   private closed = false
   private closeTask: Promise<McpCloseReport> | undefined
   private currentState: McpClientState
@@ -113,6 +116,7 @@ export class McpClientConnection implements ToolSource {
     )
     const toolFilter = snapshotToolFilter(options.toolFilter)
     this.reconnect = resolveMcpReconnectOptions(options.reconnect)
+    this.policy = createMcpPolicy(this.reconnect)
     this.options = snapshotLifecycleOptions(options, toolFilter)
     this.transportFactory = transportFactory
     this.fallbackTransportFactory = runtime.fallbackTransportFactory
@@ -127,6 +131,17 @@ export class McpClientConnection implements ToolSource {
   }
 
   get state(): McpClientState { return this.currentState }
+
+  private get reconnectAttempts(): number { return this.policy.reconnectAttempts }
+  private replaceGeneration(generation: Client | undefined): void {
+    if (this.current === generation) return
+    this.current = generation
+    const token = this.policy.setGeneration(generation !== undefined)
+    if (generation !== undefined) this.generations.set(generation, token)
+  }
+  private acceptsGeneration(generation: Client): boolean {
+    return this.policy.acceptsGeneration(this.generations.get(generation) ?? 0)
+  }
 
   snapshot(options: ToolSourceSnapshotOptions): ToolCatalogSnapshot {
     options.signal.throwIfAborted()
@@ -154,7 +169,7 @@ export class McpClientConnection implements ToolSource {
       )
     } catch (error: unknown) {
       if (error instanceof McpOperationTimeoutError && this.current === generation) {
-        this.current = undefined
+        this.replaceGeneration(undefined)
         clearTools(this.connectionHost())
         await this.closeGeneration(generation)
         if (!this.closed) this.scheduleReconnect(error)
@@ -162,7 +177,6 @@ export class McpClientConnection implements ToolSource {
       throw error
     }
   }
-
   /** Connect, negotiate capabilities, and publish the first tool snapshot. */
   connect(): Promise<void> {
     if (this.closed) return Promise.reject(new Error(`MCP client '${this.serverName}' is closed`))
@@ -234,7 +248,6 @@ export class McpClientConnection implements ToolSource {
     }
     await this.connect()
   }
-
   /** Stop reconnecting, close the live generation, and unregister its tools. */
   async close(): Promise<void> { await this.closeWithReport() }
 
@@ -262,7 +275,7 @@ export class McpClientConnection implements ToolSource {
       get toolDisposers() { return connection.toolDisposers },
       set toolDisposers(value) { connection.toolDisposers = value },
       get current() { return connection.current },
-      set current(value) { connection.current = value },
+      set current(value) { connection.replaceGeneration(value) },
       get pendingAuthorization() { return connection.pendingAuthorization },
       set pendingAuthorization(value) { connection.pendingAuthorization = value },
       get syncTail() { return connection.syncTail },
@@ -272,11 +285,11 @@ export class McpClientConnection implements ToolSource {
       get reconnectAttempts() { return connection.reconnectAttempts },
       get catalogRevision() { return connection.catalogRevision },
       set catalogRevision(value) { connection.catalogRevision = value },
-      get connectedAt() { return connection.connectedAt },
-      set connectedAt(value) { connection.connectedAt = value },
       get closed() { return connection.closed },
       get currentState() { return connection.currentState },
       set currentState(value) { connection.currentState = value },
+      acceptsGeneration: generation => connection.acceptsGeneration(generation),
+      markConnected: at => connection.policy.markConnected(at),
       generationDown: (...args) => connection.generationDown(...args),
       scheduleReconnect: (...args) => connection.scheduleReconnect(...args),
       closeGeneration: (...args) => connection.closeGeneration(...args),
@@ -298,10 +311,11 @@ export class McpClientConnection implements ToolSource {
 
   private async performClose(signal?: AbortSignal): Promise<McpCloseReport> {
     this.closed = true
+    this.policy.close()
     if (this.reconnectTimer !== undefined) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = undefined
     const generation = this.current
-    this.current = undefined
+    this.replaceGeneration(undefined)
     const tasks: (() => Promise<unknown>)[] = []
     this.addGenerationCleanup(tasks, generation)
     const pending = this.pendingAuthorization
@@ -317,35 +331,31 @@ export class McpClientConnection implements ToolSource {
       family: this.integrationFamily, ...(signal === undefined ? {} : { signal }),
       timeoutMs: this.closeTimeoutMs, tasks,
     })
-    clearTools(this.connectionHost(), )
+    clearTools(this.connectionHost())
     this.publish('closed', this.reconnectAttempts)
     return report
   }
 
   private generationDown(generation: Client): void {
-    if (this.closed || this.current !== generation) return
-    this.current = undefined
+    if (!this.acceptsGeneration(generation)) return
+    this.replaceGeneration(undefined)
     this.scheduleReconnect(new Error(`MCP connection '${this.serverName}' closed`))
   }
 
   private scheduleReconnect(error: Error): void {
-    if (this.closed || this.reconnectTimer !== undefined) return
-    const policy = this.reconnect
-    if (!policy.enabled) {
+    const timerPending = this.reconnectTimer !== undefined
+    const now = this.policy.reconnectNeedsTime(timerPending) ? Date.now() : Number.NaN
+    const delay = this.policy.planReconnect(timerPending, now)
+    if (delay === RECONNECT_IGNORED) return
+    if (delay === RECONNECT_DISABLED) {
       this.publish('failed', this.reconnectAttempts, error)
       return
     }
-    if (this.connectedAt !== undefined && Date.now() - this.connectedAt >= policy.maxDelayMs) {
-      this.reconnectAttempts = 0
-    }
-    this.connectedAt = undefined
-    this.reconnectAttempts += 1
-    if (this.reconnectAttempts > policy.maxAttempts) {
-      clearTools(this.connectionHost(), )
-      this.publish('failed', policy.maxAttempts, error)
+    if (delay === RECONNECT_EXHAUSTED) {
+      clearTools(this.connectionHost())
+      this.publish('failed', this.reconnect.maxAttempts, error)
       return
     }
-    const delay = Math.min(policy.maxDelayMs, policy.initialDelayMs * 2 ** (this.reconnectAttempts - 1))
     this.publish('reconnecting', this.reconnectAttempts, error)
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined

@@ -83,6 +83,32 @@ describe('backoffDelayMs', () => {
     expect(backoffDelayMs(jittered, 1, () => 0)).toBe(50)
     expect(backoffDelayMs(jittered, 1, () => 1)).toBe(150)
   })
+
+  it('preserves fractional, non-finite, and signed-zero number behavior', () => {
+    const jittered = resolveRetryPolicy({ mode: 'normal',
+      backoff: { initialDelayMs: 10, maxDelayMs: 1_000, jitterRatio: 0.5 },
+    }, 'test')
+    expect(backoffDelayMs(jittered, 2.5, () => 0.5)).toBe(10 * 2 ** 1.5)
+    expect(backoffDelayMs(jittered, Infinity, () => 0.5)).toBe(1_000)
+    expect(backoffDelayMs(jittered, NaN, () => 0.5)).toBeNaN()
+    expect(backoffDelayMs(jittered, 1, () => NaN)).toBeNaN()
+    const tiny = resolveRetryPolicy({
+      mode: 'normal', backoff: { initialDelayMs: Number.MIN_VALUE, jitterRatio: 0.5 },
+    }, 'test')
+    expect(Object.is(backoffDelayMs(tiny, 1, () => -0.75), -0)).toBe(true)
+  })
+
+  it('preserves observable access order on a caller-provided policy', () => {
+    const accesses: string[] = []
+    const detached = {
+      ...policy,
+      get initialDelayMs() { accesses.push('initial'); return 20 },
+      get maxDelayMs() { accesses.push('max'); return 100 },
+      get jitterRatio() { accesses.push('ratio'); return 0.5 },
+    }
+    expect(backoffDelayMs(detached, 1, () => { accesses.push('random'); return 0.25 })).toBe(15)
+    expect(accesses).toEqual(['initial', 'max', 'ratio', 'ratio', 'random', 'max'])
+  })
 })
 
 describe('isRetryable', () => {

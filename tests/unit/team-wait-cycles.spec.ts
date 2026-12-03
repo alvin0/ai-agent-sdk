@@ -71,6 +71,27 @@ describe('wait cycles', () => {
     expect(() => team.beginWait('lead', ['a'])).toThrow(/cycle/)
   })
 
+  it('keeps an edge until every overlapping wait has released', () => {
+    const { team } = busyTeam()
+    const first = team.beginWait('a', ['b'])
+    const second = team.beginWait('a', ['b'])
+    first()
+    first()
+    expect(() => team.beginWait('b', ['a'])).toThrow(/cycle/)
+    second()
+    team.beginWait('b', ['a'])()
+  })
+
+  it('validates a batch in target order and leaves a rejected batch unregistered', () => {
+    const { team } = busyTeam()
+    const release = team.beginWait('a', ['b'])
+    expect(() => team.beginWait('b', ['lead', 'a', 'missing'])).toThrow(/cycle/)
+    team.beginWait('lead', ['b'])()
+    release()
+    expect(() => team.beginWait('b', ['lead', 'a', 'missing'])).toThrow(/unknown A2A member 'missing'/)
+    team.beginWait('lead', ['b'])()
+  })
+
   it('reports a bounded wait instead of hanging on a busy member', async () => {
     const { team, release } = busyTeam()
     const wait = team.toolsFor('lead').find(tool => tool.name === 'wait_agents')

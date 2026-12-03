@@ -22,10 +22,14 @@ export async function runPackedProtocolFixture() {
     maxTokens: 100,
   }
   const serialized = serializeAnthropicRequest(request, { budgets: {} })
+  assertVisibleGroupMerge(request)
   let usage
+  let text = ''
   for await (const chunk of translateAnthropicStream(frames(), 'Packed')) {
     if (chunk.type === 'usage') usage = chunk.usage
+    if (chunk.type === 'text-delta') text += chunk.text
   }
+  if (text !== 'ok') throw new Error(`Unexpected Anthropic text: ${JSON.stringify(text)}`)
   return {
     protocol: anthropicMessagesProtocol.id,
     model: serialized.model,
@@ -34,5 +38,32 @@ export async function runPackedProtocolFixture() {
     totalTokens: usage?.totalTokens,
     buffer: typeof globalThis.Buffer,
     process: typeof globalThis.process,
+  }
+}
+
+function assertVisibleGroupMerge(request) {
+  let observed
+  class Group extends Array {
+    constructor(length) {
+      super(length)
+      observed = this
+    }
+  }
+  class Source extends Array {
+    static get [Symbol.species]() { return Group }
+  }
+  const makeText = text => ({ type: 'text', text })
+  const messages = [
+    { role: 'user', content: new Source(makeText('first')) },
+    { role: 'user', content: [makeText('second\ud800')] },
+    { role: 'user', get content() {
+      if (observed?.length !== 2) throw new Error('Anthropic deferred an observable group merge')
+      return [makeText('third')]
+    } },
+  ]
+  const withHistory = { ...request, options: { ...request.options, messages } }
+  const wire = serializeAnthropicRequest(withHistory, { budgets: {} })
+  if (wire.messages.length !== 1 || wire.messages[0].content !== observed || observed.length !== 3) {
+    throw new Error('Anthropic changed an externally observable merge array')
   }
 }

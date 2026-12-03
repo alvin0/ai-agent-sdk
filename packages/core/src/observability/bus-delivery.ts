@@ -5,6 +5,10 @@ import { createOperationId } from '../observation/index.ts'
 import type { ObservationBatch, ObservationExporterRegistration } from './types.ts'
 import type { BusOptions, FlushOutcome, MutableHealth, QueueEntry } from './bus-types.ts'
 import type { BusQueue } from './bus-queue.ts'
+import { selectObservationBatch } from './bus-batch.ts'
+import {
+  EXPORTER_ACTION, SETTLEMENT_ACTION, deliverySchedulerPolicy,
+} from '../internal/rust-runtime/delivery-policy.ts'
 import { deadlineSignal, isTimeoutAbort, raceAbort, safeFailure } from './bus-helpers.ts'
 
 interface DeliveryResources {
@@ -93,8 +97,12 @@ export async function flushBus(
 export function stepExporterIds(
   registrations: readonly ObservationExporterRegistration[], pacing: ExporterPacing<string>, pressured: boolean,
 ): string[] {
-  return registrations.filter(registration => !pacing.paused(registration.exporter.id)
-    || (pressured && sheds(registration, pacing))).map(({ exporter }) => exporter.id)
+  const policy = deliverySchedulerPolicy()
+  return registrations.filter(registration => {
+    const paused = pacing.paused(registration.exporter.id)
+    const bestEffortDown = paused && pressured && sheds(registration, pacing)
+    return (policy.exporter(paused, bestEffortDown, bestEffortDown, pressured) & EXPORTER_ACTION.eligible) !== 0
+  }).map(({ exporter }) => exporter.id)
 }
 
 /** When the earliest pause of an exporter that still has queued events ends; the drain wakes then. */
@@ -118,7 +126,9 @@ function sheds(registration: ObservationExporterRegistration, pacing: ExporterPa
 function shed(state: DeliveryState, registration: ObservationExporterRegistration): void {
   const exporterId = registration.exporter.id
   state.skipped.add(exporterId)
-  if (!sheds(registration, state.resources.pacing) || !state.resources.underPressure()) return
+  const down = sheds(registration, state.resources.pacing)
+  const action = deliverySchedulerPolicy().exporter(true, down, down, true)
+  if ((action & EXPORTER_ACTION.shed) === 0 || !state.resources.underPressure()) return
   // Every queued entry, not a lookup by id: several entries can share one event id.
   const entries = [...state.resources.queue]
     .filter(entry => state.targetIds.has(entry.event.eventId) && entry.pending.has(exporterId))
@@ -160,18 +170,8 @@ async function flushExporter(state: DeliveryState, registration: ObservationExpo
 }
 
 function nextEntries(state: DeliveryState, exporterId: string): QueueEntry[] {
-  const { resources, targetIds } = state
-  const entries: QueueEntry[] = []
-  let bytes = 0
-  for (const entry of resources.queue) {
-    if (!targetIds.has(entry.event.eventId) || !entry.pending.has(exporterId)) continue
-    if (entries.length >= resources.options.maxBatchEvents || bytes + entry.bytes > resources.options.maxBatchBytes) {
-      break
-    }
-    entries.push(entry)
-    bytes += entry.bytes
-  }
-  return entries
+  const { queue, options } = state.resources
+  return selectObservationBatch({ queue, targetIds: state.targetIds, exporterId, limits: options })
 }
 
 async function exportEntries(
@@ -191,14 +191,22 @@ async function exportEntries(
     state.failed = true
     state.timedOut ||= isTimeoutAbort(state.signal)
     state.failures.add(registration.exporter.id)
-    if (state.background && state.resources.pacing.tentative(registration.exporter.id)) return false
-    state.resources.recordExporterFailure(registration, error)
-    // A background step keeps a down exporter's entries for its next probe unless the queue is under pressure.
-    if (registration.requirement === 'best-effort' && (!state.background || state.resources.underPressure())) {
-      settleEntries(state.resources, registration.exporter.id, entries, false)
-    }
+    applyExportFailure(state, registration, entries, error)
     return false
   }
+}
+
+function applyExportFailure(
+  state: DeliveryState, registration: ObservationExporterRegistration, entries: readonly QueueEntry[], error: unknown,
+): void {
+  const { resources, background } = state
+  const tentative = background && resources.pacing.tentative(registration.exporter.id)
+  const bestEffort = registration.requirement === 'best-effort'
+  const action = deliverySchedulerPolicy().settlement('failed', bestEffort, background, tentative)
+  if ((action & SETTLEMENT_ACTION.recordFailure) !== 0) resources.recordExporterFailure(registration, error)
+  const settle = (action & SETTLEMENT_ACTION.settleFailed) !== 0
+    || ((action & SETTLEMENT_ACTION.settleIfPressured) !== 0 && resources.underPressure())
+  if (settle) settleEntries(resources, registration.exporter.id, entries, false)
 }
 
 function settleEntries(

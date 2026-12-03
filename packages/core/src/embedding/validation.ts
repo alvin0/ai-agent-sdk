@@ -29,6 +29,9 @@ import { isSpaceCompatible } from './profile.ts'
 import type { EmbeddingPurpose } from './purpose.ts'
 import type { EmbeddingBatchRequest, EmbeddingItem, EmbeddingTruncation } from './request.ts'
 import type { EmbeddingBatchResult } from './result.ts'
+import { CapabilityDecision, embeddingCapabilityDecision, embeddingTokenLimitApplies,
+  oversizedEmbeddingItems } from './request-policy.ts'
+import { vectorValidationPolicy, type VectorValidationPolicy } from './vector-policy.ts'
 
 /** The two legal {@link EmbeddingPurpose} values, as a runtime guard set. */
 const VALID_PURPOSES: readonly string[] = Object.freeze([
@@ -116,30 +119,32 @@ function checkItems(request: PreDispatchRequest, prepared: PreparedEmbeddingCall
 }
 
 /**
- * Rejects a requested width the route declares it does not offer.
- *
- * A non-integer or non-positive width is malformed regardless of the catalog; a
- * width outside a `supported` list is a capability violation. When the catalog
- * says `unknown`, the width goes to the provider unchallenged (DD-6).
+ * Check requested width and truncation without consulting undeclared capabilities.
  */
-function checkDimensions(request: PreDispatchRequest, prepared: PreparedEmbeddingCall): void {
+function checkCapabilities(request: PreDispatchRequest, prepared: PreparedEmbeddingCall): void {
   const requested = request.dimensions
-  if (requested === undefined) return
-  if (!Number.isInteger(requested) || requested <= 0) {
+  const decision = embeddingCapabilityDecision(request, prepared, requested)
+  if (decision === CapabilityDecision.malformedDimension) {
     throw new EmbeddingError(
       'Embedding dimensions must be a positive integer',
       EMBEDDING_ERROR_CODES.REQUEST_INVALID,
       routeFacts(prepared),
     )
   }
-  const declared = prepared.model.dimensions
-  if (declared.state !== 'supported') return
-  if (declared.value.includes(requested)) return
-  throw new EmbeddingError(
-    `Embedding model does not support ${requested} dimensions`,
-    EMBEDDING_ERROR_CODES.DIMENSIONS_UNSUPPORTED,
-    routeFacts(prepared),
-  )
+  if (decision === CapabilityDecision.unsupportedDimension) {
+    throw new EmbeddingError(
+      `Embedding model does not support ${requested} dimensions`,
+      EMBEDDING_ERROR_CODES.DIMENSIONS_UNSUPPORTED,
+      routeFacts(prepared),
+    )
+  }
+  if (decision === CapabilityDecision.unsupportedTruncation) {
+    throw new EmbeddingError(
+      'Provider route exposes no truncation parameter',
+      EMBEDDING_ERROR_CODES.TRUNCATION_UNSUPPORTED,
+      routeFacts(prepared),
+    )
+  }
 }
 
 /**
@@ -154,11 +159,9 @@ function checkInputLength(request: PreDispatchRequest, prepared: PreparedEmbeddi
   const declared = prepared.model.maxInputTokens
   if (declared.state !== 'supported') return
   const limit = declared.value
-  if (!Number.isFinite(limit) || limit <= 0) return
-  const oversized: number[] = []
-  for (const item of request.items) {
-    if (prepared.limits.estimateTokens(itemText(item)) > limit) oversized.push(item.index)
-  }
+  if (!embeddingTokenLimitApplies(limit)) return
+  const oversized = oversizedEmbeddingItems(request.items, limit,
+    item => prepared.limits.estimateTokens(itemText(item)))
   if (oversized.length === 0) return
   throw new EmbeddingError(
     `Embedding input exceeds the declared limit of ${limit} tokens`,
@@ -189,21 +192,6 @@ function checkSpace(request: PreDispatchRequest, prepared: PreparedEmbeddingCall
   )
 }
 
-/**
- * Rejects `truncation: 'allow'` on a route that states it has no truncation
- * parameter. Accepting it would mean promising a behaviour nothing on the wire
- * can express (Requirement 9.7).
- */
-function checkTruncation(request: PreDispatchRequest, prepared: PreparedEmbeddingCall): void {
-  if (request.truncation !== 'allow') return
-  if (request.truncationSupport?.state !== 'unsupported') return
-  throw new EmbeddingError(
-    'Provider route exposes no truncation parameter',
-    EMBEDDING_ERROR_CODES.TRUNCATION_UNSUPPORTED,
-    routeFacts(prepared),
-  )
-}
-
 /** Route identity attached to every failure, omitted rather than left `undefined`. */
 function routeFacts(prepared: PreparedEmbeddingCall): { provider: string; model: string } {
   return { provider: prepared.model.provider, model: prepared.model.id }
@@ -226,8 +214,7 @@ export function validatePreDispatch(
 ): void {
   checkPurpose(request, prepared)
   checkItems(request, prepared)
-  checkDimensions(request, prepared)
-  checkTruncation(request, prepared)
+  checkCapabilities(request, prepared)
   checkSpace(request, prepared)
   // Last: the only check that walks every input's text.
   checkInputLength(request, prepared)
@@ -237,8 +224,9 @@ export function validatePreDispatch(
 function checkVectorCount(
   batch: EmbeddingBatchRequest,
   result: EmbeddingBatchResult,
+  policy: VectorValidationPolicy,
 ): void {
-  if (result.vectors.length === batch.items.length) return
+  if (policy.extentMatches(result.vectors.length, batch.items.length)) return
   throw new EmbeddingError(
     `Provider returned ${result.vectors.length} vectors for ${batch.items.length} inputs`,
     EMBEDDING_ERROR_CODES.VECTOR_COUNT_MISMATCH,
@@ -255,11 +243,12 @@ function checkVectorCount(
 function checkVectorIndexes(
   batch: EmbeddingBatchRequest,
   result: EmbeddingBatchResult,
+  policy: VectorValidationPolicy,
 ): void {
   const expected = new Set(batch.items.map(item => item.index))
   const seen = new Set<number>()
   for (const vector of result.vectors) {
-    if (!Number.isInteger(vector.index) || !expected.has(vector.index) || seen.has(vector.index)) {
+    if (!policy.integerIndex(vector.index) || !expected.has(vector.index) || seen.has(vector.index)) {
       throw new EmbeddingError(
         'Provider returned a duplicate, missing or out-of-range vector index',
         EMBEDDING_ERROR_CODES.VECTOR_INDEX_INVALID,
@@ -274,15 +263,17 @@ function checkVectorIndexes(
 function checkVectorValues(
   batch: EmbeddingBatchRequest,
   result: EmbeddingBatchResult,
+  policy: VectorValidationPolicy,
 ): void {
   for (const vector of result.vectors) {
-    if (!Array.isArray(vector.values)) {
+    if (policy.requiresArray && !Array.isArray(vector.values)) {
       throw new EmbeddingError(
         'Provider returned a vector whose values are not an array',
         EMBEDDING_ERROR_CODES.RESPONSE_MALFORMED,
         { provider: batch.provider, model: batch.model, itemIndexes: [vector.index] },
       )
     }
+    if (!policy.requiresFinite) continue
     // Array.prototype.some skips holes; adapters can return sparse JS arrays.
     for (const value of vector.values) {
       if (typeof value === 'number' && Number.isFinite(value)) continue
@@ -304,11 +295,12 @@ function checkVectorValues(
 function checkVectorWidth(
   batch: EmbeddingBatchRequest,
   result: EmbeddingBatchResult,
+  policy: VectorValidationPolicy,
 ): void {
   const expected = batch.dimensions
   if (expected === undefined) return
   for (const vector of result.vectors) {
-    if (vector.values.length === expected) continue
+    if (policy.extentMatches(vector.values.length, expected)) continue
     throw new EmbeddingError(
       `Provider returned a ${vector.values.length}-dimensional vector, expected ${expected}`,
       EMBEDDING_ERROR_CODES.VECTOR_DIMENSIONS_MISMATCH,
@@ -362,9 +354,11 @@ export function validateBatchResult(
   batch: EmbeddingBatchRequest,
   result: EmbeddingBatchResult,
 ): void {
-  checkVectorCount(batch, result)
-  checkVectorIndexes(batch, result)
-  checkVectorValues(batch, result)
-  checkVectorWidth(batch, result)
-  checkTruncationReports(batch, result)
+  const policy = vectorValidationPolicy()
+  for (let stage = 0; stage < policy.order.length; stage++) {
+    VECTOR_CHECKS[policy.order[stage]!]!(batch, result, policy)
+  }
 }
+
+const VECTOR_CHECKS = [checkVectorCount, checkVectorIndexes, checkVectorValues, checkVectorWidth,
+  checkTruncationReports] as const

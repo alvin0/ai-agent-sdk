@@ -11,6 +11,9 @@
  * @module ai-agent-sdk/core/embedding/usage
  */
 
+import { getRustRuntime, type RustRuntime } from '../internal/rust-runtime/index.ts'
+import { embeddingCounterFact, embeddingUsageSource, readEmbeddingCounter } from './usage-facts.ts'
+
 /** Tokens a provider actually reported for embedding work. Never contains `outputTokens`. */
 export interface EmbeddingTokenUsage {
   readonly inputTokens: number
@@ -55,20 +58,11 @@ function validCounter(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-function readCounter(source: Readonly<Record<string, unknown>>,
-  key: EmbeddingCounterKey): { value?: unknown; unreadable: boolean } {
-  try {
-    return { value: Reflect.get(source, key), unreadable: false }
-  } catch {
-    return { unreadable: true }
-  }
-}
-
 function collectCounters(source: Readonly<Record<string, unknown>>,
   counters: Partial<Record<EmbeddingCounterKey, number>>, invalid: EmbeddingCounterKey[]): boolean {
   let overflow = false
   for (const key of COUNTER_KEYS) {
-    const read = readCounter(source, key)
+    const read = readEmbeddingCounter(source, key)
     if (read.unreadable) {
       invalid.push(key)
       continue
@@ -101,7 +95,9 @@ function reportedCounters(counters: Partial<Record<EmbeddingCounterKey, number>>
  * `reported === undefined` rather than a fabricated total.
  */
 export function validateEmbeddingUsage(value: unknown): EmbeddingUsageValidation {
-  const source = typeof value === 'object' && value !== null ? value as Readonly<Record<string, unknown>> : {}
+  const source = embeddingUsageSource(value)
+  const runtime = getRustRuntime()
+  if (runtime !== undefined) return validateWithRust(runtime, source)
   const counters: Partial<Record<EmbeddingCounterKey, number>> = {}
   const invalid: EmbeddingCounterKey[] = []
   const overflow = collectCounters(source, counters, invalid)
@@ -111,6 +107,22 @@ export function validateEmbeddingUsage(value: unknown): EmbeddingUsageValidation
     delete counters.totalTokens
     invalid.push('totalTokens')
   }
+  return formatValidation(counters, invalid, overflow)
+}
+
+function validateWithRust(runtime: RustRuntime, source: Readonly<Record<string, unknown>>): EmbeddingUsageValidation {
+  const [input, total, flags] = runtime.normalizeEmbeddingUsage(
+    embeddingCounterFact(source, 'inputTokens'), embeddingCounterFact(source, 'totalTokens'),
+  )
+  const counters: Partial<Record<EmbeddingCounterKey, number>> = {}
+  if (input !== undefined && !Number.isNaN(input)) counters.inputTokens = input
+  if (total !== undefined && !Number.isNaN(total)) counters.totalTokens = total
+  const invalid = COUNTER_KEYS.filter((_, index) => (flags! & (1 << index)) !== 0)
+  return formatValidation(counters, invalid, (flags! & 4) !== 0)
+}
+
+function formatValidation(counters: Partial<Record<EmbeddingCounterKey, number>>, invalid: EmbeddingCounterKey[],
+  overflow: boolean): EmbeddingUsageValidation {
   const reported = reportedCounters(counters)
   return Object.freeze({
     ...(reported === undefined ? {} : { reported }),

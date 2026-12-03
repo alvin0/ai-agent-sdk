@@ -7,8 +7,9 @@
  * so every effort reaches the draft/check/marker path instead of submitting
  * before a draft exists. Model and reasoning effort are never modified.
  *
- * SDK_SESSION_LIVE_MODEL defaults to gpt-6-luna. SDK_SESSION_LIVE_EFFORTS can
- * select a comma-separated subset. Evidence contains synthetic test content
+ * SDK_SESSION_LIVE_MODEL defaults to gpt-6-luna and accepts newer explicitly
+ * selected models. SDK_SESSION_LIVE_EFFORTS can select a comma-separated subset.
+ * Evidence contains synthetic test content
  * and request bodies only; authentication headers are never recorded.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -21,8 +22,9 @@ import {
 } from '@alvin0/ai-agent-sdk-core'
 import { History, projectMessages, UNCHANGED_ANSWER_MARKER, type AgentRunEvent } from '@alvin0/ai-agent-sdk-core/agent'
 import { codexNodeProviderPlugin, fileCodexAuthStore } from '@alvin0/ai-agent-sdk-auth-node/codex'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
-const MODEL = process.env.SDK_SESSION_LIVE_MODEL ?? 'gpt-6-luna'
+const MODEL = decisionSampleModel(process.env.SDK_SESSION_LIVE_MODEL)
 const EFFORTS = (process.env.SDK_SESSION_LIVE_EFFORTS ?? 'none,low,medium,high,xhigh,max').split(',')
 const OUTPUT = resolve(process.env.SDK_SESSION_LIVE_REPORT_DIR
   ?? `.temp/live-session-audit/${new Date().toISOString().replace(/[:.]/g, '-')}`)

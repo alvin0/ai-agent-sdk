@@ -17,7 +17,7 @@ import { createAgentRuntime, type AgentRuntime } from '@alvin0/ai-agent-sdk-core
 import { codexNodeProviderPlugin, fileCodexAuthStore } from '@alvin0/ai-agent-sdk-auth-node/codex'
 
 const ROUTE = 'codex'
-const MODEL = 'gpt-5.6-luna'
+const MODEL = 'gpt-6-luna'
 
 const codexLive = await (async () => {
   const file = await fileCodexAuthStore(undefined, { cwd: process.cwd(), env: process.env }).read()
@@ -188,10 +188,16 @@ describe.skipIf(!codexLive)('SDK invariants on live traffic', () => {
       instructions: 'Answer briefly.',
       // A deliberately tiny threshold, so a handful of ordinary turns crosses it
       // against the live model rather than needing a fabricated context window.
-      compaction: { auto: true, maxInputTokens: 900, thresholdRatio: 0.5, retainTokens: 200 },
+      compaction: { auto: true, maxInputTokens: 900, thresholdRatio: 0.5, retainTokens: 32 },
     }).createSession()
 
-    await session.run('Remember these two facts: the safe code is 7741, and the courier is named Mira.')
+    await session.run('Help me prepare a public relay-race program. Reply only with "ready".')
+    const receipts = Array.from({ length: 100 }, (_, id) => `Receipt ${id}: shipment delivered and closed.`).join('\n')
+    const registration = 'Remember these two facts for the public race program: the relay runner is named Mira and her race bib number is 7741.'
+    await session.run(`${registration}\nThese old receipts can be discarded. Reply only with "filed".\n${receipts}`)
+    const initialSeq = session.snapshot().history.entries.find(({ event }) => event.kind === 'user'
+      && event.message.content.some(block => block.type === 'text' && block.text.startsWith(registration)))?.seq
+    if (initialSeq === undefined) throw new Error('The relay registration was not recorded')
     for (const filler of [
       'Describe the water cycle in three sentences.',
       'Describe photosynthesis in three sentences.',
@@ -199,7 +205,23 @@ describe.skipIf(!codexLive)('SDK invariants on live traffic', () => {
       'Describe the carbon cycle in three sentences.',
     ]) await session.run(filler)
 
-    const recall = await session.run('What is the safe code and who is the courier? One line.')
+    const entries = session.snapshot().history.entries
+    const summary = entries.map(entry => entry.event).find(event =>
+      event.kind === 'compaction-summary' && event.shadowedSeqs.includes(initialSeq))
+    if (summary?.kind !== 'compaction-summary') {
+      const checkpoints = entries.flatMap(({ event }) => {
+        if (event.kind === 'compaction-summary') return [JSON.stringify(event.shadowedSeqs)]
+        if (event.kind === 'compaction-end') return [event.error ?? event.status]
+        return []
+      })
+      throw new Error(`No summary covered relay registration ${initialSeq}. Checkpoints: ${JSON.stringify(checkpoints)}`)
+    }
+    expect(entries.some(({ event }) => event.kind === 'compaction-end'
+      && event.compactionId === summary.compactionId && event.status === 'completed')).toBe(true)
+    expect(summary.summary).toContain('7741')
+    expect(summary.summary.toLowerCase()).toContain('mira')
+
+    const recall = await session.run('For the public program, give the relay runner’s first name and race bib number. One line.')
     expect(recall.report.status).toBe('success')
     // Compaction rewrites history; it must not lose what the conversation was
     // told to keep. Failing here means the summary dropped the objective.

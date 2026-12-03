@@ -11,6 +11,11 @@ import { deepFreeze } from './freeze.ts'
  */
 const detached = new WeakSet<object>()
 
+/** True for an ordinary, frozen result captured without the structured-clone fallback. */
+export function isDetachedPlainSnapshot(value: object): boolean {
+  return detached.has(value)
+}
+
 /** Beyond this nesting depth the structured-clone path takes over. */
 const MAX_PLAIN_DEPTH = 64
 

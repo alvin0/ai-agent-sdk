@@ -5,6 +5,7 @@ import { hasQueuedInput } from './model-request-boundary.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
 import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
 import { costliestRequest } from './report-budget.ts'
+import { finalizeWindowFits, finalizeWindowReason, WindowReason } from './finalization-policy.ts'
 
 type FinalizableReason = Extract<TurnOutcome['reason'], { kind: 'budget-exhausted' } | { kind: 'completed' }>
 type WindowContext = {
@@ -15,8 +16,12 @@ type WindowContext = {
 }
 
 function eligibleReason(ctx: WindowContext): FinalizableReason | undefined {
-  if (ctx.reason?.kind === 'budget-exhausted') return ctx.reason.forcedFinalAnswer ? ctx.reason : undefined
-  if (ctx.reason?.kind === 'completed' && ctx.workStep >= ctx.maxSteps) return ctx.reason
+  if (ctx.reason?.kind === 'budget-exhausted') {
+    return finalizeWindowReason(WindowReason.BudgetExhausted, Boolean(ctx.reason.forcedFinalAnswer), 0, 0)
+      ? ctx.reason : undefined
+  }
+  if (ctx.reason?.kind === 'completed'
+    && finalizeWindowReason(WindowReason.Completed, false, ctx.workStep, ctx.maxSteps)) return ctx.reason
   return undefined
 }
 
@@ -28,7 +33,7 @@ function canOpenWindow(ctx: WindowContext): boolean {
 
 function finalizeFits(ctx: WindowContext): boolean {
   const spent = budgetTokenTotal(summarizeModelCallUsage(ctx.modelCallReports))
-  return spent === undefined || spent + costliestRequest(ctx.modelCallReports) <= ctx.maxTotalTokens
+  return spent === undefined || finalizeWindowFits(spent, costliestRequest(ctx.modelCallReports), ctx.maxTotalTokens)
 }
 
 export function openFinalizeWindow(ctx: WindowContext): {

@@ -1,10 +1,13 @@
 import type { Message } from '../../message/index.ts'
 import { createMessage } from '../../message/index.ts'
 import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
+import type { TurnOutcome } from '../loop/events.ts'
 import type { AgentRunEvent, DeepState, RunAgentOptions } from './run-agent.ts'
 import {
   invalidateDraftAfterSteering, isMarkerPrefix, keptAnswerMessage, restoreKeptAnswer, soleText,
 } from './run-agent-support.ts'
+import { AnswerDirective, AnswerFact, AnswerPhase, answerDirective, holdsAnswerText } from './support/answer-policy.ts'
+import { observeModeFact } from './support/policy.ts'
 
 export type AnswerEventState = {
   options: RunAgentOptions; deep: boolean; deepState: DeepState
@@ -76,7 +79,9 @@ async function holdMarkerText(
     event.type === 'text-end' ? event.text : (ctx.candidateBlocks.get(event.index) ?? '') + event.text)
   ctx.candidateText = [...ctx.candidateBlocks.values()].join('')
   ctx.heldEvents.push(event)
-  if (!isMarkerPrefix(ctx.candidateText) && !ctx.candidateText.trimStart().startsWith(UNCHANGED_ANSWER_MARKER)) {
+  const prefix = isMarkerPrefix(ctx.candidateText)
+  const leading = !prefix && ctx.candidateText.trimStart().startsWith(UNCHANGED_ANSWER_MARKER)
+  if (!holdsAnswerText(prefix, leading)) {
     ctx.markerCandidate = false
     await ctx.flushHeld()
     return
@@ -120,19 +125,29 @@ async function keepMarkerWithText(
   await ctx.emit({ ...event, message: replacement })
 }
 
+type MarkerMessageFacts = { ctx: AnswerEventState; only: string | undefined }
+
+const markerMessageFacts = {
+  [AnswerFact.hasOnlyText]: ({ only }: MarkerMessageFacts) => only !== undefined,
+  [AnswerFact.exact]: ({ only }: MarkerMessageFacts) => only!.trim() === UNCHANGED_ANSWER_MARKER,
+  [AnswerFact.cut]: ({ ctx }: MarkerMessageFacts) => ctx.deepState.markerCut,
+  [AnswerFact.prefix]: ({ only }: MarkerMessageFacts) => isMarkerPrefix(only!),
+  [AnswerFact.stopCandidate]: ({ ctx }: MarkerMessageFacts) => { ctx.markerCandidate = false },
+  [AnswerFact.embedded]: ({ only }: MarkerMessageFacts) => only?.includes(UNCHANGED_ANSWER_MARKER),
+}
+
 async function handleMarkerMessage(
   ctx: AnswerEventState, event: Extract<AgentRunEvent, { type: 'assistant-message' }>,
 ): Promise<boolean> {
   const only = soleText(event.message.content)
-  const bare = only !== undefined
-    && (only.trim() === UNCHANGED_ANSWER_MARKER || (ctx.deepState.markerCut && isMarkerPrefix(only)))
-  ctx.markerCandidate = false
-  if (bare) {
+  const input = { ctx, only }
+  const action = answerDirective(AnswerPhase.message, fact => observeModeFact(markerMessageFacts, input, fact))
+  if (action === AnswerDirective.keepBare) {
     await keepBareMarker(ctx, event, ctx.deepState.draftAnswer)
     return true
   }
-  if (only?.includes(UNCHANGED_ANSWER_MARKER)) {
-    await keepMarkerWithText(ctx, event, only)
+  if (action === AnswerDirective.keepEmbedded) {
+    await keepMarkerWithText(ctx, event, only!)
     return true
   }
   ctx.deepState.markerCut = false
@@ -140,13 +155,24 @@ async function handleMarkerMessage(
   return false
 }
 
+type HeldAnswerFacts = { ctx: AnswerEventState; event: AgentRunEvent }
+
+const heldAnswerFacts = {
+  [AnswerFact.turnEnd]: ({ event }: HeldAnswerFacts) => event.type === 'turn-end',
+  [AnswerFact.candidate]: ({ ctx }: HeldAnswerFacts) => ctx.markerCandidate,
+  [AnswerFact.prefix]: ({ ctx }: HeldAnswerFacts) => isMarkerPrefix(ctx.candidateText),
+  [AnswerFact.toolCall]: ({ event }: HeldAnswerFacts) => event.type === 'tool-call',
+}
+
 async function handleHeldAnswerEvents(ctx: AnswerEventState, event: AgentRunEvent): Promise<boolean> {
   if (ctx.heldEvents.length === 0) return false
-  if (event.type === 'turn-end' && ctx.markerCandidate && isMarkerPrefix(ctx.candidateText)) {
+  const input = { ctx, event }
+  const action = answerDirective(AnswerPhase.held, fact => observeModeFact(heldAnswerFacts, input, fact))
+  if (action === AnswerDirective.drop) {
     ctx.markerCandidate = false
     ctx.deepState.markerCut = true
     await ctx.dropHeldText()
-  } else if (event.type === 'turn-end' || event.type === 'tool-call') {
+  } else if (action === AnswerDirective.flush) {
     ctx.markerCandidate = false
     await ctx.flushHeld()
   } else {
@@ -156,6 +182,16 @@ async function handleHeldAnswerEvents(ctx: AnswerEventState, event: AgentRunEven
   return false
 }
 
+type OrdinaryAnswerFacts = { ctx: AnswerEventState; message: Message; combined: string }
+
+const ordinaryAnswerFacts = {
+  [AnswerFact.embedded]: ({ combined }: OrdinaryAnswerFacts) => combined.includes(UNCHANGED_ANSWER_MARKER),
+  [AnswerFact.deep]: ({ ctx }: OrdinaryAnswerFacts) => ctx.deep,
+  [AnswerFact.hasToolCalls]: ({ message }: OrdinaryAnswerFacts) =>
+    message.content.some(block => block.type === 'tool-call'),
+  [AnswerFact.hasText]: ({ combined }: OrdinaryAnswerFacts) => combined.trim() !== '',
+}
+
 async function handleOrdinaryAnswerMessage(
   ctx: AnswerEventState, event: Extract<AgentRunEvent, { type: 'assistant-message' }>,
 ): Promise<boolean> {
@@ -163,7 +199,9 @@ async function handleOrdinaryAnswerMessage(
   const message = event.message
   const combined = message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
   delete ctx.deepState.resolvedMarkerAnswer
-  if (combined.includes(UNCHANGED_ANSWER_MARKER)) {
+  const input = { ctx, message, combined }
+  const action = answerDirective(AnswerPhase.ordinary, fact => observeModeFact(ordinaryAnswerFacts, input, fact))
+  if (action === AnswerDirective.sanitize) {
     const replacement = createMessage({ role: 'assistant', source: message.source,
       content: message.content.map(block => block.type === 'text'
         ? { ...block, text: block.text.replaceAll(UNCHANGED_ANSWER_MARKER, '') } : block) })
@@ -172,13 +210,43 @@ async function handleOrdinaryAnswerMessage(
     await ctx.emit({ ...event, message: replacement })
     return true
   }
-  if (ctx.deep && !message.content.some(block => block.type === 'tool-call') && combined.trim() !== '') {
+  if (action === AnswerDirective.draft) {
     if (ctx.deepState.completion !== undefined && ctx.draftMessageId !== undefined) {
       await ctx.emit({ type: 'assistant-replacement', fromMessageId: ctx.draftMessageId, message })
     }
     ctx.draftMessageId = message.id
   }
   return false
+}
+
+const cutFacts = {
+  [AnswerFact.candidate]: (ctx: AnswerEventState) => ctx.markerCandidate,
+  [AnswerFact.hasHeld]: (ctx: AnswerEventState) => ctx.heldEvents.length > 0,
+  [AnswerFact.prefix]: (ctx: AnswerEventState) => isMarkerPrefix(ctx.candidateText),
+}
+
+export function shouldMarkCutAnswer(ctx: AnswerEventState): boolean {
+  const action = answerDirective(AnswerPhase.terminalCut, fact => observeModeFact(cutFacts, ctx, fact))
+  return action === AnswerDirective.markCut
+}
+
+type RestoreFacts = {
+  ctx: AnswerEventState; terminal: TurnOutcome; state: DeepState
+  event: Extract<AgentRunEvent, { type: 'turn-end' }>
+}
+
+const restoreFacts = {
+  [AnswerFact.terminalChanged]: ({ terminal, event }: RestoreFacts) => terminal !== event.outcome,
+  [AnswerFact.hasDraft]: ({ state }: RestoreFacts) => state.draftAnswer !== undefined,
+  [AnswerFact.keptRestored]: ({ ctx }: RestoreFacts) => ctx.keptRestored,
+}
+
+export function shouldRestoreAnswer(
+  ctx: AnswerEventState, terminal: TurnOutcome, event: RestoreFacts['event'], state: DeepState,
+): boolean {
+  const input = { ctx, terminal, event, state }
+  return answerDirective(AnswerPhase.terminalRestore, fact => observeModeFact(restoreFacts, input, fact))
+    === AnswerDirective.restore
 }
 
 async function emitAnswerTail(ctx: AnswerEventState, event: AgentRunEvent): Promise<void> {

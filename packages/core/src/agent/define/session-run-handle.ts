@@ -20,6 +20,8 @@ import { bindSkillProviderLogger } from '../skill/provider/context.ts'
 import type { OperationStatus } from '../../observation/index.ts'
 import { sealRuntimeRun } from './session/run-seal.ts'
 import type { SessionInputState } from './session/input-state.ts'
+import { createRuntimeLeaseState } from '../../internal/rust-runtime/lease-state.ts'
+import type { RuntimeLeaseState } from '../../internal/rust-runtime/index.ts'
 
 function sessionOperationStatus(
   signal: AbortSignal, outcome: AgentRunOutcome | undefined, failure: unknown,
@@ -43,7 +45,7 @@ type SessionTaskState = {
   spanOperations: Map<string, string>
   firstTurnSeq: number
   owned: AbortController
-  terminal: boolean
+  terminal: RuntimeLeaseState
 }
 
 type SessionWorkResult = {
@@ -160,46 +162,53 @@ async function executeSessionWork(ctx: SessionTaskState): Promise<SessionWorkRes
   return { failure, outcome, memoryState, toolSourceReferences }
 }
 
-function publishSessionResult(
+type SessionPublication = { error: AgentRunError } | { response: AgentResponse }
+
+function prepareSessionResult(
   ctx: SessionTaskState, failure: unknown, outcome: AgentRunOutcome | undefined, report: RunReport,
-): void {
-  const { host, ledger, buffer, resultDeferred, firstTurnSeq } = ctx
+): SessionPublication {
+  const { host, ledger, firstTurnSeq } = ctx
   if (failure === undefined && ledger.terminalAuditFailure) {
     const error = new Error('audit observation checkpoint failed after run finalization') as Error & { code: string }
     error.code = 'OBSERVABILITY_AUDIT_UNAVAILABLE'
     failure = error
   }
   if (failure !== undefined) {
-    const error = new AgentRunError(
+    return { error: new AgentRunError(
       messageOf(failure),
       errorCodeOf(failure) ?? AGENT_ACCOUNTING_ERROR_CODES.RUN_FAILED,
       report,
       { cause: failure },
-    )
-    resultDeferred.reject(error)
-    buffer.fail(error)
-  } else {
-    const terminal = outcome as AgentRunOutcome
-    const historyEvent = [...host.currentHistory.entries()].reverse()
-      .find(entry => entry.seq >= firstTurnSeq && entry.event.kind === 'assistant')
-      ?.event
-    const assistantMessage = historyEvent?.kind === 'assistant' ? historyEvent.message : undefined
-    const response: AgentResponse = Object.freeze({
-      text: terminal.text,
-      outcome: terminal,
-      report,
-      ...assistantMessage === undefined ? {} : { message: assistantMessage },
-    })
-    resultDeferred.resolve(response)
-    buffer.close()
+    ) }
   }
 
+  const terminal = outcome as AgentRunOutcome
+  const historyEvent = [...host.currentHistory.entries()].reverse()
+    .find(entry => entry.seq >= firstTurnSeq && entry.event.kind === 'assistant')
+    ?.event
+  const assistantMessage = historyEvent?.kind === 'assistant' ? historyEvent.message : undefined
+  return { response: Object.freeze({
+    text: terminal.text,
+    outcome: terminal,
+    report,
+    ...assistantMessage === undefined ? {} : { message: assistantMessage },
+  }) }
+}
+
+function publishSessionResult(ctx: SessionTaskState, publication: SessionPublication): void {
+  if ('error' in publication) {
+    ctx.resultDeferred.reject(publication.error)
+    ctx.buffer.fail(publication.error)
+  } else {
+    ctx.resultDeferred.resolve(publication.response)
+    ctx.buffer.close()
+  }
 }
 
 async function finishSessionTask(
   ctx: SessionTaskState, failure: unknown, outcome: AgentRunOutcome | undefined,
-): Promise<boolean> {
-  const { host, signal, ledger, buffer, reportDeferred, resultDeferred } = ctx
+): Promise<void> {
+  const { host, signal, ledger, reportDeferred, terminal } = ctx
   try { host.drainInjections() } catch (error) { failure ??= error }
 
   let report: RunReport
@@ -209,25 +218,37 @@ async function finishSessionTask(
     report = withTerminalDelivery(createRunTerminalRecord(ledgerReport), ledgerReport.delivery)
     reportDeferred.resolve(report)
   } catch (finalizeError: unknown) {
-    reportDeferred.reject(finalizeError)
-    resultDeferred.reject(finalizeError)
-    buffer.fail(finalizeError)
-    ctx.terminal = true
-    host.releaseRun()
-  return ctx.terminal
-}
-if (ctx.terminal) return ctx.terminal
+    rejectSessionTask(ctx, finalizeError)
+    return
+  }
 
-publishSessionResult(ctx, failure, outcome, report)
-ctx.terminal = true
-host.releaseRun()
-  return ctx.terminal
+  if (!terminal.isOpen()) return
+  const publication = prepareSessionResult(ctx, failure, outcome, report)
+  if (!terminal.completeIfOpen()) return
+  try {
+    publishSessionResult(ctx, publication)
+  } catch (error) {
+    rejectSessionPublication(ctx, error)
+  } finally {
+    host.releaseRun()
+  }
+}
+
+function rejectSessionTask(ctx: SessionTaskState, failure: unknown): void {
+  if (!ctx.terminal.completeIfOpen()) return
+  rejectSessionPublication(ctx, failure)
+  ctx.host.releaseRun()
+}
+
+function rejectSessionPublication(ctx: SessionTaskState, failure: unknown): void {
+  ctx.reportDeferred.reject(failure)
+  ctx.resultDeferred.reject(failure)
+  ctx.buffer.fail(failure)
 }
 
 async function runSessionTask(ctx: SessionTaskState): Promise<void> {
   const work = await executeSessionWork({ ...ctx, toolSourceReferences: ctx.toolSourceReferences })
-  const terminal = await finishSessionTask(ctx, work.failure, work.outcome)
-  ctx.terminal = terminal
+  await finishSessionTask(ctx, work.failure, work.outcome)
   ctx.toolSourceReferences = work.toolSourceReferences
 }
 
@@ -237,7 +258,7 @@ type SessionHandleState = {
   resultDeferred: ReturnType<typeof deferred<AgentResponse>>
   toolSourcesDeferred: ReturnType<typeof deferred<readonly ToolSourceRunReference[]>>
   task: Promise<void>; owned: AbortController
-  isTerminal: () => boolean; markTerminal: () => void
+  terminal: RuntimeLeaseState
   currentToolSources: () => readonly ToolSourceRunReference[]
 }
 
@@ -262,14 +283,13 @@ function makeSessionRunHandle(state: SessionHandleState): AgentRunHandle {
       if (current === undefined) return reportDeferred.promise
       const report = sealRuntimeRun({ ledger: current.ledger, buffer, report: reportDeferred, result: resultDeferred,
         toolSources: toolSourcesDeferred, currentToolSources: current.currentToolSources,
-        isTerminal: current.isTerminal,
-        markTerminal: current.markTerminal, abort: () => current.owned.abort(new Error('Agent run was sealed')),
+        terminal: current.terminal, abort: () => current.owned.abort(new Error('Agent run was sealed')),
         release: () => current.host.releaseRun() })
       release()
       return report
     },
     abort(reason?: unknown): void {
-      if (active !== undefined && !active.isTerminal() && !active.owned.signal.aborted) {
+      if (active !== undefined && active.terminal.isOpen() && !active.owned.signal.aborted) {
         const error = new Error('Agent run was aborted')
         const code = diagnosticErrorCode(reason)
         active.owned.abort(code === undefined ? error : Object.assign(error, { code }))
@@ -317,7 +337,7 @@ export function createSessionRunHandle(
   host.drainInjections()
   const firstTurnSeq = host.currentHistory.entries().length + 1
   const owned = new AbortController()
-  let terminal = false
+  const terminal = createRuntimeLeaseState()
   const signal = invocation.signal === undefined
     ? owned.signal
     : AbortSignal.any([invocation.signal, owned.signal])
@@ -342,27 +362,18 @@ export function createSessionRunHandle(
   const spanOperations = new Map<string, string>()
   const state: SessionTaskState = {
     host, input, invocation, signal, ledger, buffer, reportDeferred, resultDeferred,
-    toolSourcesDeferred, toolSourceReferences, spanOperations, firstTurnSeq, owned,
-    get terminal() { return terminal }, set terminal(value: boolean) { terminal = value },
+    toolSourcesDeferred, toolSourceReferences, spanOperations, firstTurnSeq, owned, terminal,
   }
   const task = (async (): Promise<void> => {
     await runSessionTask(state)
-    terminal = state.terminal
     toolSourceReferences = state.toolSourceReferences
   })()
-  void task.catch(error => {
-    if (terminal) return
-    reportDeferred.reject(error)
-    resultDeferred.reject(error)
-    buffer.fail(error)
-    terminal = true
-    host.releaseRun()
-  })
+  void task.catch(error => rejectSessionTask(state, error))
   void resultDeferred.promise.catch(() => undefined)
   void reportDeferred.promise.catch(() => undefined)
   return makeSessionRunHandle({
     host, ledger, buffer, reportDeferred, resultDeferred, toolSourcesDeferred, task, owned,
-    isTerminal: () => terminal, markTerminal: () => { terminal = true },
+    terminal,
     currentToolSources: () => toolSourceReferences,
   })
 }

@@ -7,6 +7,8 @@ import { accountingUsageStop } from './usage-stop.ts'
 import type { modelRound } from './model-round.ts'
 import { requestModelRound, type RequestRetryState } from './request-round.ts'
 import { runOptionalHook } from './hooks.ts'
+import { finalRoundDisposition, FinalRoundDisposition } from './finalization-policy.ts'
+import { turnStepsAvailable } from './turn-limits.ts'
 import type { RunTurnOptions } from './types.ts'
 
 export const MAX_FREE_REQUEST_RETRIES = 8
@@ -28,9 +30,15 @@ export type FinalRoundContext = RequestRetryState & {
   admissionStop: (pendingReport?: ModelCallReport) => TurnOutcome['reason'] | undefined
 }
 
+function hasRetryBudget(retries: number): boolean {
+  return typeof retries === 'number'
+    ? turnStepsAvailable(true, retries, MAX_FREE_REQUEST_RETRIES, false)
+    : retries < MAX_FREE_REQUEST_RETRIES
+}
+
 function shouldRetryFinal(ctx: FinalRoundContext, final: FinalRound): boolean {
   return final.finish.kind === 'error' && !final.usageRequired && !ctx.signal.aborted
-    && !final.usageUnavailable && ctx.retriedRounds < MAX_FREE_REQUEST_RETRIES
+    && !final.usageUnavailable && hasRetryBudget(ctx.retriedRounds)
     && ctx.admissionStop(final.report) === undefined
 }
 
@@ -92,36 +100,52 @@ async function retryEmptyFinalAnswer(ctx: FinalRoundContext, final: FinalRound):
   })
 }
 
-function finalUsageReason(ctx: FinalRoundContext, final: FinalRound): TurnOutcome['reason'] | undefined {
-  if (final.usageRequired) {
-    return { kind: 'error', failure: {
-      message: 'provider usage is required by the configured run policy', code: 'USAGE_REQUIRED',
-    } }
+function observeFinalFacts(ctx: FinalRoundContext, final: FinalRound, forced: boolean): number {
+  // The host observes each property only when the earlier gates allow it.
+  if (ctx.signal.aborted || final.finish.kind === 'aborted') return 1
+  if (final.finish.kind === 'error') {
+    return 2 | (forced && final.finish.failure.code === 'INVALID_TOOL_CALL' ? 4 : 0)
   }
-  if (final.usageUnavailable) {
-    return accountingUsageStop(ctx.options.accounting) ?? {
-      kind: 'usage-unavailable', modelCallId: final.report?.modelCallId ?? 'unknown',
-    }
-  }
-  return undefined
+  if (final.finish.kind === 'max-tokens') return 8
+  if (final.usageRequired) return 16
+  return final.usageUnavailable ? 32 : 0
 }
 
-function forcedAnswerReason(
-  ctx: FinalRoundContext, final: FinalRound, exhausted: ExhaustedBudget, reserveTrigger: boolean,
+type ForcedBudget = { readonly exhausted: ExhaustedBudget; readonly reserveTrigger: boolean }
+
+function finalReason(
+  ctx: FinalRoundContext, final: FinalRound, forced?: ForcedBudget,
 ): TurnOutcome['reason'] {
-  if (ctx.signal.aborted || final.finish.kind === 'aborted') return { kind: 'aborted' }
-  if (final.finish.kind === 'error') {
-    if (final.finish.failure.code === 'INVALID_TOOL_CALL') {
+  const disposition = finalRoundDisposition(observeFinalFacts(ctx, final, forced !== undefined))
+  switch (disposition) {
+    case FinalRoundDisposition.Aborted: return { kind: 'aborted' }
+    case FinalRoundDisposition.Error:
+      return { kind: 'error', failure: (final.finish as Extract<FinalRound['finish'], { kind: 'error' }>).failure }
+    case FinalRoundDisposition.InvalidToolCall:
       ctx.text = ''
-      return exhaustedReason(exhausted, reserveTrigger, false)
-    }
-    return { kind: 'error', failure: final.finish.failure }
+      return exhaustedReason(forced!.exhausted, forced!.reserveTrigger, false)
+    case FinalRoundDisposition.MaxTokens: return { kind: 'max-tokens' }
+    case FinalRoundDisposition.UsageRequired:
+      return { kind: 'error', failure: {
+        message: 'provider usage is required by the configured run policy', code: 'USAGE_REQUIRED',
+      } }
+    case FinalRoundDisposition.UsageUnavailable: return finalUsageUnavailable(ctx, final)
+    default: return completedFinalReason(ctx, final, forced)
   }
-  if (final.finish.kind === 'max-tokens') return { kind: 'max-tokens' }
-  const usageReason = finalUsageReason(ctx, final)
-  if (usageReason !== undefined) return usageReason
-  // The same test as the empty-answer retry: an image the model produced is an answer.
-  return exhaustedReason(exhausted, reserveTrigger,
+}
+
+function finalUsageUnavailable(ctx: FinalRoundContext, final: FinalRound): TurnOutcome['reason'] {
+  return accountingUsageStop(ctx.options.accounting) ?? {
+    kind: 'usage-unavailable', modelCallId: final.report?.modelCallId ?? 'unknown',
+  }
+}
+
+function completedFinalReason(
+  ctx: FinalRoundContext, final: FinalRound, forced: ForcedBudget | undefined,
+): TurnOutcome['reason'] {
+  if (forced === undefined) return { kind: 'completed' }
+  // An image the model produced also counts as a forced answer.
+  return exhaustedReason(forced.exhausted, forced.reserveTrigger,
     ctx.text.trim() !== '' || hasImageOutput(final.message?.content ?? []))
 }
 
@@ -144,7 +168,7 @@ async function finishForcedAnswer(
     await emitAssistantContent(final, ctx.emit)
     ctx.text = textOf(final.message.content)
   } else ctx.text = ''
-  return forcedAnswerReason(ctx, final, exhausted, reserveTrigger)
+  return finalReason(ctx, final, { exhausted, reserveTrigger })
 }
 
 export async function forceAnswer(
@@ -157,16 +181,9 @@ export async function forceAnswer(
   }), 'forced-final')
   const unanswered = (round: FinalRound): boolean => !round.usageRequired && !round.usageUnavailable
     && (emptyStop(round) || (round.finish.kind === 'error' && round.finish.failure.code === 'INVALID_TOOL_CALL'))
-  if (unanswered(final) && !ctx.signal.aborted && ctx.retriedRounds < MAX_FREE_REQUEST_RETRIES
+  if (unanswered(final) && !ctx.signal.aborted && hasRetryBudget(ctx.retriedRounds)
     && ctx.admissionStop(final.report) === undefined) final = await retryEmptyFinalAnswer(ctx, final)
   return finishForcedAnswer(ctx, final, exhausted, reserveTrigger)
-}
-
-function structuredFinalReason(ctx: FinalRoundContext, final: FinalRound): TurnOutcome['reason'] {
-  if (ctx.signal.aborted || final.finish.kind === 'aborted') return { kind: 'aborted' }
-  if (final.finish.kind === 'error') return { kind: 'error', failure: final.finish.failure }
-  if (final.finish.kind === 'max-tokens') return { kind: 'max-tokens' }
-  return finalUsageReason(ctx, final) ?? { kind: 'completed' }
 }
 
 export async function finalizeStructuredOutput(ctx: FinalRoundContext): Promise<TurnOutcome['reason']> {
@@ -190,5 +207,5 @@ export async function finalizeStructuredOutput(ctx: FinalRoundContext): Promise<
     await emitAssistantContent(final, ctx.emit)
     ctx.text = textOf(final.message.content)
   }
-  return structuredFinalReason(ctx, final)
+  return finalReason(ctx, final)
 }

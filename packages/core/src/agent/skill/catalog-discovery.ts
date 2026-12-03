@@ -8,9 +8,10 @@ import { emitSkillCandidateDiagnostic, type SkillDiagnosticObserver } from './ca
 import { captureSkillCatalogSnapshot } from './provider/snapshot.ts'
 import type { CapturedSkillProviderPlugin, RuntimeSkillLookupOptions,
   RuntimeSkillSource } from './provider/types.ts'
-import { addCatalogBytes, addUnique, isRuntimeProvider, raceAbort,
+import { catalogEntryBytes, addUnique, isRuntimeProvider, raceAbort,
   summaryOfCandidate, summaryOfRuntimeCandidate, throwIfAborted,
   type CatalogEntry } from './catalog-entries.ts'
+import { admissionDecision, catalogAdmission } from './catalog-admission.ts'
 
 interface Collection {
   readonly entries: Map<string, CatalogEntry>
@@ -23,45 +24,63 @@ interface Collection {
   readonly runtimeOptions: RuntimeSkillLookupOptions & { readonly allowedSkillIds?: readonly string[] }
 }
 
+type CandidateSource = { readonly providerId: string; readonly raw: unknown }
+
 class CatalogCollector {
-  private bytes = 0
-  constructor(readonly config: Collection) {}
+  private readonly admission: ReturnType<typeof catalogAdmission>
+  private readonly ids = new Map<string, number>()
+
+  constructor(readonly config: Collection) {
+    this.admission = catalogAdmission(config.maxSkills, config.maxCatalogBytes, Boolean(config.strictCandidates))
+  }
+
+  dispose(): void { this.admission.free?.() }
 
   add(
     id: string,
     value: unknown,
     entry: CatalogEntry,
-    candidate?: { readonly providerId: string; readonly raw: unknown },
+    candidate?: CandidateSource,
   ): void {
-    if (!this.config.isAllowed(id)) return
-    if (candidate !== undefined) {
-      // Strict mode reports the same diagnostic, then fails with the legacy error.
-      if (this.config.entries.has(id)) {
-        this.reject(candidate.providerId, candidate.raw, 'duplicate-id',
-          () => addUnique(this.config.entries, id, entry))
-        return
-      }
-      if (this.config.entries.size >= this.config.maxSkills) {
-        this.reject(candidate.providerId, candidate.raw, 'candidate-limit', () => {
-          throw new RangeError(`skill catalog exceeds ${this.config.maxSkills} entries`)
-        })
-        return
-      }
-      let bytes: number
-      try { bytes = addCatalogBytes(this.bytes, value, this.config.maxCatalogBytes) }
-      catch (error: unknown) {
-        this.reject(candidate.providerId, candidate.raw, 'catalog-byte-limit', () => { throw error })
-        return
-      }
-      this.bytes = bytes
-      this.config.entries.set(id, entry)
+    const allowed = this.config.isAllowed(id)
+    const token = this.ids.get(id) ?? this.ids.size
+    const provider = candidate !== undefined
+    const preflight = this.admission.preflight(token, allowed, provider)
+    if (preflight === admissionDecision.skip) return
+    if (preflight !== admissionDecision.accept) {
+      this.decline(preflight, id, entry, candidate)
       return
     }
-    this.bytes = addCatalogBytes(this.bytes, value, this.config.maxCatalogBytes)
-    if (this.config.entries.size >= this.config.maxSkills) {
-      throw new RangeError(`skill catalog exceeds ${this.config.maxSkills} entries`)
+    const bytes = this.measure(value, candidate)
+    if (bytes === undefined) return
+    const status = this.admission.commit(token, bytes, provider)
+    if (status !== admissionDecision.accept) {
+      this.decline(status, id, entry, candidate)
+      return
     }
-    addUnique(this.config.entries, id, entry)
+    this.ids.set(id, token)
+    this.config.entries.set(id, entry)
+  }
+
+  private measure(value: unknown, candidate: CandidateSource | undefined): number | undefined {
+    try { return catalogEntryBytes(value) }
+    catch (error: unknown) {
+      if (candidate === undefined) throw error
+      this.reject(candidate.providerId, candidate.raw, 'catalog-byte-limit', () => { throw error })
+      return undefined
+    }
+  }
+
+  private decline(status: number, id: string, entry: CatalogEntry, candidate: CandidateSource | undefined): void {
+    const fail = (): void => {
+      if (status === admissionDecision.duplicate) return addUnique(this.config.entries, id, entry)
+      if (status === admissionDecision.count) {
+        throw new RangeError(`skill catalog exceeds ${this.config.maxSkills} entries`)
+      }
+      throw new RangeError(`skill catalog exceeds ${this.config.maxCatalogBytes} serialized bytes`)
+    }
+    if (candidate === undefined) return fail()
+    this.reject(candidate.providerId, candidate.raw, rejectionReason(status), fail)
   }
 
   async runtime(source: CapturedSkillProviderPlugin, signal: AbortSignal | undefined): Promise<void> {
@@ -71,7 +90,7 @@ class CatalogCollector {
       maxSkills: this.config.maxSkills,
       maxBytes: this.config.maxCatalogBytes,
       ...(this.config.onDiagnostic === undefined ? {} : { onDiagnostic: this.config.onDiagnostic }),
-      strictCandidates: this.config.strictCandidates,
+      strictCandidates: this.admission.strict,
     })
     for (let index = 0; index < snapshot.candidates.length; index++) {
       const candidate = snapshot.candidates[index]!
@@ -87,14 +106,14 @@ class CatalogCollector {
     if (!Array.isArray(candidates)) {
       throw new TypeError(`skill provider '${source.id}' returned an invalid candidate list`)
     }
-    if (this.config.strictCandidates && candidates.length > this.config.maxSkills) {
+    if (this.admission.strict && candidates.length > this.config.maxSkills) {
       throw new RangeError(`skill provider '${source.id}' exceeds the ${this.config.maxSkills}-candidate limit`)
     }
     for (let index = 0; index < Math.min(candidates.length, MAX_SKILL_CANDIDATES); index++) {
       const candidate = candidates[index] as unknown
       try { validateCandidate(candidate as Parameters<typeof validateCandidate>[0], source.id) }
       catch (error: unknown) {
-        if (this.config.strictCandidates) throw error
+        if (this.admission.strict) throw error
         const reason = error instanceof SkillCandidateValidationError ? error.reason : 'candidate-invalid'
         this.reject(source.id, candidate, reason)
         continue
@@ -117,25 +136,34 @@ class CatalogCollector {
     strictFailure?: () => void,
   ): void {
     emitSkillCandidateDiagnostic(this.config.onDiagnostic, providerId, candidate, reason)
-    if (this.config.strictCandidates) {
+    if (this.admission.strict) {
       strictFailure?.()
       throw new TypeError(`skill provider '${providerId}' candidate was rejected: ${reason}`)
     }
   }
 }
 
+function rejectionReason(status: number): SkillCandidateRejectionReason {
+  if (status === admissionDecision.duplicate) return 'duplicate-id'
+  return status === admissionDecision.count ? 'candidate-limit' : 'catalog-byte-limit'
+}
+
 export async function collectCatalogEntries(
   sources: readonly RuntimeSkillSource[], config: Collection, signal: SkillLookupOptions['signal'],
 ): Promise<void> {
   const collector = new CatalogCollector(config)
-  for (const source of sources) {
-    if (source.kind === 'skill') {
-      if (!config.isAllowed(source.id)) continue
-      collector.add(source.id, source, { summary: skillSummary(source), direct: source })
-    } else if (isRuntimeProvider(source)) {
-      await collector.runtime(source, signal)
-    } else {
-      await collector.legacy(source, signal)
+  try {
+    for (const source of sources) {
+      if (source.kind === 'skill') {
+        if (!config.isAllowed(source.id)) continue
+        collector.add(source.id, source, { summary: skillSummary(source), direct: source })
+      } else if (isRuntimeProvider(source)) {
+        await collector.runtime(source, signal)
+      } else {
+        await collector.legacy(source, signal)
+      }
     }
+  } finally {
+    collector.dispose()
   }
 }

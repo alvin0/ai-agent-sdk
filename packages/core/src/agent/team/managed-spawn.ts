@@ -30,7 +30,7 @@ import { DEFAULT_SPAWN_SETUP_TIMEOUT_MS as CLEANUP_MS } from './managed-config.t
 import { abortable, combineSignals } from './managed-cancellation.ts'
 import { normalizeWriteScope } from './managed-write-scopes.ts'
 import {
-  errorMessage, recordEvidence, SETTLED_WORKER_STATUS,
+  errorMessage, recordEvidence, workerIsSettled,
 } from './managed-outcomes.ts'
 interface ManagedSpawnHost {
   readonly options: ManagedAgentTeamOptions
@@ -335,7 +335,7 @@ export class ManagedWorkerSpawning {
       const held = new Promise<void>((resolve) => { runtime.start = resolve })
       this.host.team.markPending(resolved.name, held)
       for (const dependency of dependencies) {
-        if (SETTLED_WORKER_STATUS.has(dependency.status) && this.host.scheduling.workerHasWork(dependency)) {
+        if (workerIsSettled(dependency.status) && this.host.scheduling.workerHasWork(dependency)) {
           // Team-scheduled follow-ups outlive the original watcher.
           void this.host.team.whenIdle(dependency.request.name)
             .then(() => this.host.scheduling.releaseDependents(dependency)).catch(() => {})

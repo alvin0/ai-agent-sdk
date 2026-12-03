@@ -1,0 +1,41 @@
+[package]
+name = "ai-agent-sdk-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[features]
+companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
+companion-mcp = ["ai-agent-sdk-core/companion-mcp"]
+companion-sandbox = ["ai-agent-sdk-core/companion-sandbox"]
+default = [
+  "wire-responses",
+  "wire-openai-chat-completions",
+  "wire-anthropic-messages",
+  "wire-gemini-interactions",
+  "companion-a2a",
+  "companion-mcp",
+  "companion-sandbox",
+]
+wire-responses = ["ai-agent-sdk-core/wire-responses"]
+wire-openai-chat-completions = ["ai-agent-sdk-core/wire-openai-chat-completions"]
+wire-anthropic-messages = ["ai-agent-sdk-core/wire-anthropic-messages"]
+wire-gemini-interactions = ["ai-agent-sdk-core/wire-gemini-interactions"]
+
+[dependencies]
+ai-agent-sdk-core = { path = "../core" }
+napi = { version = "=3.16.3", default-features = false, features = ["compat-mode", "napi8"] }
+napi-derive = "=3.7.2"
+
+[build-dependencies]
+napi-build = "=2.7.0"
+
+[lints]
+workspace = true

@@ -38,7 +38,7 @@ export class TeamWork {
       return
     }
     while (true) {
-      const requested = member.wakeRequestedSeq
+      const requested = member.wakeState.requested()
       const task = member.wakeTask
       const held = member.pendingStart
       if (held !== undefined) await abortable(held, signal)
@@ -59,7 +59,7 @@ export class TeamWork {
       )
       return
     }
-    member.wakeConsumedSeq = member.wakeRequestedSeq
+    member.wakeState.cancelRemaining(true)
     const controller = member.wakeController
     const task = member.wakeTask
     controller?.abort(reason)
@@ -75,8 +75,7 @@ export class TeamWork {
 
   scheduleWake(member: LocalMemberRuntime, seq: number): void {
     this.assertActive()
-    member.wakeRequestedSeq = Math.max(member.wakeRequestedSeq, seq)
-    if (member.wakeTask !== undefined) return
+    if (!member.wakeState.request(seq, member.wakeTask !== undefined)) return
     const controller = new AbortController()
     member.wakeController = controller
     const signal = combineSignals(
@@ -85,8 +84,8 @@ export class TeamWork {
     const task = runWakeLoop(member, signal, this.options).finally(() => {
       if (member.wakeTask === task) member.wakeTask = undefined
       if (member.wakeController === controller) member.wakeController = undefined
-      if (member.wakeConsumedSeq < member.wakeRequestedSeq) {
-        this.scheduleWake(member, member.wakeRequestedSeq)
+      if (member.wakeState.pending()) {
+        this.scheduleWake(member, member.wakeState.requested())
       }
     })
     member.wakeTask = task

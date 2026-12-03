@@ -3,12 +3,27 @@ import type { OperationStatus, SafeErrorRecord } from '../observation/event.ts'
 import { OBSERVATION_ERROR_CODES, type EndProviderAttemptInput } from '../observation/report.ts'
 import { classifyUsageCoverage, possiblyBilledAttemptsWithoutUsage, validateUsageCounters,
   type AttemptUsageReport, type UsageCounters, type UsageCoverage } from '../observation/usage.ts'
+import { getRustRuntime } from '../internal/rust-runtime/index.ts'
+import { coverageByCode } from '../observation/usage-coverage-policy.ts'
+import {
+  COUNTER_KEYS, MISSING_COUNTER, decodeUsageValidation, validatedRows,
+} from '../observation/usage-counter-runtime.ts'
 
 type ValidatedUsage = ReturnType<typeof validateUsageCounters>
 
 /** Overlapping evidence establishes per-counter lower bounds without identifying an attempt. */
 export function mergeUsageLowerBounds(attempts: UsageCounters, call: UsageCounters):
 ValidatedUsage & { readonly supplemented: boolean } {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && canMergeCounterRows(attempts, call)) {
+    const rows = new Float64Array(COUNTER_KEYS.length * 2)
+    for (const [index, key] of COUNTER_KEYS.entries()) {
+      rows[index] = attempts[key] ?? MISSING_COUNTER
+      rows[index + COUNTER_KEYS.length] = call[key] ?? MISSING_COUNTER
+    }
+    const result = runtime.mergeUsageCounterRows(rows)
+    return { ...decodeUsageValidation(result), supplemented: result[9] === 1 }
+  }
   const counters = { ...attempts }
   for (const key of Object.keys(call) as (keyof UsageCounters)[]) {
     counters[key] = Math.max(attempts[key] ?? 0, call[key]!)
@@ -20,10 +35,34 @@ ValidatedUsage & { readonly supplemented: boolean } {
   return { ...validated, supplemented }
 }
 
+function canMergeCounterRows(attempts: UsageCounters, call: UsageCounters): boolean {
+  return COUNTER_KEYS.every(key => !Object.hasOwn(Object.prototype, key))
+    && [attempts, call].every(row => validatedRows.has(row) || Reflect.ownKeys(row).length === 0)
+}
+
 export function attemptCoverage(input: EndProviderAttemptInput, validated: ValidatedUsage): UsageCoverage {
-  if (input.dispatchState === 'not-sent') return 'not-applicable'
-  if (validated.complete && input.usageFinal !== false) return 'complete'
-  return Object.keys(validated.reported).length > 0 ? 'partial' : 'missing'
+  const notSent = input.dispatchState === 'not-sent'
+  const complete = !notSent && validated.complete && input.usageFinal !== false
+  const counters = !notSent && !complete && Object.keys(validated.reported).length > 0
+  const runtime = getRustRuntime()
+  if (runtime !== undefined) {
+    return coverageByCode[runtime.terminalAttemptCoverage(notSent, complete, counters)] ?? 'missing'
+  }
+  if (notSent) return 'not-applicable'
+  if (complete) return 'complete'
+  return counters ? 'partial' : 'missing'
+}
+
+export function supplementedCoverage(
+  previous: UsageCoverage, invalid: boolean, reported: UsageCounters,
+): UsageCoverage {
+  const counters = !invalid && previous === 'missing' && Object.keys(reported).length > 0
+  const runtime = getRustRuntime()
+  if (runtime !== undefined) {
+    const code = runtime.supplementedAttemptCoverage(coverageByCode.indexOf(previous), invalid, counters)
+    return coverageByCode[code] ?? previous
+  }
+  return invalid || counters ? 'partial' : previous
 }
 
 export function invalidAttemptUsage(validated: ValidatedUsage): SafeErrorRecord | undefined {

@@ -9,6 +9,8 @@ import { DeliveryStaging } from '../delivery/staging.ts'
 import { DELIVERY_QUEUE_DEFAULTS } from './config.ts'
 import type { DeliveryQueueEntry, DeliveryQueueSnapshot, QueueAdmission } from './types.ts'
 import { saturatingCounterAdd } from '../common/counter.ts'
+import type { DeliveryQueueBudget } from '../../internal/rust-runtime/index.ts'
+import { ADMISSION, createDeliveryQueueBudget } from '../../internal/rust-runtime/delivery-budget.ts'
 
 type QueueIdentity = DeliveryQueueEntry | Omit<DeliveryQueueEntry, 'item'>
 
@@ -40,9 +42,8 @@ export class DeliveryQueueStore {
   readonly maxBatchBytes: number
   readonly content: 'none' | 'metadata'
   private readonly maxEvents: number
-  private readonly maxBytes: number
   private readonly retain: boolean
-  // Insertion order is admission (ordinal) order, so iterating `active` yields FIFO.
+  // FIFO follows insertion order, which may differ from the reserved ordinal during observer re-entry.
   private readonly active = new Set<DeliveryQueueEntry>()
   // Active, unprotected evictable entries per priority, in admission order. An
   // entry leaves its set while an export task protects it, so the first member is
@@ -54,9 +55,7 @@ export class DeliveryQueueStore {
   private readonly runIds = new Map<string, QueueIdentity>()
   private envelopeBytes: number | undefined
   private ordinal = 0
-  private queuedBytes = 0
-  private protectedCount = 0
-  private protectedBytes = 0
+  private readonly budget: DeliveryQueueBudget
   private evictedVerbose = 0
   private evictedNormal = 0
   private evictedBytes = 0
@@ -75,11 +74,11 @@ export class DeliveryQueueStore {
     const limits = queueLimits(options)
     this.content = limits.content
     this.maxEvents = limits.maxEvents
-    this.maxBytes = limits.maxBytes
     this.maxBatchEvents = limits.maxBatchEvents
     this.maxBatchBytes = limits.maxBatchBytes
     this.onEvict = hooks.onEvict
     this.retain = hooks.retain !== false
+    this.budget = createDeliveryQueueBudget(limits)
   }
 
   get isClosed(): boolean { return this.closed }
@@ -95,17 +94,14 @@ export class DeliveryQueueStore {
    * assigned to an export task are protected and do not count as new backlog.
    */
   hasBatchBacklog(): boolean {
-    return this.active.size - this.protectedCount >= this.maxBatchEvents
-      || this.queuedBytes - this.protectedBytes >= this.maxBatchBytes
+    return this.budget.hasBatchBacklog()
   }
 
   /** At least `fraction` of the event or byte capacity is in use, assigned entries included. */
-  underPressure(fraction: number): boolean {
-    return this.active.size >= this.maxEvents * fraction || this.queuedBytes >= this.maxBytes * fraction
-  }
+  underPressure(fraction: number): boolean { return this.budget.underPressure(fraction) }
 
   /** True when no unassigned entry is waiting for an export task. */
-  hasNoBacklog(): boolean { return this.active.size === this.protectedCount }
+  hasNoBacklog(): boolean { return this.budget.hasNoBacklog() }
 
   admitEvent(input: ObservationEvent): QueueAdmission {
     if (this.closed) return outcome('closed', 'closed')
@@ -129,9 +125,8 @@ export class DeliveryQueueStore {
   remove(entries: readonly DeliveryQueueEntry[]): void {
     for (const entry of entries) {
       if (!this.active.delete(entry)) continue
-      this.release(entry)
+      this.budget.remove(entry.bytes, this.protectedEntries.delete(entry))
       this.evictableSet(entry)?.delete(entry)
-      this.queuedBytes -= entry.bytes
       if (entry.kind === 'event') this.eventIds.delete(entry.id)
       else this.runIds.delete(entry.id)
     }
@@ -140,7 +135,7 @@ export class DeliveryQueueStore {
   /** The oldest `limit` entries no export task holds yet (protected entries are skipped). */
   unprotectedEntries(limit: number): readonly DeliveryQueueEntry[] {
     const selected: DeliveryQueueEntry[] = []
-    if (this.active.size === this.protectedCount) return selected
+    if (this.hasNoBacklog()) return selected
     for (const entry of this.active) {
       if (selected.length >= limit) break
       if (!this.protectedEntries.has(entry)) selected.push(entry)
@@ -165,15 +160,16 @@ export class DeliveryQueueStore {
       if (!this.active.has(entry) || this.protectedEntries.has(entry)) continue
       this.protectedEntries.add(entry)
       this.evictableSet(entry)?.delete(entry)
-      this.protectedCount++
-      this.protectedBytes += entry.bytes
+      this.budget.protect(entry.bytes)
     }
   }
 
   unprotect(entries: readonly DeliveryQueueEntry[]): void {
     const rejoined = new Set<Set<DeliveryQueueEntry>>()
     for (const entry of entries) {
-      if (!this.release(entry) || !this.active.has(entry)) continue
+      if (!this.protectedEntries.delete(entry)) continue
+      this.budget.unprotect(entry.bytes)
+      if (!this.active.has(entry)) continue
       const evictable = this.evictableSet(entry)
       if (evictable === undefined) continue
       evictable.add(entry)
@@ -195,7 +191,7 @@ export class DeliveryQueueStore {
 
   /** Counters only; avoids copying every retained entry for a health read. */
   stats(): Omit<DeliveryQueueSnapshot, 'entries'> {
-    return Object.freeze({ queuedItems: this.active.size, queuedBytes: this.queuedBytes,
+    return Object.freeze({ queuedItems: this.active.size, queuedBytes: this.budget.queuedBytes,
       evictedVerbose: this.evictedVerbose, evictedNormal: this.evictedNormal,
       evictedBytes: this.evictedBytes, criticalRejected: this.criticalRejected, accepted: this.accepted })
   }
@@ -210,7 +206,7 @@ export class DeliveryQueueStore {
     input: Omit<DeliveryQueueEntry, 'ordinal'>, identities: Map<string, QueueIdentity>,
   ): QueueAdmission {
     // A single-item batch is the envelope plus the item; both sizes are exact.
-    if (this.batchEnvelopeBytes + input.bytes > this.maxBatchBytes) {
+    if (!this.budget.batchFits(input.bytes, this.batchEnvelopeBytes)) {
       if (input.priority === 'critical') this.criticalRejected = saturatingCounterAdd(this.criticalRejected, 1)
       return outcome('rejected', 'batch-capacity')
     }
@@ -221,21 +217,29 @@ export class DeliveryQueueStore {
       this.staging.stage(entry.item)
       return outcome('accepted', undefined, entry)
     }
-    while (this.active.size >= this.maxEvents || this.queuedBytes + input.bytes > this.maxBytes) {
-      const candidate = this.evictionCandidate()
-      if (candidate === undefined) {
-        if (input.priority === 'critical') this.criticalRejected = saturatingCounterAdd(this.criticalRejected, 1)
-        return outcome('rejected', 'capacity')
-      }
-      this.evict(candidate)
+    if (!this.makeRoom(input.bytes)) {
+      if (input.priority === 'critical') this.criticalRejected = saturatingCounterAdd(this.criticalRejected, 1)
+      return outcome('rejected', 'capacity')
     }
+    this.budget.add(entry.bytes)
     this.active.add(entry)
     this.evictableSet(entry)?.add(entry)
     identities.set(entry.id, entry)
-    this.queuedBytes += entry.bytes
     this.accepted = saturatingCounterAdd(this.accepted, 1)
     this.staging.stage(entry.item)
     return outcome('accepted', undefined, entry)
+  }
+
+  private makeRoom(bytes: number): boolean {
+    for (;;) {
+      const action = this.budget.admission(bytes, this.activeVerbose.size > 0, this.activeNormal.size > 0)
+      if (action === ADMISSION.fits) return true
+      const candidate = this.evictionCandidate(action)
+      if (candidate === undefined) {
+        return false
+      }
+      this.evict(candidate)
+    }
   }
 
   /** Bounded identity window for a store that holds no entries. */
@@ -248,16 +252,9 @@ export class DeliveryQueueStore {
     }
   }
 
-  /** Drop protection; true when the entry was protected. */
-  private release(entry: DeliveryQueueEntry): boolean {
-    if (!this.protectedEntries.delete(entry)) return false
-    this.protectedCount--
-    this.protectedBytes -= entry.bytes
-    return true
-  }
-
-  private evictionCandidate(): DeliveryQueueEntry | undefined {
-    return first(this.activeVerbose) ?? first(this.activeNormal)
+  private evictionCandidate(action: number): DeliveryQueueEntry | undefined {
+    if (action === ADMISSION.evictVerbose) return first(this.activeVerbose)
+    return action === ADMISSION.evictNormal ? first(this.activeNormal) : undefined
   }
 
   private evictableSet(entry: DeliveryQueueEntry): Set<DeliveryQueueEntry> | undefined {

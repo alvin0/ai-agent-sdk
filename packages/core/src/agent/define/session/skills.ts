@@ -5,6 +5,7 @@ import { type AgentSessionActivatedSkillSnapshot } from './types.ts'
 import type { AgentSessionSnapshot } from './types.ts'
 import { AgentSdkError } from '../../../errors/agent-sdk-error.ts'
 import { captureSkillReference } from '../../skill/provider/snapshot.ts'
+import { Restore, restoreDecision, sameSkillResource } from '../../skill/activation-policy.ts'
 
 export function captureResumedSkillActivations(
   skills: AgentSessionSnapshot['skills'],
@@ -35,16 +36,19 @@ function validatePendingOwners(catalog: SkillCatalog, pending: readonly AgentSes
 
 function validateLegacyActivation(catalog: SkillCatalog, activation: AgentSessionActivatedSkillSnapshot): void {
   const summary = catalog.summaries().find(candidate => candidate.id === activation.id)
-  if (summary === undefined) {
+  const ownerMatches = summary !== undefined
+    && summary.provider === activation.provider && summary.source === activation.source
+  const resourceMatches = ownerMatches && sameSkillResource(summary, activation)
+  const decision = restoreDecision(summary !== undefined, ownerMatches, resourceMatches)
+  if (decision === Restore.unavailable) {
     throw new Error(`cannot restore activated skill '${activation.id}'; it is no longer available`)
   }
-  if (summary.provider !== activation.provider || summary.source !== activation.source) {
+  if (decision === Restore.ownerChanged) {
     throw new Error(
       `cannot restore activated skill '${activation.id}'; its provider or source changed`,
     )
   }
-  if (summary.resourceBase?.kind !== activation.resourceBase?.kind
-    || summary.resourceBase?.value !== activation.resourceBase?.value) {
+  if (decision === Restore.resourceChanged) {
     throw new Error(
       `cannot restore activated skill '${activation.id}'; its resource location changed`,
     )

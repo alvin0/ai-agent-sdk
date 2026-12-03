@@ -16,3 +16,7 @@ Composition: `provider-author.protocol`. Lifecycle: `inert-value`; select it in
 `createRuntimeHttpProvider()` without any startup or cleanup obligation.
 
 The only runtime dependency is `@alvin0/ai-agent-sdk-core`.
+
+When a leading `<think>` scan would send more than 512 UTF-16 code units to
+WebAssembly, the response continues in the JavaScript scanner from the same
+stream position. The limit bounds each transfer to 1 KiB of UTF-16 data.

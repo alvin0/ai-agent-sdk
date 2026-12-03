@@ -6,7 +6,8 @@ import type { RuntimeObservationResource } from '../delivery/resource.ts'
 import type { RunTerminalRecord } from '../exporter/delivery-types.ts'
 import type { RuntimeObservationExporterRegistration } from '../exporter/types.ts'
 import { DeliveryQueueStore } from './store.ts'
-import { acceptedEntry, reportStatus, rowDelivered, rowFailed, settlesAsFailed, weakerBoundary } from './rows.ts'
+import { applyExporterAck, reportStatus, rowDelivered, weakerBoundary } from './rows.ts'
+import { deliverySchedulerPolicy, EXPORTER_ACTION, RETRY_ACTION, SETTLEMENT_ACTION } from './scheduler-policy.ts'
 import type { DeliveryQueueEntry } from './types.ts'
 import { selectBatch } from './select-batch.ts'
 import { saturatingCounterAdd } from '../common/counter.ts'
@@ -74,6 +75,7 @@ interface FlushMode {
  * critical evidence for every later run.
  */
 export class DeliveryQueueScheduler {
+  private readonly policy = deliverySchedulerPolicy()
   private readonly tasks = new Set<QueueTask>()
   private readonly assigned = new WeakSet<DeliveryQueueEntry>()
   private readonly pending = new WeakMap<DeliveryQueueEntry, Set<number>>()
@@ -137,21 +139,26 @@ export class DeliveryQueueScheduler {
 
   /**
    * Exporters a background step works for: those not paused, and one whose items
-   * the step settles as failed without calling it (see {@link sheds}).
+   * the step settles as failed without calling it.
    */
-  private stepExporter(index: number): boolean { return !this.pacing.paused(index) || this.sheds(index) }
+  private stepExporter(index: number): boolean {
+    return (this.exporterAction(index, this.pacing.paused(index)) & EXPORTER_ACTION.eligible) !== 0
+  }
 
   /**
    * A down best-effort exporter's items settle as failed in background steps only
    * under queue pressure (`DRAIN_POLICY.shedPressure`); below it they wait for its next probe.
    */
-  private sheds(index: number): boolean {
-    return this.registrations[index]?.requirement === 'best-effort' && this.pacing.down(index) && this.pressured()
+  private exporterAction(index: number, paused: boolean): number {
+    const bestEffort = paused && this.registrations[index]?.requirement === 'best-effort'
+    const down = bestEffort && this.pacing.down(index)
+    return this.policy.exporter(paused, bestEffort, down, down && this.pressured())
   }
 
   /** A deferred exporter sheds for a pause (or a failure earlier in this step); one deferred for lack of time waits. */
   private shedsDeferred(index: number, mode: FlushMode): boolean {
-    return (this.pacing.paused(index) || mode.failures.has(index)) && this.sheds(index)
+    if (!this.pacing.paused(index) && !mode.failures.has(index)) return false
+    return (this.exporterAction(index, true) & EXPORTER_ACTION.shed) !== 0
   }
 
   private pressured(): boolean { return this.store.underPressure(DELIVERY_DRAIN_POLICY.shedPressure) }
@@ -164,8 +171,9 @@ export class DeliveryQueueScheduler {
    * some out for lack of room; checking that never scans the tasks.
    */
   private retryDue(): boolean {
-    return this.tasks.size > 0 && (this.moreRetained || this.registrations.some((_registration, index) =>
-      this.pacing.failing(index) && this.stepExporter(index)))
+    const retry = this.policy.retry(this.tasks.size > 0, this.moreRetained)
+    if (retry !== RETRY_ACTION.inspectExporters) return retry === RETRY_ACTION.due
+    return this.registrations.some((_registration, index) => this.pacing.failing(index) && this.stepExporter(index))
   }
 
   /** Retained tasks still waiting on an exporter a background step works for. */
@@ -317,7 +325,11 @@ export class DeliveryQueueScheduler {
 
   private apply(task: QueueTask, report: BatchCheckpointReport, mode: FlushMode): void {
     for (const row of report.exporters) {
-      this.applyExporter(task, row, mode)
+      const terminal = this.settleFailure(row, mode)
+      applyExporterAck(task.entries, row.delivery, terminal, entry => {
+        if (terminal) this.failed.add(entry)
+        this.pending.get(entry)?.delete(row.exporterIndex)
+      })
     }
     const settled = task.entries.filter(entry => this.pending.get(entry)?.size === 0)
     for (const entry of settled) this.finished.add(entry)
@@ -334,18 +346,6 @@ export class DeliveryQueueScheduler {
     if (settled.length === task.entries.length) this.tasks.delete(task)
   }
 
-  private applyExporter(task: QueueTask, row: BatchCheckpointReport['exporters'][number], mode: FlushMode): void {
-    const terminal = this.settleFailure(row, mode)
-    const acceptedEvents = new Set(row.delivery.acceptedEventIds)
-    const acceptedRuns = new Set(row.delivery.acceptedRunIds)
-    for (const entry of task.entries) {
-      if (terminal) this.failed.add(entry)
-      if (terminal || acceptedEntry(entry, acceptedEvents, acceptedRuns)) {
-        this.pending.get(entry)?.delete(row.exporterIndex)
-      }
-    }
-  }
-
   /**
    * Record an exporter's failure unless it is tentative; true when its best-effort
    * items settle as failed. In a background step a failure is tentative until the
@@ -355,13 +355,14 @@ export class DeliveryQueueScheduler {
   private settleFailure(row: BatchCheckpointReport['exporters'][number], mode: FlushMode): boolean {
     const { status } = row.delivery
     const index = row.exporterIndex
-    if (rowDelivered(status)) this.pacing.delivered(index)
-    if (status === 'deferred') return this.shedsDeferred(index, mode)
-    const failed = rowFailed(status)
-    if (failed) mode.failures.add(index)
-    if (mode.background && (!failed || this.pacing.tentative(index))) return false
-    if (failed) this.recordExporterFailure(row.requirement)
-    return settlesAsFailed(row) && (!mode.background || this.pressured())
+    const action = this.policy.settlement(status, row.requirement === 'best-effort', mode.background,
+      mode.background && this.pacing.tentative(index))
+    if ((action & SETTLEMENT_ACTION.resetBackoff) !== 0) this.pacing.delivered(index)
+    if ((action & SETTLEMENT_ACTION.inspectDeferred) !== 0) return this.shedsDeferred(index, mode)
+    if ((action & SETTLEMENT_ACTION.rememberFailure) !== 0) mode.failures.add(index)
+    if ((action & SETTLEMENT_ACTION.recordFailure) !== 0) this.recordExporterFailure(row.requirement)
+    return (action & SETTLEMENT_ACTION.settleFailed) !== 0
+      || ((action & SETTLEMENT_ACTION.settleIfPressured) !== 0 && this.pressured())
   }
 
   private recordExporterFailure(requirement: BatchCheckpointReport['exporters'][number]['requirement']): void {

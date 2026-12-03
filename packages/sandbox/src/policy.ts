@@ -12,6 +12,7 @@ import { requireSandboxApproval } from './approval.ts'
 import type { FileSystemAccess, FileSystemEntry } from './entries.ts'
 import { orderEntries } from './entries.ts'
 import { SandboxPolicyError } from './errors.ts'
+import { narrowsAuthority } from './internal/rust-runtime/index.ts'
 import type { ConfinedSandboxMode, SandboxMode } from './mode.ts'
 import type { NetworkMode } from './network.ts'
 import { narrowNetwork } from './network.ts'
@@ -165,7 +166,8 @@ export function confiningPolicy(policy: SandboxExecutionPolicy): SandboxPolicy |
  * consumer may tighten a caller's policy but must never loosen it.
  */
 export function narrowPolicy(policy: SandboxExecutionPolicy, mode: SandboxMode): SandboxExecutionPolicy {
-  return modeAuthority(mode) < modeAuthority(policy.mode) ? Object.freeze({ ...policy, mode }) : policy
+  const requested = modeAuthority(mode)
+  return narrowsAuthority(modeAuthority(policy.mode), requested) ? Object.freeze({ ...policy, mode }) : policy
 }
 
 function requestedMode(request: SandboxPolicyRequest, defaults: SandboxPolicyDefaults): SandboxMode {
@@ -177,7 +179,7 @@ function requestedMode(request: SandboxPolicyRequest, defaults: SandboxPolicyDef
   if (requested !== undefined && !isSandboxMode(requested)) {
     throw new SandboxPolicyError(`Unknown sandbox mode '${String(requested)}'`)
   }
-  const narrowed = requested !== undefined && modeAuthority(requested) < modeAuthority(ceiling)
+  const narrowed = requested !== undefined && narrowsAuthority(modeAuthority(ceiling), modeAuthority(requested))
     ? requested
     : ceiling
   return narrowed

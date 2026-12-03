@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTextMessage } from '../../packages/core/src/message/index.ts'
 import { History } from '../../packages/core/src/agent/history/history.ts'
+import { projectHistorySurface } from '../../packages/core/src/agent/history/project.ts'
 
 describe('History large surfaces', () => {
   it('preserves unselected order and the first selected position across sparse replacements', () => {
@@ -24,6 +25,12 @@ describe('History large surfaces', () => {
     )
     expect(history.messages()).toHaveLength(1)
     expect(history.messages()[0]?.content).toEqual([{ type: 'text', text: 'range summary' }])
+    const entries = history.entries()
+    const surface = history.surface()
+    const expected = projectHistorySurface(entries)
+    expect(surface).toEqual(expected)
+    expect(surface[0]?.message).toBe(expected[0]?.message)
+    expect(Object.isFrozen(surface[0])).toBe(true)
   })
 
   it('commits and restores batches beyond the runtime function argument limit', () => {

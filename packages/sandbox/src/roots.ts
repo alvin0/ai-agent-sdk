@@ -15,9 +15,12 @@
  */
 
 import type { FileSystemAccess, FileSystemEntry } from './entries.ts'
-import { accessFor, orderEntries } from './entries.ts'
+import { orderEntries } from './entries.ts'
+import { accessInLayers as compatibleAccess, compatibleGrantLayers } from './grant-compatibility.ts'
+import { runtimeGrantLayers } from './grant-plan.ts'
+import { getSandboxRuntime } from './internal/rust-runtime/index.ts'
 import type { SandboxPolicy } from './policy.ts'
-import { containsPath, joinPath, normalizePath, pathDepth } from './path.ts'
+import { joinPath, normalizePath } from './path.ts'
 
 /**
  * Directory names never writable inside a granted root. Writing `.git` lets a
@@ -70,37 +73,6 @@ export interface WritableRootOptions {
   readonly allowAliasedWrites?: boolean
 }
 
-const ORIGIN_RANK: Readonly<Record<GrantOrigin, number>> = Object.freeze({
-  mode: 0, protected: 1, entry: 2, restriction: 3, approval: 4,
-})
-
-const ACCESS_RANK: Readonly<Record<FileSystemAccess, number>> = Object.freeze({
-  deny: 0, read: 1, write: 2,
-})
-
-function narrower(left: FileSystemAccess, right: FileSystemAccess): FileSystemAccess {
-  return ACCESS_RANK[left] <= ACCESS_RANK[right] ? left : right
-}
-
-function collapseLayers(
-  proposed: readonly GrantLayer[], baseline: FileSystemAccess,
-): GrantLayer[] {
-  const sorted = [...proposed].sort((left, right) =>
-    pathDepth(left.path) - pathDepth(right.path)
-    || ORIGIN_RANK[left.origin] - ORIGIN_RANK[right.origin]
-    || left.path.localeCompare(right.path))
-  const lastAtPath = new Map<string, number>()
-  sorted.forEach((layer, index) => lastAtPath.set(layer.path, index))
-  const kept: GrantLayer[] = []
-  sorted.forEach((layer, index) => {
-    if (lastAtPath.get(layer.path) === index
-      && accessInLayers(layer.path, kept, baseline) !== layer.access) {
-      kept.push(Object.freeze(layer))
-    }
-  })
-  return kept
-}
-
 /**
  * Resolve a policy into the ordered layers that express it.
  *
@@ -115,15 +87,15 @@ export function grantLayers(
 ): readonly GrantLayer[] {
   const proposed = proposedLayers(policy, options)
   const baseline = policy.baseline ?? BASELINE_ACCESS
-  let kept = collapseLayers(proposed, baseline)
-
-  kept = intersectRestrictions(kept, policy, baseline)
-
-  kept = collapseLayers([
-    ...kept,
-    ...orderEntries(policy.approvedEntries ?? []).map(entry => ({ ...entry, origin: 'approval' as const })),
-  ], baseline)
-  return Object.freeze(kept)
+  const restrictions = (): readonly FileSystemEntry[] => orderEntries(policy.restrictions ?? [])
+  const approvals = (): readonly GrantLayer[] => orderEntries(policy.approvedEntries ?? [])
+    .map(entry => ({ ...entry, origin: 'approval' }))
+  const runtime = getSandboxRuntime()
+  if (runtime === undefined) return compatibleGrantLayers(proposed, baseline, restrictions, approvals)
+  const requested = restrictions()
+  const approved = approvals()
+  return runtimeGrantLayers(runtime, { standing: proposed, restrictions: requested, approvals: approved }, baseline)
+    ?? compatibleGrantLayers(proposed, baseline, () => requested, () => approved)
 }
 
 /**
@@ -136,11 +108,7 @@ export function accessInLayers(
   layers: readonly GrantLayer[],
   baseline: FileSystemAccess = BASELINE_ACCESS,
 ): FileSystemAccess {
-  let effective = baseline
-  for (const layer of layers) {
-    if (containsPath(layer.path, target)) effective = layer.access
-  }
-  return effective
+  return compatibleAccess(target, layers, baseline)
 }
 
 /** The write grants and re-denials one policy resolves to. */
@@ -195,35 +163,6 @@ function proposedLayers(policy: SandboxPolicy, options: WritableRootOptions): Gr
     proposed.push({ path: entry.path, access: entry.access, origin: 'entry' })
   }
   return proposed
-}
-
-function intersectRestrictions(
-  kept: GrantLayer[], policy: SandboxPolicy, baseline: FileSystemAccess,
-): GrantLayer[] {
-  // A request is an intersection, not another last-wins grant list. Recompute
-  // every boundary named by either side so a broad request restriction also
-  // survives narrower standing grants nested beneath it.
-  const restrictions = orderEntries(policy.restrictions ?? [])
-  if (restrictions.length > 0) {
-    const boundaries = orderEntries([
-      ...kept.map(layer => ({ path: layer.path, access: layer.access })),
-      ...restrictions,
-    ]).map(entry => entry.path)
-    const distinctBoundaries = [...new Set(boundaries)]
-    const intersected: GrantLayer[] = []
-    for (const path of distinctBoundaries) {
-      const access = narrower(
-        accessInLayers(path, kept, baseline),
-        accessFor(path, restrictions, 'write'),
-      )
-      if (accessInLayers(path, intersected, baseline) !== access) {
-        intersected.push(Object.freeze({ path, access, origin: 'restriction' }))
-      }
-    }
-    kept = intersected
-  }
-
-  return kept
 }
 
 function protectSubpaths(proposed: GrantLayer[], options: WritableRootOptions): void {

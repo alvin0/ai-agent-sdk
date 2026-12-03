@@ -22,6 +22,8 @@
  * @module ai-agent-sdk/protocols/openai-chat-completions/think-tags
  */
 
+import { getWireRuntime, type WireRuntime } from './internal/rust-runtime.ts'
+
 const OPEN = '<think>'
 const CLOSE = '</think>'
 
@@ -31,7 +33,72 @@ export interface ThinkSegment {
   readonly text: string
 }
 
+interface ThinkSplitter {
+  push(chunk: string): ThinkSegment[]
+  flush(): ThinkSegment[]
+}
+
+export function createThinkSplitter(): ThinkSplitter {
+  const runtime = getWireRuntime()
+  return runtime === undefined ? new LeadingThinkSplitter() : new RustThinkSplitter(runtime)
+}
+
+const RELEASED = 2
+const TEXT = 4
+// WASM materializes UTF-16 in both runtimes. Keep one transfer to 1 KiB of units.
+const MAX_WASM_UNITS = 512
+
+class RustThinkSplitter implements ThinkSplitter {
+  private mode = 0
+  private buffer = ''
+  private compatibility: LeadingThinkSplitter | undefined
+
+  constructor(private readonly runtime: WireRuntime) {}
+
+  push(chunk: string): ThinkSegment[] {
+    if (this.compatibility !== undefined) return this.compatibility.push(chunk)
+    if (this.mode === TEXT) return chunk.length === 0 ? [] : [{ kind: 'text', text: chunk }]
+    if (this.mode === RELEASED && this.buffer.length === 0 && !chunk.includes('<')) {
+      return chunk.length === 0 ? [] : [{ kind: 'reasoning', text: chunk }]
+    }
+    if (this.exceedsTransferLimit(chunk)) {
+      this.compatibility = LeadingThinkSplitter.resume(this.mode, this.buffer)
+      this.buffer = ''
+      return this.compatibility.push(chunk)
+    }
+    return this.read(this.buffer + chunk, false)
+  }
+
+  flush(): ThinkSegment[] {
+    if (this.compatibility !== undefined) return this.compatibility.flush()
+    return this.buffer.length === 0 ? [] : this.read(this.buffer, true)
+  }
+
+  private exceedsTransferLimit(chunk: string): boolean {
+    return this.runtime.chatThinkPlanText === undefined && this.buffer.length + chunk.length > MAX_WASM_UNITS
+  }
+
+  private read(source: string, flush: boolean): ThinkSegment[] {
+    const plan = this.runtime.chatThinkPlanText?.(source, this.mode, flush)
+      ?? this.runtime.chatThinkPlan(utf16Units(source), this.mode, flush)
+    const [mode, held, reasonStart, reasonEnd, textStart, textEnd] = plan
+    this.mode = mode!
+    this.buffer = source.slice(held)
+    const segments: ThinkSegment[] = []
+    if (reasonStart !== reasonEnd) segments.push({ kind: 'reasoning', text: source.slice(reasonStart, reasonEnd) })
+    if (textStart !== textEnd) segments.push({ kind: 'text', text: source.slice(textStart, textEnd) })
+    return segments
+  }
+}
+
+function utf16Units(value: string): Uint16Array {
+  const units = new Uint16Array(value.length)
+  for (let index = 0; index < value.length; index++) units[index] = value.charCodeAt(index)
+  return units
+}
+
 type Mode = 'detect' | 'think' | 'after-think' | 'text'
+const compatibleModes: readonly Mode[] = ['detect', 'think', 'think', 'after-think', 'text']
 
 /** Streaming splitter; one instance per response. */
 export class LeadingThinkSplitter {
@@ -39,6 +106,14 @@ export class LeadingThinkSplitter {
   private buffer = ''
   /** Whether any non-whitespace reasoning has been released yet. */
   private thinking = false
+
+  static resume(mode: number, buffer: string): LeadingThinkSplitter {
+    const splitter = new LeadingThinkSplitter()
+    splitter.mode = compatibleModes[mode]!
+    splitter.thinking = mode === RELEASED
+    splitter.buffer = buffer
+    return splitter
+  }
 
   push(chunk: string): ThinkSegment[] {
     switch (this.mode) {

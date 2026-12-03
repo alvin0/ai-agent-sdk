@@ -10,6 +10,7 @@ export default libraryBuild({
     provider: 'src/provider.ts',
     skills: 'src/skills.ts',
     tools: 'src/tools.ts',
+    'internal/rust-runtime/index': 'src/internal/rust-runtime/index.ts',
   },
   runtime: 'universal',
   minify: true,

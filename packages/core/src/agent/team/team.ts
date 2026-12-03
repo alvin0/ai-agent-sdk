@@ -13,7 +13,7 @@ import type { LocalMemberRuntime, AddressableMember } from './team-runtime-types
 import { teamTimeouts } from './team-support.ts'
 import type { AgentRunEvent } from '../mode/run-agent.ts'
 import { recordOutcome, markPending, observeAgentEvent } from './team-lifecycle.ts'
-import { beginWait as beginTeamWait } from './team-coordination.ts'
+import { TeamCoordination } from './team-coordination.ts'
 import { dispatchRemote } from './team-remote.ts'
 import { executeTeamWait } from './team-wait-operation.ts'
 import type { ToolRunContext } from '../tool/definition.ts'
@@ -48,7 +48,7 @@ export class AgentTeam implements TeamPort {
   private readonly roster: TeamRoster
   private readonly mailbox: TeamMailbox
   private readonly work: TeamWork
-  private readonly waitEdges = new Map<string, Map<string, number>>()
+  private readonly coordination = new TeamCoordination()
   private readonly results = new TeamResults()
   private readonly waitGuards = new Set<(sender: string, targets: readonly string[]) => void>()
   private readonly wakeGuards = new Set<(target: string) => void>()
@@ -197,7 +197,7 @@ export class AgentTeam implements TeamPort {
     for (const guard of this.wakeGuards) guard(name)
     const member = this.requireLocalMember(name)
     this.observation.wake(name, reason)
-    this.scheduleWake(member, member.wakeRequestedSeq + 1)
+    this.scheduleWake(member, member.wakeState.requested() + 1)
   }
   async cancel(name: string, reason: unknown = new Error('A2A member work cancelled')): Promise<void> {
     return this.work.cancel(this.requireAddress(name), reason)
@@ -249,9 +249,7 @@ export class AgentTeam implements TeamPort {
 
   beginWait(sender: string, targets: readonly string[]): () => void {
     for (const guard of this.waitGuards) guard(sender, targets)
-    return beginTeamWait(
-      { waitEdges: this.waitEdges, requireAddress: name => this.requireAddress(name) }, sender, targets,
-    )
+    return this.coordination.beginWait(name => this.requireAddress(name), sender, targets)
   }
   private requireAddress(value: string): AddressableMember {
     return this.roster.requireAddress(value)
@@ -272,7 +270,7 @@ export class AgentTeam implements TeamPort {
     this.roster.clear()
     this.emit({ type: 'team-disposed', teamId: this.id })
     this.mailbox.clear()
-    this.waitEdges.clear()
+    this.coordination.clear()
     this.results.clear()
     this.listeners.clear()
     this.wakeGuards.clear()

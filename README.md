@@ -37,6 +37,10 @@ pnpm workspace:build
 pnpm build:cli
 ```
 
+Maintainers building the native and WebAssembly distributions can follow the
+[Rust build and runtime guide](docs/rust-core.md). The
+[compatibility baseline and benchmarks](docs/rust-baseline.md) use SDK 0.1.18 as the reference.
+
 Workspace tooling and Node capability packages require Node 22.12 or newer.
 
 The workspace has 27 publishable packages under the `@alvin0` scope, built and signed

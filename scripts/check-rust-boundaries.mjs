@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+
+const root = process.cwd()
+const core = 'ai-agent-sdk-core'
+const sdkVersion = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8')).version
+const policies = new Map([
+  [core, { directory: 'core', dependencies: new Map() }],
+  ['ai-agent-sdk-native', {
+    directory: 'native',
+    dependencies: new Map([[core, null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
+  }],
+  ['ai-agent-sdk-wasm', {
+    directory: 'wasm',
+    dependencies: new Map([[core, null], ['wasm-bindgen', null]]),
+  }],
+])
+
+const metadata = JSON.parse(execFileSync('cargo', [
+  'metadata', '--locked', '--format-version', '1', '--no-deps',
+], { cwd: root, encoding: 'utf8' }))
+const errors = []
+
+function checkDependency(pkg, dependency, allowed) {
+  const { name, kind, path, req, source } = dependency
+  if (!allowed.has(name) || allowed.get(name) !== kind) {
+    errors.push(`${pkg.name} has unreviewed ${kind ?? 'normal'} dependency ${name}`)
+    return
+  }
+  if (name === core) {
+    if (path !== join(root, 'rust', 'core') || dependency.optional || dependency.target !== null) {
+      errors.push(`${pkg.name} must depend directly on the shared Rust core for every target`)
+    }
+  } else if (source !== 'registry+https://github.com/rust-lang/crates.io-index' || !/^=\d+\.\d+\.\d+$/.test(req)) {
+    errors.push(`${pkg.name} needs an exact crates.io pin for ${name}, found ${req}`)
+  }
+}
+
+function checkPackage(pkg, policy) {
+  const expectedManifest = join(root, 'rust', policy.directory, 'Cargo.toml')
+  if (pkg.manifest_path !== expectedManifest) errors.push(`${pkg.name} must have its manifest at ${expectedManifest}`)
+  if (pkg.version !== sdkVersion) {
+    errors.push(`${pkg.name}@${pkg.version} must match the core SDK version ${sdkVersion}`)
+  }
+  for (const dependency of pkg.dependencies) checkDependency(pkg, dependency, policy.dependencies)
+  for (const name of policy.dependencies.keys()) {
+    if (!pkg.dependencies.some(dependency => dependency.name === name)) {
+      errors.push(`${pkg.name} must depend on ${name}`)
+    }
+  }
+}
+
+function rustSources(pkg) {
+  const directory = dirname(pkg.manifest_path)
+  return readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(file => file.isFile() && file.name.endsWith('.rs'))
+    .map(file => resolve(file.parentPath, file.name))
+}
+
+function checkLintAttributes(source, display) {
+  for (const attribute of source.matchAll(/#!?\[([^\]]*)\]/gs)) {
+    const body = attribute[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+    const override = /\b(?:allow|warn)\s*\(/.test(body)
+    const expectation = /\bexpect\s*\(([^)]*)\)/.exec(body)?.[1]
+    if (override || (expectation !== undefined && invalidExpectation(expectation))) {
+      const line = source.slice(0, attribute.index).split('\n').length
+      errors.push(`${display}:${line} weakens lints in source`)
+    }
+  }
+}
+
+function invalidExpectation(body) {
+  const lints = body.split(/\breason\s*=/, 1)[0]
+  return /\b(?:unsafe_code|warnings|clippy::all)\b/.test(lints) || !/\breason\s*=\s*"[^"]+"/.test(body)
+}
+
+function checkSource(path) {
+  const display = relative(root, path)
+  const source = readFileSync(path, 'utf8')
+  const lines = source.replace(/\r?\n$/, '').split(/\r?\n/)
+  checkLintAttributes(source, display)
+  if (lines.length > 400) errors.push(`${display} has ${lines.length} lines (maximum 400)`)
+  for (const [index, line] of lines.entries()) {
+    if ([...line].length > 120) errors.push(`${display}:${index + 1} exceeds 120 characters`)
+  }
+}
+
+for (const pkg of metadata.packages) {
+  const policy = policies.get(pkg.name)
+  if (policy) checkPackage(pkg, policy)
+  else errors.push(`Unreviewed Rust workspace crate ${pkg.name}`)
+  for (const source of rustSources(pkg)) checkSource(source)
+}
+
+for (const name of policies.keys()) {
+  if (!metadata.packages.some(pkg => pkg.name === name)) errors.push(`Missing Rust workspace crate ${name}`)
+}
+
+if (errors.length > 0) {
+  for (const error of errors) console.error(`- ${error}`)
+  process.exitCode = 1
+} else {
+  console.log('Rust boundaries passed: native and WASM bindings depend on the same portable core.')
+}

@@ -15,6 +15,7 @@ export default defineConfig({
       '../../tests/unit/chat-completions-translate-terminal.spec.ts',
       '../../tests/unit/chat-completions-errors.spec.ts',
       '../../tests/unit/chat-completions-surface.spec.ts',
+      '../../tests/unit/chat-completions-rust-policy.spec.ts',
     ],
   },
 })

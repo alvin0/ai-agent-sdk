@@ -1,0 +1,14 @@
+{
+  "name": "@alvin0/ai-agent-sdk-protocol-gemini-interactions",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "node": "./dist-node/index.js",
+      "bun": "./dist-node/index.js",
+      "workerd": "./dist-edge/index.js",
+      "browser": "./dist-web/index.js",
+      "default": "./dist-web/index.js"
+    }
+  }
+}

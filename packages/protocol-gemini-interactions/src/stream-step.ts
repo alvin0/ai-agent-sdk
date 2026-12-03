@@ -12,8 +12,7 @@ import type {
   WireStepData,
   WireStreamEvent,
 } from './wire.ts'
-
-type StepKind = 'text' | 'reasoning' | 'tool-call'
+import { DELTA, deltaAction, stepKind, type StepKind } from './wire-actions.ts'
 
 export interface OpenStep {
   readonly index: number
@@ -26,13 +25,6 @@ export interface OpenStep {
   signature: string | undefined
   summary: WireContent[]
   annotations: TextAnnotation[]
-}
-
-function stepKind(type: string | undefined): StepKind | undefined {
-  if (type === 'model_output') return 'text'
-  if (type === 'thought') return 'reasoning'
-  if (type === 'function_call') return 'tool-call'
-  return undefined
 }
 
 function contentList(value: unknown): WireContent[] {
@@ -128,34 +120,40 @@ function initialStepText(kind: StepKind, content: WireContent[], summary: WireCo
   return ''
 }
 
-function* textDelta(step: OpenStep, delta: NonNullable<WireStreamEvent['delta']>): Generator<ProtocolStreamChunk> {
-  if (delta.type === 'text' && typeof delta.text === 'string') {
-    step.text.append(delta.text)
-    yield { type: 'text-delta', index: step.index, text: delta.text }
-  } else if (delta.type === 'text_annotation_delta') {
-    step.annotations.push(...annotationsOf(delta.annotations))
-  }
-}
-
-function* reasoningDelta(step: OpenStep, delta: NonNullable<WireStreamEvent['delta']>)
+function* appendThoughtSummary(step: OpenStep, value: unknown)
   : Generator<ProtocolStreamChunk> {
-  if (delta.type === 'thought_signature' && typeof delta.signature === 'string') {
-    step.signature = delta.signature
-  } else if (delta.type === 'thought_summary') {
-    const content = thoughtSummaryContent(delta.content)
-    const text = textOf(content)
-    step.summary.push(...content)
-    step.text.append(text)
-    if (text.length > 0) yield { type: 'reasoning-delta', index: step.index, text, kind: 'summary' }
-  }
+  const content = thoughtSummaryContent(value)
+  const text = textOf(content)
+  step.summary.push(...content)
+  step.text.append(text)
+  if (text.length > 0) yield { type: 'reasoning-delta', index: step.index, text, kind: 'summary' }
 }
 
 export function* translateStepDelta(step: OpenStep, delta: NonNullable<WireStreamEvent['delta']>)
   : Generator<ProtocolStreamChunk> {
-  if (step.kind === 'text') { yield* textDelta(step, delta); return }
-  if (step.kind === 'reasoning') { yield* reasoningDelta(step, delta); return }
-  if (delta.type !== 'arguments_delta' || typeof delta.arguments !== 'string') return
-  step.arguments.append(delta.arguments)
-  yield { type: 'tool-call-delta', index: step.index, id: ToolCallId(step.callId),
-    ...(step.name.length === 0 ? {} : { name: step.name }), argumentsDelta: delta.arguments }
+  switch (deltaAction(step.kind, delta.type)) {
+    case DELTA.text:
+      if (typeof delta.text === 'string') {
+        step.text.append(delta.text)
+        yield { type: 'text-delta', index: step.index, text: delta.text }
+      }
+      return
+    case DELTA.annotations:
+      step.annotations.push(...annotationsOf(delta.annotations))
+      return
+    case DELTA.signature:
+      if (typeof delta.signature === 'string') step.signature = delta.signature
+      return
+    case DELTA.summary:
+      yield* appendThoughtSummary(step, delta.content)
+      return
+    case DELTA.arguments:
+      if (typeof delta.arguments === 'string') yield appendArguments(step, delta.arguments)
+  }
+}
+
+function appendArguments(step: OpenStep, text: string): ProtocolStreamChunk {
+  step.arguments.append(text)
+  return { type: 'tool-call-delta', index: step.index, id: ToolCallId(step.callId),
+    ...(step.name.length === 0 ? {} : { name: step.name }), argumentsDelta: text }
 }

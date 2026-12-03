@@ -19,6 +19,8 @@
  */
 
 import { EMBEDDING_ERROR_CODES, EmbeddingError } from '../../embedding/errors.ts'
+import type { EmbeddingLimiter } from '../../internal/rust-runtime/index.ts'
+import { createLimiter, Finish, Phase } from './limiter-policy.ts'
 
 /**
  * In-flight `Physical_Batch`es allowed when a handle declares no `concurrency`.
@@ -100,65 +102,60 @@ export async function runBatchesWithConcurrency<Batch>(
   const isAborted = (): boolean => signal?.aborted === true
   const iterator = openIterator(source)
 
-  const state: BatchRunnerState = {
-    started: 0, aborted: false, exhausted: false, failure: undefined, pull: Promise.resolve(),
-  }
+  const limiter = createLimiter()
+  const state: BatchRunnerState = { limiter, error: undefined, pull: Promise.resolve() }
   const worker = createBatchWorker(iterator, run, isAborted, state)
 
   const workers: Promise<void>[] = []
-  for (let slot = 0; slot < limit; slot += 1) workers.push(worker())
-  await Promise.all(workers)
+  let settled = false
+  try {
+    for (let slot = 0; slot < limit; slot += 1) workers.push(worker())
+    await Promise.all(workers)
+    settled = true
 
-  if (state.failure !== undefined) {
-    await closeIterator(iterator)
-    throw state.failure.error
+    const finish = limiter.finish()
+    if (finish !== Finish.Exhausted) await closeIterator(iterator)
+    if (finish === Finish.Failed) throw state.error
+    return { started: limiter.started, aborted: finish === Finish.Aborted }
+  } finally {
+    releaseLimiter(limiter, workers, settled)
   }
-  if (state.aborted || !state.exhausted) {
-    await closeIterator(iterator)
-    return { started: state.started, aborted: state.aborted || !state.exhausted }
-  }
-  return { started: state.started, aborted: false }
 }
 
 interface BatchRunnerState {
-  started: number
-  aborted: boolean
-  exhausted: boolean
-  failure: { readonly error: unknown } | undefined
+  readonly limiter: EmbeddingLimiter
+  error: unknown
   /** Serialises `next()` so no two pulls overlap on an async iterator. */
   pull: Promise<void>
 }
 
-function stopBeforePull(state: BatchRunnerState, isAborted: () => boolean): boolean {
-  if (state.failure !== undefined || state.exhausted) return true
-  if (isAborted()) {
-    state.aborted = true
-    return true
-  }
-  return false
+function releaseLimiter(limiter: EmbeddingLimiter, workers: readonly Promise<void>[], settled: boolean): void {
+  if (limiter.free === undefined) return
+  if (settled) limiter.free()
+  // An accessor can reject a worker outside the normal failure path. Keep the
+  // limiter alive for the other workers without delaying the original rejection.
+  else void Promise.allSettled(workers).then(() => limiter.free?.())
+}
+
+function recordFailure(state: BatchRunnerState, error: unknown): void {
+  if (state.limiter.step(Phase.RecordFailure, false)) state.error = error
 }
 
 function createBatchWorker<Batch>(iterator: AsyncIterator<Batch> | Iterator<Batch>, run: BatchRunner<Batch>,
   isAborted: () => boolean, state: BatchRunnerState): () => Promise<void> {
+  const { limiter } = state
   return async (): Promise<void> => {
     for (;;) {
-      if (stopBeforePull(state, isAborted)) return
+      if (!limiter.step(Phase.PullGate, false) || !limiter.step(Phase.WorkerAbort, isAborted())) return
 
       // Claim the next batch under the pull lock: one item, one owner, and the
       // source is advanced exactly as far as there is capacity to run it.
       const claimed = state.pull.then(async (): Promise<Claim<Batch> | undefined> => {
-        if (state.failure !== undefined || state.exhausted || isAborted()) return undefined
+        if (!limiter.step(Phase.PullGate, false) || !limiter.step(Phase.LockedAbort, isAborted())) return undefined
         const next = await iterator.next()
         // Cancellation or another worker's failure can happen during an async pull.
-        if (isAborted()) {
-          state.aborted = true
-          return undefined
-        }
-        if (state.failure !== undefined) return undefined
-        if (next.done === true) {
-          state.exhausted = true
-          return undefined
-        }
+        if (!limiter.step(Phase.NextAbort, isAborted())) return undefined
+        if (!limiter.step(Phase.IteratorDone, next.done === true)) return undefined
         const claim: Claim<Batch> = { batch: next.value }
         return claim
       })
@@ -168,20 +165,18 @@ function createBatchWorker<Batch>(iterator: AsyncIterator<Batch> | Iterator<Batc
       try {
         work = await claimed
       } catch (error) {
-        state.failure ??= { error }
+        recordFailure(state, error)
         return
       }
       if (work === undefined) continue
-      if (state.failure !== undefined) return
-      if (isAborted()) {
-        state.aborted = true
-        return
-      }
+      if (!limiter.step(Phase.DispatchGate, false)) return
+      const ordinal = limiter.dispatch(isAborted())
+      if (ordinal < 0) return
 
       try {
-        await run(work.batch, state.started++)
+        await run(work.batch, ordinal)
       } catch (error) {
-        state.failure ??= { error }
+        recordFailure(state, error)
         return
       }
     }

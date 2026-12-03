@@ -1,6 +1,7 @@
 import { deepFreeze } from '../../primitives/index.ts'
 import { createSpanId, createTraceId, traceparent, type SpanId, type TraceId } from '../../observation/index.ts'
 import type { TokenUsage } from '../../stream/index.ts'
+import { createTraceIndex } from './trace-index.ts'
 export { createSpanId, createTraceId, traceparent }
 export type { SpanId, TraceId }
 
@@ -78,8 +79,8 @@ interface Mutable {
   children: Mutable[]
 }
 
-function startSpan(event: TraceSpanStart, byId: Map<SpanId, Mutable>, roots: Mutable[]): void {
-  const span: Mutable = {
+function createSpan(event: TraceSpanStart): Mutable {
+  return {
     traceId: event.trace.traceId,
     spanId: event.trace.spanId,
     parentSpanId: event.trace.parentSpanId,
@@ -92,10 +93,6 @@ function startSpan(event: TraceSpanStart, byId: Map<SpanId, Mutable>, roots: Mut
     ...event.input === undefined ? {} : { input: event.input },
     children: [],
   }
-  byId.set(span.spanId, span)
-  const parent = span.parentSpanId === null ? undefined : byId.get(span.parentSpanId)
-  if (parent === undefined) roots.push(span)
-  else parent.children.push(span)
 }
 
 function endSpan(span: Mutable, event: TraceSpanEnd): void {
@@ -111,15 +108,23 @@ function endSpan(span: Mutable, event: TraceSpanEnd): void {
 /** Project span lifecycle events into the nested shape expected by call-graph UIs. */
 export function buildTraceTree(events: readonly TraceEvent[]): readonly AgentProcessSpan[] {
   const roots: Mutable[] = []
-  const byId = new Map<SpanId, Mutable>()
-  for (const event of events) {
-    if (event.type === 'span-start') {
-      startSpan(event, byId, roots)
-      continue
+  const spans: Mutable[] = []
+  const index = createTraceIndex()
+  try {
+    for (const event of events) {
+      if (event.type === 'span-start') {
+        const span = createSpan(event)
+        const parent = index.open(span.spanId, span.parentSpanId)
+        spans.push(span)
+        const children = spans[parent - 1]?.children ?? roots
+        children.push(span)
+        continue
+      }
+      const span = spans[index.latest(event.trace.spanId) - 1]
+      if (span !== undefined) endSpan(span, event)
     }
-    const span = byId.get(event.trace.spanId)
-    if (span === undefined) continue
-    endSpan(span, event)
+    return deepFreeze(structuredClone(roots))
+  } finally {
+    index.free?.()
   }
-  return deepFreeze(structuredClone(roots))
 }

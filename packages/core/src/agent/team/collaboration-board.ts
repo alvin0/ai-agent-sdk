@@ -1,6 +1,7 @@
 import type { TeamTimelineData } from './team-timeline.ts'
 import { abortable, byteLength, combineSignals, deepCloneFreeze, positiveInteger } from './common.ts'
-import { assertTaskGraph, newTask, taskError, taskId, taskReady, updateTask } from './collaboration-task-state.ts'
+import { newTask, taskError, taskId, taskReady, updateTask } from './collaboration-task-state.ts'
+import { assertTaskGraph } from './collaboration-graph.ts'
 import type { CollaborationBoardSnapshot, CollaborationTask, CollaborationTaskView,
   CreateCollaborationTask, ManagedTeamCollaborationOptions, UpdateCollaborationTask } from './collaboration-types.ts'
 
@@ -64,7 +65,7 @@ export class CollaborationTaskBoard {
       const tasks = new Map(before.tasks.map(task => [task.id, task]))
       const task = mutation(tasks)
       tasks.set(task.id, task)
-      this.validate(tasks, task)
+      this.validate(tasks, task, action === 'create')
       const after = deepCloneFreeze({ tasks: [...tasks.values()] })
       if (byteLength(after) > this.maxBoardBytes) taskError('task board byte limit exceeded', 'TEAM_TASK_LIMIT')
       operation.throwIfAborted()
@@ -78,9 +79,10 @@ export class CollaborationTaskBoard {
     return abortable(pending, operation)
   }
 
-  private validate(tasks: ReadonlyMap<string, CollaborationTask>, task: CollaborationTask): void {
+  private validate(tasks: ReadonlyMap<string, CollaborationTask>, task: CollaborationTask, created: boolean): void {
     if (byteLength(task) > this.maxTaskBytes) taskError('task byte limit exceeded', 'TEAM_TASK_LIMIT')
-    assertTaskGraph(tasks)
+    // Updates preserve the blocker lists of the committed snapshot.
+    if (created) assertTaskGraph(tasks)
     for (const candidate of tasks.values()) {
       if (candidate.status === 'completed' && !taskReady(candidate, tasks)) {
         taskError('completed tasks must have completed dependencies', 'TEAM_TASK_BLOCKED')

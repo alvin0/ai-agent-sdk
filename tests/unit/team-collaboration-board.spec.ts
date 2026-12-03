@@ -56,6 +56,28 @@ describe('collaboration task board', () => {
       .rejects.toMatchObject({ code: 'TEAM_TASK_HAS_DEPENDENTS' })
   })
 
+  it('reports the first invalid dependency and leaves the board unchanged', async () => {
+    const tasks = board()
+    const task = { id: 'created', title: 'Ordered dependency checks' }
+    await expect(tasks.create('lead', { ...task, blockedBy: ['created', 'missing'] }))
+      .rejects.toMatchObject({ code: 'TEAM_TASK_DEPENDENCY_CYCLE', message: "task dependency cycle at 'created'" })
+    await expect(tasks.create('lead', { ...task, blockedBy: ['missing', 'created'] }))
+      .rejects.toMatchObject({ code: 'TEAM_TASK_NOT_FOUND', message: "missing blocker 'missing'" })
+    expect(tasks.snapshot().tasks).toEqual([])
+  })
+
+  it('preserves task ID code units through dependency lookup', async () => {
+    const tasks = board()
+    await tasks.create('lead', { id: '\ufffd', title: 'Replacement character' })
+    await expect(tasks.create('lead', { id: 'dependent', title: 'Wait', blockedBy: ['\ud800'] }))
+      .rejects.toMatchObject({ code: 'TEAM_TASK_NOT_FOUND' })
+    await tasks.create('lead', { id: '\ud800', title: 'Unpaired UTF-16 code unit' })
+    await tasks.update('lead', { id: '\ufffd', expectedRevision: 1, action: 'claim' })
+    await tasks.update('lead', { id: '\ufffd', expectedRevision: 2, action: 'complete' })
+    await expect(tasks.create('lead', { id: 'dependent', title: 'Wait', blockedBy: ['\ud800'] }))
+      .resolves.toMatchObject({ blockedBy: ['\ud800'], ready: false })
+  })
+
   it('cancels queued mutations before commit and continues the queue', async () => {
     const controller = new AbortController()
     const tasks = board()

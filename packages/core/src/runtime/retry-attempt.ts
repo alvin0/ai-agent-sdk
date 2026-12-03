@@ -4,6 +4,9 @@ import { MODEL_ERROR_CODES, ModelError } from '../errors/model-error.ts'
 import type { StreamChunk } from '../stream/chunk.ts'
 import { waitForSettlement } from '../async/settlement.ts'
 import type { WithRetryOptions } from './with-retry.ts'
+import {
+  EMPTY_RETRY_READ, RETRY_READ_ACTION, readRetryAction, reasoningPrefix, retryFinishFailure, retryReadValue,
+} from './retry-stream-policy.ts'
 
 type AttemptResult =
   | { kind: 'forward'; chunks: AsyncIterable<StreamChunk> }
@@ -49,7 +52,9 @@ export class RetryAttemptRunner {
 
     // A stream that ends with no chunks at all told us nothing; treat it as the
     // degenerate empty response rather than a silently successful turn.
-    if (first.done === true) {
+    const firstValue = retryReadValue(first)
+    const action = readRetryAction(firstValue, cap > 0, false)
+    if (action === RETRY_READ_ACTION.empty) {
       return {
         kind: 'retryable',
         failure: {
@@ -62,13 +67,14 @@ export class RetryAttemptRunner {
     // An adapter behind the registry's funnel reports failure as a terminal
     // error finish rather than a throw. As the FIRST chunk, that is still a
     // clean nothing-emitted failure and remains retryable.
-    const chunk = first.value
-    if (chunk.type === 'finish' && chunk.reason.kind === 'error') {
+    if (firstValue === EMPTY_RETRY_READ) throw new Error('Invalid retry stream opening action')
+    const chunk = firstValue
+    if (action === RETRY_READ_ACTION.retryError) {
       await this.close(iterator)
-      return { kind: 'retryable', failure: chunk.reason.failure }
+      return { kind: 'retryable', failure: retryFinishFailure(chunk) }
     }
 
-    return yield* this.readPrefix(iterator, chunk, cap)
+    return yield* this.readPrefix(iterator, chunk, action === RETRY_READ_ACTION.inspectPrefix ? cap : 0)
   }
 
   private async *readProgress(
@@ -95,24 +101,25 @@ export class RetryAttemptRunner {
   ): AsyncGenerator<StreamChunk, AttemptResult> {
     const held: StreamChunk[] = []
     if (cap > 0) {
-      const reasoningBlocks = new Set<number>()
+      const prefix = reasoningPrefix(cap)
       let ended = false
       try {
-        while (isReasoningChunk(chunk, reasoningBlocks) && held.length < cap) {
+        while (prefix.hold(chunk)) {
           held.push(chunk)
-          const next = yield* this.readProgress(iterator)
-          if (next.done === true) { ended = true; break }
-          chunk = next.value
+          const next = retryReadValue(yield* this.readProgress(iterator))
+          const action = readRetryAction(next, true, true)
+          if (action === RETRY_READ_ACTION.replayPrefix) { ended = true; break }
+          chunk = next as StreamChunk
           // Still only thinking when it failed: nothing was shown, so retry.
-          if (chunk.type === 'finish' && chunk.reason.kind === 'error') {
+          if (action === RETRY_READ_ACTION.retryError) {
             await this.close(iterator)
-            return { kind: 'retryable', failure: chunk.reason.failure }
+            return { kind: 'retryable', failure: retryFinishFailure(chunk) }
           }
         }
       } catch (error: unknown) {
         await this.close(iterator)
         return { kind: 'retryable', failure: normalizeModelFailure(error) }
-      }
+      } finally { prefix.release() }
       // A stream that only reasoned and then ended releases what it held.
       if (ended) {
         return this.forward(held, undefined, iterator)
@@ -150,16 +157,6 @@ function reasoningBufferCap(option: WithRetryOptions['bufferReasoningPrefix']): 
     throw new RangeError('bufferReasoningPrefix.maxChunks must be a positive safe integer')
   }
   return option.maxChunks
-}
-
-/** Whether a chunk only carries reasoning, tracking which block indexes are reasoning. */
-function isReasoningChunk(chunk: StreamChunk, reasoningBlocks: Set<number>): boolean {
-  if (chunk.type === 'reasoning-delta') return true
-  if (chunk.type === 'block-start' && chunk.blockType === 'reasoning') {
-    reasoningBlocks.add(chunk.index)
-    return true
-  }
-  return chunk.type === 'block-end' && (chunk.block.type === 'reasoning' || reasoningBlocks.has(chunk.index))
 }
 
 /** Re-attach already-read chunks to the front of their iterator. */

@@ -14,6 +14,7 @@ import {
   type ToolSchema,
 } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolRequest } from './contract.ts'
+import { getWireRuntime } from './internal/rust-runtime.ts'
 import type {
   GeminiInteractionsDialect,
   GeminiThoughtState,
@@ -126,65 +127,72 @@ function toolResult(
   }
 }
 
-function appendUserMessage(
-  message: Message,
-  output: WireStep[],
-  toolNames: ReadonlyMap<string, string>,
-): void {
-  let content: WireContent[] = []
-  const flush = (): void => {
-    if (content.length === 0) return
-    output.push({ type: 'user_input', content })
-    content = []
-  }
+type RequestRecord = { readonly content: WireContent } | { readonly step: WireStep | undefined }
+
+function captureUserMessage(message: Message, toolNames: ReadonlyMap<string, string>): RequestRecord[] {
+  const records: RequestRecord[] = []
   for (const block of message.content) {
     if (block.type === 'tool-result') {
-      flush()
-      output.push(toolResult(block, toolNames))
+      records.push({ step: toolResult(block, toolNames) })
       continue
     }
-    const mapped = contentOf(block)
-    if (mapped !== undefined) content.push(mapped)
+    const content = contentOf(block)
+    if (content !== undefined) records.push({ content })
   }
-  flush()
+  return records
 }
 
-function appendAssistantControl(block: ContentBlock, output: WireStep[]): void {
-    if (block.type === 'reasoning') {
-      const state = thoughtStateOf(block.providerState)
-      const summary = state.summary ?? (block.text.length === 0
-        ? undefined
-        : [{ type: 'text' as const, text: block.text }])
-      output.push({
-        type: 'thought',
-        ...(state.signature === undefined ? {} : { signature: state.signature }),
-        ...(summary === undefined || summary.length === 0 ? {} : { summary: [...summary] }),
-      })
-    } else if (block.type === 'tool-call') {
-      output.push({
-        type: 'function_call', id: block.id, name: block.name,
-        arguments: argumentsObject(block.arguments),
-      })
+function assistantControl(block: ContentBlock): WireStep | undefined {
+  if (block.type === 'reasoning') {
+    const state = thoughtStateOf(block.providerState)
+    const summary = state.summary ?? (block.text.length === 0
+      ? undefined
+      : [{ type: 'text' as const, text: block.text }])
+    return {
+      type: 'thought',
+      ...(state.signature === undefined ? {} : { signature: state.signature }),
+      ...(summary === undefined || summary.length === 0 ? {} : { summary: [...summary] }),
     }
+  }
+  if (block.type !== 'tool-call') return undefined
+  return {
+    type: 'function_call', id: block.id, name: block.name,
+    arguments: argumentsObject(block.arguments),
+  }
 }
 
-function appendAssistantMessage(message: Message, output: WireStep[]): void {
+function captureAssistantMessage(message: Message): RequestRecord[] {
+  const records: RequestRecord[] = []
+  for (const block of message.content) {
+    // Each short-circuit read is observable when a caller supplies a getter.
+    if (block.type === 'text' || block.type === 'image' || block.type === 'document') {
+      const content = contentOf(block)
+      if (content !== undefined) records.push({ content })
+      continue
+    }
+    records.push({ step: assistantControl(block) })
+  }
+  return records
+}
+
+function appendMessage(records: readonly RequestRecord[], assistant: boolean, output: WireStep[]): void {
+  if (records.length === 0) return
+  const plan = getWireRuntime()?.geminiRequestPlan(Uint8Array.from(records, record => 'content' in record ? 1 : 2))
+  const type = assistant ? 'model_output' : 'user_input'
   let content: WireContent[] = []
-  const flush = (): void => {
-    if (content.length === 0) return
-    output.push({ type: 'model_output', content })
+  const flush = (index: number): void => {
+    if (plan === undefined ? content.length === 0 : plan[index] === 0) return
+    output.push({ type, content })
     content = []
   }
-  for (const block of message.content) {
-    if (block.type === 'text' || block.type === 'image' || block.type === 'document') {
-      const mapped = contentOf(block)
-      if (mapped !== undefined) content.push(mapped)
-      continue
+  for (const [index, record] of records.entries()) {
+    if ('content' in record) content.push(record.content)
+    else {
+      flush(index)
+      if (record.step !== undefined) output.push(record.step)
     }
-    flush()
-    appendAssistantControl(block, output)
   }
-  flush()
+  flush(records.length)
 }
 
 function inputOf(request: ProtocolRequest): WireStep[] {
@@ -197,8 +205,9 @@ function inputOf(request: ProtocolRequest): WireStep[] {
   }
   for (const message of request.options.messages) {
     if (message.role === 'system') continue
-    if (message.role === 'assistant') appendAssistantMessage(message, output)
-    else appendUserMessage(message, output, toolNames)
+    const assistant = message.role === 'assistant'
+    const records = assistant ? captureAssistantMessage(message) : captureUserMessage(message, toolNames)
+    appendMessage(records, assistant, output)
   }
   return output
 }

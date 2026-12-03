@@ -1,5 +1,7 @@
 import type { SkillSummary } from './definition.ts'
 import type { CatalogEntry } from './catalog-entries.ts'
+import { sameCapturedLocator } from './catalog-revision.ts'
+import { sameSkillResource } from './activation-policy.ts'
 
 /**
  * Preserve activation only when shallow discovery describes the same definition.
@@ -28,25 +30,22 @@ function sameCandidate(left: CatalogEntry['candidate'], right: CatalogEntry['can
 function sameRuntimeEntry(previous: CatalogEntry, current: CatalogEntry): boolean {
   if (previous.runtimeProvider !== current.runtimeProvider) return false
   const fields = ['id', 'source', 'provider', 'catalogRevision'] as const
-  return fields.every(key => previous.reference?.[key] === current.reference?.[key])
-    && sameRevisionValue(previous.reference?.locator, current.reference?.locator)
+  if (!fields.every(key => previous.reference?.[key] === current.reference?.[key])) return false
+  const left = previous.reference?.locator
+  const right = current.reference?.locator
+  return sameCapturedLocator(left, right) ?? sameRevisionValue(left, right)
 }
 
 function sameSummary(left: SkillSummary, right: SkillSummary): boolean {
   const fields = ['id', 'name', 'description', 'whenToUse', 'source', 'provider'] as const
   return fields.every(key => left[key] === right[key])
     && sameInvocation(left, right)
-    && sameResourceBase(left, right)
+    && sameSkillResource(left, right)
 }
 
 function sameInvocation(left: SkillSummary, right: SkillSummary): boolean {
   return left.invocation.modelInvocable === right.invocation.modelInvocable
     && left.invocation.userInvocable === right.invocation.userInvocable
-}
-
-function sameResourceBase(left: SkillSummary, right: SkillSummary): boolean {
-  return left.resourceBase?.kind === right.resourceBase?.kind
-    && left.resourceBase?.value === right.resourceBase?.value
 }
 
 /** Bounded structural equality for provider-owned JSON-like revision handles. */

@@ -88,7 +88,7 @@ function remoteStatus(member: RemoteMemberRuntime): AgentTeamMember['status'] {
 function localStatus(member: LocalMemberRuntime): AgentTeamMember['status'] {
   if (member.error !== undefined) return 'failed'
   if (member.pendingStart !== undefined) return 'pending'
-  return member.session.isRunning || member.wakeConsumedSeq < member.wakeRequestedSeq ? 'running' : 'idle'
+  return member.session.isRunning || member.wakeState.pending() ? 'running' : 'idle'
 }
 
 export function teamToolAccess(options: TeamMemberAttachmentOptions): TeamToolAccess | false {
@@ -98,8 +98,7 @@ export function teamToolAccess(options: TeamMemberAttachmentOptions): TeamToolAc
 
 export function localMemberIdle(member: LocalMemberRuntime, requested: number): boolean {
   return member.wakeTask === undefined && !member.session.isRunning
-    && member.pendingStart === undefined && member.wakeConsumedSeq >= member.wakeRequestedSeq
-    && requested === member.wakeRequestedSeq
+    && member.pendingStart === undefined && member.wakeState.confirmIdle(requested)
 }
 
 export function teamTimeouts(options: AgentTeamOptions, defaultMinWait: number) {

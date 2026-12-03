@@ -346,6 +346,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/auth-node:
     devDependencies:
@@ -403,6 +428,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/decision-adapter:
     devDependencies:
@@ -482,6 +532,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/mcp-node:
     dependencies:
@@ -710,6 +785,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/protocol-gemini-interactions:
     devDependencies:
@@ -737,6 +837,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/protocol-openai-chat-completions:
     devDependencies:
@@ -764,6 +889,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/protocol-responses:
     devDependencies:
@@ -791,6 +941,31 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.127.1(@types/node@26.4.0)
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/provider-anthropic:
     dependencies:
@@ -1093,6 +1268,31 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@26.4.0)(@vitest/browser-playwright@4.1.12)(vite@8.2.4(@types/node@26.4.0)(esbuild@0.28.1)(tsx@4.23.13)(yaml@2.9.1))
+    optionalDependencies:
+      '@alvin0/ai-agent-sdk-core-native-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-arm64
+      '@alvin0/ai-agent-sdk-core-native-darwin-x64':
+        specifier: workspace:*
+        version: link:../../rust/npm/darwin-x64
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-arm64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-arm64-musl
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-gnu
+      '@alvin0/ai-agent-sdk-core-native-linux-x64-musl':
+        specifier: workspace:*
+        version: link:../../rust/npm/linux-x64-musl
+      '@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-arm64-msvc
+      '@alvin0/ai-agent-sdk-core-native-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:../../rust/npm/win32-x64-msvc
 
   packages/sandbox-node:
     devDependencies:
@@ -1166,6 +1366,22 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@26.4.0)(@vitest/browser-playwright@4.1.12)(vite@8.2.4(@types/node@26.4.0)(esbuild@0.28.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  rust/npm/darwin-arm64: {}
+
+  rust/npm/darwin-x64: {}
+
+  rust/npm/linux-arm64-gnu: {}
+
+  rust/npm/linux-arm64-musl: {}
+
+  rust/npm/linux-x64-gnu: {}
+
+  rust/npm/linux-x64-musl: {}
+
+  rust/npm/win32-arm64-msvc: {}
+
+  rust/npm/win32-x64-msvc: {}
 
   samples/chat-agents/backend:
     dependencies:
@@ -2890,8 +3106,8 @@ packages:
     resolution: {integrity: sha512-ei8Aos7ja0weRpFzJnEA9UHJ/7XQmqglbRwnf2ATjcB9Wq874VKH9kfjjirM6UhU2/E5fFYadylyhFldcqSidQ==}
     engines: {node: '>=18'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   csstype@3.2.3:
@@ -4756,7 +4972,7 @@ snapshots:
   '@modelcontextprotocol/client@2.4.0':
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       jose: 6.2.10
@@ -5451,7 +5667,7 @@ snapshots:
 
   cookie@1.1.1: {}
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -5644,7 +5860,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.9
       ajv: 6.15.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@10.2.2)
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2

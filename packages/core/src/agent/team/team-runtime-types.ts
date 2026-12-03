@@ -1,3 +1,4 @@
+import type { TeamWakeState } from '../../internal/rust-runtime/index.ts'
 import type { TeamSessionPort, TeamToolAccess } from './contracts.ts'
 import type { AgentMemberOutcome, LinkAgentOptions } from './types.ts'
 
@@ -11,8 +12,7 @@ export interface LocalMemberRuntime {
   /** Which team verbs it was attached with; shapes its routing guidance. */
   readonly access: TeamToolAccess | false
   readonly session: TeamSessionPort
-  wakeRequestedSeq: number
-  wakeConsumedSeq: number
+  readonly wakeState: TeamWakeState
   wakeTask: Promise<void> | undefined
   wakeController: AbortController | undefined
   error: string | undefined

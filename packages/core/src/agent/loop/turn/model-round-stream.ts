@@ -7,6 +7,7 @@ import { validateStreamChunk } from './validation.ts'
 import { StreamAbortError, StreamAbortRace, closeIterator } from './cancellation.ts'
 import type { ModelRoundContext, ModelStreamResult } from './model-round-types.ts'
 import { snapshotUnsettledModelCall } from '../../../runtime/model-call-runtime.ts'
+import { Admission, StreamAdmission } from '../../../stream/admission.ts'
 
 function abortedStreamFinish(
   signal: AbortSignal, timeout: string | undefined, error: StreamAbortError,
@@ -31,11 +32,7 @@ interface StreamState {
   readonly owned: AbortController
   readonly signal: AbortSignal
   readonly limits: StreamLimits
-  readonly closedBlockIndexes: Set<number>
   readonly idle: IdleTimer
-  events: number
-  responseBytes: number
-  sawFinish: boolean
 }
 
 function streamLimits(context: ModelRoundContext): StreamLimits {
@@ -97,8 +94,7 @@ async function consumeModelStream(
     : setTimeout(() => { expire(`model stream exceeded ${limits.modelTimeoutMs}ms`) }, limits.modelTimeoutMs)
   const idle = new IdleTimer(limits.modelIdleTimeoutMs,
     () => { expire(`model stream sent no data for ${limits.modelIdleTimeoutMs}ms`) })
-  const state: StreamState = { assembler, owned, signal: roundSignal, limits,
-    closedBlockIndexes: new Set(), idle, events: 0, responseBytes: 0, sawFinish: false }
+  const state: StreamState = { assembler, owned, signal: roundSignal, limits, idle }
   let exhausted = false
   let settled = true
   try { exhausted = await pumpStream(context, iterator, state) }
@@ -145,6 +141,7 @@ async function teardownStream(iterator: AsyncIterator<StreamChunk>, state: Strea
 async function pumpStream(
   context: ModelRoundContext, iterator: AsyncIterator<StreamChunk>, state: StreamState,
 ): Promise<boolean> {
+  const admission = new StreamAdmission(state.limits.maxStreamEvents, state.limits.maxResponseBytes)
   const race = new StreamAbortRace(state.signal)
   try {
     while (true) {
@@ -154,40 +151,52 @@ async function pumpStream(
       try { next = await race.next(iterator.next()) }
       finally { state.idle.stop() }
       if (next.done === true) return true
-      if (!validateChunk(next.value, state)) return false
-      await publishChunk(next.value, context, state)
+      if (!checkChunk(next.value, state, admission)) return false
+      await publishAdmittedChunk(next.value, context, state.assembler, admission)
     }
   } finally {
     race.dispose()
+    admission.dispose()
   }
 }
 
-function validateChunk(chunk: StreamChunk, state: StreamState): boolean {
+function checkChunk(chunk: StreamChunk, state: StreamState, admission: StreamAdmission): boolean {
+  const bytes = validateChunk(chunk, state)
+  if (bytes === undefined) return false
+  const decision = admission.check(bytes)
+  if (decision === Admission.Publish) return true
+  rejectChunk(state, decision)
+  return false
+}
+
+function validateChunk(chunk: StreamChunk, state: StreamState): number | undefined {
   const { assembler, owned } = state
-  const { maxStreamEvents, maxResponseBytes } = state.limits
   try {
-    validateStreamChunk(chunk, maxStreamEvents)
+    validateStreamChunk(chunk, state.limits.maxStreamEvents)
   } catch (error: unknown) {
     assembler.push(modelFailureFinish(
       `model adapter emitted an invalid stream chunk: ${messageOf(error)}`,
       'INVALID_MODEL_STREAM',
     ))
     owned.abort(new Error('invalid model stream chunk'))
-    return false
+    return undefined
   }
-  state.events++
   try {
-    state.responseBytes += serializedBytes(chunk)
+    return serializedBytes(chunk)
   } catch (error: unknown) {
     assembler.push(modelFailureFinish(
       `model adapter emitted a non-serializable stream chunk: ${messageOf(error)}`,
       'INVALID_MODEL_STREAM',
     ))
     owned.abort(new Error('non-serializable model stream chunk'))
-    return false
+    return undefined
   }
-  if (state.events > maxStreamEvents || state.responseBytes > maxResponseBytes) {
-    const dimension = state.events > maxStreamEvents
+}
+
+function rejectChunk(state: StreamState, decision: number): void {
+  const { assembler, owned, limits: { maxStreamEvents, maxResponseBytes } } = state
+  if (decision === Admission.EventLimit || decision === Admission.ByteLimit) {
+    const dimension = decision === Admission.EventLimit
       ? `${maxStreamEvents}-event`
       : `${maxResponseBytes}-byte`
     assembler.push(modelFailureFinish(
@@ -195,28 +204,27 @@ function validateChunk(chunk: StreamChunk, state: StreamState): boolean {
       'MODEL_RESPONSE_TOO_LARGE',
     ))
     owned.abort(new Error('model response resource limit exceeded'))
-    return false
+    return
   }
-  if (state.sawFinish) {
+  if (decision === Admission.AfterFinish) {
     assembler.push(modelFailureFinish(
       'model adapter emitted data after its terminal finish chunk',
       'INVALID_MODEL_STREAM',
     ))
     owned.abort(new Error('invalid model stream'))
-    return false
+    return
   }
-  return true
+  throw new Error(`unknown stream admission decision ${decision}`)
 }
 
-async function publishChunk(chunk: StreamChunk, context: ModelRoundContext, state: StreamState): Promise<void> {
-  const { assembler } = state
+async function publishAdmittedChunk(
+  chunk: StreamChunk, context: ModelRoundContext, assembler: BlockAssembler, admission: StreamAdmission,
+): Promise<void> {
   assembler.push(chunk)
-  // The assembler ignores deltas after the first close. The visible
-  // stream must do the same or UI text can disagree with stored history.
   if ((chunk.type === 'text-delta' || chunk.type === 'reasoning-delta' || chunk.type === 'tool-call-delta')
-    && state.closedBlockIndexes.has(chunk.index)) return
-  if (chunk.type === 'block-end') state.closedBlockIndexes.add(chunk.index)
-  if (chunk.type === 'finish') state.sawFinish = true
+    && admission.isClosed(chunk.index)) return
+  if (chunk.type === 'block-end') admission.close(chunk.index)
+  if (chunk.type === 'finish') admission.finish()
   await publishVisibleChunk(chunk, context)
 }
 

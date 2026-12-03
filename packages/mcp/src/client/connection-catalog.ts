@@ -3,9 +3,10 @@ import { Client, type Tool } from '@modelcontextprotocol/client'
 import type { JsonValue } from '@alvin0/ai-agent-sdk-core'
 import { ToolRegistry, type ToolDefinition } from '@alvin0/ai-agent-sdk-core/tools'
 import { beginIntegrationOperation, integrationErrorCode } from '../common/integration-operation.ts'
-import { filterRemoteTools, publicToolName, serializedBytes, withAbortTimeout } from './runtime-helpers.ts'
+import { publicToolName, serializedBytes, withAbortTimeout } from './runtime-helpers.ts'
 import type { McpConnectionHost } from './connection-host.ts'
 import { handleToolAuthorization } from './connection-authorization.ts'
+import { selectRemoteTools } from './catalog-policy.ts'
 
 export function enqueueToolSync(host: McpConnectionHost,
   generation: Client,
@@ -14,7 +15,7 @@ export function enqueueToolSync(host: McpConnectionHost,
 ): Promise<void> {
   host.pendingToolSyncs += 1
   const run = host.syncTail.then(async () => {
-    if (host.closed || host.current !== generation) return
+    if (!host.acceptsGeneration(generation)) return
     const operation = beginIntegrationOperation(host.options.logger, host.integrationFamily, 'catalog-refresh')
     const attempt = operation.attempt(1)
     try {
@@ -24,7 +25,7 @@ export function enqueueToolSync(host: McpConnectionHost,
         `MCP tool discovery exceeded ${host.operationTimeoutMs}ms`,
         callerSignal,
       )).tools
-      if (host.closed || host.current !== generation) {
+      if (!host.acceptsGeneration(generation)) {
         attempt.abort(); operation.abort(); return
       }
       swapTools(host, tools)
@@ -49,7 +50,7 @@ export function swapTools(
   }
   const next = new ToolRegistry()
   const seen = new Set<string>()
-  for (const remote of filterRemoteTools(remoteTools, host.options.toolFilter)) {
+  for (const remote of selectRemoteTools(remoteTools, host.options.toolFilter)) {
     const name = publicToolName(host.serverName, remote.name, host.options.prefixToolNames !== false)
     if (seen.has(name)) throw new Error(`MCP server '${host.serverName}' produced duplicate tool name '${name}'`)
     seen.add(name)

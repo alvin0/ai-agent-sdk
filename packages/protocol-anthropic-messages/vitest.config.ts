@@ -11,6 +11,7 @@ export default defineConfig({
     include: [
       '../../tests/unit/anthropic-serialize.spec.ts',
       '../../tests/unit/anthropic-translate.spec.ts',
+      '../../tests/unit/anthropic-wire-compatibility.spec.ts',
     ],
   },
 })

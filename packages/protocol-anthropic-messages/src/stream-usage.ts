@@ -51,11 +51,20 @@ export function validUsageCounter(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-export function finishReason(stop: WireStopReason | null | undefined): FinishReason {
+export function stopCode(stop: WireStopReason | null | undefined): number {
   switch (stop) {
-    case 'tool_use': return { kind: 'tool-calls' }
-    case 'max_tokens': return { kind: 'max-tokens' }
-    case 'refusal':
+    case 'tool_use': return 1
+    case 'max_tokens': return 2
+    case 'refusal': return 3
+    default: return 0
+  }
+}
+
+export function finishReason(stop: number): FinishReason {
+  switch (stop) {
+    case 1: return { kind: 'tool-calls' }
+    case 2: return { kind: 'max-tokens' }
+    case 3:
       return {
         kind: 'error',
         failure: {

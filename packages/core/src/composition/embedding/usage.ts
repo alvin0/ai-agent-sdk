@@ -27,6 +27,8 @@
 import type { EmbeddingWarning } from '../../embedding/result.ts'
 import type { EmbeddingTokenUsage, EmbeddingUsageReport } from '../../embedding/usage.ts'
 import { classifyEmbeddingUsageStatus, validateEmbeddingUsage } from '../../embedding/usage.ts'
+import { embeddingCounterFact, embeddingUsageSource } from '../../embedding/usage-facts.ts'
+import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
 
 /**
  * What one dispatched `Physical_Batch` left behind.
@@ -157,7 +159,7 @@ function sumBatchUsage(batches: readonly EmbeddingBatchUsageEvidence[], warnings
  * batch reported one — a partial sum of totals would understate the call.
  */
 export function aggregateEmbeddingUsage(input: EmbeddingUsageAggregationInput): EmbeddingUsageAggregation {
-  const inputCount = Number.isSafeInteger(input.inputCount) && input.inputCount > 0 ? input.inputCount : 0
+  const inputCount = captureInputCount(input)
   const batches = input.batches
   const warnings: EmbeddingWarning[] = []
 
@@ -166,10 +168,33 @@ export function aggregateEmbeddingUsage(input: EmbeddingUsageAggregationInput): 
 
   const status = classifyEmbeddingUsageStatus(batches.length, batchesWithUsage)
   const inputsFromProvider = countProviderInputs(batches, inputCount)
+  return formatUsage(batches, warnings, {
+    inputCount, status, batchesWithUsage, providerAttempts, inputsFromProvider, inputTokens,
+    totalTokens: everyReadableBatchHasTotal ? totalTokens : undefined,
+  })
+}
+
+function captureInputCount(input: EmbeddingUsageAggregationInput): number {
+  return Number.isSafeInteger(input.inputCount) && input.inputCount > 0 ? input.inputCount : 0
+}
+
+interface UsageSummary {
+  readonly inputCount: number
+  readonly status: EmbeddingUsageReport['status']
+  readonly batchesWithUsage: number
+  readonly providerAttempts: number
+  readonly inputsFromProvider: number
+  readonly inputTokens: number
+  readonly totalTokens: number | undefined
+}
+
+function formatUsage(batches: readonly EmbeddingBatchUsageEvidence[], warnings: EmbeddingWarning[],
+  summary: UsageSummary): EmbeddingUsageAggregation {
+  const {
+    status, inputTokens, totalTokens, batchesWithUsage, providerAttempts, inputsFromProvider, inputCount,
+  } = summary
   const tokens = status === 'complete'
-    ? Object.freeze<EmbeddingTokenUsage>(everyReadableBatchHasTotal
-      ? { inputTokens, totalTokens }
-      : { inputTokens })
+    ? Object.freeze<EmbeddingTokenUsage>(totalTokens === undefined ? { inputTokens } : { inputTokens, totalTokens })
     : undefined
 
   return Object.freeze({
@@ -185,4 +210,127 @@ export function aggregateEmbeddingUsage(input: EmbeddingUsageAggregationInput): 
     }),
     warnings: Object.freeze(warnings),
   })
+}
+
+type UsageRollup = InstanceType<RustRuntime['EmbeddingUsageRollup']>
+const USAGE_ROW_WIDTH = 4
+const USAGE_BATCH_LIMIT = 128
+const INDEX_BATCH_LIMIT = 1_024
+const MISSING_COUNTER = Number.NEGATIVE_INFINITY
+const coverage = ['missing', 'partial', 'complete'] as const
+
+/** The run builds the batch evidence and its frozen input indexes. Only provider usage is opaque. */
+export function aggregateCapturedEmbeddingUsage(input: EmbeddingUsageAggregationInput): EmbeddingUsageAggregation {
+  const runtime = getRustRuntime()
+  if (runtime === undefined) return aggregateEmbeddingUsage(input)
+  const inputCount = captureInputCount(input)
+  const batches = input.batches
+  const warnings: EmbeddingWarning[] = []
+  const indexCount = oneShotIndexCount(batches)
+  const summary = indexCount === undefined
+    ? rollupInParts(runtime, batches, inputCount, warnings)
+    : rollupInOneCall(runtime, batches, inputCount, { indexCount, warnings })
+  const [status, batchesWithUsage, providerAttempts, inputTokens, totalTokens, inputsFromProvider] = summary
+  return formatUsage(batches, warnings, {
+    status: coverage[status!]!, batchesWithUsage: batchesWithUsage!, providerAttempts: providerAttempts!,
+    inputTokens: inputTokens!, totalTokens: Number.isNaN(totalTokens) ? undefined : totalTokens,
+    inputCount, inputsFromProvider: inputsFromProvider!,
+  })
+}
+
+function oneShotIndexCount(batches: readonly EmbeddingBatchUsageEvidence[]): number | undefined {
+  if (batches.length > USAGE_BATCH_LIMIT) return undefined
+  let count = 0
+  for (const batch of batches) {
+    count += batch.itemIndexes.length
+    if (count > INDEX_BATCH_LIMIT) return undefined
+  }
+  return count
+}
+
+function rollupInOneCall(runtime: RustRuntime, batches: readonly EmbeddingBatchUsageEvidence[], inputCount: number,
+  output: { readonly indexCount: number; readonly warnings: EmbeddingWarning[] }): Float64Array {
+  const rowWords = batches.length * USAGE_ROW_WIDTH
+  const words = new Float64Array(rowWords + output.indexCount)
+  for (let index = 0; index < batches.length; index++) {
+    captureUsageRow(words, index * USAGE_ROW_WIDTH, batches[index]!)
+  }
+  let offset = rowWords
+  for (const batch of batches) {
+    for (const index of batch.itemIndexes) words[offset++] = typeof index === 'number' ? index : Number.NaN
+  }
+  const result = runtime.embeddingUsageRollupOnce(inputCount, batches.length, words)
+  appendUsageWarnings(batches, 0, result.subarray(6), output.warnings)
+  return result
+}
+
+function rollupInParts(runtime: RustRuntime, batches: readonly EmbeddingBatchUsageEvidence[], inputCount: number,
+  warnings: EmbeddingWarning[]): Float64Array {
+  const rollup = new runtime.EmbeddingUsageRollup(inputCount)
+  try {
+    offerCapturedUsage(rollup, batches, warnings)
+    offerCapturedIndexes(rollup, batches, inputCount)
+    return rollup.finish(batches.length)
+  } finally {
+    rollup.free?.()
+  }
+}
+
+function packCounter(value: number | undefined): number {
+  if (value === undefined) return MISSING_COUNTER
+  return value === MISSING_COUNTER ? Number.NaN : value
+}
+
+function captureUsageRow(rows: Float64Array, offset: number, batch: EmbeddingBatchUsageEvidence): void {
+  rows[offset] = batch.attempts
+  const usage = batch.usage
+  rows[offset + 3] = Number(usage !== undefined)
+  if (usage === undefined) {
+    rows[offset + 1] = MISSING_COUNTER
+    rows[offset + 2] = MISSING_COUNTER
+    return
+  }
+  const source = embeddingUsageSource(usage)
+  rows[offset + 1] = packCounter(embeddingCounterFact(source, 'inputTokens'))
+  rows[offset + 2] = packCounter(embeddingCounterFact(source, 'totalTokens'))
+}
+
+function offerCapturedUsage(rollup: UsageRollup, batches: readonly EmbeddingBatchUsageEvidence[],
+  warnings: EmbeddingWarning[]): void {
+  const rows = new Float64Array(Math.min(batches.length, USAGE_BATCH_LIMIT) * USAGE_ROW_WIDTH)
+  for (let start = 0; start < batches.length; start += USAGE_BATCH_LIMIT) {
+    const length = Math.min(batches.length - start, USAGE_BATCH_LIMIT)
+    for (let offset = 0; offset < length; offset++) {
+      captureUsageRow(rows, offset * USAGE_ROW_WIDTH, batches[start + offset]!)
+    }
+    const words = length * USAGE_ROW_WIDTH
+    const decisions = rollup.offer(words === rows.length ? rows : rows.subarray(0, words))
+    appendUsageWarnings(batches, start, decisions, warnings)
+  }
+}
+
+function appendUsageWarnings(batches: readonly EmbeddingBatchUsageEvidence[], start: number,
+  decisions: Uint8Array | Float64Array, warnings: EmbeddingWarning[]): void {
+  for (let offset = 0; offset < decisions.length; offset++) {
+    const decision = decisions[offset]
+    if (decision === 1) warnings.push(unreportedWarning(batches[start + offset]!.itemIndexes))
+    else if (decision === 2) warnings.push(malformedWarning(batches[start + offset]!.itemIndexes))
+  }
+}
+
+function offerCapturedIndexes(rollup: UsageRollup, batches: readonly EmbeddingBatchUsageEvidence[],
+  inputCount: number): void {
+  if (batches.length === 0 || inputCount === 0) return
+  const indexes = new Float64Array(Math.min(inputCount, INDEX_BATCH_LIMIT))
+  let size = 0
+  for (const batch of batches) {
+    for (const index of batch.itemIndexes) {
+      indexes[size++] = typeof index === 'number' ? index : Number.NaN
+      if (size === indexes.length) {
+        rollup.addIndexes(indexes)
+        size = 0
+      }
+    }
+  }
+  if (size > 0) rollup.addIndexes(indexes.subarray(0, size))
 }

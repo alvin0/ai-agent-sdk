@@ -242,6 +242,52 @@ describe('Universal observation bus', () => {
     expect(observation.health()).toMatchObject({ state: 'failed', criticalRejected: 1, queuedEvents: 2 })
   })
 
+  it('preserves FIFO under both event and byte limits across projected windows', async () => {
+    const sizes: number[] = []
+    const delivered: number[] = []
+    const exporter: ObservationExporter = {
+      id: 'windows',
+      async export(batch) {
+        sizes.push(batch.events.length)
+        delivered.push(...batch.events.map(entry => entry.sequence))
+        return { batchId: batch.batchId, accepted: true, retryable: false }
+      },
+    }
+    const observation = createObservability({ maxBatchEvents: 300, maxBatchBytes: 320_000,
+      exporters: [{ exporter, requirement: 'best-effort', boundary: 'none' }] })
+    const sequences = Array.from({ length: 377 }, (_, index) => index + 1)
+    for (const sequence of sequences) observation.capture(event(sequence))
+    await expect(observation.flush()).resolves.toMatchObject({ complete: true, exportedEvents: 377 })
+    expect(sizes).toEqual([300, 77])
+    expect(delivered).toEqual(sequences)
+    await observation.shutdown()
+  })
+
+  it('honors both admissions when reading an exporter id captures another event', async () => {
+    const delivered: number[] = []
+    let onId: (() => void) | undefined
+    const exporter: ObservationExporter = {
+      get id() {
+        const capture = onId
+        onId = undefined
+        capture?.()
+        return 'reentrant'
+      },
+      async export(batch) {
+        delivered.push(...batch.events.map(entry => entry.sequence))
+        return { batchId: batch.batchId, accepted: true, retryable: false }
+      },
+    }
+    const observation = createObservability({ maxQueueEvents: 1,
+      exporters: [{ exporter, requirement: 'best-effort', boundary: 'none' }] })
+    onId = () => { expect(observation.capture(event(2)).status).toBe('accepted') }
+    expect(observation.capture(event(1)).status).toBe('accepted')
+    expect(observation.health()).toMatchObject({ accepted: 2, queuedEvents: 2 })
+    expect(observation.capture(event(3))).toMatchObject({ status: 'rejected', reason: 'capacity' })
+    await expect(observation.flush()).resolves.toMatchObject({ complete: true, exportedEvents: 2, pendingEvents: 0 })
+    expect(delivered).toEqual([2, 1])
+  })
+
   it('contains a user processor failure and emits one protected health event', async () => {
     const memory = new MemoryObservationExporter()
     const process = vi.fn(() => { throw new Error('PRIVATE_PROCESSOR/BODY~SENTINEL%') })

@@ -1,0 +1,95 @@
+import type { ModelFailure } from '../errors/failure.ts'
+import { getPersistentRustRuntime, getRustRuntime } from '../internal/rust-runtime/index.ts'
+import type { StreamChunk } from '../stream/chunk.ts'
+
+export const EMPTY_RETRY_READ = Symbol('empty retry read')
+
+export const RETRY_READ_ACTION = {
+  empty: 0, retryError: 1, forward: 2, inspectPrefix: 3, replayPrefix: 4,
+} as const
+
+type RetryRead = StreamChunk | typeof EMPTY_RETRY_READ
+type ErrorFinish = Extract<StreamChunk, { type: 'finish' }> & {
+  reason: { kind: 'error'; failure: ModelFailure }
+}
+
+export function retryReadValue(next: IteratorResult<StreamChunk>): RetryRead {
+  return next.done === true ? EMPTY_RETRY_READ : next.value
+}
+
+export function readRetryAction(chunk: RetryRead, capEnabled: boolean, buffered: boolean): number {
+  const kind = chunk === EMPTY_RETRY_READ ? 0 : classifyFirstChunk(chunk)
+  return getRustRuntime()?.retryAttemptOpening(kind, capEnabled, buffered)
+    ?? compatibleReadAction(kind, capEnabled, buffered)
+}
+
+function classifyFirstChunk(chunk: StreamChunk): number {
+  return chunk.type === 'finish' && chunk.reason.kind === 'error' ? 1 : 2
+}
+
+function compatibleReadAction(kind: number, capEnabled: boolean, buffered: boolean): number {
+  if (kind === 0) return buffered ? RETRY_READ_ACTION.replayPrefix : RETRY_READ_ACTION.empty
+  if (kind === 1) return RETRY_READ_ACTION.retryError
+  return capEnabled ? RETRY_READ_ACTION.inspectPrefix : RETRY_READ_ACTION.forward
+}
+
+// This read deliberately happens after the caller has awaited teardown.
+export function retryFinishFailure(chunk: StreamChunk): ModelFailure {
+  return (chunk as ErrorFinish).reason.failure
+}
+
+interface PrefixAdmission {
+  hold(chunk: StreamChunk): boolean
+  release(): void
+}
+
+export function reasoningPrefix(cap: number): PrefixAdmission {
+  // A consumer may abandon the generator while a provisional event is yielded.
+  const Binding = getPersistentRustRuntime()?.RetryReasoningPrefix
+  if (Binding === undefined) return compatiblePrefix(cap)
+  const prefix = new Binding(cap)
+  const indexes = new Map<number, number>()
+  return {
+    hold: chunk => prefix.hold(fact => readPrefixFact(chunk, indexes, fact)),
+    release: () => prefix.free?.(),
+  }
+}
+
+function readPrefixFact(chunk: StreamChunk, indexes: Map<number, number>, fact: number): number {
+  if (fact === 0) return Number(chunk.type === 'reasoning-delta')
+  if (fact === 1) return Number(chunk.type === 'block-start' && chunk.blockType === 'reasoning')
+  if (fact === 2) return Number(chunk.type === 'block-end')
+  if (fact === 3) return Number((chunk as Extract<StreamChunk, { type: 'block-end' }>).block.type === 'reasoning')
+  return internIndex(indexes, (chunk as Extract<StreamChunk, { index: number }>).index)
+}
+
+function internIndex(indexes: Map<number, number>, index: number): number {
+  const previous = indexes.get(index)
+  if (previous !== undefined) return previous
+  const id = indexes.size + 1
+  indexes.set(index, id)
+  return id
+}
+
+function compatiblePrefix(cap: number): PrefixAdmission {
+  const reasoningBlocks = new Set<number>()
+  let held = 0
+  return {
+    hold: chunk => {
+      const hold = isReasoningChunk(chunk, reasoningBlocks) && held < cap
+      if (hold) held++
+      return hold
+    },
+    release: () => undefined,
+  }
+}
+
+function isReasoningChunk(chunk: StreamChunk, reasoningBlocks: Set<number>): boolean {
+  if (chunk.type === 'reasoning-delta') return true
+  if (chunk.type === 'block-start' && chunk.blockType === 'reasoning') {
+    reasoningBlocks.add(chunk.index)
+    return true
+  }
+  return chunk.type === 'block-end' && (chunk.block.type === 'reasoning' || reasoningBlocks.has(chunk.index))
+}
+

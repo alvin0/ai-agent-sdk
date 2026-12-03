@@ -1,3 +1,4 @@
+import { trackUsageReportRow } from '../observation/usage-report-rows.ts'
 import { deepFreeze } from '../primitives/freeze.ts'
 import type { StreamChunk, TokenUsage } from '../stream/chunk.ts'
 import { safeErrorRecord, type OperationStatus, type SafeErrorRecord } from '../observation/event.ts'
@@ -286,7 +287,7 @@ export class ModelCallRuntime {
   ModelCallReport {
     const { input, runId, modelCallId, span, startedAt, port, mode, tracker } = this.host
     const { durationMs, coverage, reported, accountingOverflow } = summary
-    return deepFreeze<ModelCallReport>({
+    return trackUsageReportRow(deepFreeze<ModelCallReport>({
       runId,
       traceId: span.correlation.traceId,
       modelCallId,
@@ -309,7 +310,7 @@ export class ModelCallRuntime {
       authoritative: authoritativeCoverage(coverage, accountingOverflow),
       delivery: deliverySummary(port, mode, tracker),
       ...this.error === undefined ? {} : { error: this.error },
-    })
+    }))
   }
 
   private acceptTerminalCheckpoint(rawReceipt: CaptureReceipt, eventId: string): boolean {

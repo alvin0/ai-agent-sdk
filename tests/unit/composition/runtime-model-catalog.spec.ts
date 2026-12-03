@@ -194,6 +194,26 @@ describe('runtime model catalog', () => {
     await runtime.close()
   })
 
+  it('preserves the last good snapshot and consumed revisions after an invalid host clock', async () => {
+    let now = 1_000
+    const registry = new ModelRegistry()
+    const adapter = new CatalogAdapter(async call => [model(`model-${call}`)])
+    registry.registerAdapter(['clock'], adapter)
+    const resources = new RuntimeResources(Object.freeze({ ...createRuntimePlatform(), wallNow: () => now }))
+    const catalogs = new RuntimeModelCatalog({ registry, operations: new RuntimeOperations(resources), resources }, [
+      { id: 'clock', route: 'clock', name: 'Clock', pluginId: 'clock-owner', family: 'catalog-family' },
+    ], { freshTtlMs: 10 })
+    const first = await catalogs.get('clock')
+    now = Number.NaN
+    await expect(catalogs.get('clock', { refresh: 'force' })).rejects.toBeInstanceOf(RangeError)
+    now = 1_005
+    expect(await catalogs.get('clock')).toBe(first)
+    const refreshed = await catalogs.get('clock', { refresh: 'force' })
+    expect(refreshed.revision).toBe('catalog-4')
+    expect(refreshed.models[0]?.id).toBe('model-3')
+    resources.close()
+  })
+
   it('cancels shared discovery when all waiters detach and contains the provider rejection', async () => {
     const adapter = new CatalogAdapter(async (_call, signal) => await new Promise((_resolve, reject) => {
       signal?.addEventListener('abort', () => reject(new Error('PRIVATE_ABORT_REJECTION')), { once: true })

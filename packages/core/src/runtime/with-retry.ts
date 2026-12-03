@@ -30,6 +30,7 @@ import { MODEL_ERROR_CODES } from '../errors/model-error.ts'
 import type { StreamChunk } from '../stream/chunk.ts'
 import type { ModelInvocationContext } from '../observation/report.ts'
 import { RetryAttemptRunner } from './retry-attempt.ts'
+import { admitRetry, RetryAdmission, RetryFacts } from '../internal/rust-runtime/retry.ts'
 
 /** One retry that is about to be waited out. */
 export interface RetryAttempt {
@@ -89,6 +90,17 @@ function cancellableDelay(delayMs: number, signal?: AbortSignal): Promise<boolea
   })
 }
 
+function providerAdmission(
+  policy: ResolvedRetryPolicy, failure: ModelFailure, retries: number, signal?: AbortSignal,
+): number {
+  if (signal?.aborted === true || failure.code === MODEL_ERROR_CODES.ABORTED) {
+    return admitRetry(RetryFacts.Aborted, retries, 0)
+  }
+  if (policy.mode === 'always') return admitRetry(RetryFacts.Always, retries, 0)
+  const allowed = policy.retryableCodes.includes(failure.code)
+  return admitRetry(allowed ? RetryFacts.AllowedCode : 0, retries, allowed ? policy.maxRetries : 0)
+}
+
 function retryDecision(input: {
   policy: ResolvedRetryPolicy
   options: GenerateOptions
@@ -97,12 +109,11 @@ function retryDecision(input: {
   random: () => number
 }): Extract<StreamChunk, { type: 'finish' }> | { type: 'retry'; delayMs: number } {
   const { policy, options, failure, retries, random } = input
-  if (options.signal?.aborted === true || failure.code === MODEL_ERROR_CODES.ABORTED) {
+  const admission = providerAdmission(policy, failure, retries, options.signal)
+  if (admission === RetryAdmission.Aborted) {
     return { type: 'finish', reason: { kind: 'aborted', failure } }
   }
-  const eligible = policy.mode === 'always'
-    || (policy.retryableCodes.includes(failure.code) && retries < policy.maxRetries)
-  if (!eligible) return { type: 'finish', reason: { kind: 'error', failure } }
+  if (admission !== RetryAdmission.Retry) return { type: 'finish', reason: { kind: 'error', failure } }
   const delayMs = retryDelayMs(policy, failure, retries + 1, random)
   if (delayMs === 'give-up') return { type: 'finish', reason: { kind: 'error', failure } }
   return { type: 'retry', delayMs }

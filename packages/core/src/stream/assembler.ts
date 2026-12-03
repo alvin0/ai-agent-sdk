@@ -10,12 +10,14 @@
  * @module ai-agent-sdk/core/stream/assembler
  */
 
+import { getPersistentRustRuntime, type BlockCloseLedger } from '../internal/rust-runtime/index.ts'
 import type { AssistantTextPhase, ContentBlock, ReasoningKind } from '../message/content.ts'
 import { createMessage, type Message, type MessageSource } from '../message/message.ts'
 import { ToolCallId } from '../primitives/brand.ts'
 import { assertNever } from '../primitives/never.ts'
 import type { FinishReason, ReplayEnvelope, StreamChunk, TokenUsage } from './chunk.ts'
 import { TextAccumulator } from './text-accumulator.ts'
+import { BeforeNativeCall, BlockProjection, planBlockProjection, planCanonicalText } from './block-projection.ts'
 
 interface PartialBlock {
   blockType: string
@@ -27,6 +29,9 @@ interface PartialBlock {
   toolCallId?: ToolCallId
   toolCallName?: string
   toolCallArguments: TextAccumulator
+  closeSlot?: number
+  /** Mirror of the close ledger's decision for the hot delta path. */
+  acceptsDelta: boolean
   /** Set by `block-end`  Eauthoritative, and freezes this partial against further deltas. */
   block?: ContentBlock
 }
@@ -52,6 +57,7 @@ function mergeReasoningKind(partial: PartialBlock, kind: ReasoningKind | undefin
  */
 export class BlockAssembler {
   private partials = new Map<number, PartialBlock>()
+  private closeLedger: BlockCloseLedger | null | undefined
   /** Block indexes in FIRST-SEEN order; the stream's own ordering, not sorted. */
   private order: number[] = []
   private _usage: TokenUsage | undefined
@@ -104,13 +110,14 @@ export class BlockAssembler {
         blockType: chunk.blockType,
         text: new TextAccumulator(),
         toolCallArguments: new TextAccumulator(),
+        acceptsDelta: true,
       })
     }
   }
 
   private appendText(chunk: Extract<StreamChunk, { type: 'text-delta' | 'reasoning-delta' }>): void {
     const partial = this.ensure(chunk.index, chunk.type === 'text-delta' ? 'text' : 'reasoning')
-    if (partial.block !== undefined) return // closed by block-end; ignore stragglers
+    if (!partial.acceptsDelta) return
     partial.text.append(chunk.text)
     if (chunk.type === 'text-delta' && chunk.phase !== undefined) partial.textPhase = chunk.phase
     if (chunk.type === 'reasoning-delta') {
@@ -121,7 +128,7 @@ export class BlockAssembler {
 
   private appendToolCall(chunk: Extract<StreamChunk, { type: 'tool-call-delta' }>): void {
     const partial = this.ensure(chunk.index, 'tool-call')
-    if (partial.block !== undefined) return // closed by block-end; ignore stragglers
+    if (!partial.acceptsDelta) return
     partial.toolCallId = chunk.id
     if (chunk.name !== undefined && chunk.name.length > 0) partial.toolCallName = chunk.name
     partial.toolCallArguments.append(chunk.argumentsDelta)
@@ -129,16 +136,36 @@ export class BlockAssembler {
 
   private closeBlock(chunk: Extract<StreamChunk, { type: 'block-end' }>): void {
     const partial = this.ensure(chunk.index, chunk.block.type)
-    // First close wins. Ignoring re-close stragglers keeps the streamed
-    // output and the final assembled block in agreement.
-    if (partial.block !== undefined) return
+    if (!partial.acceptsDelta) return
+    // Reading the payload may reenter the assembler or throw.
     partial.block = chunk.block
+    const ledger = this.blockCloseLedger()
+    const hasBlock = partial.block !== undefined
+    if (ledger === null) {
+      partial.acceptsDelta = !hasBlock
+      return
+    }
+    const disposition = ledger.commit(partial.closeSlot ?? -1, hasBlock)
+    partial.acceptsDelta = disposition >= 0
+    partial.closeSlot = partial.acceptsDelta ? disposition : ~disposition
+  }
+
+  private blockCloseLedger(): BlockCloseLedger | null {
+    if (this.closeLedger !== undefined) return this.closeLedger
+    const runtime = getPersistentRustRuntime()
+    this.closeLedger = runtime === undefined ? null : new runtime.BlockCloseLedger()
+    return this.closeLedger
   }
 
   private ensure(index: number, blockType: string): PartialBlock {
     let partial = this.partials.get(index)
     if (partial === undefined) {
-      partial = { blockType, text: new TextAccumulator(), toolCallArguments: new TextAccumulator() }
+      partial = {
+        blockType,
+        text: new TextAccumulator(),
+        toolCallArguments: new TextAccumulator(),
+        acceptsDelta: true,
+      }
       this.partials.set(index, partial)
       this.order.push(index)
     }
@@ -184,6 +211,11 @@ export class BlockAssembler {
     return partial
   }
 
+  private effectiveKind(index: number): string {
+    const partial = this.mustGet(index)
+    return partial.block?.type ?? partial.blockType
+  }
+
   /**
    * The ONE keep/drop decision over all seen blocks, so emitted blocks and
    * replay metadata cannot disagree about what survived.
@@ -194,10 +226,8 @@ export class BlockAssembler {
    */
   private assembled(): { blocks: ContentBlock[]; replay: ReplayEnvelope | undefined } {
     const all = this.order.map(index => this.assemble(this.mustGet(index), index))
-    const kept = this.finish.kind === 'max-tokens'
-      ? all.map(block => block.type !== 'tool-call')
-      : undefined
-    const blocks = kept === undefined ? all : all.filter((_, position) => kept[position] === true)
+    const kept = this.finish.kind === 'max-tokens' ? retainedOnTruncation(all) : undefined
+    const blocks = kept === undefined ? all : all.filter((_, position) => Boolean(kept[position]))
     const envelope = this._replayState
     if (envelope?.blocks === undefined) return { blocks, replay: envelope }
     // A per-block envelope that does not line up with the blocks it describes is
@@ -209,7 +239,7 @@ export class BlockAssembler {
         ? envelope
         : {
           response: envelope.response,
-          blocks: envelope.blocks.filter((_, position) => kept[position] === true),
+          blocks: envelope.blocks.filter((_, position) => Boolean(kept[position])),
         },
     }
   }
@@ -226,26 +256,33 @@ export class BlockAssembler {
   /** Whether the canonical stream contains host tool calls, including calls
    * dropped from blocks() on truncation. No incomplete arguments are parsed. */
   get hasToolCalls(): boolean {
-    return this.order.some(index => {
-      const partial = this.mustGet(index)
-      return (partial.block?.type ?? partial.blockType) === 'tool-call'
-    })
+    return this.order.some(index => this.effectiveKind(index) === 'tool-call')
   }
 
   /** Canonical text blocks with their original stream indexes, in first-seen
    * order. Shares first-close-wins semantics with blocks(), including ignored
    * straggler deltas and authoritative block-end replacements. */
   textBlocks(): { index: number; block: Extract<ContentBlock, { type: 'text' }>; beforeNativeCall: boolean }[] {
-    const lastNative = this.order.findLastIndex(index => {
-      const partial = this.mustGet(index)
-      return (partial.block?.type ?? partial.blockType) === 'native-tool-call'
-    })
-    return this.order.flatMap((index, position) => {
+    // Keep the reverse scan and forward reads separate. A caller's block type
+    // getter can return a different tag on each read.
+    const lastNative = this.order.findLastIndex(index => this.effectiveKind(index) === 'native-tool-call')
+    const blockCount = this.order.length
+    const positions: number[] | undefined = lastNative < 0 ? undefined : []
+    const text = this.order.flatMap((index, position) => {
       const partial = this.mustGet(index)
       if ((partial.block?.type ?? partial.blockType) !== 'text') return []
       const block = this.assemble(partial, index)
-      return block.type === 'text' ? [{ index, block, beforeNativeCall: position < lastNative }] : []
+      if (block.type !== 'text') return []
+      positions?.push(position)
+      return [{ index, block, beforeNativeCall: false }]
     })
+    if (positions === undefined || positions.length === 0) return text
+    const flags = planCanonicalText(blockCount, lastNative, positions)
+    text.forEach((entry, ordinal) => {
+      const position = positions[ordinal] ?? -1
+      entry.beforeNativeCall = flags === undefined ? position < lastNative : flags[position] === BeforeNativeCall
+    })
+    return text
   }
 
   /**
@@ -257,15 +294,18 @@ export class BlockAssembler {
    * @returns the kept blocks; empty when nothing usable streamed first.
    */
   interruptedBlocks(): ContentBlock[] {
-    return this.order
-      .map((index) => {
-        const partial = this.mustGet(index)
-        const type = partial.block?.type ?? partial.blockType
-        if (type !== 'text' && type !== 'reasoning') return undefined
-        return this.assemble(partial, index)
-      })
-      .filter((block): block is ContentBlock =>
-        (block?.type === 'text' || block?.type === 'reasoning') && block.text.trim() !== '')
+    const candidates = this.order.map((index) => {
+      const partial = this.mustGet(index)
+      const kind = partial.block?.type ?? partial.blockType
+      const block = partial.block ?? (interruptionCandidate(kind) ? this.assemble(partial, index) : undefined)
+      return { kind, block }
+    })
+    const flags = planBlockProjection(candidates, value => value.kind, BlockProjection.Interrupted)
+    return candidates.flatMap(({ block, kind }, position) => {
+      const retained = flags === undefined ? interruptionCandidate(kind) : flags[position] === 1
+      if (!retained || !hasInterruptedContent(block)) return []
+      return [block]
+    })
   }
 
   /** Usage from the `usage` chunk; undefined until one arrives. */
@@ -294,4 +334,17 @@ export class BlockAssembler {
   message(source: MessageSource): Message {
     return createMessage({ role: 'assistant', content: this.blocks(), source })
   }
+}
+
+function retainedOnTruncation(all: readonly ContentBlock[]): Uint8Array | boolean[] {
+  return planBlockProjection(all, block => block.type, BlockProjection.Truncated)
+    ?? all.map(block => block.type !== 'tool-call')
+}
+
+function interruptionCandidate(kind: string): boolean {
+  return kind === 'text' || kind === 'reasoning'
+}
+
+function hasInterruptedContent(block: ContentBlock | undefined): block is ContentBlock {
+  return (block?.type === 'text' || block?.type === 'reasoning') && block.text.trim() !== ''
 }

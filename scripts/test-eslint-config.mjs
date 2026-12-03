@@ -105,6 +105,13 @@ test('callback nesting and parameter limits apply to tests too', async () => {
 test('ignores generated output and invalid fixtures but checks consumer fixtures', async () => {
   const ignoredPaths = [
     'packages/core/dist/index.js',
+    'packages/core/dist-node/runtime.js',
+    'packages/core/dist-edge/sdk.js',
+    'packages/core/dist-web/wasm-bytes.js',
+    'packages/protocol-responses/dist-node/index.js',
+    'packages/protocol-openai-chat-completions/dist-web/runtime.js',
+    'packages/protocol-anthropic-messages/dist-edge/sdk.js',
+    'packages/protocol-gemini-interactions/dist-web/wasm-bytes.js',
     'dist-cli/human.mjs',
     'artifacts/report.js',
     'samples/chat-agents/web/.next/server/page.js',
@@ -117,6 +124,8 @@ test('ignores generated output and invalid fixtures but checks consumer fixtures
   ]
   for (const path of ignoredPaths) assert.equal(await eslint.isPathIgnored(path), true, path)
   assert.equal(await eslint.isPathIgnored('packages/core/fixtures/browser/index.ts'), false)
+  assert.equal(await eslint.isPathIgnored('scripts/rust-build/loaders/edge.mjs'), false)
+  assert.equal(await eslint.isPathIgnored('packages/protocol-responses/src/index.ts'), false)
 })
 
 test('handwritten code in hidden directories remains checked', async () => {

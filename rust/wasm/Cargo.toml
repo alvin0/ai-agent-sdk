@@ -1,0 +1,28 @@
+[package]
+name = "ai-agent-sdk-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
+companion-mcp = ["ai-agent-sdk-core/companion-mcp"]
+companion-sandbox = ["ai-agent-sdk-core/companion-sandbox"]
+default = ["sdk-runtime"]
+sdk-runtime = []
+wire-responses = ["ai-agent-sdk-core/wire-responses"]
+wire-openai-chat-completions = ["ai-agent-sdk-core/wire-openai-chat-completions"]
+wire-anthropic-messages = ["ai-agent-sdk-core/wire-anthropic-messages"]
+wire-gemini-interactions = ["ai-agent-sdk-core/wire-gemini-interactions"]
+
+[dependencies]
+ai-agent-sdk-core = { path = "../core" }
+wasm-bindgen = "=0.2.130"
+
+[lints]
+workspace = true

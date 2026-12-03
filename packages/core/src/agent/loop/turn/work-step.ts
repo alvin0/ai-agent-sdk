@@ -11,6 +11,8 @@ import { assessExhaustion } from './exhaustion.ts'
 import { dispatchRoundTools } from './dispatch-scheduler.ts'
 import { roundUsageStop, roundPhase } from './round-commit.ts'
 import { forceAnswer } from './final-round.ts'
+import { toolRoundPolicy, ToolRoundPolicy } from './tool-round-policy.ts'
+import { turnStepsAvailable } from './turn-limits.ts'
 
 import type { TurnState } from './state.ts'
 
@@ -18,7 +20,7 @@ type Round = Awaited<ReturnType<typeof modelRound>>
 type Prepared = ReturnType<typeof prepareDispatch>
 type Scheduled = Awaited<ReturnType<typeof dispatchRoundTools>>
 
-async function prepareWorkRound(state: TurnState): Promise<boolean> {
+export async function prepareWorkRound(state: TurnState): Promise<boolean> {
   state.reason = state.admissionStop()
   if (state.reason !== undefined) return false
   if (state.steps > 0 && state.finalizeUntil === undefined && state.timeSpent() >= state.maxTurnDurationMs) {
@@ -35,7 +37,7 @@ async function prepareWorkRound(state: TurnState): Promise<boolean> {
   return true
 }
 
-async function requestRound(state: TurnState) {
+export async function requestRound(state: TurnState) {
   const step = state.steps + 1
   const round = await requestModelRound(state, { ...state, step,
     phase: roundPhase(state.options, state.dedicatedFinalOutput), position: state.position() })
@@ -71,18 +73,22 @@ function recordProgress(state: TurnState, round: Round, prepared: Prepared, sche
 }
 
 function dispatchedStop(state: TurnState, round: Round, scheduled: Scheduled) {
-  if (scheduled.concluded) {
-    state.reason = { kind: 'concluded-by-tool', toolName: scheduled.concludedBy ?? 'unknown' }
-    return true
+  const policy = toolRoundPolicy(
+    scheduled.concluded, state.signal.aborted, Boolean(round.usageRequired), Boolean(round.usageUnavailable),
+  )
+  switch (policy) {
+    case ToolRoundPolicy.None: return false
+    case ToolRoundPolicy.Concluded:
+      state.reason = { kind: 'concluded-by-tool', toolName: scheduled.concludedBy ?? 'unknown' }
+      return true
+    case ToolRoundPolicy.Aborted: state.reason = { kind: 'aborted' }; return true
+    case ToolRoundPolicy.UsageRequired: state.reason = state.usageStop; return true
+    case ToolRoundPolicy.UsageUnavailable:
+      state.reason = accountingUsageStop(state.options.accounting) ?? { kind: 'usage-unavailable',
+        modelCallId: round.report?.modelCallId ?? 'unknown' }
+      return true
+    default: throw new Error(`Unexpected tool round policy: ${policy}`)
   }
-  if (state.signal.aborted) { state.reason = { kind: 'aborted' }; return true }
-  if (round.usageRequired) { state.reason = state.usageStop; return true }
-  if (round.usageUnavailable) {
-    state.reason = accountingUsageStop(state.options.accounting) ?? { kind: 'usage-unavailable',
-      modelCallId: round.report?.modelCallId ?? 'unknown' }
-    return true
-  }
-  return false
 }
 
 async function finishDispatch(state: TurnState, details: {
@@ -104,7 +110,7 @@ async function finishDispatch(state: TurnState, details: {
   return true
 }
 
-async function dispatchWorkRound(state: TurnState, round: Round, step: number) {
+export async function dispatchWorkRound(state: TurnState, round: Round, step: number) {
   const prepared = prepareDispatch({ ...state, round })
   const scheduled = await dispatchRoundTools({ ...state, ...prepared, round, step })
   recordDispatch(state, round, prepared, scheduled)
@@ -113,9 +119,14 @@ async function dispatchWorkRound(state: TurnState, round: Round, step: number) {
   return finishDispatch(state, { round, prepared, scheduled, repeatedLimit })
 }
 
+export function canStartWorkRound(state: TurnState): boolean {
+  return turnStepsAvailable(
+    state.reason === undefined, state.workSteps(), state.finalizeUntil ?? state.maxSteps, state.signal.aborted,
+  )
+}
+
 export async function runWorkSteps(state: TurnState) {
-  while (state.reason === undefined && state.workSteps() < (state.finalizeUntil ?? state.maxSteps)
-    && !state.signal.aborted) {
+  while (canStartWorkRound(state)) {
     if (!await prepareWorkRound(state)) break
     const { round, step, decision } = await requestRound(state)
     if (decision.kind === 'retry') continue

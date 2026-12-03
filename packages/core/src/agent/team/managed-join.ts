@@ -25,25 +25,29 @@ interface JoinHost {
 
 export async function joinManagedTeam(host: JoinHost, signal?: AbortSignal): Promise<void> {
   const synthesis = new ManagedSynthesisGuard(host.settlements.deliveredRevision)
-  for (;;) {
-    signal?.throwIfAborted()
-    const outstanding = [...host.workers()].filter(runtime => host.workerBusy(runtime))
-    const preparing = [...host.preparing()]
-    if (host.needsSynthesis()) await host.joinCollaboration(signal)
-    await host.joinMembers(signal)
-    await abortable(Promise.all([...host.closing()]), signal)
-    await host.team.whenIdle(host.leadName, signal)
-    host.settlements.throwLeadFailure()
-    if (host.settlements.hasPending) host.settlements.deferReports()
-    await abortable(host.settlements.whenFlushed(signal), signal)
-    await host.team.whenIdle(host.leadName, signal)
-    host.settlements.throwLeadFailure()
-    synthesis.observe(host.settlements.deliveredRevision, outstanding.length + preparing.length)
-    const busy = host.preparing().length > 0 || host.hasInputs() || [...host.workers()]
-      .some(runtime => host.workerBusy(runtime))
-    if (!busy && !host.settlements.hasPending) {
-      if (!wakeForSynthesis(host, synthesis)) return
+  try {
+    for (;;) {
+      signal?.throwIfAborted()
+      const outstanding = [...host.workers()].filter(runtime => host.workerBusy(runtime))
+      const preparing = [...host.preparing()]
+      if (host.needsSynthesis()) await host.joinCollaboration(signal)
+      await host.joinMembers(signal)
+      await abortable(Promise.all([...host.closing()]), signal)
+      await host.team.whenIdle(host.leadName, signal)
+      host.settlements.throwLeadFailure()
+      if (host.settlements.hasPending) host.settlements.deferReports()
+      await abortable(host.settlements.whenFlushed(signal), signal)
+      await host.team.whenIdle(host.leadName, signal)
+      host.settlements.throwLeadFailure()
+      synthesis.observe(host.settlements.deliveredRevision, outstanding.length + preparing.length)
+      const busy = host.preparing().length > 0 || host.hasInputs() || [...host.workers()]
+        .some(runtime => host.workerBusy(runtime))
+      if (!busy && !host.settlements.hasPending) {
+        if (!wakeForSynthesis(host, synthesis)) return
+      }
     }
+  } finally {
+    synthesis.dispose()
   }
 }
 

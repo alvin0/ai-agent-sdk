@@ -6,6 +6,8 @@ import type {
 import type { ProtocolRequest } from './contract.ts'
 import type { ResponsesReasoningState } from './serialize.ts'
 import type { WireOutputItem } from './wire.ts'
+import type { ResponsesStreamState } from './internal/response-wire-contract.ts'
+import { ReasoningPart, ReasoningSource } from './responses-state.ts'
 
 export type ItemKind = 'text' | 'reasoning' | 'tool-call' | 'native-tool-call'
 
@@ -22,11 +24,6 @@ export interface OpenItem {
   /** Last reasoning `content_index` seen, joined the same way as the done item's parts. */
   contentIndex: number | undefined
   phase: AssistantTextPhase | undefined
-  /**
-   * Which reasoning stream filled `text`; `mixed` when both did, which leaves
-   * the block unlabelled. The done item's summary still overrides it.
-   */
-  reasoningKind: ReasoningKind | 'mixed' | undefined
 }
 
 export function textPhase(value: string | undefined): AssistantTextPhase | undefined {
@@ -98,11 +95,11 @@ export function itemSummary(item: WireOutputItem): string[] {
 }
 
 export function doneBlock(
-  item: WireOutputItem, open: OpenItem, imageMediaType: ImageMediaType,
+  item: WireOutputItem, open: OpenItem, imageMediaType: ImageMediaType, flow: ResponsesStreamState,
 ): ContentBlock | undefined {
   switch (open.kind) {
     case 'text': return doneText(item, open)
-    case 'reasoning': return doneReasoning(item, open)
+    case 'reasoning': return doneReasoning(item, open, flow)
     case 'tool-call': return doneTool(item, open)
     case 'native-tool-call': return doneNative(item, open, imageMediaType)
     default: return undefined
@@ -120,7 +117,7 @@ function doneText(item: WireOutputItem, open: OpenItem): ContentBlock {
   }
 }
 
-function doneReasoning(item: WireOutputItem, open: OpenItem): ContentBlock {
+function doneReasoning(item: WireOutputItem, open: OpenItem, flow: ResponsesStreamState): ContentBlock {
   const summary = itemSummary(item)
   const content = itemReasoningContent(item)
   const state: ResponsesReasoningState = {
@@ -131,27 +128,29 @@ function doneReasoning(item: WireOutputItem, open: OpenItem): ContentBlock {
     ...summary.length > 0 ? { summary } : {},
     ...content.length > 0 ? { content } : {},
   }
-  const kind = reasoningKindOf(open, summary, content)
+  const flags = (summary.length > 0 ? 1 : 0) | (open.text.length > 0 ? 2 : 0) | (content.length > 0 ? 4 : 0)
+  const plan = flow.reasoningDone(open.index, flags)
+  const kind = reasoningLabel(plan >> 2)
   return {
     type: 'reasoning',
-    text: reasoningTextOf(open, summary, content),
+    text: reasoningTextOf(plan & 3, open, summary, content),
     ...kind === undefined ? {} : { kind },
     providerState: state,
   }
 }
 
-function reasoningKindOf(open: OpenItem, summary: readonly string[], content: readonly string[])
-  : ReasoningKind | undefined {
-  if (summary.length > 0) return 'summary'
-  if (open.reasoningKind === 'mixed') return undefined
-  if (open.reasoningKind !== undefined) return open.reasoningKind
-  return content.length > 0 ? 'content' : undefined
+function reasoningLabel(label: number): ReasoningKind | undefined {
+  if (label === ReasoningPart.Summary) return 'summary'
+  if (label === ReasoningPart.Content) return 'content'
+  return undefined
 }
 
 /** A server that skips the delta events still puts the thoughts on the done item. */
-function reasoningTextOf(open: OpenItem, summary: readonly string[], content: readonly string[]): string {
-  if (summary.length > 0) return summary.join('\n\n')
-  if (open.text.length > 0) return open.text.text
+function reasoningTextOf(
+  source: number, open: OpenItem, summary: readonly string[], content: readonly string[],
+): string {
+  if (source === ReasoningSource.Summary) return summary.join('\n\n')
+  if (source === ReasoningSource.Deltas) return open.text.text
   return content.join('\n\n')
 }
 

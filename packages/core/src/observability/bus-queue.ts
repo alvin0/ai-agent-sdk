@@ -1,5 +1,7 @@
 /** Insertion-ordered observation queue with O(1) admission, lookup, removal and eviction choice. */
-import type { QueueEntry } from './bus-types.ts'
+import { ADMISSION, createDeliveryQueueBudget } from '../internal/rust-runtime/delivery-budget.ts'
+import type { DeliveryQueueBudget } from '../internal/rust-runtime/index.ts'
+import type { BusOptions, QueueEntry } from './bus-types.ts'
 
 const NO_BACKLOG = Object.freeze({ events: 0, bytes: 0 })
 
@@ -9,20 +11,27 @@ export class BusQueue implements Iterable<QueueEntry> {
   // Oldest-first by construction: Set iteration follows insertion order.
   private readonly verbose = new Set<QueueEntry>()
   private readonly normal = new Set<QueueEntry>()
-  private totalBytes = 0
+  private readonly budget: DeliveryQueueBudget
   /** Entries and bytes still pending per exporter id, so backlog checks never scan the queue. */
   private readonly pendingTally = new Map<string, { events: number; bytes: number }>()
 
+  constructor(options: BusOptions) {
+    this.budget = createDeliveryQueueBudget({
+      maxEvents: options.maxQueueEvents, maxBytes: options.maxQueueBytes,
+      maxBatchEvents: options.maxBatchEvents, maxBatchBytes: options.maxBatchBytes,
+    })
+  }
+
   get size(): number { return this.entries.size }
-  get bytes(): number { return this.totalBytes }
+  get bytes(): number { return this.budget.queuedBytes }
 
   [Symbol.iterator](): Iterator<QueueEntry> { return this.entries.values() }
 
   add(entry: QueueEntry): void {
+    this.budget.recordRetained(entry.bytes)
     this.entries.add(entry)
     this.latestById.set(entry.event.eventId, entry)
     this.evictable(entry)?.add(entry)
-    this.totalBytes += entry.bytes
     for (const exporterId of entry.pending) this.tally(exporterId, 1, entry.bytes)
   }
 
@@ -30,7 +39,7 @@ export class BusQueue implements Iterable<QueueEntry> {
     if (!this.entries.delete(entry)) return false
     this.evictable(entry)?.delete(entry)
     if (this.latestById.get(entry.event.eventId) === entry) this.latestById.delete(entry.event.eventId)
-    this.totalBytes -= entry.bytes
+    this.budget.remove(entry.bytes, false)
     for (const exporterId of entry.pending) this.tally(exporterId, -1, -entry.bytes)
     return true
   }
@@ -50,16 +59,17 @@ export class BusQueue implements Iterable<QueueEntry> {
   }
 
   /** At least `fraction` of the event or byte capacity is in use. */
-  holds(fraction: number, limits: { readonly maxQueueEvents: number; readonly maxQueueBytes: number }): boolean {
-    return this.size >= limits.maxQueueEvents * fraction || this.totalBytes >= limits.maxQueueBytes * fraction
-  }
+  holds(fraction: number): boolean { return this.budget.underPressure(fraction) }
 
   /** The most recently admitted entry for an event id. */
   get(eventId: string): QueueEntry | undefined { return this.latestById.get(eventId) }
 
-  /** Oldest verbose entry, else oldest normal entry; critical evidence is never a candidate. */
-  evictionCandidate(): QueueEntry | undefined {
-    return first(this.verbose) ?? first(this.normal)
+  /** When the queue needs room, return the oldest entry of the chosen priority. */
+  admission(incomingBytes: number): true | QueueEntry | undefined {
+    const action = this.budget.admission(incomingBytes, this.verbose.size > 0, this.normal.size > 0)
+    if (action === ADMISSION.fits) return true
+    if (action === ADMISSION.evictVerbose) return first(this.verbose)
+    return action === ADMISSION.evictNormal ? first(this.normal) : undefined
   }
 
   /**

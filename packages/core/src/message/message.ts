@@ -18,6 +18,7 @@ import { systemRandomId } from '../platform/adapter.ts'
 import { deepFreeze } from '../primitives/freeze.ts'
 import { MessageId, type ToolCallId } from '../primitives/brand.ts'
 import type { ContentBlock, ToolResultBlock } from './content.ts'
+import { rememberDetachedMessage } from './detached.ts'
 
 /** Provider/model identity and adapter-private replay data for an assistant message. */
 export interface AssistantProvenance {
@@ -134,7 +135,7 @@ function newMessageId(): MessageId {
  * @returns an immutable snapshot preserving that identity.
  */
 export function freezeMessage<T extends Message>(message: T): T {
-  return deepFreeze(structuredClone(message))
+  return rememberDetachedMessage(deepFreeze(structuredClone(message)))
 }
 
 /**

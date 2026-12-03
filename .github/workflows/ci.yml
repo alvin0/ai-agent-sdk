@@ -54,11 +54,18 @@ jobs:
 
   functional:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          persist-credentials: false
+
+      - name: Check out the archived TypeScript SDK
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: 50bf1500f0144602574e32d6882fc44b44488040
+          path: .temp/archived-sdk-v0.1.18
           persist-credentials: false
 
       - name: Set up Node.js
@@ -78,8 +85,71 @@ jobs:
       - name: Frozen dependency install
         run: pnpm install --frozen-lockfile
 
+      - name: Install the Rust and WASM build tools
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown
+          rustup override set 1.99.1
+          cargo install --locked wasm-bindgen-cli --version 0.2.130 --bin wasm-bindgen
+
+      - name: Install Bun
+        run: |
+          npm install --prefix "$RUNNER_TEMP/bun" --ignore-scripts --no-audit --no-fund @oven/bun-linux-x64@1.4.4
+          echo "$RUNNER_TEMP/bun/node_modules/@oven/bun-linux-x64/bin" >> "$GITHUB_PATH"
+
       - name: Build runtime artifacts
-        run: pnpm workspace:build && pnpm build:cli
+        run: node scripts/build-rust-artifacts.mts && pnpm workspace:build && pnpm build:cli
+      - name: Archive compiled workspace for forced backend tests
+        run: |
+          tar -czf "$RUNNER_TEMP/sdk-rust-unit-build.tgz" dist-cli \
+            packages/*/dist packages/*/dist-node packages/*/dist-edge packages/*/dist-web \
+            target/sdk-wasm target/sdk-wasm-protocol-* target/sdk-wasm-{a2a,mcp,sandbox} rust/npm/linux-x64-gnu/sdk.node
+      - name: Stage compiled workspace for forced backend tests
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: sdk-rust-unit-build
+          path: ${{ runner.temp }}/sdk-rust-unit-build.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Pack current SDK archives for runtime checks
+        run: |
+          sdk_archives="$RUNNER_TEMP/sdk-native-check"
+          mkdir -p "$sdk_archives"
+          for package in core a2a mcp sandbox protocol-responses protocol-openai-chat-completions \
+            protocol-anthropic-messages protocol-gemini-interactions; do
+            pnpm --dir "packages/$package" pack --pack-destination "$sdk_archives"
+          done
+      - name: Stage current SDK archives for Windows
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: sdk-native-check
+          path: ${{ runner.temp }}/sdk-native-check/*.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Build and pack the archived TypeScript SDK
+        working-directory: .temp/archived-sdk-v0.1.18
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm workspace:build
+          archived_tarballs="$RUNNER_TEMP/sdk-v0.1.18"
+          mkdir -p "$archived_tarballs"
+          pnpm --dir packages/core pack --pack-destination "$archived_tarballs"
+          for protocol in responses openai-chat-completions anthropic-messages gemini-interactions; do
+            pnpm --dir "packages/protocol-$protocol" pack --pack-destination "$archived_tarballs"
+          done
+      - name: Compare public SDK exports and declarations with the TypeScript archive
+        run: node scripts/check-public-api.mjs .temp/archived-sdk-v0.1.18
+      - name: Check generated binding types and Native and WASM parity
+        run: |
+          pnpm exec tsc --project rust/tests/tsconfig.json
+          pnpm exec tsc --project rust/tests/tsconfig.wire.json
+          pnpm exec tsc --project rust/tests/tsconfig.companion.json
+          node rust/tests/bindings.test.mjs rust/npm/linux-x64-gnu/sdk.node target/sdk-wasm
+          node rust/tests/wire-bindings.test.mjs rust/npm/linux-x64-gnu/sdk.node target
+          node rust/tests/companion-bindings.test.mjs rust/npm/linux-x64-gnu/sdk.node target
+      - name: Validate emitted Web and Edge runtime boundaries
+        run: pnpm check:runtime-boundaries
       - name: Require Python analyzer prerequisite
         run: python3 --version
       - name: Baseline contract and unit tests
@@ -90,6 +160,72 @@ jobs:
         run: pnpm test:packages
       - name: Packed package and runtime matrix
         run: pnpm test:pack
+
+      - name: Run Core and all four codecs together in workerd
+        run: node scripts/test-packed-worker-matrix.mts --tarballs "$RUNNER_TEMP/sdk-native-check"
+
+      - name: Require supported Native, WASM, and mixed-version SDK runtime dispatch
+        run: |
+          native_tarball=$(node scripts/pack-rust-native.mts "$RUNNER_TEMP/ai-agent-sdk-native")
+          sdk_archives="$RUNNER_TEMP/sdk-native-check"
+          archived_tarballs="$RUNNER_TEMP/sdk-v0.1.18"
+          pnpm --filter @alvin0/ai-agent-sdk-core test:pack "$native_tarball" --sdk-archives "$sdk_archives"
+          for protocol in responses openai-chat-completions anthropic-messages gemini-interactions; do
+            pnpm --filter "@alvin0/ai-agent-sdk-protocol-$protocol" test:pack \
+              --native-tarball "$native_tarball" \
+              --sdk-archives "$sdk_archives" \
+              --original-core-tarball "$archived_tarballs/alvin0-ai-agent-sdk-core-0.1.18.tgz" \
+              --original-protocol-tarball "$archived_tarballs/alvin0-ai-agent-sdk-protocol-$protocol-0.1.18.tgz"
+          done
+          node scripts/test-packed-companions.mts "$sdk_archives" "$native_tarball" \
+            "$archived_tarballs/alvin0-ai-agent-sdk-core-0.1.18.tgz"
+
+  rust-backends:
+    name: Root tests (${{ matrix.backend }})
+    needs: functional
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [native, wasm]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 22.18.0
+
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@11.25.0 --ignore-scripts
+
+      - name: Install workspace-tool prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ripgrep
+          python3 --version
+
+      - name: Frozen dependency install
+        run: pnpm install --frozen-lockfile
+
+      - name: Get compiled workspace
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: sdk-rust-unit-build
+          path: ${{ runner.temp }}
+
+      - name: Restore compiled workspace
+        run: tar -xzf "$RUNNER_TEMP/sdk-rust-unit-build.tgz"
+
+      - name: Run root suite with forced Rust backend
+        run: pnpm test:rust-runtime "$SDK_BACKEND"
+        env:
+          SDK_BACKEND: ${{ matrix.backend }}
+          PYTHON: python3
 
   supply-chain:
     runs-on: ubuntu-latest
@@ -120,14 +256,121 @@ jobs:
       - name: Supply-chain and production advisory gate
         run: pnpm check:supply-chain
 
+  rust-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 22.18.0
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup override set 1.99.1
+
+      - name: Rust architecture and formatting gates
+        run: |
+          node scripts/check-rust-boundaries.mjs
+          cargo fmt --all -- --check
+
+      - name: Rust host lint and tests
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+
+      - name: WASM target lint and test compilation
+        run: |
+          cargo clippy --locked -p ai-agent-sdk-core -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --all-targets -- -D warnings
+          cargo test --locked -p ai-agent-sdk-core -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --no-run
+          for feature in wire-responses wire-openai-chat-completions wire-anthropic-messages \
+            wire-gemini-interactions companion-a2a companion-mcp companion-sandbox; do
+            cargo clippy --locked -p ai-agent-sdk-wasm --target wasm32-unknown-unknown \
+              --no-default-features --features "$feature" --all-targets -- -D warnings
+            cargo test --locked -p ai-agent-sdk-wasm --target wasm32-unknown-unknown \
+              --no-default-features --features "$feature" --no-run
+          done
+
+      - name: Rust dependency policy and advisories
+        run: |
+          cargo install --locked cargo-deny --version 0.20.2
+          cargo deny --locked check
+
+  windows-native:
+    name: Windows native carrier (${{ matrix.architecture }})
+    needs: functional
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, target: x86_64-pc-windows-msvc, architecture: x64 }
+          - { runner: windows-11-arm, target: aarch64-pc-windows-msvc, architecture: arm64 }
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1
+      SDK_NATIVE_TARGET: ${{ matrix.target }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up matching Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 22.18.0
+          architecture: ${{ matrix.architecture }}
+
+      - name: Install pinned Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --target $env:SDK_NATIVE_TARGET
+
+      - name: Build the native carrier
+        run: node scripts/build-rust-artifacts.mts --native-only $env:SDK_NATIVE_TARGET
+
+      - name: Pack the native carrier
+        run: |
+          $carrier = node scripts/pack-rust-native.mts carrier $env:SDK_NATIVE_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "SDK_NATIVE_TARBALL=$carrier" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Install and exercise the carrier
+        run: node scripts/test-native-carrier.mts carrier
+
+      - name: Get the production SDK archives from the functional job
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: sdk-native-check
+          path: ${{ runner.temp }}/sdk-native-check
+
+      - name: Exercise the public Core and protocol packages with the installed Windows addon
+        run: node scripts/test-packed-native-sdk.mts "$env:RUNNER_TEMP/sdk-native-check" "$env:SDK_NATIVE_TARBALL"
+
   deterministic:
     if: always()
-    needs: [boundary-build, functional, supply-chain]
+    needs: [boundary-build, functional, rust-backends, supply-chain, rust-quality, windows-native]
     runs-on: ubuntu-latest
     steps:
       - name: Require all independent gates
         env:
           BOUNDARY: ${{ needs.boundary-build.result }}
           FUNCTIONAL: ${{ needs.functional.result }}
+          RUST_BACKENDS: ${{ needs.rust-backends.result }}
           SUPPLY_CHAIN: ${{ needs.supply-chain.result }}
-        run: test "$BOUNDARY" = success && test "$FUNCTIONAL" = success && test "$SUPPLY_CHAIN" = success
+          RUST_QUALITY: ${{ needs.rust-quality.result }}
+          WINDOWS_NATIVE: ${{ needs.windows-native.result }}
+        run: |
+          test "$BOUNDARY" = success && test "$FUNCTIONAL" = success &&
+            test "$RUST_BACKENDS" = success &&
+            test "$SUPPLY_CHAIN" = success && test "$RUST_QUALITY" = success &&
+            test "$WINDOWS_NATIVE" = success

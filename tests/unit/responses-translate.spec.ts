@@ -72,6 +72,32 @@ describe('Responses assistant message phase', () => {
       .toEqual(['summary', 'content'])
   })
 
+  it('preserves strict part identity, omitted indexes, and UTF-16 in mixed reasoning', async () => {
+    const id = 'reasoning\ud800'
+    const chunks = []
+    for await (const chunk of translateResponsesStream(events([
+      { type: 'response.output_item.added', output_index: 60, item: { id, type: 'reasoning' } },
+      { type: 'response.output_item.added', item: { id, type: 'reasoning' } },
+      { type: 'response.reasoning_summary_text.delta', item_id: id, summary_index: '0', delta: 'a' },
+      { type: 'response.reasoning_summary_text.delta', item_id: id, summary_index: 0, delta: 'b' },
+      { type: 'response.reasoning_summary_text.delta', item_id: id, delta: 'c' },
+      { type: 'response.reasoning_summary_text.delta', item_id: id, summary_index: null, delta: 'd' },
+      { type: 'response.reasoning_text.delta', item_id: id, content_index: 0, delta: '\ud83d' },
+      { type: 'response.reasoning_text.delta', item_id: id, delta: '\udc36' },
+      { type: 'response.reasoning_text.delta', item_id: id, content_index: 1, delta: '\ud800' },
+      { type: 'response.output_item.done', item: { id, type: 'reasoning' } },
+      { type: 'response.completed' },
+    ]), 'test')) chunks.push(chunk)
+    expect(chunks.filter(chunk => chunk.type === 'block-start')).toEqual([
+      { type: 'block-start', index: 0, blockType: 'reasoning' },
+    ])
+    expect(chunks.filter(chunk => chunk.type === 'reasoning-delta').map(chunk => chunk.text))
+      .toEqual(['a', '\n\nb', 'c', 'd', '\ud83d', '\udc36', '\n\n\ud800'])
+    expect(chunks.at(-2)).toEqual({
+      type: 'block-end', index: 0, block: { type: 'reasoning', text: 'a\n\nbcd🐶\n\n\ud800', providerState: { id } },
+    })
+  })
+
   it('labels a reasoning item from its done summary even when nothing streamed', async () => {
     const chunks = []
     for await (const chunk of translateResponsesStream(events([

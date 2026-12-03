@@ -1,53 +1,17 @@
 import type { TurnState } from './state.ts'
 import type { TurnOutcome } from '../types.ts'
 import { runWorkSteps } from './work-step.ts'
-import { openFinalizeWindow } from './finalize-window.ts'
-import { preserveFinalizedAnswer } from './finalized-answer.ts'
-import { buildTurnOutcome, continueAfterTurnHook, continueBeforeCompletion, turnOutcomeStatus } from './outcome.ts'
+import { buildTurnOutcome, continueAfterTurnHook, turnOutcomeStatus } from './outcome.ts'
+import {
+  beginFinalizeWindow, canContinueWork, completionCandidate, needsTerminalRecheck, recheckTerminalAnswer,
+  terminalCandidate,
+} from './completion.ts'
+import { driveRustLifecycle } from './rust-lifecycle.ts'
+import { getRustRuntime } from '../../../internal/rust-runtime/index.ts'
 import { emitTurnSpanStart, appendTurnInterruption } from './lifecycle-events.ts'
 import { now, errorCodeOf, messageOf } from './common.ts'
-import { ensureTerminalAnswer, hasUnansweredUserInput } from './terminal-answer.ts'
+import { ensureTerminalAnswer } from './terminal-answer.ts'
 import { safeErrorRecord } from '../../../observation/event.ts'
-
-function beginFinalizeWindow(state: TurnState) {
-  const window = openFinalizeWindow({ ...state,
-    finalizeSteps: state.bounds.finalizeSteps, workStep: state.workSteps() })
-  if (window === undefined) return false
-  state.finalizePromptSeq = window.promptSeq
-  state.finalizeOrigin = window.origin
-  state.finalizeReason = window.budget
-  state.forcedText = state.text
-  state.forcedMessage = window.message
-  state.finalizeUntil = window.until
-  state.reason = undefined
-  return true
-}
-
-async function finalizedOutcome(state: TurnState) {
-  state.reason ??= state.signal.aborted
-    ? { kind: 'aborted' }
-    : { kind: 'budget-exhausted', budget: 'steps', forcedFinalAnswer: false }
-  if (state.finalizeOrigin !== undefined) {
-    const finalized = await preserveFinalizedAnswer({ ...state,
-      reason: state.reason, finalizeOrigin: state.finalizeOrigin })
-    state.text = finalized.text
-    state.reason = finalized.reason
-  }
-  return buildTurnOutcome({ ...state, reason: state.reason })
-}
-
-function canContinueWork(state: TurnState): boolean {
-  return state.reason?.kind === 'completed'
-    && state.workSteps() < state.maxSteps && state.admissionStop() === undefined
-}
-
-async function completionCandidate(state: TurnState) {
-  const candidate = await finalizedOutcome(state)
-  const action = canContinueWork(state) && state.options.hooks?.beforeCompletion
-    ? await continueBeforeCompletion(state.options, state.signal, candidate) : 'end'
-  if (action === 'continue') state.reason = undefined
-  return { candidate, action }
-}
 
 async function runLifecycle(state: TurnState): Promise<TurnOutcome> {
   while (true) {
@@ -59,7 +23,7 @@ async function runLifecycle(state: TurnState): Promise<TurnOutcome> {
     // Preserve onTurnEnd's existing recovered-outcome semantics. Application
     // gates use beforeCompletion to catch commentary-only voluntary stops.
     await ensureTerminalAnswer(state)
-    const candidate = buildTurnOutcome({ ...state, reason: state.reason! })
+    const candidate = terminalCandidate(state)
     const canContinue = canContinueWork(state)
     const action = await continueAfterTurnHook(state.options, state.signal, candidate, canContinue)
     if (action === 'yield') return { ...candidate, yielded: true }
@@ -67,12 +31,7 @@ async function runLifecycle(state: TurnState): Promise<TurnOutcome> {
       state.reason = undefined
       continue
     }
-    // A hook may accept steering after the first terminal check. Refused
-    // continuation must still seal that input with an honest terminal answer.
-    if (!canContinue && hasUnansweredUserInput(state.options.history)) {
-      await ensureTerminalAnswer(state)
-      return buildTurnOutcome({ ...state, reason: state.reason! })
-    }
+    if (needsTerminalRecheck(state, canContinue)) return recheckTerminalAnswer(state)
     return candidate
   }
 }
@@ -116,7 +75,10 @@ export async function executeTurn(state: TurnState) {
   await emitTurnSpanStart(state.options, state.emit, state.root, state.startedAt)
   state.rootStarted = true
   await state.emit({ type: 'turn-start', turn: state.turn, trace: state.root })
-  const outcome = await runLifecycle(state)
+  const runtime = getRustRuntime()
+  const outcome = runtime === undefined
+    ? await runLifecycle(state)
+    : await driveRustLifecycle(state, new runtime.TurnDriver())
   await finishTurn(state, outcome)
 }
 

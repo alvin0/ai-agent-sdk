@@ -4,7 +4,7 @@ import type { ExhaustedBudget, ResolvedTurnBounds } from '../types.ts'
 import type { RunTurnOptions } from './types.ts'
 import type { modelRound } from './model-round.ts'
 import type { ToolProgress } from './tool-progress.ts'
-import { repeatKey, toolActionPattern, repeatedSuffixCycle } from './repetition.ts'
+import { repeatKey, projectToolRepeats, repeatedSuffixCycle } from './repetition.ts'
 import { dispatchDeclineReason } from './dispatch-guards.ts'
 import { createRepeatRecovery } from './repeat-recovery.ts'
 
@@ -23,18 +23,12 @@ function allowsRecovery(
 
 export function prepareDispatch(ctx: DispatchPreparation) {
     const remaining = Math.max(0, ctx.bounds.maxToolCalls - ctx.toolCalls)
-    let repeatProjection: { key: string; count: number } | undefined = ctx.lastRepeat
-    const projectedRepeats = ctx.round.calls.map(call => {
-      const key = repeatKey(call)
-      // Count consecutive calls, not lifetime visits to a source or test command.
-      // Distinct intervening work may change its result. Alternating loops are
-      // handled separately by the step-cycle guard below.
-      const count = repeatProjection?.key === key ? repeatProjection.count + 1 : 1
-      repeatProjection = { key, count }
-      return count
-    })
+    // Distinct intervening work may change the result. The separate step-cycle
+    // guard below handles alternating patterns.
+    const keys = ctx.round.calls.map(repeatKey)
+    const projectedRepeats = projectToolRepeats(keys, ctx.lastRepeat)
     const repeatedLimitBeforeDispatch = projectedRepeats.some(count => count >= ctx.bounds.repeatToolLimit)
-    const actionPattern = toolActionPattern(ctx.round.calls)
+    const actionPattern = keys.join('|')
     const projectedCycle = repeatedSuffixCycle(
       [...ctx.actionSteps, actionPattern],
       ctx.bounds.maxToolCycleLength,

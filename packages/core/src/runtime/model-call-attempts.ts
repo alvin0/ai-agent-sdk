@@ -10,7 +10,8 @@ import { validateUsageCounters, type AttemptUsageReport, type UsageValidationRes
 import type { CreateModelCallHandleOptions } from './model-call-handle.ts'
 import { elapsedWithin, nowMonotonic, openContainedSpan, applyReceipt,
   type DeliveryTracker } from './model-call-support.ts'
-import { attemptCoverage, invalidAttemptUsage } from './model-call-usage.ts'
+import { attemptCoverage, invalidAttemptUsage, supplementedCoverage } from './model-call-usage.ts'
+import { createModelAttemptSequence } from './model-attempt-sequence.ts'
 
 interface AttemptHost {
   readonly input: CreateModelCallHandleOptions
@@ -52,7 +53,7 @@ export class ModelCallAttempts {
   readonly openAttempts = new Map<(input: EndProviderAttemptInput) => AttemptUsageReport, AttemptState>()
   /** Open attempts that have not produced output yet; empty on the hot path after the first chunk. */
   private readonly awaitingOutput = new Set<OutputMark>()
-  private nextAttemptNumber = 1
+  private sequence?: ReturnType<typeof createModelAttemptSequence>
   declared = false
 
   constructor(private readonly host: AttemptHost) {}
@@ -64,9 +65,10 @@ export class ModelCallAttempts {
 
   /** Stream usage belongs to the current attempt, including usage emitted just after its terminal event. */
   recordUsage(usage: unknown): void {
-    if (this.openAttempts.size > 1 || this.nextAttemptNumber === 1) return
-    const attemptNumber = this.openAttempts.values().next().value?.attemptNumber ?? this.nextAttemptNumber - 1
-    this.streamUsage.set(attemptNumber, validateUsageCounters(usage, true))
+    const open = this.openAttempts.size
+    const sole = open === 1 ? this.openAttempts.values().next().value?.attemptNumber : undefined
+    const target = this.sequence?.usageTarget(open, sole ?? 0) ?? 0
+    if (target !== 0) this.streamUsage.set(target, validateUsageCounters(usage, true))
   }
 
   reportedAttempts(): AttemptUsageReport[] {
@@ -79,12 +81,12 @@ export class ModelCallAttempts {
     const invalidStreamUsage = usage.invalidFields.length > 0 || usage.overflow
     const validated = validateUsageCounters({ ...usage.reported, ...attempt.reported }, !invalidStreamUsage)
     const invalidError = invalidAttemptUsage(usage) ?? invalidAttemptUsage(validated)
-    if (invalidError !== undefined) {
-      return { ...attempt, reported: validated.reported, coverage: 'partial', error: attempt.error ?? invalidError }
+    return {
+      ...attempt,
+      reported: validated.reported,
+      coverage: supplementedCoverage(attempt.coverage, invalidError !== undefined, validated.reported),
+      ...(invalidError === undefined ? {} : { error: attempt.error ?? invalidError }),
     }
-    return { ...attempt, reported: validated.reported,
-      coverage: attempt.coverage === 'missing' && Object.keys(validated.reported).length > 0
-        ? 'partial' : attempt.coverage }
   }
 
   /** Stamp every open attempt still waiting for output with this monotonic time. */
@@ -119,7 +121,8 @@ export class ModelCallAttempts {
     signal?: AbortSignal,
   ): Promise<ProviderAttemptHandle> {
     const { port, tracker, mode, scope, span, runId, modelCallId, capture } = this.host
-    const attemptNumber = this.nextAttemptNumber++
+    const sequence = this.sequence ??= createModelAttemptSequence()
+    const attemptNumber = sequence.reserve()
     const attemptId = createOperationId()
     const attemptStartedAt = new Date().toISOString()
     const attemptStartedMonotonic = nowMonotonic()

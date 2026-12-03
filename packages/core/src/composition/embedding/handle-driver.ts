@@ -11,7 +11,7 @@ import type { EmbeddingCallObservation } from './observation.ts'
 import { runBatchesWithConcurrency } from './limiter.ts'
 import { planEmbeddingBatches } from './planner.ts'
 import { createEmbeddingRetryLedger } from './retry.ts'
-import { aggregateEmbeddingUsage } from './usage.ts'
+import { aggregateCapturedEmbeddingUsage } from './usage.ts'
 import { configurationError, partitionByCache } from './handle-support.ts'
 import { EmbeddingBatchRunner } from './handle-batch.ts'
 import type { BatchResidue, EmbeddingHandleOptions, EmbeddingOperationScheduler,
@@ -120,7 +120,7 @@ export class EmbeddingHandleDriver {
     inputCount: number, prepared: PreparedEmbeddingCall, state: CallResults,
   ): LogicalCallOutcome {
     const ordered = [...state.residues.keys()].sort((left, right) => left - right)
-    const usage = aggregateEmbeddingUsage({
+    const usage = aggregateCapturedEmbeddingUsage({
       inputCount, batches: ordered.map(index => state.residues.get(index)!.evidence),
     })
     const warnings = [

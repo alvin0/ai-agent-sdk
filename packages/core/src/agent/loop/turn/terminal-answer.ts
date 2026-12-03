@@ -7,6 +7,7 @@ import type { TurnState } from './state.ts'
 import { UNCHANGED_ANSWER_MARKER } from '../control-text.ts'
 import { answeredWithImage, emitAssistantContent, textOf } from './content.ts'
 import { deliverQueuedInput, hasQueuedInput } from './model-request-boundary.ts'
+import { Terminal, terminalAnswerAction, TerminalPhase } from './finalization-policy.ts'
 
 const MAX_RECOVERY_CHARS = 24_000
 const RECOVERY_FOOTER = 'The remaining work is unverified. Completed tool results remain in the conversation'
@@ -87,9 +88,14 @@ export function createTerminalRecoveryMessage(input: {
 
 function alreadyAnswered(state: TurnState): boolean {
   if (!state.text.trim() && !answeredWithImage(state.options.history)) return false
-  const reason = state.reason
-  if (reason?.kind === 'budget-exhausted') return reason.forcedFinalAnswer
-  return reason?.kind === 'completed' || reason?.kind === 'concluded-by-tool'
+  const reason = answerReason(state.reason)
+  return terminalAnswerAction(TerminalPhase.Answer, 8 | reason) === Terminal.Answered
+}
+
+function answerReason(reason: TurnEndReason | undefined): number {
+  if (reason?.kind === 'completed') return 1
+  if (reason?.kind === 'concluded-by-tool') return 2
+  return reason?.kind === 'budget-exhausted' && reason.forcedFinalAnswer ? 3 : 0
 }
 
 /** Input accepted after the last model answer still belongs to this run. */
@@ -103,16 +109,26 @@ export function hasUnansweredUserInput(history: History): boolean {
 }
 
 function unansweredReason(state: TurnState): TurnEndReason {
-  return state.admissionStop() ?? (state.workSteps() >= state.maxSteps
+  const stopped = state.admissionStop()
+  if (stopped !== undefined && stopped !== null) return stopped
+  const action = terminalAnswerAction(TerminalPhase.Unanswered, 0, state.workSteps(), state.maxSteps)
+  return action === Terminal.UseStepLimit
     ? { kind: 'budget-exhausted', budget: 'steps', forcedFinalAnswer: false }
-    : { kind: 'error', failure: { code: 'UNANSWERED_INPUT', message: 'Accepted input remains unanswered.' } })
+    : { kind: 'error', failure: { code: 'UNANSWERED_INPUT', message: 'Accepted input remains unanswered.' } }
 }
 
 function needsTerminalRecovery(state: TurnState): boolean {
-  if (!alreadyAnswered(state)) return true
-  if (!hasUnansweredUserInput(state.options.history)) return false
-  return state.reason?.kind !== 'completed' || state.workSteps() >= state.maxSteps
-    || state.admissionStop() !== undefined
+  const answered = alreadyAnswered(state)
+  const unanswered = answered && hasUnansweredUserInput(state.options.history)
+  const completed = unanswered && state.reason?.kind === 'completed'
+  const steps = completed ? state.workSteps() : 0
+  const limit = completed ? state.maxSteps : 0
+  const flags = Number(completed) | Number(answered) << 1 | Number(unanswered) << 2
+  const action = terminalAnswerAction(TerminalPhase.Recovery, flags, steps, limit)
+  if (action !== Terminal.CheckAdmission) return action === Terminal.Deliver
+  const blocked = state.admissionStop() !== undefined
+  return terminalAnswerAction(TerminalPhase.Recovery, flags | 16 | Number(blocked) << 3, steps, limit)
+    === Terminal.Deliver
 }
 
 function canRecover(state: TurnState): boolean {
@@ -129,10 +145,7 @@ export async function ensureTerminalAnswer(state: TurnState): Promise<void> {
   // Accepted steering must precede its recovery answer, even when admission
   // forbids another paid model round.
   deliverQueuedInput(state.options.history)
-  if (alreadyAnswered(state)) state.reason = unansweredReason(state)
-  if (state.reason?.kind === 'completed') state.reason = {
-    kind: 'error', failure: { code: 'EMPTY_FINAL_ANSWER', message: 'The model ended without an answer.' },
-  }
+  reviseRecoveryReason(state)
   const message = createTerminalRecoveryMessage({ history: state.options.history,
     reason: state.reason!, text: state.text,
     ...(state.options.tools ? { tools: state.options.tools } : {}),
@@ -142,4 +155,17 @@ export async function ensureTerminalAnswer(state: TurnState): Promise<void> {
   await state.emit({ type: 'assistant-message', message, trace: state.root })
   await emitAssistantContent({ message, trace: state.root, finish: { kind: 'stop' }, calls: [],
     afterToolCallIds: [], timing: 'standalone' }, state.emit)
+}
+
+function reviseRecoveryReason(state: TurnState): void {
+  const answered = alreadyAnswered(state)
+  const flags = answered ? 2 : Number(state.reason?.kind === 'completed')
+  let action = terminalAnswerAction(TerminalPhase.Delivered, flags)
+  if (action === Terminal.UseUnansweredReason) {
+    state.reason = unansweredReason(state)
+    action = terminalAnswerAction(TerminalPhase.Delivered, Number(state.reason.kind === 'completed'))
+  }
+  if (action === Terminal.UseEmptyReason) state.reason = {
+    kind: 'error', failure: { code: 'EMPTY_FINAL_ANSWER', message: 'The model ended without an answer.' },
+  }
 }

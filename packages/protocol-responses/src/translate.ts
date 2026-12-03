@@ -23,24 +23,27 @@ import type { ProtocolRequest, ProtocolSseEvent, ProtocolStreamChunk } from './c
 import type { WireStreamEvent } from './wire.ts'
 import { requestedImageMediaType } from './stream-items.ts'
 import { translateEvent, type StreamState } from './stream-events.ts'
+import { createResponsesStreamState } from './responses-state.ts'
 
 export async function* translateResponsesStream(
   events: AsyncIterable<ProtocolSseEvent>, displayName: string, request?: ProtocolRequest,
 ): AsyncGenerator<ProtocolStreamChunk> {
-  const state: StreamState = {
-    open: new Map(), nextIndex: 0, sawToolCall: false, imageMediaType: requestedImageMediaType(request),
-    sawText: false, lastReasoning: undefined,
-    jsonOutput: request?.options.outputFormat?.type === 'json_schema',
+  const imageMediaType = requestedImageMediaType(request)
+  const flow = createResponsesStreamState(request?.options.outputFormat?.type === 'json_schema')
+  const state: StreamState = { open: new Map(), imageMediaType, flow, lastReasoning: undefined }
+  try {
+    for await (const raw of events) {
+      const event = parseEvent(raw, displayName)
+      yield* translateEvent(state, event, displayName)
+      if (event.type === 'response.completed' || event.type === 'response.incomplete') return
+    }
+    throw new ModelError(
+      `${displayName} stream ended before the response completed`,
+      MODEL_ERROR_CODES.STREAM_CLOSED,
+    )
+  } finally {
+    flow.free?.()
   }
-  for await (const raw of events) {
-    const event = parseEvent(raw, displayName)
-    yield* translateEvent(state, event, displayName)
-    if (event.type === 'response.completed' || event.type === 'response.incomplete') return
-  }
-  throw new ModelError(
-    `${displayName} stream ended before the response completed`,
-    MODEL_ERROR_CODES.STREAM_CLOSED,
-  )
 }
 
 function parseEvent(raw: ProtocolSseEvent, displayName: string): WireStreamEvent {

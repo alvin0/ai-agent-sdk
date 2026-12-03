@@ -12,6 +12,22 @@ const cases = [
   { script: 'check-package-graph.mts', fixture: 'graph-internal-import', expected: 'import bypasses' },
   { script: 'check-runtime-boundaries.mts', fixture: 'runtime-node-leak', expected: 'Node builtin import' },
   { script: 'check-runtime-boundaries.mts', fixture: 'runtime-emitted-leak', expected: 'dist/index.js:1: Node builtin import' },
+  {
+    script: 'check-runtime-boundaries.mts',
+    fixture: 'runtime-edge-native-leak',
+    expected: 'dist-edge/runtime.js:1: native addon import',
+  },
+  {
+    script: 'check-runtime-boundaries.mts',
+    fixture: 'runtime-protocol-native-leak',
+    expected: [
+      'src/index.ts:1: native addon import',
+      'dist-web/index.js:1: native addon import',
+      'dist-edge/index.js:1: native addon import',
+      'exports["."]["browser"]: native addon export outside a Node or Bun condition',
+      'exports["."]["node"]["browser"]: native addon export outside a Node or Bun condition',
+    ],
+  },
   { script: 'check-agent-boundaries.mts', fixture: 'agent-team-cycle', expected: 'define/session imports team implementation' },
 ] as const
 
@@ -21,9 +37,14 @@ for (const testCase of cases) {
   const fixture = join(workspaceRoot, 'tests', 'negative-fixtures', testCase.fixture)
   const result = spawnSync(process.execPath, [script, '--root', fixture], { encoding: 'utf8' })
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+  const expected = typeof testCase.expected === 'string' ? [testCase.expected] : testCase.expected
+  const missing = expected.filter(finding => !output.includes(finding))
   if (result.status === 0) failures.push(`${testCase.fixture}: checker unexpectedly passed`)
-  else if (!output.includes(testCase.expected)) failures.push(`${testCase.fixture}: missing expected finding ${JSON.stringify(testCase.expected)}`)
-  else console.log(`${testCase.fixture}: rejected as expected (${testCase.expected})`)
+  else if (missing.length > 0) {
+    failures.push(`${testCase.fixture}: missing expected findings ${JSON.stringify(missing)}`)
+  } else {
+    console.log(`${testCase.fixture}: rejected as expected (${expected.join(', ')})`)
+  }
 }
 
 const matrixPath = join(workspaceRoot, 'tests', 'negative-fixtures', 'package-matrix.json')

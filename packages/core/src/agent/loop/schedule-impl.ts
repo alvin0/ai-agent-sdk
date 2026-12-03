@@ -1,4 +1,5 @@
 import { detachedFrozen } from '../../primitives/index.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import { timeoutValue } from '../../platform/config.ts'
 import type { ToolExecutionResult } from '../tool/definition.ts'
 import { prepareToolCall, type ToolCallRequest } from '../tool/pipeline.ts'
@@ -8,6 +9,8 @@ import { start, drainSegment } from './schedule-dispatch.ts'
 import { commit } from './schedule-commit.ts'
 import type { Slot } from './schedule-types.ts'
 import type { RunToolCallsOptions, ToolCallsOutcome, InternalScheduleOptions } from './schedule.ts'
+import { compatibilityScheduleAction, scheduleActions, scheduleMode, scheduleModes,
+  type ScheduleDecision } from './schedule-action.ts'
 
 export function createScheduleContext(
   options: RunToolCallsOptions, internal: InternalScheduleOptions,
@@ -19,12 +22,14 @@ export function createScheduleContext(
     ? undefined : timeoutValue(positiveInteger(options.maxDurationMs, 'maxDurationMs'))
   const teardownTimeoutMs = positiveInteger(options.teardownTimeoutMs ?? 30_000, 'teardownTimeoutMs')
   const admissionLimit = internal.admissionLimit ?? Math.max(0, options.dispatchLimit ?? options.calls.length)
+  const programs = validPrograms(internal.programs)
+  const action = getRustRuntime()?.toolScheduleAction ?? compatibilityScheduleAction
   const admission = createToolAdmission(admissionLimit)
   const step: StepRuntime = {
     admission, maxDurationMs, teardownTimeoutMs, maxResultBytes,
-    programs: validPrograms(internal.programs), programResults: internal.programResults,
+    programs, programResults: internal.programResults,
   }
-  return { options, internal, step, maxParallel, maxResultBytes }
+  return { options, internal, step, maxParallel, maxResultBytes, action }
 }
 
 export function scheduleOutcome(state: ScheduleState, budgeted: number): ToolCallsOutcome {
@@ -55,6 +60,7 @@ export interface ScheduleContext {
   readonly step: StepRuntime
   readonly maxResultBytes: number
   readonly maxParallel: number
+  readonly action: ScheduleDecision
 }
 
 export function applyProgress(state: ScheduleState, progress: ScheduleProgress): void {
@@ -93,22 +99,15 @@ export async function runParallel(
     ...context.options,
     signal: AbortSignal.any([context.options.signal, segmentAbort.signal]),
   }
-  let index = startIndex
-  let nextPrepared = prepared
-  let carried: ReturnType<typeof prepareToolCall> | undefined
+  let filled: FilledSegment
   try {
-    ({ index, nextPrepared, carried } = await fillParallelSegment({
-      options: segmentOptions, calls, startIndex: index, prepared: nextPrepared, segment, context,
-    }))
+    filled = await fillParallelSegment({ options: segmentOptions, calls, startIndex, prepared, segment, context })
   } catch (error: unknown) {
     segmentAbort.abort(error)
     await drainSegment(context.options, segment, context.maxResultBytes)
     throw error
   }
-  if (segment.length === 0) return {
-    nextIndex: index, results: [], dispatched: 0, declined: 0,
-    ...(carried === undefined ? {} : { carried }),
-  }
+  const { index, carried } = filled
   const progress = await commitSegment({ options: context.options, segment, nextIndex: index, segmentAbort,
     maxResultBytes: context.maxResultBytes })
   return { ...progress, ...(carried === undefined ? {} : { carried }) }
@@ -123,25 +122,25 @@ interface ParallelFillContext {
   readonly context: ScheduleContext
 }
 
-async function fillParallelSegment(context: ParallelFillContext): Promise<{
-  index: number; nextPrepared: ReturnType<typeof prepareToolCall>; carried?: ReturnType<typeof prepareToolCall>
-}> {
+interface FilledSegment {
+  readonly index: number
+  readonly carried?: ReturnType<typeof prepareToolCall>
+}
+
+async function fillParallelSegment(context: ParallelFillContext): Promise<FilledSegment> {
   const { options, calls, segment, context: schedule } = context
   let index = context.startIndex
   let nextPrepared = context.prepared
-  let carried: ReturnType<typeof prepareToolCall> | undefined
-  while (index < calls.length && segment.length < schedule.maxParallel) {
-    const call = calls[index]
-    if (call === undefined || nextPrepared.mode !== 'parallel') break
+  do {
     segment.push(await start(options, nextPrepared, schedule.step, schedule.internal))
     index++
     const nextCall = calls[index]
-    if (nextCall !== undefined && segment.length < schedule.maxParallel) {
-      nextPrepared = prepare(options, nextCall)
-      if (nextPrepared.mode !== 'parallel') carried = nextPrepared
-    }
-  }
-  return { index, nextPrepared, ...(carried === undefined ? {} : { carried }) }
+    if (nextCall === undefined || schedule.action(scheduleModes.unprepared, segment.length,
+      calls.length - index, schedule.maxParallel) !== scheduleActions.prepare) return { index }
+    nextPrepared = prepare(options, nextCall)
+  } while (schedule.action(scheduleMode(nextPrepared.mode), segment.length,
+    calls.length - index, schedule.maxParallel) === scheduleActions.parallel)
+  return { index, carried: nextPrepared }
 }
 
 interface CommitSegmentContext {

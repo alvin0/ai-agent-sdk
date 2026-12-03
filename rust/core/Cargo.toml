@@ -1,0 +1,20 @@
+[package]
+name = "ai-agent-sdk-core"
+description = "Portable agent execution and policy for the ai-agent-sdk runtimes"
+repository = "https://github.com/alvin0/ai-agent-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+companion-a2a = []
+companion-mcp = []
+companion-sandbox = []
+wire-responses = []
+wire-openai-chat-completions = []
+wire-anthropic-messages = []
+wire-gemini-interactions = []
+
+[lints]
+workspace = true

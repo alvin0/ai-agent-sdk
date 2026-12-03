@@ -1,3 +1,4 @@
+import { runCompanionFixture } from './companion-policy.mjs'
 import { Message, Role, TaskState } from '@a2a-js/sdk'
 import { ServerCallContext } from '@a2a-js/sdk/server'
 import { defineAgent } from '@alvin0/ai-agent-sdk-core/agent'
@@ -71,4 +72,5 @@ if (!evidence.text || !evidence.data || !evidence.url || !evidence.binary || !ev
   throw new Error(`invalid Node A2A evidence: ${JSON.stringify(evidence)}`)
 }
 await server.executor.dispose()
+await runCompanionFixture()
 console.log('a2a-node:pass')

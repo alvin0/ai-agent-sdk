@@ -1,7 +1,7 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  ModelAdapter, createAgentRuntime,
+  ModelAdapter, ToolCallId, createAgentRuntime,
   type GenerateOptions, type ModelProviderRegistrar, type StreamChunk,
 } from '@alvin0/ai-agent-sdk-core'
 import type { ComposableModelProviderPlugin } from '@alvin0/ai-agent-sdk-core/provider'
@@ -15,6 +15,22 @@ class CatalogAdapter extends ModelAdapter {
   async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     this.observedTools.push(options.tools?.map(tool => tool.name) ?? [])
     yield { type: 'usage', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+}
+
+class RemoteCallAdapter extends ModelAdapter {
+  rounds = 0
+
+  async * stream(): AsyncIterable<StreamChunk> {
+    if (this.rounds++ === 0) {
+      yield { type: 'block-end', index: 0, block: {
+        type: 'tool-call', id: ToolCallId('mcp-roundtrip'), name: 'mcp__roundtrip__lookup', arguments: '{"k":3}',
+      } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      return
+    }
+    yield { type: 'block-end', index: 0, block: { type: 'text', text: 'looked up the value' } }
     yield { type: 'finish', reason: { kind: 'stop' } }
   }
 }
@@ -39,6 +55,43 @@ function initialTools(): ToolRegistry {
 }
 
 describe('official MCP ToolSource composition', () => {
+  it('passes an agent tool call and its result through the official MCP client and server', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const tools = new ToolRegistry()
+    const execute = vi.fn(async () => ({ value: 'remote result' }))
+    tools.register(defineTool({
+      name: 'lookup', description: 'Read from MCP.', execute,
+      parameters: { type: 'object', properties: { k: { type: 'number' } }, required: ['k'] },
+    }))
+    const server = createSdkMcpServer({ name: 'roundtrip', version: '1.0.0', tools })
+    await server.connect(serverTransport)
+    const connection = new McpClientConnection({ serverName: 'roundtrip', reconnect: false }, () => clientTransport)
+    await connection.connect()
+    const adapter = new RemoteCallAdapter()
+    const runtime = await createAgentRuntime({ providers: [provider(adapter)] })
+    try {
+      const agent = runtime.agent({
+        id: 'mcp-roundtrip-agent', instructions: 'Use the remote lookup.', toolSources: [connection], compaction: false,
+      })
+      const handle = agent.stream('Look up the value')
+      const results = []
+      for await (const event of handle) {
+        if (event.type === 'tool-result') results.push(event)
+      }
+      await expect(handle.result).resolves.toMatchObject({ text: 'looked up the value', completed: true })
+      expect(adapter.rounds).toBe(2)
+      expect(execute).toHaveBeenCalledOnce()
+      expect(execute).toHaveBeenCalledWith({ k: 3 }, expect.objectContaining({ toolName: 'lookup' }))
+      expect(results).toMatchObject([{ callId: 'mcp-roundtrip', status: 'completed',
+        output: { content: [{ type: 'text', text: expect.stringContaining('remote result') }] },
+      }])
+    } finally {
+      await runtime.close()
+      await connection.closeWithReport()
+      await server.close()
+    }
+  })
+
   it('applies a refreshed remote catalog only to the next agent invocation', async () => {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     const server = createSdkMcpServer({ name: 'live-source', version: '1.0.0', tools: initialTools() })

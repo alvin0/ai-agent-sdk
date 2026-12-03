@@ -208,6 +208,31 @@ describe('evidence-preserving reducer', () => {
     expect(result.text).not.toContain('fabricated')
     expect(result.text).toContain('FAIL auth.spec.ts:37')
   })
+  it('rejects numeric corruption without reading any later proposal', async () => {
+    const reads: string[] = []
+    const result = await reduceEvidence({ text: LOG, status: 'fail', signal }, { async reduce() {
+      return { status: 'fail', lines: [{
+        get line() { reads.push('line'); return 1.5 },
+        get text() { reads.push('text'); return 'normal progress' },
+      }, {
+        get line(): never { throw new Error('later entry must stay unread') }, text: 'unreachable',
+      }] }
+    } })
+    expect(reads).toEqual(['line', 'text'])
+    expect(result).toEqual({ text: LOG, accepted: false, reason: 'invalid' })
+  })
+  it('keeps isolated context and the complete failure tail with exact code units', async () => {
+    const lines = ['prefix'.repeat(300), 'passed', 'near\ud800', 'context', 'unrelated'.repeat(300),
+      'next', 'FAIL', 'unstructured\udc00', 'tail']
+    const text = lines.join('\n')
+    expect(diagnosticLineNumbers(text)).toEqual([1, 2, 3, 4, 6, 7, 8, 9])
+    const proposed = diagnosticLineNumbers(text).map(line => ({ line, text: lines[line - 1]! }))
+    const result = await reduceEvidence({ text, status: 'fail', signal }, { async reduce() {
+      return { status: 'fail', lines: proposed }
+    } }, [3, 3])
+    expect(result).toMatchObject({ accepted: true, reason: 'verified' })
+    expect(result.text).toContain('8: unstructured\udc00')
+  })
   it.each(['status', 'text', 'missing', 'line', 'duplicate', 'throw'] as const)('returns raw log when proposal has %s corruption', async corruption => {
     const reducer: EvidenceReducer = { async reduce(input) {
       if (corruption === 'throw') throw new Error('model unavailable')

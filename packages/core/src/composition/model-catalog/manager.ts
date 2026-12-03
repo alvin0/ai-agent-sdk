@@ -8,16 +8,15 @@ import type { RuntimeOperations } from '../lifecycle/operations.ts'
 import type { RuntimeProviderInfo } from '../provider/types.ts'
 import { MODEL_CATALOG_ERROR_CODES } from './config.ts'
 import { captureCatalogOptions, captureCatalogRoute, resolveCatalogPolicy } from './options.ts'
+import { cacheActions, catalogCache } from './cache-policy.ts'
+import type { CatalogCache } from '../../internal/rust-runtime/index.ts'
 import type {
-  CatalogGeneration, ModelCatalogPolicy, PublishedCatalog, RuntimeModelCatalogSnapshot,
+  CatalogGeneration, ModelCatalogPolicy, RuntimeModelCatalogSnapshot,
 } from './types.ts'
 
 interface CacheEntry {
-  readonly key: string
-  revision: number
-  failures: number
-  retryAtMs: number
-  lastGood?: PublishedCatalog
+  readonly cache: CatalogCache
+  lastGood?: RuntimeModelCatalogSnapshot
   latest?: RuntimeModelCatalogSnapshot
   flight: CatalogFlight | undefined
 }
@@ -68,27 +67,17 @@ export class RuntimeModelCatalog {
     const active = entry.flight
     if (active !== undefined) return this.join(active, options.signal)
     const now = this.resources.platform.wallNow()
-    if (entry.lastGood?.snapshot.state === 'static') return Promise.resolve(entry.lastGood.snapshot)
-    if (options.refresh !== 'force') {
-      const cached = this.cached(entry, now)
-      if (cached !== undefined) return Promise.resolve(cached)
-    }
+    const action = entry.cache.reuse(now, options.refresh === 'force')
+    if (action === cacheActions.good && entry.lastGood !== undefined) return Promise.resolve(entry.lastGood)
+    if (action === cacheActions.latest && entry.latest !== undefined) return Promise.resolve(entry.latest)
     const flight = this.start(entry, provider)
     return this.join(flight, options.signal)
   }
 
   private createEntry(key: string): CacheEntry {
-    const entry: CacheEntry = { key, revision: 0, failures: 0, retryAtMs: 0, flight: undefined }
+    const entry: CacheEntry = { cache: catalogCache(this.policy), flight: undefined }
     this.entries.set(key, entry)
     return entry
-  }
-
-  private cached(entry: CacheEntry, now: number): RuntimeModelCatalogSnapshot | undefined {
-    const good = entry.lastGood
-    if (good?.snapshot.state === 'static') return good.snapshot
-    if (good?.expiresMs !== undefined && now < good.expiresMs) return good.snapshot
-    if (entry.retryAtMs > now) return entry.latest
-    return undefined
   }
 
   private start(entry: CacheEntry, provider: RuntimeProviderInfo): CatalogFlight {
@@ -144,14 +133,13 @@ export class RuntimeModelCatalog {
   private publishSuccess(
     entry: CacheEntry, provider: RuntimeProviderInfo, source: CatalogGeneration, now: number,
   ): RuntimeModelCatalogSnapshot {
-    entry.failures = 0
-    entry.retryAtMs = 0
+    const expiresMs = entry.cache.beginSuccess(now)
     const staticCatalog = source.state === 'static'
-    const expiresMs = staticCatalog ? undefined : now + this.policy.freshTtlMs
     const snapshot = deepFreeze({ provider, state: source.state, revision: revision(entry),
       models: source.models, observedAt: iso(now),
-      ...(expiresMs === undefined ? {} : { expiresAt: iso(expiresMs) }) })
-    entry.lastGood = { snapshot, observedMs: now, ...(expiresMs === undefined ? {} : { expiresMs }) }
+      ...(staticCatalog ? {} : { expiresAt: iso(expiresMs) }) })
+    entry.cache.commitSuccess(staticCatalog, expiresMs)
+    entry.lastGood = snapshot
     entry.latest = snapshot
     return snapshot
   }
@@ -159,19 +147,15 @@ export class RuntimeModelCatalog {
   private publishFailure(
     entry: CacheEntry, provider: RuntimeProviderInfo, now: number,
   ): RuntimeModelCatalogSnapshot {
-    entry.failures++
-    const delay = Math.min(this.policy.maxFailureRetryMs,
-      this.policy.failureRetryMs * 2 ** Math.max(0, entry.failures - 1))
-    entry.retryAtMs = now + delay
+    const retryAt = entry.cache.beginFailure(now)
     const good = entry.lastGood
-    const usable = good !== undefined && (good.expiresMs === undefined
-      || now <= good.expiresMs + this.policy.staleTtlMs)
+    const usable = entry.cache.canServeStale(now) && good !== undefined
     const error = deepFreeze({ code: MODEL_CATALOG_ERROR_CODES.refreshUnavailable,
       stage: 'model-catalog', message: 'Model catalog refresh did not complete',
       usageCoverage: NOT_APPLICABLE_USAGE_COVERAGE, possiblyBilledAttemptsWithoutUsage: 0 })
     const snapshot: RuntimeModelCatalogSnapshot = deepFreeze({
       provider, state: usable ? 'stale' as const : 'unavailable' as const, revision: revision(entry),
-      models: usable ? good.snapshot.models : [], observedAt: iso(now), retryAt: iso(entry.retryAtMs), error })
+      models: usable ? good.models : [], observedAt: iso(now), retryAt: iso(retryAt), error })
     entry.latest = snapshot
     return snapshot
   }
@@ -184,7 +168,7 @@ function successfulGeneration(source: ModelCatalogSnapshot): CatalogGeneration {
   return Object.freeze({ state: source.state, models: deepFreeze(structuredClone(source.models)) })
 }
 
-function revision(entry: CacheEntry): string { return `catalog-${++entry.revision}` }
+function revision(entry: CacheEntry): string { return `catalog-${entry.cache.nextRevision()}` }
 function iso(value: number): string { return new Date(value).toISOString() }
 function cancelled(): AgentSdkError {
   return new AgentSdkError('Model catalog request was cancelled', 'RUNTIME_OPERATION_ABORTED')

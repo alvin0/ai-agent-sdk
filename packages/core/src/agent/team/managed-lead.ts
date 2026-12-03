@@ -1,5 +1,6 @@
 /** Event-driven continuation: idle leads wake only for new settlements. */
 import type { TurnHooks } from '../loop/events.ts'
+import { getRustRuntime, type TeamSynthesisGuard } from '../../internal/rust-runtime/index.ts'
 
 interface ManagedLeadHost {
   flushReports(): Promise<boolean>
@@ -11,6 +12,21 @@ interface ManagedLeadHost {
 
 /** Bound empty synthesis retries; actual worker progress restores the budget. */
 export class ManagedSynthesisGuard {
+  private readonly guard: TeamSynthesisGuard
+
+  constructor(revision: number, readonly limit = 3) {
+    const Guard = getRustRuntime()?.TeamSynthesisGuard ?? CompatibilitySynthesisGuard
+    this.guard = new Guard(revision, limit)
+  }
+
+  get used(): number { return this.guard.used }
+  get exhausted(): boolean { return this.guard.exhausted }
+  observe(revision: number, outstanding: number): void { this.guard.observe(revision, outstanding) }
+  wake(): void { this.guard.wake() }
+  dispose(): void { this.guard.free?.() }
+}
+
+class CompatibilitySynthesisGuard {
   private wakes = 0
   constructor(private revision: number, readonly limit = 3) {}
   get used(): number { return this.wakes }

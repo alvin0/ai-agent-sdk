@@ -106,6 +106,56 @@ describe('Gemini Interactions SSE translation', () => {
     })
   })
 
+  it('keeps mixed wire indices distinct and closes remaining steps in arrival order', async () => {
+    const image = { type: 'image', uri: 'files/thought-image' }
+    const chunks = await translate([
+      { event_type: 'step.start', index: 8, step: { type: 'function_call\0' } },
+      { event_type: 'step.start', index: 8, step: { type: 'thought', summary: [image] } },
+      { event_type: 'step.start', index: '8', step: { type: 'model_output' } },
+      { event_type: 'step.start', index: 8, step: null },
+      { event_type: 'step.delta', index: 8, delta: { type: 'thought_signature', signature: 'opaque\ud800' } },
+      { event_type: 'step.delta', index: '8', delta: { type: 'text\0', text: 'ignored' } },
+      { event_type: 'step.delta', index: '8', delta: { type: 'text', text: 'visible\ud800' } },
+      { event_type: 'interaction.completed', interaction: { status: 'incomplete' } },
+    ])
+    expect(chunks).toEqual([
+      { type: 'block-start', index: 1, blockType: 'reasoning' },
+      { type: 'block-start', index: 2, blockType: 'text' },
+      { type: 'text-delta', index: 2, text: 'visible\ud800' },
+      { type: 'block-end', index: 1, block: {
+        type: 'reasoning', kind: 'summary', text: '',
+        providerState: { summary: [image], signature: 'opaque\ud800' },
+      } },
+      { type: 'block-end', index: 2, block: { type: 'text', text: 'visible\ud800' } },
+      { type: 'finish', reason: { kind: 'max-tokens' } },
+    ])
+  })
+
+  it('closes the source iterator when the consumer returns during an open step', async () => {
+    let released = false
+    async function* source(): AsyncIterable<ProtocolSseEvent> {
+      try {
+        yield { event: 'step.start', data: '{"index":0,"step":{"type":"model_output"}}' }
+      } finally {
+        released = true
+      }
+    }
+    const stream = translateGeminiInteractionsStream(source(), 'Gemini test')
+    await expect(stream.next()).resolves.toMatchObject({ value: { type: 'block-start' } })
+    expect(released).toBe(false)
+    await stream.return(undefined)
+    expect(released).toBe(true)
+  })
+
+  it('reports a failed interaction before closing an open function call', async () => {
+    const stream = translateGeminiInteractionsStream(events([
+      { event_type: 'step.start', index: 0, step: { type: 'function_call', id: 'call' } },
+      { event_type: 'interaction.completed', interaction: { status: 'failed' } },
+    ]), 'Gemini test')
+    await expect(stream.next()).resolves.toMatchObject({ value: { type: 'block-start', blockType: 'tool-call' } })
+    await expect(stream.next()).rejects.toMatchObject({ code: 'SERVER', message: 'Gemini test interaction failed' })
+  })
+
   it('fails closed for malformed and truncated streams', async () => {
     async function* malformed(): AsyncIterable<ProtocolSseEvent> {
       yield { event: 'step.delta', data: '{bad' }

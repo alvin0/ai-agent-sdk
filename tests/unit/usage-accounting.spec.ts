@@ -92,6 +92,18 @@ describe('usage validation and aggregation', () => {
     expect(classifyUsageCoverage([attempt({ coverage: 'missing', reported: {} })])).toBe('missing')
   })
 
+  it('does not read estimated or reported counters when sent coverage is complete', () => {
+    const reads: string[] = []
+    const exact = {
+      get dispatchState(): 'sent' { reads.push('dispatch'); return 'sent' },
+      get coverage(): 'complete' { reads.push('coverage'); return 'complete' },
+      get reported(): never { throw new Error('unexpected reported usage read') },
+    }
+    const estimated = { get totalTokens(): never { throw new Error('unexpected estimate read') } }
+    expect(classifyUsageCoverage([exact], estimated)).toBe('complete')
+    expect(reads).toEqual(['dispatch', 'dispatch', 'coverage'])
+  })
+
   it('counts sent or unknown attempts without usage as possibly billed', () => {
     expect(possiblyBilledAttemptsWithoutUsage([
       attempt({ dispatchState: 'not-sent', reported: {} }),

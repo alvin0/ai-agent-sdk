@@ -16,13 +16,93 @@ permissions:
 
 env:
   TURBO_TELEMETRY_DISABLED: '1'
+  RUSTUP_TOOLCHAIN: '1.99.1'
 
 concurrency:
   group: npm-release
   queue: max
 
 jobs:
+  native-carriers:
+    name: Native carrier (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: aarch64-apple-darwin }
+          - { runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, carrier: linux-arm64-musl }
+          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-musl, carrier: linux-x64-musl }
+          - { runner: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { runner: windows-2025, target: x86_64-pc-windows-msvc }
+    env:
+      SDK_NATIVE_TARGET: ${{ matrix.target }}
+      SDK_NATIVE_CARRIER: ${{ matrix.carrier }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 22.18.0
+
+      - name: Install pinned Rust
+        if: ${{ !endsWith(matrix.target, '-musl') }}
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$SDK_NATIVE_TARGET"
+
+      - name: Build the carrier on musl
+        if: endsWith(matrix.target, '-musl')
+        shell: bash
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/source:ro" -w /source \
+            -v "$GITHUB_WORKSPACE/rust/npm/$SDK_NATIVE_CARRIER:/carrier" \
+            --env SDK_NATIVE_TARGET --env 'RUSTFLAGS=-C target-feature=-crt-static' \
+            rust:1.99.1-alpine@sha256:44819b27be4c97b0e4d7203bd2e02c4820f97700211b6a37fb4c246a2de59383 \
+            sh -euc '
+              cargo build --locked --release --target "$SDK_NATIVE_TARGET" --target-dir /tmp/build -p ai-agent-sdk-native
+              cp "/tmp/build/$SDK_NATIVE_TARGET/release/libai_agent_sdk_native.so" /carrier/sdk.node
+            '
+
+      - name: Build the carrier on its host
+        if: ${{ !endsWith(matrix.target, '-musl') }}
+        shell: bash
+        run: node scripts/build-rust-artifacts.mts --native-only "$SDK_NATIVE_TARGET"
+
+      - name: Pack the Node-API carrier
+        shell: bash
+        run: node scripts/pack-rust-native.mts "$GITHUB_WORKSPACE/carrier" "$SDK_NATIVE_TARGET"
+
+      - name: Verify the carrier on its host
+        if: ${{ !endsWith(matrix.target, '-musl') }}
+        shell: bash
+        run: node scripts/test-native-carrier.mts carrier
+
+      - name: Verify the carrier in musl Node.js
+        if: endsWith(matrix.target, '-musl')
+        shell: bash
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/source:ro" -w /source \
+            node:22.18.0-alpine@sha256:1b2479dd35a99687d6638f5976fd235e26c5b37e8122f786fcd5fe231d63de5b \
+            node scripts/test-native-carrier.mts carrier
+
+      - name: Upload carrier tarball
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: carrier-${{ matrix.target }}
+          path: carrier/*.tgz
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
+    needs: native-carriers
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -55,8 +135,35 @@ jobs:
       - name: Frozen dependency install
         run: pnpm install --frozen-lockfile
 
+      - name: Build the release WebAssembly module
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --component rustfmt --component clippy --target wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          node scripts/build-rust-artifacts.mts --wasm-only
+
+      - name: Verify shared Rust core and bindings
+        run: |
+          node scripts/check-rust-boundaries.mjs
+          pnpm exec tsc --project rust/tests/tsconfig.json
+          pnpm exec tsc --project rust/tests/tsconfig.wire.json
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p ai-agent-sdk-wasm --all-features --target wasm32-unknown-unknown -- -D warnings
+          cargo test --locked --workspace
+
       - name: Build publishable packages
-        run: pnpm workspace:build
+        run: |
+          pnpm workspace:build
+          test -s packages/core/dist-edge/sdk_bg.wasm
+          test -s packages/core/dist-web/wasm-bytes.js
+          test -s packages/a2a/dist-node/runtime.mjs
+          test -s packages/a2a/dist-web/wasm-bytes.js
+          test ! -d packages/a2a/dist-edge
+          for pkg in protocol-{responses,openai-chat-completions,anthropic-messages,gemini-interactions} mcp sandbox; do
+            test -s "packages/$pkg/dist-edge/$pkg-sdk_bg.wasm"
+            test -s "packages/$pkg/dist-web/wasm-bytes.js"
+          done
 
       - name: Boundary and type gates
         run: pnpm workspace:typecheck && pnpm build:cli && pnpm lint && pnpm exec tsc --noEmit && pnpm check:boundary-fixtures
@@ -81,10 +188,19 @@ jobs:
       # `pnpm pack` is what resolves `workspace:^` and `catalog:` specifiers into
       # real semver ranges. `npm publish <tarball>` then uploads that resolved
       # tarball with provenance attached by the OIDC token above.
+      - name: Download the verified native carriers
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          pattern: carrier-*
+          path: native-artifacts
+          merge-multiple: true
+
       - name: Pack every publishable package
         run: |
           rm -rf artifacts
           mkdir -p artifacts
+          node scripts/check-native-carriers.mts native-artifacts
+          cp native-artifacts/*.tgz artifacts/
           for dir in packages/*/; do
             name="$(node -p "require('./${dir}package.json').name")"
             if node -p "require('./${dir}package.json').private === true" | grep -q true; then
@@ -115,7 +231,7 @@ jobs:
                   process.stdin.on('data', (chunk) => { raw += chunk });
                   process.stdin.on('end', () => {
                     const pkg = JSON.parse(raw);
-                    const specs = { ...pkg.dependencies, ...pkg.peerDependencies };
+                    const specs = { ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies };
                     const unresolved = Object.entries(specs).filter(([, spec]) => /^(workspace|catalog):/.test(spec));
                     if (unresolved.length > 0) {
                       console.error(pkg.name + ' has unresolved specifiers: ' + JSON.stringify(unresolved));

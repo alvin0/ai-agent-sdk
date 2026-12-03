@@ -12,6 +12,7 @@ import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
 import type { ToolCatalog } from './registry.ts'
 import { executeToolBody } from './pipeline-execution.ts'
 import { approveToolCall } from './pipeline-authorization.ts'
+import { matchesPostToolDecision, matchesPreToolDecision } from './permission.ts'
 import {
   chain, messageOf, parseRawArguments, positiveSafeInteger, raceWithSignal, toolFailure, withTimeout,
 } from './pipeline-support.ts'
@@ -126,8 +127,10 @@ export async function authorizeToolCall(prepared: PreparedToolCall): Promise<Aut
     interceptor => interceptor.before?.bind(interceptor, prepared.context),
     () => Promise.resolve({ kind: 'allow' } as const),
   )()
-  if (decision.kind === 'deny') return { kind: 'final', result: toolFailure(decision.reason, TOOL_ERROR_CODES.DENIED) }
-  if (decision.kind === 'ask') {
+  if (matchesPreToolDecision(decision, 'deny')) {
+    return { kind: 'final', result: toolFailure(decision.reason, TOOL_ERROR_CODES.DENIED) }
+  }
+  if (matchesPreToolDecision(decision, 'ask')) {
     const final = await approveToolCall(prepared, decision)
     if (final !== undefined) return final
   }
@@ -176,8 +179,8 @@ export async function finalizeToolCall(call: AuthorizedToolCall,
     interceptor => interceptor.after?.bind(interceptor, call.context, executed),
     () => Promise.resolve({ kind: 'accept' } as const),
   )()
-  if (verdict.kind === 'accept') return executed
-  if (verdict.kind === 'replace') return replaceToolResult(verdict, executed)
+  if (matchesPostToolDecision(verdict, 'accept')) return executed
+  if (matchesPostToolDecision(verdict, 'replace')) return replaceToolResult(verdict, executed)
   const text = verdict.feedback.map(block => block.type === 'text' ? block.text : '').filter(Boolean).join('\n')
   return {
     isError: true,

@@ -15,20 +15,44 @@
   "homepage": "https://github.com/alvin0/ai-agent-sdk/tree/main/packages/a2a#readme",
   "bugs": { "url": "https://github.com/alvin0/ai-agent-sdk/issues" },
   "type": "module",
-  "sideEffects": false,
-  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": ["./dist-node/*.mjs", "./dist-web/runtime.js"],
+  "files": ["dist", "dist-node", "dist-web", "README.md", "LICENSE"],
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "exports": {
-    ".": { "types": "./dist/index.d.mts", "import": "./dist/index.mjs", "default": "./dist/index.mjs" },
-    "./client": { "types": "./dist/client.d.mts", "import": "./dist/client.mjs", "default": "./dist/client.mjs" },
-    "./server": { "types": "./dist/server.d.mts", "import": "./dist/server.mjs", "default": "./dist/server.mjs" },
+    ".": {
+      "types": "./dist/index.d.mts",
+      "workerd": "./dist/index.mjs",
+      "edge-light": "./dist/index.mjs",
+      "bun": "./dist-node/index.mjs",
+      "node": "./dist-node/index.mjs",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./client": {
+      "types": "./dist/client.d.mts",
+      "workerd": "./dist/client.mjs",
+      "edge-light": "./dist/client.mjs",
+      "bun": "./dist-node/client.mjs",
+      "node": "./dist-node/client.mjs",
+      "import": "./dist/client.mjs",
+      "default": "./dist/client.mjs"
+    },
+    "./server": {
+      "types": "./dist/server.d.mts",
+      "workerd": "./dist/server.mjs",
+      "edge-light": "./dist/server.mjs",
+      "bun": "./dist-node/server.mjs",
+      "node": "./dist-node/server.mjs",
+      "import": "./dist/server.mjs",
+      "default": "./dist/server.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": { "access": "public", "provenance": true },
   "scripts": {
-    "build": "tsdown",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('artifacts',{recursive:true,force:true})\"",
+    "build": "tsdown && node ../../scripts/setup-rust-runtime.mts a2a",
+    "clean": "node ../../scripts/setup-rust-runtime.mts a2a --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
     "pack": "pnpm pack --pack-destination artifacts",
@@ -41,6 +65,16 @@
   },
   "peerDependencies": {
     "@alvin0/ai-agent-sdk-core": "workspace:^"
+  },
+  "optionalDependencies": {
+    "@alvin0/ai-agent-sdk-core-native-darwin-arm64": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-darwin-x64": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-x64-gnu": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-arm64-musl": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-x64-musl": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-win32-x64-msvc": "workspace:*"
   },
   "devDependencies": {
     "@alvin0/ai-agent-sdk-core": "workspace:^",

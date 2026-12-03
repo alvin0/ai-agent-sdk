@@ -1,45 +1,73 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:http'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { rolldown } from 'rolldown'
+import { stagePackedCarrierSkew } from '../../../scripts/contracts/packed-carrier-skew.mts'
+import { verifyWorkerBundle } from '../../../scripts/contracts/worker-bundle.mts'
+import { runPackedCommand as run } from '../../../scripts/packed-command.mts'
+import { packedSdkArchive } from '../../../scripts/contracts/sdk-archives.mts'
+import { runtimePackage } from '../../../scripts/rust-build/common.mts'
 
 const packageRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const workspaceRoot = resolve(packageRoot, '../..')
-const artifacts = join(packageRoot, 'artifacts')
-mkdirSync(artifacts, { recursive: true })
-const runArtifacts = mkdtempSync(join(artifacts, 'core-packed-'))
-
-const packed = run('npm', ['pack', '--json', '--pack-destination', runArtifacts], packageRoot)
-const parsed = JSON.parse(packed) as unknown
-const record = Array.isArray(parsed)
-  ? parsed[0] as { filename: string }
-  : Object.values(parsed as Record<string, { filename: string }>)[0]
-if (!record?.filename) throw new Error('npm pack did not report a tarball filename')
-const tarball = join(runArtifacts, record.filename)
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { 'sdk-archives': { type: 'string' } },
+})
+if (positionals.length > 1) throw new Error('Expected at most one native carrier tarball')
+const archives = values['sdk-archives']
+const tarball = archives === undefined ? packCurrent() : packedSdkArchive(archives, 'core')
+const nativeTarball = positionals[0] === undefined ? undefined : resolve(positionals[0])
 
 const temporaryRoot = mkdtempSync(join(tmpdir(), 'ai-agent-sdk-core-pack-'))
 try {
   const consumers = new Map<string, string>()
-  for (const name of ['standards', 'node', 'browser', 'worker', 'types']) {
+  for (const name of ['standards', 'node', 'node-portable', 'browser', 'worker', 'types']) {
     const consumer = join(temporaryRoot, name)
-    cpSync(join(packageRoot, 'fixtures', name), consumer, { recursive: true })
+    const fixture = name === 'node-portable' ? 'node' : name
+    cpSync(join(packageRoot, 'fixtures', fixture), consumer, { recursive: true })
     cpSync(join(packageRoot, 'fixtures', 'shared'), join(consumer, 'shared'), { recursive: true })
-    run('npm', ['install', '--ignore-scripts', '--no-package-lock', '--no-audit', '--no-fund', tarball], consumer)
+    installConsumer(consumer, name === 'node' ? nativeTarball : undefined)
     consumers.set(name, consumer)
   }
 
-  run(process.execPath, ['smoke.mjs'], required(consumers, 'standards'))
-  run(process.execPath, ['smoke.mjs'], required(consumers, 'node'))
+  const portableArgs = nativeTarball === undefined ? [] : ['--require-wasm']
+  run(process.execPath, ['smoke.mjs', ...portableArgs], required(consumers, 'standards'))
+  run(process.execPath, ['smoke.mjs', ...portableArgs, '--without-finalizers'], required(consumers, 'standards'))
+  const backendArgs = nativeTarball === undefined ? [] : ['--require-native']
+  const nodeConsumer = required(consumers, 'node')
+  run(process.execPath, ['smoke.mjs', ...backendArgs], nodeConsumer)
+  if (nativeTarball !== undefined) {
+    run('bun', ['smoke.mjs', ...backendArgs], nodeConsumer)
+    testOlderCoreCarrier(nodeConsumer)
+  }
+  await testBundledNode(required(consumers, 'node-portable'))
   run(process.execPath, [join(workspaceRoot, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'],
     required(consumers, 'types'))
   await testBrowser(required(consumers, 'browser'))
   await testWorker(required(consumers, 'worker'))
-  process.stdout.write(`packed core runtime matrix passed: ${relative(workspaceRoot, tarball)}\n`)
+  const matrix = nativeTarball === undefined
+    ? 'core' : 'core Rust (native Node and Bun, WASM Node, browser and workerd)'
+  process.stdout.write(`packed ${matrix} runtime matrix passed: ${relative(workspaceRoot, tarball)}\n`)
 } finally {
   rmSync(temporaryRoot, { recursive: true, force: true })
+}
+
+function packCurrent(): string {
+  const artifacts = join(packageRoot, 'artifacts')
+  mkdirSync(artifacts, { recursive: true })
+  const runArtifacts = mkdtempSync(join(artifacts, 'core-packed-'))
+  const packed = run('npm', [
+    'exec', '--yes', '--package=pnpm@11.25.0', '--', 'pnpm', 'pack', '--pack-destination', runArtifacts,
+  ], packageRoot)
+  const filename = packed.split(/\r?\n/).map(line => line.trim()).findLast(line => line.endsWith('.tgz'))
+  if (filename === undefined) throw new Error('pnpm pack did not report a tarball filename')
+  return resolve(packageRoot, filename)
 }
 
 function required(values: ReadonlyMap<string, string>, key: string): string {
@@ -48,27 +76,37 @@ function required(values: ReadonlyMap<string, string>, key: string): string {
   return value
 }
 
-function run(command: string, args: readonly string[], cwd: string): string {
-  // Invoke npm's JS entry directly on Windows: npm.cmd is a shell shim, and
-  // passing consumer paths through cmd would require a second quoting layer.
-  let executable = command
-  let parameters = args
-  if (command === 'npm' && process.platform === 'win32') {
-    const cli = [dirname(process.execPath), ...(process.env.PATH?.split(delimiter) ?? [])]
-      .map(directory => join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js'))
-      .find(candidate => existsSync(candidate))
-    if (cli === undefined) throw new Error('Cannot locate npm-cli.js beside Node or in PATH')
-    executable = process.execPath
-    parameters = [cli, ...args]
+function installConsumer(consumer: string, hostAddon: string | undefined): void {
+  // The carrier packages may not be published yet. Only the Node/Bun consumer gets the local native tarball.
+  const addonArgs = hostAddon === undefined ? ['--omit=optional'] : [hostAddon]
+  run('npm', [
+    'install', '--offline', '--ignore-scripts', '--no-package-lock', '--no-audit', '--no-fund', tarball, ...addonArgs,
+  ], consumer)
+}
+
+function testOlderCoreCarrier(consumer: string): void {
+  const report = stagePackedCarrierSkew(consumer)
+  report({ domain: 'core', revision: runtimePackage('core').nativeAbi - 1 })
+  run(process.execPath, ['smoke.mjs', '--require-wasm'], consumer)
+}
+
+async function testBundledNode(consumer: string): Promise<void> {
+  const sdk = join(consumer, 'node_modules/@alvin0/ai-agent-sdk-core')
+  const hasWasm = existsSync(join(sdk, 'dist-web/wasm-bytes.js'))
+  const args = nativeTarball !== undefined || hasWasm ? ['--require-wasm'] : []
+  run(process.execPath, ['smoke.mjs', ...args], consumer)
+  const output = resolve(consumer, '../relocated')
+  mkdirSync(output)
+  const bundle = await rolldown({ input: join(consumer, 'smoke.mjs'), platform: 'node' })
+  try {
+    for (const [format, filename] of [['esm', 'smoke.mjs'], ['cjs', 'smoke.cjs']] as const) {
+      const file = join(output, filename)
+      await bundle.write({ file, format, codeSplitting: false })
+      run(process.execPath, [file, ...args], output)
+    }
+  } finally {
+    await bundle.close()
   }
-  const result = spawnSync(executable, parameters, { cwd, encoding: 'utf8', env: process.env, windowsHide: true })
-  if (result.error !== undefined) {
-    throw new Error(`${command} could not start: ${result.error.message}`, { cause: result.error })
-  }
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`)
-  }
-  return result.stdout
 }
 
 async function testBrowser(consumer: string): Promise<void> {
@@ -80,7 +118,7 @@ async function testBrowser(consumer: string): Promise<void> {
       response.writeHead(404).end()
       return
     }
-    const contentType = extname(target) === '.js' ? 'text/javascript' : 'text/html'
+    const contentType = fixtureContentType(target)
     response.writeHead(200, { 'content-type': contentType }).end(readFileSync(target))
   })
   await new Promise<void>((resolvePromise, reject) => {
@@ -109,8 +147,10 @@ async function testBrowser(consumer: string): Promise<void> {
 async function testWorker(consumer: string): Promise<void> {
   const port = await availablePort()
   const wrangler = join(workspaceRoot, 'node_modules', 'wrangler', 'bin', 'wrangler.js')
+  if (nativeTarball !== undefined) verifyWorkerBundle(wrangler, consumer)
   const child = spawn(process.execPath, [
-    wrangler, 'dev', '--config', 'wrangler.jsonc', '--ip', '127.0.0.1', '--port', String(port),
+    wrangler, 'dev', '--local', '--config', 'wrangler.jsonc', '--ip', '127.0.0.1',
+    '--port', String(port), '--inspector-port', '0',
   ], {
     cwd: consumer,
     env: process.env,
@@ -122,6 +162,7 @@ async function testWorker(consumer: string): Promise<void> {
   child.stderr?.on('data', chunk => { output = `${output}${String(chunk)}`.slice(-16_384) })
   try {
     const response = await poll(`http://127.0.0.1:${port}`, child)
+    if (!response.ok) throw new Error(`Worker fixture returned HTTP ${response.status}\n${await response.text()}`)
     assertFixture(await response.json(), 7, 'worker')
   } catch (error) {
     throw new Error(`Worker packed fixture failed\n${output}`, { cause: error })
@@ -130,8 +171,27 @@ async function testWorker(consumer: string): Promise<void> {
   }
 }
 
+function fixtureContentType(path: string): string {
+  switch (extname(path)) {
+    case '.js': case '.mjs': return 'text/javascript'
+    case '.wasm': return 'application/wasm'
+    default: return 'text/html'
+  }
+}
+
 function assertFixture(value: unknown, totalTokens: number, runtime: string): void {
   const result = value as PackedEvidence
+  if (nativeTarball !== undefined && result.rustBackend !== 'wasm') {
+    throw new Error(`expected ${runtime} to load WASM, observed ${String(result.rustBackend)}`)
+  }
+  if (!validBasicEvidence(result, totalTokens) || !validOverflowEvidence(result)
+    || !validLogicEvidence(result) || !validOptimizationEvidence(result) || result.runtimeContracts !== true
+    || !validProviderTopology(result)) {
+    throw new Error(`${runtime} fixture returned invalid evidence: ${JSON.stringify(result)}`)
+  }
+}
+
+function validProviderTopology(result: PackedEvidence): boolean {
   const expectedProviders = [
     { route: 'route-a', pluginId: 'account-a', family: 'openai' },
     { route: 'route-b', pluginId: 'account-b', family: 'openai' },
@@ -140,16 +200,14 @@ function assertFixture(value: unknown, totalTokens: number, runtime: string): vo
     { route: 'route-a', pluginId: 'account-a', family: 'openai', model: 'model-a' },
     { route: 'route-b', pluginId: 'account-b', family: 'openai', model: 'model-b' },
   ]
-  if (!validBasicEvidence(result, totalTokens) || !validOverflowEvidence(result)
-    || !validLogicEvidence(result) || !validOptimizationEvidence(result)
-    || JSON.stringify(result.topology?.providers) !== JSON.stringify(expectedProviders)
-    || JSON.stringify(result.topology?.catalogs) !== JSON.stringify(expectedCatalogs)) {
-    throw new Error(`${runtime} fixture returned invalid evidence: ${JSON.stringify(result)}`)
-  }
+  return JSON.stringify(result.topology?.providers) === JSON.stringify(expectedProviders)
+    && JSON.stringify(result.topology?.catalogs) === JSON.stringify(expectedCatalogs)
 }
 
 interface PackedEvidence {
   traceId?: unknown; status?: unknown; totalTokens?: unknown; buffer?: unknown; process?: unknown;
+  runtimeContracts?: unknown;
+  rustBackend?: unknown;
     overflow?: { settled?: unknown; authoritative?: unknown; errorCode?: unknown; attempts?: unknown };
     topology?: { providers?: unknown; catalogs?: unknown };
     logic?: { admission?: unknown; completion?: unknown; cancellation?: unknown; compaction?: unknown };
@@ -193,8 +251,9 @@ async function poll(url: string, child: ChildProcess): Promise<Response> {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`wrangler exited with ${child.exitCode}`)
     try {
-      const response = await fetch(url)
-      if (response.ok) return response
+      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) })
+      if (response.status !== 503) return response
+      await response.body?.cancel()
     } catch { /* server is still starting */ }
     await new Promise(resolvePromise => setTimeout(resolvePromise, 100))
   }

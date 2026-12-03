@@ -1051,6 +1051,23 @@ function embeddingPlugin(adapter: FakeEmbeddingAdapter, route = ROUTE) {
 }
 
 describe('embeddingModel() on a real Agent_Runtime', () => {
+  it('rejects all declared token overages across batches before dispatch', async () => {
+    const adapter = new FakeEmbeddingAdapter({ model: fakeEmbeddingModel(ROUTE, MODEL, {
+      maxInputTokens: supported(8),
+    }) })
+    const owner = await createRuntimeCompositionOwner(runtimeOptions([embeddingPlugin(adapter)]))
+    try {
+      const handle = owner.embeddingModel({ provider: ROUTE, model: MODEL, batchLimits: { estimateTokens: Number } })
+      const values = Array.from({ length: 1043 }, (_, index) => index === 1 || index === 1024 ? '9' : '8')
+      await expect(handle.embedMany({ values, purpose: 'retrieval-query' })).rejects.toMatchObject({
+        code: EMBEDDING_ERROR_CODES.INPUT_TOO_LARGE, itemIndexes: [1, 1024], limit: 8,
+      })
+      expect(adapter.attempts).toHaveLength(0)
+    } finally {
+      await owner.close()
+    }
+  })
+
   it('serves embedding with no agent, team or session anywhere in the runtime', async () => {
     const adapter = new FakeEmbeddingAdapter({ dimensions: 6 })
     // Embedding-only: there is no generation route and no default provider, so

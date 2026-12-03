@@ -1,0 +1,169 @@
+//! UTF-16 boundaries for a token-budgeted tool output preview.
+
+pub mod evidence;
+pub mod schema;
+pub mod schema_tree;
+
+/// Offsets into the original UTF-16 input. A host retains ownership of the
+/// string and adds its own omission marker between the head and tail slices.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ToolTextWindow {
+    pub head_end: u32,
+    pub tail_start: u32,
+}
+
+/// Return a truncation window for a text beyond the SDK token budget.
+///
+/// The estimate counts UTF-16 code units. Truncation uses code points, including
+/// individual unpaired surrogates, to match the JavaScript string iterator.
+/// The offsets support inputs up to `u32::MAX` code units.
+#[must_use]
+pub fn tool_text_window(units: &[u16], max_tokens: f64) -> Option<ToolTextWindow> {
+    let length = u32::try_from(units.len()).ok()?;
+    if f64::from(length.div_ceil(4)) <= max_tokens {
+        return None;
+    }
+    if max_tokens.is_nan() {
+        // JavaScript coerces NaN to zero at each slice endpoint.
+        return Some(ToolTextWindow {
+            head_end: 0,
+            tail_start: 0,
+        });
+    }
+
+    let budget = (max_tokens * 4.0).max(1.0);
+    let head = (budget * 0.66).floor().max(1.0);
+    let tail = (budget - head).max(0.0);
+    Some(ToolTextWindow {
+        head_end: u32::try_from(walk(units.iter().copied(), head, is_forward_pair).0).ok()?,
+        tail_start: u32::try_from(tail_start(units, tail)).ok()?,
+    })
+}
+
+fn is_high_surrogate(unit: u16) -> bool {
+    (0xd800..=0xdbff).contains(&unit)
+}
+
+fn is_low_surrogate(unit: u16) -> bool {
+    (0xdc00..=0xdfff).contains(&unit)
+}
+
+fn is_forward_pair(first: u16, next: u16) -> bool {
+    is_high_surrogate(first) && is_low_surrogate(next)
+}
+
+fn is_reverse_pair(first: u16, next: u16) -> bool {
+    is_forward_pair(next, first)
+}
+
+fn walk(sequence: impl Iterator<Item = u16>, limit: f64, paired: impl Fn(u16, u16) -> bool) -> (usize, f64) {
+    let mut points = 0.0;
+    let mut consumed = 0;
+    let mut units = sequence.peekable();
+    while points < limit {
+        let Some(unit) = units.next() else { break };
+        consumed += 1;
+        points += 1.0;
+        if units.peek().is_some_and(|next| paired(unit, *next)) {
+            units.next();
+            consumed += 1;
+        }
+    }
+    (consumed, points)
+}
+
+fn tail_start(units: &[u16], tail: f64) -> usize {
+    let reversed = units.iter().copied().rev();
+    if tail.fract() == 0.0 {
+        let (consumed, count) = walk(reversed, tail, is_reverse_pair);
+        if count == tail {
+            return units.len() - consumed;
+        }
+        // A short text with a fractional budget can ask for more tail points
+        // than exist. JavaScript then interprets a negative slice start.
+        return relative_tail_start(units, count, tail);
+    }
+
+    let (_, count) = walk(reversed, f64::INFINITY, is_reverse_pair);
+    relative_tail_start(units, count, tail)
+}
+
+fn relative_tail_start(units: &[u16], count: f64, tail: f64) -> usize {
+    let start = (count - tail).trunc();
+    let offset = if start < 0.0 {
+        (count + start).max(0.0)
+    } else {
+        start.min(count)
+    };
+    walk(units.iter().copied(), offset, is_forward_pair).0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ToolTextWindow, tool_text_window};
+
+    #[test]
+    fn preserves_paired_and_unpaired_utf16_code_units() {
+        let units = [0xd800, 0xd83e, 0xddea, 0xdc00];
+        assert_eq!(
+            tool_text_window(&units, 0.5),
+            Some(ToolTextWindow {
+                head_end: 1,
+                tail_start: 3
+            })
+        );
+        let units = [0xd83e, 0xddea, 0x61, 0xd83e, 0xddea];
+        assert_eq!(
+            tool_text_window(&units, 0.5),
+            Some(ToolTextWindow {
+                head_end: 2,
+                tail_start: 3
+            })
+        );
+    }
+
+    #[test]
+    fn preserves_relative_start_and_fractional_rounding() {
+        assert_eq!(
+            tool_text_window(&[0x61, 0x62], 0.75),
+            Some(ToolTextWindow {
+                head_end: 1,
+                tail_start: 0
+            })
+        );
+        assert_eq!(
+            tool_text_window(&[0x61, 0x62], 0.250_000_000_000_000_06),
+            Some(ToolTextWindow {
+                head_end: 1,
+                tail_start: 1
+            })
+        );
+        assert_eq!(
+            tool_text_window(&[0x61, 0x62, 0x63], 0.250_000_000_000_000_06),
+            Some(ToolTextWindow {
+                head_end: 1,
+                tail_start: 3
+            })
+        );
+    }
+
+    #[test]
+    fn accepts_unlimited_budget_and_preserves_non_finite_coercion() {
+        let units = [0x61, 0x62, 0x63, 0x64];
+        assert_eq!(tool_text_window(&units, f64::INFINITY), None);
+        assert_eq!(
+            tool_text_window(&units, f64::NEG_INFINITY),
+            Some(ToolTextWindow {
+                head_end: 1,
+                tail_start: 4
+            })
+        );
+        assert_eq!(
+            tool_text_window(&units, f64::NAN),
+            Some(ToolTextWindow {
+                head_end: 0,
+                tail_start: 0
+            })
+        );
+    }
+}

@@ -8,12 +8,15 @@ import {
 } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolRequest, ProtocolSseEvent, ProtocolStreamChunk  } from './contract.ts'
 import type {
-  WireInteraction,
   WireStreamEvent,
   WireUsage,
 } from './wire.ts'
 
-import { createOpenStep, blockOf, translateStepDelta, type OpenStep  } from './stream-step.ts'
+import { createOpenStep, blockOf, translateStepDelta } from './stream-step.ts'
+import { createStepRoutes } from './open-steps.ts'
+import { FINISH } from './wire-actions.ts'
+
+type StreamState = ReturnType<typeof createStepRoutes>
 
 function uncachedInput(rawInput: unknown, cached: unknown): unknown {
   return typeof rawInput === 'number' && (cached === undefined || typeof cached === 'number')
@@ -62,17 +65,10 @@ function streamError(event: WireStreamEvent, displayName: string): ModelError {
   return new ModelError(message, errorCode(event.error?.code, message))
 }
 
-function finishReason(interaction: WireInteraction | undefined, sawToolCall: boolean): FinishReason {
-  const status = interaction?.status
-  if (status === 'requires_action' || sawToolCall) return { kind: 'tool-calls' }
-  if (status === 'incomplete' || status === 'budget_exceeded') return { kind: 'max-tokens' }
+function finishReason(finish: number): FinishReason {
+  if (finish === FINISH.toolCalls) return { kind: 'tool-calls' }
+  if (finish === FINISH.maxTokens) return { kind: 'max-tokens' }
   return { kind: 'stop' }
-}
-
-interface StreamState {
-  open: Map<number, OpenStep>
-  nextIndex: number
-  sawToolCall: boolean
 }
 
 function parseEvent(raw: ProtocolSseEvent, displayName: string): WireStreamEvent {
@@ -91,11 +87,10 @@ function parseEvent(raw: ProtocolSseEvent, displayName: string): WireStreamEvent
 }
 
 function* startStep(state: StreamState, event: WireStreamEvent): Generator<ProtocolStreamChunk> {
-  if (event.index === undefined || event.step === undefined || state.open.has(event.index)) return
-  const step = createOpenStep(event.step, state.nextIndex++)
+  if (event.index === undefined || event.step === undefined || state.get(event.index) !== undefined) return
+  const step = createOpenStep(event.step, state.nextIndex())
   if (step === undefined) return
-  state.open.set(event.index, step)
-  if (step.kind === 'tool-call') state.sawToolCall = true
+  state.set(event.index, step)
   yield { type: 'block-start', index: step.index, blockType: step.kind }
   if (step.text.length > 0) {
     yield step.kind === 'reasoning'
@@ -105,47 +100,52 @@ function* startStep(state: StreamState, event: WireStreamEvent): Generator<Proto
 }
 
 function* updateStep(state: StreamState, event: WireStreamEvent): Generator<ProtocolStreamChunk> {
-  const step = event.index === undefined ? undefined : state.open.get(event.index)
+  const step = event.index === undefined ? undefined : state.get(event.index)
   if (step !== undefined && event.delta !== undefined) yield* translateStepDelta(step, event.delta)
 }
 
 function* stopStep(state: StreamState, event: WireStreamEvent): Generator<ProtocolStreamChunk> {
-  const step = event.index === undefined ? undefined : state.open.get(event.index)
+  const step = event.index === undefined ? undefined : state.get(event.index)
   if (step === undefined) return
   yield { type: 'block-end', index: step.index, block: blockOf(step) }
-  state.open.delete(event.index!)
+  state.delete(event.index, step)
 }
 
 function* completeInteraction(state: StreamState, event: WireStreamEvent, displayName: string)
   : Generator<ProtocolStreamChunk> {
   const interaction = event.interaction
-  if (interaction?.status === 'failed' || interaction?.status === 'cancelled') {
-    throw new ModelError(`${displayName} interaction ${interaction.status}`, MODEL_ERROR_CODES.SERVER)
+  const finish = state.finish(interaction?.status)
+  if (finish === FINISH.failed || finish === FINISH.cancelled) {
+    throw new ModelError(`${displayName} interaction ${interaction?.status}`, MODEL_ERROR_CODES.SERVER)
   }
   // Close steps defensively if the provider omitted their step.stop frames.
-  for (const step of state.open.values()) yield { type: 'block-end', index: step.index, block: blockOf(step) }
+  for (const step of state.values()) yield { type: 'block-end', index: step.index, block: blockOf(step) }
   const usage = interaction?.usage ?? undefined
   const mapped = usage === undefined ? undefined : mapUsage(usage)
   if (mapped !== undefined) yield { type: 'usage', usage: mapped }
-  yield { type: 'finish', reason: finishReason(interaction, state.sawToolCall) }
+  yield { type: 'finish', reason: finishReason(finish) }
 }
 
 export async function* translateGeminiInteractionsStream(
   events: AsyncIterable<ProtocolSseEvent>, displayName: string, _request?: ProtocolRequest,
 ): AsyncGenerator<ProtocolStreamChunk> {
-  const state: StreamState = { open: new Map(), nextIndex: 0, sawToolCall: false }
-  for await (const raw of events) {
-    if (raw.data === '[DONE]') continue
-    const event = parseEvent(raw, displayName)
-    switch (event.event_type ?? raw.event) {
-      case 'step.start': yield* startStep(state, event); break
-      case 'step.delta': yield* updateStep(state, event); break
-      case 'step.stop': yield* stopStep(state, event); break
-      case 'error': throw streamError(event, displayName)
-      case 'interaction.completed': yield* completeInteraction(state, event, displayName); return
+  const state = createStepRoutes()
+  try {
+    for await (const raw of events) {
+      if (raw.data === '[DONE]') continue
+      const event = parseEvent(raw, displayName)
+      switch (event.event_type ?? raw.event) {
+        case 'step.start': yield* startStep(state, event); break
+        case 'step.delta': yield* updateStep(state, event); break
+        case 'step.stop': yield* stopStep(state, event); break
+        case 'error': throw streamError(event, displayName)
+        case 'interaction.completed': yield* completeInteraction(state, event, displayName); return
+      }
     }
+    throw new ModelError(
+      `${displayName} stream ended before the interaction completed`, MODEL_ERROR_CODES.STREAM_CLOSED,
+    )
+  } finally {
+    state.free?.()
   }
-  throw new ModelError(
-    `${displayName} stream ended before the interaction completed`, MODEL_ERROR_CODES.STREAM_CLOSED,
-  )
 }

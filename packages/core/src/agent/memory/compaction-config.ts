@@ -61,14 +61,22 @@ export interface AgentCompactionConfig {
   readonly maxToolResultChars: number
 }
 
+const capturedPolicies = new WeakSet<AgentCompactionConfig>()
+
+export function isCapturedCompactionConfig(policy: AgentCompactionConfig): boolean {
+  return capturedPolicies.has(policy)
+}
+
 export function resolveCompactionConfig(input: AgentCompactionOptions | undefined): AgentCompactionConfig {
   validateCompactionOptions(input)
   const { thresholdRatio, retainRatio } = resolveRatios(input)
-  return Object.freeze({
+  const config = Object.freeze({
     ...baseConfig(input, thresholdRatio, retainRatio),
     ...summaryConfig(input),
     ...timingConfig(input),
   })
+  capturedPolicies.add(config)
+  return config
 }
 
 function baseConfig(

@@ -1,3 +1,4 @@
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import { validateHistoryEvent } from './validation-events.ts'
 import { type SnapshotValidationState } from './validation-primitives.ts'
 export { validateHistoryEvent } from './validation-events.ts'
@@ -8,6 +9,7 @@ import {
   type ResolvedHistoryLimits,
 } from './types.ts'
 import { serializedBytes } from './config.ts'
+import { createHistoryAdmissionIndex, type HistoryAdmissionIndex } from './validation-index.ts'
 
 export function snapshotEntries(value: unknown): readonly HistoryEntry[] {
   if (typeof value !== 'object' || value === null) throw new TypeError('history snapshot must be an object')
@@ -32,14 +34,29 @@ export function assertEntriesWithinLimits(entries: readonly HistoryEntry[], limi
   return totalBytes
 }
 
+function assertCandidateWithinLimits(entry: HistoryEntry, limits: ResolvedHistoryLimits): number {
+  const bytes = serializedBytes(entry)
+  if (bytes > limits.maxEntryBytes) throw new RangeError(`history entry exceeds the ${limits.maxEntryBytes}-byte limit`)
+  return bytes
+}
+
+export function cloneHistoryCandidate(
+  seq: number, event: HistoryEvent, surfaceOp: SurfaceOp, limits: ResolvedHistoryLimits,
+): { readonly entry: HistoryEntry; readonly bytes: number } {
+  const source = { seq, event, surfaceOp }
+  // Preflight before cloning so an oversized caller value cannot force an equally large detached copy.
+  assertCandidateWithinLimits(source, limits)
+  const entry = structuredClone(source) as HistoryEntry
+  return { entry, bytes: assertCandidateWithinLimits(entry, limits) }
+}
+
 export function emptyValidationState(): SnapshotValidationState {
   return {
     messageIds: new Set(),
     toolCallIds: new Set(),
     nativeToolIds: new Set(),
     toolCallEventIds: new Set(),
-    compactions: new Map(),
-    visibleMessageSeqs: new Set(),
+    index: createHistoryAdmissionIndex(),
   }
 }
 
@@ -49,46 +66,52 @@ export function cloneValidationState(state: SnapshotValidationState): SnapshotVa
     toolCallIds: new Set(state.toolCallIds),
     nativeToolIds: new Set(state.nativeToolIds),
     toolCallEventIds: new Set(state.toolCallEventIds),
-    compactions: new Map([...state.compactions].map(([id, lifecycle]) => [id, { ...lifecycle }])),
-    visibleMessageSeqs: new Set(state.visibleMessageSeqs),
+    index: state.index.fork(),
   }
 }
 
-export function validateEntries(entries: readonly HistoryEntry[]): SnapshotValidationState {
+export function validateEntries(entries: readonly HistoryEntry[], detached = false): SnapshotValidationState {
   const state = emptyValidationState()
-  for (let index = 0; index < entries.length; index++) {
-    const entry = entries[index] as Partial<HistoryEntry> | undefined
-    if (entry === undefined || entry.seq !== index + 1 || typeof entry.event !== 'object'
-      || entry.event === null || !('kind' in entry.event)) {
-      throw new TypeError(`invalid history entry at index ${index}`)
+  try {
+    for (let index = 0; index < entries.length; index++) {
+      admitHistoryEntry(snapshotEntry(entries[index], index), state, detached)
     }
-    if (![
-      'user', 'assistant', 'tool-call', 'tool-result',
-      'compaction-start', 'compaction-prune', 'compaction-summary', 'compaction-end',
-    ].includes(String(entry.event.kind))) {
-      throw new TypeError(`unknown history event kind at index ${index}`)
-    }
-    validateHistoryEvent(entry.event, entry.seq, state)
-    validateSurfaceOp(
-      entry.surfaceOp as SurfaceOp,
-      entry.seq,
-      state.visibleMessageSeqs,
-      messageOfHistoryEvent(entry.event),
-    )
-    updateVisibleMessages(entry as HistoryEntry, state.visibleMessageSeqs)
+  } catch (error) {
+    state.index.free?.()
+    throw error
   }
   return state
 }
 
-export function updateVisibleMessages(entry: HistoryEntry, visible: Set<number>): void {
+function snapshotEntry(value: HistoryEntry | undefined, index: number): HistoryEntry {
+  const entry = value as Partial<HistoryEntry> | undefined
+  if (entry === undefined || entry.seq !== index + 1 || typeof entry.event !== 'object'
+    || entry.event === null || !('kind' in entry.event)) {
+    throw new TypeError(`invalid history entry at index ${index}`)
+  }
+  if (![
+    'user', 'assistant', 'tool-call', 'tool-result',
+    'compaction-start', 'compaction-prune', 'compaction-summary', 'compaction-end',
+  ].includes(String(entry.event.kind))) {
+    throw new TypeError(`unknown history event kind at index ${index}`)
+  }
+  return entry as HistoryEntry
+}
+
+export function admitHistoryEntry(entry: HistoryEntry, state: SnapshotValidationState, detached = false): void {
+  const metadata = detached ? getRustRuntime()?.validateHistoryMetadata : undefined
+  validateHistoryEvent(entry.event, entry.seq, state, metadata)
+  validateSurfaceOp(entry.surfaceOp, entry.seq, state.index, messageOfHistoryEvent(entry.event))
+  updateVisibleMessages(entry, state.index)
+}
+
+export function updateVisibleMessages(entry: HistoryEntry, visible: HistoryAdmissionIndex): void {
   if (entry.surfaceOp !== 'append') {
     const operation = entry.surfaceOp
-    const targets = operation.targets === undefined
-      ? [...visible].filter(seq => seq >= operation.from && seq <= operation.to)
-      : [...operation.targets]
-    for (const target of targets) visible.delete(target)
+    if (operation.targets === undefined) visible.removeRange(operation.from, operation.to)
+    else visible.removeTargets(operation.targets)
   }
-  if (messageOfHistoryEvent(entry.event)) visible.add(entry.seq)
+  if (messageOfHistoryEvent(entry.event)) visible.recordMessage(entry.seq)
 }
 
 export function messageOfHistoryEvent(event: HistoryEvent): boolean {
@@ -98,7 +121,7 @@ export function messageOfHistoryEvent(event: HistoryEvent): boolean {
 export function validateSurfaceOp(
   op: SurfaceOp,
   nextSeq: number,
-  visible?: ReadonlySet<number>,
+  visible?: HistoryAdmissionIndex,
   replacementCarriesMessage = true,
 ): void {
   if (op === 'append') return
@@ -106,8 +129,10 @@ export function validateSurfaceOp(
   validateReplaceTargets(op, nextSeq)
   if (visible !== undefined) {
     if (!replacementCarriesMessage) throw new TypeError('history replacement entry must carry a message')
-    const targets = op.targets ?? [...visible].filter(seq => seq >= op.from && seq <= op.to)
-    if (targets.length === 0 || targets.some(seq => !visible.has(seq))) {
+    const current = op.targets === undefined
+      ? visible.hasVisibleInRange(op.from, op.to)
+      : visible.firstInvisible(op.targets, true) === -1
+    if (!current) {
       throw new TypeError('history replace targets must reference current visible messages')
     }
   }

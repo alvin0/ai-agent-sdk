@@ -1,4 +1,5 @@
 import { applyModelCallUsagePolicy, modelCallPolicyDecision, type UsagePolicyResult } from './ledger-policy.ts'
+import { modelUsagePlan, runTerminalDelivery, terminalDeliveryAction } from './ledger-decisions.ts'
 import {
   OPERATION_EVENT, OPERATION_SPAN, applyReceipt, deliverySummary, errorData, isOperationStatus, ledgerSpanInput,
   ledgerEvent, ledgerLimit, ledgerResource, ledgerSerializedBytes, mergeDelivery, observationMode, openSpan,
@@ -28,6 +29,7 @@ import type {
 import { aggregateUsage } from './usage.ts'
 import { accountingError } from './common.ts'
 import { OPERATION_KINDS } from './config.ts'
+import { trackCapturedModelCallReports } from './usage-rollup.ts'
 import type { SdkLogger } from '../../logging/types.ts'
 
 export interface RunLedgerOptions {
@@ -179,15 +181,16 @@ export class RunLedger implements RunAccountingPort {
     if (duplicate !== undefined) return duplicate
     const policyErrorIndex = this.reserveModelCall(report)
     const incomplete = report.coverage === 'missing' || report.coverage === 'partial'
+    const action = modelUsagePlan(this.usagePolicy.onMissing, incomplete, this.cumulativeTokenBudget !== false)
     return applyModelCallUsagePolicy({
-      report, request, incomplete, usagePolicy: this.usagePolicy, runId: this.runId,
+      report, request, action, usagePolicy: this.usagePolicy, runId: this.runId,
       signal: this.estimationClosed.signal, closed: () => this.closed, errors: this.errors, policyErrorIndex,
-      finish: result => this.acceptModelCall(report, incomplete, result),
+      finish: result => this.acceptModelCall(report, action, result),
     })
   }
 
   private acceptModelCall(
-    report: ModelCallReport, incomplete: boolean, result: UsagePolicyResult,
+    report: ModelCallReport, action: number, result: UsagePolicyResult,
   ): ModelCallPolicyDecision {
     const { accepted, usageRequired, closed } = result
     if (closed) return { report, usageRequired: true, usageUnavailable: false }
@@ -199,7 +202,7 @@ export class RunLedger implements RunAccountingPort {
     })
     this.modelCalls.set(accepted.modelCallId, accepted)
     const decision = modelCallPolicyDecision({
-      accepted, usageRequired, incomplete, usagePolicy: this.usagePolicy,
+      accepted, usageRequired, action,
       cumulativeTokenBudget: this.cumulativeTokenBudget,
     })
     if (decision.usageRequired || decision.usageUnavailable) this.stoppedUsage ??= decision
@@ -256,7 +259,7 @@ export class RunLedger implements RunAccountingPort {
     const endedAt = new Date().toISOString()
     const endedMonotonic = this.scope.monotonicMs()
     const durationMs = Math.max(0, endedMonotonic - this.startedMonotonic)
-    const usage = aggregateUsage([...this.modelCalls.values()], this.errors)
+    const usage = aggregateUsage(trackCapturedModelCallReports([...this.modelCalls.values()]), this.errors)
     const operationCounts = operationCountsOf(this.operations.values(), this.modelCalls.values())
     this.runSpan.end(finalStatus, endedAt, endedMonotonic)
     const endEvent = this.event('sdk.agent.run', 'end', this.runSpan.correlation, {
@@ -340,18 +343,22 @@ export class RunLedger implements RunAccountingPort {
       this.tracker.pending--
       const receipt = validateCaptureReceipt(raw, event.eventId)
       applyReceipt(this.tracker, receipt)
-      if (receipt.status !== 'accepted' || !receipt.durable) {
+      const accepted = receipt.status === 'accepted'
+      const durable = accepted && receipt.durable
+      const terminal = runTerminalDelivery(accepted, durable, !durable && this.mode === 'audit')
+      if (terminal !== terminalDeliveryAction.accepted) {
         this.tracker.lastFailure = accountingError(
           `run terminal checkpoint was ${receipt.status}`,
           OBSERVATION_ERROR_CODES.CAPTURE_REJECTED,
         )
-        this.terminalAuditFailure = this.mode === 'audit'
+        this.terminalAuditFailure = terminal === terminalDeliveryAction.auditFailed
       }
     } catch (checkpointError) {
       this.tracker.pending--
       this.tracker.rejected++
       this.tracker.lastFailure = safeErrorRecord(checkpointError)
-      this.terminalAuditFailure = this.mode === 'audit'
+      this.terminalAuditFailure = runTerminalDelivery(false, false, this.mode === 'audit')
+        === terminalDeliveryAction.auditFailed
     }
   }
 

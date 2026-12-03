@@ -8,6 +8,27 @@ import {
   type GenerateOptions, type ResolvedModelInfo, type StreamChunk,
 } from '@alvin0/ai-agent-sdk-core'
 
+import { retryFinalRound, type FinalRoundContext } from '../../packages/core/src/agent/loop/turn/final-round.ts'
+
+it('does not check admission once the free final-round retry budget is exhausted', async () => {
+  const seen: string[] = []
+  const first = Object.freeze({
+    get finish() { seen.push('finish'); return { kind: 'error', failure: { code: 'SERVER', message: 'down' } } },
+    get usageRequired() { seen.push('usage-required'); return undefined },
+    get usageUnavailable() { seen.push('usage-unavailable'); return undefined },
+  })
+  const context = {
+    signal: new AbortController().signal,
+    get retriedRounds() { seen.push('retries'); return 8 },
+    admissionStop() { throw new Error('admission callback ran after exhausting the retry budget') },
+  }
+  const result = await retryFinalRound(
+    context as unknown as FinalRoundContext, first as unknown as Parameters<typeof retryFinalRound>[1], 'forced-final',
+  )
+  expect(result).toBe(first)
+  expect(seen).toEqual(['finish', 'usage-required', 'usage-unavailable', 'retries'])
+})
+
 class Scripted extends ModelAdapter {
   readonly requests: GenerateOptions[] = []
   constructor(private readonly rounds: readonly (readonly StreamChunk[])[]) { super() }

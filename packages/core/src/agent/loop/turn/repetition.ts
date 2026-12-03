@@ -1,4 +1,9 @@
 import type { ToolCallRequest } from '../../tool/pipeline.ts'
+import { getRustRuntime } from '../../../internal/rust-runtime/index.ts'
+import { utf16Units } from '../../../primitives/utf16.ts'
+
+type Repeat = { readonly key: string; readonly count: number }
+type ToolSuffixCycle = { readonly period: number; readonly repetitions: number }
 
 export function repeatKey(call: ToolCallRequest): string {
   // This is a heuristic guard, not a semantic JSON comparator. Keeping the
@@ -6,15 +11,44 @@ export function repeatKey(call: ToolCallRequest): string {
   // nested payload and turning repeat detection into a stack-exhaustion vector.
   return `${call.toolName}:${jsonTextFingerprint(call.rawArguments.trim())}`
 }
-export function toolActionPattern(calls: readonly ToolCallRequest[]): string {
-  return calls.map(call => repeatKey(call)).join('|')
+export function projectToolRepeats(
+  keys: readonly string[], previous: Repeat | undefined,
+): readonly number[] | Float64Array {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined) return runtime.projectToolRepeats(intern([previous?.key, ...keys]), previous?.count ?? 0)
+  let last = previous
+  return keys.map(key => {
+    const count = last?.key === key ? last.count + 1 : 1
+    last = { key, count }
+    return count
+  })
 }
+
 export function repeatedSuffixCycle(
-  steps: readonly string[],
-  maxPeriod: number,
-): { readonly period: number; readonly repetitions: number } | undefined {
+  steps: readonly string[], maxPeriod: number,
+): ToolSuffixCycle | undefined {
+  const runtime = getRustRuntime()
+  if (steps.length < 2) return undefined
+  if (runtime === undefined) return compatibilitySuffixCycle(steps, maxPeriod)
+  const [period, repetitions] = runtime.repeatedToolSuffixCycle(intern(steps), maxPeriod)
+  return period === undefined || repetitions === undefined ? undefined : { period, repetitions }
+}
+
+function intern(keys: readonly (string | undefined)[]): Uint32Array {
+  const ids = new Map<string, number>()
+  return Uint32Array.from(keys, key => {
+    if (key === undefined) return 0
+    const existing = ids.get(key)
+    if (existing !== undefined) return existing
+    const id = ids.size + 1
+    ids.set(key, id)
+    return id
+  })
+}
+
+function compatibilitySuffixCycle(steps: readonly string[], maxPeriod: number): ToolSuffixCycle | undefined {
   const maximum = Math.min(maxPeriod, Math.floor(steps.length / 2))
-  let best: { readonly period: number; readonly repetitions: number } | undefined
+  let best: ToolSuffixCycle | undefined
   for (let period = 1; period <= maximum; period++) {
     const repetitions = suffixRepetitions(steps, period)
     if (repetitions >= 2 && (best === undefined || repetitions > best.repetitions)) {
@@ -42,6 +76,12 @@ function sameSlice(steps: readonly string[], left: number, right: number, length
   return true
 }
 export function jsonTextFingerprint(value: string): string {
+  const runtime = getRustRuntime()
+  if (runtime === undefined) return compatibilityFingerprint(value)
+  return runtime.toolArgumentFingerprintText?.(value) ?? runtime.toolArgumentFingerprint(utf16Units(value))
+}
+
+function compatibilityFingerprint(value: string): string {
   let first = 0x811c9dc5
   let second = 0x9e3779b9
   let length = 0

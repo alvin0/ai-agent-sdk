@@ -107,12 +107,12 @@ export async function startGeneration(host: McpConnectionHost,
     `MCP connection '${host.serverName}' exceeded ${host.operationTimeoutMs}ms`,
     host.options.signal,
   )
-  if (host.current !== generation || host.closed)
+  if (!host.acceptsGeneration(generation))
     throw new Error(`MCP connection '${host.serverName}' closed during startup`)
   await enqueueToolSync(host, generation, undefined, host.options.signal)
-  if (host.current !== generation || host.closed)
+  if (!host.acceptsGeneration(generation))
     throw new Error(`MCP connection '${host.serverName}' closed during tool discovery`)
-  host.connectedAt = Date.now()
+  host.markConnected(Date.now())
   started()
   host.publish('ready', host.reconnectAttempts, undefined, {
     protocol: protocolState(generation, transportKindOf(transport), index > 0),
@@ -144,7 +144,7 @@ export function createGeneration(host: McpConnectionHost): Client {
       version: host.options.clientVersion ?? '0.0.0',
     },
     clientOptions(host, (error, items) => {
-      if (host.current !== generation || host.closed) return
+      if (!host.acceptsGeneration(generation)) return
       if (error !== null || items === null) {
         try {
           host.options.onStateChange?.(Object.freeze({

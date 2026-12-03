@@ -9,19 +9,20 @@ type RowStatus = ExporterRow['delivery']['status']
 /** The exporter answered: it accepted all or part of the batch. */
 export function rowDelivered(status: RowStatus): boolean { return status === 'complete' || status === 'partial' }
 
-/** The exporter was called and failed, or did not answer in time. */
-export function rowFailed(status: RowStatus): boolean { return status === 'failed' || status === 'timed-out' }
-
-/** A best-effort exporter's final failed attempt settles its items for good. */
-export function settlesAsFailed(row: ExporterRow): boolean {
-  return row.requirement === 'best-effort'
-    && ['failed', 'timed-out', 'aborted', 'closed'].includes(row.delivery.status)
-}
-
-export function acceptedEntry(
-  entry: DeliveryQueueEntry, events: ReadonlySet<string>, runs: ReadonlySet<string>,
-): boolean {
-  return entry.kind === 'event' ? events.has(entry.id) : runs.has(entry.id)
+export function applyExporterAck(
+  entries: readonly DeliveryQueueEntry[], delivery: ExporterRow['delivery'], terminal: boolean,
+  settle: (entry: DeliveryQueueEntry) => void,
+): void {
+  if (terminal) {
+    for (const entry of entries) settle(entry)
+    return
+  }
+  if (delivery.acceptedEventIds.length === 0 && delivery.acceptedRunIds.length === 0) return
+  const events = new Set(delivery.acceptedEventIds)
+  const runs = new Set(delivery.acceptedRunIds)
+  for (const entry of entries) {
+    if ((entry.kind === 'event' ? events : runs).has(entry.id)) settle(entry)
+  }
 }
 
 export function reportStatus(complete: boolean, requiredComplete: boolean,

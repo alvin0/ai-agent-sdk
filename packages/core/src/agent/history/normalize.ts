@@ -1,9 +1,46 @@
 import type { ContentBlock, ToolCallBlock } from '../../message/index.ts'
 import { freezeMessage, type Message } from '../../message/index.ts'
 import { MessageId, type ToolCallId } from '../../primitives/index.ts'
+import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
+import { isStoredHistoryMessages } from './project.ts'
+import { encodeToolPairing } from './normalize-metadata.ts'
 
 /** Repair provider-invalid tool pairing without mutating persisted history. */
 export function normalizeToolPairing(messages: readonly Message[]): readonly Message[] {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && isStoredHistoryMessages(messages)) return normalizeStored(messages, runtime)
+  return normalizeCompatible(messages)
+}
+
+const SKIP_ROW = 0xffff_ffff
+
+function normalizeStored(messages: readonly Message[], runtime: RustRuntime): readonly Message[] {
+  const metadata = encodeToolPairing(messages)
+  if (metadata.length === 0) return Object.freeze([...messages])
+  const plan = runtime.planHistoryToolPairing(metadata)
+  if (plan.length === 0) return Object.freeze([...messages])
+  return applyToolPairing(messages, plan)
+}
+
+function applyToolPairing(messages: readonly Message[], plan: Uint32Array): readonly Message[] {
+  const result: Message[] = []
+  let cursor = 0
+  for (const [row, message] of messages.entries()) {
+    if (plan[cursor] === row && plan[cursor + 1] === SKIP_ROW) {
+      cursor += 2
+      continue
+    }
+    result.push(message)
+    while (plan[cursor] === row) {
+      const call = message.content[plan[cursor + 1]!] as ToolCallBlock
+      result.push(syntheticInterruptedResult(message, call.id))
+      cursor += 2
+    }
+  }
+  return Object.freeze(result)
+}
+
+function normalizeCompatible(messages: readonly Message[]): readonly Message[] {
   const answered = answeredToolCalls(messages)
 
   const result: Message[] = []

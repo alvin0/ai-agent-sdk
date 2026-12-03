@@ -23,32 +23,44 @@ export type { AnthropicReasoningState, ThinkingBudgets, AnthropicReasoningFormat
 import { DEFAULT_MAX_TOKENS, type AnthropicSerializeOptions } from './serialize-types.ts'
 import { requestBlocks } from './request-blocks.ts'
 import { cacheControlOf, toolsOf, toolChoiceOf, samplingOptions, reasoningOptions } from './serialize-options.ts'
+import { getWireRuntime } from './internal/rust-runtime.ts'
+
+type RequestPlan = InstanceType<NonNullable<ReturnType<typeof getWireRuntime>>['AnthropicRequest']>
 
 function messagesOf(
   messages: readonly Message[],
   cacheControl: WireCacheControl | undefined,
 ): WireMessage[] {
   const result: WireMessage[] = []
-  for (const message of messages) {
-    if (message.role === 'system') continue // hoisted to the `system` field
-    const role = message.role === 'assistant' ? 'assistant' : 'user'
-    const blocks = message.content.flatMap(requestBlocks)
-    if (blocks.length === 0) continue
-
-    const previous = result.at(-1)
-    if (previous !== undefined && previous.role === role) previous.content.push(...blocks)
-    else result.push({ role, content: blocks })
+  const runtime = getWireRuntime()
+  const plan = runtime === undefined ? undefined : new runtime.AnthropicRequest()
+  try {
+    for (const message of messages) appendMessage(result, message, plan)
+    if (cacheControl !== undefined) {
+      markMessageCache(result, cacheControl, plan?.cacheGroup() ?? result.length - 2)
+    }
+    return result
+  } finally {
+    plan?.free?.()
   }
-  markMessageCache(result, cacheControl)
-  return result
 }
 
-function markMessageCache(messages: WireMessage[], cacheControl: WireCacheControl | undefined): void {
-  if (cacheControl !== undefined && messages.length >= 2) {
-    const boundary = messages[messages.length - 2]
-    const lastBlock = boundary?.content.at(-1)
-    if (lastBlock !== undefined) lastBlock.cache_control = cacheControl
-  }
+function appendMessage(result: WireMessage[], message: Message, plan: RequestPlan | undefined): void {
+  if (message.role === 'system') return // hoisted to the `system` field
+  const role = message.role === 'assistant' ? 'assistant' : 'user'
+  const blocks = message.content.flatMap(requestBlocks)
+  if (blocks.length === 0) return
+
+  const previous = result.at(-1)
+  const commence = plan?.accept(role === 'assistant' ? 1 : 2) ?? (previous?.role !== role)
+  if (commence || previous === undefined) result.push({ role, content: blocks })
+  else previous.content.push(...blocks)
+}
+
+function markMessageCache(messages: WireMessage[], cacheControl: WireCacheControl, group: number): void {
+  if (group < 0) return
+  const lastBlock = messages[group]?.content.at(-1)
+  if (lastBlock !== undefined) lastBlock.cache_control = cacheControl
 }
 
 

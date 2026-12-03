@@ -1,24 +1,24 @@
 import type { Message } from '../../message/index.ts'
 import { deepFreeze } from '../../primitives/index.ts'
-import { projectHistorySurface, projectMessages } from './project.ts'
+import { projectStoredHistory, projectStoredMessages } from './project.ts'
+import { recordAssistantIds, trackAssistantIds } from './assistant-tool-ids.ts'
 import {
   type SurfaceOp, type HistoryEvent, type HistoryEntry, type HistorySnapshot, type HistoryLimits,
   type ResolvedHistoryLimits,
 } from './types.ts'
-import { resolveHistoryLimits, serializedBytes } from './config.ts'
+import { resolveHistoryLimits } from './config.ts'
 import {
   countImages, retainLatestImagesInEvent, resolveImageRetention,
   type ImageRetentionMetrics, type ImageRetentionOptions, type ImageRetentionSnapshot,
   type ResolvedImageRetentionOptions,
 } from './image-retention.ts'
 import {
-  preRetentionLimits, pruneSnapshotImages,
+  allocateHistoryImageOverflow, preRetentionLimits, pruneSnapshotImages,
   type RetentionPlan, type StoredImageUpdate, type StoredPrunePlan,
 } from './image-retention-storage.ts'
 import {
   snapshotEntries, assertEntriesWithinLimits, emptyValidationState, cloneValidationState,
-  validateEntries, type SnapshotValidationState, validateHistoryEvent, updateVisibleMessages,
-  messageOfHistoryEvent, validateSurfaceOp,
+  admitHistoryEntry, cloneHistoryCandidate, validateEntries, type SnapshotValidationState,
 } from './validation.ts'
 
 /** Append-only conversation history with a replaceable model-facing projection. */
@@ -42,6 +42,7 @@ export class History {
     this.replacementGeneration = 0
     this.validationState = emptyValidationState()
     this.limits = resolveHistoryLimits(limits)
+    trackAssistantIds(this)
   }
 
   private static hydrate(
@@ -56,9 +57,12 @@ export class History {
     },
   ): History {
     const history = new History(limits)
-    entries.forEach(entry => history.log.push(entry))
+    entries.forEach(entry => {
+      history.log.push(entry)
+      recordAssistantIds(history, entry, history.log.length)
+    })
     history.replacementGeneration = entries.filter(entry => entry.surfaceOp !== 'append').length
-    history.validationState = validationState
+    history.replaceValidationState(validationState)
     history.storedBytes = storage.storedBytes
     history.persistedImagesPruned = storage.persistedMetrics?.imagesPruned ?? 0
     history.persistedBytesSaved = storage.persistedMetrics?.bytesSaved ?? 0
@@ -88,32 +92,10 @@ export class History {
     const clone = structuredClone(sourceEntries) as HistoryEntry[]
     const pruned = retention?.persist === 'drop-pruned' ? pruneSnapshotImages(clone, retention) : undefined
     const storedBytes = assertEntriesWithinLimits(clone, resolved)
-    const validationState = validateEntries(clone)
+    const validationState = validateEntries(clone, true)
     return History.hydrate(clone.map(entry => deepFreeze(entry)), validationState, resolved, {
       storedBytes, imageRetention: retention, ...pruned,
     })
-  }
-
-  private static assertCandidateWithinLimits(entry: HistoryEntry, limits: ResolvedHistoryLimits): number {
-    const bytes = serializedBytes(entry)
-    if (bytes > limits.maxEntryBytes) {
-      throw new RangeError(`history entry exceeds the ${limits.maxEntryBytes}-byte limit`)
-    }
-    return bytes
-  }
-
-  private static cloneCandidate(
-    seq: number,
-    event: HistoryEvent,
-    surfaceOp: SurfaceOp,
-    limits: ResolvedHistoryLimits,
-  ): { readonly entry: HistoryEntry; readonly bytes: number } {
-    const source = { seq, event, surfaceOp }
-    // Preflight before cloning so a single oversized caller value cannot force
-    // an equally large detached copy merely to discover that it exceeds policy.
-    History.assertCandidateWithinLimits(source, limits)
-    const entry = structuredClone(source) as HistoryEntry
-    return { entry, bytes: History.assertCandidateWithinLimits(entry, limits) }
   }
 
   append(event: HistoryEvent, surfaceOp: SurfaceOp = 'append'): HistoryEntry {
@@ -134,23 +116,36 @@ export class History {
     }
     const retentionPlan = this.planBatchRetention(writes)
     const state = cloneValidationState(this.validationState)
+    try {
+      const { candidates, totalBytes, replacements } = this.validateBatch(writes, retentionPlan, state)
+      this.commitStoredImageUpdates(retentionPlan.updates)
+      candidates.forEach(entry => {
+        this.log.push(entry)
+        recordAssistantIds(this, entry, this.log.length)
+      })
+      this.replaceValidationState(state)
+      this.storedBytes = totalBytes
+      this.replacementGeneration += replacements
+      this.commitBatchRetention(retentionPlan, candidates)
+      return Object.freeze([...candidates])
+    } finally {
+      if (this.validationState !== state) state.index.free?.()
+    }
+  }
+
+  private validateBatch(
+    writes: Parameters<History['appendBatch']>[0], retentionPlan: RetentionPlan, state: SnapshotValidationState,
+  ): { candidates: HistoryEntry[]; totalBytes: number; replacements: number } {
     const candidates: HistoryEntry[] = []
     let totalBytes = this.storedBytes - retentionPlan.storedByteDelta
     let replacements = 0
     for (let index = 0; index < writes.length; index++) {
       const write = writes[index]!
       const surfaceOp = write.surfaceOp ?? 'append'
-      const { entry: candidate, bytes: entryBytes } = History.cloneCandidate(
+      const { entry: candidate, bytes: entryBytes } = cloneHistoryCandidate(
         this.log.length + index + 1, retentionPlan.events[index] ?? write.event, surfaceOp, this.limits,
       )
-      validateHistoryEvent(candidate.event, candidate.seq, state)
-      validateSurfaceOp(
-        candidate.surfaceOp,
-        candidate.seq,
-        state.visibleMessageSeqs,
-        messageOfHistoryEvent(candidate.event),
-      )
-      updateVisibleMessages(candidate, state.visibleMessageSeqs)
+      admitHistoryEntry(candidate, state, true)
       totalBytes += entryBytes
       if (totalBytes > this.limits.maxBytes) {
         throw new RangeError(`history reached its ${this.limits.maxBytes}-byte limit`)
@@ -158,13 +153,7 @@ export class History {
       candidates.push(deepFreeze(candidate))
       if (surfaceOp !== 'append') replacements++
     }
-    this.commitStoredImageUpdates(retentionPlan.updates)
-    candidates.forEach(entry => this.log.push(entry))
-    this.validationState = state
-    this.storedBytes = totalBytes
-    this.replacementGeneration += replacements
-    this.commitBatchRetention(retentionPlan, candidates)
-    return Object.freeze([...candidates])
+    return { candidates, totalBytes, replacements }
   }
 
   private appendOne(event: HistoryEvent, surfaceOp: SurfaceOp): HistoryEntry {
@@ -172,18 +161,11 @@ export class History {
       throw new RangeError(`history reached its ${this.limits.maxEntries}-entry limit`)
     }
     const retentionPlan = this.planBatchRetention([{ event, surfaceOp }])
-    const { entry: candidate, bytes: entryBytes } = History.cloneCandidate(
+    const { entry: candidate, bytes: entryBytes } = cloneHistoryCandidate(
       this.log.length + 1, retentionPlan.events[0] ?? event, surfaceOp, this.limits,
     )
     try {
-      validateHistoryEvent(candidate.event, candidate.seq, this.validationState)
-      validateSurfaceOp(
-        candidate.surfaceOp,
-        candidate.seq,
-        this.validationState.visibleMessageSeqs,
-        messageOfHistoryEvent(candidate.event),
-      )
-      updateVisibleMessages(candidate, this.validationState.visibleMessageSeqs)
+      admitHistoryEntry(candidate, this.validationState, true)
       const nextStoredBytes = this.storedBytes - retentionPlan.storedByteDelta + entryBytes
       if (nextStoredBytes > this.limits.maxBytes) {
         throw new RangeError(`history reached its ${this.limits.maxBytes}-byte limit`)
@@ -191,16 +173,23 @@ export class History {
       const entry = deepFreeze(candidate)
       this.commitStoredImageUpdates(retentionPlan.updates)
       this.log.push(entry)
+      recordAssistantIds(this, entry, this.log.length)
       this.storedBytes = nextStoredBytes
       if (surfaceOp !== 'append') this.replacementGeneration++
       this.commitBatchRetention(retentionPlan, [entry])
       return entry
     } catch (error: unknown) {
-      // Incremental validators mutate correlation sets. Rebuild only on the
-      // exceptional path so normal append stays O(1) rather than O(history).
-      this.validationState = validateEntries(this.log)
+      // Incremental validators mutate correlation indexes. Rebuild only on the
+      // exceptional path so normal appends do not rescan the committed log.
+      this.replaceValidationState(validateEntries(this.log, true))
       throw error
     }
+  }
+
+  private replaceValidationState(state: SnapshotValidationState): void {
+    const discarded = this.validationState
+    this.validationState = state
+    discarded.index.free?.()
   }
 
   entries(): readonly HistoryEntry[] {
@@ -208,12 +197,12 @@ export class History {
   }
 
   messages(): readonly Message[] {
-    return projectMessages(this.log)
+    return projectStoredMessages(this.log, this.replacementGeneration > 0)
   }
 
   /** Current model-visible nodes with durable seq identity, in surface order. */
   surface(): readonly import('./project.ts').HistorySurfaceNode[] {
-    return projectHistorySurface(this.log)
+    return projectStoredHistory(this.log, this.replacementGeneration > 0)
   }
 
   generation(): number {
@@ -299,10 +288,11 @@ export class History {
     }
     const newImages = events.map(countImages)
     const newImageCount = newImages.reduce((total, count) => total + count, 0)
-    const overflow = Math.max(0, this.retainedImages + newImageCount - retention.keepLatest)
-    const oldPrune = Math.min(this.retainedImages, overflow)
+    const { oldPrune, newPrune } = allocateHistoryImageOverflow(
+      this.retainedImages, newImageCount, retention.keepLatest,
+    )
     const stored = this.planStoredPrune(oldPrune, retention)
-    let remaining = overflow - oldPrune
+    let remaining = newPrune
     let newImagesPruned = 0
     let newBytesSaved = 0
     for (let index = 0; index < events.length && remaining > 0; index++) {
@@ -391,6 +381,9 @@ export class History {
     this.persistedBytesSaved += plan.bytesSaved + plan.newBytesSaved
   }
 }
+
+/** Detect custom history views without reading their entries eagerly. */
+export const canonicalHistoryEntries = History.prototype.entries
 
 export type {
   SurfaceOp, CompactionBackoffReason, HistoryEvent, HistoryEntry, HistorySnapshot, HistoryLimits,

@@ -16,7 +16,7 @@ import type {
   UserInputBroker, UserInputRequest, UserInputResponse,
 } from './user-input.ts'
 import {
-  combineTools, completionTool, invalidateDraftAfterSteering, isMarkerPrefix,
+  combineTools, completionTool, invalidateDraftAfterSteering,
   keptAnswerMessage, keptAnswerOutcome, positiveFinite, restoreKeptAnswer,
   taskChangedSince,
 } from './run-agent-support.ts'
@@ -316,7 +316,9 @@ async function prepareAgentRun(
   return { mode, maxTurns, deep, tools, state, broker, turnOptions }
 }
 
-import { type AnswerEventState, createAnswerEventHandler } from './run-agent-answer.ts'
+import {
+  type AnswerEventState, createAnswerEventHandler, shouldMarkCutAnswer, shouldRestoreAnswer,
+} from './run-agent-answer.ts'
 import { type AgentTurnProgress, processAgentTurnProgress } from './run-agent-progress.ts'
 type AgentTurnLoopContext = {
   options: RunAgentOptions; state: DeepState; tools: ToolCatalog | undefined
@@ -328,10 +330,9 @@ async function processAgentTurnEnd(
   event: Extract<AgentRunEvent, { type: 'turn-end' }>, ctx: AgentTurnLoopContext,
 ): Promise<TurnOutcome> {
   const { options, state, answerState, emitAnswerEvent } = ctx
-  if (answerState.markerCandidate && answerState.heldEvents.length > 0
-    && isMarkerPrefix(answerState.candidateText)) state.markerCut = true
+  if (shouldMarkCutAnswer(answerState)) state.markerCut = true
   const terminal = keptAnswerOutcome(event.outcome, state)
-  if (terminal !== event.outcome && state.draftAnswer !== undefined && !answerState.keptRestored) {
+  if (shouldRestoreAnswer(answerState, terminal, event, state)) {
     restoreKeptAnswer(options.history, answerState.kept?.message ?? keptAnswerMessage(terminal.text), state.markerCut)
   }
   await emitAnswerEvent({ ...event, outcome: terminal })

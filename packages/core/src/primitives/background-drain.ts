@@ -1,4 +1,5 @@
 /** Shared pacing for background observation export. Internal. */
+import { getRustRuntime } from '../internal/rust-runtime/index.ts'
 
 /** Tuning shared by the runtime delivery scheduler and the observation bus. */
 export const DRAIN_POLICY = Object.freeze({
@@ -50,8 +51,8 @@ export class DrainBackoff {
   /** A delivery failed: pause, twice as long as after the previous failure. */
   fail(): void {
     this.consecutive = Math.min(this.consecutive + 1, MAX_DOUBLINGS + 1)
-    const pause = DRAIN_POLICY.backoffMinMs * 2 ** (this.consecutive - 1)
-    this.resumeAt = this.now() + Math.min(DRAIN_POLICY.backoffMaxMs, pause)
+    const pause = retryDelay(this.consecutive)
+    this.resumeAt = this.now() + pause
   }
 
   /** A delivery fully succeeded: end any pause and reset the doubling. */
@@ -59,6 +60,12 @@ export class DrainBackoff {
     this.consecutive = 0
     this.resumeAt = 0
   }
+}
+
+function retryDelay(failures: number): number {
+  const { backoffMinMs, backoffMaxMs } = DRAIN_POLICY
+  return getRustRuntime()?.deliveryRetryDelay?.(failures, backoffMinMs, backoffMaxMs)
+    ?? Math.min(backoffMaxMs, backoffMinMs * 2 ** (failures - 1))
 }
 
 /**

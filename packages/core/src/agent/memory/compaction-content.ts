@@ -1,5 +1,6 @@
-import type { ContentBlock, ToolCallBlock, ToolResultBlock } from '../../message/index.ts'
+import type { ContentBlock, ToolResultBlock } from '../../message/index.ts'
 import { createMessage, type Message } from '../../message/index.ts'
+import { boundedText, boundedToolArguments, createReplayWindows, type ReplayRewrite } from './summary-replay-windows.ts'
 
 export interface CharacterBudget { remaining: number }
 
@@ -38,7 +39,16 @@ export function sanitizeForSummary(
   maxChars: number,
   budget: CharacterBudget,
 ): Message {
-  const content = message.content.flatMap(block => sanitizeBlock(block, maxChars, budget))
+  const replay = createReplayWindows(message, maxChars, budget)
+  const rewrite: ReplayRewrite = replay ?? {
+    text: value => ({ type: 'text', text: boundedText(value, maxChars, budget) }),
+    toolCall: leaf => {
+      leaf.arguments = boundedToolArguments(leaf.arguments, maxChars, budget)
+      return leaf
+    },
+  }
+  const content = message.content.flatMap(block => sanitizeBlock(block, rewrite))
+  replay?.finish()
   const source = message.source.kind === 'model'
     ? { kind: 'model' as const, provider: message.source.provider, model: message.source.model }
     : message.source
@@ -47,73 +57,30 @@ export function sanitizeForSummary(
 
 function sanitizeBlock(
   block: ContentBlock,
-  maxChars: number,
-  budget: CharacterBudget,
+  rewrite: ReplayRewrite,
 ): ContentBlock[] {
   switch (block.type) {
-    case 'text': return [{ type: 'text', text: boundedText(block.text, maxChars, budget) }]
-    case 'reasoning': return block.text.length === 0 ? [] : [{
-      type: 'text', text: boundedText(`[Reasoning summary] ${block.text}`, maxChars, budget),
-    }]
-    case 'image': return [{ type: 'text', text: boundedText(`[Image input: ${block.source.kind}]`, maxChars, budget) }]
-    case 'document': return [{
-      type: 'text',
-      text: boundedText(`[Document input: ${documentLabel(block)}]`, maxChars, budget),
-    }]
-    case 'tool-call': return [{
-      ...block, arguments: boundedToolArguments(block.arguments, maxChars, budget),
-    } satisfies ToolCallBlock]
+    case 'text': return [rewrite.text(block.text)]
+    case 'reasoning': return block.text.length === 0 ? [] : [
+      rewrite.text(`[Reasoning summary] ${block.text}`),
+    ]
+    case 'image': return [rewrite.text(`[Image input: ${block.source.kind}]`)]
+    case 'document': return [rewrite.text(`[Document input: ${documentLabel(block)}]`)]
+    case 'tool-call': return [rewrite.toolCall({ ...block, arguments: block.arguments })]
     case 'tool-result': return [{
       ...block,
-      content: block.content.flatMap(child => sanitizeBlock(child, maxChars, budget)),
+      content: block.content.flatMap(child => sanitizeBlock(child, rewrite)),
     } satisfies ToolResultBlock]
-    case 'native-tool-call': return [{
-      type: 'text',
-      text: boundedText(
+    case 'native-tool-call': return [rewrite.text(
         `[Native tool ${block.name} (${nativeStatus(block)})] ${safeJson(nativeArguments(block))}`,
-        maxChars,
-        budget,
-      ),
-    }]
-    default: return [{
-      type: 'text', text: boundedText(`[Unsupported content block: ${safeJson(block)}]`, maxChars, budget),
-    }]
+      )]
+    default: return [rewrite.text(`[Unsupported content block: ${safeJson(block)}]`)]
   }
-}
-
-function boundedText(value: string, maxChars: number, budget: CharacterBudget): string {
-  const allowed = Math.max(0, Math.min(maxChars, budget.remaining))
-  const result = truncateMiddle(value, allowed)
-  budget.remaining -= result.length
-  return result
-}
-
-function boundedToolArguments(value: string, maxChars: number, budget: CharacterBudget): string {
-  const allowed = Math.max(0, Math.min(maxChars, budget.remaining))
-  if (value.length <= allowed) {
-    budget.remaining -= value.length
-    return value
-  }
-  const placeholder = '{"_compacted":true}'
-  if (placeholder.length <= allowed) {
-    budget.remaining -= placeholder.length
-    return placeholder
-  }
-  return '{}'
 }
 
 function safeJson(value: unknown): string {
   try { return JSON.stringify(value) ?? '' } catch { return String(value) }
 }
-function truncateMiddle(value: string, maxChars: number): string {
-  if (value.length <= maxChars) return value
-  const marker = '\n…[truncated for compaction]…\n'
-  if (maxChars <= marker.length) return value.slice(0, maxChars)
-  const head = Math.ceil((maxChars - marker.length) / 2)
-  const tail = Math.floor((maxChars - marker.length) / 2)
-  return value.slice(0, head) + marker + value.slice(value.length - tail)
-}
-
 function documentLabel(block: Extract<ContentBlock, { type: 'document' }>): string {
   return block.filename ?? block.source.kind
 }

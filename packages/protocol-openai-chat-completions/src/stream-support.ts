@@ -1,10 +1,10 @@
 import { MODEL_ERROR_CODES, ModelError, TextAccumulator, ToolCallId  } from '@alvin0/ai-agent-sdk-core'
 import type { ContentBlock, FinishReason, UsageCounters  } from '@alvin0/ai-agent-sdk-core'
 import type {
-  WireFinishReason,
   WireToolCallDelta,
   WireUsage,
 } from './wire.ts'
+import { chatFinish, chatToolOrder } from './chat-policy.ts'
 
 /** The `data:` payload that ends the body; not a finish, and not a chunk. */
 
@@ -88,14 +88,13 @@ export function mapUsage(usage: WireUsage): UsageCounters | undefined {
  * the caller. `function_call` is the pre-`tools` spelling of `tool_calls` and
  * means the same thing.
  */
-export function finishReasonOf(reason: WireFinishReason): FinishReason {
+export function finishReasonOf(reason: number): FinishReason {
   switch (reason) {
-    case 'tool_calls':
-    case 'function_call':
+    case chatFinish.tools:
       return { kind: 'tool-calls' }
-    case 'length':
+    case chatFinish.length:
       return { kind: 'max-tokens' }
-    case 'content_filter':
+    case chatFinish.filter:
       return {
         kind: 'error',
         failure: {
@@ -106,11 +105,6 @@ export function finishReasonOf(reason: WireFinishReason): FinishReason {
     default:
       return { kind: 'stop' }
   }
-}
-
-/** Whether this finish reason is the one that releases accumulated tool calls. */
-export function releasesToolCalls(reason: WireFinishReason): boolean {
-  return reason === 'tool_calls' || reason === 'function_call'
 }
 
 /** Fold one tool-call fragment into the accumulator. */
@@ -153,8 +147,7 @@ export function toolCallBlocks(
   arguments: string
   block: ContentBlock
 }[] {
-  return [...open.entries()]
-    .sort(([left], [right]) => left - right)
+  return chatToolOrder([...open.entries()])
     .map(([wireIndex, entry]) => {
       if (entry.id === undefined || entry.name === undefined) {
         throw malformed(

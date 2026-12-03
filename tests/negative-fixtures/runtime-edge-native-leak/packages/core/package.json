@@ -1,0 +1,6 @@
+{
+  "name": "@alvin0/ai-agent-sdk-core",
+  "version": "0.0.0",
+  "type": "module",
+  "aiAgentSdk": { "runtime": "universal" }
+}

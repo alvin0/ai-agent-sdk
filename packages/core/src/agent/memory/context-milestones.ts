@@ -1,4 +1,5 @@
 import { createMessage, type Message } from '../../message/index.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import { projectHistorySurface } from '../history/project.ts'
 import type { BeforeStepContext } from '../loop/events.ts'
 import type {
@@ -95,6 +96,13 @@ export class MilestoneProjector {
 function worthCompacting(messages: readonly Message[], summary: Message, milestone: ContextMilestone): boolean {
   const saved = messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0)
     - estimateMessageTokens(summary)
-  return !(saved <= 0
-    || milestone.compactionCost >= saved * milestone.remainingTurns * (milestone.historyTokenCost ?? 1))
+  if (saved <= 0) return false
+  const { compactionCost, remainingTurns, historyTokenCost } = milestone
+  const rate = historyTokenCost ?? 1
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && typeof compactionCost === 'number'
+    && typeof remainingTurns === 'number' && typeof rate === 'number') {
+    return runtime.worthCompacting(saved, compactionCost, remainingTurns, rate)
+  }
+  return !(compactionCost >= saved * remainingTurns * rate)
 }

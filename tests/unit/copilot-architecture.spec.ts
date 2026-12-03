@@ -54,6 +54,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { copilotAdapter, copilotPlugin } from '../../packages/provider-copilot/src/adapter.ts'
 import { memoryCopilotCredentialStore } from '../../packages/provider-copilot/src/auth.ts'
+import { importsInFile, isWithin, resolveRelativeImport } from '../../scripts/package-policy.mts'
+import { nativePrefix, platforms } from '../../scripts/rust-build/common.mts'
 
 const WORKSPACE_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const FIXTURE = join(WORKSPACE_ROOT, 'tests', 'fixtures', 'public-api', 'untouched-packages.json')
@@ -91,7 +93,7 @@ interface PackageManifest {
   readonly dependencies?: Readonly<Record<string, string>>
   readonly optionalDependencies?: Readonly<Record<string, string>>
   readonly peerDependencies?: Readonly<Record<string, string>>
-  readonly exports?: Readonly<Record<string, { readonly types?: string }>>
+  readonly exports?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   readonly bin?: Readonly<Record<string, string>>
   readonly aiAgentSdk?: { readonly runtime?: string }
 }
@@ -105,7 +107,7 @@ function manifestOf(directory: string): PackageManifest {
 /** The emitted declaration file backing one export subpath. */
 function declarationPath(directory: string, subpath: string): string {
   const entry = manifestOf(directory).exports?.[subpath]
-  const types = entry?.types
+  const types = typeof entry === 'object' ? entry.types : undefined
   if (types === undefined) throw new Error(`packages/${directory} publishes no types for ${subpath}`)
   return join(WORKSPACE_ROOT, 'packages', directory, types.replace(/^\.\//, ''))
 }
@@ -318,10 +320,12 @@ describe('the two new packages stay inside the workspace (Requirements 18.3, 18.
     // convention: the protocol package knows nothing about the provider that uses
     // it.
     const protocol = manifestOf('protocol-openai-chat-completions')
+    const optional = Object.keys(protocol.optionalDependencies ?? {})
+    const nativeCarriers = platforms.map(platform => nativePrefix + platform.suffix)
     const declared = [
       ...Object.keys(protocol.dependencies ?? {}),
-      ...Object.keys(protocol.optionalDependencies ?? {}),
       ...Object.keys(protocol.peerDependencies ?? {}),
+      ...optional.filter(dependency => !nativeCarriers.includes(dependency)),
     ]
     expect(declared).not.toContain('@alvin0/ai-agent-sdk-provider-copilot')
     for (const dependency of declared) {
@@ -329,6 +333,9 @@ describe('the two new packages stay inside the workspace (Requirements 18.3, 18.
         '@alvin0/ai-agent-sdk-core',
         '@alvin0/ai-agent-sdk-provider-http',
       ]).toContain(dependency)
+    }
+    for (const carrier of nativeCarriers) {
+      expect(protocol.optionalDependencies?.[carrier], carrier).toBe('workspace:*')
     }
   })
 
@@ -367,6 +374,24 @@ function tsdownEntries(directory: string): readonly string[] {
     .sort()
 }
 
+function reachesEntry(directory: string, manifest: PackageManifest, entry: string): boolean {
+  const packageRoot = join(WORKSPACE_ROOT, 'packages', directory)
+  const target = join(packageRoot, 'dist', `${entry}.js`)
+  const exportedPaths = Object.values(manifest.exports ?? {}).flatMap(value =>
+    typeof value === 'string' ? [value] : Object.values(value))
+  const pending = exportedPaths.map(path => join(packageRoot, path))
+  const seen = new Set<string>()
+  for (const path of pending) {
+    if (!isWithin(path, packageRoot) || seen.has(path) || !/\.[cm]?js$/.test(path) || !existsSync(path)) continue
+    if (path === target) return true
+    seen.add(path)
+    for (const imported of importsInFile(path)) {
+      if (imported.specifier.startsWith('.')) pending.push(resolveRelativeImport(path, imported.specifier))
+    }
+  }
+  return false
+}
+
 /**
  * Reconciles the two lists that have to agree for a package to be installable.
  *
@@ -374,7 +399,8 @@ function tsdownEntries(directory: string): readonly string[] {
  * an `exports` subpath with no matching entry publishes a path the bundler never
  * emitted, so the import fails only once someone installs the tarball; an entry
  * with no `exports` subpath ships dead bytes — unless it backs a `bin` script,
- * which is reachable by path and deliberately absent from `exports`.
+ * which is reachable by path and deliberately absent from `exports`. A runtime
+ * loader can also reach a private bundle from a conditional entry point.
  */
 describe('`package.json#exports` and `tsdown.config.ts#entry` agree (Requirement 18.7)', () => {
   const packages = ['provider-copilot', 'protocol-openai-chat-completions', 'auth-node'] as const
@@ -399,7 +425,7 @@ describe('`package.json#exports` and `tsdown.config.ts#entry` agree (Requirement
       }
     })
 
-    it(`exports or bins every bundle ${directory} emits`, () => {
+    it(`reaches every bundle ${directory} emits through an export or bin`, () => {
       const manifest = manifestOf(directory)
       const exported = new Set(
         Object.keys(manifest.exports ?? {})
@@ -415,7 +441,7 @@ describe('`package.json#exports` and `tsdown.config.ts#entry` agree (Requirement
       for (const entry of tsdownEntries(directory)) {
         if (exported.has(entry)) continue
         expect(
-          binSources.some(source => source.includes(`/${entry}.`)),
+          binSources.some(source => source.includes(`/${entry}.`)) || reachesEntry(directory, manifest, entry),
           `${directory} emits \`${entry}\` that no export subpath and no bin script reaches`,
         ).toBe(true)
       }

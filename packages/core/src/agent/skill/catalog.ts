@@ -30,6 +30,7 @@ import {
   loadLegacyEntry, needsResourceHydration, readLegacyResource,
 } from './catalog-entries.ts'
 import { sameCatalogEntry } from './catalog-equality.ts'
+import { Activation, Restore, activationTransition, restoreDecision, sameSkillResource } from './activation-policy.ts'
 import { collectCatalogEntries } from './catalog-discovery.ts'
 import type { SkillDiagnosticObserver } from './catalog-diagnostics.ts'
 
@@ -170,8 +171,11 @@ export class SkillCatalog {
     const selected = this.entries.get(id)
     const skill = await this.load(id, options)
     const current = this.entries.get(id)
-    if (skill !== undefined && (selected === undefined || current === undefined
-      || !sameCatalogEntry(selected, current))) {
+    const loaded = skill !== undefined
+    const revisionMatches = loaded && selected !== undefined && current !== undefined
+      && sameCatalogEntry(selected, current)
+    const transition = activationTransition(loaded, revisionMatches)
+    if (transition === Activation.changed) {
       throw new Error(`skill '${id}' changed while its instructions were loading; load it again`)
     }
     if (skill !== undefined) {
@@ -205,7 +209,10 @@ export class SkillCatalog {
 
   validateReferenceOwner(value: unknown): ActivatedSkillSnapshot {
     const reference = captureSkillReference(value)
-    if (!this.sources.some(source => isRuntimeProvider(source) && source.id === reference.provider)) {
+    const ownerMatches = Boolean(this.sources.some(
+      source => isRuntimeProvider(source) && source.id === reference.provider,
+    ))
+    if (restoreDecision(true, ownerMatches, true) !== Restore.restore) {
       throw new AgentSdkError('Persisted skill reference has no matching provider', SKILL_ERROR_CODES.REFERENCE_INVALID)
     }
     return reference
@@ -225,8 +232,9 @@ export class SkillCatalog {
     const entry: CatalogEntry = { summary: summaryFromReferenceInput(input, reference),
       runtimeProvider: provider, reference: referenceOnly(reference) }
     const skill = this.resolveRuntimeSkill(input, entry)
-    if (reference.resourceBase?.kind !== skill.resourceBase?.kind
-      || reference.resourceBase?.value !== skill.resourceBase?.value) throw referenceUnavailable()
+    if (restoreDecision(true, true, sameSkillResource(reference, skill)) !== Restore.restore) {
+      throw referenceUnavailable()
+    }
     this.entries.set(reference.id, entry)
     this.visible = freezeSummaries(this.entries)
     this.activated.set(reference.id, skill.resourceManifest)

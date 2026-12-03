@@ -66,14 +66,15 @@ export function pathDepth(path: string): number {
   return pathSegments(path).length
 }
 
-/** Case-fold a normalized path for comparison under its own dialect. */
-function foldCase(path: string): string {
-  return detectFlavor(path) === 'win32' ? path.toLowerCase() : path
+/** Normalize and case-fold a path for comparison under its own dialect. */
+export function comparablePath(path: string): string {
+  const normalized = normalizePath(path)
+  return detectFlavor(normalized) === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 /** Whether two paths identify the same location lexically. */
 export function samePath(left: string, right: string): boolean {
-  return foldCase(normalizePath(left)) === foldCase(normalizePath(right))
+  return comparablePath(left) === comparablePath(right)
 }
 
 /**
@@ -81,8 +82,8 @@ export function samePath(left: string, right: string): boolean {
  * segment-wise, so `/repo-secrets` is never treated as inside `/repo`.
  */
 export function containsPath(root: string, candidate: string): boolean {
-  const base = foldCase(normalizePath(root))
-  const target = foldCase(normalizePath(candidate))
+  const base = comparablePath(root)
+  const target = comparablePath(candidate)
   if (base === target) return true
   const prefix = base.endsWith('/') ? base : `${base}/`
   return target.startsWith(prefix)

@@ -5,6 +5,7 @@ import {
   createToolResultMessage,
   ReasoningEffortId,
   ToolCallId,
+  type ContentBlock,
 } from '@alvin0/ai-agent-sdk-core'
 import {
   serializeGeminiInteractionsRequest,
@@ -139,6 +140,24 @@ describe('serializeGeminiInteractionsRequest', () => {
         { type: 'document', uri: 'files/abc123', mime_type: 'application/pdf' },
       ],
     }])
+  })
+
+  it('preserves replay discriminator reads and payload timing', () => {
+    const trace: string[] = []
+    const types = ['unknown', 'unknown', 'image', 'text']
+    const block = {
+      get type() { trace.push('type'); return types.shift() },
+      get text() { trace.push('text'); return 'opaque\ud800' },
+    } as unknown as ContentBlock
+    const message = {
+      ...createAssistantMessage({
+        content: [], source: { provider: 'gemini', model: 'gemini-test' },
+      }),
+      content: [block],
+    }
+    const result = serializeGeminiInteractionsRequest(providerRequest({ messages: [message] }), dialect)
+    expect(trace).toEqual(['type', 'type', 'type', 'type', 'text'])
+    expect(result.input).toEqual([{ type: 'model_output', content: [{ type: 'text', text: 'opaque\ud800' }] }])
   })
 
   it('supports bare Google Search but fails closed for unsupported options and image generation', () => {

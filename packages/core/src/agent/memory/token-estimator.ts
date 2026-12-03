@@ -3,24 +3,143 @@
 import type { ModelToolSchema } from '../../contract/index.ts'
 import type { ContentBlock, ImageDetail } from '../../message/index.ts'
 import type { Message } from '../../message/index.ts'
+import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
+import { isDetachedMessage } from '../../message/detached.ts'
+import { isStoredHistoryMessages } from '../history/project.ts'
 
 export function estimateContextTokens(input: {
   readonly system?: string
   readonly messages: readonly Message[]
   readonly tools?: readonly ModelToolSchema[]
 }): number {
-  const system = input.system === undefined ? 0 : estimateTextTokens(input.system)
-  const messages = input.messages.reduce((total, message) => total + estimateMessageTokens(message), 0)
+  return measureContext(input)
+}
+
+type ContextEstimateInput = Parameters<typeof estimateContextTokens>[0]
+
+export function measureContextWithEstimates(input: ContextEstimateInput, historyStart?: number): {
+  total: number
+  estimates: Float64Array
+} {
+  const estimates = new Float64Array(input.messages.length)
+  return { total: measureContext(input, estimates, historyStart), estimates }
+}
+
+function measureContext(input: ContextEstimateInput, estimates?: Float64Array, historyStart?: number): number {
+  const systemLength = input.system === undefined ? 0 : textLength(input.system)
+  const messages = input.messages
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && canCaptureMessages(messages, historyStart)) {
+    return measureCaptured(runtime, input, { systemLength, messages, estimates })
+  }
+  const messageTotal = messages.reduce((total, message, index) => {
+    const cost = compatibleMessageTokens(message)
+    if (estimates !== undefined) estimates[index] = cost
+    return total + cost
+  }, 0)
   const tools = input.tools?.reduce((total, tool) => total + estimateTextTokens(safeJson(tool)) + 8, 0) ?? 0
-  return system + messages + tools + 8
+  return Math.ceil(systemLength / 4) + messageTotal + tools + 8
 }
 
 export function estimateMessageTokens(message: Message | undefined): number {
+  const runtime = getRustRuntime()
+  if (message !== undefined && runtime !== undefined && isDetachedMessage(message)) {
+    const words = [0, 1, 0]
+    captureMessage(words, message)
+    return runtime.estimateContextCost(Float64Array.from(words))[1]!
+  }
+  return compatibleMessageTokens(message)
+}
+
+function compatibleMessageTokens(message: Message | undefined): number {
   if (message === undefined) return 0
   return 4 + message.content.reduce((total, block) => total + estimateBlockTokens(block), 0)
 }
 
-function estimateBlockTokens(block: ContentBlock): number {
+function canCaptureMessages(messages: readonly Message[], historyStart: number | undefined): boolean {
+  return isStoredHistoryMessages(messages) || (historyStart !== undefined
+    && messages.slice(0, historyStart).every(isDetachedMessage))
+}
+
+type CapturedInput = {
+  readonly systemLength: number
+  readonly messages: readonly Message[]
+  readonly estimates: Float64Array | undefined
+}
+
+const ARRAY_REDUCE = Array.prototype.reduce
+
+function measureCaptured(runtime: RustRuntime, input: ContextEstimateInput, captured: CapturedInput): number {
+  const { systemLength, messages, estimates } = captured
+  const words = [systemLength, messages.length, 0]
+  for (const message of messages) captureMessage(words, message)
+  const opaqueToolTotal = captureSchemas(words, input.tools)
+  const result = runtime.estimateContextCost(Float64Array.from(words))
+  const perMessage = result.subarray(1)
+  estimates?.set(perMessage)
+  if (opaqueToolTotal !== undefined) {
+    return Math.ceil(systemLength / 4) + perMessage.reduce((sum, cost) => sum + cost, 0) + opaqueToolTotal + 8
+  }
+  return result[0]!
+}
+
+function captureSchemas(words: number[], tools: readonly ModelToolSchema[] | undefined): number | undefined {
+  if (tools == null) return undefined
+  const reduce = tools.reduce
+  if (reduce !== ARRAY_REDUCE) {
+    return Reflect.apply(reduce, tools, [(total: number, tool: ModelToolSchema) =>
+      total + estimateTextTokens(safeJson(tool)) + 8, 0]) ?? 0
+  }
+  const lengths: number[] = Reflect.apply(reduce, tools, [(all: number[], tool: ModelToolSchema) => {
+    all.push(safeJson(tool).length)
+    return all
+  }, []])
+  words[2] = lengths.length
+  for (const length of lengths) words.push(length)
+  return undefined
+}
+
+function captureMessage(words: number[], message: Message): void {
+  captureBlocks(words, message.content)
+  words.push(2)
+}
+
+function captureBlocks(words: number[], blocks: readonly ContentBlock[]): void {
+  blocks.reduce((_, block) => { captureBlock(words, block); return 0 }, 0)
+}
+
+function captureBlock(words: number[], block: ContentBlock): void {
+  switch (block.type) {
+    case 'text': words.push(3, textLength(block.text)); return
+    case 'reasoning': words.push(4, textLength(block.text), safeJson(block.providerState).length); return
+    case 'image': captureImage(words, block.detail); return
+    case 'document': {
+      const pages = block.pages
+      words.push(6, typeof pages === 'number' ? pages : Number.NaN)
+      return
+    }
+    case 'tool-call': words.push(7, textLength(block.name), textLength(block.arguments)); return
+    case 'tool-result': words.push(1); captureBlocks(words, block.content); words.push(2); return
+    case 'native-tool-call': words.push(8, safeJson(block).length); return
+    default: words.push(9, safeJson(block).length)
+  }
+}
+
+function captureImage(words: number[], detail: ImageDetail | undefined): void {
+  switch (detail ?? 'auto') {
+    case 'low': words.push(5, 0); return
+    case 'auto':
+    case 'high': words.push(5, 1); return
+    case 'original': words.push(5, 2); return
+    default: words.push(10, estimateImageTokens(detail))
+  }
+}
+
+function textLength(text: string): number {
+  return text.length / 1
+}
+
+export function estimateBlockTokens(block: ContentBlock): number {
   switch (block.type) {
     case 'text': return estimateTextTokens(block.text) + 2
     case 'reasoning': return estimateTextTokens(block.text) + estimateTextTokens(safeJson(block.providerState)) + 2

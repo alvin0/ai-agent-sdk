@@ -44,7 +44,7 @@ class ObservationBus implements Observability {
   private readonly processors: readonly ObservationProcessor[]
   private readonly options: BusOptions
   // FIFO with O(1) lookup/removal; capture never scans the whole queue.
-  private readonly queue = new BusQueue()
+  private readonly queue: BusQueue
   private readonly drain = new BackgroundDrain<ReadonlySet<string>>({
     canDrain: () => this.registrations.length > 0 && !this.closing && !this.closed,
     hasBacklog: force => this.stepExporters().some((id) => {
@@ -90,6 +90,7 @@ class ObservationBus implements Observability {
     this.registrations = validateRegistrations(this.mode, input.exporters ?? [])
     this.processors = busProcessors(input)
     this.options = busOptions(input)
+    this.queue = new BusQueue(this.options)
   }
 
   openSpan(input: OpenObservationSpanInput): ObservationSpan {
@@ -264,7 +265,7 @@ class ObservationBus implements Observability {
   private requestDrain(): void { this.drain.request() }
 
   private stepExporters(): string[] { return stepExporterIds(this.registrations, this.pacing, this.underPressure()) }
-  private underPressure(): boolean { return this.queue.holds(DRAIN_POLICY.shedPressure, this.options) }
+  private underPressure(): boolean { return this.queue.holds(DRAIN_POLICY.shedPressure) }
 
   private stageExporters(entry: QueueEntry, captured: CaptureReceipt): CaptureReceipt {
     const event = entry.event
@@ -299,9 +300,9 @@ class ObservationBus implements Observability {
   }
 
   private makeCapacity(incomingBytes: number, protectedPath: boolean): boolean {
-    while (this.queue.size + 1 > this.options.maxQueueEvents
-      || this.queue.bytes + incomingBytes > this.options.maxQueueBytes) {
-      const removed = this.queue.evictionCandidate()
+    while (true) {
+      const removed = this.queue.admission(incomingBytes)
+      if (removed === true) return true
       if (removed === undefined) return false
       this.removeEntry(removed, false)
       if (!protectedPath) {
@@ -309,7 +310,6 @@ class ObservationBus implements Observability {
         else this.counters.droppedNormal++
       }
     }
-    return true
   }
 
   private scheduleFlush(targetIds: ReadonlySet<string>, timeoutMs: number,

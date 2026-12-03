@@ -10,6 +10,7 @@ import type {
   RuntimeDefaults,
 } from '../contract/model-info.ts'
 import { ModelError, REGISTRY_ERROR_CODES } from '../errors/model-error.ts'
+import { getRustRuntime } from '../internal/rust-runtime/index.ts'
 import { freezeMessage, type Message } from '../message/message.ts'
 import { deepFreeze } from '../primitives/freeze.ts'
 
@@ -236,8 +237,37 @@ export function defaultOutputTokens(
 ): number | undefined {
   const requested = info.defaultMaxTokens ?? defaults.maxTokens
   if (requested === undefined) return undefined
-  const capped = info.maxOutputTokens === undefined ? requested : Math.min(requested, info.maxOutputTokens)
-  return contextWindow !== undefined && capped >= contextWindow ? undefined : capped
+  // A defined first read controls the original second read, even for scripted metadata getters.
+  const hasCeiling = info.maxOutputTokens !== undefined
+  const ceiling = hasCeiling ? info.maxOutputTokens : undefined
+  return outputCap(requested, ceiling, contextWindow, hasCeiling)
+}
+
+function outputCap(
+  requested: number, ceiling: number | undefined, context: number | undefined, hasCeiling: boolean,
+): number | undefined {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && canPlanOutput(requested, ceiling, context, hasCeiling)) {
+    const cap = runtime.modelDefaultOutput(requested, ceiling ?? Infinity, context ?? Infinity)
+    return cap === Infinity ? undefined : cap
+  }
+  const capped = hasCeiling ? Math.min(requested, ceiling!) : requested
+  return context !== undefined && capped >= context ? undefined : capped
+}
+
+function canPlanOutput(
+  requested: number, ceiling: number | undefined, context: number | undefined, hasCeiling: boolean,
+): boolean {
+  return Number.isFinite(requested) && (!hasCeiling || Number.isFinite(ceiling))
+    && (context === undefined || Number.isFinite(context))
+}
+
+function tokenLimitExceeded(requested: number, limit: number, reserveInput: boolean): boolean {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && typeof requested === 'number' && typeof limit === 'number') {
+    return runtime.modelTokenLimitExceeded(requested, limit, reserveInput)
+  }
+  return reserveInput ? requested >= limit : requested > limit
 }
 
 function resolvedCallConfig(config: CallConfig, reasoningEffort: CallConfig['reasoningEffort'],
@@ -257,7 +287,7 @@ function resolvedCallConfig(config: CallConfig, reasoningEffort: CallConfig['rea
 
 function validateCallContext(info: ResolvedModelInfo, context: ModelContext | undefined): void {
   if (context !== undefined && context.maxContextWindow !== undefined
-    && context.contextWindow > context.maxContextWindow) {
+    && tokenLimitExceeded(context.contextWindow, context.maxContextWindow, false)) {
     throw new ModelError(
       `model "${info.id}" on route "${info.provider}" was asked for a ${context.contextWindow}-token `
       + `context window, above its ${context.maxContextWindow}-token technical ceiling`,
@@ -269,7 +299,7 @@ function validateCallContext(info: ResolvedModelInfo, context: ModelContext | un
 function validateCallOutput(info: ResolvedModelInfo, context: ModelContext | undefined,
   maxTokens: number | undefined): void {
   if (maxTokens !== undefined && info.maxOutputTokens !== undefined
-    && maxTokens > info.maxOutputTokens) {
+    && tokenLimitExceeded(maxTokens, info.maxOutputTokens, false)) {
     throw new ModelError(
       `model "${info.id}" on route "${info.provider}" supports at most `
       + `${info.maxOutputTokens} output tokens, received ${maxTokens}`,
@@ -277,7 +307,7 @@ function validateCallOutput(info: ResolvedModelInfo, context: ModelContext | und
     )
   }
   if (maxTokens !== undefined && context !== undefined
-    && maxTokens >= context.contextWindow) {
+    && tokenLimitExceeded(maxTokens, context.contextWindow, true)) {
     throw new ModelError(
       `model "${info.id}" on route "${info.provider}" cannot reserve ${maxTokens} output tokens `
       + `inside its ${context.contextWindow}-token combined context window`,

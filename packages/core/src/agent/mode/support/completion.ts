@@ -8,6 +8,7 @@ import type { ToolCatalog  } from '../../tool/registry.ts'
 import { type AgentMode, type RunAgentOptions, type CompletionSubmission, type DeepState  } from '../run-agent.ts'
 import { invalidateDraftAfterSteering  } from './marker.ts'
 import { record  } from './validation.ts'
+import { ModeFact, agentModeCompletionGate, observeModeFact, validCompletionSubmission } from './policy.ts'
 
 function acceptedCompletionInstruction(state: DeepState): string {
   return state.draftAnswer === undefined
@@ -65,9 +66,11 @@ export function completionTool(state: DeepState, history: RunAgentOptions['histo
       invalidateDraftAfterSteering(state, history)
       const calls = history.messages().findLast(message => message.role === 'assistant')?.content
         .filter(block => block.type === 'tool-call') ?? []
-      if (calls.filter(call => call.name === AGENT_CONTROL_TOOLS.complete).length !== 1
-        || calls.some(call => call.name !== AGENT_CONTROL_TOOLS.complete
-          && tools?.get(call.name)?.completionExempt !== true)) {
+      if (!validCompletionSubmission(
+        () => calls.filter(call => call.name === AGENT_CONTROL_TOOLS.complete).length === 1,
+        () => !calls.some(call => call.name !== AGENT_CONTROL_TOOLS.complete
+          && tools?.get(call.name)?.completionExempt !== true),
+      )) {
         return { accepted: false,
           instruction: 'Review the tool results, then call submit_result exactly once without substantive '
             + 'sibling tools. '
@@ -103,21 +106,29 @@ export function parseCompletion(raw: unknown): CompletionSubmission {
   return { summary: value.summary, evidence: value.evidence as string[] }
 }
 
-/** A basic turn completes with an answer: text, an image it produced, or a concluding tool. */
-function basicCompletionEligible(terminal: TurnOutcome, history: Pick<History, 'entries'> | undefined): boolean {
-  if (terminal.reason.kind === 'concluded-by-tool') return true
-  return terminal.reason.kind === 'completed'
-    && (terminal.text.trim() !== '' || (history !== undefined && answeredWithImage(history)))
+type TerminalFacts = {
+  terminal: TurnOutcome
+  state: DeepState
+  history: Pick<History, 'entries'> | undefined
+}
+
+const terminalFacts = {
+  [ModeFact.yielded]: ({ terminal }: TerminalFacts) => terminal.yielded === true,
+  [ModeFact.concluded]: ({ terminal }: TerminalFacts) => terminal.reason.kind === 'concluded-by-tool',
+  [ModeFact.completed]: ({ terminal }: TerminalFacts) => terminal.reason.kind === 'completed',
+  [ModeFact.budgetExhausted]: ({ terminal }: TerminalFacts) => terminal.reason.kind === 'budget-exhausted',
+  [ModeFact.forcedFinal]: ({ terminal }: TerminalFacts) => (
+    terminal.reason as Extract<TurnOutcome['reason'], { kind: 'budget-exhausted' }>
+  ).forcedFinalAnswer,
+  [ModeFact.hasText]: ({ terminal }: TerminalFacts) => terminal.text.trim() !== '',
+  [ModeFact.hasImage]: ({ history }: TerminalFacts) => history !== undefined && answeredWithImage(history),
+  [ModeFact.hasCompletion]: ({ state }: TerminalFacts) => state.completion !== undefined,
+  [ModeFact.userAborted]: ({ state }: TerminalFacts) => state.userAborted,
 }
 
 export function isAgentCompletionEligible(
   mode: AgentMode, terminal: TurnOutcome, state: DeepState, history?: Pick<History, 'entries'>,
 ): boolean {
-  if (terminal.yielded === true) return false
-  if (mode === 'basic') return basicCompletionEligible(terminal, history)
-  return state.completion !== undefined && !state.userAborted
-    && (terminal.reason.kind === 'completed'
-      || terminal.reason.kind === 'concluded-by-tool'
-      || (terminal.reason.kind === 'budget-exhausted' && terminal.reason.forcedFinalAnswer))
-    && terminal.text.trim() !== ''
+  const input = { terminal, state, history }
+  return agentModeCompletionGate(mode === 'basic', fact => observeModeFact(terminalFacts, input, fact))
 }

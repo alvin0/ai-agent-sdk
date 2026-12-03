@@ -38,6 +38,14 @@ bower_components
 build/Release
 
 # Dependency directories
+/target/
+/packages/core/dist-node/
+/packages/core/dist-web/
+/packages/core/dist-edge/
+/packages/protocol-*/dist-node/
+/packages/protocol-*/dist-web/
+/packages/protocol-*/dist-edge/
+/rust/npm/*/sdk.node
 node_modules/
 jspm_packages/
 

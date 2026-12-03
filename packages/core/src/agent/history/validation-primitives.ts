@@ -1,17 +1,23 @@
-export interface SnapshotValidationState {
+import type { HistoryAdmissionIndex } from './validation-index.ts'
+
+export interface ContentValidationState {
   readonly messageIds: Set<string>
   readonly toolCallIds: Set<string>
   readonly nativeToolIds: Set<string>
-  readonly toolCallEventIds: Set<string>
-  readonly compactions: Map<string, { summary: boolean; end: boolean }>
-  readonly visibleMessageSeqs: Set<number>
 }
+
+export interface SnapshotValidationState extends ContentValidationState {
+  readonly toolCallEventIds: Set<string>
+  readonly index: HistoryAdmissionIndex
+}
+
+export const usageTokenFields = [
+  'inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens',
+] as const
 
 export function validateUsage(value: unknown, path: string): void {
   if (!isRecord(value)) throw new TypeError(`${path} must be an object`)
-  for (const field of [
-    'inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens',
-  ] as const) {
+  for (const field of usageTokenFields) {
     const tokenCount = value[field]
     if ((field === 'inputTokens' || field === 'outputTokens') || tokenCount !== undefined) {
       nonNegativeInteger(tokenCount, `${path}.${field}`)

@@ -6,17 +6,13 @@
  * declared valid by a validator that skipped the part it did not understand.
  */
 import type { JsonValue } from '../../primitives/index.ts'
+import { capturedSchemaSupport, isCapturedOutputSchema } from './output-schema-capture.ts'
+import { capturedOutputVerdict } from './output-schema-tree.ts'
+import { ANNOTATIONS, canonicalJson, isSchemaObject, KEYWORDS, NUMERIC_KEYWORDS, TYPES } from './output-schema-facts.ts'
+import type { SchemaNode } from './output-schema-facts.ts'
+import { createOutputValidation, type OutputSchemaVerdict, type OutputValidation } from './output-schema-validation.ts'
 
-export type OutputSchemaVerdict = 'valid' | 'invalid' | 'unsupported'
-
-const ANNOTATIONS = new Set(['$schema', '$id', 'title', 'description', 'default', 'examples', '$comment',
-  'deprecated', 'readOnly', 'writeOnly'])
-const KEYWORDS = new Set([
-  'type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'const',
-  'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems',
-])
-const NUMERIC_KEYWORDS = ['minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems'] as const
-const TYPES = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'])
+export type { OutputSchemaVerdict } from './output-schema-validation.ts'
 const MAX_VISITS = 100_000
 
 class Unsupported extends Error {}
@@ -27,29 +23,41 @@ class Unsupported extends Error {}
  * @returns Whether the value satisfies the schema, or that the schema is outside the subset.
  */
 export function checkOutputSchema(schema: JsonValue, value: JsonValue): OutputSchemaVerdict {
+  const captured = capturedOutputVerdict(schema, value)
+  if (captured !== undefined) return captured
   // Support belongs to the entire contract, including branches absent from
   // this value. Never promise validation after skipping an exotic branch.
   if (!outputSchemaSupported(schema)) return 'unsupported'
-  const state = { visits: 0 }
+  const state = validationState(schema)
+  const { native } = state
   try {
-    return validateNode(schema, value, state) ? 'valid' : 'invalid'
+    const valid = validateNode(schema, value, state)
+    return native?.verdict(valid, state.visits) ?? (valid ? 'valid' : 'invalid')
   } catch (error: unknown) {
     if (error instanceof Unsupported) return 'unsupported'
     throw error
+  } finally {
+    native?.dispose()
   }
 }
 
-type SchemaNode = { readonly [key: string]: JsonValue }
-type ValidationState = { visits: number }
+type ValidationState = { visits: number; readonly visitLimit: number; readonly native: OutputValidation | undefined }
+
+function validationState(schema: JsonValue): ValidationState {
+  const native = isCapturedOutputSchema(schema) ? createOutputValidation() : undefined
+  return { visits: 0, visitLimit: native?.visitLimit ?? MAX_VISITS, native }
+}
 
 function validateNode(input: JsonValue, data: JsonValue, state: ValidationState): boolean {
-  if (++state.visits > MAX_VISITS) throw new Unsupported('schema check exceeded its visit bound')
+  if (++state.visits > state.visitLimit) throw new Unsupported('schema check exceeded its visit bound')
   if (input === true) return true
   if (input === false) return false
   if (!isSchemaObject(input)) throw new Unsupported('schema node')
   const node = input as SchemaNode
-  validateKeywords(node)
-  let valid = validateScalarConstraints(node, data)
+  // A captured schema already passed the complete support pass and cannot
+  // mutate between visits. Uncaptured schemas may expose dynamic accessors.
+  if (state.native === undefined) validateKeywords(node)
+  let valid = validateScalarConstraints(node, data, state)
   if (Array.isArray(data)) valid = validateArray(node, data, state) && valid
   if (isSchemaObject(data)) {
     valid = validateObject(node, data as Record<string, JsonValue>, state) && valid
@@ -63,7 +71,7 @@ function validateKeywords(node: SchemaNode): void {
   }
 }
 
-function validateScalarConstraints(node: SchemaNode, data: JsonValue): boolean {
+function validateScalarConstraints(node: SchemaNode, data: JsonValue, state: ValidationState): boolean {
   let valid = true
   valid = validateTypeConstraint(node.type, data)
   if (node.enum !== undefined) {
@@ -71,7 +79,7 @@ function validateScalarConstraints(node: SchemaNode, data: JsonValue): boolean {
     if (!node.enum.some(entry => sameJson(entry, data))) valid = false
   }
   if (node.const !== undefined && !sameJson(node.const, data)) valid = false
-  valid = validateNumericBounds(node, data) && valid
+  valid = validateNumericBounds(node, data, state) && valid
   return valid
 }
 
@@ -87,35 +95,39 @@ function validateTypeConstraint(type: JsonValue | undefined, data: JsonValue): b
   return valid
 }
 
-function validateNumericBounds(node: SchemaNode, data: JsonValue): boolean {
+function validateNumericBounds(node: SchemaNode, data: JsonValue, state: ValidationState): boolean {
+  if (state.native === undefined) validateNumericShape(node)
+  let valid = true
+  if (typeof data === 'number') valid = validateNumberBounds(node, data, state) && valid
+  if (typeof data === 'string') valid = validateStringBounds(node, data, state) && valid
+  return valid
+}
+
+function validateNumericShape(node: SchemaNode): void {
   for (const key of NUMERIC_KEYWORDS) {
     if (node[key] !== undefined && typeof node[key] !== 'number') throw new Unsupported(key)
   }
+}
+
+function validateNumberBounds(node: SchemaNode, data: number, state: ValidationState): boolean {
   let valid = true
-  if (typeof data === 'number') valid = validateNumberBounds(node, data) && valid
-  if (typeof data === 'string') valid = validateStringBounds(node, data) && valid
+  if (typeof node.minimum === 'number' && belowMinimum(data, node.minimum, state)) valid = false
+  if (typeof node.maximum === 'number' && aboveMaximum(data, node.maximum, state)) valid = false
   return valid
 }
 
-function validateNumberBounds(node: SchemaNode, data: number): boolean {
-  let valid = true
-    if (typeof node.minimum === 'number' && data < node.minimum) valid = false
-    if (typeof node.maximum === 'number' && data > node.maximum) valid = false
-  return valid
-}
-
-function validateStringBounds(node: SchemaNode, data: string): boolean {
+function validateStringBounds(node: SchemaNode, data: string, state: ValidationState): boolean {
   let valid = true
     const length = [...data].length
-    if (typeof node.minLength === 'number' && length < node.minLength) valid = false
-    if (typeof node.maxLength === 'number' && length > node.maxLength) valid = false
+  if (typeof node.minLength === 'number' && belowMinimum(length, node.minLength, state)) valid = false
+  if (typeof node.maxLength === 'number' && aboveMaximum(length, node.maxLength, state)) valid = false
   return valid
 }
 
 function validateArray(node: SchemaNode, data: readonly JsonValue[], state: ValidationState): boolean {
   let valid = true
-  if (typeof node.minItems === 'number' && data.length < node.minItems) valid = false
-  if (typeof node.maxItems === 'number' && data.length > node.maxItems) valid = false
+  if (typeof node.minItems === 'number' && belowMinimum(data.length, node.minItems, state)) valid = false
+  if (typeof node.maxItems === 'number' && aboveMaximum(data.length, node.maxItems, state)) valid = false
   if (node.items === undefined) return valid
   if (Array.isArray(node.items)) throw new Unsupported('tuple items')
   for (const entry of data) if (!validateNode(node.items, entry, state)) valid = false
@@ -141,10 +153,6 @@ function validateProperty(key: string, entry: JsonValue, context: {
   return node.additionalProperties === undefined || validateNode(node.additionalProperties, entry, state)
 }
 
-function isSchemaObject(value: JsonValue): value is SchemaNode {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function validateRequired(node: SchemaNode, data: Record<string, JsonValue>): boolean {
   if (node.required === undefined) return true
   if (!Array.isArray(node.required)) throw new Unsupported('required')
@@ -164,14 +172,19 @@ function matchesType(type: string, data: JsonValue): boolean {
 }
 
 function sameJson(left: JsonValue, right: JsonValue): boolean {
-  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right))
+  return canonicalJson(left) === canonicalJson(right)
 }
 
-function canonical(value: JsonValue): JsonValue {
-  if (Array.isArray(value)) return value.map(canonical)
-  if (typeof value !== 'object' || value === null) return value
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Record<string,
-    JsonValue>)[key]!)]))
+function belowMinimum(value: number, bound: number, state: ValidationState): boolean {
+  if (state.native === undefined) return value < bound
+  state.native.minimum(value, bound)
+  return false
+}
+
+function aboveMaximum(value: number, bound: number, state: ValidationState): boolean {
+  if (state.native === undefined) return value > bound
+  state.native.maximum(value, bound)
+  return false
 }
 
 /**
@@ -180,7 +193,7 @@ function canonical(value: JsonValue): JsonValue {
  * @returns `true` when {@link checkOutputSchema} can give a definite verdict.
  */
 export function outputSchemaSupported(schema: JsonValue): boolean {
-  return new SchemaSupport().walk(schema)
+  return capturedSchemaSupport(schema) ?? new SchemaSupport().walk(schema)
 }
 
 class SchemaSupport {
@@ -223,7 +236,7 @@ function supportedNumericKeyword(key: string, entry: JsonValue): boolean {
 
 function supportedEnum(entry: JsonValue): boolean {
   return Array.isArray(entry) && entry.length > 0
-    && new Set(entry.map(value => JSON.stringify(canonical(value)))).size === entry.length
+    && new Set(entry.map(canonicalJson)).size === entry.length
 }
 
 function supportedRequired(entry: JsonValue): boolean {

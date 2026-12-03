@@ -3,6 +3,7 @@ import type { PreparedEmbeddingCall } from '../../embedding/adapter.ts'
 import type { EmbeddingCacheOptions } from '../../embedding/handle.ts'
 import type { EmbeddingPurpose } from '../../embedding/purpose.ts'
 import type { EmbeddingContentPart, EmbeddingItem, EmbeddingTruncation } from '../../embedding/request.ts'
+import { trackCapturedEmbeddingItems } from '../../embedding/request-policy.ts'
 import type { EmbeddingWarning } from '../../embedding/result.ts'
 import { normalizeModelFailure } from '../../errors/failure.ts'
 import { MODEL_ERROR_CODES } from '../../errors/model-error.ts'
@@ -129,7 +130,9 @@ export function toItems(
       EMBEDDING_ERROR_CODES.REQUEST_INVALID,
     )
   }
-  return Array.from(values, (value, index) => ({ index, contentParts: toContentParts(value, index) }))
+  return trackCapturedEmbeddingItems(Array.from(values, (value, index) => ({
+    index, contentParts: toContentParts(value, index),
+  })))
 }
 
 /** The truncation warning of one batch, when the caller allowed truncation. */

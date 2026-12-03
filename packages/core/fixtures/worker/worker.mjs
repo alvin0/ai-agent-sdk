@@ -2,12 +2,16 @@ import { overflowEvidence } from './shared/overflow.js'
 import { logicReviewEvidence } from './shared/logic-review.js'
 import { providerTopologyEvidence } from './shared/provider-topology.js'
 import { contextOptimizationEvidence } from './shared/context-optimization.js'
+import { assertRuntimeContracts } from './shared/runtime-contracts.js'
+import { rustRuntimeBackend } from './node_modules/@alvin0/ai-agent-sdk-core/dist/internal/rust-runtime/index.js'
 
 export default {
   async fetch() {
     globalThis.Buffer = undefined
     globalThis.process = undefined
-    const { ModelAdapter, ModelRegistry, createAgentRuntime, createTraceId } = await import('@alvin0/ai-agent-sdk-core')
+    const sdk = await import('@alvin0/ai-agent-sdk-core')
+    const agent = await import('@alvin0/ai-agent-sdk-core/agent')
+    const { ModelAdapter, ModelRegistry, createAgentRuntime, createTraceId } = sdk
     class FixtureAdapter extends ModelAdapter {
       stream() {
         return (async function* () {
@@ -31,6 +35,8 @@ export default {
       logic: await logicReviewEvidence({ ModelAdapter, createAgentRuntime }),
       topology: await providerTopologyEvidence({ ModelAdapter, createAgentRuntime }),
       optimization: await contextOptimizationEvidence({ ModelAdapter, createAgentRuntime }),
+      runtimeContracts: await assertRuntimeContracts(sdk, agent),
+      rustBackend: rustRuntimeBackend(),
     })
   },
 }

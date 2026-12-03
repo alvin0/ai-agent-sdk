@@ -17,9 +17,10 @@ type RecoveryContext = {
 }
 
 function matchingPrior(ctx: RecoveryContext, call: Call): Success | undefined {
-  if (!ctx.individuallyRepeatedCallIds.has(String(call.callId))
-    || ctx.lastRepeat?.key !== repeatKey(call) || ctx.lastRepeat.succeeded !== true) return undefined
-  const prior = ctx.successfulCalls.get(repeatKey(call))
+  if (!ctx.individuallyRepeatedCallIds.has(String(call.callId))) return undefined
+  const key = repeatKey(call)
+  if (ctx.lastRepeat?.key !== key || ctx.lastRepeat.succeeded !== true) return undefined
+  const prior = ctx.successfulCalls.get(key)
   if (prior === undefined || prior.callId !== ctx.lastRepeat.callId
     || prior.rawArguments !== call.rawArguments || prior.definition !== ctx.tools?.get(call.toolName)) return undefined
   return prior

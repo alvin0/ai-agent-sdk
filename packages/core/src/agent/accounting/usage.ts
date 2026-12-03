@@ -3,9 +3,11 @@ import {
   type UsageCounters,
 } from '../../observation/index.ts'
 import { deepFreeze } from '../../primitives/index.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import type { RunUsageReport } from './report.ts'
 import type { TokenUsage } from '../../stream/index.ts'
 import { accountingError } from './common.ts'
+import { capturedCoverageRollup } from './usage-rollup.ts'
 
 export const COUNTER_KEYS = [
   'inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens',
@@ -31,19 +33,7 @@ export function getUsageTotals(report: Pick<RunUsageReport, 'reported'>): UsageT
 }
 
 export function aggregateUsage(reports: readonly ModelCallReport[], errors: SafeErrorRecord[]): RunUsageReport {
-  const coverage = {
-    logicalCalls: reports.length,
-    attempts: reports.reduce((total, report) => total + report.attempts.length, 0),
-    complete: reports.filter(report => report.coverage === 'complete').length,
-    partial: reports.filter(report => report.coverage === 'partial').length,
-    estimated: reports.filter(report => report.coverage === 'estimated').length,
-    missing: reports.filter(report => report.coverage === 'missing').length,
-    notApplicable: reports.filter(report => report.coverage === 'not-applicable').length,
-    possiblyBilledAttemptsWithoutUsage: reports.reduce(
-      (total, report) => saturating(total, report.possiblyBilledAttemptsWithoutUsage).value,
-      0,
-    ),
-  }
+  const coverage = capturedCoverageRollup(reports) ?? compatibilityCoverage(reports)
   if (reports.length === 0) {
     return deepFreeze({
       reported: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
@@ -67,6 +57,22 @@ export function aggregateUsage(reports: readonly ModelCallReport[], errors: Safe
   })
 }
 
+function compatibilityCoverage(reports: readonly ModelCallReport[]): RunUsageReport['coverage'] {
+  return {
+    logicalCalls: reports.length,
+    attempts: reports.reduce((total, report) => total + report.attempts.length, 0),
+    complete: reports.filter(report => report.coverage === 'complete').length,
+    partial: reports.filter(report => report.coverage === 'partial').length,
+    estimated: reports.filter(report => report.coverage === 'estimated').length,
+    missing: reports.filter(report => report.coverage === 'missing').length,
+    notApplicable: reports.filter(report => report.coverage === 'not-applicable').length,
+    possiblyBilledAttemptsWithoutUsage: reports.reduce(
+      (total, report) => saturating(total, report.possiblyBilledAttemptsWithoutUsage).value,
+      0,
+    ),
+  }
+}
+
 function aggregateBudgetTokens(
   reports: readonly ModelCallReport[], errors: SafeErrorRecord[],
 ): number | undefined {
@@ -74,10 +80,8 @@ function aggregateBudgetTokens(
   for (const report of reports) {
     const attemptTokens = aggregateAttemptTokens(report, errors)
     const logicalTokens = budgetTokenTotal(report)
-    const contribution = logicalTokens === undefined
-      ? attemptTokens : Math.max(logicalTokens, attemptTokens ?? 0)
-    if (contribution === undefined) continue
-    const sum = saturating(total ?? 0, contribution)
+    const sum = foldBudget(total, attemptTokens, logicalTokens)
+    if (sum === undefined) continue
     total = sum.value
     if (sum.overflow) errors.push(accountingError(
       'usage budget saturated at Number.MAX_SAFE_INTEGER', OBSERVATION_ERROR_CODES.USAGE_COUNTER_OVERFLOW,
@@ -91,8 +95,8 @@ function aggregateAttemptTokens(report: ModelCallReport, errors: SafeErrorRecord
   for (const attempt of report.attempts) {
     if (attempt.dispatchState === 'not-sent') continue
     const tokens = budgetTokenTotal({ ...attempt, authoritative: attempt.coverage === 'complete' })
-    if (tokens === undefined) continue
-    const sum = saturating(total ?? 0, tokens)
+    const sum = foldBudget(total, tokens, undefined)
+    if (sum === undefined) continue
     total = sum.value
     if (sum.overflow) errors.push(accountingError(
       'attempt usage budget saturated at Number.MAX_SAFE_INTEGER',
@@ -100,6 +104,34 @@ function aggregateAttemptTokens(report: ModelCallReport, errors: SafeErrorRecord
     ))
   }
   return total
+}
+
+const ABSENT_BUDGET = Number.NEGATIVE_INFINITY
+
+function canEncodeBudget(value: number | undefined): boolean {
+  return value === undefined || (typeof value === 'number' && value !== ABSENT_BUDGET)
+}
+
+function decodeBudget(value: number): { value: number; overflow: boolean } | undefined {
+  if (value === ABSENT_BUDGET) return undefined
+  return value === Number.POSITIVE_INFINITY
+    ? { value: Number.MAX_SAFE_INTEGER, overflow: true }
+    : { value, overflow: false }
+}
+
+function foldBudget(total: number | undefined, attempts: number | undefined, logical: number | undefined):
+{ value: number; overflow: boolean } | undefined {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && canEncodeBudget(attempts) && canEncodeBudget(logical)) {
+    return decodeBudget(runtime.foldUsageBudget(total ?? 0, attempts ?? ABSENT_BUDGET, logical ?? ABSENT_BUDGET))
+  }
+  return foldBudgetLocally(total, attempts, logical)
+}
+
+function foldBudgetLocally(total: number | undefined, attempts: number | undefined, logical: number | undefined):
+{ value: number; overflow: boolean } | undefined {
+  const contribution = logical === undefined ? attempts : Math.max(logical, attempts ?? 0)
+  return contribution === undefined ? undefined : saturating(total ?? 0, contribution)
 }
 
 /** Deterministic public projection used by turn outcomes and the canonical ledger. */
@@ -163,6 +195,10 @@ export function aggregateCounterSets(values: readonly UsageCounters[], errors: S
 export function disjointTotal(value: UsageCounters): number | undefined {
   const parts = [value.inputTokens, value.cacheReadTokens, value.cacheWriteTokens, value.outputTokens]
   if (parts.every(part => part === undefined)) return undefined
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && parts.every(part => part == null || typeof part === 'number')) {
+    return runtime.sumBudgetBuckets(Float64Array.from(parts, part => part ?? 0))
+  }
   let total = 0
   for (const part of parts) total = saturating(total, part ?? 0).value
   return total

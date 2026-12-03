@@ -1,10 +1,10 @@
 import type { Message } from '../../message/index.ts'
 import { MAX_CONTENT_DEPTH } from './config.ts'
 import { isRecord, nonEmptyString, nonNegativeInteger,
-  type SnapshotValidationState } from './validation-primitives.ts'
+  type ContentValidationState } from './validation-primitives.ts'
 
 export function validateMessage(value: unknown, path: string,
-  state: SnapshotValidationState): asserts value is Message {
+  state: ContentValidationState): asserts value is Message {
   if (!isRecord(value)) throw new TypeError(`${path} must be an object`)
   const id = nonEmptyString(value.id, `${path}.id`)
   if (state.messageIds.has(id)) throw new TypeError(`duplicate message id '${id}'`)
@@ -51,7 +51,7 @@ export function validateContentBlock(
 }
 
 interface ContentValidationContext {
-  readonly state: SnapshotValidationState
+  readonly state: ContentValidationState
   readonly ancestors: Set<object>
   readonly depth: number
 }
@@ -245,10 +245,7 @@ function validateToolExecutionOutcome(value: Record<string, unknown>, path: stri
 }
 
 export function validateDetachedContent(value: unknown, path: string): void {
-  const state: SnapshotValidationState = {
-    messageIds: new Set(), toolCallIds: new Set(), nativeToolIds: new Set(), toolCallEventIds: new Set(),
-    compactions: new Map(), visibleMessageSeqs: new Set(),
-  }
+  const state: ContentValidationState = { messageIds: new Set(), toolCallIds: new Set(), nativeToolIds: new Set() }
   validateContentArray(value, path, { state, ancestors: new Set(), depth: 0 })
 }
 

@@ -16,192 +16,25 @@
 
 import { MODEL_ERROR_CODES, ModelError, isNativeToolSchema } from '@alvin0/ai-agent-sdk-core'
 import type {
-  ContentBlock,
-  ImageBlock,
-  Message,
   ModelOutputFormat,
   ModelToolSchema,
-  TextBlock,
   ToolChoice,
   ToolSchema,
 } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolRequest } from './contract.ts'
 import {
-  currentTurnStart, replayField, replaysFrom, type ReplayContext, type ReplayedReasoning,
+  currentTurnStart, replaysFrom, type ReplayContext,
 } from './reasoning.ts'
 import type {
   ChatCompletionsDialect,
-  WireContentPart,
-  WireImageDetail,
   WireMessage,
   WireRequest,
   WireResponseFormat,
   WireTool,
-  WireToolCall,
   WireToolChoice,
 } from './wire.ts'
 
-/** Separator used whenever several text blocks collapse into one string. */
-const TEXT_JOINER = '\n'
-
-function textBlocks(blocks: readonly ContentBlock[]): TextBlock[] {
-  return blocks.filter((block): block is TextBlock => block.type === 'text')
-}
-
-function joinedText(blocks: readonly ContentBlock[]): string {
-  return textBlocks(blocks).map(block => block.text).join(TEXT_JOINER)
-}
-
-/** `original` has no wire spelling here, so it travels as no detail at all. */
-function imageDetail(block: ImageBlock): WireImageDetail | undefined {
-  const detail = block.detail
-  if (detail === 'auto' || detail === 'low' || detail === 'high') return detail
-  return undefined
-}
-
-/**
- * Convert one image block to an `image_url` part.
- *
- * A provider-side uploaded file has no representation in this API — the part
- * only accepts a URL — so a `file` source yields nothing rather than a
- * fabricated URL that would 400 at best and fetch the wrong bytes at worst.
- */
-function imagePart(block: ImageBlock): WireContentPart | undefined {
-  if (block.source.kind === 'file') return undefined
-  const url = block.source.kind === 'url'
-    ? block.source.url
-    : `data:${block.source.mediaType};base64,${block.source.data}`
-  const detail = imageDetail(block)
-  return { type: 'image_url', image_url: { url, ...detail === undefined ? {} : { detail } } }
-}
-
-function contentPart(block: ContentBlock): WireContentPart | undefined {
-  if (block.type === 'text') return { type: 'text', text: block.text }
-  if (block.type === 'image') return imagePart(block)
-  // `document` included: Chat Completions has no document part, and rendering a
-  // PDF as text here would drop the page images the caller asked the model to read.
-  return undefined
-}
-
-function toolCall(block: Extract<ContentBlock, { type: 'tool-call' }>): WireToolCall {
-  return {
-    id: block.id,
-    type: 'function',
-    function: {
-      name: block.name,
-      // VERBATIM. The string is replayed exactly as the model produced it: a
-      // `JSON.parse`/`JSON.stringify` round-trip reorders keys and renormalizes
-      // numbers, and some models read that exact string as their own context.
-      // Only a truly empty value is substituted, because `arguments` must still
-      // be valid JSON.
-      arguments: block.arguments.length > 0 ? block.arguments : '{}',
-    },
-  }
-}
-
-/**
- * Expand one message into one or more wire messages, appended in order.
- *
- * The accumulator is FLUSHED before a block that has to become its own
- * top-level message, which is what keeps "spoke, called a tool, got a result,
- * spoke again" in the order the model produced it.
- */
-function appendMessage(
-  message: Message,
-  messages: WireMessage[],
-  replay: ReplayContext | undefined,
-): void {
-  const role = message.role === 'assistant' ? 'assistant' : 'user'
-  let parts: WireContentPart[] = []
-  let calls: WireToolCall[] = []
-  let reasoning: ReplayedReasoning | undefined
-
-  const flush = (): void => {
-    if (parts.length === 0 && calls.length === 0) return
-    if (role === 'assistant') {
-      messages.push(assistantMessage(parts, calls, reasoning))
-    } else if (parts.length > 0) {
-      const onlyText = parts.every(part => part.type === 'text')
-      messages.push({
-        role: 'user',
-        content: onlyText
-          ? parts.flatMap(part => part.type === 'text' ? [part.text] : []).join(TEXT_JOINER)
-          : parts,
-      })
-    }
-    parts = []
-    calls = []
-    reasoning = undefined
-  }
-
-  for (const block of message.content) {
-    switch (block.type) {
-      case 'text':
-      case 'image':
-      case 'document': {
-        const part = contentPart(block)
-        if (part !== undefined) parts.push(part)
-        break
-      }
-      case 'tool-call': {
-        calls.push(toolCall(block))
-        break
-      }
-      case 'tool-result': {
-        flush()
-        messages.push({
-          role: 'tool',
-          tool_call_id: block.toolCallId,
-          // The wire accepts a string only; non-text result blocks have no slot.
-          content: joinedText(block.content),
-        })
-        break
-      }
-      case 'reasoning': {
-        reasoning = collectReasoning(reasoning, block, replay)
-        break
-      }
-      default:
-        // `native-tool-call`, and any block added by declaration merging.
-        // Skipping is correct: this API has no field to replay them into, and
-        // inventing one would corrupt the turn.
-        break
-    }
-  }
-  flush()
-}
-
-function assistantMessage(
-  parts: readonly WireContentPart[],
-  calls: WireToolCall[],
-  reasoning: ReplayedReasoning | undefined,
-): WireMessage {
-  const spoken = parts
-    .flatMap(part => part.type === 'text' ? [part.text] : [])
-    .join(TEXT_JOINER)
-  const thought = reasoning?.texts.join(TEXT_JOINER)
-  // Tag-borne reasoning goes back exactly where the model wrote it.
-  const text = reasoning?.field === 'think-tag' ? `<think>${thought ?? ''}</think>\n\n${spoken}` : spoken
-  return {
-    role: 'assistant',
-    ...reasoning === undefined || reasoning.field === 'think-tag' ? {} : { [reasoning.field]: thought },
-    // Absent on a turn that only called tools; an empty string there reads
-    // to the model as "I said nothing out loud", which is a different claim.
-    ...text.length === 0 ? {} : { content: text },
-    ...calls.length === 0 ? {} : { tool_calls: calls },
-  }
-}
-
-/** Fold one reasoning block into what the next assistant wire message replays. */
-function collectReasoning(
-  pending: ReplayedReasoning | undefined,
-  block: Extract<ContentBlock, { type: 'reasoning' }>,
-  replay: ReplayContext | undefined,
-): ReplayedReasoning | undefined {
-  const field = replay === undefined ? undefined : replayField(block, replay)
-  if (field === undefined || block.text.length === 0) return pending
-  return { field: pending?.field ?? field, texts: [...pending?.texts ?? [], block.text] }
-}
+import { appendMessage, joinedText } from './request-messages.ts'
 
 /** The system prompt, plus any system-role messages, in order. */
 function systemTextOf(request: ProtocolRequest): string {

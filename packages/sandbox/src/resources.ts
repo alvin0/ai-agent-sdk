@@ -12,6 +12,8 @@
  * but does not prevent the spike that precedes it.
  */
 
+import { getSandboxRuntime } from './internal/rust-runtime/index.ts'
+
 /** What a confined execution may consume. Every field is optional. */
 export interface ResourceLimits {
   /** Wall-clock time before the execution is ended. */
@@ -62,9 +64,20 @@ export function breachedLimit(
   usage: ResourceUsage,
   limits: ResourceLimits,
 ): ResourceBreach | undefined {
-  if (limits.wallClockMs !== undefined && usage.wallClockMs > limits.wallClockMs) return 'wall-clock'
-  if (limits.processes !== undefined && usage.peakProcesses > limits.processes) return 'processes'
-  if (limits.memoryBytes !== undefined && usage.peakMemoryBytes > limits.memoryBytes) return 'memory'
-  if (limits.cpuMs !== undefined && usage.cpuMs > limits.cpuMs) return 'cpu'
+  const readExceeded = (fact: number): boolean => resourceExceeded(usage, limits, fact)
+  const runtime = getSandboxRuntime()
+  if (runtime !== undefined) return BREACH_ORDER[runtime.sandboxResourceBreach(readExceeded) - 1]
+  for (let fact = 0; fact < BREACH_ORDER.length; fact++) {
+    if (readExceeded(fact)) return BREACH_ORDER[fact]
+  }
   return undefined
+}
+
+const BREACH_ORDER: readonly ResourceBreach[] = ['wall-clock', 'processes', 'memory', 'cpu']
+
+function resourceExceeded(usage: ResourceUsage, limits: ResourceLimits, fact: number): boolean {
+  if (fact === 0) return limits.wallClockMs !== undefined && usage.wallClockMs > limits.wallClockMs
+  if (fact === 1) return limits.processes !== undefined && usage.peakProcesses > limits.processes
+  if (fact === 2) return limits.memoryBytes !== undefined && usage.peakMemoryBytes > limits.memoryBytes
+  return limits.cpuMs !== undefined && usage.cpuMs > limits.cpuMs
 }

@@ -5,6 +5,7 @@ import { retryErroredRound } from './request-retry.ts'
 import { finalizeStructuredOutput, type FinalRoundContext } from './final-round.ts'
 import { accountingUsageStop } from './usage-stop.ts'
 import { warnDuplicateToolIds } from './tool-warnings.ts'
+import { decideRound, RoundPolicy } from './round-policy.ts'
 
 type Round = Awaited<ReturnType<typeof modelRound>>
 type Decision = { kind: 'dispatch' } | { kind: 'retry' }
@@ -14,45 +15,46 @@ type DecisionContext = {
   usageStop: TurnOutcome['reason'] | undefined; dedicatedFinalOutput: boolean
 }
 
-function earlyRoundStop(ctx: DecisionContext, round: Round): Decision | undefined {
-  if (ctx.finalContext.signal.aborted || round.finish.kind === 'aborted') {
-    return { kind: 'stop', reason: { kind: 'aborted' } }
-  }
-  if (round.finish.kind === 'error' && ctx.usageStop !== undefined) {
-    return { kind: 'stop', reason: { kind: 'error', failure: round.finish.failure } }
-  }
-  if (round.usageRequired && (round.calls.length === 0 || ctx.finalContext.options.tools === undefined)) {
-    return { kind: 'stop', reason: ctx.usageStop }
-  }
-  return undefined
+function requestPolicy(ctx: DecisionContext, round: Round): RoundPolicy {
+  return decideRound({
+    finish: round.finish.kind,
+    aborted: ctx.finalContext.signal.aborted,
+    usageRequired: Boolean(round.usageRequired),
+    hasUsageStop: ctx.usageStop !== undefined,
+    hasCalls: round.calls.length !== 0,
+    hasTools: ctx.finalContext.options.tools !== undefined,
+    usageUnavailable: Boolean(round.usageUnavailable),
+    dedicatedFinal: ctx.dedicatedFinalOutput,
+  })
 }
 
-function emptyRoundUsageStop(ctx: DecisionContext, round: Round): Decision | undefined {
-  const final = ctx.finalContext
-  if (round.calls.length === 0 && round.usageUnavailable) {
-    return { kind: 'stop', reason: accountingUsageStop(final.options.accounting) ?? {
+function stopReason(ctx: DecisionContext, round: Round, policy: RoundPolicy): TurnOutcome['reason'] | undefined {
+  switch (policy) {
+    case RoundPolicy.Aborted: return { kind: 'aborted' }
+    case RoundPolicy.Error:
+      if (round.finish.kind !== 'error') throw new Error('Round policy errored without a failure')
+      return { kind: 'error', failure: round.finish.failure }
+    case RoundPolicy.UsageRequired: return ctx.usageStop
+    case RoundPolicy.MaxTokens: return { kind: 'max-tokens' }
+    case RoundPolicy.UsageUnavailable: return accountingUsageStop(ctx.finalContext.options.accounting) ?? {
       kind: 'usage-unavailable', modelCallId: round.report?.modelCallId ?? 'unknown',
-    } }
+    }
+    default: throw new Error(`Unexpected model round policy: ${policy}`)
   }
-  return undefined
 }
 
-async function finalRoundDecision(ctx: DecisionContext, round: Round): Promise<Decision> {
+async function applyRoundPolicy(ctx: DecisionContext, round: Round, policy: RoundPolicy): Promise<Decision> {
   const final = ctx.finalContext
-  if (round.finish.kind === 'max-tokens' && !round.usageRequired) {
-    return { kind: 'stop', reason: { kind: 'max-tokens' } }
-  }
-  const usage = emptyRoundUsageStop(ctx, round)
-  if (usage !== undefined) return usage
-  if (round.calls.length === 0 && ctx.dedicatedFinalOutput) {
+  if (policy === RoundPolicy.Finalize) {
     const admission = final.admissionStop()
     return { kind: 'stop', reason: admission ?? await finalizeStructuredOutput(final) }
   }
-  warnDuplicateToolIds(final.options, round.droppedDuplicateCalls)
-  if (round.calls.length === 0 || final.options.tools === undefined) {
+  if (policy === RoundPolicy.Completed || policy === RoundPolicy.Dispatch) {
+    warnDuplicateToolIds(final.options, round.droppedDuplicateCalls)
+    if (policy === RoundPolicy.Dispatch) return { kind: 'dispatch' }
     return { kind: 'stop', reason: { kind: 'completed' } }
   }
-  return { kind: 'dispatch' }
+  return { kind: 'stop', reason: stopReason(ctx, round, policy) }
 }
 
 export async function processModelRound(ctx: DecisionContext, round: Round, step: number): Promise<Decision> {
@@ -61,16 +63,12 @@ export async function processModelRound(ctx: DecisionContext, round: Round, step
     final.text = await commitModelRound({ options: final.options, emit: final.emit, text: final.text }, round)
   }
   // Failed retry candidates stay out of history until their request is terminal.
-  const retryCandidate = round.finish.kind === 'error' && !round.usageRequired
-    && ctx.usageStop === undefined && !final.signal.aborted
-  if (!retryCandidate) await commitRound()
-  const early = earlyRoundStop(ctx, round)
-  if (early !== undefined) return early
-  if (round.finish.kind === 'error' && !round.usageRequired) {
+  if (round.finish.kind === 'error' && requestPolicy(ctx, round) === RoundPolicy.Retry) {
     const retry = await retryErroredRound({
       finalContext: final, workSteps: ctx.workSteps, limit: ctx.limit, commitRound,
     }, round, step)
     return retry === 'retry' ? { kind: 'retry' } : { kind: 'stop', reason: retry }
   }
-  return finalRoundDecision(ctx, round)
+  await commitRound()
+  return applyRoundPolicy(ctx, round, requestPolicy(ctx, round))
 }

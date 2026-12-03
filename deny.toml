@@ -1,0 +1,21 @@
+[advisories]
+yanked = "deny"
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "ISC",
+  "MIT",
+  "Unlicense",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

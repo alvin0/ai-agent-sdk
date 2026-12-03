@@ -18,12 +18,6 @@ export interface CapturedModelCatalogOptions extends ModelCatalogOptions {
   readonly refresh: 'if-stale' | 'force'
 }
 
-export interface PublishedCatalog {
-  readonly snapshot: RuntimeModelCatalogSnapshot
-  readonly observedMs: number
-  readonly expiresMs?: number
-}
-
 export interface CatalogGeneration {
   readonly state: 'static' | 'fresh' | 'empty'
   readonly models: readonly ModelInfo[]

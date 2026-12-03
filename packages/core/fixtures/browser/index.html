@@ -3,9 +3,12 @@
 <title>core browser tarball fixture</title>
 <script type="importmap">
   { "imports": {
-    "@alvin0/ai-agent-sdk-core": "/node_modules/@alvin0/ai-agent-sdk-core/dist/index.js",
-    "@alvin0/ai-agent-sdk-core/tools": "/node_modules/@alvin0/ai-agent-sdk-core/dist/tools.js",
-    "@alvin0/ai-agent-sdk-core/memory": "/node_modules/@alvin0/ai-agent-sdk-core/dist/memory.js"
+    "@alvin0/ai-agent-sdk-core": "/node_modules/@alvin0/ai-agent-sdk-core/dist-web/index.js",
+    "@alvin0/ai-agent-sdk-core/agent": "/node_modules/@alvin0/ai-agent-sdk-core/dist-web/agent.js",
+    "@alvin0/ai-agent-sdk-core/embedding": "/node_modules/@alvin0/ai-agent-sdk-core/dist-web/embedding.js",
+    "@alvin0/ai-agent-sdk-core/provider": "/node_modules/@alvin0/ai-agent-sdk-core/dist-web/provider.js",
+    "@alvin0/ai-agent-sdk-core/tools": "/node_modules/@alvin0/ai-agent-sdk-core/dist-web/tools.js",
+    "@alvin0/ai-agent-sdk-core/memory": "/node_modules/@alvin0/ai-agent-sdk-core/dist-web/memory.js"
   } }
 </script>
 <script type="module">
@@ -13,7 +16,12 @@
   import { logicReviewEvidence } from '/shared/logic-review.js'
   import { providerTopologyEvidence } from '/shared/provider-topology.js'
   import { contextOptimizationEvidence } from '/shared/context-optimization.js'
-  import { ModelAdapter, ModelRegistry, createAgentRuntime, createTraceId } from '/node_modules/@alvin0/ai-agent-sdk-core/dist/index.js'
+  import { assertRuntimeContracts } from '/shared/runtime-contracts.js'
+  import * as sdk from '@alvin0/ai-agent-sdk-core'
+  import * as agent from '@alvin0/ai-agent-sdk-core/agent'
+  import { rustRuntimeBackend } from '/node_modules/@alvin0/ai-agent-sdk-core/dist/internal/rust-runtime/index.js'
+
+  const { ModelAdapter, ModelRegistry, createAgentRuntime, createTraceId } = sdk
 
   class FixtureAdapter extends ModelAdapter {
     stream() {
@@ -39,5 +47,7 @@
     logic: await logicReviewEvidence({ ModelAdapter, createAgentRuntime }),
     topology: await providerTopologyEvidence({ ModelAdapter, createAgentRuntime }),
     optimization: await contextOptimizationEvidence({ ModelAdapter, createAgentRuntime }),
+    runtimeContracts: await assertRuntimeContracts(sdk, agent),
+    rustBackend: rustRuntimeBackend(),
   }
 </script>

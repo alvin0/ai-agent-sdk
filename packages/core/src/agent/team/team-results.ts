@@ -1,6 +1,7 @@
 /** Exactly-once compact delivery per recipient and outcome instance. */
 import type { AgentMemberOutcome, AgentTeamMember } from './types.ts'
 import { truncate } from './managed-report-text.ts'
+import { createResultClaims } from './team-result-claims.ts'
 
 export function statusOnly(member: AgentTeamMember): Omit<AgentTeamMember, 'outcome'> {
   const { outcome: _outcome, ...metadata } = member
@@ -11,25 +12,22 @@ export function statusOnly(member: AgentTeamMember): Omit<AgentTeamMember, 'outc
 export const MAX_ARCHIVED = 256
 
 export class TeamResults {
-  private readonly delivered = new Map<string, Map<string, AgentMemberOutcome>>()
+  private readonly claims = createResultClaims()
 
   take(recipient: string, members: readonly AgentTeamMember[], maxBytes?: number) {
     const budget = maxBytes ?? Math.max(256,
       Math.min(8192, Math.floor(46 * 1024 / Math.max(1, members.length)) - 256))
-    let delivered = this.delivered.get(recipient)
-    if (delivered === undefined) this.delivered.set(recipient, delivered = new Map())
     return members.flatMap(member => {
       const outcome = member.outcome
       if (outcome === undefined || member.status === 'pending' || member.status === 'running'
-        || delivered.get(member.name) === outcome) return []
-      delivered.set(member.name, outcome)
+        || !this.claims.claim(recipient, member.name, outcome)) return []
       return [{ worker: member.name, status: outcome.status ?? outcome.kind,
         ...compactOutcome(outcome, budget) }]
     })
   }
 
   isDelivered(recipient: string, member: AgentTeamMember): boolean {
-    return member.outcome !== undefined && this.delivered.get(recipient)?.get(member.name) === member.outcome
+    return member.outcome !== undefined && this.claims.isClaimed(recipient, member.name, member.outcome)
   }
 
   /** Claims returned by cancelled joins, so a managed requeue can deliver the exact released outcome. */
@@ -70,10 +68,8 @@ export class TeamResults {
     return {
       take: () => { claims.length = 0; return captured.splice(0) },
       release: () => {
-        const delivered = this.delivered.get(recipient)
         for (const { name, outcome } of claims) {
-          if (delivered?.get(name) !== outcome) continue
-          delivered.delete(name)
+          if (!this.claims.release(recipient, name, outcome)) continue
           let released = this.released.get(recipient)
           if (released === undefined) this.released.set(recipient, released = new Map())
           released.delete(name)
@@ -100,14 +96,14 @@ export class TeamResults {
   /** Closed members stay retrievable, oldest first out past a fixed bound. */
   archive(member: AgentTeamMember): void {
     // A closed recipient cannot resume its receipts or released claims.
-    this.delivered.delete(member.name)
+    this.claims.forgetRecipient(member.name)
     this.released.delete(member.name)
     this.archived.delete(member.name)
     this.archived.set(member.name, { ...member, status: 'idle' })
     for (const name of this.archived.keys()) {
       if (this.archived.size <= MAX_ARCHIVED) break
       this.archived.delete(name)
-      for (const delivered of this.delivered.values()) delivered.delete(name)
+      this.claims.forgetWorker(name)
     }
   }
   forget(name: string): void { this.archived.delete(name) }
@@ -118,7 +114,7 @@ export class TeamResults {
       return member === undefined ? [] : [member]
     })
   }
-  clear(): void { this.delivered.clear(); this.archived.clear(); this.collectors.clear(); this.released.clear() }
+  clear(): void { this.claims.clear(); this.archived.clear(); this.collectors.clear(); this.released.clear() }
 }
 
 /** Shared compact result shape for lean waits and batch joins on either model surface. */

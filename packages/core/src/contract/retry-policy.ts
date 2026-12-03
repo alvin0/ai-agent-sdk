@@ -12,6 +12,8 @@
 
 import { EMPTY_RESPONSE_CODE } from '../errors/agent-sdk-error.ts'
 import { MODEL_ERROR_CODES } from '../errors/model-error.ts'
+import { getRustRuntime } from '../internal/rust-runtime/index.ts'
+import { admitRetry, RetryAdmission, RetryFacts } from '../internal/rust-runtime/retry.ts'
 
 /**
  * Largest delay a timer can hold (`2**31 - 1` ms, ~24.9 days).
@@ -101,6 +103,15 @@ export interface ResolvedAlwaysRetryPolicy extends ResolvedRetryBackoff {
 /** Immutable policy, captured when a route is registered. */
 export type ResolvedRetryPolicy = ResolvedNormalRetryPolicy | ResolvedAlwaysRetryPolicy
 
+// A caller can supply a structural policy with observable property accessors.
+const capturedPolicies = new WeakSet<ResolvedRetryPolicy>()
+
+function capturePolicy(policy: ResolvedRetryPolicy): ResolvedRetryPolicy {
+  const captured = Object.freeze(policy)
+  capturedPolicies.add(captured)
+  return captured
+}
+
 const NORMAL_POLICY_KEYS: ReadonlySet<string> = new Set([
   'mode', 'maxRetries', 'retryableCodes', 'backoff',
 ])
@@ -171,7 +182,7 @@ export function resolveRetryPolicy(
   path: string,
 ): ResolvedRetryPolicy {
   if (config === undefined) {
-    return Object.freeze({
+    return capturePolicy({
       mode: 'normal' as const,
       maxRetries: DEFAULT_MAX_RETRIES,
       retryableCodes: DEFAULT_RETRYABLE_CODES,
@@ -188,7 +199,7 @@ export function resolveRetryPolicy(
         throw new Error(`${path}.maxRetries must be a non-negative safe integer`)
       }
       validateRetryableCodes(retryableCodes, path)
-      return Object.freeze({
+      return capturePolicy({
         mode: 'normal' as const,
         maxRetries,
         retryableCodes: Object.freeze([...retryableCodes]),
@@ -197,7 +208,7 @@ export function resolveRetryPolicy(
     }
     case 'always':
       validateKeys(config, ALWAYS_POLICY_KEYS, path)
-      return Object.freeze({
+      return capturePolicy({
         mode: 'always' as const,
         ...resolveBackoff(config.backoff, `${path}.backoff`),
       })
@@ -222,6 +233,29 @@ export function backoffDelayMs(
   policy: ResolvedRetryPolicy,
   attempt: number,
   random: () => number = Math.random,
+): number {
+  const runtime = getRustRuntime()
+  if (runtime === undefined || !capturedPolicies.has(policy) || !exactExponent(attempt)) {
+    return compatibilityBackoff(policy, attempt, random)
+  }
+  const sample = random()
+  if (typeof sample !== 'number') return compatibilityBackoff(policy, attempt, () => sample)
+  return runtime.retryBackoffDelay(new Float64Array([
+    policy.initialDelayMs, policy.maxDelayMs, policy.jitterRatio, attempt, sample,
+  ]))
+}
+
+function exactExponent(attempt: number): boolean {
+  // Runtime-specific implementations of the fractional power can round differently.
+  return typeof attempt === 'number' && (
+    Number.isInteger(attempt) || Number.isNaN(attempt) || attempt <= 1 || attempt >= 1025
+  )
+}
+
+function compatibilityBackoff(
+  policy: ResolvedRetryPolicy,
+  attempt: number,
+  random: () => number,
 ): number {
   // Clamp the exponent before shifting: 2 ** 100000 is Infinity, and
   // Infinity * jitter would defeat the Math.min bound below.
@@ -250,12 +284,19 @@ export function retryDelayMs(
   attempt: number,
   random: () => number = Math.random,
 ): number | 'give-up' {
-  const requested = failure.providerRetryAfterMs
-  if (requested !== undefined && Number.isFinite(requested) && requested > 0) {
-    if (requested <= policy.maxDelayMs) return requested
-    return policy.mode === 'always' ? backoffDelayMs(policy, attempt, random) : 'give-up'
+  return requestedDelay(policy, failure.providerRetryAfterMs) ?? backoffDelayMs(policy, attempt, random)
+}
+
+function requestedDelay(policy: ResolvedRetryPolicy, requested: number | undefined): number | 'give-up' | undefined {
+  if (requested === undefined || !Number.isFinite(requested) || requested <= 0) return undefined
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && capturedPolicies.has(policy)) {
+    const delay = runtime.retryDelayPlan(policy.mode === 'always', requested, policy.maxDelayMs)
+    if (delay === 0) return undefined
+    return delay < 0 ? 'give-up' : delay
   }
-  return backoffDelayMs(policy, attempt, random)
+  if (requested <= policy.maxDelayMs) return requested
+  return policy.mode === 'always' ? undefined : 'give-up'
 }
 
 /**
@@ -270,6 +311,7 @@ export function isRetryable(
   code: string,
   attemptsSoFar: number,
 ): boolean {
-  if (policy.mode === 'always') return true
-  return policy.retryableCodes.includes(code) && attemptsSoFar < policy.maxRetries
+  if (policy.mode === 'always') return admitRetry(RetryFacts.Always, attemptsSoFar, 0) === RetryAdmission.Retry
+  if (!policy.retryableCodes.includes(code)) return false
+  return admitRetry(RetryFacts.AllowedCode, attemptsSoFar, policy.maxRetries) === RetryAdmission.Retry
 }

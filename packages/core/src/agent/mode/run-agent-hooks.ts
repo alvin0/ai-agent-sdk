@@ -4,6 +4,7 @@ import { createUserMessage } from '../../message/index.ts'
 import { type RunAgentOptions, type DeepState } from './run-agent.ts'
 import type { TurnEndDecision, TurnHooks } from '../loop/types.ts'
 import { keptAnswerOutcome } from './run-agent-support.ts'
+import { DeepModeDecision, ModeFact, deepModeDecision, observeModeFact } from './support/policy.ts'
 
 export const UNVERIFIED_ANSWER_LIMIT = 3
 
@@ -49,32 +50,29 @@ function appendSelfCheckPrompt(history: RunAgentOptions['history'], state: DeepS
   }) })
 }
 
-function shouldNudgeOrphan(context: Parameters<NonNullable<TurnHooks['onTurnEnd']>>[0], state: DeepState): boolean {
-  return context.outcome.reason.kind === 'completed' && context.canContinue
-    && state.completion !== undefined && state.draftAnswer === undefined && !state.orphanMarkerNudged
-    && state.markerReply && context.outcome.text.trim() === UNCHANGED_ANSWER_MARKER
+type DeepEndFacts = {
+  context: Parameters<NonNullable<TurnHooks['onTurnEnd']>>[0]
+  state: DeepState
+  decision: TurnEndDecision | void | undefined
 }
 
-function shouldRequestSelfCheck(
-  context: Parameters<NonNullable<TurnHooks['onTurnEnd']>>[0], state: DeepState,
-): boolean {
-  return context.outcome.reason.kind === 'completed' && context.canContinue
-    && state.completion === undefined && !state.userAborted
-    
-}
-
-function recordDraft(
-  context: Parameters<NonNullable<TurnHooks['onTurnEnd']>>[0], state: DeepState, draftSeq: number,
-): void {
-  if (context.outcome.text.trim() === '' || context.outcome.text.trim() === UNCHANGED_ANSWER_MARKER) return
-  state.draftAnswer = context.outcome.text
-  state.draftSeq = draftSeq
-}
-
-/** A yield, or a continuation that adds context. An empty one keeps the deep-mode checks. */
-function overridesDeepChecks(decision: TurnEndDecision | void | undefined): decision is TurnEndDecision {
-  if (decision?.kind === 'yield') return true
-  return decision?.kind === 'continue' && (!Array.isArray(decision.messages) || decision.messages.length > 0)
+const hookFacts = {
+  [ModeFact.yieldOverride]: ({ decision }: DeepEndFacts) => decision?.kind === 'yield',
+  [ModeFact.continueWithContext]: ({ decision }: DeepEndFacts) => decision?.kind === 'continue'
+    && (!Array.isArray(decision.messages) || decision.messages.length > 0),
+  [ModeFact.completed]: ({ context }: DeepEndFacts) => context.outcome.reason.kind === 'completed',
+  [ModeFact.canContinue]: ({ context }: DeepEndFacts) => context.canContinue,
+  [ModeFact.hasCompletion]: ({ state }: DeepEndFacts) => state.completion !== undefined,
+  [ModeFact.hasDraft]: ({ state }: DeepEndFacts) => state.draftAnswer !== undefined,
+  [ModeFact.alreadyNudged]: ({ state }: DeepEndFacts) => state.orphanMarkerNudged,
+  [ModeFact.markerReply]: ({ state }: DeepEndFacts) => state.markerReply,
+  [ModeFact.markerText]: ({ context }: DeepEndFacts) => context.outcome.text.trim() === UNCHANGED_ANSWER_MARKER,
+  [ModeFact.userAborted]: ({ state }: DeepEndFacts) => state.userAborted,
+  [ModeFact.incrementAnswers]: ({ state }: DeepEndFacts) => {
+    state.unverifiedAnswers++
+    return state.unverifiedAnswers
+  },
+  [ModeFact.hasText]: ({ context }: DeepEndFacts) => context.outcome.text.trim() !== '',
 }
 
 export function deepHooks(
@@ -86,16 +84,19 @@ export function deepHooks(
       const draftSeq = history.entries().length
       const outcome = keptAnswerOutcome(context.outcome, state)
       const decision = await userHooks?.onTurnEnd?.(outcome === context.outcome ? context : { ...context, outcome })
-      if (overridesDeepChecks(decision)) return decision
-      if (shouldNudgeOrphan(context, state)) {
+      const input = { context, state, decision }
+      const action = deepModeDecision(fact => observeModeFact(hookFacts, input, fact), UNVERIFIED_ANSWER_LIMIT)
+      if (action === DeepModeDecision.honorHook) return decision
+      if (action === DeepModeDecision.nudgeOrphan) {
         state.orphanMarkerNudged = true
         appendOrphanMarkerPrompt(history)
         return
       }
-      if (!shouldRequestSelfCheck(context, state)) return
-      state.unverifiedAnswers++
-      if (state.unverifiedAnswers >= UNVERIFIED_ANSWER_LIMIT) return
-      recordDraft(context, state, draftSeq)
+      if (action === DeepModeDecision.ignore) return
+      if (action === DeepModeDecision.promptWithDraft) {
+        state.draftAnswer = context.outcome.text
+        state.draftSeq = draftSeq
+      }
       appendSelfCheckPrompt(history, state)
       return undefined
     },

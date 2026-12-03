@@ -4,6 +4,7 @@ import type { JsonObject, JsonValue } from '../../primitives/json.ts'
 import type { ContentBlock } from '../../message/content.ts'
 import type { ToolRunContext, ToolDefinition } from './definition.ts'
 import { TOOL_DEFINITION_LIMITS, TOOL_REGISTRY_ERROR_CODES } from './config.ts'
+import { markCapturedOutputSchema } from './output-schema-capture.ts'
 
 type ToolMethod<Args extends readonly unknown[], Result> = (...args: Args) => Result
 
@@ -32,6 +33,7 @@ export function captureToolDefinition<Args>(input: ToolDefinition<Args>): ToolDe
         maxKeyBytes: TOOL_DEFINITION_LIMITS.schemaKeyBytes,
         maxBytes: TOOL_DEFINITION_LIMITS.schemaBytes,
       })
+    if (outputSchema !== undefined) markCapturedOutputSchema(outputSchema)
     const behavior = captureBehavior<Args>(receiver)
     return freezeCapturedTool({ name, description, parameters, outputSchema, behavior })
   } catch (error) {

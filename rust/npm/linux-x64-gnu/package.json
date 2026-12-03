@@ -1,0 +1,30 @@
+{
+  "name": "@alvin0/ai-agent-sdk-core-native-linux-x64-gnu",
+  "version": "0.1.18",
+  "description": "Native Node-API binding for ai-agent-sdk core on linux-x64-gnu",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alvin0/ai-agent-sdk.git",
+    "directory": "rust/npm/linux-x64-gnu"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "libc": [
+    "glibc"
+  ],
+  "files": [
+    "sdk.node",
+    "LICENSE"
+  ],
+  "main": "./sdk.node",
+  "exports": "./sdk.node",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

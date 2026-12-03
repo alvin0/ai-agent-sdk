@@ -140,8 +140,15 @@ describe('protocol-openai-chat-completions public surface', () => {
     expect(Object.keys(pkg.exports).sort()).toEqual(['.', './package.json'])
     expect(pkg.exports['.']).toEqual({
       types: './dist/index.d.ts',
-      import: './dist/index.js',
-      default: './dist/index.js',
+      workerd: './dist-edge/index.js',
+      'edge-light': './dist/index.js',
+      worker: './dist-web/index.js',
+      browser: './dist-web/index.js',
+      deno: './dist-web/index.js',
+      bun: './dist-node/index.js',
+      node: './dist-node/index.js',
+      import: './dist-web/index.js',
+      default: './dist-web/index.js',
     })
     // The built entry comes from `src/index.ts`; that the entry resolves and
     // carries the protocol is asserted against the source barrel, since `dist`
@@ -176,11 +183,14 @@ describe('protocol-openai-chat-completions carries nothing Copilot-specific', ()
     // Named explicitly: a renamed or relocated module must update this list
     // rather than silently drop out of the scan.
     expect(files).toEqual([
+      'chat-policy.ts',
       'contract.ts',
       'errors.ts',
       'index.ts',
+      'internal/rust-runtime.ts',
       'protocol.ts',
       'reasoning.ts',
+      'request-messages.ts',
       'serialize.ts',
       'stream-support.ts',
       'think-tags.ts',

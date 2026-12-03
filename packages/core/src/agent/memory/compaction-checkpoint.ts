@@ -1,3 +1,4 @@
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import { systemRandomId } from '../../platform/adapter.ts'
 import { createUserMessage, type Message } from '../../message/index.ts'
 import type { History } from '../history/history.ts'
@@ -26,13 +27,36 @@ export function errorCode(error: unknown): string | undefined {
     : undefined
 }
 
-export function pressureBackoffReason(input: {
+interface PressureOutcome {
   readonly trigger: CompactionTrigger
   readonly thresholdTokens: number | undefined
   readonly estimatedTokensBefore: number
   readonly estimatedTokensAfter: number
   readonly estimatedNonCompactableTokens: number
-}): CompactionBackoffReason | undefined {
+}
+
+export function pressureBackoffReason(input: PressureOutcome, captured = false): CompactionBackoffReason | undefined {
+  if (captured) {
+    const policy = getRustRuntime()?.compactionPressureBackoff
+    if (policy !== undefined) return capturedPressureBackoff(input, policy)
+  }
+  return compatiblePressureBackoff(input)
+}
+
+function capturedPressureBackoff(
+  input: PressureOutcome, policy: (threshold: number, before: number, after: number, nonCompactable: number) => number,
+): CompactionBackoffReason | undefined {
+  if (input.trigger !== 'pressure' || input.thresholdTokens === undefined) return undefined
+  switch (policy(
+    input.thresholdTokens, input.estimatedTokensBefore, input.estimatedTokensAfter, input.estimatedNonCompactableTokens,
+  )) {
+    case 1: return 'unreachable-threshold'
+    case 2: return 'low-savings'
+    default: return undefined
+  }
+}
+
+function compatiblePressureBackoff(input: PressureOutcome): CompactionBackoffReason | undefined {
   if (input.trigger !== 'pressure' || input.thresholdTokens === undefined
     || input.estimatedTokensAfter < input.thresholdTokens) return undefined
   if (input.estimatedNonCompactableTokens >= input.thresholdTokens) {

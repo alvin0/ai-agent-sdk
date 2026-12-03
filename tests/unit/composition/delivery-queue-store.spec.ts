@@ -74,6 +74,24 @@ describe('delivery queue admission and priority eviction', () => {
     expect(staged).toHaveBeenCalledTimes(2)
   })
 
+  it('rechecks capacity after re-entrant eviction and preserves actual insertion order', () => {
+    const { resource, staging } = context()
+    const evicted: number[] = []
+    const store = new DeliveryQueueStore(resource, staging, { maxEvents: 2 }, { onEvict(entry) {
+      evicted.push(entry.sequence!)
+      if (entry.sequence === 2) store.admitEvent(withPriority(4, 'normal'))
+    } })
+    store.admitEvent(withPriority(1, 'normal'))
+    store.admitEvent(withPriority(2, 'verbose'))
+    expect(store.admitEvent(withPriority(3, 'normal')).status).toBe('accepted')
+    expect(store.activeEntries().map(entry => entry.sequence)).toEqual([4, 3])
+    expect(store.activeEntries().map(entry => entry.ordinal)).toEqual([4, 3])
+    expect(evicted).toEqual([2, 1])
+    expect(store.admitEvent(withPriority(5, 'normal')).status).toBe('accepted')
+    expect(store.activeEntries().map(entry => entry.sequence)).toEqual([3, 5])
+    expect(evicted).toEqual([2, 1, 4])
+  })
+
   it('enforces serialized byte capacity independently and counts exact evicted bytes', () => {
     const probe = context(), prepared = probe.store.admitEvent(withPriority(1, 'normal')).entry!
     const wire = oneItemBatchBytes(probe.resource, prepared.item as ObservationEvent)

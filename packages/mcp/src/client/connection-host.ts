@@ -37,9 +37,10 @@ export interface McpConnectionHost {
   pendingToolSyncs: number
   readonly reconnectAttempts: number
   catalogRevision: number
-  connectedAt: number | undefined
   readonly closed: boolean
   currentState: McpClientState
+  acceptsGeneration(generation: Client): boolean
+  markConnected(at: number): void
   generationDown(generation: Client): void
   scheduleReconnect(error: Error): void
   closeGeneration(generation: Client): Promise<boolean>

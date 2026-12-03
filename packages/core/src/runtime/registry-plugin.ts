@@ -5,12 +5,13 @@ import { PLUGIN_ERROR_CODES, PluginError, type AdapterRegistrationHandle,
   type PluginRegistrationHandle, type StreamMiddleware } from '../plugin/provider-plugin.ts'
 import type { RuntimeAdapterRegistration } from './model-stream.ts'
 import { releaseOnce } from '../primitives/release.ts'
+import type { RegistryAdapterStore } from './registry-topology.ts'
 
 type AdapterRegistration = RuntimeAdapterRegistration
 interface PluginOwner { readonly pluginId: string; readonly family: string }
 
 export interface PluginInstallationHost {
-  readonly adapters: Map<string, AdapterRegistration>
+  readonly adapters: RegistryAdapterStore
   readonly middleware: StreamMiddleware[]
   readonly plugins: Map<string, InstalledPlugin>
   prepareRoutes(routes: readonly string[], adapter: ModelAdapter, owned: ReadonlySet<string>,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ModelAdapter, ModelRegistry, ToolCallId, createUserMessage } from '@alvin0/ai-agent-sdk-core'
 import type { GenerateOptions, StreamChunk } from '@alvin0/ai-agent-sdk-core'
-import { defineAgent, defineTool, type AgentSessionSnapshot } from '@alvin0/ai-agent-sdk-core/agent'
+import { defineAgent, defineTool, History, type AgentSessionSnapshot } from '@alvin0/ai-agent-sdk-core/agent'
 
 /**
  * Live finding (chat-agents S10): a steer that arrives while a model round is
@@ -31,6 +31,34 @@ describe('AgentSession.inject during a run', () => {
     expect(requests).toHaveLength(2)
     expect(requests[1]?.messages.at(-1)?.source).toEqual({ kind: 'app', producer: 'managed-team' })
     expect(session.hasUnansweredInput()).toBe(false)
+  })
+
+
+  it('preserves the read order of a foreign history with an interrupted latest message', () => {
+    const reads: string[] = []
+    const interrupted = createUserMessage({
+      source: { kind: 'app', producer: 'turn-interrupted' }, content: [{ type: 'text', text: 'interrupted' }],
+    })
+    const older = createUserMessage({
+      source: { kind: 'user' }, content: [{ type: 'text', text: 'older user request' }],
+    })
+    class ForeignHistory extends History {
+      override messages() {
+        return [
+          { ...older, get source(): never { throw new Error('older source was inspected') } },
+          {
+            ...interrupted,
+            get role(): never { throw new Error('interrupted role was inspected') },
+            get source() { reads.push('source'); return interrupted.source },
+          },
+        ]
+      }
+    }
+    const session = defineAgent({
+      id: 'foreign-history', provider: 'fixture', model: 'm', instructions: 'x', compaction: false,
+    }).createSession({ registry: new ModelRegistry(), history: new ForeignHistory() })
+    expect(session.hasUnansweredInput()).toBe(false)
+    expect(reads).toEqual(['source', 'source'])
   })
 
   it.each(['empty', 'whitespace', 'reasoning'] as const)('does not complete a steer with a previous answer after a %s reply', async reply => {

@@ -5,6 +5,7 @@ import {
   type NativeWebSearchTool, type ToolChoice, type ToolSchema,
 } from '@alvin0/ai-agent-sdk-core'
 import type { ResponsesDialect, WireTool, WireToolChoice, WireTextControls } from './wire.ts'
+import { getWireRuntime } from './internal/rust-runtime.ts'
 
 export function toolChoiceOf(choice: ToolChoice): WireToolChoice {
   if (typeof choice === 'string') return choice
@@ -77,10 +78,11 @@ export function textControls(
   dialect: ResponsesDialect,
 ): WireTextControls | undefined {
   if (format === undefined) return undefined
-  if (format.type === 'text') {
-    return dialect.structuredOutputs ? { format: { type: 'text' } } : undefined
-  }
-  if (!dialect.structuredOutputs) {
+  const text = format.type === 'text'
+  const supported = Boolean(dialect.structuredOutputs)
+  const choice = getWireRuntime()?.responsesOutputFormat(text, supported) ?? compatibilityOutputFormat(text, supported)
+  if (text) return choice === 1 ? { format: { type: 'text' } } : undefined
+  if (choice === 3) {
     throw new ModelError(
       'This Responses endpoint does not support JSON Schema output',
       MODEL_ERROR_CODES.INVALID_REQUEST,
@@ -94,6 +96,11 @@ export function textControls(
       strict: true,
     },
   }
+}
+
+function compatibilityOutputFormat(text: boolean, supported: boolean): number {
+  if (text) return supported ? 1 : 0
+  return supported ? 2 : 3
 }
 
 export function toolsOptions(request: ProtocolRequest) {

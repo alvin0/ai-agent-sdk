@@ -31,6 +31,8 @@ import type { ModelInvocationContext } from '../observation/report.ts'
 import { systemMonotonicNow } from '../platform/adapter.ts'
 import type { ReplayEnvelope, StreamChunk } from '../stream/chunk.ts'
 import { RetryAttemptRunner } from './retry-attempt.ts'
+import { createFailoverRoutes } from './failover-routes.ts'
+import { getRustRuntime } from '../internal/rust-runtime/index.ts'
 
 /** One way to serve the failover route. */
 export interface FailoverMember {
@@ -94,21 +96,44 @@ const NOT_FAILOVER = new Set<string>([
   CONTEXT_WINDOW_EXCEEDED_CODE,
 ])
 
+const FailureClass = { Transient: 0, Auth: 1, Quota: 2, RateLimit: 3, Ineligible: 4 } as const
+
+function rustFailureClass(code: string): number | undefined {
+  return typeof code === 'string' ? getRustRuntime()?.failoverClassification(code) : undefined
+}
+
 /** The default {@link WithFailoverOptions.shouldFailover}. */
-export function defaultShouldFailover(failure: ModelFailure): boolean { return !NOT_FAILOVER.has(failure.code) }
+export function defaultShouldFailover(failure: ModelFailure): boolean {
+  const code = failure.code
+  const classification = rustFailureClass(code)
+  return classification === undefined ? !NOT_FAILOVER.has(code) : classification !== FailureClass.Ineligible
+}
 
 /** The default {@link WithFailoverOptions.cooldownMs}. */
 export function defaultFailoverCooldownMs(failure: ModelFailure): number {
   const code = failure.code
-  if (code === QUOTA_EXCEEDED_CODE) return failure.providerRetryAfterMs ?? FAILOVER_POLICY.quotaCooldownMs
-  if (code === MODEL_ERROR_CODES.RATE_LIMIT) return failure.providerRetryAfterMs ?? FAILOVER_POLICY.rateLimitCooldownMs
+  return classifiedCooldown(failure, rustFailureClass(code) ?? compatibilityCooldownClass(code))
+}
+
+function compatibilityCooldownClass(code: string): number {
+  if (code === QUOTA_EXCEEDED_CODE) return FailureClass.Quota
+  if (code === MODEL_ERROR_CODES.RATE_LIMIT) return FailureClass.RateLimit
   // Credential failures surface under provider-specific codes (re-auth required, missing credentials),
   // but a lock, conflict, limit or transient failure while handling credentials is not a rejected login.
   if (code === MODEL_ERROR_CODES.AUTH
     || (/AUTH|CREDENTIAL|TOKEN/.test(code) && !/CONFLICT|LOCK|TRANSIENT|TIMEOUT|LIMIT/.test(code))) {
-    return FAILOVER_POLICY.authCooldownMs
+    return FailureClass.Auth
   }
-  return FAILOVER_POLICY.transientCooldownMs
+  return FailureClass.Transient
+}
+
+function classifiedCooldown(failure: ModelFailure, classification: number): number {
+  switch (classification) {
+    case FailureClass.Quota: return failure.providerRetryAfterMs ?? FAILOVER_POLICY.quotaCooldownMs
+    case FailureClass.RateLimit: return failure.providerRetryAfterMs ?? FAILOVER_POLICY.rateLimitCooldownMs
+    case FailureClass.Auth: return FAILOVER_POLICY.authCooldownMs
+    default: return FAILOVER_POLICY.transientCooldownMs
+  }
 }
 
 /** Key under which a member's replay state records the member that produced it. */
@@ -122,10 +147,7 @@ interface PreparedMember {
 class FailoverAdapter extends ModelAdapter {
   private readonly members: readonly FailoverMember[]
   private readonly options: WithFailoverOptions
-  /** Monotonic time until which each member is skipped. */
-  private readonly coolingUntil: number[]
-  /** Times each member was cooled down, so a call that started before one does not clear it. */
-  private readonly trips: number[]
+  private readonly routes: ReturnType<typeof createFailoverRoutes>
 
   constructor(members: readonly FailoverMember[], options: WithFailoverOptions) {
     super()
@@ -136,8 +158,7 @@ class FailoverAdapter extends ModelAdapter {
     }
     this.members = Object.freeze([...members])
     this.options = options
-    this.coolingUntil = members.map(() => 0)
-    this.trips = members.map(() => 0)
+    this.routes = createFailoverRoutes(members.length)
   }
 
   override providerInfo(provider: string): ProviderInfo {
@@ -216,12 +237,12 @@ class FailoverAdapter extends ModelAdapter {
     let failure: ModelFailure | undefined
     for (let position = 0; position < order.length; position++) {
       const index = order[position]!
-      const trips = this.trips[index]
+      const trips = this.routes.generation(index)
       const attempt = yield* new RetryAttemptRunner({})
         .runAttempt(this.memberRequest(options, index), this.dispatcher(index, context, first))
       if (attempt.kind === 'forward') {
         // A failure another call saw while this one ran is newer news than this success.
-        if (this.trips[index] === trips) this.coolingUntil[index] = 0
+        this.routes.succeed(index, trips)
         for await (const chunk of attempt.chunks) yield tagReplay(chunk, this.memberId(index))
         return
       }
@@ -271,13 +292,8 @@ class FailoverAdapter extends ModelAdapter {
   }
 
   /** Members not cooling down in priority order, then cooling ones, soonest-recovering first. */
-  private order(): number[] {
-    const now = this.now()
-    const indexes = this.members.map((_member, index) => index)
-    const ready = indexes.filter(index => this.coolingUntil[index]! <= now)
-    const cooling = indexes.filter(index => this.coolingUntil[index]! > now)
-      .sort((left, right) => this.coolingUntil[left]! - this.coolingUntil[right]!)
-    return [...ready, ...cooling]
+  private order(): readonly number[] | Uint32Array {
+    return this.routes.order(this.now())
   }
 
   private eligible(failure: ModelFailure): boolean {
@@ -287,10 +303,7 @@ class FailoverAdapter extends ModelAdapter {
   private trip(provider: string, index: number, failure: ModelFailure, next: number | undefined): void {
     let cooldownMs: number
     try { cooldownMs = (this.options.cooldownMs ?? defaultFailoverCooldownMs)(failure) } catch { cooldownMs = 0 }
-    cooldownMs = Number.isFinite(cooldownMs) ? Math.min(Math.max(cooldownMs, 0), FAILOVER_POLICY.maxCooldownMs) : 0
-    // Concurrent calls can trip one member with different failures: the longest cooldown holds.
-    this.coolingUntil[index] = Math.max(this.coolingUntil[index]!, this.now() + cooldownMs)
-    this.trips[index]!++
+    cooldownMs = this.routes.trip(index, this.now(), Number.isFinite(cooldownMs) ? cooldownMs : 0)
     try {
       this.options.onFailover?.({
         provider, from: this.memberId(index), to: next === undefined ? undefined : this.memberId(next), failure,

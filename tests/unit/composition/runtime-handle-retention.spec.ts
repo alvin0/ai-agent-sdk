@@ -9,4 +9,4 @@ it('releases completed session ownership while retaining handles, iterators, res
   expect(() => execFileSync(process.execPath, [
     '--expose-gc', '--experimental-transform-types', '--no-warnings', script,
   ], { timeout: 15_000, stdio: 'pipe' })).not.toThrow()
-})
+}, 20_000)

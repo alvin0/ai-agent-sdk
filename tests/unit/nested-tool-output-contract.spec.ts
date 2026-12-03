@@ -11,7 +11,7 @@ import {
 import { checkOutputSchema, outputSchemaSupported } from '../../packages/core/src/agent/tool/output-schema.ts'
 import { ToolRegistry } from '../../packages/core/src/agent/tool/registry.ts'
 import { createSpanId, createTraceId } from '../../packages/core/src/agent/trace/trace.ts'
-import { ToolCallId } from '../../packages/core/src/primitives/index.ts'
+import { detachedFrozen, ToolCallId } from '../../packages/core/src/primitives/index.ts'
 import type { JsonObject, JsonValue } from '../../packages/core/src/primitives/index.ts'
 import { RecordingLogger } from './fixtures/integration-logger.ts'
 
@@ -46,7 +46,10 @@ async function runWith(
     signal: new AbortController().signal,
     parentTrace: { traceId: createTraceId(), spanId: createSpanId(), parentSpanId: null } as never,
     ...maxResultBytes === undefined ? {} : { maxResultBytes },
-  }, { admissionLimit: 24, programs: new Map([['run_program', { allow: children.map(child => child.name), maxCalls: 10 }]]) })
+  }, {
+    admissionLimit: 24,
+    programs: new Map([['run_program', { allow: children.map(child => child.name), maxCalls: 10 }]]),
+  })
   return { outcome, seen, catalog, tools }
 }
 
@@ -73,6 +76,80 @@ describe('output schema subset', () => {
     expect(checkOutputSchema({ type: 'object', properties: { a: { oneOf: [] } } }, {})).toBe('unsupported')
     expect(checkOutputSchema({ type: 'array', items: { pattern: '^x' } }, [])).toBe('unsupported')
   })
+
+  it('keeps exact enum and UTF-16 semantics for captured output schemas', () => {
+    const definition = child('text', '', {
+      type: 'string', enum: ['🐶', '\ud800', 'two'], minLength: 1, maxLength: 1,
+    })
+    const schema = definition.experimentalOutputSchema!
+    expect(outputSchemaSupported(schema)).toBe(true)
+    expect(checkOutputSchema(schema, '🐶')).toBe('valid')
+    expect(checkOutputSchema(schema, '\ud800')).toBe('valid')
+    expect(checkOutputSchema(schema, '\udc00')).toBe('invalid')
+    expect(checkOutputSchema(schema, 'two')).toBe('invalid')
+  })
+
+  it('gives visit exhaustion precedence over an invalid visited item', () => {
+    const schema = child('rows', [], { type: 'array', items: { minimum: 0 } }).experimentalOutputSchema!
+    const values = Array<number>(100_000).fill(1)
+    values[0] = -1
+    expect(checkOutputSchema(schema, values.slice(1))).toBe('valid')
+    expect(checkOutputSchema(schema, values)).toBe('unsupported')
+  })
+
+  it('compares captured enums and constants by original JSON structure', () => {
+    const value = detachedFrozen({
+      row: [0, { '1': 'one', '0': 'zero', text: '\ud800' }],
+      extra: '🐶',
+    })
+    const expected = { '0': 'zero', text: '\ud800', '1': 'one' }
+    const schema = child('structured', null, {
+      type: 'object',
+      properties: { row: { const: [-0, expected] } },
+      required: ['row'],
+      additionalProperties: { type: 'string', minLength: 1, maxLength: 1 },
+      enum: [{ extra: '🐶', row: [0, expected] }],
+    }).experimentalOutputSchema!
+    expect(checkOutputSchema(schema, value)).toBe('valid')
+    expect(checkOutputSchema(schema, detachedFrozen({ ...value, row: [0, { ...expected, text: '\udc00' }] })))
+      .toBe('invalid')
+    expect(checkOutputSchema(schema, detachedFrozen({ ...value, extra: 'ab' }))).toBe('invalid')
+    const duplicate = child('duplicate', null, { enum: [{ amount: -0 }, { amount: 0 }] }).experimentalOutputSchema!
+    expect(checkOutputSchema(duplicate, detachedFrozen({ amount: 0 }))).toBe('unsupported')
+  })
+
+  it('keeps original JSON equality after a host serializer changes', () => {
+    const schema = child('hooked', null, { const: { kind: 'expected' } }).experimentalOutputSchema!
+    const value = detachedFrozen({ kind: 'actual' })
+    expect(checkOutputSchema(schema, value)).toBe('invalid')
+    const original = JSON.stringify
+    let verdict: ReturnType<typeof checkOutputSchema> | undefined
+    try {
+      JSON.stringify = () => 'same'
+      verdict = checkOutputSchema(schema, value)
+    } finally {
+      JSON.stringify = original
+    }
+    expect(verdict).toBe('valid')
+    expect(checkOutputSchema(schema, value)).toBe('invalid')
+  })
+
+  it('does not inspect untrusted accessor values before the original subset gate', () => {
+    const fail = new Error('must read getter in legacy traversal')
+    const live = { get value(): never { throw fail } }
+    const supported = child('live', null, { type: 'object' }).experimentalOutputSchema!
+    const unsupported = child('ignored', null, { pattern: '' }).experimentalOutputSchema!
+    expect(checkOutputSchema(unsupported, live)).toBe('unsupported')
+    expect(() => checkOutputSchema(supported, live)).toThrow(fail)
+  })
+
+  it('keeps accessor errors from the original uncaptured schema', () => {
+    const failure = new Error('schema getter failed')
+    const schema = { pattern: '^x', get enum(): JsonValue { throw failure } }
+    let thrown: unknown
+    try { checkOutputSchema(schema, 'x') } catch (error: unknown) { thrown = error }
+    expect(thrown).toBe(failure)
+  })
 })
 
 describe('PTC-A10: output contracts reach programs without guessing', () => {
@@ -80,22 +157,25 @@ describe('PTC-A10: output contracts reach programs without guessing', () => {
     const run = await runWith([
       child('typed', { id: 'r1', total: 4 }, ROW_SCHEMA),
       child('wrong', { id: 'r1', total: 'four' }, ROW_SCHEMA),
+      child('below', { id: 'r1', total: -1 }, ROW_SCHEMA),
       child('untyped', { anything: true }),
       child('exotic', { id: 'r1' }, { anyOf: [{ type: 'object' }] }),
       child('absent-exotic', {}, { type: 'object', properties: { unused: { oneOf: [{ type: 'string' }] } } }),
     ], async port => {
-      for (const name of ['typed', 'wrong', 'untyped', 'exotic', 'absent-exotic']) await port.call(name, {})
+      for (const name of ['typed', 'wrong', 'below', 'untyped', 'exotic', 'absent-exotic']) await port.call(name, {})
       return 'done'
     })
     expect(run.seen).toEqual([
       { ok: true, value: { id: 'r1', total: 4 }, schema: 'validated' },
+      expect.objectContaining({ ok: false, code: NESTED_TOOL_ERROR_CODES.OUTPUT_SCHEMA_MISMATCH }),
       expect.objectContaining({ ok: false, code: NESTED_TOOL_ERROR_CODES.OUTPUT_SCHEMA_MISMATCH }),
       { ok: true, value: { anything: true }, schema: 'unchecked' },
       { ok: true, value: { id: 'r1' }, schema: 'unchecked' },
       { ok: true, value: {}, schema: 'unchecked' },
     ])
     expect(run.catalog.map(entry => [entry.name, entry.output])).toEqual([
-      ['typed', 'declared'], ['wrong', 'declared'], ['untyped', 'unknown'], ['exotic', 'unsupported'],
+      ['typed', 'declared'], ['wrong', 'declared'], ['below', 'declared'], ['untyped', 'unknown'],
+      ['exotic', 'unsupported'],
       ['absent-exotic', 'unsupported'],
     ])
   })
@@ -119,7 +199,11 @@ describe('PTC-A15: output metadata survives capture and MCP, and stays off the p
     expect(Object.isFrozen(captured.experimentalOutputSchema)).toBe(true)
     const deep: Record<string, JsonValue> = {}
     let cursor = deep
-    for (let depth = 0; depth < 200; depth++) { const next: Record<string, JsonValue> = {}; cursor.properties = next; cursor = next }
+    for (let depth = 0; depth < 200; depth++) {
+      const next: Record<string, JsonValue> = {}
+      cursor.properties = next
+      cursor = next
+    }
     expect(() => child('deep', {}, deep as JsonObject)).toThrow()
   })
 
@@ -145,13 +229,18 @@ describe('PTC-A15: output metadata survives capture and MCP, and stays off the p
         content: [{ type: 'text', text: 'row r9' }], structuredContent: { id: 'r9', total: 2 },
       })) as unknown as typeof generation.callTool
       await connection.refreshTools()
-      const snapshot = () => connection.snapshot({ signal: new AbortController().signal, logger: new RecordingLogger() })
+      const snapshot = () => connection.snapshot({
+        signal: new AbortController().signal, logger: new RecordingLogger(),
+      })
       const first = snapshot().tools[0]!
       expect(first.experimentalOutputSchema).toEqual({
         type: 'object', properties: { structuredContent: ROW_SCHEMA }, required: ['structuredContent'],
       })
-      const run = await runWith([first as unknown as ToolDefinition], async port => (await port.call(first.name, {})) as never)
-      expect(run.seen[0]).toMatchObject({ ok: true, schema: 'validated', value: { structuredContent: { id: 'r9', total: 2 } } })
+      const run = await runWith([first as unknown as ToolDefinition],
+        async port => (await port.call(first.name, {})) as never)
+      expect(run.seen[0]).toMatchObject({
+        ok: true, schema: 'validated', value: { structuredContent: { id: 'r9', total: 2 } },
+      })
       await connection.refreshTools()
       // A new catalog revision is a new definition: a program that captured
       // the old one sees it as stale instead of silently switching contracts.

@@ -6,6 +6,7 @@ import { MODEL_ERROR_CODES, ModelError } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolRequest } from './contract.ts'
 import type { WireCacheControl, WireOutputConfig, WireThinking, WireTool, WireToolChoice } from './wire.ts'
 import type { ThinkingBudgets, AnthropicSerializeOptions, AnthropicReasoningFormat } from './serialize-types.ts'
+import { getWireRuntime } from './internal/rust-runtime.ts'
 
 export function toolChoiceOf(choice: ToolChoice): WireToolChoice {
   if (choice === 'auto') return { type: 'auto' }
@@ -64,9 +65,17 @@ export function thinkingFromBudget(
   const requested = budgets[effort]
   if (requested === undefined || requested <= 0) return { type: 'disabled' }
   // Leave at least a quarter of the budget for the visible answer.
-  const capped = Math.min(requested, Math.floor(maxTokens * 0.75))
+  const capped = thinkingBudget(requested, maxTokens)
   // This API's own floor for extended thinking.
   return capped < 1_024 ? { type: 'disabled' } : { type: 'enabled', budget_tokens: capped }
+}
+
+function thinkingBudget(requested: number, maxTokens: number): number {
+  if (typeof requested === 'number' && typeof maxTokens === 'number') {
+    const runtime = getWireRuntime()
+    if (runtime !== undefined) return runtime.anthropicThinkingBudget(requested, maxTokens)
+  }
+  return Math.min(requested, Math.floor(maxTokens * 0.75))
 }
 
 export function outputConfig(

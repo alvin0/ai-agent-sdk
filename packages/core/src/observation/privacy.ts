@@ -1,4 +1,7 @@
 import {
+  normalizedKey, observationKeyFlags, MAX_KEY_LENGTH, SECRET_KEY, CONTENT_KEY, SAFE_HEADER,
+} from './privacy-keys.ts'
+import {
   deepFreeze,
   type JsonObject,
   type JsonValue,
@@ -16,10 +19,11 @@ import {
 import type { ContentRedactor, ObservationContentPolicy } from './telemetry-types.ts'
 
 const MAX_TOP_LEVEL_FIELDS = 64
-const MAX_KEY_LENGTH = 128
 const MAX_STRING_LENGTH = 2_048
 const MAX_ARRAY_LENGTH = 100
 const MAX_DEPTH = 8
+export { isSecretKey } from './privacy-keys.ts'
+
 export const MAX_EVENT_BYTES = 64 * 1024
 const REDACTED = '[REDACTED]'
 
@@ -33,12 +37,6 @@ const EVENT_NAMES = new Set<ObservationEventName>([
 ])
 const PHASES = new Set<ObservationPhase>(['start', 'end', 'point'])
 const PRIORITIES = new Set<ObservationPriority>(['critical', 'normal', 'verbose'])
-const CONTENT_KEYS = new Set([
-  'answer', 'arguments', 'body', 'completion', 'content', 'document', 'filecontent', 'filedata', 'image',
-  'input', 'messages', 'output', 'prompt', 'reasoning', 'requestbody', 'responsebody',
-  'result', 'text', 'toolarguments', 'toolresult',
-])
-const SAFE_HEADER_NAMES = new Set(['accept', 'content-type', 'request-id', 'traceparent', 'user-agent'])
 const OPTIONAL_CORRELATION_KEYS = [
   'conversationId', 'turnId', 'modelCallId', 'attemptId', 'toolCallId',
   'providerRequestId', 'sessionId',
@@ -52,17 +50,6 @@ interface PrivacyOptions {
 
 function safeRead(source: unknown, key: PropertyKey): unknown {
   try { return Reflect.get(source as object, key) } catch { return undefined }
-}
-
-function normalizedKey(key: string): string {
-  return key.toLowerCase().replace(/[^a-z0-9]/g, '')
-}
-
-export function isSecretKey(key: string): boolean {
-  const normalized = normalizedKey(key)
-  return ['authorization', 'proxyauthorization', 'cookie', 'setcookie'].includes(normalized)
-    || ['apikey', 'accesstoken', 'refreshtoken', 'idtoken', 'clientsecret', 'password', 'sessionsecret']
-      .some(part => normalized.includes(part))
 }
 
 function contentMetadata(value: unknown): JsonObject {
@@ -99,12 +86,13 @@ export function redactInlineSecrets(value: string): string {
 interface CloneState {
   readonly options: PrivacyOptions
   readonly seen: WeakSet<object>
+  readonly keyFlags: Map<string, number>
   truncated: boolean
 }
 
 /** Internal composition helper: apply the same recursive content/secret policy before retaining logger child fields. */
 export function sanitizeObservationData(value: unknown, options: PrivacyOptions): JsonObject {
-  const state: CloneState = { options, seen: new WeakSet(), truncated: false }
+  const state: CloneState = { options, seen: new WeakSet(), keyFlags: new Map(), truncated: false }
   const cloned = cloneValue(value, ['data'], 0, state)
   if (cloned === null || Array.isArray(cloned)
     || typeof cloned !== 'object') throw new TypeError('observation data must be an object')
@@ -128,7 +116,7 @@ function cloneValue(value: unknown, path: readonly string[], depth: number, stat
 
 function cloneString(value: string, path: readonly string[], state: CloneState): string {
   const content = state.options.content === 'redacted'
-    && path.some(key => CONTENT_KEYS.has(normalizedKey(key)))
+    && path.some(key => (classifyKey(normalizedKey(key), state) & CONTENT_KEY) !== 0)
   const filtered = content ? redactContent(value, path, state.options.redactors) : value
   const redacted = redactInlineSecrets(filtered)
   if (redacted.length > MAX_STRING_LENGTH) state.truncated = true
@@ -175,13 +163,26 @@ function cloneRecordEntry(value: object, originalKey: string, context: {
   readonly path: readonly string[]; readonly depth: number; readonly state: CloneState; readonly headers: boolean
 }): JsonValue | undefined {
   const { path, depth, state, headers } = context
-  if (headers && !SAFE_HEADER_NAMES.has(originalKey.toLowerCase())) return REDACTED
+  if (headers && (classifyKey(originalKey.toLowerCase(), state) & SAFE_HEADER) === 0) return REDACTED
   const child = safeRead(value, originalKey)
-  if (isSecretKey(originalKey)) return REDACTED
-  const contentKey = CONTENT_KEYS.has(normalizedKey(originalKey))
+  const flags = classifyKey(normalizedKey(originalKey), state)
+  if ((flags & SECRET_KEY) !== 0) return REDACTED
+  const contentKey = (flags & CONTENT_KEY) !== 0
   if (contentKey && state.options.content === 'none') return undefined
   if (contentKey && state.options.content === 'metadata') return contentMetadata(child)
   return cloneValue(child, [...path, originalKey], depth + 1, state)
+}
+
+// Only the classification is memoized. Every path still normalizes its key
+// where the original observation reads it, and nothing is retained across events.
+function classifyKey(key: string, state: CloneState): number {
+  const cached = state.keyFlags.get(key)
+  if (cached !== undefined) return cached
+  const flags = observationKeyFlags(key)
+  if (state.keyFlags.size < MAX_TOP_LEVEL_FIELDS && key.length <= MAX_KEY_LENGTH) {
+    state.keyFlags.set(key, flags)
+  }
+  return flags
 }
 
 function requiredString(value: unknown, field: string): string {
@@ -200,7 +201,7 @@ export function sanitizeObservationEvent(event: unknown, options: PrivacyOptions
   const metadata = captureEventMetadata(event)
   const { resource, correlation } = captureEnvelopeSources(event)
   const identity = captureEventIdentity(event, resource)
-  const state: CloneState = { options, seen: new WeakSet(), truncated: false }
+  const state: CloneState = { options, seen: new WeakSet(), keyFlags: new Map(), truncated: false }
   const data = captureEventData(event, state)
   const safe: ObservationEvent = {
     schemaVersion: 1, eventId: identity.eventId, sequence: metadata.sequence,

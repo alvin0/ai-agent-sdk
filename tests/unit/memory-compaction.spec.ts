@@ -587,14 +587,17 @@ describe('agent context compaction', () => {
     expect(history.entries().filter(entry => entry.event.kind === 'compaction-end')).toHaveLength(1)
   })
 
-  it('backs off when retained context makes the pressure threshold unreachable', async () => {
+  it.each([
+    { reason: 'unreachable-threshold', retained: 1_200 },
+    { reason: 'low-savings', retained: 120 },
+  ])('backs off after a pressure attempt with $reason', async ({ reason, retained }) => {
     const history = new History()
     history.append({ kind: 'user', message: createTextMessage(`Old objective ${'A'.repeat(700)}`) })
     history.append({
       kind: 'assistant',
       message: createMessage({
         role: 'assistant', source: { kind: 'model', provider: 'test', model: 'scripted' },
-        content: [{ type: 'text', text: `Large retained working set ${'B'.repeat(1_200)}` }],
+        content: [{ type: 'text', text: `Large retained working set ${'B'.repeat(retained)}` }],
       }),
     })
     const state = setup([
@@ -628,11 +631,11 @@ describe('agent context compaction', () => {
 
     expect(state.adapter.requests).toHaveLength(1)
     expect(events).toContainEqual(expect.objectContaining({
-      type: 'compaction-end', backoffReason: 'unreachable-threshold',
+      type: 'compaction-end', backoffReason: reason,
     }))
     expect(history.entries().at(-1)?.event).toMatchObject({
       kind: 'compaction-end', status: 'completed',
-      backoffReason: 'unreachable-threshold', cooldownSteps: 4,
+      backoffReason: reason, cooldownSteps: 4,
     })
   })
 

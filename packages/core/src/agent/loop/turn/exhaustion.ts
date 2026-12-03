@@ -4,6 +4,7 @@ import type { scheduleToolCalls } from '../schedule.ts'
 import { repeatKey } from './repetition.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
 import { reportReserve } from './report-budget.ts'
+import { getRustRuntime } from '../../../internal/rust-runtime/index.ts'
 
 type ExhaustionContext = {
   modelCallReports: readonly ModelCallReport[]
@@ -59,6 +60,36 @@ function exhaustedBudget(
   return ctx.workSteps() >= ctx.maxSteps ? 'steps' : undefined
 }
 
+const exhaustionReasons = [
+  undefined, 'tokens', 'tool-call-cycle', 'tool-calls', 'consecutive-tool-errors', 'repeated-tool-call', 'steps',
+] as const satisfies readonly (ExhaustedBudget | undefined)[]
+
+function exhaustionFacts(
+  ctx: ExhaustionContext, reserveReached: boolean, hasFreshDispatch: boolean, recoveredOnly: boolean,
+): number {
+  return Number(ctx.tokenLimitBeforeDispatch) | Number(reserveReached) << 1
+    | Number(ctx.cycleLimitBeforeDispatch) << 2 | Number(ctx.budgetIsAWall && ctx.budgetedCalls > ctx.remaining) << 3
+    | Number(ctx.consecutiveErrors >= ctx.bounds.maxConsecutiveToolErrors) << 4
+    | Number(ctx.repeatedLimit && !hasFreshDispatch) << 5 | Number(ctx.workSteps() >= ctx.maxSteps) << 6
+    | Number(ctx.finalizeUntil !== undefined) << 7 | Number(recoveredOnly) << 8
+}
+
+function decideExhaustion(
+  ctx: ExhaustionContext, reserveReached: boolean, hasFreshDispatch: boolean, recoveredOnly: boolean,
+): ExhaustedBudget | undefined {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined) {
+    const action = runtime.turnExhaustion(exhaustionFacts(ctx, reserveReached, hasFreshDispatch, recoveredOnly))
+    if (action !== 0 && exhaustionReasons[action] === undefined) {
+      throw new Error(`Unexpected exhaustion action: ${action}`)
+    }
+    return exhaustionReasons[action]
+  }
+  // A finalize window can end early at the hard token limit.
+  if (ctx.finalizeUntil !== undefined) return ctx.tokenLimitBeforeDispatch ? 'tokens' : undefined
+  return recoveredOnly ? undefined : exhaustedBudget(ctx, reserveReached, hasFreshDispatch)
+}
+
 function reachedReportReserve(ctx: ExhaustionContext): boolean {
   return ctx.bounds.maxTotalTokens !== 'auto' && ctx.bounds.finalReportReserveTokens > 0
     && ctx.budgetTokens !== undefined
@@ -80,7 +111,6 @@ function markRecoveredFreshCalls(
 export function assessExhaustion(ctx: ExhaustionContext): {
   exhausted: ExhaustedBudget | undefined; reportReserveReached: boolean
 } {
-    let exhausted: ExhaustedBudget | undefined
     const reportReserveReached = reachedReportReserve(ctx)
     const recoveredOnlyReplan = canReplanRecovered(ctx, reportReserveReached)
     // A repeated call cannot poison new work in the same model batch. Successful
@@ -89,9 +119,8 @@ export function assessExhaustion(ctx: ExhaustionContext): {
     const recoveredWithFreshDispatch = hasFreshDispatch(ctx)
     if (recoveredOnlyReplan) {
       for (const call of ctx.round.calls) ctx.recoveredReplanKeys.add(repeatKey(call))
-    } else exhausted = exhaustedBudget(ctx, reportReserveReached, recoveredWithFreshDispatch)
-    // The finalize window has its own end; only the hard token wall stops it early.
-    if (ctx.finalizeUntil !== undefined) exhausted = ctx.tokenLimitBeforeDispatch ? 'tokens' : undefined
+  }
+  let exhausted = decideExhaustion(ctx, reportReserveReached, recoveredWithFreshDispatch, recoveredOnlyReplan)
     markRecoveredFreshCalls(ctx, exhausted, recoveredWithFreshDispatch)
     // Time is checked at every step boundary, not only after tool work.
     if (exhausted === undefined && ctx.finalizeUntil === undefined

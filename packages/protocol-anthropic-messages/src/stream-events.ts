@@ -6,17 +6,13 @@ import { TextAccumulator, ToolCallId } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolStreamChunk } from './contract.ts'
 import type { WireStopReason, WireStreamEvent } from './wire.ts'
 import { blockKind, closedBlock, citationAnnotation, type OpenBlock } from './stream-blocks.ts'
-import { absorbUsage, finalUsage, finishReason, type UsageAccumulator } from './stream-usage.ts'
+import { absorbUsage, finalUsage, finishReason, stopCode, type UsageAccumulator } from './stream-usage.ts'
+import type { AnthropicBlocks } from './stream-state.ts'
 
 export interface StreamState {
-  open: Map<number, OpenBlock>
+  blocks: AnthropicBlocks
   usage: UsageAccumulator
   stop: WireStopReason | null | undefined
-  emittedBlocks: number
-  /** The caller asked for JSON output; see {@link recoveredJsonAnswer}. */
-  jsonOutput: boolean
-  /** An answer text block or a tool call was completed. */
-  sawAnswer: boolean
   /** Text of the latest completed thinking block. */
   lastThinking: string | undefined
 }
@@ -68,16 +64,16 @@ function* contentStart(
     closed: false,
   }
   if (block.type === 'server_tool_use') entry.callId = block.id
-  state.open.set(event.index, entry)
-  state.emittedBlocks += 1
+  state.blocks.insert(event.index, entry)
   yield { type: 'block-start', index: event.index, blockType: kind }
 }
 
 function* contentDelta(
   state: StreamState, event: Extract<WireStreamEvent, { type: 'content_block_delta' }>,
 ): Generator<ProtocolStreamChunk> {
-  const entry = state.open.get(event.index)
-  if (entry === undefined) return
+  const stored = state.blocks.get(event.index)
+  if (stored === undefined) return
+  const entry = stored.block
   const delta = event.delta
   switch (delta.type) {
     case 'text_delta':
@@ -119,16 +115,18 @@ function* contentDelta(
 function* contentStop(
   state: StreamState, event: Extract<WireStreamEvent, { type: 'content_block_stop' }>,
 ): Generator<ProtocolStreamChunk> {
-  const entry = state.open.get(event.index)
+  const entry = state.blocks.get(event.index)
   if (entry === undefined) return
-  if (entry.kind === 'native-tool-call') return
-  const block = closedBlock(entry)
-  if (block !== undefined && !entry.closed) {
-    entry.closed = true
-    if ((block.type === 'text' && block.text.length > 0) || block.type === 'tool-call') state.sawAnswer = true
+  if (entry.block.kind === 'native-tool-call') return
+  const block = closedBlock(entry.block)
+  if (block !== undefined && state.blocks.close(entry, isAnswer(block))) {
     if (block.type === 'reasoning') state.lastThinking = block.text
     yield { type: 'block-end', index: event.index, block }
   }
+}
+
+function isAnswer(block: NonNullable<ReturnType<typeof closedBlock>>): boolean {
+  return (block.type === 'text' && block.text.length > 0) || block.type === 'tool-call'
 }
 
 /**
@@ -141,11 +139,11 @@ function* contentStop(
  * also emitted as the answer.
  */
 function* recoveredJsonAnswer(state: StreamState): Generator<ProtocolStreamChunk> {
-  if (!state.jsonOutput || state.sawAnswer || state.stop !== 'end_turn') return
+  if (!state.blocks.shouldRecover(state.stop === 'end_turn')) return
   const trimmed = state.lastThinking?.trim()
   if (trimmed === undefined || !/^[[{]/.test(trimmed)) return
   try { JSON.parse(trimmed) } catch { return }
-  const index = Math.max(-1, ...state.open.keys()) + 1
+  const index = state.blocks.nextIndex()
   yield { type: 'block-start', index, blockType: 'text' }
   yield { type: 'text-delta', index, text: trimmed }
   yield { type: 'block-end', index, block: { type: 'text', text: trimmed } }
@@ -163,16 +161,16 @@ function* messageDelta(
 function* messageStop(
   state: StreamState, displayName: string,
 ): Generator<ProtocolStreamChunk> {
-  for (const [index, entry] of state.open) {
-    if (entry.kind !== 'native-tool-call' || entry.closed) continue
-    const block = closedBlock(entry)
-    if (block !== undefined) yield { type: 'block-end', index, block }
-    entry.closed = true
+  for (const entry of state.blocks.pendingNative()) {
+    const block = closedBlock(entry.block)
+    if (block !== undefined) yield { type: 'block-end', index: entry.index, block }
+    state.blocks.close(entry, false)
   }
   yield* recoveredJsonAnswer(state)
   const mapped = finalUsage(state.usage)
   if (mapped !== undefined) yield { type: 'usage', usage: mapped }
-  if (state.emittedBlocks === 0) {
+  const finish = state.blocks.finish(stopCode(state.stop))
+  if (finish === 4) {
     // A clean stop with no content at all. Reported as a failure rather
     // than an empty message, because an empty message ends the turn with
     // nothing for the caller to act on — and it is safe to retry.
@@ -181,7 +179,7 @@ function* messageStop(
       'EMPTY_RESPONSE',
     )
   }
-  yield { type: 'finish', reason: finishReason(state.stop) }
+  yield { type: 'finish', reason: finishReason(finish) }
 }
 
 function* streamError(
@@ -222,16 +220,14 @@ function* webSearchResult(
 ): Generator<ProtocolStreamChunk> {
   if (event.content_block.type !== 'web_search_tool_result') return
   const result = event.content_block
-  const owner = [...state.open.values()].find(entry => entry.kind === 'native-tool-call'
-    && entry.callId === result.tool_use_id)
+  const owner = state.blocks.nativeOwner(result.tool_use_id)
   if (owner !== undefined) {
-    owner.nativeResult = result
-    const block = closedBlock(owner)
-    if (block !== undefined && !owner.closed) {
-      owner.closed = true
+    owner.block.nativeResult = result
+    const block = closedBlock(owner.block)
+    if (block !== undefined && state.blocks.close(owner, false)) {
       yield {
         type: 'block-end',
-        index: [...state.open.entries()].find(([, entry]) => entry === owner)?.[0] ?? event.index,
+        index: owner.index ?? event.index,
         block,
       }
     }

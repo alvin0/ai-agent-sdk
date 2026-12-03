@@ -52,7 +52,11 @@ const BYTES_PER_TOKEN = 4
  * split and a length check can never disagree about the size of the same text.
  */
 export function estimateTokens(text: string): number {
-  return Math.ceil(ENCODER.encode(text).byteLength / BYTES_PER_TOKEN)
+  return estimateTokensFromBytes(ENCODER.encode(text).byteLength)
+}
+
+export function estimateTokensFromBytes(bytes: number): number {
+  return Math.ceil(bytes / BYTES_PER_TOKEN)
 }
 
 /** A declared positive integer bound, or `undefined` when there is none to use. */

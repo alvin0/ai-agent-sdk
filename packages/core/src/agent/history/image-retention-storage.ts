@@ -1,3 +1,4 @@
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import type { HistoryEntry, HistoryEvent, ResolvedHistoryLimits } from './types.ts'
 import { countImages, retainLatestImagesInEvent } from './image-retention.ts'
 import type { ImageRetentionMetrics, ResolvedImageRetentionOptions } from './image-retention.ts'
@@ -53,4 +54,17 @@ export interface RetentionPlan extends StoredPrunePlan {
   readonly events: HistoryEvent[]
   readonly newImagesPruned: number
   readonly newBytesSaved: number
+}
+
+export function allocateHistoryImageOverflow(
+  retained: number, added: number, keepLatest: number,
+): { oldPrune: number; newPrune: number } {
+  const plan = getRustRuntime()?.allocateHistoryImageOverflow
+  if (plan !== undefined) {
+    const allocation = plan(retained, added, keepLatest)
+    return { oldPrune: allocation[0]!, newPrune: allocation[1]! }
+  }
+  const overflow = Math.max(0, retained + added - keepLatest)
+  const oldPrune = Math.min(retained, overflow)
+  return { oldPrune, newPrune: overflow - oldPrune }
 }

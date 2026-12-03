@@ -1,0 +1,16 @@
+{
+  "name": "@alvin0/ai-agent-sdk-protocol-responses",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "node": {
+        "browser": "./dist-node/browser.js",
+        "default": "./dist-node/index.js"
+      },
+      "browser": "./dist-node/index.js",
+      "workerd": "./dist-edge/index.js",
+      "default": "./dist-web/index.js"
+    }
+  }
+}

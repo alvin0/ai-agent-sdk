@@ -1,0 +1,27 @@
+{
+  "name": "@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc",
+  "version": "0.1.18",
+  "description": "Native Node-API binding for ai-agent-sdk core on win32-arm64-msvc",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alvin0/ai-agent-sdk.git",
+    "directory": "rust/npm/win32-arm64-msvc"
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "sdk.node",
+    "LICENSE"
+  ],
+  "main": "./sdk.node",
+  "exports": "./sdk.node",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

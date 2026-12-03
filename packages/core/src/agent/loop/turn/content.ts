@@ -1,8 +1,13 @@
 import type { ModelFailure } from '../../../errors/index.ts'
+import { Occurrences } from '../../../primitives/occurrences.ts'
 import type { ContentBlock, ImageBlock, ReasoningBlock } from '../../../message/index.ts'
 import { createMessage, type Message } from '../../../message/index.ts'
 import type { ToolCallId } from '../../../primitives/index.ts'
-import { History } from '../../history/history.ts'
+import {
+  CommentaryPhase, RoundPhasePolicy, planPreferredText, planRoundTextPhases,
+} from '../../../stream/block-projection.ts'
+import { canonicalHistoryEntries, History } from '../../history/history.ts'
+import { assistantIdSnapshot } from '../../history/assistant-tool-ids.ts'
 import type { HistoryEvent, SurfaceOp } from '../../history/types.ts'
 import { createSpanId, type TraceRef } from '../../trace/trace.ts'
 import type { AgentEvent, AgentMaintenanceEvent, AssistantContentTiming, StreamedReasoningKind } from '../types.ts'
@@ -92,16 +97,16 @@ export function classifyTextPhases(
   hasHostCalls = blocks.some(block => block.type === 'tool-call'),
 ): ContentBlock[] {
   const lastNative = blocks.findLastIndex(block => block.type === 'native-tool-call')
+  const policy = processOnly || hasHostCalls ? RoundPhasePolicy.allCommentary : RoundPhasePolicy.default
+  const phases = planRoundTextPhases(blocks.length, lastNative, policy)
   return blocks.map((block, index) => {
     if (block.type !== 'text') return block
     // The host's dedicated process phase is authoritative even when the
     // provider calls this individual generation a final answer.
-    if (processOnly) return { ...block, phase: 'commentary' as const }
-    if (block.phase !== undefined) return block
-    const phase = processOnly || hasHostCalls || (lastNative >= 0 && index < lastNative)
-      ? 'commentary' as const
-      : 'final-answer' as const
-    return { ...block, phase }
+    if (!processOnly && block.phase !== undefined) return block
+    const commentary = phases === undefined
+      ? processOnly || hasHostCalls || index < lastNative : phases[index] === CommentaryPhase
+    return { ...block, phase: commentary ? 'commentary' as const : 'final-answer' as const }
   })
 }
 
@@ -140,24 +145,36 @@ export function dropDuplicateToolCalls(
   blocks: readonly ContentBlock[],
   history: History,
 ): { readonly blocks: readonly ContentBlock[]; readonly dropped: readonly string[] } {
-  const seen = new Set<string>()
-  for (const entry of history.entries()) {
+  const entries = history.entries
+  const indexed = entries === canonicalHistoryEntries ? assistantIdSnapshot(history) : undefined
+  const seen = new Occurrences()
+  const dropped: string[] = []
+  let kept: ContentBlock[]
+  try {
+    if (indexed === undefined) seedAssistantIds(seen, Reflect.apply(entries, history, []))
+    kept = blocks.filter((block) => {
+      if (block.type !== 'tool-call' || typeof block.id !== 'string') return true
+      const id = block.id
+      if (seen.has(id) || indexed?.(id) === true) {
+        dropped.push(block.id)
+        return false
+      }
+      seen.add(block.id)
+      return true
+    })
+  } finally {
+    seen.release()
+  }
+  return dropped.length === 0 ? { blocks, dropped } : { blocks: kept, dropped }
+}
+
+function seedAssistantIds(seen: Occurrences, entries: ReturnType<History['entries']>): void {
+  for (const entry of entries) {
     if (entry.event.kind !== 'assistant') continue
     for (const block of entry.event.message.content) {
       if (block.type === 'tool-call') seen.add(block.id)
     }
   }
-  const dropped: string[] = []
-  const kept = blocks.filter((block) => {
-    if (block.type !== 'tool-call' || typeof block.id !== 'string') return true
-    if (seen.has(block.id)) {
-      dropped.push(block.id)
-      return false
-    }
-    seen.add(block.id)
-    return true
-  })
-  return dropped.length === 0 ? { blocks, dropped } : { blocks: kept, dropped }
 }
 
 export function contentTiming(hasToolCalls: boolean, followsToolResults: boolean): AssistantContentTiming {
@@ -271,7 +288,9 @@ export function answeredWithImage(history: Pick<History, 'entries'>): boolean {
 
 export function textOf(blocks: readonly ContentBlock[]): string {
   const text = blocks.filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
-  const final = text.filter(block => block.phase === 'final-answer')
+  const isFinal = (block: Extract<ContentBlock, { type: 'text' }>) => block.phase === 'final-answer'
+  const selected = planPreferredText(text, isFinal)
+  const final = selected === undefined ? text.filter(isFinal) : text.filter((_, index) => selected[index] === 1)
   if (final.length > 0) return final.map(block => block.text).join('')
   return text.filter(block => block.phase !== 'commentary').map(block => block.text).join('')
 }

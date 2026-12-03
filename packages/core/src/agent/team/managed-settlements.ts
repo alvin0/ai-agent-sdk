@@ -10,6 +10,7 @@ import type { AgentMemberOutcome, AgentTeamEvent } from './types.ts'
 import type { ManagedAgentTeamOptions, WorkerRuntime } from './managed-types.ts'
 import { recordEvidence } from './managed-outcomes.ts'
 import { abortable, combineSignals } from './managed-cancellation.ts'
+import { settlementReportBudget } from './managed-settlement-policy.ts'
 
 interface SettlementHost {
   readonly options: ManagedAgentTeamOptions
@@ -140,8 +141,7 @@ export class ManagedSettlements {
       if (outcome !== undefined) outcomes.set(runtime.request.name, outcome)
     }
     if (pending.length === 0 || this.host.signal.aborted) return false
-    const budget = Math.max(256, Math.min(8192,
-      Math.floor((Math.min(48 * 1024, this.host.team.messageByteLimit) - 1024) / pending.length) - 256))
+    const budget = settlementReportBudget(this.host.team.messageByteLimit, pending.length)
     const results = teamInternals(this.host.team).takeResults(this.host.leadName,
       pending.map(runtime => runtime.request.name), budget, outcomes)
     if (results.length === 0) {

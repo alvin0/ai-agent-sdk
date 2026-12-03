@@ -3,7 +3,9 @@
   "ui": "stream",
   "tasks": {
     "//#build": {
-      "outputs": ["dist/**", "dist-cli/**"]
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-cli/**", "packages/*/dist-*/**"]
     },
     "//#typecheck": {
       "dependsOn": ["//#build"],
@@ -31,6 +33,54 @@
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "dist-cli/**"]
+    },
+    "@alvin0/ai-agent-sdk-a2a#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-mcp#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-sandbox#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-core#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-protocol-responses#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-protocol-openai-chat-completions#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-protocol-anthropic-messages#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+    },
+    "@alvin0/ai-agent-sdk-protocol-gemini-interactions#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
     },
     "typecheck": {
       "dependsOn": ["^build"],

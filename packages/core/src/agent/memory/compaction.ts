@@ -10,20 +10,24 @@ export { COMPACTION_INSTRUCTION } from './compaction-content.ts'
 
 import type { CallConfig } from '../../contract/index.ts'
 import type { ModelToolSchema } from '../../contract/index.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import type { Message } from '../../message/index.ts'
 import type { ModelRegistry } from '../../runtime/index.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import type { TokenUsage } from '../../stream/index.ts'
 import type { History } from '../history/history.ts'
-import type { HistorySurfaceNode } from '../history/project.ts'
+import { rememberDetachedMessage } from '../../message/detached.ts'
+import { isStoredHistorySurface, type HistorySurfaceNode } from '../history/project.ts'
 import { retainLatestImagesInMessages } from '../history/image-retention.ts'
 import type {
   AgentMaintenanceEvent, BeforeStepContext, CompactionBackoffReason, CompactionTrigger, RequestErrorContext,
 } from '../loop/events.ts'
 import type { AgentCompactionConfig } from './compaction-config.ts'
 import type { RunReport } from '../accounting/delivery-types.ts'
-import { pruneToolResults, selectCompactablePrefix } from './surface-compaction.ts'
-import { estimateContextTokens } from './token-estimator.ts'
+import { selectMeasuredCompactablePrefix } from './compaction-prefix.ts'
+import { createCompactionState } from './compaction-state.ts'
+import { pruneToolResults } from './surface-compaction.ts'
+import { estimateContextTokens, measureContextWithEstimates } from './token-estimator.ts'
 
 export interface CompactionResult {
   readonly compactionId: string
@@ -81,18 +85,35 @@ function modelView(
   }
 }
 
+function measureCompactionRequest(
+  system: string, tools: readonly ModelToolSchema[], pinned: readonly Message[], surface: readonly HistorySurfaceNode[],
+): { total: number; estimates?: Float64Array } {
+  const input = { system, messages: [...pinned, ...surface.map(node => node.message)], tools }
+  if (getRustRuntime() === undefined) return { total: estimateContextTokens(input) }
+  const historyStart = isStoredHistorySurface(surface) ? pinned.length : undefined
+  const { total, estimates } = measureContextWithEstimates(input, historyStart)
+  return { total, estimates: estimates.subarray(pinned.length) }
+}
+
+function selectCompactionHistory(
+  surface: readonly HistorySurfaceNode[], retainTokens: number, estimates?: Float64Array,
+): readonly HistorySurfaceNode[] {
+  const selected = selectMeasuredCompactablePrefix(surface, retainTokens, estimates)
+  if (isStoredHistorySurface(surface)) {
+    for (const node of selected) rememberDetachedMessage(node.message)
+  }
+  return selected
+}
+
 export class ContextCompactor {
   private readonly input: ContextCompactorOptions
   private active = false
-  private overflowTurn = -1
-  private overflowRetries = 0
-  private recoveringOverflow = false
+  private readonly state = createCompactionState()
   /** Keyed by route + model + output reserve: an override changes all three. */
   private modelBudget: {
     readonly key: string
     readonly budget: { readonly contextWindow: number; readonly outputReserve: number } | null
   } | undefined
-  private pressureCooldown = 0
 
   constructor(input: ContextCompactorOptions) {
     this.input = input
@@ -101,17 +122,9 @@ export class ContextCompactor {
   /** Fail-open pressure maintenance for a pre-step hook. */
   async beforeStep(context: BeforeStepContext): Promise<void> {
     if (!this.input.policy.auto || context.signal.aborted) return
-    if (this.pressureCooldown > 0) {
-      this.pressureCooldown--
-      return
-    }
-    if (this.overflowTurn !== context.turn) {
-      this.overflowTurn = context.turn
-      this.overflowRetries = 0
-    } else if (!this.recoveringOverflow) {
-      this.overflowRetries = 0
-    }
-    this.recoveringOverflow = false
+    if (this.state.consumePressureCooldown()) return
+    if (!this.state.isOverflowTurn(context.turn)) this.state.resetOverflowTurn(context.turn)
+    this.state.beginPressure()
     await this.maintainPressure(context)
   }
 
@@ -123,17 +136,12 @@ export class ContextCompactor {
         if (result === null) break
         lastResult = result
         if (result.backoffReason !== undefined) {
-          this.pressureCooldown = result.cooldownSteps ?? PRESSURE_BACKOFF_STEPS
+          this.state.setPressureBackoff(result.cooldownSteps ?? PRESSURE_BACKOFF_STEPS)
           break
         }
       }
-      if (lastResult !== undefined
-        && lastResult.thresholdTokens !== undefined
-        && lastResult.estimatedTokensAfter >= lastResult.thresholdTokens) {
-        this.pressureCooldown = Math.max(
-          this.pressureCooldown,
-          PRESSURE_BACKOFF_STEPS,
-        )
+      if (lastResult?.thresholdTokens !== undefined) {
+        this.state.finishPressure(lastResult.estimatedTokensAfter, lastResult.thresholdTokens)
       }
     } catch {
       // Pressure maintenance is fail-open; the provider's canonical overflow
@@ -141,23 +149,19 @@ export class ContextCompactor {
       // broken maintenance request on every tool step and flooding logs/traces.
       // Mandatory usage decisions stay latched in the owning ledger and are
       // checked by modelRound after this hook, before any main dispatch.
-      this.pressureCooldown = 2
+      this.state.failPressure()
     }
   }
 
   /** Compact and retry only when a provider confirmed context overflow. */
   async onRequestError(context: RequestErrorContext): Promise<'retry' | undefined> {
     if (context.failure.code !== 'CONTEXT_WINDOW_EXCEEDED' || context.signal.aborted) return undefined
-    if (this.overflowTurn !== context.turn) {
-      this.overflowTurn = context.turn
-      this.overflowRetries = 0
-    }
-    if (this.overflowRetries >= this.input.policy.maxOverflowRetries) return undefined
+    if (!this.state.isOverflowTurn(context.turn)) this.state.resetOverflowTurn(context.turn)
+    if (!this.state.allowOverflow(this.input.policy.maxOverflowRetries)) return undefined
     try {
       const result = await this.compactIfNeeded('context-overflow', context.signal, context.emit)
       if (result === null || context.signal.aborted) return undefined
-      this.overflowRetries++
-      this.recoveringOverflow = true
+      this.state.completeOverflow()
       return 'retry'
     } catch {
       return undefined
@@ -199,12 +203,10 @@ export class ContextCompactor {
     const tools = this.input.tools()
     const system = this.input.system()
     let { pinned, surface } = modelView(history, raw, this.input.pinnedMessages?.() ?? [])
-    let totalBefore = estimateContextTokens({
-      system, messages: [...pinned, ...surface.map(node => node.message)], tools,
-    })
-    let budget = await this.resolveBudget(totalBefore, operationSignal)
+    let measured = measureCompactionRequest(system, tools, pinned, surface)
+    let budget = await this.resolveBudget(measured.total, operationSignal)
     operationSignal.throwIfAborted()
-    if (belowPressure(trigger, budget, totalBefore, true)) return null
+    if (belowPressure(trigger, budget, measured.total, true)) return null
     // Pruning rewrites stored entries, so it reads the raw surface; a retained
     // view would persist image placeholders into history.
     const pruned = pruneToolResults(history, raw, this.input.policy.maxToolResultChars)
@@ -213,18 +215,17 @@ export class ContextCompactor {
       const view = modelView(history, raw, this.input.pinnedMessages?.() ?? [])
       pinned = view.pinned
       surface = view.surface
-      totalBefore = estimateContextTokens({
-        system, messages: [...pinned, ...surface.map(node => node.message)], tools,
-      })
-      if (belowPressure(trigger, budget, totalBefore, false)) return null
+      measured = measureCompactionRequest(system, tools, pinned, surface)
+      if (belowPressure(trigger, budget, measured.total, false)) return null
       // With an absolute threshold and no provider context metadata, retainRatio
       // is inferred from the measured request. Pruning can change that request
       // by orders of magnitude, so selection must use the post-prune budget.
-      budget = await this.resolveBudget(totalBefore, operationSignal)
+      budget = await this.resolveBudget(measured.total, operationSignal)
       operationSignal.throwIfAborted()
     }
+    const totalBefore = measured.total
     const retainTokens = compactionRetainTokens({ trigger, surface, budget, totalBefore })
-    const selected = selectCompactablePrefix(surface, retainTokens)
+    const selected = selectCompactionHistory(surface, retainTokens, measured.estimates)
     if (selected.length === 0) return null
     const selectedSeqs = new Set(selected.map(node => node.seq))
     const estimatedNonCompactableTokens = estimateContextTokens({
@@ -308,7 +309,7 @@ export class ContextCompactor {
       estimatedTokensBefore: totalBefore,
       estimatedTokensAfter,
       estimatedNonCompactableTokens,
-    })
+    }, true)
     appendCheckpoint(history, checkpoint, {
       compactionId, summarized, shadowedSeqs, totalBefore, estimatedTokensAfter,
       thresholdTokens, estimatedNonCompactableTokens, pressureBackoff,

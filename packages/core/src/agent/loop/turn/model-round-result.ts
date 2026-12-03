@@ -2,6 +2,9 @@ import { UNCHANGED_ANSWER_MARKER } from '../control-text.ts'
 import { MODEL_ERROR_CODES, type ModelFailure } from '../../../errors/index.ts'
 import type { ContentBlock, Message, ToolCallBlock } from '../../../message/index.ts'
 import type { BlockAssembler, FinishReason } from '../../../stream/index.ts'
+import {
+  BlockProjection, CommentaryPhase, RoundPhasePolicy, planBlockProjection, planRoundTextPhases,
+} from '../../../stream/block-projection.ts'
 import type { RoundResult } from './types.ts'
 import { messageOf, now } from './common.ts'
 import { classifyTextPhases, dropDuplicateToolCalls, invalidHostToolCall, contentTiming,
@@ -12,10 +15,14 @@ function stripForcedCalls(
   blocks: readonly ContentBlock[], forcedFinal: boolean, finishKind: FinishReason['kind'], lastCall: number,
 ): ContentBlock[] | undefined {
   if (!forcedFinal || (finishKind !== 'tool-calls' && finishKind !== 'stop') || lastCall < 0) return undefined
+  // The last call may now report a different tag through its getter; an
+  // unlabelled text observed in that slot is still part of the preamble.
+  const phases = planRoundTextPhases(blocks.length, lastCall, RoundPhasePolicy.includeBoundary)
   return blocks.flatMap((block, index): ContentBlock[] => {
     if (block.type === 'tool-call') return []
     if (block.type === 'text' && block.phase === undefined) {
-      return [{ ...block, phase: index > lastCall ? 'final-answer' as const : 'commentary' as const }]
+      const commentary = phases === undefined ? index <= lastCall : phases[index] === CommentaryPhase
+      return [{ ...block, phase: commentary ? 'commentary' as const : 'final-answer' as const }]
     }
     return [block]
   })
@@ -146,9 +153,7 @@ function structuredOutputFailure(context: ModelRoundContext, assembly: ReturnTyp
 function retainedContent(
   classified: readonly ContentBlock[], invalidCall: ModelFailure | undefined,
 ): readonly ContentBlock[] {
-  const rawContent = invalidCall === undefined
-    ? classified
-    : classified.filter(block => block.type !== 'tool-call')
+  const rawContent = invalidCall === undefined ? classified : withoutHostCalls(classified)
   // A control reply cannot confirm an answer while dispatching more work.
   // Strip it before persistence so tool-call identities are recorded only once.
   const blocks = rawContent.some(block => block.type === 'tool-call')
@@ -156,6 +161,17 @@ function retainedContent(
       ? { ...block, text: block.text.replaceAll(UNCHANGED_ANSWER_MARKER, '') } : block)
     : rawContent
   return blocks
+}
+
+function withoutHostCalls(blocks: readonly ContentBlock[]): readonly ContentBlock[] {
+  const captured: ContentBlock[] = []
+  const kept = planBlockProjection(blocks, block => {
+    const type = block.type
+    captured.push(block)
+    return type
+  }, BlockProjection.Truncated)
+  return kept === undefined
+    ? blocks.filter(block => block.type !== 'tool-call') : captured.filter((_, index) => kept[index] === 1)
 }
 
 function callRequests(message: Message | undefined) {

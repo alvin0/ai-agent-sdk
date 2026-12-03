@@ -1,6 +1,8 @@
 /** Durable, explicitly inspectable task memory kept outside compactable history. */
 
 import type { UserMessage } from '../../message/index.ts'
+import { assertMemoryCapacity, createMemoryCapacity, memoryIdSuccessor } from './memory-capacity.ts'
+import { MEMORY_PRIORITY, renderMemory } from './memory-render.ts'
 
 export type AgentMemoryKind =
   | 'objective'
@@ -52,26 +54,17 @@ export interface AgentMemoryConfig {
   readonly seed: readonly AgentMemorySeed[]
 }
 
-const PRIORITY: Readonly<Record<AgentMemoryKind, number>> = Object.freeze({
-  objective: 0,
-  constraint: 1,
-  decision: 2,
-  'next-step': 3,
-  progress: 4,
-  fact: 5,
-})
-
 export class AgentMemory {
   private readonly records = new Map<string, AgentMemoryItem>()
   private readonly limits: Pick<AgentMemoryConfig, 'maxItems' | 'maxItemChars' | 'maxStoredChars'>
-  private nextId = 1
-  private storedChars = 0
+  private readonly capacity: ReturnType<typeof createMemoryCapacity>
 
   constructor(
     seed: readonly AgentMemorySeed[] = [],
     limits: Partial<Pick<AgentMemoryConfig, 'maxItems' | 'maxItemChars' | 'maxStoredChars'>> = {},
   ) {
     this.limits = resolveMemoryLimits(limits)
+    this.capacity = createMemoryCapacity(this.limits)
     for (const item of seed) this.remember(item)
   }
 
@@ -86,23 +79,7 @@ export class AgentMemory {
     }
     for (const item of snapshot.items) {
       validateItem(item)
-      if (memory.records.has(item.id)) throw new TypeError(`duplicate agent memory id '${item.id}'`)
-      if (item.content.length > memory.limits.maxItemChars) {
-        throw new RangeError(`agent memory item '${item.id}' exceeds the ${memory.limits.maxItemChars}-character limit`)
-      }
-      if (memory.storedChars + item.content.length > memory.limits.maxStoredChars) {
-        throw new RangeError(`agent memory snapshot exceeds the ${memory.limits.maxStoredChars}-character limit`)
-      }
-      memory.records.set(item.id, Object.freeze({
-        id: item.id,
-        kind: item.kind,
-        content: item.content,
-        createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
-      }))
-      memory.storedChars += item.content.length
-      const successor = memoryIdSuccessor(item.id)
-      if (successor !== undefined) memory.nextId = Math.max(memory.nextId, successor)
+      memory.restoreItem(item)
     }
     return memory
   }
@@ -110,20 +87,13 @@ export class AgentMemory {
   /** Add or update one stable memory item. Supplying the same id is an upsert. */
   remember(input: AgentMemorySeed): AgentMemoryItem {
     validateSeed(input)
-    const id = input.id ?? `memory-${this.nextId}`
+    const explicitId = input.id
+    const generatedId = explicitId == null ? this.capacity.nextId() : undefined
+    const id = explicitId ?? `memory-${generatedId}`
     const content = input.content.trim()
-    if (content.length > this.limits.maxItemChars) {
-      throw new RangeError(`agent memory item '${id}' exceeds the ${this.limits.maxItemChars}-character limit`)
-    }
-    const successor = memoryIdSuccessor(id)
     const previous = this.records.get(id)
-    if (previous === undefined && this.records.size >= this.limits.maxItems) {
-      throw new RangeError(`agent memory reached its ${this.limits.maxItems}-item limit`)
-    }
-    const nextStoredChars = this.storedChars - storedItemLength(previous) + content.length
-    if (nextStoredChars > this.limits.maxStoredChars) {
-      throw new RangeError(`agent memory reached its ${this.limits.maxStoredChars}-character limit`)
-    }
+    const planned = this.capacity.check(previous?.content.length ?? -1, content.length)
+    assertMemoryCapacity(planned, id, this.limits, false)
     const at = new Date().toISOString()
     const item = Object.freeze({
       id,
@@ -132,17 +102,23 @@ export class AgentMemory {
       createdAt: previous?.createdAt ?? at,
       updatedAt: at,
     })
+    this.capacity.commit(this.records.has(id), planned, generatedId ?? id)
     this.records.set(id, item)
-    this.storedChars = nextStoredChars
-    if (successor !== undefined) this.nextId = Math.max(this.nextId, successor)
     return item
+  }
+
+  private restoreItem(item: AgentMemoryItem): void {
+    const { id, kind, content, createdAt, updatedAt } = item
+    const status = this.capacity.restore(this.records.get(id)?.content.length ?? -1, content.length, id)
+    assertMemoryCapacity(status, id, this.limits, true)
+    this.records.set(id, Object.freeze({ id, kind, content, createdAt, updatedAt }))
   }
 
   forget(id: string): boolean {
     const item = this.records.get(id)
     if (item === undefined) return false
+    this.capacity.forget(item.content.length)
     this.records.delete(id)
-    this.storedChars -= item.content.length
     return true
   }
 
@@ -170,31 +146,7 @@ export class AgentMemory {
 
   /** Render bounded pinned context, ordered by importance rather than insertion accident. */
   render(maxChars = 12_000): string {
-    if (!Number.isInteger(maxChars) || maxChars < 256) {
-      throw new RangeError('agent memory render maxChars must be an integer >= 256')
-    }
-    const ordered = [...this.records.values()].sort((a, b) =>
-      PRIORITY[a.kind] - PRIORITY[b.kind] || a.createdAt.localeCompare(b.createdAt))
-    if (ordered.length === 0) return ''
-    const preamble = [
-      '<task-memory>',
-      'Retained context is background from earlier work. '
-        + 'Newer user messages supersede conflicting objectives or constraints below. '
-        + 'Follow the latest request and its output format.',
-    ]
-    const closing = '</task-memory>'
-    let remaining = maxChars - preamble.join('\n').length - closing.length - 2
-    const lines: string[] = []
-    for (const item of ordered) {
-      if (remaining <= 0) break
-      const prefix = `- ${item.kind} [${item.id}]: `
-      const contentBudget = Math.max(0, remaining - prefix.length - 1)
-      const content = truncateMiddle(JSON.stringify(item.content), contentBudget)
-      const line = prefix + content
-      lines.push(line)
-      remaining -= line.length + 1
-    }
-    return [...preamble, ...lines, closing].join('\n')
+    return renderMemory(this.records, maxChars)
   }
 }
 
@@ -242,7 +194,9 @@ function validateSeed(input: AgentMemorySeed): void {
     || input.id.trim().length === 0 || input.id.length > 256 || /\s/.test(input.id))) {
     throw new TypeError('agent memory id must be non-empty, at most 256 characters, and contain no whitespace')
   }
-  if (!Object.hasOwn(PRIORITY, input.kind)) throw new TypeError(`unsupported agent memory kind '${String(input.kind)}'`)
+  if (!Object.hasOwn(MEMORY_PRIORITY, input.kind)) {
+    throw new TypeError(`unsupported agent memory kind '${String(input.kind)}'`)
+  }
   if (typeof input.content !== 'string' || input.content.trim().length === 0) {
     throw new TypeError('agent memory content must be a non-empty string')
   }
@@ -281,15 +235,6 @@ function validTimestamp(value: unknown): value is string {
   try { return new Date(parsed).toISOString() === value } catch { return false }
 }
 
-function memoryIdSuccessor(id: string): number | undefined {
-  const suffix = /^memory-(\d+)$/.exec(id)?.[1]
-  if (suffix === undefined) return undefined
-  const numeric = Number(suffix)
-  return Number.isSafeInteger(numeric) && numeric >= 1 && numeric < Number.MAX_SAFE_INTEGER
-    ? numeric + 1
-    : undefined
-}
-
 function collectTextPrefix(message: UserMessage, maxChars: number): string {
   const marker = '…[objective truncated]'
   let text = ''
@@ -311,24 +256,11 @@ function collectTextPrefix(message: UserMessage, maxChars: number): string {
   return truncated ? text.slice(0, maxChars) : text
 }
 
-function truncateMiddle(value: string, maxChars: number): string {
-  if (value.length <= maxChars) return value
-  if (maxChars <= 1) return value.slice(0, maxChars)
-  const marker = '…'
-  const head = Math.ceil((maxChars - marker.length) / 2)
-  const tail = Math.floor((maxChars - marker.length) / 2)
-  return value.slice(0, head) + marker + value.slice(value.length - tail)
-}
-
 function validateSnapshot(snapshot: AgentMemorySnapshot): void {
     if (typeof snapshot !== 'object' || snapshot === null
       || snapshot.version !== 1 || !Array.isArray(snapshot.items)) {
       throw new TypeError('unsupported agent memory snapshot')
     }
-}
-
-function storedItemLength(item: AgentMemoryItem | undefined): number {
-  return item?.content.length ?? 0
 }
 
 function validateInjectedLimit(maxInjectedChars: number): void {

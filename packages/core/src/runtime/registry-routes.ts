@@ -23,6 +23,8 @@ import {
   validateAdapterInfo, adapterRegistrationHandle,
 } from './registry-support.ts'
 import { releaseOnce } from '../primitives/release.ts'
+import { Occurrences } from '../primitives/occurrences.ts'
+import { createRegistryAdapterStore } from './registry-topology.ts'
 import {
   installProviderPlugin, type InstalledPlugin,
 } from './registry-plugin.ts'
@@ -30,7 +32,7 @@ import {
 type AdapterRegistration = RuntimeAdapterRegistration
 
 export class RegistryRoutes {
-  private readonly adapters = new Map<string, AdapterRegistration>()
+  private readonly adapters = createRegistryAdapterStore()
   private readonly plugins = new Map<string, InstalledPlugin>()
   private readonly listeners = new Set<() => void>()
 
@@ -85,33 +87,37 @@ export class RegistryRoutes {
     owned: ReadonlySet<string>,
     owner?: Readonly<{ pluginId: string; family: string }>,
   ): AdapterRegistration[] {
-    const unique = new Set<string>()
+    const unique = new Occurrences()
     const registrations: AdapterRegistration[] = []
-    for (const provider of providers) {
-      if (typeof provider !== 'string' || provider.length === 0) {
-        throw new ModelError(
-          'adapter provider route names must be non-empty strings',
-          REGISTRY_ERROR_CODES.INVALID_ADAPTER,
-        )
+    try {
+      for (const provider of providers) {
+        if (typeof provider !== 'string' || provider.length === 0) {
+          throw new ModelError(
+            'adapter provider route names must be non-empty strings',
+            REGISTRY_ERROR_CODES.INVALID_ADAPTER,
+          )
+        }
+        if (unique.has(provider) || (this.adapters.has(provider) && !owned.has(provider))) {
+          throw new ModelError(
+            `an adapter for provider route "${provider}" is already registered`,
+            REGISTRY_ERROR_CODES.DUPLICATE_ADAPTER,
+          )
+        }
+        const info = adapter.providerInfo(provider)
+        validateAdapterInfo(provider, info)
+        unique.add(provider)
+        registrations.push({
+          adapter,
+          provider: { id: info.id, name: info.name },
+          ...(owner === undefined ? {} : owner),
+          // Captured at REGISTRATION time, not per call. An adapter whose policy
+          // follows mutable configuration re-registers via `handle.replace`.
+          retryPolicy: adapter.providerRetryPolicy(provider)
+            ?? resolveRetryPolicy(undefined, `provider "${provider}" retryPolicy`),
+        })
       }
-      if (unique.has(provider) || (this.adapters.has(provider) && !owned.has(provider))) {
-        throw new ModelError(
-          `an adapter for provider route "${provider}" is already registered`,
-          REGISTRY_ERROR_CODES.DUPLICATE_ADAPTER,
-        )
-      }
-      const info = adapter.providerInfo(provider)
-      validateAdapterInfo(provider, info)
-      unique.add(provider)
-      registrations.push({
-        adapter,
-        provider: { id: info.id, name: info.name },
-        ...(owner === undefined ? {} : owner),
-        // Captured at REGISTRATION time, not per call. An adapter whose policy
-        // follows mutable configuration re-registers via `handle.replace`.
-        retryPolicy: adapter.providerRetryPolicy(provider)
-          ?? resolveRetryPolicy(undefined, `provider "${provider}" retryPolicy`),
-      })
+    } finally {
+      unique.release()
     }
     return registrations
   }

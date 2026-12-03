@@ -3,6 +3,7 @@ import type { TeamSessionPort, TeamMemberAttachmentOptions } from './contracts.t
 import type { AgentTeamEvent, AgentTeamMember, LinkAgentOptions } from './types.ts'
 import { memberName, boundedString } from './common.ts'
 import { teamMemberView, teamToolAccess } from './team-support.ts'
+import { createTeamWakeState } from './team-policy.ts'
 
 interface RosterOptions {
   readonly id: string
@@ -29,7 +30,7 @@ export class TeamRoster {
     const access = teamToolAccess(options)
     const member: LocalMemberRuntime = {
       slotReleased: false, kind: 'local', name, role, access, session,
-      wakeRequestedSeq: 0, wakeConsumedSeq: 0,
+      wakeState: createTeamWakeState(),
       wakeTask: undefined, wakeController: undefined, error: undefined, outcome: undefined,
       pendingStart: undefined, steerController: undefined,
       ...(options.description === undefined ? {} : {

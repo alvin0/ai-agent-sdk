@@ -3,11 +3,13 @@ import { createUserMessage, type Message } from '../../message/index.ts'
 import { ReasoningEffortId } from '../../primitives/index.ts'
 import { waitForSettlement } from '../../async/index.ts'
 import { BlockAssembler, type StreamChunk, type TokenUsage } from '../../stream/index.ts'
+import { Admission, StreamAdmission } from '../../stream/admission.ts'
 import type { ModelCallHandle } from '../../observation/report.ts'
 import { normalizeToolPairing } from '../history/normalize.ts'
 import { compactionAccounting } from './accounting-binding.ts'
 import type { ContextCompactorOptions } from './compaction.ts'
-import { COMPACTION_INSTRUCTION, sanitizeForSummary, type CharacterBudget } from './compaction-content.ts'
+import { COMPACTION_INSTRUCTION, sanitizeForSummary } from './compaction-content.ts'
+import { createReplayCharacterBudget } from './summary-replay-windows.ts'
 import { assertUsageAdmission, codedError, raceWithSignal, serializedBytes } from './compaction-errors.ts'
 
 export class CompactionSummarizer {
@@ -61,7 +63,7 @@ export class CompactionSummarizer {
     // Compaction can encounter history written by an older runtime or a process
     // interrupted between a tool call and its result. Repair the replay just as
     // normal model requests do so a maintenance request cannot be provider-invalid.
-    const characterBudget: CharacterBudget = { remaining: policy.maxSummaryRequestChars }
+    const characterBudget = createReplayCharacterBudget(policy.maxSummaryRequestChars)
     const replay = normalizeToolPairing(messages)
       .map(message => sanitizeForSummary(message, policy.maxSummaryInputChars, characterBudget))
     const instruction = createUserMessage({
@@ -95,32 +97,24 @@ export class CompactionSummarizer {
   ): Promise<unknown> {
     const iterator = handle[Symbol.asyncIterator]()
     let exhausted = false
-    let events = 0
-    let responseBytes = 0
-    let sawFinish = false
     let failure: unknown
+    let admission: StreamAdmission | undefined
     try {
+      admission = new StreamAdmission(policy.maxSummaryStreamEvents, policy.maxSummaryResponseBytes)
       while (true) {
         const next = await raceWithSignal(iterator.next(), signal)
         if (next.done === true) {
           exhausted = true
           break
         }
-        events++
-        responseBytes += serializedBytes(next.value)
-        if (events > policy.maxSummaryStreamEvents
-          || responseBytes > policy.maxSummaryResponseBytes) {
-          throw codedError('compaction summary response exceeded its resource limit', 'MODEL_RESPONSE_TOO_LARGE')
-        }
-        if (sawFinish) {
-          throw codedError('compaction summarizer emitted data after its terminal finish chunk', 'INVALID_MODEL_STREAM')
-        }
+        assertSummaryChunkAdmission(admission.check(serializedBytes(next.value)))
         assembler.push(next.value)
-        if (next.value.type === 'finish') sawFinish = true
+        if (next.value.type === 'finish') admission.finish()
       }
     } catch (error: unknown) {
       failure = error
     } finally {
+      admission?.dispose()
       if (!exhausted) failure = await this.close(iterator, failure, policy)
     }
     return failure
@@ -162,6 +156,17 @@ export class CompactionSummarizer {
     } catch (error: unknown) { failure ??= error }
     return failure
   }
+}
+
+function assertSummaryChunkAdmission(decision: number): void {
+  if (decision === Admission.Publish) return
+  if (decision === Admission.EventLimit || decision === Admission.ByteLimit) {
+    throw codedError('compaction summary response exceeded its resource limit', 'MODEL_RESPONSE_TOO_LARGE')
+  }
+  if (decision === Admission.AfterFinish) {
+    throw codedError('compaction summarizer emitted data after its terminal finish chunk', 'INVALID_MODEL_STREAM')
+  }
+  throw new Error(`unknown compaction stream admission decision ${decision}`)
 }
 
 function summaryResult(assembler: BlockAssembler, provider: string, model: string) {

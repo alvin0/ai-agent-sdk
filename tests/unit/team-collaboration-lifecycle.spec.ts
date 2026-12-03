@@ -2,6 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { CollaborationAdapter, answer, call, deferred, execute, managed, runTool } from './collaboration-support.ts'
 
 describe('managed collaboration lifecycle', () => {
+  it('keeps exact UTF-16 path components and ordered conflict warnings', async () => {
+    const entered = deferred(), release = deferred()
+    const adapter = new CollaborationAdapter(async name => {
+      if (name === 'primary') { entered.resolve(); await release.promise }
+      return answer('done')
+    })
+    const team = managed(adapter, { collaboration: false, writeScopePolicy: 'warn' })
+    try {
+      await team.spawn({ name: 'primary', task: 'First task.', writes: ['./app\\\ud800/'] })
+      await entered.promise
+      const next = await team.spawn({ name: 'reviewer', task: 'Review.',
+        writes: ['app/\ufffd/one.ts', 'app/\ud800/second.ts', 'app/\ud800/first.ts', 'application/\ud800'],
+      })
+      expect(next.warnings).toEqual(["'primary' also writes app/\ud800/second.ts, app/\ud800/first.ts"])
+    } finally {
+      release.resolve()
+    }
+  })
+
   it('is opt-in and preserves ordinary quiet delegation tools', async () => {
     const adapter = new CollaborationAdapter()
     const team = managed(adapter, { collaboration: false })

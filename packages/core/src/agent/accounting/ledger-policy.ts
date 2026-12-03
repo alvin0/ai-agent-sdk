@@ -7,11 +7,12 @@ import type { ResolvedUsagePolicy } from './ledger-support.ts'
 import { accountingError } from './common.ts'
 import { estimateUsage } from './estimate.ts'
 import { missingCounters } from './usage.ts'
+import { modelUsageAction } from './ledger-decisions.ts'
 
 interface UsagePolicyInput {
   report: ModelCallReport
   request: GenerateOptions
-  incomplete: boolean
+  action: number
   usagePolicy: ResolvedUsagePolicy
   runId: string
   signal: AbortSignal
@@ -29,18 +30,18 @@ export interface UsagePolicyResult {
 export function applyModelCallUsagePolicy(
   input: UsagePolicyInput,
 ): ModelCallPolicyDecision | Promise<ModelCallPolicyDecision> {
-  const { report, incomplete, usagePolicy, errors, policyErrorIndex } = input
+  const { report, action, errors, policyErrorIndex } = input
   const accepted = report
   let usageRequired = false
-  if (incomplete && usagePolicy.onMissing === 'estimate') {
+  if (action === modelUsageAction.estimate) {
     return estimateModelCallUsage(input)
-  } else if (incomplete && usagePolicy.onMissing === 'fail') {
+  } else if (action === modelUsageAction.require) {
     usageRequired = true
     errors.splice(policyErrorIndex, 0, accountingError(
       'provider usage is required by the configured run policy',
       OBSERVATION_ERROR_CODES.USAGE_REQUIRED,
     ))
-  } else if (incomplete && report.error?.code !== OBSERVATION_ERROR_CODES.USAGE_MISSING) {
+  } else if (action !== modelUsageAction.keep && report.error?.code !== OBSERVATION_ERROR_CODES.USAGE_MISSING) {
     errors.splice(policyErrorIndex, 0, accountingError(
       'model call completed without authoritative provider usage',
       OBSERVATION_ERROR_CODES.USAGE_MISSING,
@@ -92,14 +93,13 @@ async function estimateModelCallUsage(input: UsagePolicyInput): Promise<ModelCal
 export function modelCallPolicyDecision(input: {
   accepted: ModelCallReport
   usageRequired: boolean
-  incomplete: boolean
-  usagePolicy: ResolvedUsagePolicy
+  action: number
   cumulativeTokenBudget: boolean
 }): ModelCallPolicyDecision {
-  const { accepted, usageRequired, incomplete, usagePolicy, cumulativeTokenBudget } = input
+  const { accepted, usageRequired, action, cumulativeTokenBudget } = input
   return Object.freeze({
     report: accepted, usageRequired,
-    usageUnavailable: !usageRequired && incomplete && usagePolicy.onMissing === 'warn'
+    usageUnavailable: !usageRequired && action === modelUsageAction.checkBudget
       && cumulativeTokenBudget && accepted.possiblyBilledAttemptsWithoutUsage > 0,
   })
 }

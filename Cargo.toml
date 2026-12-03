@@ -1,0 +1,32 @@
+[workspace]
+members = ["rust/core", "rust/native", "rust/wasm"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.18"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+
+[workspace.lints.rust]
+# napi-rs registers addons through an external constructor macro that sets a
+# local unsafe-code lint. The portable crate strengthens this to forbid.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
+cognitive_complexity = "deny"
+excessive_nesting = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+todo = "deny"
+too_many_lines = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

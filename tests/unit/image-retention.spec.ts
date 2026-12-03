@@ -386,6 +386,29 @@ describe('image retention', () => {
     expect(retained.summarizedImages).toBeLessThanOrEqual(2)
   })
 
+
+  it('allocates persisted image overflow to stored entries before incoming batch entries', () => {
+    const history = new RuntimeHistory()
+    const placeholder = vi.fn(() => '[pruned in order]')
+    history.configureImageRetention({ keepLatest: 2, persist: 'drop-pruned', placeholder })
+    const write = (id: string) => ({
+      event: {
+        kind: 'user' as const,
+        message: {
+          ...createRuntimeTextMessage(id),
+          content: [{ type: 'text' as const, text: id }, imageBlock(id)],
+        },
+      },
+    })
+    history.appendBatch(['old-first', 'old-second'].map(write))
+    history.appendBatch(['new-first', 'new-second', 'new-third'].map(write))
+    expect(history.messages().map(message => message.content[1]?.type)).toEqual([
+      'text', 'text', 'text', 'image', 'image',
+    ])
+    expect(placeholder).toHaveBeenCalledTimes(3)
+    expect(history.imageRetentionSnapshot()).toMatchObject({ imagesRetained: 2, persistedImagesPruned: 3 })
+  })
+
   it('keeps stored-byte accounting exact for non-canonical image blocks', () => {
     const odd = {
       type: 'image' as const, detail: null, label: 'extra "field" ü',

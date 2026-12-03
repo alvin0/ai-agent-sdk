@@ -20,6 +20,7 @@ import { MODEL_ERROR_CODES, ModelError } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolSseEvent, ProtocolStreamChunk } from './contract.ts'
 import type { WireStreamEvent } from './wire.ts'
 import { translateEvent, type StreamState } from './stream-events.ts'
+import { AnthropicBlocks } from './stream-state.ts'
 
 /** Options the translator reads from the request. */
 export interface AnthropicTranslateOptions {
@@ -31,19 +32,22 @@ export async function* translateAnthropicStream(
   events: AsyncIterable<ProtocolSseEvent>, displayName: string, options: AnthropicTranslateOptions = {},
 ): AsyncGenerator<ProtocolStreamChunk> {
   const state: StreamState = {
-    open: new Map(), emittedBlocks: 0, stop: undefined,
-    jsonOutput: options.jsonOutput === true, sawAnswer: false, lastThinking: undefined,
+    blocks: new AnthropicBlocks(options.jsonOutput === true), stop: undefined, lastThinking: undefined,
     usage: { input: undefined, output: undefined, cacheRead: undefined, cacheWrite: undefined, seen: false },
   }
-  for await (const raw of events) {
-    const event = parseEvent(raw, displayName)
-    yield* translateEvent(state, event, displayName)
-    if (event.type === 'message_stop') return
+  try {
+    for await (const raw of events) {
+      const event = parseEvent(raw, displayName)
+      yield* translateEvent(state, event, displayName)
+      if (event.type === 'message_stop') return
+    }
+    throw new ModelError(
+      `${displayName} stream ended before message_stop`,
+      MODEL_ERROR_CODES.STREAM_CLOSED,
+    )
+  } finally {
+    state.blocks.free()
   }
-  throw new ModelError(
-    `${displayName} stream ended before message_stop`,
-    MODEL_ERROR_CODES.STREAM_CLOSED,
-  )
 }
 
 function parseEvent(raw: ProtocolSseEvent, displayName: string): WireStreamEvent {

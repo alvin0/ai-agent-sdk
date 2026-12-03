@@ -3,7 +3,10 @@ import {
   createSpanId,
   createTraceId,
   disabledDeliverySummary,
+  NOOP_OBSERVATION_PORT,
+  OBSERVATION_ERROR_CODES,
   type ModelCallReport,
+  type ObservationEvent,
 } from '../../packages/core/src/observation/index.ts'
 import { RunLedger } from '../../packages/core/src/agent/accounting/ledger.ts'
 
@@ -35,6 +38,35 @@ function ledger(overrides: Partial<ConstructorParameters<typeof RunLedger>[0]> =
 }
 
 const request = { provider: 'fixture', model: 'model', messages: [] } as const
+
+it.each(['reliable', 'audit'] as const)(
+  'preserves the highest run boundary and separately checks terminal durability in %s mode', async mode => {
+    const events: ObservationEvent[] = []
+    const state = ledger({
+      observation: {
+        ...NOOP_OBSERVATION_PORT, mode,
+        capture(event) {
+          events.push(event)
+          return { eventId: event.eventId, status: 'accepted', durable: true, boundary: 'remote-acknowledged' }
+        },
+        checkpoint(event) {
+          events.push(event)
+          return Promise.resolve({ eventId: event.eventId, status: 'accepted', durable: false, boundary: 'none' })
+        },
+      },
+    })
+    const report = await state.finalize('success', true)
+    expect(events.map(event => event.phase)).toEqual(['start', 'end'])
+    expect(events[1]!.sequence).toBeGreaterThan(events[0]!.sequence)
+    expect(Date.parse(events[1]!.occurredAt)).toBeGreaterThanOrEqual(Date.parse(events[0]!.occurredAt))
+    expect(report.delivery).toMatchObject({
+      requiredBoundary: 'remote-acknowledged', reachedBoundary: 'remote-acknowledged',
+      complete: true, acceptedCritical: 2, rejectedCritical: 0, pendingCritical: 0,
+      lastFailure: { code: OBSERVATION_ERROR_CODES.CAPTURE_REJECTED },
+    })
+    expect(state.terminalAuditFailure).toBe(mode === 'audit')
+  },
+)
 
 describe('canonical agent run ledger', () => {
   it('latches the mandatory stop returned for duplicate reports in production mode', async () => {

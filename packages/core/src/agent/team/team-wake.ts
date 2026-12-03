@@ -12,15 +12,15 @@ interface WakeHost {
 export async function runWakeLoop(member: LocalMemberRuntime, signal: AbortSignal, host: WakeHost): Promise<void> {
   let cancellationReported = false
   try {
-    while (member.wakeConsumedSeq < member.wakeRequestedSeq) {
+    while (member.wakeState.pending()) {
       signal.throwIfAborted()
       while (member.pendingStart !== undefined) await abortable(member.pendingStart, signal)
       await member.session.whenIdle(signal)
       if (member.pendingStart !== undefined) continue
-      const through = member.wakeRequestedSeq
+      const through = member.wakeState.requested()
       if (answeredWake(member)) {
         recordAnsweredWake(member)
-        member.wakeConsumedSeq = through
+        member.wakeState.consume(through)
         continue
       }
       if (await runOneWake(member, signal, host, through)) cancellationReported = true
@@ -28,8 +28,9 @@ export async function runWakeLoop(member: LocalMemberRuntime, signal: AbortSigna
   } catch (error: unknown) {
     if (!signal.aborted) throw error
     member.error = undefined
-    member.wakeConsumedSeq = member.wakeRequestedSeq
-    if (!cancellationReported) host.emit({ type: 'member-run-cancelled', member: member.name })
+    if (member.wakeState.cancelRemaining(cancellationReported)) {
+      host.emit({ type: 'member-run-cancelled', member: member.name })
+    }
   }
 }
 
@@ -40,14 +41,14 @@ function emitWakeResult(
   else host.emit({ type: 'member-run-error', member: member.name, error: failure, response })
 }
 function recordWakeCancellation(member: LocalMemberRuntime, through: number, host: WakeHost): void {
-  member.wakeConsumedSeq = through
+  member.wakeState.consume(through)
   host.emit({ type: 'member-run-cancelled', member: member.name })
 }
 function recordWakeError(member: LocalMemberRuntime, error: unknown, through: number, host: WakeHost): void {
   if (member.session.isRunning) return
   member.error = error instanceof Error ? error.message : String(error)
   member.outcome = { kind: 'failed', message: member.error }
-  member.wakeConsumedSeq = through
+  member.wakeState.consume(through)
   host.emit({ type: 'member-run-error', member: member.name, error: member.error })
 }
 
@@ -70,7 +71,7 @@ async function runOneWake(
       return true
     }
     const failure = recordWakeResponse(member, response)
-    member.wakeConsumedSeq = through
+    member.wakeState.consume(through)
     emitWakeResult(member, failure, host, response)
     // Publish the final agent event only after the roster reflects settlement.
     // Hosts can now drain on this event without waiting for a heartbeat.

@@ -123,6 +123,29 @@ describe('BlockAssembler', () => {
     expect(assembler.interruptedBlocks()).toEqual([{ type: 'text', text: 'real content' }])
   })
 
+  it('projects canonical and interrupted text without cloning closed blocks or rewriting code units', () => {
+    const text = { type: 'text', text: '\ud83d' } as const
+    const assembler = feed([
+      { type: 'block-end', index: 44, block: text },
+      { type: 'text-delta', index: 92, text: '\ufeff\u00a0' },
+      { type: 'block-end', index: 2, block: { type: 'native-tool-call', id: 'native', name: 'lookup', content: [] } },
+      { type: 'reasoning-delta', index: 9, text: 'reasoning', kind: 'summary' },
+      { type: 'text-delta', index: 11, text: '\udc36' },
+    ])
+    const canonical = assembler.textBlocks()
+    expect(canonical).toEqual([
+      { index: 44, block: text, beforeNativeCall: true },
+      { index: 92, block: { type: 'text', text: '\ufeff\u00a0' }, beforeNativeCall: true },
+      { index: 11, block: { type: 'text', text: '\udc36' }, beforeNativeCall: false },
+    ])
+    expect(canonical[0]?.block).toBe(text)
+    const interrupted = assembler.interruptedBlocks()
+    expect(interrupted).toEqual([
+      text, { type: 'reasoning', text: 'reasoning', kind: 'summary' }, { type: 'text', text: '\udc36' },
+    ])
+    expect(interrupted[0]).toBe(text)
+  })
+
   it('defaults the finish reason to stop', () => {
     expect(feed([]).finish).toEqual({ kind: 'stop' })
   })

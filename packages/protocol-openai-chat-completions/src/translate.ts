@@ -35,32 +35,30 @@ import type { ProtocolSseEvent, ProtocolStreamChunk  } from './contract.ts'
 import { CHAT_COMPLETIONS_REPLAY_MARKER } from './reasoning.ts'
 import type { ChatCompletionsReasoningField, ChatCompletionsReasoningState } from './reasoning.ts'
 import type {
-  WireFinishReason,
   WireStreamChoice,
   WireStreamChunk,
 } from './wire.ts'
-import { LeadingThinkSplitter } from './think-tags.ts'
+import { createThinkSplitter } from './think-tags.ts'
 
 import { chatCompletionsStreamError } from './errors.ts'
-import { malformed, recordOrUndefined, mapUsage, finishReasonOf, releasesToolCalls,
+import { chatFinish, createChatStreamPolicy } from './chat-policy.ts'
+import { malformed, recordOrUndefined, mapUsage, finishReasonOf,
   absorbToolCall, toolCallBlocks, type OpenToolCall, type OpenTextBlock ,
 } from './stream-support.ts'
 
 interface StreamState {
   toolCalls: Map<number, OpenToolCall>
-  nextIndex: number
+  policy: ReturnType<typeof createChatStreamPolicy>
   text: OpenTextBlock | undefined
   reasoning: OpenTextBlock | undefined
   /** First field reasoning arrived on; decides how it may be replayed. */
   reasoningField: ChatCompletionsReasoningField | undefined
   /** Absent when the endpoint's `content` must never be read for `<think>` tags. */
-  think: LeadingThinkSplitter | undefined
+  think: ReturnType<typeof createThinkSplitter> | undefined
   /** Upstream model id stamped on reasoning, so replay can tell who produced it. */
   model: string | undefined
   /** The caller asked for JSON output; see {@link jsonAnswerFromReasoning}. */
   jsonOutput: boolean
-  followedChoice: number | undefined
-  finish: WireFinishReason | undefined
   usage: UsageCounters | undefined
 }
 
@@ -100,7 +98,7 @@ function* appendReasoning(state: StreamState, text: string, field: ChatCompletio
   : Generator<ProtocolStreamChunk> {
   state.reasoningField ??= field
   if (state.reasoning === undefined) {
-    state.reasoning = { index: state.nextIndex++, content: new TextAccumulator() }
+    state.reasoning = { index: state.policy.nextBlock(), content: new TextAccumulator() }
     yield { type: 'block-start', index: state.reasoning.index, blockType: 'reasoning' }
   }
   state.reasoning.content.append(text)
@@ -132,7 +130,7 @@ function* emitSegment(state: StreamState, segment: { kind: 'reasoning' | 'text';
   }
   const content = segment.text
   if (state.text === undefined) {
-    state.text = { index: state.nextIndex++, content: new TextAccumulator() }
+    state.text = { index: state.policy.nextBlock(), content: new TextAccumulator() }
     yield { type: 'block-start', index: state.text.index, blockType: 'text' }
   }
   state.text.content.append(content)
@@ -143,21 +141,22 @@ function absorbTools(state: StreamState, delta: WireStreamChoice['delta']) {
   if (!Array.isArray(delta?.tool_calls)) return
   for (const fragment of delta.tool_calls) {
     if (recordOrUndefined(fragment) === undefined) continue
-    absorbToolCall(state.toolCalls, fragment, () => state.nextIndex++)
+    absorbToolCall(state.toolCalls, fragment, () => state.policy.nextBlock())
   }
 }
 
-function* closeBlocks(state: StreamState, reason: WireFinishReason, displayName: string)
+function* closeBlocks(state: StreamState, reason: unknown, displayName: string)
   : Generator<ProtocolStreamChunk> {
-  state.finish = reason
+  state.policy.finish(typeof reason === 'string' ? reason : '')
+  const finish = state.policy.finishKind
   for (const segment of state.think?.flush() ?? []) yield* emitSegment(state, segment)
   yield* closeReasoning(state)
   if (state.text !== undefined) {
     yield { type: 'block-end', index: state.text.index, block: { type: 'text', text: state.text.content.text } }
-  } else if (recoversJsonAnswer(state, reason)) {
+  } else if (recoversJsonAnswer(state, finish)) {
     yield* recoveredJsonAnswer(state)
   }
-  if (releasesToolCalls(reason)) {
+  if (finish === chatFinish.tools) {
     for (const call of toolCallBlocks(state.toolCalls, displayName)) {
       yield { type: 'block-start', index: call.index, blockType: 'tool-call' }
       yield { type: 'tool-call-delta', index: call.index, id: ToolCallId(call.id),
@@ -183,8 +182,7 @@ function* processChoice(state: StreamState, choice: WireStreamChoice, displayNam
   : Generator<ProtocolStreamChunk> {
   if (recordOrUndefined(choice) === undefined) return
   const index = typeof choice.index === 'number' ? choice.index : 0
-  state.followedChoice ??= index
-  if (index !== state.followedChoice || state.finish !== undefined) return
+  if (!state.policy.followChoice(index)) return
   const delta = recordOrUndefined(choice.delta) === undefined ? undefined : choice.delta
   yield* reasoningDelta(state, delta)
   yield* textDelta(state, delta)
@@ -194,9 +192,10 @@ function* processChoice(state: StreamState, choice: WireStreamChoice, displayNam
 }
 
 /** Whether a turn that ended with no text may take its answer from the reasoning. */
-function recoversJsonAnswer(state: StreamState, reason: WireFinishReason): boolean {
+function recoversJsonAnswer(state: StreamState, reason: number): boolean {
   // `<think>` content is the model's own scratch work, never a misfiled answer.
-  return state.jsonOutput && reason === 'stop' && state.toolCalls.size === 0 && state.reasoningField !== 'think-tag'
+  return state.jsonOutput && reason === chatFinish.stop && state.toolCalls.size === 0
+    && state.reasoningField !== 'think-tag'
 }
 
 /**
@@ -211,7 +210,7 @@ function recoversJsonAnswer(state: StreamState, reason: WireFinishReason): boole
 function* recoveredJsonAnswer(state: StreamState): Generator<ProtocolStreamChunk> {
   const json = jsonAnswerFromReasoning(state.reasoning?.content.text)
   if (json === undefined) return
-  const index = state.nextIndex++
+  const index = state.policy.nextBlock()
   yield { type: 'block-start', index, blockType: 'text' }
   yield { type: 'text-delta', index, text: json }
   yield { type: 'block-end', index, block: { type: 'text', text: json } }
@@ -239,27 +238,38 @@ export interface ChatCompletionsTranslateOptions {
 export async function* translateChatCompletionsStream(
   events: AsyncIterable<ProtocolSseEvent>, displayName: string, options: ChatCompletionsTranslateOptions = {},
 ): AsyncGenerator<ProtocolStreamChunk> {
-  const state: StreamState = { toolCalls: new Map(), nextIndex: 0, text: undefined,
-    reasoning: undefined, reasoningField: undefined,
-    think: options.thinkTags === false ? undefined : new LeadingThinkSplitter(),
-    model: options.model, jsonOutput: options.jsonOutput === true,
-    followedChoice: undefined, finish: undefined, usage: undefined }
-  for await (const raw of events) {
-    const payload = raw.data.trim()
-    if (payload.length === 0 || payload === '[DONE]') continue
-    const chunk = parseChunk(payload, displayName)
-    updateUsage(state, chunk)
-    const choices: readonly WireStreamChoice[] = Array.isArray(chunk.choices) ? chunk.choices : []
-    for (const choice of choices) yield* processChoice(state, choice, displayName)
+  const state = streamState(options)
+  try {
+    for await (const raw of events) {
+      const payload = raw.data.trim()
+      if (payload.length === 0 || payload === '[DONE]') continue
+      const chunk = parseChunk(payload, displayName)
+      updateUsage(state, chunk)
+      const choices: readonly WireStreamChoice[] = Array.isArray(chunk.choices) ? chunk.choices : []
+      for (const choice of choices) yield* processChoice(state, choice, displayName)
+    }
+    const finish = state.policy.finishKind
+    if (finish === chatFinish.pending) {
+      throw new ModelError(`${displayName} stream ended without a finish reason`, MODEL_ERROR_CODES.STREAM_CLOSED)
+    }
+    if (state.usage !== undefined) yield { type: 'usage', usage: state.usage }
+    yield finishChunk(finish, state.reasoning !== undefined)
+  } finally {
+    state.policy.free?.()
   }
-  if (state.finish === undefined) {
-    throw new ModelError(`${displayName} stream ended without a finish reason`, MODEL_ERROR_CODES.STREAM_CLOSED)
-  }
-  if (state.usage !== undefined) yield { type: 'usage', usage: state.usage }
-  yield finishChunk(state.finish, state.reasoning !== undefined)
 }
 
-function finishChunk(reason: WireFinishReason, reasoned: boolean): ProtocolStreamChunk {
+function streamState(options: ChatCompletionsTranslateOptions): StreamState {
+  return {
+    toolCalls: new Map(), text: undefined,
+    reasoning: undefined, reasoningField: undefined,
+    think: options.thinkTags === false ? undefined : createThinkSplitter(),
+    model: options.model, jsonOutput: options.jsonOutput === true, usage: undefined,
+    policy: createChatStreamPolicy(),
+  }
+}
+
+function finishChunk(reason: number, reasoned: boolean): ProtocolStreamChunk {
   // Marks reasoning as replayable to this endpoint only; see `replaysFrom`.
   return { type: 'finish', reason: finishReasonOf(reason),
     ...reasoned ? { replayState: { response: CHAT_COMPLETIONS_REPLAY_MARKER } } : {} }

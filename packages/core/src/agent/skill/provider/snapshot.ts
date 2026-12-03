@@ -14,6 +14,7 @@ import type {
   SkillReference,
 } from './types.ts'
 import { emitSkillCandidateDiagnostic, type SkillDiagnosticObserver } from '../catalog-diagnostics.ts'
+import { markCapturedLocator } from '../catalog-revision.ts'
 
 const CANDIDATE_KEYS = new Set([
   'id', 'name', 'description', 'whenToUse', 'invocation', 'source', 'provider', 'locator',
@@ -278,14 +279,14 @@ function referenceFromCandidate(candidate: RuntimeSkillCandidate, revision: stri
 
 function captureOptionalLocator(source: object): { readonly locator?: JsonValue } {
   const locator = ownData(source, 'locator', false)
-  return locator === undefined ? {} : { locator: snapshotJsonValue(locator, {
+  return locator === undefined ? {} : { locator: markCapturedLocator(snapshotJsonValue(locator, {
     maxObjectFields: SKILL_PROVIDER_LIMITS.locatorFields,
     maxArrayItems: SKILL_PROVIDER_LIMITS.locatorArrayItems,
     maxDepth: SKILL_PROVIDER_LIMITS.locatorDepth,
     maxNodes: SKILL_PROVIDER_LIMITS.locatorNodes,
     maxKeyBytes: SKILL_PROVIDER_LIMITS.locatorKeyBytes,
     maxBytes: SKILL_PROVIDER_LIMITS.locatorBytes,
-  }) }
+  })) }
 }
 
 function captureInvocation(value: unknown): RuntimeSkillCandidate['invocation'] {

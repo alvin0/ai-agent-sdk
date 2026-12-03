@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { resolvedCatalogModelInfo } from '../../../packages/provider-http/src/base/transport.ts'
 import {
-  normalizeResolvedModelInfo, resolveCallWithModelInfo,
+  defaultOutputTokens, normalizeResolvedModelInfo, resolveCallWithModelInfo,
 } from '../../../packages/core/src/runtime/model-metadata.ts'
+import { ModelError } from '../../../packages/core/src/errors/model-error.ts'
 import type { ResolvedModelInfo } from '../../../packages/core/src/contract/model-info.ts'
 
 /** The transport compiles against core's published types and the check against its source; the shapes are one. */
@@ -37,7 +38,9 @@ describe('catalog output defaults versus model ceilings', () => {
       authStore: memoryCodexCredentialStore({ tokens: {
         id_token: 'e30.e30.signature', access_token: accessToken, refresh_token: 'fixture-refresh',
       } }),
-      fetch: async () => Response.json({ models: [{ slug: 'gpt-reserve', context_window: 272_000, max_context_window: 872_000 }] }),
+      fetch: async () => Response.json({ models: [
+        { slug: 'gpt-reserve', context_window: 272_000, max_context_window: 872_000 },
+      ] }),
     }
     expect((await codexAdapter({ ...options, defaultContextWindow: 800_000 })
       .resolveModel('codex', 'gpt-reserve')).context?.contextWindow).toBe(800_000)
@@ -59,7 +62,9 @@ describe('catalog output defaults versus model ceilings', () => {
     const { reasoning: _reasoning, ...info } = resolvedCatalogModelInfo('openai', 'gpt-5.6-luna', [{
       id: 'gpt-5.6-luna', contextWindow: 272_000, maxTokens: 128_000, defaultMaxTokens: 32_000,
     }], 8_192, 128_000)
-    expect(info).toMatchObject({ context: { contextWindow: 272_000 }, defaultMaxTokens: 32_000, maxOutputTokens: 128_000 })
+    expect(info).toMatchObject({
+      context: { contextWindow: 272_000 }, defaultMaxTokens: 32_000, maxOutputTokens: 128_000,
+    })
     expect(resolveCallWithModelInfo({ provider: 'openai', model: info.id, maxTokens: 128_000 }, info)
       .config.maxTokens).toBe(128_000)
     expect(() => resolveCallWithModelInfo({ provider: 'openai', model: info.id, maxTokens: 128_001 }, info))
@@ -117,5 +122,43 @@ describe('catalog output defaults versus model ceilings', () => {
     const info = resolvedCatalogModelInfo('openai', 'model',
       [{ id: 'model', contextWindow: 128_000, defaultMaxTokens: 128_000 }])
     expect(() => normalize('openai', 'model', info, 100_000)).toThrow(/no input headroom/)
+  })
+})
+
+describe('dispatch model token policy', () => {
+  it('clamps default output and omits a reservation that leaves no input room', () => {
+    const info = Object.freeze({ defaultMaxTokens: 80, maxOutputTokens: 64 })
+    expect(defaultOutputTokens(info, { maxTokens: 32 }, 65)).toBe(64)
+    expect(defaultOutputTokens(info, { maxTokens: 32 }, 64)).toBeUndefined()
+    expect(Object.is(defaultOutputTokens({ defaultMaxTokens: 0, maxOutputTokens: -0 }, {}, 1), -0)).toBe(true)
+  })
+
+  it('uses the value from a scripted second output-ceiling read', () => {
+    const ceilings = [64, undefined]
+    const info = { defaultMaxTokens: 80, get maxOutputTokens() { return ceilings.shift() } }
+    expect(defaultOutputTokens(info as ResolvedModelInfo, {}, 100)).toBeNaN()
+    expect(ceilings).toEqual([])
+  })
+
+  it('refuses the technical context ceiling before sampling the requested output cap', () => {
+    const info = normalize('test', 'model', {
+      provider: 'test', id: 'model', name: 'model', context: { contextWindow: 64, maxContextWindow: 128 },
+    }, 100_000)
+    const config = {
+      provider: 'test', model: 'model', contextWindow: 129,
+      get maxTokens(): never { throw new Error('maxTokens evaluated after a rejected context ceiling') },
+    }
+    expect(() => resolveCallWithModelInfo(config, info)).toThrow(ModelError)
+    expect(() => resolveCallWithModelInfo(config, info)).toThrow(/technical ceiling/)
+  })
+
+  it('checks the provider output ceiling before reading the combined window', () => {
+    const info = {
+      provider: 'test', id: 'model', name: 'model', maxOutputTokens: 32,
+      context: { get contextWindow(): never { throw new Error('combined window read after rejected output') } },
+    }
+    const config = { provider: 'test', model: 'model', maxTokens: 33 }
+    expect(() => resolveCallWithModelInfo(config, info)).toThrow(ModelError)
+    expect(() => resolveCallWithModelInfo(config, info)).toThrow(/supports at most 32/)
   })
 })

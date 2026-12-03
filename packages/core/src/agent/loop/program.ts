@@ -145,6 +145,7 @@ export class ProgramRun {
       this.latch(NESTED_TOOL_ERROR_CODES.CALL_CAP, `the program reached its limit of ${this.grant.maxCalls} tool calls`)
       return this.refusal()
     }
+    const releaseAdmission = this.step.admission.retain()
     let resolve!: (result: NestedToolResult) => void
     let reject!: (error: unknown) => void
     const pending = new Promise<NestedToolResult>((done, fail) => { resolve = done; reject = fail })
@@ -156,7 +157,11 @@ export class ProgramRun {
       this.latch(NESTED_TOOL_ERROR_CODES.CLOSED, 'an earlier tool call failed fatally')
       reject(error)
     })
-    try { return await pending } finally { this.inFlight = undefined }
+    try { return await pending }
+    finally {
+      this.inFlight = undefined
+      releaseAdmission()
+    }
   }
 
   private captureRequest(toolName: string, args: JsonValue) {

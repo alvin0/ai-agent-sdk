@@ -1,6 +1,7 @@
 import type { JsonValue } from '../../primitives/index.ts'
 import type { AgentResponse } from '../define/session.ts'
 import type { ManagedAgentWorkerStatus, WorkerRuntime } from './managed-types.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -11,6 +12,25 @@ export function asJson(value: unknown): JsonValue { return value as JsonValue }
 /** Worker states that will never change again on their own. */
 export const SETTLED_WORKER_STATUS: ReadonlySet<ManagedAgentWorkerStatus> =
   new Set<ManagedAgentWorkerStatus>(['completed', 'failed', 'closed'])
+
+const WORKER_STATUS = { pending: 0, running: 1, completed: 2, failed: 3, closed: 4 } as const
+export const WORKER_STATE = { active: 1, settled: 2, pending: 4 } as const
+
+export function managedWorkerStatusCode(status: ManagedAgentWorkerStatus): number {
+  return WORKER_STATUS[status] ?? 0xFFFF_FFFF
+}
+
+export function managedWorkerState(status: ManagedAgentWorkerStatus): number {
+  const rust = getRustRuntime()
+  if (rust !== undefined) return rust.managedWorkerState(managedWorkerStatusCode(status))
+  if (status === 'pending') return WORKER_STATE.active | WORKER_STATE.pending
+  if (status === 'running') return WORKER_STATE.active
+  return SETTLED_WORKER_STATUS.has(status) ? WORKER_STATE.settled : 0
+}
+
+export function workerIsSettled(status: ManagedAgentWorkerStatus): boolean {
+  return Boolean(managedWorkerState(status) & WORKER_STATE.settled)
+}
 
 /**
  * Reduce one declared write scope to a comparable path.

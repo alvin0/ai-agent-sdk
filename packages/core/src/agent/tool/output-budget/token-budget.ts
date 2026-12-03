@@ -1,4 +1,6 @@
 import type { ContentBlock } from '../../../message/index.ts'
+import { getRustRuntime } from '../../../internal/rust-runtime/index.ts'
+import { utf16Units } from '../../../primitives/utf16.ts'
 
 /**
  * Deterministic token estimate for text.
@@ -50,20 +52,35 @@ export interface TruncatedText {
 export function truncateMiddleToTokens(text: string, maxTokens: number): TruncatedText {
   const originalTokens = estimateTextTokens(text)
   if (originalTokens <= maxTokens) return { text, originalTokens }
+  const runtime = getRustRuntime()
+  if (runtime === undefined || typeof text !== 'string' || typeof maxTokens !== 'number') {
+    return compatibleTruncation(text, maxTokens, originalTokens)
+  }
+  const window = runtime.toolTextWindowText?.(text, maxTokens) ?? runtime.toolTextWindow(utf16Units(text), maxTokens)
+  const [headEnd, tailStart] = window
+  if (headEnd === undefined || tailStart === undefined) throw new Error('invalid tool output truncation window')
+  const marker = omissionMarker(originalTokens, maxTokens)
+  return { text: text.slice(0, headEnd) + marker + text.slice(tailStart), originalTokens }
+}
+
+function compatibleTruncation(text: string, maxTokens: number, originalTokens: number): TruncatedText {
   const budget = Math.max(1, maxTokens * 4)
   // Two thirds to the head: a command's own output usually leads with what it
   // did, and the tail is mostly the verdict.
   const head = Math.max(1, Math.floor(budget * 0.66))
   const tail = Math.max(0, budget - head)
   const points = [...text]
-  const removed = originalTokens - maxTokens
-  const marker = `\n\n[... ${String(removed)} estimated tokens omitted from the middle ...]\n\n`
+  const marker = omissionMarker(originalTokens, maxTokens)
   return {
     text: points.slice(0, head).join('')
       + marker
       + (tail === 0 ? '' : points.slice(points.length - tail).join('')),
     originalTokens,
   }
+}
+
+function omissionMarker(originalTokens: number, maxTokens: number): string {
+  return `\n\n[... ${String(originalTokens - maxTokens)} estimated tokens omitted from the middle ...]\n\n`
 }
 
 /**

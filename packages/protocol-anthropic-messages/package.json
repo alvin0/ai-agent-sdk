@@ -15,15 +15,33 @@
   "homepage": "https://github.com/alvin0/ai-agent-sdk/tree/main/packages/protocol-anthropic-messages#readme",
   "bugs": { "url": "https://github.com/alvin0/ai-agent-sdk/issues" },
   "type": "module",
-  "sideEffects": false,
-  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": [
+    "./dist-node/*.js",
+    "./dist-edge/*.js",
+    "./dist-web/*.js"
+  ],
+  "files": [
+    "dist",
+    "dist-node",
+    "dist-edge",
+    "dist-web",
+    "README.md",
+    "LICENSE"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "workerd": "./dist-edge/index.js",
+      "edge-light": "./dist/index.js",
+      "worker": "./dist-web/index.js",
+      "browser": "./dist-web/index.js",
+      "deno": "./dist-web/index.js",
+      "bun": "./dist-node/index.js",
+      "node": "./dist-node/index.js",
+      "import": "./dist-web/index.js",
+      "default": "./dist-web/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -32,14 +50,24 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsdown",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('artifacts',{recursive:true,force:true})\"",
+    "build": "tsdown && node ../../scripts/setup-rust-runtime.mts protocol-anthropic-messages",
+    "clean": "node ../../scripts/setup-rust-runtime.mts protocol-anthropic-messages --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
     "pack": "pnpm pack --pack-destination artifacts",
     "test:pack": "node ../../scripts/test-packed-protocol.mts protocol-anthropic-messages",
     "check:publint": "publint",
     "check:types": "attw --profile esm-only --pack ."
+  },
+  "optionalDependencies": {
+    "@alvin0/ai-agent-sdk-core-native-darwin-arm64": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-darwin-x64": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-x64-gnu": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-arm64-musl": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-x64-musl": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-win32-x64-msvc": "workspace:*"
   },
   "peerDependencies": {
     "@alvin0/ai-agent-sdk-core": "workspace:^"

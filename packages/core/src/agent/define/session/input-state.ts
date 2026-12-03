@@ -7,6 +7,8 @@ import { bindModelRequestBoundary, bindQueuedInput } from '../../loop/turn/model
 import type { AgentRunEvent, AgentRunOutcome } from '../../mode/run-agent.ts'
 import type { AgentInput, AgentSessionOptions } from './types.ts'
 import { userMessage } from './common.ts'
+import { createInputAdmission, pendingInputKinds, sessionInputEvents } from './input-admission.ts'
+import { hasOutstandingInput } from './outstanding-input.ts'
 interface SessionInputHost {
   history(): History
   historyLimits(): AgentSessionOptions['historyLimits']
@@ -29,21 +31,15 @@ function eventCalledTool(event: AgentRunEvent): boolean {
       && event.message?.content.some(block => block.type === 'tool-call') === true)
 }
 
-function eventEndsRound(event: AgentRunEvent, calledTools: boolean): boolean {
-  return (event.type === 'step-end' && calledTools)
-    || event.type === 'turn-end' || event.type === 'agent-end'
-}
-
 /** Owns queued input and round admission without owning session execution. */
 export class SessionInputState {
   private pendingInjections: History | undefined
   private lastRunOutcome: AgentRunOutcome | undefined
-  private roundInFlight = false
-  private roundCalledTools = false
+  private readonly admission = createInputAdmission()
   constructor(private readonly host: SessionInputHost) {}
   inject(input: AgentInput): number {
     const message = userMessage(input)
-    if (this.host.isRunning() && this.roundInFlight) {
+    if (this.host.isRunning() && this.admission.inFlight()) {
       const history = this.host.history()
       // Mirror the live retention policy so the trial prunes exactly like the real append will.
       const candidate = History.fromSnapshot(history.snapshot(), this.host.historyLimits(),
@@ -56,7 +52,9 @@ export class SessionInputState {
       // raw input that the live history may still prune, so it only needs a memory guard.
       const pending = this.pendingInjections ??= new History(
         pendingLimits(this.host.historyLimits(), history.imageRetentionPolicy()))
-      pending.append({ kind: 'user', message })
+      const entry = pending.append({ kind: 'user', message })
+      this.admission.recordQueued(entry.event.kind === 'user'
+        && (entry.event.message.source.kind === 'user' || isManagedTeamNotice(entry.event.message)))
       return this.host.history().entries().length + pending.entries().length
     }
     this.drainInjections()
@@ -67,15 +65,16 @@ export class SessionInputState {
   observeRoundBoundary(event: AgentRunEvent): void {
     if (event.type === 'agent-end') this.lastRunOutcome = event.outcome
     if (isChatSpanStart(event)) {
-      this.roundInFlight = true
-      this.roundCalledTools = false
+      this.admission.observe(sessionInputEvents.chatStarted)
       return
     }
-    if (!this.roundInFlight) return
-    if (eventCalledTool(event)) this.roundCalledTools = true
-    if (eventEndsRound(event, this.roundCalledTools)) {
-      this.roundInFlight = false
-      this.drainInjections()
+    if (!this.admission.inFlight()) return
+    if (eventCalledTool(event)) this.admission.observe(sessionInputEvents.toolCalled)
+    if (event.type === 'step-end' && this.admission.observe(sessionInputEvents.stepEnded)) {
+      return this.drainInjections()
+    }
+    if (event.type === 'turn-end' || event.type === 'agent-end') {
+      if (this.admission.observe(sessionInputEvents.terminal)) this.drainInjections()
     }
   }
 
@@ -84,18 +83,12 @@ export class SessionInputState {
     const pending = this.pendingInjections
     this.host.history().appendBatch(pending.entries().map(entry => ({ event: entry.event })))
     this.pendingInjections = undefined
+    this.admission.clearQueued()
   }
 
   hasUnansweredInput(): boolean {
-    if ((this.pendingInjections?.entries().length ?? 0) > 0) return true
-    for (const message of [...this.host.history().messages()].reverse()) {
-      if (message.source.kind === 'app') {
-        if (message.source.producer === 'turn-interrupted') return false
-        if (message.role === 'user' && !isManagedTeamNotice(message)) continue
-      }
-      return message.role === 'user'
-    }
-    return false
+    if (this.admission.pending() !== pendingInputKinds.none) return true
+    return hasOutstandingInput(this.host.history().messages())
   }
 
   lastOutcome(): AgentRunOutcome | undefined { return this.lastRunOutcome }
@@ -113,24 +106,18 @@ export class SessionInputState {
   reset(): void {
     this.pendingInjections = undefined
     this.lastRunOutcome = undefined
+    this.admission.clearQueued()
   }
-  releaseRound(): void { this.roundInFlight = false }
+  releaseRound(): void { this.admission.setRound(false) }
   bindBoundaries(): void {
     bindModelRequestBoundary(this.host.history(), inFlight => {
-      this.roundInFlight = inFlight
+      this.admission.setRound(inFlight)
       if (!inFlight) this.drainInjections()
     })
     bindQueuedInput(this.host.history(), () => {
-      // Refused admission may leave an empty buffer; it must not extend the run.
-      if (!this.hasExtendingInput()) return false
-      this.roundInFlight = false
+      if (!this.admission.claimExtending()) return false
       this.drainInjections()
       return true
-    }, () => this.hasExtendingInput())
-  }
-  private hasExtendingInput(): boolean {
-    // Ordinary team deliveries remain queued for their wake-up runPending().
-    return (this.pendingInjections?.entries() ?? []).some(entry => entry.event.kind === 'user'
-      && (entry.event.message.source.kind === 'user' || isManagedTeamNotice(entry.event.message)))
+    }, () => this.admission.pending() === pendingInputKinds.extending)
   }
 }

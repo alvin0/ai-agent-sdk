@@ -43,17 +43,51 @@ describe('team result recipient lifecycle', () => {
     ])
   })
 
-  it('releases full outcome receipt maps when recipients close over many worker waves', () => {
+  it('cannot release a follow-up receipt from an older cancelled wait', () => {
+    const results = new TeamResults()
+    const first = member('producer', 'first')
+    const followup = member('producer', 'follow-up')
+    const older = results.capture('peer', [first], ['producer'])
+    older.close()
+    const latest = results.capture('peer', [followup], ['producer'])
+    latest.close()
+
+    older.release()
+    expect(results.takeReleased('peer', ['producer']).size).toBe(0)
+    expect(results.isDelivered('peer', followup)).toBe(true)
+    expect(results.take('peer', [followup])).toHaveLength(0)
+
+    latest.release()
+    expect(results.takeReleased('peer', ['producer']).get('producer')).toBe(followup.outcome)
+    expect(results.take('peer', [followup])).toMatchObject([{ text: 'follow-up' }])
+    expect(results.take('peer', [followup])).toHaveLength(0)
+  })
+
+  it('reserves the claim before reading report text that can reenter delivery', () => {
+    const results = new TeamResults()
+    const reentrant = member('producer')
+    let read = false
+    Object.defineProperty(reentrant.outcome!, 'text', { get() {
+      expect(read).toBe(false)
+      read = true
+      expect(results.take('peer', [reentrant])).toHaveLength(0)
+      return 'reentrant text'
+    } })
+
+    expect(results.take('peer', [reentrant])).toMatchObject([{ text: 'reentrant text' }])
+    expect(results.take('peer', [reentrant])).toHaveLength(0)
+  })
+
+  it('clears each closed recipient receipt and preserves live evidence across worker waves', () => {
     const results = new TeamResults()
     const producer = member('producer', 'x'.repeat(64 * 1024))
     for (let index = 0; index < 1_000; index++) {
       const name = `peer-${index}`
       results.take(name, [producer])
       results.archive(member(name))
+      expect(results.isDelivered(name, producer)).toBe(false)
     }
 
-    const retained = results as unknown as { delivered: Map<string, unknown> }
-    expect(retained.delivered.size).toBe(0)
     expect(results.retained('peer-999')).toBeDefined()
   })
 })

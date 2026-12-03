@@ -11,9 +11,13 @@
 
 import {
   EMBEDDING_BATCH_DEFAULTS,
+  estimateTokens as defaultTokenEstimate,
+  estimateTokensFromBytes,
   type ResolvedEmbeddingBatchLimits,
 } from '../../embedding/limits.ts'
 import type { EmbeddingItem } from '../../embedding/request.ts'
+import { getRustRuntime, type EmbeddingBatchPlanner } from '../../internal/rust-runtime/index.ts'
+import { CompatibleBatchPlanner } from './planner-compatibility.ts'
 
 /**
  * One planned `Physical_Batch`.
@@ -45,7 +49,25 @@ function measure(
   estimateTokens: (text: string) => number,
 ): { tokens: number; bytes: number } {
   const text = item.contentParts.map(part => part.text).join('')
+  if (estimateTokens === defaultTokenEstimate) {
+    const bytes = ENCODER.encode(text).byteLength
+    return { tokens: estimateTokensFromBytes(bytes), bytes }
+  }
   return { tokens: estimateTokens(text), bytes: ENCODER.encode(text).byteLength }
+}
+
+function usingPlanner(maxItems: number, maxTokens: number, maxBytes: number): EmbeddingBatchPlanner {
+  const rust = getRustRuntime()
+  return rust === undefined
+    ? new CompatibleBatchPlanner(maxItems, maxTokens, maxBytes)
+    : new rust.EmbeddingBatchPlanner(maxItems, maxTokens, maxBytes)
+}
+
+function batchPlan(
+  batchIndex: number, items: readonly EmbeddingItem[], planner: EmbeddingBatchPlanner, closed: boolean,
+): EmbeddingBatchPlan {
+  const totals = planner.totals(closed)
+  return { batchIndex, items, estimatedTokens: totals[0]!, bytes: totals[1]! }
 }
 
 /**
@@ -74,37 +96,21 @@ export function* planEmbeddingBatches(
   const maxTokens = usable(limits.maxTokens) ?? EMBEDDING_BATCH_DEFAULTS.maxTokens
   const maxBytes = usable(limits.maxBytes) ?? EMBEDDING_BATCH_DEFAULTS.maxBytes
   const estimateTokens = limits.estimateTokens
-
+  const planner = usingPlanner(maxItems, maxTokens, maxBytes)
   let batchIndex = 0
   let current: EmbeddingItem[] = []
-  let tokens = 0
-  let bytes = 0
-
-  for (const item of items) {
-    const size = measure(item, estimateTokens)
-
-    // Close on the FIRST limit the next item would breach. Only a non-empty
-    // batch can be closed, which is what makes the one-item overflow batch the
-    // single deliberate exception instead of an infinite loop.
-    if (
-      current.length > 0
-      && (current.length + 1 > maxItems
-        || tokens + size.tokens > maxTokens
-        || bytes + size.bytes > maxBytes)
-    ) {
-      yield { batchIndex, items: current, estimatedTokens: tokens, bytes }
-      batchIndex += 1
-      current = []
-      tokens = 0
-      bytes = 0
+  try {
+    for (const item of items) {
+      const size = measure(item, estimateTokens)
+      if (planner.offer(size.tokens, size.bytes)) {
+        yield batchPlan(batchIndex, current, planner, true)
+        batchIndex += 1
+        current = []
+      }
+      current.push(item)
     }
-
-    current.push(item)
-    tokens += size.tokens
-    bytes += size.bytes
-  }
-
-  if (current.length > 0) {
-    yield { batchIndex, items: current, estimatedTokens: tokens, bytes }
+    if (current.length > 0) yield batchPlan(batchIndex, current, planner, false)
+  } finally {
+    planner.free?.()
   }
 }

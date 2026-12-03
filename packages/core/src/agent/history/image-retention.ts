@@ -1,4 +1,5 @@
 import type { ContentBlock, ImageBlock, ImageMediaType, Message, TextBlock } from '../../message/index.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 import type { HistoryEvent } from './types.ts'
 import { serializedByteLength } from './image-retention-size.ts'
 
@@ -133,7 +134,7 @@ export function retainLatestImagesInMessages(
   readonly serializedBytesDelta: number
 } {
   const count = countImages(messages)
-  const pruneCount = Math.max(0, count - policy.keepLatest)
+  const pruneCount = imageRetentionWindow(count, policy.keepLatest, true)
   if (pruneCount === 0) return { messages, metrics: EMPTY_METRICS, serializedBytesDelta: 0 }
   const state = createMutation(pruneCount)
   const projected = messages.map(message => {
@@ -142,8 +143,7 @@ export function retainLatestImagesInMessages(
   })
   return {
     messages: Object.freeze(projected),
-    metrics: metricsOf(state),
-    serializedBytesDelta: state.serializedBytesDelta,
+    ...metricsOf(state),
   }
 }
 
@@ -157,24 +157,79 @@ export function retainLatestImagesInEvent(
   readonly serializedBytesDelta: number
 } {
   if (pruneCount < 1) return { event, metrics: EMPTY_METRICS, serializedBytesDelta: 0 }
-  const state = createMutation(Math.min(pruneCount, countImages(event)))
+  const state = createMutation(imageRetentionWindow(countImages(event), pruneCount, false))
   const next = mapEventMessage(event, policy, state)
-  return { event: next, metrics: metricsOf(state), serializedBytesDelta: state.serializedBytesDelta }
+  return { event: next, ...metricsOf(state) }
 }
 
 interface ImageMutation {
   remaining: number
-  imagesPruned: number
-  bytesSaved: number
-  serializedBytesDelta: number
+  readonly deltas: DeltaBatch
+  receiptStart: number
+  receiptEnd: number
 }
 
-function createMutation(remaining: number): ImageMutation {
-  return { remaining, imagesPruned: 0, bytesSaved: 0, serializedBytesDelta: 0 }
+interface DeltaBatch {
+  values?: Float64Array
+  length: number
+  readonly initialCapacity: number
 }
 
-function metricsOf(state: ImageMutation): ImageRetentionMetrics {
-  return Object.freeze({ imagesPruned: state.imagesPruned, bytesSaved: state.bytesSaved })
+function imageRetentionWindow(count: number, limit: number, keepLatest: boolean): number {
+  const runtime = getRustRuntime()
+  if (runtime !== undefined && typeof limit === 'number') return runtime.imageRetentionWindow(count, limit, keepLatest)
+  return keepLatest ? Math.max(0, count - limit) : Math.min(limit, count)
+}
+
+function createMutation(remaining: number, deltas?: DeltaBatch): ImageMutation {
+  const initialCapacity = Number.isFinite(remaining) ? Math.min(1024, Math.ceil(remaining)) : 0
+  return { remaining, deltas: deltas ?? { length: 0, initialCapacity }, receiptStart: 0, receiptEnd: 0 }
+}
+
+function recordDelta(batch: DeltaBatch, delta: number): void {
+  let values = batch.values
+  if (values === undefined || values.length === batch.length) {
+    const capacity = values === undefined ? batch.initialCapacity : values.length * 2
+    const next = new Float64Array(Math.max(capacity, 4))
+    if (values !== undefined) next.set(values)
+    batch.values = next
+    values = next
+  }
+  values[batch.length++] = delta
+}
+
+function metricsOf(state: ImageMutation): { metrics: ImageRetentionMetrics; serializedBytesDelta: number } {
+  const totals = summarizeDeltas(state)
+  const [imagesPruned = 0, bytesSaved = 0, serializedBytesDelta = 0] = totals
+  return { metrics: Object.freeze({ imagesPruned, bytesSaved }), serializedBytesDelta }
+}
+
+function summarizeDeltas({ deltas, receiptStart, receiptEnd }: ImageMutation): Float64Array | readonly number[] {
+  const { values, length } = deltas
+  if (values === undefined) return [0, 0, 0]
+  const runtime = getRustRuntime()
+  if (runtime !== undefined) {
+    const used = length === values.length ? values : values.subarray(0, length)
+    return runtime.summarizeImageRetention(used, receiptStart, receiptEnd)
+  }
+  const before = foldByteDeltas(values, 0, receiptStart)
+  const receipt = foldByteDeltas(values, receiptStart, receiptEnd)
+  const after = foldByteDeltas(values, receiptEnd, length, {
+    saved: before.saved + receipt.saved,
+    delta: before.delta + receipt.delta,
+  })
+  return [length - (receiptEnd - receiptStart), after.saved, after.delta]
+}
+
+function foldByteDeltas(deltas: Float64Array, start: number, end: number, totals = { saved: 0, delta: 0 }): {
+  saved: number; delta: number
+} {
+  for (let index = start; index < end; index++) {
+    const delta = deltas[index] ?? 0
+    totals.saved += Math.max(0, delta)
+    totals.delta += delta
+  }
+  return totals
 }
 
 function mapEventMessage(
@@ -194,10 +249,10 @@ function mapResultContext(
   event: Extract<HistoryEvent, { kind: 'tool-result' }>, message: Message,
   policy: ResolvedImageRetentionOptions, state: ImageMutation,
 ): HistoryEvent {
-  const duplicateState = createMutation(state.imagesPruned)
+  state.receiptStart = state.deltas.length
+  const duplicateState = createMutation(state.receiptStart, state.deltas)
   const content = mapBlocks(event.result.content, policy, duplicateState)
-  state.bytesSaved += duplicateState.bytesSaved
-  state.serializedBytesDelta += duplicateState.serializedBytesDelta
+  state.receiptEnd = state.deltas.length
   const additionalContext = event.result.additionalContext === undefined ? undefined
     : mapBlocks(event.result.additionalContext, policy, state)
   const result = content === event.result.content && additionalContext === event.result.additionalContext
@@ -231,8 +286,7 @@ function mapBlocks(
       if (state.remaining === 0) return block
       const replacement = projectImagePlaceholder(block, policy)
       state.remaining--
-      state.imagesPruned++
-      recordByteDelta(state, replacement.serializedBytes - replacement.placeholderBytes)
+      recordDelta(state.deltas, replacement.serializedBytes - replacement.placeholderBytes)
       changed = true
       return replacement.placeholder
     }
@@ -246,11 +300,6 @@ function mapBlocks(
     return block
   })
   return changed ? Object.freeze(projected) : blocks
-}
-
-function recordByteDelta(state: ImageMutation, delta: number): void {
-  state.serializedBytesDelta += delta
-  state.bytesSaved += Math.max(0, delta)
 }
 
 function projectImagePlaceholder(image: ImageBlock, policy: ResolvedImageRetentionOptions): CachedImageProjection {

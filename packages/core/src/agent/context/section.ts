@@ -12,6 +12,7 @@ import type {
   ContextSection, ContextSectionResolveInput, ContextSectionScope, ContextSectionState,
   ContextToolTouch,
 } from './types.ts'
+import { ContextAction, ContextFact, contextAction, needsContextResync } from './policy.ts'
 
 export const CONTEXT_SECTION_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const CONTEXT_SECTION_INVALID = 'CONTEXT_SECTION_INVALID'
@@ -88,6 +89,31 @@ interface LiveNode {
   readonly retracted: boolean
   /** History replacement generation when this node was written or adopted. */
   readonly generation: number
+}
+
+interface ContextFacts {
+  readonly node: LiveNode | undefined
+  readonly next: ContextSectionState | undefined
+  bytes: number
+}
+
+const contextFactReaders: Readonly<Record<number, (input: ContextFacts) => number>> = {
+  [ContextFact.hasState]: input => Number(input.next !== undefined),
+  [ContextFact.hasLiveContent]: input => Number(input.node !== undefined && !input.node.retracted),
+  [ContextFact.stringRevision]: input => Number(typeof input.next!.revision === 'string'),
+  [ContextFact.stringText]: input => Number(typeof input.next!.text === 'string'),
+  [ContextFact.sameRevision]: input => Number(input.node?.revision === input.next!.revision),
+  [ContextFact.sameText]: input => Number(input.node?.text === input.next!.text),
+  [ContextFact.bytes]: (input) => {
+    input.bytes = byteLength(input.next!.text)
+    return input.bytes
+  },
+}
+
+function readContextFact(input: ContextFacts, fact: number): number {
+  const read = contextFactReaders[fact]
+  if (read === undefined) throw new Error('unknown context section fact')
+  return read(input)
 }
 
 function trackedRevision(tracked: LiveNode | undefined, seq: number): string | undefined {
@@ -186,46 +212,28 @@ export class ContextSectionRuntime {
     }
   }
 
-  private validState(section: ContextSection, next: ContextSectionState): boolean {
-    if (typeof next.revision !== 'string' || typeof next.text !== 'string') {
-      this.logger?.warn('context section returned an invalid state', { section: section.id })
-      return false
-    }
-    return true
-  }
-
-  private unchanged(section: ContextSection, node: LiveNode | undefined, next: ContextSectionState): boolean {
-    if (node !== undefined && !node.retracted) {
-      if (node.revision === next.revision) return true
-      if (node.text === next.text) {
-        // Same text under a new revision key — an adopted node, or a producer
-        // that rekeyed identical content. Record the key; write nothing.
-        this.live.set(section.id, { ...node, revision: next.revision })
-        return true
-      }
-    }
-    return false
-  }
-
   private applyState(section: ContextSection, node: LiveNode | undefined, next: ContextSectionState | undefined): void {
-    if (next === undefined) {
-      // A section that stays retracted must not rewrite the notice on every
-      // step; one notice replaces the content and then stands.
-      if (node !== undefined && !node.retracted) {
-        this.write(section, retraction(section), { revision: undefined, retracted: true, previous: node.seq })
-      }
-      return
+    const input: ContextFacts = { node, next, bytes: 0 }
+    const decision = contextAction(fact => readContextFact(input, fact), this.maxTextBytes)
+    switch (decision) {
+      case ContextAction.retract:
+        this.write(section, retraction(section), { revision: undefined, retracted: true, previous: node!.seq })
+        break
+      case ContextAction.invalid:
+        this.logger?.warn('context section returned an invalid state', { section: section.id })
+        break
+      case ContextAction.adoptRevision:
+        this.live.set(section.id, { ...node!, revision: next!.revision })
+        break
+      case ContextAction.oversized:
+        this.logger?.warn('context section exceeded its byte ceiling', {
+          section: section.id, bytes: input.bytes, maxTextBytes: this.maxTextBytes,
+        })
+        break
+      case ContextAction.write:
+        this.write(section, next!.text, { revision: next!.revision, retracted: false, previous: node?.seq })
+        break
     }
-    if (!this.validState(section, next)) return
-    if (this.unchanged(section, node, next)) return
-    const bytes = byteLength(next.text)
-    if (bytes > this.maxTextBytes) {
-      this.logger?.warn('context section exceeded its byte ceiling', {
-        section: section.id, bytes, maxTextBytes: this.maxTextBytes,
-      })
-      return
-    }
-    this.write(section, next.text, { revision: next.revision, retracted: false, previous: node?.seq })
   }
 
   /**
@@ -236,7 +244,8 @@ export class ContextSectionRuntime {
   private resync(id: string): LiveNode | undefined {
     const tracked = this.live.get(id)
     const generation = this.history.generation()
-    if (this.adopted.has(id) && tracked?.generation === generation) return tracked
+    const adopted = this.adopted.has(id)
+    if (!needsContextResync(adopted, adopted && tracked?.generation === generation)) return tracked
     this.adopted.add(id)
     const producer = `${CONTEXT_SECTION_PRODUCER_PREFIX}${id}`
     // Last wins: a replace reinserts at the original position, so a section that

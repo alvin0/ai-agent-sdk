@@ -12,6 +12,8 @@ import { SDK_VERSION, deepFreeze, type JsonObject } from '../../primitives/index
 import type { RunLedgerLimits, RunOperationCounts, TrackedOperationKind, UsagePolicy } from './report.ts'
 import type { RunLedgerOptions } from './ledger.ts'
 import { OPERATION_KINDS } from './config.ts'
+import { rustOperationCounts } from './usage-rollup.ts'
+import { deliveryBoundaryMask, deliveryComplete, runDeliveryPlan } from './ledger-decisions.ts'
 
 export type ResolvedUsagePolicy = Required<Pick<UsagePolicy, 'onMissing' | 'estimateTimeoutMs'>>
   & Pick<UsagePolicy, 'estimator'>
@@ -135,13 +137,14 @@ export function mergeDelivery(tracker: DeliveryTracker, summary: ObservationDeli
 export function deliverySummary(port: ObservationPort, mode: DeliveryMode,
   tracker: DeliveryTracker): ObservationDeliverySummary {
   if (port === NOOP_OBSERVATION_PORT) return disabledDeliverySummary()
-  const requiredBoundary = requiredDeliveryBoundary(mode, tracker.reached)
+  const plan = runDeliveryPlan(boundaryRank(tracker.reached), mode === 'operational',
+    Number(tracker.rejected !== 0), Number(tracker.pending !== 0))
+  const requiredBoundary = deliveryBoundaries[plan & deliveryBoundaryMask]!
   return deepFreeze({
     mode,
     requiredBoundary,
     reachedBoundary: tracker.reached,
-    complete: tracker.rejected === 0 && tracker.pending === 0
-      && boundaryRank(tracker.reached) >= boundaryRank(requiredBoundary),
+    complete: (plan & deliveryComplete) !== 0,
     acceptedCritical: tracker.accepted,
     rejectedCritical: tracker.rejected,
     pendingCritical: tracker.pending,
@@ -149,10 +152,14 @@ export function deliverySummary(port: ObservationPort, mode: DeliveryMode,
   })
 }
 
+const deliveryBoundaries = ['none', 'local-durable', 'remote-acknowledged'] as const
+
 export function operationCountsOf(
   operations: Iterable<MutableOperation>,
   modelCalls: Iterable<ModelCallReport>,
 ): Readonly<Record<TrackedOperationKind, RunOperationCounts>> {
+  const rolledUp = rustOperationCounts(operations, modelCalls)
+  if (rolledUp !== undefined) return deepFreeze(rolledUp)
   const counts = Object.fromEntries(OPERATION_KINDS.map(kind => [kind,
     emptyCounts()])) as Record<TrackedOperationKind, MutableCounts>
   for (const operation of operations) addStatus(counts[operation.kind], operation.status ?? 'unknown')
@@ -209,11 +216,6 @@ function validateEstimator(input: UsagePolicy | undefined): void {
     || typeof input.estimator.estimate !== 'function') {
     throw new TypeError('estimate usage policy requires an estimator with a non-empty id')
   }
-}
-
-function requiredDeliveryBoundary(mode: DeliveryMode, reached: ObservationBoundary): ObservationBoundary {
-  if (mode === 'operational') return 'none'
-  return boundaryRank(reached) > 0 ? reached : 'local-durable'
 }
 
 export function validateLedgerOptions(options: RunLedgerOptions): void {

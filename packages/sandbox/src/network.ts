@@ -14,6 +14,7 @@
  */
 
 import { SandboxPolicyError } from './errors.ts'
+import { narrowsAuthority } from './internal/rust-runtime/index.ts'
 
 /**
  * What a confined execution may reach.
@@ -52,5 +53,5 @@ export function narrowNetwork(ceiling: NetworkMode, requested: NetworkMode | und
   if (!isNetworkMode(requested)) {
     throw new SandboxPolicyError(`Unknown network mode '${String(requested)}'`)
   }
-  return networkAuthority(requested) < networkAuthority(ceiling) ? requested : ceiling
+  return narrowsAuthority(networkAuthority(ceiling), networkAuthority(requested)) ? requested : ceiling
 }

@@ -7,6 +7,10 @@ import type { TeamProgressEvent, TeamProgressOptions, TeamProgressState,
   TeamProgressStopReason, TeamProgressMember } from './team-progress.ts'
 import { progressChannel, watchProgressActivity, type ProgressActivity } from './team-progress-internal.ts'
 import { deepCloneFreeze } from './common.ts'
+import { progressRetry, progressTimerDelay } from './managed-settlement-policy.ts'
+import {
+  progressDecision, ProgressPhase, progressReportAction, ProgressReportAction, progressStopBlocks,
+} from './team-policy.ts'
 
 interface ProgressHost {
   readonly team: AgentTeam
@@ -29,7 +33,7 @@ interface Schedule {
   readonly started: number
   readonly startedAt: string
   reportsSent: number
-  failures: number
+  retry: ReturnType<typeof progressRetry>
   readonly admitted: number
   timer?: ReturnType<typeof setTimeout> | undefined
   nextAt?: string | undefined
@@ -130,9 +134,14 @@ export class ManagedProgress {
       ...s.nextAt === undefined ? {} : { nextAt: s.nextAt } })
   }
   configure(request: ProgressRequest) {
-    if (this.stopping || this.ticking) throw new Error('progress schedule is delivering; retry after delivery')
-    if (request.stop) { this.stop('requested'); return { scheduled: false } }
-    if (this.blockedReason !== undefined) throw new Error(this.blockedMessage())
+    const decision = progressDecision(ProgressPhase.configure, [
+      () => this.stopping || this.ticking,
+      () => Boolean(request.stop),
+      () => this.blockedReason !== undefined,
+    ])
+    if (decision === 1) throw new Error('progress schedule is delivering; retry after delivery')
+    if (decision === 2) { this.stop('requested'); return { scheduled: false } }
+    if (decision === 3) throw new Error(this.blockedMessage())
     const intervalMs = Math.max(this.limits.minIntervalMs, Math.min(this.limits.maxIntervalMs, request.interval_ms!))
     const active = this.unchanged(request, intervalMs)
     if (active !== undefined) {
@@ -147,7 +156,7 @@ export class ManagedProgress {
     const owner = this.scheduleOwner()
     const budget = owner.budget!
     const s: Schedule = { id: ++this.serial, intervalMs, targets, signal,
-      owner, ...budget, failures: 0, admitted: performance.now() }
+      owner, ...budget, retry: progressRetry(this.limits.maxConsecutiveFailures), admitted: performance.now() }
     for (const value of this.activity.values()) value.reported = value.calls
     this.current = s
     this.bindScheduleSignal(s)
@@ -191,8 +200,7 @@ export class ManagedProgress {
   }
   stop(reason: TeamProgressStopReason = 'host'): void {
     if (this.blockedReason === undefined && (this.managedInvocation !== undefined || this.rawInvocation !== undefined)
-      && ['host', 'delivery-failed', 'aborted', 'steered', 'max-duration', 'max-reports', 'closed']
-        .includes(reason)) this.blockedReason = reason
+      && progressStopBlocks(reason)) this.blockedReason = reason
     const s = this.current
     if (s === undefined) return
     this.current = undefined // Invalidate before calling any host code (including reentrant listeners).
@@ -221,16 +229,18 @@ export class ManagedProgress {
   private checkSettled(ended = false): boolean {
     const s = this.current
     if (s === undefined) return true
-    if (this.targets(s)!.some(name => this.host.busy(name))) return false
-    // A managed invocation owns later spawn waves and synthesis, including idle gaps.
-    if (s.targets === undefined && !ended && this.leadAlive()) return false
+    const waiting = progressDecision(ProgressPhase.settlement, [
+      () => this.targets(s)!.some(name => this.host.busy(name)),
+      // A managed invocation owns later spawn waves and synthesis, including idle gaps.
+      () => s.targets === undefined && !ended && this.leadAlive(),
+    ])
+    if (waiting !== 0) return false
     this.stop('settled')
     return true
   }
   private arm(s: Schedule): void {
     if (this.current !== s) return
-    const remaining = this.limits.maxDurationMs - (performance.now() - s.started)
-    const delay = Math.max(0, Math.min(s.intervalMs, remaining))
+    const delay = progressTimerDelay(s.intervalMs, performance.now() - s.started, this.limits.maxDurationMs)
     s.nextAt = new Date(Date.now() + delay).toISOString()
     s.timer = setTimeout(() => this.tick(s), delay)
     ;(s.timer as { unref?: () => void }).unref?.()
@@ -241,7 +251,7 @@ export class ManagedProgress {
     s.nextAt = undefined
     this.ticking = true
     try { this.report(s) } catch {
-      if (++s.failures >= this.limits.maxConsecutiveFailures) this.stop('delivery-failed')
+      if (s.retry.failed()) this.stop('delivery-failed')
     } finally {
       this.ticking = false
       // Contained failures get only a bounded retry; successful delivery is not a model wake.
@@ -253,29 +263,29 @@ export class ManagedProgress {
     if (reason !== undefined) { this.stop(reason); return }
     if (this.checkSettled()) return
     const busy = this.targets(s)!.some(name => this.host.busy(name))
-    if (this.stalled(s)) { this.stop('stalled'); return }
-    if (!busy) return // No worker report during lead-only work; keep the cadence and bounds.
+    const threshold = Math.max(this.limits.stalledIntervals * s.intervalMs, this.limits.stallFloorMs)
+    const action = progressReportAction(busy, performance.now() - Math.max(s.admitted, this.lastActivity), threshold)
+    if (action === ProgressReportAction.stalled) { this.stop('stalled'); return }
+    if (action !== ProgressReportAction.deliver) return // Keep cadence during lead-only work.
     if (!this.deliver(s, 'report')) throw new Error('progress delivery failed')
     if (this.current !== s) return
-    s.failures = 0
+    s.retry.delivered()
     s.reportsSent++
     s.owner.budget!.reportsSent = s.reportsSent
     for (const value of this.activity.values()) value.reported = value.calls
     if (s.reportsSent >= this.limits.maxReports) this.stop('max-reports')
   }
-  private stalled(s: Schedule): boolean {
-    const threshold = Math.max(this.limits.stalledIntervals * s.intervalMs, this.limits.stallFloorMs)
-    return performance.now() - Math.max(s.admitted, this.lastActivity) >= threshold
-  }
   private leadAlive(): boolean {
     return this.managedInvocation !== undefined || this.host.session().isRunning
   }
   private expired(s: Schedule): TeamProgressStopReason | undefined {
-    if (this.host.signal.aborted || progressChannel(this.host.team).signal.aborted) return 'closed'
-    if (s.signal.aborted) return 'aborted'
-    if (!this.leadAlive()) return 'run-ended'
-    if (performance.now() - s.started >= this.limits.maxDurationMs) return 'max-duration'
-    return undefined
+    const decision = progressDecision(ProgressPhase.expiry, [
+      () => this.host.signal.aborted || progressChannel(this.host.team).signal.aborted,
+      () => s.signal.aborted,
+      () => !this.leadAlive(),
+      () => performance.now() - s.started >= this.limits.maxDurationMs,
+    ])
+    return ([undefined, 'closed', 'aborted', 'run-ended', 'max-duration'] as const)[decision]
   }
   private deliver(s: Schedule, phase: TeamProgressEvent['phase'], reason?: TeamProgressStopReason): boolean {
     let snapshot

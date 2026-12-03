@@ -2,6 +2,7 @@ import { createMessage, type Message } from '../../../message/index.ts'
 import type { TraceRef } from '../../trace/trace.ts'
 import type { AgentEvent, TurnOutcome } from '../types.ts'
 import type { RunTurnOptions } from './types.ts'
+import { Confirmation, finalizedAnswerAction } from './finalization-policy.ts'
 
 type FinalizedAnswer = {
   finalizePromptSeq: number | undefined
@@ -26,9 +27,16 @@ async function restoreForcedMessage(ctx: FinalizedAnswer): Promise<void> {
 export async function preserveFinalizedAnswer(ctx: FinalizedAnswer): Promise<{
   text: string; reason: TurnOutcome['reason']
 }> {
-  const confirmed = ctx.reason.kind === 'completed' && ctx.text.trim() !== ''
-    && ctx.options.finalize?.confirmed() === true
+  const confirmed = confirmFinalizedAnswer(ctx)
   if (!confirmed) await restoreForcedMessage(ctx)
   return { text: confirmed ? ctx.text : ctx.forcedText,
     reason: ctx.reason.kind === 'aborted' ? ctx.reason : ctx.finalizeOrigin }
+}
+
+function confirmFinalizedAnswer(ctx: FinalizedAnswer): boolean {
+  const completed = ctx.reason.kind === 'completed'
+  const facts = Number(completed) | Number(completed && ctx.text.trim() !== '') << 1
+  if (finalizedAnswerAction(facts) !== Confirmation.Ask) return false
+  const confirmed = ctx.options.finalize?.confirmed() === true
+  return finalizedAnswerAction(facts | 4 | Number(confirmed) << 3) === Confirmation.Keep
 }

@@ -1,5 +1,6 @@
 import type { UsageCounters } from '@alvin0/ai-agent-sdk-core'
 import type { WireUsage } from './wire.ts'
+import { getWireRuntime } from './internal/rust-runtime.ts'
 
 export function mapUsage(usage: WireUsage): UsageCounters | undefined {
   const source = usage as unknown as Record<string, unknown>
@@ -38,9 +39,11 @@ function omittedCounter(value: unknown): boolean { return value === undefined ||
 function disjointInput(rawInput: unknown, cacheRead: unknown, cacheWrite: unknown): unknown {
   // Responses includes both cache buckets in input_tokens. The SDK accounts
   // for them separately; do not count cache writes twice or clamp invalid data.
-  return typeof rawInput === 'number' && (cacheRead === undefined || typeof cacheRead === 'number')
-    && (cacheWrite === undefined || typeof cacheWrite === 'number')
-    ? rawInput - (cacheRead ?? 0) - (cacheWrite ?? 0) : rawInput
+  if (typeof rawInput !== 'number' || (cacheRead !== undefined && typeof cacheRead !== 'number')
+    || (cacheWrite !== undefined && typeof cacheWrite !== 'number')) return rawInput
+  const read = cacheRead ?? 0
+  const write = cacheWrite ?? 0
+  return getWireRuntime()?.responsesUncachedInput(rawInput, read, write) ?? (rawInput - read - write)
 }
 
 function reasoningCounter(source: Record<string, unknown>): unknown {

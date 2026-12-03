@@ -14,6 +14,7 @@ import {
   type WorkspacePackage,
 } from './package-policy.mts'
 import { analyzeSourceOwnershipGraph } from './source-graph.mts'
+import { nativeCarrierErrors } from './rust-build/carrier-policy.mts'
 
 const args = process.argv.slice(2)
 const rootIndex = args.indexOf('--root')
@@ -27,6 +28,7 @@ for (const pkg of packages) {
   if (byName.has(pkg.manifest.name)) errors.push(`duplicate workspace package name: ${pkg.manifest.name}`)
   byName.set(pkg.manifest.name, pkg)
   if (!PACKAGE_RULES[pkg.manifest.name]) errors.push(`${pkg.manifest.name}: package is absent from the normative allowlist`)
+  errors.push(...nativeCarrierErrors(workspaceRoot, pkg))
 }
 
 const edges = new Map<string, Set<string>>()

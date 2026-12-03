@@ -8,6 +8,7 @@ export default defineConfig({
   } },
   test: { environment: 'node', include: [
     '../../tests/unit/mcp.spec.ts',
+    '../../tests/unit/mcp-client-policy.spec.ts',
     '../../tests/unit/mcp-close-wait.spec.ts',
   ] },
 })

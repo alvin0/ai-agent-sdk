@@ -568,6 +568,50 @@ describe('validatePreDispatch', () => {
     })
   })
 
+  it('dispatches no estimators or later capabilities for an invalid or refused dimension', async () => {
+    const { prepared } = await prepare(model, 256)
+    const steps: string[] = []
+    const guarded = {
+      ...prepared,
+      model: {
+        ...prepared.model,
+        get dimensions(): ResolvedEmbeddingModelInfo['dimensions'] {
+          steps.push('dimensions')
+          return model.dimensions
+        },
+      },
+      limits: { ...prepared.limits, estimateTokens: () => { steps.push('estimate'); return 1 } },
+    }
+    const request: PreDispatchRequest = {
+      purpose: 'retrieval-query', items: [itemOf(0, 'ok')], dimensions: Number.NaN,
+      get truncation(): EmbeddingTruncation {
+        steps.push('truncation')
+        return 'allow'
+      },
+    }
+    expect(() => validatePreDispatch(request, guarded)).toThrow(/dimensions must be a positive integer/)
+    expect(steps).toEqual([])
+    const refused = Object.defineProperty(request, 'dimensions', { value: 257 })
+    expect(() => validatePreDispatch(refused, guarded)).toThrow(/does not support 257 dimensions/)
+    expect(steps).toEqual(['dimensions'])
+  })
+
+  it('reads an untrusted failing item index before asking for the next estimate', async () => {
+    const { prepared } = await prepare(model, 256)
+    const steps: string[] = []
+    const threshold = {
+      ...prepared,
+      limits: { ...prepared.limits, estimateTokens: (text: string) => { steps.push(text); return 9 } },
+    }
+    const items = ['first', 'second'].map((text, index) => ({
+      ...itemOf(index, text),
+      get index() { steps.push(`index:${index}`); return index },
+    }))
+    expect(() => validatePreDispatch({ purpose: 'retrieval-query', items, truncation: 'reject' }, threshold))
+      .toThrow(/exceeds the declared limit/)
+    expect(steps).toEqual(['first', 'index:0', 'second', 'index:1'])
+  })
+
   it('reports every empty item at once rather than the first', async () => {
     await expectRejectedBeforeDispatch(
       model,

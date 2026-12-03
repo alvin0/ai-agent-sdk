@@ -1997,6 +1997,54 @@ describe('runTurn', () => {
     })
   })
 
+  it.each([
+    {
+      limits: { maxModelStreamEvents: 3, maxModelResponseBytes: 240 },
+      code: 'MODEL_RESPONSE_TOO_LARGE', label: 'event',
+    },
+    { limits: { maxModelResponseBytes: 240 }, code: 'MODEL_RESPONSE_TOO_LARGE', label: 'byte' },
+    { limits: {}, code: 'INVALID_MODEL_STREAM', label: 'terminal finish chunk' },
+  ])('rejects a straggler beyond the $label boundary after suppressed deltas', async ({ limits, code, label }) => {
+    const state = await setup([[
+      { type: 'block-end', index: 0, block: { type: 'text', text: 'Canonical' } },
+      { type: 'text-delta', index: 0, text: 'suppressed' },
+      { type: 'finish', reason: { kind: 'stop' } },
+      { type: 'text-delta', index: 1, text: '💬'.repeat(100) },
+    ]])
+    const events: AgentEvent[] = []
+    for await (const event of runTurn({
+      registry: state.registry, config: { provider: 'test', model: 'm' }, history: state.history, ...limits,
+    })) events.push(event)
+    expect(events.filter(event => event.type === 'text-delta')).toEqual([])
+    expect(events.at(-1)).toMatchObject({
+      type: 'turn-end',
+      outcome: { reason: { kind: 'error', failure: { code, message: expect.stringContaining(label) } } },
+    })
+  })
+
+  it('checks the serialized byte limit before reading an adapter chunk for publication', async () => {
+    let serialized = false
+    const payload: StreamChunk = {
+      get type() {
+        if (serialized) throw new Error('chunk inspected after serialization')
+        return 'text-delta' as const
+      },
+      index: 0,
+      text: 'small boundary input',
+      ...{ toJSON() { serialized = true; return 'large serialized chunk'.repeat(40) } },
+    }
+    const state = await setup([[payload]])
+    const events: AgentEvent[] = []
+    for await (const event of runTurn({
+      registry: state.registry, config: { provider: 'test', model: 'm' }, history: state.history,
+      maxModelResponseBytes: 100,
+    })) events.push(event)
+    expect(serialized).toBe(true)
+    expect(events.at(-1)).toMatchObject({
+      type: 'turn-end', outcome: { reason: { kind: 'error', failure: { code: 'MODEL_RESPONSE_TOO_LARGE' } } },
+    })
+  })
+
   it('normalizes malformed adapter chunks into an invalid-stream outcome', async () => {
     const state = await setup([[
       { type: 'usage', usage: { inputTokens: Number.POSITIVE_INFINITY, outputTokens: 0 } } as StreamChunk,

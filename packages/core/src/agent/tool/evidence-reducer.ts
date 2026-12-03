@@ -1,4 +1,7 @@
 /** Extractive reduction: a small model proposes line numbers; core reconstructs exact evidence. */
+import type { EvidenceSelection } from '../../internal/rust-runtime/index.ts'
+import { createEvidenceSelection, EvidenceFlag, projectDiagnosticLines } from './evidence-verification.ts'
+
 export interface EvidenceLine { readonly line: number; readonly text: string }
 export interface EvidenceReductionInput {
   readonly text: string
@@ -64,8 +67,12 @@ export interface EvidenceReductionResult {
 
 /** Known diagnostic/status lines and adjacent stack context must survive reduction. */
 export function diagnosticLineNumbers(text: string): readonly number[] {
+  const lines = diagnosticSelection(text)
+  return lines instanceof Uint32Array ? Array.from(lines) : lines
+}
+
+function diagnosticSelection(text: string): readonly number[] | Uint32Array {
   const lines = text.split('\n')
-  const required = new Set<number>()
   const critical = new RegExp([
     String.raw`\b(error|errors|fail|failed|failure|failures|exception|panic|fatal)\b|`,
     String.raw`\b\w*(?:Error|Exception)\b|ERR!|\bnot ok\b|segmentation fault|[✗×]`,
@@ -76,16 +83,22 @@ export function diagnosticLineNumbers(text: string): readonly number[] {
     String.raw`\b[A-Z][A-Z0-9_]*\d{2,}\b|\bat\s+.+:\d+|\.(?:[cm]?[jt]sx?|py|rs|go|java|c|cpp|`,
     String.raw`h):\d+|\bline \d+|^[+-]|[✗✓×✔]`,
   ].join(''), 'i')
-  let failureFrom = -1
+  return projectDiagnosticLines(classifyEvidence(lines, critical, diagnostic))
+}
+
+function classifyEvidence(lines: readonly string[], critical: RegExp, diagnostic: RegExp): Uint8Array {
+  const classification = new Uint8Array(lines.length)
+  let sawFailure = false
   for (let i = 0; i < lines.length; i++) {
-    if (failureFrom === -1 && critical.test(lines[i]!)) failureFrom = i
-    if (!diagnostic.test(lines[i]!) && !critical.test(lines[i]!)) continue
-    for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 2); j++) required.add(j + 1)
+    let flags = 0
+    if (!sawFailure && critical.test(lines[i]!)) {
+      sawFailure = true
+      flags = EvidenceFlag.FirstFailure
+    }
+    if (diagnostic.test(lines[i]!) || critical.test(lines[i]!)) flags |= EvidenceFlag.Diagnostic
+    classification[i] = flags
   }
-  // Unstructured continuation/diff lines can contain the cause without any keyword.
-  // Conservatively keep the complete failure tail; large tails fall back to the raw log.
-  if (failureFrom !== -1) for (let i = failureFrom; i < lines.length; i++) required.add(i + 1)
-  return [...required].sort((a, b) => a - b)
+  return classification
 }
 
 /** On any uncertainty, return the original. No generated prose can alter status or line references. */
@@ -101,14 +114,15 @@ export async function reduceEvidence(input: EvidenceReductionInput, reducer: Evi
     const source = input.text.split('\n')
     if (!validReductionInput(input, source.length)) return fallback('invalid')
     input.signal.throwIfAborted()
-    const candidate = await reducer.reduce({ ...input, requiredLines: [...input.requiredLines ?? [],
-      ...requiredLines] })
+    const candidate = await reducer.reduce({
+      ...input, requiredLines: [...input.requiredLines ?? [], ...requiredLines],
+    })
     input.signal.throwIfAborted()
     const proposals = candidate.lines
     if (candidate.status !== input.status || !Array.isArray(proposals)) return fallback('invalid')
     const selected = verifySelectedLines(proposals, source)
     if (selected === undefined) return fallback('invalid')
-    return finishReduction(input, source, selected)
+    try { return finishReduction(input, source, selected) } finally { selected.free?.() }
 
   } catch {
     return fallback('reducer-failed')
@@ -120,34 +134,49 @@ function validReductionInput(input: EvidenceReductionInput, lineCount: number): 
     && !input.requiredLines!.some(line => !Number.isSafeInteger(line) || line < 1 || line > lineCount)
 }
 
-function verifySelectedLines(proposals: readonly EvidenceLine[], source: readonly string[]): Set<number> | undefined {
+function verifySelectedLines(
+  proposals: readonly EvidenceLine[], source: readonly string[],
+): EvidenceSelection | undefined {
   const count = proposals.length
   if (count > source.length) return undefined
-  const selected = new Set<number>()
-  let previous = 0
+  const selected = createEvidenceSelection(source.length)
+  let matches = false
+  try {
+    matches = readSelectedLines(proposals, source, count, selected)
+    return matches ? selected : undefined
+  } finally { if (!matches) selected.free?.() }
+}
+
+function readSelectedLines(proposals: readonly EvidenceLine[], source: readonly string[],
+  count: number, selected: EvidenceSelection): boolean {
   for (let index = 0; index < count; index++) {
     const entry = proposals[index]!
     const line = entry.line, text = entry.text
-    if (!Number.isSafeInteger(line) || line <= previous || line > source.length
-      || text !== source[line - 1]) return undefined
-    selected.add(line)
-    previous = line
+    if (typeof line !== 'number' || !selected.acceptLine(line) || text !== source[line - 1]) return false
   }
-  return selected
+  return true
 }
 
 function finishReduction(
-  input: EvidenceReductionInput, source: readonly string[], selected: ReadonlySet<number>,
+  input: EvidenceReductionInput, source: readonly string[], selected: EvidenceSelection,
 ): EvidenceReductionResult {
-  const requiredLines: readonly number[] = []
   const fallback = (reason: EvidenceReductionResult['reason']): EvidenceReductionResult => ({
     text: input.text, accepted: false, reason,
   })
-  const required = [...diagnosticLineNumbers(input.text), ...input.requiredLines ?? [], ...requiredLines]
   // Without identifiable evidence, do not claim a safe reduction of an unknown log format.
-  if (required.length === 0 || required.some(line => !selected.has(line))) return fallback('missing-evidence')
+  if (!selected.covers(requiredLineNumbers(input))) return fallback('missing-evidence')
   const text = `[Extractive log; status: ${input.status}; original line numbers]\n`
-    + [...selected].map(line => `${line}: ${source[line - 1]}`).join('\n')
+    + Array.from(selected.selected(), line => `${line}: ${source[line - 1]}`).join('\n')
   if (text.length >= input.text.length) return fallback('no-savings')
   return { text, accepted: true, reason: 'verified' }
+}
+
+function requiredLineNumbers(input: EvidenceReductionInput): Uint32Array {
+  const diagnostic = diagnosticSelection(input.text)
+  const explicit = input.requiredLines ?? []
+  if (explicit.length === 0 && diagnostic instanceof Uint32Array) return diagnostic
+  const required = new Uint32Array(diagnostic.length + explicit.length)
+  required.set(diagnostic)
+  required.set(explicit, diagnostic.length)
+  return required
 }

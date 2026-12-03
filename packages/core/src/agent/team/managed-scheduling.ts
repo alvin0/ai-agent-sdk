@@ -4,12 +4,9 @@ import type { ManagedAgentTeamOptions, ResolvedManagedAgentSpawnRequest, WorkerR
 import {
   memberName,
 } from './managed-validation.ts'
-import {
-  scopesOverlap,
-} from './managed-write-scopes.ts'
-import {
-  SETTLED_WORKER_STATUS,
-} from './managed-outcomes.ts'
+import { prepareScopeConflicts } from './managed-write-scopes.ts'
+import { managedWorkerState, managedWorkerStatusCode, workerIsSettled, WORKER_STATE } from './managed-outcomes.ts'
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
 
 interface ManagedSchedulingHost {
   readonly options: ManagedAgentTeamOptions
@@ -70,15 +67,15 @@ export class ManagedWorkerScheduling {
     const runningRoster = new Set(this.host.team.members().filter(member => member.status === 'running')
       .map(member => member.conversationId))
     const others = [
-      ...[...this.host.workers.values()].filter(other => other.status === 'pending' || other.status === 'running'
+      ...[...this.host.workers.values()].filter(other => (managedWorkerState(other.status) & WORKER_STATE.active) !== 0
         || this.workerHasWork(other, runningRoster))
         .filter(other => !ancestors.has(other)),
       ...this.drainingWrites,
       ...[...this.host.preparing()].filter(other => other.request.name !== request.name),
     ]
+    const conflicts = prepareScopeConflicts(request.writes)
     for (const other of others) {
-      const clash = request.writes.filter(mine =>
-        other.request.writes.some(theirs => scopesOverlap(mine, theirs)))
+      const clash = conflicts.all(other.request.writes)
       if (clash.length === 0) continue
       const detail = `'${other.request.name}' also writes ${clash.join(', ')}`
       if (policy === 'reject') {
@@ -119,10 +116,25 @@ export class ManagedWorkerScheduling {
 
   /** Whether every named worker has reached a final state without conflicting active writes. */
   dependenciesSettled(workers: readonly WorkerRuntime[], writes: readonly string[] = []): boolean {
-    return workers.every(runtime => SETTLED_WORKER_STATUS.has(runtime.status)
-      && !((this.host.options.writeScopePolicy ?? 'reject') === 'reject'
-        && writes.some(mine => runtime.request.writes.some(theirs => scopesOverlap(mine, theirs)))
-        && this.workerHasWork(runtime)))
+    if (workers.length === 0) return true
+    let conflicts: ReturnType<typeof prepareScopeConflicts> | undefined
+    const checkWrites = () => (this.host.options.writeScopePolicy ?? 'reject') === 'reject' && writes.length > 0
+    const hasConflict = (runtime: WorkerRuntime) => {
+      conflicts ??= prepareScopeConflicts(writes)
+      return conflicts.any(runtime.request.writes)
+    }
+    const plan = getRustRuntime()?.managedDependenciesReady
+    if (plan === undefined) return workers.every(runtime => workerIsSettled(runtime.status)
+      && (!checkWrites() || !hasConflict(runtime) || !this.workerHasWork(runtime)))
+    return plan(workers.length, (index, fact) => {
+      const runtime = workers[index]!
+      switch (fact) {
+        case 0: return managedWorkerStatusCode(runtime.status)
+        case 1: return Number(checkWrites())
+        case 2: return Number(hasConflict(runtime))
+        default: return Number(this.workerHasWork(runtime))
+      }
+    })
   }
 
   /**
@@ -136,13 +148,26 @@ export class ManagedWorkerScheduling {
    */
   async releaseDependents(finished: WorkerRuntime): Promise<void> {
     if (this.host.signal.aborted) return
-    const ready = [...this.host.workers.values()].filter(runtime =>
-      runtime.status === 'pending'
-      && !runtime.closing
-      && runtime.dependencies.includes(finished)
-      && this.dependenciesSettled(runtime.dependencies, runtime.request.writes))
+    const workers = [...this.host.workers.values()]
+    const plan = getRustRuntime()?.managedDependentReleasePlan
+    const ready = plan === undefined
+      ? workers.filter(runtime => (managedWorkerState(runtime.status) & WORKER_STATE.pending) !== 0
+        && !runtime.closing
+        && runtime.dependencies.includes(finished)
+        && this.dependenciesSettled(runtime.dependencies, runtime.request.writes))
+      : Array.from(plan(workers.length, (index, fact) => this.readDependent(workers[index]!, finished, fact)),
+        index => workers[index]!)
     for (const runtime of ready) {
       await this.host.startWorker(runtime)
+    }
+  }
+
+  private readDependent(runtime: WorkerRuntime, finished: WorkerRuntime, fact: number): number {
+    switch (fact) {
+      case 0: return managedWorkerStatusCode(runtime.status)
+      case 1: return Number(runtime.closing)
+      case 2: return Number(runtime.dependencies.includes(finished))
+      default: return Number(this.dependenciesSettled(runtime.dependencies, runtime.request.writes))
     }
   }
 

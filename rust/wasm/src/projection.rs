@@ -1,0 +1,71 @@
+use crate::binding_error;
+use ai_agent_sdk_core::{accounting, permission, protocol, repetition, tool_output};
+use wasm_bindgen::{JsError, prelude::wasm_bindgen};
+
+#[wasm_bindgen(js_name = preToolPolicy)]
+pub fn pre_tool_policy(kind: &str) -> u32 {
+    permission::pre_tool_policy(kind) as u32
+}
+
+#[wasm_bindgen(js_name = approvalPolicy)]
+pub fn approval_policy(answer: &str) -> u32 {
+    permission::approval_policy(answer) as u32
+}
+
+#[wasm_bindgen(js_name = postToolPolicy)]
+pub fn post_tool_policy(kind: &str) -> u32 {
+    permission::post_tool_policy(kind) as u32
+}
+
+#[wasm_bindgen(js_name = validateUsageCounters)]
+pub fn validate_usage_counters(counters: &[f64], normalize: bool) -> Box<[f64]> {
+    Box::new(accounting::validate_usage_counters(counters, normalize))
+}
+
+#[wasm_bindgen(js_name = addUsageCounterSets)]
+pub fn add_usage_counter_sets(counters: &[f64]) -> Box<[f64]> {
+    Box::new(accounting::add_usage_counter_sets(counters))
+}
+
+#[wasm_bindgen(js_name = sumBudgetBuckets)]
+pub fn sum_budget_buckets(counters: &[f64]) -> f64 {
+    accounting::sum_budget_buckets(counters)
+}
+
+#[wasm_bindgen(js_name = projectStreamBlocks)]
+pub fn project_stream_blocks(kinds: &[u8], projection: f64) -> Result<Box<[u8]>, JsError> {
+    use protocol::blocks::{BlockProjection, project_stream_blocks};
+    let projection = BlockProjection::try_from(projection).map_err(binding_error)?;
+    Ok(project_stream_blocks(kinds, projection).into_boxed_slice())
+}
+
+#[wasm_bindgen(js_name = toolArgumentFingerprint)]
+pub fn tool_argument_fingerprint(units: &[u16]) -> String {
+    repetition::tool_argument_fingerprint(units)
+}
+
+#[wasm_bindgen(js_name = toolTextWindow)]
+pub fn tool_text_window(units: &[u16], max_tokens: f64) -> Box<[u32]> {
+    tool_output::tool_text_window(units, max_tokens).map_or_else(
+        || Box::new([]) as Box<[u32]>,
+        |window| Box::new([window.head_end, window.tail_start]) as Box<[u32]>,
+    )
+}
+
+#[wasm_bindgen(js_name = projectToolRepeats)]
+pub fn project_tool_repeats(keys: &[u32], previous_count: f64) -> Box<[f64]> {
+    repetition::project_tool_repeats(keys, previous_count).into_boxed_slice()
+}
+
+#[wasm_bindgen(js_name = repeatedToolSuffixCycle)]
+pub fn repeated_tool_suffix_cycle(steps: &[u32], max_period: f64) -> Box<[u32]> {
+    repetition::repeated_tool_suffix_cycle(steps, max_period).map_or_else(
+        || Box::new([]) as Box<[u32]>,
+        |cycle| Box::new([cycle.period, cycle.repetitions]) as Box<[u32]>,
+    )
+}
+
+#[wasm_bindgen(js_name = foldUsageBudget)]
+pub fn fold_usage_budget(current: f64, attempts: f64, logical: f64) -> f64 {
+    accounting::fold_usage_budget(current, attempts, logical)
+}

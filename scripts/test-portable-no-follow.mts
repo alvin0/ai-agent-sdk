@@ -20,6 +20,11 @@ const CAPABILITIES = Object.freeze([
 type Capability = typeof CAPABILITIES[number]
 type ProbeCount = { starts: number; targets: number }
 
+const probeStarts: Record<Capability, string> = {
+  provider: 'start', codex: 'models', oauth: 'api/accounts/deviceauth/usercode', mcp: 'start', observability: 'start',
+}
+const staticTypes = new Map([['.js', 'text/javascript'], ['.mjs', 'text/javascript'], ['.json', 'application/json']])
+
 const workspaceRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const fixtureRoot = join(workspaceRoot, 'scripts', 'fixtures', 'portable-no-follow')
 const temporaryRoot = mkdtempSync(join(tmpdir(), 'ai-agent-sdk-portable-no-follow-'))
@@ -76,8 +81,9 @@ try {
   await testWorker(origin)
 
   const denoVersion = run(denoBinary, ['--version'], consumer).split(/\r?\n/u)[0]
+  const location = relative(workspaceRoot, consumer)
   process.stdout.write(
-    `portable native no-follow matrix passed: Node, ${denoVersion}, Chromium, workerd; ${relative(workspaceRoot, consumer)}\n`,
+    `portable native no-follow matrix passed: Node, ${denoVersion}, Chromium, workerd; ${location}\n`,
   )
 } finally {
   if (server !== undefined) await closeServer(server)
@@ -172,11 +178,7 @@ async function routeRequest(
     const token = decodeURIComponent(probeMatch[1] ?? '')
     const capability = probeMatch[2] as Capability
     const suffix = probeMatch[3] ?? ''
-    const expected = capability === 'codex'
-      ? 'models'
-      : capability === 'oauth'
-        ? 'api/accounts/deviceauth/usercode'
-        : 'start'
+    const expected = probeStarts[capability]
     const counts = stateFor(token)[capability]
     if (suffix === 'target') {
       counts.targets += 1
@@ -222,12 +224,7 @@ function serveStatic(
     response.writeHead(404).end()
     return
   }
-  const extension = extname(target)
-  const contentType = extension === '.js' || extension === '.mjs'
-    ? 'text/javascript'
-    : extension === '.json'
-      ? 'application/json'
-      : 'text/html'
+  const contentType = staticTypes.get(extname(target)) ?? 'text/html'
   response.writeHead(200, { 'content-type': contentType })
   response.end(readFileSync(target))
 }
@@ -283,7 +280,8 @@ async function testBrowser(origin: string): Promise<void> {
 async function testWorker(origin: string): Promise<void> {
   const port = await availablePort()
   const child = spawn(join(workspaceRoot, 'node_modules', '.bin', 'wrangler'), [
-    'dev', '--config', 'wrangler.jsonc', '--ip', '127.0.0.1', '--port', String(port),
+    'dev', '--local', '--config', 'wrangler.jsonc', '--ip', '127.0.0.1',
+    '--port', String(port), '--inspector-port', '0',
   ], {
     cwd: consumer,
     env: { ...process.env, NO_COLOR: '1' },

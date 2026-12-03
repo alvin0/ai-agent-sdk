@@ -1,5 +1,6 @@
 import { createApprovalRequest, type ApprovalBroker, type ApprovalRequest } from './approval.ts'
 import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
+import { approvalPolicyCodes, classifyApproval } from './permission.ts'
 import type { AuthorizationOutcome, PreparedToolCall, PreToolDecision } from './pipeline.ts'
 import { toolFailure } from './pipeline-support.ts'
 
@@ -19,16 +20,15 @@ export async function approveToolCall(
     args: prepared.context.args, turn: prepared.context.turn, step: prepared.context.step,
     ...decision.reason === undefined ? {} : { reason: decision.reason },
   })
-  const answer = await awaitApproval(prepared, broker, request)
-  if (answer !== 'allow' && answer !== 'deny'
-    && answer !== 'abort') throw ToolError.fatal('invalid approval decision', 'INVALID_APPROVAL_DECISION')
-  if (answer === 'abort') throw ToolError.fatal('the turn was withdrawn while awaiting approval',
+  const answer = classifyApproval(await awaitApproval(prepared, broker, request))
+  if (answer === approvalPolicyCodes.allow) return undefined
+  if (answer === approvalPolicyCodes.abort) throw ToolError.fatal('the turn was withdrawn while awaiting approval',
     TOOL_ERROR_CODES.ABORTED)
-  if (answer === 'deny') return { kind: 'final', result: toolFailure(
+  if (answer === approvalPolicyCodes.deny) return { kind: 'final', result: toolFailure(
     decision.reason ?? `the call to "${prepared.context.toolName}" was not approved`,
     TOOL_ERROR_CODES.DENIED,
   ) }
-  return undefined
+  throw ToolError.fatal('invalid approval decision', 'INVALID_APPROVAL_DECISION')
 }
 async function awaitApproval(prepared: PreparedToolCall, broker: ApprovalBroker, request: ApprovalRequest) {
   // Start the broker first. The streamed approval event is backpressured, and

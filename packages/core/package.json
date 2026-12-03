@@ -13,52 +13,121 @@
     "directory": "packages/core"
   },
   "homepage": "https://github.com/alvin0/ai-agent-sdk/tree/main/packages/core#readme",
-  "bugs": { "url": "https://github.com/alvin0/ai-agent-sdk/issues" },
+  "bugs": {
+    "url": "https://github.com/alvin0/ai-agent-sdk/issues"
+  },
   "type": "module",
-  "sideEffects": false,
-  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": [
+    "./dist-node/*.js",
+    "./dist-edge/*.js",
+    "./dist-web/*.js"
+  ],
+  "files": [
+    "dist",
+    "dist-node",
+    "dist-edge",
+    "dist-web",
+    "README.md",
+    "LICENSE"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "workerd": "./dist-edge/index.js",
+      "edge-light": "./dist/index.js",
+      "worker": "./dist-web/index.js",
+      "browser": "./dist-web/index.js",
+      "deno": "./dist-web/index.js",
+      "bun": "./dist-node/index.js",
+      "node": "./dist-node/index.js",
+      "import": "./dist-web/index.js",
+      "default": "./dist-web/index.js"
     },
     "./agent": {
       "types": "./dist/agent.d.ts",
-      "import": "./dist/agent.js",
-      "default": "./dist/agent.js"
+      "workerd": "./dist-edge/agent.js",
+      "edge-light": "./dist/agent.js",
+      "worker": "./dist-web/agent.js",
+      "browser": "./dist-web/agent.js",
+      "deno": "./dist-web/agent.js",
+      "bun": "./dist-node/agent.js",
+      "node": "./dist-node/agent.js",
+      "import": "./dist-web/agent.js",
+      "default": "./dist-web/agent.js"
     },
     "./memory": {
       "types": "./dist/memory.d.ts",
-      "import": "./dist/memory.js",
-      "default": "./dist/memory.js"
+      "workerd": "./dist-edge/memory.js",
+      "edge-light": "./dist/memory.js",
+      "worker": "./dist-web/memory.js",
+      "browser": "./dist-web/memory.js",
+      "deno": "./dist-web/memory.js",
+      "bun": "./dist-node/memory.js",
+      "node": "./dist-node/memory.js",
+      "import": "./dist-web/memory.js",
+      "default": "./dist-web/memory.js"
     },
     "./provider": {
       "types": "./dist/provider.d.ts",
-      "import": "./dist/provider.js",
-      "default": "./dist/provider.js"
+      "workerd": "./dist-edge/provider.js",
+      "edge-light": "./dist/provider.js",
+      "worker": "./dist-web/provider.js",
+      "browser": "./dist-web/provider.js",
+      "deno": "./dist-web/provider.js",
+      "bun": "./dist-node/provider.js",
+      "node": "./dist-node/provider.js",
+      "import": "./dist-web/provider.js",
+      "default": "./dist-web/provider.js"
     },
     "./skills": {
       "types": "./dist/skills.d.ts",
-      "import": "./dist/skills.js",
-      "default": "./dist/skills.js"
+      "workerd": "./dist-edge/skills.js",
+      "edge-light": "./dist/skills.js",
+      "worker": "./dist-web/skills.js",
+      "browser": "./dist-web/skills.js",
+      "deno": "./dist-web/skills.js",
+      "bun": "./dist-node/skills.js",
+      "node": "./dist-node/skills.js",
+      "import": "./dist-web/skills.js",
+      "default": "./dist-web/skills.js"
     },
     "./tools": {
       "types": "./dist/tools.d.ts",
-      "import": "./dist/tools.js",
-      "default": "./dist/tools.js"
+      "workerd": "./dist-edge/tools.js",
+      "edge-light": "./dist/tools.js",
+      "worker": "./dist-web/tools.js",
+      "browser": "./dist-web/tools.js",
+      "deno": "./dist-web/tools.js",
+      "bun": "./dist-node/tools.js",
+      "node": "./dist-node/tools.js",
+      "import": "./dist-web/tools.js",
+      "default": "./dist-web/tools.js"
     },
     "./embedding": {
       "types": "./dist/embedding.d.ts",
-      "import": "./dist/embedding.js",
-      "default": "./dist/embedding.js"
+      "workerd": "./dist-edge/embedding.js",
+      "edge-light": "./dist/embedding.js",
+      "worker": "./dist-web/embedding.js",
+      "browser": "./dist-web/embedding.js",
+      "deno": "./dist-web/embedding.js",
+      "bun": "./dist-node/embedding.js",
+      "node": "./dist-node/embedding.js",
+      "import": "./dist-web/embedding.js",
+      "default": "./dist-web/embedding.js"
     },
     "./observability": {
       "types": "./dist/observability.d.ts",
-      "import": "./dist/observability.js",
-      "default": "./dist/observability.js"
+      "workerd": "./dist-edge/observability.js",
+      "edge-light": "./dist/observability.js",
+      "worker": "./dist-web/observability.js",
+      "browser": "./dist-web/observability.js",
+      "deno": "./dist-web/observability.js",
+      "bun": "./dist-node/observability.js",
+      "node": "./dist-node/observability.js",
+      "import": "./dist-web/observability.js",
+      "default": "./dist-web/observability.js"
     },
     "./package.json": "./package.json"
   },
@@ -67,14 +136,24 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsdown",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('artifacts',{recursive:true,force:true})\"",
+    "build": "tsdown && node ../../scripts/setup-rust-runtime.mts core",
+    "clean": "node ../../scripts/setup-rust-runtime.mts core --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
     "pack": "pnpm pack --pack-destination artifacts",
     "test:pack": "node scripts/test-packed.mts",
     "check:publint": "publint",
     "check:types": "attw --profile esm-only --pack ."
+  },
+  "optionalDependencies": {
+    "@alvin0/ai-agent-sdk-core-native-darwin-arm64": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-darwin-x64": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-arm64-gnu": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-x64-gnu": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-arm64-musl": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-linux-x64-musl": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-win32-arm64-msvc": "workspace:*",
+    "@alvin0/ai-agent-sdk-core-native-win32-x64-msvc": "workspace:*"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
@@ -88,6 +167,8 @@
   "aiAgentSdk": {
     "runtime": "universal",
     "coreApi": 1,
-    "roles": ["core-runtime"]
+    "roles": [
+      "core-runtime"
+    ]
   }
 }

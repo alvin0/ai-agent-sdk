@@ -219,13 +219,43 @@ describe('withRetry', () => {
     const inner = new ScriptedAdapter([() => {
       throw new ModelError('slow down', 'RATE_LIMIT', { providerRetryAfterMs: 60_000 })
     }])
-    const chunks = await drain(withRetry(inner, fast).stream(request))
+    const random = vi.fn(() => 0.5)
+    const chunks = await drain(withRetry(inner, { ...fast, random }).stream(request))
     expect(inner.attempts).toBe(1)
     const finish = chunks.at(-1)
     if (finish?.type !== 'finish' || finish.reason.kind !== 'error') {
       throw new Error('expected a terminal error finish')
     }
     expect(finish.reason.failure.code).toBe('RATE_LIMIT')
+    expect(random).not.toHaveBeenCalled()
+  })
+
+  it('waits the provider delay without using local jitter', async () => {
+    const inner = new ScriptedAdapter([() => {
+      throw new ModelError('slow down', 'RATE_LIMIT', { providerRetryAfterMs: 2 })
+    }, succeeding()])
+    const random = vi.fn(() => 0.5)
+    const onRetry = vi.fn<(attempt: RetryAttempt) => void>()
+    await drain(withRetry(inner, { ...fast, random, onRetry }).stream(request))
+    expect(inner.attempts).toBe(2)
+    expect(onRetry).toHaveBeenCalledWith(expect.objectContaining({ delayMs: 2 }))
+    expect(random).not.toHaveBeenCalled()
+  })
+
+  it('samples jitter once for a local retry and cancels before redispatch', async () => {
+    const inner = new ScriptedAdapter([() => {
+      throw new ModelError('slow down', 'RATE_LIMIT', { providerRetryAfterMs: 60_000 })
+    }])
+    const abort = new AbortController()
+    const random = vi.fn(() => 0.5)
+    const chunks = await drain(withRetry(inner, {
+      policy: { mode: 'always', backoff: { initialDelayMs: 1, maxDelayMs: 2, jitterRatio: 0 } },
+      random,
+      onRetry: () => abort.abort(),
+    }).stream({ ...request, signal: abort.signal }))
+    expect(inner.attempts).toBe(1)
+    expect(random).toHaveBeenCalledTimes(1)
+    expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'aborted' } })
   })
 
   it('delegates metadata to the wrapped adapter', async () => {

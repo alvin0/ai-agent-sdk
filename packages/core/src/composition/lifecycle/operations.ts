@@ -1,17 +1,20 @@
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import { timeoutValue } from '../../platform/config.ts'
 import { RuntimeResources, type CancellationScope } from '../../platform/resources.ts'
+import type { RuntimeLeaseState } from '../../internal/rust-runtime/index.ts'
 import {
   RUNTIME_OPERATION_KINDS, type OperationLease, type OperationOptions,
   type QuiescenceReport, type RuntimeOperationKind,
 } from './types.ts'
+import {
+  finishCloseDecisions, quiescenceDecisions, runtimeLifecycleBindings, runtimeStatus,
+} from './operation-policy.ts'
 
 interface Entry {
   readonly kind: RuntimeOperationKind
   readonly cancellation: CancellationScope
   readonly seal: () => void
-  settled: boolean
-  sealed: boolean
+  readonly state: RuntimeLeaseState
 }
 
 function operationCancelled(): AgentSdkError {
@@ -20,24 +23,25 @@ function operationCancelled(): AgentSdkError {
 
 /** Atomic admission, quiescence and generation sealing shared by every runtime operation. */
 export class RuntimeOperations {
-  private state: 'active' | 'closing' | 'closed' = 'active'
+  private readonly bindings = runtimeLifecycleBindings()
+  private readonly lifecycle = new this.bindings.RuntimeLifecycle()
   private readonly root: AbortController
   private readonly active = new Set<Entry>()
   private readonly settledListeners = new Set<() => void>()
   private quiescence: Promise<QuiescenceReport> | undefined
-  private quiesced = false
   private deadlineAt: number | undefined
 
   constructor(private readonly resources: RuntimeResources) {
     this.root = resources.platform.controller()
   }
 
-  get status(): 'active' | 'closing' | 'closed' { return this.state }
+  get status(): 'active' | 'closing' | 'closed' { return runtimeStatus(this.lifecycle) }
   get activeCount(): number { return this.active.size }
 
   assertActive(): void {
-    if (this.state !== 'active') throw new AgentSdkError(
-      'Runtime is not accepting operations', this.state === 'closed' ? 'RUNTIME_CLOSED' : 'RUNTIME_CLOSING',
+    const status = runtimeStatus(this.lifecycle)
+    if (status !== 'active') throw new AgentSdkError(
+      'Runtime is not accepting operations', status === 'closed' ? 'RUNTIME_CLOSED' : 'RUNTIME_CLOSING',
     )
   }
 
@@ -54,20 +58,19 @@ export class RuntimeOperations {
     )
     let seal = (): void => undefined
     const whenSealed = new Promise<void>(resolve => { seal = resolve })
-    const entry: Entry = { kind, cancellation, seal, settled: false, sealed: false }
+    const entry: Entry = { kind, cancellation, seal, state: new this.bindings.RuntimeLeaseState() }
     // Recheck after captured platform calls; even a reentrant host cannot admit work after close.
     try { this.assertActive() } catch (error) { cancellation.dispose(); throw error }
     this.active.add(entry)
     return Object.freeze({
       signal: cancellation.signal, whenSealed,
       publish: (commit: () => void): boolean => {
-        if (entry.sealed || entry.settled || this.state === 'closed') return false
+        if (!entry.state.isOpen() || runtimeStatus(this.lifecycle) === 'closed') return false
         commit()
         return true
       },
       settle: (): void => {
-        if (entry.settled) return
-        entry.settled = true
+        if (!entry.state.settle()) return
         this.active.delete(entry)
         cancellation.dispose()
         for (const notify of [...this.settledListeners]) notify()
@@ -102,7 +105,7 @@ export class RuntimeOperations {
     let resolve!: (report: QuiescenceReport) => void
     this.quiescence = new Promise<QuiescenceReport>(done => { resolve = done })
     this.deadlineAt = deadline
-    this.state = 'closing'
+    this.lifecycle.startClose()
     const entries = [...this.active]
     let ended = false
     let rootAbortComplete = false
@@ -113,22 +116,24 @@ export class RuntimeOperations {
       this.settledListeners.delete(checkSettled)
       for (const release of releases.splice(0).reverse()) release()
       for (const entry of entries) {
-        if (entry.settled) continue
-        entry.sealed = true
+        if (!entry.state.seal()) continue
         entry.cancellation.dispose()
         this.active.delete(entry)
         entry.seal()
       }
       const report = quiescenceReport(entries, reason)
-      this.quiesced = true
+      this.lifecycle.completeQuiescence()
       resolve(report)
     }
     const checkSettled = (): void => {
       // Settlement callbacks run inside root abort dispatch. Do not remove later
       // leases' root listeners until all of them have received cancellation.
       if (!rootAbortComplete) return
-      if (caller?.aborted) finish('caller-abort')
-      else if (entries.every(entry => entry.settled)) finish('settled')
+      const aborted = Boolean(caller?.aborted)
+      const allSettled = !aborted && entries.every(entry => entry.state.isSettled())
+      const decision = this.lifecycle.quiescenceDecision(aborted, allSettled)
+      if (decision === quiescenceDecisions.callerAbort) finish('caller-abort')
+      else if (decision === quiescenceDecisions.settled) finish('settled')
     }
     this.settledListeners.add(checkSettled)
     this.root.abort(new Error('Runtime is closing'))
@@ -160,9 +165,9 @@ export class RuntimeOperations {
 
   /** Called only after component cleanup and final observation delivery. */
   finishClose(): void {
-    if (this.state === 'closed') return
-    if (!this.quiesced) throw new Error('Runtime operations have not quiesced')
-    this.state = 'closed'
+    const decision = this.lifecycle.finishClose()
+    if (decision === finishCloseDecisions.alreadyClosed) return
+    if (decision !== finishCloseDecisions.transitioned) throw new Error('Runtime operations have not quiesced')
     this.resources.close()
   }
 }
@@ -171,7 +176,7 @@ export class RuntimeOperations {
 function quiescenceReport(entries: readonly Entry[], reason: QuiescenceReport['quiescenceEnd']): QuiescenceReport {
   const operations = Object.freeze(RUNTIME_OPERATION_KINDS.map(kind => {
     const rows = entries.filter(entry => entry.kind === kind)
-    const settled = rows.filter(entry => entry.settled).length
+    const settled = rows.filter(entry => entry.state.isSettled()).length
     return Object.freeze({
       kind, activeAtClose: rows.length, aborted: rows.filter(entry => entry.cancellation.signal.aborted).length,
       settled, unsettled: rows.length - settled,

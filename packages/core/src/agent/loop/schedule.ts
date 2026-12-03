@@ -14,6 +14,7 @@ import type { ToolErrorRendering } from '../tool/errors.ts'
 import { createScheduleContext, applyProgress, scheduleOutcome, prepare, runExclusive, runParallel,
   immutableCall } from './schedule-impl.ts'
 import type { ScheduleState } from './schedule-impl.ts'
+import { scheduleActions, scheduleMode } from './schedule-action.ts'
 
 export interface RunToolCallsOptions {
   readonly calls: readonly ToolCallRequest[]
@@ -103,31 +104,29 @@ export async function scheduleToolCalls(
   internal: InternalScheduleOptions = {},
 ): Promise<ToolCallsOutcome> {
   const context = createScheduleContext(options, internal)
-  const { maxParallel, maxResultBytes, step } = context
-  const calls = Object.freeze(options.calls.map(immutableCall))
-  const state: ScheduleState = { results: [], dispatched: 0, declined: 0, concludedBy: undefined }
-  let index = 0
-  let carried: ReturnType<typeof prepareToolCall> | undefined
+  const { step, maxParallel } = context
+  try {
+    const calls = Object.freeze(options.calls.map(immutableCall))
+    const state: ScheduleState = { results: [], dispatched: 0, declined: 0, concludedBy: undefined }
+    let index = 0
+    let carried: ReturnType<typeof prepareToolCall> | undefined
 
-  while (index < calls.length) {
-    const first = calls[index]
-    if (first === undefined) break
-    const prepared = carried ?? prepare(options, first)
-    carried = undefined
-    if (prepared.mode === 'exclusive') {
-      const progress = await runExclusive(
-        { options, step, internal, maxResultBytes, maxParallel }, first, index, prepared,
-      )
+    while (index < calls.length) {
+      const first = calls[index]
+      if (first === undefined) break
+      const prepared = carried ?? prepare(options, first)
+      const action = context.action(scheduleMode(prepared.mode), 0, calls.length - index, maxParallel)
+      const progress = action === scheduleActions.exclusive
+        ? await runExclusive(context, first, index, prepared)
+        : await runParallel(context, calls, index, prepared)
       applyProgress(state, progress)
       index = progress.nextIndex
-      continue
+      carried = progress.carried
     }
-    const progress = await runParallel({ options, step, internal, maxResultBytes, maxParallel }, calls, index, prepared)
-    applyProgress(state, progress)
-    index = progress.nextIndex
-    carried = progress.carried
+    return scheduleOutcome(state, step.admission.budgeted)
+  } finally {
+    step.admission.close()
   }
-  return scheduleOutcome(state, step.admission.budgeted)
 }
 
 

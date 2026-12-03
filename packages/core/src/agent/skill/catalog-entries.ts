@@ -125,11 +125,15 @@ export function throwIfAborted(signal: AbortSignal | undefined): void {
 }
 
 export function addCatalogBytes(total: number, value: unknown, maxBytes: number): number {
-  const serialized = JSON.stringify(value)
-  if (serialized === undefined) throw new TypeError('skill catalog entry is not JSON serializable')
-  const next = total + new TextEncoder().encode(serialized).byteLength
+  const next = total + catalogEntryBytes(value)
   if (next > maxBytes) throw new RangeError(`skill catalog exceeds ${maxBytes} serialized bytes`)
   return next
+}
+
+export function catalogEntryBytes(value: unknown): number {
+  const serialized = JSON.stringify(value)
+  if (serialized === undefined) throw new TypeError('skill catalog entry is not JSON serializable')
+  return new TextEncoder().encode(serialized).byteLength
 }
 
 export function positiveSafeInteger(value: number, label: string): number {

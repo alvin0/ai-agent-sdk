@@ -9,18 +9,15 @@ import type { WireErrorBody, WireStreamEvent } from './wire.ts'
 import { textPhase, itemKind, nativeName, kindToBlockType, doneBlock, type OpenItem } from './stream-items.ts'
 import { mapUsage } from './stream-usage.ts'
 import { failedError } from './stream-errors.ts'
+import { Completion, ItemKindCode, ReasoningPart } from './responses-state.ts'
+import type { ResponsesStreamState } from './internal/response-wire-contract.ts'
 
 export interface StreamState {
   open: Map<string, OpenItem>
-  nextIndex: number
-  sawToolCall: boolean
+  flow: ResponsesStreamState
   imageMediaType: ImageMediaType
-  /** An answer text block was completed. */
-  sawText: boolean
   /** Text of the latest completed reasoning block. */
   lastReasoning: string | undefined
-  /** The caller asked for JSON output. */
-  jsonOutput: boolean
 }
 
 export function* translateEvent(
@@ -45,7 +42,6 @@ function* itemAdded(state: StreamState, event: WireStreamEvent): Generator<Proto
   if (state.open.has(id)) return
   const entry = createOpenItem(state, item, { id, kind })
   state.open.set(id, entry)
-  if (kind === 'tool-call') state.sawToolCall = true
   yield { type: 'block-start', index: entry.index, blockType: kindToBlockType(kind) }
 }
 
@@ -64,15 +60,11 @@ function* summaryDelta(state: StreamState, event: WireStreamEvent): Generator<Pr
   if (entry === undefined || event.delta === undefined) return
   // A new summary paragraph starts; separate it from the previous one so the
   // assembled text does not run two thoughts together.
-  const separator = entry.summaryIndex !== undefined
-    && event.summary_index !== undefined
-    && event.summary_index !== entry.summaryIndex
-    ? '\n\n'
-    : ''
+  const flags = partFlags(ReasoningPart.Summary, event.summary_index, entry.summaryIndex)
+  const separator = state.flow.reasoningDelta(entry.index, flags) ? '\n\n' : ''
   entry.summaryIndex = event.summary_index
   const text = `${separator}${event.delta}`
   entry.text.append(text)
-  entry.reasoningKind = mergeKind(entry.reasoningKind, 'summary')
   yield { type: 'reasoning-delta', index: entry.index, text, kind: 'summary' }
 }
 
@@ -80,20 +72,17 @@ function* reasoningDelta(state: StreamState, event: WireStreamEvent): Generator<
   const entry = event.item_id === undefined ? undefined : state.open.get(event.item_id)
   if (entry === undefined || event.delta === undefined) return
   // A new raw-reasoning part: separate it the way the done item's parts are joined.
-  const separator = entry.contentIndex !== undefined
-    && event.content_index !== undefined
-    && event.content_index !== entry.contentIndex
-    ? '\n\n'
-    : ''
+  const flags = partFlags(ReasoningPart.Content, event.content_index, entry.contentIndex)
+  const separator = state.flow.reasoningDelta(entry.index, flags) ? '\n\n' : ''
   if (event.content_index !== undefined) entry.contentIndex = event.content_index
   const text = `${separator}${event.delta}`
   entry.text.append(text)
-  entry.reasoningKind = mergeKind(entry.reasoningKind, 'content')
   yield { type: 'reasoning-delta', index: entry.index, text, kind: 'content' }
 }
 
-function mergeKind(current: OpenItem['reasoningKind'], next: 'summary' | 'content'): OpenItem['reasoningKind'] {
-  return current === undefined || current === next ? next : 'mixed'
+function partFlags(kind: number, current: unknown, previous: unknown): number {
+  return kind | (current === undefined ? 0 : ReasoningPart.Supplied)
+    | (current === previous ? 0 : ReasoningPart.Changed)
 }
 
 function* toolDelta(state: StreamState, event: WireStreamEvent): Generator<ProtocolStreamChunk> {
@@ -130,22 +119,23 @@ function* itemDone(state: StreamState, event: WireStreamEvent): Generator<Protoc
   const id = item?.id ?? event.item_id
   const entry = id === undefined ? undefined : state.open.get(id)
   if (item === undefined || entry === undefined) return
-  const block = doneBlock(item, entry, state.imageMediaType)
+  const block = doneBlock(item, entry, state.imageMediaType, state.flow)
   if (block === undefined) return
-  if (block.type === 'text' && block.text.length > 0) state.sawText = true
+  if (block.type === 'text' && block.text.length > 0) state.flow.finishText(true)
   if (block.type === 'reasoning') state.lastReasoning = block.text
   yield { type: 'block-end', index: entry.index, block }
 }
 
 function* completed(state: StreamState, event: WireStreamEvent): Generator<ProtocolStreamChunk> {
-  if (state.jsonOutput && !state.sawText && !state.sawToolCall) yield* recoveredJsonAnswer(state)
+  const completion = state.flow.complete()
+  if ((completion & Completion.RecoverJson) !== 0) yield* recoveredJsonAnswer(state)
   const usage = event.response?.usage ?? undefined
   const mapped = usage === undefined ? undefined : mapUsage(usage)
   if (mapped !== undefined) yield { type: 'usage', usage: mapped }
   // This API has no explicit stop reason. Tool calls in the output ARE the
   // signal that the turn expects results back, which is what an agent loop
   // branches on.
-  const reason: FinishReason = state.sawToolCall ? { kind: 'tool-calls' } : { kind: 'stop' }
+  const reason: FinishReason = (completion & Completion.ToolCalls) !== 0 ? { kind: 'tool-calls' } : { kind: 'stop' }
   yield { type: 'finish', reason }
 }
 
@@ -162,7 +152,7 @@ function* recoveredJsonAnswer(state: StreamState): Generator<ProtocolStreamChunk
   const trimmed = state.lastReasoning?.trim()
   if (trimmed === undefined || !/^[[{]/.test(trimmed)) return
   try { JSON.parse(trimmed) } catch { return }
-  const index = state.nextIndex++
+  const index = state.flow.recoverText()
   yield { type: 'block-start', index, blockType: 'text' }
   yield { type: 'text-delta', index, text: trimmed }
   yield { type: 'block-end', index, block: { type: 'text', text: trimmed } }
@@ -218,7 +208,7 @@ function createOpenItem(
 ): OpenItem {
   const { id, kind } = identity
   return {
-    index: state.nextIndex++,
+    index: state.flow.open(ItemKindCode[kind]),
     kind,
     text: new TextAccumulator(),
     args: new TextAccumulator(),
@@ -228,6 +218,5 @@ function createOpenItem(
     summaryIndex: undefined,
     contentIndex: undefined,
     phase: textPhase(item.phase),
-    reasoningKind: undefined,
   }
 }

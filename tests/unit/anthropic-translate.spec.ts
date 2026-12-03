@@ -67,6 +67,70 @@ describe('translateAnthropicStream native tools', () => {
     })
     expect(chunks.at(-1)).toEqual({ type: 'finish', reason: { kind: 'stop' } })
   })
+
+  it('correlates repeated native IDs using the original indexed insertion order', async () => {
+    const call = (index: number, id: string, query: string) => ({
+      type: 'content_block_start', index, content_block: {
+        type: 'server_tool_use', id, name: 'web_search', input: { query },
+      },
+    })
+    const result = {
+      type: 'web_search_tool_result', tool_use_id: 'shared', content: [{ encrypted_content: 'opaque' }],
+    }
+    const chunks = []
+    for await (const chunk of translateAnthropicStream(events([
+      call(9, 'replaced', 'stale'), call(2, 'shared', 'second'), call(9, 'shared', 'first'),
+      { type: 'content_block_stop', index: 9 },
+      { type: 'content_block_start', index: 11, content_block: result },
+      { type: 'content_block_start', index: 12, content_block: { ...result, content: [] } },
+      { type: 'message_stop' },
+    ]), 'test')) chunks.push(chunk)
+    const ended = chunks.filter(chunk => chunk.type === 'block-end')
+    expect(ended.map(chunk => chunk.index)).toEqual([9, 2])
+    expect(ended[0]?.block).toMatchObject({ arguments: { query: 'first' }, providerState: { result } })
+    expect(ended[1]?.block).toMatchObject({ arguments: { query: 'second' } })
+    expect(ended[1]?.block).not.toHaveProperty('providerState.result')
+  })
+})
+
+it('closes the incoming iterator without reading another frame on consumer return', async () => {
+  let reads = 0
+  let closes = 0
+  async function* input(): AsyncGenerator<ProtocolSseEvent> {
+    try {
+      reads++
+      yield { event: undefined, data: JSON.stringify({
+        type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' },
+      }) }
+      reads++
+      yield { event: undefined, data: JSON.stringify({ type: 'message_stop' }) }
+    } finally { closes++ }
+  }
+  const stream = translateAnthropicStream(input(), 'test')
+  await expect(stream.next()).resolves.toMatchObject({ value: { type: 'block-start', index: 0 } })
+  await expect(stream.return(undefined)).resolves.toMatchObject({ done: true })
+  expect({ reads, closes }).toEqual({ reads: 1, closes: 1 })
+})
+
+it.each([false, true])('recovers JSON from thinking only before an answer (%s)', async answered => {
+  const thinking = { type: 'thinking', thinking: '  {"value":3}  ' }
+  const chunks = []
+  for await (const chunk of translateAnthropicStream(events([
+    { type: 'content_block_start', index: 2, content_block: thinking },
+    { type: 'content_block_stop', index: 2 },
+    ...answered ? [
+      { type: 'content_block_start', index: 3, content_block: { type: 'text', text: '{"value":4}' } },
+      { type: 'content_block_stop', index: 3 },
+    ] : [],
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+    { type: 'message_stop' },
+  ]), 'test', { jsonOutput: true })) chunks.push(chunk)
+
+  expect(chunks.filter(chunk => chunk.type === 'block-end' && chunk.block.type === 'text')).toEqual([{
+    type: 'block-end', index: 3,
+    block: { type: 'text', text: answered ? '{"value":4}' : '{"value":3}' },
+  }])
+  expect(chunks.at(-1)).toEqual({ type: 'finish', reason: { kind: 'stop' } })
 })
 
 describe('translateAnthropicStream usage normalization', () => {

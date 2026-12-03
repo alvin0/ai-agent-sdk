@@ -10,6 +10,7 @@
  * actually right.
  */
 
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -19,7 +20,9 @@ import { createTextMessage } from '@alvin0/ai-agent-sdk-core'
 import { ReasoningEffortId } from '@alvin0/ai-agent-sdk-core'
 import { ModelRegistry } from '@alvin0/ai-agent-sdk-core'
 import { withRetry } from '@alvin0/ai-agent-sdk-core'
-import { codexNodeAdapter as codexAdapter, fileCodexAuthStore } from '@alvin0/ai-agent-sdk-auth-node/codex'
+import { createAgentRuntime, type RuntimeAgentRunEvent } from '@alvin0/ai-agent-sdk-core'
+import { defineTool } from '@alvin0/ai-agent-sdk-core/tools'
+import { codexNodeAdapter as codexAdapter, codexNodeProviderPlugin, fileCodexAuthStore } from '@alvin0/ai-agent-sdk-auth-node/codex'
 import {
   MemoryObservationExporter,
   createObservability,
@@ -27,7 +30,7 @@ import {
 } from '@alvin0/ai-agent-sdk-core/observability'
 
 /** A model this account can reach. Discovered via the adapter's own catalog. */
-const MODEL = 'gpt-5.6-luna'
+const MODEL = 'gpt-6-luna'
 const PROVIDER = 'codex'
 const PROMPT = 'What colour is a clear midday sky? One word.'
 const SYSTEM = 'Answer with a single lowercase word and no punctuation.'
@@ -81,6 +84,97 @@ function registry(observation?: Observability): ModelRegistry {
 }
 
 describe.skipIf(!signedIn)('codex provider (live)', () => {
+  it('streams two dependent local tools and a final answer across real provider rounds', async () => {
+    const receipt = randomUUID()
+    const calls: string[] = []
+    const requests: Array<{ model: unknown; effort: unknown; status?: number }> = []
+    const events: RuntimeAgentRunEvent[] = []
+    const tool = defineTool({
+      name: 'local_arithmetic',
+      description: 'Perform multiply or plus locally. Plus requires the receipt from the previous multiply result.',
+      parameters: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['multiply', 'plus'] },
+          a: { type: 'number' },
+          b: { type: 'number' },
+          receipt: { type: 'string' },
+        },
+        required: ['op', 'a', 'b'],
+        additionalProperties: false,
+      },
+      async execute(input) {
+        const args = input as { op: string; a: number; b: number; receipt?: string }
+        await Promise.resolve()
+        calls.push(args.op)
+        if (args.op === 'multiply' && args.a === 17 && args.b === 19) {
+          return { value: args.a * args.b, receipt }
+        }
+        if (args.op === 'plus' && args.a === 323 && args.b === 41 && args.receipt === receipt) {
+          return { value: args.a + args.b }
+        }
+        throw new Error('Unexpected local arithmetic fixture input')
+      },
+    })
+    const runtime = await createAgentRuntime({
+      defaultProvider: PROVIDER,
+      providers: [codexNodeProviderPlugin({
+        defaultModel: MODEL,
+        fetch: async (input, init) => {
+          const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+          const response = await globalThis.fetch(input, init)
+          if (url.pathname.endsWith('/responses') && typeof init?.body === 'string') {
+            const body = JSON.parse(init.body) as { model?: unknown; reasoning?: { effort?: unknown } }
+            requests.push({ model: body.model, effort: body.reasoning?.effort, status: response.status })
+          }
+          return response
+        },
+      })],
+    })
+    try {
+      const session = runtime.agent({
+        id: 'dependent-local-arithmetic',
+        model: { provider: PROVIDER, id: MODEL },
+        effort: 'medium',
+        mode: 'basic',
+        maxTurns: 5,
+        compaction: false,
+        instructions: 'Run the specified arithmetic verification using the local tool exactly twice in separate rounds. '
+          + 'First call local_arithmetic with op multiply, a=17 and b=19. After reading that result, call local_arithmetic '
+          + 'with op plus, a equal to the first value, b=41, and the receipt from the first result. '
+          + 'After both tool calls complete, reply with exactly RESULT=<second result> and no other text.',
+        tools: [tool],
+      }).createSession()
+      const result = await session.run('Run the two-step verification and output the required result.', {
+        signal: AbortSignal.timeout(75_000),
+        onEvent: async event => { await Promise.resolve(); events.push(event) },
+      })
+      expect(requests).toEqual(Array.from({ length: 3 }, () => ({ model: MODEL, effort: 'medium', status: 200 })))
+      expect(result.report.status).toBe('success')
+      expect(result.report.errors).toEqual([])
+      expect(result.report.usage.authoritative).toBe(true)
+      expect(result.report.modelCalls.map(call => [call.provider, call.model]))
+        .toEqual(Array.from({ length: 3 }, () => [PROVIDER, MODEL]))
+      expect(calls).toEqual(['multiply', 'plus'])
+      expect(result.completed).toBe(true)
+      expect(result.text).toBe('RESULT=364')
+      const toolEvents = events.filter(event => event.type === 'tool-call' || event.type === 'tool-result')
+      expect(toolEvents.map(event => event.type)).toEqual(['tool-call', 'tool-result', 'tool-call', 'tool-result'])
+      expect(toolEvents.filter(event => event.type === 'tool-result').map(event => event.status))
+        .toEqual(['completed', 'completed'])
+      expect(toolEvents[0]?.callId).toBe(toolEvents[1]?.callId)
+      expect(toolEvents[2]?.callId).toBe(toolEvents[3]?.callId)
+      expect(toolEvents[0]?.callId).not.toBe(toolEvents[2]?.callId)
+      expect(events.some(event => event.type === 'assistant-delta')).toBe(true)
+      expect(events.some(event => event.type === 'text-end')).toBe(true)
+      expect(events.every((event, index) => index === 0 || event.sequence > events[index - 1]!.sequence)).toBe(true)
+    } finally {
+      const close = await runtime.close()
+      expect(close.unsettledRuns).toBe(0)
+      expect(close.deadlineReached).toBe(false)
+    }
+  }, 90_000)
+
   it('finalizes an actual provider attempt when the consumer stops at its first text delta', async () => {
     const instance = new ModelRegistry()
     instance.registerAdapter([PROVIDER], withRetry(codexAdapter({

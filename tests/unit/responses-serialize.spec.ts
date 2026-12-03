@@ -139,6 +139,24 @@ describe('serializeResponsesRequest', () => {
     })
   })
 
+  it('reads fallback reasoning fields lazily and preserves their UTF-16 payload', () => {
+    const reads: string[] = []
+    const message = createAssistantMessage({ content: [], source: { provider: 'p', model: 'm' } })
+    const block = {
+      type: 'reasoning' as const,
+      get providerState() { reads.push('providerState'); return { id: 'reason\ud800' } },
+      get kind() { reads.push('kind'); return 'content' as const },
+      get text() { reads.push('text'); return 'payload\ud800' },
+    }
+    const body = serializeResponsesRequest(providerRequest({
+      messages: [{ ...message, content: [block] }],
+    }), dialect)
+    expect(reads).toEqual(['providerState', 'kind', 'text', 'text'])
+    expect(body.input).toEqual([{
+      type: 'reasoning', id: 'reason\ud800', summary: [], content: [{ type: 'reasoning_text', text: 'payload\ud800' }],
+    }])
+  })
+
   it('drops a reasoning item the provider never finished, which Responses cannot accept back', () => {
     const body = serializeResponsesRequest(providerRequest({
       messages: [createAssistantMessage({

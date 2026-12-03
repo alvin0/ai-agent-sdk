@@ -38,10 +38,10 @@ function warnConsecutiveErrors(ctx: ToolProgress): void {
   }) })
 }
 
-function recordSuccessfulCall(ctx: ToolProgress, call: Call, result: ToolExecutionResult): void {
+function recordSuccessfulCall(ctx: ToolProgress, call: Call, result: ToolExecutionResult, key: string): void {
   if (result.isError || result.meta?.declined === true
     || ctx.options.tools?.get(call.toolName)?.budgetExempt === true) return
-  ctx.successfulCalls.set(repeatKey(call), {
+  ctx.successfulCalls.set(key, {
     callId: String(call.callId), rawArguments: call.rawArguments,
     definition: ctx.options.tools?.get(call.toolName), result,
   })
@@ -58,7 +58,7 @@ function recordToolResult(ctx: ToolProgress, call: Call, result: ToolExecutionRe
   }
   warnRepeatedCall(ctx, call, count)
   if (count >= ctx.bounds.repeatToolLimit) ctx.repeatedLimit = true
-  recordSuccessfulCall(ctx, call, result)
+  recordSuccessfulCall(ctx, call, result, key)
 }
 
 export function recordToolResults(
