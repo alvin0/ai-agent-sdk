@@ -8,6 +8,7 @@ interface BoardHost {
   readonly lead: string
   readonly signal: AbortSignal
   assertMember(name: string): void
+  beforeChange?(actor: string, action: string, task: CollaborationTask, signal: AbortSignal): Promise<void> | undefined
   changed(before: CollaborationBoardSnapshot, after: CollaborationBoardSnapshot, actor: string,
     change: { operation: Extract<TeamTimelineData, { kind: 'board-operation' }>['operation'];
       task: CollaborationTask }): void
@@ -67,12 +68,16 @@ export class CollaborationTaskBoard {
       this.validate(tasks, task)
       const after = deepCloneFreeze({ tasks: [...tasks.values()] })
       if (byteLength(after) > this.maxBoardBytes) taskError('task board byte limit exceeded', 'TEAM_TASK_LIMIT')
-      operation.throwIfAborted()
-      this.host.assertMember(actor)
-      this.state = after
-      try { this.host.changed(before, after, actor, { operation: action, task }) }
-      catch { /* committed mutation is authoritative */ }
-      return deepCloneFreeze({ ...task, ready: taskReady(task, tasks) })
+      const commit = () => {
+        operation.throwIfAborted()
+        this.host.assertMember(actor)
+        this.state = after
+        try { this.host.changed(before, after, actor, { operation: action, task }) }
+        catch { /* committed mutation is authoritative */ }
+        return deepCloneFreeze({ ...task, ready: taskReady(task, tasks) })
+      }
+      const gate = this.host.beforeChange?.(actor, action, task, operation)
+      return gate === undefined ? commit() : gate.then(commit)
     })
     this.tail = pending.catch(() => {})
     return abortable(pending, operation)

@@ -96,6 +96,9 @@ export const PACKAGE_RULES: Readonly<Record<string, PackageRule>> = {
   [scoped('instructions-node')]: {
     runtime: 'node', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [],
   },
+  [scoped('hooks-node')]: {
+    runtime: 'node', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [],
+  },
   [scoped('mcp')]: {
     runtime: 'universal',
     workspaceDependencies: [scoped('core'), scoped('mcp-server')],

@@ -1,3 +1,4 @@
+import { managedLifecycleOptions } from '../hooks/session.ts'
 import { codeModeRoleTools } from '../tool/program-grant.ts'
 /** Resolves, prepares, and dispatches newly commissioned managed workers. */
 import { progressActivity } from './team-progress-internal.ts'
@@ -290,19 +291,18 @@ export class ManagedWorkerSpawning {
     const catalog = managedWorkerTools(this.host.options, definition, sessionOptions, role)
     return worker.createSession(observeTeamSession(this.host.team, resolved.name, {
       ...sessionOptions,
+      ...managedLifecycleOptions(this.host.options.lifecycleHooks, sessionOptions.lifecycleHooks),
       ...(restricted ? { skills: [], experimentalPrograms: [], [codeModeRoleTools]: Object.freeze([...role.tools!]),
         experimentalCodeMode: roleCode(definition, role.tools!, catalog.names(), sessionOptions.experimentalCodeMode),
       } : {}),
       tools: mergeTools(catalog, dependencies.length === 0 ? [] : [this.dependencyReadTool(dependencies)]),
       ...(resolved.context === 'fork'
         ? { history: forkWorkerHistory(this.host.lead(), sessionOptions.historyLimits) } : {}),
-      registry: this.host.options.registry,
-      team: {
+      registry: this.host.options.registry, team: {
         team: this.host.sessionTeam,
-        name: resolved.name,
-        role: 'peer',
-        tools: workerTeamTools,
-        instructions: this.workerInstructions(resolved, role, workerTeamTools),
+        name: resolved.name, role: 'peer',
+        agentType: role?.name ?? 'worker', lifecycleTask: resolved.task,
+        tools: workerTeamTools, instructions: this.workerInstructions(resolved, role, workerTeamTools),
         ...(resolved.specialty === undefined ? {} : { description: resolved.specialty }),
       },
     }))

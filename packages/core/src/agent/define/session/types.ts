@@ -170,6 +170,8 @@ export interface AgentSessionOptions {
    */
   readonly contextSections?: readonly ContextSection[]
   readonly hooks?: TurnHooks
+  readonly onEvent?: (event: AgentRunEvent) => void | Promise<void>
+  readonly lifecycleHooks?: import('../../hooks/registry.ts').LifecycleHooksConfig
   /** Pluggable delivery backend for canonical run/model/tool observations. */
   readonly observation?: ObservationPort
   /** Deployment metadata attached to every canonical observation event. */
@@ -207,6 +209,9 @@ export interface AgentSessionTeamAttachmentOptions {
   readonly description?: string
   readonly instructions?: string
   readonly role?: 'lead' | 'peer'
+  readonly agentType?: string
+  /** @internal Initial managed-worker assignment. */
+  readonly lifecycleTask?: string
   /**
    * `false` attaches no team tools; `'reporting'` withholds the blocking verbs
    * (`wait_agents`, `followup_task`), which is what an agent created for one

@@ -11,6 +11,10 @@ export function combinedSessionHooks(host: any, accounting?: RunAccountingPort):
     const user = host.options.hooks
     const hooks: TurnHooks = {
       ...user,
+      ...(host.lifecycle.scope === undefined ? {} : { afterToolBatch: async (calls, signal) => {
+        await user?.afterToolBatch?.(calls, signal)
+        await host.lifecycle.skills()
+      } }),
       beforeStep: async context => beforeSessionStep(host, accounting, user, context),
       onRequestError: async context => {
         if (host.compactor !== undefined) bindCompactionAccounting(host.compactor, accounting)

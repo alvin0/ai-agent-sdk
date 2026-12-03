@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const storage = vi.hoisted(() => ({ save: vi.fn() }))
-vi.mock('../../samples/chat-agents/backend/src/conversations', () => ({ saveHistory: storage.save }))
+vi.mock('../../samples/chat-agents/backend/src/conversations.ts', () => ({ saveHistory: storage.save }))
 import { cleanupPrompt } from '../../samples/chat-agents/backend/src/session/cleanup'
 import { displacedRuns } from '../../samples/chat-agents/backend/src/session/ownership'
 

@@ -1,4 +1,5 @@
 import { codeModeSourceIds } from '../../agent/tool/program-grant.ts'
+import { managedLifecycleOptions } from '../../agent/hooks/session.ts'
 import { configureRuntimeSessionModel, type AgentSession } from '../../agent/define/session.ts'
 import type { AgentTeamMemberOptions } from '../../agent/define/session/types.ts'
 import type { CapturedToolSource } from '../tool-source/types.ts'
@@ -13,6 +14,7 @@ import type { RuntimeAgentSessionOptions, RuntimeAgentSessionSnapshot } from './
 import type { RuntimeAgentHost } from './session-host.ts'
 
 export interface RuntimeSessionContext {
+  readonly oneShot?: boolean
   readonly snapshot?: RuntimeAgentSessionSnapshot
   readonly team?: AgentTeamMemberOptions
   readonly ownerSignal?: AbortSignal
@@ -35,14 +37,18 @@ export function createConfiguredSession(
   const shared = { [codeModeSourceIds]: toolSources.map(source => source.id),
     registry: host.registry, observation: host.observation, observationResource: host.resource,
     ...sessionCapabilityFields(options), ...sessionExecutionFields(options),
+    ...managedLifecycleOptions(definition.lifecycleHooks, options.lifecycleHooks),
     ...sessionLimitFields(options, team, agentRuntimeLimits),
   }
   const session = snapshot === undefined
     ? selected.createSession({ ...shared,
       ...(options.conversationId === undefined ? {} : { conversationId: options.conversationId }) })
     : selected.resumeSession({ ...shared, snapshot })
+  if (session.lifecycle.registry !== undefined) session.lifecycle.trackIn(host.sessionLifecycles)
   configureSessionBinding(host, definition, session, {
-    toolSources, memory, memoryOperationTimeoutMs: agentRuntimeLimits.memoryOperationTimeoutMs,
+    toolSources, memory, spillStore: options.spillStore,
+    memoryOperationTimeoutMs: agentRuntimeLimits.memoryOperationTimeoutMs,
+    oneShot: context.oneShot === true,
   })
   return { session, observerTimeoutMs: limits?.observerTimeoutMs }
 }
@@ -63,7 +69,6 @@ function sessionCapabilityFields(options: RuntimeAgentSessionOptions) {
     ...(options.skillCwd === undefined ? {} : { skillCwd: options.skillCwd }),
     ...(options.userInput === undefined ? {} : { userInput: options.userInput }),
     ...(options.approvals === undefined ? {} : { approvals: options.approvals }),
-    ...(options.spillStore === undefined ? {} : { spillStore: options.spillStore }),
   }
 }
 
@@ -105,12 +110,17 @@ function sessionLimitFields(
 function configureSessionBinding(
   host: RuntimeAgentHost, definition: BoundRuntimeAgentDefinition, session: AgentSession,
   input: { readonly toolSources: readonly CapturedToolSource[];
-    readonly memory: BoundRuntimeAgentDefinition['memory']; readonly memoryOperationTimeoutMs: number | undefined },
+    readonly memory: BoundRuntimeAgentDefinition['memory'];
+    readonly spillStore: RuntimeAgentSessionOptions['spillStore'];
+    readonly memoryOperationTimeoutMs: number | undefined;
+    readonly oneShot: boolean },
 ): void {
   configureRuntimeSessionModel(session, { provider: definition.model.provider, model: definition.model.id,
+    oneShot: input.oneShot,
     ...(definition.effort === undefined ? {} : { reasoningEffort: definition.effort }),
     ...(definition.maxTokens === undefined ? {} : { maxTokens: definition.maxTokens }),
     logger: correlation => host.observation.correlatedLogger(correlation, { scope: 'sdk.agent.run' }),
+    ...(input.spillStore === undefined ? {} : { spillStore: input.spillStore }),
     ...(input.toolSources.length === 0 ? {} : {
       prepareTools: (signal, logger, occupiedNames) => snapshotToolSources(
         input.toolSources, signal, logger, occupiedNames,

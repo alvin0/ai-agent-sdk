@@ -44,7 +44,12 @@ export interface CompactionResult {
   readonly report?: RunReport
 }
 
+type CompactionInvocation = {
+  signal: AbortSignal; deadline: AbortSignal; operationSignal: AbortSignal
+  emit: ((event: AgentMaintenanceEvent) => Promise<void>) | undefined
+}
 export interface ContextCompactorOptions {
+  readonly lifecycle?: () => import('../hooks/registry.ts').LifecycleScope | undefined
   readonly registry: ModelRegistry
   /**
    * The call configuration in force RIGHT NOW, not when the compactor was built.
@@ -61,7 +66,6 @@ export interface ContextCompactorOptions {
   readonly tools: () => readonly ModelToolSchema[]
   readonly policy: AgentCompactionConfig
 }
-
 /**
  * The surface as the model request will see it, with the history's image
  * retention applied, so pressure, selection, and summaries measure the same
@@ -135,7 +139,8 @@ export class ContextCompactor {
           PRESSURE_BACKOFF_STEPS,
         )
       }
-    } catch {
+    } catch (error) {
+      if (errorCode(error) === 'LIFECYCLE_HOOK_STOP') throw error
       // Pressure maintenance is fail-open; the provider's canonical overflow
       // error still gets one forced recovery path below. Avoid retrying the same
       // broken maintenance request on every tool step and flooding logs/traces.
@@ -159,7 +164,8 @@ export class ContextCompactor {
       this.overflowRetries++
       this.recoveringOverflow = true
       return 'retry'
-    } catch {
+    } catch (error) {
+      if (errorCode(error) === 'LIFECYCLE_HOOK_STOP') throw error
       return undefined
     }
   }
@@ -184,12 +190,30 @@ export class ContextCompactor {
     operationSignal.throwIfAborted()
     this.active = true
     try {
-      const plan = await this.prepareCompaction(trigger, operationSignal)
-      if (plan === null) return null
-      return await this.executeCompaction(plan, { trigger, signal, deadline, operationSignal, emit })
+      return await this.compactWithLifecycle(trigger, { signal, deadline, operationSignal, emit })
     } finally {
       this.active = false
     }
+  }
+
+  private async compactWithLifecycle(
+    trigger: CompactionTrigger, invocation: CompactionInvocation,
+  ): Promise<CompactionResult | null> {
+    const { operationSignal } = invocation
+    const scope = this.input.lifecycle?.()
+    const before = scope === undefined ? undefined : await scope.fire('PreCompact', { trigger }, operationSignal)
+    scope?.assertRunning()
+    if (before?.decision === 'block') return null
+    const plan = await this.prepareCompaction(trigger, operationSignal)
+    if (plan === null) return null
+    const result = await this.executeCompaction(plan, {
+      ...invocation, trigger, instructions: before?.customInstructions,
+    })
+    if (scope !== undefined) {
+      await scope.fire('PostCompact', { trigger, summary: result.summary }, operationSignal)
+      scope.assertRunning()
+    }
+    return result
   }
 
   private async prepareCompaction(trigger: CompactionTrigger, operationSignal: AbortSignal) {
@@ -240,13 +264,7 @@ export class ContextCompactor {
 
   private async executeCompaction(
     plan: NonNullable<Awaited<ReturnType<ContextCompactor['prepareCompaction']>>>,
-    invocation: {
-      trigger: CompactionTrigger
-      signal: AbortSignal
-      deadline: AbortSignal
-      operationSignal: AbortSignal
-      emit: ((event: AgentMaintenanceEvent) => Promise<void>) | undefined
-    },
+    invocation: CompactionInvocation & { instructions: string | undefined; trigger: CompactionTrigger },
   ): Promise<CompactionResult> {
     const { history, totalBefore } = plan
     const { trigger, signal, deadline, emit } = invocation
@@ -279,6 +297,7 @@ export class ContextCompactor {
   private async completeCompaction(
     plan: NonNullable<Awaited<ReturnType<ContextCompactor['prepareCompaction']>>>,
     invocation: {
+      instructions: string | undefined
       trigger: CompactionTrigger
       operationSignal: AbortSignal
       emit: ((event: AgentMaintenanceEvent) => Promise<void>) | undefined
@@ -291,7 +310,8 @@ export class ContextCompactor {
       type: 'compaction-start', compactionId, trigger, estimatedInputTokens: totalBefore,
     })
     const summarized = await new CompactionSummarizer(this.input, this).summarize(
-      [...pinned, ...selected.map(node => node.message)], system, tools, operationSignal,
+      [...pinned, ...selected.map(node => node.message)], system, tools,
+      { signal: operationSignal, customInstructions: invocation.instructions },
     )
     // Adapters are contractually expected to honor cancellation, but the
     // compactor must not commit stale maintenance if one fails to do so.

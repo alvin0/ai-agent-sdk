@@ -12,6 +12,8 @@ import type { ProviderRegistration } from '../provider/activation.ts'
 import type { RuntimeProviderInfo } from '../provider/types.ts'
 import { activateRuntimeCapabilities } from '../startup.ts'
 import { RuntimeOperations } from '../lifecycle/operations.ts'
+import { atDeadline } from '../lifecycle/bounded.ts'
+import { SessionLifecycleTracker } from '../../agent/hooks/session.ts'
 import type { QuiescenceReport } from '../lifecycle/types.ts'
 import type { RuntimeComponentCloseReport } from '../common/errors.ts'
 import type { SdkLogger } from '../../logging/types.ts'
@@ -48,6 +50,7 @@ interface RuntimeCompositionOwnerInput {
 export class RuntimeCompositionOwner implements RuntimeCompositionView {
   readonly registry: ModelRegistry
   readonly operations: RuntimeOperations
+  readonly sessionLifecycles = new SessionLifecycleTracker()
   private closing: Promise<RuntimeCloseReport> | undefined
   private readonly codeMode: RuntimeOwnerOptions['experimentalCodeMode']
   private readonly catalogs: RuntimeModelCatalog
@@ -147,6 +150,10 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
     const deadlineAt = this.operations.closeDeadlineAt()
     const components: RuntimeComponentCloseReport[] = [...this.closedTeams]
     for (const team of [...this.teams].reverse()) components.push(await team.closeForRuntime(deadlineAt))
+    if (this.sessionLifecycles.size > 0) {
+      const sessions = this.sessionLifecycles.close()
+      await atDeadline(this.resources, deadlineAt, () => sessions).catch(() => undefined)
+    }
     for (const [reverseIndex, registration] of [...this.providersOwned].reverse().entries()) {
       const originalIndex = this.providersOwned.length - reverseIndex - 1
       if (this.platform.monotonicNow() >= deadlineAt) components.push(timedOutProvider(originalIndex))

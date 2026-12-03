@@ -12,6 +12,7 @@ import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import type { ToolInterceptor } from '../../agent/tool/pipeline.ts'
 import type { ContextSection } from '../../agent/context/types.ts'
 import type { TurnHooks } from '../../agent/loop/types.ts'
+import type { LifecycleHooksConfig } from '../../agent/hooks/registry.ts'
 import type { UserInputBroker, UserInputDecision, UserInputRequest } from '../../agent/mode/user-input.ts'
 import type { UsagePolicy } from '../../agent/accounting/report.ts'
 import type { ModelModality, ModelOutputFormat, NativeToolSchema, ToolChoice } from '../../contract/index.ts'
@@ -59,6 +60,8 @@ export interface RuntimeAgentDefinitionInput {
    * on the session instead.
    */
   readonly contextSections?: readonly ContextSection[]
+  /** Lifecycle hooks registered before any session-level hooks. */
+  readonly lifecycleHooks?: LifecycleHooksConfig
   readonly compaction?: AgentCompactionOptions | false
   /** Model steps per prompt; 'auto' removes the step ceiling, not resource limits. */
   readonly maxTurns?: number | 'auto'
@@ -116,6 +119,8 @@ export interface RuntimeAgentSessionOptions {
    */
   readonly contextSections?: readonly ContextSection[]
   readonly hooks?: TurnHooks
+  /** Named lifecycle hooks for this session, including sessions resumed from a snapshot. */
+  readonly lifecycleHooks?: LifecycleHooksConfig
   readonly usagePolicy?: UsagePolicy
   /** In-memory append-only conversation history limits. */
   readonly historyLimits?: HistoryLimits
@@ -194,6 +199,7 @@ type PublicContentEvent = AgentRunEvent extends infer E
       | 'assistant-text'
       | 'assistant-reasoning'
       | 'reasoning-delta'
+      | 'hook-system-message'
     }
     ? Omit<E, 'trace'> & { readonly blockId?: string } : never
   : never
@@ -286,6 +292,12 @@ export interface RuntimeAgentSession {
   snapshot(): RuntimeAgentSessionSnapshot
   compact(options?: RuntimeAgentInvocationOptions): Promise<CompactionResult | null>
   reset(): void
+  /**
+   * Permanently closes the session and ends its started lifecycle with reason `close`.
+   * Like `AgentSession.close()`, rejects while work is active. Await `whenIdle()` before retrying.
+   * Repeated calls are safe. Team member views must be closed through their owning team.
+   */
+  close(): Promise<void>
   whenIdle(signal?: AbortSignal): Promise<void>
 }
 

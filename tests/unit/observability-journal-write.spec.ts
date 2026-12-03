@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { JsonlObservationJournalExporter } from '../../packages/observability-node/src/journal.ts'
-import { batch, event } from './observability-journal-fixtures.ts'
+import { batch, event, type JournalFileHandle } from './observability-journal-fixtures.ts'
 
 it('rolls a partial append back before queued writes and a retry append complete frames', async () => {
   const root = await mkdtemp(join(tmpdir(), 'advanced-partial-write-test-'))
@@ -14,12 +14,12 @@ it('rolls a partial append back before queued writes and a retry append complete
     const retried = event(2)
     const after = event(3)
     await journal.export(batch('before', [before]), signal)
-    const handle = Reflect.get(journal, 'current').handle as FileHandle
-    const write = handle.writeFile.bind(handle)
-    vi.spyOn(handle, 'writeFile').mockImplementationOnce(async data => {
-      await write(String(data).slice(0, 24), 'utf8')
+    const handle = Reflect.get(journal, 'current').handle as JournalFileHandle
+    const write = handle.write.bind(handle)
+    vi.spyOn(handle, 'write').mockImplementationOnce(async (buffer, offset, _length, position) => {
+      await write(buffer, offset, 24, position)
       throw new Error('partial append failure')
-    })
+    }).mockImplementationOnce((buffer, offset, _length, position) => write(buffer, offset, 24, position))
     const failed = journal.export(batch('retried', [retried]), signal)
     const queued = journal.export(batch('after', [after]), signal)
     await expect(failed).rejects.toThrow('partial append failure')
@@ -42,10 +42,10 @@ it('blocks queued and future writes when a failed append cannot be rolled back',
   const signal = new AbortController().signal
   try {
     await journal.export(batch('before', [event(1)]), signal)
-    const handle = Reflect.get(journal, 'current').handle as FileHandle
-    const write = handle.writeFile.bind(handle)
-    const writes = vi.spyOn(handle, 'writeFile').mockImplementationOnce(async data => {
-      await write(String(data).slice(0, 24), 'utf8')
+    const handle = Reflect.get(journal, 'current').handle as JournalFileHandle
+    const write = handle.write.bind(handle)
+    const writes = vi.spyOn(handle, 'write').mockImplementationOnce(async (buffer, offset, _length, position) => {
+      await write(buffer, offset, 24, position)
       throw new Error('partial append failure')
     })
     vi.spyOn(handle, 'truncate').mockRejectedValueOnce(new Error('rollback failed'))

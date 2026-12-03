@@ -56,6 +56,7 @@ export type {
   RuntimeAgentRunEvent, RuntimeAgentRunEventContext, RuntimeAgentRunHandle, RuntimeAgentSession,
   RuntimeAgentSessionOptions, RuntimeAgentSessionSnapshot,
 } from './composition/agent/types.ts'
+export type { LifecycleHooksConfig } from './agent/hooks/registry.ts'
 export type { RuntimeProviderInfo } from './composition/provider/types.ts'
 export type { RuntimeModelCatalogSnapshot } from './composition/model-catalog/types.ts'
 export type {

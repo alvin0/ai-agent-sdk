@@ -6,6 +6,7 @@ import type { AgentSessionOptions } from './types.ts'
 import { renderRuntimeMemory } from './runtime-memory.ts'
 
 interface SessionCompactionInput {
+  readonly lifecycle: () => import('../../hooks/registry.ts').LifecycleScope | undefined
   readonly options: AgentSessionOptions
   readonly definition: AgentDefinition
   readonly config: ContextCompactorOptions['config']
@@ -27,6 +28,7 @@ export function createSessionCompactor(input: SessionCompactionInput): ContextCo
     pinnedMessages: () => renderRuntimeMemory(input.memory(), input.definition.memory.maxInjectedChars),
     tools: input.tools,
     policy: configured,
+    lifecycle: input.lifecycle,
   })
 }
 

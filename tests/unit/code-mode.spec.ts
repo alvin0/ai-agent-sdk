@@ -301,7 +301,9 @@ describe('code-mode-quickjs executor', () => {
     const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor() })
     const controller = new AbortController()
     let cancelled = false
-    const pending = runCode({ ...tool, timeoutMs: 400 }, 'return await tools.double({ n: 3 })', {
+    // The abort lands as soon as approval is requested, so the deadline only has to
+    // outlast the QuickJS worker boot, which passes 400ms under a parallel run.
+    const pending = runCode({ ...tool, timeoutMs: 5_000 }, 'return await tools.double({ n: 3 })', {
       signal: controller.signal, session: {
         interceptors: [{ name: 'ask', async before(call) {
           return call.toolName === 'double' ? { kind: 'ask' } : { kind: 'allow' }

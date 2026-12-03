@@ -10,8 +10,8 @@ message.
 
 ## Setup
 
-For the 0.1.18 release, read the [release notes](CHANGELOG.md).
-For migration to 0.1.14, read [upgrading to 0.1.14](docs/upgrading-to-0.1.14.md).
+For the 0.1.19 release, read the [release notes](CHANGELOG.md).
+For migration to 0.1.19, read [upgrading to 0.1.19](docs/upgrading-to-0.1.19.md).
 For the managed-team API, read the [multi-agent guide](docs/multi-agent.md)
 and run the [offline delegation and collaboration example](samples/multi-agent-offline/README.md)
 with `pnpm sample:multi-agent`.
@@ -39,7 +39,7 @@ pnpm build:cli
 
 Workspace tooling and Node capability packages require Node 22.12 or newer.
 
-The workspace has 27 publishable packages under the `@alvin0` scope, built and signed
+The workspace has 31 publishable packages under the `@alvin0` scope, built and signed
 from CI with SLSA provenance, plus a private testkit. Merging into `main` triggers
 the guarded Release workflow to publish npm packages after its checks pass.
 
@@ -332,6 +332,8 @@ packages/protocol-*                   reusable wire protocols
 packages/provider-*                   explicit provider plugins
 packages/observability-*              runtime-specific exporters and bridges
 packages/auth-node, mcp-node          explicit Node elevation
+packages/hooks-node                   command and HTTP lifecycle hooks (Claude Code wire protocol)
+packages/code-mode, code-mode-quickjs experimental code mode and its QuickJS/WASM executor
 ```
 
 Two structural rules carry most of the weight:
@@ -351,6 +353,15 @@ See [the package architecture](web-documents/en/11-internals/package-topology.md
 pipeline, ownership rules, and provider extension boundary.
 
 ## Tool loop
+
+Lifecycle hooks support in-process handlers and Node command or HTTP handlers
+loaded from JSON settings. See the [lifecycle hooks guide](docs/hooks.md) and
+the [21-event wire protocol](packages/hooks-node/README.md#wire-protocol).
+
+Experimental code mode lets the model write one program that calls granted tools
+as `tools.name(args)`; child calls still pass policy, approval and interceptors.
+See [`@alvin0/ai-agent-sdk-code-mode`](packages/code-mode/README.md) and
+[`@alvin0/ai-agent-sdk-code-mode-quickjs`](packages/code-mode-quickjs/README.md).
 
 The agent layer includes immutable history, staged tool dispatch, bounded parallel
 scheduling, approvals, durability checkpoints, forced-final answers, and a

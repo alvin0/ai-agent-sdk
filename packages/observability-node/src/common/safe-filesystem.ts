@@ -44,15 +44,19 @@ export async function ensureSafeRoot(input: string): Promise<string> {
   }
 }
 
-export async function openExclusiveFile(root: string, name: string): Promise<FileHandle> {
+const NO_FOLLOW = 'O_NOFOLLOW' in constants ? constants.O_NOFOLLOW : 0
+const exclusiveWriteModes = { append: constants.O_APPEND, positioned: 0 } as const
+
+export async function openExclusiveFile(
+  root: string, name: string, mode: keyof typeof exclusiveWriteModes = 'append',
+): Promise<FileHandle> {
   if (basename(name) !== name || !/^[A-Za-z0-9._-]+$/.test(name)) {
     throw new TypeError('observation journal segment name is unsafe')
   }
   const path = join(root, name)
-  const noFollow = 'O_NOFOLLOW' in constants ? constants.O_NOFOLLOW : 0
   try {
     const handle = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL
-      | constants.O_APPEND | noFollow, 0o600)
+      | exclusiveWriteModes[mode] | NO_FOLLOW, 0o600)
     try {
       const [opened, linked] = await Promise.all([handle.stat(), lstat(path)])
       if (!opened.isFile() || linked.isSymbolicLink() || opened.dev !== linked.dev || opened.ino !== linked.ino) {
@@ -84,11 +88,30 @@ export async function atomicWriteJson(root: string, targetName: string, value: u
     await handle.close()
   }
   try {
-    await rename(join(root, temporary), target)
+    await replaceFile(join(root, temporary), target)
     await syncDirectory(dirname(target))
   } catch (error) {
     await unlink(join(root, temporary)).catch(() => undefined)
     throw ioError('observation journal cursor commit failed', error)
+  }
+}
+
+const RENAME_RETRY_DELAYS_MS = [10, 25, 50, 100, 200, 400] as const
+
+// On Windows a rename over a file that another process (antivirus, the search
+// indexer) briefly holds open fails with EPERM, EACCES or EBUSY. That is
+// transient, so retry a bounded number of times before reporting the failure.
+async function replaceFile(source: string, target: string): Promise<void> {
+  for (const delay of [...RENAME_RETRY_DELAYS_MS, undefined]) {
+    try {
+      await rename(source, target)
+      return
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined
+      const transient = process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
+      if (!transient || delay === undefined) throw error
+      await new Promise(resolve => setTimeout(resolve, delay))
+    }
   }
 }
 

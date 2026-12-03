@@ -6,6 +6,7 @@ import type { AgentTeam } from './team.ts'
 import type { ManagedAgentTeamOptions } from './managed-types.ts'
 import { managedLeadInstructions } from './managed-controls.ts'
 import { leanLeadInstructions } from './managed-model-tools.ts'
+import { managedLifecycleOptions } from '../hooks/session.ts'
 import { observeTeamSession } from './team-observation-internal.ts'
 
 export function createManagedLeadSession(options: ManagedAgentTeamOptions, control: {
@@ -14,6 +15,7 @@ export function createManagedLeadSession(options: ManagedAgentTeamOptions, contr
 }): AgentSession {
   return options.lead.createSession(observeTeamSession(control.team, control.name, {
     ...options.leadSessionOptions,
+    ...managedLifecycleOptions(options.lifecycleHooks, options.leadSessionOptions?.lifecycleHooks),
     runtimeLimits: { ...options.leadSessionOptions?.runtimeLimits,
       finalizeSteps: options.leadSessionOptions?.runtimeLimits?.finalizeSteps ?? 0 },
     ...control.hooks === undefined ? {} : { hooks: control.hooks }, registry: options.registry, tools: control.tools,

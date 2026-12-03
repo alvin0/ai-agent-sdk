@@ -107,6 +107,7 @@ export interface ManagedAgentWorker {
 }
 
 export interface ManagedAgentTeamOptions {
+  readonly lifecycleHooks?: AgentSessionOptions['lifecycleHooks']
   readonly registry: ModelRegistry
   readonly lead: DefinedAgent
   readonly leadName?: string

@@ -4,7 +4,7 @@
     "name": "alvin0 - chaulamdinhai",
     "email": "chaulamdinhai@gmail.com"
   },
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Experimental QuickJS/WASM code-mode executor for ai-agent-sdk, run in a Node worker",
   "license": "MIT",
   "repository": {

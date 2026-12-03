@@ -1,3 +1,6 @@
+import type { LifecycleScope, HookMessageEvent, LifecycleHooksConfig } from '../hooks/registry.ts'
+import { lifecycleInterceptor, lifecycleTurnHooks, notifyFromEvent } from '../hooks/adapters.ts'
+import { driveWithLifecycle } from '../hooks/run.ts'
 import { modeCatalog, newDeepState } from './mode-catalog.ts'
 /** High-level agent modes built on the provider-neutral bounded tool loop. */
 
@@ -52,6 +55,9 @@ interface AgentRunCommon extends Omit<RunTurnOptions,
   readonly bounds?: Omit<Partial<TurnBounds>, 'maxSteps'>
   readonly commentary?: RunTurnOptions['commentary']
   readonly hooks?: TurnHooks
+  readonly lifecycleHooks?: LifecycleHooksConfig
+  /** @internal Session-owned lifecycle scope. */
+  readonly lifecycleScope?: LifecycleScope
 }
 
 export interface BasicAgentOptions extends AgentRunCommon {
@@ -118,7 +124,7 @@ interface AssistantReplacementEvent {
   readonly message: Message
 }
 
-export type AgentRunEvent = AgentEvent | AssistantReplacementEvent
+export type AgentRunEvent = AgentEvent | HookMessageEvent | AssistantReplacementEvent
   | AgentModeStartEvent
   | UserInputRequestEvent
   | UserInputResponseEvent
@@ -190,7 +196,7 @@ export function runAgent(options: RunAgentOptions): AsyncIterable<AgentRunEvent>
         tail = next.catch(() => undefined)
         return next
       }
-      const task = driveAgent(options, signal, emit)
+      const task = driveWithLifecycle(options, signal, emit, driveAgent)
         .then(async () => { await tail; queue.close() }, async error => { await tail; queue.fail(error) })
 
       try {
@@ -285,12 +291,23 @@ async function prepareAgentRun(
   const { mode, maxTurns, broker } = validateAgentMode(options)
   await emit({ type: 'agent-start', mode, maxTurns })
   const state = newDeepState()
+  const scope = options.lifecycleScope
   const deep = mode !== 'basic'
   const tools = modeCatalog({ mode, broker, tools: options.tools, history: options.history,
-    spillStore: options.spillStore }, state, emit, { waitMs: broker && userInputWait(options),
+    spillStore: options.spillStore }, state, scope === undefined ? emit : async event => {
+    await notifyFromEvent(scope, event)
+    await emit(event)
+  }, { waitMs: broker && userInputWait(options),
     accounting: options.accounting })
-  const hooks = deep ? deepHooks(options.hooks, options.history, state) : options.hooks
-  const turnOptions = buildAgentTurnOptions({ options, signal, mode, deep, broker, tools, hooks, state, maxTurns })
+  const base = deep ? deepHooks(options.hooks, options.history, state) : options.hooks
+  const hooks = scope === undefined ? base : lifecycleTurnHooks(
+    scope, base, options.history, () => !deep || state.completion !== undefined,
+  )
+  const setup = buildAgentTurnOptions({ options, signal, mode, deep, broker, tools, hooks, state, maxTurns })
+  const turnOptions = scope === undefined ? setup :
+    { ...setup, interceptors: [
+      lifecycleInterceptor(scope, options.approvals !== undefined), ...setup.interceptors ?? [],
+    ] }
   return { mode, maxTurns, deep, tools, state, broker, turnOptions }
 }
 
@@ -323,6 +340,7 @@ async function runAgentTurnLoop(ctx: AgentTurnLoopContext): Promise<{ terminal: 
   for await (const event of runTurn(turnOptions)) {
     processAgentTurnProgress(event, progress)
     if (event.type === 'turn-end') {
+      if (options.lifecycleScope !== undefined) await notifyFromEvent(options.lifecycleScope, event)
       terminal = await processAgentTurnEnd(event, ctx)
       continue
     }

@@ -5,7 +5,7 @@
 ```text
 createAgentRuntime()  ── providers ready ── runs ── close() ── RuntimeCloseReport
    └─ runtime.agent()  ── frozen binding, no I/O ───────────── (nothing to close)
-        └─ createSession()  ── history + memory + skills ── reset() / drop
+        └─ createSession()  ── history + memory + skills ── reset() / close()
              └─ run() / stream()  ── turn hooks ── terminal event ── RuntimeRunReport
 ```
 
@@ -187,6 +187,7 @@ interface RuntimeAgentSession {
   compact(options?): Promise<CompactionResult | null>
   imageRetentionStats(): ImageRetentionSnapshot | undefined
   reset(): void
+  close(): Promise<void>
   whenIdle(signal?: AbortSignal): Promise<void>
 }
 ```
@@ -198,8 +199,10 @@ the same lock as a model turn, so compaction cannot race execution.
 `reset()` starts a fresh conversation id, clears conversation-scoped skill
 activation, and restores definition-level memory seeds.
 
-A session has no `close()`. Persist it with `snapshot()`; discard it by dropping
-the reference.
+Call `await session.close()` to close the session permanently. A started lifecycle
+fires `SessionEnd` once with reason `close`. Close rejects during an active operation.
+Await `session.whenIdle()` before retrying. `snapshot()` remains available after close.
+Team member views reject direct close calls. Close the owning team with `team.close()`.
 
 `inject()` does not start a turn. During a fixed model request, input waits until
 that round's output is recorded, then appends in arrival order. Its returned

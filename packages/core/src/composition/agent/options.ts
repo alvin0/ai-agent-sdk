@@ -5,8 +5,8 @@ import { objectValue, optionalAbortSignal, ownData } from '../common/data.ts'
 import { captureAdditionalInstructions } from './instructions.ts'
 import { captureToolDefinitions } from '../../agent/tool/capture.ts'
 import {
-  captureApprovalBroker, captureInterceptors, captureRuntimeContextSections, captureSpillStore,
-  captureTurnHooks, captureUsagePolicy, captureUserInputBroker,
+  captureApprovalBroker, captureInterceptors, captureLifecycleHookOptions, captureRuntimeContextSections,
+  captureSpillStore, captureTurnHooks, captureUsagePolicy, captureUserInputBroker,
 } from './policy.ts'
 import type { RuntimeAgentInvocationOptions, RuntimeAgentSessionOptions } from './types.ts'
 import { resolveAgentModel } from '../provider/model-selection.ts'
@@ -21,7 +21,7 @@ const KEYS = new Set(['signal', 'additionalInstructions', 'onEvent', 'imagePolic
   'structuredOutput', 'includeTraceEvents', 'model', 'maxTokens'])
 const SESSION_KEYS = new Set(['conversationId', 'tools', 'toolSources', 'skills', 'memory', 'skillCwd',
   'userInput', 'approvals', 'spillStore', 'experimentalCodeMode', 'experimentalPrograms',
-  'interceptors', 'contextSections', 'hooks',
+  'interceptors', 'contextSections', 'hooks', 'lifecycleHooks',
     'usagePolicy', 'historyLimits',
   'imageRetention', 'toolErrorRendering', 'strictSkillCandidates', 'onSkillDiagnostic',
   'ledgerLimits',
@@ -74,6 +74,7 @@ export function captureRuntimeSessionOptions(input: unknown): RuntimeAgentSessio
     skillCwd: value.skillCwd as string, userInput, approvals, spillStore, experimentalPrograms,
     experimentalCodeMode: captureSessionCodeMode(value.experimentalCodeMode),
     interceptors, contextSections, hooks, usagePolicy,
+    ...captureLifecycleHookOptions(value.lifecycleHooks),
     imageRetention, toolErrorRendering,
     strictSkillCandidates, onSkillDiagnostic,
     historyLimits: value.historyLimits as NonNullable<RuntimeAgentSessionOptions['historyLimits']>,

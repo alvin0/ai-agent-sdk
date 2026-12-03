@@ -17,7 +17,7 @@ import { captureNativeTools, captureToolChoice } from './native-tools.ts'
 import { captureMemoryBinding } from '../memory/definition.ts'
 import type { CapturedMemoryBinding } from '../memory/types.ts'
 import { captureRuntimeSkillSources } from '../skill-provider/definition.ts'
-import { captureRuntimeContextSections } from './policy.ts'
+import { captureLifecycleHookOptions, captureRuntimeContextSections } from './policy.ts'
 import type { AgentCompactionConfig, AgentCompactionOptions } from '../../agent/memory/compaction-config.ts'
 import { assertAgentIdentitySnapshot } from '../identity/agent.ts'
 import type { ModelModality } from '../../contract/index.ts'
@@ -25,10 +25,11 @@ import type { ModelModality } from '../../contract/index.ts'
 const KEYS = new Set(['id', 'name', 'description', 'model', 'instructions', 'effort', 'maxTokens', 'mode',
   'contextWindow', 'inputModalities',
   'tools', 'nativeTools', 'toolChoice', 'outputFormat', 'toolSources', 'skills', 'allowedSkillIds', 'memory',
-  'contextSections', 'compaction', 'experimentalCodeMode',
+  'contextSections', 'compaction', 'experimentalCodeMode', 'lifecycleHooks',
   'maxTurns', 'maxToolCalls', 'commentary', 'providerOptions'])
 
 export interface BoundRuntimeAgentDefinition {
+  readonly lifecycleHooks?: NonNullable<RuntimeAgentDefinitionInput['lifecycleHooks']>
   readonly experimentalCodeMode?: NonNullable<RuntimeAgentDefinitionInput['experimentalCodeMode']>
   readonly model: ModelTarget
   readonly effort?: ReturnType<typeof ReasoningEffortId>
@@ -61,6 +62,7 @@ export function defineRuntimeAgentDefinition(input: RuntimeAgentDefinitionInput)
     toolSources: bound.toolSources, skills: legacy.skills,
     ...(legacy.skillIds === undefined ? {} : { allowedSkillIds: legacy.skillIds }),
     ...(bound.memory === undefined ? {} : { memory: bound.memory }),
+    ...captureLifecycleHookOptions(bound.lifecycleHooks),
     compaction: compactionInput(legacy.compaction), maxTurns: legacy.maxTurns,
     maxToolCalls: legacy.maxToolCalls, commentary: legacy.commentary })
 }
@@ -205,7 +207,8 @@ export function bindRuntimeAgentDefinition(
   return Object.freeze({ model: target, ...codeModeField(experimentalCodeMode),
     ...(effort === undefined ? {} : { effort }),
     ...(maxTokens === undefined ? {} : { maxTokens }), legacy, toolSources,
-    ...(memory === undefined ? {} : { memory }) })
+    ...(memory === undefined ? {} : { memory }),
+    ...captureLifecycleHookOptions(values.lifecycleHooks) })
 }
 
 /** Capture `providerOptions.headers`/`.body`, rejecting anything not a plain record. */

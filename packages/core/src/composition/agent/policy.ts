@@ -1,5 +1,7 @@
 import type { UsageEstimationInput, UsageEstimator, UsagePolicy } from '../../agent/accounting/report.ts'
 import type { TurnHooks } from '../../agent/loop/events.ts'
+import type { LifecycleHooksConfig } from '../../agent/hooks/registry.ts'
+import { HOOK_EVENT_NAMES, type HooksConfig, type HookRegistration } from '../../agent/hooks/types.ts'
 import type { UserInputBroker, UserInputDecision, UserInputRequest } from '../../agent/mode/user-input.ts'
 import type { ApprovalBroker, ApprovalDecision, ApprovalRequest } from '../../agent/tool/approval.ts'
 import type { ToolExecutionResult } from '../../agent/tool/definition.ts'
@@ -13,6 +15,25 @@ import type { UsageCounters } from '../../observation/usage.ts'
 import { arrayData, boundedText, objectValue, ownData } from '../common/data.ts'
 
 const POLICY_LIMITS = Object.freeze({ interceptors: 128, contextSections: 64, identityBytes: 256 })
+
+/** Capture the registration lists before the definition or session is used. */
+export function captureLifecycleHookOptions(value: unknown): { readonly lifecycleHooks?: LifecycleHooksConfig } {
+  if (value === undefined) return {}
+  const sources: readonly unknown[] = Array.isArray(value) ? value : [value]
+  const lifecycleHooks = sources.map(config => {
+    const source = objectValue(config)
+    const entries: [string, readonly HookRegistration[]][] = []
+    for (const event of HOOK_EVENT_NAMES) {
+      const registrations = ownData(source, event, false)
+      if (registrations === undefined) continue
+      if (!Array.isArray(registrations)) throw new TypeError('Lifecycle hook registrations must be an array')
+      entries.push([event, Object.freeze(registrations.map((registration: HookRegistration) =>
+        Object.freeze({ ...registration })))])
+    }
+    return Object.freeze(Object.fromEntries(entries)) as HooksConfig
+  })
+  return { lifecycleHooks: Object.freeze(lifecycleHooks) }
+}
 
 /** Detach every section reference before an agent method can swap one. */
 export function captureRuntimeContextSections(value: unknown): readonly ContextSection[] | undefined {

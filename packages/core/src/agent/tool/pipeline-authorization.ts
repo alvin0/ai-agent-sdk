@@ -1,7 +1,91 @@
 import { createApprovalRequest, type ApprovalBroker, type ApprovalRequest } from './approval.ts'
 import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
-import type { AuthorizationOutcome, PreparedToolCall, PreToolDecision } from './pipeline.ts'
-import { toolFailure } from './pipeline-support.ts'
+import type { AuthorizationOutcome, PreparedToolCall, PreToolDecision, ToolInterceptor } from './pipeline.ts'
+import { chain, toolFailure } from './pipeline-support.ts'
+
+type Final = Extract<AuthorizationOutcome, { kind: 'final' }>
+
+export class ToolAuthorization {
+  context: PreparedToolCall['context']
+  private readonly policies: readonly ToolInterceptor[]
+  private invalid: string | undefined
+
+  constructor(private readonly prepared: PreparedToolCall) {
+    this.context = prepared.context
+    this.policies = prepared.options.interceptors ?? []
+  }
+
+  private replaceArgs(args: unknown): void {
+    try {
+      const tool = this.context.tool
+      this.context = { ...this.context, args: tool?.parse === undefined ? args : tool.parse(args) }
+    } catch {
+      // A parser can echo hook-supplied values that the model has never seen.
+      this.invalid = 'a policy supplied invalid replacement arguments'
+    }
+  }
+
+  private invalidArguments(): Final {
+    return { kind: 'final',
+      result: toolFailure('invalid arguments: ' + this.invalid, TOOL_ERROR_CODES.INVALID_ARGUMENTS),
+    }
+  }
+
+  private async deny(reason: string, by: 'hook' | 'interceptor' | 'approver'): Promise<Final> {
+    for (const policy of this.policies) if (policy.denied !== undefined) await policy.denied(this.context, reason, by)
+    return { kind: 'final', result: toolFailure(reason, TOOL_ERROR_CODES.DENIED) }
+  }
+
+  private decide(review = false): Promise<PreToolDecision> {
+    return chain<PreToolDecision>(
+      this.policies,
+      policy => policy.before === undefined ? undefined : next => policy.before!(
+        !review && policy.rewritesArguments?.(this.context)
+          ? { ...this.context, replaceArgs: args => this.replaceArgs(args) } : this.context,
+        () => this.invalid === undefined ? next() : Promise.resolve({ kind: 'deny', reason: this.invalid }),
+      ),
+      () => Promise.resolve({ kind: 'allow' }),
+    )()
+  }
+
+  async evaluate(): Promise<Final | undefined> {
+    const decision = await this.decide()
+    if (this.invalid !== undefined) return this.invalidArguments()
+    if (decision.kind === 'deny') return this.deny(decision.reason, decision.by ?? 'interceptor')
+    if (decision.kind === 'ask') return this.approve(decision)
+    return undefined
+  }
+
+  private async approve(decision: Extract<PreToolDecision, { kind: 'ask' }>): Promise<Final | undefined> {
+    const permission = this.policies.find(candidate => candidate.permission !== undefined)
+    const answer = permission === undefined ? {} : await permission.permission!(this.context, decision.reason)
+    if (answer.decision === 'deny') return this.deny(answer.reason ?? 'permission denied by hook', 'hook')
+    if (answer.decision === 'abort') throw ToolError.fatal(
+      answer.reason ?? 'permission aborted by hook', TOOL_ERROR_CODES.ABORTED)
+    if (answer.updatedArgs !== undefined) {
+      const failure = await this.reviewReplacement(answer.updatedArgs)
+      if (failure !== undefined) return failure
+    }
+    if (answer.decision === 'allow') return undefined
+    return this.approveWithBroker(decision)
+  }
+
+  private async approveWithBroker(decision: Extract<PreToolDecision, { kind: 'ask' }>): Promise<Final | undefined> {
+    const final = await approveToolCall({ ...this.prepared, context: this.context }, decision)
+    if (final?.result.isError && this.policies.some(policy => policy.denied !== undefined)) {
+      return this.deny(final.result.error.message, 'approver')
+    }
+    return final
+  }
+
+  private async reviewReplacement(args: unknown): Promise<Final | undefined> {
+    this.replaceArgs(args)
+    if (this.invalid !== undefined) return this.invalidArguments()
+    const reviewed = await this.decide(true)
+    if (reviewed.kind === 'deny') return this.deny(reviewed.reason, reviewed.by ?? 'interceptor')
+    return undefined
+  }
+}
 
 export async function approveToolCall(
   prepared: PreparedToolCall, decision: Extract<PreToolDecision, { kind: 'ask' }>,

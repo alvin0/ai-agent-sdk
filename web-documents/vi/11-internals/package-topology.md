@@ -32,7 +32,7 @@ nào phải giữ đồng bộ.
 Schema v5 đóng băng các baseline này một cách tường minh, **để một nhãn runtime
 không thể qua cửa chỉ vì phần import nhìn có vẻ sạch**.
 
-## 27 package đích
+## 31 package đích
 
 | Package | Tầng | Vai trò |
 | --- | --- | --- |
@@ -49,6 +49,7 @@ không thể qua cửa chỉ vì phần import nhìn có vẻ sạch**.
 | `provider-codex` | universal | model-provider |
 | `provider-copilot` | universal | model-provider |
 | `provider-gemini` | universal | model-provider |
+| `provider-antigravity` | universal | model-provider |
 | `mcp` | universal | mcp-client, tool-source |
 | `mcp-server` | universal | mcp-server |
 | `mcp-node` | node | mcp-client-transport |
@@ -63,6 +64,9 @@ không thể qua cửa chỉ vì phần import nhìn có vẻ sạch**.
 | `observability-otel` | universal | observation-processor |
 | `observability-browser` | browser | observation-exporter |
 | `observability-node` | node | observation-exporter, diagnostics |
+| `hooks-node` | node | lifecycle-hooks |
+| `code-mode` | universal | code-mode-contract |
+| `code-mode-quickjs` | node | code-mode-executor |
 
 (`testkit` là package private chỉ dùng lúc phát triển, nằm ngoài tập đích phát
 hành.)
@@ -76,7 +80,7 @@ Bảy package có nhiều hơn một điểm vào công khai:
 | `core` | `.` `./agent` `./memory` `./provider` `./skills` `./tools` `./embedding` `./observability` |
 | `provider-openai` | `.` `./decisions` |
 | `decision-adapter` | `.` `./transport` |
-| `auth-node` | `.` `./env` `./codex` `./copilot` |
+| `auth-node` | `.` `./env` `./codex` `./copilot` `./antigravity` `./http2` |
 | `a2a` | `.` `./client` `./server` |
 | `mcp` | `.` `./client` `./server` |
 | `observability-node` | `.` `./journal` `./diagnostic` |
@@ -84,11 +88,11 @@ Bảy package có nhiều hơn một điểm vào công khai:
 MCP `/server`, auth `/codex` và auth `/copilot` là **khung nhìn theo peer tuỳ
 chọn**; các tuyến danh tính được ghi riêng.
 
-Trên 27 package, tổng cộng là 45 định danh công khai.
+Trên 31 package, tổng cộng là 51 định danh công khai.
 
 ## Quy tắc manifest
 
-Cả 27 package:
+Cả 31 package:
 
 - **cấm tuyến wildcard và tuyến `require`**;
 - có export `"./package.json"` tường minh;

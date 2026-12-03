@@ -28,7 +28,7 @@ Three objects, three lifetimes:
   └──────────────────────────────────────────────────────────────┘
 
    close: runtime  ✓        agent: nothing to close
-                            session: no close() — snapshot it or drop the reference
+                            session: close() ends the session; snapshot() preserves its state
 ```
 
 ## Two authoring styles
@@ -84,3 +84,4 @@ non-streaming path.
 | [Structured Output](/en/02-agents/structured-output) | Plain text and provider-backed JSON Schema responses |
 | [Streaming](/en/02-agents/streaming) | The run handle and every event it emits |
 | [Lifecycle](/en/02-agents/lifecycle) | Startup, turn hooks, cancellation, close evidence |
+| [Lifecycle Hooks](/en/02-agents/hooks) | Event handlers that observe, rewrite or block prompts, tool calls and stops |

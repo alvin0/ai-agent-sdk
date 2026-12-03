@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, openSync, closeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { requireIntegrityEntries } from '../../evaluation/integrity.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -32,7 +32,7 @@ function sourceFiles() {
   return [
     ...readdirSync(base)
       .filter((f) => /\.(ts|json|md)$/.test(f))
-      .map((f) => join(base, f)),
+      .map((f) => `${base}/${f}`),
     'test-human/spikes/code-mode/b/fixture.ts',
     'test-human/spikes/code-mode/c/fixture.ts',
     ...['ptc-integrity', 'prepare-ptc'].map((f) => 'test-human/spikes/' + f + '.ts'),
@@ -55,7 +55,12 @@ export function freeze(dir: string, p: Plan, phase: string) {
   mkdirSync(dirname(dir), { recursive: true })
   mkdirSync(dir)
   const files = sourceFiles()
-  execFileSync('tar', ['-czf', join(dir, 'sources.tar.gz'), ...files])
+  const archive = openSync(join(dir, 'sources.tar.gz'), 'w')
+  try {
+    execFileSync('tar', ['-czf', '-', ...files], { stdio: ['ignore', archive, 'pipe'] })
+  } finally {
+    closeSync(archive)
+  }
   const hashes = hashesOf(files)
   json(dir, 'fixtures.json', fixtures(p))
   const { selected: _selected, ...config } = p
@@ -97,8 +102,7 @@ export function load(dir: string) {
   return { manifest, rows, stop }
 }
 
-export function resumePlan(dir: string, p: Plan) {
-  const { manifest, rows, stop } = load(dir)
+function verifyResumeConfig(manifest: Manifest, p: Plan) {
   for (const key of ['model', 'effort', 'seed', 'repeats', 'slots', 'suites', 'arms'] as const) {
     // Legacy manifests encode their suite and arm selection in the ordered schedule.
     if ((key === 'suites' || key === 'arms') && manifest[key] === undefined) continue
@@ -106,6 +110,11 @@ export function resumePlan(dir: string, p: Plan) {
   }
   if (manifest.provider !== 'codex') throw Error('Config mismatch: provider')
   if (hash(JSON.stringify(fixtures(p), null, 2) + '\n') !== manifest.fixtureSha256) throw Error('Fixture mismatch')
+}
+
+export function resumePlan(dir: string, p: Plan) {
+  const { manifest, rows, stop } = load(dir)
+  verifyResumeConfig(manifest, p)
   const hashes = hashesOf(sourceFiles())
   for (const file of Object.keys(hashes)) {
     const fixture = /fixture\.ts$|ptc-v1\.json$|tasks\.ts$|evaluation\/(cases|grading|paired-tools)\.ts$/.test(file)

@@ -341,6 +341,7 @@ export class ManagedAgentTeam {
       team: this.team, scheduling: this.scheduling, closeTimeoutMs: this.limits.closeTimeoutMs,
       workerRuntimes: this.workerRuntimes,
     }).then(async previous => {
+      if (!runtime.session.isRunning && runtime.session.lifecycle.registry !== undefined) await runtime.session.close()
       this.spawning.drainQueue()
       if (previous === 'pending' || previous === 'running') this.settlements.pending(runtime)
       // A close is not news while other work that will itself wake the lead is outstanding.
@@ -359,12 +360,14 @@ export class ManagedAgentTeam {
     this.lifecycle.abort(reason)
     this.settlements.dispose()
     this.unguardWake()
-    const names = [...this.workerRuntimes.keys()]
     this.disposeTask = Promise.allSettled([
       ...[...this.preparing.values()].map(prepared => prepared.settled),
-      ...names.map(name => this.closeWorker(name, reason)),
+      ...[...this.workerRuntimes.keys()].map(name => this.closeWorker(name, reason)),
       ...this.modelInput.outstanding().map(job => job.settled),
-    ]).then(() => undefined)
+    ]).then(async () => {
+      if (this.lead.lifecycle.registry === undefined) return
+      await this.lead.whenIdle().then(() => this.lead.close())
+    })
     return this.disposeTask
   }
   removeWorker(name: string): void {
@@ -377,6 +380,7 @@ export class ManagedAgentTeam {
     this.collaboration?.closeMember(address)
     this.team.detach(address)
     this.workerRuntimes.delete(address)
+    if (runtime.session.lifecycle.registry !== undefined) void runtime.session.close().catch(() => undefined)
   }
   private controlTools(): readonly ToolDefinition<any>[] {
     return managedTools({

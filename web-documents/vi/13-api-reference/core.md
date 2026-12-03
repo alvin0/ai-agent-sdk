@@ -132,6 +132,7 @@ interface RuntimeAgentSession {
   snapshot(): RuntimeAgentSessionSnapshot
   compact(options?: RuntimeAgentInvocationOptions): Promise<CompactionResult | null>
   reset(): void
+  close(): Promise<void>
   whenIdle(signal?: AbortSignal): Promise<void>
   imageRetentionStats(): ImageRetentionSnapshot | undefined   // undefined without imageRetention
 }
@@ -233,6 +234,31 @@ import {
 Nó re-export cùng các kiểu runtime như root — `AgentRuntime`, `RuntimeAgent`,
 `RuntimeAgentSession`, `RunReport`, `RunTerminalRecord`, `SupportSafeError` —
 nên một module tập trung vào agent chỉ cần định danh này.
+
+### Lifecycle hook
+
+Chỉ có ở `/agent`; facade root không re-export chúng.
+
+```ts
+defineHooks<const T extends HooksConfig>(config: T): T
+
+HOOK_EVENT_NAMES                       // the 21 event names
+HOOK_MATCH_FIELD                       // event → input field its matcher tests
+DEFAULT_HOOK_TIMEOUT_MS                // 60_000
+DEFAULT_STOP_HOOK_CONTINUATION_LIMIT   // 8
+```
+
+Kiểu: `HooksConfig`, `LifecycleHooksConfig` (`HooksConfig | readonly HooksConfig[]`),
+`HookRegistration` (`id`, `matcher`, `handler`, `timeoutMs`, `onFailure`,
+`async`), `HookHandler`, `HookInput`, `HookOutput`, `HookEventName`,
+`HookEventInputMap`, `HookEventOutputMap`, `HookBaseInput`, `HookCommonOutput`,
+`HookErrorInfo`, `HookFailurePolicy`, `HookMessageEvent` (sự kiện lượt chạy
+`hook-system-message`).
+
+Truyền cấu hình qua `lifecycleHooks` cho `createSession`/`resumeSession` của một
+agent tạo bằng `defineAgent()`, cho `runAgent`, hoặc cho `createManagedAgentTeam`.
+Handler ngoài tiến trình nằm trong `@alvin0/ai-agent-sdk-hooks-node`. Xem
+[Lifecycle Hooks](/vi/02-agents/hooks).
 
 ---
 

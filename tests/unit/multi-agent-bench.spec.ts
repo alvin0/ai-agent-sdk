@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it, vi } from 'vitest'
 import { createUserMessage, createAssistantMessage, createToolResultMessage, ToolCallId }
@@ -60,7 +60,7 @@ describe('autonomous multi-agent benchmark', () => {
     expect(parseArgs([...base, '--suite', 'smoke', '--label', 'round2', '--arms', 'collab',
       '--max-total-tokens', '1000', '--max-turns', '50', '--max-tool-calls', '70', '--codex-auth', '/tmp/auth.json']))
       .toMatchObject({ suite: 'smoke', label: 'round2', arms: ['collab'], maxTotalTokens: 1000,
-        maxTurns: 50, maxToolCalls: 70, codexAuth: '/tmp/auth.json' })
+        maxTurns: 50, maxToolCalls: 70, codexAuth: resolve('/tmp/auth.json') })
     expect(() => parseArgs([...base, '--suite', 'missing'])).toThrow('Suite')
     expect(() => parseArgs([...base, '--max-total-tokens', '0'])).toThrow('positive integer')
     expect(parseArgs([...base, '--model', 'gpt-7']).model).toBe('gpt-7')
@@ -83,12 +83,17 @@ describe('autonomous multi-agent benchmark', () => {
 
   it('rejects traversal and symlinks and fails unmodified code with deterministic graders', async () => {
     const workspace = await Workspace.create(tasks.find(task => task.id === 'code-change')!)
+    const outside = await mkdtemp(join(tmpdir(), 'ma-bench-outside-'))
     try {
       await expect(workspace.read('../package.json')).rejects.toThrow('outside workspace')
-      await symlink('/etc', join(workspace.root, 'escape'))
-      await expect(workspace.read('escape/passwd')).rejects.toThrow('Symlinks')
+      await writeFile(join(outside, 'target'), 'outside')
+      await symlink(outside, join(workspace.root, 'escape'), process.platform === 'win32' ? 'junction' : 'dir')
+      await expect(workspace.read('escape/target')).rejects.toThrow('Symlinks')
       expect((await workspace.grade()).pass).toBe(false)
-    } finally { await workspace.close() }
+    } finally {
+      await workspace.close()
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 
   it('keeps process and dynamic code generation out of fixture evaluation', async () => {
@@ -290,7 +295,7 @@ describe('autonomous multi-agent benchmark', () => {
         return args[0]?.endsWith('run.ts') && cwd === roots[1] ? 1 : 0
       })
       expect(status).toBe(1)
-      expect(calls.map(c => c.args[0]?.split('/').at(-1)))
+      expect(calls.map(c => c.args[0] && basename(c.args[0])))
         .toEqual(['workspace:build', 'run.ts', 'workspace:build', 'run.ts', 'analyze.ts', 'analyze.ts'])
       for (const [index, label] of ['base', 'candidate'].entries()) {
         const run = calls[index * 2 + 1]!
@@ -306,7 +311,7 @@ describe('autonomous multi-agent benchmark', () => {
       await expect(compareBranches(['--worktree', 'a', roots[0]!, '--worktree', 'b', roots[0]!,
         '--provider', 'fake', '--out', join(parent, 'invalid')])).rejects.toThrow('distinct')
     } finally { await rm(parent, { recursive: true, force: true }) }
-  })
+  }, 30_000) // two worktree builds; slow under a parallel run
 
   it('rejects unsupported live comparison models and missing explicit credentials before copying', async () => {
     const args = ['--worktree', 'base', '/unused/base', '--worktree', 'candidate', '/unused/candidate',

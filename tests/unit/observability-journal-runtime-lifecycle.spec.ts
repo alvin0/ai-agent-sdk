@@ -11,6 +11,7 @@ import {
 import { RuntimeJsonlJournal } from '../../packages/observability-node/src/journal/runtime-store.ts'
 import { captureRuntimeJournalOptions } from '../../packages/observability-node/src/journal/runtime-options.ts'
 import { captureRuntimeJournalItem } from '../../packages/observability-node/src/journal/runtime-frame.ts'
+import type { JournalFileHandle } from './observability-journal-fixtures.ts'
 
 const signal = new AbortController().signal
 
@@ -149,10 +150,10 @@ it('keeps the runtime journal closed to writes after an append failure and prese
     await journal.ready(signal)
     const original = event(1)
     await journal.export(batch('before', [original]), signal)
-    const handle = Reflect.get(journal, 'current').handle as FileHandle
-    const write = handle.writeFile.bind(handle)
-    const writes = vi.spyOn(handle, 'writeFile').mockImplementationOnce(async data => {
-      await write(String(data).slice(0, 24), 'utf8')
+    const handle = Reflect.get(journal, 'current').handle as JournalFileHandle
+    const write = handle.write.bind(handle)
+    const writes = vi.spyOn(handle, 'write').mockImplementationOnce(async (buffer, offset, _length, position) => {
+      await write(buffer, offset, 24, position)
       throw new Error('partial runtime append failure')
     })
     const outcomes = await Promise.allSettled([
@@ -180,9 +181,12 @@ it.each([0, 1])('keeps an identical active export durable when waiter %s aborts'
   const blocked = new Promise<void>(resolve => { release = resolve })
   try {
     await journal.ready(signal)
-    const handle = Reflect.get(journal, 'current').handle as FileHandle
-    const write = handle.writeFile.bind(handle)
-    vi.spyOn(handle, 'writeFile').mockImplementationOnce(async data => { await blocked; await write(data, 'utf8') })
+    const handle = Reflect.get(journal, 'current').handle as JournalFileHandle
+    const write = handle.write.bind(handle)
+    vi.spyOn(handle, 'write').mockImplementationOnce(async (buffer, offset, length, position) => {
+      await blocked
+      return await write(buffer, offset, length, position)
+    })
     const original = event(1)
     const input = batch('shared', [original])
     const callers = [new AbortController(), new AbortController()]
@@ -211,9 +215,12 @@ it('allows a lone cancelled export to retry its staged payload without premature
   const blocked = new Promise<void>(resolve => { release = resolve })
   try {
     await journal.ready(signal)
-    const handle = Reflect.get(journal, 'current').handle as FileHandle
-    const write = handle.writeFile.bind(handle)
-    vi.spyOn(handle, 'writeFile').mockImplementationOnce(async data => { await blocked; await write(data, 'utf8') })
+    const handle = Reflect.get(journal, 'current').handle as JournalFileHandle
+    const write = handle.write.bind(handle)
+    vi.spyOn(handle, 'write').mockImplementationOnce(async (buffer, offset, length, position) => {
+      await blocked
+      return await write(buffer, offset, length, position)
+    })
     const original = event(1)
     const input = batch('retried', [original])
     const caller = new AbortController()

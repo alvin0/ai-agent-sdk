@@ -1,3 +1,4 @@
+import { sessionLifecycle } from '../hooks/session.ts'
 import { markControl } from '../tool/generated-control.ts'
 import { recordTeamTimeline } from './team-observation-internal.ts'
 import { AgentSdkError } from '../../errors/index.ts'
@@ -59,7 +60,14 @@ export class ManagedTeamCollaboration implements TeamPort {
     this.joinTimeoutMs = joinDeadline(options.joinTimeoutMs ?? host.workerTimeoutMs, host.leadHookTimeoutMs)
     this.notifications = new CollaborationNotifications(host.team, host.lead, this.sessions, () => { this.epoch++ })
     this.board = new CollaborationTaskBoard(options, { lead: host.lead, signal: host.signal,
-      assertMember: name => this.assertMember(name), changed: (before, after, actor, { operation, task }) => {
+      assertMember: name => this.assertMember(name),
+      beforeChange: (actor, action, task, signal) => {
+        if (action !== 'create' && action !== 'complete') return undefined
+        const session = this.sessions.get(actor)
+        const lifecycle = session === undefined ? undefined : sessionLifecycle(session)
+        return lifecycle?.task(action, task, signal)
+      },
+      changed: (before, after, actor, { operation, task }) => {
         recordTeamTimeline(host.team, { kind: 'board-operation', member: actor, taskId: task.id,
           operation, revision: task.revision, status: task.status })
         if (actor !== host.lead) this.epoch++

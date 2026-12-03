@@ -32,7 +32,8 @@ const temporaryDirectories: string[] = []
 
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map(directory =>
-    rm(directory, { recursive: true, force: true })))
+    // Windows keeps a killed process tree's directory handles briefly (EBUSY).
+    rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })))
 })
 
 describe('agentcode CLI configuration', () => {

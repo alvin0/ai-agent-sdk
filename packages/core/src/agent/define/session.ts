@@ -1,3 +1,4 @@
+import { SessionLifecycle } from '../hooks/session.ts'
 import { modelToolCatalog, validateNativeGrants } from '../tool/program-exposure.ts'
 import type { SessionRunHost } from './session/run-host.ts'
 import { createSessionCompactor } from './session/compactor.ts'
@@ -50,6 +51,9 @@ function createSessionMemory(memory: AgentSessionOptions['memory'], definition: 
 }
 
 export class AgentSession {
+  /** @internal Lifecycle state shared with the session and team drivers. */
+  readonly lifecycle: SessionLifecycle
+  get lifecycleScope() { return this.lifecycle.scope }
   readonly definition: AgentDefinition
   readonly options: AgentSessionOptions
   private readonly catalog: ToolCatalog | undefined
@@ -87,6 +91,7 @@ export class AgentSession {
     const catalog = sessionCatalog(definition, options, this.skillCatalog, () => this.skillLookup())
     const configured = sessionCodeMode(definition, options, catalog)
     this.options = configured.options
+    this.lifecycle = new SessionLifecycle(this)
     this.catalog = configured.catalog
     validateNativeGrants(this.options.experimentalPrograms ?? [], definition.nativeTools)
     if (typeof definition.toolChoice === 'object') {
@@ -115,6 +120,7 @@ export class AgentSession {
       history: History.fromSnapshot(snapshot.history, runtime.historyLimits, runtime.imageRetention),
       memory: AgentMemory.fromSnapshot(snapshot.memory, definition.memory),
     })
+    session.lifecycle.source = 'resume'
     session.pendingSkillActivations = captureResumedSkillActivations(snapshot.skills, session.skillCatalog)
     return session
   }
@@ -127,15 +133,14 @@ export class AgentSession {
   snapshot(): AgentSessionSnapshot {
     const activated = this.activationSnapshot()
     const persistedHistory = this.inputState.snapshotHistory()
+    const memoryBindingId = runtimeSessionConfiguration(this)?.memoryBindingId
     return Object.freeze({
       version: 1 as const,
       conversationId: this.currentConversationId,
       agentId: this.definition.id,
       history: persistedHistory,
       memory: this.currentMemory.snapshot(),
-      ...runtimeSessionConfiguration(this)?.memory === undefined ? {} : {
-        memoryBindingId: runtimeSessionConfiguration(this)!.memory!.bindingId,
-      },
+      ...(memoryBindingId === undefined ? {} : { memoryBindingId }),
       ...activated.length === 0 ? {} : {
         skills: Object.freeze({ activated }),
       },
@@ -143,6 +148,11 @@ export class AgentSession {
   }
   reset(): void {
     if (this.active) throw new Error('cannot reset an agent session while a run is active')
+    this.lifecycle.assertOpen()
+    if (this.lifecycle.registry !== undefined) {
+      void this.lifecycle.end('reset', this.lifecycle.createScope(new AbortController().signal,
+        event => this.observeLifecycleEvent(event))).catch(() => undefined)
+    }
     this.currentConversationId = newConversationId()
     this.currentHistory = new History(this.options.historyLimits)
     if (this.options.imageRetention !== undefined) {
@@ -154,10 +164,23 @@ export class AgentSession {
     this.skillCatalog?.clearActivations()
     this.compactor = this.createCompactor()
   }
+  async close(): Promise<void> {
+    if (this.active) throw new Error('cannot close an agent session while a run is active')
+    await this.lifecycle.end('close', this.lifecycle.createScope(new AbortController().signal,
+      event => this.observeLifecycleEvent(event)))
+  }
+  private observeLifecycleEvent(event: AgentRunEvent): void {
+    void Promise.resolve().then(() => this.options.onEvent?.(event)).catch(() => undefined)
+  }
   async compact(invocation: AgentInvocationOptions = {}): Promise<CompactionResult | null> {
+    this.lifecycle.assertOpen()
     if (this.active) throw new Error('cannot compact an agent session while a run is active')
     this.active = true
     this.activeInvocation = invocation
+    if (this.lifecycle.registry !== undefined) {
+      this.lifecycle.scope = this.lifecycle.createScope(invocation.signal ?? new AbortController().signal,
+        event => this.observeLifecycleEvent(event))
+    }
     try {
       await this.prepareSkills(invocation.signal)
       return await this.compactor?.compactNow(invocation.signal) ?? null
@@ -171,9 +194,14 @@ export class AgentSession {
     readonly failure?: unknown
   }> {
     if (this.active) throw new Error('cannot compact an agent session while a run is active')
+    this.lifecycle.assertOpen()
     const ledger = this.createLedger()
     this.active = true
     this.activeInvocation = invocation
+    if (this.lifecycle.registry !== undefined) {
+      this.lifecycle.scope = this.lifecycle.createScope(invocation.signal ?? new AbortController().signal,
+        event => this.observeLifecycleEvent(event), ledger)
+    }
     if (this.compactor !== undefined) bindCompactionAccounting(this.compactor, ledger)
     if (this.skillCatalog !== undefined) bindSkillProviderLogger(this.skillCatalog, ledger.modelInvocation.logger)
     try { return await runRuntimeCompaction({
@@ -183,7 +211,7 @@ export class AgentSession {
       prepare: () => this.prepareSkills(invocation.signal, ledger),
     }) } finally { this.releaseRun() }
   }
-  inject(input: AgentInput): number { return this.inputState.inject(input) }
+  inject(input: AgentInput): number { this.lifecycle.assertOpen(); return this.inputState.inject(input) }
   observeRoundBoundary(event: AgentRunEvent): void { return this.inputState.observeRoundBoundary(event) }
   private drainInjections(): void { this.inputState.drainInjections() }
   hasUnansweredInput(): boolean { return this.inputState.hasUnansweredInput() }
@@ -197,25 +225,31 @@ export class AgentSession {
   }
   async run(input: AgentInput, invocation: AgentInvocationOptions = {}): Promise<AgentResponse> {
     const handle = this.stream(input, invocation)
-    await consumeSessionEvents(handle, invocation.onEvent, this.runtimeLimits.observerTimeoutMs ?? 30_000)
+    await consumeSessionEvents(handle, this.runObserver(invocation),
+      this.runtimeLimits.observerTimeoutMs ?? 30_000)
     return await handle.result
   }
   async runPending(invocation: AgentInvocationOptions = {}): Promise<AgentResponse> {
     const handle = this.streamPending(invocation)
-    await consumeSessionEvents(handle, invocation.onEvent, this.runtimeLimits.observerTimeoutMs ?? 30_000)
+    await consumeSessionEvents(handle, this.runObserver(invocation),
+      this.runtimeLimits.observerTimeoutMs ?? 30_000)
     return await handle.result
+  }
+  private runObserver(invocation: AgentInvocationOptions) {
+    return invocation.onEvent ?? (this.lifecycle.registry === undefined ? undefined : this.options.onEvent)
   }
   private createRunHandle(
     input: AgentInput | undefined,
     invocation: AgentInvocationOptions,
     additionalInstructions?: string,
   ): AgentRunHandle {
+    this.lifecycle.assertOpen()
     return createSessionRunHandle(this.runHost(), input, invocation, additionalInstructions)
   }
   private runHost(): SessionRunHost {
     const owner = this
     return {
-      definition: this.definition, options: this.options,
+      definition: this.definition, options: this.options, lifecycle: this.lifecycle,
       get currentHistory() { return owner.currentHistory },
       get currentConversationId() { return owner.currentConversationId },
       get history() { return owner.history },
@@ -248,6 +282,7 @@ export class AgentSession {
       bindModelRequestBoundary(this.currentHistory)
       bindQueuedInput(this.currentHistory)
       this.inputState.releaseRound()
+      this.lifecycle.scope = undefined
       this.active = false
       this.activeAdditionalInstructions = undefined
       this.activeInvocation = undefined
@@ -268,18 +303,21 @@ export class AgentSession {
     })
   }
   runDefinition(invocation: AgentInvocationOptions, accounting?: RunAccountingPort): AsyncIterable<AgentRunEvent> {
-    return runSessionDefinition(this, invocation, accounting)
+    return runSessionDefinition(this, invocation, accounting, this.spillStore())
+  }
+  private spillStore(): AgentSessionOptions['spillStore'] {
+    return runtimeSessionConfiguration(this)?.spillStore ?? this.options.spillStore
   }
   private createCompactor(): ContextCompactor | undefined {
     return createSessionCompactor({
-      options: this.options, definition: this.definition,
+      options: this.options, definition: this.definition, lifecycle: () => this.lifecycle.scope,
       config: () => this.callConfig(this.activeInvocation),
       history: () => this.currentHistory,
       system: () => this.systemInstructions(this.activeAdditionalInstructions),
       memory: () => this.currentMemory,
       tools: () => {
         const catalog = compactionModeCatalog({ mode: this.definition.mode, tools: this.effectiveCatalog(),
-          history: this.history, broker: this.options.userInput, spillStore: this.options.spillStore })
+          history: this.history, broker: this.options.userInput, spillStore: this.spillStore() })
         const visible = modelToolCatalog(catalog, this.options.experimentalPrograms)
         return [...visible?.schemas() ?? [], ...this.definition.nativeTools]
       },
@@ -314,6 +352,7 @@ export class AgentSession {
       { skillLookup: signal => this.skillLookup(signal),
         clearPending: () => { this.pendingSkillActivations = Object.freeze([]) }, signal, accounting },
     )
+    if (this.lifecycle.scope !== undefined) await this.lifecycle.skills()
   }
 }
 export { configureRuntimeSessionModel, streamRuntimeSession } from './session/runtime-binding.ts'

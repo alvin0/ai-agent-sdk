@@ -1,6 +1,6 @@
 import { runAgent } from '../mode/run-agent.ts'
 import type { AgentRunEvent } from '../mode/run-agent.ts'
-import type { AgentInvocationOptions, AgentSession } from './session.ts'
+import type { AgentInvocationOptions, AgentSession, AgentSessionOptions } from './session.ts'
 import type { RunAccountingPort } from '../accounting/contracts.ts'
 import type { UserInputBroker } from '../mode/user-input.ts'
 
@@ -12,7 +12,7 @@ function optional(key: string, value: unknown): Record<string, unknown> {
 type SessionDefinitionHost = Pick<AgentSession,
   'definition' | 'options' | 'runtimeLimits' | 'history' | 'activeAdditionalInstructions'
   | 'currentConversationId' | 'contextSections' | 'combinedHooks' | 'effectiveCatalog'
-  | 'callConfig' | 'systemInstructions'>
+  | 'callConfig' | 'systemInstructions' | 'lifecycleScope'>
 
 function sessionBounds(host: SessionDefinitionHost): Record<string, unknown> {
   const limits = host.runtimeLimits
@@ -43,6 +43,7 @@ function sessionCommon(
   host: SessionDefinitionHost,
   invocation: AgentInvocationOptions,
   accounting: RunAccountingPort | undefined,
+  spillStore: AgentSessionOptions['spillStore'],
 ) {
   const definition = host.definition
   const catalog = host.effectiveCatalog()
@@ -71,10 +72,11 @@ function sessionCommon(
     ...optional('hookTimeoutMs', limits.hookTimeoutMs),
     ...optional('hookTeardownTimeoutMs', limits.hookTeardownTimeoutMs),
     ...optional('approvals', host.options.approvals),
-    ...optional('spillStore', host.options.spillStore),
+    ...optional('spillStore', spillStore),
     ...optional('experimentalPrograms', host.options.experimentalPrograms),
     ...optional('interceptors', host.options.interceptors),
     ...optional('contextSections', host.contextSections),
+    ...optional('lifecycleScope', host.lifecycleScope),
     ...optional('hooks', host.combinedHooks(accounting)),
     ...optional('signal', invocation.signal),
     ...optional('accounting', accounting),
@@ -89,9 +91,10 @@ function sessionCommon(
 export function runSessionDefinition(
   host: SessionDefinitionHost,
   invocation: AgentInvocationOptions,
-  accounting?: RunAccountingPort,
+  accounting: RunAccountingPort | undefined,
+  spillStore: AgentSessionOptions['spillStore'],
 ): AsyncIterable<AgentRunEvent> {
-  const common = sessionCommon(host, invocation, accounting)
+  const common = sessionCommon(host, invocation, accounting, spillStore)
   const { definition } = host
   if (definition.mode === 'deep-human-in-loop') {
     return runAgent({ ...common, mode: definition.mode, userInput: host.options.userInput as UserInputBroker,

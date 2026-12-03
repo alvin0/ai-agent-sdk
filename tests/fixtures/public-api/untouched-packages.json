@@ -105,6 +105,7 @@
           "JsonObject",
           "JsonSchemaOutputFormat",
           "JsonValue",
+          "LifecycleHooksConfig",
           "LogLevel",
           "MAX_CONTEXT_SECTION_TEXT_BYTES",
           "MAX_SKILL_CANDIDATES",
@@ -406,7 +407,7 @@
           "withRetry",
           "withoutRunReport"
         ],
-        "declarationSha256": "1e8503d7acc80bc678f378063deb460264e8ff212530f1f5f40011f703dc7572"
+        "declarationSha256": "06c23beb7d76009447a80e1c02b06510927f3486af53adef29050556b2133b06"
       },
       "./agent": {
         "exports": [
@@ -480,9 +481,11 @@
           "ContextOptimizationMetrics",
           "ContextOptimizerOptions",
           "CreateCollaborationTask",
+          "DEFAULT_HOOK_TIMEOUT_MS",
           "DEFAULT_IMAGE_RETENTION_PLACEHOLDER",
           "DEFAULT_MIN_WAIT_TIMEOUT_MS",
           "DEFAULT_SPAWN_SETUP_TIMEOUT_MS",
+          "DEFAULT_STOP_HOOK_CONTINUATION_LIMIT",
           "DEFAULT_WORKER_CLOSE_TIMEOUT_MS",
           "DELEGATION_STRATEGY",
           "DeepAgentOptions",
@@ -503,12 +506,27 @@
           "ExperimentalNestedToolPort",
           "ExperimentalNestedToolResult",
           "ExperimentalProgramGrant",
+          "HOOK_EVENT_NAMES",
+          "HOOK_MATCH_FIELD",
           "History",
           "HistoryEntry",
           "HistoryEvent",
           "HistoryLimits",
           "HistorySnapshot",
           "HistorySurfaceNode",
+          "HookBaseInput",
+          "HookCommonOutput",
+          "HookErrorInfo",
+          "HookEventInputMap",
+          "HookEventName",
+          "HookEventOutputMap",
+          "HookFailurePolicy",
+          "HookHandler",
+          "HookInput",
+          "HookMessageEvent",
+          "HookOutput",
+          "HookRegistration",
+          "HooksConfig",
           "HumanInLoopAgentOptions",
           "ImageRetentionInfo",
           "ImageRetentionMetrics",
@@ -521,6 +539,7 @@
           "InteractiveUserInputBroker",
           "InteractiveUserInputBrokerOptions",
           "JsonWriteGuardOptions",
+          "LifecycleHooksConfig",
           "LinkAgentOptions",
           "LinkedAgentResult",
           "LinkedAgentSendInput",
@@ -710,6 +729,7 @@
           "createUserInputBroker",
           "defineActionFusion",
           "defineAgent",
+          "defineHooks",
           "defineSkill",
           "defineSkillProvider",
           "defineTool",
@@ -759,7 +779,7 @@
           "validateSkillSource",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "50fef19ad3a52b78629dacfcb0ad8c5b1dc7c743a332518f365665c6671ea044"
+        "declarationSha256": "d0a7d54822da387a96d75e0d37a690a19b59e3f8b849b5be889061a81ff74b20"
       },
       "./memory": {
         "exports": [

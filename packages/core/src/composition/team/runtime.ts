@@ -21,13 +21,14 @@ import type {
   RuntimeAgentTeam, RuntimeAgentTeamEvent, RuntimeTeamRegistration,
 } from './types.ts'
 import type { RuntimeAgentInvocationOptions } from '../agent/types.ts'
-import type { RuntimeAgentSession } from '../agent/types.ts'
 import type { TeamSessionPort } from '../../agent/team/contracts.ts'
+
+type RuntimeTeamSession = ReturnType<typeof createRuntimeTeamMemberSession>['view']
 
 interface RuntimeTeamValueInput {
   readonly host: RuntimeAgentHost
   readonly team: AgentTeam
-  readonly sessions: Map<string, RuntimeAgentSession>
+  readonly sessions: Map<string, RuntimeTeamSession>
   readonly memberNames: readonly string[]
   readonly onClosed: (registration: RuntimeTeamRegistration) => void
   readonly lifecycle: AbortController
@@ -43,7 +44,7 @@ class RuntimeTeamValue implements RuntimeTeamRegistration {
 
   private readonly host: RuntimeAgentHost
   private readonly team: AgentTeam
-  private readonly sessions: Map<string, RuntimeAgentSession>
+  private readonly sessions: Map<string, RuntimeTeamSession>
   private readonly onClosed: (registration: RuntimeTeamRegistration) => void
   private readonly lifecycle: AbortController
 
@@ -81,7 +82,7 @@ class RuntimeTeamValue implements RuntimeTeamRegistration {
   private run(name: string, input: string, rawOptions?: Parameters<RuntimeAgentTeam['run']>[2]) {
     this.assertActive()
     if (typeof input !== 'string') throw new TypeError('Runtime team input must be a string')
-    const options = captureInvocationOptions(rawOptions)
+    const options = captureInvocationOptions(rawOptions, this.host.selection)
     const session = this.session(name)
     const signal = options.signal === undefined
       ? this.lifecycle.signal
@@ -131,7 +132,7 @@ class RuntimeTeamValue implements RuntimeTeamRegistration {
       const draining = Promise.all([
         this.team.dispose(new Error('Runtime agent team is closing')),
         Promise.all(runs),
-        Promise.all(sessions.map(session => session.whenIdle())),
+        Promise.all(sessions.map(session => session.closeForTeam())),
       ]).then(() => undefined).finally(() => {
         // The runtime retains this lightweight registration for close reporting.
         // Member sessions can contain full histories and must not remain reachable
@@ -224,8 +225,8 @@ function createControlPlane(
 function stageTeamSessions(
   host: RuntimeAgentHost, team: AgentTeam, options: ReturnType<typeof captureRuntimeTeamOptions>,
   lifecycle: AbortController,
-): Map<string, RuntimeAgentSession> {
-  const sessions = new Map<string, RuntimeAgentSession>()
+): Map<string, RuntimeTeamSession> {
+  const sessions = new Map<string, RuntimeTeamSession>()
   const ports = new Map<string, TeamSessionPort>()
   const attachments: AgentSessionTeamAttachmentOptions[] = []
   const stagingTeam: AgentSessionTeamPort = Object.freeze({

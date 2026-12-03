@@ -22,9 +22,7 @@ import type {
 import type {
   AgentTeamMemberOptions,
 } from '../../agent/define/session/types.ts'
-import type {
-  TeamSessionPort,
-} from '../../agent/team/contracts.ts'
+import type { TeamSessionPort } from '../../agent/team/contracts.ts'
 import {
   assertAgentIdentitySnapshot,
 } from '../identity/agent.ts'
@@ -43,9 +41,9 @@ export function createRuntimeAgent(host: RuntimeAgentHost, definition: BoundRunt
   const agent = Object.freeze({
     model: definition.model,
     generate(input: AgentInput, options?: RuntimeAgentInvocationOptions) { return createRuntimeSession(host,
-      definition).run(input, options) },
+      definition, {}, { oneShot: true }).run(input, options) },
     stream(input: AgentInput, options?: RuntimeAgentInvocationOptions) { return createRuntimeSession(host,
-      definition).stream(input, options) },
+      definition, {}, { oneShot: true }).stream(input, options) },
     createSession(options?: RuntimeAgentSessionOptions) { return createRuntimeSession(host, definition, options) },
     resumeSession(snapshot: RuntimeAgentSessionSnapshot, options?: RuntimeAgentSessionOptions) {
       return createRuntimeSession(host, definition, options, { snapshot })
@@ -60,7 +58,7 @@ export function createRuntimeTeamMemberSession(
   agent: RuntimeAgent,
   options: RuntimeAgentSessionOptions,
   attachment: { readonly team: AgentTeamMemberOptions; readonly ownerSignal: AbortSignal },
-): { readonly view: RuntimeAgentSession; readonly port: TeamSessionPort } {
+): { readonly view: RuntimeAgentSession & { closeForTeam(): Promise<void> }; readonly port: TeamSessionPort } {
   const binding = runtimeAgentBindings.get(agent)
   if (binding?.host !== host) throw new AgentSdkError(
     'Runtime team members must be agents from the same runtime', 'TEAM_AGENT_OWNERSHIP_INVALID',
