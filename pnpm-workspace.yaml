@@ -78,6 +78,8 @@ overrides:
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   'eslint-plugin-sonarjs>minimatch': 11.0.9
   'micromark-extension-math>katex': 0.18.5
+  # Patch GHSA-ghv9-86vm-4v8m in affected cross-spawn 7.x releases.
+  'cross-spawn@>=7.0.0 <7.1.0': 7.1.2
 disallowWorkspaceCycles: true
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
