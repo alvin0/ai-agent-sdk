@@ -47,7 +47,7 @@ export function lifecycleInterceptor(scope: LifecycleScope, hasApprover: boolean
         }, call.signal)
         scope.assertRunning()
       }
-      return answer
+      return { ...answer, by: 'hook' }
     },
     denied: async (call, reason, by) => {
       await scope.fire('PermissionDenied', { ...toolIdentity(call), reason, by }, call.signal)
@@ -111,16 +111,24 @@ export function appendInspectedPrompt(history: History, message: UserMessage, su
   if (event.kind === 'user') markPrompt(history, event.message)
 }
 
+function pendingPrompts(history: History) {
+  const surface = history.surface()
+  const previousAnswer = surface.findLastIndex(node => node.message.role === 'assistant')
+  return surface.slice(previousAnswer + 1).flatMap(({ seq, message }) =>
+    message.role === 'user' && message.source.kind === 'user' && !inspectedInputs.get(history)?.has(message)
+      ? [{ seq, message: message as UserMessage }] : [])
+}
+
+export function hasPendingPrompts(history: History): boolean {
+  return pendingPrompts(history).length > 0
+}
+
 export async function inspectPendingPrompts(
   scope: LifecycleScope, history: History, signal = scope.signal,
 ): Promise<void> {
   if (scope.registry.registrations('UserPromptSubmit').length === 0) return
-  const surface = history.surface()
-  const previousAnswer = surface.findLastIndex(node => node.message.role === 'assistant')
-  for (const { seq, message } of surface.slice(previousAnswer + 1)) {
-    if (message.role !== 'user' || message.source.kind !== 'user'
-      || inspectedInputs.get(history)?.has(message)) continue
-    const rewritten = await submitPrompt(scope, message as UserMessage, signal)
+  for (const { seq, message } of pendingPrompts(history)) {
+    const rewritten = await submitPrompt(scope, message, signal)
     if (rewritten === message) markPrompt(history, message)
     else appendInspectedPrompt(history, rewritten, { op: 'replace', from: seq, to: seq })
   }

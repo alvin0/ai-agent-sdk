@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  buildDelegationStrategy, DELEGATION_STRATEGY, defineAgent, defineSkill, defineTool,
+  buildDelegationStrategy, DELEGATION_STRATEGY, defineAgent, defineHooks, defineSkill, defineTool,
   filterToolsByDepth, managedAgentRolePresets, MANAGED_DELEGATION_RUNTIME, ToolRegistry,
 } from '@alvin0/ai-agent-sdk-core/agent'
 import { names, read, setup, workerRequest, write, writeExecute } from '../helpers/managed-team.ts'
@@ -92,6 +92,35 @@ describe('worker application tools and role narrowing', () => {
   it('can disable all lead tool inheritance without supplying a replacement', async () => {
     const { request } = await workerRequest({ inheritLeadTools: false, leadSessionOptions: { tools: [write] } })
     expect(names(request)).toEqual(['list_agents', 'get_agent_result', 'send_message'])
+  })
+
+  it.each([{ inheritLeadTools: false }, { leadOnlyTools: ['evaluate'] }])(
+    'honors %j for a generated code executor and preserves an explicit template', async policy => {
+      const lead = capableLead.with({ experimentalCodeMode: { toolName: 'evaluate', provider: {
+        id: 'fixture', createTool: ({ name }) => ({ ...read, name }),
+      } } })
+      const generated = await workerRequest({ lead, ...policy })
+      expect(names(generated.request)).not.toContain('evaluate')
+      const explicit = await workerRequest({ lead, ...policy, workerTemplate: lead })
+      expect(names(explicit.request)).toContain('evaluate')
+    },
+  )
+
+  it.each(['team', 'worker'] as const)('honors lead tool lifecycle gates shared on the %s', async sharedOn => {
+    const lifecycleHooks = defineHooks({ PreToolUse: [{ matcher: 'write_file',
+      handler: () => ({ decision: 'deny', reason: 'Read only' }) }] })
+    const leadSessionOptions = { tools: [write], lifecycleHooks }
+    expect(() => setup({ leadSessionOptions })).toThrow(/same tool lifecycle hooks/)
+    const { adapter, managed } = setup({ leadSessionOptions,
+      ...sharedOn === 'team' ? { lifecycleHooks } : { workerSessionOptions: { lifecycleHooks: [lifecycleHooks] } } })
+    writeExecute.mockClear()
+    adapter.attemptTool = 'write_file'
+    try {
+      const worker = await managed.spawn({ task: 'Try the guarded tool.' })
+      await managed.awaitWorker(worker.name)
+      expect(writeExecute).not.toHaveBeenCalled()
+      expect(JSON.stringify(adapter.requests[1]?.messages)).toContain('Read only')
+    } finally { await managed.dispose() }
   })
 
   it('preserves a base empty tool grant when the scoped tools are undefined', async () => {

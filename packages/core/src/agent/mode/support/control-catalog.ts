@@ -47,6 +47,17 @@ export function combineTools(base: ToolCatalog | undefined, additions: readonly 
 export function shieldControlTools(interceptors: readonly ToolInterceptor[]): readonly ToolInterceptor[] {
   return interceptors.map(interceptor => ({
     name: interceptor.name,
+    ...interceptor.rewritesArguments === undefined ? {} : {
+      rewritesArguments: call => !isModeControl(call.toolName) && interceptor.rewritesArguments!(call),
+    },
+    ...interceptor.permission === undefined ? {} : {
+      permission: async (call, reason) => isModeControl(call.toolName) ? {} : interceptor.permission!(call, reason),
+    },
+    ...interceptor.denied === undefined ? {} : {
+      denied: async (call, reason, by) => {
+        if (!isModeControl(call.toolName)) await interceptor.denied!(call, reason, by)
+      },
+    },
     ...interceptor.before === undefined ? {} : {
       before: (call, next) => isModeControl(call.toolName) ? next() : interceptor.before!(call, next),
     },

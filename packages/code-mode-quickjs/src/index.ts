@@ -204,6 +204,9 @@ export function createQuickJsCodeExecutor(options: QuickJsCodeExecutorOptions = 
             maxProjectionBytes: limits.maxResultBytes, maxReplyBytes,
           },
         },
+        // A file-backed worker cannot inherit the input type used by an eval or stdin host.
+        ...(process.execArgv.some(arg => arg === '--input-type' || arg.startsWith('--input-type='))
+          ? { execArgv: [] } : {}),
         env: {}, stdout: true, stderr: true,
         resourceLimits: { maxOldGenerationSizeMb: workerHeapMb, maxYoungGenerationSizeMb: 16 },
       })

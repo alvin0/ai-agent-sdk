@@ -4,6 +4,7 @@ import type { RunAccountingPort } from '../../accounting/contracts.ts'
 import type { MemoryLoadState, RuntimeMemoryPersistence } from '../../memory/persistence-types.ts'
 import { createUserMessage, type UserMessage } from '../../../message/index.ts'
 import type { History } from '../../history/history.ts'
+import type { HistoryEntry, SurfaceOp } from '../../history/types.ts'
 import { isUserMessage } from './common.ts'
 
 export interface PreparedRuntimeMemory {
@@ -83,9 +84,37 @@ export function captureResumedObjective(
   enabled: boolean,
 ): void {
   if (!enabled) return
-  const entry = history.entries().find(entry => entry.event.kind === 'user'
-    && entry.event.message.role === 'user' && entry.event.message.source.kind === 'user')
-  if (entry?.event.kind === 'user' && isUserMessage(entry.event.message)) {
+  const entries = history.entries()
+  const entry = entries.find(isObjectivePrompt)
+  if (!entry) return
+  if (history.generation() === 0) {
     memory.captureOriginalObjective(entry.event.message)
+    return
   }
+  let seq = entry.seq
+  let current = entry.event.message
+  const originals: UserMessage[] = []
+  // Prompt rewrites replace one user message in the surface while retaining the
+  // original log entry. Follow that lineage across snapshots and successive rewrites.
+  for (let index = entry.seq; index < entries.length; index++) {
+    const next = entries[index]!
+    if (!replacesOne(next.surfaceOp, seq) || !isObjectivePrompt(next)) continue
+    originals.push(current)
+    current = next.event.message
+    seq = next.seq
+  }
+  if (originals.length) memory.rewriteCapturedObjective(originals, current)
+  memory.captureOriginalObjective(current)
+}
+
+function isObjectivePrompt(
+  entry: HistoryEntry,
+): entry is HistoryEntry & { event: { kind: 'user'; message: UserMessage } } {
+  return entry.event.kind === 'user' && isUserMessage(entry.event.message) && entry.event.message.source.kind === 'user'
+}
+
+function replacesOne(operation: SurfaceOp, seq: number): boolean {
+  if (operation === 'append') return false
+  if (operation.targets) return operation.targets.length === 1 && operation.targets[0] === seq
+  return operation.from === seq && operation.to === seq
 }

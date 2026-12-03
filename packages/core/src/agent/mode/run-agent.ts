@@ -305,7 +305,7 @@ async function prepareAgentRun(
   )
   const setup = buildAgentTurnOptions({ options, signal, mode, deep, broker, tools, hooks, state, maxTurns })
   const turnOptions = scope === undefined ? setup :
-    { ...setup, interceptors: [
+    { ...setup, lifecycleScope: scope, interceptors: [
       lifecycleInterceptor(scope, options.approvals !== undefined), ...setup.interceptors ?? [],
     ] }
   return { mode, maxTurns, deep, tools, state, broker, turnOptions }

@@ -20,7 +20,19 @@ const NORMALIZE = String.raw`
   // A NUL is invalid in code but permitted inside comments, strings, templates
   // and regexp literals. Ask the parser whether a suspected token is active.
   function inLiteral(index) {
-    return attempt(source.slice(0, index) + '\x00' + source.slice(index), AsyncBody);
+    const probe = source.slice(0, index) + '\x00' + source.slice(index);
+    return attempt(probe) || (sync && attempt(probe, AsyncBody));
+  }
+  let validAsyncBody;
+  function isSyncIdentifier(index, token) {
+    // Escapes preserve identifier names (including property keys), but cannot spell syntax keywords.
+    const escaped = source.slice(0, index) + '\\u0061' + source.slice(index + 1);
+    if (!attempt(escaped)) return false;
+    if (token === 'async') return true;
+    // await(x) can also parse as a sync function call. Preserve the await diagnostic
+    // when the source parses it as an operator; a local binding named await is sync-only.
+    validAsyncBody ??= Boolean(attempt(source, AsyncBody));
+    return !validAsyncBody || Boolean(attempt(escaped, AsyncBody));
   }
   function refuse(code, message) { throw Object.assign(new SyntaxError(message), { code }); }
   for (const match of source.matchAll(/(?<![\w$])(?:import|require|async|await)\b/g)) {
@@ -32,6 +44,7 @@ const NORMALIZE = String.raw`
     if (!module && !(sync && !arrow && (token === 'async' || token === 'await'))) continue;
     if (inLiteral(match.index)) continue;
     if (module) refuse('PROGRAM_MODULES_UNSUPPORTED', 'Modules are unavailable in code mode');
+    if (isSyncIdentifier(match.index, token)) continue;
     refuse('PROGRAM_ASYNC_UNSUPPORTED', 'Use synchronous tool calls in sync mode');
   }
 

@@ -341,7 +341,6 @@ export class ManagedAgentTeam {
       team: this.team, scheduling: this.scheduling, closeTimeoutMs: this.limits.closeTimeoutMs,
       workerRuntimes: this.workerRuntimes,
     }).then(async previous => {
-      if (!runtime.session.isRunning && runtime.session.lifecycle.registry !== undefined) await runtime.session.close()
       this.spawning.drainQueue()
       if (previous === 'pending' || previous === 'running') this.settlements.pending(runtime)
       // A close is not news while other work that will itself wake the lead is outstanding.

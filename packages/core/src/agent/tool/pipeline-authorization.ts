@@ -31,7 +31,10 @@ export class ToolAuthorization {
     }
   }
 
-  private async deny(reason: string, by: 'hook' | 'interceptor' | 'approver'): Promise<Final> {
+  private async deny(
+    reason: string | undefined, by: 'hook' | 'interceptor' | 'approver' = 'interceptor',
+  ): Promise<Final> {
+    reason ??= by === 'hook' ? 'permission denied by hook' : 'permission denied'
     for (const policy of this.policies) if (policy.denied !== undefined) await policy.denied(this.context, reason, by)
     return { kind: 'final', result: toolFailure(reason, TOOL_ERROR_CODES.DENIED) }
   }
@@ -57,16 +60,21 @@ export class ToolAuthorization {
   }
 
   private async approve(decision: Extract<PreToolDecision, { kind: 'ask' }>): Promise<Final | undefined> {
-    const permission = this.policies.find(candidate => candidate.permission !== undefined)
-    const answer = permission === undefined ? {} : await permission.permission!(this.context, decision.reason)
-    if (answer.decision === 'deny') return this.deny(answer.reason ?? 'permission denied by hook', 'hook')
-    if (answer.decision === 'abort') throw ToolError.fatal(
-      answer.reason ?? 'permission aborted by hook', TOOL_ERROR_CODES.ABORTED)
-    if (answer.updatedArgs !== undefined) {
-      const failure = await this.reviewReplacement(answer.updatedArgs)
-      if (failure !== undefined) return failure
+    let allowed = false
+    for (const policy of this.policies) {
+      if (policy.permission === undefined) continue
+      const answer = await policy.permission(this.context, decision.reason)
+      if (answer.decision === 'deny') return this.deny(answer.reason, answer.by)
+      if (answer.decision === 'abort') throw ToolError.fatal(
+        answer.reason ?? 'permission aborted by hook', TOOL_ERROR_CODES.ABORTED)
+      if (answer.updatedArgs !== undefined) {
+        const failure = await this.reviewReplacement(answer.updatedArgs)
+        if (failure !== undefined) return failure
+        allowed = false
+      }
+      if (answer.decision === 'allow') allowed = true
     }
-    if (answer.decision === 'allow') return undefined
+    if (allowed) return undefined
     return this.approveWithBroker(decision)
   }
 

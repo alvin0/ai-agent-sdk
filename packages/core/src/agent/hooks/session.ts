@@ -2,6 +2,7 @@ import type { UserMessage } from '../../message/index.ts'
 import type { CallConfig } from '../../contract/call-config.ts'
 import type { RunAccountingPort } from '../accounting/contracts.ts'
 import type { AgentSession } from '../define/session.ts'
+import { captureResumedObjective } from '../define/session/runtime-memory.ts'
 import type { RunAgentOptions } from '../mode/run-agent.ts'
 import { finishWorkerLifecycle, inspectPendingPrompts, submitPrompt } from './adapters.ts'
 import type { CollaborationTask } from '../team/collaboration-types.ts'
@@ -176,6 +177,14 @@ export class SessionLifecycle {
   async prompt(message: UserMessage): Promise<UserMessage> {
     if (this.scope === undefined) return message
     return await submitPrompt(this.scope, message)
+  }
+
+  async inspectStoredPrompts(): Promise<void> {
+    const scope = this.scope
+    const session = this.sessionRef.deref()
+    if (!scope || !session || scope.registry.registrations('UserPromptSubmit').length === 0) return
+    await inspectPendingPrompts(scope, session.history, scope.signal)
+    captureResumedObjective(session.memory, session.history, session.definition.memory.autoCaptureObjective)
   }
 
   async skills(): Promise<void> {

@@ -137,8 +137,8 @@ export interface ManagedAgentTeamOptions {
    * Hosts composing nested teams must pass the child depth. Opaque host tools remain host-owned. */
   readonly maxDepth?: number
   /** Inherit application tools only for generated workers without explicit tools/template/factory. Default true.
-   * False also clears cloned lead nativeTools, skills and skillIds; explicit worker grants remain available.
-   * Guarded lead tools require the exact same interceptors and approval broker in worker session options. */
+   * False also clears cloned lead code mode, nativeTools, skills and skillIds. Explicit worker grants remain available.
+   * Guarded lead tools require the same interceptors, approval broker and tool lifecycle gates on the worker. */
   readonly inheritLeadTools?: boolean
   /** Host tool names that must not be inherited (e.g. deploy, commit). Team/control and user-input tools
    * are always excluded from inheritance, including tools marked awaitsPerson. Default empty. */

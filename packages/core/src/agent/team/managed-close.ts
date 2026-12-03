@@ -1,5 +1,6 @@
 /** Bounded cancellation and write-claim cleanup for one managed worker. */
 import { teamInternals } from './team-internal.ts'
+import { sessionLifecycle } from '../hooks/session.ts'
 import type { AgentTeam } from './team.ts'
 import type { ManagedAgentWorkerStatus, WorkerRuntime } from './managed-types.ts'
 import type { ManagedWorkerScheduling } from './managed-scheduling.ts'
@@ -58,21 +59,8 @@ export async function closeManagedWorker(
   teamInternals(host.team).releaseSlot(address)
   recordEvidence(runtime)
   recordCancellation(runtime, previous, host.team)
-  if (host.scheduling.workerHasWork(runtime)) {
-    if (runtime.request.writes.length > 0) host.scheduling.retainWrites(runtime)
-    // Closing frees the managed slot, but cannot establish that an active
-    // session stopped writing. Release only its write claim at actual idle.
-    void host.team.whenIdle(address).then(async () => {
-      host.scheduling.releaseWrites(runtime)
-      try {
-        if (host.team.members().some(member => member.name === address
-          && member.conversationId === runtime.session.conversationId)) {
-          host.team.detach(address)
-        }
-      } catch { /* roster already removed or disposed */ }
-      await host.scheduling.releaseDependents(runtime)
-    }).catch(() => { /* team lifecycle may already be disposed */ })
-  }
+  const draining = host.scheduling.workerHasWork(runtime)
+  if (draining) releaseAtIdle(runtime, host)
   if (host.workerRuntimes.get(address) === runtime) {
     host.workerRuntimes.delete(address)
     try { host.team.detach(address) } catch { /* already gone, or the team is disposed */ }
@@ -81,7 +69,28 @@ export async function closeManagedWorker(
   // left waiting on one the lead has abandoned.
   runtime.dependencies = []
   await host.scheduling.releaseDependents(runtime)
+  if (!draining && sessionLifecycle(runtime.session)) await runtime.session.close()
   return previous
+}
+
+function releaseAtIdle(runtime: WorkerRuntime, host: ManagedCloseHost): void {
+  const address = runtime.request.name
+  if (runtime.request.writes.length > 0) host.scheduling.retainWrites(runtime)
+  // A bounded close frees the managed slot while running and queued follow-ups drain.
+  const idle = host.team.whenIdle(address)
+  void idle.then(async () => {
+    host.scheduling.releaseWrites(runtime)
+    try {
+      if (host.team.members().some(member => member.name === address
+        && member.conversationId === runtime.session.conversationId)) host.team.detach(address)
+    } catch { /* roster already removed or disposed */ }
+    await host.scheduling.releaseDependents(runtime)
+  }).catch(() => { /* team lifecycle may already be disposed */ })
+  if (sessionLifecycle(runtime.session)) {
+    // Even if the team is disposed, the old session still owns its final SessionEnd.
+    void idle.catch(() => undefined).then(() => runtime.session.whenIdle())
+      .then(() => runtime.session.close()).catch(() => undefined)
+  }
 }
 
 function settleStoppedFollowup(runtime: WorkerRuntime, previous: ManagedAgentWorkerStatus): void {

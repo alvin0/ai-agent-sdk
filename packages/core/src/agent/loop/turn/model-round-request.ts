@@ -7,6 +7,8 @@ import { createSpanId } from '../../trace/trace.ts'
 import type { RunTurnOptions, RoundResult } from './types.ts'
 import { messageOf, now } from './common.ts'
 import { runOptionalHook } from './hooks.ts'
+import { hasPendingPrompts, inspectPendingPrompts } from '../../hooks/adapters.ts'
+import type { LifecycleScope } from '../../hooks/registry.ts'
 import { stepProjectionSources } from './step-projection.ts'
 import { observeModelRequestBoundary } from './model-request-boundary.ts'
 import { accountingUsageStop } from './usage-stop.ts'
@@ -138,8 +140,16 @@ export async function prepareModelRequest(context: ModelRoundContext): Promise<
     const failure: ModelFailure = { message: decision.reason, code: 'STEP_REJECTED' }
     return { result: rejectedRound(context, failure) }
   }
-  const messages = projectDecision(context, decision)
-  const projectedRequest = createProjectedRequest(context, messages)
+  return await projectAndCheckpoint(context, decision)
+}
+
+async function projectAndCheckpoint(context: ModelRoundContext, decision: StepDecision | undefined) {
+  const { options } = context
+  const scope = options.lifecycleScope
+  const project = () => createProjectedRequest(context, projectDecision(context, decision))
+  const projectedRequest = scope?.registry.registrations('UserPromptSubmit').length
+    && hasPendingPrompts(options.history)
+    ? await inspectAndProject(context, scope, project) : project()
   const requestBase = projectedRequest.request
   const checkpointFailure = await checkpointRequest(context, requestBase)
   if (checkpointFailure !== undefined) return { result: checkpointFailure }
@@ -149,6 +159,27 @@ export async function prepareModelRequest(context: ModelRoundContext): Promise<
     return { result: beforeDispatch }
   }
   return { request: requestBase, ...optionalImageMetrics(projectedRequest.imageRetention) }
+}
+
+async function inspectAndProject<T>(context: ModelRoundContext, scope: LifecycleScope, project: () => T) {
+  const { options, signal } = context
+  // Queue session steering until the next request. A standalone run also lets
+  // applications append directly to History, so check that history until stable.
+  observeModelRequestBoundary(options.history, true)
+  try {
+    const projected = await runOptionalHook(async ({ signal }) => {
+      do {
+        await inspectPendingPrompts(scope, options.history, signal)
+        for (const message of await scope.flush()) options.history.append({ kind: 'user', message })
+        signal.throwIfAborted()
+      } while (hasPendingPrompts(options.history))
+      return project()
+    }, [{ signal }], options, { signal, name: 'UserPromptSubmit' })
+    return projected!
+  } catch (error) {
+    observeModelRequestBoundary(options.history, false)
+    throw error
+  }
 }
 
 function createProjectedRequest(context: ModelRoundContext, messages: readonly Message[]) {

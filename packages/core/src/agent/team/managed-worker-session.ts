@@ -4,6 +4,7 @@ import { cloneAgent, type DefinedAgent } from '../define/definition.ts'
 import type { AgentSession, AgentSessionOptions } from '../define/session.ts'
 import { History } from '../history/index.ts'
 import { completedHistoryPrefix } from './managed-history.ts'
+import { inheritedCodeMode } from './managed-capabilities.ts'
 import type { ManagedAgentTeamOptions, ResolvedManagedAgentSpawnRequest } from './managed-types.ts'
 
 type ScopedSessionOptions = Awaited<ReturnType<NonNullable<ManagedAgentTeamOptions['workerSessionOptionsFactory']>>>
@@ -23,13 +24,19 @@ export function forkWorkerHistory(lead: AgentSession, limits: AgentSessionOption
 export async function workerDefinition(options: ManagedAgentTeamOptions,
   request: ResolvedManagedAgentSpawnRequest): Promise<DefinedAgent> {
   if (options.workerFactory !== undefined) return options.workerFactory(request)
-  const template = options.workerTemplate ?? {
-    ...options.lead,
+  const template = options.workerTemplate ?? inheritedTemplate(options)
+  const specialty = request.specialty === undefined ? '' : ` Your specialization is: ${request.specialty}.`
+  return cloneAgent(template, { id: request.name, name: request.name, instructions: template.instructions + specialty })
+}
+
+function inheritedTemplate(options: ManagedAgentTeamOptions) {
+  const { experimentalCodeMode: _leadCode, ...lead } = options.lead
+  const code = inheritedCodeMode(options)
+  return {
+    ...lead, ...(code === undefined ? {} : { experimentalCodeMode: code }),
     // Clear the source allowlist too, so explicit worker session skills remain usable.
     ...(options.inheritLeadTools === false ? { nativeTools: [], skills: [], skillIds: undefined } : {}),
   }
-  const specialty = request.specialty === undefined ? '' : ` Your specialization is: ${request.specialty}.`
-  return cloneAgent(template, { id: request.name, name: request.name, instructions: template.instructions + specialty })
 }
 
 export function roleCode(definition: DefinedAgent, tools: readonly string[],

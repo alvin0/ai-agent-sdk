@@ -107,6 +107,7 @@ async function beginSessionLifecycle(
 async function appendLifecycleInput(
   host: SessionRunHost, input: AgentInput | undefined, ledger: SessionRunLedger,
 ): Promise<void> {
+  await host.lifecycle.inspectStoredPrompts()
   if (input !== undefined) appendSessionInput(host, input, ledger, await host.lifecycle.prompt(userMessage(input)))
 }
 

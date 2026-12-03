@@ -224,6 +224,19 @@ describe('lifecycle hooks through an agent session', () => {
     }
   })
 
+  it('skips pressure compaction hooks on short conversations', async () => {
+    const { registry, requests } = setup()
+    const preCompact = vi.fn()
+    const session = agent.createSession({
+      registry, compaction: { auto: true },
+      lifecycleHooks: { PreCompact: [{ handler: preCompact }] },
+    })
+    await session.run('hi')
+    await session.run('thanks')
+    expect(requests).toHaveLength(2)
+    expect(preCompact).not.toHaveBeenCalled()
+  })
+
   it('skips the application step hook when a pressure compaction hook stops the run', async () => {
     const { registry, requests } = setup()
     const beforeStep = vi.fn()
@@ -251,6 +264,7 @@ describe('lifecycle hooks through an agent session', () => {
       lifecycleHooks: { PreCompact: [{ matcher: 'context-overflow',
         handler: () => ({ continue: false, stopReason: 'stop overflow recovery' }) }] },
     })
+    session.inject('Prior context')
     await expect(session.run('go')).rejects.toMatchObject({
       code: 'LIFECYCLE_HOOK_STOP', message: 'stop overflow recovery',
     })

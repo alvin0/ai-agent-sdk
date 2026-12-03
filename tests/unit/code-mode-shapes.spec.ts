@@ -1,7 +1,37 @@
+import { execFileSync } from 'node:child_process'
 import { Worker } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CODE_MODE_LIMITS } from '../../packages/code-mode/src/index.ts'
 import { createQuickJsCodeExecutor } from '../../packages/code-mode-quickjs/src/index.ts'
+
+it('starts a file-backed worker from an ESM eval entry point', () => {
+  const entry = new URL('../../packages/code-mode-quickjs/src/index.ts', import.meta.url).href
+  const script = `import { createQuickJsCodeExecutor } from ${JSON.stringify(entry)};
+    const request = { code: 'return 5', catalog: [], signal: new AbortController().signal };
+    console.log(JSON.stringify(await createQuickJsCodeExecutor().execute(request, {})));`
+  const output = execFileSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8' })
+  expect(JSON.parse(output)).toEqual({ logs: [], result: 5 })
+})
+
+describe('sync syntax', () => {
+  const executor = createQuickJsCodeExecutor({ mode: 'sync' })
+  const run = (code: string) => executor.execute({
+    code, catalog: [], limits: DEFAULT_CODE_MODE_LIMITS, signal: new AbortController().signal,
+  }, { call() { throw Error('unexpected call') }, load() { throw Error('unexpected load') } })
+
+  it.each([
+    'const options = {async: 2, await: 3}; return options.async + options.await',
+    'const async = 2; let await = 3; return async + await',
+    'const value = {async() { return 5 }}; return value.async()',
+  ])('allows synchronous identifiers in %s', async source => {
+    expect(await run(source)).toEqual({ logs: [], result: 5 })
+  })
+
+  it.each(['await Promise.resolve(5)', 'return await (5)', 'async function f() {}', 'const f = async x => x'])
+  ('diagnoses async syntax in %s', async source => {
+    expect((await run(source)).error?.code).toBe('PROGRAM_ASYNC_UNSUPPORTED')
+  })
+})
 
 describe.each(['sync', 'async'] as const)('%s QuickJS source forms', mode => {
   const executor = createQuickJsCodeExecutor({ mode })

@@ -49,9 +49,11 @@ export type PostToolDecision =
   | { kind: 'block'; feedback: readonly ContentBlock[]; code?: string }
 export interface ToolInterceptor {
   readonly name: string
+  /** Identify calls whose arguments this policy can rewrite. Permission callbacks default to exclusive dispatch. */
   readonly rewritesArguments?: (call: ToolCallContext) => boolean
+  /** Answer an approval request. Each policy can veto, and replacing the arguments clears earlier approvals. */
   readonly permission?: (call: ToolCallContext, reason?: string) => Promise<{
-    decision?: 'allow' | 'deny' | 'abort'; reason?: string; updatedArgs?: unknown
+    decision?: 'allow' | 'deny' | 'abort'; reason?: string; updatedArgs?: unknown; by?: 'hook' | 'interceptor'
   }>
   readonly denied?: (call: ToolCallContext, reason: string, by: 'hook' | 'interceptor' | 'approver') => Promise<void>
   readonly before?: (call: ToolCallContext, next: () => Promise<PreToolDecision>) => Promise<PreToolDecision>
@@ -131,7 +133,8 @@ function preparedMode(
   options: DispatchToolCallOptions, context: ToolCallContext, failure: ToolFailure | undefined,
 ): ToolExecutionMode {
   // A replacement can change argument-dependent execution mode.
-  if (failure !== undefined || options.interceptors?.some(policy => policy.rewritesArguments?.(context))) {
+  if (failure !== undefined || options.interceptors?.some(policy =>
+    policy.rewritesArguments?.(context) ?? policy.permission !== undefined)) {
     return 'exclusive'
   }
   return executionModeOf(context.tool, context.args)
