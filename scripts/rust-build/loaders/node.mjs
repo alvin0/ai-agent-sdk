@@ -29,4 +29,4 @@ const addon = platform === undefined ? undefined : loadAddon(platform.suffix)
 const installed = typeof addon?.nativeSdkAbi === 'function'
   && addon.nativeSdkAbi(expectedAbi.domain) === expectedAbi.version
   && installRustRuntime('native', addon) !== false
-if (!installed && host.features?.require_module === true) loadWasm()
+if (!installed && host.features?.require_module === true) loadWasm?.()

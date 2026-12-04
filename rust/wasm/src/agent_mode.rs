@@ -1,5 +1,4 @@
-use ai_agent_sdk_core::agent_mode::answer;
-use ai_agent_sdk_core::agent_mode::{self, Fact};
+use ai_agent_sdk_core::agent_mode::{self, Fact, answer, definition};
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 
 #[wasm_bindgen]
@@ -9,6 +8,17 @@ extern "C" {
 
     #[wasm_bindgen(method, catch, js_name = call)]
     fn invoke(reader: &FactReader, receiver: &JsValue, fact: u32) -> Result<f64, JsValue>;
+
+    #[wasm_bindgen(typescript_type = "(field: number, operation: number) => number")]
+    pub type DefinitionReader;
+
+    #[wasm_bindgen(method, catch, js_name = call)]
+    fn invoke_definition(
+        reader: &DefinitionReader,
+        receiver: &JsValue,
+        field: u32,
+        operation: u32,
+    ) -> Result<f64, JsValue>;
 }
 
 fn read(callback: &FactReader, fact: Fact) -> Result<f64, JsValue> {
@@ -38,6 +48,28 @@ pub fn agent_mode_progress_gate(candidate: bool, callback: &FactReader) -> Resul
 #[wasm_bindgen(js_name = agentAnswerHold)]
 pub fn agent_answer_hold(prefix: bool, leading_marker: bool) -> bool {
     answer::hold_marker_text(prefix, leading_marker)
+}
+
+#[wasm_bindgen(js_name = agentDefinitionError)]
+pub fn agent_definition_error(callback: &DefinitionReader) -> Result<u32, JsValue> {
+    definition::first_invalid(|field, operation| {
+        callback.invoke_definition(&JsValue::UNDEFINED, field as u32, operation as u32)
+    })
+}
+
+#[wasm_bindgen(js_name = agentDefinitionTextValid)]
+pub fn agent_definition_text_valid(units: &[u16], identifier: bool) -> bool {
+    definition::valid_text(units, identifier)
+}
+
+#[wasm_bindgen(js_name = agentMarkerCheck)]
+pub fn agent_marker_check(units: &[u16], test: u32) -> bool {
+    answer::marker::check(units, test)
+}
+
+#[wasm_bindgen(js_name = agentMarkerProject)]
+pub fn agent_marker_project(units: &[u16], mode: u32) -> Vec<u16> {
+    answer::marker::project(units, mode)
 }
 
 #[wasm_bindgen(js_name = agentAnswerDirective)]

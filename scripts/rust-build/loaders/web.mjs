@@ -1,13 +1,11 @@
 import * as binding from './sdk.js'
-import wasmBytes from './wasm-bytes.js'
+import { decodeWasmBytes } from './wasm-bytes.js'
 import { installRustRuntime, rustRuntimeBackend } from '../dist/internal/rust-runtime/index.js'
 
 function initialize() {
   if (rustRuntimeBackend() !== undefined || typeof WebAssembly === 'undefined') return
-  if (typeof Uint8Array.fromBase64 !== 'function' && typeof atob !== 'function') return
-  const bytes = typeof Uint8Array.fromBase64 === 'function'
-    ? Uint8Array.fromBase64(wasmBytes)
-    : Uint8Array.from(atob(wasmBytes), value => value.charCodeAt(0))
+  const bytes = decodeWasmBytes()
+  if (bytes === undefined) return
   let module
   try {
     module = new WebAssembly.Module(bytes)

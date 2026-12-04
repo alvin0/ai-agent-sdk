@@ -1,11 +1,14 @@
 // Live smoke for lead-scheduled progress updates.
 // usage: node --experimental-strip-types progress-smoke.ts <scenario> <codexAuth> [model]
 // scenarios: basic | host-stop | abort | throw-sink
-import * as agent from '../../packages/core/dist/agent.js'
 import type { ManagedAgentTeamOptions } from '../../packages/core/dist/agent.js'
-import { execute } from './execute.ts'
 import { createHook } from 'node:async_hooks'
+import { setSourceMapsEnabled } from 'node:process'
 import { isProgressTimer } from './progress-timers.ts'
+
+setSourceMapsEnabled(true)
+const agent = await import('../../packages/core/dist/agent.js')
+const { execute } = await import('./execute.ts')
 
 const timerStacks = new Map<number, string>()
 Error.stackTraceLimit = 60

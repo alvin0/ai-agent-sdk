@@ -3,7 +3,6 @@ import type { ToolDefinition, ToolExecutionResult } from '../../tool/definition.
 import type { ResolvedTurnBounds } from '../types.ts'
 import type { RunTurnOptions } from './types.ts'
 import type { modelRound } from './model-round.ts'
-import { repeatKey } from './repetition.ts'
 
 type Call = Awaited<ReturnType<typeof modelRound>>['calls'][number]
 
@@ -47,10 +46,9 @@ function recordSuccessfulCall(ctx: ToolProgress, call: Call, result: ToolExecuti
   })
 }
 
-function recordToolResult(ctx: ToolProgress, call: Call, result: ToolExecutionResult): void {
+function recordToolResult(ctx: ToolProgress, call: Call, result: ToolExecutionResult, key: string): void {
   ctx.consecutiveErrors = result.isError ? ctx.consecutiveErrors + 1 : 0
   warnConsecutiveErrors(ctx)
-  const key = repeatKey(call)
   const count = ctx.lastRepeat?.key === key ? ctx.lastRepeat.count + 1 : 1
   ctx.lastRepeat = { key, count, callId: String(call.callId),
     succeeded: !result.isError && result.meta?.declined !== true
@@ -62,12 +60,12 @@ function recordToolResult(ctx: ToolProgress, call: Call, result: ToolExecutionRe
 }
 
 export function recordToolResults(
-  ctx: ToolProgress, calls: readonly Call[], results: readonly ToolExecutionResult[],
+  ctx: ToolProgress, calls: readonly Call[], results: readonly ToolExecutionResult[], keys: readonly string[],
 ): void {
   for (let index = 0; index < calls.length; index++) {
     const call = calls[index]
     const result = results[index]
     if (call === undefined || result === undefined) continue
-    recordToolResult(ctx, call, result)
+    recordToolResult(ctx, call, result, keys[index]!)
   }
 }

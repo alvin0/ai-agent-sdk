@@ -10,14 +10,13 @@
  * @module ai-agent-sdk/core/stream/assembler
  */
 
-import { getPersistentRustRuntime, type BlockCloseLedger } from '../internal/rust-runtime/index.ts'
 import type { AssistantTextPhase, ContentBlock, ReasoningKind } from '../message/content.ts'
 import { createMessage, type Message, type MessageSource } from '../message/message.ts'
 import { ToolCallId } from '../primitives/brand.ts'
 import { assertNever } from '../primitives/never.ts'
 import type { FinishReason, ReplayEnvelope, StreamChunk, TokenUsage } from './chunk.ts'
 import { TextAccumulator } from './text-accumulator.ts'
-import { BeforeNativeCall, BlockProjection, planBlockProjection, planCanonicalText } from './block-projection.ts'
+import { BlockProjection, RoundPhasePolicy, planBlockProjection, roundCommentaryEnd } from './block-projection.ts'
 
 interface PartialBlock {
   blockType: string
@@ -29,8 +28,6 @@ interface PartialBlock {
   toolCallId?: ToolCallId
   toolCallName?: string
   toolCallArguments: TextAccumulator
-  closeSlot?: number
-  /** Mirror of the close ledger's decision for the hot delta path. */
   acceptsDelta: boolean
   /** Set by `block-end`  Eauthoritative, and freezes this partial against further deltas. */
   block?: ContentBlock
@@ -57,7 +54,6 @@ function mergeReasoningKind(partial: PartialBlock, kind: ReasoningKind | undefin
  */
 export class BlockAssembler {
   private partials = new Map<number, PartialBlock>()
-  private closeLedger: BlockCloseLedger | null | undefined
   /** Block indexes in FIRST-SEEN order; the stream's own ordering, not sorted. */
   private order: number[] = []
   private _usage: TokenUsage | undefined
@@ -139,22 +135,7 @@ export class BlockAssembler {
     if (!partial.acceptsDelta) return
     // Reading the payload may reenter the assembler or throw.
     partial.block = chunk.block
-    const ledger = this.blockCloseLedger()
-    const hasBlock = partial.block !== undefined
-    if (ledger === null) {
-      partial.acceptsDelta = !hasBlock
-      return
-    }
-    const disposition = ledger.commit(partial.closeSlot ?? -1, hasBlock)
-    partial.acceptsDelta = disposition >= 0
-    partial.closeSlot = partial.acceptsDelta ? disposition : ~disposition
-  }
-
-  private blockCloseLedger(): BlockCloseLedger | null {
-    if (this.closeLedger !== undefined) return this.closeLedger
-    const runtime = getPersistentRustRuntime()
-    this.closeLedger = runtime === undefined ? null : new runtime.BlockCloseLedger()
-    return this.closeLedger
+    partial.acceptsDelta = partial.block === undefined
   }
 
   private ensure(index: number, blockType: string): PartialBlock {
@@ -266,23 +247,19 @@ export class BlockAssembler {
     // Keep the reverse scan and forward reads separate. A caller's block type
     // getter can return a different tag on each read.
     const lastNative = this.order.findLastIndex(index => this.effectiveKind(index) === 'native-tool-call')
-    const blockCount = this.order.length
-    const positions: number[] | undefined = lastNative < 0 ? undefined : []
-    const text = this.order.flatMap((index, position) => {
+    const commentaryEnd = lastNative < 0 ? 0
+      : roundCommentaryEnd(this.order.length, lastNative, RoundPhasePolicy.default)
+    const order = this.order
+    const length = order.length
+    const blocks: ReturnType<BlockAssembler['textBlocks']> = []
+    for (let position = 0; position < length; position++) {
+      const index = order[position]!
       const partial = this.mustGet(index)
-      if ((partial.block?.type ?? partial.blockType) !== 'text') return []
+      if ((partial.block?.type ?? partial.blockType) !== 'text') continue
       const block = this.assemble(partial, index)
-      if (block.type !== 'text') return []
-      positions?.push(position)
-      return [{ index, block, beforeNativeCall: false }]
-    })
-    if (positions === undefined || positions.length === 0) return text
-    const flags = planCanonicalText(blockCount, lastNative, positions)
-    text.forEach((entry, ordinal) => {
-      const position = positions[ordinal] ?? -1
-      entry.beforeNativeCall = flags === undefined ? position < lastNative : flags[position] === BeforeNativeCall
-    })
-    return text
+      if (block.type === 'text') blocks.push({ index, block, beforeNativeCall: position < commentaryEnd })
+    }
+    return blocks
   }
 
   /**

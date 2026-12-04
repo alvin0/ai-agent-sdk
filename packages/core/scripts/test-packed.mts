@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { rolldown } from 'rolldown'
+import { createViteServer } from 'vitest/node'
 import { stagePackedCarrierSkew } from '../../../scripts/contracts/packed-carrier-skew.mts'
 import { verifyWorkerBundle } from '../../../scripts/contracts/worker-bundle.mts'
 import { runPackedCommand as run } from '../../../scripts/packed-command.mts'
@@ -17,7 +18,7 @@ const packageRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const workspaceRoot = resolve(packageRoot, '../..')
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { 'sdk-archives': { type: 'string' } },
+  options: { 'sdk-archives': { type: 'string' }, deno: { type: 'boolean' } },
 })
 if (positionals.length > 1) throw new Error('Expected at most one native carrier tarball')
 const archives = values['sdk-archives']
@@ -39,6 +40,17 @@ try {
   const portableArgs = nativeTarball === undefined ? [] : ['--require-wasm']
   run(process.execPath, ['smoke.mjs', ...portableArgs], required(consumers, 'standards'))
   run(process.execPath, ['smoke.mjs', ...portableArgs, '--without-finalizers'], required(consumers, 'standards'))
+  if (values.deno) {
+    const consumer = required(consumers, 'standards')
+    const deno = process.env.AI_AGENT_SDK_DENO_BIN ?? 'deno'
+    const args = [
+      'run', '--cached-only', '--node-modules-dir=manual', '--no-prompt',
+      '--deny-net', '--deny-env', '--deny-ffi', '--deny-run', '--deny-write',
+      `--allow-read=${consumer}`, 'smoke.mjs', '--require-web-entry', '--require-wasm',
+    ]
+    run(deno, args, consumer)
+    run(deno, [...args, '--without-finalizers'], consumer)
+  }
   const backendArgs = nativeTarball === undefined ? [] : ['--require-native']
   const nodeConsumer = required(consumers, 'node')
   run(process.execPath, ['smoke.mjs', ...backendArgs], nodeConsumer)
@@ -46,7 +58,9 @@ try {
     run('bun', ['smoke.mjs', ...backendArgs], nodeConsumer)
     testOlderCoreCarrier(nodeConsumer)
   }
-  await testBundledNode(required(consumers, 'node-portable'))
+  const portableNodeConsumer = required(consumers, 'node-portable')
+  await testBundledNode(portableNodeConsumer)
+  await testViteSsr(portableNodeConsumer)
   run(process.execPath, [join(workspaceRoot, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'],
     required(consumers, 'types'))
   await testBrowser(required(consumers, 'browser'))
@@ -109,6 +123,23 @@ async function testBundledNode(consumer: string): Promise<void> {
   }
 }
 
+async function testViteSsr(consumer: string): Promise<void> {
+  const server = await createViteServer({
+    root: consumer,
+    configFile: false,
+    appType: 'custom',
+    server: { middlewareMode: true, watch: null, ws: false },
+    ssr: { noExternal: ['@alvin0/ai-agent-sdk-core'] },
+  })
+  try {
+    const { smoke } = await server.ssrLoadModule('/smoke.mjs')
+    if (!(smoke instanceof Promise)) throw new Error('Vite SSR did not load the packed Core smoke test')
+    await smoke
+  } finally {
+    await server.close()
+  }
+}
+
 async function testBrowser(consumer: string): Promise<void> {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
@@ -131,16 +162,34 @@ async function testBrowser(consumer: string): Promise<void> {
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
   try {
     browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) })
-    const page = await browser.newPage()
-    await page.goto(`http://127.0.0.1:${address.port}/`)
-    await page.waitForFunction(() => '__coreFixture' in globalThis)
-    const result = await page.evaluate(() =>
-      (globalThis as typeof globalThis & { __coreFixture: unknown }).__coreFixture)
-    assertFixture(result, 5, 'browser')
+    const url = `http://127.0.0.1:${address.port}/`
+    await checkBrowser(browser, url)
+    if (existsSync(join(consumer, 'node_modules/@alvin0/ai-agent-sdk-core/dist-web/wasm-bytes.js'))) {
+      await checkBrowser(browser, url, true)
+    }
   } finally {
     try { await browser?.close() } finally {
       await new Promise<void>(resolvePromise => server.close(() => resolvePromise()))
     }
+  }
+}
+
+async function checkBrowser(browser: Awaited<ReturnType<typeof chromium.launch>>, url: string, legacy = false) {
+  const page = await browser.newPage()
+  try {
+    if (legacy) await page.addInitScript(() => {
+      Object.defineProperty(Uint8Array, 'fromBase64', { value: undefined })
+    })
+    await page.goto(url)
+    await page.waitForFunction(() => '__coreFixture' in globalThis)
+    const result = await page.evaluate(() =>
+      (globalThis as typeof globalThis & { __coreFixture: unknown }).__coreFixture)
+    assertFixture(result, 5, legacy ? 'browser with atob' : 'browser')
+    if (legacy && (result as PackedEvidence).rustBackend !== 'wasm') {
+      throw new Error('expected browser with atob to load WASM')
+    }
+  } finally {
+    await page.close()
   }
 }
 

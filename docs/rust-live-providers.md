@@ -1,9 +1,100 @@
 # Signed-in provider and integration checks
 
-These runs use the project's local provider sessions, synthetic prompts and locally controlled
-tools. Backends were checked in installed packages. For live runs, assertions compare tool
-arguments, receipts, terminal state and accounting. For replay, the implementations receive
-the same recorded bytes.
+These runs use the project's local provider sessions. Most use synthetic prompts and locally
+controlled tools. The live research scenarios also read public websites. For live runs,
+assertions compare tool arguments, receipts, terminal state and accounting. For replay, the
+implementations receive the same recorded bytes.
+
+## SDK 0.1.19 refinement baselines
+
+The same Codex integration assertions ran against the original TypeScript SDK at `65bdc1d` and
+the starting Native SDK at `2cc2176`. Both passed 15 of 15 tests with `gpt-6-luna`. The cases
+cover the dependent tool chain, aborted transfers, structured output, compaction, accounting,
+and session isolation. The original TypeScript run used the matching policy-compliant fixtures
+from `2cc2176` with the `65bdc1d` package builds. The TypeScript MCP and A2A live fixtures also
+passed on macOS arm64. MCP recovered the same stdio connection after cancellation and returned
+the exact total of 404. A2A returned the exact receipt and total of 1,320 cents over loopback
+HTTP and SSE with Seatbelt enforcement.
+[Codex integration](../tests/integration/codex.spec.ts) · [Run invariants](../tests/integration/sdk-invariants-live.spec.ts)
+
+The starting Native SDK passed all four raw Copilot embedding cases and both token-exchange
+and catalog checks. Its `gpt-6-luna` Responses request returned `INVALID_REQUEST` with HTTP 400
+and the provider message “The requested model is not supported.” The two Chat Completions
+cases skipped because the catalog supplied no compatible endpoint declaration for that model.
+Refined Native, verified with Core ABI 4, matched these Copilot results and passed all 15 Codex
+assertions again. Each Native run recorded 21 passes, one provider refusal, and two skips across
+the four integration files.
+[Copilot generation](../tests/integration/copilot-generation.spec.ts) · [Raw embeddings](../tests/integration/copilot-embedding.spec.ts)
+
+The sealed npm install also passed all 15 Codex assertions under Node with the `worker`
+condition. The installed Core resolved its `dist-web` entry and reported the WASM backend
+before dispatch. The sealed install passed the MCP and A2A fixtures under both Node entry
+selections, with the same exact receipts, totals, MCP cancellation and recovery, and Seatbelt
+enforcement recorded on TypeScript. Under `worker`, Core, MCP, and Sandbox resolved their web
+entries, and A2A retained its Node entry.
+[MCP fixture](../test-human/live-ecosystem/mcp.mjs) · [A2A fixture](../test-human/live-ecosystem/a2a.mjs)
+
+The follow-up turn and history changes were verified in a fresh npm consumer against all 33
+archive hashes. The consumer selected Core ABI 4 under Node and selected the WASM web entry
+under the `worker` condition. Both selections passed the same 15 live Codex checks with
+`gpt-6-luna`. The wider provider matrix below records the earlier run.
+[Follow-up Native log](/tmp/sdk-refine-evidence/followup/live-native.log) ·
+[Follow-up WASM log](/tmp/sdk-refine-evidence/followup/live-wasm.log)
+
+The final stream seal repeated the same 15 checks on each backend with `gpt-6-luna` in a fresh
+npm install. Both passed. The installed assembler matched the final archive by SHA-256.
+[Final Native log](/tmp/sdk-refine-evidence/final-stream/live-native.log) ·
+[Final WASM log](/tmp/sdk-refine-evidence/final-stream/live-wasm.log) ·
+[Installed assembler digest](/tmp/sdk-refine-evidence/final-stream/live-assembler.sha256)
+
+The decision routing sample passed `split-deadlines` with all route and plan
+choices correct on starting and refined Native. The document selection sample passed
+`current-policy` on both. Each sample used one case and the same Codex model.
+[Decision routing](../samples/decision-tool-routing/benchmark.mts) · [Document selection](../samples/decision-document-selection/run.mts)
+
+The live Code Mode `FILTER-1` pilot passed its Code Mode-only arm with 2,267 billed tokens on
+starting Native and 2,277 on refined Native. In the direct-tools arm, the starting run used
+12,624 billed tokens and failed the expected-answer check. The refined run stopped after 14,330
+billed tokens when the next request could no longer fit the same 50,000-token reservation ceiling.
+The refined Code Mode-only result came from a separate run. This single-case pilot provides
+functional evidence for Code Mode and leaves the direct-tools comparison incomplete.
+[Code Mode benchmark](../test-human/benchmarks/code-mode/README.md)
+
+Starting Native also passed 20 live steering and lifecycle hook cases. The six medium-effort
+steering scenarios issued 17 HTTP 200 generation requests on both starting and refined Native.
+One hook case skipped because a second model was required for a model switch. The first refined
+run recorded 19 passes and a handler-policy failure after the provider requested both tools twice.
+That case passed on rerun. The full hook rerun failed a different assertion after the provider
+requested the missing-file read twice with distinct call IDs, once at step 1 and once at step 2.
+Original TypeScript and a starting Native rerun reproduced this failure under the same model
+and prompt. Both full Native reruns counted 12 passes, one failure, and one skip.
+[Hook suite](../tests/integration/hooks-live.spec.ts)
+
+The live worker-budget test expects a three-step final outcome. With `gpt-6-luna` both medium
+repeats on original TypeScript, starting Native, and refined Native ended with five steps. The
+forced finalizer, worker report, evidence, and lead answer assertions passed in all six medium
+repeats. The step assertion remains in place. The refined medium-effort follow-up case passed.
+The refined medium-effort chat sample run passed five cases covering catalog verification, three
+synthetic team tasks, and a live market workflow. The market checks cover agent delivery and
+research activity. The sample's market claims require independent review.
+[Steering tests](../tests/integration/session-steering-efforts-live.spec.ts) · [Worker budget tests](../tests/integration/team-budget-live.spec.ts)
+
+The bounded live Edge research run used Chromium, strict local workerd, and the project's Codex
+relay. It passed 13 of 17 checks. The relay recorded three HTTP 200 responses, and the worker
+produced 328 SSE events with one terminal event and authoritative usage for all three calls. The
+browser rendered progress for three native searches and 13 successful reads across four domains.
+The run closed without unsettled work or credential disclosure. This run used a profile of 14
+turns, 18 tool calls, and a 64,000-token budget. It failed the four provenance audit and final
+report checks, with zero audits and zero final report characters. The accounting report recorded
+84,683 tokens across the three completed model calls. The unchanged harness also
+raised `human artifact recorder is already finished` when a Wrangler stderr callback arrived
+after the summary was sealed. The full Foundry research profile was outside this run.
+[Live Edge harness](../test-human/edge-chat/live/cli.ts)
+
+Nine suites collected 36 skipped cases while official OpenAI, Gemini, TypeSafe, and the protocol
+gateway credentials were unset. The Codex document-input, invocation model override, chat sample
+model selection, and codex2claudecode gateway suites specify older OpenAI generation models and
+were left out of the live refinement runs.
 
 ## Codex
 

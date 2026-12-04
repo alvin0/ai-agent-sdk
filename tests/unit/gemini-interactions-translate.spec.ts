@@ -131,6 +131,35 @@ describe('Gemini Interactions SSE translation', () => {
     ])
   })
 
+  it('isolates cached delta actions by step kind and reopens the same opaque wire index', async () => {
+    const opaque = 'step-\ud800'
+    const other = 'step-\ufffd'
+    const chunks = await translate([
+      { event_type: 'step.start', index: opaque, step: { type: 'model_output' } },
+      { event_type: 'step.delta', index: opaque, delta: { type: 'text', text: 'first' } },
+      { event_type: 'step.start', index: other, step: { type: 'thought' } },
+      { event_type: 'step.delta', index: other, delta: { type: 'text', text: 'ignored' } },
+      { event_type: 'step.stop', index: opaque },
+      { event_type: 'step.start', index: opaque, step: { type: 'model_output' } },
+      { event_type: 'step.delta', index: opaque, delta: { type: 'text', text: 'second' } },
+      { event_type: 'interaction.completed', interaction: {
+        status: 'completed', usage: { total_input_tokens: 1, total_output_tokens: 2, total_tokens: 3 },
+      } },
+    ])
+    expect(chunks).toEqual([
+      { type: 'block-start', index: 0, blockType: 'text' },
+      { type: 'text-delta', index: 0, text: 'first' },
+      { type: 'block-start', index: 1, blockType: 'reasoning' },
+      { type: 'block-end', index: 0, block: { type: 'text', text: 'first' } },
+      { type: 'block-start', index: 2, blockType: 'text' },
+      { type: 'text-delta', index: 2, text: 'second' },
+      { type: 'block-end', index: 1, block: { type: 'reasoning', kind: 'summary', text: '', providerState: {} } },
+      { type: 'block-end', index: 2, block: { type: 'text', text: 'second' } },
+      { type: 'usage', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ])
+  })
+
   it('closes the source iterator when the consumer returns during an open step', async () => {
     let released = false
     async function* source(): AsyncIterable<ProtocolSseEvent> {

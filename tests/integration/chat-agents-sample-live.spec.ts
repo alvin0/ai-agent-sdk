@@ -23,10 +23,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileCodexAuthStore } from '@alvin0/ai-agent-sdk-auth-node/codex'
+import { codexLiveSwitchModel } from '../helpers/live-model-policy.ts'
 
 const PROVIDER = 'codex'
-const PRIMARY_MODEL = 'gpt-5.6-luna'
-const SECONDARY_MODEL = 'gpt-reserve'
+const PRIMARY_MODEL = 'gpt-6-luna'
+const SECONDARY_MODEL = codexLiveSwitchModel(PRIMARY_MODEL)
 
 const root = mkdtempSync(join(tmpdir(), 'chat-agents-live-'))
 mkdirSync(join(root, 'workspace'), { recursive: true })

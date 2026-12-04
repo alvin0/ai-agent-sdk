@@ -148,6 +148,11 @@ impl StreamAdmission {
     }
 
     #[napi]
+    pub fn check_window(&mut self, events: f64, serialized_bytes: f64) -> f64 {
+        self.inner.check_window(events, serialized_bytes)
+    }
+
+    #[napi]
     pub fn observe(&mut self, kind: f64, index: Option<f64>) -> Result<u32> {
         let kind = protocol::ChunkKind::try_from(kind).map_err(binding_error)?;
         Ok(self.inner.observe(kind, index) as u32)

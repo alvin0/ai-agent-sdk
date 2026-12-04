@@ -1,15 +1,14 @@
 import type { AgentDefinitionInput } from './definition.ts'
+import {
+  DEFINITION_LIMIT_ERRORS, nonemptyDefinitionInstructions, nonemptyDefinitionText,
+  validDefinitionId, validateDefinitionLimits,
+} from './definition-policy.ts'
 import type { ToolDefinition } from '../tool/definition.ts'
 import { SKILL_TOOL_NAMES, validateSkillId, validateSkillSource } from '../skill/index.ts'
 
-const ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/
-
 export function validateDefinition(input: AgentDefinitionInput): void {
   validateIdentity(input)
-  validateTurns(input)
-  validateModelBounds(input)
-  validateModalities(input)
-  validateToolCallLimit(input)
+  if (!validateDefinitionLimits(input)) validateCompatibleLimits(input)
   const names = validateHostTools(input)
   validateNativeTools(input, names)
   validateReservedNames(input, names)
@@ -18,37 +17,44 @@ export function validateDefinition(input: AgentDefinitionInput): void {
 }
 
 function validateIdentity(input: AgentDefinitionInput): void {
-  if (!ID_PATTERN.test(input.id)) {
+  if (!validDefinitionId(input.id)) {
     throw new TypeError('agent id must start with a letter and contain only letters, numbers, _ or -')
   }
   for (const [field, value] of [
     ['name', input.name], ['description', input.description], ['provider', input.provider],
     ['model', input.model], ['effort', input.effort],
   ] as const) {
-    if (value !== undefined && value.trim().length === 0) {
+    if (value !== undefined && !nonemptyDefinitionText(value)) {
       throw new TypeError(`agent ${field} must be a non-empty string`)
     }
   }
-  if (input.instructions.trim().length === 0) {
+  if (!nonemptyDefinitionInstructions(input)) {
     throw new TypeError('agent instructions must be a non-empty string')
   }
+}
+
+function validateCompatibleLimits(input: AgentDefinitionInput): void {
+  validateTurns(input)
+  validateModelBounds(input)
+  validateModalities(input)
+  validateToolCallLimit(input)
 }
 
 function validateTurns(input: AgentDefinitionInput): void {
   if (input.maxTurns !== undefined && input.maxTurns !== 'auto'
     && (!Number.isSafeInteger(input.maxTurns) || input.maxTurns < 1)) {
-    throw new RangeError("agent maxTurns must be a positive safe integer or 'auto'")
+    throw new RangeError(DEFINITION_LIMIT_ERRORS[0])
   }
 }
 
 function validateModelBounds(input: AgentDefinitionInput): void {
   if (input.maxTokens !== undefined
     && (!Number.isSafeInteger(input.maxTokens) || input.maxTokens < 1)) {
-    throw new RangeError('agent maxTokens must be a positive safe integer')
+    throw new RangeError(DEFINITION_LIMIT_ERRORS[1])
   }
   if (input.contextWindow !== undefined
     && (!Number.isSafeInteger(input.contextWindow) || input.contextWindow < 1)) {
-    throw new RangeError('agent contextWindow must be a positive safe integer')
+    throw new RangeError(DEFINITION_LIMIT_ERRORS[2])
   }
 }
 
@@ -56,14 +62,14 @@ function validateModalities(input: AgentDefinitionInput): void {
   if (input.inputModalities !== undefined
     && (input.inputModalities.length === 0
       || new Set(input.inputModalities).size !== input.inputModalities.length)) {
-    throw new RangeError('agent inputModalities must be non-empty and unique')
+    throw new RangeError(DEFINITION_LIMIT_ERRORS[3])
   }
 }
 
 function validateToolCallLimit(input: AgentDefinitionInput): void {
   if (input.maxToolCalls !== undefined && input.maxToolCalls !== 'auto'
     && (!Number.isInteger(input.maxToolCalls) || input.maxToolCalls < 1)) {
-    throw new RangeError("agent maxToolCalls must be a positive integer or 'auto'")
+    throw new RangeError(DEFINITION_LIMIT_ERRORS[4])
   }
 }
 

@@ -103,18 +103,46 @@ export function supportSafeErrors(
 ): readonly SupportSafeError[] {
   const { usageCoverage, possiblyBilled, limit } = options
   const candidates = providerCandidates(calls, usageCoverage, possiblyBilled)
+  if (rawErrors.length === 0 && candidates.length === 0) return Object.freeze([])
+  const index = indexProviderCandidates(candidates, rawErrors.length)
   const used = new Set<number>()
   const projected = rawErrors.map(raw => {
     const source = objectValue(raw)
     const code = safeCode(ownData(source, 'code', false))
-    const index = candidates.findIndex((row, candidateIndex) => !used.has(candidateIndex) && row.code === code)
-    if (index < 0) return genericError(raw, usageCoverage, possiblyBilled)
-    used.add(index)
-    return candidates[index]?.value ?? genericError(raw, usageCoverage, possiblyBilled)
+    const match = index === undefined
+      ? candidates.findIndex((row, candidateIndex) => !used.has(candidateIndex) && row.code === code)
+      : nextCandidate(index.get(code))
+    if (match < 0) return genericError(raw, usageCoverage, possiblyBilled)
+    used.add(match)
+    return candidates[match]?.value ?? genericError(raw, usageCoverage, possiblyBilled)
   })
   for (const [index, row] of candidates.entries()) {
     if (projected.length >= limit) break
     if (!used.has(index)) projected.push(row.value)
   }
   return Object.freeze(projected)
+}
+
+interface CandidateGroup {
+  readonly indexes: number[]
+  next: number
+}
+
+function indexProviderCandidates(
+  candidates: readonly ProviderFailureCandidate[], rawCount: number,
+): Map<string, CandidateGroup> | undefined {
+  // Small or sparse match batches cost less to scan than to index.
+  if (rawCount < 48 || candidates.length < 32 || candidates.length > rawCount * 4) return undefined
+  const groups = new Map<string, CandidateGroup>()
+  for (const [index, candidate] of candidates.entries()) {
+    const existing = groups.get(candidate.code)
+    if (existing === undefined) groups.set(candidate.code, { indexes: [index], next: 0 })
+    else existing.indexes.push(index)
+  }
+  return groups
+}
+
+function nextCandidate(group: CandidateGroup | undefined): number {
+  if (group === undefined) return -1
+  return group.indexes[group.next++] ?? -1
 }

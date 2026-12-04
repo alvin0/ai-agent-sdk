@@ -123,6 +123,9 @@ function testStrictLocal(standards: string, addon: string): void {
   assert.deepEqual(recovered, { ...(wasm as object), wireCalls: 0 })
   const native = prepareConsumer('native', 'standards', [coreTarball, protocolTarball, addon])
   assertFixture(nodeEvidence(process.execPath, native), 'Node native', 'native')
+  if (protocol.slug === 'protocol-gemini-interactions') {
+    run(process.execPath, ['native-request-plan.mjs'], native)
+  }
   assertFixture(nodeEvidence('bun', native), 'Bun native', 'native')
   const fallback = nodeEvidence(process.execPath, native, ['--conditions=edge-light'])
   assertFixture(fallback, 'TypeScript fallback', 'typescript')
@@ -157,6 +160,11 @@ function testOriginalCore(core: string, wire: string | undefined): void {
   if (wire === undefined) return
   const original = prepareConsumer('original', 'standards', [core, wire])
   assertFixture(nodeEvidence(process.execPath, original), 'Original protocol and core', 'typescript')
+  const originalWire = prepareConsumer('original-wire', 'standards', [coreTarball, wire])
+  assertFixture(nodeEvidence(process.execPath, originalWire), 'Original codec with WASM core', 'typescript', 'wasm')
+  if (nativeTarball === undefined) return
+  const nativeCore = prepareConsumer('original-wire-native', 'standards', [coreTarball, wire, nativeTarball])
+  assertFixture(nodeEvidence(process.execPath, nativeCore), 'Original codec with Native core', 'typescript', 'native')
 }
 
 function nodeEvidence(command: string, consumer: string, args: readonly string[] = []): unknown {

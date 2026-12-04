@@ -9,6 +9,7 @@ pub mod attempts;
 pub mod catalog_cache;
 #[cfg(feature = "wire-openai-chat-completions")]
 pub mod chat;
+pub mod compaction_config;
 pub mod compaction_state;
 pub mod context_section;
 pub mod delivery;
@@ -45,6 +46,7 @@ pub mod team_policy;
 pub mod team_settlement;
 pub mod trace_index;
 pub mod turn;
+pub mod turn_config;
 mod typed_array;
 
 use napi::bindgen_prelude::Error;
@@ -59,7 +61,7 @@ fn binding_error(error: impl std::fmt::Display) -> Error {
 #[napi(js_name = "nativeSdkAbi")]
 pub fn native_sdk_abi(package: String) -> u32 {
     match package.as_str() {
-        "core" => 3,
+        "core" => 6,
         "protocol-responses" if cfg!(feature = "wire-responses") => 2,
         "protocol-openai-chat-completions" if cfg!(feature = "wire-openai-chat-completions") => 2,
         "protocol-anthropic-messages" if cfg!(feature = "wire-anthropic-messages") => 1,

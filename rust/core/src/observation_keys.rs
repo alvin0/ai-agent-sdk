@@ -1,3 +1,7 @@
+mod redaction;
+
+pub use redaction::{ObservationRedactionScanner, redact_inline_secrets};
+
 const SECRET: u32 = 1;
 const CONTENT: u32 = 2;
 const SAFE_HEADER: u32 = 4;

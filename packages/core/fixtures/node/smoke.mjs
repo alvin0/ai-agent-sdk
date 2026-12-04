@@ -39,7 +39,8 @@ async function runSmoke() {
   console.log('node:pass')
 }
 
-runSmoke().catch(error => {
+export const smoke = runSmoke()
+smoke.catch(error => {
   console.error(error)
   process.exitCode = 1
 })

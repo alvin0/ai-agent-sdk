@@ -2,7 +2,7 @@ import { getPersistentWireRuntime, getWireRuntime, type WireRuntime } from './in
 
 export const chatFinish = { pending: 0, other: 1, length: 2, tools: 3, filter: 4, stop: 5 } as const
 export const chatFlush = { none: 0, assistant: 1, userText: 2, userParts: 3, discard: 4 } as const
-export const chatPart = { ignored: 0, text: 1, image: 2, call: 3, result: 4 } as const
+export const chatGroupParts = { text: 1, image: 2, call: 4 } as const
 
 type StreamPolicy = InstanceType<WireRuntime['ChatStreamPolicy']>
 
@@ -37,28 +37,40 @@ export function createChatStreamPolicy(): StreamPolicy {
   return new Policy()
 }
 
-export function chatMessagePlan(kinds: Uint8Array, assistant: boolean): Uint8Array {
+let groupActions: {
+  readonly runtime: WireRuntime
+  readonly plan: WireRuntime['chatMessagePlan']
+  readonly actions: Uint8Array
+} | undefined
+
+export function chatGroupAction(parts: number, assistant: boolean): number {
   const rust = getWireRuntime()
-  if (rust !== undefined) return rust.chatMessagePlan(kinds, assistant)
-  const plan = new Uint8Array(kinds.length + 1)
-  let group = 0
-  for (const [index, kind] of kinds.entries()) {
-    if (kind === chatPart.result) {
-      plan[index] = compatibilityFlush(group, assistant)
-      group = 0
-    } else if (kind !== chatPart.ignored) {
-      group |= 1 << kind
-    }
+  if (rust === undefined) return compatibilityFlush(parts, assistant)
+  const plan = rust.chatMessagePlan
+  if (groupActions?.runtime !== rust || groupActions.plan !== plan) {
+    groupActions = { runtime: rust, plan, actions: new Uint8Array(16) }
   }
-  plan[kinds.length] = compatibilityFlush(group, assistant)
-  return plan
+
+  // A group's flush depends only on role and presence of text, images and calls.
+  const actions = groupActions.actions
+  const index = parts | (assistant ? 8 : 0)
+  const cached = actions[index]!
+  if (cached !== 0) return cached - 1
+  const kinds = Uint8Array.of(
+    (parts & chatGroupParts.text) === 0 ? 0 : 1,
+    (parts & chatGroupParts.image) === 0 ? 0 : 2,
+    (parts & chatGroupParts.call) === 0 ? 0 : 3,
+  )
+  const action = Reflect.apply(plan, rust, [kinds, assistant])[3]!
+  actions[index] = action + 1
+  return action
 }
 
 function compatibilityFlush(group: number, assistant: boolean): number {
   if (group === 0) return chatFlush.none
   if (assistant) return chatFlush.assistant
-  if ((group & (1 << chatPart.image)) !== 0) return chatFlush.userParts
-  return (group & (1 << chatPart.text)) !== 0 ? chatFlush.userText : chatFlush.discard
+  if ((group & chatGroupParts.image) !== 0) return chatFlush.userParts
+  return (group & chatGroupParts.text) !== 0 ? chatFlush.userText : chatFlush.discard
 }
 
 export function chatToolOrder<T>(entries: [number, T][]): [number, T][] {

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { loadHooksSettings } from '../src/index.ts'
@@ -8,7 +8,7 @@ useProjectFixture()
 
 describe('settings loader', () => {
   it('resolves relative direct commands from the project directory', async ({ skip }) => {
-    const executable = relative(projectDir, process.execPath)
+    const executable = relative(realpathSync(projectDir), process.execPath)
     if (isAbsolute(executable)) skip()
     const program = script('console.log(JSON.stringify({ systemMessage: "ready" }))')
     writeFileSync(join(projectDir, 'settings.json'), JSON.stringify({ hooks: {

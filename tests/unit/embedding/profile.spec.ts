@@ -348,4 +348,44 @@ describe('deriveSpaceId', () => {
 
     expect(new Set([left, right, escaped]).size).toBe(3)
   })
+
+  it('preserves UTF-16 code units and reads the tuple in order', () => {
+    const base = profileOf(rngOf(0x1234), {
+      compatibilityIdentity: 'a\ud800|b',
+      dimensions: 1e21,
+      representation: 'dense-float32',
+      normalization: 'none',
+      postProcessing: { kind: 'l2-renormalize', revision: 'r\udfff\\' },
+      profileRevision: 'r|1',
+    })
+    const reads: string[] = []
+    const wrapped = new Proxy(base, {
+      get(target, key, receiver) {
+        reads.push(String(key))
+        const value = Reflect.get(target, key, receiver)
+        return key === 'postProcessing' ? new Proxy(value as object, {
+          get(post, name, owner) { reads.push(String(name)); return Reflect.get(post, name, owner) },
+        }) : value
+      },
+    })
+    expect(deriveSpaceId(wrapped)).toBe('emb:1|a\ud800\\|b|1e+21|dense-float32|none|l2-renormalize:r\udfff\\\\|r\\|1')
+    expect(reads).toEqual([
+      'compatibilityIdentity', 'dimensions', 'representation', 'normalization',
+      'postProcessing', 'kind', 'revision', 'profileRevision',
+    ])
+    expect(isSpaceCompatible(wrapped, base)).toBe(true)
+    expect(isSpaceCompatible(wrapped, { ...base, compatibilityIdentity: 'a\ufffd|b' })).toBe(false)
+  })
+
+  it('stops reading fields after a caller-supplied component throws', () => {
+    const thrown = new Error('embedding profile read failed')
+    const reads: string[] = []
+    const profile = {
+      get compatibilityIdentity() { reads.push('identity'); return 'route:model' },
+      get dimensions(): number { reads.push('width'); throw thrown },
+      get representation() { reads.push('representation'); return 'dense-float32' },
+    } as EmbeddingProfile
+    expect(() => deriveSpaceId(profile)).toThrow(thrown)
+    expect(reads).toEqual(['identity', 'width'])
+  })
 })

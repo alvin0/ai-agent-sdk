@@ -40,12 +40,14 @@ export async function prepareWorkRound(state: TurnState): Promise<boolean> {
 
 export async function requestRound(state: TurnState) {
   const step = state.steps + 1
-  const round = await requestModelRound(state, { ...state, step,
-    phase: roundPhase(state.options, state.dedicatedFinalOutput), position: state.position() })
+  const { options, signal, emit, emitMaintenance, root, turn, dedicatedFinalOutput, finalContext, workSteps } = state
+  const round = await requestModelRound(state, { options, signal, emit, emitMaintenance, root, turn, step,
+    phase: roundPhase(options, dedicatedFinalOutput), position: state.position() })
   state.steps++
   if (round.report !== undefined) state.modelCallReports.push(round.report)
   state.usageStop = roundUsageStop(state.options, round)
-  const decision = await processModelRound({ ...state, limit: state.finalizeUntil ?? state.maxSteps }, round, step)
+  const decision = await processModelRound({ finalContext, workSteps, dedicatedFinalOutput, usageStop: state.usageStop,
+    limit: state.finalizeUntil ?? state.maxSteps }, round, step)
   return { step, round, decision }
 }
 
@@ -57,7 +59,9 @@ function recordDispatch(state: TurnState, round: Round, prepared: Prepared, sche
     })))
   }
   state.toolCalls += scheduled.budgeted
-  const reminders = { ...state, maxToolCalls: state.bounds.maxToolCalls, budgetIsAWall: prepared.budgetIsAWall }
+  const { toolCalls, budgetReminders, budgetRemindersSent, overBudgetNoticesSent, appendBudgetNotice } = state
+  const reminders = { toolCalls, budgetReminders, budgetRemindersSent, overBudgetNoticesSent, appendBudgetNotice,
+    maxToolCalls: state.bounds.maxToolCalls, budgetIsAWall: prepared.budgetIsAWall }
   remindToolBudget(reminders)
   state.budgetRemindersSent = reminders.budgetRemindersSent
   state.overBudgetNoticesSent = reminders.overBudgetNoticesSent
@@ -65,8 +69,10 @@ function recordDispatch(state: TurnState, round: Round, prepared: Prepared, sche
 
 function recordProgress(state: TurnState, round: Round, prepared: Prepared, scheduled: Scheduled) {
   state.actionSteps.push(prepared.actionPattern)
-  const progress = { ...state, repeatedLimit: prepared.repeatedLimitBeforeDispatch }
-  recordToolResults(progress, round.calls, scheduled.results)
+  const { options, bounds, consecutiveErrors, lastRepeat, successfulCalls } = state
+  const progress = { options, bounds, consecutiveErrors, lastRepeat, successfulCalls,
+    repeatedLimit: prepared.repeatedLimitBeforeDispatch }
+  recordToolResults(progress, round.calls, scheduled.results, prepared.keys)
   state.consecutiveErrors = progress.consecutiveErrors
   state.lastRepeat = progress.lastRepeat
   warnToolCycle(state.options, prepared.projectedCycle, state.bounds.toolCycleWarningAt)
@@ -112,8 +118,8 @@ async function finishDispatch(state: TurnState, details: {
 }
 
 export async function dispatchWorkRound(state: TurnState, round: Round, step: number) {
-  const prepared = prepareDispatch({ ...state, round })
-  const scheduled = await dispatchRoundTools({ ...state, ...prepared, round, step })
+  const prepared = prepareDispatch(state, round)
+  const scheduled = await dispatchRoundTools(state, prepared, round, step)
   recordDispatch(state, round, prepared, scheduled)
   const afterToolBatch = state.options.hooks?.afterToolBatch
   if (afterToolBatch !== undefined && scheduled.results.length > 0) {

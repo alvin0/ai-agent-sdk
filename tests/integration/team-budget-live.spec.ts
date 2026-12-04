@@ -5,14 +5,15 @@ import { ModelRegistry } from '@alvin0/ai-agent-sdk-core'
 import { createManagedAgentTeam, defineAgent, defineTool } from '@alvin0/ai-agent-sdk-core/agent'
 import type { AgentRunEvent } from '@alvin0/ai-agent-sdk-core/agent'
 import { codexNodeAdapter } from '@alvin0/ai-agent-sdk-auth-node/codex'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
-const model = process.env.CHAT_AGENTS_LIVE_MODEL ?? 'gpt-reserve'
+const model = decisionSampleModel(process.env.CHAT_AGENTS_LIVE_MODEL)
 const output = resolve('samples/chat-agents/.data/live-budget', new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(output, { recursive: true })
 const cases = ['medium', 'high', 'max'].flatMap(effort => [1, 2].map(repeat => ({ effort, repeat })))
 
 describe('live worker budget finalization', () => {
-  it.each(cases)('$effort / repeat $repeat', async ({ effort, repeat }) => {
+  async function verifyBudget(effort: string, id: string, confirmReport: boolean): Promise<void> {
     const registry = new ModelRegistry()
     registry.registerAdapter(['codex'], codexNodeAdapter())
     const events: AgentRunEvent[] = []
@@ -35,7 +36,10 @@ describe('live worker budget finalization', () => {
           },
         })],
       }),
-      workerSessionOptions: { runtimeLimits: { onExhausted: 'continue' } },
+      workerSessionOptions: { runtimeLimits: {
+        onExhausted: 'continue',
+        ...(confirmReport ? {} : { finalizeSteps: 0 }),
+      } },
       onWorkerEvent: (_name, event) => { events.push(event) },
     })
     const start = Date.now()
@@ -48,16 +52,25 @@ describe('live worker budget finalization', () => {
       const checks = {
         report: (report?.text.trim().length ?? 0) >= 60,
         finalizer: outcome?.reason.kind === 'budget-exhausted' && outcome.reason.forcedFinalAnswer === true,
-        bounded: outcome?.steps === 3,
+        bounded: confirmReport ? outcome !== undefined && outcome.steps <= 5 : outcome?.steps === 3,
         // A math block may render the same percentage as 20\% in LaTeX.
         evidence: /\b20\s*%/.test((report?.text ?? '').replaceAll('\\', ''))
           && /\b20\s*%/.test(lead.text.replaceAll('\\', '')),
         leadAnswer: lead.text.trim().length >= 60,
+        ...(confirmReport ? {
+          budgetedWork: outcome?.toolCalls === 2,
+          confirmed: outcome?.completed === true && outcome.completion !== undefined && report?.succeeded === true,
+        } : {}),
       }
-      const id = `${effort}-${repeat}`
       writeFileSync(join(output, `${id}.json`), JSON.stringify({ id, model, durationMs: Date.now() - start, checks, report, lead: lead.text, outcome }, null, 2))
       console.log(JSON.stringify({ id, checks }))
       expect(Object.values(checks).every(Boolean)).toBe(true)
     } finally { await team.dispose() }
-  }, 900_000)
+  }
+
+  it.each(cases)('$effort / repeat $repeat', ({ effort, repeat }) =>
+    verifyBudget(effort, `${effort}-${repeat}`, false), 900_000)
+
+  it('medium / default self-check', () =>
+    verifyBudget('medium', 'medium-default-self-check', true), 900_000)
 })

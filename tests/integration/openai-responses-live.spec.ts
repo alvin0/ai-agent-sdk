@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest'
 import { ModelRegistry, createTextMessage } from '@alvin0/ai-agent-sdk-core'
 import { openAiAdapter } from '@alvin0/ai-agent-sdk-provider-openai'
+import { liveGatewayModel } from '../helpers/live-model-policy.ts'
 
 const url = process.env.RESPONSE_URL
 const apiKey = process.env.RESPONSE_API_KEY
@@ -27,7 +28,7 @@ function registryFor(): ModelRegistry {
   registry.registerAdapter(['zenmux'], openAiAdapter({
     apiKey: apiKey as string,
     baseUrl: baseUrl as string,
-    models: [{ id: model as string }],
+    models: [{ id: liveGatewayModel(model as string) }],
   }))
   return registry
 }

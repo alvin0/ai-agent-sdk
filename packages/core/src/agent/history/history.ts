@@ -1,7 +1,6 @@
 import type { Message } from '../../message/index.ts'
 import { deepFreeze } from '../../primitives/index.ts'
 import { projectStoredHistory, projectStoredMessages } from './project.ts'
-import { recordAssistantIds, trackAssistantIds } from './assistant-tool-ids.ts'
 import {
   type SurfaceOp, type HistoryEvent, type HistoryEntry, type HistorySnapshot, type HistoryLimits,
   type ResolvedHistoryLimits,
@@ -20,7 +19,8 @@ import {
   snapshotEntries, assertEntriesWithinLimits, emptyValidationState, cloneValidationState,
   admitHistoryEntry, cloneHistoryCandidate, validateEntries, type SnapshotValidationState,
 } from './validation.ts'
-
+import { cloneHistoryValue, excludeHostClone, invalidateJournalRange,
+  recordJournalAppend, trackHistoryJournal } from './journal-indexes.ts'
 /** Append-only conversation history with a replaceable model-facing projection. */
 export class History {
   private readonly log: HistoryEntry[]
@@ -42,7 +42,7 @@ export class History {
     this.replacementGeneration = 0
     this.validationState = emptyValidationState()
     this.limits = resolveHistoryLimits(limits)
-    trackAssistantIds(this)
+    trackHistoryJournal(this, this.log)
   }
 
   private static hydrate(
@@ -59,7 +59,7 @@ export class History {
     const history = new History(limits)
     entries.forEach(entry => {
       history.log.push(entry)
-      recordAssistantIds(history, entry, history.log.length)
+      recordJournalAppend(history, entry, history.log.length)
     })
     history.replacementGeneration = entries.filter(entry => entry.surfaceOp !== 'append').length
     history.replaceValidationState(validationState)
@@ -89,13 +89,15 @@ export class History {
     // detached clone is measured again because accessors/toJSON on hostile
     // objects must not be able to make the preflight size authoritative.
     assertEntriesWithinLimits(sourceEntries, preflightLimits)
-    const clone = structuredClone(sourceEntries) as HistoryEntry[]
+    const clone = cloneHistoryValue(sourceEntries) as HistoryEntry[]
     const pruned = retention?.persist === 'drop-pruned' ? pruneSnapshotImages(clone, retention) : undefined
     const storedBytes = assertEntriesWithinLimits(clone, resolved)
     const validationState = validateEntries(clone, true)
-    return History.hydrate(clone.map(entry => deepFreeze(entry)), validationState, resolved, {
+    const history = History.hydrate(clone.map(entry => deepFreeze(entry)), validationState, resolved, {
       storedBytes, imageRetention: retention, ...pruned,
     })
+    excludeHostClone(history, clone)
+    return history
   }
 
   append(event: HistoryEvent, surfaceOp: SurfaceOp = 'append'): HistoryEntry {
@@ -121,7 +123,7 @@ export class History {
       this.commitStoredImageUpdates(retentionPlan.updates)
       candidates.forEach(entry => {
         this.log.push(entry)
-        recordAssistantIds(this, entry, this.log.length)
+        recordJournalAppend(this, entry, this.log.length)
       })
       this.replaceValidationState(state)
       this.storedBytes = totalBytes
@@ -164,16 +166,14 @@ export class History {
     const { entry: candidate, bytes: entryBytes } = cloneHistoryCandidate(
       this.log.length + 1, retentionPlan.events[0] ?? event, surfaceOp, this.limits,
     )
+    const nextStoredBytes = this.storedBytes - retentionPlan.storedByteDelta + entryBytes
+    if (nextStoredBytes > this.limits.maxBytes) return this.rejectOverBudget(candidate)
     try {
       admitHistoryEntry(candidate, this.validationState, true)
-      const nextStoredBytes = this.storedBytes - retentionPlan.storedByteDelta + entryBytes
-      if (nextStoredBytes > this.limits.maxBytes) {
-        throw new RangeError(`history reached its ${this.limits.maxBytes}-byte limit`)
-      }
       const entry = deepFreeze(candidate)
       this.commitStoredImageUpdates(retentionPlan.updates)
       this.log.push(entry)
-      recordAssistantIds(this, entry, this.log.length)
+      recordJournalAppend(this, entry, this.log.length)
       this.storedBytes = nextStoredBytes
       if (surfaceOp !== 'append') this.replacementGeneration++
       this.commitBatchRetention(retentionPlan, [entry])
@@ -183,6 +183,17 @@ export class History {
       // exceptional path so normal appends do not rescan the committed log.
       this.replaceValidationState(validateEntries(this.log, true))
       throw error
+    }
+  }
+
+  private rejectOverBudget(candidate: HistoryEntry): never {
+    // Preserve validation precedence without writing to the committed indexes.
+    const state = cloneValidationState(this.validationState)
+    try {
+      admitHistoryEntry(candidate, state, true)
+      throw new RangeError(`history reached its ${this.limits.maxBytes}-byte limit`)
+    } finally {
+      state.index.free?.()
     }
   }
 
@@ -342,6 +353,7 @@ export class History {
   }
 
   private commitStoredImageUpdates(updates: readonly StoredImageUpdate[]): void {
+    if (updates.length > 0) invalidateJournalRange(this)
     for (const update of updates) {
       this.log[update.seq - 1] = update.entry
       this.storedBytes -= update.byteDelta
@@ -382,9 +394,7 @@ export class History {
   }
 }
 
-/** Detect custom history views without reading their entries eagerly. */
 export const canonicalHistoryEntries = History.prototype.entries
-
 export type {
   SurfaceOp, CompactionBackoffReason, HistoryEvent, HistoryEntry, HistorySnapshot, HistoryLimits,
 } from './types.ts'

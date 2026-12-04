@@ -1,6 +1,7 @@
 import type { ContentBlock, ToolCallBlock } from '../../message/index.ts'
 import { freezeMessage, type Message } from '../../message/index.ts'
 import { MessageId, type ToolCallId } from '../../primitives/index.ts'
+import { utf16StringFromWords } from '../../primitives/utf16.ts'
 import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
 import { isStoredHistoryMessages } from './project.ts'
 import { encodeToolPairing } from './normalize-metadata.ts'
@@ -17,19 +18,27 @@ const SKIP_ROW = 0xffff_ffff
 function normalizeStored(messages: readonly Message[], runtime: RustRuntime): readonly Message[] {
   const metadata = encodeToolPairing(messages)
   if (metadata.length === 0) return Object.freeze([...messages])
-  const plan = runtime.planHistoryToolPairing(metadata)
+  const plan = planToolPairing(runtime, metadata)
   if (plan.length === 0) return Object.freeze([...messages])
   return applyToolPairing(messages, plan)
+}
+
+function planToolPairing(runtime: RustRuntime, words: readonly number[]): Uint32Array {
+  if (runtime.planHistoryToolPairingText === undefined || words.some(word => word > 0xffff)) {
+    return runtime.planHistoryToolPairing(Uint32Array.from(words))
+  }
+  return runtime.planHistoryToolPairingText(utf16StringFromWords(words))
 }
 
 function applyToolPairing(messages: readonly Message[], plan: Uint32Array): readonly Message[] {
   const result: Message[] = []
   let cursor = 0
-  for (const [row, message] of messages.entries()) {
+  for (let row = 0; row < messages.length; row++) {
     if (plan[cursor] === row && plan[cursor + 1] === SKIP_ROW) {
       cursor += 2
       continue
     }
+    const message = messages[row]!
     result.push(message)
     while (plan[cursor] === row) {
       const call = message.content[plan[cursor + 1]!] as ToolCallBlock
@@ -55,11 +64,11 @@ function normalizeCompatible(messages: readonly Message[]): readonly Message[] {
 }
 
 function answeredToolCalls(messages: readonly Message[]): ReadonlySet<ToolCallId> {
-  const calls = new Map<ToolCallId, { call: ToolCallBlock; owner: Message }>()
+  const calls = new Set<ToolCallId>()
   const answered = new Set<ToolCallId>()
   for (const message of messages) {
     for (const block of message.content) {
-      if (block.type === 'tool-call') calls.set(block.id, { call: block, owner: message })
+      if (block.type === 'tool-call') calls.add(block.id)
       if (block.type === 'tool-result' && calls.has(block.toolCallId)) answered.add(block.toolCallId)
     }
   }

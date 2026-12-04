@@ -1,7 +1,10 @@
+use crate::typed_array::{typed_array_elements, unpack_f64_words};
 use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::memory;
 use napi::Env;
-use napi::bindgen_prelude::{Float64Array, Float64ArraySlice, Function, Result, Uint32Array, Uint32ArraySlice};
+use napi::bindgen_prelude::{
+    Float64Array, Float64ArraySlice, Function, Result, Uint32Array, Uint32ArraySlice, Utf16String,
+};
 use napi_derive::napi;
 use std::cell::RefCell;
 
@@ -54,8 +57,82 @@ pub fn estimate_context_cost(env: Env, words: Float64ArraySlice<'_>) -> Result<F
 }
 
 #[napi]
+pub fn estimate_context_cost_packed(words: Utf16String, float64_words: bool) -> Result<Float64Array> {
+    let result = if float64_words {
+        let floats = unpack_f64_words(&words).ok_or_else(|| binding_error("expected packed context cost words"))?;
+        memory::estimate_context_cost_words(floats)
+    } else {
+        memory::estimate_context_cost_words(words.iter().copied().map(f64::from))
+    };
+    result.map(Float64Array::from).map_err(binding_error)
+}
+
+#[napi]
+pub fn estimate_context_cost_packed_header(
+    body: Utf16String,
+    system_length: f64,
+    message_count: f64,
+    schema_count: f64,
+) -> Result<Float64Array> {
+    let header = [system_length, message_count, schema_count];
+    let words = header.into_iter().chain(body.iter().copied().map(f64::from));
+    memory::estimate_context_cost_words(words)
+        .map(Float64Array::from)
+        .map_err(binding_error)
+}
+
+#[napi]
+pub fn estimate_context_cost_packed_sparse(
+    body: Utf16String,
+    system_length: f64,
+    message_count: f64,
+    schema_count: f64,
+) -> Result<Float64Array> {
+    let header = [system_length, message_count, schema_count];
+    let words = header.into_iter().chain(sparse_context_words(&body)?);
+    memory::estimate_context_cost_words(words)
+        .map(Float64Array::from)
+        .map_err(binding_error)
+}
+
+fn sparse_context_words(packed: &[u16]) -> Result<impl Iterator<Item = f64> + '_> {
+    let invalid = || binding_error("expected sparse context cost words");
+    let (&count, data) = packed.split_first().ok_or_else(invalid)?;
+    let count = usize::from(count);
+    let (encoded_offsets, rest) = data.split_at_checked(count * 2).ok_or_else(invalid)?;
+    let (encoded_values, body) = rest.split_at_checked(count * 4).ok_or_else(invalid)?;
+    let offsets = encoded_offsets
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[low, high]| usize::from(low) | (usize::from(high) << 16));
+    let mut previous = None;
+    for offset in offsets.clone() {
+        if offset >= body.len() || previous.is_some_and(|prior| prior >= offset) {
+            return Err(invalid());
+        }
+        previous = Some(offset);
+    }
+    let values = unpack_f64_words(encoded_values).ok_or_else(invalid)?;
+    let mut patches = offsets.zip(values).peekable();
+    Ok(body.iter().copied().enumerate().map(move |(index, word)| {
+        patches
+            .next_if(|&(offset, _)| offset == index)
+            .map_or(f64::from(word), |(_, value)| value)
+    }))
+}
+
+#[napi]
 pub fn plan_history_tool_pairing(env: Env, words: Uint32ArraySlice<'_>) -> Result<Uint32Array> {
     let words = prepare_typed_array(&env, &words)?;
+    memory::plan_history_tool_pairing(&words)
+        .map(Uint32Array::from)
+        .map_err(binding_error)
+}
+
+#[napi]
+pub fn plan_history_tool_pairing_text(words: Utf16String) -> Result<Uint32Array> {
+    let words: Vec<u32> = words.iter().copied().map(u32::from).collect();
     memory::plan_history_tool_pairing(&words)
         .map(Uint32Array::from)
         .map_err(binding_error)
@@ -83,15 +160,33 @@ pub fn project_history_indexes(env: Env, entry_count: u32, codes: Uint32ArraySli
 }
 
 #[napi]
+pub fn project_history_indexes_text(entry_count: u32, codes: Utf16String) -> Result<Uint32Array> {
+    memory::project_history_indexes_words(entry_count, codes.iter().copied().map(u32::from))
+        .map(Uint32Array::from)
+        .map_err(binding_error)
+}
+
+#[napi]
 pub fn compactable_prefix_length(
     env: Env,
     estimates: Float64ArraySlice<'_>,
     tool_blocks: Uint32ArraySlice<'_>,
     retain_tokens: f64,
 ) -> Result<u32> {
-    let estimates = prepare_typed_array(&env, &estimates)?;
+    let estimates = typed_array_elements(&estimates)?;
     let tool_blocks = prepare_typed_array(&env, &tool_blocks)?;
-    memory::compactable_prefix_length(&estimates, &tool_blocks, retain_tokens).map_err(binding_error)
+    memory::compactable_prefix_with_estimates(estimates, &tool_blocks, retain_tokens, binding_error)
+}
+
+#[napi]
+pub fn compactable_prefix_length_text(
+    estimates: Float64ArraySlice<'_>,
+    tool_blocks: Utf16String,
+    retain_tokens: f64,
+) -> Result<u32> {
+    let estimates = typed_array_elements(&estimates)?;
+    let tool_blocks: Vec<u32> = tool_blocks.iter().copied().map(u32::from).collect();
+    memory::compactable_prefix_with_estimates(estimates, &tool_blocks, retain_tokens, binding_error)
 }
 
 #[napi]

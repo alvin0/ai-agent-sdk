@@ -1,5 +1,7 @@
 //! Round boundaries and the eligibility of queued session inputs.
 
+pub mod limits;
+
 use std::fmt;
 
 /// Whether the host's pending inputs can extend the active run.

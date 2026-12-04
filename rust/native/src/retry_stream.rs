@@ -20,6 +20,12 @@ impl RetryReasoningPrefix {
         Self(RefCell::new(retry_stream::ReasoningPrefix::new(cap)))
     }
 
+    #[napi]
+    pub fn hold_delta(&self) -> Result<bool> {
+        let mut prefix = self.0.try_borrow_mut().map_err(crate::binding_error)?;
+        Ok(prefix.hold_reasoning())
+    }
+
     #[napi(ts_args_type = "read: (fact: number) => number")]
     pub fn hold(&self, read: Function<'_, u32, u32>) -> Result<bool> {
         let mut prefix = self.0.try_borrow_mut().map_err(crate::binding_error)?;

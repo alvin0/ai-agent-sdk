@@ -75,16 +75,23 @@ fn round_text_phases(words: &[u8]) -> Vec<u8> {
         return vec![3; candidates.len()];
     }
     let boundary = candidates.iter().rposition(|kind| *kind == NATIVE_TOOL_CALL);
-    let through_boundary = policy & 2 != 0;
-    (0..candidates.len())
-        .map(|position| {
-            if boundary.is_some_and(|last| position < last || (through_boundary && position == last)) {
-                3
-            } else {
-                1
-            }
-        })
-        .collect()
+    let end = commentary_end(candidates.len(), boundary.map_or(0, |position| position + 1), policy);
+    let mut phases = vec![1; candidates.len()];
+    if let Some(prefix) = phases.get_mut(..end) {
+        prefix.fill(3);
+    }
+    phases
+}
+
+/// Return the exclusive end of commentary given a one-based boundary, or
+/// zero when there is no boundary. Every position before the end is marked.
+#[must_use]
+pub fn commentary_end(length: usize, boundary: usize, policy: u8) -> usize {
+    if policy & 1 != 0 {
+        return length;
+    }
+    let excluded = usize::from(policy & 2 == 0);
+    boundary.saturating_sub(excluded).min(length)
 }
 
 fn preferred_text(text: &[u8]) -> Vec<u8> {

@@ -8,9 +8,11 @@ import { timerMs } from '../loop/turn/config.ts'
 import { type Message } from '../../message/index.ts'
 import type { CallConfig } from '../../contract/index.ts'
 import { detachedFrozen } from '../../primitives/index.ts'
+import { isDetachedPlainSnapshot } from '../../primitives/snapshot.ts'
 import { runTurn, type RunTurnOptions } from '../loop/run-turn.ts'
 import { AwaitedEventQueue } from '../loop/queue.ts'
 import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
+import { MarkerTest, matchesAnswerMarker, splitAnswerMarkerDelta, stripAnswerMarker } from './support/marker-text.ts'
 import type { AgentEvent, TurnBounds, TurnHooks, TurnOutcome } from '../loop/types.ts'
 import type { ToolCatalog } from '../tool/registry.ts'
 import { waitForSettlement } from '../../async/index.ts'
@@ -226,12 +228,12 @@ async function emitAgentTextDelta(
   event: Extract<AgentRunEvent, { type: 'text-delta' }>, tails: Map<number, string>,
   emitRaw: (event: AgentRunEvent) => Promise<void>,
 ): Promise<void> {
-  const text = ((tails.get(event.index) ?? '') + event.text).replaceAll(UNCHANGED_ANSWER_MARKER, '')
-  let suffix = Math.min(text.length, UNCHANGED_ANSWER_MARKER.length - 1)
-  while (suffix > 0 && !UNCHANGED_ANSWER_MARKER.startsWith(text.slice(-suffix))) suffix--
-  tails.set(event.index, suffix === 0 ? '' : text.slice(-suffix))
-  const safe = suffix === 0 ? text : text.slice(0, -suffix)
-  if (safe !== '') await emitRaw({ ...event, text: safe })
+  const { safe, tail } = splitAnswerMarkerDelta((tails.get(event.index) ?? '') + event.text)
+  tails.set(event.index, tail)
+  if (safe !== '') {
+    const visible = isDetachedPlainSnapshot(event) && safe === event.text ? event : { ...event, text: safe }
+    await emitRaw(visible)
+  }
 }
 
 async function emitAgentTextEnd(
@@ -241,7 +243,8 @@ async function emitAgentTextEnd(
   const tail = tails.get(event.index) ?? ''
   tails.delete(event.index)
   if (tail !== '' && !event.incomplete) await emitRaw({ ...event, type: 'text-delta', text: tail })
-  await emitRaw({ ...event, text: event.text.replaceAll(UNCHANGED_ANSWER_MARKER, '') })
+  if (isDetachedPlainSnapshot(event) && !matchesAnswerMarker(event.text, MarkerTest.contains)) await emitRaw(event)
+  else await emitRaw({ ...event, text: stripAnswerMarker(event.text) })
 }
 
 function createAgentEmitter(emitRaw: (event: AgentRunEvent) => Promise<void>): (event: AgentRunEvent) => Promise<void> {

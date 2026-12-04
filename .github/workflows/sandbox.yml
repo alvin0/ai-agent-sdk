@@ -11,6 +11,15 @@ on:
     paths:
       - 'packages/sandbox/**'
       - 'packages/sandbox-node/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust/core/**'
+      - 'rust/native/**'
+      - 'rust/npm/**'
+      - 'rust/wasm/**'
+      - 'scripts/build-rust-artifacts.mts'
+      - 'scripts/setup-rust-runtime.mts'
+      - 'scripts/rust-build/**'
       - 'scripts/acceptance-sandbox.mts'
       - 'scripts/fuzz-sandbox.mts'
       - 'scripts/test-packed-sandbox.mts'
@@ -20,6 +29,15 @@ on:
     paths:
       - 'packages/sandbox/**'
       - 'packages/sandbox-node/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust/core/**'
+      - 'rust/native/**'
+      - 'rust/npm/**'
+      - 'rust/wasm/**'
+      - 'scripts/build-rust-artifacts.mts'
+      - 'scripts/setup-rust-runtime.mts'
+      - 'scripts/rust-build/**'
       - 'scripts/acceptance-sandbox.mts'
       - 'scripts/fuzz-sandbox.mts'
       - 'scripts/test-packed-sandbox.mts'
@@ -38,6 +56,9 @@ jobs:
     name: ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      SDK_NATIVE_TARGET: ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,24 +69,33 @@ jobs:
           # separate Windows build for arm64.
           - os: ubuntu-24.04
             label: linux x64 (bubblewrap)
+            target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             label: linux arm64 (bubblewrap)
+            target: aarch64-unknown-linux-gnu
           - os: ubuntu-22.04
             label: linux x64 (bubblewrap, older kernel policy)
+            target: x86_64-unknown-linux-gnu
           - os: ubuntu-22.04-arm
             label: linux arm64 (bubblewrap, older kernel policy)
+            target: aarch64-unknown-linux-gnu
           # GitHub retires macOS images (macos-14 went in November 2026): the
           # current one leads, the previous one is the "older" policy check.
           - os: macos-26
             label: macos arm64 (seatbelt)
+            target: aarch64-apple-darwin
           - os: macos-15-intel
             label: macos x64 (seatbelt)
+            target: x86_64-apple-darwin
           - os: macos-15
             label: macos arm64 (seatbelt, older)
+            target: aarch64-apple-darwin
           - os: windows-2025
             label: windows x64 (fence only, fails closed)
+            target: x86_64-pc-windows-msvc
           - os: windows-11-arm
             label: windows arm64 (fence only, fails closed)
+            target: aarch64-pc-windows-msvc
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -76,6 +106,7 @@ jobs:
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
           node-version: 22.18.0
+          architecture: ${{ startsWith(matrix.target, 'aarch64-') && 'arm64' || 'x64' }}
 
       - name: Install pinned pnpm
         run: npm install --global pnpm@11.25.0 --ignore-scripts
@@ -121,6 +152,24 @@ jobs:
 
       - name: Packed consumer fixtures
         run: pnpm --filter @alvin0/ai-agent-sdk-sandbox test:pack && pnpm --filter @alvin0/ai-agent-sdk-sandbox-node test:pack
+
+      - name: Build the matching Native sandbox carrier
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$SDK_NATIVE_TARGET"
+          node scripts/build-rust-artifacts.mts --native-only "$SDK_NATIVE_TARGET"
+
+      - name: Verify Native sandbox enforcement and policy fuzzing
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import '@alvin0/ai-agent-sdk-sandbox'
+          import { rustRuntimeBackend } from './packages/sandbox/dist/internal/rust-runtime/index.js'
+          assert.equal(rustRuntimeBackend(), 'native')
+          JS
+          node --experimental-strip-types scripts/acceptance-sandbox.mts
+          node --experimental-strip-types scripts/fuzz-sandbox.mts --algebra=20000 --backend=150
 
   # A host that refuses a private /proc — the common container case — selects the
   # restricted bubblewrap rung instead of failing outright. The VM legs above

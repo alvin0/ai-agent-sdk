@@ -1,7 +1,9 @@
 /** Durable, explicitly inspectable task memory kept outside compactable history. */
 
 import type { UserMessage } from '../../message/index.ts'
-import { assertMemoryCapacity, createMemoryCapacity, memoryIdSuccessor } from './memory-capacity.ts'
+import {
+  assertMemoryCapacity, createMemoryCapacity, MEMORY_ITEM_TOO_LARGE, memoryIdSuccessor,
+} from './memory-capacity.ts'
 import { MEMORY_PRIORITY, renderMemory } from './memory-render.ts'
 
 export type AgentMemoryKind =
@@ -59,6 +61,7 @@ export interface AgentMemoryConfig {
 export class AgentMemory {
   private readonly records = new Map<string, AgentMemoryItem>()
   private explicitOriginalObjective = false
+  private recordRevision = 0
   private readonly limits: Pick<AgentMemoryConfig, 'maxItems' | 'maxItemChars' | 'maxStoredChars'>
   private readonly capacity: ReturnType<typeof createMemoryCapacity>
 
@@ -80,11 +83,13 @@ export class AgentMemory {
     if (snapshot.items.length > memory.limits.maxItems) {
       throw new RangeError(`agent memory snapshot exceeds the ${memory.limits.maxItems}-item limit`)
     }
-    for (const item of snapshot.items) {
-      validateItem(item)
-      memory.restoreItem(item)
+    const validated: ValidatedSeedFacts = { id: undefined, kind: undefined, content: undefined }
+    for (const item of snapshot.items) memory.restoreItem(item, validated)
+    const explicit = snapshot.explicitOriginalObjective === true
+    if (explicit && memory.records.get('original-objective')?.kind !== 'objective') {
+      throw new TypeError(EXPLICIT_OBJECTIVE_ERROR)
     }
-    memory.explicitOriginalObjective = snapshot.explicitOriginalObjective === true
+    memory.explicitOriginalObjective = explicit
     return memory
   }
 
@@ -96,31 +101,68 @@ export class AgentMemory {
   }
 
   private store(input: AgentMemorySeed): AgentMemoryItem {
-    validateSeed(input)
+    const validatedId = validateSeedId(input)
+    const validatedKind = validateSeedKind(input)
+    validateSeedContent(input)
     const explicitId = input.id
     const generatedId = explicitId == null ? this.capacity.nextId() : undefined
     const id = explicitId ?? `memory-${generatedId}`
     const content = input.content.trim()
+    const revision = this.recordRevision
     const previous = this.records.get(id)
-    const planned = this.capacity.check(previous?.content.length ?? -1, content.length)
-    assertMemoryCapacity(planned, id, this.limits, false)
+    let planned = this.planStore(id, content, previous)
     const at = new Date().toISOString()
+    const kind = input.kind
     const item = Object.freeze({
       id,
-      kind: input.kind,
+      kind,
       content,
       createdAt: previous?.createdAt ?? at,
       updatedAt: at,
     })
-    this.capacity.commit(this.records.has(id), planned, generatedId ?? id)
+    let existing = previous !== undefined
+    const issuedRevision = this.recordRevision
+    if (issuedRevision !== revision) {
+      // The clock, kind getter, or freeze may have committed another write.
+      const latest = this.records.get(id)
+      existing = latest !== undefined
+      planned = this.planStore(id, content, latest)
+    }
+    if (typeof content !== 'string' || content.length === 0) throw new TypeError(MEMORY_CONTENT_ERROR)
+    validateSelectedId(explicitId, validatedId)
+    validateSelectedKind(kind, validatedKind)
+    if (this.recordRevision !== issuedRevision) {
+      const latest = this.records.get(id)
+      existing = latest !== undefined
+      planned = this.planStore(id, content, latest)
+    }
+    this.capacity.commit(existing, planned, generatedId ?? id)
     this.records.set(id, item)
+    this.recordRevision++
     return item
   }
 
-  private restoreItem(item: AgentMemoryItem): void {
-    const { id, kind, content, createdAt, updatedAt } = item
-    const status = this.capacity.restore(this.records.get(id)?.content.length ?? -1, content.length, id)
-    assertMemoryCapacity(status, id, this.limits, true)
+  private planStore(id: string, content: string, previous: AgentMemoryItem | undefined): number {
+    const planned = this.capacity.check(previous?.content.length ?? -1, content.length)
+    assertMemoryCapacity(planned, id, this.limits, false)
+    return planned
+  }
+
+  private restoreItem(item: AgentMemoryItem, validated: ValidatedSeedFacts): void {
+    validateSeed(item, validated)
+    const validatedCreatedAt = validateTimestamp(item.createdAt)
+    const validatedUpdatedAt = validateTimestamp(item.updatedAt)
+    const id = item.id
+    if (this.records.has(id)) throw new TypeError(`duplicate agent memory id '${item.id}'`)
+    if (typeof id !== 'string') throw new TypeError(MEMORY_ID_ERROR)
+    const content = item.content
+    if (typeof content !== 'string') throw new TypeError(MEMORY_CONTENT_ERROR)
+    const status = this.capacity.restore(-1, content.length, id)
+    assertMemoryCapacity(status, status === MEMORY_ITEM_TOO_LARGE ? item.id : id, this.limits, true)
+    const { kind, createdAt, updatedAt } = item
+    validateRestoredSeed(id, kind, content, validated)
+    if (createdAt !== validatedCreatedAt) validateTimestamp(createdAt)
+    if (updatedAt !== validatedUpdatedAt) validateTimestamp(updatedAt)
     this.records.set(id, Object.freeze({ id, kind, content, createdAt, updatedAt }))
   }
 
@@ -129,6 +171,7 @@ export class AgentMemory {
     if (item === undefined) return false
     this.capacity.forget(item.content.length)
     this.records.delete(id)
+    this.recordRevision++
     if (id === 'original-objective') this.explicitOriginalObjective = false
     return true
   }
@@ -215,17 +258,74 @@ export function resolveMemoryConfig(input: AgentMemoryConfigInput | undefined): 
   })
 }
 
-function validateSeed(input: AgentMemorySeed): void {
-  if (input.id !== undefined && (typeof input.id !== 'string'
-    || input.id.trim().length === 0 || input.id.length > 256 || /\s/.test(input.id))) {
-    throw new TypeError('agent memory id must be non-empty, at most 256 characters, and contain no whitespace')
+const MEMORY_ID_ERROR = 'agent memory id must be non-empty, at most 256 characters, and contain no whitespace'
+const MEMORY_CONTENT_ERROR = 'agent memory content must be a non-empty string'
+const EXPLICIT_OBJECTIVE_ERROR = 'explicitOriginalObjective requires an original-objective memory item'
+
+interface ValidatedSeedFacts {
+  id: string | undefined
+  kind: AgentMemoryKind | undefined
+  content: string | undefined
+}
+
+function validateSeedId(input: AgentMemorySeed): string | undefined {
+  let typed: string | undefined
+  let trimmed: string | undefined
+  let sized: string | undefined
+  let scanned: string | undefined
+  if (input.id !== undefined && (typeof (typed = input.id) !== 'string'
+    || (trimmed = input.id).trim().length === 0 || (sized = input.id).length > 256 || /\s/.test(scanned = input.id))) {
+    throw new TypeError(MEMORY_ID_ERROR)
   }
-  if (!Object.hasOwn(MEMORY_PRIORITY, input.kind)) {
+  // A getter can return a different string for each check. Only reuse a value all checks saw.
+  return typed === trimmed && typed === sized && typed === scanned ? typed : undefined
+}
+
+function validateSeedKind(input: AgentMemorySeed): AgentMemoryKind {
+  let kind: AgentMemoryKind
+  if (!Object.hasOwn(MEMORY_PRIORITY, kind = input.kind)) {
     throw new TypeError(`unsupported agent memory kind '${String(input.kind)}'`)
   }
-  if (typeof input.content !== 'string' || input.content.trim().length === 0) {
-    throw new TypeError('agent memory content must be a non-empty string')
+  return kind
+}
+
+function validateSeedContent(input: AgentMemorySeed): string | undefined {
+  let typed: string
+  let trimmed: string
+  if (typeof (typed = input.content) !== 'string' || (trimmed = input.content).trim().length === 0) {
+    throw new TypeError(MEMORY_CONTENT_ERROR)
   }
+  return typed === trimmed ? typed : undefined
+}
+
+function validateSeed(input: AgentMemorySeed, validated?: ValidatedSeedFacts): void {
+  const id = validateSeedId(input)
+  const kind = validateSeedKind(input)
+  const content = validateSeedContent(input)
+  if (validated !== undefined) {
+    validated.id = id
+    validated.kind = kind
+    validated.content = content
+  }
+}
+
+function validateSelectedId(id: string | undefined, validated: string | undefined): void {
+  if (id == null) return
+  if (typeof id !== 'string' || (id !== validated && (id.trim().length === 0 || id.length > 256 || /\s/.test(id)))) {
+    throw new TypeError(MEMORY_ID_ERROR)
+  }
+}
+
+function validateSelectedKind(kind: AgentMemoryKind, validated: AgentMemoryKind | undefined): void {
+  if (typeof kind !== 'string' || (kind !== validated && !Object.hasOwn(MEMORY_PRIORITY, kind))) {
+    throw new TypeError(`unsupported agent memory kind '${String(kind)}'`)
+  }
+}
+
+function validateRestoredSeed(id: string, kind: AgentMemoryKind, content: string, validated: ValidatedSeedFacts): void {
+  validateSelectedId(id, validated.id)
+  validateSelectedKind(kind, validated.kind)
+  if (content !== validated.content && content.trim().length === 0) throw new TypeError(MEMORY_CONTENT_ERROR)
 }
 
 function resolveMemoryLimits(
@@ -247,18 +347,16 @@ function positiveInteger(value: number, name: string): number {
   return value
 }
 
-function validateItem(item: AgentMemoryItem): void {
-  validateSeed(item)
-  if (!validTimestamp(item.createdAt) || !validTimestamp(item.updatedAt)) {
-    throw new TypeError('agent memory timestamps must be bounded ISO date strings')
+function validateTimestamp(value: unknown): string {
+  if (typeof value === 'string' && value.length > 0 && value.length <= 64) {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) {
+      try {
+        if (new Date(parsed).toISOString() === value) return value
+      } catch { /* Reject timestamps the host cannot express in ISO form. */ }
+    }
   }
-}
-
-function validTimestamp(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 64) return false
-  const parsed = Date.parse(value)
-  if (!Number.isFinite(parsed)) return false
-  try { return new Date(parsed).toISOString() === value } catch { return false }
+  throw new TypeError('agent memory timestamps must be bounded ISO date strings')
 }
 
 function collectTextPrefix(message: UserMessage, maxChars: number): string {
@@ -290,7 +388,7 @@ function validateSnapshot(snapshot: AgentMemorySnapshot): void {
   }
   if (snapshot.explicitOriginalObjective && !snapshot.items.some(item => item?.id === 'original-objective'
     && item.kind === 'objective')) {
-    throw new TypeError('explicitOriginalObjective requires an original-objective memory item')
+    throw new TypeError(EXPLICIT_OBJECTIVE_ERROR)
   }
 }
 

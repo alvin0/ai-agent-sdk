@@ -3,6 +3,7 @@ import { createRunTerminalRecord, withTerminalDelivery } from '../../../packages
 import { disabledDeliverySummary } from '../../../packages/core/src/observation/index.ts'
 import { DELIVERY_LIMITS } from '../../../packages/core/src/composition/delivery/config.ts'
 import { ledgerReport } from './delivery-fixtures.ts'
+import { supportSafeErrors } from '../../../packages/core/src/agent/accounting/delivery/support-errors.ts'
 
 describe('immutable terminal projection from the canonical run ledger', () => {
   it.each(['complete', 'missing', 'estimated', 'retry', 'retry-exhausted', 'failed', 'overflow', 'aggregate-overflow'] as const)('preserves %s accounting without summing a second time', async mode => {
@@ -98,6 +99,37 @@ describe('immutable terminal projection from the canonical run ledger', () => {
     Object.defineProperty(input, 'usage', { get })
     expect(() => createRunTerminalRecord(input)).toThrow()
     expect(get).not.toHaveBeenCalled()
+  })
+
+  it('matches repeated provider codes and preserves generic reads in a large batch', async () => {
+    const report = await ledgerReport(), call = report.modelCalls[0]!, initial = call.attempts[0]!
+    const error = { type: 'Error', message: 'PRIVATE', code: 'REPEAT' }
+    const calls = Array.from({ length: 32 }, (_, index) => ({
+      ...call, error: { ...error, status: 400 + index },
+      attempts: [{ ...initial, error: { ...error, status: 500 + index } }],
+    }))
+    const reads: string[] = []
+    const observed = (label: string, code: string) => new Proxy({ ...error, code, status: 422 }, {
+      getOwnPropertyDescriptor(target, key) {
+        reads.push(label + ':' + String(key))
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      },
+    })
+    const errors = [
+      observed('first', 'REPEAT'), observed('generic', 'GENERIC'), observed('next', 'REPEAT'),
+      ...Array.from({ length: 45 }, () => error),
+    ]
+    const projected = supportSafeErrors(errors, calls, {
+      usageCoverage: report.usage.coverage, possiblyBilled: 0, limit: 50,
+    })
+    expect(reads).toEqual(['first:code', 'generic:code', 'generic:status', 'generic:retryable', 'generic:code', 'next:code'])
+    expect(projected.slice(0, 4).map(row => [row.code, row.stage, row.status])).toEqual([
+      ['REPEAT', 'model-call', 400], ['GENERIC', 'agent-run', 422],
+      ['REPEAT', 'provider-attempt', 500], ['REPEAT', 'model-call', 401],
+    ])
+    expect(projected.at(-1)).toMatchObject({ stage: 'model-call', status: 424 })
+    expect(projected).toHaveLength(50)
+    expect(Object.isFrozen(projected)).toBe(true)
   })
 
   it('enforces the record byte budget while copying attempts, before inspecting an oversized tail', async () => {

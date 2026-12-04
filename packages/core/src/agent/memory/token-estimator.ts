@@ -3,8 +3,9 @@
 import type { ModelToolSchema } from '../../contract/index.ts'
 import type { ContentBlock, ImageDetail } from '../../message/index.ts'
 import type { Message } from '../../message/index.ts'
-import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
+import { encodeNativeContextUtf16, getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
 import { isDetachedMessage } from '../../message/detached.ts'
+import { areUtf16Words, isUtf16Word, utf16StringFromWords } from '../../primitives/utf16.ts'
 import { isStoredHistoryMessages } from '../history/project.ts'
 
 export function estimateContextTokens(input: {
@@ -46,7 +47,7 @@ export function estimateMessageTokens(message: Message | undefined): number {
   if (message !== undefined && runtime !== undefined && isDetachedMessage(message)) {
     const words = [0, 1, 0]
     captureMessage(words, message)
-    return runtime.estimateContextCost(Float64Array.from(words))[1]!
+    return estimateCaptured(runtime, words)[1]!
   }
   return compatibleMessageTokens(message)
 }
@@ -68,19 +69,88 @@ type CapturedInput = {
 }
 
 const ARRAY_REDUCE = Array.prototype.reduce
+const MAX_PACKED_CODE_UNITS = 1_048_576
+const MAX_SPARSE_CONTEXT_WORDS = 32
+const FLOAT64_CODE_UNITS = Float64Array.BYTES_PER_ELEMENT / Uint16Array.BYTES_PER_ELEMENT
+const MIN_NATIVE_CONTEXT_BYTES = 65_536
 
 function measureCaptured(runtime: RustRuntime, input: ContextEstimateInput, captured: CapturedInput): number {
   const { systemLength, messages, estimates } = captured
   const words = [systemLength, messages.length, 0]
   for (const message of messages) captureMessage(words, message)
   const opaqueToolTotal = captureSchemas(words, input.tools)
-  const result = runtime.estimateContextCost(Float64Array.from(words))
+  const result = estimateCaptured(runtime, words)
+  if (estimates === undefined && opaqueToolTotal === undefined) return result[0]!
   const perMessage = result.subarray(1)
   estimates?.set(perMessage)
   if (opaqueToolTotal !== undefined) {
     return Math.ceil(systemLength / 4) + perMessage.reduce((sum, cost) => sum + cost, 0) + opaqueToolTotal + 8
   }
   return result[0]!
+}
+
+function estimateCaptured(runtime: RustRuntime, words: number[]): Float64Array {
+  if (runtime.estimateContextCostPacked === undefined || words.length < 48 || words.length > MAX_PACKED_CODE_UNITS) {
+    return runtime.estimateContextCost(Float64Array.from(words))
+  }
+  if (areUtf16Words(words)) {
+    return runtime.estimateContextCostPacked(utf16StringFromWords(words), false)
+  }
+  if (words.length * FLOAT64_CODE_UNITS > MAX_PACKED_CODE_UNITS) {
+    return estimateLargeWideContext(runtime, words)
+  }
+  const numeric = Float64Array.from(words)
+  const bytes = numeric.buffer
+  const encoded = words.length * Float64Array.BYTES_PER_ELEMENT >= MIN_NATIVE_CONTEXT_BYTES
+    ? encodeNativeContextUtf16(bytes) : undefined
+  return runtime.estimateContextCostPacked(encoded ?? utf16StringFromWords(new Uint16Array(bytes)), true)
+}
+
+function estimateLargeWideContext(runtime: RustRuntime, words: number[]): Float64Array {
+  const systemLength = words[0]!
+  const messages = words[1]!
+  const schemas = words[2]!
+  const headerIsWide = !isUtf16Word(systemLength) || !isUtf16Word(messages) || !isUtf16Word(schemas)
+  if (headerIsWide) {
+    const packWithHeader = Object.getOwnPropertyDescriptor(runtime, 'estimateContextCostPackedHeader')
+      ?.value as RustRuntime['estimateContextCostPackedHeader']
+    if (typeof packWithHeader === 'function' && hasNarrowBody(words)) {
+      return packWithHeader.call(runtime, utf16StringFromWords(words, 3), systemLength, messages, schemas)
+    }
+  }
+  const packSparse = Object.getOwnPropertyDescriptor(runtime, 'estimateContextCostPackedSparse')
+    ?.value as RustRuntime['estimateContextCostPackedSparse']
+  if (typeof packSparse === 'function') {
+    const body = packedSparseBody(words)
+    if (body !== undefined) return packSparse.call(runtime, body, systemLength, messages, schemas)
+  }
+  return runtime.estimateContextCost(Float64Array.from(words))
+}
+
+/** Prefix a narrow body with the positions and exact Float64 bits of sparse wide operands. */
+function packedSparseBody(words: number[]): string | undefined {
+  const offsets = [0]
+  const values: number[] = []
+  for (let index = 3; index < words.length; index++) {
+    const word = words[index]!
+    if (isUtf16Word(word)) continue
+    if (values.length === MAX_SPARSE_CONTEXT_WORDS) return undefined
+    const offset = index - 3
+    offsets.push(offset & 0xffff, offset >>> 16)
+    values.push(word)
+  }
+  if (values.length === 0) return undefined
+  const wide = new Uint16Array(Float64Array.from(values).buffer)
+  if (words.length - 3 + offsets.length + wide.length > MAX_PACKED_CODE_UNITS) return undefined
+  offsets[0] = values.length
+  return utf16StringFromWords(offsets) + utf16StringFromWords(wide) + utf16StringFromWords(words, 3)
+}
+
+function hasNarrowBody(words: number[]): boolean {
+  for (let index = 3; index < words.length; index++) {
+    if (!isUtf16Word(words[index]!)) return false
+  }
+  return true
 }
 
 function captureSchemas(words: number[], tools: readonly ModelToolSchema[] | undefined): number | undefined {
@@ -90,12 +160,12 @@ function captureSchemas(words: number[], tools: readonly ModelToolSchema[] | und
     return Reflect.apply(reduce, tools, [(total: number, tool: ModelToolSchema) =>
       total + estimateTextTokens(safeJson(tool)) + 8, 0]) ?? 0
   }
-  const lengths: number[] = Reflect.apply(reduce, tools, [(all: number[], tool: ModelToolSchema) => {
-    all.push(safeJson(tool).length)
-    return all
-  }, []])
-  words[2] = lengths.length
-  for (const length of lengths) words.push(length)
+  const previousLength = words.length
+  Reflect.apply(reduce, tools, [(_: number, tool: ModelToolSchema) => {
+    words.push(safeJson(tool).length)
+    return 0
+  }, 0])
+  words[2] = words.length - previousLength
   return undefined
 }
 
@@ -105,7 +175,18 @@ function captureMessage(words: number[], message: Message): void {
 }
 
 function captureBlocks(words: number[], blocks: readonly ContentBlock[]): void {
-  blocks.reduce((_, block) => { captureBlock(words, block); return 0 }, 0)
+  const reduce = blocks.reduce
+  if (reduce === ARRAY_REDUCE && Array.isArray(blocks)) {
+    const length = blocks.length
+    for (let index = 0; index < length; index++) {
+      if (index in blocks) captureBlock(words, blocks[index]!)
+    }
+    return
+  }
+  Reflect.apply(reduce, blocks, [(_: number, block: ContentBlock) => {
+    captureBlock(words, block)
+    return 0
+  }, 0])
 }
 
 function captureBlock(words: number[], block: ContentBlock): void {
@@ -115,7 +196,7 @@ function captureBlock(words: number[], block: ContentBlock): void {
     case 'image': captureImage(words, block.detail); return
     case 'document': {
       const pages = block.pages
-      words.push(6, typeof pages === 'number' ? pages : Number.NaN)
+      words.push(6, typeof pages === 'number' ? pages : 0)
       return
     }
     case 'tool-call': words.push(7, textLength(block.name), textLength(block.arguments)); return

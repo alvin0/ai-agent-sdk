@@ -1,5 +1,5 @@
 import { AGENT_CONTROL_TOOLS } from './control-tools.ts'
-import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
+import { MarkerTest, matchesAnswerMarker } from './support/marker-text.ts'
 import type { RunTurnOptions } from '../loop/run-turn.ts'
 import type { RunAgentOptions, AgentMode, DeepState } from './run-agent.ts'
 import type { UserInputBroker } from './user-input.ts'
@@ -57,7 +57,7 @@ export function buildAgentTurnOptions(setup: AgentTurnSetup): RunTurnOptions {
       tools: [AGENT_CONTROL_TOOLS.complete],
       prompt: (forced: { readonly text: string }) => {
         if (state.completion !== undefined || state.userAborted) return undefined
-        if (forced.text.trim() !== UNCHANGED_ANSWER_MARKER) {
+        if (!matchesAnswerMarker(forced.text, MarkerTest.exact)) {
           state.draftAnswer = forced.text
           state.draftSeq = options.history.entries().length
         }

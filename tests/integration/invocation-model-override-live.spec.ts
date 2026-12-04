@@ -11,8 +11,9 @@
  * A mock adapter proves the override reaches `GenerateOptions`. It cannot prove
  * the three things that actually break in production:
  *
- * 1. **That both targets are callable with the efforts asked for.** `gpt-5.6-luna`
- *    and `gpt-reserve` publish their own ladders, and an effort the account
+ * 1. **That both targets are callable with the efforts asked for.** `gpt-6-luna`
+ *    and the distinct `CODEX_LIVE_SWITCH_MODEL` target (default `gpt-6-sol`)
+ *    publish their own ladders, and an effort the account
  *    cannot use fails at dispatch, not at capture.
  * 2. **That switching model mid-conversation keeps the conversation.** History
  *    written by one model is replayed to the next one; a run that answers a
@@ -37,10 +38,11 @@ import { MODEL_BINDING_ERROR_CODES } from '../../packages/core/src/composition/c
 import {
   COPILOT_BASE_URL, copilotLive, copilotLiveHeaders, liveCopilotApiToken,
 } from '../helpers/copilot-live.ts'
+import { codexLiveSwitchModel, liveGatewayModel } from '../helpers/live-model-policy.ts'
 
 const GENERATION_ROUTE = 'codex'
-const PRIMARY_MODEL = 'gpt-5.6-luna'
-const SECONDARY_MODEL = 'gpt-reserve'
+const PRIMARY_MODEL = 'gpt-6-luna'
+const SECONDARY_MODEL = codexLiveSwitchModel(PRIMARY_MODEL)
 const COPILOT_ROUTE = 'copilot'
 /**
  * A Copilot chat model this account can actually call.
@@ -48,7 +50,8 @@ const COPILOT_ROUTE = 'copilot'
  * Entitlement is per-account and the catalog is advisory — `GET /models` lists
  * models an account may not be entitled to — so this is overridable per run.
  */
-const COPILOT_MODEL = process.env.COPILOT_CHAT_MODEL ?? 'gpt-4o-mini-2024-07-18'
+const configuredCopilotModel = process.env.COPILOT_CHAT_MODEL
+const COPILOT_MODEL = configuredCopilotModel ? liveGatewayModel(configuredCopilotModel) : undefined
 const EMBEDDING_ROUTE = 'copilot-embedding'
 const EMBEDDING_MODEL = 'text-embedding-3-small'
 /** Dimensions this model returns when none is requested. */
@@ -201,13 +204,18 @@ describe.skipIf(!codexLive)('per-invocation model selection, live generation', (
 
 describe.skipIf(!codexLive || !copilotLive)('per-invocation model selection across providers', () => {
   let runtime: AgentRuntime
+  const chosenEndpoints: { model: string; endpoint: string }[] = []
   afterAll(async () => { await runtime?.close() })
 
   beforeAll(async () => {
     runtime = await createAgentRuntime({
       providers: [
         codexNodeProviderPlugin({ defaultModel: PRIMARY_MODEL }),
-        copilotNodeProviderPlugin({ id: COPILOT_ROUTE, defaultModel: COPILOT_MODEL }),
+        copilotNodeProviderPlugin({
+          id: COPILOT_ROUTE,
+          ...COPILOT_MODEL === undefined ? {} : { defaultModel: COPILOT_MODEL },
+          onEndpointDecision: decision => { chosenEndpoints.push(decision) },
+        }),
       ],
       // Two routes now publish a default, so the runtime must be told which one
       // an agent with no explicit target means. Without this the binding fails
@@ -216,7 +224,8 @@ describe.skipIf(!codexLive || !copilotLive)('per-invocation model selection acro
     })
   }, 120_000)
 
-  it('crosses provider AND wire protocol mid-conversation, then returns to the binding', async () => {
+  it('crosses provider AND wire protocol mid-conversation, then returns to the binding', async ({ skip }) => {
+    if (COPILOT_MODEL === undefined) return skip('Set a policy-compliant COPILOT_CHAT_MODEL for Chat Completions.')
     // Codex answers on /responses and Copilot on /chat/completions, so this
     // override changes the request shape, the credential and the endpoint — not
     // just a model id. History written by one has to replay to the other.
@@ -235,6 +244,9 @@ describe.skipIf(!codexLive || !copilotLive)('per-invocation model selection acro
     expect(bound.report.modelCalls.every(call => call.provider === GENERATION_ROUTE)).toBe(true)
     expect(crossed.report.modelCalls.map(call => `${call.provider}/${call.model}`))
       .toEqual([`${COPILOT_ROUTE}/${COPILOT_MODEL}`])
+    expect(chosenEndpoints).toContainEqual(expect.objectContaining({
+      model: COPILOT_MODEL, endpoint: 'chat-completions',
+    }))
     // Only the earlier turn, answered by the other provider, can supply this.
     expect(crossed.text.toLowerCase()).toContain('quokka')
     expect(agent.model).toEqual({ provider: GENERATION_ROUTE, id: PRIMARY_MODEL })

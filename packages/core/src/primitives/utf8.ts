@@ -1,3 +1,11 @@
+const nonAscii = /\P{ASCII}/u
+
+function asciiPrefixLength(text: string): number {
+  if (text.length < 32) return 0
+  const firstNonAscii = text.search(nonAscii)
+  return firstNonAscii < 0 ? text.length : firstNonAscii
+}
+
 /**
  * UTF-8 byte length of a string, as `TextEncoder` would encode it, without
  * allocating the encoded bytes. Lone surrogates count as U+FFFD (3 bytes),
@@ -7,7 +15,7 @@
  */
 export function utf8ByteLength(text: string): number {
   let bytes = text.length
-  for (let index = 0; index < text.length; index++) {
+  for (let index = asciiPrefixLength(text); index < text.length; index++) {
     const code = text.charCodeAt(index)
     if (code < 0x80) continue
     if (code < 0x800) {

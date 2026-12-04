@@ -1,6 +1,7 @@
 use std::fmt;
 
 pub mod limiter;
+pub mod profile;
 pub mod request;
 pub mod result;
 pub mod usage;
@@ -15,6 +16,17 @@ impl fmt::Display for InvalidEmbeddingBatchLimits {
 }
 
 impl std::error::Error for InvalidEmbeddingBatchLimits {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidEmbeddingBatchCredit;
+
+impl fmt::Display for InvalidEmbeddingBatchCredit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("invalid embedding batch credit")
+    }
+}
+
+impl std::error::Error for InvalidEmbeddingBatchCredit {}
 
 #[derive(Debug, Default)]
 struct Batch {
@@ -69,11 +81,74 @@ impl EmbeddingBatchPlanner {
         closes
     }
 
+    /// Store a host's exact integral measurements, then handle one lookahead.
+    /// The result contains the close flag, closed token/byte totals, and the next credit.
+    pub fn offer_with_credit(
+        &mut self,
+        credit: [f64; 3],
+        next_tokens: f64,
+        next_bytes: f64,
+    ) -> Result<[f64; 6], InvalidEmbeddingBatchCredit> {
+        self.settle_credit(credit)?;
+        let closes = self.offer(next_tokens, next_bytes);
+        let [items, tokens, bytes] = self.credit();
+        Ok([
+            f64::from(u8::from(closes)),
+            self.closed.tokens,
+            self.closed.bytes,
+            items,
+            tokens,
+            bytes,
+        ])
+    }
+
+    pub fn finish_credit(&mut self, credit: [f64; 3]) -> Result<[f64; 2], InvalidEmbeddingBatchCredit> {
+        self.settle_credit(credit)?;
+        Ok(self.totals(false))
+    }
+
+    fn credit(&self) -> [f64; 3] {
+        let eligible = [
+            (self.limits.items, self.current.items),
+            (self.limits.tokens, self.current.tokens),
+            (self.limits.bytes, self.current.bytes),
+        ];
+        if eligible
+            .into_iter()
+            .any(|(limit, consumed)| !safe_unsigned(limit) || !safe_unsigned(consumed) || consumed > limit)
+        {
+            return [0.0, 0.0, 0.0];
+        }
+        eligible.map(|(limit, consumed)| limit - consumed)
+    }
+
+    fn settle_credit(&mut self, [items, tokens, bytes]: [f64; 3]) -> Result<(), InvalidEmbeddingBatchCredit> {
+        if items == 0.0 && tokens == 0.0 && bytes == 0.0 {
+            return Ok(());
+        }
+        let [item_credit, token_credit, byte_credit] = self.credit();
+        if items < 1.0
+            || ![(items, item_credit), (tokens, token_credit), (bytes, byte_credit)]
+                .into_iter()
+                .all(|(value, capacity)| safe_unsigned(value) && value <= capacity)
+        {
+            return Err(InvalidEmbeddingBatchCredit);
+        }
+        self.current.items += items;
+        self.current.tokens += tokens;
+        self.current.bytes += bytes;
+        Ok(())
+    }
+
     /// Gives `[tokens, bytes]` for the open batch or most recently closed batch.
     pub fn totals(&self, closed: bool) -> [f64; 2] {
         let batch = if closed { &self.closed } else { &self.current };
         [batch.tokens, batch.bytes]
     }
+}
+
+fn safe_unsigned(value: f64) -> bool {
+    value >= 0.0 && crate::accounting::is_safe_integer(value)
 }
 
 fn usable_limit(value: f64) -> bool {
@@ -94,6 +169,21 @@ mod tests {
         assert!(planner.offer(3.0, 8.0));
         assert_eq!(planner.totals(true), [5.0, 12.0]);
         assert_eq!(planner.totals(false), [3.0, 8.0]);
+        Ok(())
+    }
+
+    #[test]
+    fn commits_exact_integer_credit_and_leaves_overflows_to_the_original_planner()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut planner = EmbeddingBatchPlanner::new(3.0, 12.0, 40.0)?;
+        assert!(planner.offer_with_credit([4.0, 1.0, 1.0], 0.0, 0.0).is_err());
+        assert_eq!(planner.totals(false), [0.0, 0.0]);
+        let transition = planner.offer_with_credit([2.0, 11.0, 39.0], 4.0, 7.0)?;
+        assert_eq!(transition, [1.0, 11.0, 39.0, 2.0, 8.0, 33.0]);
+        assert_eq!(planner.finish_credit([2.0, 8.0, 33.0])?, [12.0, 40.0]);
+        let transition = planner.offer_with_credit([0.0, 0.0, 0.0], f64::NAN, 5.0)?;
+        assert_eq!(transition, [1.0, 12.0, 40.0, 0.0, 0.0, 0.0]);
+        assert!(planner.totals(false).first().is_some_and(|cost| cost.is_nan()));
         Ok(())
     }
 

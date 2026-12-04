@@ -2,22 +2,48 @@ import { getRustRuntime, type StreamAdmission as RustAdmission } from '../intern
 
 const Chunk = { BlockDelta: 1, BlockEnd: 2, Finish: 3 } as const
 export const Admission = { Publish: 0, Suppress: 1, EventLimit: 2, ByteLimit: 3, AfterFinish: 4 } as const
+const WINDOW_BYTE_RADIX = 65_536
 
 type CoreAdmission = Pick<RustAdmission, 'check' | 'observe' | 'free'>
 
 export class StreamAdmission {
   private readonly core: CoreAdmission
+  private readonly windowed: RustAdmission | undefined
+  private availableEvents = 0
+  private availableBytes = 0
+  private pendingEvents = 0
+  private pendingBytes = 0
   private closedNumericIndex = false
   private otherIndexes: Set<unknown> | undefined
 
   constructor(maxEvents: number, maxBytes: number) {
     const RustStream = getRustRuntime()?.StreamAdmission
-    this.core = RustStream === undefined
-      ? new CompatibilityAdmission(maxEvents, maxBytes)
-      : new RustStream(maxEvents, maxBytes)
+    const rust = RustStream === undefined ? undefined : new RustStream(maxEvents, maxBytes)
+    this.core = rust ?? new CompatibilityAdmission(maxEvents, maxBytes)
+    this.windowed = isWindowLimit(maxEvents) && isWindowLimit(maxBytes) ? rust : undefined
   }
 
-  check(bytes: number): number { return this.core.check(bytes) }
+  check(bytes: number): number {
+    if (this.windowed === undefined) return this.core.check(bytes)
+    if (this.availableEvents > 0 && bytes <= this.availableBytes) {
+      this.availableEvents--
+      this.availableBytes -= bytes
+      this.pendingEvents++
+      this.pendingBytes += bytes
+      return Admission.Publish
+    }
+    const window = this.windowed.checkWindow(this.pendingEvents + 1, this.pendingBytes + bytes)
+    this.pendingEvents = 0
+    this.pendingBytes = 0
+    if (window < 0) {
+      this.availableEvents = 0
+      this.availableBytes = 0
+      return -window
+    }
+    this.availableEvents = Math.floor(window / WINDOW_BYTE_RADIX)
+    this.availableBytes = window % WINDOW_BYTE_RADIX
+    return Admission.Publish
+  }
 
   isClosed(index: unknown): boolean {
     if (typeof index !== 'number' && index !== undefined) return this.otherIndexes?.has(index) === true
@@ -35,9 +61,18 @@ export class StreamAdmission {
     this.closedNumericIndex = true
   }
 
-  finish(): void { this.core.observe(Chunk.Finish) }
+  finish(): void {
+    this.core.observe(Chunk.Finish)
+    // A later chunk must go through Rust with the buffered counts so limit
+    // failures still take precedence over an after-finish failure.
+    this.availableEvents = 0
+  }
 
   dispose(): void { this.core.free?.() }
+}
+
+function isWindowLimit(limit: number): boolean {
+  return Number.isSafeInteger(limit) || limit === Infinity
 }
 
 /** Compatibility path for environments where the bindings cannot load. */

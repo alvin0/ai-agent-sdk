@@ -13,6 +13,7 @@ import { ModelError, REGISTRY_ERROR_CODES } from '../errors/model-error.ts'
 import { getRustRuntime } from '../internal/rust-runtime/index.ts'
 import { freezeMessage, type Message } from '../message/message.ts'
 import { deepFreeze } from '../primitives/freeze.ts'
+import { rustModelMetadataIssue } from './model-metadata-policy.ts'
 
 /**
  * SDK constant of last resort for context capacity: applied only when neither
@@ -155,14 +156,7 @@ export function normalizeResolvedModelInfo(
   options: { maxBytes: number; defaults?: RuntimeDefaults },
 ): ResolvedModelInfo {
   const { maxBytes, defaults = {} } = options
-  validateResolvedIdentity(provider, model, info)
-  validateContextCapacity(provider, model, info)
-  validateContextPolicy(provider, model, info)
-  validateContextCeiling(provider, model, info)
-  validateOutputCapacity(provider, model, info)
-  validateInputHeadroom(provider, model, info)
-  validateReasoning(provider, model, info)
-  validateCapabilities(provider, model, info)
+  validateResolvedMetadata(provider, model, info)
   // Fill what the adapter left silent, in priority order: the route/model
   // already spoke through `info` above, so only a genuine gap reaches here —
   // the runtime's own defaults, then the SDK's last-resort constant. Neither
@@ -183,6 +177,23 @@ export function normalizeResolvedModelInfo(
     )
   }
   return normalized
+}
+
+function validateResolvedMetadata(provider: string, model: string, info: ResolvedModelInfo): void {
+  const issue = rustModelMetadataIssue(provider, model, info)
+  if (issue !== undefined) {
+    if (issue !== null) throw invalidModel(provider, model, issue)
+    return
+  }
+
+  validateResolvedIdentity(provider, model, info)
+  validateContextCapacity(provider, model, info)
+  validateContextPolicy(provider, model, info)
+  validateContextCeiling(provider, model, info)
+  validateOutputCapacity(provider, model, info)
+  validateInputHeadroom(provider, model, info)
+  validateReasoning(provider, model, info)
+  validateCapabilities(provider, model, info)
 }
 
 /** Structural check only: `reasoning` is advisory display metadata, never a dispatch gate. */

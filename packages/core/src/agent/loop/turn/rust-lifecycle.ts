@@ -33,8 +33,8 @@ const Feedback = {
 type Feedback = typeof Feedback[keyof typeof Feedback]
 
 type WorkRound = Awaited<ReturnType<typeof requestRound>>
-type Host = { state: TurnState; pending?: WorkRound; candidate?: TurnOutcome; canContinue: boolean }
-type Commands = Partial<Record<number, () => Feedback | Promise<Feedback>>>
+type Host = { state: TurnState; pending: WorkRound | undefined; candidate?: TurnOutcome; canContinue: boolean }
+type Commands = Partial<Record<number, (host: Host) => Feedback | Promise<Feedback>>>
 
 async function requestWorkRound(host: Host): Promise<Feedback> {
   const { state } = host
@@ -52,7 +52,7 @@ async function requestWorkRound(host: Host): Promise<Feedback> {
 async function dispatchTools(host: Host): Promise<Feedback> {
   const pending = host.pending
   if (pending === undefined) throw new Error('Rust turn driver dispatched without a work round')
-  delete host.pending
+  host.pending = undefined
   return await dispatchWorkRound(host.state, pending.round, pending.step) ? Feedback.Continue : Feedback.Stop
 }
 
@@ -62,9 +62,9 @@ function decisionFeedback(action: 'continue' | 'yield' | 'end'): Feedback {
 }
 
 async function beforeCompletion(host: Host): Promise<Feedback> {
-  const { candidate, action } = await completionCandidate(host.state)
-  if (action === 'yield') host.candidate = candidate
-  return decisionFeedback(action)
+  const completion = await completionCandidate(host.state)
+  if (completion.action === 'yield') host.candidate = completion.candidate
+  return decisionFeedback(completion.action)
 }
 
 async function afterTurn(host: Host): Promise<Feedback> {
@@ -87,28 +87,24 @@ function recheckAfterTurn(host: Host): Feedback | Promise<Feedback> {
   })
 }
 
-function turnCommands(host: Host): Commands {
-  const { state } = host
-  return {
-    [Action.RequestWorkRound]: () => requestWorkRound(host),
-    [Action.DispatchTools]: () => dispatchTools(host),
-    [Action.OpenFinalizeWindow]: () => beginFinalizeWindow(state) ? Feedback.Continue : Feedback.Stop,
-    [Action.BeforeCompletion]: () => beforeCompletion(host),
-    [Action.EnsureTerminalAnswer]: () => ensureTerminalAnswer(state).then(() => Feedback.Continue),
-    [Action.AfterTurn]: () => afterTurn(host),
-    [Action.RecheckTerminalAnswer]: () => recheckAfterTurn(host),
-  }
+const commands: Commands = {
+  [Action.RequestWorkRound]: requestWorkRound,
+  [Action.DispatchTools]: dispatchTools,
+  [Action.OpenFinalizeWindow]: ({ state }) => beginFinalizeWindow(state) ? Feedback.Continue : Feedback.Stop,
+  [Action.BeforeCompletion]: beforeCompletion,
+  [Action.EnsureTerminalAnswer]: ({ state }) => ensureTerminalAnswer(state).then(() => Feedback.Continue),
+  [Action.AfterTurn]: afterTurn,
+  [Action.RecheckTerminalAnswer]: recheckAfterTurn,
 }
 
 export async function driveRustLifecycle(state: TurnState, driver: TurnDriver): Promise<TurnOutcome> {
-  const host: Host = { state, canContinue: false }
-  const commands = turnCommands(host)
+  const host: Host = { state, pending: undefined, canContinue: false }
   try {
     let action = driver.advance(Feedback.Start)
     while (action !== Action.Finish && action !== Action.Yield) {
       const command = commands[action]
       if (command === undefined) throw new Error(`Unknown Rust turn action: ${action}`)
-      const result = command()
+      const result = command(host)
       action = driver.advance(typeof result === 'number' ? result : await result)
     }
     if (host.candidate === undefined) throw new Error('Rust turn driver completed without an outcome')

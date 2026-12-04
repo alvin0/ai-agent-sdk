@@ -1,9 +1,12 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fmt;
 
 const ASSISTANT: u32 = 1;
 const TOOL_SOURCE: u32 = 2;
 const SKIP_ROW: u32 = u32::MAX;
+const HAS_CALL: u8 = 1;
+const ANSWERED: u8 = 2;
+const SEEN: u8 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidToolPairing;
@@ -23,6 +26,32 @@ struct Row<'words> {
     tool_blocks: &'words [[u32; 3]],
 }
 
+struct CallStates {
+    dense: Vec<u8>,
+    sparse: HashMap<u32, u8>,
+}
+
+impl CallStates {
+    fn new(capacity: usize) -> Self {
+        Self {
+            dense: vec![0; capacity],
+            sparse: HashMap::new(),
+        }
+    }
+
+    fn has(&self, id: u32, flag: u8) -> bool {
+        let state = self.dense.get(id as usize).or_else(|| self.sparse.get(&id));
+        state.is_some_and(|state| state & flag != 0)
+    }
+
+    fn mark(&mut self, id: u32, flag: u8) {
+        *self
+            .dense
+            .get_mut(id as usize)
+            .unwrap_or_else(|| self.sparse.entry(id).or_default()) |= flag;
+    }
+}
+
 /// Plan sparse corrections to a model-facing history of top-level tool calls and results.
 ///
 /// A row is `[index, flags, source_id, length]` followed by `length` triples
@@ -34,8 +63,7 @@ struct Row<'words> {
 /// the row. Any other block index adds a synthetic interruption after that row.
 pub fn plan_history_tool_pairing(words: &[u32]) -> Result<Vec<u32>, InvalidToolPairing> {
     let mut rows = Vec::new();
-    let mut calls = HashSet::new();
-    let mut answered = HashSet::new();
+    let mut calls = CallStates::new(words.len() / 3);
     let mut remaining = words;
     while !remaining.is_empty() {
         let (row, rest) = decode_row(remaining)?;
@@ -45,11 +73,11 @@ pub fn plan_history_tool_pairing(words: &[u32]) -> Result<Vec<u32>, InvalidToolP
         {
             return Err(InvalidToolPairing);
         }
-        collect_answers(row.tool_blocks, &mut calls, &mut answered)?;
+        collect_answers(row.tool_blocks, &mut calls)?;
         rows.push(row);
         remaining = rest;
     }
-    Ok(corrections(rows, &answered))
+    Ok(corrections(rows, &mut calls))
 }
 
 fn decode_row(words: &[u32]) -> Result<(Row<'_>, &[u32]), InvalidToolPairing> {
@@ -75,11 +103,7 @@ fn decode_row(words: &[u32]) -> Result<(Row<'_>, &[u32]), InvalidToolPairing> {
     ))
 }
 
-fn collect_answers(
-    blocks: &[[u32; 3]],
-    calls: &mut HashSet<u32>,
-    answered: &mut HashSet<u32>,
-) -> Result<(), InvalidToolPairing> {
+fn collect_answers(blocks: &[[u32; 3]], calls: &mut CallStates) -> Result<(), InvalidToolPairing> {
     let mut last = None;
     for &[kind, id, block] in blocks {
         if block == SKIP_ROW || last.is_some_and(|previous| previous >= block) {
@@ -87,25 +111,19 @@ fn collect_answers(
         }
         last = Some(block);
         match kind {
-            0 => {
-                calls.insert(id);
-            }
-            1 => {
-                if calls.contains(&id) {
-                    answered.insert(id);
-                }
-            }
+            0 => calls.mark(id, HAS_CALL),
+            1 if calls.has(id, HAS_CALL) => calls.mark(id, ANSWERED),
+            1 => {}
             _ => return Err(InvalidToolPairing),
         }
     }
     Ok(())
 }
 
-fn corrections(rows: Vec<Row<'_>>, answered: &HashSet<u32>) -> Vec<u32> {
-    let mut seen = HashSet::new();
+fn corrections(rows: Vec<Row<'_>>, calls: &mut CallStates) -> Vec<u32> {
     let mut plan = Vec::new();
     for row in rows {
-        if row.flags & TOOL_SOURCE != 0 && !seen.contains(&row.source) {
+        if row.flags & TOOL_SOURCE != 0 && !calls.has(row.source, SEEN) {
             plan.extend([row.index, SKIP_ROW]);
             continue;
         }
@@ -116,8 +134,8 @@ fn corrections(rows: Vec<Row<'_>>, answered: &HashSet<u32>) -> Vec<u32> {
             if kind != 0 {
                 continue;
             }
-            seen.insert(id);
-            if !answered.contains(&id) {
+            calls.mark(id, SEEN);
+            if !calls.has(id, ANSWERED) {
                 plan.extend([row.index, block]);
             }
         }
@@ -150,6 +168,15 @@ mod tests {
         assert_eq!(
             plan_history_tool_pairing(&[0, 1, 0, 0, 0, 1, 0, 0]),
             Err(InvalidToolPairing)
+        );
+    }
+
+    #[test]
+    fn preserves_sparse_call_handles_without_allocating_to_their_high_water_mark() {
+        let id = u32::MAX;
+        assert_eq!(
+            plan_history_tool_pairing(&[0, 1, 0, 1, 0, id, 0, 1, 2, id, 1, 1, id, 0]),
+            Ok(Vec::new())
         );
     }
 }

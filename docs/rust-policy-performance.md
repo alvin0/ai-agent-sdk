@@ -129,3 +129,151 @@ The six-worker Native median increased by 0.94 ms. In a separate 64-slot fixture
 recording and projecting coverage rose from 5.69 to 29.02 µs on Native and from 6.25
 to 9.72 µs on WASM. [Managed batch policy](../rust/core/src/interop/managed_team.rs)
 · [Queue and dependency cases](../tests/unit/team-managed-scheduling.spec.ts)
+
+## WASM build profile and browser decoding
+
+To isolate compiler effects, both builds used the Rust sources at `2cc2176`, Rust 1.99.1,
+and wasm-bindgen 0.2.130. The new `wasm-release` profile links each package feature with full
+LTO and one code-generation unit at the existing optimization level. The eight staged modules
+remain independently loadable so Wrangler can emit a distinct module for each installed package.
+[Build script](../scripts/build-rust-artifacts.mts) · [Wrangler reproduction](rust-baseline.md#migration-verification)
+
+| Module | Previous raw bytes | `wasm-release` raw bytes |
+| --- | ---: | ---: |
+| Core | 451,440 | 359,007 |
+| A2A | 20,857 | 19,920 |
+| MCP | 38,254 | 33,998 |
+| Sandbox | 92,432 | 78,482 |
+| Responses | 26,672 | 25,488 |
+| Chat Completions | 41,214 | 38,031 |
+| Anthropic Messages | 28,109 | 26,773 |
+| Gemini Interactions | 42,565 | 37,667 |
+| Total | 741,543 | 619,366 |
+
+Core raw WASM fell 20.5%. The sum for all eight fell 16.5% raw and 7.9% when each binary was gzipped.
+The aggregate executable code section shrank from 527,522 to 477,798 bytes. Function names remain
+in the artifact for diagnostics. Repacking the same compiled Core JavaScript and manifest with
+the optimized WASM and loader changed the npm archive from 1,839,954 to 1,808,974 bytes.
+Two 21-pair rotations with Node 24.9.0 on macOS arm64 measured aggregate `WebAssembly.Module`
+construction at 1.085 → 0.962 ms and 2.084 → 1.761 ms. Aggregate stage startup, including file
+reads, glue imports and instantiation, measured 5.614 → 5.404 ms and 11.913 → 12.054 ms. The
+initial linear memories totaled 8,912,896 bytes in both builds. The benchmark loads every
+stage in a fresh process per sample and reports each raw measurement.
+
+```sh
+node scripts/benchmark-wasm-artifacts.mjs BASELINE_TARGET CANDIDATE_TARGET 21
+```
+
+The Web loader uses `Uint8Array.fromBase64` when available. On hosts that provide `atob`, it
+decodes directly into one typed array. With `fromBase64` disabled, 21 rotating process pairs
+decoded the same 451,440-byte Core artifact in 17.036 → 1.352 ms. Transient V8 heap growth
+between decoding and module construction dropped from 20,052,104 to 577,256 bytes. The
+benchmark validates every input byte against the raw packaged artifact before starting WASM.
+To isolate decoding from the profile, use staged package directories that carry the same
+WASM bytes and differ only in the Web loader. The packed Chromium fixture also loads the SDK
+and checks runtime contracts with `fromBase64` unavailable. Chromium 151.0.7922.34 exercised
+the modern and legacy paths and selected WASM both times.
+[Loader](../scripts/rust-build/loaders/web.mjs) · [Chromium fixture](../packages/core/scripts/test-packed.mts)
+
+```sh
+node scripts/benchmark-wasm-artifacts.mjs --legacy-decoder BASELINE_CORE CANDIDATE_CORE 21
+```
+
+The Rust-backed Core at `2cc2176` crashed when a packed consumer constructed a runtime with
+`FinalizationRegistry` unavailable. The session tracker now periodically discards dead weak
+references in that environment and still closes live sessions through their owner. The packed
+standards fixture and the lifecycle close regression case exercise that path.
+
+## History processing
+
+These samples used Node 24.9.0 on macOS arm64, the compiled TypeScript SDK at `65bdc1d`, and
+the starting Rust SDK at `2cc2176`. The two mixed rows use the sealed package artifacts. The other
+rows isolate the history changes under the starting SDK's Rust release profile.
+Each sample rotated the three implementations,
+ran garbage collection before timing, and checked the projected histories or entries for equality.
+The table reports the median of seven timed samples after two warmup samples. Each triple is
+original TypeScript → starting Rust → candidate, in milliseconds per sample.
+
+| Work per sample | Native comparison | WASM comparison |
+| --- | ---: | ---: |
+| Pair tools in 2,000 histories of 188 messages | 77.63 → 133.66 → 81.31 | 76.08 → 98.67 → 78.83 |
+| Read messages 500 times from a 4,000-entry append-only history | 98.18 → 96.81 → 14.29 | 190.87 → 159.95 → 22.18 |
+| Read the surface 200 times from the same history | 33.41 → 33.19 → 21.51 | 31.26 → 31.81 → 20.27 |
+| Append nine 300-entry assistant batches without usage | 17.97 → 21.71 → 17.61 | 15.48 → 16.97 → 16.09 |
+| Append nine 300-entry assistant batches with usage | 17.07 → 20.52 → 19.95 | 17.77 → 19.87 → 19.85 |
+| Append nine 385-entry mixed batches | 15.67 → 21.83 → 21.01 | 15.77 → 18.16 → 17.95 |
+| Restore nine 385-entry mixed snapshots | 12.60 → 17.83 → 17.14 | 12.71 → 14.59 → 14.37 |
+
+Append-only reads avoid building intermediate surface nodes. In mixed pairing, Native transfers narrow
+metadata in one immutable UTF-16 string and retains the existing 32-bit path for wider values.
+Both backends use a dense Rust table for ordinary call handles and a sparse map for wider handles.
+Admission batches sequence updates, reuses adjacent compaction key encodings, and transfers small
+metadata records as scalar arguments. Each 385-entry fixture deliberately includes 55 compactions.
+One pass now transfers 110 typed metadata views for assistant and summary usage, down from 330.
+The other 220 records carry scalar facts for tool calls, result correlation, pruning, and end metrics.
+The candidate is still 34% slower on Native append and 36% slower on Native restore than the original
+in this fixture. The remaining path checks compaction state across several bindings per lifecycle,
+transfers summary and usage facts, and updates the persistent assistant tool-ID index. The
+timings measure the combined cost of the public call.
+[Pairing fixture](../scripts/benchmark-history-tool-pairing.mjs) · [History admission](../packages/core/src/agent/history/validation-index.ts)
+
+A separate Native prototype transferred compaction IDs as immutable UTF-16 strings.
+Across seven paired samples against the sealed Native package, median time fell from 20.515 to
+19.320 ms for mixed append and from 16.985 to 15.615 ms for mixed restore. Original TypeScript
+took 15.292 and 12.602 ms in that rotation. The release matrix applies to the sealed artifacts.
+
+## Typed-array transfers
+
+These integrated samples used macOS arm64 and Node 24.9.0. The starting Rust SDK was
+`2cc2176`, and the original TypeScript SDK was `65bdc1d`. Each value is the median of three
+rotating process medians. Each process ran five warmups and nine measured samples and checked
+that backend outputs agreed. Timings are in microseconds per operation. Compaction used the
+compiled public implementation and forced garbage collection before each timed sample. Each
+sample timed 100 raw calls or 500, 200, and 60 public calls for 128, 2,048, and 40,000 messages.
+Usage also used the compiled public implementation. Each sample timed 2,500 calls for 32 rows,
+600 calls for 128 rows, and 80 calls for 1,024 rows.
+
+| Compaction workload | Original TS | Starting Native | Candidate Native | Starting WASM | Candidate WASM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raw, 40,000 estimates, retain 400 | — | 994.73 | 9.88 | 4.74 | 4.71 |
+| Raw, 40,000 estimates, retain all | — | 1,020.03 | 979.89 | 26.73 | 27.00 |
+| Public, 128 messages | 0.82 | 4.17 | 1.36 | 0.90 | 0.91 |
+| Public, 2,048 messages with 128 tool pairs | 18.12 | 98.32 | 45.56 | 31.76 | 30.56 |
+| Public, 40,000 messages | 264.95 | 1,327.72 | 341.75 | 346.21 | 349.33 |
+
+The Native binding now reads the required suffix through the JS engine. Retaining 400 of
+40,000 messages skips 39,600 indexed reads and a 320,000-byte estimate allocation. Tool
+pairing retains the full sequence indices and can move the split earlier than the retained
+suffix. The retain-all control still reads every estimate. The WASM glue still bulk-copies
+the full view. The public fixtures include assembling the estimate and tool metadata, and the
+2,048-message paired fixture remains slower than TypeScript in both Rust backends.
+[Compaction policy](../rust/core/src/memory/compaction.rs) · [Native typed-array handling](../rust/native/src/typed_array.rs)
+
+| Usage aggregation workload | Original TS | Starting Native | Candidate Native | Starting WASM | Candidate WASM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raw, 32 rows of six counters | — | 5.88 | 2.67 | 1.06 | 1.05 |
+| Public, 32 validated rows | 8.43 | 14.16 | 6.69 | 9.31 | 5.11 |
+| Public, 128 validated rows | 33.12 | 52.23 | 22.89 | 34.09 | 17.55 |
+| Public, 1,024 validated rows | 260.27 | 410.08 | 176.84 | 267.69 | 138.49 |
+| Public, 32 untrusted rows | 8.47 | 33.68 | 27.00 | 16.07 | 12.35 |
+
+The raw Native usage sample includes JS encoding and the binding call. Native copies immutable
+UTF-16 code units in bulk for batches of 8 through 43,690 rows. The previous typed-array entry
+serves other batch sizes, WASM, and older Native carriers. Public row preparation fills the
+numeric array directly, avoiding typed-array spread on both backends. Untrusted rows still
+validate in input order before reading subsequent getters, which explains the remaining per-row
+crossing cost. All 125 direct Core contracts passed in Node 24.9.0 and Bun 1.4.4, including
+offset and shared views, detached storage, hidden `globalThis.process`, and Float64 values
+including NaN, infinities and signed zero. The public 200-row fixture exercised the Native
+packed path across the encoding chunk boundary on both hosts.
+[Usage dispatch](../packages/core/src/observation/usage.ts) · [Raw contracts](../rust/tests/bindings.test.mjs)
+
+The local harnesses were `/tmp/sdk-refine-typed-bench.mjs` and
+`/tmp/sdk-refine-usage-bench.mjs`. They use the staged TypeScript checkout
+`/tmp/sdk-refine-original-ts-65bdc1d` and staged Rust checkout
+`/tmp/sdk-refine-original-rust-2cc2176`. Their candidate artifact paths can be set with
+`TYPED_CANDIDATE_ADDON`, `TYPED_CANDIDATE_WASM`, `TYPED_CANDIDATE_DIST` for compaction, and
+`TYPED_CANDIDATE_ROOT` for usage. The integrated usage run set `TYPED_COMPILED=1` and
+`TYPED_COMPARE_WASM=1`. The integrated medians are in
+`/tmp/sdk-refine-evidence/typed-compaction-integrated.jsonl` and
+`/tmp/sdk-refine-evidence/typed-usage-integrated.jsonl`.

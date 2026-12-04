@@ -70,18 +70,36 @@ fn append_base36(output: &mut String, mut value: u64) {
 /// prior call, with its existing count. Following keys refer to model-order calls.
 #[must_use]
 pub fn project_tool_repeats(keys: &[u32], previous_count: f64) -> Vec<f64> {
-    let Some((&previous_key, keys)) = keys.split_first() else {
-        return Vec::new();
-    };
-    let mut preceding = previous_key;
+    projected_counts(keys, previous_count).collect()
+}
+
+/// The first byte indicates whether any call meets the limit, followed by one
+/// flag for each call in model order.
+#[must_use]
+pub fn plan_tool_repeat_limit(keys: &[u32], previous_count: f64, limit: f64) -> Vec<u8> {
+    let mut plan = Vec::with_capacity(keys.len().max(1));
+    plan.push(0);
+    let mut any = 0;
+    for count in projected_counts(keys, previous_count) {
+        let reached = u8::from(count >= limit);
+        any |= reached;
+        plan.push(reached);
+    }
+    if let Some(aggregate) = plan.first_mut() {
+        *aggregate = any;
+    }
+    plan
+}
+
+fn projected_counts(keys: &[u32], previous_count: f64) -> impl ExactSizeIterator<Item = f64> {
+    let mut keys = keys.iter().copied();
+    let mut preceding = keys.next().unwrap_or_default();
     let mut count = previous_count;
-    keys.iter()
-        .map(|&key| {
-            count = if key == preceding { count + 1.0 } else { 1.0 };
-            preceding = key;
-            count
-        })
-        .collect()
+    keys.map(move |key| {
+        count = if key == preceding { count + 1.0 } else { 1.0 };
+        preceding = key;
+        count
+    })
 }
 
 /// The maximum-count cycle at the end of the evaluated sequence.
@@ -121,7 +139,10 @@ pub fn repeated_tool_suffix_cycle(steps: &[u32], max_period: f64) -> Option<Tool
 
 #[cfg(test)]
 mod tests {
-    use super::{ToolSuffixCycle, project_tool_repeats, repeated_tool_suffix_cycle, tool_argument_fingerprint};
+    use super::{
+        ToolSuffixCycle, plan_tool_repeat_limit, project_tool_repeats, repeated_tool_suffix_cycle,
+        tool_argument_fingerprint,
+    };
 
     #[test]
     fn fingerprints_json_outside_quotes_and_preserves_surrogate_units() {
@@ -139,6 +160,24 @@ mod tests {
         assert_eq!(project_tool_repeats(&[4, 4, 4, 1, 4], 2.0), [3.0, 4.0, 1.0, 1.0]);
         assert_eq!(project_tool_repeats(&[0, 1, 2, 2], 0.0), [1.0, 1.0, 2.0]);
         assert!(project_tool_repeats(&[3], 2.0).is_empty());
+    }
+
+    #[test]
+    fn plans_aggregate_and_individual_repeat_limits_in_call_order() {
+        assert_eq!(plan_tool_repeat_limit(&[4, 4, 4, 1, 4], 2.0, 4.0), [1, 0, 1, 0, 0]);
+        assert_eq!(plan_tool_repeat_limit(&[], 2.0, 0.0), [0]);
+        assert_eq!(plan_tool_repeat_limit(&[4], 2.0, 0.0), [0]);
+    }
+
+    #[test]
+    fn repeat_limits_use_ieee_comparison() {
+        let keys = [4, 4, 1, 4];
+        assert_eq!(
+            plan_tool_repeat_limit(&keys, f64::INFINITY, f64::INFINITY),
+            [1, 1, 0, 0]
+        );
+        assert_eq!(plan_tool_repeat_limit(&keys, f64::NAN, 1.0), [1, 0, 1, 1]);
+        assert_eq!(plan_tool_repeat_limit(&keys, 2.0, f64::NAN), [0, 0, 0, 0]);
     }
 
     #[test]

@@ -87,7 +87,8 @@ describe('detachedFrozen edge cases', () => {
 describe('utf8ByteLength', () => {
   it('matches TextEncoder for ASCII, multi-byte, astral and lone-surrogate text', () => {
     const encoder = new TextEncoder()
-    const samples = ['', 'ok', 'Tiếng Việt', '日本語', '😀 emoji 👍🏽', '\ud800 lone', 'tail \udc00', 'x'.repeat(1000)]
+    const samples = ['', 'ok', 'Tiếng Việt', '日本語', '😀 emoji 👍🏽', '\ud800 lone', 'tail \udc00',
+      'x'.repeat(1000), `${'x'.repeat(30)}😀`, `${'x'.repeat(31)}\ud800`, `${'x'.repeat(1000)}日本語`]
     let seed = 7
     const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647
     for (let index = 0; index < 200; index++) {

@@ -25,7 +25,7 @@ import { geminiAdapter } from '@alvin0/ai-agent-sdk-provider-gemini'
 const PDF_PATH = '.temp/documents-sample-test/inquiry_202605111611.pdf'
 /** Page count of the sample, verified independently by both providers. */
 const PDF_PAGES = 72
-const CODEX_MODEL = 'gpt-5.6-luna'
+const CODEX_MODEL = 'gpt-6-luna'
 
 const PROMPT = 'This is a PDF. Reply with exactly one line: "PAGES: <the number of pages>".'
 

@@ -4,6 +4,38 @@ import { utf16Units } from '../../../primitives/utf16.ts'
 
 type Repeat = { readonly key: string; readonly count: number }
 type ToolSuffixCycle = { readonly period: number; readonly repetitions: number }
+type RepeatAdmission = {
+  readonly any: boolean
+  readonly flags?: Uint8Array
+  readonly counts?: readonly number[] | Float64Array
+}
+
+const descriptor = Object.getOwnPropertyDescriptor
+const getPrototype = Object.getPrototypeOf
+const repeatIntrinsics = captureRepeatIntrinsics()
+
+function captureRepeatIntrinsics() {
+  try {
+    const constructor: unknown = descriptor(globalThis, 'Float64Array')?.value
+    if (typeof constructor !== 'function'
+      || Function.prototype.toString.call(constructor) !== 'function Float64Array() { [native code] }') return
+    const prototype = constructor.prototype as object
+    const shared: object | null = getPrototype(prototype)
+    if (shared === null) return
+    const some: unknown = descriptor(shared, 'some')?.value
+    if (typeof some === 'function' && Function.prototype.toString.call(some) === 'function some() { [native code] }') {
+      return { constructor, prototype, shared, some }
+    }
+  } catch { /* Use the count path for modified host intrinsics. */ }
+  return undefined
+}
+
+function usesNativeRepeatSome(): boolean {
+  if (repeatIntrinsics === undefined) return false
+  const { constructor, prototype, shared, some } = repeatIntrinsics
+  return descriptor(globalThis, 'Float64Array')?.value === constructor && getPrototype(prototype) === shared
+    && descriptor(prototype, 'some') === undefined && descriptor(shared, 'some')?.value === some
+}
 
 export function repeatKey(call: ToolCallRequest): string {
   // This is a heuristic guard, not a semantic JSON comparator. Keeping the
@@ -11,7 +43,7 @@ export function repeatKey(call: ToolCallRequest): string {
   // nested payload and turning repeat detection into a stack-exhaustion vector.
   return `${call.toolName}:${jsonTextFingerprint(call.rawArguments.trim())}`
 }
-export function projectToolRepeats(
+function projectToolRepeats(
   keys: readonly string[], previous: Repeat | undefined,
 ): readonly number[] | Float64Array {
   const runtime = getRustRuntime()
@@ -22,6 +54,18 @@ export function projectToolRepeats(
     last = { key, count }
     return count
   })
+}
+
+export function planRepeatAdmission(
+  keys: readonly string[], previous: Repeat | undefined, limit: number,
+): RepeatAdmission {
+  const runtime = getRustRuntime()
+  if (runtime?.planToolRepeatLimit !== undefined && usesNativeRepeatSome()) {
+    const flags = runtime.planToolRepeatLimit(intern([previous?.key, ...keys]), previous?.count ?? 0, limit)
+    return { any: flags[0] === 1, flags }
+  }
+  const counts = projectToolRepeats(keys, previous)
+  return { any: counts.some(count => count >= limit), counts }
 }
 
 export function repeatedSuffixCycle(

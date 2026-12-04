@@ -1,66 +1,126 @@
 //! Exactly-once compact worker result claims and managed progress retries.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
-type OutcomeClaims = BTreeMap<Vec<u16>, f64>;
+type OutcomeClaims<Name> = BTreeMap<Name, f64>;
+
+pub type TeamResultClaims = TeamReceiptLedger<[u16]>;
+pub type ScalarTeamResultClaims = TeamReceiptLedger<u64>;
+
+#[repr(u32)]
+pub enum ReceiptRelease {
+    Unchanged = 0,
+    Released = 1,
+    RetiredRecipient = 2,
+}
 
 /// Tracks the latest delivered outcome identity for each recipient and worker.
 /// Outcome payloads and the aborted-join requeue remain owned by the host.
-#[derive(Debug, Default)]
-pub struct TeamResultClaims {
-    delivered: BTreeMap<Vec<u16>, OutcomeClaims>,
+pub struct TeamReceiptLedger<Name: ToOwned + ?Sized> {
+    delivered: BTreeMap<Name::Owned, OutcomeClaims<Name::Owned>>,
 }
 
-impl TeamResultClaims {
+impl<Name: ToOwned + ?Sized> Default for TeamReceiptLedger<Name> {
+    fn default() -> Self {
+        Self {
+            delivered: BTreeMap::new(),
+        }
+    }
+}
+
+impl<Name: ToOwned + ?Sized> fmt::Debug for TeamReceiptLedger<Name>
+where
+    Name::Owned: fmt::Debug,
+{
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TeamResultClaims")
+            .field("delivered", &self.delivered)
+            .finish()
+    }
+}
+
+impl<Name: Ord + ToOwned + ?Sized> TeamReceiptLedger<Name>
+where
+    Name::Owned: Ord,
+{
     /// Reserve before rendering or publishing the results so reentrant claims
     /// see the outcome as delivered.
-    pub fn claim(&mut self, recipient: &[u16], worker: &[u16], outcome: f64) -> bool {
-        if self.is_claimed(recipient, worker, outcome) {
+    pub fn claim(&mut self, recipient: &Name, worker: &Name, outcome: f64) -> bool {
+        let Some(claims) = self.delivered.get_mut(recipient) else {
+            self.delivered
+                .insert(recipient.to_owned(), BTreeMap::from([(worker.to_owned(), outcome)]));
+            return true;
+        };
+        let Some(latest) = claims.get_mut(worker) else {
+            claims.insert(worker.to_owned(), outcome);
+            return true;
+        };
+        if *latest == outcome {
             return false;
         }
-        if let Some(claims) = self.delivered.get_mut(recipient) {
-            claims.insert(worker.to_vec(), outcome);
-        } else {
-            self.delivered
-                .insert(recipient.to_vec(), BTreeMap::from([(worker.to_vec(), outcome)]));
-        }
+        *latest = outcome;
         true
     }
 
     #[must_use]
-    pub fn is_claimed(&self, recipient: &[u16], worker: &[u16], outcome: f64) -> bool {
+    pub fn is_claimed(&self, recipient: &Name, worker: &Name, outcome: f64) -> bool {
         self.delivered.get(recipient).and_then(|claims| claims.get(worker)) == Some(&outcome)
     }
 
     /// Return a cancelled wait's reservation only if it is still the latest
     /// delivery. An old collector must never release a later outcome.
-    pub fn release(&mut self, recipient: &[u16], worker: &[u16], outcome: f64) -> bool {
+    pub fn release(&mut self, recipient: &Name, worker: &Name, outcome: f64) -> bool {
+        !matches!(
+            self.release_receipt(recipient, worker, outcome),
+            ReceiptRelease::Unchanged
+        )
+    }
+
+    pub fn release_receipt(&mut self, recipient: &Name, worker: &Name, outcome: f64) -> ReceiptRelease {
         let Some(claims) = self.delivered.get_mut(recipient) else {
-            return false;
+            return ReceiptRelease::Unchanged;
         };
         if claims.get(worker) != Some(&outcome) {
-            return false;
+            return ReceiptRelease::Unchanged;
         }
         claims.remove(worker);
         if claims.is_empty() {
             self.delivered.remove(recipient);
+            return ReceiptRelease::RetiredRecipient;
         }
-        true
+        ReceiptRelease::Released
     }
 
-    pub fn forget_recipient(&mut self, name: &[u16]) {
+    pub fn forget_recipient(&mut self, name: &Name) {
         self.delivered.remove(name);
     }
 
-    pub fn forget_worker(&mut self, name: &[u16]) {
-        self.delivered.retain(|_, claims| {
+    pub fn forget_worker(&mut self, name: &Name) {
+        self.forget_worker_reporting(name, |_| {});
+    }
+
+    fn forget_worker_reporting(&mut self, name: &Name, mut retire: impl FnMut(&Name::Owned)) {
+        self.delivered.retain(|recipient, claims| {
             claims.remove(name);
-            !claims.is_empty()
+            let retained = !claims.is_empty();
+            if !retained {
+                retire(recipient);
+            }
+            retained
         });
     }
 
     pub fn clear(&mut self) {
         self.delivered.clear();
+    }
+}
+
+impl ScalarTeamResultClaims {
+    pub fn forget_worker_ids(&mut self, worker: f64) -> Vec<f64> {
+        let mut retired = Vec::new();
+        self.forget_worker_reporting(&worker.to_bits(), |recipient| retired.push(f64::from_bits(*recipient)));
+        retired
     }
 }
 

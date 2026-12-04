@@ -26,6 +26,16 @@ pub fn delivery_scheduler_policies() -> Vec<u8> {
     delivery::delivery_scheduler_policies().to_vec()
 }
 
+#[wasm_bindgen(js_name = deliveryCheckpointFacts)]
+pub fn delivery_checkpoint_facts(rows: &[u8], sealed: bool) -> u32 {
+    delivery::delivery_checkpoint_facts(rows, sealed)
+}
+
+#[wasm_bindgen(js_name = deliveryAckIds)]
+pub fn delivery_ack_ids(allowed: &[u16], proposed: &[u16]) -> bool {
+    delivery::delivery_ack_ids(allowed, proposed)
+}
+
 #[wasm_bindgen]
 pub struct DeliveryQueueBudget {
     inner: delivery::DeliveryQueueBudget,
@@ -88,5 +98,27 @@ impl DeliveryQueueBudget {
     #[wasm_bindgen(js_name = underPressure)]
     pub fn under_pressure(&self, fraction: f64) -> bool {
         self.inner.under_pressure(fraction)
+    }
+}
+
+#[wasm_bindgen]
+pub struct DiagnosticRingBudget {
+    inner: delivery::DiagnosticRingBudget,
+}
+
+#[wasm_bindgen]
+impl DiagnosticRingBudget {
+    #[wasm_bindgen(constructor)]
+    pub fn new(max_events: f64, max_bytes: f64) -> Result<Self, JsError> {
+        let inner = delivery::DiagnosticRingBudget::new(max_events, max_bytes).map_err(binding_error)?;
+        Ok(Self { inner })
+    }
+
+    pub fn record(&mut self, bytes: f64) -> Result<i32, JsError> {
+        self.inner.record(bytes).map_err(binding_error)
+    }
+
+    pub fn counters(&self) -> Vec<f64> {
+        self.inner.counters().to_vec()
     }
 }

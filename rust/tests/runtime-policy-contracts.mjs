@@ -2,19 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 export function checkNativeTypedArrays(native) {
-  const local = Float64Array.of(1000, 2, 3, 1000).subarray(1, 3)
-  const shared = new Float64Array(new SharedArrayBuffer(16))
+  const local = Float64Array.of(1000, 2, 3, 4, 5, 1000).subarray(1, 5)
+  const sharedBacking = new Float64Array(new SharedArrayBuffer(64))
+  const shared = sharedBacking.subarray(2, 6)
   shared.set(local)
+  const emptyBlocks = new Uint32Array()
   const savedProcess = globalThis.process
   try {
     globalThis.process = undefined
     for (const view of [local, shared]) {
       Object.defineProperty(view, 'length', { get: () => assert.fail('Unexpected JS length accessor') })
-      assert.equal(native.sumBudgetBuckets(view), 5)
+      Object.defineProperty(view, 'buffer', { get: () => assert.fail('Unexpected JS buffer accessor') })
+      assert.equal(native.sumBudgetBuckets(view), 14)
+      assert.equal(native.compactablePrefixLength(view, emptyBlocks, 9), 2)
     }
   } finally {
     globalThis.process = savedProcess
   }
+  const detached = Float64Array.of(4, 7)
+  structuredClone(detached.buffer, { transfer: [detached.buffer] })
+  assert.equal(native.compactablePrefixLength(detached, emptyBlocks, 3), 0)
 }
 
 function checkTraceIndex({ TraceIndex }) {
@@ -54,6 +61,17 @@ function checkCompactionWindows(binding) {
   assert.deepEqual(binding.planCompactionPrune(1, Uint32Array.of(3)), Float64Array.of(3, 1, 1, 1, 0))
   const cuts = binding.planCompactionReplay(4, 4, Float64Array.of(0, 7, 1, 8))
   assert.deepEqual(cuts, Float64Array.of(0, 1, 4, 0, 4, 0, 0))
+}
+
+function checkCompactionPrefix({ compactablePrefixLength }) {
+  const estimates = Float64Array.of(4, 5, 6, 7, 8)
+  const empty = new Uint32Array()
+  assert.equal(compactablePrefixLength(estimates, empty, 15), 3)
+  assert.equal(compactablePrefixLength(estimates, Uint32Array.of(1, 1, 0, 4, 1, 1), 15), 1)
+  assert.equal(compactablePrefixLength(estimates, Uint32Array.of(4, 1, 1), 15), 0)
+  assert.equal(compactablePrefixLength(estimates, empty, Infinity), 1)
+  assert.equal(compactablePrefixLength(estimates, empty, NaN), 1)
+  assert.throws(() => compactablePrefixLength(estimates, Uint32Array.of(5, 1, 0), 1), /invalid compaction tool blocks/)
 }
 
 function checkUsageRollups(binding) {
@@ -133,21 +151,31 @@ function checkEmbeddingVectorAndStep(binding) {
 }
 
 function checkTeamSettlement(binding) {
-  const address = Uint16Array.of(0, 1, 0xd800, 42)
-  const worker = Uint16Array.of(42)
+  const recipient = 1
+  const other = 2
+  const worker = 42
   const claims = new binding.TeamResultClaims()
   const retry = new binding.TeamProgressRetry(2)
   try {
-    assert.equal(claims.claim(address, 1), true)
-    assert.equal(claims.claim(address, 1), false)
-    assert.equal(claims.claim(address, 2), true)
-    assert.equal(claims.release(address, 1), false)
-    assert.equal(claims.isClaimed(address, 2), true)
-    assert.equal(claims.release(address, 2), true)
-    assert.equal(claims.release(address, 2), false)
-    assert.equal(claims.claim(address, 2), true)
-    claims.forgetWorker(worker)
-    assert.equal(claims.isClaimed(address, 2), false)
+    assert.equal(claims.claim(recipient, worker, 1), true)
+    assert.equal(claims.claim(recipient, worker, 1), false)
+    assert.equal(claims.claim(recipient, worker, 2), true)
+    assert.equal(claims.release(recipient, worker, 1), 0)
+    assert.equal(claims.isClaimed(recipient, worker, 2), true)
+    assert.equal(claims.claim(recipient, worker + 1, 2), true)
+    assert.equal(claims.release(recipient, worker, 2), 1)
+    assert.equal(claims.release(recipient, worker, 2), 0)
+    assert.equal(claims.release(recipient, worker + 1, 2), 2)
+    assert.equal(claims.claim(recipient, worker, 2), true)
+    assert.equal(claims.claim(other, worker, 2), true)
+    claims.forgetRecipient(other)
+    assert.equal(claims.isClaimed(other, worker, 2), false)
+    assert.equal(claims.isClaimed(recipient, worker, 2), true)
+    assert.equal(claims.claim(other, worker, 2), true)
+    assert.equal(claims.claim(other, worker + 1, 2), true)
+    assert.deepEqual(claims.forgetWorker(worker), Float64Array.of(recipient))
+    assert.equal(claims.isClaimed(recipient, worker, 2), false)
+    assert.equal(claims.isClaimed(other, worker + 1, 2), true)
     assert.equal(retry.failed(), false)
     retry.delivered()
     assert.equal(retry.failed(), false)
@@ -194,6 +222,20 @@ function checkRetryStream(binding) {
     assert.equal(prefix.hold(fact => Number(fact === 0)), true)
     assert.equal(prefix.hold(fact => Number(fact === 0)), false)
     assert.throws(() => prefix.hold(() => prefix.hold(() => 0)), /borrow/i)
+  } finally {
+    prefix.free?.()
+  }
+}
+
+function checkNativeRetryDelta(binding) {
+  const Prefix = binding.RetryReasoningPrefix
+  assert.equal(typeof Object.getOwnPropertyDescriptor(Prefix.prototype, 'holdDelta')?.value, 'function')
+  const prefix = new Prefix(2)
+  try {
+    assert.equal(prefix.holdDelta(), true)
+    assert.throws(() => prefix.hold(() => prefix.holdDelta()), /borrow/i)
+    assert.equal(prefix.hold(fact => Number(fact === 0)), true)
+    assert.equal(prefix.holdDelta(), false)
   } finally {
     prefix.free?.()
   }
@@ -254,6 +296,29 @@ function checkModelLimits(binding) {
   const dispositions = [63, 58, 62, 56, 48, 32, 0].map(flags => binding.finalRoundDisposition(flags))
   assert.deepEqual(dispositions, [1, 2, 3, 4, 5, 6, 0])
   for (const flags of [NaN, 1.5, 64]) assert.throws(() => binding.finalRoundDisposition(flags))
+  checkModelInputPlan(binding)
+}
+
+function checkModelInputPlan(binding) {
+  function check(facts, plan, reads) {
+    const actual = []
+    const result = binding.modelInputPlan(fact => {
+      actual.push(fact)
+      return facts[fact]
+    })
+    assert.equal(result, plan)
+    assert.deepEqual(actual, reads)
+  }
+  check([0, 0, 0, 0], 0, [0, 1, 2, 3])
+  check([1, 0, 0, 0], 1, [0, 1, 2, 3, 2])
+  check([0, 1, 0, 0], 2, [0, 1, 2, 3, 3])
+  check([1, 1, 2, 0], 3, [0, 1, 2, 2, 2, 3, 2, 3])
+  check([1, 1, 3, 3], 4, [0, 1, 2, 2, 2])
+  check([1, 1, 1, 3], 5, [0, 1, 2, 2, 3, 3, 3])
+  check([1, 1, 1, 1], 6, [0, 1, 2, 2, 3, 3, 2])
+  check([0, 1, 1, 1], 7, [0, 1, 2, 2, 3, 3, 3])
+  const failure = { kind: 'reader-error' }
+  assert.throws(() => binding.modelInputPlan(() => { throw failure }), error => error === failure)
 }
 
 function checkManagedTeam(binding) {
@@ -318,6 +383,13 @@ export function registerRuntimePolicyContracts(name, binding) {
   test(`${name} preserves output limits and final-round precedence`, () => checkModelLimits(binding))
   test(`${name} preserves managed team queue and batch transitions`, () => checkManagedTeam(binding))
   test(`${name} preserves retry stream admission and reasoning prefix limits`, () => checkRetryStream(binding))
+  if (name === 'native') {
+    test('native retry delta admission shares the reader cap and borrow', () => checkNativeRetryDelta(binding))
+  } else if (name === 'wasm') {
+    test('wasm retains callback-only retry prefix admission', () => {
+      assert.equal(Object.getOwnPropertyDescriptor(binding.RetryReasoningPrefix.prototype, 'holdDelta'), undefined)
+    })
+  }
   test(`${name} preserves team wake ordering and lazy progress decisions`, () => checkTeamPolicy(binding))
   test(`${name} preserves memory rendering and compaction pressure budgets`, () => checkMemoryRendering(binding))
   test(`${name} preserves embedding usage counters, warnings, and totals`, () => checkEmbeddingUsage(binding))
@@ -329,6 +401,7 @@ export function registerRuntimePolicyContracts(name, binding) {
   test(`${name} merges usage rows and rolls up coverage and outcomes`, () => checkUsageRollups(binding))
   test(`${name} classifies observation key privacy and public header facts`, () => checkObservationKeys(binding))
   test(`${name} plans compaction cuts and JSON argument substitutions`, () => checkCompactionWindows(binding))
+  test(`${name} retains the requested history suffix and validates tool pairing`, () => checkCompactionPrefix(binding))
   test(`${name} links repeated and distinct UTF-16 trace IDs`, () => checkTraceIndex(binding))
   test(`${name} preserves skill activation precedence and signed revision values`, () => checkSkillActivation(binding))
 }

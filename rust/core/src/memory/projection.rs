@@ -21,8 +21,15 @@ impl std::error::Error for InvalidHistoryProjection {}
 /// (followed by its endpoints), and 3 replaces explicit sequences (followed by a count and IDs).
 /// A replacement inherits the earliest visible slot removed with it.
 pub fn project_history_indexes(entry_count: u32, commands: &[u32]) -> Result<Vec<u32>, InvalidHistoryProjection> {
+    project_history_indexes_words(entry_count, commands.iter().copied())
+}
+
+pub fn project_history_indexes_words(
+    entry_count: u32,
+    mut input: impl ExactSizeIterator<Item = u32>,
+) -> Result<Vec<u32>, InvalidHistoryProjection> {
     let count = index(entry_count)?;
-    if count > commands.len() {
+    if count > input.len() {
         return Err(InvalidHistoryProjection);
     }
     let mut projection = Projection {
@@ -30,7 +37,6 @@ pub fn project_history_indexes(entry_count: u32, commands: &[u32]) -> Result<Vec
         visible_rows: vec![REMOVED; count],
         range_rows: None,
     };
-    let mut input = commands.iter().copied();
     for row in 0..entry_count {
         let slot = match input.next() {
             Some(0) => continue,

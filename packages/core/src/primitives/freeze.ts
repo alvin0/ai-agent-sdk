@@ -16,32 +16,23 @@
  */
 export function deepFreeze<T>(value: T): T {
   const seen = new WeakSet<object>()
-  const pending: (
-    | { kind: 'visit'; node: unknown }
-    | { kind: 'property'; source: Record<string, unknown>; key: string }
-  )[] = [{ kind: 'visit', node: value }]
+  const pending: FreezeFrame[] = []
+  visit(value, pending, seen)
   while (pending.length > 0) {
-    processFreezeTask(pending.pop(), pending, seen)
+    const frame = pending[pending.length - 1]!
+    const key = frame.keys[frame.next++]
+    if (frame.next === frame.keys.length) pending.pop()
+    if (key !== undefined) visit(frame.source[key], pending, seen)
   }
   return value
 }
 
-type FreezeTask = { kind: 'visit'; node: unknown }
-  | { kind: 'property'; source: Record<string, unknown>; key: string }
+type FreezeFrame = { source: Record<string, unknown>; keys: string[]; next: number }
 
-function processFreezeTask(task: FreezeTask | undefined, pending: FreezeTask[], seen: WeakSet<object>): void {
-  if (task === undefined) return
-  if (task.kind === 'property') {
-    pending.push({ kind: 'visit', node: task.source[task.key] })
-    return
-  }
-  const node = task.node
-  if (node === null || typeof node !== 'object' || node instanceof AbortSignal || seen.has(node)) return
-  seen.add(node)
-  Object.freeze(node)
-  const keys = Object.keys(node)
-  for (let index = keys.length - 1; index >= 0; index--) {
-    const key = keys[index]
-    if (key !== undefined) pending.push({ kind: 'property', source: node as Record<string, unknown>, key })
-  }
+function visit(value: unknown, pending: FreezeFrame[], seen: WeakSet<object>): void {
+  if (value === null || typeof value !== 'object' || value instanceof AbortSignal || seen.has(value)) return
+  seen.add(value)
+  Object.freeze(value)
+  const keys = Object.keys(value)
+  if (keys.length > 0) pending.push({ source: value as Record<string, unknown>, keys, next: 0 })
 }

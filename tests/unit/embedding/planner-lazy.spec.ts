@@ -61,3 +61,32 @@ it('closes a partially consumed source without pulling past the one lookahead', 
   expect(pulled).toBe(2)
   expect(closed).toBe(true)
 })
+
+it('preserves buffered totals and the single lookahead when an estimate becomes fractional', () => {
+  const calls: string[] = []
+  function* source() {
+    for (const [index, text] of ['first', 'second', 'fraction', 'last'].entries()) {
+      calls.push(`pull:${text}`)
+      yield item(index, text)
+    }
+  }
+  const plans = planEmbeddingBatches(source(), {
+    maxItems: 4, maxTokens: 5, maxBytes: 40,
+    estimateTokens(text) {
+      calls.push(`measure:${text}`)
+      return text === 'fraction' ? 1.5 : 2
+    },
+  })
+
+  expect(plans.next().value).toEqual({
+    batchIndex: 0, items: [item(0, 'first'), item(1, 'second')], estimatedTokens: 4, bytes: 11,
+  })
+  expect(calls).toEqual([
+    'pull:first', 'measure:first', 'pull:second', 'measure:second', 'pull:fraction', 'measure:fraction',
+  ])
+  expect(plans.next().value).toEqual({
+    batchIndex: 1, items: [item(2, 'fraction'), item(3, 'last')], estimatedTokens: 3.5, bytes: 12,
+  })
+  expect(plans.next().done).toBe(true)
+  expect(calls.slice(-2)).toEqual(['pull:last', 'measure:last'])
+})

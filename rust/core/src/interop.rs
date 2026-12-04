@@ -13,7 +13,8 @@ pub use managed_team::{
     InvalidManagedTeamState, ManagedBatchState, ManagedSpawnOrder, dependencies_ready, dependent_release_plan,
 };
 pub use settlement::{
-    TeamProgressRetry, TeamResultClaims, decode_team_claim_address, managed_settlement_budget, team_progress_delay,
+    ScalarTeamResultClaims, TeamProgressRetry, TeamResultClaims, decode_team_claim_address, managed_settlement_budget,
+    team_progress_delay,
 };
 pub use synthesis::TeamSynthesisGuard;
 pub use team_policy::{TeamWakeState, team_progress_decision, team_progress_report_action, team_progress_stop_blocks};

@@ -3,7 +3,7 @@ import { MODEL_ERROR_CODES, type ModelFailure } from '../../../errors/index.ts'
 import type { ContentBlock, Message, ToolCallBlock } from '../../../message/index.ts'
 import type { BlockAssembler, FinishReason } from '../../../stream/index.ts'
 import {
-  BlockProjection, CommentaryPhase, RoundPhasePolicy, planBlockProjection, planRoundTextPhases,
+  BlockProjection, RoundPhasePolicy, planBlockProjection, roundCommentaryEnd,
 } from '../../../stream/block-projection.ts'
 import type { RoundResult } from './types.ts'
 import { messageOf, now } from './common.ts'
@@ -17,12 +17,11 @@ function stripForcedCalls(
   if (!forcedFinal || (finishKind !== 'tool-calls' && finishKind !== 'stop') || lastCall < 0) return undefined
   // The last call may now report a different tag through its getter; an
   // unlabelled text observed in that slot is still part of the preamble.
-  const phases = planRoundTextPhases(blocks.length, lastCall, RoundPhasePolicy.includeBoundary)
+  const commentaryEnd = roundCommentaryEnd(blocks.length, lastCall, RoundPhasePolicy.includeBoundary)
   return blocks.flatMap((block, index): ContentBlock[] => {
     if (block.type === 'tool-call') return []
     if (block.type === 'text' && block.phase === undefined) {
-      const commentary = phases === undefined ? index <= lastCall : phases[index] === CommentaryPhase
-      return [{ ...block, phase: commentary ? 'commentary' as const : 'final-answer' as const }]
+      return [{ ...block, phase: index < commentaryEnd ? 'commentary' as const : 'final-answer' as const }]
     }
     return [block]
   })

@@ -83,7 +83,7 @@ for (const [domain, check] of Object.entries(checks)) {
 }
 
 test('Native addon ABI markers distinguish the SDK core from companion views', () => {
-  assert.equal(native.nativeSdkAbi('core'), 3)
+  assert.equal(native.nativeSdkAbi('core'), 6)
   assert.equal(native.nativeSdkAbi('protocol-openai-chat-completions'), 2)
   assert.equal(native.nativeSdkAbi('unknown'), 0)
 })

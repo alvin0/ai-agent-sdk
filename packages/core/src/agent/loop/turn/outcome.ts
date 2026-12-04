@@ -6,6 +6,9 @@ import type { TurnEndDecision, TurnOutcome } from '../types.ts'
 import type { RunTurnOptions } from './types.ts'
 import { deliverQueuedInput } from './model-request-boundary.ts'
 import { runOptionalHook } from './hooks.ts'
+import { History } from '../../history/history.ts'
+
+const snapshotHistory = History.prototype.snapshot
 
 export function buildTurnOutcome(input: {
   reason: TurnOutcome['reason']; text: string; steps: number; toolCalls: number
@@ -38,19 +41,27 @@ function isAppUserMessage(value: unknown): boolean {
     && message.source.kind === 'app'
 }
 
-async function continueAfterHook(
-  options: RunTurnOptions, signal: AbortSignal,
-  context: { outcome: TurnOutcome; canContinue: boolean; phase: 'onTurnEnd' | 'beforeCompletion' },
-): Promise<'continue' | 'end' | 'yield'> {
+type HookContext = { outcome: TurnOutcome; canContinue: boolean; phase: 'onTurnEnd' | 'beforeCompletion' }
+
+function runCompletionHook(options: RunTurnOptions, context: HookContext, signal: AbortSignal) {
   const { outcome, canContinue, phase } = context
+  const hook = options.hooks?.[phase]
+  const snapshot = options.history.snapshot
+  if (hook === undefined && snapshot === snapshotHistory) return Promise.resolve(undefined)
+  return runOptionalHook(hook, [{
+    outcome, snapshot: Reflect.apply(snapshot, options.history, []), canContinue, signal,
+  }], options, { signal, name: phase })
+}
+
+async function continueAfterHook(
+  options: RunTurnOptions, signal: AbortSignal, context: HookContext,
+): Promise<'continue' | 'end' | 'yield'> {
   const entriesBeforeHook = options.history.entries().length
   const hookSignal = signal.aborted ? new AbortController().signal : signal
-  const decision = await runOptionalHook(options.hooks?.[phase], [{
-    outcome, snapshot: options.history.snapshot(), canContinue, signal: hookSignal,
-  }], options, { signal: hookSignal, name: phase })
+  const decision = await runCompletionHook(options, context, hookSignal)
   if (signal.aborted) return 'end'
   if (decision?.kind === 'yield') return 'yield'
-  if (!canContinue) return 'end'
+  if (!context.canContinue) return 'end'
   appendContinuation(options, decision)
   // Queued input is delivered only when no hook append already continues the turn.
   return (options.history.entries().length > entriesBeforeHook || deliverQueuedInput(options.history))

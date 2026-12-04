@@ -1,7 +1,7 @@
 import { getRustRuntime } from '../../../internal/rust-runtime/index.ts'
 import { createUserMessage } from '../../../message/index.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
-import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
+import { turnBudgetTokens } from './report-budget.ts'
 import type { ResolvedTurnBounds } from '../types.ts'
 import type { RunTurnOptions } from './types.ts'
 
@@ -30,7 +30,7 @@ function stepReminderDue(ctx: BudgetReminderContext): boolean {
 }
 
 export function remindTurnBudgets(ctx: BudgetReminderContext): void {
-    const usedTokens = budgetTokenTotal(summarizeModelCallUsage(ctx.modelCallReports))
+    const usedTokens = turnBudgetTokens(ctx.modelCallReports)
     if (ctx.bounds.maxTotalTokens !== 'auto' && usedTokens !== undefined) {
       const crossed = tokenReminderCursor(ctx.maxTotalTokens, usedTokens, ctx.tokenRemindersSent)
       if (crossed > ctx.tokenRemindersSent) {

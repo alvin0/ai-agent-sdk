@@ -5,6 +5,9 @@ use std::{collections::HashSet, fmt};
 pub mod assembly;
 pub mod blocks;
 
+const WINDOW_MAX_EVENTS: f64 = 64.0;
+const WINDOW_BYTE_RADIX: f64 = 65_536.0;
+
 /// Chunk properties that affect admission or visibility.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChunkKind {
@@ -90,7 +93,25 @@ impl StreamAdmission {
 
     /// Check an incoming chunk before the host inspects its payload for publication.
     pub fn check(&mut self, serialized_bytes: f64) -> Admission {
-        self.events += 1.0;
+        self.check_batch(1.0, serialized_bytes)
+    }
+
+    /// Settle previously granted chunks and check the next chunk. On success,
+    /// return the remaining window as `events * 65536 + bytes`. The host may
+    /// publish chunks within both allowances before calling again. Negative
+    /// values encode the same rejection as `check`.
+    pub fn check_window(&mut self, events: f64, serialized_bytes: f64) -> f64 {
+        let decision = self.check_batch(events, serialized_bytes);
+        if decision != Admission::Publish {
+            return -f64::from(decision as u32);
+        }
+        let events = (self.max_events - self.events).min(WINDOW_MAX_EVENTS);
+        let bytes = (self.max_bytes - self.response_bytes).min(WINDOW_BYTE_RADIX - 1.0);
+        events * WINDOW_BYTE_RADIX + bytes
+    }
+
+    fn check_batch(&mut self, events: f64, serialized_bytes: f64) -> Admission {
+        self.events += events;
         self.response_bytes += serialized_bytes;
         if self.events > self.max_events {
             return Admission::EventLimit;

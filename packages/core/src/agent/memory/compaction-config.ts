@@ -1,5 +1,6 @@
 /** Validated policy for automatic and manual context compaction. */
 import { timeoutValue } from '../../platform/config.ts'
+import { rustCompactionConfig } from './compaction-policy.ts'
 
 export interface AgentCompactionOptions {
   /** Run pressure checks before model steps. Defaults to true. */
@@ -68,15 +69,19 @@ export function isCapturedCompactionConfig(policy: AgentCompactionConfig): boole
 }
 
 export function resolveCompactionConfig(input: AgentCompactionOptions | undefined): AgentCompactionConfig {
+  const config = Object.freeze(rustCompactionConfig(input) ?? compatibleCompactionConfig(input))
+  capturedPolicies.add(config)
+  return config
+}
+
+function compatibleCompactionConfig(input: AgentCompactionOptions | undefined): AgentCompactionConfig {
   validateCompactionOptions(input)
   const { thresholdRatio, retainRatio } = resolveRatios(input)
-  const config = Object.freeze({
+  return {
     ...baseConfig(input, thresholdRatio, retainRatio),
     ...summaryConfig(input),
     ...timingConfig(input),
-  })
-  capturedPolicies.add(config)
-  return config
+  }
 }
 
 function baseConfig(

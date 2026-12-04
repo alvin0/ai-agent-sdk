@@ -1,6 +1,6 @@
 use ai_agent_sdk_core::interop::{
-    TeamProgressRetry as Retry, TeamResultClaims as Claims, decode_team_claim_address,
-    managed_settlement_budget as settlement_budget, team_progress_delay as progress_delay,
+    ScalarTeamResultClaims as Claims, TeamProgressRetry as Retry, managed_settlement_budget as settlement_budget,
+    team_progress_delay as progress_delay,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -17,30 +17,28 @@ impl TeamResultClaims {
         Self::default()
     }
 
-    pub fn claim(&mut self, address: &[u16], outcome: f64) -> bool {
-        decode_team_claim_address(address)
-            .is_some_and(|(recipient, worker)| self.inner.claim(recipient, worker, outcome))
+    pub fn claim(&mut self, recipient: f64, worker: f64, outcome: f64) -> bool {
+        self.inner.claim(&recipient.to_bits(), &worker.to_bits(), outcome)
     }
 
     #[wasm_bindgen(js_name = isClaimed)]
-    pub fn is_claimed(&self, address: &[u16], outcome: f64) -> bool {
-        decode_team_claim_address(address)
-            .is_some_and(|(recipient, worker)| self.inner.is_claimed(recipient, worker, outcome))
+    pub fn is_claimed(&self, recipient: f64, worker: f64, outcome: f64) -> bool {
+        self.inner.is_claimed(&recipient.to_bits(), &worker.to_bits(), outcome)
     }
 
-    pub fn release(&mut self, address: &[u16], outcome: f64) -> bool {
-        decode_team_claim_address(address)
-            .is_some_and(|(recipient, worker)| self.inner.release(recipient, worker, outcome))
+    pub fn release(&mut self, recipient: f64, worker: f64, outcome: f64) -> u32 {
+        self.inner
+            .release_receipt(&recipient.to_bits(), &worker.to_bits(), outcome) as u32
     }
 
     #[wasm_bindgen(js_name = forgetRecipient)]
-    pub fn forget_recipient(&mut self, name: &[u16]) {
-        self.inner.forget_recipient(name);
+    pub fn forget_recipient(&mut self, recipient: f64) {
+        self.inner.forget_recipient(&recipient.to_bits());
     }
 
     #[wasm_bindgen(js_name = forgetWorker)]
-    pub fn forget_worker(&mut self, name: &[u16]) {
-        self.inner.forget_worker(name);
+    pub fn forget_worker(&mut self, worker: f64) -> Box<[f64]> {
+        self.inner.forget_worker_ids(worker).into_boxed_slice()
     }
 
     pub fn clear(&mut self) {

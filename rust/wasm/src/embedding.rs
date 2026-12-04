@@ -1,6 +1,6 @@
 use crate::binding_error;
 use ai_agent_sdk_core::embedding;
-use ai_agent_sdk_core::embedding::{request, result};
+use ai_agent_sdk_core::embedding::{profile, request, result};
 use wasm_bindgen::{JsError, JsValue, prelude::wasm_bindgen};
 
 #[wasm_bindgen]
@@ -39,6 +39,16 @@ pub fn embedding_vector_policy() -> Box<[u8]> {
 #[wasm_bindgen(js_name = embeddingVectorNumberMatches)]
 pub fn embedding_vector_number_matches(value: f64, expected: Option<f64>) -> bool {
     result::embedding_vector_number_matches(value, expected)
+}
+
+#[wasm_bindgen(js_name = embeddingSpaceId)]
+pub fn embedding_space_id(words: &[u16]) -> Option<Box<[u16]>> {
+    profile::embedding_space_id(words).map(Vec::into_boxed_slice)
+}
+
+#[wasm_bindgen(js_name = embeddingSpacesEqual)]
+pub fn embedding_spaces_equal(left: &[u16], right: &[u16]) -> Option<bool> {
+    profile::embedding_spaces_equal(left, right)
 }
 
 #[wasm_bindgen]

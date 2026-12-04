@@ -1,7 +1,8 @@
 /** Reading one exporter's row of a batch checkpoint report. Internal to the delivery scheduler. */
-import type { ObservationBoundary } from '../../observation/index.ts'
 import type { BatchCheckpointReport } from '../delivery/checkpoint.ts'
 import type { DeliveryQueueEntry } from './types.ts'
+
+export { reportStatus, weakerBoundary } from '../delivery/checkpoint-policy.ts'
 
 export type ExporterRow = BatchCheckpointReport['exporters'][number]
 type RowStatus = ExporterRow['delivery']['status']
@@ -23,18 +24,4 @@ export function applyExporterAck(
   for (const entry of entries) {
     if ((entry.kind === 'event' ? events : runs).has(entry.id)) settle(entry)
   }
-}
-
-export function reportStatus(complete: boolean, requiredComplete: boolean,
-): 'complete' | 'required-complete' | 'incomplete' {
-  if (complete) return 'complete'
-  return requiredComplete ? 'required-complete' : 'incomplete'
-}
-
-export function weakerBoundary(left: ObservationBoundary, right: ObservationBoundary): ObservationBoundary {
-  return rank(left) <= rank(right) ? left : right
-}
-function rank(value: ObservationBoundary): number {
-  if (value === 'remote-acknowledged') return 2
-  return value === 'local-durable' ? 1 : 0
 }

@@ -160,6 +160,25 @@ describe('serializeGeminiInteractionsRequest', () => {
     expect(result.input).toEqual([{ type: 'model_output', content: [{ type: 'text', text: 'opaque\ud800' }] }])
   })
 
+  it('keeps an omitted assistant control as a separator between content blocks', () => {
+    const unsupported: ContentBlock = {
+      type: 'native-tool-call', id: 'native-1', name: 'web-search', content: [],
+    }
+    const source = { provider: 'gemini', model: 'gemini-test' } as const
+    const first = { type: 'text', text: 'Before' } as const
+    const second = { type: 'text', text: 'After' } as const
+    const body = serializeGeminiInteractionsRequest(providerRequest({
+      messages: [
+        createAssistantMessage({ source, content: [unsupported] }),
+        createAssistantMessage({ source, content: [first, unsupported, second] }),
+      ],
+    }), dialect)
+    expect(body.input).toEqual([
+      { type: 'model_output', content: [first] },
+      { type: 'model_output', content: [second] },
+    ])
+  })
+
   it('supports bare Google Search but fails closed for unsupported options and image generation', () => {
     const search = serializeGeminiInteractionsRequest(providerRequest({
       messages: [createTextMessage('Search.')],

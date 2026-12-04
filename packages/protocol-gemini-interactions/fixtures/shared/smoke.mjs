@@ -36,6 +36,7 @@ export async function runPackedProtocolFixture() {
     geminiInteractionsProtocol.defaultDialect,
   )
   assertReplay(request)
+  assertRepeatedPlans(request)
   assertArgumentsError(request)
   let usage
   let text = ''
@@ -91,4 +92,29 @@ function assertArgumentsError(request) {
     throw error
   }
   throw new Error('Gemini accepted an invalid tool request')
+}
+
+function assertRepeatedPlans(request) {
+  const messages = []
+  const expected = []
+  const output = (...content) => ({ type: 'model_output', content })
+  const wireCall = call => ({ type: 'function_call', id: call.id, name: call.name, arguments: {} })
+  for (const sequence of ['first', 'second']) {
+    const text = { type: 'text', text: sequence }
+    const detail = { type: 'text', text: `${sequence}-detail` }
+    const call = { type: 'tool-call', id: sequence, name: 'lookup', arguments: '{}' }
+    const other = { ...call, id: `${sequence}-other` }
+    for (const content of [[text, detail], [text, call], [other, text], [call, other]]) {
+      messages.push({ role: 'assistant', content })
+    }
+    expected.push(
+      output(text, detail), output(text), wireCall(call),
+      wireCall(other), output(text), wireCall(call), wireCall(other),
+    )
+  }
+  const withHistory = { ...request, options: { ...request.options, messages } }
+  const wire = serializeGeminiInteractionsRequest(withHistory, geminiInteractionsProtocol.defaultDialect)
+  if (JSON.stringify(wire.input) !== JSON.stringify(expected)) {
+    throw new Error('Gemini changed repeated two-record plans or reused earlier payloads')
+  }
 }

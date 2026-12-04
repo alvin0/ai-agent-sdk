@@ -1,5 +1,5 @@
 import type { ContentBlock, ImageBlock, Message, TextBlock } from '@alvin0/ai-agent-sdk-core'
-import { chatFlush, chatMessagePlan, chatPart } from './chat-policy.ts'
+import { chatFlush, chatGroupAction, chatGroupParts } from './chat-policy.ts'
 import { replayField, type ReplayContext, type ReplayedReasoning } from './reasoning.ts'
 import type { WireContentPart, WireImageDetail, WireMessage, WireToolCall } from './wire.ts'
 
@@ -86,7 +86,7 @@ export function appendMessage(
     const group = { parts, calls, reasoning }
     if (hasCoercion(group)) {
       flushMessageItems(items, assistant, messages)
-      appendGroup(group, chatMessagePlan(Uint8Array.from(groupKinds(group)), assistant).at(-1)!, messages)
+      appendGroup(group, assistant, messages)
     } else {
       items.push(group)
     }
@@ -124,31 +124,18 @@ function hasCoercion(group: MessageGroup): boolean {
     || group.reasoning?.texts.some(text => typeof text !== 'string') === true
 }
 
-function* groupKinds(group: MessageGroup): Generator<number> {
-  for (const part of group.parts) yield part.type === 'text' ? chatPart.text : chatPart.image
-  if (group.calls.length > 0) yield chatPart.call
-}
-
 function flushMessageItems(items: MessageItem[], assistant: boolean, messages: WireMessage[]): void {
-  if (items.length === 0) return
-  const groups: { readonly item: MessageItem; readonly offset: number }[] = []
-  const kinds: number[] = []
   for (const item of items) {
-    if (!('result' in item)) {
-      for (const kind of groupKinds(item)) kinds.push(kind)
-    }
-    groups.push({ item, offset: kinds.length })
-    kinds.push(chatPart.result)
-  }
-  const plan = chatMessagePlan(Uint8Array.from(kinds), assistant)
-  for (const { item, offset } of groups) {
     if ('result' in item) messages.push(item.result)
-    else appendGroup(item, plan[offset]!, messages)
+    else appendGroup(item, assistant, messages)
   }
   items.length = 0
 }
 
-function appendGroup(group: MessageGroup, action: number, messages: WireMessage[]): void {
+function appendGroup(group: MessageGroup, assistant: boolean, messages: WireMessage[]): void {
+  let parts = group.calls.length === 0 ? 0 : chatGroupParts.call
+  for (const part of group.parts) parts |= part.type === 'text' ? chatGroupParts.text : chatGroupParts.image
+  const action = chatGroupAction(parts, assistant)
   const message = messageGroup(action, group.parts, group.calls, group.reasoning)
   if (message !== undefined) messages.push(message)
 }

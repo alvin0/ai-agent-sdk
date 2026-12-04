@@ -10,6 +10,7 @@ import {
 } from './types.ts'
 import { serializedBytes } from './config.ts'
 import { createHistoryAdmissionIndex, type HistoryAdmissionIndex } from './validation-index.ts'
+import { cloneHistoryValue } from './journal-indexes.ts'
 
 export function snapshotEntries(value: unknown): readonly HistoryEntry[] {
   if (typeof value !== 'object' || value === null) throw new TypeError('history snapshot must be an object')
@@ -46,7 +47,7 @@ export function cloneHistoryCandidate(
   const source = { seq, event, surfaceOp }
   // Preflight before cloning so an oversized caller value cannot force an equally large detached copy.
   assertCandidateWithinLimits(source, limits)
-  const entry = structuredClone(source) as HistoryEntry
+  const entry = cloneHistoryValue(source) as HistoryEntry
   return { entry, bytes: assertCandidateWithinLimits(entry, limits) }
 }
 
@@ -99,7 +100,8 @@ function snapshotEntry(value: HistoryEntry | undefined, index: number): HistoryE
 }
 
 export function admitHistoryEntry(entry: HistoryEntry, state: SnapshotValidationState, detached = false): void {
-  const metadata = detached ? getRustRuntime()?.validateHistoryMetadata : undefined
+  const runtime = detached ? getRustRuntime() : undefined
+  const metadata = runtime?.validateHistoryMetadata === undefined ? undefined : runtime
   validateHistoryEvent(entry.event, entry.seq, state, metadata)
   validateSurfaceOp(entry.surfaceOp, entry.seq, state.index, messageOfHistoryEvent(entry.event))
   updateVisibleMessages(entry, state.index)

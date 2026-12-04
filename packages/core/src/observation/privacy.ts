@@ -7,6 +7,9 @@ import {
   type JsonValue,
 } from '../primitives/index.ts'
 import { utf8ByteLength } from '../primitives/utf8.ts'
+import { utf16StringFromWords, utf16Units } from '../primitives/utf16.ts'
+import { getRustRuntime } from '../internal/rust-runtime/index.ts'
+import { redactObservationStringInWindows } from './privacy-redaction.ts'
 import {
   isSpanId,
   isTraceId,
@@ -22,6 +25,10 @@ const MAX_TOP_LEVEL_FIELDS = 64
 const MAX_STRING_LENGTH = 2_048
 const MAX_ARRAY_LENGTH = 100
 const MAX_DEPTH = 8
+const MAX_REDACTION_BINDING_UNITS = 64 * 1024
+const POSSIBLE_INLINE_CREDENTIAL = /[Bb:=]/
+const NATIVE_REDACTION_PREFLIGHT_UNITS = 16
+
 export { isSecretKey } from './privacy-keys.ts'
 
 export const MAX_EVENT_BYTES = 64 * 1024
@@ -70,7 +77,33 @@ function redactContent(value: string, path: readonly string[], redactors: readon
   return current
 }
 
+function hasInlineCredentialMarker(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index]
+    if (char === 'B' || char === 'b' || char === ':' || char === '=') return true
+  }
+  return false
+}
+
+function redactBoundedObservationText(value: string): string | undefined {
+  const runtime = getRustRuntime()
+  if (runtime?.redactObservationTextString !== undefined) {
+    // Either bearer starts with B/b or a named credential has a colon or equals delimiter.
+    if (value.length <= NATIVE_REDACTION_PREFLIGHT_UNITS && !hasInlineCredentialMarker(value)) return value
+    return runtime.redactObservationTextString(value) ?? value
+  }
+  if (runtime?.redactObservationText === undefined) return undefined
+  if (!POSSIBLE_INLINE_CREDENTIAL.test(value)) return value
+  const redacted = runtime.redactObservationText(utf16Units(value))
+  return redacted.length === 0 ? value : utf16StringFromWords(redacted)
+}
+
 export function redactInlineSecrets(value: string): string {
+  if (typeof value === 'string') {
+    const redacted = value.length <= MAX_REDACTION_BINDING_UNITS
+      ? redactBoundedObservationText(value) : redactObservationStringInWindows(value)
+    if (redacted !== undefined) return redacted
+  }
   return value
     .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
     .replace(

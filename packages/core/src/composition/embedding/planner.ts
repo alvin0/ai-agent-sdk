@@ -18,6 +18,7 @@ import {
 import type { EmbeddingItem } from '../../embedding/request.ts'
 import { getRustRuntime, type EmbeddingBatchPlanner } from '../../internal/rust-runtime/index.ts'
 import { CompatibleBatchPlanner } from './planner-compatibility.ts'
+import { bufferEmbeddingPlanner } from './planner-window.ts'
 
 /**
  * One planned `Physical_Batch`.
@@ -96,21 +97,27 @@ export function* planEmbeddingBatches(
   const maxTokens = usable(limits.maxTokens) ?? EMBEDDING_BATCH_DEFAULTS.maxTokens
   const maxBytes = usable(limits.maxBytes) ?? EMBEDDING_BATCH_DEFAULTS.maxBytes
   const estimateTokens = limits.estimateTokens
-  const planner = usingPlanner(maxItems, maxTokens, maxBytes)
+  const scalar = usingPlanner(maxItems, maxTokens, maxBytes)
+  const planner = { current: scalar }
+  let first = true
   let batchIndex = 0
   let current: EmbeddingItem[] = []
   try {
     for (const item of items) {
       const size = measure(item, estimateTokens)
-      if (planner.offer(size.tokens, size.bytes)) {
-        yield batchPlan(batchIndex, current, planner, true)
+      if (first) {
+        first = false
+        bufferEmbeddingPlanner(planner, { items: maxItems, tokens: maxTokens, bytes: maxBytes }, size)
+      }
+      if (planner.current.offer(size.tokens, size.bytes)) {
+        yield batchPlan(batchIndex, current, planner.current, true)
         batchIndex += 1
         current = []
       }
       current.push(item)
     }
-    if (current.length > 0) yield batchPlan(batchIndex, current, planner, false)
+    if (current.length > 0) yield batchPlan(batchIndex, current, planner.current, false)
   } finally {
-    planner.free?.()
+    scalar.free?.()
   }
 }

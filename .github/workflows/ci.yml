@@ -61,11 +61,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the archived TypeScript SDK
+      - name: Check out the original TypeScript SDK 0.1.19
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
-          ref: 50bf1500f0144602574e32d6882fc44b44488040
-          path: .temp/archived-sdk-v0.1.18
+          ref: 65bdc1d43e3935430873bc8a6d22767c0d54ab2b
+          path: .temp/typescript-sdk-v0.1.19
           persist-credentials: false
 
       - name: Set up Node.js
@@ -96,6 +96,11 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/bun" --ignore-scripts --no-audit --no-fund @oven/bun-linux-x64@1.4.4
           echo "$RUNNER_TEMP/bun/node_modules/@oven/bun-linux-x64/bin" >> "$GITHUB_PATH"
 
+      - name: Install Deno
+        run: |
+          npm install --prefix "$RUNNER_TEMP/deno" --ignore-scripts --no-audit --no-fund @deno/linux-x64-glibc@2.9.6
+          echo "$RUNNER_TEMP/deno/node_modules/@deno/linux-x64-glibc" >> "$GITHUB_PATH"
+
       - name: Build runtime artifacts
         run: node scripts/build-rust-artifacts.mts && pnpm workspace:build && pnpm build:cli
       - name: Archive compiled workspace for forced backend tests
@@ -115,11 +120,11 @@ jobs:
         run: |
           sdk_archives="$RUNNER_TEMP/sdk-native-check"
           mkdir -p "$sdk_archives"
-          for package in core a2a mcp sandbox protocol-responses protocol-openai-chat-completions \
+          for package in core a2a mcp sandbox hooks-node protocol-responses protocol-openai-chat-completions \
             protocol-anthropic-messages protocol-gemini-interactions; do
             pnpm --dir "packages/$package" pack --pack-destination "$sdk_archives"
           done
-      - name: Stage current SDK archives for Windows
+      - name: Stage current SDK archives for the Native matrix
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: sdk-native-check
@@ -127,19 +132,19 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
-      - name: Build and pack the archived TypeScript SDK
-        working-directory: .temp/archived-sdk-v0.1.18
+      - name: Build and pack the original TypeScript SDK 0.1.19
+        working-directory: .temp/typescript-sdk-v0.1.19
         run: |
           pnpm install --frozen-lockfile
           pnpm workspace:build
-          archived_tarballs="$RUNNER_TEMP/sdk-v0.1.18"
-          mkdir -p "$archived_tarballs"
-          pnpm --dir packages/core pack --pack-destination "$archived_tarballs"
+          original_tarballs="$RUNNER_TEMP/typescript-sdk-v0.1.19"
+          mkdir -p "$original_tarballs"
+          pnpm --dir packages/core pack --pack-destination "$original_tarballs"
           for protocol in responses openai-chat-completions anthropic-messages gemini-interactions; do
-            pnpm --dir "packages/protocol-$protocol" pack --pack-destination "$archived_tarballs"
+            pnpm --dir "packages/protocol-$protocol" pack --pack-destination "$original_tarballs"
           done
-      - name: Compare public SDK exports and declarations with the TypeScript archive
-        run: node scripts/check-public-api.mjs .temp/archived-sdk-v0.1.18
+      - name: Compare public SDK exports and declarations with TypeScript 0.1.19
+        run: node scripts/check-public-api.mjs .temp/typescript-sdk-v0.1.19
       - name: Check generated binding types and Native and WASM parity
         run: |
           pnpm exec tsc --project rust/tests/tsconfig.json
@@ -161,24 +166,33 @@ jobs:
       - name: Packed package and runtime matrix
         run: pnpm test:pack
 
-      - name: Run Core and all four codecs together in workerd
+      - name: Run the packed WASM packages together in workerd
         run: node scripts/test-packed-worker-matrix.mts --tarballs "$RUNNER_TEMP/sdk-native-check"
 
-      - name: Require supported Native, WASM, and mixed-version SDK runtime dispatch
+      - name: Verify no-follow policies in Node.js, Deno, Chromium, and workerd
+        run: pnpm test:no-follow
+
+      - name: Compare packed SDK execution in Next.js Edge
+        run: |
+          original_core="$RUNNER_TEMP/typescript-sdk-v0.1.19/alvin0-ai-agent-sdk-core-0.1.19.tgz"
+          node scripts/test-packed-next-edge.mts "$original_core" \
+            "$RUNNER_TEMP/sdk-native-check"/alvin0-ai-agent-sdk-core-[0-9]*.tgz
+
+      - name: Require Native, WASM, and mixed TypeScript and Rust SDK runtime dispatch
         run: |
           native_tarball=$(node scripts/pack-rust-native.mts "$RUNNER_TEMP/ai-agent-sdk-native")
           sdk_archives="$RUNNER_TEMP/sdk-native-check"
-          archived_tarballs="$RUNNER_TEMP/sdk-v0.1.18"
-          pnpm --filter @alvin0/ai-agent-sdk-core test:pack "$native_tarball" --sdk-archives "$sdk_archives"
+          original_tarballs="$RUNNER_TEMP/typescript-sdk-v0.1.19"
+          pnpm --filter @alvin0/ai-agent-sdk-core test:pack "$native_tarball" --sdk-archives "$sdk_archives" --deno
           for protocol in responses openai-chat-completions anthropic-messages gemini-interactions; do
             pnpm --filter "@alvin0/ai-agent-sdk-protocol-$protocol" test:pack \
               --native-tarball "$native_tarball" \
               --sdk-archives "$sdk_archives" \
-              --original-core-tarball "$archived_tarballs/alvin0-ai-agent-sdk-core-0.1.18.tgz" \
-              --original-protocol-tarball "$archived_tarballs/alvin0-ai-agent-sdk-protocol-$protocol-0.1.18.tgz"
+              --original-core-tarball "$original_tarballs/alvin0-ai-agent-sdk-core-0.1.19.tgz" \
+              --original-protocol-tarball "$original_tarballs/alvin0-ai-agent-sdk-protocol-$protocol-0.1.19.tgz"
           done
           node scripts/test-packed-companions.mts "$sdk_archives" "$native_tarball" \
-            "$archived_tarballs/alvin0-ai-agent-sdk-core-0.1.18.tgz"
+            "$original_tarballs/alvin0-ai-agent-sdk-core-0.1.19.tgz"
 
   rust-backends:
     name: Root tests (${{ matrix.backend }})
@@ -278,6 +292,7 @@ jobs:
       - name: Rust architecture and formatting gates
         run: |
           node scripts/check-rust-boundaries.mjs
+          node --test scripts/test-rust-boundaries.mjs
           cargo fmt --all -- --check
 
       - name: Rust host lint and tests
@@ -302,63 +317,16 @@ jobs:
           cargo install --locked cargo-deny --version 0.20.2
           cargo deny --locked check
 
-  windows-native:
-    name: Windows native carrier (${{ matrix.architecture }})
+  native-carriers:
     needs: functional
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: pwsh
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: windows-2025, target: x86_64-pc-windows-msvc, architecture: x64 }
-          - { runner: windows-11-arm, target: aarch64-pc-windows-msvc, architecture: arm64 }
-    env:
-      RUSTUP_TOOLCHAIN: 1.99.1
-      SDK_NATIVE_TARGET: ${{ matrix.target }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - name: Set up matching Node.js
-        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
-        with:
-          node-version: 22.18.0
-          architecture: ${{ matrix.architecture }}
-
-      - name: Install pinned Rust
-        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --target $env:SDK_NATIVE_TARGET
-
-      - name: Build the native carrier
-        run: node scripts/build-rust-artifacts.mts --native-only $env:SDK_NATIVE_TARGET
-
-      - name: Pack the native carrier
-        run: |
-          $carrier = node scripts/pack-rust-native.mts carrier $env:SDK_NATIVE_TARGET
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "SDK_NATIVE_TARBALL=$carrier" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Install and exercise the carrier
-        run: node scripts/test-native-carrier.mts carrier
-
-      - name: Get the production SDK archives from the functional job
-        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
-        with:
-          name: sdk-native-check
-          path: ${{ runner.temp }}/sdk-native-check
-
-      - name: Exercise the public Core and protocol packages with the installed Windows addon
-        run: node scripts/test-packed-native-sdk.mts "$env:RUNNER_TEMP/sdk-native-check" "$env:SDK_NATIVE_TARBALL"
+    uses: ./.github/workflows/native-carriers.yml
+    with:
+      sdk-archives: sdk-native-check
 
   deterministic:
     if: always()
-    needs: [boundary-build, functional, rust-backends, supply-chain, rust-quality, windows-native]
+    needs: [boundary-build, functional, rust-backends, supply-chain, rust-quality, native-carriers]
     runs-on: ubuntu-latest
     steps:
       - name: Require all independent gates
@@ -368,9 +336,9 @@ jobs:
           RUST_BACKENDS: ${{ needs.rust-backends.result }}
           SUPPLY_CHAIN: ${{ needs.supply-chain.result }}
           RUST_QUALITY: ${{ needs.rust-quality.result }}
-          WINDOWS_NATIVE: ${{ needs.windows-native.result }}
+          NATIVE_CARRIERS: ${{ needs.native-carriers.result }}
         run: |
           test "$BOUNDARY" = success && test "$FUNCTIONAL" = success &&
             test "$RUST_BACKENDS" = success &&
             test "$SUPPLY_CHAIN" = success && test "$RUST_QUALITY" = success &&
-            test "$WINDOWS_NATIVE" = success
+            test "$NATIVE_CARRIERS" = success

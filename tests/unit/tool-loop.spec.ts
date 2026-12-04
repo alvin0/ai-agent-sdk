@@ -4,6 +4,7 @@ import { AwaitedEventQueue } from '../../packages/core/src/agent/loop/queue.ts'
 import { RunLedger } from '../../packages/core/src/agent/accounting/ledger.ts'
 import { resolveBounds } from '../../packages/core/src/agent/loop/turn/config.ts'
 import { resolveRuntimeLimits } from '../../packages/core/src/agent/define/session/config.ts'
+import { Admission, StreamAdmission } from '../../packages/core/src/stream/admission.ts'
 import { runTurn } from '@alvin0/ai-agent-sdk-core/agent'
 import type { AgentEvent } from '@alvin0/ai-agent-sdk-core/agent'
 import { createApprovalBroker, fixedApprovalBroker } from '@alvin0/ai-agent-sdk-core/agent'
@@ -1681,6 +1682,24 @@ describe('runTurn', () => {
     expect(declined).toContain('spent its token budget')
   })
 
+  it('honors a custom history snapshot at completion without a turn-end hook', async () => {
+    const { registry } = await setup([textRound('done')])
+    const snapshots: number[] = []
+    const history = new (class extends History {
+      override snapshot() {
+        const snapshot = super.snapshot()
+        snapshots.push(snapshot.entries.length)
+        return snapshot
+      }
+    })()
+    history.append({ kind: 'user', message: createTextMessage('do it') })
+
+    for await (const event of runTurn({ registry, config: { provider: 'test', model: 'm' }, history })) {
+      if (event.type === 'turn-end') expect(event.outcome.reason.kind).toBe('completed')
+    }
+    expect(snapshots).toEqual([1, 1, 2])
+  })
+
   it('lets onTurnEnd append context to request another bounded step', async () => {
     const state = await setup([textRound('draft'), textRound('revised')])
     let objected = false
@@ -2043,6 +2062,31 @@ describe('runTurn', () => {
     expect(events.at(-1)).toMatchObject({
       type: 'turn-end', outcome: { reason: { kind: 'error', failure: { code: 'MODEL_RESPONSE_TOO_LARGE' } } },
     })
+  })
+
+  it('settles more than one admission window before enforcing the exact event limit', async () => {
+    const deltas: StreamChunk[] = Array.from({ length: 70 }, () => ({ type: 'text-delta', index: 0, text: 'x' }))
+    const state = await setup([[...deltas, { type: 'finish', reason: { kind: 'stop' } }]])
+    const events: AgentEvent[] = []
+    for await (const event of runTurn({
+      registry: state.registry, config: { provider: 'test', model: 'm' }, history: state.history,
+      maxModelStreamEvents: 69,
+    })) events.push(event)
+    expect(events.filter(event => event.type === 'text-delta')).toHaveLength(69)
+    expect(events.at(-1)).toMatchObject({
+      type: 'turn-end',
+      outcome: { reason: { kind: 'error', failure: { code: 'MODEL_RESPONSE_TOO_LARGE' } } },
+    })
+  })
+
+  it('retains scalar checks for direct callers with fractional limits', () => {
+    const admission = new StreamAdmission(1.5, 100_000)
+    try {
+      expect(admission.check(1)).toBe(Admission.Publish)
+      expect(admission.check(1)).toBe(Admission.EventLimit)
+    } finally {
+      admission.dispose()
+    }
   })
 
   it('normalizes malformed adapter chunks into an invalid-stream outcome', async () => {

@@ -1,2 +1,3 @@
 // Bundlers can follow this literal dependency while Node loads it on demand.
-module.exports = () => require('../dist-web/runtime.js')
+// ESM-only module runners may evaluate this shim without CommonJS globals.
+if (typeof module !== 'undefined') module.exports = () => require('../dist-web/runtime.js')

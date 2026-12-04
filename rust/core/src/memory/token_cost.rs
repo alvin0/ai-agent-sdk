@@ -15,8 +15,6 @@ impl fmt::Display for InvalidTokenProgram {
 
 impl std::error::Error for InvalidTokenProgram {}
 
-type Words<'a> = std::iter::Copied<std::slice::Iter<'a, f64>>;
-
 /// Estimate one context and its message costs from UTF-16 lengths and sizing facts.
 ///
 /// The header is `[system_length, message_count, schema_count]`. For each message,
@@ -26,7 +24,11 @@ type Words<'a> = std::iter::Copied<std::slice::Iter<'a, f64>>;
 /// each consume one operand. Reasoning and tool calls consume two lengths.
 /// The message groups are followed by the schema lengths.
 pub fn estimate_context_cost(program: &[f64]) -> Result<Vec<f64>, InvalidTokenProgram> {
-    let mut words = program.iter().copied();
+    estimate_context_cost_words(program.iter().copied())
+}
+
+/// Estimate a context by decoding its words as they are consumed.
+pub fn estimate_context_cost_words(mut words: impl Iterator<Item = f64>) -> Result<Vec<f64>, InvalidTokenProgram> {
     let system = text_tokens(next(&mut words)?);
     let mut messages = count(&mut words)?;
     let mut schemas = count(&mut words)?;
@@ -51,7 +53,7 @@ pub fn estimate_context_cost(program: &[f64]) -> Result<Vec<f64>, InvalidTokenPr
     Ok(costs)
 }
 
-fn group_cost(words: &mut Words<'_>, stack: &mut Vec<f64>) -> Result<f64, InvalidTokenProgram> {
+fn group_cost(words: &mut impl Iterator<Item = f64>, stack: &mut Vec<f64>) -> Result<f64, InvalidTokenProgram> {
     let mut result = 0.0;
     loop {
         let tag = next(words)?;
@@ -72,7 +74,7 @@ fn group_cost(words: &mut Words<'_>, stack: &mut Vec<f64>) -> Result<f64, Invali
     }
 }
 
-fn leaf_cost(tag: f64, words: &mut Words<'_>) -> Result<f64, InvalidTokenProgram> {
+fn leaf_cost(tag: f64, words: &mut impl Iterator<Item = f64>) -> Result<f64, InvalidTokenProgram> {
     let first = next(words)?;
     Ok(match tag {
         3.0 => text_tokens(first) + 2.0,
@@ -110,11 +112,11 @@ fn document_tokens(pages: f64) -> f64 {
     pages * TOKENS_PER_DOCUMENT_PAGE
 }
 
-fn next(words: &mut Words<'_>) -> Result<f64, InvalidTokenProgram> {
+fn next(words: &mut impl Iterator<Item = f64>) -> Result<f64, InvalidTokenProgram> {
     words.next().ok_or(InvalidTokenProgram)
 }
 
-fn count(words: &mut Words<'_>) -> Result<f64, InvalidTokenProgram> {
+fn count(words: &mut impl Iterator<Item = f64>) -> Result<f64, InvalidTokenProgram> {
     let count = next(words)?;
     if (0.0..=MAX_SAFE_INTEGER).contains(&count) && count.fract() == 0.0 {
         Ok(count)

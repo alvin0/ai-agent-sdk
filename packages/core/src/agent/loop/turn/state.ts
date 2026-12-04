@@ -18,6 +18,7 @@ import type { ContextToolTouch } from '../../context/types.ts'
 import { createBudgetNoticeAppender, createTurnContextSections } from './context.ts'
 import { createTurnClock } from './work-clock.ts'
 import { type FinalRoundContext } from './final-round.ts'
+import { turnBudgetTokens } from './report-budget.ts'
 
 function budgetState(options: RunTurnOptions) {
   const bounds = resolveBounds(options.bounds)
@@ -102,8 +103,8 @@ function admissionStop(state: BaseState, pendingReport?: ModelCallReport): TurnO
   const mandatoryStop = accountingUsageStop(state.options.accounting)
   if (mandatoryStop !== undefined) return mandatoryStop
   if (state.usageStop !== undefined) return state.usageStop
-  const reports = pendingReport === undefined ? state.modelCallReports : [...state.modelCallReports, pendingReport]
-  const tokens = budgetTokenTotal(summarizeModelCallUsage(reports))
+  const tokens = pendingReport === undefined ? turnBudgetTokens(state.modelCallReports)
+    : budgetTokenTotal(summarizeModelCallUsage([...state.modelCallReports, pendingReport]))
   return tokens !== undefined && tokens >= state.maxTotalTokens
     ? { kind: 'budget-exhausted', budget: 'tokens', forcedFinalAnswer: false }
     : undefined

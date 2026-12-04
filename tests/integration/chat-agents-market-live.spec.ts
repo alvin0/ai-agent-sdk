@@ -6,6 +6,7 @@ import { ModelRegistry } from '@alvin0/ai-agent-sdk-core'
 import { codexNodeAdapter } from '@alvin0/ai-agent-sdk-auth-node/codex'
 import type { StoredNode } from '../../samples/chat-agents/backend/src/event-projection.ts'
 import type { WireEvent } from '../../samples/chat-agents/backend/src/wire.ts'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
 // Opt-in integration test: real model usage and public web reads, isolated app data.
 const root = mkdtempSync(join(tmpdir(), 'chat-market-live-'))
@@ -14,7 +15,7 @@ process.env.CHAT_AGENTS_WORKSPACE = join(root, 'workspace')
 process.env.CHAT_AGENTS_SPILL = join(root, 'spill')
 process.env.CHAT_AGENTS_MIGRATIONS = resolve('samples/chat-agents/backend/drizzle')
 delete process.env.CHAT_AGENTS_MOCK_MODEL
-const model = process.env.CHAT_AGENTS_LIVE_MODEL ?? 'gpt-reserve'
+const model = decisionSampleModel(process.env.CHAT_AGENTS_LIVE_MODEL)
 const output = resolve('samples/chat-agents/.data/live-market', new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(output, { recursive: true })
 writeFileSync(join(output, 'run-info.json'), JSON.stringify({ root, model, startedAt: new Date().toISOString() }, null, 2))

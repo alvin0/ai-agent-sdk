@@ -5,12 +5,13 @@ import { ModelRegistry } from '@alvin0/ai-agent-sdk-core'
 import { defineAgent } from '@alvin0/ai-agent-sdk-core/agent'
 import type { AgentRunEvent } from '@alvin0/ai-agent-sdk-core/agent'
 import { codexNodeAdapter } from '@alvin0/ai-agent-sdk-auth-node/codex'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
 describe('live current-run self-check', () => {
   it.each(['medium', 'high', 'max'])('%s', async effort => {
     const registry = new ModelRegistry()
     registry.registerAdapter(['codex'], codexNodeAdapter())
-    const model = process.env.CHAT_AGENTS_LIVE_MODEL ?? 'gpt-reserve'
+    const model = decisionSampleModel(process.env.CHAT_AGENTS_LIVE_MODEL)
     const session = defineAgent({ id: 'analyst', provider: 'codex', model, effort, mode: 'deep', maxTurns: 8,
       compaction: false, instructions: 'Analyze the supplied synthetic numbers. Give a concise final report after the required self-check. Do not delegate. Each response must be under 100 words.',
     }).createSession({ registry })

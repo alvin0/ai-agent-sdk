@@ -9,14 +9,12 @@ import type { captureProgramGrants } from '../../tool/nested.ts'
 import type { ProgramResultStore } from '../../tool/program-results.ts'
 import type { prepareDispatch } from './dispatch-preparation.ts'
 
-type SchedulerContext = {
-  round: Awaited<ReturnType<typeof modelRound>>; options: RunTurnOptions; turn: number; step: number
-  signal: AbortSignal; root: TraceRef; bounds: ResolvedTurnBounds; guardDeclined: boolean | undefined
-  budgetIsAWall: boolean; remaining: number; declineReason: ToolDeclineReason
-  emit: (event: AgentEvent) => Promise<void>; recover: ReturnType<typeof prepareDispatch>['recover']
+type SchedulerState = {
+  options: RunTurnOptions; turn: number; signal: AbortSignal; root: TraceRef; bounds: ResolvedTurnBounds
+  emit: (event: AgentEvent) => Promise<void>
   toolActivity: (awaitsPerson: boolean, active: boolean) => void; finalizeUntil: number | undefined
-  finalizeTools: Set<string>; finalizeReason: ExhaustedBudget | undefined; repeatedLimitBeforeDispatch: boolean
-  individuallyRepeatedCallIds: Set<string>; programs: ReturnType<typeof captureProgramGrants> | undefined
+  finalizeTools: Set<string>; finalizeReason: ExhaustedBudget | undefined
+  programs: ReturnType<typeof captureProgramGrants> | undefined
   programCatalog: RunTurnOptions['tools']
   programResults: ProgramResultStore | undefined
 }
@@ -25,11 +23,14 @@ function optionalDispatch<T>(key: string, value: T | undefined): Record<string, 
   return value === undefined ? {} : { [key]: value }
 }
 
-export async function dispatchRoundTools(ctx: SchedulerContext) {
-  const { round, options, turn, step, signal, root, bounds, guardDeclined,
-    budgetIsAWall, remaining, declineReason, emit, recover, toolActivity, finalizeUntil,
-    finalizeTools, finalizeReason, repeatedLimitBeforeDispatch, individuallyRepeatedCallIds,
-    programs, programResults } = ctx
+export async function dispatchRoundTools(
+  state: SchedulerState, prepared: ReturnType<typeof prepareDispatch>,
+  round: Awaited<ReturnType<typeof modelRound>>, step: number,
+) {
+  const { options, turn, signal, root, bounds, emit, toolActivity, finalizeUntil,
+    finalizeTools, finalizeReason, programs, programResults, programCatalog } = state
+  const { guardDeclined, budgetIsAWall, remaining, declineReason, recover,
+    repeatedLimitBeforeDispatch, individuallyRepeatedCallIds } = prepared
   if (options.tools === undefined) throw new Error('tool dispatch requires a tool catalog')
   return scheduleToolCalls({
       calls: round.calls, catalog: options.tools, history: options.history,
@@ -71,7 +72,7 @@ export async function dispatchRoundTools(ctx: SchedulerContext) {
         decline: (call: typeof round.calls[number]): ToolDeclineReason | undefined =>
           individuallyRepeatedCallIds.has(String(call.callId)) ? 'repeated-tool-call' : undefined,
       },
-      ...optionalDispatch('programCatalog', ctx.programCatalog),
+      ...optionalDispatch('programCatalog', programCatalog),
       ...optionalDispatch('programs', programs),
       ...optionalDispatch('programResults', programResults),
     })

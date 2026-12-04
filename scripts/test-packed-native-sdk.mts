@@ -9,16 +9,20 @@ import {
 } from './contracts/packed-protocol-fixture.mts'
 import { packedSdkArchive } from './contracts/sdk-archives.mts'
 import { runPackedCommand as run } from './packed-command.mts'
-import { corePackage } from './rust-build/common.mts'
+import { corePackage, workspace } from './rust-build/common.mts'
 
-const [archives, carrier, ...extra] = process.argv.slice(2)
-if (archives === undefined || carrier === undefined || extra.length > 0) {
-  throw new Error('Usage: node scripts/test-packed-native-sdk.mts <SDK archive directory> <native carrier tarball>')
+const [archives, carrier, option, ...extra] = process.argv.slice(2)
+const windowsHooks = option === '--windows-hooks'
+if (archives === undefined || carrier === undefined || extra.length > 0 || (option !== undefined && !windowsHooks)) {
+  throw new Error('Usage: node scripts/test-packed-native-sdk.mts '
+    + '<SDK archive directory> <native carrier tarball> [--windows-hooks]')
 }
+if (windowsHooks && process.platform !== 'win32') throw new Error('Windows shell checks require Windows Node.js')
 const archiveDirectory = resolve(archives)
 const carrierArchive = resolve(carrier)
 const packageIds = [packedCoreId, ...packedProtocols.map(packedProtocolId)]
 const slugs = ['core', ...packedProtocols.map(protocol => protocol.slug)]
+if (windowsHooks) slugs.push('hooks-node')
 const temporaryRoot = mkdtempSync(join(tmpdir(), 'sdk-public-native-'))
 const consumer = join(temporaryRoot, 'consumer')
 
@@ -30,6 +34,7 @@ try {
   const core = run(process.execPath, ['smoke.mjs', '--require-native'], consumer)
   if (!core.trimEnd().endsWith('node:pass')) throw new Error(`Invalid public Core evidence: ${core}`)
   console.log('Core public model, tool, and streaming checks passed on Native')
+  if (windowsHooks) verifyWindowsHooks(consumer)
 
   for (const protocol of packedProtocols) {
     const probe = join(consumer, protocol.slug)
@@ -65,4 +70,14 @@ function stageCore(directory: string): void {
   const fixtures = join(corePackage, 'fixtures')
   cpSync(join(fixtures, 'node'), directory, { recursive: true })
   cpSync(join(fixtures, 'shared'), join(directory, 'shared'), { recursive: true })
+}
+
+function verifyWindowsHooks(directory: string): void {
+  const slug = 'hooks-node'
+  assertSingleInstalledPackage(directory, '@alvin0/ai-agent-sdk-hooks-node')
+  const probe = join(directory, slug)
+  cpSync(join(workspace, 'packages', slug, 'fixtures', 'packed'), probe, { recursive: true })
+  const evidence = run(process.execPath, [join(probe, 'smoke.mjs')], directory)
+  if (!evidence.trimEnd().endsWith('windows-hooks:pass')) throw new Error(`Invalid Windows hook evidence: ${evidence}`)
+  console.log('Packed command hooks passed cmd.exe and PowerShell cases')
 }

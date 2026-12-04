@@ -14,6 +14,7 @@ const dependencyNames: Readonly<Record<string, readonly string[]>> = {
   'skill-filesystem': ['core', 'skill-filesystem'],
   'instructions-node': ['core', 'instructions-node'],
   'hooks-node': ['core', 'hooks-node'],
+  'code-mode-quickjs': ['core', 'code-mode', 'code-mode-quickjs'],
   'mcp-node': ['core', 'mcp', 'mcp-node'],
   'mcp-node-server': ['core', 'mcp-server', 'mcp-node-server'],
 }

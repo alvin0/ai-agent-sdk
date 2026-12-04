@@ -1,4 +1,6 @@
-export { AgentSdkError, ModelAdapter, ModelRegistry } from './index.ts'
+export { ModelAdapter } from './contract/adapter.ts'
+export { AgentSdkError } from './errors/agent-sdk-error.ts'
+export { ModelRegistry } from './runtime/registry.ts'
 export {
   CREDENTIAL_CAPABILITY_API_VERSION, defineCredentialSource, defineCredentialStore,
 } from './composition/credential/index.ts'

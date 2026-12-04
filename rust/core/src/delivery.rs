@@ -2,10 +2,14 @@
 
 mod batch;
 mod budget;
+mod checkpoint;
+mod diagnostics;
 mod scheduler;
 
 pub use batch::{delivery_batch_prefix, standalone_delivery_batch_prefix};
 pub use budget::{DeliveryAdmission, DeliveryQueueBudget, InvalidDeliveryBudget};
+pub use checkpoint::{delivery_ack_ids, delivery_checkpoint_facts};
+pub use diagnostics::DiagnosticRingBudget;
 pub use scheduler::delivery_scheduler_policies;
 
 /// Bounded exponential delay for an exporter that has just failed. The host owns the clock.

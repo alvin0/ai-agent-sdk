@@ -13,6 +13,10 @@ try {
   globalThis.Buffer = undefined
   globalThis.process = undefined
   if (loadedWithoutFinalizers) globalThis.FinalizationRegistry = undefined
+  if (savedProcess.argv.includes('--require-web-entry')) {
+    assert.match(import.meta.resolve('@alvin0/ai-agent-sdk-core'), /\/dist-web\/index\.js$/)
+    assert.match(import.meta.resolve('@alvin0/ai-agent-sdk-core/agent'), /\/dist-web\/agent\.js$/)
+  }
   const sdk = await import('@alvin0/ai-agent-sdk-core')
   const agent = await import('@alvin0/ai-agent-sdk-core/agent')
   const { assertRuntimeContracts } = await import('./shared/runtime-contracts.js')

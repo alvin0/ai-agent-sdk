@@ -152,7 +152,6 @@ function validateCompactionEndEvent(
   if (metadata === undefined) validateCompactionEndMetrics(event, path)
   else validateCapturedEndMetrics(event, path, metadata)
   validateCompactionEndOutcome(event, path, state.index, id)
-  state.index.recordCompaction(id, COMPACTION.end)
 }
 
 type CompactionEndEvent = Extract<HistoryEvent, { kind: 'compaction-end' }>
@@ -187,7 +186,7 @@ function endFacts(event: CompactionEndEvent, path: string): number {
 function validateCompactionEndOutcome(
   event: CompactionEndEvent, path: string, index: HistoryAdmissionIndex, id: string,
 ): void {
-  switch (index.compactionOutcome(id, endFacts(event, path))) {
+  switch (index.finishCompaction(id, endFacts(event, path))) {
     case OUTCOME.noSummary: throw new TypeError(`${path} completed without a compaction-summary`)
     case OUTCOME.unexpectedError: throw new TypeError(`${path}.error is only valid for failed compaction`)
     case OUTCOME.failedWithMetrics: throw new TypeError(`${path} failed compaction cannot carry completed metrics`)

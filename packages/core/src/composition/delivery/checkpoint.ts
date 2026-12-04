@@ -6,6 +6,7 @@ import type { ObservationDeliveryBatch } from '../exporter/delivery-types.ts'
 import type { RuntimeObservationExporterRegistration } from '../exporter/types.ts'
 import { DeliveryAttempt, type DeliveryAttemptReport } from './attempt.ts'
 import { isPreparedBatch } from './batch.ts'
+import { checkpointFacts } from './checkpoint-policy.ts'
 import { DELIVERY_ERROR_CODES } from './config.ts'
 import { DeliveryDataError } from './data.ts'
 
@@ -72,16 +73,7 @@ export class DeliveryCheckpoint {
   }
 
   private report(rows: readonly ExporterCheckpointReport[]): BatchCheckpointReport {
-    const required = rows.filter(row => row.requirement === 'required')
-    const requiredComplete = required.every(row => row.delivery.complete)
-    const complete = rows.every(row => row.delivery.complete)
-    const reachedBoundary = requiredComplete && required.length > 0
-      ? required.map(row => row.selectedBoundary).reduce(weakerBoundary)
-      : 'none'
-    const status = this.sealed ? 'closed' : checkpointStatus(complete, requiredComplete)
-    return Object.freeze({ status,
-      requiredComplete: !this.sealed && requiredComplete, complete: !this.sealed && complete,
-      reachedBoundary: this.sealed ? 'none' : reachedBoundary, exporters: Object.freeze([...rows]) })
+    return Object.freeze({ ...checkpointFacts(rows, this.sealed), exporters: Object.freeze([...rows]) })
   }
 
   private closedReport(): BatchCheckpointReport {
@@ -93,18 +85,4 @@ export class DeliveryCheckpoint {
           message: 'Observation delivery did not complete' }) }),
     })))
   }
-}
-
-function checkpointStatus(complete: boolean, requiredComplete: boolean): BatchCheckpointReport['status'] {
-  if (complete) return 'complete'
-  return requiredComplete ? 'required-complete' : 'incomplete'
-}
-
-function weakerBoundary(left: ObservationBoundary, right: ObservationBoundary): ObservationBoundary {
-  return boundaryRank(left) <= boundaryRank(right) ? left : right
-}
-
-function boundaryRank(value: ObservationBoundary): number {
-  if (value === 'remote-acknowledged') return 2
-  return value === 'local-durable' ? 1 : 0
 }

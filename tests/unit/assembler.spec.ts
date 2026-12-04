@@ -146,6 +146,46 @@ describe('BlockAssembler', () => {
     expect(interrupted[0]).toBe(text)
   })
 
+  it('retains text at a boundary whose getter changes after the reverse scan', () => {
+    let reads = 0
+    const boundary = {
+      get type() { return ++reads === 1 ? 'native-tool-call' : 'text' },
+      text: 'boundary text',
+    } as const
+    const assembler = feed([
+      { type: 'text-delta', index: 20, text: 'before' },
+      { type: 'block-end', index: 9, block: boundary as Extract<StreamChunk, { type: 'block-end' }>['block'] },
+      { type: 'text-delta', index: 40, text: 'after' },
+    ])
+    reads = 0
+
+    const canonical = assembler.textBlocks()
+    expect(canonical.map(({ index, beforeNativeCall }) => [index, beforeNativeCall]))
+      .toEqual([[20, true], [9, false], [40, false]])
+    expect(canonical[1]?.block).toBe(boundary)
+    expect(reads).toBe(3)
+  })
+
+  it('projects the original forward range when a block getter appends text', () => {
+    const assembler = new BlockAssembler()
+    let reads = 0
+    let active = false
+    const block = {
+      get type() {
+        if (active && ++reads === 2) assembler.push({ type: 'text-delta', index: 93, text: 'appended' })
+        return 'text' as const
+      },
+      text: 'initial',
+    }
+    assembler.push({ type: 'block-end', index: 14, block })
+    active = true
+
+    const first = assembler.textBlocks()
+    expect(first.map(entry => entry.index)).toEqual([14])
+    expect(first[0]?.block).toBe(block)
+    expect(assembler.textBlocks().map(entry => entry.index)).toEqual([14, 93])
+  })
+
   it('defaults the finish reason to stop', () => {
     expect(feed([]).finish).toEqual({ kind: 'stop' })
   })

@@ -69,12 +69,15 @@ impl ReasoningPrefix {
 
     pub fn hold<E>(&mut self, mut read: impl FnMut(Fact) -> Result<u32, E>) -> Result<bool, E> {
         // Classification happens even at the cap, before committing the prefix.
-        let reasoning = self.reasoning(&mut read)?;
-        let hold = reasoning && self.held < self.cap;
+        Ok(self.reasoning(&mut read)? && self.hold_reasoning())
+    }
+
+    pub fn hold_reasoning(&mut self) -> bool {
+        let hold = self.held < self.cap;
         if hold {
             self.held += 1.0;
         }
-        Ok(hold)
+        hold
     }
 
     fn reasoning<E>(&mut self, read: &mut impl FnMut(Fact) -> Result<u32, E>) -> Result<bool, E> {

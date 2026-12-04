@@ -17,6 +17,7 @@
 import { describe, expect, it } from 'vitest'
 import { ModelRegistry, createTextMessage } from '@alvin0/ai-agent-sdk-core'
 import { openAiAdapter } from '@alvin0/ai-agent-sdk-provider-openai'
+import { liveGatewayModel } from '../helpers/live-model-policy.ts'
 
 const url = process.env.COMPLETIONS_URL
 const apiKey = process.env.COMPLETIONS_API_KEY
@@ -29,7 +30,7 @@ function registryFor(): ModelRegistry {
     apiKey: apiKey as string,
     baseUrl: baseUrl as string,
     api: 'chat-completions',
-    models: [{ id: model as string }],
+    models: [{ id: liveGatewayModel(model as string) }],
   }))
   return registry
 }

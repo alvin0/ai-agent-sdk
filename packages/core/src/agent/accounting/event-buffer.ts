@@ -79,6 +79,10 @@ export class RunEventBuffer<T> {
   }
 
   private notify(): void {
+    if (this.waiters.length <= 1) {
+      this.waiters.pop()?.()
+      return
+    }
     const waiters = this.waiters.splice(0)
     for (const resolve of waiters) resolve()
   }

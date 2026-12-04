@@ -12,14 +12,20 @@ import {
 
 const bindgenVersion = '0.2.130'
 const wasmTarget = 'wasm32-unknown-unknown'
-const buildArguments = ['build', '--locked', '--release', '--target-dir', cargoTarget]
+const wasmProfile = 'wasm-release'
+const cargoArguments = ['--locked', '--target-dir', cargoTarget]
+// The leaf codecs and clients keep their data on the heap and issue no host callbacks.
+const leafFeatures = new Set([
+  'companion-a2a', 'companion-mcp', 'wire-responses', 'wire-openai-chat-completions',
+  'wire-anthropic-messages', 'wire-gemini-interactions',
+])
 const args = process.argv.slice(2)
 const wasmOnly = args[0] === '--wasm-only'
 const nativeOnly = args[0] === '--native-only'
 
 function buildNative(target?: string): void {
   const platform = nativePlatform(target)
-  rust('cargo', [...buildArguments, '-p', 'ai-agent-sdk-native', '--target', platform.target])
+  rust('cargo', ['build', ...cargoArguments, '--release', '-p', 'ai-agent-sdk-native', '--target', platform.target])
   const basename = 'ai_agent_sdk_native'
   const libraries: Record<string, string> = {
     win32: `${basename}.dll`,
@@ -53,13 +59,17 @@ function buildWasm(slug?: string): void {
 
 function compileWasm(bindgen: string, wasmStage: string, feature?: string): void {
   const features = feature === undefined ? [] : ['--no-default-features', '--features', feature]
-  rust('cargo', [...buildArguments, '-p', 'ai-agent-sdk-wasm', '--target', wasmTarget, ...features])
+  const leaf = feature !== undefined && leafFeatures.has(feature)
+  const linkOptions = leaf ? ['--', '-C', 'link-arg=-z', '-C', 'link-arg=stack-size=524288'] : []
+  rust('cargo', [leaf ? 'rustc' : 'build', ...cargoArguments, '--profile', wasmProfile, '-p', 'ai-agent-sdk-wasm',
+    '--target', wasmTarget, ...features, ...linkOptions])
   mkdirSync(cargoTarget, { recursive: true })
   const stage = mkdtempSync(resolve(cargoTarget, 'sdk-wasm-'))
   try {
     execute(bindgen, [
       '--target', 'web', '--out-dir', stage, '--out-name', 'sdk',
-      resolve(cargoTarget, wasmTarget, 'release', 'ai_agent_sdk_wasm.wasm'),
+      ...(leaf ? ['--remove-name-section'] : []),
+      resolve(cargoTarget, wasmTarget, wasmProfile, 'ai_agent_sdk_wasm.wasm'),
     ])
     rmSync(wasmStage, { recursive: true, force: true })
     renameSync(stage, wasmStage)

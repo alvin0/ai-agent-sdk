@@ -4,6 +4,7 @@ import { History } from '../../packages/core/src/agent/history/history.ts'
 import {
   estimateContextTokens, estimateMessageTokens, measureContextWithEstimates,
 } from '../../packages/core/src/agent/memory/token-estimator.ts'
+import { getRustRuntime } from '../../packages/core/src/internal/rust-runtime/index.ts'
 import { createMessage, type ContentBlock, type Message } from '../../packages/core/src/message/index.ts'
 import { ToolCallId } from '../../packages/core/src/primitives/index.ts'
 
@@ -61,6 +62,69 @@ it('preserves the order of JSON fallbacks and custom schema reducer calls', () =
   }
   expect(estimateContextTokens(input)).toBe(149)
   expect(reads).toEqual(['system', 'system', 'messages', 'tools', 'get-reduce', 'reduce', 'json', 'string'])
+})
+
+it('keeps ordinary batches and wide page or text values consistent with the compatibility path', () => {
+  const ordinary = Array.from({ length: 20 }, () => authored([{ type: 'text', text: 'λ😀' }]))
+  const input = { system: 'Read the attached contents.', messages: stored(...ordinary) }
+  expect(measureContextWithEstimates(input)).toEqual(measureContextWithEstimates({ ...input, messages: ordinary }))
+
+  const pdf = { type: 'document', source: { kind: 'url', url: 'https://example.test/report.pdf' } } as const
+  const wide = [...ordinary, authored([pdf, { ...pdf, pages: Number.MAX_SAFE_INTEGER },
+    { type: 'text', text: '😀'.repeat(35_000) }])]
+  expect(measureContextWithEstimates({ ...input, messages: stored(...wide) }))
+    .toEqual(measureContextWithEstimates({ ...input, messages: wide }))
+})
+
+it('keeps the captured width scan observable through a custom every accessor', () => {
+  if (getRustRuntime()?.estimateContextCostPacked === undefined) return
+  const messages = Array.from({ length: 20 }, () => authored([{ type: 'text', text: 'λ😀' }]))
+  const input = { messages: stored(...messages) }
+  const expected = estimateContextTokens(input)
+  const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'every')!
+  const original: number[]['every'] = Array.prototype.every
+  const widths: number[] = []
+  let reads = 0
+  let actual: number
+  try {
+    Object.defineProperty(Array.prototype, 'every', {
+      configurable: true,
+      get() {
+        reads++
+        return function(this: number[], predicate: Parameters<typeof original>[0]) {
+          widths.push(this.length)
+          return original.call(this, predicate)
+        }
+      },
+    })
+    actual = estimateContextTokens(input)
+  } finally {
+    Object.defineProperty(Array.prototype, 'every', descriptor)
+  }
+  expect(actual).toBe(expected)
+  expect(reads).toBe(1)
+  expect(widths).toEqual([63])
+})
+
+it('preserves estimates for a large context in narrow and wide transports', () => {
+  const contents = Array.from({ length: 8_192 }, (): ContentBlock => ({ type: 'text', text: 'λ😀' }))
+  const messages = Array.from({ length: 16 }, () => authored(contents))
+  const persisted = stored(...messages)
+  for (const system of ['λ😀', 'λ😀'.repeat(25_000)]) {
+    const input = { system, messages: persisted }
+    const compatible = measureContextWithEstimates({ ...input, messages })
+    expect(estimateContextTokens(input)).toBe(compatible.total)
+    expect(measureContextWithEstimates(input)).toEqual(compatible)
+  }
+})
+
+it('keeps unknown document pages in the same budget as the compatibility estimator', () => {
+  const document: ContentBlock = { type: 'document', source: { kind: 'url', url: 'https://example.test/report.pdf' } }
+  const messages = Array.from({ length: 64 }, () => authored([document, { type: 'text', text: 'λ😀' }]))
+  const input = { system: 'Summarize the reports.', messages: stored(...messages) }
+  const compatible = measureContextWithEstimates({ ...input, messages })
+  expect(estimateContextTokens(input)).toBe(compatible.total)
+  expect(measureContextWithEstimates(input)).toEqual(compatible)
 })
 
 it('keeps unusual detached inputs and opaque JavaScript message reducers compatible', () => {

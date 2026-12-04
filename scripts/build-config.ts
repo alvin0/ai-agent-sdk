@@ -4,7 +4,7 @@ export interface LibraryBuildOptions {
   readonly entry: NonNullable<UserConfig['entry']>
   readonly outDir?: string
   readonly runtime: 'universal' | 'node'
-  readonly dts?: boolean
+  readonly dts?: UserConfig['dts']
   readonly outputOptions?: UserConfig['outputOptions']
   readonly minify?: UserConfig['minify']
   readonly unbundle?: boolean
@@ -12,7 +12,7 @@ export interface LibraryBuildOptions {
 }
 
 /** Shared deterministic ESM build settings for every publishable package. */
-export function libraryBuild(options: LibraryBuildOptions): ReturnType<typeof defineConfig> {
+export function libraryBuild(options: LibraryBuildOptions): UserConfig {
   return defineConfig({
     entry: options.entry,
     outDir: options.outDir ?? 'dist',

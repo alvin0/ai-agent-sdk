@@ -29,6 +29,7 @@
     "clean": "node -e \"for(const p of ['dist','artifacts'])require('node:fs').rmSync(p,{recursive:true,force:true})\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
+    "test:pack": "node ../../scripts/test-packed-node-capability.mts code-mode-quickjs",
     "pack": "pnpm pack --pack-destination artifacts",
     "check:publint": "publint",
     "check:types": "attw --profile esm-only --pack ."

@@ -1,4 +1,4 @@
-import { getWireRuntime } from './internal/rust-runtime.ts'
+import { getWireRuntime, type WireRuntime } from './internal/rust-runtime.ts'
 
 export const DELTA = { text: 1, annotations: 2, signature: 3, summary: 4, arguments: 5 } as const
 export const FINISH = { stop: 0, failed: 1, cancelled: 2, toolCalls: 3, maxTokens: 4 } as const
@@ -20,11 +20,28 @@ function compatibilityStepKind(type: string): number {
   return 0
 }
 
+type DeltaActions = Record<StepKind, Map<string, number>>
+const positiveDeltaActions = new WeakMap<WireRuntime, DeltaActions>()
+
+function deltaActionsFor(runtime: WireRuntime): DeltaActions {
+  let actions = positiveDeltaActions.get(runtime)
+  if (actions === undefined) {
+    actions = { text: new Map(), reasoning: new Map(), 'tool-call': new Map() }
+    positiveDeltaActions.set(runtime, actions)
+  }
+  return actions
+}
+
 export function deltaAction(kind: StepKind, type: unknown): number {
   if (typeof type !== 'string') return 0
   const rust = getWireRuntime()
-  if (rust !== undefined) return rust.geminiDeltaAction(STEP[kind], type)
-  return compatibilityDeltaAction(kind, type)
+  if (rust === undefined) return compatibilityDeltaAction(kind, type)
+  const actions = deltaActionsFor(rust)[kind]
+  const previous = actions.get(type)
+  if (previous !== undefined) return previous
+  const action = rust.geminiDeltaAction(STEP[kind], type)
+  if (action > 0 && actions.size < 2) actions.set(type, action)
+  return action
 }
 
 function compatibilityDeltaAction(kind: StepKind, type: string): number {

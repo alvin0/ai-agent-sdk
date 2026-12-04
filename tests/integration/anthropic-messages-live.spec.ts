@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest'
 import { ModelRegistry, createTextMessage } from '@alvin0/ai-agent-sdk-core'
 import { anthropicAdapter } from '@alvin0/ai-agent-sdk-provider-anthropic'
+import { liveGatewayModel } from '../helpers/live-model-policy.ts'
 
 const url = process.env.MESSAGES_URL
 const apiKey = process.env.MESSAGES_API_KEY
@@ -28,7 +29,7 @@ function registryFor(): ModelRegistry {
   registry.registerAdapter(['zenmux'], anthropicAdapter({
     apiKey: apiKey as string,
     baseUrl: baseUrl as string,
-    models: [{ id: model as string }],
+    models: [{ id: liveGatewayModel(model as string) }],
   }))
   return registry
 }

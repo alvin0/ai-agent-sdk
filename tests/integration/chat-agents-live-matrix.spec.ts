@@ -8,6 +8,7 @@ import { codexNodeAdapter } from '@alvin0/ai-agent-sdk-auth-node/codex'
 import type { StoredNode } from '../../samples/chat-agents/backend/src/event-projection.ts'
 import type { WireEvent } from '../../samples/chat-agents/backend/src/wire.ts'
 import { assessLiveMatrixRun } from '../helpers/live-matrix-checks.ts'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
 // Explicit integration suite: real model calls, isolated app DB/workspaces.
 const root = mkdtempSync(join(tmpdir(), 'chat-live-matrix-'))
@@ -16,7 +17,7 @@ process.env.CHAT_AGENTS_WORKSPACE = join(root, 'workspace')
 process.env.CHAT_AGENTS_SPILL = join(root, 'spill')
 process.env.CHAT_AGENTS_MIGRATIONS = resolve('samples/chat-agents/backend/drizzle')
 delete process.env.CHAT_AGENTS_MOCK_MODEL
-const model = process.env.CHAT_AGENTS_LIVE_MODEL ?? 'gpt-reserve'
+const model = decisionSampleModel(process.env.CHAT_AGENTS_LIVE_MODEL)
 const repeats = Number(process.env.CHAT_AGENTS_LIVE_REPEATS ?? 2)
 const finalTodoAfterSubmit = process.env.CHAT_AGENTS_LIVE_FINAL_TODO === '1'
 if (!Number.isSafeInteger(repeats) || repeats < 1 || repeats > 10) throw new Error('live repeats must be 1..10')

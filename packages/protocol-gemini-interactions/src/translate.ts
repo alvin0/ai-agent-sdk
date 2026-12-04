@@ -108,7 +108,7 @@ function* stopStep(state: StreamState, event: WireStreamEvent): Generator<Protoc
   const step = event.index === undefined ? undefined : state.get(event.index)
   if (step === undefined) return
   yield { type: 'block-end', index: step.index, block: blockOf(step) }
-  state.delete(event.index, step)
+  state.delete(event.index)
 }
 
 function* completeInteraction(state: StreamState, event: WireStreamEvent, displayName: string)
@@ -146,6 +146,6 @@ export async function* translateGeminiInteractionsStream(
       `${displayName} stream ended before the interaction completed`, MODEL_ERROR_CODES.STREAM_CLOSED,
     )
   } finally {
-    state.free?.()
+    state.free()
   }
 }

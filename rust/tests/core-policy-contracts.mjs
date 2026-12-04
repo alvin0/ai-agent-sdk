@@ -89,6 +89,35 @@ function checkAnswerDirectives(binding) {
   assert.equal(embeddedMarker, 5)
   assert.deepEqual(reads, [0, 1, 2, 4, 5])
   assert.throws(() => binding.agentAnswerDirective(9, () => 0), /invalid agent answer phase/)
+  checkAnswerMarker(binding)
+}
+
+function checkAnswerMarker(binding) {
+  const marker = '<<deep-mode:answer-unchanged>>'
+  const inputs = ['', '\u0085', '\u180e', '\ufeff\u00a0', '\ud800\udc00\ud800', `${marker}\u0085`,
+    `\ufeff${marker} \ud800`, `before${marker}${marker}\u00a0after`, `\ud800<${marker}<`,
+    ...Array.from({ length: marker.length + 1 }, (_, index) => `\u200a${marker.slice(0, index)}\ufeff`)]
+  for (const text of inputs) {
+    const units = Uint16Array.from({ length: text.length }, (_, index) => text.charCodeAt(index))
+    const trimmed = text.trim()
+    const prefix = marker.startsWith(trimmed)
+    const checks = [prefix, trimmed === marker, text.includes(marker),
+      prefix || text.trimStart().startsWith(marker), trimmed.length > 0 && prefix, trimmed === '']
+    for (const [test, expected] of checks.entries()) {
+      assert.equal(binding.agentMarkerCheck(units, test), expected)
+      if (binding.agentMarkerCheckText) assert.equal(binding.agentMarkerCheckText(text, test), expected)
+    }
+    const stripped = text.replaceAll(marker, '')
+    let tail = Math.min(stripped.length, marker.length - 1)
+    while (tail > 0 && !marker.startsWith(stripped.slice(-tail))) tail--
+    for (const [mode, expected] of [stripped, stripped.trim(), stripped].entries()) {
+      const held = mode === 2 ? tail : 0
+      const result = held > 0 || expected !== text
+        ? [held, ...Array.from({ length: expected.length }, (_, index) => expected.charCodeAt(index))] : []
+      assert.deepEqual([...binding.agentMarkerProject(units, mode)], result)
+      if (binding.agentMarkerProjectText) assert.deepEqual([...binding.agentMarkerProjectText(text, mode)], result)
+    }
+  }
 }
 
 function checkHistory({ HistoryIndex }) {
@@ -101,8 +130,14 @@ function checkHistory({ HistoryIndex }) {
     assert.equal(history.compactionOutcome(id, 1), 1)
     history.recordCompaction(id, 2)
     assert.equal(history.compactionOutcome(id, 1), 0)
-    history.recordMessage(2)
-    history.recordMessage(9)
+    assert.equal(history.compactionStep(0, 2, 0), 1)
+    assert.equal(history.compactionStep(0, 4, 0), 0)
+    assert.equal(history.compactionStep(0, 6, 1), 1)
+    assert.equal(history.compactionStep(0, 5, 0), 0)
+    assert.equal(history.compactionStep(0, 6, 1), 0)
+    assert.equal(history.compactionStep(0, 3, 0), 5)
+    history.recordMessageTriple(2, 9, 0)
+    assert.equal(history.hasVisibleInRange(0, 0), false)
     const fork = history.fork()
     try {
       fork.removeRange(1, 8)

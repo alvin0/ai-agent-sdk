@@ -9,6 +9,12 @@ describe('progress smoke timer classification', () => {
     expect(isProgressTimer(['    at setTimeout (node:timers:1:1)', frame, caller].join(' | '))).toBe(true)
     expect(isProgressTimer([frame, caller].join('\n'))).toBe(true)
   })
+  it('recognizes the source-mapped progress frame from a bundled entry', () => {
+    const frame = '    at arm (/repo/packages/core/src/agent/team/managed-progress.ts:102:11)'
+    expect(isProgressTimer([frame, caller].join('\n'))).toBe(true)
+    const windows = String.raw`    at arm (C:\repo\packages\core\src\agent\team\managed-progress.ts:102:11)`
+    expect(isProgressTimer([windows, caller].join('\n'))).toBe(true)
+  })
   it.each(['managed-close.js', 'team-progress-internal.js', '../loop/turn/hooks.js'])
   ('excludes %s even with the smoke script in the stack', file => {
     expect(isProgressTimer(`    at arm (${root}${file}:1:22) | ${caller}`)).toBe(false)

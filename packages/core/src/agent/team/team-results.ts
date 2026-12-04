@@ -1,6 +1,6 @@
 /** Exactly-once compact delivery per recipient and outcome instance. */
 import type { AgentMemberOutcome, AgentTeamMember } from './types.ts'
-import { truncate } from './managed-report-text.ts'
+import { fitsReportBytes, truncate } from './managed-report-text.ts'
 import { createResultClaims } from './team-result-claims.ts'
 
 export function statusOnly(member: AgentTeamMember): Omit<AgentTeamMember, 'outcome'> {
@@ -10,6 +10,7 @@ export function statusOnly(member: AgentTeamMember): Omit<AgentTeamMember, 'outc
 
 /** Closed-member results kept for late retrieval. */
 export const MAX_ARCHIVED = 256
+const NO_RECEIPTS = Object.freeze([] as const)
 
 export class TeamResults {
   private readonly claims = createResultClaims()
@@ -20,9 +21,8 @@ export class TeamResults {
     return members.flatMap(member => {
       const outcome = member.outcome
       if (outcome === undefined || member.status === 'pending' || member.status === 'running'
-        || !this.claims.claim(recipient, member.name, outcome)) return []
-      return [{ worker: member.name, status: outcome.status ?? outcome.kind,
-        ...compactOutcome(outcome, budget) }]
+        || !this.claims.claim(recipient, member.name, outcome)) return NO_RECEIPTS
+      return { worker: member.name, status: outcome.status ?? outcome.kind, ...compactOutcome(outcome, budget) }
     })
   }
 
@@ -131,13 +131,13 @@ function compactOutcome(outcome: AgentMemberOutcome, maxBytes: number) {
     const fields = { text: truncate(outcome.text ?? '', budget),
       ...(outcome.kind === 'failed' ? { error: truncate(outcome.message, budget) } : {}),
       ...(outcome.structured === undefined ? {} : compactStructured(outcome.structured, budget)) }
-    if (new TextEncoder().encode(JSON.stringify(fields)).byteLength <= maxBytes || budget <= 4) return fields
+    if (fitsReportBytes(JSON.stringify(fields), maxBytes) || budget <= 4) return fields
     budget = Math.max(4, Math.floor(budget * 0.75))
   }
 }
 
 function compactStructured(value: Exclude<AgentMemberOutcome['structured'], undefined>, maxBytes: number) {
   const serialized = JSON.stringify(value)
-  return new TextEncoder().encode(serialized).byteLength <= maxBytes
+  return fitsReportBytes(serialized, maxBytes)
     ? { structured: value } : { structuredTruncated: true, structuredPreview: truncate(serialized, maxBytes) }
 }

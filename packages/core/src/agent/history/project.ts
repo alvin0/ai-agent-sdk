@@ -1,5 +1,6 @@
-import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
+import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
 import type { Message } from '../../message/index.ts'
+import { areUtf16Words, utf16StringFromWords } from '../../primitives/utf16.ts'
 import type { HistoryEntry } from './history.ts'
 
 export interface HistorySurfaceNode {
@@ -21,10 +22,29 @@ export function isStoredHistorySurface(surface: readonly HistorySurfaceNode[]): 
 export function projectStoredMessages(
   entries: readonly HistoryEntry[], hasReplacement: boolean,
 ): readonly Message[] {
-  const surface = projectStored(entries, hasReplacement)
-  const messages = Object.freeze(surface.map(item => item.message))
+  const messages = hasReplacement
+    ? projectReplacementMessages(entries)
+    : appendOnlyMessages(entries)
   capturedMessages.add(messages)
   return messages
+}
+
+function projectReplacementMessages(entries: readonly HistoryEntry[]): readonly Message[] {
+  const runtime = getRustRuntime()
+  if (runtime === undefined) return projectMessages(entries)
+  const visible = replacementIndexes(runtime, entries)
+  const messages: Message[] = []
+  for (const index of visible) messages.push(messageOf(entries[index]!)!)
+  return Object.freeze(messages)
+}
+
+function appendOnlyMessages(entries: readonly HistoryEntry[]): readonly Message[] {
+  const messages: Message[] = []
+  for (const entry of entries) {
+    const message = messageOf(entry)
+    if (message !== undefined) messages.push(message)
+  }
+  return Object.freeze(messages)
 }
 
 /** Rebuild the model-visible surface from an append-only history prefix. */
@@ -44,24 +64,40 @@ export function projectHistorySurface(entries: readonly HistoryEntry[]): readonl
 export function projectStoredHistory(
   entries: readonly HistoryEntry[], hasReplacement: boolean,
 ): readonly HistorySurfaceNode[] {
-  const result = projectStored(entries, hasReplacement)
+  const result = hasReplacement ? projectReplacements(entries) : appendOnlySurface(entries)
   capturedSurfaces.add(result)
   return result
 }
 
-function projectStored(
-  entries: readonly HistoryEntry[], hasReplacement: boolean,
-): readonly HistorySurfaceNode[] {
+function projectReplacements(entries: readonly HistoryEntry[]): readonly HistorySurfaceNode[] {
   const runtime = getRustRuntime()
-  if (!hasReplacement || runtime === undefined) return projectHistorySurface(entries)
-  const visible = runtime.projectHistoryIndexes(entries.length, projectionCommands(entries))
+  if (runtime === undefined) return projectHistorySurface(entries)
+  const visible = replacementIndexes(runtime, entries)
   return Object.freeze(Array.from(visible, index => {
     const entry = entries[index]!
     return Object.freeze({ seq: entry.seq, message: messageOf(entry)! })
   }))
 }
 
-function projectionCommands(entries: readonly HistoryEntry[]): Uint32Array {
+function replacementIndexes(runtime: RustRuntime, entries: readonly HistoryEntry[]): Uint32Array {
+  const commands = projectionCommands(entries)
+  if (entries.length <= 0xffff && runtime.projectHistoryIndexesText !== undefined && commands.length <= 1_048_576
+    && areUtf16Words(commands)) {
+    return runtime.projectHistoryIndexesText(entries.length, utf16StringFromWords(commands))
+  }
+  return runtime.projectHistoryIndexes(entries.length, Uint32Array.from(commands))
+}
+
+function appendOnlySurface(entries: readonly HistoryEntry[]): readonly HistorySurfaceNode[] {
+  const surface: HistorySurfaceNode[] = []
+  for (const entry of entries) {
+    const message = messageOf(entry)
+    if (message !== undefined) surface.push(Object.freeze({ seq: entry.seq, message }))
+  }
+  return Object.freeze(surface)
+}
+
+function projectionCommands(entries: readonly HistoryEntry[]): number[] {
   const commands: number[] = []
   for (const entry of entries) {
     const operation = entry.surfaceOp
@@ -70,11 +106,18 @@ function projectionCommands(entries: readonly HistoryEntry[]): Uint32Array {
     } else if (operation.targets === undefined) {
       commands.push(2, operation.from, operation.to)
     } else {
-      commands.push(3, operation.targets.length)
-      for (const seq of operation.targets) commands.push(seq)
+      writeReplacementTargets(commands, operation.targets)
     }
   }
-  return Uint32Array.from(commands)
+  return commands
+}
+
+function writeReplacementTargets(commands: number[], targets: readonly number[]): void {
+  const header = commands.length
+  commands.push(3, 0)
+  // Admission treats sparse targets as holes.
+  for (const seq of targets) if (seq !== undefined) commands.push(seq)
+  commands[header + 1] = commands.length - header - 2
 }
 
 function applyHistoryEntry(visible: HistorySurfaceNode[], entry: HistoryEntry): void {

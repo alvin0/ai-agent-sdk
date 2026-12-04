@@ -3,18 +3,23 @@ import type { Message } from '../../message/index.ts'
 import type { HistoryEvent } from './types.ts'
 import { isRecord, usageTokenFields } from './validation-primitives.ts'
 
-export type HistoryMetadataValidator = RustRuntime['validateHistoryMetadata']
+export type HistoryMetadataValidator = Pick<RustRuntime, 'validateHistoryMetadata'
+  | 'validateHistoryToolFields' | 'validateHistoryPruneFields' | 'validateHistoryEndFields'>
 
 type EventOf<Kind extends HistoryEvent['kind']> = Extract<HistoryEvent, { kind: Kind }>
 
 const phase = { assistant: 1, toolCall: 2, toolResult: 3, prune: 4, summary: 5, endMetrics: 6 } as const
+const absentUsage = [0, 0, 0, 0, 0, 0, 0] as const
 
 export function validateCapturedAssistant(
   event: EventOf<'assistant'>, path: string, validate: HistoryMetadataValidator,
 ): void {
   const interrupted = optionalTrue(event.interrupted)
-  const result = validate(phase.assistant, new Float64Array([
-    interrupted, ...usageFacts(event.usage), optionalNumber(event.omittedImages),
+  const usage = usageFacts(event.usage)
+  const omittedImages = optionalNumber(event.omittedImages)
+  if (interrupted === 0 && usage === absentUsage && omittedImages === Number.NEGATIVE_INFINITY) return
+  const result = validate.validateHistoryMetadata(phase.assistant, new Float64Array([
+    interrupted, ...usage, omittedImages,
   ]))
   if (result === 1) throw new TypeError(path + '.interrupted must be true when present')
   if (result === 9) throw new TypeError(path + '.omittedImages must be a positive integer when present')
@@ -24,9 +29,12 @@ export function validateCapturedAssistant(
 export function validateCapturedToolCall(
   event: EventOf<'tool-call'>, path: string, duplicate: boolean, validate: HistoryMetadataValidator,
 ): void {
-  switch (validate(phase.toolCall, new Float64Array([
-    Number(duplicate), trimmedUnits(event.name), Number(typeof event.rawArguments === 'string'),
-  ]))) {
+  const name = trimmedUnits(event.name)
+  const args = Number(typeof event.rawArguments === 'string')
+  const flags = Number(duplicate) | (args << 1)
+  const result = validate.validateHistoryToolFields?.(phase.toolCall, flags, name)
+    ?? validate.validateHistoryMetadata(phase.toolCall, new Float64Array([Number(duplicate), name, args]))
+  switch (result) {
     case 1: throw new TypeError("duplicate tool-call event id '" + event.callId + "'")
     case 2: throw new TypeError(path + '.name must be a non-empty string')
     case 3: throw new TypeError(path + '.rawArguments must be a string')
@@ -38,12 +46,17 @@ export function validateCapturedToolCorrelation(
 ): void {
   const block = message.content[0]
   const source = message.source
-  const sourceMatches = source.kind === 'tool' && source.callId === callId
+  const sourceMatches = Number(source.kind === 'tool' && source.callId === callId)
   const isResult = block?.type === 'tool-result'
-  switch (validate(phase.toolResult, new Float64Array([
-    Number(sourceMatches), Number(message.role === 'user'), message.content.length,
-    Number(isResult), Number(isResult && block.toolCallId === callId),
-  ]))) {
+  const user = Number(message.role === 'user')
+  const count = message.content.length
+  const matches = Number(isResult && block.toolCallId === callId)
+  const flags = sourceMatches | (user << 1) | (Number(isResult) << 2) | (matches << 3)
+  const result = validate.validateHistoryToolFields?.(phase.toolResult, flags, count)
+    ?? validate.validateHistoryMetadata(phase.toolResult, new Float64Array([
+      sourceMatches, user, count, Number(isResult), matches,
+    ]))
+  switch (result) {
     case 1: throw new TypeError(path + '.source.callId must match its tool-result event')
     case 2: throw new TypeError(path + ' must carry exactly one matching tool-result block')
   }
@@ -52,9 +65,12 @@ export function validateCapturedToolCorrelation(
 export function validateCapturedPrune(
   event: EventOf<'compaction-prune'>, path: string, seq: number, validate: HistoryMetadataValidator,
 ): void {
-  switch (validate(phase.prune, new Float64Array([
+  const fields = [
     numberFact(event.originalSeq), seq, numberFact(event.charsBefore), numberFact(event.charsAfter),
-  ]))) {
+  ] as const
+  const result = validate.validateHistoryPruneFields?.(...fields)
+    ?? validate.validateHistoryMetadata(phase.prune, new Float64Array(fields))
+  switch (result) {
     case 1: throw new TypeError(path + '.originalSeq must be a positive integer')
     case 2: throw new TypeError(path + '.originalSeq must reference an earlier entry')
     case 3: throw new TypeError(path + '.charsBefore must be a non-negative integer')
@@ -66,7 +82,7 @@ export function validateCapturedPrune(
 export function validateCapturedSummary(
   event: EventOf<'compaction-summary'>, path: string, validate: HistoryMetadataValidator,
 ): void {
-  const result = validate(phase.summary, new Float64Array([
+  const result = validate.validateHistoryMetadata(phase.summary, new Float64Array([
     numberFact(event.estimatedTokensBefore), numberFact(event.estimatedTokensAfter),
     trimmedUnits(event.provider), trimmedUnits(event.model), ...usageFacts(event.usage),
   ]))
@@ -83,10 +99,13 @@ export function validateCapturedSummary(
 export function validateCapturedEndMetrics(
   event: EventOf<'compaction-end'>, path: string, validate: HistoryMetadataValidator,
 ): void {
-  switch (validate(phase.endMetrics, new Float64Array([
+  const fields = [
     optionalNumber(event.thresholdTokens), optionalNumber(event.estimatedNonCompactableTokens),
     backoffCode(event.backoffReason), optionalNumber(event.cooldownSteps),
-  ]))) {
+  ] as const
+  const result = validate.validateHistoryEndFields?.(...fields)
+    ?? validate.validateHistoryMetadata(phase.endMetrics, new Float64Array(fields))
+  switch (result) {
     case 1: throw new TypeError(path + '.thresholdTokens must be a positive integer')
     case 2: throw new TypeError(path + '.estimatedNonCompactableTokens must be a non-negative integer')
     case 3: throw new TypeError(path + '.backoffReason is invalid')
@@ -97,7 +116,7 @@ export function validateCapturedEndMetrics(
 }
 
 function usageFacts(usage: unknown): readonly number[] {
-  if (!isRecord(usage)) return [usage === undefined ? 0 : 2, 0, 0, 0, 0, 0, 0]
+  if (!isRecord(usage)) return usage === undefined ? absentUsage : [2, 0, 0, 0, 0, 0, 0]
   return [1, ...usageTokenFields.map(field => optionalNumber(usage[field]))]
 }
 

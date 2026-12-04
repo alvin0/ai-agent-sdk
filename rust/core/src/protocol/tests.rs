@@ -43,3 +43,22 @@ fn absent_indexes_share_a_key_without_overlapping_numeric_indexes() {
     assert_eq!(stream.observe(ChunkKind::BlockDelta, Some(0.0)), Admission::Publish);
     assert_eq!(stream.observe(ChunkKind::BlockDelta, None), Admission::Suppress);
 }
+
+#[test]
+fn settled_windows_match_serial_limits_after_finish() {
+    for (event_limit, byte_limit, expected) in [
+        (3.0, 8.0, Admission::EventLimit),
+        (4.0, 7.0, Admission::ByteLimit),
+        (4.0, 8.0, Admission::AfterFinish),
+    ] {
+        let mut stream = StreamAdmission::new(event_limit, byte_limit);
+        assert_eq!(
+            stream.check_window(1.0, 2.0),
+            (event_limit - 1.0) * 65_536.0 + byte_limit - 2.0
+        );
+        assert_eq!(stream.observe(ChunkKind::Finish, None), Admission::Publish);
+        // Two chunks of two bytes were covered by the preceding window. The
+        // following check includes both and the new chunk, in that order.
+        assert_eq!(stream.check_window(3.0, 6.0), -f64::from(expected as u32));
+    }
+}

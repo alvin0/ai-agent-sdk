@@ -1,5 +1,7 @@
 //! Output reservation and model ceiling policy shared by the native and WASM hosts.
 
+pub mod metadata;
+
 /// Default output is capped to the provider ceiling and omitted when it leaves
 /// no room for input. Omitted limits are represented by positive infinity.
 #[must_use]
@@ -35,9 +37,66 @@ pub fn token_limit_exceeded(requested: f64, limit: f64, reserve_input: bool) -> 
     }
 }
 
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum ModelInputFact {
+    UnsupportedImage = 0,
+    UnsupportedDocument = 1,
+    ImagePolicy = 2,
+    DocumentPolicy = 3,
+}
+
+#[repr(u32)]
+pub enum ModelInputPlan {
+    Preserve = 0,
+    ProjectImage = 1,
+    ProjectDocument = 2,
+    ProjectBoth = 3,
+    InvalidImagePolicy = 4,
+    InvalidDocumentPolicy = 5,
+    RequireImage = 6,
+    RequireDocument = 7,
+}
+
+const MISSING: u32 = 0;
+const STRICT: u32 = 1;
+const PROJECT: u32 = 2;
+
+fn validate_input_policy<E>(
+    fact: ModelInputFact,
+    read: &mut impl FnMut(ModelInputFact) -> Result<u32, E>,
+) -> Result<bool, E> {
+    Ok(read(fact)? == MISSING || read(fact)? == STRICT || read(fact)? == PROJECT)
+}
+
+/// Decide which model inputs must be projected or rejected. Read each fact at
+/// its original decision point because a host property can be a live getter.
+pub fn model_input_plan<E>(mut read: impl FnMut(ModelInputFact) -> Result<u32, E>) -> Result<ModelInputPlan, E> {
+    let image = read(ModelInputFact::UnsupportedImage)? != 0;
+    let document = read(ModelInputFact::UnsupportedDocument)? != 0;
+    if !validate_input_policy(ModelInputFact::ImagePolicy, &mut read)? {
+        return Ok(ModelInputPlan::InvalidImagePolicy);
+    }
+    if !validate_input_policy(ModelInputFact::DocumentPolicy, &mut read)? {
+        return Ok(ModelInputPlan::InvalidDocumentPolicy);
+    }
+    if image && read(ModelInputFact::ImagePolicy)? == STRICT {
+        return Ok(ModelInputPlan::RequireImage);
+    }
+    if document && read(ModelInputFact::DocumentPolicy)? == STRICT {
+        return Ok(ModelInputPlan::RequireDocument);
+    }
+    Ok(match (image, document) {
+        (false, false) => ModelInputPlan::Preserve,
+        (true, false) => ModelInputPlan::ProjectImage,
+        (false, true) => ModelInputPlan::ProjectDocument,
+        (true, true) => ModelInputPlan::ProjectBoth,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{default_output, token_limit_exceeded};
+    use super::{MISSING, ModelInputFact, ModelInputPlan, default_output, model_input_plan, token_limit_exceeded};
 
     #[test]
     fn caps_defaults_but_drops_reservations_without_headroom() {
@@ -54,5 +113,22 @@ mod tests {
         assert!(token_limit_exceeded(64.0, 64.0, true));
         assert!(token_limit_exceeded(65.0, 64.0, false));
         assert!(!token_limit_exceeded(f64::NAN, 64.0, true));
+    }
+
+    #[test]
+    fn rereads_policies_after_validation_before_projecting_unsupported_input() {
+        let mut image_policy_reads = 0;
+        let plan = model_input_plan(|fact| {
+            Ok::<_, ()>(match fact {
+                ModelInputFact::UnsupportedImage | ModelInputFact::UnsupportedDocument => 1,
+                ModelInputFact::ImagePolicy => {
+                    image_policy_reads += 1;
+                    u32::from(image_policy_reads > 1)
+                }
+                ModelInputFact::DocumentPolicy => MISSING,
+            })
+        });
+        assert!(matches!(plan, Ok(ModelInputPlan::RequireImage)));
+        assert_eq!(image_policy_reads, 2);
     }
 }

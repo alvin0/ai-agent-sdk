@@ -1,5 +1,17 @@
-import type { ManagedTeamBindings } from './managed-team.ts'
+import type { ManagedTeamBindings, TeamResultClaims } from './managed-team.ts'
+import type { EmbeddingProfileBindings } from './embedding-profile.ts'
 import type { EmbeddingUsageBindings } from './embedding-usage.ts'
+import type { HistoryBindings } from './history.ts'
+import type { ModelPolicyBindings } from './model-policy.ts'
+import type { DeliveryCheckpointBindings } from './delivery-checkpoint.ts'
+import type { AgentConfigBindings } from './agent-config.ts'
+import type { AgentDefinitionBindings } from './agent-definition.ts'
+import type { SessionBindings } from './session.ts'
+import type { TextPolicyBindings } from './text-policy.ts'
+
+export type { TeamResultClaims } from './managed-team.ts'
+export type { SessionInputAdmission } from './session.ts'
+export type { HistoryIndex } from './history.ts'
 
 export interface TraceIndex {
   open(id: Uint16Array, parent: Uint16Array): number
@@ -17,6 +29,7 @@ export interface TurnDriver {
 export interface StreamAdmission {
   accept(serializedBytes: number, kind: number, index: number): number
   check(serializedBytes: number): number
+  checkWindow(events: number, serializedBytes: number): number
   observe(kind: number, index?: number): number
   free?(): void
 }
@@ -78,26 +91,23 @@ export interface FailoverRoutes {
   free?(): void
 }
 
-export interface SessionInputAdmission {
-  inFlight(): boolean
-  pending(): number
-  setRound(inFlight: boolean): void
-  observe(event: number): boolean
-  recordQueued(extending: boolean): void
-  clearQueued(): void
-  claimExtending(): boolean
-  free?(): void
-}
-
 export interface ModelAttemptSequence {
   reserve(): number
   usageTarget(openAttempts: number, soleOpenNumber: number): number
   free?(): void
 }
 
+export interface EmbeddingBatchCredit {
+  readonly items: number
+  readonly tokens: number
+  readonly bytes: number
+}
+
 export interface EmbeddingBatchPlanner {
   offer(tokens: number, bytes: number): boolean
   totals(closed: boolean): Float64Array
+  offerWithCredit?(credit: EmbeddingBatchCredit, nextTokens: number, nextBytes: number): Float64Array
+  finishCredit?(credit: EmbeddingBatchCredit): Float64Array
   free?(): void
 }
 
@@ -124,19 +134,6 @@ export interface RuntimeLeaseState {
   seal(): boolean
   settle(): boolean
   completeIfOpen(): boolean
-  free?(): void
-}
-
-export interface HistoryIndex {
-  fork(): HistoryIndex
-  compactionGuard(id: Uint16Array, action: number): number
-  recordCompaction(id: Uint16Array, action: number): void
-  compactionOutcome(id: Uint16Array, flags: number): number
-  firstInvisible(targets: Uint32Array, skipZero: boolean): number
-  hasVisibleInRange(from: number, to: number): boolean
-  removeRange(from: number, to: number): void
-  removeTargets(targets: Uint32Array): void
-  recordMessage(seq: number): void
   free?(): void
 }
 
@@ -210,21 +207,14 @@ export interface TeamWakeState {
   confirmIdle(observed: number): boolean
 }
 
-export interface TeamResultClaims {
-  claim(address: Uint16Array, outcome: number): boolean
-  isClaimed(address: Uint16Array, outcome: number): boolean
-  release(address: Uint16Array, outcome: number): boolean
-  forgetRecipient(name: Uint16Array): void
-  forgetWorker(name: Uint16Array): void
-  clear(): void
-}
-
 export interface TeamProgressRetry {
   failed(): boolean
   delivered(): void
 }
 
-export interface RustRuntime extends EmbeddingUsageBindings, ManagedTeamBindings {
+export interface RustRuntime extends AgentConfigBindings, AgentDefinitionBindings, DeliveryCheckpointBindings,
+  EmbeddingProfileBindings, EmbeddingUsageBindings, HistoryBindings, ManagedTeamBindings, ModelPolicyBindings,
+  SessionBindings, TextPolicyBindings {
   readonly TeamWakeState: new () => TeamWakeState
   teamProgressDecision(phase: number, read: (fact: number) => boolean): number
   teamProgressReportAction(busy: boolean, elapsed: number, stallThreshold: number): number
@@ -265,15 +255,11 @@ export interface RustRuntime extends EmbeddingUsageBindings, ManagedTeamBindings
   readonly MailboxBudget: new (maxMessages: number, maxBytes: number, evictOldest: boolean) => MailboxBudget
   readonly WaitGraph: new () => WaitGraph
   readonly FailoverRoutes: new (count: number) => FailoverRoutes
-  hasOutstandingSessionInput(count: number, read: (address: number) => boolean): boolean
-  readonly SessionInputAdmission: new () => SessionInputAdmission
   readonly ModelAttemptSequence: new () => ModelAttemptSequence
   readonly EmbeddingBatchPlanner: new (maxItems: number, maxTokens: number, maxBytes: number) => EmbeddingBatchPlanner
   readonly EmbeddingLimiter: new () => EmbeddingLimiter
   readonly RuntimeLifecycle: new () => RuntimeLifecycle
   readonly RuntimeLeaseState: new () => RuntimeLeaseState
-  validateHistoryMetadata(phase: number, facts: Float64Array): number
-  readonly HistoryIndex: new () => HistoryIndex
   readonly SkillCatalogAdmission: new (maxSkills: number, maxBytes: number, strict: boolean) => SkillCatalogAdmission
   toolScheduleAction(mode: number, started: number, remaining: number, limit: number): number
   toolReminderCursor(values: Float64Array, hardLimit: boolean): number
@@ -284,13 +270,12 @@ export interface RustRuntime extends EmbeddingUsageBindings, ManagedTeamBindings
   deliverySchedulerPolicies(): Uint8Array
   standaloneDeliveryBatchPrefix(sizes: Float64Array, initialBytes: number, maxBytes: number): Float64Array
   compactablePrefixLength(estimates: Float64Array, toolBlocks: Uint32Array, retainTokens: number): number
+  compactablePrefixLengthText?(estimates: Float64Array, toolBlocks: string, retainTokens: number): number
   resolveCompactionBudget(present: number, operands: Float64Array): Float64Array
   worthCompacting(saved: number, cost: number, turns: number, tokenCost: number): boolean
   preToolPolicy(kind: string): number
   approvalPolicy(answer: string): number
   postToolPolicy(kind: string): number
-  modelDefaultOutput(requested: number, outputCeiling: number, contextWindow: number): number
-  modelTokenLimitExceeded(requested: number, limit: number, reserveInput: boolean): boolean
   finalRoundDisposition(flags: number): number
   roundDecision(flags: number): number
   toolRoundStop(flags: number): number
@@ -298,12 +283,15 @@ export interface RustRuntime extends EmbeddingUsageBindings, ManagedTeamBindings
   turnStepsAvailable(reasonAllowsWork: boolean, workSteps: number, limit: number, aborted: boolean): boolean
   validateUsageCounters(counters: Float64Array, normalize: boolean): Float64Array
   addUsageCounterSets(counters: Float64Array): Float64Array
+  addUsageCounterSetsPacked?(units: string): Float64Array
   sumBudgetBuckets(counters: Float64Array): number
   foldUsageBudget(current: number, attempts: number, logical: number): number
   projectStreamBlocks(kinds: Uint8Array, projection: number): Uint8Array
+  roundCommentaryEnd(length: number, boundary: number, policy: number): number
   toolArgumentFingerprint(units: Uint16Array): string
   toolArgumentFingerprintText?(value: string): string
   projectToolRepeats(keys: Uint32Array, previousCount: number): Float64Array
+  planToolRepeatLimit?(keys: Uint32Array, previousCount: number, limit: number): Uint8Array
   outputSchemaSupportedFacts(facts: Float64Array): boolean
   validateCapturedOutputSchema(schema: Float64Array, value: Float64Array): number
   allocateHistoryImageOverflow(retained: number, added: number, keepLatest: number): Float64Array
@@ -315,14 +303,16 @@ export interface RustRuntime extends EmbeddingUsageBindings, ManagedTeamBindings
   retryAttemptOpening(kind: number, capEnabled: boolean, buffered: boolean): number
   readonly RetryReasoningPrefix: new (cap: number) => {
     hold(read: (fact: number) => number): boolean
+    holdDelta?(): boolean
     free?(): void
   }
   retryAdmission(flags: number, retries: number, maxRetries: number): number
   retryDelayPlan(always: boolean, requested: number, maxDelay: number): number
   retryBackoffDelay(values: Float64Array): number
-  projectHistoryIndexes(entryCount: number, codes: Uint32Array): Uint32Array
-  planHistoryToolPairing(words: Uint32Array): Uint32Array
   estimateContextCost(program: Float64Array): Float64Array
+  estimateContextCostPacked?(program: string, float64Words: boolean): Float64Array
+  estimateContextCostPackedHeader?(body: string, systemLength: number, messages: number, schemas: number): Float64Array
+  estimateContextCostPackedSparse?(body: string, systemLength: number, messages: number, schemas: number): Float64Array
   planCompactionPrune(maxChars: number, lengths: Uint32Array): Float64Array
   planMemoryRender(remainingChars: number, rows: Float64Array, escapedLength: (index: number) => number): Float64Array
   compactionPressureBackoff(threshold: number, before: number, after: number, nonCompactable: number): number
@@ -365,10 +355,12 @@ interface AssistantToolIdIndex {
 }
 
 type RustBackend = 'native' | 'wasm'
+type NativeContextEncoder = (bytes: ArrayBufferLike) => string | undefined
 let current: {
   readonly backend: RustBackend
   readonly binding: RustRuntime
   readonly canFinalizeWasm: boolean
+  readonly encodeNativeContext?: NativeContextEncoder
 } | undefined
 
 export function getRustRuntime(): RustRuntime | undefined {
@@ -385,9 +377,14 @@ export function rustRuntimeBackend(): RustBackend | undefined {
   return current?.backend
 }
 
+export function encodeNativeContextUtf16(bytes: ArrayBufferLike): string | undefined {
+  return current?.encodeNativeContext?.(bytes)
+}
+
 export function installRustRuntime(
   backend: RustBackend, binding: RustRuntime, canFinalizeWasm = typeof FinalizationRegistry === 'function',
+  encodeNativeContext?: NativeContextEncoder,
 ): void {
   if (current?.backend === 'native') return
-  current = { backend, binding, canFinalizeWasm }
+  current = { backend, binding, canFinalizeWasm, ...(encodeNativeContext === undefined ? {} : { encodeNativeContext }) }
 }

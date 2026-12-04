@@ -2,6 +2,11 @@ use crate::binding_error;
 use ai_agent_sdk_core::session;
 use wasm_bindgen::{JsError, JsValue, prelude::wasm_bindgen};
 
+#[wasm_bindgen(js_name = validateSessionLimitFacts)]
+pub fn validate_session_limit_facts(facts: &[f64], overflow: &str, exhausted: &str) -> Result<u32, JsError> {
+    session::limits::session_limit_error(facts, overflow, exhausted).map_err(binding_error)
+}
+
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(typescript_type = "(address: number) => boolean")]

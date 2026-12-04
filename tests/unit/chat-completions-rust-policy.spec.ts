@@ -1,8 +1,11 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { ContentBlock, Message } from '@alvin0/ai-agent-sdk-core'
 import type {
   ProtocolRequest, ProtocolSseEvent, ProtocolStreamChunk,
 } from '../../packages/protocol-openai-chat-completions/src/contract.ts'
+import {
+  chatFlush, chatGroupAction, chatGroupParts,
+} from '../../packages/protocol-openai-chat-completions/src/chat-policy.ts'
 import { serializeChatCompletionsRequest } from '../../packages/protocol-openai-chat-completions/src/serialize.ts'
 import {
   createThinkSplitter, LeadingThinkSplitter,
@@ -39,6 +42,23 @@ it('releases tools by numeric wire index while retaining arrival-assigned block 
   expect(chunks.at(-1)).toEqual({ type: 'finish', reason: { kind: 'tool-calls' } })
 })
 
+it('reads both index values after the selected choice finishes', async () => {
+  const captured = new Error('second index read')
+  const readIndex = vi.fn<() => number>().mockReturnValueOnce(7).mockImplementationOnce(() => { throw captured })
+  const parse = JSON.parse
+  const spy = vi.spyOn(JSON, 'parse').mockImplementation((payload: string) => payload === '__reflected_choice__'
+    ? { choices: [{ get index() { return readIndex() } }] }
+    : parse(payload))
+  try {
+    const data = events(['{"choices":[{"index":7,"finish_reason":"stop"}]}', '__reflected_choice__'])
+    const stream = translateChatCompletionsStream(data, 'Fixture')
+    await expect(stream.next()).rejects.toBe(captured)
+    expect(readIndex).toHaveBeenCalledTimes(2)
+  } finally {
+    spy.mockRestore()
+  }
+})
+
 it('flushes assistant content before reading the following result payload', () => {
   const earlier = new Error('earlier assistant content')
   const later = new Error('later tool result')
@@ -47,6 +67,17 @@ it('flushes assistant content before reading the following result payload', () =
     { type: 'tool-result', toolCallId: 'tool', get content() { throw later } },
   ] as unknown as readonly ContentBlock[]
   expect(() => serializeChatCompletionsRequest(request(content), DEFAULT_DIALECT)).toThrow(earlier)
+})
+
+it('keeps separate flush decisions for assistant and user groups with the same parts', () => {
+  const { text, image, call } = chatGroupParts
+  const masks = [0, text, image, text | image, call, text | call, image | call, text | image | call]
+  const user = [chatFlush.none, chatFlush.userText, chatFlush.userParts, chatFlush.userParts,
+    chatFlush.discard, chatFlush.userText, chatFlush.userParts, chatFlush.userParts]
+  const assistant = [chatFlush.none, ...Array<number>(7).fill(chatFlush.assistant)]
+  for (const role of [false, true, true, false]) {
+    expect(masks.map(mask => chatGroupAction(mask, role))).toEqual(role ? assistant : user)
+  }
 })
 
 it.each([

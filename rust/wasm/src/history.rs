@@ -1,4 +1,7 @@
-use ai_agent_sdk_core::history::{HistoryIndex as Index, validate_history_metadata as validate};
+use ai_agent_sdk_core::history::{
+    HistoryIndex as Index, validate_history_end_fields as validate_end, validate_history_metadata as validate,
+    validate_history_prune_fields as validate_prune, validate_history_tool_fields as validate_tool,
+};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[derive(Default)]
@@ -35,6 +38,16 @@ impl HistoryIndex {
         self.inner.compaction_outcome(id, flags)
     }
 
+    #[wasm_bindgen(js_name = compactionStep)]
+    pub fn compaction_step(&mut self, handle: u32, operation: u32, flags: u32) -> u32 {
+        self.inner.compaction_step(handle, operation, flags)
+    }
+
+    #[wasm_bindgen(js_name = recordMessageTriple)]
+    pub fn record_message_triple(&mut self, first: u32, second: u32, third: u32) {
+        self.inner.record_messages(&[first, second, third]);
+    }
+
     #[wasm_bindgen(js_name = firstInvisible)]
     pub fn first_invisible(&self, targets: &[u32], skip_zero: bool) -> f64 {
         self.inner.first_invisible(targets, skip_zero)
@@ -59,9 +72,63 @@ impl HistoryIndex {
     pub fn record_message(&mut self, seq: u32) {
         self.inner.record_message(seq);
     }
+
+    #[wasm_bindgen(js_name = recordMessages)]
+    pub fn record_messages(&mut self, seqs: &[u32]) {
+        self.inner.record_messages(seqs);
+    }
+
+    #[wasm_bindgen(js_name = recordUserInputRange)]
+    pub fn record_user_input_range(
+        &mut self,
+        start: u32,
+        sources: &str,
+        cutoff: u32,
+    ) -> Result<bool, wasm_bindgen::JsError> {
+        self.inner
+            .record_user_input_range(start, sources.as_bytes(), cutoff)
+            .ok_or_else(|| wasm_bindgen::JsError::new("invalid history input range"))
+    }
+
+    #[wasm_bindgen(js_name = taskChangedSince)]
+    pub fn task_changed_since(&self, seq: u32) -> bool {
+        self.inner.task_changed_since(seq)
+    }
+
+    #[wasm_bindgen(js_name = recordTerminalInputRange)]
+    pub fn record_terminal_input_range(
+        &mut self,
+        start: u32,
+        sources: &str,
+        complete_prefix: bool,
+    ) -> Result<u32, wasm_bindgen::JsError> {
+        self.inner
+            .record_terminal_input_range(start, sources.as_bytes(), complete_prefix)
+            .ok_or_else(|| wasm_bindgen::JsError::new("invalid history input range"))
+    }
+
+    #[wasm_bindgen(js_name = terminalInputState)]
+    pub fn terminal_input_state(&self, complete_prefix: bool) -> u32 {
+        self.inner.terminal_input_state(complete_prefix)
+    }
 }
 
 #[wasm_bindgen(js_name = validateHistoryMetadata)]
 pub fn validate_history_metadata(phase: u32, facts: &[f64]) -> Result<u32, wasm_bindgen::JsError> {
     validate(phase, facts).map_err(|error| wasm_bindgen::JsError::new(&error.to_string()))
+}
+
+#[wasm_bindgen(js_name = validateHistoryToolFields)]
+pub fn validate_history_tool_fields(phase: u32, flags: u32, value: f64) -> Result<u32, wasm_bindgen::JsError> {
+    validate_tool(phase, flags, value).map_err(|error| wasm_bindgen::JsError::new(&error.to_string()))
+}
+
+#[wasm_bindgen(js_name = validateHistoryPruneFields)]
+pub fn validate_history_prune_fields(original: f64, seq: f64, before: f64, after: f64) -> u32 {
+    validate_prune(original, seq, before, after)
+}
+
+#[wasm_bindgen(js_name = validateHistoryEndFields)]
+pub fn validate_history_end_fields(threshold: f64, non_compactable: f64, backoff: f64, cooldown: f64) -> u32 {
+    validate_end(threshold, non_compactable, backoff, cooldown)
 }

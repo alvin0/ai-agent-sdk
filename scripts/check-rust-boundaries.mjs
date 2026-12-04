@@ -5,6 +5,9 @@ import { dirname, join, relative, resolve } from 'node:path'
 
 const root = process.cwd()
 const core = 'ai-agent-sdk-core'
+const wasm = 'ai-agent-sdk-wasm'
+const checkedCasts = new Set(['clippy::cast_possible_truncation', 'clippy::cast_sign_loss'])
+const nativeTypedArray = join('rust', 'native', 'src', 'typed_array.rs')
 const sdkVersion = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8')).version
 const policies = new Map([
   [core, { directory: 'core', dependencies: new Map() }],
@@ -12,7 +15,7 @@ const policies = new Map([
     directory: 'native',
     dependencies: new Map([[core, null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
   }],
-  ['ai-agent-sdk-wasm', {
+  [wasm, {
     directory: 'wasm',
     dependencies: new Map([[core, null], ['wasm-bindgen', null]]),
   }],
@@ -41,6 +44,11 @@ function checkDependency(pkg, dependency, allowed) {
 function checkPackage(pkg, policy) {
   const expectedManifest = join(root, 'rust', policy.directory, 'Cargo.toml')
   if (pkg.manifest_path !== expectedManifest) errors.push(`${pkg.name} must have its manifest at ${expectedManifest}`)
+  const manifest = readFileSync(pkg.manifest_path, 'utf8')
+  const lintSettings = /^\s*\[lints\][^\S\n]*(?:#.*)?\r?\n([^[]*)/m.exec(manifest)?.[1]
+  if (!lintSettings || !/^\s*workspace\s*=\s*true[^\S\n]*(?:#.*)?$/m.test(lintSettings)) {
+    errors.push(`${pkg.name} must inherit workspace lints in Cargo.toml`)
+  }
   if (pkg.version !== sdkVersion) {
     errors.push(`${pkg.name}@${pkg.version} must match the core SDK version ${sdkVersion}`)
   }
@@ -63,17 +71,21 @@ function checkLintAttributes(source, display) {
   for (const attribute of source.matchAll(/#!?\[([^\]]*)\]/gs)) {
     const body = attribute[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
     const override = /\b(?:allow|warn)\s*\(/.test(body)
-    const expectation = /\bexpect\s*\(([^)]*)\)/.exec(body)?.[1]
-    if (override || (expectation !== undefined && invalidExpectation(expectation))) {
+    const expectations = [...body.matchAll(/\bexpect\s*\(([^)]*)\)/g)]
+    const unreviewedExpectation = expectations.some(([, expectation]) => invalidExpectation(expectation, display))
+    if (override || unreviewedExpectation) {
       const line = source.slice(0, attribute.index).split('\n').length
       errors.push(`${display}:${line} weakens lints in source`)
     }
   }
 }
 
-function invalidExpectation(body) {
-  const lints = body.split(/\breason\s*=/, 1)[0]
-  return /\b(?:unsafe_code|warnings|clippy::all)\b/.test(lints) || !/\breason\s*=\s*"[^"]+"/.test(body)
+function invalidExpectation(body, display) {
+  const match = /^(.*?)\breason\s*=\s*"([^"\r\n]+)"\s*,?\s*$/s.exec(body)
+  if (!match || !match[2].trim()) return true
+  const lints = match[1].trim().replace(/,$/, '').split(',').map(lint => lint.trim())
+  if (display === nativeTypedArray && lints.length === 1 && lints[0] === 'deprecated') return false
+  return lints.some(lint => !checkedCasts.has(lint))
 }
 
 function checkSource(path) {
@@ -91,6 +103,10 @@ for (const pkg of metadata.packages) {
   const policy = policies.get(pkg.name)
   if (policy) checkPackage(pkg, policy)
   else errors.push(`Unreviewed Rust workspace crate ${pkg.name}`)
+  if (pkg.name === core || pkg.name === wasm) {
+    const source = readFileSync(join(dirname(pkg.manifest_path), 'src', 'lib.rs'), 'utf8')
+    if (!/^#!\[forbid\(unsafe_code\)\]$/m.test(source)) errors.push(`${pkg.name} must forbid unsafe code`)
+  }
   for (const source of rustSources(pkg)) checkSource(source)
 }
 

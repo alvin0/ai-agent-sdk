@@ -19,7 +19,7 @@ import { anthropicAdapter } from '@alvin0/ai-agent-sdk-provider-anthropic'
 import { openAiAdapter } from '@alvin0/ai-agent-sdk-provider-openai'
 
 const GATEWAY = process.env.CODEX2CLAUDECODE_URL ?? 'http://127.0.0.1:8787'
-const MODEL = 'gpt-5.6-luna'
+const MODEL = 'gpt-6-luna'
 // Any value works: the running gateway reports `password_protected: false`.
 const ANY_PASSWORD = 'unit-test-password'
 // A 1x1 transparent PNG — the cheapest possible real image payload.

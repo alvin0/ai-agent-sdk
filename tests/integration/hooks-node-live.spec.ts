@@ -11,6 +11,7 @@ import {
 } from '@alvin0/ai-agent-sdk-core/agent'
 import { loadHooksSettings } from '@alvin0/ai-agent-sdk-hooks-node'
 import { assertLiveModelReachable, liveHooksModel } from '../helpers/live-hooks-model.ts'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
 const ticket = 'OPS-49217'
 const marker = 'VERIFIED_HOOK_STOP'
@@ -20,7 +21,8 @@ const evidenceDir = resolve('.temp/hooks-node-live')
 const inputReader = "import { readFileSync, appendFileSync } from 'node:fs'; const event = JSON.parse(readFileSync(0, 'utf8'));"
 const requests: string[] = []
 const selection = liveHooksModel(body => requests.push(body))
-const switchModel = process.env.HOOKS_LIVE_SWITCH_MODEL
+const configuredSwitch = process.env.HOOKS_LIVE_SWITCH_MODEL
+const switchModel = configuredSwitch === undefined ? undefined : decisionSampleModel(configuredSwitch)
 const skipSwitch = switchModel === undefined ? 'HOOKS_LIVE_SWITCH_MODEL is unset' : undefined
 
 const text = expect.any(String)
@@ -140,8 +142,6 @@ async function runCompactionAndSwitch(lifecycleHooks: HooksConfig) {
     expect(requests.some(body => body.includes('WIRE_COMPACTION_CHECKPOINT'))).toBe(true)
     if (switchModel !== undefined) {
       expect(switchModel, 'Select a different gpt-6-luna variant or a newer OpenAI model').not.toBe(model)
-      // Same floor as tests/helpers/live-hooks-model.ts: gpt-6-luna/gpt-6-sol variants or a newer generation.
-      expect(switchModel).toMatch(/^(?:gpt-6-(?:luna|sol)(?:-.+)?|gpt-(?:6\.[1-9]\d*|[7-9]|\d{2,})(?:[.-].+)?)$/)
       expect((await session.run('Reply ready.')).outcome.completed).toBe(true)
       selection.assertNoProviderFailure()
       expect((await session.run('Reply ready again.', { model: { provider, model: switchModel } })).outcome.completed).toBe(true)

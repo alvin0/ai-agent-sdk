@@ -3,9 +3,9 @@
  * both Responses (default) and Chat Completions (`api: 'chat-completions'`).
  *
  * Excluded from `npm test`; run with `npm run test:integration`. Needs
- * `OPENAI_API_KEY` (and `OPENAI_MODEL`, defaulting to `gpt-5.6-luna` — the
- * account behind this key is scoped to that one model); with either
- * missing, both describes SKIP rather than fail — same pattern as
+ * `OPENAI_API_KEY`. Both suites skip when the key is missing. `OPENAI_MODEL`
+ * defaults to `gpt-6-luna`; the account must have access to the selected model
+ * on the endpoint each suite exercises. This follows the same credential gate as
  * `gemini-reasoning-effort-live.spec.ts`.
  *
  * This is part of the redesign plan's Phase 5 acceptance matrix
@@ -19,9 +19,10 @@
 import { describe, expect, it } from 'vitest'
 import { ModelRegistry, ReasoningEffortId, createMessage, createTextMessage } from '@alvin0/ai-agent-sdk-core'
 import { openAiAdapter } from '@alvin0/ai-agent-sdk-provider-openai'
+import { decisionSampleModel } from '../../scripts/decision-sample-model.mts'
 
 const apiKey = process.env.OPENAI_API_KEY
-const model = process.env.OPENAI_MODEL ?? 'gpt-5.6-luna'
+const model = decisionSampleModel(apiKey === undefined ? undefined : process.env.OPENAI_MODEL)
 // A 1x1 transparent PNG — the cheapest possible real image payload.
 const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 

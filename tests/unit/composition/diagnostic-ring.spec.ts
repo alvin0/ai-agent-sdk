@@ -64,6 +64,24 @@ describe('bounded runtime diagnostic ring', () => {
     expect(ring.snapshot().events).toEqual([second, third])
   })
 
+  it('allows serialization to synchronously record another event first', () => {
+    const ring = new DiagnosticRing({ maxEvents: 1 })
+    const outer = prepared(1, { marker: 'outer' }), inner = prepared(2, { marker: 'inner' })
+    const stringify = JSON.stringify
+    const serialize = (value: unknown): string => {
+      if (value === outer) expect(ring.record(inner)).toBe(true)
+      return stringify(value)
+    }
+    JSON.stringify = serialize
+    try {
+      expect(ring.record(outer)).toBe(true)
+    } finally { JSON.stringify = stringify }
+    const view = ring.snapshot()
+    expect(view.events[0]).toBe(outer)
+    expect(view.evictedEvents).toBe(1)
+    expect(view.evictedBytes).toBe(new TextEncoder().encode(stringify(inner)).byteLength)
+  })
+
   it('compacts its internal cursor without changing FIFO ordering or identity', () => {
     const ring = new DiagnosticRing({ maxEvents: 3 }), values = Array.from({ length: 1_000 }, (_, index) => prepared(index + 1))
     for (const value of values) ring.record(value)

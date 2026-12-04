@@ -1,5 +1,7 @@
 import type { ModelFailure } from '../errors/failure.ts'
-import { getPersistentRustRuntime, getRustRuntime } from '../internal/rust-runtime/index.ts'
+import {
+  getPersistentRustRuntime, getRustRuntime, rustRuntimeBackend, type RustRuntime,
+} from '../internal/rust-runtime/index.ts'
 import type { StreamChunk } from '../stream/chunk.ts'
 
 export const EMPTY_RETRY_READ = Symbol('empty retry read')
@@ -19,8 +21,30 @@ export function retryReadValue(next: IteratorResult<StreamChunk>): RetryRead {
 
 export function readRetryAction(chunk: RetryRead, capEnabled: boolean, buffered: boolean): number {
   const kind = chunk === EMPTY_RETRY_READ ? 0 : classifyFirstChunk(chunk)
-  return getRustRuntime()?.retryAttemptOpening(kind, capEnabled, buffered)
+  const runtime = getRustRuntime()
+  return (runtime === undefined ? undefined : rustReadAction(runtime, kind, capEnabled, buffered))
     ?? compatibleReadAction(kind, capEnabled, buffered)
+}
+
+let openingCache: {
+  readonly runtime: RustRuntime
+  readonly decide: RustRuntime['retryAttemptOpening']
+  readonly actions: Uint8Array
+} | undefined
+
+function rustReadAction(runtime: RustRuntime, kind: number, capEnabled: boolean, buffered: boolean): number {
+  const decide = runtime.retryAttemptOpening
+  if (openingCache?.runtime !== runtime || openingCache.decide !== decide) {
+    openingCache = { runtime, decide, actions: new Uint8Array(12) }
+  }
+  // Rust returns five actions numbered from zero. Store action + 1 so zero means uncached.
+  const actions = openingCache.actions
+  const index = kind + (capEnabled ? 3 : 0) + (buffered ? 6 : 0)
+  const cached = actions[index]!
+  if (cached !== 0) return cached - 1
+  const action = Reflect.apply(decide, runtime, [kind, capEnabled, buffered])
+  actions[index] = action + 1
+  return action
 }
 
 function classifyFirstChunk(chunk: StreamChunk): number {
@@ -49,9 +73,34 @@ export function reasoningPrefix(cap: number): PrefixAdmission {
   if (Binding === undefined) return compatiblePrefix(cap)
   const prefix = new Binding(cap)
   const indexes = new Map<number, number>()
+  const method: unknown = rustRuntimeBackend() === 'native'
+    ? Object.getOwnPropertyDescriptor(Binding.prototype, 'holdDelta')?.value
+    : undefined
   return {
-    hold: chunk => prefix.hold(fact => readPrefixFact(chunk, indexes, fact)),
+    hold: typeof method !== 'function'
+      ? chunk => prefix.hold(fact => readPrefixFact(chunk, indexes, fact))
+      : bindPrefixHold(prefix, method as () => boolean, indexes),
     release: () => prefix.free?.(),
+  }
+}
+
+function bindPrefixHold(
+  prefix: InstanceType<RustRuntime['RetryReasoningPrefix']>,
+  holdDelta: () => boolean,
+  indexes: Map<number, number>,
+): PrefixAdmission['hold'] {
+  let holding = false
+  let directHold: (() => boolean) | undefined
+  return chunk => {
+    // A nested read must hit the same binding borrow error before reading its chunk.
+    if (holding) return prefix.hold(() => Number(prefix.hold(() => 0)))
+    holding = true
+    try {
+      if (chunk.type === 'reasoning-delta') return (directHold ??= holdDelta.bind(prefix))()
+      return prefix.hold(fact => fact === 0 ? 0 : readPrefixFact(chunk, indexes, fact))
+    } finally {
+      holding = false
+    }
   }
 }
 

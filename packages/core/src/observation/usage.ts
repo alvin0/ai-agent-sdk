@@ -1,3 +1,4 @@
+import { utf16StringFromWords } from '../primitives/utf16.ts'
 import type { SpanId } from './context.ts'
 import type { OperationStatus, SafeErrorRecord } from './event.ts'
 import { getRustRuntime, type RustRuntime } from '../internal/rust-runtime/index.ts'
@@ -209,12 +210,26 @@ function addWithRust(runtime: RustRuntime, values: readonly UsageCounters[]): Us
   for (const value of values) {
     const source = counterSource(value)
     const validated = canBatchValidatedRow(source)
-    for (const [index, key] of COUNTER_KEYS.entries()) row[index] = encodeCounter(source, key)
+    for (const [index, key] of COUNTER_KEYS.entries()) {
+      const counter = encodeCounter(source, key)
+      row[index] = counter
+      rows.push(counter)
+    }
     if (!validated) assertValidRow(runtime, row)
-    rows.push(...row)
   }
-  const totals = runtime.addUsageCounterSets(Float64Array.from(rows))
+  const totals = sumRustUsageRows(runtime, Float64Array.from(rows))
   return Object.freeze({ counters: decodeCounters(totals), overflow: totals.at(6) === 1 })
+}
+
+function sumRustUsageRows(runtime: RustRuntime, rows: Float64Array): Float64Array {
+  const minCounters = 8 * COUNTER_KEYS.length
+  const maxCounters = 262_144
+  if (runtime.addUsageCounterSetsPacked === undefined || rows.length < minCounters || rows.length > maxCounters) {
+    return runtime.addUsageCounterSets(rows)
+  }
+  // Native copies the immutable code units in bulk. The view preserves each Float64 bit pattern.
+  const words = new Uint16Array(rows.buffer, rows.byteOffset, rows.byteLength / Uint16Array.BYTES_PER_ELEMENT)
+  return runtime.addUsageCounterSetsPacked(utf16StringFromWords(words))
 }
 
 function canBatchValidatedRow(source: Readonly<Record<string, unknown>>): boolean {

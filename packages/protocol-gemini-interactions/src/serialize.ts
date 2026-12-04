@@ -14,7 +14,9 @@ import {
   type ToolSchema,
 } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolRequest } from './contract.ts'
-import { getWireRuntime } from './internal/rust-runtime.ts'
+import {
+  getWireRuntime, hasVerifiedNativePlanner, verifiedWirePlanner, type WireRuntime,
+} from './internal/rust-runtime.ts'
 import type {
   GeminiInteractionsDialect,
   GeminiThoughtState,
@@ -175,10 +177,79 @@ function captureAssistantMessage(message: Message): RequestRecord[] {
   return records
 }
 
-function appendMessage(records: readonly RequestRecord[], assistant: boolean, output: WireStep[]): void {
+type PlanMemo = [Uint8Array | undefined, Uint8Array | undefined, Uint8Array | undefined, Uint8Array | undefined]
+
+type TypedArrayIntrinsics = {
+  readonly constructor: Uint8ArrayConstructor
+  readonly prototype: object
+  readonly from: unknown
+}
+
+const getPrototype = Object.getPrototypeOf
+const ownDescriptor = Object.getOwnPropertyDescriptor
+const call = Reflect.apply
+const typedArrayIntrinsics = captureTypedArrayIntrinsics()
+
+function captureTypedArrayIntrinsics(): TypedArrayIntrinsics | undefined {
+  try {
+    const constructor: unknown = ownDescriptor(globalThis, 'Uint8Array')?.value
+    if (typeof constructor !== 'function'
+      || Function.prototype.toString.call(constructor) !== 'function Uint8Array() { [native code] }') return undefined
+    const prototype: object | null = getPrototype(constructor)
+    if (prototype === null) return undefined
+    const from: unknown = ownDescriptor(prototype, 'from')?.value
+    return typeof from === 'function' && Function.prototype.toString.call(from) === 'function from() { [native code] }'
+      ? { constructor: constructor as Uint8ArrayConstructor, prototype, from } : undefined
+  } catch { return undefined }
+}
+
+function canMemoizeTags(constructor: Uint8ArrayConstructor): boolean {
+  return typedArrayIntrinsics !== undefined && constructor === typedArrayIntrinsics.constructor
+    && getPrototype(constructor) === typedArrayIntrinsics.prototype && ownDescriptor(constructor, 'from') === undefined
+    && ownDescriptor(typedArrayIntrinsics.prototype, 'from')?.value === typedArrayIntrinsics.from
+}
+
+function planTags(record: RequestRecord): number {
+  return 'content' in record ? 1 : 2
+}
+
+function messagePlan(records: readonly RequestRecord[], memo: PlanMemo | undefined): Uint8Array | undefined {
+  const runtime = getWireRuntime()
+  if (runtime === undefined) return undefined
+  if (memo !== undefined && records.length === 2) {
+    const planner = verifiedWirePlanner(runtime)
+    if (planner !== undefined) return pairPlan(records, memo, planner, runtime)
+  }
+  return runtime.geminiRequestPlan(Uint8Array.from(records, record => 'content' in record ? 1 : 2))
+}
+
+function pairPlan(
+  records: readonly RequestRecord[], memo: PlanMemo, planner: WireRuntime['geminiRequestPlan'], runtime: WireRuntime,
+): Uint8Array {
+  const constructor = Uint8Array
+  if (!canMemoizeTags(constructor)) {
+    return call(planner, runtime, [constructor.from(records, record => 'content' in record ? 1 : 2)])
+  }
+  const tags = constructor.from(records, planTags)
+  const first = tags[0]
+  const second = tags[1]
+  if (first === undefined || second === undefined || tags[2] !== undefined) return call(planner, runtime, [tags])
+  const key = (first - 1) * 2 + (second - 1)
+  return memo[key] ??= call(planner, runtime, [tags])
+}
+
+function appendMessage(
+  records: readonly RequestRecord[], assistant: boolean, output: WireStep[], memo?: PlanMemo,
+): void {
   if (records.length === 0) return
-  const plan = getWireRuntime()?.geminiRequestPlan(Uint8Array.from(records, record => 'content' in record ? 1 : 2))
   const type = assistant ? 'model_output' : 'user_input'
+  if (records.length === 1) {
+    const record = records[0]!
+    if ('content' in record) output.push({ type, content: [record.content] })
+    else if (record.step !== undefined) output.push(record.step)
+    return
+  }
+  const plan = messagePlan(records, memo)
   let content: WireContent[] = []
   const flush = (index: number): void => {
     if (plan === undefined ? content.length === 0 : plan[index] === 0) return
@@ -203,11 +274,14 @@ function inputOf(request: ProtocolRequest): WireStep[] {
       if (block.type === 'tool-call') toolNames.set(block.id, block.name)
     }
   }
+  const trusted = hasVerifiedNativePlanner()
+  let memo: PlanMemo | undefined
   for (const message of request.options.messages) {
     if (message.role === 'system') continue
     const assistant = message.role === 'assistant'
     const records = assistant ? captureAssistantMessage(message) : captureUserMessage(message, toolNames)
-    appendMessage(records, assistant, output)
+    if (trusted && records.length === 2) memo ??= [undefined, undefined, undefined, undefined]
+    appendMessage(records, assistant, output, memo)
   }
   return output
 }

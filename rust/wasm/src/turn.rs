@@ -151,6 +151,11 @@ impl StreamAdmission {
         self.inner.check(serialized_bytes) as u32
     }
 
+    #[wasm_bindgen(js_name = checkWindow)]
+    pub fn check_window(&mut self, events: f64, serialized_bytes: f64) -> f64 {
+        self.inner.check_window(events, serialized_bytes)
+    }
+
     pub fn observe(&mut self, kind: f64, index: Option<f64>) -> Result<u32, JsError> {
         let kind = protocol::ChunkKind::try_from(kind).map_err(binding_error)?;
         Ok(self.inner.observe(kind, index) as u32)

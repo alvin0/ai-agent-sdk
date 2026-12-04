@@ -1,8 +1,11 @@
 use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::embedding;
-use ai_agent_sdk_core::embedding::{request, result};
+use ai_agent_sdk_core::embedding::{profile, request, result};
 use napi::Env;
-use napi::bindgen_prelude::{Float64Array, Float64ArraySlice, Function, Result, Uint8Array, Uint32Array};
+use napi::bindgen_prelude::{
+    Float64Array, Float64ArraySlice, Function, Result, Uint8Array, Uint16Array, Uint16ArraySlice, Uint32Array,
+    Utf16String,
+};
 use napi_derive::napi;
 
 #[napi(ts_args_type = "requested: number | undefined, read: (fact: number) => boolean")]
@@ -32,6 +35,46 @@ pub fn embedding_vector_number_matches(value: f64, expected: Option<f64>) -> boo
 }
 
 #[napi]
+pub fn embedding_space_id(env: Env, words: Uint16ArraySlice<'_>) -> Result<Option<Uint16Array>> {
+    let words = prepare_typed_array(&env, &words)?;
+    Ok(profile::embedding_space_id(&words).map(Uint16Array::from))
+}
+
+#[napi]
+pub fn embedding_space_id_text(words: Utf16String) -> Option<Utf16String> {
+    profile::embedding_space_id(&words).map(Utf16String::from)
+}
+
+#[napi]
+pub fn embedding_spaces_equal(
+    env: Env,
+    left: Uint16ArraySlice<'_>,
+    right: Uint16ArraySlice<'_>,
+) -> Result<Option<bool>> {
+    let left = prepare_typed_array(&env, &left)?;
+    let right = prepare_typed_array(&env, &right)?;
+    Ok(profile::embedding_spaces_equal(&left, &right))
+}
+
+#[napi]
+pub fn embedding_spaces_equal_text(left: Utf16String, right: Utf16String) -> Option<bool> {
+    profile::embedding_spaces_equal(&left, &right)
+}
+
+#[napi(object)]
+pub struct EmbeddingBatchCredit {
+    pub items: f64,
+    pub tokens: f64,
+    pub bytes: f64,
+}
+
+impl EmbeddingBatchCredit {
+    fn values(&self) -> [f64; 3] {
+        [self.items, self.tokens, self.bytes]
+    }
+}
+
+#[napi]
 pub struct EmbeddingBatchPlanner {
     inner: embedding::EmbeddingBatchPlanner,
 }
@@ -47,6 +90,27 @@ impl EmbeddingBatchPlanner {
     #[napi]
     pub fn offer(&mut self, tokens: f64, bytes: f64) -> bool {
         self.inner.offer(tokens, bytes)
+    }
+
+    #[napi]
+    pub fn offer_with_credit(
+        &mut self,
+        credit: EmbeddingBatchCredit,
+        next_tokens: f64,
+        next_bytes: f64,
+    ) -> Result<Float64Array> {
+        self.inner
+            .offer_with_credit(credit.values(), next_tokens, next_bytes)
+            .map(Float64Array::from)
+            .map_err(binding_error)
+    }
+
+    #[napi]
+    pub fn finish_credit(&mut self, credit: EmbeddingBatchCredit) -> Result<Float64Array> {
+        self.inner
+            .finish_credit(credit.values())
+            .map(Float64Array::from)
+            .map_err(binding_error)
     }
 
     #[napi]

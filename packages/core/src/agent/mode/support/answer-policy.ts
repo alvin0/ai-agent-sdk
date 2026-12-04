@@ -16,10 +16,6 @@ export const AnswerDirective = Object.freeze({
 type Phase = typeof AnswerPhase[keyof typeof AnswerPhase]
 type ReadAnswer = (fact: number) => number
 
-export function holdsAnswerText(prefix: boolean, leading: boolean): boolean {
-  return getRustRuntime()?.agentAnswerHold(prefix, leading) ?? (prefix || leading)
-}
-
 function messageDirective(read: ReadAnswer): number {
   const bare = read(AnswerFact.hasOnlyText)
     && (read(AnswerFact.exact) || (read(AnswerFact.cut) && read(AnswerFact.prefix)))

@@ -39,9 +39,22 @@ pub fn project_stream_blocks(kinds: &[u8], projection: f64) -> Result<Box<[u8]>,
     Ok(project_stream_blocks(kinds, projection).into_boxed_slice())
 }
 
+#[wasm_bindgen(js_name = roundCommentaryEnd)]
+pub fn round_commentary_end(length: usize, boundary: usize, policy: u8) -> usize {
+    protocol::blocks::commentary_end(length, boundary, policy)
+}
+
 #[wasm_bindgen(js_name = toolArgumentFingerprint)]
 pub fn tool_argument_fingerprint(units: &[u16]) -> String {
     repetition::tool_argument_fingerprint(units)
+}
+
+#[wasm_bindgen(js_name = jsonWriteLocation)]
+pub fn json_write_location(units: &[u16], has_bom: bool, reported_offset: f64) -> Box<[f64]> {
+    tool_output::json_write::diagnostic_location(units, has_bom, reported_offset).map_or_else(
+        || Box::new([]) as Box<[f64]>,
+        |location| Box::new(location) as Box<[f64]>,
+    )
 }
 
 #[wasm_bindgen(js_name = toolTextWindow)]
@@ -55,6 +68,11 @@ pub fn tool_text_window(units: &[u16], max_tokens: f64) -> Box<[u32]> {
 #[wasm_bindgen(js_name = projectToolRepeats)]
 pub fn project_tool_repeats(keys: &[u32], previous_count: f64) -> Box<[f64]> {
     repetition::project_tool_repeats(keys, previous_count).into_boxed_slice()
+}
+
+#[wasm_bindgen(js_name = planToolRepeatLimit)]
+pub fn plan_tool_repeat_limit(keys: &[u32], previous_count: f64, limit: f64) -> Box<[u8]> {
+    repetition::plan_tool_repeat_limit(keys, previous_count, limit).into_boxed_slice()
 }
 
 #[wasm_bindgen(js_name = repeatedToolSuffixCycle)]

@@ -6,10 +6,10 @@ type PairingWords = {
   ids: Map<ToolCallId, number>
 }
 
-export function encodeToolPairing(messages: readonly Message[]): Uint32Array {
+export function encodeToolPairing(messages: readonly Message[]): readonly number[] {
   const packed: PairingWords = { words: [], ids: new Map() }
   for (let row = 0; row < messages.length; row++) writeRow(packed, row, messages[row]!)
-  return Uint32Array.from(packed.words)
+  return packed.words
 }
 
 function writeRow(packed: PairingWords, row: number, message: Message): void {

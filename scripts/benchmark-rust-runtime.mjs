@@ -144,13 +144,13 @@ async function main() {
   const importMs = performance.now() - importStart
   const createFixture = fixture(core, agent)
   const coldTurn = await runTurn(createFixture)
-  const bindingCalls = await probeBinding(runtime, backend, createFixture)
+  const bindingProbe = await probeBinding(runtime, backend, createFixture)
   for (let count = 0; count < 100; count++) await runTurn(createFixture)
   const warm = await measure(createFixture, turns, concurrency)
   const artifacts = Object.fromEntries(artifactPaths.map(path => [path, statSync(path).size]))
   const report = {
     backend, node: process.version, platform: process.platform, arch: process.arch,
-    importMs, coldTurn, warm, artifacts, bindingCalls,
+    importMs, coldTurn, warm, artifacts, ...bindingProbe,
   }
   process.stdout.write(`${JSON.stringify(report)}\n`)
 }
@@ -158,27 +158,34 @@ async function main() {
 async function probeBinding(runtime, backend, createFixture) {
   if (runtime === undefined || runtime === '-') {
     assert.equal(backend, 'typescript')
-    return 0
+    return { bindingCalls: 0, streamBudgetCalls: 0 }
   }
   const module = await import(pathToFileURL(resolve(runtime)))
   assert.equal(module.rustRuntimeBackend() ?? 'typescript', backend, `Expected SDK backend ${backend}`)
-  if (backend === 'typescript') return 0
+  if (backend === 'typescript') return { bindingCalls: 0, streamBudgetCalls: 0 }
   const binding = module.getRustRuntime()
-  const prototype = binding?.TurnDriver.prototype
-  const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, 'advance')
-  assert.equal(typeof descriptor?.value, 'function', 'Missing Rust turn driver advancement')
+  const turn = countMethod(binding?.TurnDriver.prototype, 'advance')
+  const stream = binding?.StreamAdmission.prototype
+  const budget = countMethod(stream, typeof stream?.checkWindow === 'function' ? 'checkWindow' : 'check')
+  try {
+    await runTurn(createFixture)
+    assert(turn.calls > 0 && budget.calls > 0, 'Benchmark turn did not exercise Rust turn and stream admission')
+    return { bindingCalls: turn.calls, streamBudgetCalls: budget.calls }
+  } finally {
+    turn.restore()
+    budget.restore()
+  }
+}
+
+function countMethod(prototype, name) {
+  const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, name)
+  assert.equal(typeof descriptor?.value, 'function', `Missing Rust method ${name}`)
   let calls = 0
-  Object.defineProperty(prototype, 'advance', { ...descriptor, value(...args) {
+  Object.defineProperty(prototype, name, { ...descriptor, value(...args) {
     calls++
     return Reflect.apply(descriptor.value, this, args)
   } })
-  try {
-    await runTurn(createFixture)
-    assert(calls > 0, 'Benchmark turn did not call the Rust turn driver')
-    return calls
-  } finally {
-    Object.defineProperty(prototype, 'advance', descriptor)
-  }
+  return { get calls() { return calls }, restore: () => Object.defineProperty(prototype, name, descriptor) }
 }
 
 await main()

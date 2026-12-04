@@ -200,6 +200,35 @@ describe('portable JSON diagnostics', () => {
     expect(message).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/iu)
   })
 
+  it('reads the original parser error after opt-in and locates a missing position in UTF-16', () => {
+    const trace: string[] = []
+    const parse = vi.spyOn(JSON, 'parse').mockImplementationOnce(() => {
+      trace.push('parse')
+      const error = new SyntaxError()
+      Object.defineProperty(error, 'message', {
+        get: () => { trace.push('message'); return 'malformed JSON' },
+      })
+      throw error
+    })
+    let failure: unknown
+    try {
+      validateJsonFileContent('C:x.json::$DATA', '\uFEFF["😀", truX]', {
+        get validateJsonWrites() { trace.push('options'); return true },
+      })
+    } catch (error) {
+      failure = error
+    } finally {
+      parse.mockRestore()
+    }
+    expect(trace).toEqual(['options', 'parse', 'message'])
+    expect(failure).toMatchObject({
+      code: 'INVALID_ARGUMENTS',
+      disposition: 'respond-to-model',
+      message: 'Invalid JSON in "C:x.json": malformed JSON; line 1, column 12. '
+        + 'Near: "\uFEFF[\\\"😀\\\", truX]". Fix the JSON and retry; no file was written.',
+    })
+  })
+
   it('locates deeply nested unexpected tokens without recursive diagnostic parsing', () => {
     const content = '['.repeat(12_000) + 'BAD' + ']'.repeat(12_000)
     expect(() => validateJsonFileContent('deep.json', content)).toThrow('line 1, column 12001.')

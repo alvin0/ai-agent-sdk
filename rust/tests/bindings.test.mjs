@@ -21,7 +21,14 @@ const feedback = [0, 3, 2, 2, 2, 1, 2, 2]
 const actions = [1, 2, 3, 4, 5, 6, 7, 8]
 const invalidFeedback = [NaN, Infinity, -Infinity, 0.5, 256, 2 ** 32, -1]
 const wasmSetup = new Set(['default', 'initSync'])
-const nativeOnlyExports = new Set(['toolArgumentFingerprintText', 'toolTextWindowText', 'nativeSdkAbi'])
+const nativeOnlyExports = new Set([
+  'embeddingSpaceIdText', 'embeddingSpacesEqualText',
+  'addUsageCounterSetsPacked', 'agentDefinitionStringValid', 'agentMarkerCheckText', 'agentMarkerProjectText',
+  'compactablePrefixLengthText', 'deliveryAckIdsText', 'estimateContextCostPacked', 'estimateContextCostPackedHeader',
+  'estimateContextCostPackedSparse',
+  'jsonWriteLocationText', 'nativeSdkAbi', 'planHistoryToolPairingText',
+  'projectHistoryIndexesText', 'redactObservationTextString', 'toolArgumentFingerprintText', 'toolTextWindowText',
+])
 
 function withState(State, args, run) {
   const state = new State(...args)
@@ -102,6 +109,12 @@ function checkStream({ StreamAdmission }) {
     assert.equal(state.check(15), 0)
     assert.equal(state.observe(1, NaN), 0)
     assert.equal(state.check(80), 3)
+  })
+  withState(StreamAdmission, [5, 100_000], state => {
+    assert.equal(state.checkWindow(1, 1), 4 * 65_536 + 65_535)
+    assert.equal(state.checkWindow(3, 90_000), 65_536 + 9_999)
+    assert.equal(state.observe(3), 0)
+    assert.equal(state.checkWindow(1, 9_999), -4)
   })
 }
 
@@ -200,9 +213,20 @@ function checkFailoverClassification({ failoverClassification }) {
 
 function checkProjections(binding) {
   assert.deepEqual(binding.projectStreamBlocks(Uint8Array.of(1, 4, 2, 1, 3), 1), Uint8Array.of(3, 0, 0, 1, 0))
+  assert.equal(binding.roundCommentaryEnd(5, 0, 0), 0)
+  assert.equal(binding.roundCommentaryEnd(5, 3, 0), 2)
+  assert.equal(binding.roundCommentaryEnd(5, 3, 2), 3)
+  assert.equal(binding.roundCommentaryEnd(5, 0, 1), 5)
   assert.throws(() => binding.projectStreamBlocks(Uint8Array.of(1), Infinity), /unknown stream block projection/)
   assert.equal(binding.toolArgumentFingerprint(Uint16Array.of(0xd800)), '1:190qvz:57fp48')
   assert.deepEqual(binding.projectToolRepeats(Uint32Array.of(4, 4, 4, 1, 4), 2), Float64Array.of(3, 4, 1, 1))
+  assert.deepEqual(binding.planToolRepeatLimit(Uint32Array.of(4, 4, 4, 1, 4), 2, 4), Uint8Array.of(1, 0, 1, 0, 0))
+  assert.deepEqual(binding.planToolRepeatLimit(new Uint32Array(), 2, 0), Uint8Array.of(0))
+  assert.deepEqual(binding.planToolRepeatLimit(Uint32Array.of(4), 2, 0), Uint8Array.of(0))
+  const limits = Uint32Array.of(4, 4, 1, 4)
+  assert.deepEqual(binding.planToolRepeatLimit(limits, Infinity, Infinity), Uint8Array.of(1, 1, 0, 0))
+  assert.deepEqual(binding.planToolRepeatLimit(limits, NaN, 1), Uint8Array.of(1, 0, 1, 1))
+  assert.deepEqual(binding.planToolRepeatLimit(limits, 2, NaN), Uint8Array.of(0, 0, 0, 0))
   assert.deepEqual(binding.repeatedToolSuffixCycle(Uint32Array.of(0, 1, 2, 1, 2, 1, 2), 4), Uint32Array.of(2, 3))
   assert.deepEqual(binding.repeatedToolSuffixCycle(Uint32Array.of(0, 0, 0, 0), NaN), new Uint32Array())
   assert.deepEqual(binding.toolTextWindow(Uint16Array.of(0xd800, 0xd83e, 0xddea, 0xdc00), 0.5), Uint32Array.of(1, 3))
@@ -353,6 +377,34 @@ test('native and WASM have matching required JavaScript exports', () => {
   assert.deepEqual(nativeNames, wasmNames)
 })
 
+test('delivery acknowledgment uses identical typed identifiers on Native and WASM', () => {
+  const allowed = Uint16Array.of(1, 0xd800, 1, 0xfffd)
+  for (const binding of [native, wasm]) {
+    assert.equal(binding.deliveryAckIds(allowed, Uint16Array.of(1, 0xd800)), true)
+    assert.equal(binding.deliveryAckIds(allowed, Uint16Array.of(1, 0xd800, 1, 0xd800)), false)
+    assert.equal(binding.deliveryAckIds(allowed, Uint16Array.of(1, 0xd801)), false)
+  }
+})
+
+test('agent definition policies preserve ordered reads and exact UTF-16', () => {
+  for (const binding of [native, wasm]) {
+    assert.equal(binding.agentDefinitionTextValid(Uint16Array.of(65, 95, 57), true), true)
+    assert.equal(binding.agentDefinitionTextValid(Uint16Array.of(65, 10), true), false)
+    assert.equal(binding.agentDefinitionTextValid(Uint16Array.of(0xfeff, 0xa0), false), false)
+    assert.equal(binding.agentDefinitionTextValid(Uint16Array.of(0xd800), false), true)
+    const reads = []
+    const outcome = binding.agentDefinitionError((field, step) => {
+      reads.push([field, step])
+      return step === 0 || step === 2 ? 1 : 0
+    })
+    assert.equal(outcome, 1)
+    assert.deepEqual(reads, [[0, 0], [0, 1], [0, 2], [0, 3]])
+    const failure = new Error('definition operand')
+    assert.throws(() => binding.agentDefinitionError(() => { throw failure }), error => error === failure)
+  }
+  assert.equal(native.agentDefinitionStringValid('\ud800', false), true)
+})
+
 for (const [name, binding] of [['native', native], ['wasm', wasm]]) {
   test(`${name} rejects invalid feedback without advancing`, () => checkTurn(binding))
   test(`${name} validates round policy flags`, () => checkRoundPolicy(binding))
@@ -361,10 +413,46 @@ for (const [name, binding] of [['native', native], ['wasm', wasm]]) {
   test(`${name} accepts shared arrays and keeps memory state on rejected commit`, () => checkMemory(binding))
   test(`${name} preserves distinct UTF-16 wait graph keys`, () => checkWaitGraph(binding))
   test(`${name} preserves historical tool ids within the captured append prefix`, () => checkAssistantToolIds(binding))
+  test(`${name} preserves committed raw task positions on fork and projection removal`, () => {
+    withState(binding.HistoryIndex, [], history => {
+      history.recordMessage(2)
+      assert.equal(history.recordUserInputRange(0, '\u0000\u0001\u0000', 1), true)
+      assert.equal(history.taskChangedSince(1), true)
+      assert.equal(history.taskChangedSince(2), false)
+      const fork = history.fork()
+      try {
+        fork.removeRange(1, 9)
+        assert.equal(fork.taskChangedSince(1), true)
+        assert.equal(fork.recordUserInputRange(7, '\u0002\u0003', 8), true)
+        assert.equal(fork.taskChangedSince(8), true)
+        assert.equal(history.taskChangedSince(8), false)
+      } finally {
+        fork.free?.()
+      }
+    })
+  })
+  test(`${name} uses shared history ranges for terminal and steering queries`, () => {
+    withState(binding.HistoryIndex, [], history => {
+      assert.equal(history.recordTerminalInputRange(4, '\u0004\u0003', false), 0)
+      assert.equal(history.taskChangedSince(5), true)
+      assert.equal(history.recordUserInputRange(0, '\u0000\u0001', 5), true)
+      assert.equal(history.terminalInputState(false), 1)
+      assert.equal(history.recordTerminalInputRange(6, '\u0001', true), 2)
+      assert.throws(() => history.recordTerminalInputRange(0xffff_ffff, '\u0004', true), /invalid history input range/)
+      assert.throws(() => history.recordTerminalInputRange(7, '☃', true), /invalid history input range/)
+      assert.equal(history.terminalInputState(true), 2)
+    })
+  })
   test(`${name} preserves mailbox reservations across a clear`, () => checkMailbox(binding))
   test(`${name} preserves overlapping provider cooldown generations`, () => checkRouting(binding))
   test(`${name} classifies provider failures with exact precedence`, () => checkFailoverClassification(binding))
   test(`${name} projects typed buffers and preserves UTF-16 fingerprints`, () => checkProjections(binding))
+  test(`${name} locates rejected JSON through UTF-16 without changing diagnostics`, () => {
+    const content = '\uFEFF["😀", truX]'
+    const units = Uint16Array.from({ length: content.length }, (_, index) => content.charCodeAt(index))
+    assert.deepEqual(binding.jsonWriteLocation(units, true, NaN), Float64Array.of(1, 12, 0, 13))
+    assert.deepEqual(binding.jsonWriteLocation(units, true, Infinity), Float64Array.of(1, Infinity, 0, 13))
+  })
   test(`${name} preserves signed zero, absent counters, and saturating usage`, () => checkAccounting(binding))
   test(`${name} retains queued session input across round transitions`, () => checkSession(binding))
   test(`${name} checks task graph references and admission`, () => checkTaskGraph(binding))
@@ -382,7 +470,119 @@ for (const [name, binding] of [['native', native], ['wasm', wasm]]) {
 test('native string fast paths retain UTF-16 identity', () => {
   assert.equal(native.toolArgumentFingerprintText('\ud800'), '1:190qvz:57fp48')
   assert.equal(native.toolArgumentFingerprintText('\ufffd'), '1:x7gylk:6h3o31')
+  assert.deepEqual(native.jsonWriteLocationText('["\ud800", truX]', false, NaN), Float64Array.of(1, 10, 0, 11))
   assert.deepEqual(native.toolTextWindowText('\ud800\u{1f9ea}\udc00', 0.5), Uint32Array.of(1, 3))
 })
 
 test('native snapshots the actual typed view without a global process', () => checkNativeTypedArrays(native))
+
+test('Native and WASM redact inline credentials over exact UTF-16 units', () => {
+  const input = '\ud800Authorization:Bearer hidden; api_key: example\u202f\udc00'
+  const expected = '\ud800Authorization=[REDACTED] [REDACTED]; api_key=[REDACTED]\u202f\udc00'
+  const units = text => Uint16Array.from({ length: text.length }, (_, index) => text.charCodeAt(index))
+  assert.deepEqual(native.redactObservationText(units(input)), units(expected))
+  assert.deepEqual(wasm.redactObservationText(units(input)), units(expected))
+  assert.equal(native.redactObservationTextString(input), expected)
+})
+
+test('native packed usage counters preserve Float64 bit patterns and reject partial rows', () => {
+  const values = Float64Array.of(
+    -0, 55_296, 55_296, -Infinity, -Infinity, 0,
+    Number.MAX_SAFE_INTEGER, 1, NaN, 0, Infinity, 0,
+  )
+  const words = new Uint16Array(values.buffer)
+  const packed = Reflect.apply(String.fromCharCode, undefined, words)
+  assert.deepEqual(native.addUsageCounterSetsPacked(packed), native.addUsageCounterSets(values))
+  assert.throws(() => native.addUsageCounterSetsPacked(packed.slice(1)), /expected packed usage counter rows/)
+})
+
+test('native packed history pairing preserves lone surrogates and zero code units', () => {
+  const words = [0, 1, 0, 1, 0, 0xd800, 0xffff, 1, 2, 0xd800, 1, 1, 0xd800, 0]
+  assert.deepEqual(
+    native.planHistoryToolPairingText(String.fromCharCode(...words)),
+    native.planHistoryToolPairing(Uint32Array.from(words)),
+  )
+})
+
+test('native packed history projection preserves surrogate words and rejects truncated commands', () => {
+  const target = 0xd800
+  const commands = '\u0001'.repeat(target) + String.fromCharCode(3, 1, target)
+  const visible = native.projectHistoryIndexesText(target + 1, commands)
+  assert.equal(visible.length, target)
+  assert.equal(visible.at(-1), target)
+  assert.throws(() => native.projectHistoryIndexesText(2, String.fromCharCode(1, 3, 1)), /invalid history projection metadata/)
+})
+
+test('native packed context preserves narrow words and wide floating point operands', () => {
+  const narrow = [0, 2, 1, 3, 0xd800, 2, 1, 5, 0, 2, 2, 0]
+  const wide = Float64Array.of(20, 4, 1, 6, NaN, 2, 6, Number.MAX_SAFE_INTEGER, 2, 3, 65_536, 2, 10, -0, 2, 0)
+  assert.deepEqual(
+    native.estimateContextCostPacked(String.fromCharCode(...narrow), false),
+    native.estimateContextCost(Float64Array.from(narrow)),
+  )
+  const words = new Uint16Array(wide.buffer)
+  const packed = Reflect.apply(String.fromCharCode, undefined, words)
+  assert.deepEqual(native.estimateContextCostPacked(packed, true), native.estimateContextCost(wide))
+  assert.throws(() => native.estimateContextCostPacked(packed.slice(1), true), /expected packed context cost words/)
+})
+
+test('Native compaction transfer preserves UTF-16 tool identifiers and validates tool metadata', () => {
+  const costs = Float64Array.of(3, 3, 3, 3, 3)
+  const blocks = Uint32Array.of(0, 0xd800, 0, 2, 0xd800, 1, 3, 0xd800, 0)
+  const packed = String.fromCharCode(...blocks)
+  for (const retain of [1, 7, Infinity, NaN]) {
+    assert.equal(
+      native.compactablePrefixLengthText(costs, packed, retain), native.compactablePrefixLength(costs, blocks, retain),
+    )
+  }
+  assert.throws(() => native.compactablePrefixLengthText(costs, packed.slice(1), 7), /invalid compaction tool blocks/)
+})
+
+test('native context binding preserves exact scalar headers and validates its narrow body', () => {
+  const body = [1, 3, 0xd800, 2, 2, 0]
+  const packed = String.fromCharCode(...body)
+  for (const system of [65_536, Number.MAX_SAFE_INTEGER, Number.MIN_VALUE, -0, NaN, Infinity, -Infinity]) {
+    assert.deepEqual(
+      native.estimateContextCostPackedHeader(packed, system, 1, 1),
+      native.estimateContextCost(Float64Array.of(system, 1, 1, ...body)),
+    )
+  }
+  for (const count of [-1, 1.5, 65_536, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(
+      () => native.estimateContextCostPackedHeader(packed, 65_536, count, 1), /invalid context token cost program/,
+    )
+  }
+  assert.throws(
+    () => native.estimateContextCostPackedHeader(packed.slice(1), 65_536, 1, 1), /invalid context token cost program/,
+  )
+})
+
+test('Native context sparse words preserve exact values and reject malformed offsets', () => {
+  const wide = Float64Array.of(Number.MAX_SAFE_INTEGER, 65_537)
+  const bits = new Uint16Array(wide.buffer)
+  const body = String.fromCharCode(6, 0, 3, 0, 2, 0)
+  const packed = String.fromCharCode(2, 1, 0, 3, 0, ...bits) + body
+  assert.deepEqual(
+    native.estimateContextCostPackedSparse(packed, 80_000, 1, 1),
+    native.estimateContextCost(Float64Array.of(80_000, 1, 1, 6, wide[0], 3, wide[1], 2, 0)),
+  )
+  for (const offsets of [[1, 0, 1, 0], [3, 0, 1, 0], [1, 0, 7, 0]]) {
+    const invalid = String.fromCharCode(2, ...offsets, ...bits) + body
+    assert.throws(() => native.estimateContextCostPackedSparse(invalid, 80_000, 1, 1), /expected sparse/)
+  }
+})
+
+test('Native and WASM diagnose ring admission and exact byte eviction', () => {
+  for (const binding of [native, wasm]) {
+    assert.throws(() => new binding.DiagnosticRingBudget(0, 30), /invalid delivery budget state/)
+    assert.throws(() => new binding.DiagnosticRingBudget(1.5, 30), /invalid delivery budget state/)
+    withState(binding.DiagnosticRingBudget, [3, 30], ring => {
+      assert.deepEqual([ring.record(4), ring.record(3), ring.record(10), ring.record(3)], [0, 0, 0, 1])
+      assert.deepEqual(ring.counters(), Float64Array.of(16, 1, 4))
+      assert.equal(ring.record(25), 2)
+      assert.equal(ring.record(31), -1)
+      assert.throws(() => ring.record(NaN), /invalid delivery budget state/)
+      assert.deepEqual(ring.counters(), Float64Array.of(28, 3, 17))
+    })
+  }
+})

@@ -1,4 +1,3 @@
-import { deepFreeze } from './freeze.ts'
 import type { JsonObject, JsonValue } from './json.ts'
 
 export interface JsonSnapshotLimits {
@@ -77,7 +76,7 @@ export function snapshotJsonValue(value: unknown, limits: JsonSnapshotLimits): J
   if (encoder.encode(JSON.stringify(snapshot)).byteLength > limits.maxBytes) {
     throw new TypeError('JSON data exceeds its byte bound')
   }
-  return deepFreeze(snapshot)
+  return snapshot
 }
 
 function ownData(source: object, key: string): unknown {

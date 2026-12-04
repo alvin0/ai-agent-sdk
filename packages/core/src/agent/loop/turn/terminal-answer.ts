@@ -1,5 +1,6 @@
 import { createMessage } from '../../../message/index.ts'
-import type { History } from '../../history/history.ts'
+import { canonicalHistoryEntries, type History } from '../../history/history.ts'
+import { indexedUnansweredInput, usesRawHistorySnapshots } from '../../history/journal-indexes.ts'
 import type { HistoryEvent } from '../../history/types.ts'
 import type { ToolCatalog } from '../../tool/registry.ts'
 import type { TurnEndReason, TurnHooks } from '../types.ts'
@@ -12,6 +13,8 @@ import { Terminal, terminalAnswerAction, TerminalPhase } from './finalization-po
 const MAX_RECOVERY_CHARS = 24_000
 const RECOVERY_FOOTER = 'The remaining work is unverified. Completed tool results remain in the conversation'
   + ' history for continuation; they must not be repeated just because this run ended.'
+const historyFindLast = Array.prototype.findLast
+const applyEntries = Reflect.apply
 
 function publicText(value: string): string {
   const text = value.replaceAll(UNCHANGED_ANSWER_MARKER, '')
@@ -101,7 +104,12 @@ function answerReason(reason: TurnEndReason | undefined): number {
 /** Input accepted after the last model answer still belongs to this run. */
 export function hasUnansweredUserInput(history: History): boolean {
   if (hasQueuedInput(history)) return true
-  const entries = history.entries()
+  const read = history.entries
+  if (read === canonicalHistoryEntries && Array.prototype.findLast === historyFindLast && usesRawHistorySnapshots()) {
+    const indexed = indexedUnansweredInput(history)
+    if (indexed !== undefined) return indexed
+  }
+  const entries = applyEntries(read, history, [])
   const user = entries.findLast(entry => entry.event.kind === 'user'
     && entry.event.message.source.kind === 'user')?.seq ?? 0
   const assistant = entries.findLast(entry => entry.event.kind === 'assistant')?.seq ?? 0

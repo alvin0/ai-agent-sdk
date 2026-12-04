@@ -17,6 +17,8 @@ mod catalog_cache;
 #[cfg(feature = "wire-openai-chat-completions")]
 mod chat;
 #[cfg(feature = "sdk-runtime")]
+mod compaction_config;
+#[cfg(feature = "sdk-runtime")]
 mod compaction_state;
 #[cfg(feature = "sdk-runtime")]
 mod context_section;
@@ -80,6 +82,8 @@ mod team_settlement;
 mod trace_index;
 #[cfg(feature = "sdk-runtime")]
 mod turn;
+#[cfg(feature = "sdk-runtime")]
+mod turn_config;
 
 #[cfg(any(
     feature = "companion-mcp",

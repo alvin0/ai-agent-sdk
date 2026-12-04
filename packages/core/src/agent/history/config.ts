@@ -1,6 +1,8 @@
+import { utf8ByteLength } from '../../primitives/utf8.ts'
 import { type HistoryLimits, type ResolvedHistoryLimits } from './types.ts'
 
 export const MAX_CONTENT_DEPTH = 64
+const INLINE_BYTE_COUNT_LIMIT = 2_048
 export function resolveHistoryLimits(input: HistoryLimits): ResolvedHistoryLimits {
   const maxEntries = positiveLimit(input.maxEntries ?? 100_000, 'maxEntries')
   const maxEntryBytes = positiveLimit(input.maxEntryBytes ?? 16 * 1024 * 1024, 'maxEntryBytes')
@@ -19,5 +21,7 @@ export function serializedBytes(value: unknown): number {
   try { json = JSON.stringify(value) }
   catch (error: unknown) { throw new TypeError('history value must be JSON-serializable', { cause: error }) }
   if (json === undefined) throw new TypeError('history value must be JSON-serializable')
-  return new TextEncoder().encode(json).byteLength
+  return json.length <= INLINE_BYTE_COUNT_LIMIT
+    ? utf8ByteLength(json)
+    : new TextEncoder().encode(json).byteLength
 }

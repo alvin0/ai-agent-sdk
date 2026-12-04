@@ -1,12 +1,12 @@
 import type { Message } from '../../message/index.ts'
 import { createMessage } from '../../message/index.ts'
-import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
 import type { TurnOutcome } from '../loop/events.ts'
 import type { AgentRunEvent, DeepState, RunAgentOptions } from './run-agent.ts'
 import {
   invalidateDraftAfterSteering, isMarkerPrefix, keptAnswerMessage, restoreKeptAnswer, soleText,
 } from './run-agent-support.ts'
-import { AnswerDirective, AnswerFact, AnswerPhase, answerDirective, holdsAnswerText } from './support/answer-policy.ts'
+import { AnswerDirective, AnswerFact, AnswerPhase, answerDirective } from './support/answer-policy.ts'
+import { MarkerTest, matchesAnswerMarker, stripAnswerMarker } from './support/marker-text.ts'
 import { observeModeFact } from './support/policy.ts'
 
 export type AnswerEventState = {
@@ -24,7 +24,7 @@ async function forwardSanitized(ctx: AnswerEventState, event: AgentRunEvent): Pr
   if (ctx.sanitized === undefined || (event.type !== 'assistant-text' && event.type !== 'assistant-reasoning')
     || event.messageId !== ctx.sanitized.from) return false
   const text = event.type === 'assistant-text'
-    ? event.text.replaceAll(UNCHANGED_ANSWER_MARKER, '') : undefined
+    ? stripAnswerMarker(event.text) : undefined
   await ctx.emit({ ...event, messageId: ctx.sanitized.message.id, ...(text === undefined ? {} : { text }) })
   return true
 }
@@ -79,9 +79,7 @@ async function holdMarkerText(
     event.type === 'text-end' ? event.text : (ctx.candidateBlocks.get(event.index) ?? '') + event.text)
   ctx.candidateText = [...ctx.candidateBlocks.values()].join('')
   ctx.heldEvents.push(event)
-  const prefix = isMarkerPrefix(ctx.candidateText)
-  const leading = !prefix && ctx.candidateText.trimStart().startsWith(UNCHANGED_ANSWER_MARKER)
-  if (!holdsAnswerText(prefix, leading)) {
+  if (!matchesAnswerMarker(ctx.candidateText, MarkerTest.hold)) {
     ctx.markerCandidate = false
     await ctx.flushHeld()
     return
@@ -108,7 +106,7 @@ async function keepBareMarker(
 async function keepMarkerWithText(
   ctx: AnswerEventState, event: Extract<AgentRunEvent, { type: 'assistant-message' }>, only: string,
 ): Promise<void> {
-  const answer = only.replaceAll(UNCHANGED_ANSWER_MARKER, '').trim()
+  const answer = stripAnswerMarker(only, true)
   ctx.deepState.resolvedMarkerAnswer = answer
   const replacement = keptAnswerMessage(answer, event.message.content)
   restoreKeptAnswer(ctx.options.history, replacement)
@@ -129,11 +127,12 @@ type MarkerMessageFacts = { ctx: AnswerEventState; only: string | undefined }
 
 const markerMessageFacts = {
   [AnswerFact.hasOnlyText]: ({ only }: MarkerMessageFacts) => only !== undefined,
-  [AnswerFact.exact]: ({ only }: MarkerMessageFacts) => only!.trim() === UNCHANGED_ANSWER_MARKER,
+  [AnswerFact.exact]: ({ only }: MarkerMessageFacts) => matchesAnswerMarker(only!, MarkerTest.exact),
   [AnswerFact.cut]: ({ ctx }: MarkerMessageFacts) => ctx.deepState.markerCut,
   [AnswerFact.prefix]: ({ only }: MarkerMessageFacts) => isMarkerPrefix(only!),
   [AnswerFact.stopCandidate]: ({ ctx }: MarkerMessageFacts) => { ctx.markerCandidate = false },
-  [AnswerFact.embedded]: ({ only }: MarkerMessageFacts) => only?.includes(UNCHANGED_ANSWER_MARKER),
+  [AnswerFact.embedded]: ({ only }: MarkerMessageFacts) => only !== undefined
+    && matchesAnswerMarker(only, MarkerTest.contains),
 }
 
 async function handleMarkerMessage(
@@ -185,7 +184,7 @@ async function handleHeldAnswerEvents(ctx: AnswerEventState, event: AgentRunEven
 type OrdinaryAnswerFacts = { ctx: AnswerEventState; message: Message; combined: string }
 
 const ordinaryAnswerFacts = {
-  [AnswerFact.embedded]: ({ combined }: OrdinaryAnswerFacts) => combined.includes(UNCHANGED_ANSWER_MARKER),
+  [AnswerFact.embedded]: ({ combined }: OrdinaryAnswerFacts) => matchesAnswerMarker(combined, MarkerTest.contains),
   [AnswerFact.deep]: ({ ctx }: OrdinaryAnswerFacts) => ctx.deep,
   [AnswerFact.hasToolCalls]: ({ message }: OrdinaryAnswerFacts) =>
     message.content.some(block => block.type === 'tool-call'),
@@ -204,7 +203,7 @@ async function handleOrdinaryAnswerMessage(
   if (action === AnswerDirective.sanitize) {
     const replacement = createMessage({ role: 'assistant', source: message.source,
       content: message.content.map(block => block.type === 'text'
-        ? { ...block, text: block.text.replaceAll(UNCHANGED_ANSWER_MARKER, '') } : block) })
+        ? { ...block, text: stripAnswerMarker(block.text) } : block) })
     restoreKeptAnswer(ctx.options.history, replacement)
     ctx.sanitized = { from: message.id, message: replacement }
     await ctx.emit({ ...event, message: replacement })
@@ -252,7 +251,7 @@ export function shouldRestoreAnswer(
 async function emitAnswerTail(ctx: AnswerEventState, event: AgentRunEvent): Promise<void> {
   if (event.type === 'assistant-message' && await handleOrdinaryAnswerMessage(ctx, event)) return
   if (event.type === 'assistant-text') {
-    await ctx.emit({ ...event, text: event.text.replaceAll(UNCHANGED_ANSWER_MARKER, '') })
+    await ctx.emit({ ...event, text: stripAnswerMarker(event.text) })
     return
   }
   await ctx.emit(event)

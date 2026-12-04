@@ -1,3 +1,5 @@
+import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
+import { utf16Units } from '../../primitives/utf16.ts'
 import { TOOL_ERROR_CODES, ToolError } from './errors.ts'
 import { jsonErrorOffset } from './json-error-offset.ts'
 
@@ -29,10 +31,9 @@ export function validateJsonFileContent(
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     const position = /\bat position (\d+)(?: \(line \d+ column \d+\))?$/u.exec(message)
-    const offset = (position === null ? jsonErrorOffset(text) : Number(position[1])) + bom
-    const { line, column } = lineColumn(content, offset)
-    const start = codePointBoundary(content, Math.max(0, Math.min(offset - 40, content.length - 80)))
-    const excerpt = JSON.stringify(content.slice(start, codePointBoundary(content, start + 80)))
+    const reported = position === null ? undefined : Number(position[1])
+    const { line, column, start, end } = diagnosticLocation(content, text, bom, reported)
+    const excerpt = JSON.stringify(content.slice(start, end))
     // Native messages can embed source snippets. Keep those bounded too.
     const reason = message.slice(0, 160)
     throw ToolError.respondToModel(
@@ -41,6 +42,44 @@ export function validateJsonFileContent(
       TOOL_ERROR_CODES.INVALID_ARGUMENTS,
     )
   }
+}
+
+const indexOf = String.prototype.indexOf
+const charCodeAt = String.prototype.charCodeAt
+const slice = String.prototype.slice
+const regexpExec = RegExp.prototype.exec
+const originalNumber = Number
+
+function usesOriginalDiagnosticIntrinsics(): boolean {
+  return Number === originalNumber
+    && Reflect.getOwnPropertyDescriptor(String.prototype, 'indexOf')?.value === indexOf
+    && Reflect.getOwnPropertyDescriptor(String.prototype, 'charCodeAt')?.value === charCodeAt
+    && Reflect.getOwnPropertyDescriptor(String.prototype, 'slice')?.value === slice
+    && Reflect.getOwnPropertyDescriptor(RegExp.prototype, 'exec')?.value === regexpExec
+}
+
+function rustDiagnosticLocation(
+  content: string, text: string, bom: number, reported: number | undefined,
+): Float64Array | undefined {
+  const runtime = getRustRuntime()
+  if (runtime === undefined || typeof content !== 'string' || typeof text !== 'string'
+    || !usesOriginalDiagnosticIntrinsics()) return undefined
+  const reportedOffset = reported ?? Number.NaN
+  return runtime.jsonWriteLocationText?.(content, bom === 1, reportedOffset)
+    ?? runtime.jsonWriteLocation?.(utf16Units(content), bom === 1, reportedOffset)
+}
+
+function diagnosticLocation(
+  content: string, text: string, bom: number, reported: number | undefined,
+): { line: number; column: number; start: number; end: number } {
+  const location = rustDiagnosticLocation(content, text, bom, reported)
+  if (location?.length === 4) {
+    return { line: location[0]!, column: location[1]!, start: location[2]!, end: location[3]! }
+  }
+  const offset = (reported === undefined ? jsonErrorOffset(text) : reported) + bom
+  const { line, column } = lineColumn(content, offset)
+  const start = codePointBoundary(content, Math.max(0, Math.min(offset - 40, content.length - 80)))
+  return { line, column, start, end: codePointBoundary(content, start + 80) }
 }
 
 /** Count lines without materializing a split of a possibly large file. */

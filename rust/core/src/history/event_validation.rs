@@ -29,16 +29,26 @@ pub fn validate_history_metadata(phase: u32, facts: &[f64]) -> Result<u32, Inval
         (3, [source, role, content_count, block_kind, call_id]) => {
             validate_tool_result([*source, *role, *content_count, *block_kind, *call_id])
         }
-        (4, [original, seq, before, after]) => validate_prune(*original, *seq, *before, *after),
+        (4, [original, seq, before, after]) => validate_history_prune_fields(*original, *seq, *before, *after),
         (5, [before, after, provider, model, usage_shape, usage @ ..]) if usage.len() == 6 => {
             validate_summary([*before, *after, *provider, *model], *usage_shape, usage)
         }
         (6, [threshold, non_compactable, backoff, cooldown]) => {
-            validate_end_metrics(*threshold, *non_compactable, *backoff, *cooldown)
+            validate_history_end_fields(*threshold, *non_compactable, *backoff, *cooldown)
         }
         _ => return Err(InvalidEventMetadata),
     };
     Ok(failure)
+}
+
+/// Validate the scalar tool phases. Flags carry the captured boolean facts in argument order.
+pub fn validate_history_tool_fields(phase: u32, flags: u32, value: f64) -> Result<u32, InvalidEventMetadata> {
+    let flag = |bit: u32| f64::from((flags >> bit) & 1);
+    Ok(match phase {
+        2 if flags < 4 => validate_tool_call(flag(0), value, flag(1)),
+        3 if flags < 16 => validate_tool_result([flag(0), flag(1), value, flag(2), flag(3)]),
+        _ => return Err(InvalidEventMetadata),
+    })
 }
 
 fn validate_assistant(interrupted: f64, shape: f64, usage: &[f64], omitted_images: f64) -> u32 {
@@ -74,7 +84,7 @@ fn validate_tool_result([source, role, content_count, block_kind, call_id]: [f64
     }
 }
 
-fn validate_prune(original: f64, seq: f64, before: f64, after: f64) -> u32 {
+pub fn validate_history_prune_fields(original: f64, seq: f64, before: f64, after: f64) -> u32 {
     if !integer_at_least(original, 1.0) {
         1
     } else if original >= seq {
@@ -111,7 +121,7 @@ fn validate_summary([before, after, provider, model]: [f64; 4], shape: f64, usag
     }
 }
 
-fn validate_end_metrics(threshold: f64, non_compactable: f64, backoff: f64, cooldown: f64) -> u32 {
+pub fn validate_history_end_fields(threshold: f64, non_compactable: f64, backoff: f64, cooldown: f64) -> u32 {
     if !optional_integer(threshold, 1.0) {
         1
     } else if !optional_integer(non_compactable, 0.0) {
@@ -159,7 +169,7 @@ fn integer_at_least(value: f64, minimum: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ABSENT, MAX_SAFE_INTEGER, validate_history_metadata};
+    use super::{ABSENT, MAX_SAFE_INTEGER, validate_history_metadata, validate_history_tool_fields};
 
     #[test]
     fn validates_assistant_fields_and_tool_correlation_in_order() {
@@ -180,5 +190,18 @@ mod tests {
         assert_eq!(validate_history_metadata(6, &[ABSENT, 200.0, 1.0, ABSENT]), Ok(5));
         assert_eq!(validate_history_metadata(6, &[ABSENT, 200.0, 1.0, 1.0]), Ok(6));
         assert_eq!(validate_history_metadata(6, &[700.0, 200.0, 1.0, 1.0]), Ok(0));
+    }
+
+    #[test]
+    fn scalar_tool_transport_matches_the_array_phases() {
+        assert_eq!(
+            validate_history_tool_fields(2, 1, 0.0),
+            validate_history_metadata(2, &[1.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            validate_history_tool_fields(3, 0b0111, 1.0),
+            validate_history_metadata(3, &[1.0, 1.0, 1.0, 1.0, 0.0])
+        );
+        assert!(validate_history_tool_fields(3, 0b10000, 1.0).is_err());
     }
 }

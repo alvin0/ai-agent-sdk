@@ -8,6 +8,7 @@
  */
 
 import type { ResolvedEmbeddingModelInfo } from './catalog.ts'
+import { embeddingSpaceId, embeddingSpacesEqual } from './space-identity.ts'
 
 /** Output representation of a vector. v1 declares exactly one. */
 export type EmbeddingRepresentation = 'dense-float32'
@@ -64,9 +65,6 @@ export interface EmbeddingProfileInput {
   readonly profileRevision?: string
 }
 
-/** Version prefix of the canonical `Space_Id` string. */
-const SPACE_ID_VERSION = 'emb:1'
-
 /** Revision used when the caller declares none. */
 const DEFAULT_REVISION = '1'
 
@@ -76,34 +74,6 @@ const DEFAULT_REVISION = '1'
  * `0` is not a legal vector width, so it cannot collide with a real declaration.
  */
 const UNDECLARED_DIMENSIONS = 0
-
-/**
- * Escapes `|` and `\` so no two distinct component tuples can join to the same
- * string.
- */
-function escapeComponent(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')
-}
-
-/** The post-processing component, present or explicitly absent. */
-function postProcessingComponent(
-  postProcessing: EmbeddingPostProcessing | undefined,
-): string {
-  if (postProcessing === undefined) return 'none'
-  return `${escapeComponent(postProcessing.kind)}:${escapeComponent(postProcessing.revision)}`
-}
-
-/** The exact component tuple that decides space identity, in fixed order. */
-function spaceComponents(profile: EmbeddingProfile): readonly string[] {
-  return [
-    escapeComponent(profile.compatibilityIdentity),
-    String(profile.dimensions),
-    escapeComponent(profile.representation),
-    escapeComponent(profile.normalization),
-    postProcessingComponent(profile.postProcessing),
-    escapeComponent(profile.profileRevision),
-  ]
-}
 
 /**
  * Derives the `Space_Id` from what decides whether two vectors are comparable.
@@ -123,7 +93,7 @@ function spaceComponents(profile: EmbeddingProfile): readonly string[] {
  * and a document in the same `Space_Id` when they share a retrieval profile.
  */
 export function deriveSpaceId(profile: EmbeddingProfile): EmbeddingSpaceId {
-  return [SPACE_ID_VERSION, ...spaceComponents(profile)].join('|') as EmbeddingSpaceId
+  return embeddingSpaceId(profile)
 }
 
 /**
@@ -132,9 +102,7 @@ export function deriveSpaceId(profile: EmbeddingProfile): EmbeddingSpaceId {
  * dimension counts.
  */
 export function isSpaceCompatible(a: EmbeddingProfile, b: EmbeddingProfile): boolean {
-  const left = spaceComponents(a)
-  const right = spaceComponents(b)
-  return left.every((component, index) => component === right[index])
+  return embeddingSpacesEqual(a, b)
 }
 
 /**

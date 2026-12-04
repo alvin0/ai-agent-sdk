@@ -1,4 +1,7 @@
-use crate::{binding_error, typed_array::prepare_typed_array};
+use crate::{
+    binding_error,
+    typed_array::{prepare_typed_array, unpack_f64_words},
+};
 use ai_agent_sdk_core::{accounting, permission, protocol, repetition, tool_output};
 use napi::Env;
 use napi::bindgen_prelude::{
@@ -37,6 +40,15 @@ pub fn add_usage_counter_sets(env: Env, counters: Float64ArraySlice<'_>) -> Resu
 }
 
 #[napi]
+pub fn add_usage_counter_sets_packed(units: Utf16String) -> Result<Float64Array> {
+    let counters: Vec<_> = unpack_f64_words(&units)
+        .filter(|values| values.len().is_multiple_of(6))
+        .ok_or_else(|| binding_error("expected packed usage counter rows"))?
+        .collect();
+    Ok(Float64Array::from(accounting::add_usage_counter_sets(&counters)))
+}
+
+#[napi]
 pub fn sum_budget_buckets(env: Env, counters: Float64ArraySlice<'_>) -> Result<f64> {
     let counters = prepare_typed_array(&env, &counters)?;
     Ok(accounting::sum_budget_buckets(&counters))
@@ -51,6 +63,12 @@ pub fn project_stream_blocks(env: Env, kinds: Uint8ArraySlice<'_>, projection: f
 }
 
 #[napi]
+pub fn round_commentary_end(length: u32, boundary: u32, policy: u8) -> u32 {
+    let end = protocol::blocks::commentary_end(length as usize, boundary as usize, policy);
+    u32::try_from(end).unwrap_or(length)
+}
+
+#[napi]
 pub fn tool_argument_fingerprint(env: Env, units: Uint16ArraySlice<'_>) -> Result<String> {
     let units = prepare_typed_array(&env, &units)?;
     Ok(repetition::tool_argument_fingerprint(&units))
@@ -59,6 +77,29 @@ pub fn tool_argument_fingerprint(env: Env, units: Uint16ArraySlice<'_>) -> Resul
 #[napi]
 pub fn tool_argument_fingerprint_text(value: Utf16String) -> String {
     repetition::tool_argument_fingerprint(&value)
+}
+
+#[napi]
+pub fn json_write_location(
+    env: Env,
+    units: Uint16ArraySlice<'_>,
+    has_bom: bool,
+    reported_offset: f64,
+) -> Result<Float64Array> {
+    let units = prepare_typed_array(&env, &units)?;
+    Ok(encode_json_location(&units, has_bom, reported_offset))
+}
+
+#[napi]
+pub fn json_write_location_text(value: Utf16String, has_bom: bool, reported_offset: f64) -> Float64Array {
+    encode_json_location(&value, has_bom, reported_offset)
+}
+
+fn encode_json_location(units: &[u16], has_bom: bool, reported_offset: f64) -> Float64Array {
+    Float64Array::from(
+        tool_output::json_write::diagnostic_location(units, has_bom, reported_offset)
+            .map_or_else(Vec::new, |location| location.to_vec()),
+    )
 }
 
 #[napi]
@@ -84,6 +125,21 @@ pub fn project_tool_repeats(env: Env, keys: Uint32ArraySlice<'_>, previous_count
     Ok(Float64Array::from(repetition::project_tool_repeats(
         &keys,
         previous_count,
+    )))
+}
+
+#[napi]
+pub fn plan_tool_repeat_limit(
+    env: Env,
+    keys: Uint32ArraySlice<'_>,
+    previous_count: f64,
+    limit: f64,
+) -> Result<Uint8Array> {
+    let keys = prepare_typed_array(&env, &keys)?;
+    Ok(Uint8Array::from(repetition::plan_tool_repeat_limit(
+        &keys,
+        previous_count,
+        limit,
     )))
 }
 

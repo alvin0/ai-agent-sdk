@@ -1,6 +1,7 @@
-import { getRustRuntime } from '../../internal/rust-runtime/index.ts'
+import { getRustRuntime, type RustRuntime } from '../../internal/rust-runtime/index.ts'
 import type { ContentBlock } from '../../message/index.ts'
 import type { ToolCallId } from '../../primitives/index.ts'
+import { areUtf16Words, utf16StringFromWords } from '../../primitives/utf16.ts'
 import type { HistorySurfaceNode } from '../history/project.ts'
 import { estimateBlockTokens, estimateMessageTokens } from './token-estimator.ts'
 
@@ -16,11 +17,24 @@ export function selectMeasuredCompactablePrefix(
   }
   const estimates = measured ?? new Float64Array(surface.length)
   const blocks = compactionToolBlocks(surface, measured === undefined ? estimates : undefined)
-  const length = runtime.compactablePrefixLength(estimates, blocks, retainTokens)
+  const length = planCompactablePrefix(runtime, estimates, blocks, retainTokens)
   return Object.freeze(surface.slice(0, length))
 }
 
-function compactionToolBlocks(surface: readonly HistorySurfaceNode[], estimates?: Float64Array): Uint32Array {
+function planCompactablePrefix(
+  runtime: RustRuntime, estimates: Float64Array, blocks: number[], retainTokens: number,
+): number {
+  if (blocks.length >= 48 && blocks.length <= 1_048_576) {
+    const planText = Object.getOwnPropertyDescriptor(runtime, 'compactablePrefixLengthText')
+      ?.value as RustRuntime['compactablePrefixLengthText']
+    if (typeof planText === 'function' && areUtf16Words(blocks)) {
+      return planText.call(runtime, estimates, utf16StringFromWords(blocks), retainTokens)
+    }
+  }
+  return runtime.compactablePrefixLength(estimates, Uint32Array.from(blocks), retainTokens)
+}
+
+function compactionToolBlocks(surface: readonly HistorySurfaceNode[], estimates?: Float64Array): number[] {
   const ids = new Map<ToolCallId, number>()
   const blocks: number[] = []
   for (let index = 0; index < surface.length; index++) {
@@ -32,7 +46,7 @@ function compactionToolBlocks(surface: readonly HistorySurfaceNode[], estimates?
     }
     if (estimates !== undefined) estimates[index] = 4 + blockTokens
   }
-  return Uint32Array.from(blocks)
+  return blocks
 }
 
 function appendToolBlock(blocks: number[], ids: Map<ToolCallId, number>, index: number, block: ContentBlock): void {

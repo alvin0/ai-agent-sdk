@@ -1,7 +1,19 @@
-use crate::binding_error;
+use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::session;
-use napi::bindgen_prelude::{Function, Result};
+use napi::Env;
+use napi::bindgen_prelude::{Float64ArraySlice, Function, Result};
 use napi_derive::napi;
+
+#[napi]
+pub fn validate_session_limit_facts(
+    env: Env,
+    facts: Float64ArraySlice<'_>,
+    overflow: String,
+    exhausted: String,
+) -> Result<u32> {
+    let facts = prepare_typed_array(&env, &facts)?;
+    session::limits::session_limit_error(&facts, &overflow, &exhausted).map_err(binding_error)
+}
 
 #[napi(ts_args_type = "count: number, read: (address: number) => boolean")]
 pub fn has_outstanding_session_input(count: u32, callback: Function<'_, f64, bool>) -> Result<bool> {

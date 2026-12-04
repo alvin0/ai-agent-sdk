@@ -58,6 +58,18 @@ describe('exact acknowledgment validation', () => {
       expect((error as Error).cause).toBeUndefined()
     }
   })
+
+  it('rejects a foreign event before reflecting on the run acknowledgment', async () => {
+    const batch = await deliveryBatch(), inspected: PropertyKey[] = []
+    const input = new Proxy({ ...fullAck(batch), acceptedEventIds: ['0'.repeat(32)] }, {
+      getOwnPropertyDescriptor(target, key) {
+        inspected.push(key)
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      },
+    })
+    expect(() => validateDeliveryAck(input, batch)).toThrow(expect.objectContaining({ code: 'OBSERVATION_ACK_INVALID' }))
+    expect(inspected).toEqual(['batchId', 'acceptedEventIds'])
+  })
 })
 
 describe('bounded exporter delivery and stable retry identity', () => {

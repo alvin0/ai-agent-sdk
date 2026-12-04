@@ -3,8 +3,7 @@ import type { ExhaustedBudget, TurnOutcome } from '../types.ts'
 import type { RunTurnOptions } from './types.ts'
 import { hasQueuedInput } from './model-request-boundary.ts'
 import type { ModelCallReport } from '../../../observation/index.ts'
-import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
-import { costliestRequest } from './report-budget.ts'
+import { costliestRequest, turnBudgetTokens } from './report-budget.ts'
 import { finalizeWindowFits, finalizeWindowReason, WindowReason } from './finalization-policy.ts'
 
 type FinalizableReason = Extract<TurnOutcome['reason'], { kind: 'budget-exhausted' } | { kind: 'completed' }>
@@ -32,7 +31,7 @@ function canOpenWindow(ctx: WindowContext): boolean {
 }
 
 function finalizeFits(ctx: WindowContext): boolean {
-  const spent = budgetTokenTotal(summarizeModelCallUsage(ctx.modelCallReports))
+  const spent = turnBudgetTokens(ctx.modelCallReports)
   return spent === undefined || finalizeWindowFits(spent, costliestRequest(ctx.modelCallReports), ctx.maxTotalTokens)
 }
 

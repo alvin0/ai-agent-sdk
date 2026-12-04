@@ -69,20 +69,29 @@ export async function endStandaloneLifecycle(scope: LifecycleScope, failed: bool
 /** Tracks started lifecycles through their owning sessions. */
 export class SessionLifecycleTracker {
   private readonly sessions = new Set<WeakRef<AgentSession>>()
-  private readonly finalizers = new FinalizationRegistry<WeakRef<AgentSession>>(ref => {
-    this.sessions.delete(ref)
-  })
+  private readonly finalizers = typeof FinalizationRegistry === 'function'
+    ? new FinalizationRegistry<WeakRef<AgentSession>>(ref => { this.sessions.delete(ref) })
+    : undefined
+  private sweepAt = 64
 
   get size(): number { return this.sessions.size }
 
   add(session: AgentSession, ref: WeakRef<AgentSession>): void {
     this.sessions.add(ref)
-    this.finalizers.register(session, ref, ref)
+    if (this.finalizers !== undefined) this.finalizers.register(session, ref, ref)
+    else if (this.sessions.size >= this.sweepAt) this.sweep()
   }
 
   delete(ref: WeakRef<AgentSession>): void {
     this.sessions.delete(ref)
-    this.finalizers.unregister(ref)
+    this.finalizers?.unregister(ref)
+  }
+
+  private sweep(): void {
+    for (const ref of this.sessions) {
+      if (ref.deref() === undefined) this.sessions.delete(ref)
+    }
+    this.sweepAt = Math.max(64, this.sessions.size * 2)
   }
 
   close(): Promise<PromiseSettledResult<void>[]> {

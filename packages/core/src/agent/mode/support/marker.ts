@@ -1,5 +1,7 @@
-import { UNCHANGED_ANSWER_MARKER  } from '../../loop/control-text.ts'
+import { MarkerTest, matchesAnswerMarker, stripAnswerMarker } from './marker-text.ts'
 import { createMessage, type Message  } from '../../../message/index.ts'
+import { canonicalHistoryEntries } from '../../history/history.ts'
+import { indexedTaskChange, usesRawHistorySnapshots } from '../../history/journal-indexes.ts'
 import type { TurnOutcome  } from '../../loop/types.ts'
 import { type RunAgentOptions, type DeepState  } from '../run-agent.ts'
 
@@ -16,8 +18,7 @@ export function soleText(content: readonly Message['content'][number][]): string
 
 /** Text that is, so far, only the beginning (or the whole) of the marker. */
 export function isMarkerPrefix(text: string): boolean {
-  const trimmed = text.trim()
-  return trimmed.length === 0 ? true : UNCHANGED_ANSWER_MARKER.startsWith(trimmed)
+  return matchesAnswerMarker(text, MarkerTest.prefix)
 }
 
 export function markerFallbackText(state: DeepState): string {
@@ -30,14 +31,13 @@ export function exactMarkerOutcome(outcome: TurnOutcome, state: DeepState): Turn
 }
 
 export function keptAnswerOutcome(outcome: TurnOutcome, state: DeepState): TurnOutcome {
-  const trimmed = outcome.text.trim()
-  if (trimmed === UNCHANGED_ANSWER_MARKER) return exactMarkerOutcome(outcome, state)
-  if (outcome.text.includes(UNCHANGED_ANSWER_MARKER)) {
-    return { ...outcome, text: outcome.text.replaceAll(UNCHANGED_ANSWER_MARKER, '').trim() }
+  const text = outcome.text
+  if (matchesAnswerMarker(text, MarkerTest.exact)) return exactMarkerOutcome(outcome, state)
+  if (matchesAnswerMarker(outcome.text, MarkerTest.contains)) {
+    return { ...outcome, text: stripAnswerMarker(outcome.text, true) }
   }
   if (!state.markerReply && !state.markerCut) return outcome
-  const cut = state.markerCut && trimmed !== '' && isMarkerPrefix(outcome.text)
-  if (!cut && trimmed !== UNCHANGED_ANSWER_MARKER) return outcome
+  if (!state.markerCut || matchesAnswerMarker(text, MarkerTest.blank) || !isMarkerPrefix(outcome.text)) return outcome
   return { ...outcome, text: state.draftAnswer ?? '' }
 }
 
@@ -65,17 +65,33 @@ export function restoreKeptAnswer(history: RunAgentOptions['history'], replaceme
   if (target?.event.kind !== 'assistant') return
   const only = target.event.message.content
     .flatMap(block => block.type === 'text' ? [block.text] : []).join('')
-  if (!only.includes(UNCHANGED_ANSWER_MARKER)
-    && !(cut && only.trim() !== '' && isMarkerPrefix(only))) return
+  if (!matchesAnswerMarker(only, MarkerTest.contains)
+    && !(cut && matchesAnswerMarker(only, MarkerTest.nonemptyPrefix))) return
   history.append(
     { kind: 'assistant', message: replacement },
     { op: 'replace', from: target.seq, to: target.seq },
   )
 }
 
+const historySlice = Array.prototype.slice
+const historySome = Array.prototype.some
+const sourceIncludes = Array.prototype.includes
+const applyEntries = Reflect.apply
+const arraySpecies = Object.getOwnPropertyDescriptor(Array, Symbol.species)?.get
+
+function usesCanonicalHistoryArrays(): boolean {
+  return Array.prototype.slice === historySlice && Array.prototype.some === historySome
+    && Array.prototype.includes === sourceIncludes && usesRawHistorySnapshots() && Array.prototype.constructor === Array
+    && Object.getOwnPropertyDescriptor(Array, Symbol.species)?.get === arraySpecies
+}
+
 /** Whether a new user or delegated task arrived after the given history position. */
 export function taskChangedSince(history: RunAgentOptions['history'], seq: number | undefined): boolean {
-  return history.entries().slice(seq ?? 0)
+  const entries = history.entries
+  const cutoff = seq ?? 0
+  const indexed = entries === canonicalHistoryEntries && usesCanonicalHistoryArrays()
+    ? indexedTaskChange(history, cutoff) : undefined
+  return indexed ?? applyEntries(entries, history, []).slice(cutoff)
     .some(entry => entry.event.kind === 'user' && ['user', 'agent-message', 'a2a-message']
       .includes(entry.event.message.source.kind))
 }

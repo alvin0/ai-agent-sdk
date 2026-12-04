@@ -1,4 +1,5 @@
 import { UNCHANGED_ANSWER_MARKER } from '../loop/control-text.ts'
+import { MarkerTest, matchesAnswerMarker } from './support/marker-text.ts'
 import { AGENT_CONTROL_TOOLS } from './control-tools.ts'
 import { createUserMessage } from '../../message/index.ts'
 import { type RunAgentOptions, type DeepState } from './run-agent.ts'
@@ -66,7 +67,7 @@ const hookFacts = {
   [ModeFact.hasDraft]: ({ state }: DeepEndFacts) => state.draftAnswer !== undefined,
   [ModeFact.alreadyNudged]: ({ state }: DeepEndFacts) => state.orphanMarkerNudged,
   [ModeFact.markerReply]: ({ state }: DeepEndFacts) => state.markerReply,
-  [ModeFact.markerText]: ({ context }: DeepEndFacts) => context.outcome.text.trim() === UNCHANGED_ANSWER_MARKER,
+  [ModeFact.markerText]: ({ context }: DeepEndFacts) => matchesAnswerMarker(context.outcome.text, MarkerTest.exact),
   [ModeFact.userAborted]: ({ state }: DeepEndFacts) => state.userAborted,
   [ModeFact.incrementAnswers]: ({ state }: DeepEndFacts) => {
     state.unverifiedAnswers++

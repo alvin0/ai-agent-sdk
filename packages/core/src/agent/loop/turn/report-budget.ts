@@ -1,5 +1,20 @@
 import type { ModelCallReport } from '../../../observation/index.ts'
+import { isUsageReportRow } from '../../../observation/usage-report-rows.ts'
+import { COUNTER_KEYS } from '../../accounting/usage.ts'
 import { budgetTokenTotal, summarizeModelCallUsage } from '../../accounting/ledger.ts'
+
+const inheritedUsageKeys = [...COUNTER_KEYS, 'estimated', 'budgetTokens']
+const turnBudgets = new WeakMap<readonly ModelCallReport[], { count: number; tokens: number | undefined }>()
+
+/** The turn owns an append-only report list. Custom accounting ports can still return live reports. */
+export function turnBudgetTokens(reports: readonly ModelCallReport[]): number | undefined {
+  const canCache = !inheritedUsageKeys.some(key => Object.hasOwn(Object.prototype, key))
+  const previous = canCache ? turnBudgets.get(reports) : undefined
+  if (previous?.count === reports.length) return previous.tokens
+  const tokens = budgetTokenTotal(summarizeModelCallUsage(reports))
+  if (canCache && reports.every(isUsageReportRow)) turnBudgets.set(reports, { count: reports.length, tokens })
+  return tokens
+}
 
 /**
  * Tokens held back for the answer a spent budget forces.

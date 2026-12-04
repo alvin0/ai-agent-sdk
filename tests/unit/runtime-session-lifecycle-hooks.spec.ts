@@ -84,6 +84,27 @@ describe('runtime session lifecycle hooks', () => {
     } finally { await runtime.close() }
   })
 
+  it('closes started lifecycle hooks without FinalizationRegistry', async () => {
+    vi.stubGlobal('FinalizationRegistry', undefined)
+    const end = vi.fn()
+    try {
+      const { runtime } = await setup()
+      try {
+        const agent = runtime.agent({ ...definition, lifecycleHooks: { SessionEnd: [{ handler: end }] } })
+        const explicit = agent.createSession()
+        const tracked = agent.createSession()
+        await explicit.run('close explicitly')
+        await tracked.run('close from the runtime')
+        await explicit.close()
+        expect(end).toHaveBeenCalledOnce()
+        await runtime.close()
+        expect(end).toHaveBeenCalledTimes(2)
+        await tracked.close()
+      } finally { await runtime.close() }
+      expect(end).toHaveBeenCalledTimes(2)
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('rejects close during a run and ends the lifecycle once after the run settles and close is retried', async () => {
     const { runtime } = await setup()
     let release!: () => void
@@ -143,10 +164,14 @@ describe('runtime session lifecycle hooks', () => {
     const streamed: RuntimeAgentRunEvent[] = []
     try {
       const agent = runtime.agent({ ...definition, lifecycleHooks: {
-        UserPromptSubmit: [{ handler: () => ({ systemMessage: 'definition only', additionalContext: 'definition context' }) }],
+        UserPromptSubmit: [{
+          handler: () => ({ systemMessage: 'definition only', additionalContext: 'definition context' }),
+        }],
       } })
       const session = agent.createSession({ lifecycleHooks: [{
-        UserPromptSubmit: [{ handler: () => ({ systemMessage: 'session only', additionalContext: 'session context' }) }],
+        UserPromptSubmit: [{
+          handler: () => ({ systemMessage: 'session only', additionalContext: 'session context' }),
+        }],
       }] })
       await session.run('first', { onEvent: event => { events.push(event) } })
       const handle = session.stream('second')
@@ -320,12 +345,16 @@ describe('runtime session lifecycle hooks', () => {
     try {
       const session = runtime.agent(definition).createSession({ lifecycleHooks: {
         PreModelSwitch: [{ handler: ({ fromModel, toModel }) => { switches.push(`pre:${fromModel}->${toModel}`) } }],
-        PostModelSwitch: [{ handler: ({ fromModel, toModel }) => { switches.push(`post:${fromModel}->${toModel}`) } }],
+        PostModelSwitch: [{
+          handler: ({ fromModel, toModel }) => { switches.push(`post:${fromModel}->${toModel}`) },
+        }],
       } })
       await session.run('override', { model: { provider: 'fixture', id: 'override' } })
       await session.run('bound')
       expect(requests.map(request => request.model)).toEqual(['override', 'base'])
-      expect(switches).toEqual(['pre:base->override', 'post:base->override', 'pre:override->base', 'post:override->base'])
+      expect(switches).toEqual([
+        'pre:base->override', 'post:base->override', 'pre:override->base', 'post:override->base',
+      ])
     } finally { await runtime.close() }
   })
 

@@ -33,10 +33,20 @@ function verifyFailedBatch(addUsageCounters) {
   throw new Error('usage aggregation did not reject an invalid counter')
 }
 
+function verifyLargeBatch(validateUsageCounters, addUsageCounters) {
+  const row = validateUsageCounters({ inputTokens: 7, outputTokens: 3, totalTokens: 10 }).reported
+  const large = addUsageCounters(Array.from({ length: 200 }, () => row))
+  if (large.counters.inputTokens !== 1_400 || large.counters.outputTokens !== 600
+    || large.counters.totalTokens !== 2_000 || large.overflow) {
+    throw new Error('usage aggregation changed across a large batch')
+  }
+}
+
 /** Exercises the same assembled public usage API on each SDK runtime. */
 export function assertUsageCounters({ validateUsageCounters, addUsageCounters }, { summarizeModelCallUsage }) {
   verifyValidation(validateUsageCounters)
   verifyFailedBatch(addUsageCounters)
+  verifyLargeBatch(validateUsageCounters, addUsageCounters)
 
   const max = Number.MAX_SAFE_INTEGER
   const mixed = addUsageCounters([{ inputTokens: max, totalTokens: max }, { inputTokens: 1, outputTokens: 2 }])

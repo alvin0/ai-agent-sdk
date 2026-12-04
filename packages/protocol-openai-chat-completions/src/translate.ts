@@ -49,6 +49,8 @@ import { malformed, recordOrUndefined, mapUsage, finishReasonOf,
 interface StreamState {
   toolCalls: Map<number, OpenToolCall>
   policy: ReturnType<typeof createChatStreamPolicy>
+  selectedChoice: number | undefined
+  finishKind: number | undefined
   text: OpenTextBlock | undefined
   reasoning: OpenTextBlock | undefined
   /** First field reasoning arrived on; decides how it may be replayed. */
@@ -149,6 +151,7 @@ function* closeBlocks(state: StreamState, reason: unknown, displayName: string)
   : Generator<ProtocolStreamChunk> {
   state.policy.finish(typeof reason === 'string' ? reason : '')
   const finish = state.policy.finishKind
+  state.finishKind = finish
   for (const segment of state.think?.flush() ?? []) yield* emitSegment(state, segment)
   yield* closeReasoning(state)
   if (state.text !== undefined) {
@@ -182,13 +185,24 @@ function* processChoice(state: StreamState, choice: WireStreamChoice, displayNam
   : Generator<ProtocolStreamChunk> {
   if (recordOrUndefined(choice) === undefined) return
   const index = typeof choice.index === 'number' ? choice.index : 0
-  if (!state.policy.followChoice(index)) return
+  if (!followsChoice(state, index)) return
   const delta = recordOrUndefined(choice.delta) === undefined ? undefined : choice.delta
   yield* reasoningDelta(state, delta)
   yield* textDelta(state, delta)
   absorbTools(state, delta)
   const reason = choice.finish_reason
   if (reason !== undefined && reason !== null) yield* closeBlocks(state, reason, displayName)
+}
+
+function followsChoice(state: StreamState, index: unknown): boolean {
+  // Reuse the policy's first accepted numeric choice. Reflected inputs can
+  // change type between the original two index reads.
+  if (typeof index === 'number' && state.selectedChoice !== undefined) {
+    return state.selectedChoice === index && state.finishKind === undefined
+  }
+  if (!state.policy.followChoice(index as number)) return false
+  if (typeof index === 'number') state.selectedChoice = index
+  return true
 }
 
 /** Whether a turn that ended with no text may take its answer from the reasoning. */
@@ -234,6 +248,14 @@ export interface ChatCompletionsTranslateOptions {
   readonly model?: string
 }
 
+function completedFinish(state: StreamState, displayName: string): number {
+  const finish = state.finishKind ?? state.policy.finishKind
+  if (finish === chatFinish.pending) {
+    throw new ModelError(`${displayName} stream ended without a finish reason`, MODEL_ERROR_CODES.STREAM_CLOSED)
+  }
+  return finish
+}
+
 /** Translate a single choice while draining trailing usage after its terminal finish. */
 export async function* translateChatCompletionsStream(
   events: AsyncIterable<ProtocolSseEvent>, displayName: string, options: ChatCompletionsTranslateOptions = {},
@@ -248,10 +270,7 @@ export async function* translateChatCompletionsStream(
       const choices: readonly WireStreamChoice[] = Array.isArray(chunk.choices) ? chunk.choices : []
       for (const choice of choices) yield* processChoice(state, choice, displayName)
     }
-    const finish = state.policy.finishKind
-    if (finish === chatFinish.pending) {
-      throw new ModelError(`${displayName} stream ended without a finish reason`, MODEL_ERROR_CODES.STREAM_CLOSED)
-    }
+    const finish = completedFinish(state, displayName)
     if (state.usage !== undefined) yield { type: 'usage', usage: state.usage }
     yield finishChunk(finish, state.reasoning !== undefined)
   } finally {
@@ -265,7 +284,7 @@ function streamState(options: ChatCompletionsTranslateOptions): StreamState {
     reasoning: undefined, reasoningField: undefined,
     think: options.thinkTags === false ? undefined : createThinkSplitter(),
     model: options.model, jsonOutput: options.jsonOutput === true, usage: undefined,
-    policy: createChatStreamPolicy(),
+    policy: createChatStreamPolicy(), selectedChoice: undefined, finishKind: undefined,
   }
 }
 

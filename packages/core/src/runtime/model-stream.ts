@@ -6,12 +6,10 @@ import type { ProviderInfo, ResolvedModelInfo, RuntimeDefaults } from '../contra
 import type { ResolvedRetryPolicy } from '../contract/retry-policy.ts'
 import { normalizeModelFailure } from '../errors/failure.ts'
 import { MODEL_ERROR_CODES, ModelError, REGISTRY_ERROR_CODES } from '../errors/model-error.ts'
-import {
-  contentHasDocument, contentHasImage, projectDocumentsForTextModel, projectImagesForTextModel,
-} from '../message/projection.ts'
 import type { ModelInvocationContext } from '../observation/report.ts'
 import type { StreamChunk } from '../stream/chunk.ts'
 import { waitForSettlement } from '../async/settlement.ts'
+import { projectCallInput } from './model-input-policy.ts'
 import {
   normalizeResolvedModelInfo,
   projectReplayForAdapter,
@@ -68,51 +66,6 @@ export async function* streamAdapter(input: AdapterStreamInput): AsyncGenerator<
     return
   }
   yield* consumeIterator(iterator, options.signal)
-}
-
-function unsupportedInputs(withConfig: GenerateOptions,
-  effectiveInputModalities: ResolvedModelInfo['inputModalities']) {
-  const hasUnsupportedImages = effectiveInputModalities !== undefined
-    && !effectiveInputModalities.includes('image')
-    && withConfig.messages.some(message => contentHasImage(message.content))
-  const hasUnsupportedDocuments = effectiveInputModalities !== undefined
-    && !effectiveInputModalities.includes('document')
-    && withConfig.messages.some(message => contentHasDocument(message.content))
-  return { hasUnsupportedImages, hasUnsupportedDocuments }
-}
-
-function validateInputPolicies(withConfig: GenerateOptions): void {
-  if (withConfig.imagePolicy !== undefined && withConfig.imagePolicy !== 'strict'
-    && withConfig.imagePolicy !== 'project') throw new ModelError('invalid image policy', 'INVALID_IMAGE_POLICY')
-  if (withConfig.documentPolicy !== undefined && withConfig.documentPolicy !== 'strict'
-    && withConfig.documentPolicy !== 'project') throw new ModelError('invalid document policy',
-      'INVALID_DOCUMENT_POLICY')
-}
-
-function validateRequiredInputs(withConfig: GenerateOptions, modelInfo: ResolvedModelInfo,
-  unsupported: { hasUnsupportedImages: boolean; hasUnsupportedDocuments: boolean }): void {
-  const { hasUnsupportedImages, hasUnsupportedDocuments } = unsupported
-  if (hasUnsupportedImages && withConfig.imagePolicy === 'strict') throw new ModelError(
-    `model ${modelInfo.id} does not support required image input`, 'UNSUPPORTED_IMAGE_INPUT',
-  )
-  if (hasUnsupportedDocuments && withConfig.documentPolicy === 'strict') throw new ModelError(
-    `model ${modelInfo.id} does not support required document input`, 'UNSUPPORTED_DOCUMENT_INPUT',
-  )
-}
-
-function projectCallInput(withConfig: GenerateOptions, modelInfo: ResolvedModelInfo): GenerateOptions {
-  // The agent tier (CallConfig.inputModalities, folded into `withConfig` by
-  // `resolveCallWithModelInfo`) wins over the model's own declared value.
-  const effectiveInputModalities = withConfig.inputModalities ?? modelInfo.inputModalities
-  const { hasUnsupportedImages, hasUnsupportedDocuments } = unsupportedInputs(withConfig, effectiveInputModalities)
-  validateInputPolicies(withConfig)
-  validateRequiredInputs(withConfig, modelInfo, { hasUnsupportedImages, hasUnsupportedDocuments })
-  const withImages = hasUnsupportedImages
-    ? { ...withConfig, messages: projectImagesForTextModel(withConfig.messages) }
-    : withConfig
-  return hasUnsupportedDocuments
-    ? { ...withImages, messages: projectDocumentsForTextModel(withImages.messages) }
-    : withImages
 }
 
 async function prepareDispatch(

@@ -1,6 +1,7 @@
 //! UTF-16 boundaries for a token-budgeted tool output preview.
 
 pub mod evidence;
+pub mod json_write;
 pub mod schema;
 pub mod schema_tree;
 

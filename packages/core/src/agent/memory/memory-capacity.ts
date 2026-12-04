@@ -1,4 +1,6 @@
-import { getPersistentRustRuntime, type MemoryCapacity } from '../../internal/rust-runtime/index.ts'
+import { getPersistentRustRuntime, rustRuntimeBackend, type MemoryCapacity } from '../../internal/rust-runtime/index.ts'
+
+export const MEMORY_ITEM_TOO_LARGE = -2
 
 export type MemoryLimits = {
   readonly maxItems: number
@@ -17,7 +19,8 @@ type Capacity = {
 export function createMemoryCapacity(limits: MemoryLimits): Capacity {
   const binding = getPersistentRustRuntime()?.MemoryCapacity
   if (binding === undefined) return new CompatibleCapacity(limits)
-  return new BoundCapacity(new binding(limits.maxItems, limits.maxItemChars, limits.maxStoredChars))
+  const capacity = new binding(limits.maxItems, limits.maxItemChars, limits.maxStoredChars)
+  return rustRuntimeBackend() === 'native' ? new NativeCapacity(capacity) : new BoundCapacity(capacity)
 }
 
 export function assertMemoryCapacity(
@@ -26,7 +29,7 @@ export function assertMemoryCapacity(
   if (planned >= 0) return
   switch (planned) {
     case -1: throw new TypeError(`duplicate agent memory id '${id}'`)
-    case -2: throw new RangeError(
+    case MEMORY_ITEM_TOO_LARGE: throw new RangeError(
       `agent memory item '${id}' exceeds the ${limits.maxItemChars}-character limit`,
     )
     case -3: throw new RangeError(`agent memory reached its ${limits.maxItems}-item limit`)
@@ -48,7 +51,7 @@ class CompatibleCapacity implements Capacity {
   nextId(): number { return this.next }
 
   check(existingChars: number, chars: number): number {
-    if (chars > this.limits.maxItemChars) return -2
+    if (chars > this.limits.maxItemChars) return MEMORY_ITEM_TOO_LARGE
     if (existingChars < 0 && this.items >= this.limits.maxItems) return -3
     const planned = this.storedChars - Math.max(0, existingChars) + chars
     return planned > this.limits.maxStoredChars ? -4 : planned
@@ -76,8 +79,8 @@ class CompatibleCapacity implements Capacity {
 }
 
 class BoundCapacity implements Capacity {
-  private readonly binding: MemoryCapacity
-  private next: number | undefined
+  protected readonly binding: MemoryCapacity
+  protected next: number | undefined
 
   constructor(binding: MemoryCapacity) { this.binding = binding }
 
@@ -100,6 +103,73 @@ class BoundCapacity implements Capacity {
   }
 
   forget(chars: number): void { this.binding.forget(chars) }
+}
+
+const describeFunction = Function.prototype.toString
+const applyFunction = Reflect.apply
+
+class NativeCapacity extends BoundCapacity {
+  private checkedWidth: number | undefined
+  private checkedTotal = 0
+  private observedCheck: MemoryCapacity['check'] | undefined
+  private nativeCheck: boolean | undefined
+  private observedCommit: MemoryCapacity['commit'] | undefined
+  private nativeCommit = false
+
+  override check(existingChars: number, chars: number): number {
+    const check = this.binding.check
+    if (check !== this.observedCheck) {
+      this.checkedWidth = undefined
+      this.observedCheck = check
+      this.nativeCheck = undefined
+    }
+    if (this.checkedWidth !== undefined && chars === existingChars && chars === this.checkedWidth) {
+      return this.checkedTotal
+    }
+    const planned = applyFunction(check, this.binding, [existingChars, chars, false])
+    if (planned >= 0 && existingChars === chars && chars >= 0 && this.canReuseCheck(check)) {
+      // Rust already admitted this width against the unchanged stored total.
+      this.checkedWidth = chars
+      this.checkedTotal = planned
+    }
+    return planned
+  }
+
+  private canReuseCheck(check: MemoryCapacity['check']): boolean {
+    return this.nativeCheck ??= describeFunction.call(check) === 'function check() { [native code] }'
+  }
+
+  override commit(existing: boolean, resultingChars: number, id: string | number): void {
+    if (!existing || resultingChars !== this.checkedTotal || typeof id !== 'string') {
+      this.checkedWidth = undefined
+      try { super.commit(existing, resultingChars, id) } finally { this.checkedWidth = undefined }
+      return
+    }
+    const commit = this.binding.commit
+    if (commit !== this.observedCommit) {
+      this.observedCommit = commit
+      this.nativeCommit = describeFunction.call(commit) === 'function commit() { [native code] }'
+    }
+    const native = this.nativeCommit
+    if (!native) this.checkedWidth = undefined
+    try {
+      this.next = native
+        ? commit.call(this.binding, existing, resultingChars, id)
+        : applyFunction(commit, this.binding, [existing, resultingChars, id])
+    } finally {
+      if (!native || resultingChars !== this.checkedTotal) this.checkedWidth = undefined
+    }
+  }
+
+  override restore(existingChars: number, chars: number, id: string): number {
+    this.checkedWidth = undefined
+    try { return super.restore(existingChars, chars, id) } finally { this.checkedWidth = undefined }
+  }
+
+  override forget(chars: number): void {
+    this.checkedWidth = undefined
+    try { super.forget(chars) } finally { this.checkedWidth = undefined }
+  }
 }
 
 export function memoryIdSuccessor(id: string): number | undefined {

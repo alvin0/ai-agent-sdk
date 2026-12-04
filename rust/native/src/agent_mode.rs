@@ -1,6 +1,7 @@
-use ai_agent_sdk_core::agent_mode::answer;
-use ai_agent_sdk_core::agent_mode::{self, Fact};
-use napi::bindgen_prelude::{Function, Result};
+use crate::typed_array::prepare_typed_array;
+use ai_agent_sdk_core::agent_mode::{self, Fact, answer, definition};
+use napi::Env;
+use napi::bindgen_prelude::{FnArgs, Function, Result, Uint16Array, Uint16ArraySlice, Utf16String};
 use napi_derive::napi;
 
 type FactReader<'env> = Function<'env, u32, f64>;
@@ -32,6 +33,45 @@ pub fn agent_mode_progress_gate(candidate: bool, callback: FactReader<'_>) -> Re
 #[napi]
 pub fn agent_answer_hold(prefix: bool, leading_marker: bool) -> bool {
     answer::hold_marker_text(prefix, leading_marker)
+}
+
+#[napi(ts_args_type = "read: (field: number, operation: number) => number")]
+pub fn agent_definition_error(callback: Function<'_, FnArgs<(u32, u32)>, f64>) -> Result<u32> {
+    definition::first_invalid(|field, operation| callback.apply((), (field as u32, operation as u32).into()))
+}
+
+#[napi]
+pub fn agent_definition_text_valid(env: Env, units: Uint16ArraySlice<'_>, identifier: bool) -> Result<bool> {
+    let units = prepare_typed_array(&env, &units)?;
+    Ok(definition::valid_text(&units, identifier))
+}
+
+#[napi]
+pub fn agent_definition_string_valid(value: Utf16String, identifier: bool) -> bool {
+    definition::valid_text(&value, identifier)
+}
+
+#[napi]
+pub fn agent_marker_check(env: Env, units: Uint16ArraySlice<'_>, test: u32) -> Result<bool> {
+    Ok(answer::marker::check(&prepare_typed_array(&env, &units)?, test))
+}
+
+#[napi]
+pub fn agent_marker_check_text(text: Utf16String, test: u32) -> bool {
+    answer::marker::check(&text, test)
+}
+
+#[napi]
+pub fn agent_marker_project(env: Env, units: Uint16ArraySlice<'_>, mode: u32) -> Result<Uint16Array> {
+    Ok(Uint16Array::from(answer::marker::project(
+        &prepare_typed_array(&env, &units)?,
+        mode,
+    )))
+}
+
+#[napi]
+pub fn agent_marker_project_text(text: Utf16String, mode: u32) -> Uint16Array {
+    Uint16Array::from(answer::marker::project(&text, mode))
 }
 
 #[napi(ts_args_type = "phase: number, read: (fact: number) => number")]

@@ -49,28 +49,47 @@ pub fn compactable_prefix_length(
     tool_blocks: &[u32],
     retain_tokens: f64,
 ) -> Result<u32, InvalidCompactionInput> {
-    let length = u32::try_from(estimates.len()).map_err(|_| InvalidCompactionInput)?;
-    let blocks = decode_blocks(tool_blocks, estimates.len())?;
+    compactable_prefix_with_estimates(estimates.iter().copied().map(Ok), tool_blocks, retain_tokens, |error| {
+        error
+    })
+}
+
+/// Select a compactable prefix from an estimate sequence that can be read lazily.
+///
+/// The estimates are read newest first, while tool pairing uses the full sequence's indices.
+pub fn compactable_prefix_with_estimates<E>(
+    estimates: impl ExactSizeIterator<Item = Result<f64, E>> + DoubleEndedIterator,
+    tool_blocks: &[u32],
+    retain_tokens: f64,
+    map_error: impl Fn(InvalidCompactionInput) -> E,
+) -> Result<u32, E> {
+    let messages = estimates.len();
+    let length = u32::try_from(messages).map_err(|_| map_error(InvalidCompactionInput))?;
+    let blocks = decode_blocks(tool_blocks, messages).map_err(&map_error)?;
     if length < 2 {
         for block in blocks {
-            block?;
+            block.map_err(&map_error)?;
         }
         return Ok(0);
     }
-    let split = retention_split(estimates, retain_tokens);
-    let balanced = balanced_prefix(blocks, estimates.len(), split)?;
-    u32::try_from(balanced).map_err(|_| InvalidCompactionInput)
+    let split = retention_split(estimates, retain_tokens)?;
+    let balanced = balanced_prefix(blocks, messages, split).map_err(&map_error)?;
+    u32::try_from(balanced).map_err(|_| map_error(InvalidCompactionInput))
 }
 
-fn retention_split(estimates: &[f64], retain_tokens: f64) -> usize {
+fn retention_split<E>(
+    estimates: impl ExactSizeIterator<Item = Result<f64, E>> + DoubleEndedIterator,
+    retain_tokens: f64,
+) -> Result<usize, E> {
+    let last = estimates.len() - 1;
     let mut accumulated = 0.0;
-    for (index, estimate) in estimates.iter().enumerate().rev() {
-        accumulated += estimate;
+    for (index, estimate) in estimates.enumerate().rev() {
+        accumulated += estimate?;
         if accumulated >= retain_tokens {
-            return index.clamp(1, estimates.len() - 1);
+            return Ok(index.clamp(1, last));
         }
     }
-    1
+    Ok(1)
 }
 
 fn balanced_prefix(
@@ -122,7 +141,7 @@ fn balanced_prefix(
 
 #[cfg(test)]
 mod tests {
-    use super::{InvalidCompactionInput, compactable_prefix_length};
+    use super::{InvalidCompactionInput, compactable_prefix_length, compactable_prefix_with_estimates};
 
     #[test]
     fn preserves_last_call_pairing_and_reversed_pairs() {
@@ -142,5 +161,20 @@ mod tests {
                 Err(InvalidCompactionInput)
             );
         }
+    }
+
+    #[test]
+    fn reads_only_the_suffix_needed_for_retention_but_keeps_full_tool_indexes() {
+        let mut reads = Vec::new();
+        let costs = (0..10).map(|index| {
+            reads.push(index);
+            Ok(3.0)
+        });
+        let blocks = [2, 7, 0, 9, 7, 1];
+        assert_eq!(
+            compactable_prefix_with_estimates(costs, &blocks, 6.0, |error| error),
+            Ok(2)
+        );
+        assert_eq!(reads, [9, 8]);
     }
 }

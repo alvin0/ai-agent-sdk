@@ -1,6 +1,7 @@
 import type { ResolvedTurnBounds, TurnBounds } from '../types.ts'
 import { type RunTurnOptions } from './types.ts'
 import { captureRunImageRetention } from '../../history/image-retention.ts'
+import { validateCapturedTurnBounds } from './bound-policy.ts'
 
 export const DEFAULT_BOUNDS: TurnBounds = Object.freeze({
   // Nothing that counts work stops a turn by default. Hosts opt in to each ceiling.
@@ -67,8 +68,7 @@ function validateLoopLimits(bounds: TurnBounds): void {
   }
 }
 
-export function resolveBounds(input: Partial<TurnBounds> | undefined): ResolvedTurnBounds {
-  const bounds = { ...DEFAULT_BOUNDS, ...input }
+function validateCompatibleTurnBounds(bounds: TurnBounds): void {
   validateTokenBounds(bounds)
   validateAutomaticBound(bounds.maxTurnDurationMs, 'maxTurnDurationMs')
   validateStepBounds(bounds)
@@ -89,6 +89,11 @@ export function resolveBounds(input: Partial<TurnBounds> | undefined): ResolvedT
     throw new RangeError("onExhausted must be 'force-final-answer', 'stop', or 'continue'")
   }
   validateLoopLimits(bounds)
+}
+
+export function resolveBounds(input: Partial<TurnBounds> | undefined): ResolvedTurnBounds {
+  const bounds = { ...DEFAULT_BOUNDS, ...input }
+  if (!validateCapturedTurnBounds(bounds)) validateCompatibleTurnBounds(bounds)
   if (!Array.isArray(bounds.toolBudgetRemindAt)
     || bounds.toolBudgetRemindAt.some(value => !Number.isSafeInteger(value) || value < 1)) {
     // Out-of-range thresholds are dropped rather than rejected, but a
