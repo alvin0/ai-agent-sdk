@@ -12,12 +12,12 @@ export interface PackedProtocol {
 }
 
 export const packedProtocols: readonly PackedProtocol[] = [
-  { slug: 'protocol-anthropic-messages', id: 'anthropic-messages', driver: 'AnthropicStream', method: 'opened' },
-  { slug: 'protocol-responses', id: 'openai-responses', driver: 'ResponsesStream', method: 'open' },
-  { slug: 'protocol-gemini-interactions', id: 'gemini-interactions', driver: 'GeminiStream', method: 'nextIndex' },
+  { slug: 'protocol-anthropic-messages', id: 'anthropic-messages', driver: 'AnthropicTranslator', method: 'push' },
+  { slug: 'protocol-responses', id: 'openai-responses', driver: 'ResponsesTranslator', method: 'push' },
+  { slug: 'protocol-gemini-interactions', id: 'gemini-interactions', driver: 'GeminiTranslator', method: 'push' },
   {
     slug: 'protocol-openai-chat-completions', id: 'openai-chat-completions',
-    driver: 'ChatStreamPolicy', method: 'followChoice',
+    driver: 'ChatTranslator', method: 'push',
   },
 ]
 

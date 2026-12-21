@@ -196,6 +196,9 @@ describe('image retention', () => {
     await expect(session.run(input)).resolves.toMatchObject({ text: 'Captured.' })
     expect(adapter.requests).toHaveLength(3)
     expect(session.imageRetentionStats()).toMatchObject({ keepLatest: 1, requestImagesPruned: 3 })
+    const stats = session.imageRetentionStats()
+    expect(stats).toMatchObject({ imagesRetained: 3, persistedImagesPruned: 0 })
+    expect(session.history.imageRetentionSnapshot()).toEqual(stats)
     expect(adapter.requests.map(request => countImages(request.messages))).toEqual([1, 1, 1])
 
     const thirdMessages = adapter.requests[2]!.messages
@@ -214,6 +217,8 @@ describe('image retention', () => {
       .toHaveLength(2)
     const gemini = serializeGeminiInteractionsRequest(request, { store: false, thinkingSummaries: 'none' })
     expect(gemini.input.filter(item => item.type === 'function_result')).toHaveLength(2)
+    await session.close()
+    expect(session.imageRetentionStats()).toEqual(stats)
   })
 
   it('drops old bytes from persisted snapshots before history byte limits and after compaction', () => {

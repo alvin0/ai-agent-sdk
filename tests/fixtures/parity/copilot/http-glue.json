@@ -1,0 +1,37 @@
+{
+  "pin": {
+    "field": "baseUrl",
+    "href": "https://example.test/service",
+    "origin": "https://example.test"
+  },
+  "path": "https://example.test/service/chat/completions",
+  "invalidPath": {
+    "name": "AgentSdkError",
+    "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+    "message": "Copilot baseUrl path must start with a single '/'"
+  },
+  "invalidIssuer": {
+    "name": "AgentSdkError",
+    "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+    "message": "Copilot baseUrl must use https unless allowInsecureIssuer is enabled"
+  },
+  "invalidLimit": {
+    "name": "RangeError",
+    "message": "Copilot HTTP maxResponseBytes must be a positive safe integer"
+  },
+  "oversized": {
+    "name": "RangeError",
+    "message": "Copilot HTTP response exceeds the 5-byte limit"
+  },
+  "canceled": 1,
+  "request": {
+    "url": "https://example.test/service/chat/completions",
+    "method": "POST",
+    "redirect": "manual",
+    "body": "{}"
+  },
+  "sameResponse": true,
+  "text": "offline",
+  "sameAbortReason": true,
+  "abandoned": "late"
+}

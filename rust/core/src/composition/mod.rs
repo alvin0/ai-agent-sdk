@@ -1,0 +1,138 @@
+//! Portable decisions and host-effect sequences for composed runtimes.
+
+mod activation;
+pub(crate) mod author;
+mod bounded;
+mod checkpoint;
+mod common;
+pub(crate) mod credential_definition;
+mod delivery;
+mod delivery_validation;
+mod embedding_manager;
+pub(crate) mod embedding_observation;
+mod embedding_options;
+mod embedding_policy;
+mod embedding_registry;
+mod embedding_state;
+mod embedding_usage;
+mod exporter;
+pub mod facade_constants;
+mod integration;
+mod lifecycle;
+#[cfg(feature = "js-glue")]
+pub(crate) use lifecycle::{lease_transition, runtime_transition};
+pub(crate) mod logger;
+mod memory;
+mod native_tools;
+pub(crate) mod observation;
+pub mod observation_port;
+mod options;
+mod provider;
+mod queue;
+mod resource;
+mod runtime;
+mod session;
+mod session_events;
+mod structured_output;
+mod tool_source;
+
+#[cfg(feature = "js-glue")]
+pub(crate) use common::counter as observation_counter;
+
+use crate::io::bridge::{PolicyEffect, PolicyResult, run_policy};
+use serde_json::Value;
+
+pub use checkpoint::{Attempt, run_checkpoint};
+#[cfg(feature = "js-glue")]
+pub(crate) use checkpoint::{boundary_rank, open_status};
+pub use embedding_state::EmbeddingState;
+pub use exporter::{run_exporters, task};
+pub use memory::run as run_memory;
+pub use queue::Queue;
+pub use runtime::{close as close_runtime, startup as start_runtime};
+pub use session::admit_runtime_session;
+pub use session_events::tool_result_status;
+
+pub fn binding(
+    operation: &str,
+    input: &str,
+    effect: impl FnMut(&str, &str) -> Result<String, String>,
+) -> serde_json::Result<String> {
+    run_policy(operation, input, effect, dispatch)
+}
+
+pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
+    if operation.starts_with("embedding") {
+        return embedding_policy::dispatch(operation, input, effect);
+    }
+    match operation {
+        "agentAuthorRoute" => author::route(effect),
+        "agentStructuredOutput" => structured_output::capture(effect),
+        "providerActivation" => activation::dispatch(
+            input.get("action").and_then(Value::as_str).unwrap_or_default(),
+            input.get("input").unwrap_or(&Value::Null),
+            effect,
+        ),
+        "boundedDeadline" => bounded::dispatch(input, effect),
+        "exporterIdentities" => exporter::identities(effect),
+        "exporterMetadata" => exporter::metadata(effect, input),
+        "exporterMethods" => exporter::methods(effect, input),
+        "integrationCompleteness" => integration::completeness(effect),
+        "integrationEvidence" => integration::validate(effect),
+        "runtimeQuiescence" => Ok(lifecycle::report(input)),
+        "runtimeLifecycleSnapshot" => lifecycle::runtime(input),
+        "runtimeLeaseSnapshot" => lifecycle::lease(input),
+        "memoryResume" => memory::resume(input),
+        "memoryRevision" => memory::revision(effect, input),
+        "toolSourceDefinition" => tool_source::validate(input, effect),
+        "toolSources" => tool_source::sources(effect),
+        "toolSourceSnapshots" => tool_source::snapshot(input, effect),
+        "capabilityPreflight" => runtime::preflight(effect),
+        "queueLimits" => queue::limits(effect),
+        "queueAdmit" => queue::admit(input, effect),
+        "deliveryResource" => resource::prepare(effect),
+        "deliveryAck" => delivery_validation::acknowledge(effect),
+        "deliveryStage" => delivery_validation::stage(input, effect),
+        "deliveryStageFailure" => delivery_validation::stage_failure(input, effect),
+        "checkpointValidate" => checkpoint::validate(input, effect),
+        "checkpointClosed" => Ok(checkpoint::closed(input)),
+        "checkpointReportStatus" => Ok(checkpoint::report_status(input)),
+        "checkpointWeakerBoundary" => Ok(checkpoint::weaker_boundary(input)),
+        "deliveryBatch" => delivery::batch(effect),
+        "observationExtensionIds" => delivery::extension_ids(input, effect),
+        "preflightFailure" => Ok(common::preflight_failure(input)),
+        "observationCounter" => {
+            let number = |index| input.get(index).and_then(Value::as_f64).unwrap_or(f64::NAN);
+            Ok(serde_json::json!(common::counter(number(0usize), number(1usize))))
+        }
+        "credentialSourceDefinition" | "credentialStoreDefinition" => credential_definition::capture(operation, effect),
+        "terminalDelivery" => observation::terminal_delivery(input),
+        "observationMode" => observation::mode(input),
+        "observationHealth" => Ok(observation::health(input)),
+        "providerMetadata" => provider::metadata(input, effect),
+        "providerPreflight" => provider::preflight(input, effect),
+        "captureModelTarget" => provider::capture_target(input, effect),
+        "resolveModelTarget" => provider::resolve_target(input, effect),
+        "providerTopology" => Ok(provider::topology(input)),
+        "runtimeLogDecision" => logger::decision(input),
+        "nativeToolConfig" => native_tools::tool(input),
+        "nativeToolChoice" => native_tools::choice(input),
+        _ => options::dispatch(operation, input, effect),
+    }
+}
+
+fn bounded_text(value: &Value, limit: usize) -> Option<&str> {
+    let text = value.as_str()?;
+    string_is_bounded(text, limit).then_some(text)
+}
+
+pub(crate) fn string_is_bounded(text: &str, limit: usize) -> bool {
+    let (_, bytes) = crate::js_json_utf16::text_size(text);
+    let units = crate::js_json_utf16::units(text);
+    !units.is_empty()
+        && bytes <= limit
+        && !units
+            .first()
+            .is_some_and(|&unit| crate::js_text::is_js_whitespace(unit))
+        && !units.last().is_some_and(|&unit| crate::js_text::is_js_whitespace(unit))
+}

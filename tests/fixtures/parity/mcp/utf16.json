@@ -1,0 +1,22 @@
+[
+  {
+    "operation": "renderResult",
+    "input": "{\"value\":\"\\ud800\"}",
+    "expected": "{\"Ok\":[{\"type\":\"text\",\"text\":\"\\\"\\\\ud800\\\"\"}]}"
+  },
+  {
+    "operation": "renderResult",
+    "input": "{\"value\":{\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\udc00\"},{\"type\":\"other\",\"text\":\"\\ud800\\udc00\"},{\"text\":\"\\ud800\\udc00\"},\"\\ud800\"],\"structuredContent\":{\"\\ud800\\udc00\":\"\\ud800\\udc00\"}}}",
+    "expected": "{\"Ok\":[{\"type\":\"text\",\"text\":\"\\ud800\\udc00\"},{\"type\":\"text\",\"text\":\"{\\n  \\\"type\\\": \\\"other\\\",\\n  \\\"text\\\": \\\"\\\\ud800\\\\udc00\\\"\\n}\"},{\"type\":\"text\",\"text\":\"{\\\"text\\\":\\\"\\\\ud800\\\\udc00\\\"}\"},{\"type\":\"text\",\"text\":\"\\\"\\\\ud800\\\"\"}]}"
+  },
+  {
+    "operation": "normalizeResult",
+    "input": "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\udc00\"},{\"type\":\"other\",\"text\":\"\\ud800\\udc00\"},{\"text\":\"\\ud800\\udc00\"},\"\\ud800\"],\"structuredContent\":{\"\\ud800\\udc00\":\"\\ud800\\udc00\"}}}",
+    "expected": "{\"Ok\":{\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\udc00\"},{\"type\":\"other\",\"text\":\"\\ud800\\udc00\"},{\"text\":\"\\ud800\\udc00\"},\"\\ud800\"],\"structuredContent\":{\"\\ud800\\udc00\":\"\\ud800\\udc00\"}}}"
+  },
+  {
+    "operation": "remoteToolError",
+    "input": "{\"serverName\":\"fixture\",\"toolName\":\"run\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"\\ud800\\udc00\"},{\"type\":\"other\",\"text\":\"\\ud800\\udc00\"},{\"text\":\"\\ud800\\udc00\"},\"\\ud800\"],\"structuredContent\":{\"\\ud800\\udc00\":\"\\ud800\\udc00\"}}}",
+    "expected": "{\"Ok\":\"MCP tool 'fixture/run' failed: \\ud800\\udc00\"}"
+  }
+]

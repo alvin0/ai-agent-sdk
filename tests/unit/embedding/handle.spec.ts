@@ -62,7 +62,7 @@
  * @module tests/unit/embedding/handle.spec
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defineEmbeddingProviderPlugin } from '../../../packages/core/src/composition/embedding/definition.ts'
 import type { EmbeddingHandleOptions } from '../../../packages/core/src/composition/embedding/handle.ts'
 import { RuntimeEmbedding } from '../../../packages/core/src/composition/embedding/manager.ts'
@@ -1157,4 +1157,104 @@ describe('embeddingModel() on a real Agent_Runtime', () => {
     expect(codeOf(caught(() => owner.embeddingModel({ provider: ROUTE, model: MODEL }))))
       .toBe('RUNTIME_CLOSED')
   })
+})
+
+it('pins handle options and provider preparation across physical batches', async () => {
+  const { operations } = managerFixture()
+  const { embeddingHandle } = await import('../../../packages/core/src/composition/embedding/call-driver.ts')
+  const adapter = new FakeEmbeddingAdapter({ dimensions: FAKE_DEFAULT_DIMENSIONS })
+  const reads: string[] = []
+  const handle = embeddingHandle({
+    operations,
+    options: {
+      provider: ROUTE, model: MODEL,
+      get dimensions() { reads.push('dimensions'); return FAKE_DEFAULT_DIMENSIONS },
+      get batchLimits() { reads.push('batchLimits'); return { maxItems: 1 } },
+    },
+    adapter: {
+      async prepareEmbeddingCall(...args) {
+        const call = await adapter.prepareEmbeddingCall(...args)
+        return {
+          ...call,
+          get profile() { reads.push('profile'); return call.profile },
+          limits: { ...call.limits, get estimateTokens() { reads.push('estimateTokens'); return call.limits.estimateTokens } },
+        }
+      },
+    },
+  })
+  await handle.embedMany({ values: ['one', 'two', 'three'], purpose: 'retrieval-document' })
+  expect(adapter.attempts).toHaveLength(3)
+  expect(reads.sort()).toEqual(['batchLimits', 'dimensions', 'estimateTokens', 'profile'])
+})
+
+it('rejects null limits and preserves a failed batch across failing observer receipts', async () => {
+  const { operations } = managerFixture()
+  const { embeddingHandle } = await import('../../../packages/core/src/composition/embedding/call-driver.ts')
+  const observation = await import('../../../packages/core/src/composition/embedding/observation.ts')
+  const adapter = new FakeEmbeddingAdapter({ dimensions: FAKE_DEFAULT_DIMENSIONS })
+  const options = { provider: ROUTE, model: MODEL }
+  expect(() => embeddingHandle({ operations, adapter, options: { ...options, batchLimits: null as never } }))
+    .toThrow('`batchLimits` must be an object when it is provided')
+  const original = new Error('provider failed')
+  const handle = embeddingHandle({ operations, options, adapter: {
+    async prepareEmbeddingCall(...args) {
+      const call = await adapter.prepareEmbeddingCall(...args)
+      return { ...call, async embedBatch() { throw original } }
+    },
+  } })
+  const reads: string[] = []
+  const failures: string[] = []
+  let reported: unknown
+  const spy = vi.spyOn(observation, 'beginEmbeddingCallObservation').mockReturnValue({
+    context: undefined,
+    beginBatch() {
+      return {
+        context: undefined,
+        end() {
+          failures.push('batchFailed')
+          throw new Error('batch observation')
+        },
+      }
+    },
+    end(terminal) {
+      reported = terminal.error
+      failures.push('failed')
+      throw new Error('call observation')
+    },
+  })
+  try {
+    const input = {
+      get value() { reads.push('value'); return 'one' },
+      get purpose() { reads.push('purpose'); return 'retrieval-document' as const },
+      get signal() { reads.push('signal'); return new AbortController().signal },
+      get expectedSpace() { reads.push('expectedSpace'); return undefined as never },
+    }
+    const outcome = await handle.embed(input).catch(error => error as unknown)
+    expect(outcome).toBe(reported)
+    expect(outcome).toMatchObject({ failure: { message: original.message } })
+    expect(failures).toEqual(['batchFailed', 'failed'])
+    expect(reads.sort()).toEqual(['expectedSpace', 'purpose', 'signal', 'value'])
+  } finally { spy.mockRestore() }
+})
+
+it('defers a non-callable embedBatch failure until a cache miss dispatches', async () => {
+  const { operations } = managerFixture()
+  const { embeddingHandle } = await import('../../../packages/core/src/composition/embedding/call-driver.ts')
+  const adapter = new FakeEmbeddingAdapter({ dimensions: FAKE_DEFAULT_DIMENSIONS })
+  const { store, hits } = storeOf()
+  let warm = false
+  const handle = embeddingHandle({ operations, options: {
+    provider: ROUTE, model: MODEL, cache: { store, scope: 'tenant-a' },
+  }, adapter: {
+    async prepareEmbeddingCall(...args) {
+      const call = await adapter.prepareEmbeddingCall(...args)
+      return warm ? { ...call, embedBatch: null as never } : call
+    },
+  } })
+  const request = { purpose: 'retrieval-document' as const, value: 'one' }
+  const result = await handle.embed(request)
+  warm = true
+  expect((await handle.embed(request)).embedding).toEqual(result.embedding)
+  expect(hits.count).toBe(1)
+  await expect(handle.embed({ ...request, value: 'uncached' })).rejects.toThrow()
 })

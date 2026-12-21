@@ -1,0 +1,71 @@
+[
+  {
+    "input": {
+      "source": true,
+      "access": "reporting"
+    },
+    "output": {
+      "tools": [
+        "primary",
+        "load_skill",
+        "search_skill_resources",
+        "read_skill_resource",
+        "team_tool"
+      ],
+      "skillCatalog": true,
+      "teamCalls": [
+        "member/reporting"
+      ]
+    }
+  },
+  {
+    "input": {
+      "source": true,
+      "allowed": [],
+      "access": false
+    },
+    "output": {
+      "tools": [
+        "primary"
+      ],
+      "skillCatalog": false,
+      "teamCalls": []
+    }
+  },
+  {
+    "input": {
+      "source": false,
+      "allowed": [
+        "catalog-skill"
+      ]
+    },
+    "output": {
+      "tools": [
+        "primary",
+        "load_skill",
+        "search_skill_resources",
+        "read_skill_resource",
+        "team_tool"
+      ],
+      "skillCatalog": true,
+      "teamCalls": [
+        "member/full"
+      ]
+    }
+  },
+  {
+    "input": {
+      "source": false
+    },
+    "output": {
+      "tools": [
+        "primary",
+        "team_tool"
+      ],
+      "skillCatalog": false,
+      "teamCalls": [
+        "member/full"
+      ]
+    }
+  }
+]

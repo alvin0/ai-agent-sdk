@@ -1,0 +1,458 @@
+{
+  "arguments": [
+    {
+      "input": "",
+      "result": {
+        "ok": true,
+        "value": {}
+      }
+    },
+    {
+      "input": "﻿ ",
+      "result": {
+        "ok": true,
+        "value": {}
+      }
+    },
+    {
+      "input": " {\"a\":1,\"b\":[null,true,\"🐶\"]} ",
+      "result": {
+        "ok": true,
+        "value": {
+          "a": 1,
+          "b": [
+            null,
+            true,
+            "🐶"
+          ]
+        }
+      }
+    },
+    {
+      "input": "\"\\ud800\"",
+      "result": {
+        "ok": true,
+        "value": {
+          "utf16": [
+            55296
+          ]
+        }
+      }
+    },
+    {
+      "input": "{\"x\":1,\"x\":2}",
+      "result": {
+        "ok": true,
+        "value": {
+          "x": 2
+        }
+      }
+    },
+    {
+      "input": "-0",
+      "result": {
+        "ok": true,
+        "value": 0
+      },
+      "negativeZero": true
+    },
+    {
+      "input": "1e400",
+      "result": {
+        "ok": true,
+        "value": null
+      },
+      "infinite": true
+    },
+    {
+      "input": "{\"x\": trux}",
+      "result": {
+        "ok": false,
+        "message": "arguments were not valid JSON: Unexpected token 'x', \"{\"x\": trux}\" is not valid JSON"
+      }
+    },
+    {
+      "input": "{\"x\":}",
+      "result": {
+        "ok": false,
+        "message": "arguments were not valid JSON: Unexpected token '}', \"{\"x\":}\" is not valid JSON"
+      }
+    },
+    {
+      "input": "[1,]",
+      "result": {
+        "ok": false,
+        "message": "arguments were not valid JSON: Unexpected token ']', \"[1,]\" is not valid JSON"
+      }
+    },
+    {
+      "input": "[] x",
+      "result": {
+        "ok": false,
+        "message": "arguments were not valid JSON: Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"
+      }
+    }
+  ],
+  "offsets": [
+    {
+      "input": "{\"x\": trux}",
+      "offset": 9
+    },
+    {
+      "input": "{\"x\":}",
+      "offset": 5
+    },
+    {
+      "input": "[1,]",
+      "offset": 3
+    },
+    {
+      "input": "[] x",
+      "offset": 3
+    }
+  ],
+  "windows": [
+    {
+      "input": "HEAD中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶中🐶TAIL",
+      "budget": 5,
+      "result": {
+        "text": "HEAD中🐶中🐶中🐶中🐶中\n\n[... 9 estimated tokens omitted from the middle ...]\n\n🐶中🐶TAIL",
+        "originalTokens": 14
+      }
+    },
+    {
+      "input": {
+        "utf16": [
+          55296,
+          55357,
+          56374,
+          56320
+        ]
+      },
+      "budget": 0.5,
+      "result": {
+        "text": {
+          "utf16": [
+            55296,
+            10,
+            10,
+            91,
+            46,
+            46,
+            46,
+            32,
+            48,
+            46,
+            53,
+            32,
+            101,
+            115,
+            116,
+            105,
+            109,
+            97,
+            116,
+            101,
+            100,
+            32,
+            116,
+            111,
+            107,
+            101,
+            110,
+            115,
+            32,
+            111,
+            109,
+            105,
+            116,
+            116,
+            101,
+            100,
+            32,
+            102,
+            114,
+            111,
+            109,
+            32,
+            116,
+            104,
+            101,
+            32,
+            109,
+            105,
+            100,
+            100,
+            108,
+            101,
+            32,
+            46,
+            46,
+            46,
+            93,
+            10,
+            10,
+            56320
+          ]
+        },
+        "originalTokens": 1
+      }
+    },
+    {
+      "input": "abc",
+      "budget": 0.75,
+      "result": {
+        "text": "a\n\n[... 0.25 estimated tokens omitted from the middle ...]\n\nbc",
+        "originalTokens": 1
+      }
+    },
+    {
+      "input": "short",
+      "budget": 100,
+      "result": {
+        "text": "short",
+        "originalTokens": 2
+      }
+    }
+  ],
+  "schemas": [
+    {
+      "schema": {
+        "type": "object",
+        "required": [
+          "a"
+        ],
+        "properties": {
+          "a": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "input": {
+        "a": 2
+      },
+      "verdict": "valid"
+    },
+    {
+      "schema": {
+        "type": "string",
+        "enum": [
+          "🐶",
+          {
+            "utf16": [
+              55296
+            ]
+          }
+        ],
+        "maxLength": 1
+      },
+      "input": {
+        "utf16": [
+          55296
+        ]
+      },
+      "verdict": "valid"
+    },
+    {
+      "schema": {
+        "items": {
+          "const": "ok"
+        },
+        "type": "array"
+      },
+      "input": [
+        "ok",
+        "no"
+      ],
+      "verdict": "invalid"
+    },
+    {
+      "schema": {
+        "properties": {
+          "a": {
+            "pattern": "a"
+          }
+        }
+      },
+      "input": {},
+      "verdict": "unsupported"
+    },
+    {
+      "schema": {
+        "enum": [
+          {
+            "a": 1,
+            "b": 2
+          },
+          {
+            "b": 2,
+            "a": 1
+          }
+        ]
+      },
+      "input": null,
+      "verdict": "unsupported"
+    }
+  ],
+  "approvals": [
+    {
+      "input": "allow",
+      "verdict": 0
+    },
+    {
+      "input": "deny",
+      "verdict": 1
+    },
+    {
+      "input": "abort",
+      "verdict": 2
+    },
+    {
+      "input": "other",
+      "verdict": 3
+    }
+  ],
+  "schedule": [
+    {
+      "input": [
+        0,
+        0,
+        0,
+        2
+      ],
+      "action": 0
+    },
+    {
+      "input": [
+        0,
+        0,
+        3,
+        2
+      ],
+      "action": 1
+    },
+    {
+      "input": [
+        1,
+        0,
+        1,
+        2
+      ],
+      "action": 2
+    },
+    {
+      "input": [
+        2,
+        0,
+        3,
+        2
+      ],
+      "action": 3
+    },
+    {
+      "input": [
+        1,
+        1,
+        2,
+        2
+      ],
+      "action": 4
+    },
+    {
+      "input": [
+        0,
+        2,
+        2,
+        2
+      ],
+      "action": 4
+    },
+    {
+      "input": [
+        2,
+        2,
+        0,
+        2
+      ],
+      "action": 4
+    }
+  ],
+  "render": [
+    {
+      "result": [
+        {
+          "type": "text",
+          "text": "(no output)"
+        }
+      ]
+    },
+    {
+      "input": "",
+      "result": [
+        {
+          "type": "text",
+          "text": "(empty)"
+        }
+      ]
+    },
+    {
+      "input": "🦉",
+      "result": [
+        {
+          "type": "text",
+          "text": "🦉"
+        }
+      ]
+    },
+    {
+      "input": {
+        "zebra": 1,
+        "aardvark": [
+          true,
+          false,
+          null
+        ]
+      },
+      "result": [
+        {
+          "type": "text",
+          "text": "{\n  \"zebra\": 1,\n  \"aardvark\": [\n    true,\n    false,\n    null\n  ]\n}"
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "message": "cannot run",
+      "code": "TOOL_FAILED",
+      "result": {
+        "isError": true,
+        "error": {
+          "message": "cannot run",
+          "code": "TOOL_FAILED"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: cannot run"
+          }
+        ]
+      }
+    }
+  ],
+  "modes": [
+    {
+      "input": true,
+      "mode": "parallel"
+    },
+    {
+      "input": false,
+      "mode": "exclusive"
+    },
+    {
+      "mode": "exclusive"
+    }
+  ]
+}

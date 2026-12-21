@@ -1,0 +1,67 @@
+{
+  "testkit": {
+    "report": {
+      "schemaVersion": 1,
+      "status": "failed",
+      "checks": [
+        {
+          "id": "inert-construction",
+          "status": "passed",
+          "message": "inert-construction passed"
+        },
+        {
+          "id": "complete-usage",
+          "status": "failed",
+          "message": "complete-usage failed: total usage differs"
+        },
+        {
+          "id": "failure-redaction",
+          "status": "failed",
+          "message": "failure-redaction failed"
+        }
+      ],
+      "passed": 1,
+      "failed": 2
+    },
+    "message": "Provider conformance failed: complete-usage failed: total usage differs; failure-redaction failed"
+  },
+  "a2a": {
+    "start": "https://one.invalid/tasks",
+    "location": "https://two.invalid/result",
+    "requestTrace": [
+      [
+        "https://one.invalid/tasks",
+        "POST",
+        true,
+        "manual"
+      ],
+      [
+        "https://two.invalid/result",
+        "GET",
+        false,
+        "manual"
+      ]
+    ],
+    "cancelled": 1,
+    "body": "result"
+  },
+  "mcp": {
+    "chunks": [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        4
+      ]
+    ],
+    "limit": 3,
+    "first": [
+      1,
+      2
+    ],
+    "overflow": "MCP HTTP response exceeds the 3-byte limit",
+    "bodyCancel": "MCP HTTP response exceeds the 3-byte limit"
+  }
+}

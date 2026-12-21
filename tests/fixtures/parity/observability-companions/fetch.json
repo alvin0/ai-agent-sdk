@@ -1,0 +1,18 @@
+{
+  "batch": {
+    "schemaVersion": 1,
+    "createdAt": "2026-12-04T03:00:00.000Z",
+    "batchId": "parity-batch",
+    "events": []
+  },
+  "delays": [
+    25,
+    250
+  ],
+  "count": 3,
+  "ack": {
+    "batchId": "parity-batch",
+    "accepted": true,
+    "retryable": false
+  }
+}

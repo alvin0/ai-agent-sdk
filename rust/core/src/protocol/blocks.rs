@@ -1,5 +1,6 @@
 //! Projections over block kinds. Hosts supply the kinds in first-seen order.
 
+use super::block_codes::{ALL_COMMENTARY, INCLUDE_BOUNDARY, INTERRUPTED, TRUNCATED};
 use std::fmt;
 
 const TEXT: u8 = 1;
@@ -33,13 +34,24 @@ impl TryFrom<f64> for BlockProjection {
 
     fn try_from(value: f64) -> Result<Self, Self::Error> {
         match value {
-            0.0 => Ok(Self::Truncated),
+            n if n == f64::from(TRUNCATED) => Ok(Self::Truncated),
             1.0 => Ok(Self::CanonicalText),
-            2.0 => Ok(Self::Interrupted),
+            n if n == f64::from(INTERRUPTED) => Ok(Self::Interrupted),
             3.0 => Ok(Self::RoundTextPhases),
             4.0 => Ok(Self::PreferredText),
             value => Err(UnknownBlockProjection(value)),
         }
+    }
+}
+
+#[cfg(feature = "js-glue")]
+pub(crate) fn kind_code(kind: &str) -> u8 {
+    match kind {
+        "text" => TEXT,
+        "reasoning" => REASONING,
+        "tool-call" => TOOL_CALL,
+        "native-tool-call" => NATIVE_TOOL_CALL,
+        _ => 0,
     }
 }
 
@@ -71,7 +83,7 @@ fn round_text_phases(words: &[u8]) -> Vec<u8> {
     let Some((&policy, candidates)) = words.split_first() else {
         return Vec::new();
     };
-    if policy & 1 != 0 {
+    if policy & ALL_COMMENTARY != 0 {
         return vec![3; candidates.len()];
     }
     let boundary = candidates.iter().rposition(|kind| *kind == NATIVE_TOOL_CALL);
@@ -87,10 +99,10 @@ fn round_text_phases(words: &[u8]) -> Vec<u8> {
 /// zero when there is no boundary. Every position before the end is marked.
 #[must_use]
 pub fn commentary_end(length: usize, boundary: usize, policy: u8) -> usize {
-    if policy & 1 != 0 {
+    if policy & ALL_COMMENTARY != 0 {
         return length;
     }
-    let excluded = usize::from(policy & 2 == 0);
+    let excluded = usize::from(policy & INCLUDE_BOUNDARY == 0);
     boundary.saturating_sub(excluded).min(length)
 }
 

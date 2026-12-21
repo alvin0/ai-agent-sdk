@@ -1,0 +1,146 @@
+[
+  {
+    "mode": "complete",
+    "trace": [
+      [
+        "unhold"
+      ],
+      [
+        "pending",
+        "worker"
+      ],
+      [
+        "track"
+      ],
+      [
+        "run"
+      ],
+      [
+        "outcome",
+        "worker",
+        {
+          "kind": "completed",
+          "text": "finding",
+          "structured": {
+            "refs": [
+              "one"
+            ]
+          }
+        },
+        true
+      ],
+      [
+        "notify"
+      ],
+      [
+        "settle"
+      ],
+      [
+        "release"
+      ]
+    ],
+    "status": "completed",
+    "dependencies": 0,
+    "result": {
+      "worker": "worker",
+      "agentId": "worker-agent",
+      "conversationId": "worker-session",
+      "text": "finding",
+      "structured": {
+        "refs": [
+          "one"
+        ]
+      },
+      "succeeded": true
+    },
+    "structuredIdentity": true,
+    "frozen": true
+  },
+  {
+    "mode": "partial",
+    "trace": [
+      [
+        "unhold"
+      ],
+      [
+        "pending",
+        "worker"
+      ],
+      [
+        "track"
+      ],
+      [
+        "run"
+      ],
+      [
+        "outcome",
+        "worker",
+        {
+          "kind": "failed",
+          "message": "offline",
+          "status": "failed",
+          "text": "finding"
+        },
+        true
+      ],
+      [
+        "notify"
+      ],
+      [
+        "settle"
+      ],
+      [
+        "release"
+      ]
+    ],
+    "status": "failed",
+    "dependencies": 0,
+    "result": {
+      "worker": "worker",
+      "agentId": "worker-agent",
+      "conversationId": "worker-session",
+      "text": "finding",
+      "succeeded": false
+    },
+    "structuredIdentity": false,
+    "frozen": true
+  },
+  {
+    "mode": "handoff",
+    "trace": [
+      [
+        "send"
+      ],
+      [
+        "unhold"
+      ],
+      [
+        "pending",
+        "worker"
+      ],
+      [
+        "outcome",
+        "worker",
+        {
+          "kind": "failed",
+          "message": "dependency handoff failed: mailbox refused"
+        },
+        false
+      ],
+      [
+        "notify"
+      ],
+      [
+        "settle"
+      ],
+      [
+        "release"
+      ]
+    ],
+    "status": "failed",
+    "dependencies": 0,
+    "result": null,
+    "structuredIdentity": false,
+    "frozen": false
+  }
+]

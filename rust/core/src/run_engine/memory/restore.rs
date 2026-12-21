@@ -1,0 +1,84 @@
+use super::{Config, Fault, Item, Kind, Memory, OBJECTIVE, js_trim, text_units};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::run_engine) struct Restored {
+    version: u8,
+    items: Vec<RestoredItem>,
+    #[serde(default)]
+    explicit_original_objective: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RestoredItem {
+    id: String,
+    kind: Kind,
+    content: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl Memory {
+    pub(in crate::run_engine) fn install_persisted(&mut self, snapshot: Restored, stamp: &str) -> Result<(), Fault> {
+        *self = Self::restore(self.config.clone(), snapshot, stamp)?;
+        Ok(())
+    }
+
+    pub(in crate::run_engine) fn persistence_items(&self) -> usize {
+        usize::try_from(self.config.max_items.min(1_024)).unwrap_or(1_024)
+    }
+
+    pub(in crate::run_engine) fn restore(mut config: Config, snapshot: Restored, stamp: &str) -> Result<Self, Fault> {
+        if snapshot.version != 1 {
+            return Err(Fault::InvalidMemory);
+        }
+        config.seed.clear();
+        let mut memory = Self::new(config, stamp)?;
+        for row in snapshot.items {
+            memory.add_restored(row)?;
+        }
+        if snapshot.explicit_original_objective
+            && memory
+                .rows
+                .get(OBJECTIVE)
+                .is_none_or(|item| item.kind != Kind::Objective)
+        {
+            return Err(Fault::InvalidMemory);
+        }
+        memory.explicit_objective = snapshot.explicit_original_objective;
+        Ok(memory)
+    }
+
+    fn add_restored(&mut self, row: RestoredItem) -> Result<(), Fault> {
+        if row.id.is_empty()
+            || row.id != js_trim(&row.id)
+            || row.content.is_empty()
+            || row.content != js_trim(&row.content)
+            || row.created_at.is_empty()
+            || row.updated_at.is_empty()
+            || self.rows.contains_key(&row.id)
+        {
+            return Err(Fault::InvalidMemory);
+        }
+        let width = f64::from(text_units(&row.content)?);
+        let position = self.next_position;
+        self.next_position = position.checked_add(1).ok_or(Fault::IdExhausted)?;
+        self.capacity
+            .restore(-1.0, width, &row.id)
+            .map_err(|_| Fault::InvalidMemory)?;
+        self.rows.insert(
+            row.id.clone(),
+            Item {
+                id: row.id,
+                kind: row.kind,
+                content: row.content,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                position,
+            },
+        );
+        Ok(())
+    }
+}

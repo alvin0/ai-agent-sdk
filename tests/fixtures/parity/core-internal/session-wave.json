@@ -1,0 +1,408 @@
+{
+  "input": {
+    "snapshots": [
+      {
+        "injected": 1,
+        "stored": [],
+        "snapshot": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ]
+        ],
+        "frozen": true,
+        "queued": true,
+        "unanswered": true
+      },
+      {
+        "stored": [],
+        "snapshot": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ]
+        ],
+        "frozen": true,
+        "queued": true,
+        "unanswered": true
+      },
+      {
+        "stored": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ]
+        ],
+        "snapshot": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ]
+        ],
+        "frozen": true,
+        "queued": false,
+        "unanswered": true
+      },
+      {
+        "injected": 2,
+        "stored": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ]
+        ],
+        "snapshot": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ],
+          [
+            2,
+            {
+              "type": "text",
+              "text": "queued at request"
+            }
+          ]
+        ],
+        "frozen": true,
+        "queued": true,
+        "unanswered": true
+      },
+      {
+        "stored": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ],
+          [
+            2,
+            {
+              "type": "text",
+              "text": "queued at request"
+            }
+          ]
+        ],
+        "snapshot": [
+          [
+            1,
+            {
+              "type": "text",
+              "text": "queued at chat"
+            }
+          ],
+          [
+            2,
+            {
+              "type": "text",
+              "text": "queued at request"
+            }
+          ]
+        ],
+        "frozen": true,
+        "queued": false,
+        "unanswered": true
+      }
+    ],
+    "delivered": true,
+    "preservedOutcome": true,
+    "clearedOutcome": true
+  },
+  "memory": {
+    "trace": [
+      [
+        "start",
+        "memory",
+        {
+          "data": {
+            "action": "load"
+          }
+        },
+        true
+      ],
+      [
+        "load",
+        "conversation",
+        true,
+        true,
+        true
+      ],
+      [
+        "end",
+        "memory-op",
+        "success",
+        [
+          {}
+        ],
+        true
+      ],
+      [
+        "start",
+        "memory",
+        {
+          "data": {
+            "action": "commit"
+          }
+        },
+        true
+      ],
+      [
+        "commit",
+        "conversation",
+        true,
+        true,
+        "r1",
+        true,
+        true
+      ],
+      [
+        "end",
+        "memory-op",
+        "error",
+        [
+          {
+            "error": {
+              "evidence": "unavailable"
+            }
+          }
+        ],
+        true
+      ],
+      [
+        "start",
+        "memory",
+        {
+          "data": {
+            "action": "load"
+          }
+        },
+        true
+      ],
+      [
+        "end",
+        "memory-op",
+        "error",
+        [],
+        true
+      ]
+    ],
+    "frozen": true,
+    "retained": true,
+    "preservedError": true
+  },
+  "hooks": {
+    "trace": [
+      [
+        "batch",
+        true,
+        [],
+        true
+      ],
+      [
+        "skills",
+        true
+      ],
+      [
+        "drain",
+        true
+      ],
+      [
+        "step",
+        true,
+        [
+          [
+            {
+              "type": "text",
+              "text": "memory"
+            }
+          ]
+        ]
+      ],
+      [
+        "retry",
+        true
+      ]
+    ],
+    "messages": [
+      [
+        {
+          "type": "text",
+          "text": "memory"
+        }
+      ],
+      "extra"
+    ],
+    "retry": "retry",
+    "count": 2,
+    "matches": [
+      true,
+      false,
+      false
+    ]
+  },
+  "skills": {
+    "pending": [
+      {
+        "id": "manual",
+        "provider": "local",
+        "source": "project"
+      }
+    ],
+    "frozen": true,
+    "trace": [
+      [
+        "start",
+        "skill"
+      ],
+      [
+        "discover",
+        true,
+        false
+      ],
+      [
+        "activate",
+        "manual"
+      ],
+      [
+        "clear"
+      ],
+      [
+        "end",
+        "skill-op",
+        "error",
+        true
+      ]
+    ],
+    "preservedError": true
+  },
+  "bus": {
+    "options": {
+      "content": "none",
+      "includeErrorStacks": false,
+      "minimumLogLevel": "info",
+      "maxQueueEvents": 15,
+      "maxQueueBytes": 16777216,
+      "maxBatchEvents": 256,
+      "maxBatchBytes": 524288,
+      "flushTimeoutMs": 10000,
+      "shutdownTimeoutMs": 30000,
+      "redactors": [
+        {
+          "id": "safe"
+        }
+      ]
+    },
+    "fault": {
+      "name": "TypeError",
+      "message": "duplicate observation processor id: process"
+    },
+    "frozen": true,
+    "retained": [
+      true,
+      true,
+      true
+    ]
+  },
+  "trace": {
+    "tree": [
+      {
+        "traceId": "trace",
+        "spanId": "root",
+        "parentSpanId": null,
+        "name": "root",
+        "kind": "invoke_agent",
+        "startedAt": "2026-04-02T00:00:00.000Z",
+        "durationMs": null,
+        "status": "error",
+        "attributes": {
+          "result": [
+            1,
+            2
+          ]
+        },
+        "children": [
+          {
+            "traceId": "trace",
+            "spanId": "child",
+            "parentSpanId": "root",
+            "name": "child",
+            "kind": "chat",
+            "startedAt": "2026-04-02T00:00:00.000Z",
+            "durationMs": 32,
+            "status": "success",
+            "children": [],
+            "output": "done"
+          }
+        ],
+        "error": {
+          "type": "Error",
+          "message": "failed"
+        }
+      }
+    ],
+    "frozen": true,
+    "detached": true
+  },
+  "composition": {
+    "refresh": "force",
+    "retained": true,
+    "reuseReceiver": true,
+    "frozen": true,
+    "faults": 2
+  },
+  "turnHook": {
+    "trace": [
+      [
+        "start",
+        "hook"
+      ],
+      [
+        "end",
+        "hook-op",
+        "success",
+        null,
+        false
+      ],
+      [
+        "start",
+        "hook"
+      ],
+      [
+        "cancel",
+        true
+      ],
+      [
+        "end",
+        "hook-op",
+        "aborted",
+        "StreamAbortError",
+        true
+      ]
+    ],
+    "retained": true,
+    "cancelled": [
+      "StreamAbortError",
+      true
+    ]
+  }
+}

@@ -1,5 +1,13 @@
 #![forbid(unsafe_code)]
 
+#[cfg(any(
+    feature = "sdk-runtime",
+    feature = "companion-a2a",
+    feature = "companion-mcp",
+    feature = "companion-sandbox"
+))]
+mod js_glue;
+
 #[cfg(feature = "companion-a2a")]
 mod a2a;
 #[cfg(feature = "sdk-runtime")]
@@ -21,13 +29,19 @@ mod compaction_config;
 #[cfg(feature = "sdk-runtime")]
 mod compaction_state;
 #[cfg(feature = "sdk-runtime")]
+mod composition;
+#[cfg(feature = "sdk-runtime")]
 mod context_section;
 #[cfg(feature = "sdk-runtime")]
 mod delivery;
 #[cfg(feature = "sdk-runtime")]
 mod embedding;
 #[cfg(feature = "sdk-runtime")]
+mod embedding_manager;
+#[cfg(feature = "sdk-runtime")]
 mod embedding_usage;
+#[cfg(feature = "sdk-runtime")]
+mod embedding_validation;
 #[cfg(feature = "sdk-runtime")]
 mod evidence;
 #[cfg(feature = "sdk-runtime")]
@@ -41,9 +55,13 @@ mod image_retention;
 #[cfg(feature = "sdk-runtime")]
 mod interop;
 #[cfg(feature = "sdk-runtime")]
+mod journal;
+#[cfg(feature = "sdk-runtime")]
 mod ledger;
 #[cfg(feature = "sdk-runtime")]
 mod lifecycle;
+#[cfg(feature = "sdk-runtime")]
+mod loop_queue;
 #[cfg(feature = "sdk-runtime")]
 mod managed_team;
 #[cfg(feature = "companion-mcp")]
@@ -64,6 +82,30 @@ mod registry_topology;
 mod responses;
 #[cfg(feature = "sdk-runtime")]
 mod retry_stream;
+#[cfg(feature = "sdk-runtime")]
+mod run_engine;
+
+#[cfg(feature = "sdk-runtime")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = planTeamCloseDefault)]
+pub fn plan_team_close_default(facts: f64) -> u32 {
+    ai_agent_sdk_core::run_engine::host_plan::team_close_default(facts)
+}
+
+#[cfg(feature = "sdk-runtime")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = deepToolSchema)]
+pub fn deep_tool_schema() -> Result<String, JsError> {
+    ai_agent_sdk_core::run_engine::deep_tool_schema().map_err(binding_error)
+}
+
+#[cfg(feature = "sdk-runtime")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = userInputToolSchema)]
+pub fn user_input_tool_schema(interactive: bool) -> Result<String, JsError> {
+    ai_agent_sdk_core::run_engine::user_input_tool_schema(interactive).map_err(binding_error)
+}
+#[cfg(feature = "sdk-runtime")]
+mod run_lifecycle;
+#[cfg(any(feature = "companion-a2a", feature = "companion-mcp", feature = "sdk-runtime"))]
+mod rust_task;
 #[cfg(feature = "companion-sandbox")]
 mod sandbox;
 #[cfg(feature = "sdk-runtime")]
@@ -84,25 +126,18 @@ mod trace_index;
 mod turn;
 #[cfg(feature = "sdk-runtime")]
 mod turn_config;
+#[cfg(feature = "sdk-runtime")]
+mod usage_event_buffer;
 
-#[cfg(any(
-    feature = "companion-mcp",
-    feature = "companion-sandbox",
-    feature = "sdk-runtime",
-    feature = "wire-anthropic-messages",
-    feature = "wire-openai-chat-completions",
-    feature = "wire-responses"
-))]
+#[cfg(any(feature = "companion-a2a", feature = "companion-mcp", feature = "sdk-runtime"))]
 use wasm_bindgen::JsError;
 
-#[cfg(any(
-    feature = "companion-mcp",
-    feature = "companion-sandbox",
-    feature = "sdk-runtime",
-    feature = "wire-anthropic-messages",
-    feature = "wire-openai-chat-completions",
-    feature = "wire-responses"
-))]
+#[cfg(any(feature = "companion-a2a", feature = "companion-mcp", feature = "sdk-runtime"))]
 fn binding_error(error: impl std::fmt::Display) -> JsError {
     JsError::new(&error.to_string())
 }
+
+#[cfg(feature = "sdk-runtime")]
+mod tool_registry;
+#[cfg(feature = "sdk-runtime")]
+mod tool_waits;

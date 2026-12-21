@@ -54,6 +54,41 @@ describe('embedding terminal provider facts', () => {
     expect(normalizeModelFailure(original)).toEqual({ message: 'invalid width', code: original.code })
   })
 
+  it('detaches ordinary carried fields and preserves opaque text and nested mutations', () => {
+    const failure = { message: 'x\ud800', code: 'SERVER', status: 503, requestId: 'a\udc00' }
+    const error = { code: failure.code, failure }
+    const first = normalizeModelFailure(error)
+    expect(first).toEqual(failure)
+    expect(Object.isFrozen(first)).toBe(true)
+    failure.status = 502
+    expect(normalizeModelFailure(error).status).toBe(502)
+    expect(first.status).toBe(503)
+    Object.freeze(failure)
+    expect(normalizeModelFailure(error)).toEqual(failure)
+  })
+
+  it('observes only the five ordered descriptors on a live failure without serialization hooks', () => {
+    const trace: string[] = []
+    const fields = { message: 'offline', code: 'SERVER', status: 503 }
+    const target = {
+      ...fields,
+      get other() { trace.push('other'); return 0 },
+      toJSON() { trace.push('toJSON'); return null },
+    }
+    expect(normalizeModelFailure({ code: fields.code, failure: target })).toEqual(fields)
+    expect(trace).toEqual([])
+    const failure = new Proxy(target, {
+      getOwnPropertyDescriptor(value, key) {
+        trace.push(String(key))
+        return Reflect.getOwnPropertyDescriptor(value, key)
+      },
+      get(value, key) { trace.push('get'); return Reflect.get(value, key) },
+      ownKeys(value) { trace.push('keys'); return Reflect.ownKeys(value) },
+    })
+    expect(normalizeModelFailure({ code: fields.code, failure })).toEqual(fields)
+    expect(trace).toEqual(['message', 'code', 'status', 'providerRetryAfterMs', 'requestId'])
+  })
+
   it('validates carried HTTP facts through the shared model failure contract', () => {
     expect(() => new EmbeddingError('failure', 'AUTH', { status: 600 })).toThrow('status')
     expect(() => new EmbeddingError('failure', 'RATE_LIMIT', { providerRetryAfterMs: -1 })).toThrow('providerRetryAfterMs')

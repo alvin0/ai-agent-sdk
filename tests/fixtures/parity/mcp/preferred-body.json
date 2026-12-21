@@ -1,0 +1,47 @@
+[
+  {
+    "limit": 32,
+    "chunks": [
+      "                ",
+      "                ",
+      "                ",
+      "unused"
+    ],
+    "expected": {
+      "status": 413,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"MCP request exceeds maxRequestBytes\"}}",
+      "reads": 3,
+      "cancelled": 1,
+      "locked": false
+    }
+  },
+  {
+    "limit": 46,
+    "chunks": [
+      "{\"jsonrpc\":\"2.0\",",
+      "\"id\":1,",
+      "\"method\":\"tools/list\"}"
+    ],
+    "expected": {
+      "status": 200,
+      "body": "event: message\ndata: {\"result\":{\"tools\":[]},\"jsonrpc\":\"2.0\",\"id\":1}\n\n",
+      "reads": 4,
+      "cancelled": 0,
+      "locked": false
+    }
+  },
+  {
+    "limit": 32,
+    "chunks": [
+      "unused"
+    ],
+    "declared": "33",
+    "expected": {
+      "status": 413,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"MCP request exceeds maxRequestBytes\"}}",
+      "reads": 0,
+      "cancelled": 1,
+      "locked": false
+    }
+  }
+]

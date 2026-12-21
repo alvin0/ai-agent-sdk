@@ -1,0 +1,24 @@
+{
+  "compact": [
+    {
+      "worker": "worker",
+      "status": "failed",
+      "text": "(truncated)",
+      "error": "try again",
+      "structuredTruncated": true,
+      "structuredPreview": "(truncated)"
+    }
+  ],
+  "duplicate": [],
+  "released": true,
+  "reopened": [
+    {
+      "worker": "worker",
+      "status": "failed",
+      "text": "(truncated)",
+      "error": "try again",
+      "structuredTruncated": true,
+      "structuredPreview": "(truncated)"
+    }
+  ]
+}

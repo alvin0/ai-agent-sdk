@@ -1,0 +1,80 @@
+{
+  "order": [
+    "capture:execute",
+    "parse:true",
+    "execute:true",
+    "classify:true",
+    "capture:execute",
+    "capture:execute",
+    "capture:execute"
+  ],
+  "result": 7,
+  "mode": "parallel",
+  "invalid": [
+    {
+      "message": "tool definition is invalid",
+      "code": "INVALID_TOOL",
+      "originalCause": false
+    },
+    {
+      "message": "tool definition is invalid",
+      "code": "INVALID_TOOL",
+      "originalCause": false
+    },
+    {
+      "message": "tool definition is invalid",
+      "code": "INVALID_TOOL",
+      "originalCause": false
+    },
+    {
+      "message": "tool definition is invalid",
+      "code": "INVALID_TOOL",
+      "originalCause": true
+    }
+  ],
+  "rendered": [
+    [
+      {
+        "type": "text",
+        "text": "(no output)"
+      }
+    ],
+    [
+      {
+        "type": "text",
+        "text": "(empty)"
+      }
+    ],
+    [
+      {
+        "type": "text",
+        "text": "literal"
+      }
+    ],
+    [
+      {
+        "type": "text",
+        "text": "{\n  \"a\": 1\n}"
+      }
+    ]
+  ],
+  "keys": [
+    "name",
+    "description",
+    "parameters",
+    "parse",
+    "execute",
+    "timeoutMs",
+    "isConcurrencySafe",
+    "budgetExempt",
+    "experimentalOutputSchema"
+  ],
+  "parameters": {
+    "type": "object"
+  },
+  "outputSchema": {
+    "type": "number"
+  },
+  "timeout": 2147483647,
+  "frozen": true
+}

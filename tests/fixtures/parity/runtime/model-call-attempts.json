@@ -1,0 +1,143 @@
+[
+  {
+    "scenario": "accepted",
+    "events": [
+      "open:sdk.model.call",
+      "capture:sdk.model.call:start",
+      "capture:sdk.provider.retry.scheduled:point",
+      "open:sdk.provider.attempt",
+      "checkpoint:sdk.provider.attempt:start",
+      "chunk:text-delta",
+      "end:success",
+      "capture:sdk.provider.attempt:end",
+      "chunk:usage",
+      "chunk:finish",
+      "end:success",
+      "checkpoint:sdk.model.call:end"
+    ],
+    "checkpointSignalIdentity": true,
+    "idempotent": true,
+    "attempts": [
+      {
+        "attemptNumber": 1,
+        "status": "success",
+        "durationMs": 12,
+        "firstOutputMs": 7,
+        "dispatchState": "sent",
+        "coverage": "partial",
+        "reported": {
+          "inputTokens": 4,
+          "outputTokens": 2,
+          "totalTokens": 6
+        },
+        "origin": "https://example.test",
+        "httpStatus": 200,
+        "providerRequestId": "example"
+      }
+    ],
+    "report": {
+      "status": "success",
+      "dispatchState": "sent",
+      "coverage": "partial",
+      "reported": {
+        "inputTokens": 4,
+        "outputTokens": 2,
+        "totalTokens": 6
+      },
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": true,
+        "acceptedCritical": 5,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "durationMs": 12,
+      "firstOutputMs": 7
+    }
+  },
+  {
+    "scenario": "refused",
+    "events": [
+      "open:sdk.model.call",
+      "capture:sdk.model.call:start",
+      "capture:sdk.provider.retry.scheduled:point",
+      "open:sdk.provider.attempt",
+      "checkpoint:sdk.provider.attempt:start",
+      "end:rejected",
+      "chunk:finish",
+      "end:success",
+      "checkpoint:sdk.model.call:end"
+    ],
+    "checkpointSignalIdentity": true,
+    "error": {
+      "name": "AgentSdkError",
+      "code": "OBSERVABILITY_AUDIT_UNAVAILABLE",
+      "causeIdentity": false
+    },
+    "attempts": [],
+    "report": {
+      "status": "success",
+      "dispatchState": "not-sent",
+      "coverage": "not-applicable",
+      "reported": {},
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": false,
+        "acceptedCritical": 3,
+        "rejectedCritical": 1,
+        "pendingCritical": 0,
+        "lastFailure": {
+          "type": "ObservationCheckpointError",
+          "message": "provider-attempt audit checkpoint was rejected",
+          "code": "OBSERVABILITY_CAPTURE_REJECTED"
+        }
+      },
+      "durationMs": 0
+    }
+  },
+  {
+    "scenario": "throw",
+    "events": [
+      "open:sdk.model.call",
+      "capture:sdk.model.call:start",
+      "capture:sdk.provider.retry.scheduled:point",
+      "open:sdk.provider.attempt",
+      "checkpoint:sdk.provider.attempt:start",
+      "end:rejected",
+      "chunk:finish",
+      "end:success",
+      "checkpoint:sdk.model.call:end"
+    ],
+    "checkpointSignalIdentity": true,
+    "error": {
+      "name": "AgentSdkError",
+      "code": "OBSERVABILITY_AUDIT_UNAVAILABLE",
+      "causeIdentity": true
+    },
+    "attempts": [],
+    "report": {
+      "status": "success",
+      "dispatchState": "not-sent",
+      "coverage": "not-applicable",
+      "reported": {},
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": false,
+        "acceptedCritical": 3,
+        "rejectedCritical": 1,
+        "pendingCritical": 0,
+        "lastFailure": {
+          "type": "Error",
+          "message": "fixture exporter failure"
+        }
+      },
+      "durationMs": 0
+    }
+  }
+]

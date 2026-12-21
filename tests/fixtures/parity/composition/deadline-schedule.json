@@ -1,0 +1,48 @@
+[
+  {
+    "action": "ok",
+    "call": true,
+    "value": 17,
+    "aborted": false
+  },
+  {
+    "action": "pre-aborted",
+    "call": false,
+    "reason": "aborted",
+    "aborted": false,
+    "sanitized": false,
+    "safeCause": false
+  },
+  {
+    "action": "pre-expired",
+    "call": false,
+    "reason": "timed-out",
+    "aborted": false,
+    "sanitized": false,
+    "safeCause": false
+  },
+  {
+    "action": "late-start",
+    "call": false,
+    "reason": "timed-out",
+    "aborted": false,
+    "sanitized": false,
+    "safeCause": false
+  },
+  {
+    "action": "late-result",
+    "call": true,
+    "reason": "timed-out",
+    "aborted": true,
+    "sanitized": false,
+    "safeCause": false
+  },
+  {
+    "action": "throw",
+    "call": true,
+    "reason": "failed",
+    "aborted": false,
+    "sanitized": true,
+    "safeCause": true
+  }
+]

@@ -1,81 +1,35 @@
-use ai_agent_sdk_core::wire::gemini::{GeminiStream as Driver, delta_action, replay_action, step_kind};
+use ai_agent_sdk_core::wire::gemini;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[derive(Default)]
-#[wasm_bindgen]
-pub struct GeminiStream {
-    inner: Driver,
+#[wasm_bindgen(js_name = geminiSerialize)]
+pub fn gemini_serialize(request: &str, dialect: &str) -> String {
+    gemini::serialize_json(request, dialect)
+}
+
+#[wasm_bindgen(js_name = geminiMetadata)]
+pub fn gemini_metadata() -> String {
+    gemini::metadata_json()
 }
 
 #[wasm_bindgen]
-impl GeminiStream {
+pub struct GeminiTranslator {
+    inner: gemini::BindingTranslator,
+}
+
+#[wasm_bindgen]
+impl GeminiTranslator {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(display_name: String, request: Option<String>) -> Self {
+        Self {
+            inner: gemini::BindingTranslator::new(display_name, request.as_deref()),
+        }
     }
 
-    #[wasm_bindgen(js_name = nextIndex)]
-    pub fn next_index(&mut self) -> f64 {
-        self.inner.next_index()
+    pub fn push(&mut self, event: Option<String>, data: String) -> String {
+        self.inner.push(event, data)
     }
 
-    #[wasm_bindgen(js_name = observeToolCall)]
-    pub fn observe_tool_call(&mut self) {
-        self.inner.observe_tool_call();
+    pub fn finish(&mut self) -> String {
+        self.inner.finish()
     }
-
-    #[wasm_bindgen]
-    pub fn finish(&self, status: &str) -> u32 {
-        self.inner.finish(status)
-    }
-
-    #[wasm_bindgen(js_name = getNumber)]
-    pub fn get_number(&self, key: f64) -> f64 {
-        self.inner.get(key, false)
-    }
-
-    #[wasm_bindgen(js_name = getOther)]
-    pub fn get_other(&self, handle: f64) -> f64 {
-        self.inner.get(handle, true)
-    }
-
-    #[wasm_bindgen(js_name = openNumber)]
-    pub fn open_number(&mut self, key: f64, index: f64) {
-        self.inner.open(key, index, false);
-    }
-
-    #[wasm_bindgen(js_name = openOther)]
-    pub fn open_other(&mut self, handle: f64, index: f64) {
-        self.inner.open(handle, index, true);
-    }
-
-    #[wasm_bindgen(js_name = closeNumber)]
-    pub fn close_number(&mut self, key: f64) {
-        self.inner.close(key, false);
-    }
-
-    #[wasm_bindgen(js_name = closeOther)]
-    pub fn close_other(&mut self, handle: f64) {
-        self.inner.close(handle, true);
-    }
-}
-
-#[wasm_bindgen(js_name = geminiStepKind)]
-pub fn gemini_step_kind(kind: &str) -> u32 {
-    step_kind(kind)
-}
-
-#[wasm_bindgen(js_name = geminiDeltaAction)]
-pub fn gemini_delta_action(kind: u32, delta: &str) -> u32 {
-    delta_action(kind, delta)
-}
-
-#[wasm_bindgen(js_name = geminiReplayAction)]
-pub fn gemini_replay_action(assistant: bool, block: &str) -> u32 {
-    replay_action(assistant, block)
-}
-
-#[wasm_bindgen(js_name = geminiRequestPlan)]
-pub fn gemini_request_plan(kinds: &[u8]) -> Box<[u8]> {
-    ai_agent_sdk_core::wire::request_group_plan(kinds).into_boxed_slice()
 }

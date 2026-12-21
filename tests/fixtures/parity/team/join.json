@@ -1,0 +1,89 @@
+[
+  {
+    "scenario": "already settled",
+    "trace": [
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead"
+    ],
+    "rejected": false
+  },
+  {
+    "scenario": "synthesize once",
+    "trace": [
+      "collaboration",
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead",
+      "inject",
+      "wake",
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead"
+    ],
+    "rejected": false
+  },
+  {
+    "scenario": "exhaust synthesis",
+    "trace": [
+      "collaboration",
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead",
+      "inject",
+      "wake",
+      "collaboration",
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead",
+      "inject",
+      "wake",
+      "collaboration",
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead",
+      "inject",
+      "wake",
+      "collaboration",
+      "members",
+      "closing",
+      "idle",
+      "check lead",
+      "flushed",
+      "idle",
+      "check lead"
+    ],
+    "rejected": false
+  },
+  {
+    "scenario": "member rejects",
+    "trace": [
+      "members"
+    ],
+    "rejected": true
+  }
+]

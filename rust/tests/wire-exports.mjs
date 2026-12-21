@@ -1,17 +1,14 @@
 export const wireExports = {
-  responses: [
-    'ResponsesStream', 'responsesOutputFormat', 'responsesReplayContent', 'responsesReplaySummary',
-    'responsesUncachedInput', 'responsesRequestPlan',
-  ],
+  responses: ['ResponsesTranslator', 'responsesSerialize', 'responsesMetadata'],
   'openai-chat-completions': [
-    'ChatStreamPolicy', 'chatMessagePlan', 'chatThinkPlan', 'chatToolOrder',
+    'ChatTranslator', 'chatSerialize', 'chatProject', 'chatSlots', 'ChatSlotPlan', 'chatOperation',
   ],
   'anthropic-messages': [
-    'AnthropicStream', 'AnthropicRequest', 'anthropicThinkingBudget',
+    'AnthropicTranslator', 'anthropicSerialize', 'anthropicMetadata', 'anthropicHeaders',
   ],
   'gemini-interactions': [
-    'GeminiStream', 'geminiStepKind', 'geminiDeltaAction', 'geminiReplayAction', 'geminiRequestPlan',
+    'GeminiTranslator', 'geminiSerialize', 'geminiMetadata',
   ],
 }
 
-export const nativeWireExports = new Set([...Object.values(wireExports).flat(), 'chatThinkPlanText'])
+export const nativeWireExports = new Set(Object.values(wireExports).flat())

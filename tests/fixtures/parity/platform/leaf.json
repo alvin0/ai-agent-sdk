@@ -1,0 +1,340 @@
+[
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 0,
+      "allowZero": false
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 0,
+      "allowZero": true
+    },
+    "value": 0
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 1,
+      "allowZero": false
+    },
+    "value": 1
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 1,
+      "allowZero": true
+    },
+    "value": 1
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": -1,
+      "allowZero": false
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": -1,
+      "allowZero": true
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 10.25,
+      "allowZero": false
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 10.25,
+      "allowZero": true
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 2147483647,
+      "allowZero": false
+    },
+    "value": 2147483647
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 2147483647,
+      "allowZero": true
+    },
+    "value": 2147483647
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 2147483648,
+      "allowZero": false
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 2147483648,
+      "allowZero": true
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  },
+  {
+    "operation": "capability",
+    "input": {
+      "family": "core-credential",
+      "name": "read",
+      "status": "success",
+      "ids": [
+        "id1",
+        "id2"
+      ],
+      "ticks": [
+        2,
+        3,
+        6,
+        9
+      ],
+      "code": "BAD CODE"
+    },
+    "value": [
+      {
+        "level": "info",
+        "message": "SDK capability operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "attempt-start",
+          "attemptId": "id2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "attempt-terminal",
+          "attemptId": "id2",
+          "attemptNumber": 1,
+          "status": "success",
+          "durationMs": 3
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "logical-terminal",
+          "status": "success",
+          "durationMs": 7
+        }
+      }
+    ]
+  },
+  {
+    "operation": "capability",
+    "input": {
+      "family": "core-credential",
+      "name": "read",
+      "status": "error",
+      "ids": [
+        "id1",
+        "id2"
+      ],
+      "ticks": [
+        2,
+        3,
+        6,
+        9
+      ],
+      "code": "BAD CODE"
+    },
+    "value": [
+      {
+        "level": "info",
+        "message": "SDK capability operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "attempt-start",
+          "attemptId": "id2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK capability operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "attempt-terminal",
+          "attemptId": "id2",
+          "attemptNumber": 1,
+          "status": "error",
+          "durationMs": 3,
+          "errorCode": "BAD_CODE"
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK capability operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "logical-terminal",
+          "status": "error",
+          "durationMs": 7,
+          "errorCode": "BAD_CODE"
+        }
+      }
+    ]
+  },
+  {
+    "operation": "capability",
+    "input": {
+      "family": "core-credential",
+      "name": "read",
+      "status": "aborted",
+      "ids": [
+        "id1",
+        "id2"
+      ],
+      "ticks": [
+        2,
+        3,
+        6,
+        9
+      ],
+      "code": "BAD CODE"
+    },
+    "value": [
+      {
+        "level": "info",
+        "message": "SDK capability operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "attempt-start",
+          "attemptId": "id2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "attempt-terminal",
+          "attemptId": "id2",
+          "attemptNumber": 1,
+          "status": "aborted",
+          "durationMs": 3
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK capability operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "core-credential",
+          "integrationOperation": "read",
+          "operationId": "id1",
+          "kind": "logical-terminal",
+          "status": "aborted",
+          "durationMs": 7
+        }
+      }
+    ]
+  }
+]

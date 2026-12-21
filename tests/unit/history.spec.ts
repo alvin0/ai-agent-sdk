@@ -55,6 +55,21 @@ function resumableSnapshot(): MutableSnapshot {
 }
 
 describe('History', () => {
+  it('captures every history limit once before validating the snapshot', () => {
+    const reads = { maxEntries: 0, maxEntryBytes: 0, maxBytes: 0 }
+    expect(() => new History({
+      get maxEntries() { reads.maxEntries++; return Number.NaN },
+      get maxEntryBytes() { reads.maxEntryBytes++; return 1024 },
+      get maxBytes() { reads.maxBytes++; return 4096 },
+    })).toThrow(new RangeError('history maxEntries must be a positive safe integer'))
+    expect(reads).toEqual({ maxEntries: 1, maxEntryBytes: 1, maxBytes: 1 })
+    const laterLimit = new Error('a later limit was evaluated')
+    expect(() => new History({
+      maxEntries: Number.NaN,
+      get maxEntryBytes(): number { throw laterLimit },
+    })).toThrow(laterLimit)
+  })
+
   it('keeps the transcript while replacing only the model-visible surface', () => {
     const history = new History()
     history.append({ kind: 'user', message: createTextMessage('one') })

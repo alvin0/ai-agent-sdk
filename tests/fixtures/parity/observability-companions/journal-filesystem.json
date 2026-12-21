@@ -1,0 +1,39 @@
+{
+  "target": "cursor.json",
+  "segment": "record.jsonl",
+  "value": {
+    "acceptedItemKeys": [
+      "event:é🐱"
+    ],
+    "schemaVersion": 1
+  },
+  "expected": {
+    "rootMode": 448,
+    "fileMode": 384,
+    "content": "{\"acceptedItemKeys\":[\"event:é🐱\"],\"schemaVersion\":1}",
+    "duplicate": {
+      "name": "NodeObservationError",
+      "message": "observation journal segment open failed",
+      "code": "OBSERVABILITY_JOURNAL_IO",
+      "causeCode": "EEXIST"
+    },
+    "blankRoot": {
+      "name": "TypeError",
+      "message": "observation journal rootDir must be explicit and non-empty"
+    },
+    "occupiedRoot": {
+      "name": "NodeObservationError",
+      "message": "observation journal root validation failed",
+      "code": "OBSERVABILITY_JOURNAL_IO",
+      "causeCode": "EEXIST"
+    },
+    "unsafeSegment": {
+      "name": "TypeError",
+      "message": "observation journal segment name is unsafe"
+    },
+    "unsafeTarget": {
+      "name": "TypeError",
+      "message": "atomic target name is unsafe"
+    }
+  }
+}

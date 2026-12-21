@@ -1,0 +1,350 @@
+use super::{Js, JsResult, Type};
+use crate::js_glue::callback::bind_callback;
+
+pub(super) fn immediate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let effect = js.get_static(args, "1")?;
+    let direct = js.get_static(args, "2")?;
+    let action = js.text(&js.get_static(&effect, "kind")?).unwrap_or_default();
+    let get = |key| js.get_static(&effect, key);
+    let required = |name, missing| {
+        let callback = js.opt_get_static(&direct, name)?;
+        if js.is_undefined(&callback) {
+            return Err(js.error("Error", missing));
+        }
+        Ok(callback)
+    };
+    let (kind, key, result) = match action.as_str() {
+        "terminalRecovery" => {
+            let render = || {
+                let hooks = js.opt_get_static(&direct, "hooks")?;
+                js.opt_call(&hooks, "onTerminalRecovery", &[get("context")?])
+            };
+            ("terminalRecovered", "formatted", render())
+        }
+        "validateOutput" => {
+            let callback = required("validateOutput", "Missing output validator")?;
+            let validate = || {
+                let input = js.call_static(&js.global_value("JSON")?, "parse", &[get("text")?])?;
+                js.invoke(&callback, &js.undefined(), &[input])
+            };
+            ("outputValidated", "valid", validate())
+        }
+        "renderToolError" => {
+            let callback = required("renderToolError", "Missing tool error renderer")?;
+            let render = || js.invoke(&callback, &js.undefined(), &[js.freeze_object(get("failure")?)?]);
+            ("toolErrorRendered", "text", render())
+        }
+        _ => return Err(js.error("TypeError", "Unknown immediate callback")),
+    };
+    let value = match result {
+        Ok(_) if key == "valid" => js.boolean(true),
+        Ok(v) if js.type_of(&v) == Type::String => v,
+        other => {
+            if let Err(e) = other {
+                js.caught(e)?;
+            }
+            match key {
+                "valid" => js.boolean(false),
+                "formatted" => js.null(),
+                _ => js.undefined(),
+            }
+        }
+    };
+    js.record_static(&[("kind", js.string(kind)), ("id", get("id")?), (key, value)])
+}
+
+pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let host = js.get_static(args, "1")?;
+    let h = |key| js.get_static(&host, key);
+    let effect = h("effect")?;
+    let action = js.text(&js.get_static(&effect, "kind")?).unwrap_or_default();
+    let direct = h("direct")?;
+    let hooks = js.opt_get_static(&direct, "hooks")?;
+    let (key, receipt, missing) = hook_name(js, action.as_str(), &effect)?;
+    let callback = js.opt_get(&hooks, &key)?;
+    let terminal = receipt == "terminalDecision";
+    let outcome = if terminal {
+        js.opt_get_static(&h("context")?, "turnOutcome")?
+    } else {
+        js.undefined()
+    };
+    if js.is_undefined(&callback) || js.is_undefined(&h("snapshot")?) || terminal && js.is_undefined(&outcome) {
+        return Err(js.error("Error", missing));
+    }
+    js.set_static(&host, "callback", &callback)?;
+    js.set_static(&host, "outcome", &outcome)?;
+    if receipt == "stepDecision" && js.truthy(&js.opt_get_static(&direct, "inlineStream")?) {
+        js.invoke(&h("entered")?, &js.undefined(), &[])?;
+    }
+    let mut params = vec![bind_callback(js, &host, move |[host, signal, _]| {
+        invoke(js, host, signal)
+    })?];
+    if terminal {
+        let signal = h("signal")?;
+        params.push(if js.truthy(&js.get_static(&signal, "aborted")?) {
+            js.get_static(&js.new_instance("AbortController", &[])?, "signal")?
+        } else {
+            signal
+        });
+    }
+    let pending = js.invoke(&h("invoke")?, &js.undefined(), &params)?;
+    let complete = bind_callback(js, &host, move |[host, value, _]| {
+        let decision = if receipt != "retryDecision" && js.nullish(&value) {
+            js.null()
+        } else {
+            value
+        };
+        let id = js.get_static(&js.get_static(&host, "effect")?, "id")?;
+        let mut fields = vec![("kind", js.string(receipt)), ("id", id), ("decision", decision)];
+        if !terminal {
+            fields.push(("events", js.get_static(&host, "events")?));
+        }
+        js.record_static(&fields)
+    })?;
+    js.record_static(&[("pending", pending), ("complete", complete)])
+}
+
+fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {
+    let h = |key| js.get_static(&host, key);
+    let effect = h("effect")?;
+    let get = |key| js.get_static(&effect, key);
+    let freeze = |v| js.invoke(&h("deepFreeze")?, &js.undefined(), &[v]);
+    let action = js.text(&get("kind")?).unwrap_or_default();
+    let terminal = action == "terminalHook";
+    let mut fields = Vec::new();
+    if terminal {
+        fields.push(("outcome", freeze(h("outcome")?)?));
+    } else {
+        fields.extend([("turn", get("turn")?), ("step", get("step")?)]);
+        if action == "beforeStep" {
+            fields.extend([("workStep", get("workStep")?), ("messages", freeze(get("messages")?)?)]);
+        } else {
+            fields.extend([
+                ("consecutiveFailures", get("consecutiveFailures")?),
+                ("retries", get("retries")?),
+                ("failure", freeze(get("failure")?)?),
+            ]);
+        }
+    }
+    fields.push(("snapshot", freeze(h("snapshot")?)?));
+    if terminal {
+        fields.push(("canContinue", get("canContinue")?));
+    }
+    fields.push(("signal", signal));
+    if action == "beforeStep" {
+        let stage = get("stage")?;
+        fields.push((
+            "phase",
+            if js.nullish(&stage) {
+                js.string("standard")
+            } else if js.equal(&stage, &js.string("forcedFinal")) {
+                js.string("forced-final")
+            } else {
+                stage
+            },
+        ));
+    }
+    let input = js.record_static(&fields)?;
+    js.spread(&input, js.invoke(&h("logger")?, &js.undefined(), &[])?)?;
+    if action == "beforeStep" && js.truthy(&js.opt_get_static(&h("context")?, "finalizing")?) {
+        js.set_static(&input, "finalizing", &js.boolean(true))?;
+    }
+    if !terminal {
+        js.set_static(&input, "emit", &h("emit")?)?;
+    }
+    js.invoke(&h("callback")?, &js.opt_get_static(&h("direct")?, "hooks")?, &[input])
+}
+
+pub(super) fn batch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |k| js.get_static(args, k);
+    let handles = at("1")?;
+    let effect = at("2")?;
+    let args = args.clone();
+    crate::js_glue::promise::promise(js, move |scope| async move {
+        let at = |k| js.get_static(&args, k);
+        if js.truthy(&js.get_static(&effect, "invoke")?) {
+            let hooks = js.get_static(&js.get_static(&handles, "direct")?, "hooks")?;
+            let pending = js.call_static(&hooks, "afterToolBatch", &[at("3")?, at("4")?])?;
+            if !js.is_undefined(&pending) {
+                scope.wait_result(Ok(pending)).await?;
+            }
+        }
+        let wave = js.get_static(&effect, "hook")?;
+        if js.nullish(&wave) {
+            return Ok(js.undefined());
+        }
+        js.call_static(
+            &handles,
+            "resultWave",
+            &[wave, js.record_static(&[("calls", at("3")?)])?, at("4")?],
+        )
+    })
+}
+
+pub(super) fn teardown<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let ms = js.opt_get_static(&js.get_static(args, "1")?, "modelTeardownMs")?;
+    if js.nullish(&ms) {
+        js.get_static(args, "2")
+    } else {
+        Ok(ms)
+    }
+}
+
+fn hook_name<J: Js>(js: J, action: &str, effect: &J::Value) -> JsResult<J, (String, &'static str, &'static str)> {
+    Ok(match action {
+        "beforeStep" => (
+            "beforeStep".into(),
+            "stepDecision",
+            "Missing beforeStep capability or snapshot",
+        ),
+        "requestError" => (
+            "onRequestError".into(),
+            "retryDecision",
+            "Missing onRequestError capability or snapshot",
+        ),
+        _ => (
+            js.text(&js.get_static(effect, "hook")?).unwrap_or_default(),
+            "terminalDecision",
+            "Missing turn completion capability or outcome",
+        ),
+    })
+}
+
+pub(super) fn lifecycle_admission<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let direct = js.get_static(args, "1")?;
+    let lifecycle = js.opt_get_static(&direct, "lifecycle")?;
+    if js.is_undefined(&lifecycle) {
+        return Err(js.error("Error", "Missing lifecycle admission capability"));
+    }
+    let at = |k| js.get_static(args, k);
+    let timing = js.opt_get_static(&at("4")?, "hookTiming")?;
+    if js.is_undefined(&timing) {
+        return js.invoke(
+            &at("5")?,
+            &js.undefined(),
+            &[
+                lifecycle,
+                at("2")?,
+                at("3")?,
+                js.get_static(&direct, "lifecycleIdentity")?,
+            ],
+        );
+    }
+    let data = js.array(&[at("5")?, lifecycle, at("2")?, direct])?;
+    let admit = bind_callback(js, &data, move |[data, signal, _]| {
+        let get = |k| js.get_static(&data, k);
+        js.invoke(
+            &get("0")?,
+            &js.undefined(),
+            &[
+                get("1")?,
+                get("2")?,
+                signal,
+                js.get_static(&get("3")?, "lifecycleIdentity")?,
+                js.boolean(true),
+            ],
+        )
+    })?;
+    js.invoke(&at("6")?, &js.undefined(), &[at("3")?, timing, admit])
+}
+
+pub(super) fn sources<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |k| js.get_static(args, k);
+    let direct = at("1")?;
+    let skills = at("2")?;
+    let mut snapshot = js.opt_call(&direct, "prepareToolSources", &[at("3")?])?;
+    if js.nullish(&snapshot) {
+        if js.is_undefined(&skills) {
+            return Err(js.error("Error", "Missing tool-source snapshot capability"));
+        }
+        snapshot = js.record_static(&[
+            ("tools", js.array(&[])?),
+            ("references", js.array(&[])?),
+            ("requestLimit", js.get_static(&skills, "requestLimit")?),
+        ])?;
+    }
+    if !js.is_undefined(&direct) && !js.is_undefined(&skills) {
+        js.set_static(&direct, "forcedSystem", &js.get_static(&skills, "forcedSystem")?)?;
+    }
+    let get = |k| js.get_static(&snapshot, k);
+    let tools = js.call_static(&at("4")?, "concat", &[get("tools")?])?;
+    js.invoke(&at("5")?, &js.undefined(), &[tools])?;
+    let registrations = js.invoke(&at("6")?, &js.undefined(), &[get("tools")?])?;
+    let row = js.record_static(&[
+        ("tools", registrations),
+        ("references", get("references")?),
+        ("requestLimit", get("requestLimit")?),
+    ])?;
+    js.record_static(&[
+        ("kind", js.string("toolSourcesPrepared")),
+        ("id", at("7")?),
+        ("snapshot", row),
+    ])
+}
+
+pub(super) fn wave<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |k| js.get_static(args, k);
+    let direct = at("1")?;
+    let life = js.opt_get_static(&direct, "lifecycle")?;
+    if js.is_undefined(&life) {
+        return Err(js.error("Error", "Missing lifecycle callback registry"));
+    }
+    let mut identity = js.get_static(&direct, "lifecycleIdentity")?;
+    if js.nullish(&identity) {
+        identity = js.record_static(&[
+            ("conversationId", js.get_static(&direct, "conversationId")?),
+            ("runId", js.get_static(&direct, "runId")?),
+        ])?;
+    }
+    let payload = js.object()?;
+    let source = at("3")?;
+    let clock = js.get_static(&source, "toolClock")?;
+    if js.is_undefined(&clock) {
+        js.spread(&payload, source)?;
+    } else {
+        js.spread(&payload, js.get_static(&source, "fields")?)?;
+        let result = js.get_static(&payload, "result")?;
+        if js.truthy(&js.get_static(&result, "isError")?) {
+            js.set_static(&payload, "error", &js.get_static(&result, "error")?)?;
+        }
+        if let (Some(start), Some(end)) = (
+            js.numeric(&js.get_static(&clock, "start")?),
+            js.numeric(&js.get_static(&clock, "end")?),
+        ) {
+            js.set_static(&payload, "durationMs", &js.number(end - start))?;
+        }
+    }
+    if !js.is_undefined(&js.get_static(&identity, "conversationId")?) {
+        js.spread(&payload, identity)?;
+    }
+    let signal = at("4")?;
+    let background = js.get_static(&life, "signal")?;
+    let options = js.record_static(&[
+        ("wave", at("2")?),
+        ("payload", payload),
+        ("foreground", signal.clone()),
+        ("background", if js.nullish(&background) { signal } else { background }),
+        ("awaitForegroundTeardown", js.boolean(true)),
+        ("retain", at("5")?),
+        ("completeBackground", js.get_static(&life, "completeBackground")?),
+    ])?;
+    js.invoke(
+        &at("6")?,
+        &js.undefined(),
+        &[js.get_static(&life, "callbacks")?, options],
+    )
+}
+
+pub(super) fn estimate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |k| js.get_static(args, k);
+    let policy = js.opt_get_static(&at("1")?, "usagePolicy")?;
+    let estimator = js.opt_get_static(&policy, "estimator")?;
+    let request = js.get_static(&at("2")?, "lastRequest")?;
+    if js.is_undefined(&estimator) || js.is_undefined(&request) {
+        return Err(js.error("Error", "Missing usage estimator or model request capability"));
+    }
+    super::estimate::start(
+        js,
+        &js.array(&[js.undefined(), estimator, at("3")?, request, at("4")?, at("5")?])?,
+    )
+}

@@ -365,6 +365,69 @@ describe('createRuntimeHttpProvider', () => {
     expect(seenCtx).toEqual({ provider: 'runtime', model: 'runtime-model' })
   })
 
+  it('keeps header slots local across overlapping static catalog preparations', async () => {
+    const seen: string[] = []
+    let release!: () => void
+    const blocked = new Promise<void>(resolve => { release = resolve })
+    let entered!: () => void
+    const started = new Promise<void>(resolve => { entered = resolve })
+    const provider = createRuntimeHttpProvider({
+      displayName: 'Overlap', protocol: runtimeProtocol(), baseUrl: 'https://static.invalid/v1',
+      models: [{ id: 'first', headers: { 'X-Model': 'one' } }, { id: 'second', headers: { 'X-Model': 'two' } }],
+      auth: { kind: 'dynamic', async resolve({ provider }) {
+        if (provider === 'first') { entered(); await blocked }
+        return { 'X-Route': provider }
+      } },
+      fetch: async (_input, init) => {
+        const headers = new Headers(init?.headers)
+        seen.push([headers.get('x-route'), headers.get('x-model')].join('/'))
+        return sseResponse(['data: reply'])
+      },
+    })
+    const run = (model: string) => drain(provider.stream({ provider: model, model, messages: [createTextMessage('hello')] }))
+    const first = run('first')
+    await started
+    try { await run('second') } finally { release() }
+    await first
+    expect(seen).toEqual(['second/two', 'first/one'])
+  })
+
+  it('rejects a reserved model header before invoking dynamic auth on an installed provider', async () => {
+    const resolve = vi.fn(() => ({}))
+    const provider = createRuntimeHttpProvider({
+      displayName: 'Header order', protocol: runtimeProtocol(), baseUrl: 'https://static.invalid/v1',
+      models: [{ id: 'local', headers: { host: 'invalid' } }], auth: { kind: 'dynamic', resolve },
+    })
+    await expect(provider.prepareCall('static', 'local')).rejects.toMatchObject({ code: 'HTTP_HEADER_RESERVED' })
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('races a static catalog credential against caller cancellation and observes a late rejection', async () => {
+    const controller = new AbortController()
+    const reason = new Error('cancel credential read')
+    let entered!: () => void
+    const starting = new Promise<void>(resolve => { entered = resolve })
+    let fail!: (reason: Error) => void
+    const pending = new Promise<Record<string, string>>((_resolve, reject) => { fail = reject })
+    const resolve = vi.fn(() => { entered(); return pending })
+    const provider = createRuntimeHttpProvider({
+      displayName: 'Static catalog',
+      protocol: runtimeProtocol(),
+      baseUrl: 'https://static.invalid/v1',
+      models: [{ id: 'local' }],
+      auth: { kind: 'dynamic', resolve },
+    })
+    const listing = provider.prepareCall('static', 'local', controller.signal)
+    await starting
+    controller.abort(reason)
+    try {
+      await expect(listing).rejects.toBe(reason)
+    } finally {
+      fail(new Error('late credential failure'))
+    }
+    expect(resolve).toHaveBeenCalledTimes(1)
+  })
+
   it('passes exact route/base context to dynamic auth and discovery', async () => {
     const auth = vi.fn(() => ({ 'x-signature': 'signed' }))
     const discover = vi.fn(() => Promise.resolve([{ id: 'discovered' }]))

@@ -22,13 +22,13 @@ try {
     '  assert.equal(sdk.nativeSdkAbi(domain), revision, domain)',
     '}',
     'assert.equal(new sdk.TurnDriver().advance(0), 1)',
-    'assert.equal(new sdk.ResponsesStream(false).open(0), 0)',
-    'assert.equal(new sdk.ChatStreamPolicy().followChoice(0), true)',
-    'assert.equal(new sdk.AnthropicStream(false).nativeOwner(11), -1)',
-    'assert.equal(new sdk.GeminiStream().nextIndex(), 0)',
+    'assert.equal(JSON.parse(new sdk.ResponsesTranslator("Fixture").finish()).error.code, "STREAM_CLOSED")',
+    'assert.equal(JSON.parse(new sdk.ChatTranslator("Fixture", "{}").finish()).error.code, "STREAM_CLOSED")',
+    'assert.equal(JSON.parse(new sdk.AnthropicTranslator("Fixture").finish()).error.code, "STREAM_CLOSED")',
+    'assert.equal(JSON.parse(new sdk.GeminiTranslator("Fixture").finish()).error.code, "STREAM_CLOSED")',
     'assert.equal(new sdk.A2AStream(1, 1).event(1), 0)',
     'assert.deepEqual(sdk.mcpCatalogPlan(Uint32Array.of(0xffffffff, 0, 1)), Uint32Array.of(0))',
-    'assert.equal(sdk.sandboxNarrowAuthority(2, 0), true)',
+    `assert.equal(JSON.parse(sdk.sandboxCall("narrowNetwork", '["allow-all","deny"]', () => 0)).value, "deny")`,
   ].join('\n'), name, JSON.stringify(markers)], { cwd: fixture })
   console.log(`Verified the installed ${name} Node-API binding`)
 } finally {

@@ -1,0 +1,89 @@
+{
+  "options": {
+    "intro": "Workspace rules.",
+    "maxBytes": 150
+  },
+  "files": [
+    {
+      "absolutePath": "/project/AGENTS.md",
+      "displayPath": "AGENTS.md",
+      "content": "Read the guides.",
+      "mtimeMs": 1,
+      "size": 16
+    },
+    {
+      "absolutePath": "/project/copy.md",
+      "displayPath": "copy.md",
+      "content": "   Read the guides.\n",
+      "mtimeMs": 1,
+      "size": 20
+    },
+    {
+      "absolutePath": "/project/src/AGENTS.md",
+      "displayPath": "src/AGENTS.md",
+      "content": "条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条",
+      "mtimeMs": 1,
+      "size": 105
+    }
+  ],
+  "touches": [
+    {
+      "toolName": "read",
+      "rawArguments": "{\"path\":\"src/main.ts\"}",
+      "failed": false
+    },
+    {
+      "toolName": "read",
+      "rawArguments": "{\"skillId\":\"demo\",\"path\":\"guide.md\"}",
+      "failed": false
+    },
+    {
+      "toolName": "read",
+      "rawArguments": "invalid",
+      "failed": false
+    }
+  ],
+  "paths": [
+    "src/main.ts",
+    null,
+    null
+  ],
+  "deduped": [
+    {
+      "absolutePath": "/project/AGENTS.md",
+      "displayPath": "AGENTS.md",
+      "content": "Read the guides.",
+      "mtimeMs": 1,
+      "size": 16
+    },
+    {
+      "absolutePath": "/project/src/AGENTS.md",
+      "displayPath": "src/AGENTS.md",
+      "content": "条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条",
+      "mtimeMs": 1,
+      "size": 105
+    }
+  ],
+  "rendered": {
+    "text": "Workspace rules.\n\nInstructions from: AGENTS.md\n\nRead the guides.\n\nOmitted for the 150-byte instruction budget: src/AGENTS.md.",
+    "revision": "7d95ebd25d7230c6acf3462451531aa37b1a50f7e2d4daba374e382e4b028853",
+    "included": [
+      {
+        "absolutePath": "/project/AGENTS.md",
+        "displayPath": "AGENTS.md",
+        "content": "Read the guides.",
+        "mtimeMs": 1,
+        "size": 16
+      }
+    ],
+    "omitted": [
+      {
+        "absolutePath": "/project/src/AGENTS.md",
+        "displayPath": "src/AGENTS.md",
+        "content": "条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条条",
+        "mtimeMs": 1,
+        "size": 105
+      }
+    ]
+  }
+}

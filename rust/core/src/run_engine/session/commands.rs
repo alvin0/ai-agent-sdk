@@ -1,0 +1,189 @@
+//! Checked wire commands shared by direct and managed runs.
+use super::{Input, Stamp, TraceDetails, observe, usage_policy};
+use crate::run_engine::{self as engine, Completion, report::ModelRecord};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Route {
+    pub(super) provider: String,
+    pub(super) model: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Start {
+    pub(super) model_host: Option<ModelHost>,
+    pub(super) input: Option<Input>,
+    pub(super) lifecycle: Option<super::lifecycle::Identity>,
+    #[serde(skip)]
+    pub(super) lifecycle_delivery: Option<engine::lifecycle_hooks::admission::Delivery>,
+    pub(super) run_id: String,
+    pub(super) trace_id: String,
+    pub(super) report_trace_id: Option<String>,
+    #[serde(default)]
+    pub(super) structured_output: bool,
+    #[serde(default)]
+    pub(super) native_tools: bool,
+    #[serde(default)]
+    pub(super) tools_disabled: bool,
+    #[serde(default)]
+    pub(super) validate_output: bool,
+    pub(super) span_id: Option<String>,
+    pub(super) route: Option<Route>,
+    #[serde(default)]
+    pub(super) encoded_history: bool,
+    #[serde(default)]
+    pub(super) retain_messages: bool,
+    #[serde(default)]
+    pub(super) trace_details: TraceDetails,
+    pub(super) observation: Option<observe::Start>,
+    pub(super) request_limit: Option<engine::model_request_limit::Limit>,
+    #[serde(default)]
+    pub(super) strict_input: engine::model_modality::StrictInput,
+    #[serde(default)]
+    pub(super) prepare_tool_sources: bool,
+    pub(super) session_sources: Option<SourceCapabilities>,
+    #[serde(default)]
+    pub(super) capture_request_catalog: bool,
+    #[serde(default)]
+    pub(super) owned_signal: bool,
+    #[serde(default)]
+    pub(super) resolve_program_contexts: bool,
+    pub(super) programs: Option<engine::program::Config>,
+    pub(super) memory_binding: Option<MemoryBinding>,
+    pub(super) stamp: Stamp,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct MemoryBinding {
+    pub(super) config: super::runtime_memory::Config,
+    pub(super) agent_id: String,
+    pub(super) conversation_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Resume {
+    pub(super) background: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
+    pub(super) replies: Vec<Completion>,
+    pub(super) estimated_usage: Option<usage_policy::Reply>,
+    pub(super) observation: Option<engine::observation::wave::Replies>,
+    pub(super) provider_sequence: Option<engine::observation::LeaseReceipt>,
+    pub(super) stamp: Stamp,
+    #[serde(default)]
+    pub(super) model_report: Option<ModelRecord>,
+    pub(super) accounting_stop: Option<AccountingStop>,
+    #[serde(default)]
+    pub(super) model_timing: Option<ModelTiming>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum AccountingStop {
+    Required,
+    Unavailable,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ModelTiming {
+    pub(super) transport: Option<engine::report::transport::Transport>,
+    pub(super) model_call_id: String,
+    pub(super) span_id: String,
+    pub(super) started: Stamp,
+    pub(super) ended: Stamp,
+    pub(super) first_output_ms: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct AbortStep {
+    pub(super) stamp: Stamp,
+    pub(super) model_report: Option<ModelRecord>,
+    pub(super) model_timing: Option<ModelTiming>,
+    pub(super) provider_sequence: Option<engine::observation::LeaseReceipt>,
+    pub(super) message: Option<String>,
+    pub(super) code: Option<String>,
+    #[serde(default)]
+    pub(super) teardown_expired: bool,
+    #[serde(default)]
+    pub(super) sealed: bool,
+    #[serde(default)]
+    pub(super) before_model_dispatch: bool,
+}
+
+/// Facts captured when the caller registers this run's host capabilities.
+/// Absence means only the public registry interface is available.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub(super) struct ModelHost {
+    pub(super) accounting: bool,
+    pub(super) native: bool,
+    pub(super) report: bool,
+    pub(super) policy: bool,
+    pub(super) observer: bool,
+}
+
+/// Session hosts advertise available callbacks. Direct turns and explicit
+/// Cargo commands can still supply the already planned effect flags.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct SourceCapabilities {
+    skills: bool,
+    runtime: bool,
+    contexts: bool,
+}
+
+impl SourceCapabilities {
+    fn plan(&self, programs: bool) -> (bool, bool, bool) {
+        (
+            self.skills || self.runtime,
+            programs,
+            programs && (self.runtime || self.contexts),
+        )
+    }
+}
+
+impl Start {
+    pub(super) fn admit_sources(&mut self) -> Result<(), engine::Fault> {
+        if let Some(facts) = self.session_sources.take() {
+            if self.prepare_tool_sources || self.capture_request_catalog || self.resolve_program_contexts {
+                return Err(engine::Fault::InvalidConfig);
+            }
+            (
+                self.prepare_tool_sources,
+                self.capture_request_catalog,
+                self.resolve_program_contexts,
+            ) = facts.plan(self.programs.is_some());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SourceCapabilities;
+    #[test]
+    fn resolves_dynamic_and_static_program_contexts_only_for_program_runs() {
+        for (skills, runtime, contexts, prepare, resolve) in [
+            (false, false, false, false, false),
+            (false, false, true, false, true),
+            (true, false, false, true, false),
+            (true, false, true, true, true),
+            (false, true, false, true, true),
+            (false, true, true, true, true),
+            (true, true, false, true, true),
+            (true, true, true, true, true),
+        ] {
+            let facts = SourceCapabilities {
+                skills,
+                runtime,
+                contexts,
+            };
+            assert_eq!(facts.plan(false), (prepare, false, false));
+            assert_eq!(facts.plan(true), (prepare, true, resolve));
+        }
+    }
+}

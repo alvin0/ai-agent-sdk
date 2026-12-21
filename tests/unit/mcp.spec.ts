@@ -120,11 +120,12 @@ describe('MCP integration', () => {
       await connection.connect()
       const before = connection.snapshot({ signal: new AbortController().signal,
         logger: new RecordingLogger() })
-      const generation = (connection as unknown as { current: Client }).current
-      generation.listTools = vi.fn(async () => ({ tools: [
-        { name: 'add', inputSchema: { type: 'object' } },
-        { name: 'extra', inputSchema: { type: 'object' } },
-      ] })) as typeof generation.listTools
+      await connection.withClient<Client, void>(async generation => {
+        generation.listTools = vi.fn(async () => ({ tools: [
+          { name: 'add', inputSchema: { type: 'object' } },
+          { name: 'extra', inputSchema: { type: 'object' } },
+        ] })) as typeof generation.listTools
+      })
       await expect(connection.refreshTools()).rejects.toThrow(/1-tool limit/)
       const after = connection.snapshot({ signal: new AbortController().signal,
         logger: new RecordingLogger() })

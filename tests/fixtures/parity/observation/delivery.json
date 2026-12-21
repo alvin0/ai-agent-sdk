@@ -1,0 +1,80 @@
+{
+  "index": [
+    {
+      "input": [
+        "open",
+        "one",
+        "missing"
+      ],
+      "expected": 0
+    },
+    {
+      "input": [
+        "open",
+        "two",
+        "one"
+      ],
+      "expected": 1
+    },
+    {
+      "input": [
+        "open",
+        "one",
+        "one"
+      ],
+      "expected": 3
+    },
+    {
+      "input": [
+        "latest",
+        "one"
+      ],
+      "expected": 3
+    },
+    {
+      "input": [
+        "latest",
+        "two"
+      ],
+      "expected": 2
+    },
+    {
+      "input": [
+        "latest",
+        "missing"
+      ],
+      "expected": 0
+    },
+    {
+      "input": [
+        "open",
+        "missing",
+        "two"
+      ],
+      "expected": 2
+    }
+  ],
+  "batch": {
+    "schemaVersion": 1,
+    "batchId": "batch-fixture",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "events": []
+  },
+  "memory": {
+    "batchId": "batch-fixture",
+    "accepted": true,
+    "retryable": false
+  },
+  "exports": [
+    {
+      "error": "test exporter failure"
+    },
+    {
+      "ack": {
+        "batchId": "batch-fixture-wrong",
+        "accepted": false,
+        "retryable": false
+      }
+    }
+  ]
+}

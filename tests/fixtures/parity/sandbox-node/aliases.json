@@ -1,0 +1,76 @@
+[
+  {
+    "roots": [
+      "tree"
+    ],
+    "options": {},
+    "expected": {
+      "aliased": [
+        "tree/alias",
+        "tree/branch/nested"
+      ],
+      "complete": true,
+      "examined": 5
+    }
+  },
+  {
+    "roots": [
+      "tree",
+      "tree",
+      "missing"
+    ],
+    "options": {},
+    "expected": {
+      "aliased": [
+        "tree/alias",
+        "tree/branch/nested"
+      ],
+      "complete": false,
+      "examined": 5
+    }
+  },
+  {
+    "roots": [
+      "tree"
+    ],
+    "options": {
+      "maxEntries": 0
+    },
+    "expected": {
+      "aliased": [],
+      "complete": false,
+      "examined": 1
+    }
+  },
+  {
+    "roots": [
+      "tree"
+    ],
+    "options": {
+      "maxDepth": 0
+    },
+    "expected": {
+      "aliased": [
+        "tree/alias"
+      ],
+      "complete": false,
+      "examined": 3
+    }
+  },
+  {
+    "roots": [
+      "original"
+    ],
+    "options": {
+      "maxEntries": 0,
+      "maxDepth": -1
+    },
+    "expected": {
+      "aliased": [
+        "original"
+      ],
+      "complete": true,
+      "examined": 1
+    }
+  }
+]

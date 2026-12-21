@@ -1,0 +1,105 @@
+{
+  "requests": [
+    {
+      "request": {
+        "tenant": "",
+        "message": {
+          "messageId": "first",
+          "contextId": "",
+          "taskId": "",
+          "role": 1,
+          "parts": [
+            {
+              "content": {
+                "$case": "text",
+                "value": "hello"
+              },
+              "filename": "",
+              "mediaType": "text/plain"
+            }
+          ],
+          "metadata": {
+            "teamId": "team",
+            "sender": "lead",
+            "senderAgentId": "lead-id"
+          },
+          "extensions": [],
+          "referenceTaskIds": []
+        },
+        "configuration": {
+          "acceptedOutputModes": [
+            "text/plain",
+            "application/json"
+          ],
+          "returnImmediately": false,
+          "historyLength": 3
+        },
+        "metadata": {
+          "teamId": "team",
+          "sender": "lead"
+        }
+      },
+      "hasPartMetadata": true,
+      "hasPushConfig": true
+    },
+    {
+      "request": {
+        "tenant": "",
+        "message": {
+          "messageId": "second",
+          "contextId": "remote-context",
+          "taskId": "",
+          "role": 1,
+          "parts": [
+            {
+              "content": {
+                "$case": "text",
+                "value": "again"
+              },
+              "filename": "",
+              "mediaType": "text/plain"
+            }
+          ],
+          "metadata": {
+            "teamId": "team",
+            "sender": "lead",
+            "senderAgentId": "lead-id"
+          },
+          "extensions": [],
+          "referenceTaskIds": []
+        },
+        "configuration": {
+          "acceptedOutputModes": [
+            "text/plain",
+            "application/json"
+          ],
+          "returnImmediately": false,
+          "historyLength": 3
+        },
+        "metadata": {
+          "teamId": "team",
+          "sender": "lead"
+        }
+      },
+      "hasPartMetadata": true,
+      "hasPushConfig": true
+    }
+  ],
+  "result": {
+    "kind": "message",
+    "succeeded": true,
+    "text": "ok",
+    "contextId": "remote-context"
+  },
+  "unlinked": [
+    {
+      "status": "unlinked",
+      "alreadyUnlinked": false
+    },
+    {
+      "status": "unlinked",
+      "alreadyUnlinked": true
+    }
+  ],
+  "removals": 1
+}

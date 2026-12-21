@@ -1,0 +1,67 @@
+{
+  "trace": [
+    "headers:fixture",
+    "auth:fixture",
+    "headers:fixture",
+    "auth:fixture",
+    "discover:fixture",
+    "serialize",
+    "serialize"
+  ],
+  "wire": [
+    [
+      "https://fixture.invalid/v1/responses?fixture_key=fixture-value",
+      "Bearer fixture",
+      "route",
+      "{\"model\":\"gpt-6-luna\",\"input\":[],\"reasoning\":{\"summary\":\"auto\"},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"max_output_tokens\":32,\"stream\":true}"
+    ],
+    [
+      "https://fixture.invalid/v1/responses?fixture_key=fixture-value",
+      "Bearer fixture",
+      "route",
+      "{\"model\":\"gpt-6-luna\",\"input\":[],\"reasoning\":{\"summary\":\"auto\"},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"max_output_tokens\":32,\"stream\":true}"
+    ],
+    [
+      "https://fixture.invalid/v1/responses?fixture_key=fixture-value",
+      "Bearer fixture",
+      "route",
+      "{\"model\":\"gpt-6-luna\",\"input\":[],\"reasoning\":{\"summary\":\"auto\"},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"max_output_tokens\":32,\"stream\":true}"
+    ]
+  ],
+  "chunks": [
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    }
+  ],
+  "models": [
+    {
+      "provider": "fixture",
+      "id": "gpt-6-luna",
+      "name": "gpt-6-luna",
+      "maxOutputTokens": 32,
+      "defaultMaxTokens": 32
+    },
+    {
+      "provider": "fixture",
+      "id": "gpt-6-luna",
+      "name": "gpt-6-luna",
+      "maxOutputTokens": 32,
+      "defaultMaxTokens": 32
+    }
+  ]
+}

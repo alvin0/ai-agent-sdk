@@ -1,0 +1,127 @@
+{
+  "generation": {
+    "request": {
+      "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+      "header": "Bearer fixture",
+      "body": {
+        "model": "gemini-2.5-pro",
+        "input": [],
+        "stream": true,
+        "store": true,
+        "generation_config": {}
+      },
+      "response": "event: step.start\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}\n\nevent: step.delta\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"fixture\"}}\n\nevent: step.stop\ndata: {\"event_type\":\"step.stop\",\"index\":0}\n\nevent: interaction.completed\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\"}}\n\n"
+    },
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "fixture"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "fixture"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  "model": {
+    "provider": "gemini",
+    "id": "gemini-2.5-pro",
+    "name": "gemini-2.5-pro"
+  },
+  "batch": {
+    "provider": "gemini",
+    "model": "models/example",
+    "purpose": "retrieval-query",
+    "dimensions": 2,
+    "items": [
+      {
+        "index": 7,
+        "contentParts": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ]
+      }
+    ]
+  },
+  "embeddingModel": {
+    "dimensions": {
+      "state": "supported",
+      "value": [
+        2,
+        3
+      ]
+    },
+    "purposeHandling": {
+      "state": "supported",
+      "value": {
+        "kind": "wire-parameter",
+        "parameter": "taskType"
+      }
+    }
+  },
+  "profile": {
+    "postProcessing": {
+      "kind": "l2-renormalize",
+      "revision": "1"
+    }
+  },
+  "received": {
+    "payload": {
+      "embeddings": [
+        {
+          "values": [
+            3,
+            4
+          ]
+        }
+      ]
+    },
+    "providerRequestId": "fixture"
+  },
+  "request": {
+    "requests": [
+      {
+        "model": "models/example",
+        "content": {
+          "parts": [
+            {
+              "text": "hello"
+            }
+          ]
+        },
+        "taskType": "RETRIEVAL_QUERY",
+        "outputDimensionality": 2
+      }
+    ]
+  },
+  "response": {
+    "vectors": [
+      {
+        "index": 7,
+        "values": [
+          0.6,
+          0.8
+        ]
+      }
+    ],
+    "providerRequestId": "fixture"
+  }
+}

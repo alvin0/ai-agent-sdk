@@ -72,3 +72,74 @@ impl ManagedBatchState {
         self.inner.view().map(Uint32Array::from).map_err(binding_error)
     }
 }
+
+#[derive(Default)]
+#[napi]
+pub struct TeamOrderedSlots {
+    inner: ai_agent_sdk_core::team::OrderedSlots,
+}
+
+#[napi]
+impl TeamOrderedSlots {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[napi]
+    pub fn allocate(&mut self) -> Result<u32> {
+        self.inner
+            .allocate()
+            .ok_or_else(|| binding_error("Team slot capacity exhausted"))
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    pub fn insert(&mut self, slot: u32) {
+        self.inner.insert(slot);
+    }
+
+    #[napi]
+    pub fn retain(&mut self, slot: u32, limit: u32) -> u32 {
+        self.inner.retain(slot, limit as usize)
+    }
+
+    #[napi]
+    pub fn remove(&mut self, slot: u32) -> bool {
+        self.inner.remove(slot)
+    }
+
+    #[napi]
+    pub fn slots(&self) -> Uint32Array {
+        Uint32Array::from(self.inner.slots())
+    }
+
+    #[napi]
+    pub fn drain(&mut self, limit: u32) -> Uint32Array {
+        Uint32Array::from(self.inner.drain(limit as usize))
+    }
+}
+
+#[napi]
+pub struct TeamRosterState {
+    inner: ai_agent_sdk_core::team::Roster,
+}
+
+#[napi]
+impl TeamRosterState {
+    #[napi(constructor)]
+    pub fn new(id: String, limit: f64) -> Self {
+        Self {
+            inner: ai_agent_sdk_core::team::Roster::new(id, limit),
+        }
+    }
+
+    #[napi]
+    pub fn apply(&mut self, command: String) -> Result<String> {
+        self.inner.apply(&command).map_err(binding_error)
+    }
+}

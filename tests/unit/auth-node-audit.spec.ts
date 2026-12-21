@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileCodexAuthStore } from '../../packages/auth-node/src/codex-store.ts'
 import { fileCopilotAuthStore } from '../../packages/auth-node/src/copilot-store.ts'
-import { Http2SessionPool, Http2UnsupportedError } from '../../packages/auth-node/src/http2/pool.ts'
+import { Http2ClosedError, Http2SessionPool, Http2UnsupportedError } from '../../packages/auth-node/src/http2/pool.ts'
 import { createNodeHttp2Fetch } from '../../packages/auth-node/src/http2/fetch.ts'
 import { MAX_TIMER_MS } from '@alvin0/ai-agent-sdk-core'
 import { withCredentialFileLock } from '../../packages/auth-node/src/common/credential-file.ts'
@@ -142,7 +142,7 @@ describe('auth-node synthetic lifecycle audit', () => {
     lease.release()
     complete()
     await closing
-    expect(Reflect.get(pool, 'sessions').size).toBe(0)
+    await expect(pool.acquire('https://synthetic.example.test')).rejects.toBeInstanceOf(Http2ClosedError)
   })
 
   it.each([false, true])('keeps explicit close referenced after automatic close %s', async automatic => {
@@ -215,7 +215,7 @@ describe('auth-node synthetic lifecycle audit', () => {
     expect(leases.filter(lease => Object.is(lease.session, first))).toHaveLength(2)
     for (const lease of leases) lease.release()
     await pool.close()
-    expect(Reflect.get(pool, 'limits').size).toBe(0)
+    expect(leases.every(lease => lease.session.closed)).toBe(true)
     expect(first.listenerCount('remoteSettings')).toBe(1)
   })
 
@@ -232,9 +232,14 @@ describe('auth-node synthetic lifecycle audit', () => {
     await rejected
     expect(session.destroyed).toBe(true)
     expect(session.listenerCount('remoteSettings')).toBe(1)
-    expect(Reflect.get(pool, 'limits').size).toBe(0)
-    expect(Reflect.get(pool, 'sessions').size).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
+    const next = new SyntheticSession()
+    connect.mockReturnValue(next)
+    const acquiringNext = pool.acquire('https://synthetic.example.test')
+    next.ready()
+    const lease = await acquiringNext
+    expect(lease.session).toBe(next)
+    lease.release()
     await pool.close()
   })
 
@@ -253,15 +258,23 @@ describe('auth-node synthetic lifecycle audit', () => {
       lease.release()
       lease.session.destroy()
     }
-    expect(Reflect.get(pool, 'limits').size).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
+    const next = new SyntheticSession()
+    next.remoteSettings.maxConcurrentStreams = 100
+    const opened = connect.mock.calls.length
+    connect.mockReturnValue(next)
+    const pending = Array.from({ length: 11 }, () => pool.acquire('https://synthetic-0.example.test'))
+    next.ready()
+    const leases = await Promise.all(pending)
+    expect(connect).toHaveBeenCalledTimes(opened + 1)
+    for (const lease of leases) lease.release()
     await pool.close()
-    expect(Reflect.get(pool, 'limits').size).toBe(0)
   })
 
   it('closes an idle session immediately when it receives GOAWAY', async () => {
     vi.useFakeTimers()
     const session = new SyntheticSession()
+    session.remoteSettings.maxConcurrentStreams = 1
     connect.mockReturnValue(session)
     const pool = new Http2SessionPool({ maxStreamsPerSession: 100, idleTimeoutMs: 30000, connectTimeoutMs: 1000 })
     const acquiring = pool.acquire('https://synthetic.example.test')
@@ -270,8 +283,18 @@ describe('auth-node synthetic lifecycle audit', () => {
     lease.release()
     session.emit('goaway')
     expect(session.closed).toBe(true)
-    expect(Reflect.get(pool, 'limits').size).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
+    const next = new SyntheticSession()
+    next.remoteSettings.maxConcurrentStreams = 100
+    connect.mockReturnValue(next)
+    const pending = Array.from({ length: 2 }, () => pool.acquire('https://synthetic.example.test'))
+    next.ready()
+    const leases = await Promise.all(pending)
+    expect(connect).toHaveBeenCalledTimes(2)
+    for (const lease of leases) {
+      expect(lease.session).toBe(next)
+      lease.release()
+    }
     await pool.close()
   })
 

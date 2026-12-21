@@ -1,0 +1,117 @@
+[
+  [
+    "decide",
+    "fixture"
+  ],
+  [
+    "observed",
+    "responses"
+  ],
+  [
+    "responses",
+    "defaults"
+  ],
+  [
+    "responses",
+    "path",
+    {
+      "from": "responses",
+      "sampling": true,
+      "maxOutputTokens": true,
+      "structuredOutputs": true,
+      "store": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ]
+    }
+  ],
+  [
+    "responses",
+    "serialize",
+    {
+      "from": "responses",
+      "sampling": true,
+      "maxOutputTokens": true,
+      "structuredOutputs": true,
+      "store": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ]
+    }
+  ],
+  [
+    "codec",
+    {
+      "id": "responses",
+      "dialect": {
+        "from": "responses",
+        "sampling": true,
+        "maxOutputTokens": true,
+        "structuredOutputs": true,
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ]
+      }
+    }
+  ],
+  [
+    "decide",
+    "fixture"
+  ],
+  [
+    "observed",
+    "chat-completions"
+  ],
+  [
+    "chat",
+    "defaults"
+  ],
+  [
+    "chat",
+    "path",
+    {
+      "from": "chat",
+      "sampling": true,
+      "tools": true,
+      "streamUsage": true,
+      "systemRole": "system",
+      "parallelToolCalls": false,
+      "reasoningFormat": false,
+      "maxTokensField": "max_tokens",
+      "structuredOutputs": "json-schema"
+    }
+  ],
+  [
+    "chat",
+    "serialize",
+    {
+      "from": "chat",
+      "sampling": true,
+      "tools": true,
+      "streamUsage": true,
+      "systemRole": "system",
+      "parallelToolCalls": false,
+      "reasoningFormat": false,
+      "maxTokensField": "max_tokens",
+      "structuredOutputs": "json-schema"
+    }
+  ],
+  [
+    "codec",
+    {
+      "id": "chat",
+      "dialect": {
+        "from": "chat",
+        "sampling": true,
+        "tools": true,
+        "streamUsage": true,
+        "systemRole": "system",
+        "parallelToolCalls": false,
+        "reasoningFormat": false,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema"
+      }
+    }
+  ]
+]

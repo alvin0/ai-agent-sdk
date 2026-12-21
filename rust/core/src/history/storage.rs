@@ -1,0 +1,172 @@
+//! History storage limits and restore planning.
+use crate::io::bridge::policy::{Effect, Fault};
+use serde_json::{Value, json};
+
+const DEFAULT_ENTRIES: u64 = 100_000;
+const DEFAULT_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
+const DEFAULT_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
+fn read_limit(input: Option<&Value>, name: &str, default: u64) -> Result<u64, Fault> {
+    let Some(value) = input else {
+        return Ok(default);
+    };
+    value
+        .as_u64()
+        .filter(|value| (1..=MAX_SAFE_INTEGER).contains(value))
+        .ok_or_else(|| Fault::new("RangeError", format!("history {name} must be a positive safe integer")))
+}
+
+pub(crate) fn limits(host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let mut read = |name, default| {
+        let value = host(name, Value::Null)?;
+        if value.is_null() {
+            return Ok(default);
+        }
+        read_limit(Some(&value), name, default)
+    };
+    let max_entries = read("maxEntries", DEFAULT_ENTRIES)?;
+    let max_entry_bytes = read("maxEntryBytes", DEFAULT_ENTRY_BYTES)?;
+    let max_bytes = read("maxBytes", DEFAULT_BYTES)?;
+    if max_entry_bytes > max_bytes {
+        return Err(Fault::new(
+            "RangeError",
+            "history maxEntryBytes must not exceed maxBytes",
+        ));
+    }
+    Ok(json!({ "maxEntries": max_entries, "maxEntryBytes": max_entry_bytes, "maxBytes": max_bytes }))
+}
+
+fn restore(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    if input.get("object").and_then(Value::as_bool) != Some(true) {
+        return Err(Fault::new("TypeError", "history snapshot must be an object"));
+    }
+    if host("version", Value::Null)?.as_u64() != Some(1) {
+        return Err(Fault::new("TypeError", "unsupported history snapshot version"));
+    }
+    let length = host("entries", Value::Null)?;
+    let length = length
+        .as_u64()
+        .ok_or_else(|| Fault::new("TypeError", "history snapshot entries must be an array"))?;
+    let max_entries = read_limit(input.get("maxEntries"), "maxEntries", DEFAULT_ENTRIES)?;
+    if length > max_entries {
+        return Err(Fault::new(
+            "RangeError",
+            format!("history snapshot exceeds the {max_entries}-entry limit"),
+        ));
+    }
+    Ok(Value::Null)
+}
+
+fn timestamp(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let path = input.get("path").and_then(Value::as_str).unwrap_or_default();
+    let text = input
+        .get("value")
+        .and_then(Value::as_str)
+        .filter(|value| !crate::provider_http::policy::js_trim(value).is_empty())
+        .ok_or_else(|| Fault::new("TypeError", format!("{path} must be a non-empty string")))?;
+    if host("canonicalDate", json!(text))?.as_str() != Some(text) {
+        return Err(Fault::new("TypeError", format!("{path} must be an ISO timestamp")));
+    }
+    Ok(Value::Null)
+}
+
+pub(crate) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    match operation {
+        "historyLimits" => limits(host),
+        "historyRestore" => restore(input, host),
+        "historyCapacity" => capacity(input),
+        "historyTimestamp" => timestamp(input, host),
+        _ => Err(Fault::new("TypeError", "Unknown history storage operation")),
+    }
+}
+
+/// Measure entry and aggregate limits in journal order.
+pub fn check_bytes(sizes: &[f64], mut total: f64, max_entry_bytes: f64, max_bytes: f64) -> [f64; 2] {
+    for &size in sizes {
+        if size > max_entry_bytes {
+            return [1.0, total];
+        }
+        total += size;
+        if total > max_bytes {
+            return [2.0, total];
+        }
+    }
+    [0.0, total]
+}
+
+fn capacity(input: &Value) -> Result<Value, Fault> {
+    let number = |index| input.get(index).and_then(Value::as_u64).unwrap_or_default();
+    let max = number(2);
+    if number(0).saturating_add(number(1)) > max {
+        return Err(Fault::new(
+            "RangeError",
+            format!("history reached its {max}-entry limit"),
+        ));
+    }
+    Ok(Value::Null)
+}
+
+/// Select old images in journal order and apply host-provided substitutions.
+pub(crate) fn prune(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let counts = input
+        .get("counts")
+        .and_then(Value::as_array)
+        .ok_or_else(|| Fault::new("TypeError", "Missing history image counts"))?;
+    let total: u64 = counts.iter().filter_map(Value::as_u64).sum();
+    let limit = input.get("limit").and_then(Value::as_u64).unwrap_or_default();
+    let mut remaining = if input.get("keepLatest") == Some(&Value::Bool(true)) {
+        total.saturating_sub(limit)
+    } else {
+        limit
+    };
+    let mut images_pruned = 0;
+    let mut bytes_saved = 0.0;
+    let mut byte_delta = 0.0;
+    for (index, value) in counts.iter().enumerate() {
+        if remaining == 0 {
+            break;
+        }
+        let count = remaining.min(value.as_u64().unwrap_or_default());
+        if count == 0 {
+            continue;
+        }
+        let metrics = host("prune", json!([index, count]))?;
+        let removed = metrics.get(0).and_then(Value::as_u64).unwrap_or_default();
+        remaining = remaining.saturating_sub(removed);
+        images_pruned += removed;
+        bytes_saved += metrics.get(1).and_then(Value::as_f64).unwrap_or_default();
+        byte_delta += metrics.get(2).and_then(Value::as_f64).unwrap_or_default();
+    }
+    Ok(json!({ "imagesPruned": images_pruned, "bytesSaved": bytes_saved, "byteDelta": byte_delta }))
+}
+
+/// Non-JSON primitives carry a typeof tag and, for numbers outside JSON,
+/// their JS spelling. Never invoke an object's toJSON to classify a limit.
+pub(crate) fn limit_value(field: &Value) -> Value {
+    match field.get(0).and_then(Value::as_str) {
+        Some("undefined" | "null") => Value::Null,
+        Some("number") => field.get(1).filter(|v| v.is_number()).unwrap_or(field).clone(),
+        _ => field.clone(),
+    }
+}
+
+pub fn admission(packet: &str) -> String {
+    static DEFAULTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if packet == r#"[["undefined"],["undefined"],["undefined"]]"# {
+        return DEFAULTS.get_or_init(|| admission_packet(packet)).clone();
+    }
+    admission_packet(packet)
+}
+
+fn admission_packet(packet: &str) -> String {
+    let Ok(values) = serde_json::from_str::<[Value; 3]>(&crate::js_json_utf16::encode(packet)) else {
+        return json!({"error":{"kind":"TypeError","message":"invalid history limit packet"}}).to_string();
+    };
+    let mut fields = values.iter().map(limit_value);
+    match limits(&mut |_, _| Ok(fields.next().unwrap_or(Value::Null))) {
+        Ok(resolved) => json!({"limits":resolved,"first":1,"afterFirst":2,"surface":"append","generation":0}),
+        Err(fault) => json!({"error":{"kind":fault.name,"message":fault.message}}),
+    }
+    .to_string()
+}

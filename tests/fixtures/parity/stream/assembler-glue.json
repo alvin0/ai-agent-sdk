@@ -1,0 +1,34 @@
+{
+  "chunks": [
+    {
+      "type": "text-delta",
+      "index": 9,
+      "text": "\ud800",
+      "phase": "answer"
+    },
+    {
+      "type": "text-delta",
+      "index": 9,
+      "text": "é"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "text",
+      "text": "\ud800é",
+      "phase": "answer"
+    }
+  ],
+  "projected": [
+    {
+      "index": 9,
+      "block": {
+        "type": "text",
+        "text": "final"
+      },
+      "beforeNativeCall": false
+    }
+  ],
+  "reads": 0,
+  "retained": true
+}

@@ -1,0 +1,54 @@
+[
+  {
+    "busy": 0,
+    "queued": 0,
+    "count": 4,
+    "maxWorkers": 2,
+    "maxQueued": 2,
+    "trace": [
+      "reserve:w0,w1,w2,w3",
+      "start:w0",
+      "start:w1",
+      "queue:w2",
+      "queue:w3"
+    ],
+    "error": null
+  },
+  {
+    "busy": 1,
+    "queued": 1,
+    "count": 3,
+    "maxWorkers": 2,
+    "maxQueued": 2,
+    "trace": [
+      "reject:w0",
+      "reject:w1",
+      "reject:w2"
+    ],
+    "error": "spawn_agents queue overflow: 1 free slots, 1 queued (maxWorkers=2, maxQueued=2); requested 3"
+  },
+  {
+    "busy": 2,
+    "queued": 2,
+    "count": 1,
+    "maxWorkers": 2,
+    "maxQueued": 2,
+    "trace": [
+      "reject:w0"
+    ],
+    "error": "spawn_agents queue overflow: 0 free slots, 2 queued (maxWorkers=2, maxQueued=2); requested 1"
+  },
+  {
+    "busy": 3,
+    "queued": 0,
+    "count": 2,
+    "maxWorkers": 2,
+    "maxQueued": 2,
+    "trace": [
+      "reserve:w0,w1",
+      "queue:w0",
+      "queue:w1"
+    ],
+    "error": null
+  }
+]

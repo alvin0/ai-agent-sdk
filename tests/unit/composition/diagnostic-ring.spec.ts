@@ -82,10 +82,36 @@ describe('bounded runtime diagnostic ring', () => {
     expect(view.evictedBytes).toBe(new TextEncoder().encode(stringify(inner)).byteLength)
   })
 
+  it('measures again if the event was prepared with a custom serializer', () => {
+    const stringify = JSON.stringify
+    JSON.stringify = value => {
+      const json = stringify(value)
+      return value !== null && typeof value === 'object' && 'eventId' in value ? json + ' ' : json
+    }
+    let value: ReturnType<typeof prepared>
+    try {
+      value = prepared()
+    } finally {
+      JSON.stringify = stringify
+    }
+    const ring = new DiagnosticRing()
+    expect(ring.record(value)).toBe(true)
+    expect(ring.snapshot().retainedBytes).toBe(new TextEncoder().encode(stringify(value)).byteLength)
+  })
+
   it('compacts its internal cursor without changing FIFO ordering or identity', () => {
     const ring = new DiagnosticRing({ maxEvents: 3 }), values = Array.from({ length: 1_000 }, (_, index) => prepared(index + 1))
     for (const value of values) ring.record(value)
     expect(ring.snapshot().events).toEqual(values.slice(-3))
     expect(ring.snapshot()).toMatchObject({ retainedEvents: 3, evictedEvents: 997 })
   })
+})
+
+it('seals without returning the snapshot even when called twice', () => {
+  const ring = new DiagnosticRing()
+  ring.record(prepared())
+  expect(ring.seal()).toBeUndefined()
+  const snapshot = ring.snapshot()
+  expect(ring.seal()).toBeUndefined()
+  expect(ring.snapshot()).toBe(snapshot)
 })

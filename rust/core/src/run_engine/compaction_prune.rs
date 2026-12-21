@@ -1,0 +1,141 @@
+//! Plan one text-only prune while retaining the tool result's recorded metadata.
+use super::{
+    Fault, HistoryEvent,
+    history_log::Write,
+    history_surface::{Operation, Replacement, Sequence},
+};
+use crate::{js_json_utf16, memory::plan_compaction_prune, model::Message};
+use serde_json::Value;
+
+const MARKER: &str = "\n…[tool result pruned for context]…\n";
+
+pub(super) fn prune(
+    event: &HistoryEvent,
+    sequence: Sequence,
+    max: u32,
+    compaction_id: &str,
+) -> Result<Option<[Write<HistoryEvent>; 2]>, Fault> {
+    let HistoryEvent::ToolResult {
+        call_id,
+        message,
+        result,
+    } = event
+    else {
+        return Ok(None);
+    };
+    let widths = words(message)
+        .map(|points| count(points.len()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let windows = plan_compaction_prune(f64::from(max), &widths).map_err(|_| Fault::InvalidHistorySnapshot)?;
+    let [before, after, plan @ ..] = windows.as_slice() else {
+        return Ok(None);
+    };
+    let (windows, []) = plan.as_chunks::<3>() else {
+        return Err(Fault::InvalidHistorySnapshot);
+    };
+    let mut message = message.clone();
+    rewrite(&mut message, windows)?;
+    message.extra.insert(
+        "id".into(),
+        Value::String(format!("{compaction_id}:pruned:{}", sequence.value())),
+    );
+    Ok(Some([
+        Write {
+            event: HistoryEvent::CompactionPrune {
+                call_id: call_id.clone(),
+                original_seq: sequence.value(),
+                chars_before: checked(*before)?,
+                chars_after: checked(*after)?,
+            },
+            surface_op: Operation::default(),
+        },
+        Write {
+            event: HistoryEvent::ToolResult {
+                call_id: call_id.clone(),
+                message,
+                result: result.clone(),
+            },
+            surface_op: Operation::Replace(
+                Replacement::explicit(vec![sequence]).map_err(|_| Fault::InvalidHistorySnapshot)?,
+            ),
+        },
+    ]))
+}
+
+fn words(message: &Message) -> impl Iterator<Item = Vec<usize>> + '_ {
+    message
+        .content
+        .iter()
+        .filter(|block| block.kind == "tool-result")
+        .filter_map(|block| block.fields.get("content").and_then(Value::as_array))
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|item| item.get("text").and_then(Value::as_str))
+        .map(point_widths)
+}
+
+fn point_widths(text: &str) -> Vec<usize> {
+    char::decode_utf16(js_json_utf16::units(text))
+        .map(|unit| unit.map_or(1, char::len_utf16))
+        .collect()
+}
+
+fn rewrite(message: &mut Message, windows: &[[f64; 3]]) -> Result<(), Fault> {
+    let fields = message
+        .content
+        .iter_mut()
+        .filter(|block| block.kind == "tool-result")
+        .filter_map(|block| block.fields.get_mut("content").and_then(Value::as_array_mut))
+        .flatten()
+        .filter_map(Value::as_object_mut)
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|block| block.get_mut("text"));
+    for (value, &[kind, head, tail]) in fields.zip(windows) {
+        if kind == 0.0 {
+            continue;
+        }
+        let text = value.as_str().ok_or(Fault::InvalidHistorySnapshot)?;
+        let points = point_widths(text);
+        let head_units = points
+            .iter()
+            .take(usize::try_from(checked(head)?).map_err(|_| Fault::IdExhausted)?)
+            .sum();
+        let taken = js_json_utf16::truncate(text, head_units);
+        if kind == 1.0 {
+            *value = Value::String(taken);
+            continue;
+        }
+        let tail_units: usize = points
+            .iter()
+            .rev()
+            .take(usize::try_from(checked(tail)?).map_err(|_| Fault::IdExhausted)?)
+            .sum();
+        let units = js_json_utf16::units(text);
+        let tail = units
+            .get(units.len().saturating_sub(tail_units)..)
+            .ok_or(Fault::InvalidHistorySnapshot)?;
+        *value = Value::String(format!(
+            "{taken}{MARKER}{}",
+            js_json_utf16::from_units(tail.iter().copied())
+        ));
+    }
+    Ok(())
+}
+
+fn count(value: usize) -> Result<u32, Fault> {
+    u32::try_from(value).map_err(|_| Fault::IdExhausted)
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "checks bounded whole character count"
+)]
+fn checked(value: f64) -> Result<u32, Fault> {
+    if (0.0..=f64::from(u32::MAX)).contains(&value) && value.fract() == 0.0 {
+        Ok(value as u32)
+    } else {
+        Err(Fault::InvalidHistorySnapshot)
+    }
+}

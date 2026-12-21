@@ -1,0 +1,417 @@
+{
+  "seed": 1689,
+  "defaults": [
+    {
+      "input": {
+        "contextWindow": 9007199254740992,
+        "maxTokens": 0,
+        "inputModalities": [
+          "document",
+          "text"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "maxTokens": 9007199254740992,
+        "inputModalities": []
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.maxTokens must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "maxTokens": 0.5,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.maxTokens must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 9007199254740992,
+        "maxTokens": "32",
+        "inputModalities": [
+          "image",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 4096,
+        "maxTokens": 4096
+      },
+      "outcome": {
+        "value": {
+          "contextWindow": 4096,
+          "maxTokens": 4096
+        }
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 9007199254740992,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 9007199254740992,
+        "maxTokens": 0.5
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 0,
+        "maxTokens": "32",
+        "inputModalities": [
+          "document",
+          "text"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "maxTokens": 0.5,
+        "inputModalities": [
+          "image",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.maxTokens must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 4096,
+        "maxTokens": 4096,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      },
+      "outcome": {
+        "value": {
+          "contextWindow": 4096,
+          "maxTokens": 4096,
+          "inputModalities": [
+            "text",
+            "image"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 16,
+        "maxTokens": 4096,
+        "inputModalities": []
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.inputModalities must be non-empty and unique"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 4096,
+        "maxTokens": 16,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      },
+      "outcome": {
+        "value": {
+          "contextWindow": 4096,
+          "maxTokens": 16,
+          "inputModalities": [
+            "text",
+            "image"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 9007199254740991,
+        "maxTokens": 9007199254740991,
+        "inputModalities": []
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.inputModalities must be non-empty and unique"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 0.5,
+        "maxTokens": 4096,
+        "inputModalities": [
+          "image",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "maxTokens": 4096,
+        "inputModalities": [
+          "document",
+          "text"
+        ]
+      },
+      "outcome": {
+        "value": {
+          "maxTokens": 4096,
+          "inputModalities": [
+            "document",
+            "text"
+          ]
+        }
+      }
+    },
+    {
+      "input": {},
+      "outcome": {
+        "value": {}
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 0,
+        "maxTokens": 9007199254740991,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": null,
+        "inputModalities": [
+          "document",
+          "text"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 16,
+        "maxTokens": 0,
+        "inputModalities": []
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.maxTokens must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": "32",
+        "maxTokens": "32",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 9007199254740992,
+        "maxTokens": "32"
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.contextWindow must be a positive safe integer"
+      }
+    },
+    {
+      "input": {
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "outcome": {
+        "value": {
+          "inputModalities": [
+            "text"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 4096,
+        "maxTokens": 4096,
+        "inputModalities": []
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.inputModalities must be non-empty and unique"
+      }
+    },
+    {
+      "input": {
+        "contextWindow": 9007199254740991,
+        "maxTokens": 0.5,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      },
+      "outcome": {
+        "name": "RangeError",
+        "message": "ModelRegistry defaults.maxTokens must be a positive safe integer"
+      }
+    }
+  ],
+  "adapters": [
+    {
+      "input": {
+        "id": "api",
+        "name": ""
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": "api",
+        "name": "Provider"
+      },
+      "outcome": {
+        "value": null
+      }
+    },
+    {
+      "input": {
+        "id": "api",
+        "name": null
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": "other",
+        "name": ""
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": "other",
+        "name": "Provider"
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": "other",
+        "name": null
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": null,
+        "name": ""
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": null,
+        "name": "Provider"
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    },
+    {
+      "input": {
+        "id": null,
+        "name": null
+      },
+      "outcome": {
+        "name": "ModelError",
+        "message": "adapter metadata for route \"api\" must preserve its id and carry a non-empty name",
+        "code": "INVALID_ADAPTER"
+      }
+    }
+  ]
+}

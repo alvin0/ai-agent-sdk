@@ -1,0 +1,257 @@
+[
+  {
+    "operation": "imagePlaceholder",
+    "input": {
+      "type": "image",
+      "source": {
+        "kind": "url",
+        "url": "https://example.test/cat.png"
+      }
+    },
+    "value": "[image omitted: the selected model does not accept image input (https://example.test/cat.png)]"
+  },
+  {
+    "operation": "documentPlaceholder",
+    "input": {
+      "type": "document",
+      "source": {
+        "kind": "file",
+        "fileId": "doc"
+      },
+      "filename": "report.pdf"
+    },
+    "value": "[document omitted: the selected model does not accept document input (report.pdf)]"
+  },
+  {
+    "operation": "hasImage",
+    "input": [
+      {
+        "type": "native-tool-call",
+        "id": "tool",
+        "name": "search",
+        "content": [
+          {
+            "type": "image",
+            "source": {
+              "kind": "url",
+              "url": "https://example.test/cat.png"
+            }
+          },
+          {
+            "type": "document",
+            "source": {
+              "kind": "file",
+              "fileId": "doc"
+            },
+            "filename": "report.pdf"
+          }
+        ]
+      }
+    ],
+    "value": true
+  },
+  {
+    "operation": "hasDocument",
+    "input": [
+      {
+        "type": "native-tool-call",
+        "id": "tool",
+        "name": "search",
+        "content": [
+          {
+            "type": "image",
+            "source": {
+              "kind": "url",
+              "url": "https://example.test/cat.png"
+            }
+          },
+          {
+            "type": "document",
+            "source": {
+              "kind": "file",
+              "fileId": "doc"
+            },
+            "filename": "report.pdf"
+          }
+        ]
+      }
+    ],
+    "value": true
+  },
+  {
+    "operation": "hasDocument",
+    "input": [
+      {
+        "type": "image",
+        "source": {
+          "kind": "url",
+          "url": "https://example.test/cat.png"
+        }
+      }
+    ],
+    "value": false
+  },
+  {
+    "operation": "projectImages",
+    "input": [
+      {
+        "id": "1",
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "native-tool-call",
+            "id": "tool",
+            "name": "search",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.test/cat.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "file",
+                  "fileId": "doc"
+                },
+                "filename": "report.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "role": "assistant",
+        "source": {
+          "kind": "app"
+        },
+        "content": []
+      }
+    ],
+    "value": [
+      {
+        "id": "1",
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "native-tool-call",
+            "id": "tool",
+            "name": "search",
+            "content": [
+              {
+                "type": "text",
+                "text": "[image omitted: the selected model does not accept image input (https://example.test/cat.png)]"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "file",
+                  "fileId": "doc"
+                },
+                "filename": "report.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "role": "assistant",
+        "source": {
+          "kind": "app"
+        },
+        "content": []
+      }
+    ]
+  },
+  {
+    "operation": "projectDocuments",
+    "input": [
+      {
+        "id": "1",
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "native-tool-call",
+            "id": "tool",
+            "name": "search",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.test/cat.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "file",
+                  "fileId": "doc"
+                },
+                "filename": "report.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "role": "assistant",
+        "source": {
+          "kind": "app"
+        },
+        "content": []
+      }
+    ],
+    "value": [
+      {
+        "id": "1",
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "native-tool-call",
+            "id": "tool",
+            "name": "search",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.test/cat.png"
+                }
+              },
+              {
+                "type": "text",
+                "text": "[document omitted: the selected model does not accept document input (report.pdf)]"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "role": "assistant",
+        "source": {
+          "kind": "app"
+        },
+        "content": []
+      }
+    ]
+  }
+]

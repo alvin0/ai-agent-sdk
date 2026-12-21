@@ -140,3 +140,24 @@ describe('captureTransportConnection (Requirement 13.1)', () => {
     expect(captured.models).toEqual(['model-a'])
   })
 })
+
+it('validates live transport and SSE bounds in order and stops on the first error', async () => {
+  const { resolveSseLimits } = await import('../../../packages/provider-http/src/base/http-types.ts')
+  const { markCapturedConnection } = await import('../../../packages/provider-http/src/transport/connection.ts')
+  const reads: string[] = []
+  let count = 0
+  const connection = markCapturedConnection({
+    ...connectionOf(), streamIdleTimeoutMs: 1000, models: [],
+    get maxRequestBytes() { reads.push('request'); return count },
+    get maxResponseBytes() { reads.push('response'); return 10 },
+    get maxSseEvents() { reads.push('events'); return count },
+    get maxSseEventChars() { reads.push('chars'); return 12 },
+  })
+  expect(() => resolveTransportLimits(connection)).toThrow(/maxRequestBytes/)
+  expect(() => resolveSseLimits(connection)).toThrow(/maxSseEvents/)
+  expect(reads).toEqual(['request', 'events'])
+  count = 2
+  expect(resolveTransportLimits(connection).maxResponseBytes).toBe(10)
+  expect(resolveSseLimits(connection)).toEqual({ maxEvents: 2, maxEventChars: 12 })
+  expect(reads).toEqual(['request', 'events', 'request', 'response', 'events', 'chars'])
+})

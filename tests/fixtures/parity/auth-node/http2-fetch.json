@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "POST",
+    "headers": {
+      "authorization": "test-auth",
+      "cookie": "test=1",
+      "content-type": "text/plain",
+      "x-trace": "fixture"
+    },
+    "body": "payload"
+  },
+  "redirect": {
+    "status": 303,
+    "location": "http://example.invalid/finished"
+  },
+  "fallback": {
+    "captured": [
+      {
+        "url": "http://example.invalid/finished",
+        "method": "GET",
+        "headers": {
+          "x-trace": "fixture"
+        },
+        "hasBody": false
+      }
+    ],
+    "sameFailure": true
+  },
+  "closed": {
+    "message": "fetch failed",
+    "cause": {
+      "name": "Http2ClosedError",
+      "message": "HTTP/2 fetch has been closed"
+    }
+  }
+}

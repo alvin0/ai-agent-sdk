@@ -1,0 +1,101 @@
+use crate::io::bridge::{PolicyEffect, PolicyResult, callback_error, policy_fault};
+use crate::io::{AbortSignal, Host};
+use serde_json::{Value, json};
+
+pub(super) fn preflight(host: &mut PolicyEffect<'_>) -> PolicyResult {
+    for step in [
+        "abort",
+        "providerIdentities",
+        "exporterIdentities",
+        "generationMethods",
+        "embeddingMethods",
+        "exporterMethods",
+    ] {
+        host(step, Value::Null)?;
+    }
+    Ok(Value::Null)
+}
+
+pub async fn close(host: &impl Host, signal: &AbortSignal) -> PolicyResult {
+    let ends = step(host, signal, "quiescence", Value::Null).await?;
+    step(host, signal, "disposeEmbeddings", Value::Null).await?;
+    let rows = step(host, signal, "closingComponents", Value::Null).await?;
+    let count = |key| rows.get(key).and_then(Value::as_u64).unwrap_or_default();
+    for index in (0..count("teams")).rev() {
+        step(host, signal, "closeTeam", json!(index)).await?;
+    }
+    if count("sessions") != 0 {
+        step(host, signal, "closeSessions", Value::Null).await?;
+    }
+    for index in (0..count("providers")).rev() {
+        let clock = step(host, signal, "closeClock", Value::Null).await?;
+        let expired = deadline_reached(&clock, 0, 1);
+        let action = if expired { "providerTimedOut" } else { "closeProvider" };
+        step(host, signal, action, json!(index)).await?;
+    }
+    for name in [
+        "observationDeadline",
+        "flushObservation",
+        "sealObservation",
+        "closeExporters",
+        "finishClose",
+    ] {
+        step(host, signal, name, Value::Null).await?;
+    }
+    Ok(ends)
+}
+
+pub async fn startup(host: &impl Host, signal: &AbortSignal) -> PolicyResult {
+    let status = step(host, signal, "activate", Value::Null).await?;
+    let failure = if status.is_null() {
+        let status = step(host, signal, "ready", Value::Null).await?;
+        if status.is_null() {
+            let admission = step(host, signal, "startupAdmission", Value::Null).await?;
+            if admission.get(0) == Some(&Value::Bool(true)) {
+                json!({"failureCode": "CAPABILITY_STARTUP_ABORTED", "stage": "activation", "reason": "aborted"})
+            } else if deadline_reached(&admission, 1, 2) {
+                json!({"failureCode": "CAPABILITY_STARTUP_TIMEOUT", "stage": "activation", "reason": "timed-out"})
+            } else {
+                return Ok(Value::Null);
+            }
+        } else {
+            status
+        }
+    } else {
+        status
+    };
+    let count = step(host, signal, "beginRollback", Value::Null)
+        .await?
+        .as_u64()
+        .unwrap_or_default();
+    let mut cleanup = failure
+        .get("cleanup")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for index in (0..count).rev() {
+        cleanup.push(step(host, signal, "rollbackProvider", json!(index)).await?);
+    }
+    let exporters = step(host, signal, "rollbackExporters", Value::Null).await?;
+    cleanup.extend(exporters.as_array().into_iter().flatten().cloned());
+    let mut failure = failure
+        .as_object()
+        .cloned()
+        .ok_or_else(|| policy_fault("Error", "Invalid startup report"))?;
+    failure.insert("cleanup".into(), json!(cleanup));
+    Err(Value::Object(failure))
+}
+
+fn deadline_reached(samples: &Value, now: usize, deadline: usize) -> bool {
+    samples
+        .get(now)
+        .and_then(Value::as_f64)
+        .zip(samples.get(deadline).and_then(Value::as_f64))
+        .is_some_and(|(now, deadline)| now >= deadline)
+}
+
+async fn step(host: &impl Host, signal: &AbortSignal, kind: &str, payload: Value) -> PolicyResult {
+    host.call("composition", json!([kind, payload]), signal)
+        .await
+        .map_err(callback_error)
+}

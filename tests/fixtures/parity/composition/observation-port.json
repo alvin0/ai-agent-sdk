@@ -1,0 +1,42 @@
+{
+  "rejected": {
+    "status": "rejected",
+    "durable": false,
+    "boundary": "none",
+    "reason": "processor-failed"
+  },
+  "delivered": {
+    "status": "accepted",
+    "durable": true,
+    "boundary": "local-durable"
+  },
+  "closed": {
+    "status": "rejected",
+    "durable": false,
+    "boundary": "none",
+    "reason": "closed"
+  },
+  "calls": [
+    "transform",
+    "transform",
+    "stage",
+    "export",
+    "transform"
+  ],
+  "events": [
+    {
+      "status": "success",
+      "processed": true
+    }
+  ],
+  "health": {
+    "state": "closed",
+    "processorFailures": 1,
+    "exported": 1,
+    "lastFailure": {
+      "type": "Error",
+      "code": "OBSERVATION_PROCESSOR_FAILED",
+      "message": "Observation processor did not complete"
+    }
+  }
+}

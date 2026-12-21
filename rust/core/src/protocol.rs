@@ -2,8 +2,11 @@
 
 use std::{collections::HashSet, fmt};
 
+pub mod admission_codes;
 pub mod assembly;
+pub mod block_codes;
 pub mod blocks;
+pub mod window;
 
 const WINDOW_MAX_EVENTS: f64 = 64.0;
 const WINDOW_BYTE_RADIX: f64 = 65_536.0;
@@ -47,11 +50,11 @@ impl TryFrom<f64> for ChunkKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Admission {
-    Publish = 0,
-    Suppress = 1,
-    EventLimit = 2,
-    ByteLimit = 3,
-    AfterFinish = 4,
+    Publish = admission_codes::PUBLISH,
+    Suppress = admission_codes::SUPPRESS,
+    EventLimit = admission_codes::EVENT_LIMIT,
+    ByteLimit = admission_codes::BYTE_LIMIT,
+    AfterFinish = admission_codes::AFTER_FINISH,
 }
 
 /// Per-response order, resource and visibility tracking for streamed chunks.

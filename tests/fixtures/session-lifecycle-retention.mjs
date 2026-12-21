@@ -1,6 +1,6 @@
+import './core-source-rust-runtime.mjs'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { AgentSession } from '../../packages/core/src/agent/define/session.ts'
 import { runtimeSessionConfiguration } from '../../packages/core/src/agent/define/session/runtime-binding.ts'
 import { createMemorySpillStore } from '../../packages/core/src/agent/tool/output-budget/memory-store.ts'
 import { defineMemoryStore } from '../../packages/core/src/composition/memory/definition.ts'
@@ -26,11 +26,14 @@ const agent = runtime.agent({ id: 'lifecycle-retention', instructions: 'Reply ok
 const sessions = []
 const lifecycles = []
 const ended = []
-const original = AgentSession.prototype.createRunHandle
-AgentSession.prototype.createRunHandle = function (...args) {
-  sessions.push(new WeakRef(this))
-  lifecycles.push(new WeakRef(this.lifecycle))
-  return original.apply(this, args)
+// Capture the sessions actually registered for runtime shutdown. The owned
+// stream no longer passes through the private createRunHandle adapter.
+const tracker = runtime.sessionLifecycles
+const original = tracker.add
+tracker.add = function (session, ref) {
+  sessions.push(new WeakRef(session))
+  lifecycles.push(new WeakRef(session.lifecycle))
+  return original.call(this, session, ref)
 }
 
 async function run(label, options) {
@@ -47,6 +50,8 @@ async function runDropped(count) {
     started.push(await run(`dropped ${index}`))
   }
   assert.equal(runtime.sessionLifecycles.size, count + 1)
+  assert.equal(sessions.length, count)
+  assert.equal(lifecycles.length, count)
   for (const session of started) sessions.push(new WeakRef(session))
 }
 
@@ -93,6 +98,6 @@ try {
   assert.deepEqual({ retained, ended }, { retained: { sessions: 0, lifecycles: 0, tracked: 1 },
     ended: [['explicit', 'close'], ['live', 'close']] })
 } finally {
-  AgentSession.prototype.createRunHandle = original
+  delete tracker.add
   await runtime.close()
 }

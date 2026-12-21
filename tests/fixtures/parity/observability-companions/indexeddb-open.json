@@ -1,0 +1,109 @@
+[
+  {
+    "mode": "ready",
+    "args": [
+      "queue",
+      1
+    ],
+    "schema": [
+      {
+        "name": "events",
+        "options": {
+          "keyPath": [
+            "runId",
+            "sequence"
+          ]
+        },
+        "indexes": [
+          [
+            "eventId",
+            "eventId",
+            {
+              "unique": true
+            }
+          ],
+          [
+            "priorityOrder",
+            [
+              "priority",
+              "order"
+            ]
+          ],
+          [
+            "order",
+            "order",
+            {
+              "unique": true
+            }
+          ],
+          [
+            "batchId",
+            "batchId"
+          ]
+        ]
+      },
+      {
+        "name": "batches",
+        "options": {
+          "keyPath": "batchId"
+        },
+        "indexes": [
+          [
+            "order",
+            "order",
+            {
+              "unique": true
+            }
+          ]
+        ]
+      },
+      {
+        "name": "meta",
+        "options": {
+          "keyPath": "key"
+        },
+        "indexes": []
+      }
+    ],
+    "closes": 1,
+    "outcome": "ready"
+  },
+  {
+    "mode": "blocked",
+    "args": [
+      "queue",
+      1
+    ],
+    "schema": [],
+    "closes": 1,
+    "outcome": {
+      "name": "BrowserObservationError",
+      "code": "OBSERVABILITY_EXPORT_FAILED",
+      "message": "browser observation database upgrade is blocked"
+    }
+  },
+  {
+    "mode": "timeout",
+    "args": [
+      "queue",
+      1
+    ],
+    "schema": [],
+    "closes": 1,
+    "outcome": {
+      "name": "BrowserObservationError",
+      "code": "OBSERVABILITY_EXPORT_FAILED",
+      "message": "browser observation database open timed out"
+    }
+  },
+  {
+    "mode": "throw",
+    "args": [
+      "queue",
+      1
+    ],
+    "schema": [],
+    "closes": 0,
+    "outcome": "same error"
+  }
+]

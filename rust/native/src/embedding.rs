@@ -18,6 +18,11 @@ pub fn embedding_token_limit(limit: f64) -> bool {
     request::token_limit_applies(limit)
 }
 
+#[napi(js_name = "embeddingPositiveInteger")]
+pub fn embedding_positive_integer(value: f64) -> bool {
+    embedding::usable_limit(value)
+}
+
 #[napi]
 pub fn embedding_token_violations(env: Env, estimates: Float64ArraySlice<'_>, limit: f64) -> Result<Uint32Array> {
     let estimates = prepare_typed_array(&env, &estimates)?;

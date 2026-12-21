@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['../../tests/vitest-rust-runtime.ts'],
     include: [
       '../../tests/unit/responses-serialize.spec.ts',
       '../../tests/unit/responses-translate.spec.ts',

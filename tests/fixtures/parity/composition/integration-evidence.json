@@ -1,0 +1,112 @@
+{
+  "rows": [
+    {},
+    {
+      "integrationSchemaVersion": 2,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one"
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "kind": "logical-start"
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "kind": "logical-terminal",
+      "status": "success",
+      "durationMs": 0.5
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "kind": "logical-terminal",
+      "status": "unknown",
+      "durationMs": 0,
+      "errorCode": " E"
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "attemptId": "first",
+      "attemptNumber": 1,
+      "kind": "attempt-start"
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "attemptId": "first",
+      "attemptNumber": 0,
+      "kind": "attempt-start"
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "attemptId": "first",
+      "attemptNumber": 1,
+      "kind": "attempt-terminal",
+      "status": "error",
+      "durationMs": 15,
+      "errorCode": "FAILED"
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "provider",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "attemptId": "first",
+      "attemptNumber": 1,
+      "kind": "attempt-terminal",
+      "status": "private",
+      "durationMs": 1
+    },
+    {
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "ééééééééééééééééééééééééééééééééé",
+      "integrationOperation": "catalog",
+      "operationId": "one",
+      "kind": "logical-start"
+    }
+  ],
+  "outcomes": [
+    false,
+    {
+      "name": "TypeError",
+      "message": "Invalid integration evidence"
+    },
+    true,
+    true,
+    {
+      "name": "TypeError",
+      "message": "Invalid integration evidence"
+    },
+    true,
+    {
+      "name": "TypeError",
+      "message": "Invalid integration evidence"
+    },
+    true,
+    {
+      "name": "TypeError",
+      "message": "Invalid integration evidence"
+    },
+    {
+      "name": "TypeError",
+      "message": "Invalid integration evidence"
+    }
+  ]
+}

@@ -64,17 +64,19 @@ fn valid_limit<E>(field: Field, read: &mut impl FnMut(Field, Read) -> Result<f64
 }
 
 pub fn valid_text(units: &[u16], identifier: bool) -> bool {
+    valid_units(units.iter().copied(), identifier)
+}
+
+pub(crate) fn valid_units(mut units: impl Iterator<Item = u16>, identifier: bool) -> bool {
     if !identifier {
-        return units.iter().copied().any(|unit| !is_js_whitespace(unit));
+        return units.any(|unit| !is_js_whitespace(unit));
     }
     let ascii = |unit| u8::try_from(unit).ok();
-    let Some((&head, tail)) = units.split_first() else {
+    let Some(head) = units.next() else {
         return false;
     };
     ascii(head).is_some_and(|value| value.is_ascii_alphabetic())
-        && tail
-            .iter()
-            .copied()
+        && units
             .all(|unit| ascii(unit).is_some_and(|value| value.is_ascii_alphanumeric() || matches!(value, b'_' | b'-')))
 }
 

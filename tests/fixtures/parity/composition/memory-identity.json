@@ -1,0 +1,87 @@
+{
+  "keys": [
+    {
+      "scope": {
+        "kind": "fixed",
+        "key": "literal:µ"
+      },
+      "agent": "",
+      "conversation": "",
+      "result": "literal:µ"
+    },
+    {
+      "scope": {
+        "kind": "conversation",
+        "namespace": "ns:µ"
+      },
+      "agent": "sample:agent",
+      "conversation": "session:1",
+      "result": "[\"ai-agent-sdk-memory\",1,\"ns:µ\",\"sample:agent\",\"session:1\"]"
+    },
+    {
+      "scope": {
+        "kind": "conversation",
+        "namespace": "ns"
+      },
+      "agent": "",
+      "conversation": "session",
+      "error": {
+        "name": "TypeError",
+        "message": "Memory key identity is invalid"
+      }
+    }
+  ],
+  "resume": [
+    {
+      "result": true
+    },
+    {
+      "binding": "demo",
+      "error": {
+        "name": "AgentSdkError",
+        "code": "MEMORY_BINDING_MISMATCH",
+        "message": "The supplied memory binding does not match the persisted session"
+      }
+    },
+    {
+      "id": "demo",
+      "error": {
+        "name": "AgentSdkError",
+        "code": "MEMORY_BINDING_REQUIRED",
+        "message": "The persisted memory binding must be supplied to resume this session"
+      }
+    },
+    {
+      "id": "demo",
+      "binding": "demo",
+      "result": true
+    },
+    {
+      "id": "demo",
+      "binding": "other",
+      "error": {
+        "name": "AgentSdkError",
+        "code": "MEMORY_BINDING_MISMATCH",
+        "message": "The supplied memory binding does not match the persisted session"
+      }
+    },
+    {
+      "id": null,
+      "binding": "demo",
+      "error": {
+        "name": "AgentSdkError",
+        "code": "MEMORY_BINDING_MISMATCH",
+        "message": "The supplied memory binding does not match the persisted session"
+      }
+    },
+    {
+      "accessor": true,
+      "binding": "demo",
+      "error": {
+        "name": "AgentSdkError",
+        "code": "MEMORY_BINDING_MISMATCH",
+        "message": "The supplied memory binding does not match the persisted session"
+      }
+    }
+  ]
+}

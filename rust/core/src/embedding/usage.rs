@@ -21,6 +21,25 @@ impl EmbeddingUsageValidation {
         self.invalid_fields != 0 || self.overflow || self.input_tokens.is_none()
     }
 
+    pub(crate) fn public_record(self) -> serde_json::Value {
+        use serde_json::json;
+        let invalid_fields: Vec<_> = [(INVALID_INPUT, "inputTokens"), (INVALID_TOTAL, "totalTokens")]
+            .into_iter()
+            .filter_map(|(flag, key)| (self.invalid_fields & flag != 0).then_some(key))
+            .collect();
+        let mut report = json!({
+            "invalidFields": invalid_fields, "complete": !self.malformed(), "overflow": self.overflow,
+        });
+        if let (Some(input), Some(report)) = (self.input_tokens, report.as_object_mut()) {
+            let mut counters = serde_json::Map::from_iter([("inputTokens".into(), json!(input))]);
+            if let Some(total) = self.total_tokens {
+                counters.insert("totalTokens".into(), json!(total));
+            }
+            report.insert("reported".into(), serde_json::Value::Object(counters));
+        }
+        report
+    }
+
     /// Numeric representation shared by the Native and WASM adapters.
     pub fn encode(self) -> [f64; 3] {
         let flags = self.invalid_fields | if self.overflow { OVERFLOW } else { 0 };
@@ -54,6 +73,16 @@ pub fn normalize_embedding_usage(input: Option<f64>, total: Option<f64>) -> Embe
             .into_iter()
             .flatten()
             .any(|value| value > MAX_SAFE_INTEGER),
+    }
+}
+
+pub(crate) fn coverage(batches: f64, readable: f64) -> &'static str {
+    if readable <= 0.0 {
+        "missing"
+    } else if readable >= batches {
+        "complete"
+    } else {
+        "partial"
     }
 }
 
@@ -116,7 +145,7 @@ impl EmbeddingUsageRollup {
         Ok(warnings)
     }
 
-    fn offer_row(&mut self, [attempts, input, total, present]: [f64; 4]) -> u8 {
+    pub(crate) fn offer_row(&mut self, [attempts, input, total, present]: [f64; 4]) -> u8 {
         if valid_counter(attempts) && attempts > 0.0 {
             self.provider_attempts += attempts;
         }
@@ -153,12 +182,10 @@ impl EmbeddingUsageRollup {
     /// Coverage (0 missing, 1 partial, 2 complete), readable batches, attempts,
     /// input tokens, total tokens (NaN when a readable batch omitted total), and provider inputs.
     pub fn finish(&self, batches: f64) -> [f64; 6] {
-        let coverage = if self.batches_with_usage <= 0.0 {
-            0.0
-        } else if self.batches_with_usage >= batches {
-            2.0
-        } else {
-            1.0
+        let coverage = match coverage(batches, self.batches_with_usage) {
+            "missing" => 0.0,
+            "complete" => 2.0,
+            _ => 1.0,
         };
         [
             coverage,
@@ -173,6 +200,34 @@ impl EmbeddingUsageRollup {
             self.inputs_from_provider,
         ]
     }
+}
+
+pub(crate) fn report(rollup: &EmbeddingUsageRollup, count: f64, input_count: f64) -> serde_json::Value {
+    use serde_json::{Map, Value, json};
+    let [coverage, readable, attempts, input, total, provider] = rollup.finish(count);
+    let status = if coverage == 2.0 {
+        "complete"
+    } else if coverage == 1.0 {
+        "partial"
+    } else {
+        "missing"
+    };
+    let mut report = Map::from_iter([("status".into(), json!(status))]);
+    if coverage == 2.0 {
+        let mut tokens = Map::from_iter([("inputTokens".into(), json!(input))]);
+        if !total.is_nan() {
+            tokens.insert("totalTokens".into(), json!(total));
+        }
+        report.insert("tokens".into(), Value::Object(tokens));
+    }
+    report.extend([
+        ("batches".into(), json!(count)),
+        ("batchesWithUsage".into(), json!(readable)),
+        ("providerAttempts".into(), json!(attempts)),
+        ("inputsFromCache".into(), json!(input_count - provider)),
+        ("inputsFromProvider".into(), json!(provider)),
+    ]);
+    Value::Object(report)
 }
 
 /// Fold a small logical call in one pass over its metadata. The input starts

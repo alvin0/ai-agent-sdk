@@ -1,0 +1,119 @@
+{
+  "snapshot": {
+    "version": 1,
+    "entries": [
+      {
+        "seq": 1,
+        "event": {
+          "kind": "user",
+          "message": {
+            "content": [
+              {
+                "type": "text",
+                "text": "Keep the constraints."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "02c417a6-a7fb-49a3-bb83-2218f13b39c4"
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 2,
+        "event": {
+          "kind": "assistant",
+          "message": {
+            "role": "assistant",
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "m"
+            },
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "dump",
+                "name": "dump",
+                "arguments": "{}"
+              }
+            ],
+            "id": "1b318492-10e8-414c-bb9b-6c0aaabfbfe4"
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 3,
+        "event": {
+          "kind": "tool-call",
+          "callId": "dump",
+          "name": "dump",
+          "rawArguments": "{}"
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 4,
+        "event": {
+          "kind": "tool-result",
+          "callId": "dump",
+          "result": {
+            "isError": false,
+            "value": "safe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\n",
+            "content": [
+              {
+                "type": "text",
+                "text": "safe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\n"
+              }
+            ]
+          },
+          "message": {
+            "role": "user",
+            "source": {
+              "kind": "tool",
+              "name": "dump",
+              "callId": "dump"
+            },
+            "content": [
+              {
+                "type": "tool-result",
+                "toolCallId": "dump",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "safe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\n"
+                  }
+                ]
+              }
+            ],
+            "id": "85cfcc4e-b03f-4bd9-b42c-6f63c191365c"
+          }
+        },
+        "surfaceOp": "append"
+      }
+    ]
+  },
+  "options": {
+    "observationThresholdBytes": 256,
+    "summaryBytes": 256,
+    "fullRequests": 2
+  },
+  "rounds": [
+    "safe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\n",
+    "safe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\n",
+    "[Observation stored. ID: spill:dump:1; bytes: 910]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log \n[Preview; omitted text is retrievable]\n",
+    "[Observation stored. ID: spill:dump:1; bytes: 910]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log 😀\nsafe log \n[Preview; omitted text is retrievable]\n"
+  ],
+  "metrics": {
+    "packedObservations": 2,
+    "verifiedReductions": 0,
+    "rejectedReductions": 0,
+    "compactedMilestones": 0,
+    "skippedMilestones": 0,
+    "estimatedTokensSaved": 266
+  }
+}

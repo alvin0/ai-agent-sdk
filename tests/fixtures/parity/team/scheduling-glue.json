@@ -1,0 +1,18 @@
+{
+  "names": [
+    "producer",
+    "first"
+  ],
+  "overlaps": [
+    "'producer' also writes src/file"
+  ],
+  "afterDependency": [],
+  "draining": true,
+  "starts": [
+    "first",
+    "first:started",
+    "second",
+    "second:started"
+  ],
+  "released": false
+}

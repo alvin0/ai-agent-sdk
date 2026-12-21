@@ -1,0 +1,295 @@
+[
+  {
+    "runner": "bwrap",
+    "replies": [
+      {
+        "status": 0,
+        "stdout": "bubblewrap 0.11.9"
+      }
+    ],
+    "accepted": false,
+    "calls": [
+      {
+        "program": "bwrap",
+        "args": [
+          "--version"
+        ],
+        "options": {
+          "timeout": 25,
+          "encoding": "utf8",
+          "stdio": [
+            "ignore",
+            "pipe",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      }
+    ]
+  },
+  {
+    "runner": "bwrap",
+    "replies": [
+      {
+        "status": 0,
+        "stderr": "bubblewrap 0.12.0"
+      },
+      {
+        "status": 0
+      }
+    ],
+    "accepted": true,
+    "calls": [
+      {
+        "program": "bwrap",
+        "args": [
+          "--version"
+        ],
+        "options": {
+          "timeout": 25,
+          "encoding": "utf8",
+          "stdio": [
+            "ignore",
+            "pipe",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      },
+      {
+        "program": "bwrap",
+        "args": [
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--proc",
+          "/proc",
+          "--unshare-pid",
+          "--unshare-ipc",
+          "--unshare-user",
+          "--new-session",
+          "--die-with-parent",
+          "--cap-drop",
+          "ALL",
+          "--json-status-fd",
+          "3",
+          "--chdir",
+          "/workspace",
+          "--",
+          "true"
+        ],
+        "options": {
+          "timeout": 25,
+          "stdio": [
+            "ignore",
+            "ignore",
+            "ignore",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      }
+    ]
+  },
+  {
+    "runner": "bwrap-restricted",
+    "replies": [
+      {
+        "status": 0,
+        "stdout": "bwrap 1.0.0"
+      },
+      {
+        "status": 1
+      }
+    ],
+    "accepted": false,
+    "calls": [
+      {
+        "program": "bwrap",
+        "args": [
+          "--version"
+        ],
+        "options": {
+          "timeout": 25,
+          "encoding": "utf8",
+          "stdio": [
+            "ignore",
+            "pipe",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      },
+      {
+        "program": "bwrap",
+        "args": [
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--unshare-pid",
+          "--unshare-ipc",
+          "--unshare-user",
+          "--new-session",
+          "--die-with-parent",
+          "--cap-drop",
+          "ALL",
+          "--json-status-fd",
+          "3",
+          "--chdir",
+          "/workspace",
+          "--",
+          "true"
+        ],
+        "options": {
+          "timeout": 25,
+          "stdio": [
+            "ignore",
+            "ignore",
+            "ignore",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      }
+    ]
+  },
+  {
+    "runner": "bwrap-restricted",
+    "replies": [
+      {
+        "status": 0,
+        "stdout": "bwrap 1.0.0"
+      },
+      "throws"
+    ],
+    "accepted": false,
+    "calls": [
+      {
+        "program": "bwrap",
+        "args": [
+          "--version"
+        ],
+        "options": {
+          "timeout": 25,
+          "encoding": "utf8",
+          "stdio": [
+            "ignore",
+            "pipe",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      },
+      {
+        "program": "bwrap",
+        "args": [
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--unshare-pid",
+          "--unshare-ipc",
+          "--unshare-user",
+          "--new-session",
+          "--die-with-parent",
+          "--cap-drop",
+          "ALL",
+          "--json-status-fd",
+          "3",
+          "--chdir",
+          "/workspace",
+          "--",
+          "true"
+        ],
+        "options": {
+          "timeout": 25,
+          "stdio": [
+            "ignore",
+            "ignore",
+            "ignore",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      }
+    ]
+  },
+  {
+    "runner": "bwrap",
+    "replies": [
+      "throws"
+    ],
+    "accepted": false,
+    "calls": [
+      {
+        "program": "bwrap",
+        "args": [
+          "--version"
+        ],
+        "options": {
+          "timeout": 25,
+          "encoding": "utf8",
+          "stdio": [
+            "ignore",
+            "pipe",
+            "pipe"
+          ],
+          "windowsHide": true
+        }
+      }
+    ]
+  },
+  {
+    "runner": "seatbelt",
+    "replies": [
+      {
+        "status": 0
+      }
+    ],
+    "accepted": true,
+    "calls": [
+      {
+        "program": "/usr/bin/sandbox-exec",
+        "args": [
+          "-p",
+          "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\"))",
+          "true"
+        ],
+        "options": {
+          "timeout": 25,
+          "stdio": "ignore",
+          "windowsHide": true
+        }
+      }
+    ]
+  },
+  {
+    "runner": "seatbelt",
+    "replies": [
+      {
+        "status": 1
+      }
+    ],
+    "accepted": false,
+    "calls": [
+      {
+        "program": "/usr/bin/sandbox-exec",
+        "args": [
+          "-p",
+          "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\"))",
+          "true"
+        ],
+        "options": {
+          "timeout": 25,
+          "stdio": "ignore",
+          "windowsHide": true
+        }
+      }
+    ]
+  }
+]

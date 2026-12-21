@@ -79,3 +79,8 @@ pub fn agent_answer_directive(phase: u32, callback: FactReader<'_>) -> Result<u3
     let phase = answer::AnswerPhase::try_from(phase).map_err(crate::binding_error)?;
     answer::answer_directive(phase, |fact| callback.apply((), fact as u32)).map(|directive| directive as u32)
 }
+
+#[napi(ts_args_type = "read: (fact: number) => number")]
+pub fn agent_stream_header(callback: FactReader<'_>) -> Result<f64> {
+    ai_agent_sdk_core::agent_loop::validation::validate_header(|fact| callback.apply((), fact))
+}

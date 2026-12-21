@@ -1,0 +1,335 @@
+{
+  "catalog": {
+    "fresh": {
+      "provider": {
+        "id": "a",
+        "route": "a",
+        "name": "A",
+        "pluginId": "plugin",
+        "family": "example"
+      },
+      "state": "fresh",
+      "revision": "catalog-1",
+      "models": [
+        {
+          "provider": "a",
+          "id": "m",
+          "name": "M"
+        }
+      ],
+      "observedAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-01T00:00:01.010Z"
+    },
+    "reused": true,
+    "stale": {
+      "provider": {
+        "id": "a",
+        "route": "a",
+        "name": "A",
+        "pluginId": "plugin",
+        "family": "example"
+      },
+      "state": "stale",
+      "revision": "catalog-2",
+      "models": [
+        {
+          "provider": "a",
+          "id": "m",
+          "name": "M"
+        }
+      ],
+      "observedAt": "1970-01-01T00:00:01.015Z",
+      "retryAt": "1970-01-01T00:00:01.018Z",
+      "error": {
+        "code": "MODEL_CATALOG_UNAVAILABLE",
+        "stage": "model-catalog",
+        "message": "Model catalog refresh did not complete",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    "backedOff": true,
+    "unavailable": {
+      "provider": {
+        "id": "a",
+        "route": "a",
+        "name": "A",
+        "pluginId": "plugin",
+        "family": "example"
+      },
+      "state": "unavailable",
+      "revision": "catalog-3",
+      "models": [],
+      "observedAt": "1970-01-01T00:00:01.031Z",
+      "retryAt": "1970-01-01T00:00:01.037Z",
+      "error": {
+        "code": "MODEL_CATALOG_UNAVAILABLE",
+        "stage": "model-catalog",
+        "message": "Model catalog refresh did not complete",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    "calls": 3
+  },
+  "events": [
+    {
+      "schemaVersion": 1,
+      "eventId": "abababababababababababababababab",
+      "sequence": 1,
+      "name": "sdk.log",
+      "phase": "point",
+      "occurredAt": "1970-01-01T00:00:01.031Z",
+      "monotonicMs": 0,
+      "priority": "normal",
+      "resource": {
+        "serviceName": "example"
+      },
+      "correlation": {
+        "traceId": "abababababababababababababababab",
+        "spanId": "abababababababab",
+        "parentSpanId": null,
+        "runId": "abababababababababababababababab"
+      },
+      "data": {
+        "level": "info",
+        "message": "hello",
+        "scope": "example",
+        "fields": {
+          "component": "test"
+        }
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "abababababababababababababababab",
+      "sequence": 2,
+      "name": "sdk.log",
+      "phase": "point",
+      "occurredAt": "1970-01-01T00:00:01.032Z",
+      "monotonicMs": 1,
+      "priority": "critical",
+      "resource": {
+        "serviceName": "example"
+      },
+      "correlation": {
+        "traceId": "abababababababababababababababab",
+        "spanId": "abababababababab",
+        "parentSpanId": null,
+        "runId": "abababababababababababababababab"
+      },
+      "data": {
+        "level": "error",
+        "message": "failed",
+        "scope": "example",
+        "fields": {
+          "component": "test",
+          "branch": 2
+        }
+      }
+    }
+  ],
+  "sessionEvents": {
+    "projected": [
+      {
+        "runId": "run",
+        "traceId": "trace",
+        "sequence": 1,
+        "schemaVersion": 1,
+        "type": "commentary-delta",
+        "text": "step",
+        "index": 3,
+        "phase": "commentary",
+        "blockId": "span:3"
+      },
+      {
+        "runId": "run",
+        "traceId": "trace",
+        "sequence": 2,
+        "schemaVersion": 1,
+        "type": "tool-result",
+        "callId": "call",
+        "name": "example",
+        "status": "rejected",
+        "output": {
+          "isError": true,
+          "error": {
+            "code": "TOOL_DENIED"
+          }
+        }
+      },
+      {
+        "runId": "run",
+        "traceId": "trace",
+        "sequence": 3,
+        "schemaVersion": 1,
+        "type": "usage",
+        "usage": {},
+        "report": {
+          "status": "success",
+          "usage": {}
+        }
+      }
+    ],
+    "repeated": "A runtime run handle can only be iterated once",
+    "aborts": 1
+  },
+  "result": {
+    "runId": "run",
+    "traceId": "trace",
+    "completed": true,
+    "stopReason": "stop",
+    "endReason": {
+      "kind": "stop"
+    },
+    "text": "done",
+    "output": {
+      "answer": 1
+    },
+    "usage": {
+      "examples": 1
+    },
+    "report": {
+      "runId": "run",
+      "traceId": "trace",
+      "status": "success",
+      "usage": {
+        "examples": 1
+      }
+    }
+  },
+  "sessionConfig": {
+    "order": [
+      "assert",
+      "track",
+      "configure"
+    ],
+    "overrides": {
+      "maxTurns": 3
+    },
+    "forwarded": {
+      "runtimeLimits": {
+        "observerTimeoutMs": 25
+      },
+      "conversationId": "conversation"
+    },
+    "observerTimeoutMs": 25,
+    "provider": "a",
+    "model": "gpt-6-luna",
+    "maxTokens": 5,
+    "oneShot": true,
+    "owned": true,
+    "foreign": false
+  },
+  "failover": {
+    "order": [
+      "setup:one",
+      "setup:two",
+      "failover",
+      "close:two",
+      "close:one"
+    ],
+    "routes": [
+      "failover"
+    ],
+    "defaultModel": {
+      "provider": "failover",
+      "id": "gpt-6-luna"
+    }
+  },
+  "embeddingInput": {
+    "items": [
+      {
+        "index": 0,
+        "contentParts": [
+          {
+            "type": "text",
+            "text": "plain"
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "contentParts": [
+          {
+            "type": "text",
+            "text": "Xin chào"
+          }
+        ]
+      }
+    ],
+    "identity": "same-space"
+  },
+  "native": {
+    "input": [
+      {
+        "type": "native",
+        "name": "web-search",
+        "allowedDomains": [
+          "example.com"
+        ],
+        "userLocation": {
+          "city": "Hanoi"
+        },
+        "searchContentTypes": [
+          "text",
+          "image"
+        ]
+      },
+      {
+        "type": "native",
+        "name": "image-generation",
+        "quality": "high",
+        "partialImages": 2
+      }
+    ],
+    "tools": [
+      {
+        "type": "native",
+        "name": "web-search",
+        "allowedDomains": [
+          "example.com"
+        ],
+        "userLocation": {
+          "city": "Hanoi"
+        },
+        "searchContentTypes": [
+          "text",
+          "image"
+        ]
+      },
+      {
+        "type": "native",
+        "name": "image-generation",
+        "quality": "high",
+        "partialImages": 2
+      }
+    ],
+    "choice": {
+      "type": "native",
+      "name": "web-search"
+    },
+    "invalid": {
+      "message": "Provider-native tool configuration is invalid",
+      "code": "NATIVE_TOOL_CONFIG_INVALID"
+    }
+  }
+}

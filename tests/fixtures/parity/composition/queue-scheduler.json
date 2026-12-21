@@ -1,0 +1,76 @@
+{
+  "steps": [
+    {
+      "status": "timed-out",
+      "requiredComplete": false,
+      "complete": false,
+      "reachedBoundary": "none",
+      "targetItems": 3,
+      "pendingRequired": 3,
+      "pendingItems": 3,
+      "batchStatuses": []
+    },
+    {
+      "status": "incomplete",
+      "requiredComplete": false,
+      "complete": false,
+      "reachedBoundary": "none",
+      "targetItems": 3,
+      "pendingRequired": 1,
+      "pendingItems": 1,
+      "batchStatuses": [
+        [
+          "partial"
+        ],
+        [
+          "complete"
+        ]
+      ]
+    },
+    {
+      "status": "complete",
+      "requiredComplete": true,
+      "complete": true,
+      "reachedBoundary": "local-durable",
+      "targetItems": 1,
+      "pendingRequired": 0,
+      "pendingItems": 0,
+      "batchStatuses": [
+        [
+          "complete"
+        ]
+      ]
+    },
+    {
+      "status": "closed",
+      "requiredComplete": false,
+      "complete": false,
+      "reachedBoundary": "none",
+      "targetItems": 0,
+      "pendingRequired": 0,
+      "pendingItems": 0,
+      "batchStatuses": []
+    }
+  ],
+  "seen": [
+    [
+      "00000000000000000000000000000001",
+      "00000000000000000000000000000002"
+    ],
+    [
+      "00000000000000000000000000000003"
+    ],
+    [
+      "00000000000000000000000000000001",
+      "00000000000000000000000000000002"
+    ]
+  ],
+  "sameRetry": true,
+  "health": {
+    "exported": 3,
+    "exporterFailures": 0,
+    "flushTimeouts": 1,
+    "requiredFailure": false,
+    "lastExportAt": "1970-01-01T00:00:01.000Z"
+  }
+}

@@ -1,0 +1,136 @@
+[
+  {
+    "input": null,
+    "limit": 100,
+    "error": "chunk must be an object with a type"
+  },
+  {
+    "input": {
+      "type": "text-delta",
+      "index": -1,
+      "text": "bad index"
+    },
+    "limit": 100,
+    "error": "chunk index must be a non-negative safe integer"
+  },
+  {
+    "input": {
+      "type": "reasoning-delta",
+      "index": 0,
+      "text": "bad kind",
+      "kind": "custom"
+    },
+    "limit": 100,
+    "error": "reasoning delta kind is invalid"
+  },
+  {
+    "input": {
+      "type": "text-delta",
+      "index": 0,
+      "text": "bad phase",
+      "phase": "custom"
+    },
+    "limit": 100,
+    "error": "text phase is invalid"
+  },
+  {
+    "input": {
+      "type": "usage",
+      "usage": {
+        "inputTokens": 1,
+        "outputTokens": 1,
+        "totalTokens": 2
+      }
+    },
+    "limit": 100,
+    "error": null
+  },
+  {
+    "input": {
+      "type": "usage-progress",
+      "usage": {
+        "reasoningTokens": 1.5
+      }
+    },
+    "limit": 100,
+    "error": "usage reasoningTokens must be a non-negative safe integer"
+  },
+  {
+    "input": {
+      "type": "finish",
+      "reason": {
+        "kind": "error",
+        "failure": {
+          "code": "ERROR",
+          "message": "failed"
+        }
+      }
+    },
+    "limit": 100,
+    "error": null
+  },
+  {
+    "input": {
+      "type": "finish",
+      "reason": {
+        "kind": "error",
+        "failure": {
+          "code": "ERROR"
+        }
+      }
+    },
+    "limit": 100,
+    "error": "finish failure is invalid"
+  },
+  {
+    "input": {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "image",
+        "source": {
+          "kind": "data",
+          "data": "bad"
+        }
+      }
+    },
+    "limit": 100,
+    "error": "image source kind is invalid"
+  },
+  {
+    "input": {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "tool-result",
+        "toolCallId": "call",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    },
+    "limit": 1,
+    "error": "content block tree exceeds 1 nodes"
+  },
+  {
+    "input": {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "tool-result",
+        "toolCallId": "call",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    },
+    "limit": 2,
+    "error": null
+  }
+]

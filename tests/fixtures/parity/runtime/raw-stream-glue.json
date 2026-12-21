@@ -1,0 +1,84 @@
+[
+  {
+    "mode": "drain",
+    "order": [
+      "dispatch",
+      "open",
+      "next",
+      "next",
+      "close"
+    ],
+    "events": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "fixture"
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  {
+    "mode": "return",
+    "order": [
+      "dispatch",
+      "open",
+      "next",
+      "close"
+    ],
+    "events": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "fixture"
+      }
+    ]
+  },
+  {
+    "mode": "abort",
+    "order": [],
+    "events": [
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "aborted",
+          "failure": {
+            "message": "stopped",
+            "code": "ABORTED"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "mode": "failure",
+    "order": [
+      "dispatch",
+      "open",
+      "next",
+      "next",
+      "close"
+    ],
+    "events": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "fixture"
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "offline",
+            "code": "SERVER"
+          }
+        }
+      }
+    ]
+  }
+]

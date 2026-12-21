@@ -1,0 +1,1090 @@
+{
+  "sourceCommit": "df1bb739168f2d4e816fe21941e3d3526282c6ca",
+  "serializeCases": [
+    {
+      "name": "maps JSON Schema output and leaves ordinary text on the provider default",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"3d6b2f0c-e7d4-42dd-b0bb-40c815b5df55\"}],\"outputFormat\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}},\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"output_config\":{\"format\":{\"type\":\"json_schema\",\"schema\":{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}}},\"stream\":true}"
+    },
+    {
+      "name": "maps JSON Schema output and leaves ordinary text on the provider default",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"dcf06fe0-0c87-439c-adef-9ad52bd22f94\"}],\"outputFormat\":{\"type\":\"text\"},\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "merges consecutive tool results into one user message",
+      "requestJson": "{\"options\":{\"messages\":[{\"source\":{\"kind\":\"tool\",\"callId\":\"c1\"},\"content\":[{\"type\":\"tool-result\",\"toolCallId\":\"c1\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}],\"isError\":false}],\"role\":\"user\",\"id\":\"37ee5442-a9cd-4b54-865b-a7d1e94aba23\"},{\"source\":{\"kind\":\"tool\",\"callId\":\"c2\"},\"content\":[{\"type\":\"tool-result\",\"toolCallId\":\"c2\",\"content\":[{\"type\":\"text\",\"text\":\"two\"}],\"isError\":false}],\"role\":\"user\",\"id\":\"b9d16071-67f6-4877-b74f-3b05055de875\"},{\"source\":{\"kind\":\"tool\",\"callId\":\"c3\"},\"content\":[{\"type\":\"tool-result\",\"toolCallId\":\"c3\",\"content\":[{\"type\":\"text\",\"text\":\"three\"}],\"isError\":false}],\"role\":\"user\",\"id\":\"5c189da5-996f-4607-861c-0918e21b11f1\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"c1\",\"content\":\"one\"},{\"type\":\"tool_result\",\"tool_use_id\":\"c2\",\"content\":\"two\"},{\"type\":\"tool_result\",\"tool_use_id\":\"c3\",\"content\":\"three\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "does not merge across a role change",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"a\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"59d982c5-dcd0-4c78-8b58-2fff6ed3d225\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"b\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"c12d208e-db3d-4a39-8bba-ecc470efb4fa\"},{\"content\":[{\"type\":\"text\",\"text\":\"c\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"ebc0836c-ba3d-4d5d-b3cc-d8fb1ad28322\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"b\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"c\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "parses tool arguments into an object, since this API wants input not a string",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"tool-call\",\"id\":\"c1\",\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"hello\\\"}\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"ec4e33b1-0f89-4a71-8991-01212fbb1360\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"c1\",\"name\":\"search\",\"input\":{\"q\":\"hello\"}}]}],\"stream\":true}"
+    },
+    {
+      "name": "degrades invalid tool JSON to an empty object rather than failing the request",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"tool-call\",\"id\":\"c1\",\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"unterminated\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"03cedb9a-3188-40ba-9de8-4f24e9210e5d\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"c1\",\"name\":\"search\",\"input\":{}}]}],\"stream\":true}"
+    },
+    {
+      "name": "drops a thinking block that has no signature",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"unsigned thought\"},{\"type\":\"text\",\"text\":\"answer\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"2acdb257-a9c5-4f82-bd2c-0278a2502212\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"answer\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "keeps a signed thinking block so the model can verify its own reasoning",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"signed thought\",\"providerState\":{\"kind\":\"thinking\",\"signature\":\"sig-abc\"}}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"76ee5fcb-37df-43eb-a395-320ad69ffa5a\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"signed thought\",\"signature\":\"sig-abc\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "always sends max_tokens, which this API requires",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"a888261e-5eab-43c2-8cb2-2092d97bdaa5\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":1500}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":1500,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "spells \"call some tool\" as any, not required",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"99411b3b-250d-4114-81fc-1fb6e755cf67\"}],\"toolChoice\":\"required\",\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"tool_choice\":{\"type\":\"any\"},\"stream\":true}"
+    },
+    {
+      "name": "maps provider-native web search without treating it as a host function",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"search\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"43c67c1b-06d4-4ee8-933f-99d9000cf5ea\"}],\"tools\":[{\"type\":\"native\",\"name\":\"web-search\",\"maxUses\":3,\"allowedDomains\":[\"example.com\"],\"userLocation\":{\"country\":\"VN\"}}],\"toolChoice\":{\"type\":\"native\",\"name\":\"web-search\"},\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"search\"}]}],\"tools\":[{\"type\":\"web_search_20250305\",\"name\":\"web_search\",\"max_uses\":3,\"allowed_domains\":[\"example.com\"],\"user_location\":{\"type\":\"approximate\",\"country\":\"VN\"}}],\"tool_choice\":{\"type\":\"tool\",\"name\":\"web_search\"},\"stream\":true}"
+    },
+    {
+      "name": "maps provider-native web search without treating it as a host function",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"search\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"6f9ed8ac-fc51-45e1-839a-5eed2a86e19c\"}],\"tools\":[{\"type\":\"native\",\"name\":\"web-search\",\"searchContentTypes\":[\"image\"]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Anthropic web search does not return images"
+      }
+    },
+    {
+      "name": "rejects unsupported native image generation explicitly",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"draw\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"1fd2276a-57da-4f79-bde6-0e4fc9a43c8c\"}],\"tools\":[{\"type\":\"native\",\"name\":\"image-generation\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Anthropic does not support the provider-native tool 'image-generation'"
+      }
+    },
+    {
+      "name": "replays an Anthropic server search and its encrypted result unchanged",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"native-tool-call\",\"id\":\"srvtoolu_1\",\"name\":\"web-search\",\"arguments\":{\"query\":\"SDK\"},\"content\":[],\"providerState\":{\"call\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{\"query\":\"SDK\"}},\"result\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[{\"type\":\"web_search_result\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_content\":\"opaque\",\"page_age\":null}]}}},{\"type\":\"text\",\"text\":\"Found it.\",\"annotations\":[{\"type\":\"url-citation\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"providerState\":{\"type\":\"web_search_result_location\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_index\":\"index\",\"cited_text\":\"citation\"}}]}],\"source\":{\"kind\":\"model\",\"provider\":\"anthropic\",\"model\":\"m\"},\"id\":\"182b6d23-bc82-49c9-8ebb-4893c87b2fc2\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{\"query\":\"SDK\"}},{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[{\"type\":\"web_search_result\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_content\":\"opaque\",\"page_age\":null}]},{\"type\":\"text\",\"text\":\"Found it.\",\"citations\":[{\"type\":\"web_search_result_location\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_index\":\"index\",\"cited_text\":\"citation\"}]}]}],\"stream\":true}"
+    },
+    {
+      "name": "rejects file-id image sources instead of corrupting the wire shape",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"image\",\"source\":{\"kind\":\"file\",\"fileId\":\"file_1\"}}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"82b5e91c-dbd3-4a63-9125-a07657e24e33\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Anthropic image inputs support URL or base64 sources, not file ids"
+      }
+    },
+    {
+      "name": "maps a base64 PDF to a document block, titled by its file name",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"document\",\"source\":{\"kind\":\"base64\",\"mediaType\":\"application/pdf\",\"data\":\"JVBER\"},\"filename\":\"report-q3.pdf\",\"citations\":true}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"3d89b13d-26cf-45d8-8b8f-1029cf5128fd\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"document\",\"source\":{\"type\":\"base64\",\"media_type\":\"application/pdf\",\"data\":\"JVBER\"},\"title\":\"report-q3.pdf\",\"citations\":{\"enabled\":true}}]}],\"stream\":true}"
+    },
+    {
+      "name": "accepts file-id document sources, which the image block cannot",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"document\",\"source\":{\"kind\":\"file\",\"fileId\":\"file_doc_1\"},\"context\":\"quarterly filing\"},{\"type\":\"document\",\"source\":{\"kind\":\"url\",\"url\":\"https://example.com/a.pdf\"}}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"b756e378-33a2-469e-abf1-7cb23c6a2471\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"document\",\"source\":{\"type\":\"file\",\"file_id\":\"file_doc_1\"},\"context\":\"quarterly filing\"},{\"type\":\"document\",\"source\":{\"type\":\"url\",\"url\":\"https://example.com/a.pdf\"}}]}],\"stream\":true}"
+    },
+    {
+      "name": "sends effort verbatim to output_config.effort by default, never guessing a thinking field",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"74304b66-1cff-4459-beac-846b6457b520\"}],\"reasoningEffort\":\"high\",\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"output_config\":{\"effort\":\"high\"},\"stream\":true}"
+    },
+    {
+      "name": "combines effort with a structured-output schema in the same output_config",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"6348eb84-bb68-46b9-b105-91533720b26e\"}],\"reasoningEffort\":\"xhigh\",\"outputFormat\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}},\"required\":[\"a\"],\"additionalProperties\":false}},\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"output_config\":{\"format\":{\"type\":\"json_schema\",\"schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}},\"required\":[\"a\"],\"additionalProperties\":false}},\"effort\":\"xhigh\"},\"stream\":true}"
+    },
+    {
+      "name": "never drops temperature/top_p on the caller's behalf, with or without effort",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"dcc3002a-f472-4b96-87e3-338aaec79aa8\"}],\"reasoningEffort\":\"high\",\"temperature\":0.7,\"topP\":0.9,\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"temperature\":0.7,\"top_p\":0.9,\"output_config\":{\"effort\":\"high\"},\"stream\":true}"
+    },
+    {
+      "name": "sends `thinking` only when explicitly configured, independent of effort",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"2c06e5f0-f04e-4a3d-946f-e2f3abb1a7f3\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "thinking": "adaptive"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"thinking\":{\"type\":\"adaptive\"},\"stream\":true}"
+    },
+    {
+      "name": "sends `thinking` only when explicitly configured, independent of effort",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"fd98ddef-6577-46cd-9197-e73cf64b6d7d\"}],\"reasoningEffort\":\"high\",\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"output_config\":{\"effort\":\"high\"},\"stream\":true}"
+    },
+    {
+      "name": "converts effort to a thinking budget only under reasoningFormat: thinking-budget",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"eb823d07-d5fd-45fe-8a0e-fde285c414c1\"}],\"reasoningEffort\":\"high\",\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":40000}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "reasoningFormat": "thinking-budget"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":40000,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":24576},\"stream\":true}"
+    },
+    {
+      "name": "keeps sampling knobs when thinking is off, under thinking-budget",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"70260b40-cbab-4ed6-ba39-9a673d8a4705\"}],\"reasoningEffort\":\"off\",\"temperature\":0.7,\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "reasoningFormat": "thinking-budget"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"temperature\":0.7,\"thinking\":{\"type\":\"disabled\"},\"stream\":true}"
+    },
+    {
+      "name": "caps the thinking budget below max_tokens so an answer still fits, under thinking-budget",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"3ce0d024-d088-4c58-ae36-b973f46eed4b\"}],\"reasoningEffort\":\"high\",\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4000}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "reasoningFormat": "thinking-budget"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4000,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":3000},\"stream\":true}"
+    },
+    {
+      "name": "disables thinking when the cap leaves less than the provider minimum, under thinking-budget",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"57095293-4891-4cad-b7a8-1d136ffc67bb\"}],\"reasoningEffort\":\"high\",\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":1000}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "reasoningFormat": "thinking-budget"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":1000,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}],\"thinking\":{\"type\":\"disabled\"},\"stream\":true}"
+    },
+    {
+      "name": "drops whitespace-only text, which this API rejects",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"   \"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"8b869578-7ac2-45c3-a150-6f48d689c376\"},{\"content\":[{\"type\":\"text\",\"text\":\"real\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"10d06483-3a0a-40bf-873a-627163995436\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"real\"}]}],\"stream\":true}"
+    },
+    {
+      "name": "marks no cache_control anywhere by default",
+      "requestJson": "{\"options\":{\"system\":\"be terse\",\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"one\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"f490338b-e5f0-4bec-9c72-63957e4f0b97\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ack\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"88fcda38-672d-4c26-93d8-70cf8963b5d9\"},{\"content\":[{\"type\":\"text\",\"text\":\"two\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"4a4cfeda-b87f-471f-ac8c-cae0edb04879\"}],\"tools\":[{\"name\":\"lookup\",\"description\":\"Look something up.\",\"parameters\":{\"type\":\"object\"}}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        }
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ack\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"two\"}]}],\"system\":\"be terse\",\"tools\":[{\"name\":\"lookup\",\"description\":\"Look something up.\",\"input_schema\":{\"type\":\"object\"}}],\"stream\":true}"
+    },
+    {
+      "name": "marks the system prompt, the last tool, and everything but the newest message",
+      "requestJson": "{\"options\":{\"system\":\"be terse\",\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"one\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"bd7d17a0-b8e1-494d-b405-6c0c597b132f\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ack\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"46bb51c7-33e4-4225-80ba-8eb4c43960c3\"},{\"content\":[{\"type\":\"text\",\"text\":\"two\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"9fa8d5a2-0893-4cfa-97ea-ce203a90b416\"}],\"tools\":[{\"name\":\"lookup\",\"description\":\"Look something up.\",\"parameters\":{\"type\":\"object\"}},{\"name\":\"search\",\"description\":\"Search the web.\",\"parameters\":{\"type\":\"object\"}}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "promptCaching": true
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ack\",\"cache_control\":{\"type\":\"ephemeral\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"two\"}]}],\"system\":[{\"type\":\"text\",\"text\":\"be terse\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"tools\":[{\"name\":\"lookup\",\"description\":\"Look something up.\",\"input_schema\":{\"type\":\"object\"}},{\"name\":\"search\",\"description\":\"Search the web.\",\"input_schema\":{\"type\":\"object\"},\"cache_control\":{\"type\":\"ephemeral\"}}],\"stream\":true}"
+    },
+    {
+      "name": "marks no message breakpoint on the very first turn — nothing stable exists yet",
+      "requestJson": "{\"options\":{\"system\":\"be terse\",\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"first message ever\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"23c3d0b5-3b40-4547-8a79-98f4ccbfb8dd\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "promptCaching": true
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"first message ever\"}]}],\"system\":[{\"type\":\"text\",\"text\":\"be terse\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"stream\":true}"
+    },
+    {
+      "name": "passes an explicit ttl through to every breakpoint",
+      "requestJson": "{\"options\":{\"system\":\"be terse\",\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"one\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"d9d9885c-2636-4eb0-90de-817c82804b1e\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ack\"}],\"source\":{\"kind\":\"model\",\"provider\":\"p\",\"model\":\"m\"},\"id\":\"d50889bc-81cc-448a-a24a-89502c2f337b\"},{\"content\":[{\"type\":\"text\",\"text\":\"two\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"d5ea6f8e-a690-48d1-b012-35b634d32f4f\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "promptCaching": true,
+        "promptCachingTtl": "1h"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ack\",\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"two\"}]}],\"system\":[{\"type\":\"text\",\"text\":\"be terse\",\"cache_control\":{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}],\"stream\":true}"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "requestJson": "{\"options\":{\"messages\":[],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "reasoningFormat": "output-config",
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "version": "2023-06-01",
+        "beta": [],
+        "promptCaching": false
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[],\"stream\":true}"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"odd\\ud800\"},{\"type\":\"tool-call\",\"id\":\"c\",\"name\":\"f\",\"arguments\":\"{\\\"10\\\":10,\\\"2\\\":2,\\\"odd\\\":\\\"\\\\ud800\\\",\\\"numeric\\\":1e-7}\"}]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "reasoningFormat": "output-config",
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "version": "2023-06-01",
+        "beta": [],
+        "promptCaching": false
+      },
+      "wireJson": "{\"model\":\"test-model\",\"max_tokens\":4096,\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"odd\\ud800\"},{\"type\":\"tool_use\",\"id\":\"c\",\"name\":\"f\",\"input\":{\"2\":2,\"10\":10,\"odd\":\"\\ud800\",\"numeric\":1e-7}}]}],\"stream\":true}"
+    }
+  ],
+  "streamCases": [
+    {
+      "name": "message_start without message fails before message_stop",
+      "displayName": "Anthropic",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\"}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "chunksJson": "[]",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Anthropic sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "message_start.message must be an object"
+        }
+      }
+    },
+    {
+      "name": "pairs a server web-search call with its result and preserves citations",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"query\\\":\\\"SDK\\\"}\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[{\"type\":\"web_search_result\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_content\":\"opaque\",\"page_age\":null}]}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":1}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"text_delta\",\"text\":\"Found it.\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"citations_delta\",\"citation\":{\"type\":\"web_search_result_location\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_index\":\"index\",\"cited_text\":\"citation\"}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":2}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":10}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"native-tool-call\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"native-tool-call\",\"id\":\"srvtoolu_1\",\"name\":\"web-search\",\"arguments\":{\"query\":\"SDK\"},\"content\":[],\"providerState\":{\"call\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{\"query\":\"SDK\"}},\"result\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[{\"type\":\"web_search_result\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_content\":\"opaque\",\"page_age\":null}]}}}},{\"type\":\"block-start\",\"index\":2,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":2,\"text\":\"Found it.\"},{\"type\":\"block-end\",\"index\":2,\"block\":{\"type\":\"text\",\"text\":\"Found it.\",\"annotations\":[{\"type\":\"url-citation\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"providerState\":{\"type\":\"web_search_result_location\",\"url\":\"https://example.com\",\"title\":\"SDK\",\"encrypted_index\":\"index\",\"cited_text\":\"citation\"}}]}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":10,\"outputTokens\":5,\"totalTokens\":15}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":10,\"outputTokens\":5,\"totalTokens\":15}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "correlates repeated native IDs using the original indexed insertion order",
+      "frames": [
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":9,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"replaced\",\"name\":\"web_search\",\"input\":{\"query\":\"stale\"}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"shared\",\"name\":\"web_search\",\"input\":{\"query\":\"second\"}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":9,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"shared\",\"name\":\"web_search\",\"input\":{\"query\":\"first\"}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":9}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":11,\"content_block\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"shared\",\"content\":[{\"encrypted_content\":\"opaque\"}]}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":12,\"content_block\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"shared\",\"content\":[]}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":9,\"blockType\":\"native-tool-call\"},{\"type\":\"block-start\",\"index\":2,\"blockType\":\"native-tool-call\"},{\"type\":\"block-start\",\"index\":9,\"blockType\":\"native-tool-call\"},{\"type\":\"block-end\",\"index\":9,\"block\":{\"type\":\"native-tool-call\",\"id\":\"shared\",\"name\":\"web-search\",\"arguments\":{\"query\":\"first\"},\"content\":[],\"providerState\":{\"call\":{\"type\":\"server_tool_use\",\"id\":\"shared\",\"name\":\"web_search\",\"input\":{\"query\":\"first\"}},\"result\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"shared\",\"content\":[{\"encrypted_content\":\"opaque\"}]}}}},{\"type\":\"block-end\",\"index\":2,\"block\":{\"type\":\"native-tool-call\",\"id\":\"shared\",\"name\":\"web-search\",\"arguments\":{\"query\":\"second\"},\"content\":[],\"providerState\":{\"call\":{\"type\":\"server_tool_use\",\"id\":\"shared\",\"name\":\"web_search\",\"input\":{\"query\":\"second\"}}}}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "recovers JSON from thinking only before an answer (false)",
+      "frames": [
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"  {\\\"value\\\":3}  \"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":2}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "controls": {
+        "jsonOutput": true
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":2,\"blockType\":\"reasoning\"},{\"type\":\"block-end\",\"index\":2,\"block\":{\"type\":\"reasoning\",\"text\":\"  {\\\"value\\\":3}  \",\"providerState\":{\"kind\":\"thinking\"}}},{\"type\":\"block-start\",\"index\":3,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":3,\"text\":\"{\\\"value\\\":3}\"},{\"type\":\"block-end\",\"index\":3,\"block\":{\"type\":\"text\",\"text\":\"{\\\"value\\\":3}\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "recovers JSON from thinking only before an answer (true)",
+      "frames": [
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"  {\\\"value\\\":3}  \"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":2}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":3,\"content_block\":{\"type\":\"text\",\"text\":\"{\\\"value\\\":4}\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":3}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "controls": {
+        "jsonOutput": true
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":2,\"blockType\":\"reasoning\"},{\"type\":\"block-end\",\"index\":2,\"block\":{\"type\":\"reasoning\",\"text\":\"  {\\\"value\\\":3}  \",\"providerState\":{\"kind\":\"thinking\"}}},{\"type\":\"block-start\",\"index\":3,\"blockType\":\"text\"},{\"type\":\"block-end\",\"index\":3,\"block\":{\"type\":\"text\",\"text\":\"{\\\"value\\\":4}\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "combines split usage and treats omitted cache buckets as authoritative zero",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":10}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"ok\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"ok\"}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":10,\"outputTokens\":5,\"totalTokens\":15}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":10,\"outputTokens\":5,\"totalTokens\":15}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "keeps a partial provider report partial instead of inventing zero output",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":10}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"ok\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"ok\"}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":10}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":10}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "retains malformed counters for the accounting boundary to reject",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":\"not-a-counter\"}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":\"not-a-counter\"}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"ok\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"ok\"}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":\"not-a-counter\",\"outputTokens\":5}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":\"not-a-counter\",\"outputTokens\":5}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{bad"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "[null]"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1}}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "STREAM_CLOSED",
+        "message": "Fixture stream ended before message_stop"
+      },
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":1}}]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "EMPTY_RESPONSE",
+        "message": "Fixture returned a response with no content"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "emits the thinking as the answer when JSON was requested and no text came",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"{\\\"capital\\\":\\\"Hanoi\\\"}\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"erased\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":8}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "controls": {
+        "jsonOutput": true
+      },
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":0,\"totalTokens\":5}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"{\\\"capital\\\":\\\"Hanoi\\\"}\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"{\\\"capital\\\":\\\"Hanoi\\\"}\",\"providerState\":{\"kind\":\"thinking\",\"signature\":\"erased\"}}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"block-start\",\"index\":1,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\"{\\\"capital\\\":\\\"Hanoi\\\"}\"},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"text\",\"text\":\"{\\\"capital\\\":\\\"Hanoi\\\"}\"}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "leaves non-JSON thinking, truncated turns and plain requests alone",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"not json\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"erased\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":8}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "controls": {
+        "jsonOutput": true
+      },
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":0,\"totalTokens\":5}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"not json\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"not json\",\"providerState\":{\"kind\":\"thinking\",\"signature\":\"erased\"}}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "leaves non-JSON thinking, truncated turns and plain requests alone",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"{\\\"a\\\":1}\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"erased\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"},\"usage\":{\"output_tokens\":8}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "controls": {
+        "jsonOutput": true
+      },
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":0,\"totalTokens\":5}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"{\\\"a\\\":1}\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"{\\\"a\\\":1}\",\"providerState\":{\"kind\":\"thinking\",\"signature\":\"erased\"}}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"finish\",\"reason\":{\"kind\":\"max-tokens\"}}]"
+    },
+    {
+      "name": "leaves non-JSON thinking, truncated turns and plain requests alone",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"{\\\"a\\\":1}\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"erased\"}}"
+        },
+        {
+          "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":8}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "test",
+      "controls": {
+        "jsonOutput": false
+      },
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":0,\"totalTokens\":5}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"{\\\"a\\\":1}\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"{\\\"a\\\":1}\",\"providerState\":{\"kind\":\"thinking\",\"signature\":\"erased\"}}},{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":5,\"outputTokens\":8,\"totalTokens\":13}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'anthropic'",
+      "frames": [
+        {
+          "data": "null"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'anthropic'",
+      "frames": [
+        {
+          "data": "[]"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'anthropic'",
+      "frames": [
+        {
+          "data": "42"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'anthropic'",
+      "frames": [
+        {
+          "data": "\"ordinary fixture\""
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"permission_error\",\"message\":\"denied\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "AUTH",
+        "message": "denied"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"insufficient quota\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "QUOTA",
+        "message": "insufficient quota"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long for the model\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "message": "prompt is too long for the model"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"invalid property\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "invalid property"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "SERVER",
+        "message": "Fixture reported a stream error"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"server\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "SERVER",
+        "message": "server"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"retry later\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "RATE_LIMIT",
+        "message": "retry later"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1}}}"
+        },
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "EMPTY_RESPONSE",
+        "message": "Fixture returned a response with no content"
+      },
+      "chunksJson": "[{\"type\":\"usage-progress\",\"usage\":{\"inputTokens\":1}},{\"type\":\"usage\",\"usage\":{\"inputTokens\":1}}]"
+    }
+  ],
+  "defaultDialect": {
+    "reasoningFormat": "output-config",
+    "budgets": {
+      "off": 0,
+      "low": 2048,
+      "medium": 8192,
+      "high": 24576
+    },
+    "version": "2023-06-01",
+    "beta": [],
+    "promptCaching": false
+  },
+  "endpointPath": "/v1/messages",
+  "headerCases": [
+    {
+      "dialect": {
+        "reasoningFormat": "output-config",
+        "budgets": {
+          "off": 0,
+          "low": 2048,
+          "medium": 8192,
+          "high": 24576
+        },
+        "version": "custom",
+        "beta": [
+          "one",
+          "two"
+        ],
+        "promptCaching": false
+      },
+      "headers": {
+        "anthropic-version": "custom",
+        "anthropic-beta": "one,two"
+      }
+    }
+  ]
+}

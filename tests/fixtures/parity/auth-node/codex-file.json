@@ -1,0 +1,20 @@
+{
+  "value": {
+    "auth_mode": "offline-fixture"
+  },
+  "initial": null,
+  "encoded": "{\n  \"auth_mode\": \"offline-fixture\"\n}\n",
+  "written": {
+    "revision": "646f0756801ab39b7a8bcd216cc5564e7d3429b74548b51f24a1cfaaa758a390"
+  },
+  "read": {
+    "value": {
+      "auth_mode": "offline-fixture"
+    },
+    "revision": "646f0756801ab39b7a8bcd216cc5564e7d3429b74548b51f24a1cfaaa758a390"
+  },
+  "conflict": {
+    "code": "CODEX_CREDENTIAL_REVISION_CONFLICT",
+    "message": "Codex credential revision changed before commit"
+  }
+}

@@ -4,7 +4,7 @@ use ai_agent_sdk_core::history::{
     validate_history_prune_fields as validate_prune, validate_history_tool_fields as validate_tool,
 };
 use napi::bindgen_prelude::{Float64ArraySlice, Result, Uint16ArraySlice, Uint32ArraySlice};
-use napi::{Env, Error};
+use napi::{Env, Error, JsValue};
 use napi_derive::napi;
 use std::cell::RefCell;
 
@@ -178,4 +178,47 @@ pub fn validate_history_prune_fields(original: f64, seq: f64, before: f64, after
 #[napi]
 pub fn validate_history_end_fields(threshold: f64, non_compactable: f64, backoff: f64, cooldown: f64) -> u32 {
     validate_end(threshold, non_compactable, backoff, cooldown)
+}
+
+#[napi]
+pub fn agent_policy(
+    operation: String,
+    input: String,
+    effect: napi::bindgen_prelude::Function<'_, napi::bindgen_prelude::FnArgs<(String, String)>, String>,
+) -> Result<String> {
+    ai_agent_sdk_core::agent_policy::binding(&operation, &input, |kind, payload| {
+        effect
+            .call(napi::bindgen_prelude::FnArgs::from((kind.into(), payload)))
+            .map_err(|error| error.to_string())
+    })
+    .map_err(binding_error)
+}
+
+#[napi]
+pub fn leaf_policy(
+    operation: String,
+    input: String,
+    effect: napi::bindgen_prelude::Function<'_, napi::bindgen_prelude::FnArgs<(String, String)>, String>,
+) -> Result<String> {
+    ai_agent_sdk_core::leaf::binding(&operation, &input, |kind, payload| {
+        effect
+            .call(napi::bindgen_prelude::FnArgs::from((kind.into(), payload)))
+            .map_err(|error| error.to_string())
+    })
+    .map_err(binding_error)
+}
+
+#[napi]
+pub fn history_check_bytes(
+    sizes: Float64ArraySlice<'_>,
+    total: f64,
+    max_entry_bytes: f64,
+    max_bytes: f64,
+) -> Result<napi::bindgen_prelude::Float64Array> {
+    let sizes = prepare_typed_array(&Env::from_raw(sizes.value().env), &sizes)?;
+    Ok(
+        ai_agent_sdk_core::history::storage::check_bytes(&sizes, total, max_entry_bytes, max_bytes)
+            .to_vec()
+            .into(),
+    )
 }

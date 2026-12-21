@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ModelError } from '@alvin0/ai-agent-sdk-core'
-import { parseSse } from '@alvin0/ai-agent-sdk-provider-http'
+import { ModelAdapter, ModelError } from '@alvin0/ai-agent-sdk-core'
+import { parseSse, type SseEvent } from '@alvin0/ai-agent-sdk-provider-http'
+import { requireWireRuntime } from '../../packages/protocol-openai-chat-completions/src/internal/rust-runtime.ts'
+import { translateChatCompletionsStream } from '../../packages/protocol-openai-chat-completions/src/translate.ts'
 
 function byteStream(chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> {
   return new ReadableStream({
@@ -22,6 +24,14 @@ async function collect(
 }
 
 describe('parseSse', () => {
+  it('preserves the partial event when promoting long lines to a persistent decoder', async () => {
+    const data = '🌍'.repeat(5000)
+    const bytes = new TextEncoder().encode('event: large\ndata: ' + data + '\r\n\r\ndata: next\n\n')
+    const chunks = []
+    for (let offset = 0; offset < bytes.length; offset += 509) chunks.push(bytes.subarray(offset, offset + 509))
+    await expect(collect(byteStream(chunks))).resolves.toEqual([{ event: 'large', data }, { data: 'next' }])
+  })
+
   it('reassembles split UTF-8, CRLF framing, BOM, named events, and multiline data', async () => {
     const encoded = new TextEncoder().encode('\uFEFFevent: delta\r\ndata: xin\r\ndata: chào 👋\r\n\r\n')
     const chunks = [
@@ -68,6 +78,128 @@ describe('parseSse', () => {
       { event: undefined, data: 'value' },
     ])
     expect(activity).toHaveBeenCalledTimes(2)
+  })
+
+  it('drains a multi-batch read before asking the body for more bytes', async () => {
+    const count = 271
+    const activity = vi.fn()
+    const bytes = new TextEncoder().encode(Array.from({ length: count }, (_, index) =>
+      'event: delta\r\ndata: ' + index + '\r\n\r\n').join('') + ': keep-alive\r\n\r\n')
+    let pulls = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++pulls === 1) controller.enqueue(bytes)
+        else controller.close()
+      },
+    }, { highWaterMark: 0 })
+    const parser = parseSse(stream, activity)
+    for (let index = 0; index < count; index++) {
+      expect(await parser.next()).toEqual({ done: false, value: { event: 'delta', data: String(index) } })
+      expect(pulls).toBe(1)
+      expect(activity).toHaveBeenCalledTimes(2)
+    }
+    expect((await parser.next()).done).toBe(true)
+    expect(pulls).toBe(2)
+    expect(stream.locked).toBe(false)
+  })
+
+  it('preserves event data at every split of a multi-byte frame', async () => {
+    const bytes = new TextEncoder().encode('event: \uFEFF▶\r\ndata: 🧪\r\n\r\ndata:\n\n')
+    const expected = [{ event: '\uFEFF▶', data: '🧪' }, { event: undefined, data: '' }]
+    for (let split = 1; split < bytes.length; split++) {
+      await expect(collect(byteStream([bytes.subarray(0, split), bytes.subarray(split)]))).resolves.toEqual(expected)
+    }
+  })
+
+  it('accepts a shared backing buffer with a nonzero view offset', async () => {
+    const payload = new TextEncoder().encode('data: shared\n\n')
+    const view = new Uint8Array(new SharedArrayBuffer(payload.length + 4), 2, payload.length)
+    view.set(payload)
+    await expect(collect(byteStream([view]))).resolves.toEqual([{ event: undefined, data: 'shared' }])
+  })
+
+  it('crosses the decoder boundary once per chunk with no additional EOF call', async () => {
+    const key = Symbol.for('@alvin0/ai-agent-sdk/provider-http-bridge')
+    const bridge = Reflect.get(ModelAdapter, key) as {
+      sseChunk(bytes: Uint8Array, state: string): Uint8Array
+      SseDecoder: { prototype: { push(bytes: Uint8Array): Uint8Array; finish(): Uint8Array } }
+    }
+    const read = vi.spyOn(bridge, 'sseChunk')
+    const push = vi.spyOn(bridge.SseDecoder.prototype, 'push')
+    const finish = vi.spyOn(bridge.SseDecoder.prototype, 'finish')
+    try {
+      const frame = new TextEncoder().encode('data: value\n\n'.repeat(256))
+      expect(await collect(byteStream([frame, frame]))).toHaveLength(512)
+      expect(read).toHaveBeenCalledTimes(2)
+      expect(push).not.toHaveBeenCalled()
+      expect(finish).not.toHaveBeenCalled()
+    } finally {
+      read.mockRestore()
+      push.mockRestore()
+      finish.mockRestore()
+    }
+  })
+
+  it('preserves pending frames when switching a partially consumed stream to translation', async () => {
+    const frame = JSON.stringify({ choices: [{ index: 0, delta: { content: 'remaining 🧪' }, finish_reason: 'stop' }] })
+    const bytes = new TextEncoder().encode(`data: first\n\ndata: ${frame}\n\n`)
+    const stream = parseSse(byteStream([bytes]))
+    expect(await stream.next()).toMatchObject({ done: false, value: { data: 'first' } })
+    const actual = []
+    for await (const chunk of translateChatCompletionsStream(stream, 'Fixture')) actual.push(chunk)
+    async function* remaining() { yield { event: undefined, data: frame } }
+    const expected = []
+    for await (const chunk of translateChatCompletionsStream(remaining(), 'Fixture')) expected.push(chunk)
+    expect(expected.length).toBeGreaterThan(0)
+    expect(actual).toEqual(expected)
+  })
+
+  it('translates a whole decoder batch with one call and preserves chunks before a syntax fault', async () => {
+    const frames = Array.from({ length: 128 }, (_, index) => JSON.stringify({
+      choices: [{ index: 0, delta: { content: `text ${index} 🧪 ` } }],
+    })).concat('not json')
+    const input = new TextEncoder().encode(frames.map(data => `data: ${data}\n\n`).join(''))
+    const { prototype } = requireWireRuntime().ChatTranslator
+    const bytes = vi.spyOn(prototype, 'pushBytes')
+    const packet = vi.spyOn(prototype, 'pushPacket')
+    const single = vi.spyOn(prototype, 'push')
+    async function* unbatched() {
+      for (const data of frames) yield { event: undefined, data }
+    }
+    async function consume(events: AsyncIterable<SseEvent>) {
+      const chunks = []
+      let error
+      try {
+        for await (const chunk of translateChatCompletionsStream(events, 'Fixture')) chunks.push(chunk)
+      } catch (failure) { error = failure }
+      return { chunks, error }
+    }
+    try {
+      const actual = await consume(parseSse(byteStream([input])))
+      expect(bytes).toHaveBeenCalledTimes(1)
+      expect(bytes.mock.calls[0]?.[0]).toBe(input)
+      expect(packet).not.toHaveBeenCalled()
+      expect(single).not.toHaveBeenCalled()
+      // A decoder that only offers event packets retains the old one-call path.
+      const source = parseSse(byteStream([input]))
+      const symbol = Symbol.for('@alvin0/ai-agent-sdk.provider-sse-data-packets.v1')
+      const legacy = { [Symbol.asyncIterator]: () => source }
+      Object.defineProperty(legacy, symbol, { value: Reflect.get(source, symbol) })
+      const translated = await consume(legacy)
+      expect(packet).toHaveBeenCalledTimes(1)
+      expect(bytes).toHaveBeenCalledTimes(1)
+      expect(single).not.toHaveBeenCalled()
+      expect(translated).toEqual(actual)
+      const expected = await consume(unbatched())
+      expect(single).toHaveBeenCalledTimes(frames.length)
+      expect(actual.chunks).toEqual(expected.chunks)
+      expect(actual.error).toMatchObject({ code: 'MALFORMED_RESPONSE', cause: expect.any(SyntaxError) })
+      expect(actual.error).toEqual(expected.error)
+    } finally {
+      bytes.mockRestore()
+      packet.mockRestore()
+      single.mockRestore()
+    }
   })
 
   it('does not dispatch an unterminated event tail at EOF', async () => {

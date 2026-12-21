@@ -58,3 +58,9 @@ impl Default for OutputSchemaValidator {
         Self::new()
     }
 }
+
+#[napi]
+pub fn tool_output_schema_supported(env: Env, schema: Float64ArraySlice<'_>) -> Result<bool> {
+    let schema = prepare_typed_array(&env, &schema)?;
+    Ok(schema_tree::supports(&schema))
+}

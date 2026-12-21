@@ -1,3 +1,4 @@
+import { specializeCoreImports } from './rust-build/wasm-imports.mts'
 import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -14,7 +15,7 @@ const bindgenVersion = '0.2.130'
 const wasmTarget = 'wasm32-unknown-unknown'
 const wasmProfile = 'wasm-release'
 const cargoArguments = ['--locked', '--target-dir', cargoTarget]
-// The leaf codecs and clients keep their data on the heap and issue no host callbacks.
+// Leaf runtimes keep their protocol data on the heap.
 const leafFeatures = new Set([
   'companion-a2a', 'companion-mcp', 'wire-responses', 'wire-openai-chat-completions',
   'wire-anthropic-messages', 'wire-gemini-interactions',
@@ -71,6 +72,7 @@ function compileWasm(bindgen: string, wasmStage: string, feature?: string): void
       ...(leaf ? ['--remove-name-section'] : []),
       resolve(cargoTarget, wasmTarget, wasmProfile, 'ai_agent_sdk_wasm.wasm'),
     ])
+    if (feature === undefined) specializeCoreImports(resolve(stage, 'sdk.js'))
     rmSync(wasmStage, { recursive: true, force: true })
     renameSync(stage, wasmStage)
   } finally {
@@ -80,10 +82,12 @@ function compileWasm(bindgen: string, wasmStage: string, feature?: string): void
 }
 
 if (wasmOnly && args.length <= 2) {
+  execute(process.execPath, [resolve(workspace, 'scripts/generate-public-types.mjs')])
   buildWasm(args[1])
 } else if (nativeOnly && args.length <= 2) {
   buildNative(args[1])
 } else if (args.length === 0) {
+  execute(process.execPath, [resolve(workspace, 'scripts/generate-public-types.mjs')])
   buildNative()
   buildWasm()
 } else {

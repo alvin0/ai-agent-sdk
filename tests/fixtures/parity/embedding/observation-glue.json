@@ -1,0 +1,54 @@
+{
+  "events": [
+    [
+      "sdk.embedding.call",
+      "start",
+      1
+    ],
+    [
+      "sdk.embedding.batch",
+      "start",
+      2
+    ],
+    [
+      "sdk.provider.attempt",
+      "start",
+      3
+    ],
+    [
+      "sdk.provider.attempt",
+      "end",
+      4
+    ],
+    [
+      "sdk.embedding.batch",
+      "end",
+      5
+    ],
+    [
+      "sdk.embedding.call",
+      "end",
+      6
+    ]
+  ],
+  "endings": [
+    [
+      "sdk.provider.attempt",
+      "success"
+    ],
+    [
+      "sdk.embedding.batch",
+      "success"
+    ],
+    [
+      "sdk.embedding.call",
+      "success"
+    ]
+  ],
+  "attemptNumber": 1,
+  "reported": {
+    "inputTokens": 2,
+    "totalTokens": 2
+  },
+  "sameReport": true
+}

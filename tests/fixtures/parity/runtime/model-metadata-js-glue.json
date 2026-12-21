@@ -1,0 +1,120 @@
+{
+  "catalog": {
+    "value": {
+      "provider": {
+        "id": "route",
+        "name": "Route"
+      },
+      "models": [
+        {
+          "provider": "route",
+          "id": "model",
+          "name": "Model"
+        },
+        {
+          "provider": "route",
+          "id": "🛰",
+          "name": "Sat"
+        }
+      ],
+      "state": "fresh",
+      "revision": "r1",
+      "observedAt": "2026-01-01T00:00:00.000Z"
+    },
+    "frozen": true,
+    "detached": true
+  },
+  "duplicate": {
+    "name": "ModelError",
+    "code": "INVALID_CATALOG",
+    "message": "route \"route\" advertised model \"model\" more than once"
+  },
+  "byteLimit": {
+    "name": "ModelError",
+    "code": "INVALID_CATALOG",
+    "message": "route \"route\" catalog exceeds the configured registry limit"
+  },
+  "serialization": {
+    "name": "ModelError",
+    "code": "INVALID_CATALOG",
+    "message": "adapter model metadata must be JSON-serializable",
+    "causeIdentity": true
+  },
+  "normalized": {
+    "provider": "route",
+    "id": "model",
+    "name": "Model",
+    "maxOutputTokens": 30,
+    "context": {
+      "contextWindow": 42
+    },
+    "inputModalities": [
+      "text"
+    ]
+  },
+  "invalidContext": {
+    "name": "ModelError",
+    "code": "INVALID_MODEL_INFO",
+    "message": "route \"route\" resolved model \"model\" with contextWindow above maxContextWindow"
+  },
+  "defaultCases": [
+    {
+      "value": 40,
+      "ceiling": 30,
+      "context": 42,
+      "cap": 30
+    },
+    {
+      "value": 40,
+      "ceiling": 63,
+      "context": 40,
+      "cap": null
+    },
+    {
+      "value": 40,
+      "ceiling": 63,
+      "context": null,
+      "cap": 40
+    },
+    {
+      "value": 5,
+      "ceiling": 5,
+      "context": 6,
+      "cap": 5
+    }
+  ],
+  "call": {
+    "config": {
+      "provider": "route",
+      "model": "model",
+      "maxTokens": 40,
+      "stop": [
+        "end"
+      ],
+      "contextWindow": 50
+    },
+    "context": {
+      "contextWindow": 50,
+      "maxContextWindow": 64
+    }
+  },
+  "excessiveContext": {
+    "name": "ModelError",
+    "code": "INVALID_MODEL_INFO",
+    "message": "model \"model\" on route \"route\" was asked for a 65-token context window, above its 64-token technical ceiling"
+  },
+  "closedContext": {
+    "name": "ModelError",
+    "code": "OUTPUT_TOKEN_LIMIT_EXCEEDED",
+    "message": "model \"model\" on route \"route\" cannot reserve 42 output tokens inside its 42-token combined context window"
+  },
+  "replay": {
+    "preserved": true,
+    "retainedUser": true,
+    "source": {
+      "kind": "model",
+      "provider": "route",
+      "model": "model"
+    }
+  }
+}

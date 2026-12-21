@@ -1,4 +1,4 @@
-import { teamInternals } from '../../packages/core/src/agent/team/team-internal.ts'
+import * as controls from '../../packages/core/src/internal/rust-host/run-team-grants.ts'
 import { TeamResults } from '../../packages/core/src/agent/team/team-results.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { AgentTeam, createManagedAgentTeam, defineAgent } from '../../packages/core/src/agent/index.ts'
@@ -211,17 +211,13 @@ describe('lean managed model surface', () => {
     const nativeTimeout = AbortSignal.timeout.bind(AbortSignal)
     const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms =>
       ms === 1000 ? deadline.signal : nativeTimeout(ms))
-    const originalTake = TeamResults.prototype.take
     let claimed = false
-    const takeSpy = vi.spyOn(TeamResults.prototype, 'take').mockImplementation(function (this: TeamResults,
-      recipient, members, budget) {
-      const results = originalTake.call(this, recipient, members, budget)
-      if (!claimed && recipient === 'lead' && results.some(result => result.worker === 'B')) {
-        claimed = true
-        if (interruption === 'steering') team.steer('correction')
-        else deadline.abort(new DOMException('wait expired', 'TimeoutError'))
-      }
-      return results
+    // Settlement is emitted from the same Rust transition that pins the receipt.
+    const unsubscribe = team.team.subscribe(event => {
+      if (event.type !== 'team-timeline' || event.kind !== 'worker-settled' || event.member !== 'B' || claimed) return
+      claimed = true
+      if (interruption === 'steering') team.steer('correction')
+      else deadline.abort(new DOMException('wait expired', 'TimeoutError'))
     })
     try {
       await team.spawn({ name: 'A', task: 'first' })
@@ -235,7 +231,7 @@ describe('lean managed model surface', () => {
       await team.awaitWorker('B')
       expect(reports(team, 'result-2')).toHaveLength(0)
       expect(await call(team, 'wait_agents', { targets: ['B'] })).toEqual({ results: [], timed_out: false })
-    } finally { takeSpy.mockRestore(); timeoutSpy.mockRestore(); await team.dispose(); await team.team.dispose() }
+    } finally { unsubscribe(); timeoutSpy.mockRestore(); await team.dispose(); await team.team.dispose() }
   })
 
   it('makes a closing held replacement terminal before releasing its dependent', async () => {
@@ -891,20 +887,37 @@ describe('audit re-review regressions', () => {
 })
 
 describe('audit round 2 regressions', () => {
-  it('returns claims of a batch join that fails without an abort', async () => {
-    const { adapter, team } = fixture()
-    const internals = teamInternals(team.team) as { waitForBatch: (...args: never[]) => Promise<unknown> }
-    internals.waitForBatch = async () => {
-      await adapter.started(1)
-      adapter.finish(1, 'batch-result')
-      await team.awaitWorker('worker_1')
-      throw new Error('join failed')
-    }
+  it.each([1, 2])('returns claims of a batch join that fails without an abort (%i workers)', async count => {
+    const failure = new Error('join failed')
+    const create = controls.teamControlEffects
+    const intercept = vi.spyOn(controls, 'teamControlEffects').mockImplementation((...capabilities) => {
+      const execute = create(...capabilities)
+      return (member, tool, args, signal, wait, full) => execute(member, tool, args, signal,
+        tool !== 'spawnBatch' ? wait : async () => {
+          await adapter.started(count)
+          adapter.finish(count, 'batch-result')
+          await team.awaitWorker(worker)
+          throw failure
+        }, full)
+    })
+    const worker = 'worker_' + count
+    const { adapter, team } = fixture({ maxWorkers: 2 })
     try {
-      await expect(call(team, 'spawn_agents', { tasks: [{ task: 'a' }], join: true })).rejects.toThrow('join failed')
-      const later = JSON.stringify(await call(team, 'wait_agents', { targets: ['worker_1'], timeout_ms: 10 }))
-        + JSON.stringify(team.team.messages())
-      expect(later).toContain('batch-result')
-    } finally { await team.dispose(); await team.team.dispose() }
+      const tasks = Array.from({ length: count }, (_, index) => ({ task: 'task ' + index }))
+      await expect(call(team, 'spawn_agents', { tasks, join: true })).rejects.toBe(failure)
+      if (count === 2) {
+        adapter.finish(1)
+        await team.awaitWorker('worker_1')
+      }
+      const later = await call(team, 'wait_agents', { targets: [worker], timeout_ms: 10 })
+      const evidence = JSON.stringify([later, team.team.messages()])
+      expect(evidence.match(/batch-result/g)).toHaveLength(1)
+      expect(await call(team, 'wait_agents', { targets: [worker], timeout_ms: 10 }))
+        .toEqual({ results: [], timed_out: false })
+    } finally {
+      intercept.mockRestore()
+      await team.dispose()
+      await team.team.dispose()
+    }
   })
 })

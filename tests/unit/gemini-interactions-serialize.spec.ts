@@ -142,11 +142,10 @@ describe('serializeGeminiInteractionsRequest', () => {
     }])
   })
 
-  it('preserves replay discriminator reads and payload timing', () => {
+  it('snapshots accessor-backed replay with isolated UTF-16 code units', () => {
     const trace: string[] = []
-    const types = ['unknown', 'unknown', 'image', 'text']
     const block = {
-      get type() { trace.push('type'); return types.shift() },
+      get type() { trace.push('type'); return 'text' },
       get text() { trace.push('text'); return 'opaque\ud800' },
     } as unknown as ContentBlock
     const message = {
@@ -156,7 +155,7 @@ describe('serializeGeminiInteractionsRequest', () => {
       content: [block],
     }
     const result = serializeGeminiInteractionsRequest(providerRequest({ messages: [message] }), dialect)
-    expect(trace).toEqual(['type', 'type', 'type', 'type', 'text'])
+    expect(trace).toEqual(['type', 'text'])
     expect(result.input).toEqual([{ type: 'model_output', content: [{ type: 'text', text: 'opaque\ud800' }] }])
   })
 

@@ -1,0 +1,63 @@
+{
+  "options": {
+    "maxItems": 2,
+    "maxItemChars": 16,
+    "maxStoredChars": 32,
+    "seed": [
+      {
+        "id": "a",
+        "kind": "fact",
+        "content": " remembered "
+      }
+    ]
+  },
+  "config": {
+    "autoCaptureObjective": true,
+    "maxInjectedChars": 12000,
+    "maxItems": 2,
+    "maxItemChars": 16,
+    "maxStoredChars": 32,
+    "seed": [
+      {
+        "id": "a",
+        "kind": "fact",
+        "content": " remembered "
+      }
+    ]
+  },
+  "raw": [
+    {
+      "type": "tool-call",
+      "id": "work",
+      "name": "fixture",
+      "arguments": "{\"oversize\":true}"
+    },
+    {
+      "type": "text",
+      "text": "😀abcdefghij"
+    },
+    {
+      "type": "text",
+      "text": "tail"
+    }
+  ],
+  "limit": 7,
+  "remaining": 10,
+  "replay": [
+    {
+      "type": "tool-call",
+      "id": "work",
+      "name": "fixture",
+      "arguments": "{}"
+    },
+    {
+      "type": "text",
+      "text": "😀abcde"
+    },
+    {
+      "type": "text",
+      "text": "tai"
+    }
+  ],
+  "budget": 0
+}

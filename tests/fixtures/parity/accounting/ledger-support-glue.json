@@ -1,0 +1,198 @@
+[
+  {
+    "operation": "limits",
+    "input": null,
+    "value": {
+      "maxModelCalls": null,
+      "maxAttemptsPerCall": null,
+      "maxToolCalls": null,
+      "maxSerializedBytes": null
+    },
+    "frozen": true
+  },
+  {
+    "operation": "limits",
+    "input": {
+      "maxModelCalls": 4,
+      "maxAttemptsPerCall": "auto"
+    },
+    "value": {
+      "maxModelCalls": 4,
+      "maxAttemptsPerCall": null,
+      "maxToolCalls": null,
+      "maxSerializedBytes": null
+    },
+    "frozen": true
+  },
+  {
+    "operation": "limits",
+    "input": {
+      "maxToolCalls": 0
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "maxToolCalls must be a positive safe integer"
+    }
+  },
+  {
+    "operation": "usagePolicy",
+    "input": null,
+    "value": {
+      "onMissing": "warn",
+      "estimateTimeoutMs": 30000
+    },
+    "frozen": true
+  },
+  {
+    "operation": "usagePolicy",
+    "input": {
+      "onMissing": "fail"
+    },
+    "value": {
+      "onMissing": "fail",
+      "estimateTimeoutMs": 30000
+    },
+    "frozen": true
+  },
+  {
+    "operation": "usagePolicy",
+    "input": {
+      "onMissing": "estimate"
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "estimate usage policy requires an estimator with a non-empty id"
+    }
+  },
+  {
+    "operation": "usagePolicy",
+    "input": {
+      "estimateTimeoutMs": 2147483648
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "estimateTimeoutMs exceeds the timer range"
+    }
+  },
+  {
+    "operation": "receipt",
+    "input": {
+      "status": "accepted",
+      "boundary": "local-durable"
+    },
+    "value": {
+      "accepted": 1,
+      "rejected": 0,
+      "pending": 0,
+      "reached": "local-durable"
+    },
+    "frozen": false
+  },
+  {
+    "operation": "receipt",
+    "input": {
+      "status": "rejected"
+    },
+    "value": {
+      "accepted": 1,
+      "rejected": 1,
+      "pending": 0,
+      "reached": "local-durable"
+    },
+    "frozen": false
+  },
+  {
+    "operation": "merge",
+    "input": {
+      "mode": "reliable",
+      "requiredBoundary": "local-durable",
+      "reachedBoundary": "remote-acknowledged",
+      "complete": false,
+      "acceptedCritical": 4,
+      "rejectedCritical": 2,
+      "pendingCritical": 1,
+      "lastFailure": {
+        "type": "Error",
+        "message": "unavailable"
+      }
+    },
+    "value": {
+      "accepted": 5,
+      "rejected": 3,
+      "pending": 1,
+      "reached": "remote-acknowledged",
+      "lastFailure": {
+        "type": "Error",
+        "message": "unavailable"
+      }
+    },
+    "frozen": false
+  },
+  {
+    "operation": "summary",
+    "input": "audit",
+    "value": {
+      "mode": "audit",
+      "requiredBoundary": "remote-acknowledged",
+      "reachedBoundary": "remote-acknowledged",
+      "complete": false,
+      "acceptedCritical": 5,
+      "rejectedCritical": 3,
+      "pendingCritical": 1,
+      "lastFailure": {
+        "type": "Error",
+        "message": "unavailable"
+      }
+    },
+    "frozen": true
+  },
+  {
+    "operation": "serializedBytes",
+    "input": null,
+    "value": 0,
+    "frozen": true
+  },
+  {
+    "operation": "serializedBytes",
+    "input": "😀",
+    "value": 6,
+    "frozen": true
+  },
+  {
+    "operation": "serializedBytes",
+    "input": {
+      "text": "é"
+    },
+    "value": 13,
+    "frozen": true
+  },
+  {
+    "operation": "errorData",
+    "input": {
+      "type": "TypeError",
+      "message": "capture",
+      "retryable": false,
+      "causeTypes": [
+        "Error"
+      ]
+    },
+    "value": {
+      "type": "TypeError",
+      "message": "capture",
+      "retryable": false,
+      "causeTypes": [
+        "Error"
+      ]
+    },
+    "frozen": false
+  },
+  {
+    "operation": "limit",
+    "input": "reservation failure",
+    "error": {
+      "name": "AgentSdkError",
+      "message": "reservation failure",
+      "code": "LEDGER_LIMIT_EXCEEDED"
+    }
+  }
+]

@@ -1,0 +1,185 @@
+[
+  {
+    "kind": "install",
+    "trace": [
+      [
+        "setup"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "updated",
+        "first"
+      ],
+      [
+        "installed",
+        "first",
+        1,
+        "fixture"
+      ],
+      [
+        "updated"
+      ],
+      [
+        "cleanup"
+      ],
+      [
+        "final",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "kind": "stage-replace-dispose",
+    "trace": [
+      [
+        "setup"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "prepare",
+        "second"
+      ],
+      [
+        "prepare",
+        "third"
+      ],
+      [
+        "prepare",
+        "second"
+      ],
+      [
+        "updated",
+        "second"
+      ],
+      [
+        "installed",
+        "second",
+        1,
+        "fixture"
+      ],
+      [
+        "updated"
+      ],
+      [
+        "cleanup"
+      ],
+      [
+        "final",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "kind": "duplicate",
+    "trace": [
+      [
+        "setup"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "error",
+        "PLUGIN_INSTALL_FAILED",
+        "plugin \"fixture\" setup failed",
+        "an adapter for provider route \"first\" is already staged"
+      ],
+      [
+        "final",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "kind": "invalid-commit",
+    "trace": [
+      [
+        "setup"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "cleanup"
+      ],
+      [
+        "error",
+        "PLUGIN_INSTALL_FAILED",
+        "plugin \"fixture\" commit validation failed",
+        "invalid"
+      ],
+      [
+        "final",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  {
+    "kind": "cleanup-failure",
+    "trace": [
+      [
+        "setup"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "prepare",
+        "first"
+      ],
+      [
+        "updated",
+        "first"
+      ],
+      [
+        "installed",
+        "first",
+        1,
+        "fixture"
+      ],
+      [
+        "updated"
+      ],
+      [
+        "cleanup"
+      ],
+      [
+        "error",
+        "PLUGIN_CLEANUP_FAILED",
+        "plugin \"fixture\" cleanup failed",
+        "plugin \"fixture\" cleanup failed"
+      ],
+      [
+        "final",
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+]

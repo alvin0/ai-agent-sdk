@@ -1,0 +1,94 @@
+[
+  {
+    "op": "has",
+    "route": "alpha",
+    "result": false
+  },
+  {
+    "op": "get",
+    "route": "alpha",
+    "result": null
+  },
+  {
+    "op": "delete",
+    "route": "alpha"
+  },
+  {
+    "op": "set",
+    "route": "alpha",
+    "id": "one"
+  },
+  {
+    "op": "set",
+    "route": "beta",
+    "id": "two"
+  },
+  {
+    "op": "values",
+    "result": [
+      "one",
+      "two"
+    ]
+  },
+  {
+    "op": "set",
+    "route": "alpha",
+    "id": "three"
+  },
+  {
+    "op": "get",
+    "route": "alpha",
+    "result": "three"
+  },
+  {
+    "op": "has",
+    "route": "alpha",
+    "result": true
+  },
+  {
+    "op": "values",
+    "result": [
+      "three",
+      "two"
+    ]
+  },
+  {
+    "op": "delete",
+    "route": "alpha"
+  },
+  {
+    "op": "has",
+    "route": "alpha",
+    "result": false
+  },
+  {
+    "op": "values",
+    "result": [
+      "two"
+    ]
+  },
+  {
+    "op": "set",
+    "route": "alpha",
+    "id": "one"
+  },
+  {
+    "op": "values",
+    "result": [
+      "two",
+      "one"
+    ]
+  },
+  {
+    "op": "delete",
+    "route": "beta"
+  },
+  {
+    "op": "delete",
+    "route": "alpha"
+  },
+  {
+    "op": "values",
+    "result": []
+  }
+]

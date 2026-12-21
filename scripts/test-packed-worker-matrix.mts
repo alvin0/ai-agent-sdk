@@ -116,13 +116,19 @@ function writeUnbundledConfig(bundle: string): void {
 
 function assertEvidence(value: unknown, mode: string): void {
   const matrix = value as {
-    core?: { readonly calls?: unknown; readonly result?: Record<string, unknown> }
+    core?: {
+      readonly calls?: unknown; readonly result?: Record<string, unknown>
+      readonly runEngine?: unknown; readonly sessions?: unknown
+    }
     protocols?: Record<string, unknown>
     companions?: Record<string, number>
   }
   const core = matrix.core
   if (!validCoreResult(core?.result) || !positiveCalls(core?.calls)) {
     throw new Error(`Invalid core isolation evidence under ${mode}: ${JSON.stringify(core)}`)
+  }
+  if (core?.runEngine !== true || core.sessions !== 1) {
+    throw new Error(`The packed Rust session did not run under ${mode}`)
   }
   assertProtocols(matrix.protocols, mode)
   for (const slug of companions) {

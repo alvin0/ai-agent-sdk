@@ -1,0 +1,1395 @@
+{
+  "seed": 2099422373,
+  "cases": [
+    {
+      "input": {
+        "keys": [
+          "work:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-0-0",
+          "call-0-1"
+        ],
+        "actions": [
+          "work:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+          "work:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "work:7:1q72gt2:1gclcta",
+        "maxCalls": 4,
+        "toolCalls": 5,
+        "repeatLimit": 4,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 2,
+        "exempt": [
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "work:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 3
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": false,
+        "budgetedCalls": 2,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 2,
+        "admissionLimit": null,
+        "unboundedAdmission": true,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-1-0"
+        ],
+        "actions": [],
+        "priorCount": 3,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 7,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 9,
+        "exempt": [
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "ask:7:1q72gt2:1gclcta",
+        "projectedCycle": null,
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "time",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-1-0"
+        ],
+        "recovery": true,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "work:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-2-0"
+        ],
+        "actions": [
+          "work:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 3,
+        "priorKey": "work:7:1q72gt2:1gclcta",
+        "maxCalls": 2,
+        "toolCalls": 0,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": true,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 4,
+        "exempt": [
+          false
+        ]
+      },
+      "output": {
+        "remaining": 2,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "work:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "usage-required",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-2-0"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-3-0"
+        ],
+        "actions": [
+          "check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 2,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 5,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 6,
+        "exempt": [
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "check:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 4
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": false,
+        "budgetedCalls": 1,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "work:7:1q72gt2:1gclcta",
+          "work:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 3,
+        "ids": [
+          "call-4-0",
+          "call-4-1",
+          "call-4-2"
+        ],
+        "actions": [
+          "work:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 4,
+        "priorKey": "work:7:1q72gt2:1gclcta",
+        "maxCalls": 6,
+        "toolCalls": 6,
+        "repeatLimit": 4,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": true,
+        "maxDuration": 20,
+        "usageRequired": true,
+        "finalizeReason": "steps",
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 6,
+        "exempt": [
+          false,
+          false,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "work:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "steps",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-4-0",
+          "call-4-1"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": true,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta",
+          "work:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 3,
+        "ids": [
+          "call-5-0",
+          "call-5-1",
+          "call-5-2"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 4,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 1,
+        "toolCalls": 2,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 0,
+        "exempt": [
+          true,
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "ask:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": false,
+        "budgetedCalls": 2,
+        "repeatedIds": [
+          "call-5-0"
+        ],
+        "recovery": true,
+        "dispatchLimit": 3,
+        "admissionLimit": null,
+        "unboundedAdmission": true,
+        "restrictFinalization": false,
+        "declineRepeated": true
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "work:7:1q72gt2:1gclcta",
+          "work:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-6-0",
+          "call-6-1"
+        ],
+        "actions": [
+          "work:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "work:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 4,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 1,
+        "exempt": [
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "work:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": true,
+        "budgetedCalls": 2,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-7-0"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 4,
+        "toolCalls": 3,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": true,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "finalizeReason": "steps",
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 3,
+        "exempt": [
+          true
+        ]
+      },
+      "output": {
+        "remaining": 1,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 3
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "steps",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": true,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-8-0",
+          "call-8-1"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 2,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 4,
+        "toolCalls": 4,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 7,
+        "exempt": [
+          true,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "ask:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-8-0",
+          "call-8-1"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-9-0",
+          "call-9-1"
+        ],
+        "actions": [],
+        "priorCount": 4,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 3,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 3,
+        "exempt": [
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "check:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+        "projectedCycle": null,
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-9-0",
+          "call-9-1"
+        ],
+        "recovery": true,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": true
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "work:7:1q72gt2:1gclcta",
+          "work:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-10-0",
+          "call-10-1"
+        ],
+        "actions": [
+          "work:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 3,
+        "priorKey": "work:7:1q72gt2:1gclcta",
+        "maxCalls": 1,
+        "toolCalls": 6,
+        "repeatLimit": 4,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 1,
+        "exempt": [
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "work:7:1q72gt2:1gclcta|work:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-10-0",
+          "call-10-1"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-11-0"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 1,
+        "toolCalls": 2,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 10,
+        "exempt": [
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 1,
+        "admissionLimit": null,
+        "unboundedAdmission": true,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-12-0",
+          "call-12-1"
+        ],
+        "actions": [
+          "check:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 4,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 1,
+        "toolCalls": 2,
+        "repeatLimit": 4,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 7,
+        "exempt": [
+          false,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "check:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-12-0"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "work:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 3,
+        "ids": [
+          "call-13-0",
+          "call-13-1",
+          "call-13-2"
+        ],
+        "actions": [],
+        "priorCount": 2,
+        "priorKey": "work:7:1q72gt2:1gclcta",
+        "maxCalls": 4,
+        "toolCalls": 5,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": true,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "finalizeReason": "steps",
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 4,
+        "exempt": [
+          false,
+          true,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "work:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": null,
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "steps",
+        "budgetIsAWall": true,
+        "budgetedCalls": 1,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": true,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-14-0"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 2,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 4,
+        "toolCalls": 1,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 8,
+        "exempt": [
+          true
+        ]
+      },
+      "output": {
+        "remaining": 3,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 3
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "time",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-14-0"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-15-0"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 1,
+        "toolCalls": 2,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 0,
+        "exempt": [
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-16-0",
+          "call-16-1"
+        ],
+        "actions": [
+          "check:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 4,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 5,
+        "toolCalls": 5,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 3,
+        "exempt": [
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "check:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 3
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "tool-call-cycle",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-16-0",
+          "call-16-1"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 3,
+        "ids": [
+          "call-17-0",
+          "call-17-1",
+          "call-17-2"
+        ],
+        "actions": [],
+        "priorCount": 4,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 2,
+        "toolCalls": 5,
+        "repeatLimit": 4,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 11,
+        "exempt": [
+          false,
+          false,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "check:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": null,
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-17-0",
+          "call-17-1"
+        ],
+        "recovery": true,
+        "dispatchLimit": 3,
+        "admissionLimit": null,
+        "unboundedAdmission": true,
+        "restrictFinalization": false,
+        "declineRepeated": true
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-18-0",
+          "call-18-1"
+        ],
+        "actions": [
+          "check:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 2,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 3,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": true,
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 6,
+        "exempt": [
+          false,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "check:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 3
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "usage-required",
+        "budgetIsAWall": false,
+        "budgetedCalls": 1,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta",
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-19-0",
+          "call-19-1"
+        ],
+        "actions": [],
+        "priorCount": 4,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 6,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": true,
+        "maxDuration": 20,
+        "usageRequired": true,
+        "finalizeReason": "steps",
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 6,
+        "exempt": [
+          false,
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "check:7:1q72gt2:1gclcta|check:7:1q72gt2:1gclcta",
+        "projectedCycle": null,
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "steps",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-19-0",
+          "call-19-1"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": true,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-20-0"
+        ],
+        "actions": [
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 3,
+        "toolCalls": 7,
+        "repeatLimit": 4,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 6,
+        "exempt": [
+          false
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "check:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": true,
+        "budgetedCalls": 1,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-21-0"
+        ],
+        "actions": [],
+        "priorCount": 4,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 6,
+        "toolCalls": 5,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 4,
+        "finalizing": false,
+        "maxDuration": 20,
+        "usageRequired": true,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 0,
+        "exempt": [
+          false
+        ]
+      },
+      "output": {
+        "remaining": 1,
+        "repeatedLimitBeforeDispatch": true,
+        "actionPattern": "check:7:1q72gt2:1gclcta",
+        "projectedCycle": null,
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "usage-required",
+        "budgetIsAWall": true,
+        "budgetedCalls": 0,
+        "repeatedIds": [
+          "call-21-0"
+        ],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "ask:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 2,
+        "ids": [
+          "call-22-0",
+          "call-22-1"
+        ],
+        "actions": [
+          "ask:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+          "ask:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 2,
+        "priorKey": "ask:7:1q72gt2:1gclcta",
+        "maxCalls": 1,
+        "toolCalls": 4,
+        "repeatLimit": 5,
+        "cycleLength": 4,
+        "cycleLimit": 2,
+        "finalizing": true,
+        "maxDuration": 20,
+        "usageRequired": false,
+        "finalizeReason": "steps",
+        "onExhausted": "continue"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 5,
+        "exempt": [
+          true,
+          true
+        ]
+      },
+      "output": {
+        "remaining": 0,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "ask:7:1q72gt2:1gclcta|ask:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 3
+        },
+        "cycleLimitBeforeDispatch": true,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": true,
+        "declineReason": "steps",
+        "budgetIsAWall": false,
+        "budgetedCalls": 0,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 0,
+        "admissionLimit": 0,
+        "unboundedAdmission": false,
+        "restrictFinalization": true,
+        "declineRepeated": false
+      }
+    },
+    {
+      "input": {
+        "keys": [
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "callCount": 1,
+        "ids": [
+          "call-23-0"
+        ],
+        "actions": [
+          "check:7:1q72gt2:1gclcta"
+        ],
+        "priorCount": 1,
+        "priorKey": "check:7:1q72gt2:1gclcta",
+        "maxCalls": 4,
+        "toolCalls": 1,
+        "repeatLimit": 3,
+        "cycleLength": 4,
+        "cycleLimit": 3,
+        "finalizing": false,
+        "maxDuration": 8,
+        "usageRequired": false,
+        "onExhausted": "stop"
+      },
+      "host": {
+        "tokens": 0,
+        "time": 3,
+        "exempt": [
+          false
+        ]
+      },
+      "output": {
+        "remaining": 3,
+        "repeatedLimitBeforeDispatch": false,
+        "actionPattern": "check:7:1q72gt2:1gclcta",
+        "projectedCycle": {
+          "period": 1,
+          "repetitions": 2
+        },
+        "cycleLimitBeforeDispatch": false,
+        "budgetTokens": 0,
+        "tokenLimitBeforeDispatch": false,
+        "guardDeclined": false,
+        "declineReason": "tool-calls",
+        "budgetIsAWall": true,
+        "budgetedCalls": 1,
+        "repeatedIds": [],
+        "recovery": false,
+        "dispatchLimit": 3,
+        "admissionLimit": 3,
+        "unboundedAdmission": false,
+        "restrictFinalization": false,
+        "declineRepeated": false
+      }
+    }
+  ]
+}

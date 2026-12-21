@@ -14,6 +14,17 @@ impl CompactionState {
         Self::default()
     }
 
+    pub fn state(&self) -> Box<[f64]> {
+        Box::new(self.inner.state())
+    }
+
+    #[wasm_bindgen(js_name = restoreState)]
+    pub fn restore_state(&mut self, state: &[f64]) -> Result<(), wasm_bindgen::JsError> {
+        let state = <[f64; 4]>::try_from(state).map_err(crate::binding_error)?;
+        self.inner.restore_state(state);
+        Ok(())
+    }
+
     #[wasm_bindgen(js_name = consumePressureCooldown)]
     pub fn consume_pressure_cooldown(&mut self) -> bool {
         self.inner.consume_pressure_cooldown()

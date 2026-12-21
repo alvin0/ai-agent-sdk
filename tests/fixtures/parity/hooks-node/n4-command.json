@@ -1,0 +1,63 @@
+[
+  {
+    "name": "plain",
+    "outcome": {
+      "value": {
+        "additionalContext": "command context"
+      }
+    }
+  },
+  {
+    "name": "ignored stdin",
+    "outcome": {
+      "value": {
+        "additionalContext": "ready"
+      }
+    }
+  },
+  {
+    "name": "failed exit",
+    "outcome": {
+      "error": {
+        "name": "HookHandlerError",
+        "message": "Command hook exited with code 1: reason"
+      }
+    }
+  },
+  {
+    "name": "overflow",
+    "outcome": {
+      "error": {
+        "name": "HookHandlerError",
+        "message": "Command hook stdout exceeded 3 bytes"
+      }
+    }
+  },
+  {
+    "name": "blocked with truncated UTF-8",
+    "outcome": {
+      "value": {
+        "decision": "deny",
+        "reason": "no"
+      }
+    }
+  },
+  {
+    "name": "aborted",
+    "outcome": {
+      "error": {
+        "name": "HookHandlerError",
+        "message": "Command hook aborted"
+      }
+    }
+  },
+  {
+    "name": "deadline",
+    "outcome": {
+      "error": {
+        "name": "HookHandlerError",
+        "message": "Command hook timed out after 50 ms"
+      }
+    }
+  }
+]

@@ -35,7 +35,7 @@ pub fn delivery_retry_delay(failures: u32, min_ms: u32, max_ms: u32) -> u32 {
 
 #[napi]
 pub fn delivery_scheduler_policies() -> Uint8Array {
-    Uint8Array::from(delivery::delivery_scheduler_policies().to_vec())
+    Uint8Array::from(delivery::delivery_scheduler_policies())
 }
 
 #[napi]

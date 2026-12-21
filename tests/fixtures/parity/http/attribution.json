@@ -1,0 +1,50 @@
+[
+  {
+    "identity": {
+      "product": "ai-agent-sdk",
+      "version": "0.1.19",
+      "url": "https://github.com/dinh-ai/ai-agent-sdk"
+    },
+    "default": true,
+    "userAgent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+    "headers": {
+      "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+    }
+  },
+  {
+    "identity": {
+      "product": "client",
+      "version": "2.1",
+      "url": "https://example.invalid"
+    },
+    "default": false,
+    "userAgent": "client/2.1 (+https://example.invalid)",
+    "headers": {
+      "user-agent": "client/2.1 (+https://example.invalid)"
+    }
+  },
+  {
+    "identity": {
+      "product": "test\ud800",
+      "version": "",
+      "url": ""
+    },
+    "default": false,
+    "userAgent": "test\ud800/ (+)",
+    "headers": {
+      "user-agent": "test\ud800/ (+)"
+    }
+  },
+  {
+    "identity": {
+      "product": "",
+      "version": "10",
+      "url": "custom"
+    },
+    "default": false,
+    "userAgent": "/10 (+custom)",
+    "headers": {
+      "user-agent": "/10 (+custom)"
+    }
+  }
+]

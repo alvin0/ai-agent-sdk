@@ -1,0 +1,56 @@
+[
+  {
+    "operation": "testkit.embeddingInputs",
+    "input": {
+      "count": 0,
+      "label": "hesitant 🐱"
+    },
+    "expected": []
+  },
+  {
+    "operation": "testkit.embeddingInputs",
+    "input": {
+      "count": 2,
+      "label": "hesitant 🐱"
+    },
+    "expected": [
+      "EMBEDDING_CONFORMANCE_CONTENT/PRIVATE~SENTINEL% hesitant 🐱 document 0 body-0-payload payload 0",
+      "EMBEDDING_CONFORMANCE_CONTENT/PRIVATE~SENTINEL% hesitant 🐱 document 1 body-1-payload payload 1"
+    ]
+  },
+  {
+    "operation": "testkit.embeddingInputs",
+    "input": {
+      "count": 2.9,
+      "label": "hesitant 🐱"
+    },
+    "expected": [
+      "EMBEDDING_CONFORMANCE_CONTENT/PRIVATE~SENTINEL% hesitant 🐱 document 0 body-0-payload payload 0",
+      "EMBEDDING_CONFORMANCE_CONTENT/PRIVATE~SENTINEL% hesitant 🐱 document 1 body-1-payload payload 1"
+    ]
+  },
+  {
+    "operation": "testkit.embeddingInputs",
+    "input": {
+      "count": -1,
+      "label": "hesitant 🐱"
+    },
+    "expected": []
+  },
+  {
+    "operation": "testkit.copilotExchange",
+    "input": "https://example.org/copilot_internal/v2/token",
+    "expected": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expiresAt": 1842
+    }
+  },
+  {
+    "operation": "testkit.copilotExchange",
+    "input": "https://example.org/v1/chat",
+    "expected": null
+  }
+]

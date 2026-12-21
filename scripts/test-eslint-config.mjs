@@ -107,6 +107,7 @@ test('ignores generated output and invalid fixtures but checks consumer fixtures
     'packages/core/dist/index.js',
     'packages/core/dist-node/runtime.js',
     'packages/core/dist-edge/sdk.js',
+    'packages/core/dist-edge-light/sdk.js',
     'packages/core/dist-web/wasm-bytes.js',
     'packages/protocol-responses/dist-node/index.js',
     'packages/protocol-openai-chat-completions/dist-web/runtime.js',

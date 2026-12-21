@@ -73,6 +73,7 @@ import type { EmbeddingPurpose } from '../../../packages/core/src/embedding/purp
 import type { EmbeddingBatchRequest } from '../../../packages/core/src/embedding/request.ts'
 import type { EmbeddingBatchResult, EmbeddingVector } from '../../../packages/core/src/embedding/result.ts'
 import { MODEL_ERROR_CODES, ModelError } from '../../../packages/core/src/errors/model-error.ts'
+import { deferred } from '../../../packages/core/src/internal/rust-host/executor.ts'
 import type { ModelInvocationContext } from '../../../packages/core/src/observation/report.ts'
 import type { OperationLease, OperationOptions } from '../../../packages/core/src/composition/lifecycle/types.ts'
 import {
@@ -171,11 +172,6 @@ function schedulerOf(): EmbeddingOperationScheduler {
 interface BatchScript {
   /** Turns to yield before responding; a crude but sufficient reordering knob. */
   readonly turns: number
-  /**
-   * Real delay before responding, for the one scenario that needs settlement
-   * order pinned exactly rather than merely stirred.
-   */
-  readonly delayMs?: number
   /** Failed attempts before the batch succeeds. */
   readonly failures: number
   /** Response order for this batch's vectors. */
@@ -223,9 +219,6 @@ class ScriptedOrderAdapter extends FakeEmbeddingAdapter {
 
     for (let turn = 0; turn < script.turns; turn += 1) await Promise.resolve()
     if (script.turns % 3 === 2) await new Promise(resolve => setTimeout(resolve, 0))
-    if (script.delayMs !== undefined) {
-      await new Promise(resolve => setTimeout(resolve, script.delayMs))
-    }
 
     if (attempt <= script.failures) {
       // Retryable under the default policy, so the batch comes back later and
@@ -495,21 +488,23 @@ describe('Feature: embedding-support, Property 7: Thứ tự kết quả theo ch
 
   it('restores order when batches settle in exactly reverse plan order', async () => {
     const values = Array.from({ length: 6 }, (_value, index) => `doc-${index}`)
-    const scripts = new Map<number, BatchScript>(
-      // One item per batch, so batch key === item index; later items yield fewer
-      // turns and therefore settle first.
-      values.map((_value, index) => [index, {
-        turns: 0,
-        // Later items respond first, so settlement is the exact reverse of plan
-        // order. All batches are in flight before the first timer fires.
-        delayMs: (values.length - index) * 5,
-        failures: 0,
-        order: 'input' as const,
-      }]),
-    )
-    const adapter = new ScriptedOrderAdapter(
+    const allDispatched = deferred<void>()
+    const settled = values.map(() => deferred<void>())
+    let dispatched = 0
+    const adapter = new class extends ScriptedOrderAdapter {
+      override async embedBatch(batch: EmbeddingBatchRequest, context?: ModelInvocationContext) {
+        const index = batch.items[0]!.index
+        dispatched += 1
+        if (dispatched === values.length) allDispatched.resolve()
+        await allDispatched.promise
+        await settled[index + 1]?.promise
+        const result = await super.embedBatch(batch, context)
+        settled[index]!.resolve()
+        return result
+      }
+    }(
       { dimensions: 4 },
-      scripts,
+      new Map(),
       { turns: 0, failures: 0, order: 'input' },
     )
     const result = await createEmbeddingModelHandle({
@@ -523,7 +518,7 @@ describe('Feature: embedding-support, Property 7: Thứ tự kết quả theo ch
       },
     }).embedMany({ values, purpose: 'retrieval-query' })
 
-    expect(adapter.settleOrder).toEqual([...adapter.settleOrder].sort((a, b) => b - a))
+    expect(adapter.settleOrder).toEqual(values.map((_value, index) => values.length - 1 - index))
     expect(result.embeddings.map(vector => [...vector]))
       .toEqual(values.map(value => [...expectedVectorFor(value, 4)]))
   })

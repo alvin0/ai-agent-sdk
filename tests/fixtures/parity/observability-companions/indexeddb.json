@@ -1,0 +1,254 @@
+{
+  "createdAt": "2026-12-04T03:00:00.000Z",
+  "events": [
+    {
+      "eventId": "e1",
+      "sequence": 1,
+      "priority": "verbose",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    },
+    {
+      "eventId": "e2",
+      "sequence": 2,
+      "priority": "normal",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    },
+    {
+      "eventId": "e3",
+      "sequence": 3,
+      "priority": "critical",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    },
+    {
+      "eventId": "e4",
+      "sequence": 4,
+      "priority": "critical",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    },
+    {
+      "eventId": "e5",
+      "sequence": 5,
+      "priority": "critical",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    }
+  ],
+  "steps": [
+    [
+      "stage",
+      0
+    ],
+    [
+      "stage",
+      1
+    ],
+    [
+      "export",
+      "a",
+      [
+        0,
+        1
+      ]
+    ],
+    [
+      "stage",
+      2
+    ],
+    [
+      "ack",
+      "a"
+    ],
+    [
+      "stage",
+      3
+    ],
+    [
+      "stage",
+      4
+    ],
+    [
+      "ack",
+      "a"
+    ],
+    [
+      "export",
+      "b",
+      [
+        2,
+        3
+      ]
+    ],
+    [
+      "ack",
+      "b"
+    ]
+  ],
+  "expected": [
+    {
+      "reply": null,
+      "stats": {
+        "eventCount": 1,
+        "totalBytes": 114,
+        "batchCount": 0
+      },
+      "events": [
+        "e1"
+      ],
+      "batches": []
+    },
+    {
+      "reply": null,
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 227,
+        "batchCount": 0
+      },
+      "events": [
+        "e1",
+        "e2"
+      ],
+      "batches": []
+    },
+    {
+      "reply": {
+        "batchId": "a",
+        "accepted": true,
+        "retryable": false
+      },
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 227,
+        "batchCount": 1
+      },
+      "events": [
+        "e1",
+        "e2"
+      ],
+      "batches": [
+        "a"
+      ]
+    },
+    {
+      "reply": null,
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 228,
+        "batchCount": 1
+      },
+      "events": [
+        "e2",
+        "e3"
+      ],
+      "batches": [
+        "a"
+      ]
+    },
+    {
+      "reply": 1,
+      "stats": {
+        "eventCount": 1,
+        "totalBytes": 115,
+        "batchCount": 0
+      },
+      "events": [
+        "e3"
+      ],
+      "batches": []
+    },
+    {
+      "reply": null,
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 230,
+        "batchCount": 0
+      },
+      "events": [
+        "e3",
+        "e4"
+      ],
+      "batches": []
+    },
+    {
+      "reply": {
+        "code": "OBSERVABILITY_BROWSER_QUOTA",
+        "message": "browser observation capacity contains only protected critical events"
+      },
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 230,
+        "batchCount": 0
+      },
+      "events": [
+        "e3",
+        "e4"
+      ],
+      "batches": []
+    },
+    {
+      "reply": 0,
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 230,
+        "batchCount": 0
+      },
+      "events": [
+        "e3",
+        "e4"
+      ],
+      "batches": []
+    },
+    {
+      "reply": {
+        "batchId": "b",
+        "accepted": true,
+        "retryable": false
+      },
+      "stats": {
+        "eventCount": 2,
+        "totalBytes": 230,
+        "batchCount": 1
+      },
+      "events": [
+        "e3",
+        "e4"
+      ],
+      "batches": [
+        "b"
+      ]
+    },
+    {
+      "reply": 2,
+      "stats": {
+        "eventCount": 0,
+        "totalBytes": 0,
+        "batchCount": 0
+      },
+      "events": [],
+      "batches": []
+    }
+  ]
+}

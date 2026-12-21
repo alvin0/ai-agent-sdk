@@ -6,6 +6,18 @@ const COMPLETE: u8 = 2;
 const NOT_APPLICABLE: u8 = 3;
 const ESTIMATED: u8 = 4;
 
+impl super::UsageCounters {
+    pub(crate) fn lower_bound(self, direct: Self) -> Self {
+        let mut counters = self.values();
+        for (slot, value) in counters.iter_mut().zip(direct.values()) {
+            if let Some(value) = value {
+                *slot = Some(js_max(slot.unwrap_or_default(), value));
+            }
+        }
+        Self::from_values(counters).validate(false).counters
+    }
+}
+
 pub fn usage_coverage_decisions() -> [u8; 16] {
     std::array::from_fn(|facts| {
         if facts & 1 == 0 {
@@ -74,7 +86,7 @@ pub fn usage_coverage_rollup(rows: &[f64]) -> [f64; 7] {
     totals
 }
 
-pub const OPERATION_KINDS: usize = 11;
+pub const OPERATION_KINDS: usize = super::operation_kinds::OPERATION_KINDS.len();
 pub const OPERATION_WIDTH: usize = 6;
 
 /// Each byte identifies one operation kind and outcome. Ordinal zero in each group is the total.

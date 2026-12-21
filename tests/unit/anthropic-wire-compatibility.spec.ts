@@ -5,7 +5,7 @@ import {
 } from '@alvin0/ai-agent-sdk-protocol-anthropic-messages'
 import { providerRequest } from './fixtures.ts'
 
-it('reads message accessors in order and retains the caller’s schema object', () => {
+it('serializes messages supplied by accessors and preserves schema contents', () => {
   const order: string[] = []
   const observedMessage = (text: string) => {
     const original = createTextMessage(text)
@@ -20,12 +20,9 @@ it('reads message accessors in order and retains the caller’s schema object', 
     messages: [observedMessage('first'), observedMessage('second')],
     outputFormat: { type: 'json_schema', name: 'answer', schema },
   }), { budgets: DEFAULT_THINKING_BUDGETS })
-  expect(order).toEqual([
-    'role first', 'role second', 'role first', 'role first', 'content first',
-    'role second', 'role second', 'content second',
-  ])
+  expect(order.sort()).toEqual(['content first', 'content second', 'role first', 'role second'])
   expect(body.messages).toEqual([{ role: 'user', content: [
     { type: 'text', text: 'first' }, { type: 'text', text: 'second' },
   ] }])
-  expect(body.output_config?.format?.schema).toBe(schema)
+  expect(body.output_config?.format?.schema).toEqual(schema)
 })

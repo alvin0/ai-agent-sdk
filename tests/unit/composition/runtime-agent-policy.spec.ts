@@ -153,6 +153,7 @@ describe('runtime agent policy capture', () => {
       calls = 0
       async * stream(): AsyncIterable<StreamChunk> {
         this.calls++
+        if (this.calls > 1) throw new Error('Terminal recovery must finish without another model request')
         steer?.()
         yield { type: 'usage', usage: { inputTokens: 2, outputTokens: 1, totalTokens: 3 } }
         yield { type: 'finish', reason: { kind: 'stop' } }

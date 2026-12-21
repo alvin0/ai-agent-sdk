@@ -1,0 +1,61 @@
+{
+  "batch": [
+    {
+      "name": "DeliveryDataError",
+      "message": "Observation delivery data is invalid"
+    },
+    {
+      "name": "DeliveryDataError",
+      "message": "Observation delivery data is invalid"
+    },
+    {
+      "name": "DeliveryDataError",
+      "message": "Observation delivery data is invalid"
+    }
+  ],
+  "processors": [
+    [
+      {
+        "id": "safe"
+      }
+    ],
+    {
+      "name": "TypeError",
+      "message": "Duplicate observation processor identity"
+    },
+    {
+      "name": "TypeError",
+      "message": "Invalid observation processor identity"
+    }
+  ],
+  "refresh": [
+    {
+      "refresh": "if-stale"
+    },
+    {
+      "refresh": "force"
+    },
+    {
+      "name": "TypeError",
+      "message": "MODEL_CATALOG_OPTIONS_INVALID"
+    }
+  ],
+  "catalog": [
+    {
+      "freshTtlMs": 300000,
+      "staleTtlMs": 0,
+      "failureRetryMs": 5000,
+      "maxFailureRetryMs": 60000
+    },
+    {
+      "freshTtlMs": 0,
+      "staleTtlMs": 5,
+      "failureRetryMs": 5000,
+      "maxFailureRetryMs": 60000
+    },
+    {
+      "name": "RangeError",
+      "message": "Model catalog retry base exceeds its cap"
+    }
+  ]
+}

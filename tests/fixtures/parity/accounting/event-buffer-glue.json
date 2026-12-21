@@ -1,0 +1,33 @@
+{
+  "input": [
+    {
+      "x": 1
+    },
+    "🦆",
+    3,
+    4
+  ],
+  "outcomes": [
+    "accepted",
+    {
+      "name": "AgentSdkError",
+      "message": "public run event buffer exceeded its resource limit",
+      "code": "LEDGER_LIMIT_EXCEEDED"
+    },
+    "accepted",
+    {
+      "done": false,
+      "value": {
+        "x": 1
+      }
+    },
+    {
+      "done": false,
+      "value": 3
+    },
+    {
+      "done": false,
+      "value": 4
+    }
+  ]
+}

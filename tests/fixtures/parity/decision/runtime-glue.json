@@ -1,0 +1,63 @@
+{
+  "model": {
+    "provider": "fixture",
+    "id": "m",
+    "name": "M"
+  },
+  "input": {
+    "state": "example",
+    "questions": {
+      "q": {
+        "type": "boolean",
+        "instructions": "Decide"
+      }
+    }
+  },
+  "retryPolicy": {
+    "mode": "normal",
+    "maxRetries": 1,
+    "retryableCodes": [
+      "RATE_LIMIT"
+    ],
+    "backoff": {
+      "initialDelayMs": 1,
+      "maxDelayMs": 1,
+      "jitterRatio": 0
+    }
+  },
+  "events": [
+    "setup",
+    "prepare",
+    {
+      "effect": "evaluate",
+      "sameRequest": true,
+      "frozen": true,
+      "state": "example"
+    },
+    {
+      "effect": "retry",
+      "value": {
+        "nextAttemptNumber": 2,
+        "delayMs": 1,
+        "failureCode": "RATE_LIMIT"
+      }
+    },
+    {
+      "effect": "evaluate",
+      "sameRequest": true,
+      "frozen": true,
+      "state": "example"
+    },
+    "cleanup"
+  ],
+  "closed": "DECISION_RUNTIME_CLOSED",
+  "returned": {
+    "model": "m",
+    "answers": {
+      "q": {
+        "type": "boolean",
+        "value": true
+      }
+    }
+  }
+}

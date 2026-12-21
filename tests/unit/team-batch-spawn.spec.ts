@@ -169,6 +169,29 @@ describe('managed batch fan-out', () => {
     expect(notices(team)).toHaveLength(0)
   })
 
+  it('keeps a joined settlement when the host closes its address before the sibling settles', async () => {
+    const { adapter, team } = fixture({
+      leadSessionOptions: { compaction: false }, workerSessionOptions: { compaction: false },
+    })
+    try {
+      const joining = execute(team, 'spawn_agents', { tasks: tasks().slice(0, 2), join: true })
+      await vi.waitFor(() => expect(adapter.workers.size).toBe(2))
+      adapter.finishes.get('a')!.resolve()
+      await team.awaitWorker('a')
+      await team.closeWorker('a')
+      adapter.finishes.get('b')!.resolve()
+      expect(await joining).toMatchObject({
+        results: [
+          { target: 'a', status: 'completed', result: 'evidence/a/complete' },
+          { target: 'b', status: 'completed', result: 'evidence/b/complete' },
+        ],
+        coverage: { completed: 2, failed: [], pending: [], deficit: [] },
+      })
+    } finally {
+      await team.dispose()
+    }
+  })
+
   it('keeps worker failures explicit in joined evidence', async () => {
     const { adapter, team } = fixture()
     adapter.fail = 'b'

@@ -1,0 +1,2588 @@
+[
+  {
+    "name": "add then answer",
+    "mode": "basic",
+    "maxTurns": 3,
+    "rounds": [
+      [
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "tool-call",
+            "id": "call_1",
+            "name": "add",
+            "arguments": "{\"a\":17,\"b\":25}"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "tool-calls"
+          }
+        }
+      ],
+      [
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "RESULT=42"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "RESULT=42"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ]
+    ],
+    "requests": [
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "call_1",
+                "name": "add",
+                "arguments": "{\"a\":17,\"b\":25}"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-2>"
+          },
+          {
+            "source": {
+              "kind": "tool",
+              "callId": "call_1"
+            },
+            "content": [
+              {
+                "type": "tool-result",
+                "toolCallId": "call_1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"sum\": 42\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ],
+            "role": "user",
+            "id": "<id-3>"
+          },
+          {
+            "source": {
+              "kind": "app",
+              "producer": "tool-loop-step-guard"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ],
+            "role": "user",
+            "id": "<id-4>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "a": 17,
+        "b": 25
+      }
+    ],
+    "events": [
+      {
+        "type": "agent-start",
+        "mode": "basic",
+        "maxTurns": 3
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-6>",
+          "parentSpanId": null
+        },
+        "at": "<timestamp>",
+        "name": "invoke_agent agent",
+        "kind": "invoke_agent",
+        "attributes": {
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.agent.id": "agent",
+          "gen_ai.agent.name": "agent",
+          "gen_ai.request.model": "gpt-6-luna"
+        }
+      },
+      {
+        "type": "turn-start",
+        "turn": 1,
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-6>",
+          "parentSpanId": null
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-7>",
+          "parentSpanId": "<id-6>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 1,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 1,
+          "lastMessageId": "<id-1>",
+          "system": "Give the answer as RESULT=<sum>. Work as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "tools": [
+            "add"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 1,
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-7>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-7>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-7>",
+          "parentSpanId": "<id-6>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 1
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "id": "call_1",
+              "name": "add",
+              "arguments": "{\"a\":17,\"b\":25}"
+            }
+          ],
+          "source": {
+            "kind": "model",
+            "provider": "fixture",
+            "model": "gpt-6-luna"
+          },
+          "id": "<id-2>"
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-7>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-8>",
+          "parentSpanId": "<id-6>"
+        },
+        "at": "<timestamp>",
+        "name": "execute_tool add",
+        "kind": "execute_tool",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "add",
+          "gen_ai.tool.call.id": "call_1"
+        },
+        "input": "{\"a\":17,\"b\":25}"
+      },
+      {
+        "type": "tool-call",
+        "call": {
+          "callId": "call_1",
+          "toolName": "add",
+          "rawArguments": "{\"a\":17,\"b\":25}"
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-8>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "tool-result",
+        "call": {
+          "callId": "call_1",
+          "toolName": "add",
+          "rawArguments": "{\"a\":17,\"b\":25}"
+        },
+        "result": {
+          "isError": false,
+          "value": {
+            "sum": 42
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"sum\": 42\n}"
+            }
+          ]
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-8>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-8>",
+          "parentSpanId": "<id-6>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "sum": 42
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 1,
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-7>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 2,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 4,
+          "lastMessageId": "<id-4>",
+          "system": "Give the answer as RESULT=<sum>. Work as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "tools": [
+            "add"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "toolCalls": [
+                "add({\"a\":17,\"b\":25})"
+              ]
+            },
+            {
+              "role": "user",
+              "producer": "tool",
+              "text": "{ \"sum\": 42 }"
+            },
+            {
+              "role": "user",
+              "producer": "app",
+              "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 2,
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "RESULT=42",
+        "phase": "unknown",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "text-end",
+        "index": 0,
+        "text": "RESULT=42",
+        "phase": "final-answer",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "RESULT=42",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 0
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 2,
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "RESULT=42",
+              "phase": "final-answer"
+            }
+          ],
+          "source": {
+            "kind": "model",
+            "provider": "fixture",
+            "model": "gpt-6-luna"
+          },
+          "id": "<id-10>"
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        }
+      },
+      {
+        "type": "assistant-text",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-9>",
+          "parentSpanId": "<id-6>"
+        },
+        "messageId": "<id-10>",
+        "text": "RESULT=42",
+        "phase": "final-answer",
+        "timing": "after-tools",
+        "toolCallIds": [],
+        "afterToolCallIds": [
+          "call_1"
+        ]
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-6>",
+          "parentSpanId": null
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "RESULT=42"
+        },
+        "usage": {
+          "inputTokens": 20,
+          "outputTokens": 8,
+          "totalTokens": 28
+        }
+      },
+      {
+        "type": "turn-end",
+        "outcome": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "RESULT=42",
+          "steps": 2,
+          "toolCalls": 1,
+          "traceId": "<id-5>",
+          "usageReport": {
+            "reported": {
+              "inputTokens": 20,
+              "outputTokens": 8,
+              "totalTokens": 28
+            },
+            "budgetTokens": 28,
+            "coverage": {
+              "logicalCalls": 2,
+              "attempts": 0,
+              "complete": 2,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "usage": {
+            "inputTokens": 20,
+            "outputTokens": 8,
+            "totalTokens": 28
+          }
+        },
+        "trace": {
+          "traceId": "<id-5>",
+          "spanId": "<id-6>",
+          "parentSpanId": null
+        }
+      },
+      {
+        "type": "agent-end",
+        "outcome": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "RESULT=42",
+          "steps": 2,
+          "toolCalls": 1,
+          "traceId": "<id-5>",
+          "usageReport": {
+            "reported": {
+              "inputTokens": 20,
+              "outputTokens": 8,
+              "totalTokens": 28
+            },
+            "budgetTokens": 28,
+            "coverage": {
+              "logicalCalls": 2,
+              "attempts": 0,
+              "complete": 2,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "usage": {
+            "inputTokens": 20,
+            "outputTokens": 8,
+            "totalTokens": 28
+          },
+          "mode": "basic",
+          "completed": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "submit and retain a draft",
+    "mode": "deep",
+    "maxTurns": 5,
+    "rounds": [
+      [
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "tool-call",
+            "id": "call_1",
+            "name": "add",
+            "arguments": "{\"a\":17,\"b\":25}"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "tool-calls"
+          }
+        }
+      ],
+      [
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "RESULT=42"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "RESULT=42"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      [
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "tool-call",
+            "id": "check_1",
+            "name": "submit_result",
+            "arguments": "{\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]}"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "tool-calls"
+          }
+        }
+      ],
+      [
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "<<deep-mode:answer-unchanged>>"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "<<deep-mode:answer-unchanged>>"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ]
+    ],
+    "requests": [
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          {
+            "name": "submit_result",
+            "description": "Submit the self-check only when the user objective and constraints are fully satisfied. After acceptance, give the user the final answer.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "description": "Concise statement of what was completed."
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Concrete checks or tool results showing the objective is satisfied."
+                }
+              },
+              "required": [
+                "summary",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "call_1",
+                "name": "add",
+                "arguments": "{\"a\":17,\"b\":25}"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-2>"
+          },
+          {
+            "source": {
+              "kind": "tool",
+              "callId": "call_1"
+            },
+            "content": [
+              {
+                "type": "tool-result",
+                "toolCallId": "call_1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"sum\": 42\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ],
+            "role": "user",
+            "id": "<id-3>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          {
+            "name": "submit_result",
+            "description": "Submit the self-check only when the user objective and constraints are fully satisfied. After acceptance, give the user the final answer.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "description": "Concise statement of what was completed."
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Concrete checks or tool results showing the objective is satisfied."
+                }
+              },
+              "required": [
+                "summary",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "call_1",
+                "name": "add",
+                "arguments": "{\"a\":17,\"b\":25}"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-2>"
+          },
+          {
+            "source": {
+              "kind": "tool",
+              "callId": "call_1"
+            },
+            "content": [
+              {
+                "type": "tool-result",
+                "toolCallId": "call_1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"sum\": 42\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ],
+            "role": "user",
+            "id": "<id-3>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "RESULT=42",
+                "phase": "final-answer"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-4>"
+          },
+          {
+            "source": {
+              "kind": "app",
+              "producer": "deep-mode-self-check"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. This reminder does not change the task or request a process report. Rephrasing a completion claim without submitting does not satisfy this gate."
+              }
+            ],
+            "role": "user",
+            "id": "<id-5>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          {
+            "name": "submit_result",
+            "description": "Submit the self-check only when the user objective and constraints are fully satisfied. After acceptance, give the user the final answer.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "description": "Concise statement of what was completed."
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Concrete checks or tool results showing the objective is satisfied."
+                }
+              },
+              "required": [
+                "summary",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "call_1",
+                "name": "add",
+                "arguments": "{\"a\":17,\"b\":25}"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-2>"
+          },
+          {
+            "source": {
+              "kind": "tool",
+              "callId": "call_1"
+            },
+            "content": [
+              {
+                "type": "tool-result",
+                "toolCallId": "call_1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"sum\": 42\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ],
+            "role": "user",
+            "id": "<id-3>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "RESULT=42",
+                "phase": "final-answer"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-4>"
+          },
+          {
+            "source": {
+              "kind": "app",
+              "producer": "deep-mode-self-check"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. This reminder does not change the task or request a process report. Rephrasing a completion claim without submitting does not satisfy this gate."
+              }
+            ],
+            "role": "user",
+            "id": "<id-5>"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "check_1",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]}"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "gpt-6-luna"
+            },
+            "id": "<id-6>"
+          },
+          {
+            "source": {
+              "kind": "tool",
+              "callId": "check_1"
+            },
+            "content": [
+              {
+                "type": "tool-result",
+                "toolCallId": "check_1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"Checked the sum\",\n  \"evidence\": [\n    \"Tool returned 42\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ],
+            "role": "user",
+            "id": "<id-7>"
+          },
+          {
+            "source": {
+              "kind": "app",
+              "producer": "tool-loop-step-guard"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ],
+            "role": "user",
+            "id": "<id-8>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          {
+            "name": "submit_result",
+            "description": "Submit the self-check only when the user objective and constraints are fully satisfied. After acceptance, give the user the final answer.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "description": "Concise statement of what was completed."
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Concrete checks or tool results showing the objective is satisfied."
+                }
+              },
+              "required": [
+                "summary",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "a": 17,
+        "b": 25
+      }
+    ],
+    "events": [
+      {
+        "type": "agent-start",
+        "mode": "deep",
+        "maxTurns": 5
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-10>",
+          "parentSpanId": null
+        },
+        "at": "<timestamp>",
+        "name": "invoke_agent agent",
+        "kind": "invoke_agent",
+        "attributes": {
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.agent.id": "agent",
+          "gen_ai.agent.name": "agent",
+          "gen_ai.request.model": "gpt-6-luna"
+        }
+      },
+      {
+        "type": "turn-start",
+        "turn": 1,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-10>",
+          "parentSpanId": null
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-11>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 1,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 1,
+          "lastMessageId": "<id-1>",
+          "system": "Give the answer as RESULT=<sum>. Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that…",
+          "tools": [
+            "add",
+            "submit_result"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 1,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-11>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-11>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-11>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 1
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "id": "call_1",
+              "name": "add",
+              "arguments": "{\"a\":17,\"b\":25}"
+            }
+          ],
+          "source": {
+            "kind": "model",
+            "provider": "fixture",
+            "model": "gpt-6-luna"
+          },
+          "id": "<id-2>"
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-11>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-12>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "name": "execute_tool add",
+        "kind": "execute_tool",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "add",
+          "gen_ai.tool.call.id": "call_1"
+        },
+        "input": "{\"a\":17,\"b\":25}"
+      },
+      {
+        "type": "tool-call",
+        "call": {
+          "callId": "call_1",
+          "toolName": "add",
+          "rawArguments": "{\"a\":17,\"b\":25}"
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-12>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "tool-result",
+        "call": {
+          "callId": "call_1",
+          "toolName": "add",
+          "rawArguments": "{\"a\":17,\"b\":25}"
+        },
+        "result": {
+          "isError": false,
+          "value": {
+            "sum": 42
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"sum\": 42\n}"
+            }
+          ]
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-12>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-12>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "sum": 42
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 1,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-11>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 2,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 3,
+          "lastMessageId": "<id-3>",
+          "system": "Give the answer as RESULT=<sum>. Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that…",
+          "tools": [
+            "add",
+            "submit_result"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "toolCalls": [
+                "add({\"a\":17,\"b\":25})"
+              ]
+            },
+            {
+              "role": "user",
+              "producer": "tool",
+              "text": "{ \"sum\": 42 }"
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 2,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "RESULT=42",
+        "phase": "unknown",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "text-end",
+        "index": 0,
+        "text": "RESULT=42",
+        "phase": "final-answer",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "RESULT=42",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 0
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 2,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "RESULT=42",
+              "phase": "final-answer"
+            }
+          ],
+          "source": {
+            "kind": "model",
+            "provider": "fixture",
+            "model": "gpt-6-luna"
+          },
+          "id": "<id-4>"
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "assistant-text",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-13>",
+          "parentSpanId": "<id-10>"
+        },
+        "messageId": "<id-4>",
+        "text": "RESULT=42",
+        "phase": "final-answer",
+        "timing": "after-tools",
+        "toolCallIds": [],
+        "afterToolCallIds": [
+          "call_1"
+        ]
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-14>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 3,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 5,
+          "lastMessageId": "<id-5>",
+          "system": "Give the answer as RESULT=<sum>. Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that…",
+          "tools": [
+            "add",
+            "submit_result"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "toolCalls": [
+                "add({\"a\":17,\"b\":25})"
+              ]
+            },
+            {
+              "role": "user",
+              "producer": "tool",
+              "text": "{ \"sum\": 42 }"
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "text": "RESULT=42"
+            },
+            {
+              "role": "user",
+              "producer": "app",
+              "text": "Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. Th…"
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 3,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-14>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-14>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-14>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 1
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "id": "check_1",
+              "name": "submit_result",
+              "arguments": "{\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]}"
+            }
+          ],
+          "source": {
+            "kind": "model",
+            "provider": "fixture",
+            "model": "gpt-6-luna"
+          },
+          "id": "<id-6>"
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-14>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-15>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "name": "execute_tool submit_result",
+        "kind": "execute_tool",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "submit_result",
+          "gen_ai.tool.call.id": "check_1"
+        },
+        "input": "{\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]}"
+      },
+      {
+        "type": "tool-call",
+        "call": {
+          "callId": "check_1",
+          "toolName": "submit_result",
+          "rawArguments": "{\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]}"
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-15>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "tool-result",
+        "call": {
+          "callId": "check_1",
+          "toolName": "submit_result",
+          "rawArguments": "{\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]}"
+        },
+        "result": {
+          "isError": false,
+          "value": {
+            "accepted": true,
+            "summary": "Checked the sum",
+            "evidence": [
+              "Tool returned 42"
+            ],
+            "instruction": "This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check."
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"accepted\": true,\n  \"summary\": \"Checked the sum\",\n  \"evidence\": [\n    \"Tool returned 42\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+            }
+          ]
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-15>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-15>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "accepted": true,
+          "summary": "Checked the sum",
+          "evidence": [
+            "Tool returned 42"
+          ],
+          "instruction": "This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check."
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 3,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-14>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 4,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 8,
+          "lastMessageId": "<id-8>",
+          "system": "Give the answer as RESULT=<sum>. Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that…",
+          "tools": [
+            "add",
+            "submit_result"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "toolCalls": [
+                "add({\"a\":17,\"b\":25})"
+              ]
+            },
+            {
+              "role": "user",
+              "producer": "tool",
+              "text": "{ \"sum\": 42 }"
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "text": "RESULT=42"
+            },
+            {
+              "role": "user",
+              "producer": "app",
+              "text": "Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. Th…"
+            },
+            {
+              "role": "assistant",
+              "producer": "model",
+              "toolCalls": [
+                "submit_result({\"summary\":\"Checked the sum\",\"evidence\":[\"Tool returned 42\"]})"
+              ]
+            },
+            {
+              "role": "user",
+              "producer": "tool",
+              "text": "{ \"accepted\": true, \"summary\": \"Checked the sum\", \"evidence\": [ \"Tool returned 42\" ], \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found som…"
+            },
+            {
+              "role": "user",
+              "producer": "app",
+              "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 4,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "<<deep-mode:answer-unchanged>>",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 0
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 4,
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "assistant-replacement",
+        "fromMessageId": "<id-4>",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "RESULT=42",
+              "phase": "final-answer"
+            }
+          ],
+          "source": {
+            "kind": "app",
+            "producer": "deep-mode-kept-answer"
+          },
+          "id": "<id-17>"
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "RESULT=42",
+              "phase": "final-answer"
+            }
+          ],
+          "source": {
+            "kind": "app",
+            "producer": "deep-mode-kept-answer"
+          },
+          "id": "<id-17>"
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        }
+      },
+      {
+        "type": "assistant-text",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-16>",
+          "parentSpanId": "<id-10>"
+        },
+        "messageId": "<id-17>",
+        "text": "RESULT=42",
+        "phase": "final-answer",
+        "timing": "after-tools",
+        "toolCallIds": [],
+        "afterToolCallIds": [
+          "check_1"
+        ]
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-10>",
+          "parentSpanId": null
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "<<deep-mode:answer-unchanged>>"
+        },
+        "usage": {
+          "inputTokens": 40,
+          "outputTokens": 16,
+          "totalTokens": 56
+        }
+      },
+      {
+        "type": "turn-end",
+        "outcome": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "RESULT=42",
+          "steps": 4,
+          "toolCalls": 1,
+          "traceId": "<id-9>",
+          "usageReport": {
+            "reported": {
+              "inputTokens": 40,
+              "outputTokens": 16,
+              "totalTokens": 56
+            },
+            "budgetTokens": 56,
+            "coverage": {
+              "logicalCalls": 4,
+              "attempts": 0,
+              "complete": 4,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "usage": {
+            "inputTokens": 40,
+            "outputTokens": 16,
+            "totalTokens": 56
+          }
+        },
+        "trace": {
+          "traceId": "<id-9>",
+          "spanId": "<id-10>",
+          "parentSpanId": null
+        }
+      },
+      {
+        "type": "agent-end",
+        "outcome": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "RESULT=42",
+          "steps": 4,
+          "toolCalls": 1,
+          "traceId": "<id-9>",
+          "usageReport": {
+            "reported": {
+              "inputTokens": 40,
+              "outputTokens": 16,
+              "totalTokens": 56
+            },
+            "budgetTokens": 56,
+            "coverage": {
+              "logicalCalls": 4,
+              "attempts": 0,
+              "complete": 4,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "usage": {
+            "inputTokens": 40,
+            "outputTokens": 16,
+            "totalTokens": 56
+          },
+          "mode": "deep",
+          "completed": true,
+          "completion": {
+            "summary": "Checked the sum",
+            "evidence": [
+              "Tool returned 42"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "stop at the step limit",
+    "mode": "basic",
+    "maxTurns": 1,
+    "rounds": [
+      [
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "tool-call",
+            "id": "call_1",
+            "name": "add",
+            "arguments": "{\"a\":17,\"b\":25}"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "tool-calls"
+          }
+        }
+      ]
+    ],
+    "requests": [
+      {
+        "provider": "fixture",
+        "model": "gpt-6-luna",
+        "messages": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "Use add to add 17 and 25."
+              }
+            ],
+            "source": {
+              "kind": "user"
+            },
+            "role": "user",
+            "id": "<id-1>"
+          }
+        ],
+        "system": "Give the answer as RESULT=<sum>.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "tools": [
+          {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "a": 17,
+        "b": 25
+      }
+    ],
+    "events": [
+      {
+        "type": "agent-start",
+        "mode": "basic",
+        "maxTurns": 1
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-3>",
+          "parentSpanId": null
+        },
+        "at": "<timestamp>",
+        "name": "invoke_agent agent",
+        "kind": "invoke_agent",
+        "attributes": {
+          "gen_ai.operation.name": "invoke_agent",
+          "gen_ai.agent.id": "agent",
+          "gen_ai.agent.name": "agent",
+          "gen_ai.request.model": "gpt-6-luna"
+        }
+      },
+      {
+        "type": "turn-start",
+        "turn": 1,
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-3>",
+          "parentSpanId": null
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-4>",
+          "parentSpanId": "<id-3>"
+        },
+        "at": "<timestamp>",
+        "name": "chat gpt-6-luna",
+        "kind": "chat",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-6-luna",
+          "turn": 1,
+          "step": 1,
+          "forcedFinal": false,
+          "phase": "standard"
+        },
+        "input": {
+          "messageCount": 1,
+          "lastMessageId": "<id-1>",
+          "system": "Give the answer as RESULT=<sum>. Work as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "tools": [
+            "add"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "producer": "user",
+              "text": "Use add to add 17 and 25."
+            }
+          ]
+        }
+      },
+      {
+        "type": "step-start",
+        "turn": 1,
+        "step": 1,
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-4>",
+          "parentSpanId": "<id-3>"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-4>",
+          "parentSpanId": "<id-3>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-4>",
+          "parentSpanId": "<id-3>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "text": "",
+          "commentary": [],
+          "reasoning": [],
+          "toolCalls": 1
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "assistant-message",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "id": "call_1",
+              "name": "add",
+              "arguments": "{\"a\":17,\"b\":25}"
+            }
+          ],
+          "source": {
+            "kind": "model",
+            "provider": "fixture",
+            "model": "gpt-6-luna"
+          },
+          "id": "<id-5>"
+        },
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-4>",
+          "parentSpanId": "<id-3>"
+        }
+      },
+      {
+        "type": "span-start",
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-6>",
+          "parentSpanId": "<id-3>"
+        },
+        "at": "<timestamp>",
+        "name": "execute_tool add",
+        "kind": "execute_tool",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "add",
+          "gen_ai.tool.call.id": "call_1"
+        },
+        "input": "{\"a\":17,\"b\":25}"
+      },
+      {
+        "type": "tool-call",
+        "call": {
+          "callId": "call_1",
+          "toolName": "add",
+          "rawArguments": "{\"a\":17,\"b\":25}"
+        },
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-6>",
+          "parentSpanId": "<id-3>"
+        }
+      },
+      {
+        "type": "tool-result",
+        "call": {
+          "callId": "call_1",
+          "toolName": "add",
+          "rawArguments": "{\"a\":17,\"b\":25}"
+        },
+        "result": {
+          "isError": false,
+          "value": {
+            "sum": 42
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"sum\": 42\n}"
+            }
+          ]
+        },
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-6>",
+          "parentSpanId": "<id-3>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-6>",
+          "parentSpanId": "<id-3>"
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "sum": 42
+        }
+      },
+      {
+        "type": "step-end",
+        "turn": 1,
+        "step": 1,
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-4>",
+          "parentSpanId": "<id-3>"
+        }
+      },
+      {
+        "type": "span-end",
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-3>",
+          "parentSpanId": null
+        },
+        "at": "<timestamp>",
+        "status": "success",
+        "output": {
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": false
+          },
+          "text": ""
+        },
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "type": "turn-end",
+        "outcome": {
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": false
+          },
+          "text": "",
+          "steps": 1,
+          "toolCalls": 1,
+          "traceId": "<id-2>",
+          "usageReport": {
+            "reported": {
+              "inputTokens": 10,
+              "outputTokens": 4,
+              "totalTokens": 14
+            },
+            "budgetTokens": 14,
+            "coverage": {
+              "logicalCalls": 1,
+              "attempts": 0,
+              "complete": 1,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          }
+        },
+        "trace": {
+          "traceId": "<id-2>",
+          "spanId": "<id-3>",
+          "parentSpanId": null
+        }
+      },
+      {
+        "type": "agent-end",
+        "outcome": {
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": false
+          },
+          "text": "",
+          "steps": 1,
+          "toolCalls": 1,
+          "traceId": "<id-2>",
+          "usageReport": {
+            "reported": {
+              "inputTokens": 10,
+              "outputTokens": 4,
+              "totalTokens": 14
+            },
+            "budgetTokens": 14,
+            "coverage": {
+              "logicalCalls": 1,
+              "attempts": 0,
+              "complete": 1,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "usage": {
+            "inputTokens": 10,
+            "outputTokens": 4,
+            "totalTokens": 14
+          },
+          "mode": "basic",
+          "completed": false
+        }
+      }
+    ]
+  }
+]

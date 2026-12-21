@@ -1,0 +1,62 @@
+[
+  {
+    "fact": "missing",
+    "outcome": {
+      "family": "advanced",
+      "cloneFamily": "advanced",
+      "cloneId": "clone-agent"
+    }
+  },
+  {
+    "fact": "string",
+    "model": "gpt-6-luna",
+    "outcome": {
+      "family": "advanced",
+      "cloneFamily": "advanced",
+      "cloneId": "clone-agent"
+    }
+  },
+  {
+    "fact": "object",
+    "model": {
+      "provider": "sample",
+      "id": "gpt-6-luna"
+    },
+    "outcome": {
+      "family": "runtime",
+      "cloneFamily": "runtime",
+      "cloneId": "clone-agent"
+    }
+  },
+  {
+    "fact": "null",
+    "model": null,
+    "outcome": {
+      "name": "TypeError",
+      "message": "Agent model must be a string, a model target object, or omitted"
+    }
+  },
+  {
+    "fact": "array",
+    "model": [],
+    "outcome": {
+      "name": "TypeError",
+      "message": "Agent model must be a string, a model target object, or omitted"
+    }
+  },
+  {
+    "fact": "number",
+    "model": 42,
+    "outcome": {
+      "name": "TypeError",
+      "message": "Agent model must be a string, a model target object, or omitted"
+    }
+  },
+  {
+    "fact": "accessor",
+    "outcome": {
+      "name": "TypeError",
+      "message": "Composition metadata must not use accessors"
+    }
+  }
+]

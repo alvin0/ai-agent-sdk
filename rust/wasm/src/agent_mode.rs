@@ -78,3 +78,8 @@ pub fn agent_answer_directive(phase: u32, callback: &FactReader) -> Result<u32, 
     answer::answer_directive(phase, |fact| callback.invoke(&JsValue::UNDEFINED, fact as u32))
         .map(|directive| directive as u32)
 }
+
+#[wasm_bindgen(js_name = agentStreamHeader)]
+pub fn agent_stream_header(callback: &FactReader) -> Result<f64, JsValue> {
+    ai_agent_sdk_core::agent_loop::validation::validate_header(|fact| callback.invoke(&JsValue::UNDEFINED, fact))
+}

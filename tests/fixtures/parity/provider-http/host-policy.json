@@ -1,0 +1,188 @@
+[
+  {
+    "operation": "authScheme",
+    "input": {
+      "kind": "bearer",
+      "token": " synthetic-key "
+    },
+    "output": {
+      "headers": {
+        "authorization": "Bearer synthetic-key"
+      },
+      "query": {}
+    }
+  },
+  {
+    "operation": "authScheme",
+    "input": {
+      "kind": "header",
+      "name": "X-Fake",
+      "value": "fixture"
+    },
+    "output": {
+      "headers": {
+        "X-Fake": "fixture"
+      },
+      "query": {}
+    }
+  },
+  {
+    "operation": "authScheme",
+    "input": {
+      "kind": "query",
+      "name": "key",
+      "value": "fixture"
+    },
+    "output": {
+      "headers": {},
+      "query": {
+        "key": "fixture"
+      }
+    }
+  },
+  {
+    "operation": "authScheme",
+    "input": {
+      "kind": "none"
+    },
+    "output": {
+      "headers": {},
+      "query": {}
+    }
+  },
+  {
+    "operation": "credential",
+    "input": " fixture ",
+    "output": "fixture"
+  },
+  {
+    "operation": "credential",
+    "input": "   ",
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Fixture: the API key resolved from the fixture option is blank; set the fixture option to the raw key",
+      "code": "INVALID_CREDENTIAL"
+    }
+  },
+  {
+    "operation": "credential",
+    "input": "not a key",
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Fixture: the API key resolved from the fixture option contains characters no HTTP header can carry; set the fixture option to the raw key alone",
+      "code": "INVALID_CREDENTIAL"
+    }
+  },
+  {
+    "operation": "runtime",
+    "input": {
+      "query": {
+        "page": 1
+      }
+    },
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Runtime HTTP query values must be strings",
+      "code": "HTTP_QUERY_INVALID"
+    }
+  },
+  {
+    "operation": "runtime",
+    "input": {
+      "headers": {
+        "Host": "x"
+      }
+    },
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Header name is reserved by the transport",
+      "code": "HTTP_HEADER_RESERVED"
+    }
+  },
+  {
+    "operation": "runtime",
+    "input": {
+      "auth": {
+        "kind": "missing"
+      }
+    },
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Runtime HTTP auth is invalid",
+      "code": "HTTP_HEADER_INVALID"
+    }
+  },
+  {
+    "operation": "standaloneSse",
+    "input": [
+      "﻿ev",
+      "ent: delta\r",
+      "\ndata: xin\r\ndata: chào 👋\r\n\r\n",
+      ": ping\n"
+    ],
+    "output": {
+      "events": [
+        {
+          "event": "delta",
+          "data": "xin\nchào 👋"
+        }
+      ],
+      "activities": 5
+    }
+  },
+  {
+    "operation": "standaloneSse",
+    "input": [
+      "retry: 1\rid: opaque\rdata:\r\rdata: next\n\n",
+      "data: tail"
+    ],
+    "output": {
+      "events": [
+        {
+          "data": ""
+        },
+        {
+          "data": "next"
+        }
+      ],
+      "activities": 2
+    }
+  },
+  {
+    "operation": "standaloneSse",
+    "input": [],
+    "output": {
+      "events": [],
+      "activities": 0
+    }
+  },
+  {
+    "operation": "loginId",
+    "input": [
+      null,
+      "synthetic"
+    ],
+    "output": "b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2"
+  },
+  {
+    "operation": "loginId",
+    "input": [
+      "existing",
+      "unused"
+    ],
+    "output": "existing"
+  },
+  {
+    "operation": "refresh",
+    "input": [
+      "first",
+      "second"
+    ],
+    "output": [
+      "first:start",
+      "first:end",
+      "second:start",
+      "second:end"
+    ]
+  }
+]

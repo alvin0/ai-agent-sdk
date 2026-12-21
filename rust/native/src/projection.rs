@@ -155,3 +155,68 @@ pub fn repeated_tool_suffix_cycle(env: Env, steps: Uint32ArraySlice<'_>, max_per
 pub fn fold_usage_budget(current: f64, attempts: f64, logical: f64) -> f64 {
     accounting::fold_usage_budget(current, attempts, logical)
 }
+
+#[napi]
+pub fn rollup_usage_budget(env: Env, rows: Float64ArraySlice<'_>) -> Result<Float64Array> {
+    let rows = prepare_typed_array(&env, &rows)?;
+    Ok(Float64Array::from(accounting::budget::rollup_budget(&rows)))
+}
+
+#[napi]
+pub fn project_usage_budget(env: Env, parts: Float64ArraySlice<'_>, total: f64) -> Result<f64> {
+    let parts = prepare_typed_array(&env, &parts)?;
+    Ok(accounting::budget::project_budget(&parts, total))
+}
+
+#[napi]
+pub fn tool_argument_plan(env: Env, units: Uint16ArraySlice<'_>) -> Result<Uint32Array> {
+    let units = prepare_typed_array(&env, &units)?;
+    Ok(Uint32Array::from(ai_agent_sdk_core::tool::arguments::plan(&units)))
+}
+
+#[napi]
+pub fn tool_json_error_offset(env: Env, units: Uint16ArraySlice<'_>) -> Result<u32> {
+    let units = prepare_typed_array(&env, &units)?;
+    Ok(ai_agent_sdk_core::tool::arguments::offset(
+        tool_output::json_write::error_offset(&units),
+    ))
+}
+
+#[napi]
+pub fn tool_estimate_tokens(length: u32) -> u32 {
+    ai_agent_sdk_core::tool::result::estimate_tokens(length)
+}
+
+#[napi]
+pub fn tool_schema_facts(env: Env, facts: Uint32ArraySlice<'_>) -> Result<String> {
+    let facts = prepare_typed_array(&env, &facts)?;
+    Ok(ai_agent_sdk_core::tool::definition::schema_receipt(&facts))
+}
+
+#[napi]
+pub fn tool_spill_characters(env: Env, units: Uint16ArraySlice<'_>) -> Result<u32> {
+    let units = prepare_typed_array(&env, &units)?;
+    Ok(tool_output::spill_characters(&units))
+}
+
+#[napi]
+pub fn tool_spill_window(
+    env: Env,
+    units: Uint16ArraySlice<'_>,
+    characters: u32,
+    range: Float64ArraySlice<'_>,
+) -> Result<Float64Array> {
+    let units = prepare_typed_array(&env, &units)?;
+    let range: Vec<f64> = prepare_typed_array(&env, &range)?;
+    let [offset, limit] = range.as_slice() else {
+        return Err(binding_error("expected a tool spill range"));
+    };
+    Ok(Float64Array::from(
+        tool_output::spill_window(&units, characters, *offset, *limit).to_vec(),
+    ))
+}
+
+#[napi]
+pub fn json_graph(query: u32, facts: u32, depth: u32) -> u32 {
+    ai_agent_sdk_core::json_graph(query, facts, depth)
+}

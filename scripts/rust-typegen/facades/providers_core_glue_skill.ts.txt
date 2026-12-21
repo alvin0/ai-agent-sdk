@@ -1,0 +1,124 @@
+export type SkillCandidateRejectionReason =
+  | 'candidate-invalid'
+  | 'id-invalid'
+  | 'name-invalid'
+  | 'description-invalid'
+  | 'trigger-invalid'
+  | 'instructions-invalid'
+  | 'invocation-invalid'
+  | 'provider-mismatch'
+  | 'locator-invalid'
+  | 'duplicate-id'
+  | 'candidate-limit'
+  | 'catalog-byte-limit'
+
+export interface SkillCatalogDiagnostic {
+  readonly type: 'skill-candidate-rejected'
+  readonly code: typeof SKILL_CANDIDATE_DIAGNOSTIC_CODE
+  readonly providerId: string
+  readonly candidateId?: string
+  readonly reason: SkillCandidateRejectionReason
+}
+
+export interface SkillInvocationPolicy {
+  /** Whether the model may discover and load this skill. Defaults to true. */
+  readonly modelInvocable: boolean
+  /** Whether a host UI may offer this skill for explicit invocation. Defaults to true. */
+  readonly userInvocable: boolean
+}
+
+export interface SkillResourceBase {
+  readonly kind: 'directory' | 'url' | 'opaque'
+  readonly value: string
+}
+
+/** Metadata only. Resource contents stay behind SkillProvider.readResource(). */
+export interface SkillResourceSummary {
+  readonly path: string
+  readonly sizeBytes?: number
+  readonly sizeChars?: number
+}
+
+export interface SkillDefinitionInput {
+  /** Kebab-case stable identity used by model tools and host UIs. */
+  readonly id: string
+  /** Human-readable title; defaults to id. */
+  readonly name?: string
+  /** Short routing signal shown before the body is loaded. */
+  readonly description: string
+  /** Optional extra selection boundary. */
+  readonly whenToUse?: string
+  /** Instructions loaded only after this skill is selected. */
+  readonly instructions: string
+  /** Addressable text resources. Keys are skill-relative POSIX paths. */
+  readonly resources?: Readonly<Record<string, string>>
+  /** Lazy resources advertised without embedding their contents. */
+  readonly resourceManifest?: readonly SkillResourceSummary[]
+  readonly invocation?: Partial<SkillInvocationPolicy>
+  /** Origin label useful to catalogs and UIs. Defaults to runtime. */
+  readonly source?: string
+  /** Provider label useful to diagnostics. Defaults to inline. */
+  readonly provider?: string
+  readonly resourceBase?: SkillResourceBase
+  /** Absolute or provider-native location when one exists. */
+  readonly path?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+export interface SkillDefinition {
+  readonly kind: 'skill'
+  readonly id: string
+  readonly name: string
+  readonly description: string
+  readonly whenToUse?: string
+  readonly instructions: string
+  readonly resources: Readonly<Record<string, string>>
+  readonly resourceManifest: readonly SkillResourceSummary[]
+  readonly invocation: SkillInvocationPolicy
+  readonly source: string
+  readonly provider: string
+  readonly resourceBase?: SkillResourceBase
+  readonly path?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+/** Lightweight discovery row. Skill instructions deliberately do not live here. */
+export type SkillSummary = Omit<
+  SkillDefinition,
+  'kind' | 'instructions' | 'resources' | 'resourceManifest' | 'path' | 'metadata'
+>
+
+export interface SkillCandidate extends SkillSummary {
+  /** Opaque provider-owned handle returned unchanged to load(). */
+  readonly locator?: unknown
+  readonly path?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+export interface SkillLookupOptions {
+  readonly cwd?: string
+  readonly signal?: AbortSignal
+}
+
+/** Discovery hints supplied by a scoped catalog to lazy providers. */
+export interface SkillProviderListOptions extends SkillLookupOptions {
+  /** Definition-owned allowlist. Providers may use it to avoid unrelated metadata I/O. */
+  readonly allowedSkillIds?: readonly string[]
+}
+
+export interface SkillProvider {
+  readonly kind: 'skill-provider'
+  readonly id: string
+  /** Discover metadata without loading instruction bodies or resources. */
+  list(options: SkillProviderListOptions): Promise<readonly SkillCandidate[]>
+  /** Load the complete body for a candidate previously returned by list(). */
+  load(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinitionInput | undefined>
+  /** Read one advertised resource. Providers should not preload these in load(). */
+  readResource?(
+    candidate: SkillCandidate,
+    path: string,
+    options: SkillLookupOptions,
+  ): Promise<string | undefined>
+}
+
+export type SkillSource = SkillDefinition | SkillProvider

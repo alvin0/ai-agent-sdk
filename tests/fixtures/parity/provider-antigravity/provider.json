@@ -1,0 +1,191 @@
+{
+  "request": {
+    "model": {
+      "outputModalities": [
+        "text",
+        "image"
+      ]
+    },
+    "maxTokens": 128,
+    "options": {
+      "model": "demo-image",
+      "temperature": 0.25,
+      "reasoningEffort": "high",
+      "system": "Be concise",
+      "messages": [
+        {
+          "role": "user",
+          "source": {
+            "kind": "user"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "body": {
+    "contents": [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Hi"
+          }
+        ]
+      }
+    ],
+    "generationConfig": {
+      "responseModalities": [
+        "TEXT",
+        "IMAGE"
+      ],
+      "maxOutputTokens": 128,
+      "temperature": 0.25,
+      "thinkingConfig": {
+        "thinkingLevel": "HIGH",
+        "includeThoughts": true
+      }
+    },
+    "systemInstruction": {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Be concise"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "response": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "thinking",
+                  "thought": true,
+                  "thoughtSignature": "sig"
+                },
+                {
+                  "text": "answer"
+                }
+              ]
+            },
+            "finishReason": "STOP"
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 11,
+          "cachedContentTokenCount": 3,
+          "candidatesTokenCount": 4,
+          "thoughtsTokenCount": 2
+        }
+      }
+    }
+  ],
+  "chunks": [
+    {
+      "type": "usage-progress",
+      "usage": {
+        "inputTokens": 8,
+        "outputTokens": 6,
+        "cacheReadTokens": 3,
+        "reasoningTokens": 2
+      }
+    },
+    {
+      "type": "block-start",
+      "index": 0,
+      "blockType": "reasoning"
+    },
+    {
+      "type": "reasoning-delta",
+      "index": 0,
+      "text": "thinking",
+      "kind": "content"
+    },
+    {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "reasoning",
+        "text": "thinking",
+        "kind": "content",
+        "providerState": {
+          "thoughtSignature": "sig"
+        }
+      }
+    },
+    {
+      "type": "block-start",
+      "index": 1,
+      "blockType": "text"
+    },
+    {
+      "type": "text-delta",
+      "index": 1,
+      "text": "answer"
+    },
+    {
+      "type": "block-end",
+      "index": 1,
+      "block": {
+        "type": "text",
+        "text": "answer"
+      }
+    },
+    {
+      "type": "usage",
+      "usage": {
+        "inputTokens": 8,
+        "outputTokens": 6,
+        "cacheReadTokens": 3,
+        "reasoningTokens": 2
+      }
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      },
+      "replayState": {
+        "response": {
+          "protocol": "antigravity"
+        },
+        "blocks": [
+          {
+            "thoughtSignature": "sig"
+          },
+          {}
+        ]
+      }
+    }
+  ],
+  "project": {
+    "requests": [
+      {
+        "url": "/v1internal:loadCodeAssist",
+        "method": "POST",
+        "body": {
+          "metadata": {
+            "ideType": "ANTIGRAVITY"
+          },
+          "cloudaicompanionProject": "hint"
+        },
+        "authorization": "Bearer fixture"
+      }
+    ],
+    "response": {
+      "cloudaicompanionProject": {
+        "id": "recorded-project"
+      }
+    },
+    "value": "recorded-project"
+  }
+}

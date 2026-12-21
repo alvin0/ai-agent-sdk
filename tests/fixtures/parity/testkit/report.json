@@ -1,0 +1,53 @@
+[
+  {
+    "operation": "testkit.check",
+    "input": {
+      "id": "inert-construction",
+      "failed": false
+    },
+    "expected": {
+      "id": "inert-construction",
+      "status": "passed",
+      "message": "inert-construction passed"
+    }
+  },
+  {
+    "operation": "testkit.check",
+    "input": {
+      "id": "complete-usage",
+      "failed": true,
+      "detail": "total usage differs"
+    },
+    "expected": {
+      "id": "complete-usage",
+      "status": "failed",
+      "message": "complete-usage failed: total usage differs"
+    }
+  },
+  {
+    "operation": "testkit.check",
+    "input": {
+      "id": "failure-redaction",
+      "failed": true
+    },
+    "expected": {
+      "id": "failure-redaction",
+      "status": "failed",
+      "message": "failure-redaction failed"
+    }
+  },
+  {
+    "operation": "testkit.report",
+    "input": [
+      "passed",
+      "failed",
+      "failed"
+    ],
+    "expected": {
+      "schemaVersion": 1,
+      "status": "failed",
+      "passed": 1,
+      "failed": 2
+    }
+  }
+]

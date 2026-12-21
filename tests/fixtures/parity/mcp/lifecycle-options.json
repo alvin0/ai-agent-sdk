@@ -1,0 +1,512 @@
+[
+  {
+    "operation": "serverName",
+    "input": {
+      "name": "x"
+    },
+    "expected": {
+      "ok": null
+    }
+  },
+  {
+    "operation": "serverName",
+    "input": {
+      "name": "Server_2"
+    },
+    "expected": {
+      "ok": null
+    }
+  },
+  {
+    "operation": "serverName",
+    "input": {
+      "name": "2bad"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "MCP serverName must match /^[A-Za-z][A-Za-z0-9_-]{0,63}$/"
+      }
+    }
+  },
+  {
+    "operation": "serverName",
+    "input": {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "MCP serverName must match /^[A-Za-z][A-Za-z0-9_-]{0,63}$/"
+      }
+    }
+  },
+  {
+    "operation": "serverName",
+    "input": {
+      "name": "team.a"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "MCP serverName must match /^[A-Za-z][A-Za-z0-9_-]{0,63}$/"
+      }
+    }
+  },
+  {
+    "operation": "serverName",
+    "input": {
+      "name": "팀"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "MCP serverName must match /^[A-Za-z][A-Za-z0-9_-]{0,63}$/"
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": false
+    },
+    "expected": {
+      "ok": {
+        "enabled": false,
+        "initialDelayMs": 500,
+        "maxDelayMs": 30000,
+        "maxAttempts": 10
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {}
+    },
+    "expected": {
+      "ok": {
+        "enabled": true,
+        "initialDelayMs": 500,
+        "maxDelayMs": 30000,
+        "maxAttempts": 10
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "enabled": false,
+        "initialDelayMs": 2
+      }
+    },
+    "expected": {
+      "ok": {
+        "enabled": false,
+        "initialDelayMs": 2,
+        "maxDelayMs": 30000,
+        "maxAttempts": 10
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "initialDelayMs": 4,
+        "maxDelayMs": 2
+      }
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "reconnect.initialDelayMs must be less than or equal to reconnect.maxDelayMs"
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "initialDelayMs": 0
+      }
+    },
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "reconnect.initialDelayMs must be an integer between 1 and 2147483647 milliseconds"
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "maxDelayMs": 2147483648
+      }
+    },
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "reconnect.maxDelayMs must be an integer between 1 and 2147483647 milliseconds"
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "maxAttempts": 0
+      }
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "reconnect.maxAttempts must be a positive integer"
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "maxAttempts": 1.5
+      }
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "reconnect.maxAttempts must be a positive integer"
+      }
+    }
+  },
+  {
+    "operation": "reconnectOptions",
+    "input": {
+      "options": {
+        "maxAttempts": 9007199254740992
+      }
+    },
+    "expected": {
+      "ok": {
+        "enabled": true,
+        "initialDelayMs": 500,
+        "maxDelayMs": 30000,
+        "maxAttempts": 9007199254740992
+      }
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 0,
+      "field": "operationTimeoutMs"
+    },
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "operationTimeoutMs must be an integer between 1 and 2147483647 milliseconds"
+      }
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 1,
+      "field": "operationTimeoutMs"
+    },
+    "expected": {
+      "ok": 1
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 1.5,
+      "field": "operationTimeoutMs"
+    },
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "operationTimeoutMs must be an integer between 1 and 2147483647 milliseconds"
+      }
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 2147483647,
+      "field": "operationTimeoutMs"
+    },
+    "expected": {
+      "ok": 2147483647
+    }
+  },
+  {
+    "operation": "timeout",
+    "input": {
+      "value": 2147483648,
+      "field": "operationTimeoutMs"
+    },
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "operationTimeoutMs must be an integer between 1 and 2147483647 milliseconds"
+      }
+    }
+  },
+  {
+    "operation": "positiveInteger",
+    "input": {
+      "value": 0,
+      "field": "maxTools"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "maxTools must be a positive safe integer"
+      }
+    }
+  },
+  {
+    "operation": "positiveInteger",
+    "input": {
+      "value": 1,
+      "field": "maxTools"
+    },
+    "expected": {
+      "ok": 1
+    }
+  },
+  {
+    "operation": "positiveInteger",
+    "input": {
+      "value": 1.5,
+      "field": "maxTools"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "maxTools must be a positive safe integer"
+      }
+    }
+  },
+  {
+    "operation": "positiveInteger",
+    "input": {
+      "value": 9007199254740991,
+      "field": "maxTools"
+    },
+    "expected": {
+      "ok": 9007199254740991
+    }
+  },
+  {
+    "operation": "positiveInteger",
+    "input": {
+      "value": 9007199254740992,
+      "field": "maxTools"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "maxTools must be a positive safe integer"
+      }
+    }
+  },
+  {
+    "operation": "positiveInteger",
+    "input": {
+      "value": "1",
+      "field": "maxTools"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "maxTools must be a positive safe integer"
+      }
+    }
+  },
+  {
+    "operation": "toolName",
+    "input": {
+      "serverName": "fixture",
+      "remoteName": "say-hello",
+      "prefixed": true
+    },
+    "expected": {
+      "ok": "mcp__fixture__say-hello"
+    }
+  },
+  {
+    "operation": "toolName",
+    "input": {
+      "serverName": "fixture",
+      "remoteName": "say-hello",
+      "prefixed": false
+    },
+    "expected": {
+      "ok": "say-hello"
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "closed": true,
+      "active": true,
+      "status": "ready",
+      "pending": true,
+      "connecting": true
+    },
+    "expected": {
+      "error": {
+        "name": "Error",
+        "message": "MCP client 'fixture' is closed"
+      }
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "active": true,
+      "status": "ready",
+      "pending": true,
+      "connecting": true
+    },
+    "expected": {
+      "ok": "ready"
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "active": true,
+      "status": "scope-authorization-required"
+    },
+    "expected": {
+      "ok": "ready"
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "active": false,
+      "status": "ready"
+    },
+    "expected": {
+      "ok": "connect"
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "pending": true,
+      "connecting": true
+    },
+    "expected": {
+      "error": {
+        "name": "Error",
+        "message": "MCP client 'fixture' is waiting for its OAuth callback"
+      }
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "connecting": true
+    },
+    "expected": {
+      "ok": "join"
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "status": "reconnecting"
+    },
+    "expected": {
+      "ok": "reconnect"
+    }
+  },
+  {
+    "operation": "connectAdmission",
+    "input": {
+      "serverName": "fixture",
+      "status": "idle"
+    },
+    "expected": {
+      "ok": "connect"
+    }
+  },
+  {
+    "operation": "cleanupPlan",
+    "input": {},
+    "expected": {
+      "ok": []
+    }
+  },
+  {
+    "operation": "cleanupPlan",
+    "input": {
+      "active": true
+    },
+    "expected": {
+      "ok": [
+        "generation"
+      ]
+    }
+  },
+  {
+    "operation": "cleanupPlan",
+    "input": {
+      "active": true,
+      "terminable": true,
+      "connecting": true,
+      "syncing": true
+    },
+    "expected": {
+      "ok": [
+        "terminate",
+        "generation",
+        "connect",
+        "catalog"
+      ]
+    }
+  },
+  {
+    "operation": "cleanupPlan",
+    "input": {
+      "active": true,
+      "separateAuthorization": true,
+      "connecting": true
+    },
+    "expected": {
+      "ok": [
+        "generation",
+        "authorization",
+        "connect"
+      ]
+    }
+  },
+  {
+    "operation": "cleanupPlan",
+    "input": {
+      "separateAuthorization": true,
+      "syncing": true
+    },
+    "expected": {
+      "ok": [
+        "authorization",
+        "catalog"
+      ]
+    }
+  }
+]

@@ -59,11 +59,38 @@ fn code_point_boundary(units: &[u16], index: usize) -> usize {
         )
 }
 
-fn error_offset(units: &[u16]) -> usize {
+pub fn error_offset(units: &[u16]) -> usize {
+    scan(units).unwrap_or_else(|offset| offset)
+}
+
+/// Check the JavaScript JSON grammar over original UTF-16 code units.
+pub fn scan(units: &[u16]) -> Result<usize, usize> {
+    scan_tokens(units, |_, _, _| {})
+}
+
+/// JSON materialization events, with spans in the original UTF-16 input.
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum Token {
+    Array = 0,
+    Object = 1,
+    Close = 2,
+    Key = 3,
+    String = 4,
+    Number = 5,
+    Null = 6,
+    True = 7,
+    False = 8,
+}
+
+pub fn scan_tokens(units: &[u16], mut emit: impl FnMut(Token, usize, usize)) -> Result<usize, usize> {
     let mut stack = vec![State::End, State::Value];
     let mut offset = 0;
     while let Some(state) = stack.pop() {
         offset = walk_units(units, offset, |unit| matches!(unit, b'\t' | b'\n' | b'\r' | b' '));
+        if matches!(state, State::End) {
+            return if offset == units.len() { Ok(offset) } else { Err(offset) };
+        }
         let token = current(units, offset);
         let end = match (state, token) {
             (State::ArrayFirst | State::ArrayEnd, b']') | (State::ObjectFirst | State::ObjectEnd, b'}') => offset + 1,
@@ -89,18 +116,40 @@ fn error_offset(units: &[u16]) -> usize {
                 }
                 let end = value_end(units, offset, &mut stack);
                 if end == offset {
-                    return literal_prefix_end(units, offset);
+                    return Err(literal_prefix_end(units, offset));
                 }
                 end
             }
             _ => offset,
         };
         if end == offset {
-            return offset;
+            return Err(offset);
+        }
+        if let Some(token) = materialization_token(state, token) {
+            emit(token, offset, end);
         }
         offset = end;
     }
-    offset
+    Err(offset)
+}
+
+fn materialization_token(state: State, first: u8) -> Option<Token> {
+    match (state, first) {
+        (State::ArrayFirst | State::ArrayEnd, b']') | (State::ObjectFirst | State::ObjectEnd, b'}') => {
+            Some(Token::Close)
+        }
+        (State::ObjectFirst | State::ObjectKey, _) => Some(Token::Key),
+        (State::Value | State::ArrayFirst | State::ArrayValue, byte) => Some(match byte {
+            b'[' => Token::Array,
+            b'{' => Token::Object,
+            b'"' => Token::String,
+            b'n' => Token::Null,
+            b't' => Token::True,
+            b'f' => Token::False,
+            _ => Token::Number,
+        }),
+        _ => None,
+    }
 }
 
 fn current(units: &[u16], offset: usize) -> u8 {

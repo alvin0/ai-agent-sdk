@@ -1,0 +1,163 @@
+[
+  {
+    "variant": "success",
+    "trace": [
+      [
+        "start",
+        37,
+        41
+      ],
+      [
+        "snapshot",
+        1,
+        0
+      ],
+      [
+        "task"
+      ],
+      [
+        "close"
+      ],
+      [
+        "close"
+      ],
+      [
+        "snapshot",
+        1,
+        1
+      ]
+    ],
+    "result": {
+      "value": null
+    }
+  },
+  {
+    "variant": "task-error",
+    "trace": [
+      [
+        "start",
+        37,
+        41
+      ],
+      [
+        "snapshot",
+        1,
+        0
+      ],
+      [
+        "task"
+      ],
+      [
+        "close"
+      ],
+      [
+        "close"
+      ]
+    ],
+    "result": {
+      "error": {
+        "name": "Error",
+        "message": "task failed"
+      }
+    }
+  },
+  {
+    "variant": "close-error",
+    "trace": [
+      [
+        "start",
+        37,
+        41
+      ],
+      [
+        "snapshot",
+        1,
+        0
+      ],
+      [
+        "task"
+      ],
+      [
+        "close"
+      ]
+    ],
+    "result": {
+      "error": {
+        "name": "Error",
+        "message": "close failed"
+      }
+    }
+  },
+  {
+    "variant": "startup-error",
+    "trace": [
+      [
+        "start",
+        37,
+        41
+      ]
+    ],
+    "result": {
+      "error": {
+        "name": "Error",
+        "message": "startup failed"
+      }
+    }
+  },
+  {
+    "variant": "bad-setup",
+    "trace": [
+      [
+        "start",
+        37,
+        41
+      ],
+      [
+        "snapshot",
+        0,
+        0
+      ]
+    ],
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding provider setup count is not one"
+      }
+    }
+  },
+  {
+    "variant": "bad-cleanup",
+    "trace": [
+      [
+        "start",
+        37,
+        41
+      ],
+      [
+        "snapshot",
+        1,
+        0
+      ],
+      [
+        "task"
+      ],
+      [
+        "close"
+      ],
+      [
+        "close"
+      ],
+      [
+        "snapshot",
+        1,
+        0
+      ]
+    ],
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding provider cleanup count is not one"
+      }
+    }
+  }
+]

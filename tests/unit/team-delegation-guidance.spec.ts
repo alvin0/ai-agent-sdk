@@ -312,6 +312,33 @@ describe('worker application tools and role narrowing', () => {
     } finally { await managed.dispose() }
   })
 
+  it('keeps a role-selected session tool in its original callback slot', async () => {
+    writeExecute.mockClear()
+    const { adapter, managed } = setup({
+      leadSessionOptions: { tools: [write] },
+      roles: [{ name: 'editor', description: 'Update the file.', tools: ['write_file'] }],
+    })
+    adapter.attemptTool = 'write_file'
+    try {
+      const worker = await managed.spawn({ task: 'Update the file.', role: 'editor' })
+      await managed.awaitWorker(worker.name)
+      expect(names(adapter.requests[0]!)).toContain('write_file')
+      expect(names(adapter.requests[0]!)).not.toContain('read_file')
+      expect(writeExecute).toHaveBeenCalledOnce()
+    } finally { await managed.dispose() }
+  })
+
+  it('removes the skill runtime for a role even when its allowlist names a skill tool', async () => {
+    const { request } = await workerRequest({
+      lead: capableLead,
+      roles: [{ name: 'auditor', description: 'Consult files.', tools: ['read_file', 'load_skill'] }],
+    }, { task: 'Review the fixture.', role: 'auditor' })
+    expect(names(request)).toContain('read_file')
+    expect(names(request)).not.toContain('load_skill')
+    expect(names(request)).not.toContain('web-search')
+    expect(request.system).not.toContain('Use the lead workflow.')
+  })
+
   it('executes an inherited application tool using the original host implementation', async () => {
     writeExecute.mockClear()
     const { adapter, managed } = setup({ leadSessionOptions: { tools: [write] } })

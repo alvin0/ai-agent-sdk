@@ -1,0 +1,453 @@
+[
+  {
+    "operation": "budget",
+    "input": {
+      "policy": {
+        "thresholdRatio": 0.8,
+        "retainRatio": 0.2
+      },
+      "budget": {
+        "contextWindow": 1000,
+        "outputReserve": 300
+      },
+      "total": 900
+    },
+    "output": {
+      "thresholdTokens": 700,
+      "retainTokens": 140
+    }
+  },
+  {
+    "operation": "budget",
+    "input": {
+      "policy": {
+        "thresholdRatio": 0.8,
+        "retainRatio": 0.2,
+        "maxInputTokens": 500,
+        "retainTokens": 0
+      },
+      "budget": null,
+      "total": 900
+    },
+    "output": {
+      "thresholdTokens": 500,
+      "retainTokens": 1
+    }
+  },
+  {
+    "operation": "budget",
+    "input": {
+      "policy": {
+        "thresholdRatio": 0.8,
+        "retainRatio": 0.2
+      },
+      "budget": null,
+      "total": 20
+    },
+    "output": null
+  },
+  {
+    "operation": "budget",
+    "input": {
+      "policy": {
+        "thresholdRatio": 0.8,
+        "retainRatio": 0.2,
+        "maxInputTokens": 800
+      },
+      "budget": {
+        "contextWindow": 1000,
+        "outputReserve": 900
+      },
+      "total": 1100
+    },
+    "output": {
+      "thresholdTokens": 100,
+      "retainTokens": 20
+    }
+  },
+  {
+    "operation": "estimate",
+    "input": {
+      "system": "a🚀b",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "hello"
+            }
+          ]
+        }
+      ]
+    },
+    "output": 17
+  },
+  {
+    "operation": "estimate",
+    "input": {
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "image",
+              "detail": "low"
+            },
+            {
+              "type": "document",
+              "pages": 0
+            },
+            {
+              "type": "document",
+              "pages": 2
+            }
+          ]
+        }
+      ]
+    },
+    "output": 30320
+  },
+  {
+    "operation": "estimate",
+    "input": {
+      "messages": [
+        {
+          "role": "tool",
+          "content": [
+            {
+              "type": "tool-result",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "abc"
+                },
+                {
+                  "type": "tool-result",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "abcdef"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "output": 35
+  },
+  {
+    "operation": "config",
+    "input": {
+      "seed": [
+        {
+          "id": "memory-02",
+          "kind": "objective",
+          "content": "  audit  "
+        },
+        {
+          "kind": "fact",
+          "content": "record"
+        }
+      ]
+    },
+    "output": {
+      "autoCaptureObjective": true,
+      "maxInjectedChars": 12000,
+      "maxItems": 1024,
+      "maxItemChars": 65536,
+      "maxStoredChars": 1048576,
+      "seed": [
+        {
+          "id": "memory-02",
+          "kind": "objective",
+          "content": "  audit  "
+        },
+        {
+          "kind": "fact",
+          "content": "record"
+        }
+      ]
+    }
+  },
+  {
+    "operation": "config",
+    "input": {
+      "maxItemChars": 3,
+      "seed": [
+        {
+          "kind": "fact",
+          "content": "🚀🚀"
+        }
+      ]
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "agent memory seed 'memory-1' exceeds the 3-character limit"
+    }
+  },
+  {
+    "operation": "config",
+    "input": {
+      "seed": [
+        {
+          "kind": "fact",
+          "content": "a"
+        },
+        {
+          "id": "memory-1",
+          "kind": "fact",
+          "content": "b"
+        }
+      ]
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "duplicate agent memory seed id 'memory-1'"
+    }
+  },
+  {
+    "operation": "config",
+    "input": {
+      "maxItems": 1,
+      "seed": [
+        {
+          "kind": "fact",
+          "content": "a"
+        },
+        {
+          "kind": "fact",
+          "content": "b"
+        }
+      ]
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "agent memory seed exceeds the 1-item limit"
+    }
+  },
+  {
+    "operation": "config",
+    "input": {
+      "maxItems": 0
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "agent memory maxItems must be a positive safe integer"
+    }
+  },
+  {
+    "operation": "config",
+    "input": {
+      "maxInjectedChars": 255
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "agent memory maxInjectedChars must be an integer >= 256"
+    }
+  },
+  {
+    "operation": "render",
+    "input": {
+      "snapshot": {
+        "version": 1,
+        "items": [
+          {
+            "id": "later",
+            "kind": "fact",
+            "content": "A long note: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          {
+            "id": "original-objective",
+            "kind": "objective",
+            "content": "Compare the sources",
+            "createdAt": "2026-01-02T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z"
+          }
+        ],
+        "explicitOriginalObjective": true
+      },
+      "maxChars": 256
+    },
+    "output": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Compare …sources\"\n</task-memory>"
+  },
+  {
+    "operation": "render",
+    "input": {
+      "snapshot": {
+        "version": 1,
+        "items": [
+          {
+            "id": "later",
+            "kind": "fact",
+            "content": "A long note: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          {
+            "id": "original-objective",
+            "kind": "objective",
+            "content": "Compare the sources",
+            "createdAt": "2026-01-02T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z"
+          }
+        ],
+        "explicitOriginalObjective": true
+      },
+      "maxChars": 300
+    },
+    "output": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Compare the sources\"\n- fact [later]: \"A long note…🚀🚀🚀🚀🚀\"\n</task-memory>"
+  },
+  {
+    "operation": "render",
+    "input": {
+      "snapshot": {
+        "version": 1,
+        "items": [
+          {
+            "id": "later",
+            "kind": "fact",
+            "content": "A long note: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          {
+            "id": "original-objective",
+            "kind": "objective",
+            "content": "Compare the sources",
+            "createdAt": "2026-01-02T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z"
+          }
+        ],
+        "explicitOriginalObjective": true
+      },
+      "maxChars": 12000
+    },
+    "output": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Compare the sources\"\n- fact [later]: \"A long note: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀\"\n</task-memory>"
+  },
+  {
+    "operation": "render",
+    "input": {
+      "snapshot": {
+        "version": 1,
+        "items": [
+          {
+            "id": "later",
+            "kind": "fact",
+            "content": "A long note: 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          {
+            "id": "original-objective",
+            "kind": "objective",
+            "content": "Compare the sources",
+            "createdAt": "2026-01-02T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z"
+          }
+        ],
+        "explicitOriginalObjective": true
+      },
+      "maxChars": 255
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "agent memory render maxChars must be an integer >= 256"
+    }
+  },
+  {
+    "operation": "key",
+    "input": {
+      "scope": {
+        "kind": "fixed",
+        "key": "already:there"
+      },
+      "agentId": "a",
+      "conversationId": "b"
+    },
+    "output": "already:there"
+  },
+  {
+    "operation": "key",
+    "input": {
+      "scope": {
+        "kind": "conversation",
+        "namespace": "audit|workspace"
+      },
+      "agentId": "x|y",
+      "conversationId": "z🚀"
+    },
+    "output": "[\"ai-agent-sdk-memory\",1,\"audit|workspace\",\"x|y\",\"z🚀\"]"
+  },
+  {
+    "operation": "key",
+    "input": {
+      "scope": {
+        "kind": "conversation",
+        "namespace": "audit"
+      },
+      "agentId": "",
+      "conversationId": "z"
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "Memory key identity is invalid"
+    }
+  },
+  {
+    "operation": "objective",
+    "input": {
+      "maxChars": 64,
+      "message": {
+        "content": [
+          {
+            "type": "text",
+            "text": "  first "
+          },
+          {
+            "type": "image"
+          },
+          {
+            "type": "text",
+            "text": " Second  "
+          }
+        ]
+      }
+    },
+    "output": "first \n Second"
+  },
+  {
+    "operation": "objective",
+    "input": {
+      "maxChars": 27,
+      "message": {
+        "content": [
+          {
+            "type": "text",
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      }
+    },
+    "output": "xxxxx…[objective truncated]"
+  },
+  {
+    "operation": "objective",
+    "input": {
+      "maxChars": 64,
+      "message": {
+        "content": [
+          {
+            "type": "image"
+          }
+        ]
+      }
+    },
+    "output": "[The original request contained non-text input.]"
+  }
+]

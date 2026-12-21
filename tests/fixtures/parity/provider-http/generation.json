@@ -1,0 +1,253 @@
+[
+  {
+    "input": {
+      "name": "success",
+      "status": 200,
+      "headers": {
+        "content-type": "text/event-stream",
+        "x-request-id": "fixture",
+        "set-cookie": "fixture-cookie"
+      },
+      "body": "event: message\ndata: hello\n\nevent: end\ndata: stop\n\n"
+    },
+    "output": {
+      "requests": [
+        {
+          "url": "https://fixture.test/generate",
+          "method": "POST",
+          "redirect": "manual",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture",
+            "content-type": "application/json",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "fixture"
+          },
+          "body": "{\"model\":\"fixture\",\"stream\":true}"
+        }
+      ],
+      "logs": [
+        {
+          "schemaVersion": 1,
+          "type": "provider-request",
+          "provider": "fixture",
+          "model": "fixture",
+          "method": "POST",
+          "url": "https://fixture.test/generate",
+          "headers": {
+            "content-type": "application/json",
+            "accept": "text/event-stream",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "authorization": "[REDACTED]",
+            "x-fixture": "[REDACTED]"
+          },
+          "body": {
+            "model": "fixture",
+            "stream": true
+          },
+          "bodyBytes": 33,
+          "id": "string",
+          "timestamp": true
+        },
+        {
+          "schemaVersion": 1,
+          "type": "provider-response",
+          "provider": "fixture",
+          "model": "fixture",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "set-cookie": "[REDACTED]",
+            "x-request-id": "fixture"
+          },
+          "providerRequestId": "fixture",
+          "frames": [
+            {
+              "event": "message",
+              "data": "hello"
+            },
+            {
+              "event": "end",
+              "data": "stop"
+            }
+          ],
+          "id": "string",
+          "timestamp": true
+        }
+      ],
+      "chunks": [
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "hello"
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      "error": null
+    }
+  },
+  {
+    "input": {
+      "name": "rate limit",
+      "status": 429,
+      "headers": {
+        "content-type": "application/json",
+        "retry-after": "2",
+        "x-request-id": "fixture"
+      },
+      "body": "{\"error\":{\"message\":\"try again\",\"type\":\"throttled\"}}"
+    },
+    "output": {
+      "requests": [
+        {
+          "url": "https://fixture.test/generate",
+          "method": "POST",
+          "redirect": "manual",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture",
+            "content-type": "application/json",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "fixture"
+          },
+          "body": "{\"model\":\"fixture\",\"stream\":true}"
+        }
+      ],
+      "logs": [
+        {
+          "schemaVersion": 1,
+          "type": "provider-request",
+          "provider": "fixture",
+          "model": "fixture",
+          "method": "POST",
+          "url": "https://fixture.test/generate",
+          "headers": {
+            "content-type": "application/json",
+            "accept": "text/event-stream",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "authorization": "[REDACTED]",
+            "x-fixture": "[REDACTED]"
+          },
+          "body": {
+            "model": "fixture",
+            "stream": true
+          },
+          "bodyBytes": 33,
+          "id": "string",
+          "timestamp": true
+        }
+      ],
+      "chunks": [],
+      "error": {
+        "name": "ModelError",
+        "message": "try again",
+        "code": "RATE_LIMIT",
+        "failure": {
+          "message": "try again",
+          "code": "RATE_LIMIT",
+          "status": 429,
+          "providerRetryAfterMs": 2000,
+          "requestId": "fixture"
+        },
+        "cause": {
+          "name": "ModelError",
+          "message": "try again"
+        }
+      }
+    }
+  },
+  {
+    "input": {
+      "name": "truncated stream",
+      "status": 200,
+      "headers": {
+        "content-type": "text/event-stream"
+      },
+      "body": "event: message\ndata: hello\n\n"
+    },
+    "output": {
+      "requests": [
+        {
+          "url": "https://fixture.test/generate",
+          "method": "POST",
+          "redirect": "manual",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture",
+            "content-type": "application/json",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "fixture"
+          },
+          "body": "{\"model\":\"fixture\",\"stream\":true}"
+        }
+      ],
+      "logs": [
+        {
+          "schemaVersion": 1,
+          "type": "provider-request",
+          "provider": "fixture",
+          "model": "fixture",
+          "method": "POST",
+          "url": "https://fixture.test/generate",
+          "headers": {
+            "content-type": "application/json",
+            "accept": "text/event-stream",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "authorization": "[REDACTED]",
+            "x-fixture": "[REDACTED]"
+          },
+          "body": {
+            "model": "fixture",
+            "stream": true
+          },
+          "bodyBytes": 33,
+          "id": "string",
+          "timestamp": true
+        },
+        {
+          "schemaVersion": 1,
+          "type": "provider-response",
+          "provider": "fixture",
+          "model": "fixture",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream"
+          },
+          "frames": [
+            {
+              "event": "message",
+              "data": "hello"
+            }
+          ],
+          "id": "string",
+          "timestamp": true
+        }
+      ],
+      "chunks": [
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "hello"
+        }
+      ],
+      "error": {
+        "name": "ModelError",
+        "message": "Fixture response ended before a terminal finish",
+        "code": "STREAM_CLOSED",
+        "failure": {
+          "message": "Fixture response ended before a terminal finish",
+          "code": "STREAM_CLOSED"
+        },
+        "cause": {
+          "name": "ModelError",
+          "message": "Fixture response ended before a terminal finish"
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,144 @@
+[
+  {
+    "method": "validateCapturedAssistant",
+    "args": [
+      {
+        "usage": {
+          "outputTokens": -1
+        }
+      },
+      "event"
+    ],
+    "phase": 1,
+    "facts": [
+      0,
+      1,
+      null,
+      -1,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "code": 3,
+    "error": {
+      "name": "TypeError",
+      "message": "event.usage.inputTokens must be a non-negative integer"
+    }
+  },
+  {
+    "method": "validateCapturedToolCall",
+    "args": [
+      {
+        "name": "",
+        "rawArguments": "",
+        "callId": "duplicate"
+      },
+      "event",
+      true
+    ],
+    "phase": 2,
+    "facts": [
+      1,
+      0,
+      1
+    ],
+    "code": 1,
+    "error": {
+      "name": "TypeError",
+      "message": "duplicate tool-call event id 'duplicate'"
+    }
+  },
+  {
+    "method": "validateCapturedToolCall",
+    "args": [
+      {
+        "name": "tool",
+        "rawArguments": "{}"
+      },
+      "event",
+      false
+    ],
+    "phase": 2,
+    "facts": [
+      0,
+      4,
+      1
+    ],
+    "code": 0
+  },
+  {
+    "method": "validateCapturedPrune",
+    "args": [
+      {
+        "originalSeq": 4,
+        "charsBefore": 2,
+        "charsAfter": 3
+      },
+      "event",
+      5
+    ],
+    "phase": 4,
+    "facts": [
+      4,
+      5,
+      2,
+      3
+    ],
+    "code": 5,
+    "error": {
+      "name": "TypeError",
+      "message": "event.charsAfter cannot exceed charsBefore"
+    }
+  },
+  {
+    "method": "validateCapturedSummary",
+    "args": [
+      {
+        "estimatedTokensBefore": 5,
+        "estimatedTokensAfter": 4,
+        "provider": "a",
+        "model": "b"
+      },
+      "event"
+    ],
+    "phase": 5,
+    "facts": [
+      5,
+      4,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "code": 0
+  },
+  {
+    "method": "validateCapturedEndMetrics",
+    "args": [
+      {
+        "backoffReason": "low-savings",
+        "cooldownSteps": 2
+      },
+      "event"
+    ],
+    "phase": 6,
+    "facts": [
+      null,
+      null,
+      1,
+      2
+    ],
+    "code": 6,
+    "error": {
+      "name": "TypeError",
+      "message": "event.backoffReason requires thresholdTokens"
+    }
+  }
+]

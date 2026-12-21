@@ -1,0 +1,448 @@
+[
+  {
+    "op": "contentPart",
+    "args": [
+      {
+        "type": "text",
+        "text": "hello"
+      }
+    ],
+    "expected": {
+      "content": {
+        "$case": "text",
+        "value": "hello"
+      },
+      "filename": "",
+      "mediaType": "text/plain"
+    }
+  },
+  {
+    "op": "contentPart",
+    "args": [
+      {
+        "type": "image",
+        "source": {
+          "kind": "url",
+          "url": "https://example.com/image"
+        }
+      }
+    ],
+    "expected": {
+      "content": {
+        "$case": "url",
+        "value": "https://example.com/image"
+      },
+      "filename": "",
+      "mediaType": "image/*"
+    }
+  },
+  {
+    "op": "contentPart",
+    "args": [
+      {
+        "type": "image",
+        "source": {
+          "kind": "base64",
+          "mediaType": "image/png",
+          "data": "aGk="
+        }
+      }
+    ],
+    "expected": {
+      "content": {
+        "$case": "url",
+        "value": "data:image/png;base64,aGk="
+      },
+      "filename": "",
+      "mediaType": "image/png"
+    }
+  },
+  {
+    "op": "contentPart",
+    "args": [
+      {
+        "type": "image",
+        "source": {
+          "kind": "file",
+          "fileId": "id"
+        }
+      }
+    ],
+    "expected": {
+      "content": {
+        "$case": "data",
+        "value": {
+          "type": "image-file",
+          "fileId": "id"
+        }
+      },
+      "filename": "",
+      "mediaType": "application/json"
+    }
+  },
+  {
+    "op": "partsToContent",
+    "args": [
+      [
+        {
+          "content": {
+            "$case": "text",
+            "value": "hello"
+          },
+          "filename": "",
+          "mediaType": "text/plain"
+        },
+        {
+          "content": {
+            "$case": "url",
+            "value": "https://example.com/image"
+          },
+          "filename": "",
+          "mediaType": "image/*"
+        },
+        {
+          "content": {
+            "$case": "url",
+            "value": "data:image/png;base64,aGk="
+          },
+          "filename": "",
+          "mediaType": "image/png"
+        },
+        {
+          "content": {
+            "$case": "data",
+            "value": {
+              "type": "image-file",
+              "fileId": "id"
+            }
+          },
+          "filename": "",
+          "mediaType": "application/json"
+        }
+      ]
+    ],
+    "expected": [
+      {
+        "type": "text",
+        "text": "hello"
+      },
+      {
+        "type": "text",
+        "text": "[A2A attachment image/*: https://example.com/image]"
+      },
+      {
+        "type": "image",
+        "source": {
+          "kind": "url",
+          "url": "data:image/png;base64,aGk="
+        }
+      },
+      {
+        "type": "text",
+        "text": "{\"type\":\"image-file\",\"fileId\":\"id\"}"
+      }
+    ]
+  },
+  {
+    "op": "normalizeResult",
+    "args": [
+      {
+        "messageId": "message",
+        "contextId": "context",
+        "taskId": "task",
+        "role": 2,
+        "parts": [
+          {
+            "content": {
+              "$case": "text",
+              "value": "hello"
+            },
+            "filename": "",
+            "mediaType": "text/plain"
+          },
+          {
+            "content": {
+              "$case": "url",
+              "value": "https://example.com/image"
+            },
+            "filename": "",
+            "mediaType": "image/*"
+          },
+          {
+            "content": {
+              "$case": "url",
+              "value": "data:image/png;base64,aGk="
+            },
+            "filename": "",
+            "mediaType": "image/png"
+          },
+          {
+            "content": {
+              "$case": "data",
+              "value": {
+                "type": "image-file",
+                "fileId": "id"
+              }
+            },
+            "filename": "",
+            "mediaType": "application/json"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "kind": "message",
+      "succeeded": true,
+      "text": "hello",
+      "contextId": "context",
+      "taskId": "task"
+    }
+  },
+  {
+    "op": "normalizeResult",
+    "args": [
+      {
+        "id": "task",
+        "contextId": "context",
+        "status": {
+          "state": 3,
+          "message": {
+            "messageId": "message",
+            "contextId": "context",
+            "taskId": "task",
+            "role": 2,
+            "parts": [
+              {
+                "content": {
+                  "$case": "text",
+                  "value": "hello"
+                },
+                "filename": "",
+                "mediaType": "text/plain"
+              },
+              {
+                "content": {
+                  "$case": "url",
+                  "value": "https://example.com/image"
+                },
+                "filename": "",
+                "mediaType": "image/*"
+              },
+              {
+                "content": {
+                  "$case": "url",
+                  "value": "data:image/png;base64,aGk="
+                },
+                "filename": "",
+                "mediaType": "image/png"
+              },
+              {
+                "content": {
+                  "$case": "data",
+                  "value": {
+                    "type": "image-file",
+                    "fileId": "id"
+                  }
+                },
+                "filename": "",
+                "mediaType": "application/json"
+              }
+            ]
+          }
+        },
+        "artifacts": [
+          {
+            "parts": [
+              {
+                "content": {
+                  "$case": "text",
+                  "value": "artifact"
+                }
+              }
+            ]
+          }
+        ],
+        "history": [
+          {
+            "messageId": "message",
+            "contextId": "context",
+            "taskId": "task",
+            "role": 2,
+            "parts": [
+              {
+                "content": {
+                  "$case": "text",
+                  "value": "hello"
+                },
+                "filename": "",
+                "mediaType": "text/plain"
+              },
+              {
+                "content": {
+                  "$case": "url",
+                  "value": "https://example.com/image"
+                },
+                "filename": "",
+                "mediaType": "image/*"
+              },
+              {
+                "content": {
+                  "$case": "url",
+                  "value": "data:image/png;base64,aGk="
+                },
+                "filename": "",
+                "mediaType": "image/png"
+              },
+              {
+                "content": {
+                  "$case": "data",
+                  "value": {
+                    "type": "image-file",
+                    "fileId": "id"
+                  }
+                },
+                "filename": "",
+                "mediaType": "application/json"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "kind": "task",
+      "succeeded": true,
+      "text": "artifact",
+      "contextId": "context",
+      "taskId": "task",
+      "state": "TASK_STATE_COMPLETED"
+    }
+  },
+  {
+    "op": "agentCard",
+    "args": [
+      {
+        "id": "remote",
+        "name": "Remote"
+      },
+      {
+        "url": "https://example.org/",
+        "requireHttps": true
+      }
+    ],
+    "expected": {
+      "name": "Remote",
+      "description": "Remote powered by ai-agent-sdk",
+      "supportedInterfaces": [
+        {
+          "url": "https://example.org/",
+          "protocolBinding": "JSONRPC",
+          "tenant": "",
+          "protocolVersion": "1.0"
+        }
+      ],
+      "version": "1.0.0",
+      "capabilities": {
+        "streaming": true,
+        "pushNotifications": false,
+        "extensions": [],
+        "extendedAgentCard": false
+      },
+      "securitySchemes": {},
+      "securityRequirements": [],
+      "defaultInputModes": [
+        "text/plain",
+        "image/*",
+        "application/json"
+      ],
+      "defaultOutputModes": [
+        "text/plain"
+      ],
+      "skills": [
+        {
+          "id": "remote",
+          "name": "Remote",
+          "description": "Remote powered by ai-agent-sdk",
+          "tags": [
+            "remote"
+          ],
+          "examples": [],
+          "inputModes": [
+            "text/plain",
+            "image/*",
+            "application/json"
+          ],
+          "outputModes": [
+            "text/plain"
+          ],
+          "securityRequirements": []
+        }
+      ],
+      "signatures": []
+    }
+  },
+  {
+    "op": "agentCard",
+    "args": [
+      {
+        "id": "remote",
+        "name": "Remote"
+      },
+      {
+        "url": "http://example.org/a",
+        "tags": [],
+        "version": "2",
+        "iconUrl": "icon"
+      }
+    ],
+    "expected": {
+      "name": "Remote",
+      "description": "Remote powered by ai-agent-sdk",
+      "supportedInterfaces": [
+        {
+          "url": "http://example.org/a",
+          "protocolBinding": "JSONRPC",
+          "tenant": "",
+          "protocolVersion": "1.0"
+        }
+      ],
+      "version": "2",
+      "capabilities": {
+        "streaming": true,
+        "pushNotifications": false,
+        "extensions": [],
+        "extendedAgentCard": false
+      },
+      "securitySchemes": {},
+      "securityRequirements": [],
+      "defaultInputModes": [
+        "text/plain",
+        "image/*",
+        "application/json"
+      ],
+      "defaultOutputModes": [
+        "text/plain"
+      ],
+      "skills": [
+        {
+          "id": "remote",
+          "name": "Remote",
+          "description": "Remote powered by ai-agent-sdk",
+          "tags": [],
+          "examples": [],
+          "inputModes": [
+            "text/plain",
+            "image/*",
+            "application/json"
+          ],
+          "outputModes": [
+            "text/plain"
+          ],
+          "securityRequirements": []
+        }
+      ],
+      "signatures": [],
+      "iconUrl": "icon"
+    }
+  }
+]

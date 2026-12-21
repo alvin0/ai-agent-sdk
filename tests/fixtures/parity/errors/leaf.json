@@ -1,0 +1,183 @@
+[
+  {
+    "operation": "contextOverflow",
+    "input": "Context_length_exceeded",
+    "value": true
+  },
+  {
+    "operation": "contextOverflow",
+    "input": "maximum supported context window",
+    "value": true
+  },
+  {
+    "operation": "contextOverflow",
+    "input": "prompt is too long for this model",
+    "value": true
+  },
+  {
+    "operation": "contextOverflow",
+    "input": "input exceeds the model's context length",
+    "value": true
+  },
+  {
+    "operation": "contextOverflow",
+    "input": "request too large for request body",
+    "value": false
+  },
+  {
+    "operation": "contextOverflow",
+    "input": "",
+    "value": false
+  },
+  {
+    "operation": "quotaExceeded",
+    "input": "Insufficient_quota",
+    "value": true
+  },
+  {
+    "operation": "quotaExceeded",
+    "input": "usage limit reached",
+    "value": true
+  },
+  {
+    "operation": "quotaExceeded",
+    "input": "exceeded your current quota",
+    "value": true
+  },
+  {
+    "operation": "quotaExceeded",
+    "input": "balance depleted",
+    "value": true
+  },
+  {
+    "operation": "quotaExceeded",
+    "input": "out of budget",
+    "value": true
+  },
+  {
+    "operation": "quotaExceeded",
+    "input": "request rate limit exceeded",
+    "value": false
+  },
+  {
+    "operation": "modelError",
+    "input": {
+      "message": "good",
+      "code": "PROVIDER",
+      "status": 429,
+      "providerRetryAfterMs": 5,
+      "requestId": "req"
+    },
+    "value": {
+      "message": "good",
+      "code": "PROVIDER",
+      "status": 429,
+      "providerRetryAfterMs": 5,
+      "requestId": "req"
+    }
+  },
+  {
+    "operation": "modelError",
+    "input": {
+      "message": "",
+      "code": "X"
+    },
+    "error": {
+      "name": "Error",
+      "message": "ModelError message must be a non-empty string"
+    }
+  },
+  {
+    "operation": "modelError",
+    "input": {
+      "message": "ok",
+      "code": "X",
+      "status": 99
+    },
+    "error": {
+      "name": "Error",
+      "message": "ModelError status must be an integer from 100 through 599"
+    }
+  },
+  {
+    "operation": "modelError",
+    "input": {
+      "message": "ok",
+      "code": "X",
+      "providerRetryAfterMs": 0
+    },
+    "error": {
+      "name": "Error",
+      "message": "ModelError providerRetryAfterMs must be a positive finite number"
+    }
+  },
+  {
+    "operation": "modelError",
+    "input": {
+      "message": "ok",
+      "code": "X",
+      "requestId": ""
+    },
+    "error": {
+      "name": "Error",
+      "message": "ModelError requestId must be a non-empty string"
+    }
+  },
+  {
+    "operation": "modelFailure",
+    "input": "oops",
+    "value": {
+      "message": "oops",
+      "code": "UNKNOWN"
+    }
+  },
+  {
+    "operation": "modelFailure",
+    "input": "",
+    "value": {
+      "message": "model adapter failed",
+      "code": "UNKNOWN"
+    }
+  },
+  {
+    "operation": "modelFailure",
+    "input": 5,
+    "value": {
+      "message": "5",
+      "code": "UNKNOWN"
+    }
+  },
+  {
+    "operation": "modelFailure",
+    "input": {
+      "failure": {
+        "message": "owned",
+        "code": "FOREIGN",
+        "status": 503
+      },
+      "code": "FOREIGN"
+    },
+    "value": {
+      "message": "owned",
+      "code": "FOREIGN",
+      "status": 503
+    }
+  },
+  {
+    "operation": "diagnosticCode",
+    "input": {
+      "code": "AGENT_RUN_FAILED",
+      "cause": {
+        "code": "INNER_FAILURE"
+      }
+    },
+    "value": "INNER_FAILURE"
+  },
+  {
+    "operation": "errorChain",
+    "input": {
+      "message": "own data message"
+    },
+    "value": "own data message"
+  }
+]

@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "words": [],
+      "conflict": null
+    },
+    {
+      "words": [
+        [
+          97
+        ]
+      ],
+      "conflict": null
+    },
+    {
+      "words": [
+        [
+          97
+        ],
+        [
+          98
+        ],
+        [
+          97
+        ],
+        [
+          98
+        ]
+      ],
+      "conflict": {
+        "namespace": "tool-name",
+        "key": "[redacted]",
+        "firstIndex": 0,
+        "secondIndex": 2
+      }
+    },
+    {
+      "words": [
+        [
+          55296
+        ],
+        [
+          55297
+        ]
+      ],
+      "conflict": null
+    },
+    {
+      "words": [
+        [
+          55296
+        ],
+        [
+          56320
+        ],
+        [
+          55296
+        ]
+      ],
+      "conflict": {
+        "namespace": "tool-name",
+        "key": "[redacted]",
+        "firstIndex": 0,
+        "secondIndex": 2
+      }
+    },
+    {
+      "words": [
+        [
+          0
+        ],
+        [
+          0
+        ]
+      ],
+      "conflict": {
+        "namespace": "tool-name",
+        "key": "[redacted]",
+        "firstIndex": 0,
+        "secondIndex": 1
+      }
+    }
+  ]
+}

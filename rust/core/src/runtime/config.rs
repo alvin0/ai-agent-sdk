@@ -1,0 +1,116 @@
+use serde_json::{Value, json};
+
+use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
+
+const DEFAULT_CODES: &[&str] = &["EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"];
+const MAX_TIMER: f64 = 2_147_483_647.0;
+
+pub(super) fn retry(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
+    let path = input.get("path").and_then(Value::as_str).unwrap_or_default();
+    let present = input.get("present").and_then(Value::as_bool) == Some(true);
+    let mut policy = if present {
+        match host("mode", Value::Null)?.as_str() {
+            Some("normal") => normal(path, host)?,
+            Some("always") => {
+                keys(host, "keys", &["mode", "maxRetries", "retryableCodes", "backoff"], path)?;
+                json!({"mode": "always"})
+            }
+            _ => return Err(error(format!("{path}.mode must be \"normal\" or \"always\""))),
+        }
+    } else {
+        json!({"mode": "normal", "maxRetries": 5, "retryableCodes": DEFAULT_CODES})
+    };
+    if let Some(policy) = policy.as_object_mut() {
+        policy.extend(backoff(&format!("{path}.backoff"), present, host)?);
+    }
+    Ok(policy)
+}
+
+fn normal(path: &str, host: &mut PolicyEffect<'_>) -> PolicyResult {
+    keys(host, "keys", &["mode", "maxRetries", "retryableCodes", "backoff"], path)?;
+    let max = host("maxRetries", json!(5))?;
+    let codes_present = host("captureCodes", Value::Null)? == Value::Bool(true);
+    let valid_max = max
+        .as_f64()
+        .is_some_and(|value| (0.0..=9_007_199_254_740_991.0).contains(&value) && value.fract() == 0.0);
+    if !valid_max {
+        return Err(error(format!("{path}.maxRetries must be a non-negative safe integer")));
+    };
+    let codes = if codes_present {
+        for (effect, message) in [
+            ("codesEmpty", "must not be empty"),
+            ("codesInvalid", "must contain only non-empty strings"),
+            ("codesDuplicate", "must not contain duplicates"),
+        ] {
+            if host(effect, Value::Null)? == Value::Bool(true) {
+                return Err(error(format!("{path}.retryableCodes {message}")));
+            }
+        }
+        host("copyCodes", Value::Null)?;
+        Value::Null
+    } else {
+        json!(DEFAULT_CODES)
+    };
+    Ok(json!({"mode": "normal", "maxRetries": max, "retryableCodes": codes}))
+}
+
+fn backoff(path: &str, present: bool, host: &mut PolicyEffect<'_>) -> Result<serde_json::Map<String, Value>, Value> {
+    let (initial, maximum, jitter) = if present {
+        if host("captureBackoff", Value::Null)? == Value::Bool(true) {
+            keys(
+                host,
+                "backoffKeys",
+                &["initialDelayMs", "maxDelayMs", "jitterRatio"],
+                path,
+            )?;
+        }
+        (
+            host("initialDelayMs", json!(500))?,
+            host("maxDelayMs", json!(10_000))?,
+            host("jitterRatio", json!(0.1))?,
+        )
+    } else {
+        (json!(500), json!(10_000), json!(0.1))
+    };
+    let initial = delay(initial, path, "initialDelayMs")?;
+    let maximum = delay(maximum, path, "maxDelayMs")?;
+    if initial > maximum {
+        return Err(error(format!(
+            "{path}.initialDelayMs must be less than or equal to maxDelayMs"
+        )));
+    }
+    let Some(jitter) = jitter.as_f64().filter(|value| (0.0..=1.0).contains(value)) else {
+        return Err(error(format!("{path}.jitterRatio must be between 0 and 1")));
+    };
+    Ok(serde_json::Map::from_iter([
+        ("initialDelayMs".into(), json!(initial)),
+        ("maxDelayMs".into(), json!(maximum)),
+        ("jitterRatio".into(), json!(jitter)),
+    ]))
+}
+
+fn keys(host: &mut PolicyEffect<'_>, effect: &str, allowed: &[&str], path: &str) -> Result<(), Value> {
+    let keys = host(effect, Value::Null)?;
+    let keys = keys.as_array().ok_or_else(|| error("invalid retry policy keys"))?;
+    for key in keys.iter().filter_map(Value::as_str) {
+        if !allowed.contains(&key) {
+            return Err(error(format!("{path}: unknown key \"{key}\"")));
+        }
+    }
+    Ok(())
+}
+
+fn delay(value: Value, path: &str, key: &str) -> Result<f64, Value> {
+    value
+        .as_f64()
+        .filter(|value| *value > 0.0 && *value <= MAX_TIMER)
+        .ok_or_else(|| {
+            error(format!(
+                "{path}.{key} must be a positive finite number no greater than {MAX_TIMER}"
+            ))
+        })
+}
+
+fn error(message: impl Into<String>) -> Value {
+    policy_fault("Error", message)
+}

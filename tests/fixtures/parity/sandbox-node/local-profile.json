@@ -1,0 +1,414 @@
+[
+  {
+    "variant": "empty",
+    "options": {
+      "platform": "linux",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": false
+    },
+    "argv": [],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only"
+    },
+    "result": {
+      "error": {
+        "name": "TypeError",
+        "message": "confine requires a non-empty argv"
+      }
+    }
+  },
+  {
+    "variant": "windows",
+    "options": {
+      "platform": "win32",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": false
+    },
+    "argv": [
+      "true"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only"
+    },
+    "result": {
+      "error": {
+        "name": "SandboxUnavailableError",
+        "message": "No sandbox backend can confine this execution on win32: no runner is available (process confinement on win32 needs a Win32 restricted-token backend, which is not bundled; the in-process fence still applies, so use fence(policy) or run with danger-full-access under explicit approval)",
+        "code": "SANDBOX_UNAVAILABLE",
+        "platform": "win32",
+        "attempted": []
+      }
+    }
+  },
+  {
+    "variant": "baseline",
+    "options": {
+      "platform": "linux",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": false
+    },
+    "argv": [
+      "true"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only",
+      "baseline": "deny"
+    },
+    "result": {
+      "error": {
+        "name": "SandboxUnavailableError",
+        "message": "No sandbox backend can confine this execution on linux: no runner is available (a deny-by-default read baseline is enforced by fence(policy), not by the kernel profiles: neither bubblewrap nor Seatbelt is given the system paths a program needs to start, so an allow-list profile cannot be built here)",
+        "code": "SANDBOX_UNAVAILABLE",
+        "platform": "linux",
+        "attempted": []
+      }
+    }
+  },
+  {
+    "variant": "custom",
+    "options": {
+      "platform": "linux",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": false,
+      "runnerCommand": [
+        "custom",
+        "--wrapper"
+      ],
+      "runnerFailureSignatures": [
+        "custom:"
+      ]
+    },
+    "argv": [
+      "echo",
+      "hello"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only",
+      "network": "deny"
+    },
+    "result": {
+      "value": {
+        "argv": [
+          "custom",
+          "--wrapper",
+          "--unshare-net",
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--proc",
+          "/proc",
+          "--unshare-pid",
+          "--unshare-ipc",
+          "--unshare-user",
+          "--new-session",
+          "--die-with-parent",
+          "--cap-drop",
+          "ALL",
+          "--json-status-fd",
+          "3",
+          "--chdir",
+          "/fixture",
+          "--",
+          "echo",
+          "hello"
+        ],
+        "enforcement": "full",
+        "backend": "custom",
+        "denialSignatures": [
+          "read-only file system",
+          "permission denied",
+          "operation not permitted",
+          "resource busy or locked",
+          "device or resource busy"
+        ],
+        "runnerFailureRules": [
+          {
+            "fatalSignatures": [
+              "custom:"
+            ]
+          }
+        ],
+        "env": {
+          "AI_AGENT_SDK_SANDBOX": "custom",
+          "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+        },
+        "networkEnforcement": "full",
+        "statusFd": 3
+      }
+    }
+  },
+  {
+    "variant": "linux",
+    "options": {
+      "platform": "linux",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": false
+    },
+    "argv": [
+      "true"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only"
+    },
+    "result": {
+      "value": {
+        "argv": [
+          "bwrap",
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--proc",
+          "/proc",
+          "--unshare-pid",
+          "--unshare-ipc",
+          "--unshare-user",
+          "--new-session",
+          "--die-with-parent",
+          "--cap-drop",
+          "ALL",
+          "--json-status-fd",
+          "3",
+          "--chdir",
+          "/fixture",
+          "--",
+          "true"
+        ],
+        "enforcement": "full",
+        "backend": "bwrap",
+        "denialSignatures": [
+          "read-only file system",
+          "permission denied",
+          "operation not permitted",
+          "resource busy or locked",
+          "device or resource busy"
+        ],
+        "runnerFailureRules": [
+          {
+            "fatalSignatures": [
+              "bwrap:"
+            ],
+            "excludedSignatures": [
+              "execvp"
+            ],
+            "informationalLines": [
+              "bwrap: setting up uid map: Permission denied"
+            ]
+          }
+        ],
+        "env": {
+          "AI_AGENT_SDK_SANDBOX": "bwrap",
+          "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+        },
+        "networkEnforcement": "none",
+        "statusFd": 3
+      }
+    }
+  },
+  {
+    "variant": "macos",
+    "options": {
+      "platform": "darwin",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": false
+    },
+    "argv": [
+      "true"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only",
+      "network": "loopback"
+    },
+    "result": {
+      "value": {
+        "argv": [
+          "/usr/bin/sandbox-exec",
+          "-p",
+          "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\")) (deny network*) (allow network* (remote ip \"localhost:*\"))",
+          "true"
+        ],
+        "enforcement": "full",
+        "backend": "seatbelt",
+        "denialSignatures": [
+          "operation not permitted",
+          "permission denied"
+        ],
+        "runnerFailureRules": [
+          {
+            "allowedExitCodes": [
+              65
+            ],
+            "fatalSignatures": [
+              "sandbox-exec:"
+            ],
+            "excludedSignatures": [
+              "execvp"
+            ]
+          },
+          {
+            "fatalSignatures": [
+              "sandbox_init",
+              "sandbox_apply"
+            ]
+          }
+        ],
+        "env": {
+          "AI_AGENT_SDK_SANDBOX": "seatbelt",
+          "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+        },
+        "networkEnforcement": "full"
+      }
+    }
+  },
+  {
+    "variant": "partial",
+    "options": {
+      "platform": "linux",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": true,
+      "aliasScanOptions": {
+        "maxDepth": -1
+      }
+    },
+    "argv": [
+      "true"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "workspace-write"
+    },
+    "result": {
+      "value": {
+        "argv": [
+          "bwrap",
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--proc",
+          "/proc",
+          "--unshare-pid",
+          "--unshare-ipc",
+          "--unshare-user",
+          "--new-session",
+          "--die-with-parent",
+          "--cap-drop",
+          "ALL",
+          "--json-status-fd",
+          "3",
+          "--bind",
+          "/fixture",
+          "/fixture",
+          "--tmpfs",
+          "/fixture/.aws",
+          "--tmpfs",
+          "/fixture/.git",
+          "--tmpfs",
+          "/fixture/.hg",
+          "--tmpfs",
+          "/fixture/.netrc",
+          "--tmpfs",
+          "/fixture/.npmrc",
+          "--tmpfs",
+          "/fixture/.ssh",
+          "--tmpfs",
+          "/fixture/.svn",
+          "--remount-ro",
+          "/fixture/.aws",
+          "--remount-ro",
+          "/fixture/.git",
+          "--remount-ro",
+          "/fixture/.hg",
+          "--remount-ro",
+          "/fixture/.netrc",
+          "--remount-ro",
+          "/fixture/.npmrc",
+          "--remount-ro",
+          "/fixture/.ssh",
+          "--remount-ro",
+          "/fixture/.svn",
+          "--chdir",
+          "/fixture",
+          "--",
+          "true"
+        ],
+        "enforcement": "partial",
+        "backend": "bwrap",
+        "denialSignatures": [
+          "read-only file system",
+          "permission denied",
+          "operation not permitted",
+          "resource busy or locked",
+          "device or resource busy"
+        ],
+        "runnerFailureRules": [
+          {
+            "fatalSignatures": [
+              "bwrap:"
+            ],
+            "excludedSignatures": [
+              "execvp"
+            ],
+            "informationalLines": [
+              "bwrap: setting up uid map: Permission denied"
+            ]
+          }
+        ],
+        "env": {
+          "AI_AGENT_SDK_SANDBOX": "bwrap",
+          "AI_AGENT_SDK_SANDBOX_MODE": "workspace-write"
+        },
+        "networkEnforcement": "none",
+        "statusFd": 3
+      }
+    }
+  },
+  {
+    "variant": "strict",
+    "options": {
+      "platform": "linux",
+      "probe": false,
+      "hardenDefaults": false,
+      "maskAliasedInodes": true,
+      "aliasScanOptions": {
+        "maxDepth": -1
+      },
+      "requireEnforcement": "full"
+    },
+    "argv": [
+      "true"
+    ],
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "workspace-write"
+    },
+    "result": {
+      "error": {
+        "name": "SandboxUnavailableError",
+        "message": "No sandbox backend can confine this execution on linux: tried bwrap (this execution reaches 'partial' enforcement and the deployment requires 'full')",
+        "code": "SANDBOX_UNAVAILABLE",
+        "platform": "linux",
+        "attempted": [
+          "bwrap"
+        ]
+      }
+    }
+  }
+]

@@ -30,93 +30,104 @@ function using(State, args, exercise) {
 }
 
 function responsesTrace(binding) {
-  const requested = Uint8Array.of(2, 1, 1, 2, 2, 1)
-  assert.deepEqual(binding.responsesRequestPlan(requested), Uint8Array.of(0, 0, 0, 1, 0, 0, 1))
-  const stream = using(binding.ResponsesStream, [true], state => {
-    assert.throws(() => state.open(9))
-    const reasoning = state.open(1)
-    assert.equal(reasoning, 0)
-    const first = state.reasoningDelta(reasoning, 1)
-    const second = state.reasoningDone(reasoning, 1)
-    const text = state.open(0)
-    state.finishText(true)
-    return [reasoning, first, second, text, state.complete(), state.recoverText()]
+  const { defaultDialect, endpointPath } = JSON.parse(binding.responsesMetadata())
+  assert.equal(endpointPath, '/responses')
+  const request = JSON.stringify({ options: { model: 'fixture-model', messages: [] } })
+  const serialized = JSON.parse(binding.responsesSerialize(request, JSON.stringify(defaultDialect)))
+  assert.equal(serialized.value.model, 'fixture-model')
+  const trace = using(binding.ResponsesTranslator, ['Fixture'], state => {
+    const push = value => JSON.parse(state.push(undefined, JSON.stringify(value))).value
+    return [
+      push({ type: 'response.output_item.added', item: { type: 'message', id: 'fixture' } }),
+      push({ type: 'response.output_text.delta', item_id: 'fixture', delta: 'answer' }),
+      push({ type: 'response.completed' }),
+      JSON.parse(state.finish()),
+    ]
   })
-  return {
-    stream,
-    outputFormat: binding.responsesOutputFormat(true, false),
-    content: binding.responsesReplayContent(3),
-    summary: binding.responsesReplaySummary(5),
-    uncached: binding.responsesUncachedInput(20, 5, 3),
-  }
+  assert.deepEqual(trace[0].chunks, [{ type: 'block-start', index: 0, blockType: 'text' }])
+  assert.equal(trace[2].terminal, true)
+  return { defaultDialect, serialized, trace }
 }
 
 function chatTrace(binding) {
-  const stream = using(binding.ChatStreamPolicy, [], state => {
-    const choices = [2, 1, 2].map(choice => state.followChoice(choice))
-    assert.deepEqual(choices, [true, false, true])
-    const blocks = [state.nextBlock(), state.nextBlock()]
-    state.finish('length')
-    return { choices, blocks, finish: state.finishKind }
+  const { value: dialect } = JSON.parse(binding.chatOperation('metadata', 'null'))
+  const request = JSON.stringify({ options: { model: 'fixture-model', messages: [] } })
+  const serialized = JSON.parse(binding.chatSerialize(request, JSON.stringify(dialect)))
+  assert.equal(serialized.model, 'fixture-model')
+  const projected = JSON.parse(binding.chatProject(JSON.stringify({
+    options: { model: 'fixture-model', messages: [] }, textSlots: [[0, 'assistant', null]],
+  }), JSON.stringify(dialect)))
+  assert.deepEqual(projected.messages, [{ role: 'assistant', content: 0 }])
+  const utf8 = new TextEncoder()
+  const slots = (tags, payload = []) => using(binding.ChatSlotPlan, [request, JSON.stringify(dialect)], plan => {
+    const text = JSON.stringify(payload)
+    const shape = String.fromCharCode(...tags)
+    return plan.bodyText ? plan.bodyText(shape, text) : new TextDecoder().decode(plan.body(shape, utf8.encode(text)))
   })
-  const thinkText = '<think>\ud800</think>\r\n\udc00'
-  const thinkUnits = Uint16Array.from(thinkText, unit => unit.charCodeAt(0))
-  const think = binding.chatThinkPlan(thinkUnits, 0, false)
-  assert.deepEqual(think, Uint32Array.of(4, 19, 7, 8, 18, 19))
-  assert.deepEqual(binding.chatThinkPlan(thinkUnits, 0, true), Uint32Array.of(0, 19, 0, 0, 0, 19))
-  if (binding.chatThinkPlanText) assert.deepEqual(binding.chatThinkPlanText(thinkText, 0, false), think)
-  return {
-    stream,
-    messages: binding.chatMessagePlan(Uint8Array.of(1, 2, 4, 1), false),
-    think,
-    tools: binding.chatToolOrder(Float64Array.of(3, 1, 0, 1)),
-  }
+  assert.equal(slots([1], ['content']), binding.chatSerialize(JSON.stringify({
+    options: { model: 'fixture-model', messages: [{ role: 'user', content: [{ type: 'text', text: 'content' }] }] },
+  }), JSON.stringify(dialect)))
+  assert.match(slots([1], [42]), /^!/)
+  assert.match(slots([0]), /^!/)
+  assert.match(slots([4], ['incomplete']), /^!/)
+  assert.match(slots([1], ['valid', 'extra']), /^!/)
+  const trace = using(binding.ChatTranslator, ['Fixture', '{"model":"fixture-model"}'], state => {
+    const push = value => JSON.parse(state.push(JSON.stringify(value))).value.chunks
+    return [
+      push({ choices: [{ index: 7, delta: { content: '<think>\ud800</think>\r\n\udc00' } }] }),
+      push({ choices: [{ index: 0, finish_reason: 'length' }, { index: 7, finish_reason: 'stop' }] }),
+      push({ usage: { prompt_tokens: 4, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 2 } } }),
+      JSON.parse(state.finish()).value.chunks,
+    ]
+  })
+  assert.deepEqual(trace[0].map(chunk => chunk.text), [undefined, '\ud800', undefined, '\udc00'])
+  assert.deepEqual(trace[3], [
+    { type: 'usage', usage: { inputTokens: 2, outputTokens: 1, cacheReadTokens: 2 } },
+    { type: 'finish', reason: { kind: 'stop' }, replayState: { response: { protocol: 'openai-chat-completions' } } },
+  ])
+  return { dialect, serialized, trace }
 }
 
 function anthropicTrace(binding) {
-  const stream = using(binding.AnthropicStream, [true], state => {
-    const initial = state.nativeOwner(11)
-    assert.throws(() => state.opened(9))
-    state.opened(0)
-    state.opened(1, 11)
-    const owner = state.nativeOwner(11)
-    assert.equal(owner, 1)
-    const nativeSlot = state.nextNative(0)
-    const closed = state.close(0, true)
-    return {
-      initial, owner, nativeSlot, closed, recover: state.canRecoverJson(true), finish: state.finish(1),
-    }
+  const { defaultDialect, endpointPath } = JSON.parse(binding.anthropicMetadata())
+  assert.equal(endpointPath, '/v1/messages')
+  const request = JSON.stringify({ options: { model: 'fixture-model', messages: [] } })
+  const serialized = JSON.parse(binding.anthropicSerialize(request, JSON.stringify(defaultDialect)))
+  assert.equal(serialized.value.max_tokens, 8192)
+  const headers = JSON.parse(binding.anthropicHeaders(JSON.stringify(defaultDialect)))
+  assert.equal(headers.value['anthropic-version'], '2023-06-01')
+  const trace = using(binding.AnthropicTranslator, ['Fixture'], state => {
+    const push = value => JSON.parse(state.push(undefined, JSON.stringify(value))).value
+    return [
+      push({ type: 'content_block_start', index: 4, content_block: { type: 'text', text: 'answer' } }),
+      push({ type: 'content_block_stop', index: 4 }),
+      push({ type: 'message_stop' }),
+      JSON.parse(state.finish()),
+    ]
   })
-  const history = using(binding.AnthropicRequest, [], state => {
-    const starts = [0, 0, 1].map(role => state.accept(role))
-    return { starts, cacheGroup: state.cacheGroup() }
-  })
-  return { stream, history, budget: binding.anthropicThinkingBudget(1024, 4096) }
+  assert.deepEqual(trace[0].chunks, [{ type: 'block-start', index: 4, blockType: 'text' }])
+  assert.equal(trace[2].terminal, true)
+  return { defaultDialect, headers, serialized, trace }
 }
 
 function geminiTrace(binding) {
-  const requested = Uint8Array.of(2, 1, 1, 2, 2, 1)
-  assert.deepEqual(binding.geminiRequestPlan(requested), Uint8Array.of(0, 0, 0, 1, 0, 0, 1))
-  const stream = using(binding.GeminiStream, [], state => {
-    const index = state.nextIndex()
-    state.openNumber(15, index)
-    state.openOther(44, state.nextIndex())
-    const numeric = state.getNumber(15)
-    const other = state.getOther(44)
-    state.closeNumber(15)
-    state.closeOther(44)
-    const empty = [state.getNumber(15), state.getOther(44)]
-    state.observeToolCall()
-    const finish = state.finish('completed')
-    assert.equal(finish, 3)
-    return { numeric, other, empty, finish }
+  const { defaultDialect, endpointPath } = JSON.parse(binding.geminiMetadata())
+  assert.equal(endpointPath, '/interactions')
+  const request = JSON.stringify({ options: { model: 'fixture-model', messages: [] } })
+  const serialized = JSON.parse(binding.geminiSerialize(request, JSON.stringify(defaultDialect)))
+  assert.equal(serialized.value.store, false)
+  const trace = using(binding.GeminiTranslator, ['Fixture'], state => {
+    const push = (event, value) => JSON.parse(state.push(event, JSON.stringify(value))).value
+    return [
+      push('step.start', { index: 4, step: { type: 'model_output' } }),
+      push('step.delta', { index: 4, delta: { type: 'text', text: 'answer' } }),
+      push('interaction.completed', {}),
+      JSON.parse(state.finish()),
+    ]
   })
-  return {
-    stream,
-    step: binding.geminiStepKind('thought'),
-    delta: binding.geminiDeltaAction(1, 'text'),
-    replay: binding.geminiReplayAction(true, 'text'),
-  }
+  assert.deepEqual(trace[0].chunks, [{ type: 'block-start', index: 0, blockType: 'text' }])
+  assert.equal(trace[2].terminal, true)
+  return { defaultDialect, serialized, trace }
 }
 
 const traces = {

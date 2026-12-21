@@ -1,0 +1,53 @@
+import { agentPolicy } from "./agent-policy.ts"
+import { freezePacket } from './freeze-packet.ts'
+import type { TeamProgressState } from '../../agent/team/team-progress.ts'
+import type { TeamSnapshot, TeamTimelineEvent } from '../../agent/team/team-timeline.ts'
+import type { AgentMessageRecord, AgentTeamMember } from '../../agent/team/types.ts'
+import type { ManagedAgentWorker, ManagedAgentWorkerResult } from '../../agent/team/managed-types.ts'
+import type { runStamp } from './run-engine-model.ts'
+type Stamp = ReturnType<typeof runStamp>
+type ClosedAdmission = Extract<TeamTimelineEvent, { kind: 'spawn-rejected' }>
+type ProgressView = Omit<TeamProgressState, 'nextAt'> & { nextAtMs?: number }
+export function messagesView(packet: string): readonly AgentMessageRecord[] {
+  return freezePacket(JSON.parse(packet) as AgentMessageRecord[])
+}
+export function workersView(packet: string): readonly ManagedAgentWorker[] {
+  return freezePacket(JSON.parse(packet) as ManagedAgentWorker[])
+}
+export function membersView(packet: string): readonly AgentTeamMember[] {
+  return freezePacket(JSON.parse(packet) as AgentTeamMember[])
+}
+export interface TerminalTeam { timeline: string; rejection: ClosedAdmission | undefined; progress: TeamProgressState }
+export function terminalView(packet: string): TerminalTeam {
+  const [progress, timeline, rejections] = packet.split('\n', 3)
+  return {
+    progress: freezePacket(JSON.parse(progress!) as TeamProgressState),
+    timeline: timeline!,
+    rejection: rejections === undefined ? undefined : JSON.parse(rejections) as ClosedAdmission,
+  }
+}
+export function workerResult(packet: string) {
+  const result = JSON.parse(packet) as ManagedAgentWorkerResult | null
+  return result === null ? undefined : freezePacket(result)
+}
+export function timelineView(packet: string, rejection: ClosedAdmission | undefined, opened: Stamp, stamp: Stamp): TeamSnapshot {
+  const timeline = JSON.parse(packet) as TeamSnapshot
+  const view = agentPolicy<{ sequence: number; elapsedMs: number }>("teamPortFacadeTimeline", {
+    clock: [opened.monotonicMs, stamp.monotonicMs, timeline.sequence], next: rejection?.sequence,
+  })
+  return freezePacket({ ...timeline, sequence: view.sequence, occurredAt: stamp.at, elapsedMs: view.elapsedMs })
+}
+export function rejectedSpawnView(row: ClosedAdmission, request: { name?: string | undefined }, opened: Stamp, stamp: Stamp) {
+  const name = request?.name
+  const { member, elapsedMs, next } = agentPolicy<{ member: string; elapsedMs: number; next: number }>("teamPortFacadeTimeline", {
+    clock: [opened.monotonicMs, stamp.monotonicMs, row.sequence], reject: true,
+    name: typeof name === "string" ? name : { type: typeof name },
+  })
+  return { event: freezePacket({ ...row, member, occurredAt: stamp.at, elapsedMs }), next }
+}
+export function progressView(packet: string): TeamProgressState {
+  const { nextAtMs, ...state } = JSON.parse(packet) as ProgressView
+  return freezePacket({ ...state,
+    ...(nextAtMs === undefined ? {} : { nextAt: new Date(nextAtMs).toISOString() }),
+  })
+}

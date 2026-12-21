@@ -1,0 +1,107 @@
+[
+  {
+    "operation": "spanSnapshot",
+    "input": {
+      "correlation": {
+        "traceId": "11111111111111111111111111111111",
+        "spanId": "2222222222222222",
+        "parentSpanId": null,
+        "runId": "fixture",
+        "conversationId": "conversation"
+      },
+      "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+    },
+    "value": {
+      "correlation": {
+        "traceId": "11111111111111111111111111111111",
+        "spanId": "2222222222222222",
+        "parentSpanId": null,
+        "runId": "fixture",
+        "conversationId": "conversation"
+      },
+      "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+    }
+  },
+  {
+    "operation": "spanSnapshot",
+    "input": {
+      "correlation": {
+        "traceId": "11111111111111111111111111111111",
+        "spanId": "2222222222222222",
+        "parentSpanId": null,
+        "runId": "fixture",
+        "conversationId": "conversation"
+      },
+      "traceparent": "bad"
+    },
+    "value": null
+  },
+  {
+    "operation": "spanSnapshot",
+    "input": {
+      "correlation": {
+        "traceId": "11111111111111111111111111111111",
+        "spanId": "2222222222222222",
+        "parentSpanId": null,
+        "runId": "fixture",
+        "conversationId": "conversation",
+        "turnId": ""
+      },
+      "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+    },
+    "value": null
+  },
+  {
+    "operation": "spanSnapshot",
+    "input": {
+      "correlation": {
+        "traceId": "11111111111111111111111111111111",
+        "spanId": "2222222222222222",
+        "parentSpanId": null,
+        "runId": "fixture",
+        "conversationId": "conversation"
+      },
+      "traceparent": "00-11111111111111111111111111111111-2222222222222222-01",
+      "endMissing": true
+    },
+    "value": null
+  },
+  {
+    "operation": "safeError",
+    "input": "diagnostic text",
+    "value": {
+      "type": "string",
+      "message": "diagnostic text"
+    }
+  },
+  {
+    "operation": "safeError",
+    "input": {
+      "message": "plain error",
+      "name": "TypeError",
+      "status": 429,
+      "retryable": true
+    },
+    "value": {
+      "type": "TypeError",
+      "message": "plain error",
+      "retryable": true,
+      "status": 429
+    }
+  },
+  {
+    "operation": "safeError",
+    "input": {
+      "message": "contained",
+      "code": "AGENT_RUN_FAILED",
+      "cause": {
+        "code": "INNER_FAILURE"
+      }
+    },
+    "value": {
+      "type": "object",
+      "message": "contained",
+      "code": "INNER_FAILURE"
+    }
+  }
+]

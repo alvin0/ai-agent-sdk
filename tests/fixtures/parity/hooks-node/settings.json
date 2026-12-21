@@ -1,0 +1,51 @@
+{
+  "input": {
+    "hooks": {
+      "PreToolUse": [
+        {
+          "matcher": "b | a,b",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "fixture",
+              "args": [],
+              "timeout": 0.25
+            },
+            {
+              "type": "command",
+              "command": "fixture",
+              "args": [],
+              "timeout": 0.25
+            },
+            {
+              "type": "unknown"
+            }
+          ]
+        }
+      ],
+      "Other": []
+    }
+  },
+  "diagnostics": [
+    {
+      "file": "fixture.json",
+      "event": "Other",
+      "message": "Unknown hook event"
+    },
+    {
+      "message": "Expected a command hook with command or an HTTP hook with url",
+      "event": "PreToolUse",
+      "file": "fixture.json"
+    }
+  ],
+  "expected": {
+    "PreToolUse": [
+      {
+        "matcher": "a|b",
+        "timeoutMs": 250,
+        "async": false,
+        "onFailure": "ignore"
+      }
+    ]
+  }
+}

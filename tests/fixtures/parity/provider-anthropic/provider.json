@@ -1,0 +1,81 @@
+{
+  "budgets": {
+    "off": 0,
+    "high": 4096
+  },
+  "reasoning": {
+    "efforts": [
+      {
+        "id": "off",
+        "name": "Off",
+        "description": "No extended thinking."
+      },
+      {
+        "id": "high",
+        "name": "High",
+        "description": "Up to 4,096 thinking tokens."
+      }
+    ]
+  },
+  "generation": {
+    "request": {
+      "url": "https://api.anthropic.com/v1/messages",
+      "header": "Bearer fixture",
+      "body": {
+        "model": "uncatalogued",
+        "max_tokens": 8192,
+        "messages": [],
+        "stream": true
+      },
+      "response": "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1}}}\n\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"fixture\"}}\n\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}\n\ndata: {\"type\":\"message_stop\"}\n\n"
+    },
+    "chunks": [
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 1
+        }
+      },
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "fixture"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "fixture"
+        }
+      },
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 1,
+          "outputTokens": 1,
+          "totalTokens": 2
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 1,
+          "outputTokens": 1,
+          "totalTokens": 2
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+}

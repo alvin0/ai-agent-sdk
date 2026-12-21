@@ -1,0 +1,111 @@
+//! Store public outcomes with the accepted local member identity.
+use super::super::JsonTeamSessions;
+use super::{Coordinator, Fault, ManagedFault, MemberId, TeamRun, WireFault, decode, worker_id};
+use crate::run_engine::session::{
+    Stamp,
+    host_member_outcome::{HostOutcome, HostReport, Input},
+};
+use serde::Deserialize;
+use serde_json::value::RawValue;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Command {
+    member: String,
+    outcome: Input,
+    stamp: Stamp,
+    report: Option<Report>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Report {
+    run_id: String,
+    usage: Box<RawValue>,
+}
+
+impl JsonTeamSessions {
+    pub fn record_member_outcome(&mut self, input: &str) -> Result<String, ManagedFault> {
+        let record = decode(input)?;
+        self.0.record_member_outcome(record)?;
+        self.publish_wait_boundary(&(), Vec::new())
+    }
+}
+
+impl TeamRun {
+    fn record_member_outcome(&mut self, record: Command) -> Result<(), ManagedFault> {
+        let Command {
+            member,
+            outcome,
+            stamp,
+            report,
+        } = record;
+        let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        let Some(row) = owner.address(&member) else {
+            let peer = owner
+                .hosted
+                .lookup(&member)
+                .and_then(|id| owner.hosted.get_mut(id))
+                .filter(|peer| !peer.remote())
+                .ok_or_else(|| ManagedFault::Roster {
+                    code: "TEAM_UNKNOWN_MEMBER",
+                    message: format!("unknown local A2A member '{member}'"),
+                })?;
+            peer.outcome = Some(HostOutcome::checked(outcome)?);
+            owner.timeline.record();
+            return Ok(());
+        };
+        let outcome = HostOutcome::checked(outcome)?;
+        let status = outcome.status();
+        if row == MemberId::LEAD {
+            owner.lead_outcome_override = Some(outcome);
+        } else {
+            let order = self
+                .next_settlement
+                .checked_add(1)
+                .ok_or(WireFault::Run(Fault::IdExhausted))?;
+            owner.members.install_host_outcome(worker_id(row)?, outcome)?;
+            self.next_settlement = order;
+            self.settlement_order.insert(row, order);
+        }
+        owner.timeline.host_outcome(
+            row,
+            (status, report.map(|report| (report.run_id, report.usage))),
+            &stamp,
+        );
+        Ok(())
+    }
+}
+
+impl Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn has_recorded_member(&self, member: MemberId) -> bool {
+        worker_id(member)
+            .ok()
+            .and_then(|worker| self.members.worker(worker))
+            .is_some_and(|worker| worker.has_host_outcome())
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn has_recorded_report(
+        &self,
+        receipt: crate::team::settlement_queue::SettlementId,
+    ) -> bool {
+        let [first, second, third, fourth, ..] = receipt.0.to_le_bytes();
+        let id = super::WorkerId::from_slot(u32::from_le_bytes([first, second, third, fourth]));
+        self.members.settlement_id(id) == Some(receipt)
+            && self.members.worker(id).is_some_and(|worker| worker.has_host_outcome())
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn take_recorded_report(
+        &mut self,
+        sender: MemberId,
+        target: MemberId,
+        budget: f64,
+    ) -> Result<HostReport, ManagedFault> {
+        let Ok(worker) = worker_id(target) else {
+            return Ok(HostReport::Missing);
+        };
+        self.members
+            .take_host_result(worker, sender.0, budget)
+            .map_err(|error| WireFault::Output(error).into())
+    }
+}

@@ -1,0 +1,222 @@
+{
+  "steps": [
+    {
+      "advance": 5,
+      "tool": true,
+      "replace": false
+    },
+    {
+      "advance": 12,
+      "tool": false,
+      "replace": false
+    },
+    {
+      "advance": 12,
+      "tool": true,
+      "replace": false
+    },
+    {
+      "advance": 8,
+      "tool": false,
+      "replace": false
+    },
+    {
+      "advance": 14,
+      "tool": true,
+      "replace": true
+    },
+    {
+      "advance": 5,
+      "tool": false,
+      "replace": false
+    },
+    {
+      "advance": 5,
+      "tool": true,
+      "replace": false
+    },
+    {
+      "advance": 11,
+      "tool": false,
+      "replace": false
+    }
+  ],
+  "events": [
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 10,
+      "reportsSent": 1,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          1,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 20,
+      "reportsSent": 2,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          1,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 30,
+      "reportsSent": 3,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          0,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "stopped",
+      "reason": "replaced",
+      "elapsedMs": 37,
+      "reportsSent": 3,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          0,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 48,
+      "reportsSent": 4,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          1,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 59,
+      "reportsSent": 5,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          1,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 70,
+      "reportsSent": 6,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          0,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "stopped",
+      "reason": "host",
+      "elapsedMs": 72,
+      "reportsSent": 6,
+      "targets": [
+        "a",
+        "b"
+      ],
+      "members": [
+        [
+          "a",
+          0,
+          "src/seed file.ts"
+        ],
+        [
+          "b",
+          0,
+          null
+        ]
+      ]
+    }
+  ]
+}

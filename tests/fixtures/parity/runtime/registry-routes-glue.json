@@ -1,0 +1,23 @@
+{
+  "observations": [
+    [
+      "a",
+      "b"
+    ],
+    [
+      "b",
+      "c"
+    ]
+  ],
+  "conflict": {
+    "name": "ModelError",
+    "code": "DUPLICATE_ADAPTER",
+    "message": "an adapter for provider route \"a\" is already registered"
+  },
+  "disposed": {
+    "name": "ModelError",
+    "code": "REGISTRATION_DISPOSED",
+    "message": "a disposed adapter registration cannot replace its routes"
+  },
+  "providers": []
+}

@@ -1,0 +1,86 @@
+[
+  {
+    "mode": "done",
+    "trace": [
+      "next",
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "one"
+      },
+      "next"
+    ]
+  },
+  {
+    "mode": "next-error",
+    "trace": [
+      "next",
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "adapter failed",
+            "code": "SERVER"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "mode": "next-aborted",
+    "trace": [
+      "next",
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "aborted",
+          "failure": {
+            "message": "adapter failed",
+            "code": "ABORTED"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "mode": "return",
+    "trace": [
+      "next",
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "one"
+      },
+      "return"
+    ]
+  },
+  {
+    "mode": "return-rejects",
+    "trace": [
+      "next",
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "one"
+      },
+      "return"
+    ]
+  },
+  {
+    "mode": "return-timeout",
+    "trace": [
+      "next",
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "one"
+      },
+      "return",
+      {
+        "code": "MODEL_TEARDOWN_TIMEOUT",
+        "message": "model adapter ignored cancellation for more than 30000ms"
+      }
+    ]
+  }
+]

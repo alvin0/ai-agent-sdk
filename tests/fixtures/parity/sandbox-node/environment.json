@@ -1,0 +1,61 @@
+{
+  "env": {
+    "PATH": "/bin",
+    "LANG": "C",
+    "API_KEY": "placeholder",
+    "appPrivate_Key": "placeholder",
+    "CUSTOM": "allowed",
+    "OTHER": "extra"
+  },
+  "additions": {
+    "AI_AGENT_SDK_SANDBOX": "bwrap",
+    "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+  },
+  "allow": [
+    "CUSTOM",
+    "API_KEY"
+  ],
+  "result": {
+    "PATH": "/bin",
+    "LANG": "C",
+    "CUSTOM": "allowed",
+    "AI_AGENT_SDK_SANDBOX": "bwrap",
+    "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+  },
+  "names": [
+    [
+      "PATH",
+      false
+    ],
+    [
+      "LANG",
+      false
+    ],
+    [
+      "API_KEY",
+      true
+    ],
+    [
+      "appPrivate_Key",
+      false
+    ],
+    [
+      "CUSTOM",
+      false
+    ],
+    [
+      "OTHER",
+      false
+    ]
+  ],
+  "inherited": {
+    "PATH": "/bin",
+    "LANG": "C",
+    "appPrivate_Key": "placeholder",
+    "CUSTOM": "allowed",
+    "OTHER": "extra",
+    "AI_AGENT_SDK_SANDBOX": "bwrap",
+    "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+  },
+  "inside": true
+}

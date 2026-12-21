@@ -1,0 +1,32 @@
+{
+  "order": [
+    [
+      "auto"
+    ],
+    false,
+    true,
+    [
+      "wait"
+    ]
+  ],
+  "response": {
+    "answers": {
+      "choice": {
+        "answers": [
+          "First"
+        ]
+      }
+    }
+  },
+  "overflow": "user-input broker reached its 1-request limit",
+  "duplicate": "user-input request 'wait' is already pending",
+  "aborted": "abort",
+  "problems": [
+    "the response has no answers",
+    "no valid answer for \"choice\"",
+    "an answer for unknown question \"extra\"",
+    null
+  ],
+  "responseFrozen": true,
+  "pending": []
+}

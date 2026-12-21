@@ -1,0 +1,33 @@
+[
+  {
+    "promise": "fulfilled",
+    "delay": 20,
+    "result": true
+  },
+  {
+    "promise": "rejected",
+    "delay": 20,
+    "result": true
+  },
+  {
+    "promise": "pending",
+    "delay": 1,
+    "result": false
+  },
+  {
+    "promise": "pending",
+    "delay": 0,
+    "error": {
+      "name": "RangeError",
+      "message": "settlement timeoutMs must be a positive finite number"
+    }
+  },
+  {
+    "promise": "pending",
+    "delay": -5,
+    "error": {
+      "name": "RangeError",
+      "message": "settlement timeoutMs must be a positive finite number"
+    }
+  }
+]

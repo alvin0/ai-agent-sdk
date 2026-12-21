@@ -1,0 +1,253 @@
+[
+  {
+    "input": {
+      "agent": true,
+      "session": {
+        "allow": [
+          "b"
+        ],
+        "maxCalls": 2,
+        "limits": {
+          "steps": 2
+        }
+      }
+    },
+    "outcome": {
+      "value": {
+        "tool": {
+          "name": "run_code"
+        },
+        "grant": {
+          "tool": "run_code",
+          "allow": [
+            "b"
+          ],
+          "maxCalls": 2,
+          "exposure": "code-only"
+        }
+      }
+    },
+    "order": [
+      {
+        "receiver": "fixture",
+        "input": {
+          "name": "run_code",
+          "limits": {
+            "steps": 2,
+            "tokens": 20
+          }
+        }
+      }
+    ]
+  },
+  {
+    "input": {
+      "agent": {
+        "allow": [
+          "a"
+        ],
+        "maxCalls": 3
+      },
+      "session": {
+        "allow": [
+          "b"
+        ]
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Session widens code mode access"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {
+        "maxCalls": 3
+      },
+      "session": {
+        "maxCalls": 4
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Session widens code mode access"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": true,
+      "session": {
+        "exposure": "both"
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Session widens code mode access"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {
+        "exposure": "both"
+      },
+      "session": {
+        "exposure": "code-only"
+      }
+    },
+    "outcome": {
+      "value": {
+        "tool": {
+          "name": "run_code"
+        },
+        "grant": {
+          "tool": "run_code",
+          "allow": [
+            "a",
+            "b"
+          ],
+          "maxCalls": 1000,
+          "exposure": "code-only"
+        }
+      }
+    },
+    "order": [
+      {
+        "receiver": "fixture",
+        "input": {
+          "name": "run_code",
+          "limits": {
+            "steps": 8,
+            "tokens": 20
+          }
+        }
+      }
+    ]
+  },
+  {
+    "input": {
+      "agent": true,
+      "session": {
+        "limits": {
+          "steps": 9
+        }
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Session widens code mode limit steps"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": true,
+      "session": false,
+      "missing": true
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Code mode requires an executor provider",
+      "code": "CODE_MODE_EXECUTOR_MISSING"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "session": {}
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Session cannot enable code mode"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {
+        "toolName": "a"
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Code mode tool name already exists: a"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {
+        "toolName": "submit_result"
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Reserved SDK control tool: submit_result"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {
+        "maxCalls": 1001
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Invalid code mode maxCalls"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {},
+      "session": {
+        "limits": {
+          "steps": 0
+        }
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Invalid code mode limit"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {},
+      "session": {
+        "unknown": 1
+      }
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Unsupported experimentalCodeMode option"
+    },
+    "order": []
+  },
+  {
+    "input": {
+      "agent": {},
+      "wrong": true
+    },
+    "outcome": {
+      "name": "TypeError",
+      "message": "Code mode provider returned the wrong tool name"
+    },
+    "order": [
+      {
+        "receiver": "fixture",
+        "input": {
+          "name": "run_code",
+          "limits": {
+            "steps": 8,
+            "tokens": 20
+          }
+        }
+      }
+    ]
+  }
+]

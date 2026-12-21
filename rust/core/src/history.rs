@@ -1,7 +1,17 @@
 //! Durable compaction lifecycle and model-visible history admission.
 
 mod assistant_tools;
+pub mod content;
 mod event_validation;
+pub mod image_constants;
+pub mod image_projection;
+pub mod index_codes;
+pub mod journal;
+pub mod pairing;
+pub mod replay;
+pub mod selectors;
+pub mod storage;
+pub mod transactions;
 
 pub use assistant_tools::AssistantToolIdIndex;
 pub use event_validation::{
@@ -9,17 +19,15 @@ pub use event_validation::{
     validate_history_tool_fields,
 };
 
+use index_codes::{
+    AFTER_END, COMPLETED, DUPLICATE_END, DUPLICATE_START, DUPLICATE_SUMMARY, END, FAILED_WITH_METRICS, HAS_ERROR,
+    HAS_METRICS, MISSING, NO_SUMMARY, START, SUMMARY, UNEXPECTED_ERROR,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
-const START: u32 = 1;
-const SUMMARY: u32 = 2;
-const END: u32 = 3;
 const RECORD_START: u32 = 4;
 const RECORD_SUMMARY: u32 = 5;
 const FINISH: u32 = 6;
-const COMPLETED: u32 = 1;
-const HAS_ERROR: u32 = 2;
-const HAS_METRICS: u32 = 4;
 
 const USER_INPUT: u8 = 1;
 const AGENT_MESSAGE: u8 = 2;
@@ -222,11 +230,11 @@ impl HistoryIndex {
 fn compaction_guard(state: Option<&Compaction>, action: u32) -> u32 {
     match (state, action) {
         (None, START) => 0,
-        (None, _) => 1,
-        (Some(_), START) => 2,
-        (Some(state), SUMMARY) if state.summary => 3,
-        (Some(state), SUMMARY) if state.ended => 4,
-        (Some(state), END) if state.ended => 5,
+        (None, _) => MISSING,
+        (Some(_), START) => DUPLICATE_START,
+        (Some(state), SUMMARY) if state.summary => DUPLICATE_SUMMARY,
+        (Some(state), SUMMARY) if state.ended => AFTER_END,
+        (Some(state), END) if state.ended => DUPLICATE_END,
         _ => 0,
     }
 }
@@ -234,9 +242,9 @@ fn compaction_guard(state: Option<&Compaction>, action: u32) -> u32 {
 fn compaction_outcome(state: Option<&Compaction>, flags: u32) -> u32 {
     let has_summary = state.is_some_and(|state| state.summary);
     match flags & COMPLETED != 0 {
-        true if !has_summary => 1,
-        true if flags & HAS_ERROR != 0 => 2,
-        false if flags & HAS_METRICS != 0 => 3,
+        true if !has_summary => NO_SUMMARY,
+        true if flags & HAS_ERROR != 0 => UNEXPECTED_ERROR,
+        false if flags & HAS_METRICS != 0 => FAILED_WITH_METRICS,
         _ => 0,
     }
 }

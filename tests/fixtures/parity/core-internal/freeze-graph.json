@@ -1,0 +1,17 @@
+{
+  "returnedRoot": true,
+  "visits": [
+    "root",
+    "right",
+    "shared",
+    "left"
+  ],
+  "frozen": {
+    "left": true,
+    "right": true,
+    "shared": true,
+    "behindFrozen": false,
+    "hidden": false,
+    "callback": false
+  }
+}

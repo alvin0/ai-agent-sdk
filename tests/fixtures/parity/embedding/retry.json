@@ -1,0 +1,118 @@
+[
+  {
+    "name": "local backoff",
+    "code": "SERVER",
+    "options": {
+      "mode": "normal",
+      "maxRetries": 2,
+      "backoff": {
+        "initialDelayMs": 10,
+        "maxDelayMs": 100,
+        "jitterRatio": 0.2
+      }
+    },
+    "delays": [
+      9
+    ],
+    "attempts": 2,
+    "records": [
+      {
+        "attempt": 1,
+        "outcome": "failure",
+        "dispatch": "unknown",
+        "failureCode": "SERVER"
+      },
+      {
+        "attempt": 2,
+        "outcome": "success",
+        "dispatch": "sent"
+      }
+    ],
+    "phase": "succeeded"
+  },
+  {
+    "name": "provider delay",
+    "code": "RATE_LIMIT",
+    "retryAfter": 25,
+    "options": {
+      "mode": "normal",
+      "maxRetries": 2,
+      "backoff": {
+        "initialDelayMs": 10,
+        "maxDelayMs": 100,
+        "jitterRatio": 0.2
+      }
+    },
+    "delays": [
+      25
+    ],
+    "attempts": 2,
+    "records": [
+      {
+        "attempt": 1,
+        "outcome": "failure",
+        "dispatch": "unknown",
+        "failureCode": "RATE_LIMIT"
+      },
+      {
+        "attempt": 2,
+        "outcome": "success",
+        "dispatch": "sent"
+      }
+    ],
+    "phase": "succeeded"
+  },
+  {
+    "name": "provider delay exceeds budget",
+    "code": "RATE_LIMIT",
+    "retryAfter": 101,
+    "options": {
+      "mode": "normal",
+      "maxRetries": 2,
+      "backoff": {
+        "initialDelayMs": 10,
+        "maxDelayMs": 100,
+        "jitterRatio": 0.2
+      }
+    },
+    "delays": [],
+    "attempts": 1,
+    "records": [
+      {
+        "attempt": 1,
+        "outcome": "failure",
+        "dispatch": "unknown",
+        "failureCode": "RATE_LIMIT"
+      }
+    ],
+    "phase": "failed",
+    "retryable": true,
+    "dispatch": "unknown"
+  },
+  {
+    "name": "terminal authentication error",
+    "code": "AUTH",
+    "options": {
+      "mode": "normal",
+      "maxRetries": 2,
+      "backoff": {
+        "initialDelayMs": 10,
+        "maxDelayMs": 100,
+        "jitterRatio": 0.2
+      }
+    },
+    "delays": [],
+    "attempts": 1,
+    "records": [
+      {
+        "attempt": 1,
+        "outcome": "failure",
+        "dispatch": "unknown",
+        "failureCode": "AUTH"
+      }
+    ],
+    "phase": "failed",
+    "retryable": false,
+    "dispatch": "unknown"
+  }
+]

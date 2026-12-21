@@ -1,0 +1,84 @@
+{
+  "batch": {
+    "provider": "openai",
+    "model": "text-embedding-3-small",
+    "dimensions": 2,
+    "purpose": "retrieval-document",
+    "truncation": "reject",
+    "items": [
+      {
+        "index": 7,
+        "contentParts": [
+          {
+            "type": "text",
+            "text": "café"
+          },
+          {
+            "type": "text",
+            "text": " ☕"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "contentParts": [
+          {
+            "type": "text",
+            "text": "東京"
+          }
+        ]
+      }
+    ]
+  },
+  "response": {
+    "data": [
+      {
+        "index": 1,
+        "embedding": [
+          0.25,
+          -0.75
+        ]
+      },
+      {
+        "index": 0,
+        "embedding": [
+          0.125,
+          0.0625
+        ]
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 8,
+      "total_tokens": 8
+    }
+  },
+  "result": {
+    "vectors": [
+      {
+        "index": 3,
+        "values": [
+          0.25,
+          -0.75
+        ]
+      },
+      {
+        "index": 7,
+        "values": [
+          0.125,
+          0.0625
+        ]
+      }
+    ],
+    "usage": {
+      "inputTokens": 8,
+      "totalTokens": 8
+    },
+    "providerRequestId": "embedding-parity"
+  },
+  "requests": [
+    {
+      "url": "https://api.openai.com/v1/embeddings",
+      "body": "{\"model\":\"text-embedding-3-small\",\"input\":[\"café ☕\",\"東京\"],\"encoding_format\":\"float\",\"dimensions\":2}"
+    }
+  ]
+}

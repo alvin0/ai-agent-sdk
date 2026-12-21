@@ -1,0 +1,143 @@
+[
+  {
+    "platform": "linux",
+    "available": null,
+    "calls": [
+      {
+        "id": "bwrap",
+        "root": "/workspace",
+        "timeout": 37
+      },
+      {
+        "id": "bwrap-restricted",
+        "root": "/workspace",
+        "timeout": 37
+      }
+    ],
+    "result": {
+      "platform": "linux",
+      "errors": [
+        "bwrap is unusable: install bubblewrap >= 0.12.0, or run under WSL2 rather than WSL1",
+        "bwrap is unusable: install bubblewrap >= 0.12.0; it must also be able to create user namespaces (WSL1 cannot), and a container host must permit unprivileged user namespaces"
+      ],
+      "warnings": [],
+      "fenceAvailable": true
+    },
+    "reason": "bwrap is unusable: install bubblewrap >= 0.12.0, or run under WSL2 rather than WSL1; bwrap is unusable: install bubblewrap >= 0.12.0; it must also be able to create user namespaces (WSL1 cannot), and a container host must permit unprivileged user namespaces"
+  },
+  {
+    "platform": "linux",
+    "available": "bwrap",
+    "calls": [
+      {
+        "id": "bwrap",
+        "root": "/workspace",
+        "timeout": 37
+      }
+    ],
+    "result": {
+      "platform": "linux",
+      "backend": "bwrap",
+      "enforcement": "full",
+      "errors": [],
+      "warnings": [],
+      "fenceAvailable": true
+    },
+    "reason": null
+  },
+  {
+    "platform": "linux",
+    "available": "bwrap-restricted",
+    "calls": [
+      {
+        "id": "bwrap",
+        "root": "/workspace",
+        "timeout": 37
+      },
+      {
+        "id": "bwrap-restricted",
+        "root": "/workspace",
+        "timeout": 37
+      }
+    ],
+    "result": {
+      "platform": "linux",
+      "backend": "bwrap-restricted",
+      "enforcement": "partial",
+      "errors": [],
+      "warnings": [
+        "bwrap-restricted enforces only part of the promised file effects on this host"
+      ],
+      "fenceAvailable": true
+    },
+    "reason": null
+  },
+  {
+    "platform": "darwin",
+    "available": null,
+    "calls": [
+      {
+        "id": "seatbelt",
+        "root": "/workspace",
+        "timeout": 37
+      }
+    ],
+    "result": {
+      "platform": "darwin",
+      "errors": [
+        "/usr/bin/sandbox-exec is unusable: sandbox-exec is missing from /usr/bin, which means this is not a supported macOS host"
+      ],
+      "warnings": [],
+      "fenceAvailable": true
+    },
+    "reason": "/usr/bin/sandbox-exec is unusable: sandbox-exec is missing from /usr/bin, which means this is not a supported macOS host"
+  },
+  {
+    "platform": "darwin",
+    "available": "seatbelt",
+    "calls": [
+      {
+        "id": "seatbelt",
+        "root": "/workspace",
+        "timeout": 37
+      }
+    ],
+    "result": {
+      "platform": "darwin",
+      "backend": "seatbelt",
+      "enforcement": "full",
+      "errors": [],
+      "warnings": [],
+      "fenceAvailable": true
+    },
+    "reason": null
+  },
+  {
+    "platform": "win32",
+    "available": null,
+    "calls": [],
+    "result": {
+      "platform": "win32",
+      "errors": [
+        "process confinement on win32 needs a Win32 restricted-token backend, which is not bundled; the in-process fence still applies, so use fence(policy) or run with danger-full-access under explicit approval"
+      ],
+      "warnings": [],
+      "fenceAvailable": true
+    },
+    "reason": "process confinement on win32 needs a Win32 restricted-token backend, which is not bundled; the in-process fence still applies, so use fence(policy) or run with danger-full-access under explicit approval"
+  },
+  {
+    "platform": "freebsd",
+    "available": null,
+    "calls": [],
+    "result": {
+      "platform": "freebsd",
+      "errors": [
+        "platform freebsd has no process-confinement backend in this package"
+      ],
+      "warnings": [],
+      "fenceAvailable": true
+    },
+    "reason": "platform freebsd has no process-confinement backend in this package"
+  }
+]

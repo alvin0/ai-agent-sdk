@@ -23,7 +23,7 @@ pub fn delivery_retry_delay(failures: u32, min_ms: u32, max_ms: u32) -> u32 {
 
 #[wasm_bindgen(js_name = deliverySchedulerPolicies)]
 pub fn delivery_scheduler_policies() -> Vec<u8> {
-    delivery::delivery_scheduler_policies().to_vec()
+    delivery::delivery_scheduler_policies()
 }
 
 #[wasm_bindgen(js_name = deliveryCheckpointFacts)]

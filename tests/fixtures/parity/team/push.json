@@ -1,0 +1,194 @@
+[
+  {
+    "seed": 2863199661,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 4059858023,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 4263548209,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 3391636107,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 1060506357,
+    "order": [
+      "a",
+      "b",
+      "c"
+    ],
+    "notices": [
+      "a",
+      "b",
+      "c"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 3599069423,
+    "order": [
+      "a",
+      "b",
+      "c"
+    ],
+    "notices": [
+      "a",
+      "b",
+      "c"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 122002169,
+    "order": [
+      "c",
+      "b",
+      "a"
+    ],
+    "notices": [
+      "c",
+      "b",
+      "a"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 1567421331,
+    "order": [
+      "c",
+      "b",
+      "a"
+    ],
+    "notices": [
+      "c",
+      "b",
+      "a"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 2565720381,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 821292663,
+    "order": [
+      "c",
+      "b",
+      "a"
+    ],
+    "notices": [
+      "c",
+      "b",
+      "a"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 487807425,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  },
+  {
+    "seed": 1720698267,
+    "order": [
+      "a",
+      "c",
+      "b"
+    ],
+    "notices": [
+      "a",
+      "c",
+      "b"
+    ],
+    "text": "synthesis",
+    "yielded": false,
+    "remaining": []
+  }
+]

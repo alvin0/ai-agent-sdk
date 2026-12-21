@@ -1,3 +1,72 @@
+mod agent_result;
+#[cfg(feature = "js-glue")]
+mod projected;
+#[cfg(feature = "js-glue")]
+pub use projected::{project_result, tool_frame};
+mod close;
+mod deadline;
+mod dispatch;
+mod effects;
+pub(crate) mod lifecycle;
+mod options;
+mod remote_tool;
+mod request_body;
+mod result;
+mod security;
+mod server;
+pub(crate) mod startup;
+
+pub use agent_result::{agent_limit_failure, agent_result_fields};
+pub use close::close as close_with_host;
+pub use dispatch::dispatch;
+pub use effects::{guarded_fetch, invoke_server_agent_callback, task};
+pub use lifecycle::finish_oauth;
+pub use remote_tool::invoke as invoke_remote_tool;
+pub use request_body::{RequestChunk, RequestCopy, read_request_body, request_size_fits};
+pub use server::tool as execute_server_tool;
+#[cfg(feature = "js-glue")]
+pub(crate) use server::{
+    admit_js_tool, finish_js_tool, http_failure as server_http_failure, output_too_large, unknown_tool,
+};
+pub use startup::connect as connect_with_host;
+
+/// Dispatch a synchronous operation using the companion binding’s JSON representation.
+pub fn dispatch_json(operation: &str, input: &str) -> serde_json::Result<String> {
+    let input = serde_json::from_str(&crate::js_json_utf16::encode(input))?;
+    let reply = dispatch::dispatch_with_encoding(operation, input, TextEncoding::JavaScript);
+    Ok(crate::js_json_utf16::decode_with(serde_json::to_string(&reply)?, false))
+}
+
+#[derive(Clone, Copy)]
+enum TextEncoding {
+    Unicode,
+    JavaScript,
+}
+
+impl TextEncoding {
+    fn json_text(self, value: &serde_json::Value, pretty: bool) -> String {
+        let output = if pretty {
+            serde_json::to_string_pretty(value).unwrap_or_default()
+        } else {
+            value.to_string()
+        };
+        match self {
+            Self::Unicode => output,
+            Self::JavaScript => crate::js_json_utf16::escape_embedded_json(output),
+        }
+    }
+}
+
+trait JsonField {
+    fn field(&self, key: &str) -> &serde_json::Value;
+}
+
+impl JsonField for serde_json::Value {
+    fn field(&self, key: &str) -> &serde_json::Value {
+        self.get(key).unwrap_or(&serde_json::Value::Null)
+    }
+}
+
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::fmt;

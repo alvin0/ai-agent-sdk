@@ -1,0 +1,41 @@
+[
+  {
+    "failure": false,
+    "before": [
+      "chain"
+    ],
+    "trace": [
+      "chain",
+      "length",
+      "2",
+      "1",
+      "0",
+      "outer",
+      "inner"
+    ],
+    "result": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "fixture"
+      }
+    ]
+  },
+  {
+    "failure": true,
+    "before": [
+      "chain"
+    ],
+    "trace": [
+      "chain",
+      "length",
+      "2",
+      "1",
+      "0",
+      "outer"
+    ],
+    "result": {
+      "sameError": true
+    }
+  }
+]

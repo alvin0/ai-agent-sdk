@@ -1,0 +1,22 @@
+{
+  "early": {
+    "first": "span-start",
+    "frozen": true,
+    "returned": {
+      "value": "closed",
+      "done": true
+    },
+    "stopped": {
+      "done": true
+    }
+  },
+  "direct": {
+    "seen": [
+      [
+        "span-start",
+        true
+      ]
+    ],
+    "same": true
+  }
+}

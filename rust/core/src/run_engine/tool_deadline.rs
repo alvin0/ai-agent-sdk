@@ -1,0 +1,86 @@
+use super::{ToolOutcome, protocol::ToolFailure};
+use serde::{Deserialize, Deserializer, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(transparent)]
+pub struct BodyDeadline(f64);
+
+impl<'de> Deserialize<'de> for BodyDeadline {
+    fn deserialize<D: Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        let value = f64::deserialize(decoder)?;
+        crate::tool::definition::timeout(value)
+            .map(Self)
+            .ok_or_else(|| serde::de::Error::custom("invalid tool body timeout"))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(transparent)]
+pub(in crate::run_engine) struct PipelineDeadline(BodyDeadline);
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolDeadline {
+    milliseconds: BodyDeadline,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pipeline: bool,
+}
+
+impl ToolDeadline {
+    pub(super) const fn pipeline(deadline: PipelineDeadline) -> Self {
+        Self {
+            milliseconds: deadline.0,
+            pipeline: true,
+        }
+    }
+
+    pub(super) fn earlier(body: Option<BodyDeadline>, pipeline: Option<PipelineDeadline>) -> Option<Self> {
+        let select_body = body.filter(|time| pipeline.is_none_or(|maximum| time.0 < maximum.0.0));
+        select_body
+            .map(|milliseconds| Self {
+                milliseconds,
+                pipeline: false,
+            })
+            .or_else(|| {
+                pipeline.map(|limit| Self {
+                    milliseconds: limit.0,
+                    pipeline: true,
+                })
+            })
+    }
+
+    pub(super) fn result(self) -> ToolOutcome {
+        if self.pipeline {
+            return Self::pipeline_outcome(true);
+        }
+        self.milliseconds.result()
+    }
+
+    pub(super) fn pipeline_outcome(admitted: bool) -> ToolOutcome {
+        ToolOutcome {
+            admitted,
+            error: Some(Self::pipeline_error()),
+            ..ToolOutcome::default()
+        }
+    }
+
+    pub(super) fn pipeline_error() -> ToolFailure {
+        ToolFailure {
+            code: "TOOL_TIMEOUT".into(),
+            message: "the tool exceeded its configured time limit".into(),
+        }
+    }
+}
+
+impl BodyDeadline {
+    pub(super) fn result(self) -> ToolOutcome {
+        ToolOutcome {
+            error: Some(ToolFailure {
+                code: "TOOL_TIMEOUT".into(),
+                message: format!("the tool exceeded its {}ms time limit", self.0),
+            }),
+            admitted: true,
+            ..ToolOutcome::default()
+        }
+    }
+}

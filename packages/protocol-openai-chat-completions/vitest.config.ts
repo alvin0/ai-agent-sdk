@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['../../tests/vitest-rust-runtime.ts'],
     include: [
       '../../tests/unit/chat-completions-serialize.spec.ts',
       '../../tests/unit/chat-completions-translate-text.spec.ts',
@@ -16,6 +17,7 @@ export default defineConfig({
       '../../tests/unit/chat-completions-errors.spec.ts',
       '../../tests/unit/chat-completions-surface.spec.ts',
       '../../tests/unit/chat-completions-rust-policy.spec.ts',
+      '../../tests/unit/chat-completions-parity.spec.ts',
     ],
   },
 })

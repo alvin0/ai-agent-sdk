@@ -1,0 +1,107 @@
+[
+  {
+    "input": [
+      "submit_result",
+      "step-end",
+      "undispatched",
+      "work"
+    ],
+    "states": [
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": {
+          "summary": "checked",
+          "evidence": []
+        },
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": {
+          "summary": "checked",
+          "evidence": []
+        },
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": "tool",
+        "count": 0
+      }
+    ]
+  },
+  {
+    "input": [
+      "submit_result",
+      "submit_result",
+      "step-end"
+    ],
+    "states": [
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      }
+    ]
+  },
+  {
+    "input": [
+      "work",
+      "submit_result",
+      "step-end",
+      "step-start",
+      "submit_result",
+      "step-end"
+    ],
+    "states": [
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": null,
+        "invalidated": null,
+        "count": 0
+      },
+      {
+        "completion": {
+          "summary": "checked",
+          "evidence": []
+        },
+        "invalidated": null,
+        "count": 0
+      }
+    ]
+  }
+]

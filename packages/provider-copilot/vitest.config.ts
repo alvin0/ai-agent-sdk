@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -8,8 +9,11 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: [fileURLToPath(new URL('../../tests/vitest-rust-runtime.ts', import.meta.url))],
     include: [
       '../../tests/unit/copilot-client-identity.spec.ts',
+      '../../tests/unit/copilot-parity.spec.ts',
+      '../../tests/unit/copilot-oauth-parity.spec.ts',
       '../../tests/unit/copilot-no-follow.spec.ts',
       '../../tests/unit/copilot-auth-store.spec.ts',
       '../../tests/unit/copilot-oauth-device.spec.ts',

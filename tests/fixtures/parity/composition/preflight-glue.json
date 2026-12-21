@@ -1,0 +1,42 @@
+{
+  "generation": {
+    "providers": [
+      {
+        "id": "fixture",
+        "displayName": "Fixture",
+        "family": "fixture",
+        "routes": [
+          "alias"
+        ],
+        "defaultModel": {
+          "provider": "alias",
+          "id": "model"
+        }
+      }
+    ],
+    "defaultProvider": "alias"
+  },
+  "delivery": {
+    "registrations": [
+      {
+        "exporter": {
+          "id": "fixture-exporter",
+          "supportedBoundaries": [
+            "none"
+          ]
+        },
+        "ownership": "owned",
+        "requirement": "best-effort",
+        "boundary": "none"
+      }
+    ]
+  },
+  "before": [],
+  "calls": [
+    "read setup",
+    "read export",
+    "provider receiver",
+    "exporter receiver"
+  ],
+  "memoized": true
+}

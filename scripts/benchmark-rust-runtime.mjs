@@ -51,7 +51,7 @@ function fixture(core, agent) {
       },
     })
     const session = agent.defineAgent({
-      id: 'benchmark', provider: 'benchmark', model: 'offline', mode: 'basic',
+      id: 'benchmark', provider: 'benchmark', model: 'gpt-6-luna', mode: 'basic',
       instructions: 'Read the fixture and respond with its text.', tools: [tool], compaction: false,
     }).createSession({ registry })
     return { session, timings }
@@ -164,28 +164,89 @@ async function probeBinding(runtime, backend, createFixture) {
   assert.equal(module.rustRuntimeBackend() ?? 'typescript', backend, `Expected SDK backend ${backend}`)
   if (backend === 'typescript') return { bindingCalls: 0, streamBudgetCalls: 0 }
   const binding = module.getRustRuntime()
-  const turn = countMethod(binding?.TurnDriver.prototype, 'advance')
-  const stream = binding?.StreamAdmission.prototype
-  const budget = countMethod(stream, typeof stream?.checkWindow === 'function' ? 'checkWindow' : 'check')
+  const engine = binding?.AgentSessionEngine?.prototype
+  const events = binding?.RunEventsHandle?.prototype
+  if (typeof engine?.startStream === 'function' && typeof events?.take === 'function') {
+    return probeOwnedTurn(engine, events, createFixture)
+  }
+  const prototype = binding?.RustTask?.prototype
+  let bindingCalls = 0
+  let streamBudgetCalls = 0
+  const countEffect = name => {
+    if (name === 'requestWorkRound') bindingCalls++
+    if (name === 'pumpStream') streamBudgetCalls++
+  }
+  const inspect = value => {
+    const step = typeof value === 'string' ? JSON.parse(value) : value
+    for (const op of step.ops ?? []) {
+      if (op.kind !== 'call') continue
+      countEffect(op.payload.callback)
+    }
+  }
+  const methods = ['poll', 'pollDirect', 'advance', 'advanceOne']
+    .filter(name => typeof prototype?.[name] === 'function')
+    .map(name => observeMethod(prototype, name, inspect))
+  if (typeof prototype?.runOwned === 'function') {
+    methods.push(observeMethod(prototype, 'runOwned', () => {}, ([args]) => {
+      const [task, host, ...rest] = args
+      const observed = {
+        ...host,
+        call(name, ...payload) {
+          countEffect(name)
+          return host.call(name, ...payload)
+        },
+      }
+      return [[task, observed, ...rest]]
+    }))
+  }
   try {
     await runTurn(createFixture)
-    assert(turn.calls > 0 && budget.calls > 0, 'Benchmark turn did not exercise Rust turn and stream admission')
-    return { bindingCalls: turn.calls, streamBudgetCalls: budget.calls }
+    assert(bindingCalls > 0 && streamBudgetCalls > 0, 'Benchmark turn did not issue Rust turn and stream effects')
+    return { bindingCalls, streamBudgetCalls }
   } finally {
-    turn.restore()
-    budget.restore()
+    for (const restore of methods) restore()
   }
 }
 
-function countMethod(prototype, name) {
-  const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, name)
+async function probeOwnedTurn(engine, events, createFixture) {
+  let bindingCalls = 0
+  let streamBudgetCalls = 0
+  const inspect = encoded => {
+    const packet = encoded.startsWith('!') ? encoded.slice(1, encoded.indexOf('\n')) : encoded
+    const publication = JSON.parse(packet)
+    if (publication.events?.length > 0) streamBudgetCalls++
+    for (const effect of publication.step.effects) {
+      if (effect.kind === 'model') bindingCalls++
+    }
+  }
+  const restores = [
+    observeMethod(engine, 'startStream', inspect),
+    ...(typeof engine.startAttached === 'function' ? [observeMethod(engine, 'startAttached', inspect)] : []),
+    observeMethod(engine, 'resume', inspect),
+    ...(typeof engine.resumeTurn === 'function' ? [observeMethod(engine, 'resumeTurn', inspect)] : []),
+    observeMethod(events, 'take', output => {
+      if (output.startsWith('[') && JSON.parse(output).length > 0) streamBudgetCalls++
+    }),
+  ]
+  try {
+    await runTurn(createFixture)
+    assert.equal(bindingCalls, 2, 'Benchmark must dispatch both model rounds through Rust')
+    assert(streamBudgetCalls > 0, 'Benchmark must receive event batches from Rust')
+    return { bindingCalls, streamBudgetCalls }
+  } finally {
+    for (const restore of restores) restore()
+  }
+}
+
+function observeMethod(prototype, name, inspect, prepare = args => args) {
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, name)
   assert.equal(typeof descriptor?.value, 'function', `Missing Rust method ${name}`)
-  let calls = 0
   Object.defineProperty(prototype, name, { ...descriptor, value(...args) {
-    calls++
-    return Reflect.apply(descriptor.value, this, args)
+    const value = Reflect.apply(descriptor.value, this, prepare(args))
+    inspect(value)
+    return value
   } })
-  return { get calls() { return calls }, restore: () => Object.defineProperty(prototype, name, descriptor) }
+  return () => Object.defineProperty(prototype, name, descriptor)
 }
 
 await main()

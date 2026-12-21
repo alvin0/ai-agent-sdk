@@ -1,0 +1,215 @@
+//! Synchronous provider policy and the adapter for opaque host values.
+
+mod auth;
+mod catalog;
+mod configuration;
+mod failure;
+pub(crate) mod headers;
+#[cfg(feature = "js-glue")]
+pub(crate) mod installed;
+mod objects;
+mod observation;
+mod query;
+mod request;
+pub(crate) mod runtime;
+pub(super) use auth::hex_digest;
+#[cfg(feature = "js-glue")]
+pub(crate) use configuration::{CONNECTION_FIELDS, catalog_defaults};
+pub(super) use headers::sensitive as sensitive_header_name;
+#[cfg(feature = "js-glue")]
+pub(crate) use objects::fits_plain;
+
+use crate::io::bridge::PolicyReply;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+#[derive(Debug, Serialize)]
+pub struct Fault {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    handle: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<Box<Value>>,
+}
+
+impl Fault {
+    pub(crate) fn thrown(handle: u32) -> Self {
+        Self {
+            handle: Some(handle),
+            ..Self::new("Error", "")
+        }
+    }
+
+    #[cfg(feature = "js-glue")]
+    pub(crate) fn handle(&self) -> Option<u32> {
+        self.handle
+    }
+
+    pub(crate) fn new(kind: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+            code: None,
+            handle: None,
+            details: None,
+        }
+    }
+
+    pub(crate) fn type_error(message: impl Into<String>) -> Self {
+        Self::new("TypeError", message)
+    }
+
+    pub(crate) fn model(code: &'static str, message: impl Into<String>) -> Self {
+        Self::coded("ModelError", code, message)
+    }
+
+    pub(crate) fn task_value(self) -> Value {
+        let mut value = json!(self);
+        if let Some(value) = value.as_object_mut() {
+            value.insert("providerHttpError".into(), Value::Bool(true));
+        }
+        value
+    }
+
+    pub(crate) fn with_details(mut self, code: &'static str, details: Value) -> Self {
+        self.code = Some(code);
+        self.details = Some(Box::new(details));
+        self
+    }
+
+    pub(crate) fn range(message: impl Into<String>) -> Self {
+        Self::new("RangeError", message)
+    }
+
+    pub(crate) fn sdk(code: &'static str, message: impl Into<String>) -> Self {
+        Self::coded("AgentSdkError", code, message)
+    }
+
+    pub(crate) fn coded(kind: &'static str, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code: Some(code),
+            ..Self::new(kind, message)
+        }
+    }
+}
+
+pub(crate) struct Host<'a>(&'a mut dyn FnMut(&str, Value) -> Result<Value, Fault>);
+
+impl Host<'_> {
+    pub(crate) fn call(&mut self, effect: &str, input: Value) -> Result<Value, Fault> {
+        (self.0)(effect, input)
+    }
+}
+
+pub fn dispatch(
+    operation: &str,
+    input: &Value,
+    host: &mut dyn FnMut(&str, Value) -> Result<Value, Fault>,
+) -> Result<Value, Fault> {
+    let host = &mut Host(host);
+    if let Some((family, command)) = operation.split_once('.') {
+        return dispatch_family(family, command, input, host);
+    }
+    match operation {
+        "modalities" | "requestTokens" | "requestBody" | "requestPath" | "dialect" | "adapterConnect"
+        | "adapterRequest" => request::dispatch(operation, input, host),
+        "runtimeProvider" | "runtimeAuth" | "runtimeQuery" | "runtimeProtocol" => {
+            runtime::dispatch(operation, input, host)
+        }
+        "adapterBaseHeaders" => Ok(json!({
+            "content-type": "application/json",
+            "accept": "text/event-stream",
+        })),
+        "configuredHeaders" => headers::configured(host),
+        "catalogAdmit" => super::configured::admit_catalog(input, host),
+        "catalogFinish" => super::configured::finish_catalog(input, host),
+        "normalizeBase" => Ok(json!(string(input.get(0)).trim_end_matches('/'))),
+        "staticCatalog" => Ok(json!(
+            input.get(0) == Some(&Value::Bool(true)) || input.get(1) != Some(&Value::Bool(true))
+        )),
+        "fieldFallback" => {
+            if input.get(1) == Some(&Value::Bool(true)) {
+                host.call("reject", Value::Null)
+            } else {
+                Ok(json!(input.get(0) == Some(&Value::Bool(true))))
+            }
+        }
+        "operationRecord" => Ok(observation::record(input)),
+        "operationError" => Ok(observation::error(input)),
+        "credential" | "authPlan" | "authScheme" => auth::dispatch(operation, input),
+        "authValue" => Ok(auth::auth_value(
+            string(input.get(0)),
+            string(input.get(1)),
+            input.get(2).cloned().unwrap_or_default(),
+        )),
+        "captureHeaders" | "mergeHeaders" | "unionAuth" => headers::dispatch(operation, input, host),
+        "sensitiveName" => Ok(json!(headers::sensitive(string(input.get(0))))),
+        "redactHeaders" => Ok(headers::redact(input)),
+        "mergeBody" | "snapshotJson" => objects::dispatch(operation, input, host),
+        "appendQuery" | "redactQuery" | "endpoint" => query::dispatch(operation, input, host),
+        "failure" => Ok(failure::normalize(input)),
+        "httpErrorCode" | "parseErrorBody" | "requestId" | "retryAfter" | "jsonMedia" => {
+            failure::http(operation, input, host)
+        }
+        "safeFailure" => Ok(failure::safe(input.get(0).unwrap_or(&Value::Null))),
+        "catalogModel" | "resolvedModel" | "embedding" | "resolvedEmbedding" | "contextPolicy" => {
+            catalog::dispatch(operation, input, host)
+        }
+        "configuration" | "transportLimits" | "connectionOptions" | "sseLimits" | "boundedCatalog"
+        | "positiveFinite" | "positiveInteger" | "identifier" => configuration::dispatch(operation, input, host),
+        operation if operation.starts_with("copilot:") => {
+            crate::provider_copilot::bridge_policy(operation, input, host)
+        }
+        _ => Err(Fault::type_error("Unknown provider HTTP policy operation")),
+    }
+}
+
+fn dispatch_family(family: &str, command: &str, input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+    match (family, command) {
+        ("anthropic" | "gemini" | "antigravity", "runtimePlugin") => {
+            crate::provider_family::runtime_plugin(input, host)
+        }
+        ("anthropic" | "gemini" | "antigravity", "defaultModel") => crate::provider_family::default_model(input),
+        ("codex", _) => crate::provider_codex::dispatch(command, input, host),
+        ("openai", _) => crate::provider_openai::dispatch(command, input, host),
+        ("anthropic", _) => crate::provider_anthropic::policy(command, input, host),
+        ("gemini", _) => crate::provider_gemini::policy(command, input, host),
+        ("antigravity", _) => crate::provider_antigravity::policy(command, input, host),
+        _ => Err(Fault::type_error("Unknown provider family")),
+    }
+}
+
+pub fn binding(
+    operation: &str,
+    input: &str,
+    mut effect: impl FnMut(&str, String) -> Result<String, String>,
+) -> serde_json::Result<String> {
+    let result = dispatch(operation, &serde_json::from_str(input)?, &mut |kind, input| {
+        let reply = effect(kind, input.to_string()).map_err(|error| Fault::new("Error", error))?;
+        let mut reply: Value = serde_json::from_str(&reply).map_err(|error| Fault::new("Error", error.to_string()))?;
+        if let Some(handle) = reply
+            .get("throw")
+            .and_then(Value::as_u64)
+            .and_then(|id| u32::try_from(id).ok())
+        {
+            return Err(Fault::thrown(handle));
+        }
+        Ok(reply.get_mut("value").map_or(Value::Null, Value::take))
+    });
+    serde_json::to_string(&PolicyReply::from(result))
+}
+
+pub(crate) fn string(value: Option<&Value>) -> &str {
+    value.and_then(Value::as_str).unwrap_or_default()
+}
+
+pub(crate) fn js_trim(text: &str) -> &str {
+    text.trim_matches(|c| {
+        matches!(c, '\t'..='\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
+        | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+    })
+}

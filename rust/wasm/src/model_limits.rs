@@ -36,3 +36,13 @@ pub fn model_metadata_plan(read: &ModelMetadataFactReader) -> Result<u32, JsValu
     model_limits::metadata::validate(|fact| read.invoke_metadata(&JsValue::UNDEFINED, fact as u32))
         .map(|issue| issue as u32)
 }
+
+#[wasm_bindgen(js_name = modelRuntimeDecision)]
+pub fn model_runtime_decision(operation: u32, read: &ModelInputFactReader) -> Result<u32, JsValue> {
+    ai_agent_sdk_core::runtime::policy::decide(operation, |fact| read.invoke(&JsValue::UNDEFINED, fact))
+}
+
+#[wasm_bindgen(js_name = catalogPacket)]
+pub fn catalog_packet(operation: &str, input: &str) -> String {
+    model_limits::window::packet(operation, input)
+}

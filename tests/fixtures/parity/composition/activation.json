@@ -1,0 +1,48 @@
+{
+  "success": {
+    "trace": [
+      "setup:gen",
+      "setup:emb",
+      "close:emb",
+      "close:gen"
+    ],
+    "reports": [
+      {
+        "kind": "provider-registration",
+        "id": "provider-1",
+        "status": "closed"
+      },
+      {
+        "kind": "provider-registration",
+        "id": "provider-0",
+        "status": "closed"
+      }
+    ]
+  },
+  "failed": {
+    "trace": [
+      "setup:gen",
+      "setup:emb",
+      "close:gen"
+    ],
+    "failureCode": "CAPABILITY_STARTUP_FAILED",
+    "stage": "provider-setup",
+    "reason": "failed",
+    "component": {
+      "kind": "provider-plugin",
+      "id": "provider-1"
+    },
+    "cleanup": [
+      {
+        "kind": "provider-registration",
+        "id": "provider-1",
+        "status": "closed"
+      },
+      {
+        "kind": "provider-registration",
+        "id": "provider-0",
+        "status": "closed"
+      }
+    ]
+  }
+}

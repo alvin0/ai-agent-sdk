@@ -1,0 +1,50 @@
+[
+  {
+    "input": {},
+    "id": "openai-decisions",
+    "routes": [
+      "openai"
+    ],
+    "frozen": true,
+    "calls": [
+      [
+        "register",
+        [
+          "openai"
+        ],
+        true
+      ],
+      [
+        "dispose"
+      ]
+    ]
+  },
+  {
+    "input": {
+      "id": "custom",
+      "routes": [
+        "a",
+        "b"
+      ]
+    },
+    "id": "custom",
+    "routes": [
+      "a",
+      "b"
+    ],
+    "frozen": true,
+    "calls": [
+      [
+        "register",
+        [
+          "a",
+          "b"
+        ],
+        true
+      ],
+      [
+        "dispose"
+      ]
+    ]
+  }
+]

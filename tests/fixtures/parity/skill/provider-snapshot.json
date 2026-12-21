@@ -1,0 +1,382 @@
+{
+  "rows": [
+    {
+      "kind": "catalog",
+      "input": {
+        "revision": "v1",
+        "candidates": [
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          },
+          {
+            "id": "two",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          }
+        ]
+      },
+      "hints": {
+        "maxSkills": 5,
+        "maxBytes": 1500
+      }
+    },
+    {
+      "kind": "catalog",
+      "input": {
+        "revision": "v2",
+        "candidates": [
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "wrong",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          },
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            },
+            "instructions": "hidden"
+          },
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          },
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          },
+          {
+            "id": "next",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          }
+        ]
+      },
+      "hints": {
+        "maxSkills": 1,
+        "maxBytes": 1500
+      }
+    },
+    {
+      "kind": "catalog",
+      "input": {
+        "revision": "v2",
+        "candidates": [
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          },
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          }
+        ]
+      },
+      "hints": {
+        "maxSkills": 4,
+        "maxBytes": 1500,
+        "strictCandidates": true
+      }
+    },
+    {
+      "kind": "catalog",
+      "input": {
+        "revision": " invalid ",
+        "candidates": []
+      },
+      "hints": {
+        "maxSkills": 1,
+        "maxBytes": 1500
+      }
+    },
+    {
+      "kind": "catalog",
+      "input": {
+        "revision": "v3",
+        "candidates": [
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "provider": "fixture",
+            "source": "plugin",
+            "locator": {
+              "k": "note"
+            },
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            }
+          }
+        ]
+      },
+      "hints": {
+        "maxSkills": 4,
+        "maxBytes": 75
+      }
+    },
+    {
+      "kind": "reference",
+      "input": {
+        "id": "seed",
+        "provider": "fixture",
+        "source": "plugin",
+        "catalogRevision": "v1",
+        "locator": {
+          "k": "note"
+        },
+        "resourceBase": {
+          "kind": "directory",
+          "value": "docs"
+        }
+      }
+    },
+    {
+      "kind": "reference",
+      "input": {
+        "id": "seed",
+        "provider": "fixture",
+        "source": "plugin",
+        "catalogRevision": "v1",
+        "resourceBase": {
+          "kind": "unknown",
+          "value": "docs"
+        }
+      }
+    }
+  ],
+  "outcomes": [
+    {
+      "value": {
+        "revision": "v1",
+        "candidates": [
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            },
+            "source": "plugin",
+            "provider": "fixture",
+            "locator": {
+              "k": "note"
+            }
+          },
+          {
+            "id": "two",
+            "name": "Seed",
+            "description": "Details",
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            },
+            "source": "plugin",
+            "provider": "fixture",
+            "locator": {
+              "k": "note"
+            }
+          }
+        ],
+        "references": [
+          {
+            "id": "seed",
+            "source": "plugin",
+            "provider": "fixture",
+            "catalogRevision": "v1",
+            "locator": {
+              "k": "note"
+            }
+          },
+          {
+            "id": "two",
+            "source": "plugin",
+            "provider": "fixture",
+            "catalogRevision": "v1",
+            "locator": {
+              "k": "note"
+            }
+          }
+        ]
+      },
+      "diagnostics": []
+    },
+    {
+      "value": {
+        "revision": "v2",
+        "candidates": [
+          {
+            "id": "seed",
+            "name": "Seed",
+            "description": "Details",
+            "invocation": {
+              "modelInvocable": true,
+              "userInvocable": false
+            },
+            "source": "plugin",
+            "provider": "fixture",
+            "locator": {
+              "k": "note"
+            }
+          }
+        ],
+        "references": [
+          {
+            "id": "seed",
+            "source": "plugin",
+            "provider": "fixture",
+            "catalogRevision": "v2",
+            "locator": {
+              "k": "note"
+            }
+          }
+        ]
+      },
+      "diagnostics": [
+        "provider-mismatch",
+        "candidate-invalid",
+        "candidate-limit",
+        "candidate-limit"
+      ]
+    },
+    {
+      "error": {
+        "name": "AgentSdkError",
+        "message": "Capability identity conflicts in this scope",
+        "code": "SKILL_ID_CONFLICT"
+      },
+      "diagnostics": [
+        "duplicate-id"
+      ]
+    },
+    {
+      "error": {
+        "name": "AgentSdkError",
+        "message": "Skill catalog snapshot is invalid",
+        "code": "SKILL_CATALOG_INVALID"
+      },
+      "diagnostics": []
+    },
+    {
+      "value": {
+        "revision": "v3",
+        "candidates": [],
+        "references": []
+      },
+      "diagnostics": [
+        "catalog-byte-limit"
+      ]
+    },
+    {
+      "value": {
+        "id": "seed",
+        "source": "plugin",
+        "provider": "fixture",
+        "catalogRevision": "v1",
+        "locator": {
+          "k": "note"
+        },
+        "resourceBase": {
+          "kind": "directory",
+          "value": "docs"
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "error": {
+        "name": "AgentSdkError",
+        "message": "Persisted skill reference is invalid",
+        "code": "SKILL_REFERENCE_INVALID"
+      },
+      "diagnostics": []
+    }
+  ]
+}

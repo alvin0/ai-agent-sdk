@@ -1,0 +1,316 @@
+[
+  {
+    "seed": 2,
+    "steps": [
+      {
+        "op": "wait",
+        "from": "a",
+        "targets": [
+          "b",
+          "c"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "a",
+        "targets": [
+          "b"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "b",
+        "targets": [
+          "a"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "c",
+        "targets": [
+          "missing",
+          "a"
+        ]
+      },
+      {
+        "op": "release",
+        "step": 0
+      },
+      {
+        "op": "wait",
+        "from": "c",
+        "targets": [
+          "a"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "b",
+        "targets": [
+          "a"
+        ]
+      },
+      {
+        "op": "release",
+        "step": 1
+      },
+      {
+        "op": "wait",
+        "from": "b",
+        "targets": [
+          "a"
+        ]
+      },
+      {
+        "op": "clear"
+      },
+      {
+        "op": "release",
+        "step": 5
+      },
+      {
+        "op": "wait",
+        "from": "a",
+        "targets": [
+          "c"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "lookups": [
+          "b",
+          "c"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [
+          "b"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [
+          "a"
+        ],
+        "error": {
+          "name": "AgentSdkError",
+          "code": "TEAM_WAIT_CYCLE",
+          "message": "wait_agents would create a coordination cycle"
+        }
+      },
+      {
+        "lookups": [
+          "missing"
+        ],
+        "error": {
+          "name": "Error",
+          "code": null,
+          "message": "missing fixture member"
+        }
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [
+          "a"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [
+          "a"
+        ],
+        "error": {
+          "name": "AgentSdkError",
+          "code": "TEAM_WAIT_CYCLE",
+          "message": "wait_agents would create a coordination cycle"
+        }
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [
+          "a"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [
+          "c"
+        ],
+        "error": null
+      }
+    ]
+  },
+  {
+    "seed": 7,
+    "steps": [
+      {
+        "op": "wait",
+        "from": "c",
+        "targets": [
+          "a",
+          "b"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "c",
+        "targets": [
+          "a"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "a",
+        "targets": [
+          "c"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "b",
+        "targets": [
+          "missing",
+          "c"
+        ]
+      },
+      {
+        "op": "release",
+        "step": 0
+      },
+      {
+        "op": "wait",
+        "from": "b",
+        "targets": [
+          "c"
+        ]
+      },
+      {
+        "op": "wait",
+        "from": "a",
+        "targets": [
+          "c"
+        ]
+      },
+      {
+        "op": "release",
+        "step": 1
+      },
+      {
+        "op": "wait",
+        "from": "a",
+        "targets": [
+          "c"
+        ]
+      },
+      {
+        "op": "clear"
+      },
+      {
+        "op": "release",
+        "step": 5
+      },
+      {
+        "op": "wait",
+        "from": "c",
+        "targets": [
+          "b"
+        ]
+      }
+    ],
+    "expected": [
+      {
+        "lookups": [
+          "a",
+          "b"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [
+          "a"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [
+          "c"
+        ],
+        "error": {
+          "name": "AgentSdkError",
+          "code": "TEAM_WAIT_CYCLE",
+          "message": "wait_agents would create a coordination cycle"
+        }
+      },
+      {
+        "lookups": [
+          "missing"
+        ],
+        "error": {
+          "name": "Error",
+          "code": null,
+          "message": "missing fixture member"
+        }
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [
+          "c"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [
+          "c"
+        ],
+        "error": {
+          "name": "AgentSdkError",
+          "code": "TEAM_WAIT_CYCLE",
+          "message": "wait_agents would create a coordination cycle"
+        }
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [
+          "c"
+        ],
+        "error": null
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [],
+        "error": null
+      },
+      {
+        "lookups": [
+          "b"
+        ],
+        "error": null
+      }
+    ]
+  }
+]

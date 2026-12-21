@@ -26,9 +26,19 @@ export async function verifyAdditionalCapabilities() {
       if (wire.input !== 'refund please' || wire.questions[0].type !== 'predicate') throw Error('wrong Decisions input')
       const payload = { model: 'gpt-6-luna', answers: [{ type: 'predicate', name: 'refund', probability: 0.9 }],
         usage: { input_tokens: 12, output_tokens: 0, total_tokens: 12 } }
-      return { ok: true, status: 200, headers: { get: () => null }, body: new ReadableStream({
-        start(controller) { controller.enqueue(new TextEncoder().encode(JSON.stringify(payload))); controller.close() },
-      }) }
+      // Node's Fetch classes initialize lazily and need Buffer during initialization.
+      // This fixture runs after the consumer removes Node globals.
+      return {
+        ok: true,
+        status: 200,
+        headers: new Map([['content-type', 'application/json']]),
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(payload)))
+            controller.close()
+          },
+        }),
+      }
     },
   })] })
   try {

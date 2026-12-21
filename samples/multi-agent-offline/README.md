@@ -70,3 +70,21 @@ once, and yields. The runtime emits two reports to the host and a final settled 
 The scenario asserts zero extra lead calls and unchanged lead history during reporting.
 Its 20 ms interval uses an explicit demo host floor; production defaults start at 5 seconds.
 No network, credentials, or live model behavior is involved.
+
+## Shared memory
+
+After building the workspace, run the scripted worker and lead with Node 24.
+
+```sh
+node --input-type=module -e "import { sharedMemoryExample } from './samples/multi-agent-offline/memory.ts'; console.log(await sharedMemoryExample())"
+```
+
+The worker uses `memory_note` to record a measurement. The lead calls `memory_read` and returns the stored text. No credentials or network access are needed.
+
+## Message board
+
+The audit worker posts a finding and mentions the lead. The next lead request receives a quiet preview. The scripted lead extracts its post id and calls `read_post` for the evidence.
+
+```sh
+node --input-type=module -e "import { boardExample } from './samples/multi-agent-offline/board.ts'; console.log(await boardExample())"
+```

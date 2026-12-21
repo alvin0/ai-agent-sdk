@@ -1,0 +1,43 @@
+{
+  "order": [
+    "parse",
+    "before",
+    "around-enter",
+    "execute",
+    "around-exit",
+    "after"
+  ],
+  "replacement": {
+    "isError": false,
+    "content": [
+      {
+        "type": "text",
+        "text": "visible"
+      }
+    ],
+    "meta": {
+      "fixture": true
+    }
+  },
+  "invalid": {
+    "isError": true,
+    "error": {
+      "message": "arguments were not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "code": "MALFORMED_ARGUMENTS"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Error: arguments were not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+      }
+    ]
+  },
+  "invalidCalls": [],
+  "fatalCalls": [
+    "parse",
+    "before",
+    "around-enter",
+    "execute"
+  ],
+  "keptIdentity": true
+}

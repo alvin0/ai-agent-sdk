@@ -230,3 +230,23 @@ it.each([true, false])('keeps cumulative token rounding and total coverage acros
     }
   },
 )
+
+it('reads purpose before the payload, then signal and expectedSpace once as in 65bdc1d', async () => {
+  const runtime = await runtimeFor(new FixtureAdapter(async request => ({ vectors: vectorsFor(request) })))
+  try {
+    const model = runtime.embeddingModel({ provider: route, model: 'fixture', dimensions: 2 })
+    const trace: string[] = []
+    const input = new Proxy({ purpose, value: 'a', values: ['a', 'b'] } as const, {
+      get(target, key, receiver) {
+        trace.push(String(key))
+        return Reflect.get(target, key, receiver) as unknown
+      },
+    })
+    await model.embedMany(input)
+    expect(trace.splice(0)).toEqual(['purpose', 'values', 'signal', 'expectedSpace'])
+    await model.embed(input)
+    expect(trace).toEqual(['purpose', 'value', 'signal', 'expectedSpace'])
+  } finally {
+    await runtime.close()
+  }
+})

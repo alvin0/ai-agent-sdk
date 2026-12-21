@@ -11,6 +11,20 @@ import type {
 const defaults: SandboxPolicyDefaults = { mode: 'read-only', workspaceRoot: '/repo', network: 'deny' }
 
 describe('standalone sandbox portable policy', () => {
+  it('rechecks changed restrictions and evaluates each workspace independently', () => {
+    const entries: FileSystemEntry[] = [{ path: '/repo/a/../b', access: 'read' }]
+    const first = resolveSandboxPolicy({ entries }, defaults)
+    const second = resolveSandboxPolicy({ entries, cwd: '/changed' }, defaults)
+    expect(second.workspaceRoot).toBe('/changed')
+    expect(second.restrictions).toEqual([{ path: '/repo/b', access: 'read' }])
+    expect(Object.isFrozen(second.restrictions)).toBe(true)
+    entries[0] = { path: '/repo/a', access: 'deny' }
+    expect(resolveSandboxPolicy({ entries }, defaults).restrictions).toEqual(entries)
+    expect(first.restrictions).toEqual(second.restrictions)
+    entries[0] = { path: '/repo/a', access: 'write' }
+    expect(() => resolveSandboxPolicy({ entries }, defaults)).toThrow('may not grant write access')
+  })
+
   it('narrows public request authority independently of file grants and authenticates approval capabilities', () => {
     const raised = { mode: 'danger-full-access', network: 'allow-all' } as const
     const resolved = resolveSandboxPolicy(raised, defaults)
@@ -105,7 +119,7 @@ describe('standalone sandbox portable policy', () => {
     ])
   })
 
-  it('keeps grants beyond the Rust input bound expressible through compatibility policy', () => {
+  it('resolves more than 1,024 layers through the portable grant planner', () => {
     const entries: FileSystemEntry[] = Array.from({ length: 1_025 }, (_, index) => ({
       path: `/repo/folder-${String(index).padStart(4, '0')}`, access: 'write',
     }))
@@ -131,3 +145,93 @@ describe('standalone sandbox portable policy', () => {
   })
 })
 
+
+it('invalidates compiled scalar choices and never reuses them for capabilities or entry lists', () => {
+  const deployment = { workspaceRoot: '/first', mode: 'workspace-write' as const, network: 'allow-all' as NetworkMode }
+  const first = resolveSandboxPolicy({ mode: 'read-only' }, deployment)
+  expect(Object.isFrozen(first)).toBe(true)
+  deployment.workspaceRoot = '/next'
+  deployment.network = 'deny'
+  expect(resolveSandboxPolicy({ mode: 'read-only' }, deployment)).toEqual({
+    workspaceRoot: '/next', mode: 'read-only', network: 'deny',
+  })
+  expect(first.workspaceRoot).toBe('/first')
+  expect(() => resolveSandboxPolicy({ mode: 'bogus' as never }, deployment)).toThrow(SandboxPolicyError)
+  expect(() => resolveSandboxPolicy({ network: 'bogus' as never }, deployment)).toThrow(SandboxPolicyError)
+  expect(() => resolveSandboxPolicy({ entries: [{ path: '/next', access: 'write' }] }, deployment)).toThrow()
+})
+
+it('keeps normalized session roots separate from scalar choices and mutable restrictions', () => {
+  const entries: FileSystemEntry[] = [{ path: '/repo/private', access: 'deny' }]
+  const defaults = { workspaceRoot: 'unused-relative', mode: 'workspace-write' as const, network: 'allow-all' as NetworkMode }
+  const resolve = (cwd: string) => resolveSandboxPolicy({ cwd, entries }, defaults)
+  for (const cwd of ['/repo/A/.', '/repo/B/.', '/repo/A/.', '/repo/B/.']) {
+    expect(resolve(cwd).workspaceRoot).toBe(cwd.slice(0, -2))
+  }
+  defaults.network = 'deny'
+  expect(resolve('/repo/A/.').network).toBe('deny')
+  expect(() => resolve('relative')).toThrow(SandboxPolicyError)
+  entries[0] = { path: '/repo/private', access: 'write' }
+  expect(() => resolve('/repo/A/.')).toThrow(SandboxPolicyError)
+})
+
+it('captures current scalar properties on every call, including inherited values and accessors', () => {
+  const defaults = { workspaceRoot: '/first', mode: 'workspace-write' as const }
+  const entry = { path: '/first/a', access: 'read' as const }
+  const entries = Object.freeze([entry])
+  const resolve = () => resolveSandboxPolicy({ entries }, defaults)
+  expect(resolve().restrictions?.[0]?.path).toBe('/first/a')
+  entry.path = '/first/b'
+  expect(resolve().restrictions?.[0]?.path).toBe('/first/b')
+  Object.defineProperty(entry, 'path', { get: () => '/first/c' })
+  expect(resolve().restrictions?.[0]?.path).toBe('/first/c')
+  Object.setPrototypeOf(entry, { toJSON() { throw Error('unused serialization hook') } })
+  expect(resolve().restrictions?.[0]?.path).toBe('/first/c')
+  const scalar = () => resolveSandboxPolicy({}, defaults)
+  scalar()
+  scalar()
+  Object.defineProperty(defaults, 'workspaceRoot', { get: () => '/next' })
+  expect(scalar().workspaceRoot).toBe('/next')
+  Reflect.deleteProperty(defaults, 'workspaceRoot')
+  Object.setPrototypeOf(defaults, { workspaceRoot: '/inherited' })
+  expect(scalar().workspaceRoot).toBe('/inherited')
+  expect(resolveSandboxPolicy({}, Object.freeze({ ...defaults, workspaceRoot: '/fresh' })).workspaceRoot).toBe('/fresh')
+})
+
+it('matches general resolution for fresh scalar deployments and every mode/network ceiling', () => {
+  const modes = ['read-only', 'workspace-write', 'danger-full-access'] as const
+  const networks = ['deny', 'loopback', 'allow-all'] as const
+  for (const mode of modes) for (const network of [...networks, undefined]) {
+    for (const ask of [...modes, undefined]) for (const reach of [...networks, undefined]) {
+      const deployment = { mode, workspaceRoot: '/root/新', ...(network && { network }) }
+      const input = { ...(ask && { mode: ask }), ...(reach && { network: reach }) }
+      const resolved = resolveSandboxPolicy(input, deployment)
+      expect(Object.isFrozen(resolved)).toBe(true)
+      expect({ ...resolved, sessionId: 's' }).toEqual(resolveSandboxPolicy({ ...input, sessionId: 's' }, deployment))
+    }
+  }
+})
+
+it('collates only within each normalized path depth and preserves ties', () => {
+  const entries: FileSystemEntry[] = ['/z/a', '/x/../ä', '/a', '/é', '/e\u0301', '/a/b', '/a', '/'].map((path, i) =>
+    ({ path, access: i % 2 ? 'read' : 'deny' }))
+  const primary = resolveSandboxPolicy({ entries }, defaults)
+  const ordinary = resolveSandboxPolicy({ entries, sessionId: 's' }, defaults)
+  expect({ ...primary, sessionId: 's' }).toEqual(ordinary)
+  expect(primary.restrictions?.every(Object.isFrozen)).toBe(true)
+})
+
+it('sorts detached canonical restrictions without changing the input or the previous result', () => {
+  const entry = { path: '/repo/z', access: 'read' as const }
+  const entries = [entry, { path: '/repo/a', access: 'deny' as const }]
+  const resolve = () => resolveSandboxPolicy({ entries, cwd: '/repo' }, defaults)
+  const first = resolve()
+  expect(first.restrictions).toEqual([entries[1], entries[0]])
+  expect(first.restrictions?.[1]).not.toBe(entry)
+  expect(first.restrictions?.every(Object.isFrozen)).toBe(true)
+  expect(Object.isFrozen(first.restrictions)).toBe(true)
+  expect(resolve().restrictions).toEqual(first.restrictions)
+  entry.path = '/repo/0'
+  expect(resolve().restrictions).toEqual(entries)
+  expect(first.restrictions?.[1]?.path).toBe('/repo/z')
+})

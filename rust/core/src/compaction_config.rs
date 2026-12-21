@@ -183,6 +183,40 @@ pub fn validate_compaction_config<E>(mut read: impl FnMut(Fact, f64) -> Result<f
     Ok(None)
 }
 
+pub fn error_details(error: Error) -> (&'static str, &'static str) {
+    let class = match error {
+        Error::RetainOptions | Error::IncompleteProvider | Error::Provider | Error::Model | Error::Effort => {
+            "TypeError"
+        }
+        _ => "RangeError",
+    };
+    let message = match error {
+        Error::RetainOptions => "agent compaction retainRatio and retainTokens are mutually exclusive",
+        Error::IncompleteProvider => {
+            "agent compaction summarizationProvider and summarizationModel must be set together"
+        }
+        Error::ThresholdRatio => "agent compaction thresholdRatio must be > 0 and < 1",
+        Error::RetainRatio => "agent compaction retainRatio must be > 0 and < 1",
+        Error::RatioOrder => "agent compaction retainRatio must be lower than thresholdRatio",
+        Error::MaxInputTokens => "agent compaction maxInputTokens must be a positive safe integer",
+        Error::RetainTokens => "agent compaction retainTokens must be a non-negative safe integer",
+        Error::Provider => "agent compaction summarizationProvider must be non-empty",
+        Error::Model => "agent compaction summarizationModel must be non-empty",
+        Error::Effort => "agent compaction summarizationEffort must be non-empty",
+        Error::MaxSummaryTokens => "agent compaction maxSummaryTokens must be a positive safe integer",
+        Error::CompactionRetries => "agent compaction compactionRetries must be a non-negative safe integer",
+        Error::MaxOverflowRetries => "agent compaction maxOverflowRetries must be a non-negative safe integer",
+        Error::MaxSummaryInputChars => "agent compaction maxSummaryInputChars must be a positive safe integer",
+        Error::MaxSummaryRequestChars => "agent compaction maxSummaryRequestChars must be a positive safe integer",
+        Error::MaxSummaryRequestBytes => "agent compaction maxSummaryRequestBytes must be a positive safe integer",
+        Error::MaxSummaryResponseBytes => "agent compaction maxSummaryResponseBytes must be a positive safe integer",
+        Error::MaxSummaryStreamEvents => "agent compaction maxSummaryStreamEvents must be a positive safe integer",
+        Error::Timeout => "Timeout must be a bounded integer number of milliseconds",
+        Error::MaxToolResultChars => "agent compaction maxToolResultChars must be a positive safe integer",
+    };
+    (class, message)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Error, Fact, validate_compaction_config};

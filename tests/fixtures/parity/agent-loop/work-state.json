@@ -1,0 +1,134 @@
+[
+  {
+    "input": {
+      "sources": [
+        "user",
+        "app",
+        "user"
+      ],
+      "bounds": {
+        "maxToolCalls": 4,
+        "toolBudgetRemindAt": [
+          4,
+          1,
+          9,
+          3,
+          3
+        ],
+        "maxSteps": 3
+      },
+      "steps": 3,
+      "retried": 1
+    },
+    "output": {
+      "turn": 2,
+      "steps": 3,
+      "retriedRounds": 1,
+      "reminders": [
+        3,
+        3,
+        1
+      ],
+      "position": {
+        "workStep": 3,
+        "finalizing": false
+      },
+      "canStart": true,
+      "ready": true,
+      "reason": null
+    }
+  },
+  {
+    "input": {
+      "sources": [
+        "app"
+      ],
+      "bounds": {
+        "maxTurnDurationMs": 5,
+        "onExhausted": "stop"
+      },
+      "steps": 1,
+      "retried": 0,
+      "time": 5
+    },
+    "output": {
+      "turn": 1,
+      "steps": 1,
+      "retriedRounds": 0,
+      "reminders": [
+        32,
+        16,
+        6
+      ],
+      "position": {
+        "workStep": 2,
+        "finalizing": false
+      },
+      "canStart": true,
+      "ready": false,
+      "reason": {
+        "kind": "budget-exhausted",
+        "budget": "time",
+        "forcedFinalAnswer": false
+      }
+    }
+  },
+  {
+    "input": {
+      "sources": [],
+      "bounds": {},
+      "steps": 0,
+      "retried": 0,
+      "abort": true
+    },
+    "output": {
+      "turn": 1,
+      "steps": 0,
+      "retriedRounds": 0,
+      "reminders": [
+        32,
+        16,
+        6
+      ],
+      "position": {
+        "workStep": 1,
+        "finalizing": false
+      },
+      "canStart": false,
+      "ready": false,
+      "reason": {
+        "kind": "aborted"
+      }
+    }
+  },
+  {
+    "input": {
+      "sources": [
+        "user"
+      ],
+      "bounds": {
+        "maxSteps": 4
+      },
+      "steps": 3,
+      "retried": 1,
+      "finalize": 2
+    },
+    "output": {
+      "turn": 1,
+      "steps": 3,
+      "retriedRounds": 1,
+      "reminders": [
+        32,
+        16,
+        6
+      ],
+      "position": {
+        "workStep": 3,
+        "finalizing": true
+      },
+      "canStart": false,
+      "ready": true,
+      "reason": null
+    }
+  }
+]

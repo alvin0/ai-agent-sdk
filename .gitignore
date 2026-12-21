@@ -45,6 +45,7 @@ build/Release
 /packages/protocol-*/dist-node/
 /packages/protocol-*/dist-web/
 /packages/protocol-*/dist-edge/
+/packages/*/dist-edge-light/
 /rust/npm/*/sdk.node
 node_modules/
 jspm_packages/
@@ -189,3 +190,6 @@ vite.config.ts.timestamp-*
 # Isolated sample harness audit/build output
 .next-harness-audit/
 .next-harness-build/
+
+# Common binding declarations derived from Core WASM during package builds.
+/packages/core/src/internal/rust-runtime/core-bindings.generated.d.ts

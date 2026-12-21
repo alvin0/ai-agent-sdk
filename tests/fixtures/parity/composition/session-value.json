@@ -1,0 +1,23 @@
+{
+  "activeClose": {
+    "name": "Error",
+    "message": "Cannot close while a runtime session is active"
+  },
+  "abortedIdle": {
+    "name": "AgentSdkError",
+    "code": "RUNTIME_OPERATION_ABORTED"
+  },
+  "running": true,
+  "settled": true,
+  "repeatedClose": true,
+  "closed": {
+    "name": "AgentSdkError",
+    "code": "SESSION_CLOSED"
+  },
+  "status": "aborted",
+  "result": {
+    "name": "AgentRunError",
+    "code": "AGENT_RUN_FAILED",
+    "report": true
+  }
+}

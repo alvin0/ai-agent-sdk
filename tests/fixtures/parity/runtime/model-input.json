@@ -1,0 +1,1207 @@
+{
+  "seed": 6460,
+  "rows": [
+    {
+      "input": {
+        "imagePolicy": "invalid",
+        "documentPolicy": "strict",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 4,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid image policy",
+        "code": "INVALID_IMAGE_POLICY"
+      }
+    },
+    {
+      "input": {
+        "inputModalities": [
+          "image"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "image",
+          "document"
+        ]
+      },
+      "plan": 2,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              },
+              {
+                "type": "text",
+                "text": "[document omitted: the selected model does not accept document input (Guide.pdf)]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "documentPolicy": "project",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text",
+          "document"
+        ]
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "documentPolicy": "project",
+        "inputModalities": [
+          "text",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model"
+      },
+      "plan": 1,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "text",
+                "text": "[image omitted: the selected model does not accept image input (https://example.com/a.png)]"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "documentPolicy": "strict",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "image",
+          "document"
+        ]
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "image",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "image",
+          "document"
+        ]
+      },
+      "plan": 5,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid document policy",
+        "code": "INVALID_DOCUMENT_POLICY"
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "invalid",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text",
+          "document"
+        ]
+      },
+      "plan": 4,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid image policy",
+        "code": "INVALID_IMAGE_POLICY"
+      }
+    },
+    {
+      "input": {
+        "inputModalities": [
+          "image",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model"
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "documentPolicy": "strict",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "image"
+        ]
+      },
+      "plan": 7,
+      "outcome": {
+        "name": "ModelError",
+        "message": "model model does not support required document input",
+        "code": "UNSUPPORTED_DOCUMENT_INPUT"
+      }
+    },
+    {
+      "input": {
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 2,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "text",
+                "text": "[document omitted: the selected model does not accept document input (Guide.pdf)]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "invalid",
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "image",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model"
+      },
+      "plan": 4,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid image policy",
+        "code": "INVALID_IMAGE_POLICY"
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "image",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 5,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid document policy",
+        "code": "INVALID_DOCUMENT_POLICY"
+      }
+    },
+    {
+      "input": {
+        "documentPolicy": "project",
+        "inputModalities": [
+          "text",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 1,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "text",
+                "text": "[image omitted: the selected model does not accept image input (https://example.com/a.png)]"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "documentPolicy": "strict",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text",
+          "document"
+        ]
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "documentPolicy": "project",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text",
+          "document"
+        ]
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "project",
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "image"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "image"
+        ]
+      },
+      "plan": 5,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid document policy",
+        "code": "INVALID_DOCUMENT_POLICY"
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model"
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "inputModalities": [
+          "text"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "image",
+          "document"
+        ]
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "image"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 5,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid document policy",
+        "code": "INVALID_DOCUMENT_POLICY"
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "inputModalities": [
+          "image",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model"
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "invalid",
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "text"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 4,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid image policy",
+        "code": "INVALID_IMAGE_POLICY"
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "invalid",
+        "documentPolicy": "invalid",
+        "inputModalities": [
+          "text"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "document",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.pdf"
+                },
+                "filename": "Guide.pdf"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 4,
+      "outcome": {
+        "name": "ModelError",
+        "message": "invalid image policy",
+        "code": "INVALID_IMAGE_POLICY"
+      }
+    },
+    {
+      "input": {
+        "documentPolicy": "strict",
+        "inputModalities": [
+          "text",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model"
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "imagePolicy": "strict",
+        "documentPolicy": "project",
+        "inputModalities": [
+          "image",
+          "document"
+        ],
+        "messages": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "model": {
+        "id": "model",
+        "inputModalities": [
+          "text"
+        ]
+      },
+      "plan": 0,
+      "outcome": {
+        "value": [
+          {
+            "id": "fixture",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Guide"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "url",
+                  "url": "https://example.com/a.png"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

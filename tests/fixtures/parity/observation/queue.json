@@ -1,0 +1,57 @@
+{
+  "limits": {
+    "maxQueueEvents": 3,
+    "maxQueueBytes": 50,
+    "maxBatchEvents": 2,
+    "maxBatchBytes": 20
+  },
+  "definitions": [
+    {
+      "id": "dup",
+      "bytes": 12,
+      "priority": "normal",
+      "pending": [
+        "one",
+        "two"
+      ]
+    },
+    {
+      "id": "n",
+      "bytes": 9,
+      "priority": "verbose",
+      "pending": [
+        "one"
+      ]
+    },
+    {
+      "id": "dup",
+      "bytes": 5,
+      "priority": "critical",
+      "pending": [
+        "two"
+      ]
+    }
+  ],
+  "value": {
+    "bytes": 26,
+    "ids": [
+      "dup",
+      "n"
+    ],
+    "latest": 2,
+    "evict": 1,
+    "step": [
+      "dup"
+    ],
+    "batch": [
+      0
+    ],
+    "settled": false,
+    "backlog": {
+      "events": 1,
+      "bytes": 9
+    },
+    "deleted": true,
+    "latestAfterDelete": null
+  }
+}

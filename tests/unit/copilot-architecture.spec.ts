@@ -164,6 +164,13 @@ function currentSurface(): PackageSurface {
       // The core barrel re-exports this interface from a separate declaration.
       // Include the interface itself so changes to its members affect the digest.
       let surface = declarations
+      if (directory === 'core' && ['.', './agent', './memory', './tools'].includes(subpath)) {
+        // The bundler orders imports by traversal of the implementation graph.
+        // Keep each complete binding and module specifier in the digest.
+        const imports = [...declarations.matchAll(/^import .*$/gm)].map(([line]) => line).sort()
+        let nextImport = 0
+        surface = declarations.replace(/^import .*$/gm, line => imports[nextImport++] ?? line)
+      }
       if (directory === 'core' && subpath === '.') {
         const types = readFileSync(join(WORKSPACE_ROOT, 'packages', 'core', 'dist', 'composition', 'agent',
           'types.d.ts'), 'utf8')

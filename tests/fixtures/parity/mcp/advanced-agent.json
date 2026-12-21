@@ -1,0 +1,175 @@
+[
+  {
+    "kind": "runtime",
+    "mode": "success",
+    "inputLimit": 64,
+    "outputLimit": 512,
+    "expected": {
+      "calls": 1,
+      "observerReceivedOriginal": false,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "résultat"
+          }
+        ],
+        "structuredContent": {
+          "text": "résultat",
+          "runId": "run",
+          "traceId": "trace"
+        }
+      }
+    }
+  },
+  {
+    "kind": "runtime",
+    "mode": "throw",
+    "inputLimit": 64,
+    "outputLimit": 512,
+    "expected": {
+      "calls": 1,
+      "observerReceivedOriginal": true,
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: agent operation failed"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "message": "agent operation failed",
+            "code": "AGENT_FAILED"
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "runtime",
+    "mode": "success",
+    "inputLimit": 4,
+    "outputLimit": 512,
+    "expected": {
+      "calls": 0,
+      "observerReceivedOriginal": false,
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: agent input exceeds the 4-byte limit"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "message": "agent input exceeds the 4-byte limit",
+            "code": "INPUT_TOO_LARGE"
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "runtime",
+    "mode": "success",
+    "inputLimit": 64,
+    "outputLimit": 16,
+    "expected": {
+      "calls": 1,
+      "observerReceivedOriginal": false,
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: agent result exceeds the 16-byte limit"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "message": "agent result exceeds the 16-byte limit",
+            "code": "OUTPUT_TOO_LARGE"
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "session",
+    "mode": "success",
+    "inputLimit": 64,
+    "outputLimit": 512,
+    "expected": {
+      "calls": 1,
+      "observerReceivedOriginal": false,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "résultat"
+          }
+        ],
+        "structuredContent": {
+          "text": "résultat",
+          "outcome": {
+            "kind": "complete"
+          },
+          "conversationId": "conversation"
+        }
+      }
+    }
+  },
+  {
+    "kind": "session",
+    "mode": "wrong",
+    "inputLimit": 64,
+    "outputLimit": 512,
+    "expected": {
+      "calls": 0,
+      "observerReceivedOriginal": false,
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: session factory for 'fixture' returned agent 'different', expected 'original'"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "message": "session factory for 'fixture' returned agent 'different', expected 'original'",
+            "code": "WRONG_AGENT_SESSION"
+          }
+        }
+      }
+    }
+  },
+  {
+    "kind": "session",
+    "mode": "invalid",
+    "inputLimit": 64,
+    "outputLimit": 512,
+    "expected": {
+      "calls": 1,
+      "observerReceivedOriginal": false,
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: agent outcome was not lossless JSON"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "message": "agent outcome was not lossless JSON",
+            "code": "INVALID_AGENT_RESULT"
+          }
+        }
+      }
+    }
+  }
+]

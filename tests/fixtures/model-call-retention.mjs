@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 
 const { ModelAdapter, ModelRegistry, createUserMessage } = await import(
-  new URL('../../packages/core/dist/index.js', import.meta.url).href
+  new URL('../../packages/core/dist-node/index.js', import.meta.url).href
 )
 const registry = new ModelRegistry()
 class Fixture extends ModelAdapter {

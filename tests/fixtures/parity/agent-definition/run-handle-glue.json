@@ -1,0 +1,24 @@
+{
+  "duplicateError": {
+    "name": "Error",
+    "message": "an agent run handle can only be iterated once"
+  },
+  "consumed": true,
+  "stopped": {
+    "value": "stop",
+    "done": true
+  },
+  "exhausted": {
+    "done": true
+  },
+  "status": "aborted",
+  "failure": {
+    "name": "AgentRunError",
+    "code": "AGENT_RUN_FAILED",
+    "sameReport": true,
+    "sameRun": true
+  },
+  "frozen": true,
+  "running": false,
+  "toolSources": []
+}

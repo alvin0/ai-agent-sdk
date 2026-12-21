@@ -1,0 +1,238 @@
+//! Tool lifecycle waves. Only the selected replacement crosses back to the
+//! parser. A permission rewrite begins a read-only review of that capability.
+use super::{
+    Decision, Event,
+    admission::Delivery,
+    dispatch::{Registry, Reply, Wave},
+    work::{Run, accept_delivery},
+};
+use crate::run_engine::{
+    AgentRun, Fault, Step,
+    authorization::{Answer, Before, Permission, Source},
+    tool_batch::HostValueId,
+    tool_policy::{Effect, Fault as PolicyFault},
+};
+use std::sync::Arc;
+
+pub(in crate::run_engine) struct Hooks {
+    registry: Arc<Registry>,
+    before: Option<Wave>,
+    permission: Option<Wave>,
+    denied: Option<Wave>,
+    pending: Option<Pending>,
+    delivery: Option<Delivery>,
+    ask: Option<Option<String>>,
+}
+
+enum Pending {
+    Wave(Wave, Intent),
+    Parse(Choice),
+}
+
+pub(in crate::run_engine) enum Intent {
+    Before { review: bool },
+    Permission,
+    Denied(Effect),
+}
+
+struct Choice {
+    intent: Intent,
+    decision: Option<Decision>,
+    reason: Option<String>,
+}
+
+pub(in crate::run_engine) enum Next {
+    Parse(Effect),
+    InvalidArguments,
+    Begin {
+        review: bool,
+        replacement: Option<HostValueId>,
+    },
+    Deny(Before),
+    Permission(Permission),
+    Denied(Effect),
+    Stop(String),
+}
+
+impl Run {
+    pub(in crate::run_engine) fn tool_hooks(&self, name: &str) -> Option<Box<Hooks>> {
+        self.registry.tool_hooks(name)
+    }
+}
+
+impl Registry {
+    pub(in crate::run_engine) fn tool_hooks(self: &Arc<Self>, name: &str) -> Option<Box<Hooks>> {
+        let wave = |event| self.wave(event, Some(name));
+        let before = wave(Event::PreToolUse);
+        let permission = wave(Event::PermissionRequest);
+        let denied = wave(Event::PermissionDenied);
+        if before.is_none() && permission.is_none() && denied.is_none() {
+            return None;
+        }
+        Some(Box::new(Hooks {
+            registry: Arc::clone(self),
+            before,
+            permission,
+            denied,
+            pending: None,
+            delivery: None,
+            ask: None,
+        }))
+    }
+}
+
+impl Hooks {
+    pub(in crate::run_engine) fn rewrites(&self) -> bool {
+        self.before.is_some() || self.permission.is_some()
+    }
+
+    pub(in crate::run_engine) fn permissions(&self) -> (bool, bool) {
+        (self.permission.is_some(), self.denied.is_some())
+    }
+
+    pub(in crate::run_engine) fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub(in crate::run_engine) fn start(
+        &mut self,
+        intent: Intent,
+        args: HostValueId,
+        (reason, by): (Option<String>, Option<Source>),
+    ) -> Option<Effect> {
+        let wave = match &intent {
+            Intent::Before { .. } => self.before.as_ref(),
+            Intent::Permission => self.permission.as_ref(),
+            Intent::Denied(_) => self.denied.as_ref(),
+        }?
+        .clone();
+        self.pending = Some(Pending::Wave(wave.clone(), intent));
+        Some(Effect::Hook { args, wave, reason, by })
+    }
+
+    pub(in crate::run_engine) fn settle(&mut self, reply: Reply) -> Result<Next, PolicyFault> {
+        let Some(Pending::Wave(wave, intent)) = self.pending.take() else {
+            return Err(PolicyFault::HookOrder);
+        };
+        let event = wave.event;
+        let copy_failed = reply.copy_failed;
+        let (mut result, _) = self.registry.settle(wave, reply).map_err(|_| PolicyFault::HookOrder)?;
+        let stop = result.stop.take();
+        let replacement = result.args.take();
+        let (decision, reason) = result
+            .decision
+            .take()
+            .map_or((None, None), |(decision, reason)| (Some(decision), reason));
+        let delivery = self.delivery.get_or_insert_with(Delivery::default);
+        delivery.append(event, result);
+        delivery.copy_failed = copy_failed;
+        if let Some(message) = stop {
+            return Ok(Next::Stop(message));
+        }
+        let choice = Choice {
+            intent,
+            decision,
+            reason,
+        };
+        if let Some(handle) = replacement
+            && !matches!(choice.intent, Intent::Before { review: true } | Intent::Denied(_))
+            && !matches!(decision, Some(Decision::Deny | Decision::Abort))
+        {
+            self.pending = Some(Pending::Parse(choice));
+            return Ok(Next::Parse(Effect::ParseHook { handle: handle.0 }));
+        }
+        self.apply(choice, None)
+    }
+
+    pub(in crate::run_engine) fn parsed(&mut self, args: Option<HostValueId>) -> Result<Next, PolicyFault> {
+        let Some(Pending::Parse(choice)) = self.pending.take() else {
+            return Err(PolicyFault::HookOrder);
+        };
+        match args {
+            Some(args) => self.apply(choice, Some(args)),
+            None => Ok(Next::InvalidArguments),
+        }
+    }
+
+    fn apply(&mut self, choice: Choice, replacement: Option<HostValueId>) -> Result<Next, PolicyFault> {
+        let Choice {
+            intent,
+            decision,
+            reason,
+        } = choice;
+        let by = Some(Source::Hook);
+        Ok(match intent {
+            Intent::Before { review } => match decision {
+                Some(Decision::Deny) => Next::Deny(Before::Deny {
+                    reason: reason.unwrap_or_else(|| "tool denied by hook".into()),
+                    by,
+                }),
+                None | Some(Decision::Allow | Decision::Ask) => {
+                    self.ask = (decision == Some(Decision::Ask)).then_some(reason);
+                    Next::Begin { review, replacement }
+                }
+                _ => return Err(PolicyFault::HookOrder),
+            },
+            Intent::Permission => {
+                let decision = match decision {
+                    None => Answer::Abstain,
+                    Some(Decision::Deny) => Answer::Deny,
+                    Some(Decision::Allow) => Answer::Allow,
+                    Some(Decision::Abort) => Answer::Abort,
+                    _ => return Err(PolicyFault::HookOrder),
+                };
+                Next::Permission(Permission {
+                    decision,
+                    reason,
+                    by,
+                    updated_args: replacement,
+                })
+            }
+            Intent::Denied(effect) => Next::Denied(effect),
+        })
+    }
+
+    pub(in crate::run_engine) fn combine(&mut self, inner: Before) -> Before {
+        match (self.ask.take(), inner) {
+            (Some(reason), Before::Allow) => Before::Ask { reason },
+            (_, decision) => decision,
+        }
+    }
+
+    pub(in crate::run_engine) fn take_delivery(&mut self) -> Option<Delivery> {
+        self.delivery.take()
+    }
+}
+
+impl AgentRun {
+    pub(in crate::run_engine) fn accept_tool_hooks(
+        &mut self,
+        step: &mut Step,
+        mut delivery: Delivery,
+    ) -> Result<(), Fault> {
+        let run = self.lifecycle.as_ref().ok_or(Fault::CompletionOrder)?;
+        delivery.conversation_id.clone_from(&run.conversation_id);
+        let run_id = run.run_id.clone();
+        if delivery.copy_failed {
+            self.hook_operations.record(crate::run_engine::report::Status::Error);
+        }
+        let position = (Some(self.config.turn), Some(self.steps));
+        step.events.extend(accept_delivery(self, delivery, &run_id, position));
+        Ok(())
+    }
+}
+
+impl AgentRun {
+    pub(in crate::run_engine) fn accept_background(
+        &mut self,
+        step: &mut Step,
+        batch: super::dispatch::Background,
+    ) -> Result<(), Fault> {
+        let mut delivery = Delivery::default();
+        let run = self.lifecycle.as_ref().ok_or(Fault::CompletionOrder)?;
+        run.registry
+            .deliver(batch, &mut delivery)
+            .map_err(|_| Fault::CompletionKind)?;
+        self.accept_tool_hooks(step, delivery)
+    }
+}

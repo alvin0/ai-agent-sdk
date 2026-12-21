@@ -11,10 +11,13 @@ pub mod catalog_cache;
 pub mod chat;
 pub mod compaction_config;
 pub mod compaction_state;
+mod composition;
 pub mod context_section;
 pub mod delivery;
 pub mod embedding;
+mod embedding_manager;
 pub mod embedding_usage;
+pub mod embedding_validation;
 pub mod evidence;
 pub mod finalization;
 #[cfg(feature = "wire-gemini-interactions")]
@@ -22,8 +25,11 @@ pub mod gemini;
 pub mod history;
 pub mod image_retention;
 pub mod interop;
+mod journal;
+pub mod js_glue;
 pub mod ledger;
 pub mod lifecycle;
+mod loop_queue;
 pub mod managed_team;
 #[cfg(feature = "companion-mcp")]
 pub mod mcp;
@@ -36,6 +42,25 @@ pub mod registry_topology;
 #[cfg(feature = "wire-responses")]
 pub mod responses;
 pub mod retry_stream;
+mod run_engine;
+pub use run_engine::{call_config_projection, history_admission, transport_attempt};
+
+#[napi]
+pub fn plan_team_close_default(facts: f64) -> u32 {
+    ai_agent_sdk_core::run_engine::host_plan::team_close_default(facts)
+}
+
+#[napi]
+pub fn deep_tool_schema() -> napi::Result<String> {
+    ai_agent_sdk_core::run_engine::deep_tool_schema().map_err(binding_error)
+}
+
+#[napi]
+pub fn user_input_tool_schema(interactive: bool) -> napi::Result<String> {
+    ai_agent_sdk_core::run_engine::user_input_tool_schema(interactive).map_err(binding_error)
+}
+mod run_lifecycle;
+pub mod rust_task;
 #[cfg(feature = "companion-sandbox")]
 pub mod sandbox;
 pub mod session;
@@ -48,6 +73,7 @@ pub mod trace_index;
 pub mod turn;
 pub mod turn_config;
 mod typed_array;
+mod usage_event_buffer;
 
 use napi::bindgen_prelude::Error;
 use napi_derive::napi;
@@ -61,14 +87,17 @@ fn binding_error(error: impl std::fmt::Display) -> Error {
 #[napi(js_name = "nativeSdkAbi")]
 pub fn native_sdk_abi(package: String) -> u32 {
     match package.as_str() {
-        "core" => 6,
-        "protocol-responses" if cfg!(feature = "wire-responses") => 2,
-        "protocol-openai-chat-completions" if cfg!(feature = "wire-openai-chat-completions") => 2,
-        "protocol-anthropic-messages" if cfg!(feature = "wire-anthropic-messages") => 1,
-        "protocol-gemini-interactions" if cfg!(feature = "wire-gemini-interactions") => 2,
-        "a2a" if cfg!(feature = "companion-a2a") => 1,
-        "mcp" if cfg!(feature = "companion-mcp") => 1,
-        "sandbox" if cfg!(feature = "companion-sandbox") => 1,
+        "core" => 943,
+        "protocol-responses" if cfg!(feature = "wire-responses") => 4,
+        "protocol-openai-chat-completions" if cfg!(feature = "wire-openai-chat-completions") => 5,
+        "protocol-anthropic-messages" if cfg!(feature = "wire-anthropic-messages") => 3,
+        "protocol-gemini-interactions" if cfg!(feature = "wire-gemini-interactions") => 4,
+        "a2a" if cfg!(feature = "companion-a2a") => 907,
+        "mcp" if cfg!(feature = "companion-mcp") => 904,
+        "sandbox" if cfg!(feature = "companion-sandbox") => 906,
         _ => 0,
     }
 }
+
+pub mod tool_registry;
+mod tool_waits;

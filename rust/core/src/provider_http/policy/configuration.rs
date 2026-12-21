@@ -1,0 +1,237 @@
+use super::{Fault, Host, js_trim, string};
+use serde_json::{Map, Value, json};
+
+const TRANSPORT: &[(&str, Option<u64>, Bound)] = &[
+    ("requestTimeoutMs", None, Bound::Positive),
+    ("maxRequestBytes", Some(33_554_432), Bound::Integer),
+    ("maxResponseBytes", Some(33_554_432), Bound::Integer),
+    ("maxResponseChunks", Some(100_000), Bound::Integer),
+    ("maxErrorBodyBytes", Some(1_048_576), Bound::Integer),
+    ("requestLoggerTimeoutMs", Some(5_000), Bound::Positive),
+];
+const CATALOG_SIZE: &[(&str, Option<u64>, Bound)] = &[
+    ("maxCatalogModels", Some(2_048), Bound::Integer),
+    ("maxCatalogBytes", Some(4_194_304), Bound::Integer),
+];
+const CATALOG_TIME: &[(&str, Option<u64>, Bound)] = &[
+    ("catalogTtlMs", Some(300_000), Bound::Positive),
+    ("catalogStaleTtlMs", Some(0), Bound::NonNegative),
+    ("catalogFailureBackoffMs", Some(5_000), Bound::NonNegative),
+];
+
+#[cfg(feature = "js-glue")]
+pub(crate) fn catalog_defaults() -> impl Iterator<Item = (&'static str, u64)> {
+    CATALOG_TIME
+        .iter()
+        .chain(CATALOG_SIZE)
+        .filter_map(|&(name, value, _)| value.map(|n| (name, n)))
+}
+
+#[derive(Clone, Copy)]
+enum Bound {
+    Positive,
+    Integer,
+    NonNegative,
+}
+
+impl Bound {
+    fn validate(self, value: &Value, field: &str) -> Result<(), Fault> {
+        let valid = value.as_f64().is_some_and(|number| match self {
+            Self::Positive => number.is_finite() && number > 0.0,
+            Self::Integer => number.fract() == 0.0 && number > 0.0 && number <= 9_007_199_254_740_991.0,
+            Self::NonNegative => number.is_finite() && number >= 0.0,
+        });
+        if valid {
+            return Ok(());
+        }
+        let requirement = match self {
+            Self::Positive => "a positive finite number",
+            Self::Integer => "a positive safe integer",
+            Self::NonNegative => "a non-negative finite number",
+        };
+        Err(Fault::range(format!("{field} must be {requirement}")))
+    }
+}
+
+pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+    let source = input.get(0).unwrap_or(&Value::Null);
+    let opaque = input.get(1) == Some(&Value::Bool(true));
+    match operation {
+        "transportLimits" => Ok(Value::Object(bounds(source, opaque, TRANSPORT, host)?)),
+        "connectionOptions" => connection_options(source, opaque, host),
+        "sseLimits" => sse_limits(host),
+        "configuration" => configuration(source, opaque, host),
+        "boundedCatalog" => bounded_catalog(input, host),
+        "identifier" => {
+            let max = input.get(1).and_then(Value::as_u64).unwrap_or_default();
+            let label = string(input.get(2));
+            let valid = source
+                .as_str()
+                .is_some_and(|s| !s.is_empty() && js_trim(s) == s && s.len() as u64 <= max);
+            if valid {
+                Ok(source.clone())
+            } else {
+                Err(Fault::type_error(format!("{label} must be a bounded non-empty string")))
+            }
+        }
+        _ => {
+            let bound = if operation == "positiveInteger" {
+                Bound::Integer
+            } else {
+                Bound::Positive
+            };
+            bound.validate(source, string(input.get(1)))?;
+            Ok(source.clone())
+        }
+    }
+}
+
+fn bounds(
+    source: &Value,
+    opaque: bool,
+    fields: &[(&str, Option<u64>, Bound)],
+    host: &mut Host<'_>,
+) -> Result<Map<String, Value>, Fault> {
+    let mut output = Map::new();
+    for (field, default, bound) in fields {
+        let raw = if opaque {
+            host.call("option", json!(field))?
+        } else {
+            source
+                .get(*field)
+                .filter(|value| default.is_none() || !value.is_null())
+                .cloned()
+                .map_or_else(|| json!([]), |value| json!([value]))
+        };
+        let value = raw
+            .get(0)
+            .cloned()
+            .unwrap_or_else(|| default.map_or(Value::Null, |n| json!(n)));
+        if raw.get(0).is_some() || default.is_some() {
+            bound.validate(&value, field)?;
+        }
+        output.insert((*field).to_owned(), value);
+    }
+    Ok(output)
+}
+
+fn configuration(source: &Value, opaque: bool, host: &mut Host<'_>) -> Result<Value, Fault> {
+    let sizes = bounds(source, opaque, CATALOG_SIZE, host)?;
+    let models = if opaque {
+        host.call("models", json!(sizes))?
+    } else if let Some(models) = source.get("models") {
+        bounded_catalog(
+            &json!([models, sizes.get("maxCatalogModels"), sizes.get("maxCatalogBytes")]),
+            host,
+        )?
+    } else {
+        Value::Null
+    };
+    let spread = if opaque {
+        host.call("spread", Value::Null)?
+    } else {
+        source.clone()
+    };
+    let time = bounds(source, opaque, CATALOG_TIME, host)?;
+    let auth = if opaque {
+        host.call("auth", Value::Null)?
+    } else {
+        let auth = source.get("auth").cloned().unwrap_or_default();
+        if auth.is_array() { auth } else { json!([auth]) }
+    };
+    let mut output = spread.as_object().cloned().unwrap_or_default();
+    output.extend(time);
+    output.extend(sizes);
+    output.insert("auth".into(), auth);
+    if !models.is_null() {
+        output.insert("models".into(), models);
+    }
+    if opaque {
+        let optional = host.call("records", Value::Null)?;
+        // Rehydration uses the host's original spread, including symbol properties.
+        output.insert("records".into(), optional);
+    }
+    Ok(Value::Object(output))
+}
+
+fn bounded_catalog(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+    let source = input.get(0).unwrap_or(&Value::Null);
+    let max_models = input.get(1).and_then(Value::as_f64).unwrap_or(f64::NAN);
+    let max_bytes = input.get(2).and_then(Value::as_f64).unwrap_or(f64::NAN);
+    let opaque = input.get(3) == Some(&Value::Bool(true));
+    let length = if opaque {
+        host.call("length", Value::Null)?.as_f64()
+    } else {
+        source.as_array().map(|models| length_number(models.len()))
+    };
+    let length = length.ok_or_else(|| Fault::type_error("model catalog must be an array"))?;
+    if length > max_models {
+        return Err(Fault::range(format!(
+            "model catalog exceeds maxCatalogModels ({max_models})"
+        )));
+    }
+    let bytes = if opaque {
+        host.call("bytes", Value::Null)?.as_f64().unwrap_or(f64::NAN)
+    } else {
+        length_number(source.to_string().len())
+    };
+    if bytes > max_bytes {
+        return Err(Fault::range(format!(
+            "model catalog exceeds maxCatalogBytes ({max_bytes})"
+        )));
+    }
+    Ok(source.clone())
+}
+
+fn length_number(length: usize) -> f64 {
+    u32::try_from(length).map_or(f64::INFINITY, f64::from)
+}
+
+fn connection_options(source: &Value, opaque: bool, host: &mut Host<'_>) -> Result<Value, Fault> {
+    let mut output = Map::new();
+    for (field, default) in CONNECTION_FIELDS {
+        let value = if opaque {
+            host.call("option", json!(field))?.get(0).cloned()
+        } else {
+            source.get(field).cloned()
+        };
+        let value = if default.is_some() {
+            value.filter(|v| !v.is_null()).or_else(|| default.map(|v| json!(v)))
+        } else {
+            value
+        };
+        if let Some(value) = value {
+            output.insert(field.into(), value.clone());
+        }
+    }
+    Ok(Value::Object(output))
+}
+
+fn sse_limits(host: &mut Host<'_>) -> Result<Value, Fault> {
+    let image = host.call("image", Value::Null)? == Value::Bool(true);
+    let options = [
+        ("maxSseEvents", Some(100_000), Bound::Integer),
+        (
+            "maxSseEventChars",
+            Some(if image { 12 * 1_048_576 } else { 1_048_576 }),
+            Bound::Integer,
+        ),
+    ];
+    let values = bounds(&Value::Null, true, &options, host)?;
+    Ok(json!({ "maxEvents": values.get("maxSseEvents"), "maxEventChars": values.get("maxSseEventChars") }))
+}
+
+pub(crate) const CONNECTION_FIELDS: [(&str, Option<u32>); 12] = [
+    ("streamIdleTimeoutMs", Some(300_000)),
+    ("requestTimeoutMs", None),
+    ("maxRequestBytes", Some(33_554_432)),
+    ("maxResponseBytes", Some(33_554_432)),
+    ("maxResponseChunks", Some(100_000)),
+    ("maxSseEvents", None),
+    ("maxSseEventChars", None),
+    ("maxErrorBodyBytes", Some(1_048_576)),
+    ("allowInsecureHttp", None),
+    ("requestLoggerTimeoutMs", None),
+    ("defaultMaxTokens", None),
+    ("defaultContextWindow", None),
+];

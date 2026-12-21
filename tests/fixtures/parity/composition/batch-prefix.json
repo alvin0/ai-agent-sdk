@@ -1,0 +1,67 @@
+[
+  {
+    "input": {
+      "start": 0,
+      "empty": 10,
+      "bytes": 19,
+      "count": 4,
+      "sizes": [
+        5,
+        -2,
+        1,
+        -3
+      ]
+    },
+    "selected": [
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "input": {
+      "start": 1,
+      "empty": 10,
+      "bytes": 14,
+      "count": 2,
+      "sizes": [
+        5,
+        -2,
+        1,
+        -3
+      ]
+    },
+    "selected": [
+      2,
+      3
+    ]
+  },
+  {
+    "input": {
+      "start": 0,
+      "empty": 10,
+      "bytes": 11,
+      "count": 4,
+      "sizes": [
+        5,
+        -2
+      ]
+    },
+    "error": "Queue admitted an undeliverable item"
+  },
+  {
+    "input": {
+      "start": 0,
+      "empty": 10,
+      "bytes": 500,
+      "count": 1,
+      "sizes": [
+        5,
+        -2
+      ]
+    },
+    "selected": [
+      1
+    ]
+  }
+]

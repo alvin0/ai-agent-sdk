@@ -2,8 +2,10 @@
 
 pub mod evidence;
 pub mod json_write;
+pub mod reduction;
 pub mod schema;
 pub mod schema_tree;
+pub mod write_guard;
 
 /// Offsets into the original UTF-16 input. A host retains ownership of the
 /// string and adds its own omission marker between the head and tail slices.
@@ -97,6 +99,38 @@ fn relative_tail_start(units: &[u16], count: f64, tail: f64) -> usize {
         start.min(count)
     };
     walk(units.iter().copied(), offset, is_forward_pair).0
+}
+
+/// Count code points, treating an isolated surrogate as its own point.
+pub fn spill_characters(units: &[u16]) -> u32 {
+    u32::try_from(char::decode_utf16(units.iter().copied()).count()).unwrap_or(u32::MAX)
+}
+
+/// Translate the JavaScript slice coercions into UTF-16 positions.
+pub fn spill_window(units: &[u16], characters: u32, offset: f64, limit: f64) -> [f64; 3] {
+    let offset = if offset.is_nan() {
+        offset
+    } else {
+        offset.max(0.0).min(f64::from(characters))
+    };
+    let start_points = offset.max(0.0).trunc();
+    let end_points = if limit.is_nan() {
+        limit
+    } else {
+        (offset + limit.max(1.0)).trunc()
+    };
+    let (start, _) = walk(units.iter().copied(), start_points, is_forward_pair);
+    let remaining = units.get(start..).unwrap_or_default();
+    let (length, _) = walk(
+        remaining.iter().copied(),
+        (end_points - start_points).max(0.0),
+        is_forward_pair,
+    );
+    [
+        f64::from(u32::try_from(start).unwrap_or(u32::MAX)),
+        f64::from(u32::try_from(start + length).unwrap_or(u32::MAX)),
+        offset,
+    ]
 }
 
 #[cfg(test)]

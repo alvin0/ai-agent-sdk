@@ -1,0 +1,279 @@
+use super::{array, compare, dedupe, render, text, trim};
+use crate::io::{
+    AbortSignal, Host, Value,
+    bridge::{PolicyEffect, PolicyResult, callback_error, policy_fault},
+};
+use crate::node::{field, put};
+use serde_json::json;
+use std::collections::HashSet;
+
+fn parent<'a>(path: &'a str, sep: &str) -> Option<&'a str> {
+    if sep.is_empty() {
+        return None;
+    }
+    let (prefix, tail) = path.rsplit_once(sep)?;
+    if prefix.is_empty() && path != sep {
+        return path.get(..sep.len());
+    }
+    if prefix.ends_with(':') && sep == "\\" && prefix.len() == 2 {
+        return (!tail.is_empty()).then(|| path.get(..prefix.len() + 1)).flatten();
+    }
+    if let Some(unc) = path.strip_prefix("\\\\").filter(|_| sep == "\\")
+        && unc.trim_end_matches(sep).split(sep).count() <= 2
+    {
+        return None;
+    }
+    (prefix != path && !prefix.is_empty()).then_some(prefix)
+}
+
+fn chain<'a>(root: &str, cwd: &'a str, sep: &str) -> Option<Vec<&'a str>> {
+    let mut paths = vec![cwd];
+    let mut current = cwd;
+    while current != root {
+        current = parent(current, sep)?;
+        paths.push(current);
+    }
+    paths.reverse();
+    Some(paths)
+}
+
+fn resolve(effect: &mut PolicyEffect<'_>, args: Value) -> Result<String, Value> {
+    effect("resolve", args).map(|value| value.as_str().unwrap_or_default().to_owned())
+}
+
+fn descendants(base: &str, target: &str, sep: &str) -> Vec<String> {
+    let Some(dir) = parent(target, sep) else {
+        return Vec::new();
+    };
+    let prefix = if base.ends_with(sep) {
+        base.to_owned()
+    } else {
+        format!("{base}{sep}")
+    };
+    if !dir
+        .strip_prefix(&prefix)
+        .is_some_and(|suffix| !suffix.starts_with(".."))
+    {
+        return Vec::new();
+    }
+    chain(base, dir, sep)
+        .into_iter()
+        .flatten()
+        .skip(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(super) fn path_policy(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
+    let base = resolve(effect, json!([field(input, "base")]))?;
+    let sep = text(input, "sep");
+    if operation == "ancestors" {
+        let cwd = resolve(effect, json!([field(input, "path")]))?;
+        Ok(json!(chain(&base, &cwd, sep).unwrap_or_else(|| vec![&base])))
+    } else {
+        let target = resolve(effect, json!([base, field(input, "path")]))?;
+        Ok(json!(descendants(&base, &target, sep)))
+    }
+}
+
+pub(super) fn track(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
+    let config = field(input, "config");
+    let mut entry = field(input, "entry").clone();
+    let mut dirs = array(&entry, "dirs").to_vec();
+    if field(config, "nested").as_bool() != Some(true) {
+        return Ok(entry);
+    }
+    let max = field(config, "maxNestedDirs").as_u64().unwrap_or_default();
+    for touch in array(input, "touches") {
+        let path = if field(input, "custom").as_bool() == Some(true) {
+            effect("touch", touch.clone())?
+        } else {
+            super::touch(touch)
+        };
+        let Some(path) = path.as_str() else { continue };
+        let discovered = path_policy(
+            "descendants",
+            &json!({ "base": field(config, "cwd"), "path": path, "sep": field(input, "sep") }),
+            effect,
+        )?;
+        for dir in discovered.as_array().into_iter().flatten() {
+            if dirs.len() as u64 >= max {
+                report_limit(&mut entry, max, effect)?;
+                break;
+            }
+            if !dirs.contains(dir) {
+                dirs.push(dir.clone());
+            }
+        }
+    }
+    put(&mut entry, "dirs", json!(dirs));
+    Ok(entry)
+}
+
+fn report_limit(entry: &mut Value, max: u64, effect: &mut PolicyEffect<'_>) -> Result<(), Value> {
+    if field(entry, "reported") == false {
+        put(entry, "reported", Value::Bool(true));
+        effect("limit", json!(max))?;
+    }
+    Ok(())
+}
+
+async fn call(host: &impl Host, name: &str, data: Value, signal: &AbortSignal) -> PolicyResult {
+    host.call(name, data, signal).await.map_err(callback_error)
+}
+
+async fn root(host: &impl Host, cwd: &str, search: (&[Value], &str), signal: &AbortSignal) -> PolicyResult {
+    let mut current = cwd;
+    let (markers, sep) = search;
+    if markers.is_empty() {
+        return Ok(json!(cwd));
+    }
+    loop {
+        for marker in markers {
+            let path = call(host, "node.path.join", json!([current, marker]), signal).await?;
+            if !call(host, "node.fs.stat", path, signal).await?.is_null() {
+                return Ok(json!(current));
+            }
+        }
+        let Some(next) = parent(current, sep) else { break };
+        current = next;
+    }
+    Ok(json!(cwd))
+}
+
+async fn read(
+    host: &impl Host,
+    path: Value,
+    context: (&str, &str, u64, Option<&Value>),
+    signal: &AbortSignal,
+) -> PolicyResult {
+    let (root, sep, ceiling, info) = context;
+    let info = if let Some(info) = info {
+        json!({ "file": true, "size": field(info, "size"), "mtimeMs": field(info, "mtimeMs") })
+    } else {
+        call(host, "node.fs.stat", path.clone(), signal).await?
+    };
+    if field(&info, "file").as_bool() != Some(true) || field(&info, "size").as_u64().is_none_or(|size| size > ceiling) {
+        return Ok(Value::Null);
+    }
+    let content = call(
+        host,
+        "node.fs.read_text",
+        json!({ "path": path, "limit": ceiling }),
+        signal,
+    )
+    .await?;
+    let Some(content) = content
+        .as_str()
+        .filter(|content| !trim(content).is_empty() && content.len() as u64 <= ceiling)
+    else {
+        return Ok(Value::Null);
+    };
+    let absolute = path.as_str().unwrap_or_default();
+    let prefix = format!("{root}{sep}");
+    let display = absolute.strip_prefix(&prefix).unwrap_or(absolute);
+    Ok(json!({ "absolutePath": path, "displayPath": display,
+        "content": content, "mtimeMs": field(&info, "mtimeMs"), "size": field(&info, "size") }))
+}
+
+fn ceiling(config: &Value) -> u64 {
+    field(config, "maxBytes")
+        .as_u64()
+        .unwrap_or_default()
+        .min(field(config, "maxFileBytes").as_u64().unwrap_or_default())
+}
+
+pub async fn run(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
+    let sep = text(input, "sep");
+    if operation == "root" {
+        let cwd = call(host, "node.path.resolve", json!([field(input, "cwd")]), signal).await?;
+        return root(
+            host,
+            cwd.as_str().unwrap_or_default(),
+            (array(input, "markers"), sep),
+            signal,
+        )
+        .await;
+    }
+    if operation == "read" {
+        let root = call(host, "node.path.resolve", json!([field(input, "root")]), signal).await?;
+        let context = (
+            root.as_str().unwrap_or_default(),
+            sep,
+            ceiling(field(input, "config")),
+            input.get("info"),
+        );
+        return read(host, field(input, "path").clone(), context, signal).await;
+    }
+    resolve_scope(host, operation, input, signal).await
+}
+
+async fn resolve_scope(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
+    let sep = text(input, "sep");
+    if operation != "resolve" {
+        return Err(policy_fault("Error", format!("Unknown instruction task: {operation}")));
+    }
+    let config = field(input, "config");
+    let cwd = call(host, "node.path.resolve", json!([field(config, "cwd")]), signal).await?;
+    let cwd = cwd.as_str().unwrap_or_default();
+    let root = root(host, cwd, (array(config, "projectRootMarkers"), sep), signal).await?;
+    let root = root.as_str().unwrap_or_default();
+    let ceiling = ceiling(config);
+    let mut files = Vec::new();
+    if let Some(global) = config.get("globalFile") {
+        let path = call(host, "node.path.resolve", json!([global]), signal).await?;
+        let global_root = path
+            .as_str()
+            .and_then(|path| parent(path, sep))
+            .unwrap_or_default()
+            .to_owned();
+        let file = read(host, path, (&global_root, sep, ceiling, None), signal).await?;
+        if !file.is_null() {
+            files.push(file);
+        }
+    }
+    let mut dirs = chain(root, cwd, sep).unwrap_or_else(|| vec![root]);
+    let mut extra = array(input, "dirs")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    extra.sort_by(|left, right| compare(left, right, sep));
+    dirs.extend(extra);
+    let mut seen = HashSet::new();
+    for dir in dirs.into_iter().filter(|dir| seen.insert(*dir)) {
+        for name in array(config, "fileNames") {
+            let path = call(host, "node.path.join", json!([dir, name]), signal).await?;
+            let file = read(host, path, (root, sep, ceiling, None), signal).await?;
+            if file.is_null() {
+                continue;
+            }
+            files.push(file);
+            if text(config, "perDirectory") == "first" {
+                break;
+            }
+        }
+    }
+    Ok(render_discovered(&files, config))
+}
+
+fn render_discovered(files: &[Value], config: &Value) -> Value {
+    let files: Vec<_> = dedupe(files)
+        .into_iter()
+        .filter_map(|index| files.get(index).cloned())
+        .collect();
+    let rendered = render(&files, config);
+    if rendered.is_null() {
+        return json!({ "state": null, "loaded": [] });
+    }
+    let loaded: Vec<_> = array(&rendered, "included")
+        .iter()
+        .filter_map(Value::as_u64)
+        .filter_map(|index| usize::try_from(index).ok())
+        .filter_map(|index| files.get(index))
+        .map(|file| field(file, "absolutePath"))
+        .collect();
+    json!({
+        "state": { "revision": field(&rendered, "revision"), "text": field(&rendered, "text") },
+        "loaded": loaded,
+    })
+}

@@ -1,0 +1,39 @@
+{
+  "trace": [
+    "admit",
+    "idle",
+    {
+      "from": "lead",
+      "target": "worker",
+      "message": "continue"
+    },
+    "dispatch",
+    {
+      "target": "worker",
+      "outcome": {
+        "kind": "completed",
+        "text": "answer",
+        "structured": {
+          "saved": 1
+        }
+      }
+    },
+    "answer",
+    "dependents"
+  ],
+  "admitted": [
+    "worker"
+  ],
+  "outstanding": [],
+  "status": "completed",
+  "result": {
+    "worker": "worker",
+    "agentId": "agent",
+    "conversationId": "thread",
+    "text": "answer",
+    "succeeded": true,
+    "structured": {
+      "saved": 1
+    }
+  }
+}

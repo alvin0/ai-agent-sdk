@@ -1,0 +1,25 @@
+{
+  "trace": [
+    "opened",
+    "primary",
+    "original-failure",
+    "fallback",
+    "closed",
+    "fallback",
+    "closed"
+  ],
+  "firstValue": {
+    "value": {
+      "type": "text-delta",
+      "delta": "offline"
+    },
+    "done": false
+  },
+  "secondValue": {
+    "value": {
+      "type": "text-delta",
+      "delta": "offline"
+    },
+    "done": false
+  }
+}

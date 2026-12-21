@@ -28,7 +28,7 @@ import type {
   ToolSchema,
 } from '@alvin0/ai-agent-sdk-core'
 import type { ProtocolRequest } from '../../packages/protocol-openai-chat-completions/src/contract.ts'
-import { serializeChatCompletionsRequest } from '../../packages/protocol-openai-chat-completions/src/serialize.ts'
+import { serializeChatCompletionsBody, serializeChatCompletionsRequest } from '../../packages/protocol-openai-chat-completions/src/serialize.ts'
 import {
   DEFAULT_DIALECT,
   type ChatCompletionsDialect,
@@ -538,4 +538,204 @@ describe('reasoningFormat: which field(s) carry effort, per endpoint family', ()
       expect(has(body, 'thinking'), reasoningFormat as unknown as string).toBe(false)
     }
   })
+})
+
+it('keeps raw schema order, UTF-16 and changes made between serializations', () => {
+  const properties = { z: { title: '🧪\uE000\uD800' }, 10: {}, 2: {} }
+  const schema = { type: 'object', properties }
+  const request = chatRequest({ messages: [], tools: [{ ...TOOL, parameters: schema }] })
+  const first = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(JSON.stringify(first.tools?.[0]?.function.parameters)).toBe(JSON.stringify(schema))
+  properties.z.title = 'updated'
+  const second = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(JSON.stringify(second.tools?.[0]?.function.parameters)).toBe(JSON.stringify(schema))
+  const original = first.tools?.[0]?.function.parameters
+  expect(original).not.toBe(schema)
+  expect(original).not.toBe(second.tools?.[0]?.function.parameters)
+  expect(original?.['properties']).toBe(properties)
+  expect(original).toEqual({ type: 'object', properties: { ...properties, z: { title: 'updated' } } })
+})
+
+it('reuses detached schema packets only for deeply frozen plain data', () => {
+  const rule = { title: 'initial' }
+  const parameters = Object.freeze({ type: 'object', properties: Object.freeze({ entry: rule }) })
+  const tools = Object.freeze([Object.freeze({ ...TOOL, parameters })])
+  const request = chatRequest({ messages: [], tools })
+  const serialize = () => serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(serialize().tools?.[0]?.function.parameters).toEqual(parameters)
+  rule.title = 'changed'
+  expect(serialize().tools?.[0]?.function.parameters).toEqual(parameters)
+  Object.freeze(rule)
+  const first = serialize()
+  const next = serialize()
+  expect(next.tools?.[0]?.function.parameters).toEqual(parameters)
+  expect(next.tools).toEqual(first.tools)
+  expect(next.tools).not.toBe(first.tools)
+})
+
+it('reattaches exact strings on each call and leaves old object results detached', () => {
+  const message = createUserMessage({ content: [{ type: 'text', text: 'initial' }], source: { kind: 'user' } })
+  const block = { type: 'text' as const, text: '\u0000slot0\uE000\uD800' }
+  const request = chatRequest({ messages: [{ ...message, content: [block] }] })
+  const first = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(first.messages).toEqual([{ role: 'user', content: block.text }])
+  block.text = 'new text'
+  const second = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(second.messages).toEqual([{ role: 'user', content: block.text }])
+  expect(first.messages).not.toEqual(second.messages)
+})
+
+it('does not probe text or schema getters twice or alias a mutable schema', () => {
+  let reads = 0
+  const text = { type: 'text' as const, get text() { return String(++reads) } }
+  const base = createUserMessage({ content: [{ type: 'text', text: 'base' }], source: { kind: 'user' } })
+  const request = chatRequest({ messages: [{ ...base, content: [text] }] })
+  expect(serializeChatCompletionsRequest(request, DEFAULT_DIALECT).messages).toEqual([{ role: 'user', content: '1' }])
+  expect(JSON.parse(serializeChatCompletionsBody(request, DEFAULT_DIALECT)).messages).toEqual([{ role: 'user', content: '2' }])
+  let schemaReads = 0
+  const parameters = { type: 'object', get title() { return String(++schemaReads) } }
+  const fresh = chatRequest({ messages: [base], tools: [{ ...TOOL, parameters }] })
+  const first = serializeChatCompletionsRequest(fresh, DEFAULT_DIALECT)
+  expect(first.tools?.[0]?.function.parameters === parameters).toBe(false)
+  expect(first.tools?.[0]?.function.parameters).toEqual({ type: 'object', title: '1' })
+  expect(serializeChatCompletionsBody(fresh, DEFAULT_DIALECT)).toContain('"title":"2"')
+  expect(schemaReads).toBe(2)
+})
+
+it('keeps slot order, verbatim UTF-16 and tool arguments in direct fetch bytes', () => {
+  const text = '𐀀\uE000\uE001\uD800\n"\\'
+  const args = '{ "b": 1.50,\n "a": "x" }'
+  const user = createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+  const call = createAssistantMessage({
+    content: [{ type: 'tool-call', id: ToolCallId('c'), name: 'lookup', arguments: args }],
+    source: { provider: 'test', model: model.id },
+  })
+  const request = chatRequest({ system: 's', messages: [user, call, user], tools: [TOOL] })
+  const object = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(serializeChatCompletionsBody(request, DEFAULT_DIALECT)).toBe(JSON.stringify(object))
+  expect(object.messages.slice(1)).toEqual([
+    { role: 'user', content: text },
+    { role: 'assistant', tool_calls: [{ id: 'c', type: 'function', function: { name: 'lookup', arguments: args } }] },
+    { role: 'user', content: text },
+  ])
+})
+
+it('invalidates the projected envelope on nested edits, hooks and replacement dialects', () => {
+  const user = createUserMessage({ content: [{ type: 'text', text: 'question' }], source: { kind: 'user' } })
+  const field = { type: 'string', title: 'first' }
+  const parameters = { type: 'object', properties: { field } }
+  const tools = Object.freeze([{ ...TOOL, parameters }])
+  const input = chatRequest({ messages: [user], tools, temperature: 0.25 })
+  const dialect = { ...DEFAULT_DIALECT, sampling: true }
+  const body = () => serializeChatCompletionsBody(input, dialect)
+  expect(body()).toContain('"title":"first"')
+  field.title = 'second'
+  expect(body()).toContain('"title":"second"')
+  Object.defineProperty(field, 'title', { enumerable: true, get: () => 'third' })
+  expect(body()).toContain('"title":"third"')
+  Object.setPrototypeOf(field, { toJSON: () => ({ type: 'string', title: 'fourth' }) })
+  expect(body()).toContain('"title":"fourth"')
+  expect(body()).toContain('"temperature":0.25')
+  dialect.sampling = false
+  expect(body()).not.toContain('"temperature"')
+  for (const title of ['fifth', 'sixth']) {
+    const frozen = Object.freeze([Object.freeze({ ...TOOL, parameters: Object.freeze({ type: 'object', title }) })])
+    const fresh = chatRequest({ messages: [user], tools: frozen })
+    const result = serializeChatCompletionsBody(fresh, Object.freeze({ ...dialect }))
+    expect(result).toContain(JSON.stringify(title))
+    expect(serializeChatCompletionsBody(fresh, dialect)).toBe(result)
+  }
+})
+
+it('projects the same eager object and fetch string on cold and reused frames', () => {
+  const message = createUserMessage({ content: [{ type: 'text', text: 'one' }], source: { kind: 'user' } })
+  const request = chatRequest({ system: 'top\nline', messages: [message], tools: [TOOL] })
+  const dialect = Object.freeze({ ...DEFAULT_DIALECT })
+  const first = serializeChatCompletionsRequest(request, dialect)
+  const expected = JSON.stringify(first)
+  expect(serializeChatCompletionsBody(request, dialect)).toBe(expected)
+  expect(Object.getOwnPropertyDescriptor(first, 'messages')?.value).toBe(first.messages)
+  expect(Reflect.set(first, 'model', 'changed')).toBe(true)
+  expect(serializeChatCompletionsBody(request, dialect)).toBe(expected)
+  const next = serializeChatCompletionsRequest(request, dialect)
+  expect(JSON.stringify(next)).toBe(expected)
+  expect(first.messages).not.toBe(next.messages)
+  expect(first.tools).not.toBe(next.tools)
+})
+
+it('reads user message accessors in baseline order without serializing the input', () => {
+  const log: string[] = []
+  const block = {
+    get type() { log.push('type'); return 'text' as const },
+    get text() { log.push('text'); return 'value' },
+    toJSON() { throw new Error('unexpected block serialization') },
+  }
+  const message = {
+    ...createUserMessage({ content: [], source: { kind: 'user' } }),
+    get role() { log.push('role'); return 'user' as const },
+    get source() { log.push('source'); return { get kind() { log.push('kind'); return 'user' as const } } },
+    get content() { log.push('content'); return [block] },
+    toJSON() { throw new Error('unexpected message serialization') },
+  }
+  const request = chatRequest({ messages: [message] })
+  const order = ['role', 'role', 'source', 'kind', 'source', 'kind', 'content', 'type',
+    'role', 'role', 'role', 'content', 'type', 'type', 'text']
+  const object = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  expect(log.splice(0)).toEqual(order)
+  expect(object.messages).toEqual([{ role: 'user', content: 'value' }])
+  expect(serializeChatCompletionsBody(request, DEFAULT_DIALECT)).toBe(JSON.stringify(object))
+  expect(log).toEqual(order)
+})
+
+it('shallow-copies schema roots while preserving nested references on the object path', () => {
+  const nested = { title: 'current' }
+  const parameters = { type: 'object', properties: { value: nested } }
+  const user = createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })
+  const request = chatRequest({ messages: [user], tools: [{ ...TOOL, parameters }] })
+  const result = serializeChatCompletionsRequest(request, DEFAULT_DIALECT)
+  const copy = result.tools?.[0]?.function.parameters
+  expect(copy).not.toBe(parameters)
+  expect(copy?.['properties']).toBe(parameters.properties)
+  expect(serializeChatCompletionsBody(request, DEFAULT_DIALECT)).toBe(JSON.stringify(result))
+})
+
+it('captures enabled request fields in baseline order without enumerating unrelated options', () => {
+  const reads: string[] = []
+  const message = createUserMessage({ content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } })
+  const tool = {
+    get name() { reads.push('name'); return 'check' },
+    get description() { reads.push('description'); return 'Check' },
+    get parameters() {
+      reads.push('parameters')
+      return { type: 'object' as const, get unrelated() { reads.push('parameters.unrelated'); return 'copied' } }
+    },
+  }
+  const base = chatRequest({ messages: [message], tools: [tool], system: 'instructions' })
+  const options = new Proxy(Object.defineProperties(base.options, {
+    unused: { enumerable: true, get() { throw new Error('unrelated extension') } },
+    temperature: { enumerable: true, get() { throw new Error('sampling disabled') } },
+  }), {
+    get(target, key, receiver) {
+      reads.push(String(key))
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  const input = {
+    model: base.model,
+    get unrelated() { throw new Error('unrelated request extension') },
+    get options() { reads.push('options'); return options },
+    get maxTokens() { reads.push('maxTokens'); return 400 },
+  }
+  const flags = { ...DEFAULT_DIALECT, sampling: false, stop: true, tools: true, reasoningReplay: 'auto' as const }
+  const body = serializeChatCompletionsRequest(input, flags)
+  const expected = [
+    'options', 'options', 'messages', 'options', 'system', 'options', 'system',
+    'model', 'messages', 'messages', 'outputFormat', 'model', 'options', 'maxTokens', 'maxTokens',
+    'options', 'stop', 'reasoningEffort', 'options', 'tools', 'tools', 'tools', 'name', 'description',
+    'parameters', 'parameters.unrelated', 'toolChoice',
+  ]
+  expect(reads.splice(0)).toEqual(expected)
+  expect(body.tools?.[0]?.function).toEqual({ name: 'check', description: 'Check', parameters: { type: 'object', unrelated: 'copied' } })
+  expect(serializeChatCompletionsBody(input, flags)).toBe(JSON.stringify(body))
+  expect(reads).toEqual(expected)
 })

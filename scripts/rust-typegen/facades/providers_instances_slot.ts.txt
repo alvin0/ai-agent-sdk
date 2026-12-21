@@ -1,0 +1,11 @@
+const host = { agentTask, agentPolicy, resolveGrant, grantSizeError, createToolResultMessage, createUserMessage,
+  publicToolException, renderToolError, toolErrorDisposition, dispatchAuthorizedToolCall, toolFailure,
+  createSpanId, attachNestedToolPort, ProgramWaits, ProgramRun, boundOutput, ToolStages,
+  emitEvent, errorCode, immutableResult, messageOf, now, teardownFailure }
+type Prepared = ReturnType<typeof prepareToolCall>
+type Phase = 'start' | 'commit' | 'exclusive'
+interface Publication {
+  summary: { dispatched: boolean; declined: boolean; concludes: boolean } | null
+  result: ToolExecutionResult
+  concludedBy: string | undefined
+}

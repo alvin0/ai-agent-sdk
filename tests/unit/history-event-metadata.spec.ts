@@ -41,7 +41,7 @@ describe('history event metadata', () => {
     }).seq).toBe(1)
   })
 
-  it('uses the clone after caller getters and retains original ordered tool errors', () => {
+  it('captures the caller event once and retains original ordered tool errors', () => {
     const history = new History()
     const observations: string[] = []
     const changing = {
@@ -49,11 +49,11 @@ describe('history event metadata', () => {
       get name() { observations.push('name'); return 'read' },
       get rawArguments() {
         observations.push('arguments')
-        return observations.length === 4 ? 'detached' : 'preflight'
+        return observations.length === 4 ? 'changed' : 'snapshot'
       },
     }
-    expect(history.append(changing).event).toEqual({ ...toolCall, rawArguments: 'detached' })
-    expect(observations).toEqual(['name', 'arguments', 'name', 'arguments'])
+    expect(history.append(changing).event).toEqual({ ...toolCall, rawArguments: 'snapshot' })
+    expect(observations.sort()).toEqual(['arguments', 'name'])
     expect(() => history.append(malformed({ ...toolCall, name: '\ufeff', rawArguments: 42 })))
       .toThrow("duplicate tool-call event id '" + callId + "'")
     expect(() => history.append(malformed({ ...toolCall, callId: 'another', name: '\ufeff', rawArguments: 42 })))

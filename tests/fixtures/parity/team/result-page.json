@@ -1,0 +1,330 @@
+[
+  {
+    "seed": 2,
+    "member": {
+      "name": "worker",
+      "agentId": "fixture",
+      "kind": "local",
+      "role": "peer",
+      "status": "failed",
+      "deliveries": [
+        "wakeup"
+      ],
+      "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+      "outcome": {
+        "kind": "failed",
+        "status": "timeout",
+        "text": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+        "message": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+        "structured": {
+          "findings": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n"
+        }
+      }
+    },
+    "pages": [
+      {
+        "target": "worker",
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "field": "structured",
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "field": "structured",
+        "offset": 30,
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "field": "error",
+        "offset": 3,
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "offset": 2
+      },
+      {
+        "target": "worker",
+        "field": "wrong"
+      },
+      {
+        "target": "unknown"
+      }
+    ],
+    "expected": [
+      {
+        "value": {
+          "name": "worker",
+          "agentId": "fixture",
+          "kind": "local",
+          "role": "peer",
+          "status": "failed",
+          "deliveries": [
+            "wakeup"
+          ],
+          "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+          "result": {
+            "kind": "failed",
+            "status": "timeout",
+            "message": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+            "text": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα",
+            "structuredTruncated": true,
+            "structuredPreview": "{\"findings\":\"α🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\n… (truncated; read full result) …\n\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\"}"
+          },
+          "page": {
+            "field": "text",
+            "offset": 0,
+            "nextOffset": 145,
+            "totalChars": 188
+          }
+        }
+      },
+      {
+        "value": {
+          "name": "worker",
+          "agentId": "fixture",
+          "kind": "local",
+          "role": "peer",
+          "status": "failed",
+          "deliveries": [
+            "wakeup"
+          ],
+          "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+          "result": {
+            "kind": "failed",
+            "status": "timeout",
+            "message": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+            "text": "",
+            "structuredTruncated": true,
+            "structuredPreview": "{\"findings\":\"α🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα"
+          },
+          "page": {
+            "field": "structured",
+            "offset": 0,
+            "nextOffset": 164,
+            "totalChars": 250
+          }
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "invalid result page offset"
+        }
+      },
+      {
+        "value": {
+          "name": "worker",
+          "agentId": "fixture",
+          "kind": "local",
+          "role": "peer",
+          "status": "failed",
+          "deliveries": [
+            "wakeup"
+          ],
+          "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+          "result": {
+            "kind": "failed",
+            "status": "timeout",
+            "message": "\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα",
+            "text": "",
+            "structuredTruncated": true,
+            "structuredPreview": "{\"findings\":\"α🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\n… (truncated; read full result) …\n\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\"}"
+          },
+          "page": {
+            "field": "error",
+            "offset": 3,
+            "nextOffset": 149,
+            "totalChars": 188
+          }
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "invalid result page offset"
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "invalid result field"
+        }
+      },
+      {
+        "error": {
+          "name": "Error",
+          "message": "unknown A2A member 'unknown'"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 7,
+    "member": {
+      "name": "worker",
+      "agentId": "fixture",
+      "kind": "local",
+      "role": "peer",
+      "status": "failed",
+      "deliveries": [
+        "wakeup"
+      ],
+      "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+      "outcome": {
+        "kind": "failed",
+        "status": "timeout",
+        "text": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+        "message": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+        "structured": {
+          "findings": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n"
+        }
+      }
+    },
+    "pages": [
+      {
+        "target": "worker",
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "field": "structured",
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "field": "structured",
+        "offset": 30,
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "field": "error",
+        "offset": 3,
+        "maxBytes": 256
+      },
+      {
+        "target": "worker",
+        "offset": 2
+      },
+      {
+        "target": "worker",
+        "field": "wrong"
+      },
+      {
+        "target": "unknown"
+      }
+    ],
+    "expected": [
+      {
+        "value": {
+          "name": "worker",
+          "agentId": "fixture",
+          "kind": "local",
+          "role": "peer",
+          "status": "failed",
+          "deliveries": [
+            "wakeup"
+          ],
+          "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+          "result": {
+            "kind": "failed",
+            "status": "timeout",
+            "message": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+            "text": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα",
+            "structuredTruncated": true,
+            "structuredPreview": "{\"findings\":\"α🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\n… (truncated; read full result) …\n\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\"}"
+          },
+          "page": {
+            "field": "text",
+            "offset": 0,
+            "nextOffset": 145,
+            "totalChars": 208
+          }
+        }
+      },
+      {
+        "value": {
+          "name": "worker",
+          "agentId": "fixture",
+          "kind": "local",
+          "role": "peer",
+          "status": "failed",
+          "deliveries": [
+            "wakeup"
+          ],
+          "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+          "result": {
+            "kind": "failed",
+            "status": "timeout",
+            "message": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+            "text": "",
+            "structuredTruncated": true,
+            "structuredPreview": "{\"findings\":\"α🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα"
+          },
+          "page": {
+            "field": "structured",
+            "offset": 0,
+            "nextOffset": 164,
+            "totalChars": 275
+          }
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "invalid result page offset"
+        }
+      },
+      {
+        "value": {
+          "name": "worker",
+          "agentId": "fixture",
+          "kind": "local",
+          "role": "peer",
+          "status": "failed",
+          "deliveries": [
+            "wakeup"
+          ],
+          "error": "α🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα\n… (truncated; read full result) …\n\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\n",
+          "result": {
+            "kind": "failed",
+            "status": "timeout",
+            "message": "\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα🧪\nα",
+            "text": "",
+            "structuredTruncated": true,
+            "structuredPreview": "{\"findings\":\"α🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\n… (truncated; read full result) …\n\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\nα🧪\\n\"}"
+          },
+          "page": {
+            "field": "error",
+            "offset": 3,
+            "nextOffset": 149,
+            "totalChars": 208
+          }
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "invalid result page offset"
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "invalid result field"
+        }
+      },
+      {
+        "error": {
+          "name": "Error",
+          "message": "unknown A2A member 'unknown'"
+        }
+      }
+    ]
+  }
+]

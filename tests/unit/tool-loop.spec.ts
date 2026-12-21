@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { History } from '@alvin0/ai-agent-sdk-core/agent'
 import { AwaitedEventQueue } from '../../packages/core/src/agent/loop/queue.ts'
 import { RunLedger } from '../../packages/core/src/agent/accounting/ledger.ts'
@@ -251,6 +251,21 @@ describe('runTurn', () => {
 
     await expect(pending).rejects.toBe(failure)
     await expect(queue.take()).rejects.toBe(failure)
+  })
+
+  it.each(['allow\0', { toString: () => 'allow' }])('rethrows a malformed approval through the run engine', async answer => {
+    const state = await setup([toolRound([{ id: 'invalid-approval', name: 'echo', arguments: '{"value":1}' }])])
+    async function drain() {
+      for await (const _event of runTurn({
+        registry: state.registry, config: { provider: 'test', model: 'gpt-6-luna' },
+        history: state.history, tools: state.tools,
+        interceptors: [{ name: 'ask', before: async () => ({ kind: 'ask' }) }],
+        approvals: fixedApprovalBroker(answer as never),
+      })) { /* drain */ }
+    }
+    await expect(drain()).rejects.toMatchObject({
+      code: 'INVALID_APPROVAL_DECISION', message: 'invalid approval decision',
+    })
   })
 
   it('does not swallow an approval abort while the event consumer is waiting', async () => {
@@ -2214,4 +2229,68 @@ describe('exhaustion policy configuration', () => {
     expect(() => resolveBounds({ onExhausted: 'carry-on' as never })).toThrow(RangeError)
     expect(() => resolveRuntimeLimits({ onExhausted: 'carry-on' as never })).toThrow(RangeError)
   })
+})
+
+describe('direct turn admission', () => {
+  it('pins the ordinary registry and captures options before the first pull', async () => {
+    const { registry, tools, history, adapter } = await setup([textRound('ok')])
+    const reads: string[] = []
+    const stream = runTurn({
+      registry, config: { provider: 'test', model: 'm' },
+      get tools() { reads.push('tools'); return tools },
+      get history() { reads.push('history'); return history },
+      get system() { reads.push('system'); return 'original' },
+      get hooks() { reads.push('hooks'); return {} },
+    })
+    tools.register(defineTool({ name: 'late', description: 'Late', parameters: { type: 'object' }, execute: () => 'late' }))
+    for await (const _event of stream) { /* drain */ }
+    expect(reads.sort()).toEqual(['history', 'hooks', 'system', 'tools'])
+    expect(adapter.requests[0]?.tools?.map(t => t.name)).toEqual(['echo'])
+  })
+
+  it('includes visible program schemas in the request budget before dispatch', async () => {
+    const { registry, tools, history, adapter } = await setup([textRound('unused')])
+    tools.register(defineTool({ name: 'program', description: 'x'.repeat(4096), parameters: { type: 'object' }, execute: () => 'unused' }))
+    for await (const event of runTurn({
+      registry, tools, history, config: { provider: 'test', model: 'm' }, maxModelRequestBytes: 1024,
+      experimentalPrograms: [{ tool: 'program', allow: ['echo'], maxCalls: 1, exposure: 'code-only' }],
+    })) {
+      if (event.type === 'turn-end') expect(event.outcome.reason).toMatchObject({ failure: { code: 'MODEL_REQUEST_TOO_LARGE' } })
+    }
+    expect(adapter.requests).toHaveLength(0)
+  })
+
+  it('enforces the default 32 MiB request budget without an explicit limit', async () => {
+    const { registry, history, adapter } = await setup([textRound('unused')])
+    let reason
+    for await (const event of runTurn({
+      registry, history, config: { provider: 'test', model: 'm' }, system: 'x'.repeat(32 * 1024 * 1024),
+    })) if (event.type === 'turn-end') reason = event.outcome.reason
+    expect(adapter.requests).toHaveLength(0)
+    expect(reason).toMatchObject({ failure: { code: 'MODEL_REQUEST_TOO_LARGE' } })
+  }, 60_000)
+})
+
+it('removes the parent listener on a failed turn open and preserves the error', async () => {
+  const { registry, history } = await setup([])
+  const { signal } = new AbortController()
+  const add = vi.spyOn(signal, 'addEventListener')
+  const remove = vi.spyOn(signal, 'removeEventListener')
+  const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any')
+  const sentinel = new Error('unavailable accounting')
+  try {
+    Object.defineProperty(AbortSignal, 'any', { configurable: true, value: undefined })
+    const iterator = runTurn({
+      registry, history, signal, config: { provider: 'test', model: 'm' },
+      accounting: { modelInvocation: {}, get recordModelCall() { throw sentinel } } as never,
+    })[Symbol.asyncIterator]()
+    await expect(iterator.next()).rejects.toBe(sentinel)
+    expect(add).toHaveBeenCalledOnce()
+    expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]![1])
+  } finally {
+    if (any) Object.defineProperty(AbortSignal, 'any', any)
+    else Reflect.deleteProperty(AbortSignal, 'any')
+    add.mockRestore()
+    remove.mockRestore()
+  }
 })

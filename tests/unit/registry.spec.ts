@@ -59,10 +59,18 @@ describe('ModelRegistry registration', () => {
         ])
       }
     }
-    const registry = new ModelRegistry({ maxCatalogModels: 1 })
-    registry.registerAdapter(['fake'], new CatalogAdapter(textStream))
-
+    const options = { maxCatalogModels: 1 }
+    const registry = new ModelRegistry(options)
+    options.maxCatalogModels = 2
+    const larger = new ModelRegistry(options)
+    expect(() => new ModelRegistry({ maxCatalogModels: 0 })).toThrow(RangeError)
+    const other = new ModelRegistry(options)
+    for (const target of [registry, larger, other]) {
+      target.registerAdapter(['fake'], new CatalogAdapter(textStream))
+    }
     await expect(registry.listModels('fake')).rejects.toMatchObject({ code: 'INVALID_CATALOG' })
+    await expect(larger.listModels('fake')).resolves.toHaveLength(2)
+    await expect(other.listModels('fake')).resolves.toHaveLength(2)
   })
 
   it('refuses an empty route set', () => {

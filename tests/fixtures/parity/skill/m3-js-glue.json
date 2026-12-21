@@ -1,0 +1,49 @@
+{
+  "candidate": {
+    "id": "local",
+    "name": "Local",
+    "description": "Local instructions",
+    "source": "fixture",
+    "provider": "fixture-provider",
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": true
+    }
+  },
+  "calls": [
+    "list",
+    "duplicate-id",
+    "load:local"
+  ],
+  "summaries": [
+    {
+      "id": "local",
+      "name": "Local",
+      "description": "Local instructions",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": true
+      },
+      "source": "fixture",
+      "provider": "fixture-provider"
+    }
+  ],
+  "options": {
+    "maxCatalogChars": 512,
+    "searchLimit": 12,
+    "maxWholeResourceChars": 10000,
+    "maxManifestChars": 4000,
+    "maxSearchResultChars": 8000,
+    "maxSearchResources": 32,
+    "maxSearchInputChars": 200000,
+    "maxSkills": 1024,
+    "maxDiscoveryBytes": 4194304
+  },
+  "prompt": "Base\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: local\n  name: Local\n  description: Local instructions\n</available_skills>",
+  "tools": [
+    "load_skill",
+    "search_skill_resources",
+    "read_skill_resource"
+  ],
+  "instructions": "do work"
+}

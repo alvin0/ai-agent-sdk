@@ -1,0 +1,38 @@
+[
+  {
+    "value": null,
+    "rendered": "null",
+    "message": "unreachable variant: null"
+  },
+  {
+    "value": "leaf",
+    "rendered": "\"leaf\"",
+    "message": "unreachable variant: \"leaf\""
+  },
+  {
+    "value": {
+      "action": "listen"
+    },
+    "context": "dispatch",
+    "rendered": "{\"action\":\"listen\"}",
+    "message": "unreachable variant in dispatch: {\"action\":\"listen\"}"
+  },
+  {
+    "value": [
+      1,
+      2
+    ],
+    "rendered": "[1,2]",
+    "message": "unreachable variant: [1,2]"
+  },
+  {
+    "context": "",
+    "rendered": "undefined",
+    "message": "unreachable variant in : undefined"
+  },
+  {
+    "context": "exhaustiveness",
+    "rendered": "undefined",
+    "message": "unreachable variant in exhaustiveness: undefined"
+  }
+]

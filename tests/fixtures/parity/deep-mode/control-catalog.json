@@ -1,0 +1,203 @@
+{
+  "seed": 822,
+  "rows": [
+    {
+      "initial": [
+        "read_tool_output",
+        "submit_result"
+      ],
+      "additions": [
+        "work",
+        "request_user_input"
+      ],
+      "late": [
+        "task",
+        "read_tool_output"
+      ],
+      "result": {
+        "names": [
+          "task",
+          "read_tool_output",
+          "work",
+          "request_user_input"
+        ],
+        "schemas": [
+          "task",
+          "read_tool_output",
+          "work",
+          "request_user_input"
+        ]
+      }
+    },
+    {
+      "initial": [
+        "work",
+        "task"
+      ],
+      "additions": [
+        "work",
+        "work"
+      ],
+      "late": [
+        "request_user_input",
+        "read_tool_output"
+      ],
+      "error": "tool name \"work\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "submit_result",
+        "read_tool_output"
+      ],
+      "additions": [
+        "read_tool_output",
+        "task"
+      ],
+      "late": [
+        "task",
+        "read_tool_output"
+      ],
+      "error": "tool name \"read_tool_output\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "submit_result"
+      ],
+      "additions": [
+        "submit_result",
+        "read_tool_output"
+      ],
+      "late": [
+        "submit_result",
+        "work"
+      ],
+      "error": "tool name \"submit_result\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "task",
+        "work"
+      ],
+      "additions": [
+        "request_user_input",
+        "read_tool_output"
+      ],
+      "late": [
+        "read_tool_output"
+      ],
+      "result": {
+        "names": [
+          "request_user_input",
+          "read_tool_output"
+        ],
+        "schemas": [
+          "request_user_input",
+          "read_tool_output"
+        ]
+      }
+    },
+    {
+      "initial": [
+        "request_user_input",
+        "work"
+      ],
+      "additions": [
+        "task",
+        "work"
+      ],
+      "late": [
+        "request_user_input",
+        "submit_result"
+      ],
+      "error": "tool name \"work\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "work",
+        "request_user_input"
+      ],
+      "additions": [
+        "submit_result",
+        "work"
+      ],
+      "late": [
+        "work",
+        "read_tool_output"
+      ],
+      "error": "tool name \"work\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "submit_result",
+        "work"
+      ],
+      "additions": [
+        "submit_result",
+        "submit_result"
+      ],
+      "late": [
+        "read_tool_output",
+        "task"
+      ],
+      "error": "tool name \"submit_result\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "request_user_input",
+        "submit_result"
+      ],
+      "additions": [
+        "request_user_input",
+        "submit_result"
+      ],
+      "late": [
+        "request_user_input"
+      ],
+      "error": "tool name \"request_user_input\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "request_user_input",
+        "task"
+      ],
+      "additions": [
+        "submit_result",
+        "request_user_input"
+      ],
+      "late": [
+        "request_user_input",
+        "read_tool_output"
+      ],
+      "error": "tool name \"request_user_input\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "request_user_input",
+        "read_tool_output"
+      ],
+      "additions": [
+        "read_tool_output",
+        "submit_result"
+      ],
+      "late": [
+        "submit_result",
+        "task"
+      ],
+      "error": "tool name \"read_tool_output\" is reserved by the selected agent mode"
+    },
+    {
+      "initial": [
+        "request_user_input"
+      ],
+      "additions": [
+        "request_user_input",
+        "request_user_input"
+      ],
+      "late": [
+        "read_tool_output",
+        "request_user_input"
+      ],
+      "error": "tool name \"request_user_input\" is reserved by the selected agent mode"
+    }
+  ]
+}

@@ -30,7 +30,8 @@ wire-anthropic-messages = ["ai-agent-sdk-core/wire-anthropic-messages"]
 wire-gemini-interactions = ["ai-agent-sdk-core/wire-gemini-interactions"]
 
 [dependencies]
-ai-agent-sdk-core = { path = "../core" }
+ai-agent-sdk-core = { path = "../core", features = ["decision", "js-glue"] }
+libloading = "=0.9.1"
 napi = { version = "=3.16.3", default-features = false, features = ["compat-mode", "napi8"] }
 napi-derive = "=3.7.2"
 

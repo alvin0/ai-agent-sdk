@@ -1,0 +1,345 @@
+{
+  "seed": 4580,
+  "rows": [
+    {
+      "input": {
+        "path": "C:x.json:backup",
+        "content": "﻿\"ok\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.JſON",
+        "content": "[1,]",
+        "disabled": false
+      },
+      "syntax": "Unexpected token ']', \"[1,]\" is not valid JSON",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"x.JſON\": Unexpected token ']', \"[1,]\" is not valid JSON; line 1, column 4. Near: \"[1,]\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "x.json.txt",
+        "content": "﻿﻿{}",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.JſON",
+        "content": "42e400",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "C:x.json:backup",
+        "content": "\"🎼\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json.txt",
+        "content": "[1,]",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json",
+        "content": "﻿\"ok\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json\n",
+        "content": "{\"ok\": }",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json.txt",
+        "content": "{ \"key\": true }",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json",
+        "content": "[1,]",
+        "disabled": false
+      },
+      "syntax": "Unexpected token ']', \"[1,]\" is not valid JSON",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"x.json\": Unexpected token ']', \"[1,]\" is not valid JSON; line 1, column 4. Near: \"[1,]\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "C:x.json:backup",
+        "content": "\"\\ud800\"",
+        "disabled": true
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json",
+        "content": "﻿\"ok\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "dir\\x.JSON . :data",
+        "content": "﻿\"ok\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json",
+        "content": "﻿{\n\"key\": [1 2]}",
+        "disabled": true
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json\n",
+        "content": "\"🎼\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "dir\\x.JSON . :data",
+        "content": "﻿﻿{}",
+        "disabled": false
+      },
+      "syntax": "Unexpected token '﻿', \"﻿{}\" is not valid JSON",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"dir\\\\x.JSON\": Unexpected token '﻿', \"﻿{}\" is not valid JSON; line 1, column 2. Near: \"﻿﻿{}\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "x.json.txt",
+        "content": "",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌x.json",
+        "content": "[1,]",
+        "disabled": false
+      },
+      "syntax": "Unexpected token ']', \"[1,]\" is not valid JSON",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌\": Unexpected token ']', \"[1,]\" is not valid JSON; line 1, column 4. Near: \"[1,]\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "dir\\x.JSON . :data",
+        "content": "\"\\ud800\"",
+        "disabled": true
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌x.json",
+        "content": "\"🎼\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.JſON",
+        "content": "",
+        "disabled": false
+      },
+      "syntax": "Unexpected end of JSON input",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"x.JſON\": Unexpected end of JSON input; line 1, column 1. Near: \"\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "C:x.json:backup",
+        "content": "{ \"key\": true }",
+        "disabled": true
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json/./",
+        "content": "{\"topic\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"where\":#}",
+        "disabled": true
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json\n",
+        "content": "\"\\ud800\"",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌x.json",
+        "content": "{ \"key\": true }",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"x.json\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "x.JſON",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"x.JſON\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "x.json/./",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"x.json\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "C:x.json:backup",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"C:x.json\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "dir\\x.JSON . :data",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"dir\\\\x.JSON\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "x.json\n",
+        "content": "{",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "dir.json/foo",
+        "content": "{",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "x.json.txt",
+        "content": "{",
+        "disabled": false
+      },
+      "outcome": null
+    },
+    {
+      "input": {
+        "path": "🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌x.json",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌🙌\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    },
+    {
+      "input": {
+        "path": "a.json",
+        "content": "{",
+        "disabled": false
+      },
+      "syntax": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      "outcome": {
+        "name": "ToolError",
+        "code": "INVALID_ARGUMENTS",
+        "message": "Invalid JSON in \"a.json\": Expected property name or '}' in JSON at position 1 (line 1 column 2); line 1, column 2. Near: \"{\". Fix the JSON and retry; no file was written."
+      }
+    }
+  ]
+}

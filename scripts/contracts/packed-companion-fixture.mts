@@ -8,7 +8,7 @@ export type PackedCompanion = typeof packedCompanions[number]
 const probes = {
   a2a: {
     fixture: 'packages/a2a/fixtures/node/companion-policy.mjs', extension: 'mjs',
-    run: 'runCompanionFixture', getter: 'getA2ARustRuntime', className: 'A2AStream', method: 'event',
+    run: 'runCompanionFixture', getter: 'getA2ARustRuntime', method: 'a2aLinkJs',
   },
   mcp: {
     fixture: 'packages/mcp/fixtures/shared/smoke.mjs', extension: 'js',
@@ -16,7 +16,7 @@ const probes = {
   },
   sandbox: {
     fixture: 'scripts/fixtures/packed-companion/sandbox.mjs', extension: 'js',
-    run: 'runCompanionFixture', getter: 'getSandboxRuntime', method: 'sandboxGrantPlan',
+    run: 'runCompanionFixture', getter: 'getSandboxRuntime', method: 'sandboxCall',
   },
 } as const
 

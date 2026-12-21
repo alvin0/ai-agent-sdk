@@ -1,0 +1,62 @@
+[
+  [
+    "before",
+    "standard",
+    [
+      "original"
+    ]
+  ],
+  [
+    "checkpoint",
+    [
+      "additional",
+      "original"
+    ]
+  ],
+  [
+    "retry",
+    "CHECKPOINT_FAILED",
+    "history checkpoint failed: first checkpoint failed"
+  ],
+  [
+    "before",
+    "standard",
+    [
+      "original"
+    ]
+  ],
+  [
+    "checkpoint",
+    [
+      "additional",
+      "original"
+    ]
+  ],
+  [
+    "span",
+    {
+      "messageCount": 2,
+      "lastMessageId": "original",
+      "system": "Work as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+      "messages": [
+        {
+          "role": "user",
+          "producer": "user",
+          "text": "additional"
+        },
+        {
+          "role": "user",
+          "producer": "user",
+          "text": "original"
+        }
+      ]
+    }
+  ],
+  [
+    "stream",
+    [
+      "additional",
+      "original"
+    ]
+  ]
+]

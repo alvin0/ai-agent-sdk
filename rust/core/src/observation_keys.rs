@@ -2,9 +2,9 @@ mod redaction;
 
 pub use redaction::{ObservationRedactionScanner, redact_inline_secrets};
 
-const SECRET: u32 = 1;
-const CONTENT: u32 = 2;
-const SAFE_HEADER: u32 = 4;
+pub(crate) const SECRET: u32 = 1;
+pub(crate) const CONTENT: u32 = 2;
+pub(crate) const SAFE_HEADER: u32 = 4;
 
 const SECRET_FRAGMENTS: [&str; 7] = [
     "apikey",
@@ -15,6 +15,15 @@ const SECRET_FRAGMENTS: [&str; 7] = [
     "password",
     "sessionsecret",
 ];
+
+/// Match ECMAScript lowercasing for the ASCII letters and digits retained in observation keys.
+pub fn normalize_observation_key(value: &str) -> String {
+    value
+        .to_lowercase()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
 
 /// Classify a host-normalized observation key (or a lowercased header name).
 pub fn observation_key_flags(key: &str) -> u32 {

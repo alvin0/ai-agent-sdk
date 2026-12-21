@@ -1,0 +1,227 @@
+[
+  {
+    "input": [
+      {
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "fixture"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "source": {
+          "kind": "model"
+        },
+        "content": [
+          {
+            "type": "tool-call",
+            "id": "𐀀",
+            "name": "tool",
+            "arguments": "{}"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "fixture"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "source": {
+          "kind": "tool",
+          "callId": "𐀀"
+        },
+        "content": [
+          {
+            "type": "tool-result",
+            "toolCallId": "𐀀",
+            "content": []
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "fixture"
+          }
+        ]
+      }
+    ],
+    "pairing": [
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      3,
+      2,
+      0,
+      1,
+      1,
+      0,
+      0
+    ],
+    "prefixes": [
+      [
+        1,
+        2,
+        3,
+        4
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ]
+  },
+  {
+    "input": [
+      {
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "fixture"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "source": {
+          "kind": "tool",
+          "callId": "missing"
+        },
+        "content": [
+          {
+            "type": "tool-result",
+            "toolCallId": "missing",
+            "content": []
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "fixture"
+          }
+        ]
+      }
+    ],
+    "pairing": [
+      1,
+      2,
+      0,
+      1,
+      1,
+      0,
+      0
+    ],
+    "prefixes": [
+      [],
+      [],
+      []
+    ]
+  },
+  {
+    "input": [
+      {
+        "role": "user",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "fixture"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "source": {
+          "kind": "model"
+        },
+        "content": [
+          {
+            "type": "tool-call",
+            "id": "a",
+            "name": "tool",
+            "arguments": "{}"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "source": {
+          "kind": "tool",
+          "callId": "a"
+        },
+        "content": [
+          {
+            "type": "tool-result",
+            "toolCallId": "a",
+            "content": []
+          }
+        ]
+      }
+    ],
+    "pairing": [
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      2,
+      2,
+      0,
+      1,
+      1,
+      0,
+      0
+    ],
+    "prefixes": [
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ]
+  }
+]

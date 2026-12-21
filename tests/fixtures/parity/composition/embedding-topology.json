@@ -1,0 +1,14 @@
+{
+  "before": [
+    "shared"
+  ],
+  "wins": true,
+  "after": [
+    "shared",
+    "alternate"
+  ],
+  "failure": "EMBEDDING_REGISTRATION_DISPOSED",
+  "final": [
+    "alternate"
+  ]
+}

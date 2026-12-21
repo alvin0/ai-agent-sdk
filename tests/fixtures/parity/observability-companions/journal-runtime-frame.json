@@ -1,0 +1,210 @@
+{
+  "batch": {
+    "id": "recorded-delivery",
+    "resource": {
+      "sdkName": "ai-agent-sdk",
+      "sdkVersion": "test",
+      "runtime": "node"
+    },
+    "events": [
+      {
+        "schemaVersion": 1,
+        "eventId": "0123456789abcdef0123456789abcdef",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "point",
+        "priority": "normal",
+        "monotonicMs": 0,
+        "occurredAt": "2026-12-04T03:00:00.000Z",
+        "correlation": {
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "spanId": "0123456789abcdef",
+          "parentSpanId": null,
+          "runId": "fixture-run"
+        },
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "test",
+          "runtime": "node"
+        },
+        "data": {
+          "text": "héllo 🐱"
+        }
+      }
+    ],
+    "runRecords": [
+      {
+        "kind": "run-terminal-record",
+        "runId": "fixture-run",
+        "traceId": "1123456789abcdef0123456789abcdef",
+        "startedAt": "2026-12-04T03:00:00.000Z",
+        "endedAt": "2026-12-04T03:00:00.000Z",
+        "durationMs": 0,
+        "status": "success",
+        "usage": {},
+        "modelCalls": [],
+        "toolSourceSnapshots": [],
+        "operationCounts": {},
+        "errors": []
+      }
+    ]
+  },
+  "frames": [
+    {
+      "captured": {
+        "kind": "event",
+        "id": "0123456789abcdef0123456789abcdef",
+        "key": "event:0123456789abcdef0123456789abcdef",
+        "payloadJson": "{\"schemaVersion\":1,\"eventId\":\"0123456789abcdef0123456789abcdef\",\"sequence\":1,\"name\":\"sdk.model.call\",\"phase\":\"point\",\"priority\":\"normal\",\"monotonicMs\":0,\"occurredAt\":\"2026-12-04T03:00:00.000Z\",\"correlation\":{\"traceId\":\"1123456789abcdef0123456789abcdef\",\"spanId\":\"0123456789abcdef\",\"parentSpanId\":null,\"runId\":\"fixture-run\"},\"resource\":{\"sdkName\":\"ai-agent-sdk\",\"sdkVersion\":\"test\",\"runtime\":\"node\"},\"data\":{\"text\":\"héllo 🐱\"}}",
+        "payloadHash": "bf2d9bcaaa9e94d4423d6797ebd7046679ec634d56a1a097618c14f676fa571e",
+        "line": "{\"schemaVersion\":1,\"itemKind\":\"event\",\"itemId\":\"0123456789abcdef0123456789abcdef\",\"payloadJson\":\"{\\\"schemaVersion\\\":1,\\\"eventId\\\":\\\"0123456789abcdef0123456789abcdef\\\",\\\"sequence\\\":1,\\\"name\\\":\\\"sdk.model.call\\\",\\\"phase\\\":\\\"point\\\",\\\"priority\\\":\\\"normal\\\",\\\"monotonicMs\\\":0,\\\"occurredAt\\\":\\\"2026-12-04T03:00:00.000Z\\\",\\\"correlation\\\":{\\\"traceId\\\":\\\"1123456789abcdef0123456789abcdef\\\",\\\"spanId\\\":\\\"0123456789abcdef\\\",\\\"parentSpanId\\\":null,\\\"runId\\\":\\\"fixture-run\\\"},\\\"resource\\\":{\\\"sdkName\\\":\\\"ai-agent-sdk\\\",\\\"sdkVersion\\\":\\\"test\\\",\\\"runtime\\\":\\\"node\\\"},\\\"data\\\":{\\\"text\\\":\\\"héllo 🐱\\\"}}\",\"sha256\":\"bf2d9bcaaa9e94d4423d6797ebd7046679ec634d56a1a097618c14f676fa571e\"}\n",
+        "priority": "normal"
+      },
+      "read": {
+        "segment": "journal.jsonl",
+        "line": 1,
+        "kind": "event",
+        "id": "0123456789abcdef0123456789abcdef",
+        "key": "event:0123456789abcdef0123456789abcdef",
+        "item": {
+          "schemaVersion": 1,
+          "eventId": "0123456789abcdef0123456789abcdef",
+          "sequence": 1,
+          "name": "sdk.model.call",
+          "phase": "point",
+          "priority": "normal",
+          "monotonicMs": 0,
+          "occurredAt": "2026-12-04T03:00:00.000Z",
+          "correlation": {
+            "traceId": "1123456789abcdef0123456789abcdef",
+            "spanId": "0123456789abcdef",
+            "parentSpanId": null,
+            "runId": "fixture-run"
+          },
+          "resource": {
+            "sdkName": "ai-agent-sdk",
+            "sdkVersion": "test",
+            "runtime": "node"
+          },
+          "data": {
+            "text": "héllo 🐱"
+          }
+        },
+        "payloadJson": "{\"schemaVersion\":1,\"eventId\":\"0123456789abcdef0123456789abcdef\",\"sequence\":1,\"name\":\"sdk.model.call\",\"phase\":\"point\",\"priority\":\"normal\",\"monotonicMs\":0,\"occurredAt\":\"2026-12-04T03:00:00.000Z\",\"correlation\":{\"traceId\":\"1123456789abcdef0123456789abcdef\",\"spanId\":\"0123456789abcdef\",\"parentSpanId\":null,\"runId\":\"fixture-run\"},\"resource\":{\"sdkName\":\"ai-agent-sdk\",\"sdkVersion\":\"test\",\"runtime\":\"node\"},\"data\":{\"text\":\"héllo 🐱\"}}"
+      }
+    },
+    {
+      "captured": {
+        "kind": "run-terminal-record",
+        "id": "fixture-run",
+        "key": "run-terminal-record:fixture-run",
+        "payloadJson": "{\"kind\":\"run-terminal-record\",\"runId\":\"fixture-run\",\"traceId\":\"1123456789abcdef0123456789abcdef\",\"startedAt\":\"2026-12-04T03:00:00.000Z\",\"endedAt\":\"2026-12-04T03:00:00.000Z\",\"durationMs\":0,\"status\":\"success\",\"usage\":{},\"modelCalls\":[],\"toolSourceSnapshots\":[],\"operationCounts\":{},\"errors\":[]}",
+        "payloadHash": "5d1a51e84b1d0836c907ea0547fd7485a4b1c8bc6750e04c644c38f3f4bb94aa",
+        "line": "{\"schemaVersion\":1,\"itemKind\":\"run-terminal-record\",\"itemId\":\"fixture-run\",\"payloadJson\":\"{\\\"kind\\\":\\\"run-terminal-record\\\",\\\"runId\\\":\\\"fixture-run\\\",\\\"traceId\\\":\\\"1123456789abcdef0123456789abcdef\\\",\\\"startedAt\\\":\\\"2026-12-04T03:00:00.000Z\\\",\\\"endedAt\\\":\\\"2026-12-04T03:00:00.000Z\\\",\\\"durationMs\\\":0,\\\"status\\\":\\\"success\\\",\\\"usage\\\":{},\\\"modelCalls\\\":[],\\\"toolSourceSnapshots\\\":[],\\\"operationCounts\\\":{},\\\"errors\\\":[]}\",\"sha256\":\"5d1a51e84b1d0836c907ea0547fd7485a4b1c8bc6750e04c644c38f3f4bb94aa\"}\n",
+        "priority": "critical"
+      },
+      "read": {
+        "segment": "journal.jsonl",
+        "line": 2,
+        "kind": "run-terminal-record",
+        "id": "fixture-run",
+        "key": "run-terminal-record:fixture-run",
+        "item": {
+          "kind": "run-terminal-record",
+          "runId": "fixture-run",
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "startedAt": "2026-12-04T03:00:00.000Z",
+          "endedAt": "2026-12-04T03:00:00.000Z",
+          "durationMs": 0,
+          "status": "success",
+          "usage": {},
+          "modelCalls": [],
+          "toolSourceSnapshots": [],
+          "operationCounts": {},
+          "errors": []
+        },
+        "payloadJson": "{\"kind\":\"run-terminal-record\",\"runId\":\"fixture-run\",\"traceId\":\"1123456789abcdef0123456789abcdef\",\"startedAt\":\"2026-12-04T03:00:00.000Z\",\"endedAt\":\"2026-12-04T03:00:00.000Z\",\"durationMs\":0,\"status\":\"success\",\"usage\":{},\"modelCalls\":[],\"toolSourceSnapshots\":[],\"operationCounts\":{},\"errors\":[]}"
+      }
+    }
+  ],
+  "receipt": {
+    "batchId": "recorded-delivery",
+    "keys": [
+      "event:0123456789abcdef0123456789abcdef",
+      "run-terminal-record:fixture-run"
+    ],
+    "payloadHash": "049aa29f1035c78827d1e2413afbdcd077498759cebf11870d61f4d62434486b",
+    "acknowledgment": {
+      "batchId": "recorded-delivery",
+      "acceptedEventIds": [
+        "0123456789abcdef0123456789abcdef"
+      ],
+      "acceptedRunIds": [
+        "fixture-run"
+      ]
+    }
+  },
+  "captureFailure": {
+    "name": "NodeObservationError",
+    "message": "invalid runtime journal item",
+    "code": "OBSERVABILITY_JOURNAL_CORRUPT"
+  },
+  "parseFailure": {
+    "name": "Error",
+    "message": "invalid frame"
+  },
+  "options": {
+    "input": {
+      "rootDir": "./recorded-journal",
+      "mode": "reliable",
+      "maxSegmentBytes": 4096
+    },
+    "expected": {
+      "id": "journal",
+      "rootDir": "./recorded-journal",
+      "mode": "reliable",
+      "maxSegmentBytes": 4096,
+      "maxRetainedBytes": 1073741824,
+      "acknowledgedRetentionMs": 604800000,
+      "syncIntervalMs": 100,
+      "syncRecordCount": 256,
+      "supportedBoundaries": [
+        "local-durable"
+      ]
+    },
+    "failures": [
+      [
+        {
+          "rootDir": "",
+          "mode": "reliable"
+        },
+        {
+          "name": "TypeError",
+          "message": "observation journal rootDir must be explicit and non-empty"
+        }
+      ],
+      [
+        {
+          "rootDir": ".",
+          "mode": "audit",
+          "now": null
+        },
+        {
+          "name": "TypeError",
+          "message": "journal now must be a function"
+        }
+      ],
+      [
+        {
+          "rootDir": ".",
+          "mode": "audit",
+          "syncRecordCount": 0
+        },
+        {
+          "name": "RangeError",
+          "message": "syncRecordCount must be a positive safe integer"
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+//! Portable coordination policies for local and managed teams.
+
+mod arguments;
+mod board;
+pub mod board_driver;
+pub(crate) mod board_tools;
+pub mod compact_results;
+mod composed;
+pub mod composed_runtime;
+pub mod coordination;
+pub mod deadline;
+pub mod features;
+pub(crate) mod forum;
+pub mod guidance_text;
+pub(crate) mod memory;
+pub use board::Board;
+mod delegation;
+pub mod join;
+mod lifecycle;
+mod managed_batch;
+pub(crate) use managed_batch::{compact_worker_error, compact_worker_warnings};
+pub(crate) mod managed_catalog;
+mod managed_close;
+pub(crate) mod managed_collaboration;
+pub(crate) mod managed_prompt;
+mod managed_scheduling;
+mod managed_settlements;
+pub(crate) mod settlement_queue;
+pub(crate) use validation::{check_context, validate_member_name};
+pub(crate) mod host_ports;
+pub(crate) mod host_receipts;
+mod managed_spawn;
+mod managed_state;
+pub mod member_support;
+mod notices;
+mod ordered;
+mod policy;
+mod progress;
+mod prompt;
+mod receipts;
+pub(crate) mod result_page;
+mod validation;
+pub mod wake;
+pub mod worker;
+
+pub use notices::Notices;
+pub use ordered::OrderedSlots;
+pub use policy::dispatch;
+pub use receipts::Receipts;
+
+mod roster;
+pub use roster::Roster;
+
+mod remote;
+pub use remote::{remote_task, send_remote};
+
+mod batch_task;
+mod input_task;
+mod observation;
+mod progress_state;
+mod surface;
+mod surface_model;
+pub use surface::TeamSurface;
+pub(crate) use surface_model::inheritable_tool_name;
+pub(crate) use surface_model::{Dependency, dependency_page_text, dependency_summary, owned_batch_payload};

@@ -1,0 +1,92 @@
+{
+  "sources": [
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "app",
+    "user",
+    "assistant",
+    "agent-message",
+    "app",
+    "a2a-message",
+    "user"
+  ],
+  "rows": [
+    {
+      "length": 32,
+      "from": 30,
+      "changed": false,
+      "unanswered": false
+    },
+    {
+      "length": 33,
+      "from": 31,
+      "changed": true,
+      "unanswered": true
+    },
+    {
+      "length": 34,
+      "from": 32,
+      "changed": true,
+      "unanswered": false
+    },
+    {
+      "length": 35,
+      "from": 33,
+      "changed": true,
+      "unanswered": false
+    },
+    {
+      "length": 36,
+      "from": 34,
+      "changed": true,
+      "unanswered": false
+    },
+    {
+      "length": 37,
+      "from": 35,
+      "changed": true,
+      "unanswered": false
+    },
+    {
+      "length": 38,
+      "from": 36,
+      "changed": true,
+      "unanswered": true
+    },
+    {
+      "length": 38,
+      "from": 0,
+      "changed": true,
+      "unanswered": true
+    }
+  ]
+}

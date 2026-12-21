@@ -141,7 +141,7 @@ describe('protocol-openai-chat-completions public surface', () => {
     expect(pkg.exports['.']).toEqual({
       types: './dist/index.d.ts',
       workerd: './dist-edge/index.js',
-      'edge-light': './dist/index.js',
+      'edge-light': './dist-edge-light/index.js',
       worker: './dist-web/index.js',
       browser: './dist-web/index.js',
       deno: './dist-web/index.js',
@@ -183,16 +183,18 @@ describe('protocol-openai-chat-completions carries nothing Copilot-specific', ()
     // Named explicitly: a renamed or relocated module must update this list
     // rather than silently drop out of the scan.
     expect(files).toEqual([
-      'chat-policy.ts',
       'contract.ts',
       'errors.ts',
       'index.ts',
+      'internal/history-reads.ts',
+      'internal/json.ts',
+      'internal/media.ts',
+      'internal/packet.ts',
       'internal/rust-runtime.ts',
+      'internal/slot-output.ts',
       'protocol.ts',
       'reasoning.ts',
-      'request-messages.ts',
       'serialize.ts',
-      'stream-support.ts',
       'think-tags.ts',
       'translate.ts',
       'wire.ts',

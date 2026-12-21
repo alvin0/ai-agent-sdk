@@ -1,0 +1,43 @@
+{
+  "inputs": [
+    {
+      "provider": "fixture",
+      "model": "text-embedding-3-small",
+      "dimensions": 4
+    },
+    {
+      "provider": "fixture",
+      "model": "text-embedding-3-small",
+      "dimensions": 4
+    },
+    {
+      "provider": "fixture",
+      "model": "text-embedding-3-small",
+      "dimensions": 8
+    },
+    {
+      "provider": "fixture",
+      "model": "text-embedding-3-small",
+      "dimensions": 4
+    },
+    {
+      "provider": "fixture",
+      "model": "text-embedding-3-small",
+      "dimensions": 16
+    },
+    {
+      "provider": "fixture",
+      "model": "text-embedding-3-small",
+      "dimensions": 8
+    }
+  ],
+  "references": [
+    0,
+    0,
+    1,
+    0,
+    2,
+    3
+  ],
+  "cached": 2
+}

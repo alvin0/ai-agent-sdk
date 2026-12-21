@@ -164,3 +164,146 @@ describe('history admission indexes', () => {
     expect(history.append(completed('detached')).seq).toBe(4)
   })
 })
+
+describe('detached append prefix', () => {
+  it('preserves detached identities and ID claims across a change of operation', () => {
+    const history = new History()
+    const first = history.append(user('one'))
+    const input = createTextMessage('two')
+    const block = { type: 'text' as const, text: 'two' }
+    const second = history.append({ kind: 'user', message: { ...input, content: [block] } })
+    block.text = 'changed'
+    expect(history.entries()[0]).toBe(first)
+    expect(history.entries()[1]).toBe(second)
+    expect(second.event).toMatchObject({ message: { content: [{ text: 'two' }] } })
+    expect(Object.isFrozen(second)).toBe(true)
+    expect(Object.isFrozen(second.event)).toBe(true)
+    expect(() => history.append(second.event)).toThrow(/duplicate message id/)
+    const [third] = history.appendBatch([{ event: user('three') }])
+    expect(third?.seq).toBe(3)
+    expect(history.entries()[0]).toBe(first)
+    expect(history.entries()[1]).toBe(second)
+    expect(history.messages().map(m => m.id)).toEqual([expect.any(String), input.id, expect.any(String)])
+  })
+
+  it('preserves UTF-16 text and exact cumulative bytes through promotion', () => {
+    const events = [user('日本語\uE000'), user('\ud800\n🪴'), user('last')]
+    const sizes = events.map((event, index) => new TextEncoder().encode(
+      JSON.stringify({ seq: index + 1, event, surfaceOp: 'append' }),
+    ).byteLength)
+    const history = new History({ maxBytes: sizes[0]! + sizes[1]!, maxEntryBytes: Math.max(...sizes) })
+    const prefix = [history.append(events[0]!), history.append(events[1]!)]
+    expect(() => history.append(events[2]!)).toThrow(RangeError)
+    expect(history.entries()).toEqual(prefix)
+    expect(history.snapshot().entries.map(row => row.event)).toEqual(events.slice(0, 2))
+  })
+
+  it('keeps omitted JSON fields observable and validates the actual clone', () => {
+    const history = new History()
+    history.append(user('seed'))
+    const message = createTextMessage('two')
+    const extra = { ...message, extension: undefined }
+    const second = history.append({ kind: 'user', message: extra })
+    expect(second.event.kind === 'user' && Object.hasOwn(second.event.message, 'extension')).toBe(true)
+    expect(history.entries()[1]).toBe(second)
+  })
+})
+
+describe('mixed history writes', () => {
+  it('keeps references, extension keys and aliasing across tool turns and hydration', () => {
+    const history = new History()
+    const callId = 'chart'
+    const image = { type: 'image', source: { kind: 'file', fileId: 'chart-id' } }
+    const source = { kind: 'model', provider: 'fixture', model: 'gpt-6-luna' }
+    const events = [
+      user('before'),
+      { kind: 'assistant', message: { id: 'a', role: 'assistant', source, content: [
+        { type: 'reasoning', kind: 'summary', text: 'Read the chart.' },
+        { type: 'tool-call', id: callId, name: 'read', arguments: '{}' },
+      ] }, usage: { inputTokens: 12, outputTokens: 7 } },
+      { kind: 'tool-call', callId, name: 'read', rawArguments: '{}' },
+      { kind: 'tool-result', callId, message: { id: 'r', role: 'user', source: { kind: 'tool', callId },
+        content: [{ type: 'tool-result', toolCallId: callId, content: [image] }] },
+        result: { isError: false, content: [image], value: null } },
+      { kind: 'assistant', message: { id: 'answer', role: 'assistant', source,
+        trace: { tag: '日本語\ud800' }, content: [{ type: 'text', text: 'Done.' }] } },
+      user('after'),
+    ] as HistoryEvent[]
+    const expected = JSON.stringify(events)
+    const rows = events.map(event => history.append(event))
+    image.source.fileId = 'changed'
+    const entry = rows[3]!.event
+    if (entry.kind !== 'tool-result') throw new Error('expected tool result')
+    const block = entry.message.content[0]!
+    if (block.type !== 'tool-result') throw new Error('expected result block')
+    expect(block.content[0]).toBe(entry.result.content[0])
+    expect(Object.isFrozen(entry.result.content[0])).toBe(true)
+    expect(JSON.stringify(history.entries().map(row => row.event))).toBe(expected)
+    expect(JSON.stringify(history.snapshot().entries.map(row => row.event))).toBe(expected)
+    expect(history.entries()[3]).toBe(rows[3])
+    expect(() => history.append(events[2]!)).toThrow("duplicate tool-call event id 'chart'")
+  })
+})
+
+describe('history graph capture', () => {
+  it('retains aliases across small and overflow capture worklists', () => {
+    const items = Array.from({ length: 40 }, (_, index) => ({ index }))
+    const message = { ...createTextMessage('aliases'), items: [...items, items[0], items[39]] }
+    const { event } = new History().append({ kind: 'user', message })
+    if (event.kind !== 'user') throw new Error('expected user')
+    const stored = (event.message as typeof message).items
+    expect(stored[40]).toBe(stored[0])
+    expect(stored[41]).toBe(stored[39])
+    expect(stored[41]).not.toBe(items[39])
+    expect(Object.isFrozen(stored[41])).toBe(true)
+  })
+
+  it('defers accessor reads to the intrinsic clone and preserves unusual own keys', () => {
+    const h = new History()
+    let reads = 0
+    const shared = { id: 4 }
+    const extension = { a: shared, b: shared, get value() { reads++; return 'first' } }
+    const message = { ...createTextMessage('test'), extension, ['__proto__']: 'own' }
+    const stored = h.append({ kind: 'user', message })
+    expect(reads).toBe(1)
+    if (stored.event.kind !== 'user') throw new Error('expected user')
+    const result = stored.event.message as typeof message
+    expect(Object.getOwnPropertyDescriptor(result, '__proto__')?.value).toBe('own')
+    expect(result.extension.a).toBe(result.extension.b)
+    expect(result.extension.a).not.toBe(shared)
+    expect(result.extension.value).toBe('first')
+    expect(Object.isFrozen(result.extension.a)).toBe(true)
+  })
+
+  it('preserves hidden properties, proxy rejection and failed-write isolation like structuredClone', () => {
+    const h = new History()
+    const message = { ...createTextMessage('test'), extension: { value: 1 } }
+    let hidden = 0
+    Object.defineProperty(message, 'hidden', { get() { hidden++; return 'ignored' } })
+    expect(() => h.append({ kind: 'user', message: new Proxy(message, {}) })).toThrow()
+    expect(h.entries()).toHaveLength(0)
+    const row = h.append({ kind: 'user', message })
+    if (row.event.kind !== 'user') throw new Error('expected user')
+    expect(row.seq).toBe(1)
+    expect(Object.hasOwn(row.event.message, 'hidden')).toBe(false)
+    expect(hidden).toBe(0)
+    message.extension.value = 2
+    expect(row.event.message).toMatchObject({ extension: { value: 1 } })
+  })
+})
+
+it.each([1, 2])('preserves the exact byte budget after materializing %i compact rows', count => {
+  const events = [user('á🪴'), user('two'), user('last')].slice(0, count + 1)
+  const sizes = events.map((event, i) => new TextEncoder().encode(
+    JSON.stringify({ seq: i + 1, event, surfaceOp: 'append' }),
+  ).byteLength)
+  const maxBytes = sizes.reduce((sum, size) => sum + size, 0)
+  for (const limit of [maxBytes, maxBytes - 1]) {
+    const history = new History({ maxEntryBytes: Math.max(...sizes), maxBytes: limit })
+    for (const event of events.slice(0, count)) history.append(event)
+    expect(history.snapshot().entries).toHaveLength(count)
+    const append = () => history.append(events[count]!)
+    if (limit === maxBytes) expect(append().seq).toBe(count + 1)
+    else expect(append).toThrow(`history reached its ${limit}-byte limit`)
+  }
+})

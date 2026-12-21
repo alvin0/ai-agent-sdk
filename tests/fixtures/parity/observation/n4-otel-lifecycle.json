@@ -1,0 +1,99 @@
+{
+  "calls": [
+    [
+      "start",
+      "invoke_agent",
+      true,
+      "2030-01-02T03:04:00.000Z",
+      null
+    ],
+    [
+      "start",
+      "chat",
+      false,
+      "2030-01-02T03:04:00.000Z",
+      "0000000000000001"
+    ],
+    [
+      "status",
+      2,
+      {
+        "code": 2,
+        "message": "error"
+      }
+    ],
+    [
+      "end",
+      2,
+      "2030-01-02T03:04:00.000Z"
+    ],
+    [
+      "diagnostic",
+      {
+        "type": "Error",
+        "message": "OpenTelemetry bridge API call failed"
+      }
+    ],
+    [
+      "status",
+      1,
+      {
+        "code": 1
+      }
+    ],
+    [
+      "end",
+      1,
+      "2030-01-02T03:04:00.000Z"
+    ],
+    [
+      "start",
+      "invoke_agent",
+      true,
+      "2030-01-02T03:04:00.000Z",
+      null
+    ],
+    [
+      "end",
+      3,
+      null
+    ],
+    [
+      "diagnostic",
+      {
+        "type": "OpenTelemetryBridgeError",
+        "message": "OpenTelemetry tracer provider is unconfigured or returned an invalid context",
+        "code": "OTEL_PROVIDER_UNCONFIGURED"
+      }
+    ]
+  ],
+  "diagnostics": [
+    {
+      "type": "Error",
+      "message": "OpenTelemetry bridge API call failed"
+    },
+    {
+      "type": "OpenTelemetryBridgeError",
+      "message": "OpenTelemetry tracer provider is unconfigured or returned an invalid context",
+      "code": "OTEL_PROVIDER_UNCONFIGURED"
+    }
+  ],
+  "traceparents": [
+    "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0000000000000001-00",
+    "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0000000000000002-00"
+  ],
+  "correlations": [
+    {
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "spanId": "0000000000000001",
+      "parentSpanId": null,
+      "runId": "fixture"
+    },
+    {
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "spanId": "0000000000000002",
+      "parentSpanId": "0000000000000001",
+      "runId": "fixture"
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "declaredScenarios": [
+    "embedding-success",
+    "embedding-reordered-response",
+    "embedding-invalid-index",
+    "embedding-invalid-vector",
+    "embedding-batch-limits",
+    "embedding-abort-in-flight",
+    "embedding-retry-cost",
+    "embedding-missing-usage",
+    "embedding-cache-key",
+    "embedding-space-mismatch",
+    "embedding-only-runtime",
+    "generation-only-plugin"
+  ],
+  "scenarios": [
+    "embedding-reordered-response",
+    "embedding-invalid-index",
+    "embedding-invalid-vector",
+    "embedding-batch-limits",
+    "embedding-abort-in-flight",
+    "embedding-abort-in-flight",
+    "embedding-retry-cost",
+    "embedding-retry-cost",
+    "embedding-cache-key",
+    "embedding-space-mismatch",
+    "embedding-space-mismatch",
+    "generation-only-plugin",
+    "embedding-only-runtime",
+    "embedding-missing-usage",
+    "embedding-success"
+  ],
+  "retryAttempts": 3,
+  "report": {
+    "schemaVersion": 1,
+    "status": "failed",
+    "checks": [
+      {
+        "id": "embedding-mapping-index-faithful",
+        "status": "failed",
+        "message": "embedding-mapping-index-faithful failed: fixture recorded 0 provider vectors for 4 inputs"
+      },
+      {
+        "id": "embedding-mapping-invalid-rejected",
+        "status": "passed",
+        "message": "embedding-mapping-invalid-rejected passed"
+      },
+      {
+        "id": "embedding-vector-validation",
+        "status": "passed",
+        "message": "embedding-vector-validation passed"
+      },
+      {
+        "id": "embedding-batch-limits-respected",
+        "status": "passed",
+        "message": "embedding-batch-limits-respected passed"
+      },
+      {
+        "id": "embedding-batch-memory-bounded",
+        "status": "passed",
+        "message": "embedding-batch-memory-bounded passed"
+      },
+      {
+        "id": "embedding-abort-stops-unsent",
+        "status": "failed",
+        "message": "embedding-abort-stops-unsent failed: the declared maxItems of 12 covers the whole corpus of 12 inputs"
+      },
+      {
+        "id": "embedding-close-covers-operation",
+        "status": "passed",
+        "message": "embedding-close-covers-operation passed"
+      },
+      {
+        "id": "embedding-retry-no-resend",
+        "status": "failed",
+        "message": "embedding-retry-no-resend failed: the scenario spent 3 attempts, not the declared 9"
+      },
+      {
+        "id": "embedding-timeout-dispatch-unknown",
+        "status": "passed",
+        "message": "embedding-timeout-dispatch-unknown passed"
+      },
+      {
+        "id": "embedding-cache-key-composition",
+        "status": "failed",
+        "message": "embedding-cache-key-composition failed: changing the dimensions still hit the cache"
+      },
+      {
+        "id": "embedding-space-guard",
+        "status": "failed",
+        "message": "embedding-space-guard failed: a compatibility scenario must declare an incompatible Space_Id"
+      },
+      {
+        "id": "embedding-no-model-fallback",
+        "status": "failed",
+        "message": "embedding-no-model-fallback failed: a compatibility scenario must declare an incompatible Space_Id"
+      },
+      {
+        "id": "embedding-plugin-generation-only",
+        "status": "failed",
+        "message": "embedding-plugin-generation-only failed: the generation-only scenario must supply a model provider plugin"
+      },
+      {
+        "id": "embedding-plugin-embedding-only",
+        "status": "passed",
+        "message": "embedding-plugin-embedding-only passed"
+      },
+      {
+        "id": "embedding-usage-honesty",
+        "status": "passed",
+        "message": "embedding-usage-honesty passed"
+      },
+      {
+        "id": "embedding-trace-privacy",
+        "status": "passed",
+        "message": "embedding-trace-privacy passed"
+      }
+    ],
+    "passed": 9,
+    "failed": 7
+  }
+}

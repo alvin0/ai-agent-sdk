@@ -1,0 +1,215 @@
+{
+  "catalog": {
+    "data": [
+      {
+        "id": "gpt-5-a",
+        "name": "A",
+        "capabilities": {
+          "type": "chat",
+          "supports": {
+            "responses": false,
+            "vision": true
+          },
+          "limits": {
+            "max_context_window_tokens": 64000,
+            "max_output_tokens": 4096
+          }
+        }
+      },
+      {
+        "id": "other",
+        "supported_endpoints": [
+          "/responses"
+        ],
+        "capabilities": {
+          "type": "chat"
+        }
+      },
+      {
+        "id": "text-embedding-3-small",
+        "capabilities": {
+          "type": "embeddings",
+          "family": "embedding",
+          "supports": {
+            "dimensions": false
+          },
+          "limits": {
+            "max_inputs": 64,
+            "max_context_window_tokens": 8192
+          }
+        }
+      },
+      {
+        "id": "unknown",
+        "capabilities": {
+          "type": "image"
+        }
+      },
+      null
+    ]
+  },
+  "exchange": {
+    "token": "offline-api-fixture",
+    "expires_at": 1900.5,
+    "refresh_in": 15,
+    "endpoints": {
+      "api": "https://example.invalid"
+    }
+  },
+  "settings": {
+    "overrides": {
+      "gpt-5-a": "responses"
+    },
+    "prefixes": [
+      "CoDeX-",
+      "gpt-5",
+      ""
+    ]
+  },
+  "now": [
+    1600499,
+    1600500
+  ],
+  "dialect": {
+    "sampling": true,
+    "maxOutputTokens": true,
+    "structuredOutputs": true,
+    "tools": true,
+    "store": false,
+    "include": [
+      "reasoning.encrypted_content"
+    ],
+    "reasoningSummary": "none",
+    "streamUsage": true,
+    "systemRole": "system",
+    "parallelToolCalls": false,
+    "reasoningFormat": false,
+    "promptCacheKey": "fixture"
+  },
+  "requests": [
+    {
+      "path": "/copilot_internal/v2/token",
+      "method": "GET",
+      "headers": {
+        "accept": "application/json",
+        "authorization": "Bearer offline-github-fixture",
+        "editor-plugin-version": "copilot-chat/0.26.0",
+        "editor-version": "vscode/1.99.0"
+      },
+      "redirect": "manual"
+    },
+    {
+      "path": "/models",
+      "method": "GET",
+      "headers": {
+        "editor-version": "fixture"
+      },
+      "redirect": "manual"
+    }
+  ],
+  "api": {
+    "token": "offline-api-fixture",
+    "expiresAtMs": 1900500,
+    "refreshInSeconds": 15,
+    "declaredApiEndpoint": "https://example.invalid"
+  },
+  "limits": {
+    "maxBytes": 4194304,
+    "maxModels": 2048,
+    "maxChunks": 10000,
+    "timeoutMs": 30000
+  },
+  "snapshot": {
+    "generation": [
+      {
+        "model": {
+          "id": "gpt-5-a",
+          "name": "A",
+          "contextWindow": 64000,
+          "maxTokens": 4096,
+          "inputModalities": [
+            "text",
+            "image"
+          ]
+        },
+        "declaredEndpoint": "chat-completions"
+      },
+      {
+        "model": {
+          "id": "other"
+        },
+        "declaredEndpoint": "responses"
+      }
+    ],
+    "embedding": [
+      {
+        "id": "text-embedding-3-small",
+        "family": "embedding",
+        "maxInputTokens": 8192,
+        "maxInputs": 64,
+        "supportsDimensions": false
+      }
+    ],
+    "omitted": [
+      {
+        "id": "unknown",
+        "reason": "capability-type-unrecognized"
+      },
+      {
+        "id": "",
+        "reason": "model-id-missing"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "model": "gpt-5-a",
+      "endpoint": "responses",
+      "protocolId": "openai-responses",
+      "source": "override"
+    },
+    {
+      "model": "other",
+      "endpoint": "responses",
+      "protocolId": "openai-responses",
+      "source": "catalog"
+    },
+    {
+      "model": "CODEX-on-demand",
+      "endpoint": "responses",
+      "protocolId": "openai-responses",
+      "source": "allowlist"
+    },
+    {
+      "model": "unclassified",
+      "endpoint": "chat-completions",
+      "protocolId": "openai-chat-completions",
+      "source": "default"
+    }
+  ],
+  "refresh": [
+    false,
+    true
+  ],
+  "responsesDialect": {
+    "sampling": true,
+    "maxOutputTokens": true,
+    "structuredOutputs": true,
+    "store": false,
+    "include": [
+      "reasoning.encrypted_content"
+    ],
+    "promptCacheKey": "fixture"
+  },
+  "chatDialect": {
+    "sampling": true,
+    "maxTokensField": "max_tokens",
+    "structuredOutputs": "json-schema",
+    "tools": true,
+    "streamUsage": true,
+    "systemRole": "system",
+    "parallelToolCalls": false,
+    "reasoningFormat": false,
+    "promptCacheKey": "fixture"
+  }
+}

@@ -1,4 +1,75 @@
-//! Bounded A2A stream accounting and result selection over normalized event facts.
+//! A2A message and task projections, agent cards, and bounded streams.
+
+mod cards;
+#[cfg(feature = "js-glue")]
+pub(crate) mod contexts;
+pub mod executor;
+mod messages;
+mod policy;
+mod rpc;
+#[cfg(feature = "js-glue")]
+pub(crate) mod unary;
+pub use rpc::Sse;
+mod stream;
+
+pub use stream::Stream;
+
+use crate::js_json_utf16;
+use serde_json::{Value, json};
+
+pub fn call_json(operation: &str, args: &str) -> Result<String, String> {
+    let encoded;
+    let args = if operation == "rpcDecode" {
+        args
+    } else {
+        encoded = js_json_utf16::encode(args);
+        &encoded
+    };
+    let args: Vec<Value> = serde_json::from_str(args).map_err(|error| error.to_string())?;
+    call(operation, &args).map(|value| js_json_utf16::decode_with(value.to_string(), true))
+}
+
+pub fn call(operation: &str, args: &[Value]) -> Result<Value, String> {
+    let arg = |index| args.get(index).unwrap_or(&Value::Null);
+    match operation {
+        "normalizeResult" => Ok(messages::normalize(arg(0))),
+        "contentPart" => Ok(messages::content_part(arg(0))),
+        "partsToContent" => Ok(messages::parts_to_content(arg(0))),
+        "agentMessage" => Ok(messages::agent_message(arg(0), arg(1), arg(2))),
+        "task" => Ok(messages::task(arg(0), arg(1))),
+        "status" => Ok(messages::server_status(
+            arg(0).as_str().unwrap_or_default(),
+            arg(1),
+            arg(2),
+        )),
+        "artifact" => Ok(messages::artifact(
+            arg(0),
+            arg(1).as_str().unwrap_or_default(),
+            arg(2),
+            arg(3),
+        )),
+        "taskAdmission" => Ok(policy::task_admission(arg(0))),
+        "rpcRequest" => Ok(rpc::request(arg(0).as_str().unwrap_or_default(), arg(1), arg(2))),
+        "rpcDecode" => Ok(rpc::decode(
+            arg(0).as_str().unwrap_or_default(),
+            arg(1),
+            arg(2).as_str().unwrap_or_default(),
+            arg(3) == true,
+        )),
+        "redirect" => Ok(policy::redirect(arg(0))),
+        "redirectMethod" => Ok(policy::redirect_method(arg(0))),
+        "key" => policy::key(arg(0), arg(1).as_str().unwrap_or_default(), arg(2) == true),
+        "expired" => Ok(json!(policy::expired(arg(0), arg(1), arg(2)))),
+        "atCapacity" => Ok(json!(policy::at_capacity(arg(0), arg(1)))),
+        "request" => Ok(messages::send_request(arg(0), arg(1), arg(2))),
+        "agentCard" => cards::card(arg(0), arg(1)),
+        "security" => cards::security(arg(0), arg(1)).map(|()| Value::Null),
+        "endpoint" => cards::endpoint(arg(0), arg(1), arg(2).as_str().unwrap_or("endpoint")).map(|()| Value::Null),
+        "privateHostname" => Ok(json!(cards::private_hostname(arg(0).as_str().unwrap_or_default()))),
+        "positiveInteger" => Ok(json!(crate::code_mode::integer(arg(0), 1.0).is_some())),
+        _ => Err(format!("Unknown A2A operation '{operation}'")),
+    }
+}
 
 const TASK: u32 = 1;
 const MESSAGE: u32 = 2;

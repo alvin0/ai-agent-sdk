@@ -1,0 +1,131 @@
+[
+  {
+    "chunks": [
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "  Keep the constraints. "
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "prepared": {
+      "provider": "fixture",
+      "model": "summary",
+      "maxTokens": 70
+    },
+    "output": {
+      "summary": "Keep the constraints.",
+      "provider": "fixture",
+      "model": "summary"
+    }
+  },
+  {
+    "chunks": [
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "  Keep the constraints. "
+        }
+      }
+    ],
+    "prepared": {
+      "provider": "fixture",
+      "model": "summary",
+      "maxTokens": 70
+    },
+    "error": {
+      "name": "Error",
+      "message": "compaction summarizer emitted data after its terminal finish chunk",
+      "code": "INVALID_MODEL_STREAM"
+    }
+  },
+  {
+    "chunks": [
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "prepared": {
+      "provider": "fixture",
+      "model": "summary",
+      "maxTokens": 70
+    },
+    "error": {
+      "name": "Error",
+      "message": "compaction summarizer produced no text"
+    }
+  },
+  {
+    "chunks": [
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "  Keep the constraints. "
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "max-tokens"
+        }
+      }
+    ],
+    "prepared": {
+      "provider": "fixture",
+      "model": "summary",
+      "maxTokens": 70
+    },
+    "error": {
+      "name": "Error",
+      "message": "compaction summary was truncated at maxSummaryTokens"
+    }
+  },
+  {
+    "chunks": [
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "  Keep the constraints. "
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ],
+    "prepared": {
+      "provider": "fixture",
+      "model": "summary",
+      "maxTokens": 70
+    },
+    "error": {
+      "name": "Error",
+      "message": "compaction summarizer attempted a tool call"
+    }
+  }
+]

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { isJsonValue } from '../../packages/core/src/primitives/json.ts'
 
+import { detachedFrozen } from '../../packages/core/src/primitives/snapshot.ts'
+
 describe('lossless JSON validation', () => {
   it('rejects holes and additional array properties', () => {
     expect(isJsonValue([1, , 3])).toBe(false)
@@ -44,4 +46,22 @@ describe('lossless JSON validation', () => {
     leaf.child = cyclic
     expect(isJsonValue(cyclic)).toBe(false)
   })
+})
+
+it('preserves repeated edges, cycles and host clone semantics', () => {
+  const shared = { x: -0, missing: undefined, large: 1n }
+  const input: { a: typeof shared; b: typeof shared; self?: unknown } = { a: shared, b: shared }
+  input.self = input
+  const snapshot = detachedFrozen(input)
+  expect(snapshot.self).toBe(snapshot)
+  expect(snapshot.a).toBe(snapshot.b)
+  expect(snapshot.a).not.toBe(shared)
+  expect(Object.isFrozen(snapshot.a)).toBe(true)
+  expect(snapshot.a.x).toBe(-0)
+  expect(detachedFrozen(snapshot)).toBe(snapshot)
+  const date = new Date(0)
+  expect(detachedFrozen(date)).not.toBe(date)
+  expect(() => detachedFrozen({ fn() {} })).toThrow()
+  expect(isJsonValue({ nested: [Number.POSITIVE_INFINITY] })).toBe(false)
+  expect(isJsonValue(Object.defineProperty([1], '0', { value: 1, enumerable: false }))).toBe(true)
 })

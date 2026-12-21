@@ -1,0 +1,237 @@
+use super::admission::{AdmissionState, Limits};
+use crate::{
+    model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk, UsageCounters},
+    run_engine::{
+        Event, Fault, ModelStage, ReasoningKind, Step, TextPhase, ToolCall,
+        model_assembly::Blocks,
+        usage::{Usage, UsageEvidence},
+    },
+};
+use serde_json::Value;
+
+#[derive(Default)]
+pub(in crate::run_engine) struct Round {
+    pub(super) blocks: Blocks,
+    pub(super) usage: Option<UsageCounters>,
+    pub(super) accounted_usage: Option<(UsageCounters, bool)>,
+    pub(super) finish: Option<FinishReason>,
+    pub(super) replay: Option<Value>,
+    pub(super) admission: AdmissionState,
+    pub(super) reads: Option<super::model_read::ReadGate>,
+    marker: crate::run_engine::deep::marker::StreamMarker,
+    last_text: Option<(u32, TextPhase)>,
+    stage: ModelStage,
+}
+
+impl Round {
+    pub(in crate::run_engine) fn new(limits: Limits) -> Self {
+        Self {
+            admission: AdmissionState::new(limits),
+            reads: limits.deadlines.map(super::model_read::ReadGate::new),
+            ..Self::default()
+        }
+    }
+
+    pub(in crate::run_engine) fn with_model_stage(mut self, stage: ModelStage) -> Self {
+        self.stage = stage;
+        self
+    }
+
+    pub(super) fn record_usage_evidence(&self, usage: &mut Usage) -> UsageEvidence {
+        if let Some((reported, authoritative)) = &self.accounted_usage {
+            usage.record(Some(reported), *authoritative)
+        } else {
+            usage.add(self.usage.as_ref())
+        }
+    }
+
+    pub(super) fn apply(
+        &mut self,
+        (chunks, sizes): (Vec<StreamChunk>, Vec<usize>),
+        step: &mut Step,
+        emit_events: bool,
+    ) -> Result<(), Fault> {
+        if !sizes.is_empty() && sizes.len() != chunks.len() {
+            return Err(Fault::CompletionCount);
+        }
+        let mut sizes = sizes.into_iter();
+        for chunk in chunks {
+            if self.admission.failure().is_some() {
+                break;
+            }
+            let bytes = match sizes.next() {
+                Some(bytes) => bytes,
+                None => crate::run_engine::wire::encode(&chunk)
+                    .map_err(|_| Fault::InvalidModelOutput)?
+                    .len(),
+            };
+            if !self.admission.charge(bytes) || !self.admission.validate(&chunk) {
+                break;
+            }
+            if self.admission.observable(&chunk) {
+                self.chunk(chunk, step, emit_events)?;
+            }
+            if self.admission.failure().is_some() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn chunk(&mut self, chunk: StreamChunk, step: &mut Step, emit_events: bool) -> Result<(), Fault> {
+        let chunk = match chunk {
+            StreamChunk::Known(chunk) => chunk,
+            StreamChunk::Extension { .. } => return Err(Fault::InvalidModelOutput),
+        };
+        match chunk {
+            KnownStreamChunk::BlockStart { index, block_type, .. } => self.blocks.open(index, &block_type),
+            KnownStreamChunk::BlockEnd { index, mut block, .. } => {
+                if self.stage == ModelStage::Process && block.kind == "text" {
+                    block.fields.insert("phase".into(), Value::String("commentary".into()));
+                }
+                self.blocks.complete(index, block);
+            }
+            KnownStreamChunk::TextDelta { index, text, extra } => {
+                self.text_delta((index, text, extra.get("phase")), emit_events.then_some(step));
+            }
+            KnownStreamChunk::ReasoningDelta { index, text, extra } => {
+                self.blocks.text(index, ("reasoning", &text), extra.get("kind"));
+                if emit_events {
+                    let kind = ReasoningKind::from_chunk(extra.get("kind"));
+                    step.events.push(Event::ReasoningDelta { index, text, kind });
+                }
+            }
+            KnownStreamChunk::ImageDelta {
+                item_id,
+                data,
+                media_type,
+                extra,
+                ..
+            } if emit_events => step.events.push(image_event(item_id, data, media_type, &extra)),
+            KnownStreamChunk::ToolCallDelta {
+                index,
+                id,
+                arguments_delta,
+                extra,
+            } => {
+                self.blocks.tool(
+                    index,
+                    (&id, extra.get("name").and_then(Value::as_str), &arguments_delta),
+                );
+            }
+            KnownStreamChunk::Usage { usage, .. } => self.record_usage(step, usage, emit_events),
+            KnownStreamChunk::UsageProgress { usage, extra } if emit_events => step.events.push(Event::UsageProgress {
+                usage,
+                attempt_id: extra.get("attemptId").and_then(Value::as_str).map(str::to_owned),
+            }),
+            KnownStreamChunk::UsageProgress { .. } | KnownStreamChunk::ImageDelta { .. } => {}
+            KnownStreamChunk::Finish { reason, mut extra } => {
+                self.finish = Some(reason);
+                self.replay = extra.remove("replayState");
+            }
+        }
+        Ok(())
+    }
+
+    fn text_delta(&mut self, (index, text, phase): (u32, String, Option<&Value>), output: Option<&mut Step>) {
+        let commentary;
+        let phase = if self.stage == ModelStage::Process {
+            commentary = Value::String("commentary".into());
+            Some(&commentary)
+        } else {
+            phase
+        };
+        self.blocks.text(index, ("text", &text), phase);
+        if let Some(step) = output {
+            let phase = TextPhase::from_chunk(phase);
+            self.last_text = Some((index, phase));
+            let text = self.marker.push(text);
+            if !text.is_empty() {
+                step.events.push(Event::TextDelta { index, text, phase });
+            }
+        }
+    }
+
+    pub(super) fn finish_text(&mut self, step: &mut Step, complete: bool) {
+        let text = self.marker.finish();
+        if !complete {
+            return;
+        }
+        if !text.is_empty()
+            && let Some((index, phase)) = self.last_text
+        {
+            step.events.push(Event::TextDelta { index, text, phase });
+        }
+    }
+
+    fn record_usage(&mut self, step: &mut Step, usage: Box<UsageCounters>, emit_events: bool) {
+        if emit_events {
+            step.events.push(Event::Usage { usage: usage.clone() });
+        }
+        self.usage = Some(*usage);
+    }
+
+    pub(in crate::run_engine) fn message_text(blocks: &[ContentBlock]) -> Option<std::borrow::Cow<'_, str>> {
+        let texts = blocks.iter().filter(|block| block.kind == "text");
+        let phase = |block: &ContentBlock| TextPhase::from_chunk(block.fields.get("phase"));
+        let has_answer = texts
+            .clone()
+            .any(|block| matches!(phase(block), TextPhase::FinalAnswer));
+        let mut selected = texts
+            .filter(|block| {
+                let phase = phase(block);
+                if has_answer {
+                    matches!(phase, TextPhase::FinalAnswer)
+                } else {
+                    !matches!(phase, TextPhase::Commentary)
+                }
+            })
+            .filter_map(|block| block.fields.get("text").and_then(Value::as_str))
+            .filter(|value| !value.is_empty());
+        let first = selected.next()?;
+        let Some(second) = selected.next() else {
+            return Some(first.into());
+        };
+        let mut combined = first.to_owned();
+        combined.push_str(second);
+        combined.extend(selected);
+        Some(combined.into())
+    }
+
+    pub(super) fn calls(blocks: &[ContentBlock]) -> Result<Vec<ToolCall>, Fault> {
+        let mut calls = Vec::new();
+        for block in blocks.iter().filter(|block| block.kind == "tool-call") {
+            let read = |key| {
+                block
+                    .fields
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .ok_or(Fault::InvalidToolCall)
+            };
+            let id = read("id")?;
+            let name = read("name")?;
+            if id.is_empty() {
+                return Err(Fault::InvalidToolCall);
+            }
+            let arguments = read("arguments")?;
+            calls.push(ToolCall {
+                call_id: id.to_owned(),
+                tool_name: name.to_owned(),
+                raw_arguments: arguments.to_owned(),
+            });
+        }
+        Ok(calls)
+    }
+}
+
+fn image_event(item_id: String, data: String, media_type: String, extra: &ExtraFields) -> Event {
+    Event::ImageDelta {
+        item_id,
+        data,
+        media_type,
+        partial_index: extra
+            .get("partialIndex")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok()),
+    }
+}

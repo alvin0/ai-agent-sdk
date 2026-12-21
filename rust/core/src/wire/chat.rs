@@ -150,3 +150,96 @@ mod tests {
         assert!(tool_order(&[f64::NAN]).is_empty());
     }
 }
+
+mod binding;
+mod errors;
+mod input;
+mod request;
+mod translate;
+
+pub use crate::model::WireError;
+pub use binding::{
+    BindingTranslator, operation_json, project_js_object, serialize_body, serialize_js_body, serialize_json,
+};
+pub use errors::{error_code, is_content_filtered, parse_body, stream_error};
+pub use request::{SlotPlan, serialize};
+pub use translate::{Completion, StreamOptions, Translation, Translator, json_answer_from_reasoning};
+
+use super::codec::{js_string_with, js_trim as trim_js, put, stringify_with, utf16};
+use crate::model::ModelErrorCode;
+use serde_json::{Value, json};
+
+pub fn stringify(value: &Value) -> String {
+    stringify_with(value, true, wire_number)
+}
+
+fn wire_number(number: &serde_json::Number) -> String {
+    number.as_f64().map_or_else(|| number.to_string(), number_text)
+}
+
+pub const PROTOCOL_ID: &str = super::protocol_constants::OPENAI_CHAT_COMPLETIONS;
+
+pub fn default_dialect() -> Value {
+    json!({
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+    })
+}
+
+pub fn endpoint_path(dialect: &Value) -> Option<&Value> {
+    dialect.get("path")
+}
+
+fn invalid(message: impl Into<String>) -> WireError {
+    WireError::new(ModelErrorCode::InvalidRequest, message)
+}
+
+fn parse_wire<T: serde::de::DeserializeOwned>(json: &str) -> serde_json::Result<T> {
+    serde_json::from_str(&utf16::encode(json))
+}
+
+fn nonempty(value: Option<&Value>) -> Option<&str> {
+    value.and_then(Value::as_str).filter(|text| !text.is_empty())
+}
+
+fn enabled(value: &Value, key: &str) -> bool {
+    match value.get(key) {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|number| number != 0.0),
+        Some(Value::String(text)) => !text.is_empty(),
+        _ => true,
+    }
+}
+
+fn join_text(value: &Value) -> String {
+    if value.is_null() {
+        String::new()
+    } else {
+        js_string(value)
+    }
+}
+
+fn js_string(value: &Value) -> String {
+    js_string_with(value, |number| number_text(number_value(number)))
+}
+
+fn number_value(number: &serde_json::Number) -> f64 {
+    number
+        .as_f64()
+        .or_else(|| number.to_string().parse().ok())
+        .unwrap_or(f64::NAN)
+}
+
+fn number_text(number: f64) -> String {
+    ryu_js::Buffer::new().format(number).to_owned()
+}

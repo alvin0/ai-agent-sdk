@@ -1,0 +1,941 @@
+[
+  {
+    "operation": "mergeHeaders",
+    "input": [
+      [
+        {
+          "layer": "transport",
+          "headers": {
+            "Accept": "old"
+          }
+        },
+        {
+          "layer": "endpoint",
+          "headers": {
+            "accept": "new"
+          }
+        },
+        {
+          "layer": "auth",
+          "headers": {
+            "Authorization": "Bearer fixture",
+            "X-Grant": "fixture"
+          }
+        }
+      ]
+    ],
+    "output": {
+      "headers": {
+        "accept": "new",
+        "authorization": "Bearer fixture",
+        "x-grant": "fixture"
+      },
+      "sensitiveHeaderNames": [
+        "authorization",
+        "x-grant"
+      ]
+    }
+  },
+  {
+    "operation": "mergeHeaders",
+    "input": [
+      [
+        {
+          "layer": "endpoint",
+          "headers": {
+            "HOST": "localhost"
+          }
+        }
+      ]
+    ],
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Header name is reserved by the transport",
+      "code": "HTTP_HEADER_RESERVED"
+    }
+  },
+  {
+    "operation": "mergeHeaders",
+    "input": [
+      [
+        {
+          "layer": "endpoint",
+          "headers": {
+            "x-api_key": "fixture"
+          }
+        }
+      ]
+    ],
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Credential headers must be supplied by auth",
+      "code": "HTTP_HEADER_RESERVED"
+    }
+  },
+  {
+    "operation": "mergeHeaders",
+    "input": [
+      [
+        {
+          "layer": "endpoint",
+          "headers": {
+            "X-Label": "☃"
+          }
+        }
+      ]
+    ],
+    "output": {
+      "headers": {
+        "x-label": "☃"
+      },
+      "sensitiveHeaderNames": []
+    }
+  },
+  {
+    "operation": "captureHeaders",
+    "input": [
+      {
+        "layer": "endpoint",
+        "headers": {
+          "X-A": "x",
+          "x-a": "y"
+        }
+      }
+    ],
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Header names must be unique case-insensitively",
+      "code": "HTTP_HEADER_COLLISION"
+    }
+  },
+  {
+    "operation": "captureHeaders",
+    "input": [
+      {
+        "layer": "endpoint",
+        "headers": {
+          "bad": "line\n"
+        }
+      }
+    ],
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Header name or value is invalid",
+      "code": "HTTP_HEADER_INVALID"
+    }
+  },
+  {
+    "operation": "captureHeaders",
+    "input": [
+      {
+        "layer": "endpoint",
+        "headers": {
+          "Authorization": "fixture"
+        }
+      }
+    ],
+    "output": {
+      "layer": "endpoint",
+      "headers": {
+        "authorization": "fixture"
+      }
+    }
+  },
+  {
+    "operation": "sensitiveName",
+    "input": [
+      "X-ACCOUNT_ID"
+    ],
+    "output": true
+  },
+  {
+    "operation": "sensitiveName",
+    "input": [
+      "x-api--key"
+    ],
+    "output": false
+  },
+  {
+    "operation": "sensitiveName",
+    "input": [
+      "x-signature"
+    ],
+    "output": true
+  },
+  {
+    "operation": "mergeBody",
+    "input": [
+      {
+        "remove": 1,
+        "nested": {
+          "a": 1,
+          "b": 2
+        },
+        "items": [
+          1,
+          2
+        ]
+      },
+      {
+        "remove": null,
+        "nested": {
+          "a": null,
+          "c": 3
+        },
+        "items": [
+          3
+        ],
+        "replace": {
+          "empty": null
+        }
+      }
+    ],
+    "output": {
+      "nested": {
+        "b": 2,
+        "c": 3
+      },
+      "items": [
+        3
+      ],
+      "replace": {
+        "empty": null
+      }
+    }
+  },
+  {
+    "operation": "mergeBody",
+    "input": [
+      42,
+      {
+        "empty": null,
+        "x": 1
+      }
+    ],
+    "output": {
+      "x": 1
+    }
+  },
+  {
+    "operation": "appendQuery",
+    "input": [
+      "/x?fixed=1",
+      {
+        "z": "a +é/~",
+        "a": "*"
+      }
+    ],
+    "output": "/x?fixed=1&z=a+%2B%C3%A9%2F%7E&a=*"
+  },
+  {
+    "operation": "appendQuery",
+    "input": [
+      "/x",
+      {}
+    ],
+    "output": "/x"
+  },
+  {
+    "operation": "appendQuery",
+    "input": [
+      "/x#tag",
+      {
+        "a": "b"
+      }
+    ],
+    "output": "/x#tag?a=b"
+  },
+  {
+    "operation": "transportLimits",
+    "input": [
+      {}
+    ],
+    "output": {
+      "requestTimeoutMs": null,
+      "maxRequestBytes": 33554432,
+      "maxResponseBytes": 33554432,
+      "maxResponseChunks": 100000,
+      "maxErrorBodyBytes": 1048576,
+      "requestLoggerTimeoutMs": 5000
+    }
+  },
+  {
+    "operation": "transportLimits",
+    "input": [
+      {
+        "maxRequestBytes": 0,
+        "maxResponseChunks": 0
+      }
+    ],
+    "error": {
+      "type": "RangeError",
+      "message": "maxRequestBytes must be a positive safe integer"
+    }
+  },
+  {
+    "operation": "transportLimits",
+    "input": [
+      {
+        "requestTimeoutMs": 0.5,
+        "requestLoggerTimeoutMs": 100
+      }
+    ],
+    "output": {
+      "requestTimeoutMs": 0.5,
+      "maxRequestBytes": 33554432,
+      "maxResponseBytes": 33554432,
+      "maxResponseChunks": 100000,
+      "maxErrorBodyBytes": 1048576,
+      "requestLoggerTimeoutMs": 100
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "x": [
+          "🌍",
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "maxNodes": 20,
+        "maxDepth": 3,
+        "maxArrayItems": 2,
+        "maxObjectFields": 4,
+        "maxKeyBytes": 5,
+        "maxBytes": 30
+      }
+    ],
+    "output": {
+      "x": [
+        "🌍",
+        {
+          "a": 1
+        }
+      ]
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "deep": {
+          "a": {
+            "b": {
+              "c": 1
+            }
+          }
+        }
+      },
+      {
+        "maxNodes": 20,
+        "maxDepth": 3,
+        "maxArrayItems": 2,
+        "maxObjectFields": 4,
+        "maxKeyBytes": 5,
+        "maxBytes": 30
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "JSON data exceeds its structural bound"
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "x": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "maxNodes": 20,
+        "maxDepth": 3,
+        "maxArrayItems": 2,
+        "maxObjectFields": 4,
+        "maxKeyBytes": 5,
+        "maxBytes": 30
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "JSON array exceeds its item bound"
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "longer": 0
+      },
+      {
+        "maxNodes": 20,
+        "maxDepth": 3,
+        "maxArrayItems": 2,
+        "maxObjectFields": 4,
+        "maxKeyBytes": 5,
+        "maxBytes": 30
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "JSON object key exceeds its byte bound"
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "x": "🇻🇳🇻🇳🇻🇳🇻🇳🇻🇳"
+      },
+      {
+        "maxNodes": 20,
+        "maxDepth": 3,
+        "maxArrayItems": 2,
+        "maxObjectFields": 4,
+        "maxKeyBytes": 5,
+        "maxBytes": 30
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "JSON data exceeds its byte bound"
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      null,
+      {
+        "maxNodes": 20,
+        "maxDepth": 3,
+        "maxArrayItems": 2,
+        "maxObjectFields": 4,
+        "maxKeyBytes": 5,
+        "maxBytes": 30
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "Expected a JSON object"
+    }
+  },
+  {
+    "operation": "unionAuth",
+    "input": [
+      [
+        {
+          "X-Auth": "one"
+        },
+        {
+          "x-auth": "two"
+        }
+      ],
+      "header"
+    ],
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Two auth schemes both produced the `x-auth` header",
+      "code": "HTTP_HEADER_COLLISION"
+    }
+  },
+  {
+    "operation": "unionAuth",
+    "input": [
+      [
+        {
+          "Token": "one",
+          "token": "two"
+        }
+      ],
+      "query param"
+    ],
+    "output": {
+      "Token": "one",
+      "token": "two"
+    }
+  },
+  {
+    "operation": "failure",
+    "input": [
+      {
+        "code": "RATE_LIMITED",
+        "failure": {
+          "code": "RATE_LIMITED",
+          "message": "Try again",
+          "status": 429,
+          "providerRetryAfterMs": 0.5,
+          "requestId": "r"
+        }
+      },
+      "offline"
+    ],
+    "output": {
+      "message": "Try again",
+      "code": "RATE_LIMITED",
+      "status": 429,
+      "providerRetryAfterMs": 0.5,
+      "requestId": "r"
+    }
+  },
+  {
+    "operation": "failure",
+    "input": [
+      {
+        "code": "RATE_LIMITED"
+      },
+      "offline"
+    ],
+    "output": {
+      "message": "provider supplied an invalid failure envelope",
+      "code": "UNKNOWN"
+    }
+  },
+  {
+    "operation": "failure",
+    "input": [
+      null,
+      "offline"
+    ],
+    "output": {
+      "message": "offline",
+      "code": "TRANSPORT"
+    }
+  },
+  {
+    "operation": "failure",
+    "input": [
+      {
+        "code": "TIMEOUT",
+        "failure": {
+          "code": "TIMEOUT",
+          "message": "slow",
+          "status": null
+        }
+      },
+      "offline"
+    ],
+    "output": {
+      "message": "provider supplied an invalid failure envelope",
+      "code": "UNKNOWN"
+    }
+  },
+  {
+    "operation": "embedding",
+    "input": [
+      "route",
+      {
+        "id": "e",
+        "dimensions": [
+          8,
+          16
+        ],
+        "purposeHandling": "unsupported",
+        "compatibilityIdentity": "space"
+      }
+    ],
+    "output": {
+      "provider": "route",
+      "id": "e",
+      "name": "e",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "supported",
+        "value": [
+          8,
+          16
+        ]
+      },
+      "defaultDimensions": {
+        "state": "unknown"
+      },
+      "maxInputTokens": {
+        "state": "unknown"
+      },
+      "maxBatchItems": {
+        "state": "unknown"
+      },
+      "maxBatchTokens": {
+        "state": "unknown"
+      },
+      "maxBatchBytes": {
+        "state": "unknown"
+      },
+      "purposeHandling": {
+        "state": "unsupported"
+      },
+      "normalization": {
+        "state": "unknown"
+      },
+      "compatibilityIdentity": {
+        "state": "supported",
+        "value": "space"
+      }
+    }
+  },
+  {
+    "operation": "resolvedEmbedding",
+    "input": [
+      "route",
+      "missing",
+      []
+    ],
+    "output": {
+      "provider": "route",
+      "id": "missing",
+      "name": "missing",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "unknown"
+      },
+      "defaultDimensions": {
+        "state": "unknown"
+      },
+      "maxInputTokens": {
+        "state": "unknown"
+      },
+      "maxBatchItems": {
+        "state": "unknown"
+      },
+      "maxBatchTokens": {
+        "state": "unknown"
+      },
+      "maxBatchBytes": {
+        "state": "unknown"
+      },
+      "purposeHandling": {
+        "state": "unknown"
+      },
+      "normalization": {
+        "state": "unknown"
+      },
+      "compatibilityIdentity": {
+        "state": "unknown"
+      }
+    }
+  },
+  {
+    "operation": "resolvedEmbedding",
+    "input": [
+      "route",
+      "e",
+      [
+        {
+          "id": "e",
+          "normalization": "unit",
+          "compatibilityIdentity": "space"
+        }
+      ]
+    ],
+    "output": {
+      "provider": "route",
+      "id": "e",
+      "name": "e",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "unknown"
+      },
+      "defaultDimensions": {
+        "state": "unknown"
+      },
+      "maxInputTokens": {
+        "state": "unknown"
+      },
+      "maxBatchItems": {
+        "state": "unknown"
+      },
+      "maxBatchTokens": {
+        "state": "unknown"
+      },
+      "maxBatchBytes": {
+        "state": "unknown"
+      },
+      "purposeHandling": {
+        "state": "unknown"
+      },
+      "normalization": {
+        "state": "supported",
+        "value": "unit"
+      },
+      "compatibilityIdentity": {
+        "state": "supported",
+        "value": "space"
+      }
+    }
+  },
+  {
+    "operation": "configuration",
+    "input": [
+      {
+        "auth": {
+          "kind": "none"
+        },
+        "models": [
+          {
+            "id": "a"
+          }
+        ]
+      }
+    ],
+    "output": {
+      "auth": [
+        {
+          "kind": "none"
+        }
+      ],
+      "models": [
+        {
+          "id": "a"
+        }
+      ],
+      "catalogTtlMs": 300000,
+      "catalogStaleTtlMs": 0,
+      "catalogFailureBackoffMs": 5000,
+      "maxCatalogModels": 2048,
+      "maxCatalogBytes": 4194304
+    }
+  },
+  {
+    "operation": "configuration",
+    "input": [
+      {
+        "auth": {
+          "kind": "none"
+        },
+        "catalogTtlMs": 0
+      }
+    ],
+    "error": {
+      "type": "RangeError",
+      "message": "catalogTtlMs must be a positive finite number"
+    }
+  },
+  {
+    "operation": "configuration",
+    "input": [
+      {
+        "auth": {
+          "kind": "none"
+        },
+        "catalogFailureBackoffMs": -1
+      }
+    ],
+    "error": {
+      "type": "RangeError",
+      "message": "catalogFailureBackoffMs must be a non-negative finite number"
+    }
+  },
+  {
+    "operation": "catalogModel",
+    "input": [
+      "route",
+      {
+        "id": "e",
+        "inputModalities": [
+          "text"
+        ],
+        "description": "about"
+      }
+    ],
+    "output": {
+      "provider": "route",
+      "id": "e",
+      "name": "e",
+      "description": "about",
+      "inputModalities": [
+        "text"
+      ]
+    }
+  },
+  {
+    "operation": "resolvedModel",
+    "input": [
+      "route",
+      "e",
+      [
+        {
+          "id": "e",
+          "maxContextWindow": 1000,
+          "maxTokens": 600,
+          "defaultMaxTokens": 500
+        }
+      ],
+      25,
+      400
+    ],
+    "output": {
+      "provider": "route",
+      "id": "e",
+      "name": "e",
+      "maxOutputTokens": 600,
+      "context": {
+        "contextWindow": 1000,
+        "defaultContextWindow": 1000,
+        "maxContextWindow": 1000
+      },
+      "defaultMaxTokens": 500
+    }
+  },
+  {
+    "operation": "resolvedModel",
+    "input": [
+      "route",
+      "e",
+      [
+        {
+          "id": "e",
+          "maxTokens": 600
+        }
+      ],
+      25,
+      400
+    ],
+    "output": {
+      "provider": "route",
+      "id": "e",
+      "name": "e",
+      "maxOutputTokens": 600,
+      "defaultMaxTokens": 25
+    }
+  },
+  {
+    "operation": "resolvedModel",
+    "input": [
+      "route",
+      "e",
+      [],
+      25,
+      400
+    ],
+    "output": {
+      "provider": "route",
+      "id": "e",
+      "name": "e",
+      "context": {
+        "contextWindow": 400,
+        "defaultContextWindow": 400
+      },
+      "defaultMaxTokens": 25
+    }
+  },
+  {
+    "operation": "boundedCatalog",
+    "input": [
+      [
+        {}
+      ],
+      1,
+      200
+    ],
+    "output": [
+      {}
+    ]
+  },
+  {
+    "operation": "boundedCatalog",
+    "input": [
+      [
+        {},
+        {}
+      ],
+      1,
+      200
+    ],
+    "error": {
+      "type": "RangeError",
+      "message": "model catalog exceeds maxCatalogModels (1)"
+    }
+  },
+  {
+    "operation": "boundedCatalog",
+    "input": [
+      [
+        {
+          "id": "é"
+        }
+      ],
+      10,
+      10
+    ],
+    "error": {
+      "type": "RangeError",
+      "message": "model catalog exceeds maxCatalogBytes (10)"
+    }
+  },
+  {
+    "operation": "safeFailure",
+    "input": [
+      {
+        "code": "RATE_LIMITED",
+        "status": 429
+      }
+    ],
+    "output": {
+      "type": "ModelError",
+      "message": "provider attempt failed; inspect the stable code and request ID",
+      "code": "RATE_LIMITED",
+      "status": 429
+    }
+  },
+  {
+    "operation": "safeFailure",
+    "input": [
+      {
+        "code": "bad-code"
+      }
+    ],
+    "output": {
+      "type": "ModelError",
+      "message": "provider attempt failed; inspect the stable code and request ID"
+    }
+  },
+  {
+    "operation": "redactHeaders",
+    "input": [
+      {
+        "X-Grant": "fixture",
+        "x-api-key": "fixture",
+        "Accept": "json"
+      },
+      [
+        "x-grant"
+      ]
+    ],
+    "output": {
+      "X-Grant": "[REDACTED]",
+      "x-api-key": "[REDACTED]",
+      "Accept": "json"
+    }
+  },
+  {
+    "operation": "redactQuery",
+    "input": [
+      "https://fixture.test/?a=1&Token=fixture&Token=fixture&b=2",
+      [
+        "token"
+      ]
+    ],
+    "output": "https://fixture.test/?a=1&Token=%5BREDACTED%5D&b=2"
+  }
+]

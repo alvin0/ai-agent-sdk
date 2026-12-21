@@ -1,0 +1,677 @@
+{
+  "defaultDialect": {
+    "sampling": true,
+    "maxTokensField": "max_tokens",
+    "structuredOutputs": "json-schema",
+    "tools": true,
+    "parallelToolCalls": false,
+    "streamUsage": true,
+    "systemRole": "system",
+    "stop": true,
+    "seed": false,
+    "reasoningFormat": false,
+    "reasoningReplay": "auto",
+    "path": "/chat/completions"
+  },
+  "endpoint": "/deployment/chat",
+  "serializeCases": [
+    {
+      "name": "defaults",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[]}}"
+    },
+    {
+      "name": "ordered generation, tools and schema",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_completion_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": true,
+        "streamUsage": true,
+        "systemRole": "developer",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": "deepseek",
+        "reasoningReplay": "auto",
+        "path": "/chat/completions",
+        "promptCacheKey": "cache"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[{\"role\":\"developer\",\"content\":\"base\\n\\nnext\\nline\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_completion_tokens\":31,\"temperature\":0.25,\"top_p\":0,\"stop\":[\"done\"],\"thinking\":{\"type\":\"enabled\"},\"reasoning_effort\":\"high\",\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"test\",\"description\":\"Tool\",\"parameters\":{\"2\":1e-7,\"20\":1e+21,\"z\":{\"b\":1,\"a\":0},\"a\":0.2}}}],\"tool_choice\":{\"type\":\"function\",\"function\":{\"name\":\"test\"}},\"parallel_tool_calls\":true,\"response_format\":{\"type\":\"json_schema\",\"json_schema\":{\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"b\":{},\"a\":{}}},\"strict\":true}},\"prompt_cache_key\":\"cache\"}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"next\"},{\"type\":\"text\",\"text\":\"line\"}],\"source\":{\"kind\":\"user\"}}],\"system\":\"base\",\"temperature\":0.25,\"topP\":0,\"stop\":[\"done\"],\"reasoningEffort\":\"high\",\"tools\":[{\"name\":\"test\",\"description\":\"Tool\",\"parameters\":{\"2\":1e-7,\"20\":1e+21,\"z\":{\"b\":1,\"a\":0},\"a\":0.2}}],\"toolChoice\":{\"type\":\"function\",\"name\":\"test\"},\"outputFormat\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"b\":{},\"a\":{}}}}},\"maxTokens\":31}"
+    },
+    {
+      "name": "omitted capabilities",
+      "dialect": {
+        "sampling": false,
+        "maxTokensField": false,
+        "structuredOutputs": false,
+        "tools": false,
+        "parallelToolCalls": false,
+        "streamUsage": false,
+        "systemRole": "system",
+        "stop": false,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[],\"stream\":true}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[],\"temperature\":1,\"topP\":0.9,\"stop\":[\"stop\"],\"reasoningEffort\":\"high\",\"tools\":[{\"name\":\"test\",\"description\":\"Tool\",\"parameters\":{\"2\":1e-7,\"20\":1e+21,\"z\":{\"b\":1,\"a\":0},\"a\":0.2}}],\"toolChoice\":\"required\",\"outputFormat\":{\"type\":\"text\"}},\"maxTokens\":31}"
+    },
+    {
+      "name": "json object mode",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-object",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": "deepseek",
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"thinking\":{\"type\":\"disabled\"},\"response_format\":{\"type\":\"json_object\"}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[],\"outputFormat\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"b\":{},\"a\":{}}}},\"reasoningEffort\":\"off\"}}"
+    },
+    {
+      "name": "text and OpenAI effort",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": "openai",
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"reasoning_effort\":\"xhigh\",\"response_format\":{\"type\":\"text\"}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[],\"outputFormat\":{\"type\":\"text\"},\"reasoningEffort\":\"xhigh\"}}"
+    },
+    {
+      "name": "mixed image parts",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"https://host/a\",\"detail\":\"high\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,YXo=\"}},{\"type\":\"text\",\"text\":\"b\"}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"image\",\"source\":{\"kind\":\"url\",\"url\":\"https://host/a\"},\"detail\":\"high\"},{\"type\":\"image\",\"source\":{\"kind\":\"base64\",\"mediaType\":\"image/png\",\"data\":\"YXo=\"},\"detail\":\"original\"},{\"type\":\"image\",\"source\":{\"kind\":\"file\",\"fileId\":\"x\"},\"detail\":\"low\"},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"document\"}],\"source\":{\"kind\":\"user\"}}]}}"
+    },
+    {
+      "name": "grouped messages and verbatim tool arguments",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[{\"role\":\"assistant\",\"content\":\"old\",\"tool_calls\":[{\"id\":\"tool\",\"type\":\"function\",\"function\":{\"name\":\"test\",\"arguments\":\"{ \\\"z\\\": 1.0, \\\"a\\\":2 }\"}}]},{\"role\":\"user\",\"content\":\"new\"},{\"role\":\"assistant\",\"content\":\"<think>first\\nsecond</think>\\n\\n\",\"tool_calls\":[{\"id\":\"tool\",\"type\":\"function\",\"function\":{\"name\":\"test\",\"arguments\":\"{ \\\"z\\\": 1.0, \\\"a\\\":2 }\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"tool\",\"content\":\"one\\ntwo\"},{\"role\":\"assistant\",\"reasoning\":\"last\",\"content\":\"done\"},{\"role\":\"tool\",\"tool_call_id\":\"tool\",\"content\":\"one\\ntwo\"},{\"role\":\"user\",\"content\":\"follow\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"old\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning_content\",\"model\":\"fixture\"}},{\"type\":\"text\",\"text\":\"old\"},{\"type\":\"tool-call\",\"id\":\"tool\",\"name\":\"test\",\"arguments\":\"{ \\\"z\\\": 1.0, \\\"a\\\":2 }\"}],\"source\":{\"kind\":\"model\",\"replayState\":{}}},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"new\"}],\"source\":{\"kind\":\"user\"}},{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"first\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"think-tag\",\"model\":\"fixture\"}},{\"type\":\"reasoning\",\"text\":\"second\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning_content\",\"model\":\"fixture\"}},{\"type\":\"tool-call\",\"id\":\"tool\",\"name\":\"test\",\"arguments\":\"{ \\\"z\\\": 1.0, \\\"a\\\":2 }\"},{\"type\":\"tool-result\",\"toolCallId\":\"tool\",\"content\":[{\"type\":\"text\",\"text\":\"one\"},{\"type\":\"text\",\"text\":\"two\"}]},{\"type\":\"reasoning\",\"text\":\"last\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning\",\"model\":\"fixture\"}},{\"type\":\"text\",\"text\":\"done\"}],\"source\":{\"kind\":\"model\",\"replayState\":{}}},{\"role\":\"user\",\"content\":[{\"type\":\"tool-call\",\"id\":\"tool\",\"name\":\"test\",\"arguments\":\"\"},{\"type\":\"tool-result\",\"toolCallId\":\"tool\",\"content\":[{\"type\":\"text\",\"text\":\"one\"},{\"type\":\"text\",\"text\":\"two\"}]},{\"type\":\"text\",\"text\":\"follow\"}],\"source\":{\"kind\":\"tool\"}}]}}"
+    },
+    {
+      "name": "explicit replay and omitted arguments",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "reasoning_content",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[{\"role\":\"assistant\",\"reasoning_content\":\"manual\",\"tool_calls\":[{\"id\":\"tool\",\"type\":\"function\",\"function\":{\"name\":\"test\",\"arguments\":\"{}\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"manual\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning\",\"model\":\"other\"}},{\"type\":\"tool-call\",\"id\":\"tool\",\"name\":\"test\",\"arguments\":\"\"}],\"source\":{\"kind\":\"model\",\"replayState\":{}}}]}}"
+    },
+    {
+      "name": "auto gates model and source",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[{\"role\":\"assistant\",\"content\":\"plain\"},{\"role\":\"assistant\",\"content\":\"here\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"foreign\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning_content\",\"model\":\"fixture\"}},{\"type\":\"text\",\"text\":\"plain\"}],\"source\":{\"kind\":\"model\"}},{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"foreign model\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning\",\"model\":\"other\"}},{\"type\":\"text\",\"text\":\"here\"}],\"source\":{\"kind\":\"model\",\"replayState\":{}}}]}}"
+    },
+    {
+      "name": "text with isolated UTF-16 units",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[{\"role\":\"user\",\"content\":\"The \\ud800 text\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"The \\ud800 text\"}],\"source\":{\"kind\":\"user\"}}]}}"
+    },
+    {
+      "name": "unsupported format",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": false,
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "This Chat Completions endpoint does not support structured output"
+      },
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[],\"outputFormat\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"b\":{},\"a\":{}}}}}}"
+    },
+    {
+      "name": "native tool",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Chat Completions does not support the provider-native tool \"web_search\""
+      },
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[],\"tools\":[{\"type\":\"native\",\"name\":\"web_search\"}]}}"
+    },
+    {
+      "name": "native tool choice",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Chat Completions cannot be forced to call the provider-native tool \"web_search\""
+      },
+      "requestJson": "{\"model\":{\"id\":\"fixture\",\"provider\":\"test\",\"name\":\"Fixture\"},\"options\":{\"provider\":\"test\",\"model\":\"fixture\",\"messages\":[],\"tools\":[{\"name\":\"test\",\"description\":\"Tool\",\"parameters\":{\"2\":1e-7,\"20\":1e+21,\"z\":{\"b\":1,\"a\":0},\"a\":0.2}}],\"toolChoice\":{\"type\":\"native\",\"name\":\"web_search\"}}}"
+    },
+    {
+      "name": "ECMAScript shortest number ties",
+      "requestJson": "{\"options\":{\"model\":\"fixture\",\"provider\":\"test\",\"messages\":[],\"temperature\":-628635295359582.2,\"topP\":2002728713788451.2}}",
+      "dialect": {
+        "sampling": true,
+        "maxTokensField": "max_tokens",
+        "structuredOutputs": "json-schema",
+        "tools": true,
+        "parallelToolCalls": false,
+        "streamUsage": true,
+        "systemRole": "system",
+        "stop": true,
+        "seed": false,
+        "reasoningFormat": false,
+        "reasoningReplay": "auto",
+        "path": "/chat/completions"
+      },
+      "wireJson": "{\"model\":\"fixture\",\"messages\":[],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"temperature\":-628635295359582.2,\"top_p\":2002728713788451.2}"
+    }
+  ],
+  "streamCases": [
+    {
+      "name": "text and trailing usage",
+      "frames": [
+        "  ",
+        "{\"choices\":[{\"index\":7,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}",
+        "{\"choices\":[{\"index\":1,\"delta\":{\"content\":\"ignored\"},\"finish_reason\":\"stop\"}]}",
+        "{\"choices\":[{\"index\":7,\"delta\":{\"content\":\"b\"},\"finish_reason\":\"stop\"}]}",
+        "[DONE]",
+        "{\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15,\"prompt_tokens_details\":{\"cached_tokens\":2},\"completion_tokens_details\":{\"reasoning_tokens\":3}}}"
+      ],
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"a\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"b\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"ab\"}},{\"type\":\"usage\",\"usage\":{\"outputTokens\":5,\"totalTokens\":15,\"cacheReadTokens\":2,\"reasoningTokens\":3,\"inputTokens\":8}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "malformed usage values retained and last nonempty report wins",
+      "frames": [
+        "{\"usage\":{\"prompt_tokens\":10}}",
+        "{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}",
+        "{\"usage\":{\"prompt_tokens\":null,\"completion_tokens\":\"3\",\"total_tokens\":false,\"prompt_tokens_details\":{\"cached_tokens\":null},\"completion_tokens_details\":{\"reasoning_tokens\":0}}}",
+        "{\"usage\":{}}"
+      ],
+      "chunksJson": "[{\"type\":\"usage\",\"usage\":{\"outputTokens\":\"3\",\"totalTokens\":false,\"cacheReadTokens\":null,\"inputTokens\":null}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "reasoning fields, split tags and replay marker",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"one\",\"reasoning_content\":\"first\",\"content\":\" \\n<thi\"}}]}",
+        "{\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"second\",\"content\":\"nk>\\n💡 </th\"}}]}",
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ink>\\r\\n answer\"},\"finish_reason\":\"stop\"}]}"
+      ],
+      "options": {
+        "model": "fixture"
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"first\",\"kind\":\"content\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"second\",\"kind\":\"content\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"💡 \",\"kind\":\"content\"},{\"type\":\"block-start\",\"index\":1,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\" answer\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"firstsecond💡 \",\"kind\":\"content\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning_content\",\"model\":\"fixture\"}}},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"text\",\"text\":\" answer\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"},\"replayState\":{\"response\":{\"protocol\":\"openai-chat-completions\"}}}]"
+    },
+    {
+      "name": "unpaired UTF-16 fragments recombine",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"<think>\\ud83e\"}}]}",
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\uddea</think>\\n\\ud800\"}}]}",
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\udc00\"},\"finish_reason\":\"length\"}]}"
+      ],
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"\\ud83e\",\"kind\":\"content\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"\\uddea\",\"kind\":\"content\"},{\"type\":\"block-start\",\"index\":1,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\"\\ud800\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\"\\udc00\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"🧪\",\"kind\":\"content\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"think-tag\"}}},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"text\",\"text\":\"𐀀\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"max-tokens\"},\"replayState\":{\"response\":{\"protocol\":\"openai-chat-completions\"}}}]"
+    },
+    {
+      "name": "tag prefix released ahead of refusal",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\" <thi\"}}]}",
+        "{\"choices\":[{\"index\":0,\"delta\":{\"refusal\":\"<think>refused</think>\"},\"finish_reason\":\"content_filter\"}]}"
+      ],
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\" <thi\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"<think>refused</think>\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\" <thi<think>refused</think>\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"error\",\"failure\":{\"message\":\"the endpoint filtered this response\",\"code\":\"INVALID_REQUEST\"}}}]"
+    },
+    {
+      "name": "disabled tag parsing",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"<think>plain</think>\"},\"finish_reason\":\"stop\"}]}"
+      ],
+      "options": {
+        "thinkTags": false
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"<think>plain</think>\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"<think>plain</think>\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "recover guided JSON answer",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"  {\\\"z\\\":1,\\\"a\\\":2} \\n\"},\"finish_reason\":\"stop\"}]}"
+      ],
+      "options": {
+        "jsonOutput": true,
+        "model": "fixture"
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"  {\\\"z\\\":1,\\\"a\\\":2} \\n\",\"kind\":\"content\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"  {\\\"z\\\":1,\\\"a\\\":2} \\n\",\"kind\":\"content\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"reasoning_content\",\"model\":\"fixture\"}}},{\"type\":\"block-start\",\"index\":1,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\"{\\\"z\\\":1,\\\"a\\\":2}\"},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"text\",\"text\":\"{\\\"z\\\":1,\\\"a\\\":2}\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"},\"replayState\":{\"response\":{\"protocol\":\"openai-chat-completions\"}}}]"
+    },
+    {
+      "name": "do not recover tag-borne JSON",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"<think>{\\\"z\\\":1}</think>\"},\"finish_reason\":\"stop\"}]}"
+      ],
+      "options": {
+        "jsonOutput": true
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"{\\\"z\\\":1}\",\"kind\":\"content\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"{\\\"z\\\":1}\",\"kind\":\"content\",\"providerState\":{\"protocol\":\"openai-chat-completions\",\"field\":\"think-tag\"}}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"},\"replayState\":{\"response\":{\"protocol\":\"openai-chat-completions\"}}}]"
+    },
+    {
+      "name": "sorted tool calls and verbatim arguments",
+      "frames": [
+        "{\"choices\":[{\"index\":7,\"delta\":{\"tool_calls\":[{\"index\":1e400,\"id\":\"late\",\"function\":{\"name\":\"run\",\"arguments\":\"\\\"\\\\ud800\\\"\"}},{\"index\":-1.5,\"id\":\"early\",\"function\":{\"name\":\"run\",\"arguments\":\"{\"}}]},\"finish_reason\":null}]}",
+        "{\"choices\":[{\"index\":7,\"delta\":{\"tool_calls\":[{\"index\":-1.5,\"function\":{\"arguments\":\" }\"}}]},\"finish_reason\":\"function_call\"}]}"
+      ],
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":1,\"blockType\":\"tool-call\"},{\"type\":\"tool-call-delta\",\"index\":1,\"id\":\"early\",\"name\":\"run\",\"argumentsDelta\":\"{ }\"},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"tool-call\",\"id\":\"early\",\"name\":\"run\",\"arguments\":\"{ }\"}},{\"type\":\"block-start\",\"index\":0,\"blockType\":\"tool-call\"},{\"type\":\"tool-call-delta\",\"index\":0,\"id\":\"late\",\"name\":\"run\",\"argumentsDelta\":\"\\\"\\\\ud800\\\"\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"tool-call\",\"id\":\"late\",\"name\":\"run\",\"arguments\":\"\\\"\\\\ud800\\\"\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"tool-calls\"}}]"
+    },
+    {
+      "name": "empty args",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":{\"name\":\"run\"}}]},\"finish_reason\":\"tool_calls\"}]}"
+      ],
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"tool-call\"},{\"type\":\"tool-call-delta\",\"index\":0,\"id\":\"c\",\"name\":\"run\",\"argumentsDelta\":\"{}\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"tool-call\",\"id\":\"c\",\"name\":\"run\",\"arguments\":\"{}\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"tool-calls\"}}]"
+    },
+    {
+      "name": "discard unfinished tool",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":{\"arguments\":\"{\"}}],\"content\":\"a\"},\"finish_reason\":\"length\"}]}"
+      ],
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"a\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"a\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"max-tokens\"}}]"
+    },
+    {
+      "name": "bad args after streamed blocks close",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\",\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":{\"name\":\"run\",\"arguments\":\"{\"}}]},\"finish_reason\":\"tool_calls\"}]}"
+      ],
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event: tool call \"run\" produced arguments that are not valid JSON",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+        }
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"a\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"a\"}}]"
+    },
+    {
+      "name": "missing tool metadata",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"run\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}"
+      ],
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event: tool call at index 0 never carried an id and a name"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "truncated stream",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"}}]}",
+        "[DONE]"
+      ],
+      "error": {
+        "code": "STREAM_CLOSED",
+        "message": "Fixture stream ended without a finish reason"
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"a\"}]"
+    },
+    {
+      "name": "bad event JSON after a finish",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}",
+        "not JSON"
+      ],
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event: the event data is not JSON",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Unexpected token 'o', \"not JSON\" is not valid JSON"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "non-object event",
+      "frames": [
+        "[]"
+      ],
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event: the event data is not an object"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "inline quota",
+      "frames": [
+        "{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"limit\",\"description\":\"no credits\"}}"
+      ],
+      "error": {
+        "code": "QUOTA",
+        "message": "limit: no credits (insufficient_quota)",
+        "cause": {
+          "name": "Error",
+          "message": "insufficient_quota limit no credits"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "inline moderation",
+      "frames": [
+        "{\"error\":\"content_filter\"}"
+      ],
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "content_filter",
+        "cause": {
+          "name": "Error",
+          "message": "content_filter"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "inline numeric code",
+      "frames": [
+        "{\"error\":{\"code\":17}}"
+      ],
+      "error": {
+        "code": "SERVER",
+        "message": "Fixture reported an error mid-stream (17)",
+        "cause": {
+          "name": "Error",
+          "message": "stream error"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "unknown nonstring finish",
+      "frames": [
+        "{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":1}]}"
+      ],
+      "chunksJson": "[{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "nonfinite provider counters remain numeric",
+      "frames": [
+        "{\"choices\":[{\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1e400,\"completion_tokens\":-1e400,\"total_tokens\":1e400,\"prompt_tokens_details\":{\"cached_tokens\":1e400}}}"
+      ],
+      "chunksJson": "[{\"type\":\"usage\",\"usage\":{\"outputTokens\":null,\"totalTokens\":null,\"cacheReadTokens\":null,\"inputTokens\":null}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]",
+      "nonFinite": {
+        "outputTokens": "-Infinity",
+        "totalTokens": "Infinity",
+        "cacheReadTokens": "Infinity",
+        "inputTokens": "NaN"
+      }
+    }
+  ],
+  "errorCases": [
+    {
+      "operation": "classification",
+      "args": [
+        401,
+        "insufficient_quota"
+      ],
+      "value": "AUTH"
+    },
+    {
+      "operation": "classification",
+      "args": [
+        429,
+        "insufficient_quota"
+      ],
+      "value": "QUOTA"
+    },
+    {
+      "operation": "classification",
+      "args": [
+        429,
+        "retry later"
+      ],
+      "value": "RATE_LIMIT"
+    },
+    {
+      "operation": "classification",
+      "args": [
+        418,
+        "teapot"
+      ],
+      "value": "HTTP_418"
+    },
+    {
+      "operation": "classification",
+      "args": [
+        422,
+        "prompt exceeds this model context window"
+      ],
+      "value": "CONTEXT_WINDOW_EXCEEDED"
+    },
+    {
+      "operation": "moderation",
+      "args": [
+        "Responsible AI policy"
+      ],
+      "value": true
+    },
+    {
+      "operation": "parse",
+      "args": [
+        "{\"error\":\"insufficient_quota\",\"description\":\"gateway\"}"
+      ],
+      "value": {
+        "message": "gateway",
+        "detail": "gateway"
+      }
+    },
+    {
+      "operation": "parse",
+      "args": [
+        "{\"error\":{\"code\":\"service\",\"type\":\"bad\",\"message\":\"Bad request\",\"description\":\"image\"}}"
+      ],
+      "value": {
+        "message": "Bad request: image",
+        "detail": "service bad Bad request image"
+      }
+    },
+    {
+      "operation": "parse",
+      "args": [
+        "not-json"
+      ],
+      "value": {
+        "detail": "not-json"
+      }
+    },
+    {
+      "operation": "http",
+      "args": [
+        {
+          "status": 502,
+          "body": "",
+          "headers": {
+            "retry-after": "3",
+            "x-request-id": "req"
+          },
+          "displayName": "Fixture",
+          "url": "https://host/private?secret=redacted"
+        }
+      ],
+      "value": {
+        "code": "SERVER",
+        "message": "Fixture error (HTTP 502) from https://host",
+        "cause": {
+          "name": "Error",
+          "message": "HTTP 502"
+        },
+        "status": 502,
+        "providerRetryAfterMs": 3000,
+        "requestId": "req"
+      }
+    },
+    {
+      "operation": "http",
+      "args": [
+        {
+          "status": 400,
+          "body": "{\"error\":{\"message\":\"maximum context window\"}}",
+          "headers": {
+            "request-id": "top",
+            "x-request-id": "second"
+          },
+          "displayName": "Fixture"
+        }
+      ],
+      "value": {
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "message": "maximum context window",
+        "cause": {
+          "name": "Error",
+          "message": "{\"error\":{\"message\":\"maximum context window\"}}"
+        },
+        "status": 400,
+        "requestId": "top"
+      }
+    },
+    {
+      "operation": "inline",
+      "args": [
+        {
+          "code": 17,
+          "detail": "failed"
+        },
+        "Fixture"
+      ],
+      "value": {
+        "code": "SERVER",
+        "message": "failed (17)",
+        "cause": {
+          "name": "Error",
+          "message": "failed"
+        }
+      }
+    }
+  ]
+}

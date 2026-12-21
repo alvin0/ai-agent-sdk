@@ -1,0 +1,186 @@
+{
+  "captures": [
+    {
+      "operation": "captureInvocation",
+      "input": {
+        "maxTokens": 2,
+        "imagePolicy": "project"
+      },
+      "result": {
+        "maxTokens": 2,
+        "imagePolicy": "project"
+      }
+    },
+    {
+      "operation": "captureInvocation",
+      "input": {
+        "maxTokens": 0
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "Runtime invocation maxTokens must be a positive safe integer"
+      }
+    },
+    {
+      "operation": "captureInvocation",
+      "input": {
+        "includeTraceEvents": 1
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "includeTraceEvents must be boolean"
+      }
+    },
+    {
+      "operation": "captureInvocation",
+      "input": {
+        "model": {
+          "provider": "x",
+          "id": "y"
+        }
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "Runtime invocation model override is unavailable on this session"
+      }
+    },
+    {
+      "operation": "captureInvocation",
+      "input": {
+        "documentPolicy": null
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "documentPolicy must be strict or project"
+      }
+    },
+    {
+      "operation": "captureInvocation",
+      "input": {
+        "missing": true
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "Runtime invocation options contain unsupported fields"
+      }
+    },
+    {
+      "operation": "captureSession",
+      "input": {},
+      "result": {}
+    },
+    {
+      "operation": "captureSession",
+      "input": {
+        "strictSkillCandidates": true,
+        "conversationId": "fixture",
+        "memory": false
+      },
+      "result": {
+        "conversationId": "fixture",
+        "memory": false,
+        "strictSkillCandidates": true
+      }
+    },
+    {
+      "operation": "captureSession",
+      "input": {
+        "strictSkillCandidates": null
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "strictSkillCandidates must be a boolean"
+      }
+    },
+    {
+      "operation": "captureSession",
+      "input": {
+        "unknown": "invalid"
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "Runtime session options contain unsupported fields"
+      }
+    },
+    {
+      "operation": "captureOwner",
+      "input": {
+        "providers": []
+      },
+      "result": {
+        "providers": [],
+        "observability": {
+          "mode": "operational",
+          "exporters": []
+        },
+        "closeTimeoutMs": 30000,
+        "startupTimeoutMs": 30000
+      }
+    },
+    {
+      "operation": "captureOwner",
+      "input": {
+        "providers": [],
+        "observability": {
+          "mode": "audit",
+          "maxQueueEvents": 12
+        }
+      },
+      "result": {
+        "providers": [],
+        "observability": {
+          "mode": "audit",
+          "exporters": [],
+          "maxQueueEvents": 12
+        },
+        "closeTimeoutMs": 30000,
+        "startupTimeoutMs": 30000
+      }
+    },
+    {
+      "operation": "captureOwner",
+      "input": {
+        "providers": [],
+        "observability": {
+          "includeErrorStacks": 5
+        }
+      },
+      "error": {
+        "name": "TypeError",
+        "message": "Invalid error-stack policy"
+      }
+    },
+    {
+      "operation": "captureOwner",
+      "input": {
+        "providers": [],
+        "closeTimeoutMs": 0
+      },
+      "error": {
+        "name": "RangeError",
+        "message": "Timeout must be a bounded integer number of milliseconds"
+      }
+    }
+  ],
+  "lifecycle": {
+    "calls": [
+      "setup:one",
+      "setup:two",
+      "close:two",
+      "close:one"
+    ],
+    "components": [
+      {
+        "kind": "provider-registration",
+        "id": "provider-1",
+        "status": "closed"
+      },
+      {
+        "kind": "provider-registration",
+        "id": "provider-0",
+        "status": "closed"
+      }
+    ],
+    "quiescenceEnd": "settled"
+  }
+}

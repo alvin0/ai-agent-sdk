@@ -3,7 +3,7 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub struct A2AStream {
-    inner: a2a::A2AStream,
+    inner: a2a::Stream,
 }
 
 #[wasm_bindgen]
@@ -11,7 +11,7 @@ impl A2AStream {
     #[wasm_bindgen(constructor)]
     pub fn new(max_events: f64, max_bytes: f64) -> Self {
         Self {
-            inner: a2a::A2AStream::new(max_events, max_bytes),
+            inner: a2a::Stream::new(max_events, max_bytes),
         }
     }
 
@@ -19,11 +19,34 @@ impl A2AStream {
         self.inner.event(bytes)
     }
 
-    pub fn observe(&mut self, kind: u32, status: u32, has_text: bool) {
-        self.inner.observe(kind, status, has_text);
+    pub fn reduce(&mut self, event: &str) -> Result<(), JsError> {
+        self.inner.reduce_json(event).map_err(crate::binding_error)
     }
 
-    pub fn result(&self, task_id: u32) -> u32 {
-        self.inner.result(task_id)
+    pub fn finish(&self) -> Result<String, JsError> {
+        self.inner.finish_json().map_err(crate::binding_error)
+    }
+}
+
+#[wasm_bindgen(js_name = a2aCall)]
+pub fn a2a_call(operation: &str, args: &str) -> Result<String, JsError> {
+    a2a::call_json(operation, args).map_err(crate::binding_error)
+}
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct A2ASse {
+    inner: a2a::Sse,
+}
+
+#[wasm_bindgen]
+impl A2ASse {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, chunk: &str, eof: bool) -> String {
+        self.inner.push(chunk, eof).to_string()
     }
 }

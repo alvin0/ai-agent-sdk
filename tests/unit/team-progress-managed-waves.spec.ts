@@ -217,6 +217,18 @@ describe('managed progress across spawn waves', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
       const s = setup()
       await s.team.spawn({ task: 'Verify independently.' }) // Disclose the real model tool.
+      // The separately spawned worker owns a model idle deadline for as
+      // long as its adapter is gated. Neither lead attempt owns that timer.
+      await vi.waitFor(() => expect(s.adapter.workerCalls).toBe(1), { interval: 1 })
+      const workerTimers = vi.getTimerCount()
+      const set = vi.spyOn(globalThis, 'setTimeout')
+      const clear = vi.spyOn(globalThis, 'clearTimeout')
+      const assertReleased = (attempts: number) => {
+        const schedules = set.mock.calls.flatMap(([, delay], i) => delay === 20 ? [set.mock.results[i]!.value] : [])
+        expect(schedules).toHaveLength(attempts)
+        for (const schedule of schedules) expect(clear).toHaveBeenCalledWith(schedule)
+        expect(vi.getTimerCount()).toBe(workerTimers)
+      }
       const tool = s.team.lead.effectiveCatalog()!.get('progress_updates')!
       const execute = () => {
         expect(tool.execute(tool.parse!({ interval_ms: 20 }), {} as ToolRunContext)).toMatchObject({ scheduled: true })
@@ -226,11 +238,11 @@ describe('managed progress across spawn waves', () => {
       const lead = vi.spyOn(s.team.lead, 'run').mockImplementation(execute)
       await expect(s.team.run('First request')).rejects.toThrow('immediate lead failure')
       expect(s.team.progressUpdates()).toMatchObject({ active: false, reason: 'run-ended' })
-      expect(vi.getTimerCount()).toBe(0)
+      assertReleased(1)
       await expect(s.team.run('Next request')).rejects.toThrow('immediate lead failure')
       expect(lead).toHaveBeenCalledTimes(2)
       expect(new Set(s.events.map(event => event.scheduleId))).toEqual(new Set([1, 2]))
-      expect(vi.getTimerCount()).toBe(0)
+      assertReleased(2)
     })
 
   it('refuses a model restart after host stop across settlement wakes and another spawn wave', async () => {

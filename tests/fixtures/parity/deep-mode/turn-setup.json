@@ -1,0 +1,319 @@
+{
+  "seed": 57824,
+  "rows": [
+    {
+      "input": {
+        "options": {
+          "modelTimeoutMs": 60,
+          "teardownTimeoutMs": 25,
+          "imagePolicy": "strict"
+        },
+        "mode": "deep-human-in-loop",
+        "broker": true,
+        "maxTurns": 6
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25,
+        "modelTimeoutMs": 60
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "system": "App instructions",
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 2
+          },
+          "modelTimeoutMs": 60,
+          "teardownTimeoutMs": 25
+        },
+        "mode": "basic",
+        "broker": false,
+        "maxTurns": 6
+      },
+      "output": {
+        "system": "App instructions\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25,
+        "modelTimeoutMs": 60
+      }
+    },
+    {
+      "input": {
+        "options": {
+          "teardownTimeoutMs": 25,
+          "imagePolicy": "strict"
+        },
+        "mode": "deep-human-in-loop",
+        "broker": true,
+        "maxTurns": 6
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "system": "App instructions",
+          "teardownTimeoutMs": 25
+        },
+        "mode": "basic",
+        "broker": false,
+        "maxTurns": 6
+      },
+      "output": {
+        "system": "App instructions\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 0
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25
+      }
+    },
+    {
+      "input": {
+        "options": {
+          "system": "App instructions",
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 2
+          },
+          "modelTimeoutMs": 60
+        },
+        "mode": "deep",
+        "broker": true,
+        "maxTurns": 6
+      },
+      "output": {
+        "system": "App instructions\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 30000,
+        "modelTimeoutMs": 60
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "system": "App instructions",
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 2
+          },
+          "modelTimeoutMs": 60,
+          "imagePolicy": "strict"
+        },
+        "mode": "deep",
+        "broker": false,
+        "maxTurns": 6
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "App instructions\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 30000,
+        "modelTimeoutMs": 60
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "imagePolicy": "strict"
+        },
+        "mode": "deep",
+        "broker": false,
+        "maxTurns": "auto"
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": "auto",
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 30000
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 2
+          },
+          "modelTimeoutMs": 60,
+          "teardownTimeoutMs": 25,
+          "imagePolicy": "strict"
+        },
+        "mode": "basic",
+        "broker": false,
+        "maxTurns": "auto"
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "Work as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "bounds": {
+          "maxSteps": "auto",
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25,
+        "modelTimeoutMs": 60
+      }
+    },
+    {
+      "input": {
+        "options": {
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 0
+          },
+          "modelTimeoutMs": 60,
+          "teardownTimeoutMs": 25,
+          "imagePolicy": "strict"
+        },
+        "mode": "deep-human-in-loop",
+        "broker": false,
+        "maxTurns": 6
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": 6,
+          "finalizeSteps": 0
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25,
+        "modelTimeoutMs": 60
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "system": "App instructions",
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 2
+          },
+          "teardownTimeoutMs": 25,
+          "imagePolicy": "strict"
+        },
+        "mode": "deep-human-in-loop",
+        "broker": false,
+        "maxTurns": "auto"
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "App instructions\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": "auto",
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    },
+    {
+      "input": {
+        "options": {
+          "system": "App instructions",
+          "bounds": {
+            "maxSteps": 111,
+            "finalizeSteps": 1
+          },
+          "modelTimeoutMs": 60,
+          "teardownTimeoutMs": 25
+        },
+        "mode": "basic",
+        "broker": false,
+        "maxTurns": "auto"
+      },
+      "output": {
+        "system": "App instructions\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "bounds": {
+          "maxSteps": "auto",
+          "finalizeSteps": 1
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 25,
+        "modelTimeoutMs": 60
+      }
+    },
+    {
+      "input": {
+        "options": {
+          "modelTimeoutMs": 60,
+          "imagePolicy": "strict"
+        },
+        "mode": "deep",
+        "broker": false,
+        "maxTurns": "auto"
+      },
+      "output": {
+        "imagePolicy": "strict",
+        "system": "Work autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "bounds": {
+          "maxSteps": "auto",
+          "finalizeSteps": 2
+        },
+        "commentary": "auto",
+        "teardownTimeoutMs": 30000,
+        "modelTimeoutMs": 60
+      },
+      "finalize": [
+        "submit_result"
+      ]
+    }
+  ]
+}

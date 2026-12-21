@@ -5,7 +5,7 @@ use core::{fmt, ops::Range};
 const OPEN: &[u8] = b"<think>";
 const CLOSE: &[u8] = b"</think>";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 #[repr(u8)]
 pub enum ThinkMode {
     Detect = 0,
@@ -208,5 +208,63 @@ mod tests {
             think_plan(&units, ThinkMode::Detect, false).offsets(),
             [4, 19, 7, 8, 18, 19]
         );
+    }
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct Segment {
+    pub kind: SegmentKind,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum SegmentKind {
+    Reasoning,
+    Text,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(super) struct Splitter {
+    mode: ThinkMode,
+    held: String,
+}
+
+impl Default for Splitter {
+    fn default() -> Self {
+        Self {
+            mode: ThinkMode::Detect,
+            held: String::new(),
+        }
+    }
+}
+
+impl Splitter {
+    pub fn releases_text(&self) -> bool {
+        self.mode == ThinkMode::Text
+    }
+
+    pub fn read(&mut self, chunk: &str, flush: bool) -> Vec<Segment> {
+        if self.releases_text() && !flush {
+            return Self::segment(SegmentKind::Text, chunk).into_iter().collect();
+        }
+        self.held.push_str(chunk);
+        let units: Vec<_> = self.held.encode_utf16().collect();
+        let plan = think_plan(&units, self.mode, flush);
+        let mut segments = Vec::new();
+        for (kind, range) in [(SegmentKind::Reasoning, plan.reasoning), (SegmentKind::Text, plan.text)] {
+            let text = String::from_utf16_lossy(units.get(range).unwrap_or_default());
+            segments.extend(Self::segment(kind, &text));
+        }
+        self.mode = plan.mode;
+        self.held = String::from_utf16_lossy(units.get(plan.held_start..).unwrap_or_default());
+        segments
+    }
+
+    fn segment(kind: SegmentKind, text: &str) -> Option<Segment> {
+        (!text.is_empty()).then(|| Segment {
+            kind,
+            text: text.into(),
+        })
     }
 }

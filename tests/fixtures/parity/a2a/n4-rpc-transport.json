@@ -1,0 +1,81 @@
+{
+  "frames": [
+    "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"message\":{\"messageId\":\"m\",\"contextId\":\"c\",\"role\":\"ROLE_AGENT\",\"parts\":[{\"text\":\"done\"}]}}}\r\n\r\n"
+  ],
+  "values": [
+    {
+      "payload": {
+        "$case": "message",
+        "value": {
+          "messageId": "m",
+          "contextId": "c",
+          "taskId": "",
+          "role": 2,
+          "parts": [
+            {
+              "content": {
+                "$case": "text",
+                "value": "done"
+              },
+              "filename": "",
+              "mediaType": ""
+            }
+          ],
+          "extensions": [],
+          "referenceTaskIds": []
+        }
+      }
+    }
+  ],
+  "cleanup": 1,
+  "requests": [
+    {
+      "url": "https://example.org/",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"messageId\":\"in\",\"role\":\"ROLE_USER\"}},\"id\":1}"
+    },
+    {
+      "url": "https://example.org/",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"method\":\"SendMessage\",\"params\":{\"message\":{\"messageId\":\"in\",\"role\":\"ROLE_USER\"}},\"id\":2}"
+    },
+    {
+      "url": "https://example.org/",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"messageId\":\"in\",\"role\":\"ROLE_USER\"}},\"id\":3}"
+    },
+    {
+      "url": "https://example.org/",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": "{\"jsonrpc\":\"2.0\",\"method\":\"SendMessage\",\"params\":{\"message\":{\"messageId\":\"in\",\"role\":\"ROLE_USER\"}},\"id\":4}"
+    }
+  ],
+  "http": {
+    "name": "Error",
+    "message": "HTTP error for SendMessage! Status: 503 Unavailable. Response: not json",
+    "cause": {
+      "name": "SyntaxError",
+      "message": "Unexpected token 'o', \"not json\" is not valid JSON"
+    }
+  },
+  "malformed": {
+    "name": "Error",
+    "message": "Failed to parse SSE event data: \"{...\". Original error: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+    "cause": {
+      "name": "SyntaxError",
+      "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+    }
+  }
+}

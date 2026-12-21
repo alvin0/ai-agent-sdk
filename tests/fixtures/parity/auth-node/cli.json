@@ -1,0 +1,73 @@
+[
+  {
+    "provider": "codex",
+    "args": [
+      "--status",
+      "--path",
+      "{file}"
+    ],
+    "code": 1,
+    "stdout": "codex: not signed in \u001b[90m({file})\u001b[0m\n",
+    "stderr": ""
+  },
+  {
+    "provider": "codex",
+    "args": [
+      "--port",
+      "nope"
+    ],
+    "code": 1,
+    "stdout": "\ncodex: login failed — invalid --port \"nope\"\n",
+    "stderr": ""
+  },
+  {
+    "provider": "copilot",
+    "args": [
+      "--status",
+      "--path",
+      "{file}"
+    ],
+    "code": 1,
+    "stdout": "copilot: not signed in \u001b[90m({file})\u001b[0m\n",
+    "stderr": ""
+  },
+  {
+    "provider": "copilot",
+    "args": [
+      "--path"
+    ],
+    "code": 1,
+    "stdout": "\ncopilot: --path requires a value\n",
+    "stderr": ""
+  },
+  {
+    "provider": "antigravity",
+    "args": [
+      "--status",
+      "--path",
+      "{file}"
+    ],
+    "code": 1,
+    "stdout": "Not signed in. Credentials: {file}\n",
+    "stderr": ""
+  },
+  {
+    "provider": "antigravity",
+    "args": [
+      "--status",
+      "--models"
+    ],
+    "code": 1,
+    "stdout": "",
+    "stderr": "Choose either --status or --models\n"
+  },
+  {
+    "provider": "antigravity",
+    "args": [
+      "--help"
+    ],
+    "code": 0,
+    "stdout": "Usage: ai-agent-sdk-antigravity-login [--browser] [--status | --models] [--force] [--no-open]\n       [--account NAME | --path FILE] [--project PROJECT_ID]\nGoogle OAuth sign-in uses localhost:51121/oauth-callback. Forward port 51121 when using SSH.\nSet AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID and, if required, AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET.\n",
+    "stderr": ""
+  }
+]

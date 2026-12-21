@@ -1,0 +1,81 @@
+{
+  "names": {
+    "complete": "submit_result",
+    "requestUserInput": "request_user_input"
+  },
+  "marker": "<<deep-mode:answer-unchanged>>",
+  "operationKinds": [
+    "turn",
+    "model-call",
+    "provider-attempt",
+    "tool",
+    "compaction",
+    "hook",
+    "user-input",
+    "skill",
+    "memory",
+    "credential",
+    "integration"
+  ],
+  "cases": [
+    {
+      "input": "submit_result",
+      "topLevel": true,
+      "mode": true
+    },
+    {
+      "input": "request_user_input",
+      "topLevel": false,
+      "mode": true
+    },
+    {
+      "input": "SUBMIT_RESULT",
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": "submit_result ",
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": "submit_result\u0000",
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": "",
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": null,
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": false,
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": 0,
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": [
+        "submit_result"
+      ],
+      "topLevel": false,
+      "mode": false
+    },
+    {
+      "input": {
+        "name": "submit_result"
+      },
+      "topLevel": false,
+      "mode": false
+    }
+  ]
+}

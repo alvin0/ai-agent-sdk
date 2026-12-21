@@ -1,0 +1,180 @@
+[
+  {
+    "operation": "assemble",
+    "input": [
+      {
+        "type": "reasoning-delta",
+        "index": 8,
+        "text": "first ",
+        "kind": "summary"
+      },
+      {
+        "type": "reasoning-delta",
+        "index": 8,
+        "text": "second",
+        "kind": "content"
+      },
+      {
+        "type": "text-delta",
+        "index": 6,
+        "text": "partial",
+        "phase": "commentary"
+      },
+      {
+        "type": "block-end",
+        "index": 6,
+        "block": {
+          "type": "text",
+          "text": "authoritative"
+        }
+      },
+      {
+        "type": "text-delta",
+        "index": 6,
+        "text": "ignored"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 3,
+        "name": "tool",
+        "argumentsDelta": "{"
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "max-tokens"
+        },
+        "replayState": {
+          "response": "raw",
+          "blocks": [
+            "a",
+            "b",
+            "c"
+          ]
+        }
+      }
+    ],
+    "value": {
+      "blocks": [
+        {
+          "type": "reasoning",
+          "text": "first second"
+        },
+        {
+          "type": "text",
+          "text": "authoritative"
+        }
+      ],
+      "interrupted": [
+        {
+          "type": "reasoning",
+          "text": "first second"
+        },
+        {
+          "type": "text",
+          "text": "authoritative"
+        }
+      ],
+      "replay": {
+        "response": "raw",
+        "blocks": [
+          "a",
+          "b"
+        ]
+      },
+      "finish": {
+        "kind": "max-tokens"
+      },
+      "hasToolCalls": true,
+      "textBlocks": [
+        {
+          "index": 6,
+          "block": {
+            "type": "text",
+            "text": "authoritative"
+          },
+          "beforeNativeCall": false
+        }
+      ]
+    }
+  },
+  {
+    "operation": "idleTimer",
+    "input": [
+      [
+        "arm",
+        0
+      ],
+      [
+        "arm",
+        80
+      ],
+      [
+        "fire",
+        100
+      ],
+      [
+        "fire",
+        180
+      ],
+      [
+        "arm",
+        200
+      ],
+      [
+        "stop",
+        201
+      ],
+      [
+        "fire",
+        300
+      ],
+      [
+        "dispose",
+        301
+      ],
+      [
+        "arm",
+        302
+      ]
+    ],
+    "value": [
+      [
+        0,
+        100
+      ],
+      [
+        0,
+        100
+      ],
+      [
+        0,
+        80
+      ],
+      [
+        1,
+        null
+      ],
+      [
+        1,
+        100
+      ],
+      [
+        1,
+        100
+      ],
+      [
+        1,
+        null
+      ],
+      [
+        1,
+        null
+      ],
+      [
+        1,
+        null
+      ]
+    ]
+  }
+]

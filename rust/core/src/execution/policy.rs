@@ -25,6 +25,19 @@ pub(super) fn bits_from_host(value: f64, max: u16) -> Result<u16, InvalidTurnFac
 }
 
 /// Whether the reason, step budget, and cancellation state permit more work.
+pub fn budget_reminders(thresholds: impl IntoIterator<Item = f64>, maximum: f64) -> Vec<f64> {
+    let mut reminders = thresholds
+        .into_iter()
+        .filter(|value| *value > 0.0 && *value < maximum)
+        .collect::<Vec<_>>();
+    reminders.sort_by(|left, right| right.total_cmp(left));
+    reminders
+}
+
+pub fn token_budget_exhausted(tokens: Option<f64>, maximum: Option<f64>) -> bool {
+    tokens.zip(maximum).is_some_and(|(tokens, maximum)| tokens >= maximum)
+}
+
 pub fn turn_steps_available(reason_allows_work: bool, work_steps: f64, limit: f64, aborted: bool) -> bool {
     reason_allows_work && work_steps < limit && !aborted
 }

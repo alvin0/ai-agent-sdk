@@ -1,0 +1,28 @@
+{
+  "requests": [
+    {
+      "path": "/raw",
+      "body": "{\"query\":\"hello\"}"
+    }
+  ],
+  "sessions": [
+    {
+      "path": "/raw",
+      "requestId": "embedding-parity",
+      "attemptId": "fixture-attempt"
+    }
+  ],
+  "chunks": [
+    "{\"message\":\"fixture\"}"
+  ],
+  "outcomes": [
+    {
+      "status": "success",
+      "dispatchState": "sent",
+      "reported": {
+        "inputTokens": 4
+      },
+      "usageFinal": false
+    }
+  ]
+}

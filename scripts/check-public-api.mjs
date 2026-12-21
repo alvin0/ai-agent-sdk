@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { reviewedBaseline } from './public-api-intentional.mjs'
 import parser from './eslint-tooling/parser.mjs'
 
 if (process.argv.length !== 3) throw new Error('Usage: node scripts/check-public-api.mjs <built baseline worktree>')
@@ -21,6 +22,7 @@ const conditionSets = [
   ['deno', 'import', 'default'],
   ['worker', 'import', 'default'],
   ['import', 'default'],
+  ['workerd', 'worker', 'import', 'default'],
 ]
 const declarationImportTypes = new Set([
   'ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration', 'TSImportType',
@@ -69,7 +71,7 @@ async function runtimeModuleNames(path) {
   return sortedValues(Object.keys(await import(pathToFileURL(path).href)))
 }
 
-async function workerFacadeNames(path) {
+async function staticWasmFacadeNames(path) {
   const ast = parser.parse(readFileSync(path, 'utf8'), { sourceType: 'module' })
   const exports = ast.body.filter(node => node.type === 'ExportAllDeclaration' && node.exported === null)
   const inits = ast.body.filter(node => node.type === 'ImportDeclaration' && node.specifiers.length === 0)
@@ -88,12 +90,11 @@ async function compareRuntimeNames(previous, next, subpath) {
   const label = `${next.manifest.name} ${subpath}`
   const variants = new Set(conditionSets.map(conditions => targetPath(next, after, conditions)))
   for (const path of variants) {
-    compareNames(`${label} (${relative(next.root, path)})`, expected, await runtimeModuleNames(path))
-  }
-  const workerPath = targetPath(next, after, ['workerd', 'worker', 'import', 'default'])
-  if (!variants.has(workerPath)) {
-    compareNames(`${label} (workerd facade)`, expected, await workerFacadeNames(workerPath))
-    variants.add(workerPath)
+    const target = relative(next.root, path)
+    const names = ['dist-edge', 'dist-edge-light'].includes(dirname(target))
+      ? await staticWasmFacadeNames(path)
+      : await runtimeModuleNames(path)
+    compareNames(`${label} (${target})`, expected, names)
   }
   packageCounts.runtime += 1
   packageCounts.variants += variants.size
@@ -120,10 +121,37 @@ function inspectDeclaration(node, facts) {
   for (const child of Object.values(node)) inspectDeclaration(child, facts)
 }
 
-function parseDeclaration(path) {
-  if (parsedDeclarations.has(path)) return parsedDeclarations.get(path)
-  const source = readFileSync(path, 'utf8')
-  const ast = parser.parse(source, { sourceType: 'module', range: true, tokens: true })
+// Bundling can change the order of adjacent declaration imports that bind names.
+function declarationSource(source, statements) {
+  let output = ''
+  let offset = 0
+  const imports = []
+  for (const statement of [...statements, undefined]) {
+    if (statement?.type === 'ImportDeclaration' && statement.specifiers.length > 0) {
+      imports.push(statement.range)
+      continue
+    }
+    if (imports.length < 2) {
+      imports.length = 0
+      continue
+    }
+    const sorted = imports.map(([start, end]) => source.slice(start, end)).sort()
+    for (const [index, [start, end]] of imports.entries()) {
+      output += source.slice(offset, start) + sorted[index]
+      offset = end
+    }
+    imports.length = 0
+  }
+  return output + source.slice(offset)
+}
+
+function parseDeclaration(path, reviewed) {
+  if (reviewed === undefined && parsedDeclarations.has(path)) return parsedDeclarations.get(path)
+  const raw = reviewed ?? readFileSync(path, 'utf8')
+  const options = { sourceType: 'module', range: true, tokens: true }
+  const originalAst = parser.parse(raw, options)
+  const source = declarationSource(raw, originalAst.body)
+  const ast = source === raw ? originalAst : parser.parse(source, options)
   const facts = { privateRanges: [], references: new Map(), classBrands: new Map() }
   inspectDeclaration(ast.body, facts)
   const imports = []
@@ -139,7 +167,7 @@ function parseDeclaration(path) {
   }
   const privateMembers = facts.privateRanges.map(([start, end]) => source.slice(start, end))
   const parsed = { tokens, imports, privateMembers }
-  parsedDeclarations.set(path, parsed)
+  if (reviewed === undefined) parsedDeclarations.set(path, parsed)
   return parsed
 }
 
@@ -168,9 +196,22 @@ function compareDeclarations(previousPath, nextPath) {
   const key = JSON.stringify([previousPath, nextPath])
   if (comparedDeclarations.has(key)) return
   comparedDeclarations.add(key)
-  const previous = parseDeclaration(previousPath)
+  let previous = parseDeclaration(previousPath)
   const next = parseDeclaration(nextPath)
   const label = relative(candidate, nextPath)
+  if (firstDifference(previous.tokens, next.tokens) !== -1) {
+    const pkg = '@alvin0/ai-agent-sdk-core'
+    const core = originalPackages.get(pkg)
+    const current = currentPackages.get(pkg)
+    if (core && current) {
+      const file = relative(core.root, previousPath).replaceAll('\\', '/')
+      if (resolve(current.root, file) === nextPath) {
+        const source = readFileSync(previousPath, 'utf8')
+        const expanded = reviewedBaseline(pkg, file, source)
+        if (expanded !== source) previous = parseDeclaration(previousPath, expanded)
+      }
+    }
+  }
   const mismatch = firstDifference(previous.tokens, next.tokens)
   if (mismatch !== -1) {
     const before = snippet(previous.tokens, mismatch)

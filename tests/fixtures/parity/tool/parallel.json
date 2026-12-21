@@ -1,0 +1,104 @@
+{
+  "calls": [
+    {
+      "callId": "1",
+      "toolName": "add",
+      "rawArguments": "{\"value\":1}"
+    },
+    {
+      "callId": "2",
+      "toolName": "add",
+      "rawArguments": "{\"value\":2}"
+    },
+    {
+      "callId": "3",
+      "toolName": "add",
+      "rawArguments": "{\"value\":3}"
+    },
+    {
+      "callId": "4",
+      "toolName": "add",
+      "rawArguments": "{\"value\":4}"
+    },
+    {
+      "callId": "5",
+      "toolName": "add",
+      "rawArguments": "{\"value\":5}"
+    }
+  ],
+  "order": [
+    "prepare:1",
+    "start:1",
+    "prepare:2",
+    "start:2",
+    "result:1",
+    "result:2",
+    "prepare:3",
+    "start:3",
+    "prepare:4",
+    "result:3",
+    "start:4",
+    "result:4",
+    "prepare:5",
+    "start:5",
+    "result:5"
+  ],
+  "outcome": {
+    "results": [
+      {
+        "isError": false,
+        "value": 2,
+        "content": [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ]
+      },
+      {
+        "isError": false,
+        "value": 3,
+        "content": [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ]
+      },
+      {
+        "isError": false,
+        "value": 4,
+        "content": [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ]
+      },
+      {
+        "isError": false,
+        "value": 5,
+        "content": [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ]
+      },
+      {
+        "isError": false,
+        "value": 6,
+        "content": [
+          {
+            "type": "text",
+            "text": "6"
+          }
+        ]
+      }
+    ],
+    "concluded": false,
+    "dispatched": 5,
+    "budgeted": 5,
+    "declined": 0
+  }
+}

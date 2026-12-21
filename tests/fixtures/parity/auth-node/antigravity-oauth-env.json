@@ -1,0 +1,107 @@
+[
+  {
+    "options": {},
+    "env": {},
+    "output": {}
+  },
+  {
+    "options": {
+      "issuer": "https://fixture.invalid"
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": " fixture-id  ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "issuer": "https://fixture.invalid",
+      "clientId": "fixture-id",
+      "clientSecret": "fixture-placeholder"
+    }
+  },
+  {
+    "options": {
+      "clientId": "different"
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": " fixture-id  ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "clientId": "different"
+    }
+  },
+  {
+    "options": {
+      "clientId": "fixture-id"
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": " fixture-id  ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "clientId": "fixture-id",
+      "clientSecret": "fixture-placeholder"
+    }
+  },
+  {
+    "options": {
+      "clientId": ""
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": " fixture-id  ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "clientId": ""
+    }
+  },
+  {
+    "options": {
+      "clientSecret": ""
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": " fixture-id  ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "clientSecret": "",
+      "clientId": "fixture-id"
+    }
+  },
+  {
+    "options": {
+      "clientId": "different",
+      "clientSecret": "explicit-placeholder"
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": " fixture-id  ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "clientId": "different",
+      "clientSecret": "explicit-placeholder"
+    }
+  },
+  {
+    "options": {
+      "clientId": "different"
+    },
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": " fixture-placeholder "
+    },
+    "output": {
+      "clientId": "different",
+      "clientSecret": "fixture-placeholder"
+    }
+  },
+  {
+    "options": {},
+    "env": {
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_ID": "﻿ ",
+      "AI_AGENT_SDK_ANTIGRAVITY_CLIENT_SECRET": ""
+    },
+    "output": {
+      "clientSecret": ""
+    }
+  }
+]

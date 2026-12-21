@@ -1,0 +1,562 @@
+{
+  "sourceCommit": "df1bb739168f2d4e816fe21941e3d3526282c6ca",
+  "serializeCases": [
+    {
+      "name": "records dialect metadata and edge cases",
+      "requestJson": "{\"options\":{\"messages\":[],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"tool-call\",\"id\":\"c\",\"name\":\"f\",\"arguments\":\"{bad\"}]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Gemini Interactions requires function-call arguments to be a JSON object",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+        }
+      }
+    },
+    {
+      "name": "targets the Interactions request shape with stateless history",
+      "requestJson": "{\"options\":{\"system\":\"Be concise.\",\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Use the weather tool.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"3ee8bd27-aa26-4916-9266-0172f6bae351\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"\",\"providerState\":{\"signature\":\"opaque-signature\"}},{\"type\":\"tool-call\",\"id\":\"call_1\",\"name\":\"weather\",\"arguments\":\"{\\\"city\\\":\\\"Hanoi\\\"}\"}],\"source\":{\"kind\":\"model\",\"provider\":\"gemini\",\"model\":\"gemini-test\"},\"id\":\"00d80315-cb2e-4e30-80f3-f252342c1272\"},{\"source\":{\"kind\":\"tool\",\"callId\":\"call_1\"},\"content\":[{\"type\":\"tool-result\",\"toolCallId\":\"call_1\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"temperature\\\":31}\"}],\"isError\":false}],\"role\":\"user\",\"id\":\"0f9a0735-d23b-4081-b133-91f50011ab6d\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"text\",\"text\":\"Use the weather tool.\"}]},{\"type\":\"thought\",\"signature\":\"opaque-signature\"},{\"type\":\"function_call\",\"id\":\"call_1\",\"name\":\"weather\",\"arguments\":{\"city\":\"Hanoi\"}},{\"type\":\"function_result\",\"call_id\":\"call_1\",\"name\":\"weather\",\"result\":[{\"type\":\"text\",\"text\":\"{\\\"temperature\\\":31}\"}],\"is_error\":false}],\"system_instruction\":\"Be concise.\",\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "maps JSON Schema output onto response_format",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Answer as JSON.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"114324fa-f519-4505-8056-3fe39ffe82ee\"}],\"outputFormat\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}},\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"text\",\"text\":\"Answer as JSON.\"}]}],\"response_format\":{\"type\":\"text\",\"mime_type\":\"application/json\",\"schema\":{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}},\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "maps generation controls, function tools, and exact tool selection",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Check weather.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"d53debdc-1c7d-4024-8628-c70898eacf97\"}],\"tools\":[{\"name\":\"weather\",\"description\":\"Get weather\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}],\"toolChoice\":{\"type\":\"tool\",\"name\":\"weather\"},\"reasoningEffort\":\"high\",\"temperature\":0.2,\"topP\":0.8,\"stop\":[\"END\"],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":321}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"text\",\"text\":\"Check weather.\"}]}],\"tools\":[{\"type\":\"function\",\"name\":\"weather\",\"description\":\"Get weather\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":321,\"temperature\":0.2,\"top_p\":0.8,\"stop_sequences\":[\"END\"],\"thinking_level\":\"high\",\"thinking_summaries\":\"auto\",\"tool_choice\":{\"allowed_tools\":{\"mode\":\"any\",\"tools\":[\"weather\"]}}}}"
+    },
+    {
+      "name": "maps URL and base64 image input to Gemini content",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"image\",\"source\":{\"kind\":\"url\",\"url\":\"https://example.com/a.png\"},\"detail\":\"high\"},{\"type\":\"image\",\"source\":{\"kind\":\"base64\",\"mediaType\":\"image/png\",\"data\":\"AAA\"},\"detail\":\"low\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"66e707d1-ef2f-46b2-a2a5-07c08416eb47\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"image\",\"uri\":\"https://example.com/a.png\",\"resolution\":\"high\"},{\"type\":\"image\",\"data\":\"AAA\",\"mime_type\":\"image/png\",\"resolution\":\"low\"}]}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "maps inline, URL, and file-backed PDFs to document content",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"document\",\"source\":{\"kind\":\"base64\",\"mediaType\":\"application/pdf\",\"data\":\"JVBER\"}},{\"type\":\"document\",\"source\":{\"kind\":\"url\",\"url\":\"https://example.com/a.pdf\"}},{\"type\":\"document\",\"source\":{\"kind\":\"file\",\"fileId\":\"files/abc123\"}}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"f55cfe7c-16eb-41f9-838a-54795328d739\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"document\",\"data\":\"JVBER\",\"mime_type\":\"application/pdf\"},{\"type\":\"document\",\"uri\":\"https://example.com/a.pdf\",\"mime_type\":\"application/pdf\"},{\"type\":\"document\",\"uri\":\"files/abc123\",\"mime_type\":\"application/pdf\"}]}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "keeps an omitted assistant control as a separator between content blocks",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"native-tool-call\",\"id\":\"native-1\",\"name\":\"web-search\",\"content\":[]}],\"source\":{\"kind\":\"model\",\"provider\":\"gemini\",\"model\":\"gemini-test\"},\"id\":\"a360a3b5-5f22-49c3-a691-bbd013142cf1\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Before\"},{\"type\":\"native-tool-call\",\"id\":\"native-1\",\"name\":\"web-search\",\"content\":[]},{\"type\":\"text\",\"text\":\"After\"}],\"source\":{\"kind\":\"model\",\"provider\":\"gemini\",\"model\":\"gemini-test\"},\"id\":\"531686b6-be0c-417b-9fc0-49831fc8f87d\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":\"Before\"}]},{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":\"After\"}]}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "supports bare Google Search but fails closed for unsupported options and image generation",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Search.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"6b2bca6c-6120-4188-af64-82419eba5684\"}],\"tools\":[{\"type\":\"native\",\"name\":\"web-search\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"text\",\"text\":\"Search.\"}]}],\"tools\":[{\"type\":\"google_search\",\"search_types\":[\"web_search\"]}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "supports bare Google Search but fails closed for unsupported options and image generation",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Search.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"c38909d8-6bd7-4705-94a8-8b6d8e78508e\"}],\"tools\":[{\"type\":\"native\",\"name\":\"web-search\",\"allowedDomains\":[\"example.com\"]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Gemini Interactions web search does not support SDK search filters or limits"
+      }
+    },
+    {
+      "name": "supports bare Google Search but fails closed for unsupported options and image generation",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Search.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"8a309217-3362-4a6d-8781-0d787c0e7ad7\"}],\"tools\":[{\"type\":\"native\",\"name\":\"web-search\",\"searchContentTypes\":[\"text\",\"image\"]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Gemini Interactions web search does not support SDK search filters or limits"
+      }
+    },
+    {
+      "name": "supports bare Google Search but fails closed for unsupported options and image generation",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Search.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"065c56f9-e0c7-4eb9-ba6b-bb3aa8a1fc06\"}],\"tools\":[{\"type\":\"native\",\"name\":\"web-search\",\"searchContentTypes\":[\"text\"]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"user_input\",\"content\":[{\"type\":\"text\",\"text\":\"Search.\"}]}],\"tools\":[{\"type\":\"google_search\",\"search_types\":[\"web_search\"]}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    },
+    {
+      "name": "supports bare Google Search but fails closed for unsupported options and image generation",
+      "requestJson": "{\"options\":{\"messages\":[{\"content\":[{\"type\":\"text\",\"text\":\"Draw.\"}],\"source\":{\"kind\":\"user\"},\"role\":\"user\",\"id\":\"7f847b09-997b-46db-a7c0-858d4dbb410d\"}],\"tools\":[{\"type\":\"native\",\"name\":\"image-generation\"}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Gemini Interactions does not expose image generation as an SDK native tool"
+      }
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "requestJson": "{\"options\":{\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"odd\\ud800\"},{\"type\":\"tool-call\",\"id\":\"c\",\"name\":\"f\",\"arguments\":\"{\\\"10\\\":10,\\\"2\\\":2,\\\"odd\\\":\\\"\\\\ud800\\\",\\\"numeric\\\":1e-7}\"}]}],\"provider\":\"test\",\"model\":\"test-model\"},\"maxTokens\":4096}",
+      "dialect": {
+        "store": false,
+        "thinkingSummaries": "auto"
+      },
+      "wireJson": "{\"model\":\"test-model\",\"input\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":\"odd\\ud800\"}]},{\"type\":\"function_call\",\"id\":\"c\",\"name\":\"f\",\"arguments\":{\"2\":2,\"10\":10,\"odd\":\"\\ud800\",\"numeric\":1e-7}}],\"stream\":true,\"store\":false,\"generation_config\":{\"max_output_tokens\":4096}}"
+    }
+  ],
+  "streamCases": [
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{bad"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "[null]"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "streams text, preserves thought signature, and reports disjoint usage",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"interaction.created\",\"interaction\":{\"status\":\"in_progress\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"thought\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"thought_signature\",\"signature\":\"sig_1\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"thought_summary\",\"content\":{\"type\":\"text\",\"text\":\"Checking.\"}}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":1,\"step\":{\"type\":\"model_output\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":1,\"delta\":{\"type\":\"text\",\"text\":\"Hello\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":1,\"delta\":{\"type\":\"text\",\"text\":\" world\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.stop\",\"index\":1}"
+        },
+        {
+          "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":10,\"total_cached_tokens\":4,\"total_output_tokens\":2,\"total_thought_tokens\":3,\"total_tokens\":15}}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"reasoning\"},{\"type\":\"reasoning-delta\",\"index\":0,\"text\":\"Checking.\",\"kind\":\"summary\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"reasoning\",\"text\":\"Checking.\",\"kind\":\"summary\",\"providerState\":{\"signature\":\"sig_1\",\"summary\":[{\"type\":\"text\",\"text\":\"Checking.\"}]}}},{\"type\":\"block-start\",\"index\":1,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\"Hello\"},{\"type\":\"text-delta\",\"index\":1,\"text\":\" world\"},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"text\",\"text\":\"Hello world\"}},{\"type\":\"usage\",\"usage\":{\"outputTokens\":5,\"totalTokens\":15,\"cacheReadTokens\":4,\"reasoningTokens\":3,\"inputTokens\":6}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1}}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "STREAM_CLOSED",
+        "message": "Fixture stream ended before the interaction completed"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"type\":\"message_stop\"}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "STREAM_CLOSED",
+        "message": "Fixture stream ended before the interaction completed"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "event": "step.start",
+          "data": "{\"index\":21,\"step\":{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":\"fallback\"}]}}"
+        },
+        {
+          "event": "interaction.completed",
+          "data": "{}"
+        }
+      ],
+      "displayName": "Fixture",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"fallback\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"fallback\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "accumulates streamed function arguments and terminates for tool calls",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":7,\"step\":{\"type\":\"function_call\",\"id\":\"call_7\",\"name\":\"weather\",\"arguments\":{}}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":7,\"delta\":{\"type\":\"arguments_delta\",\"arguments\":\"{\\\"city\\\":\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":7,\"delta\":{\"type\":\"arguments_delta\",\"arguments\":\"\\\"Hanoi\\\"}\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.stop\",\"index\":7}"
+        },
+        {
+          "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"requires_action\"}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"tool-call\"},{\"type\":\"tool-call-delta\",\"index\":0,\"id\":\"call_7\",\"name\":\"weather\",\"argumentsDelta\":\"{\\\"city\\\":\"},{\"type\":\"tool-call-delta\",\"index\":0,\"id\":\"call_7\",\"name\":\"weather\",\"argumentsDelta\":\"\\\"Hanoi\\\"}\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"tool-call\",\"id\":\"call_7\",\"name\":\"weather\",\"arguments\":\"{\\\"city\\\":\\\"Hanoi\\\"}\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"tool-calls\"}}]"
+    },
+    {
+      "name": "uses initial model-output content and URL annotations",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":\"Source\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.com\",\"title\":\"Example\",\"start_index\":0,\"end_index\":6}]}]}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.stop\",\"index\":0}"
+        },
+        {
+          "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\"}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"Source\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"Source\",\"annotations\":[{\"type\":\"url-citation\",\"url\":\"https://example.com\",\"title\":\"Example\",\"startIndex\":0,\"endIndex\":6,\"providerState\":{\"type\":\"url_citation\",\"url\":\"https://example.com\",\"title\":\"Example\",\"start_index\":0,\"end_index\":6}}]}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "keeps mixed wire indices distinct and closes remaining steps in arrival order",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":8,\"step\":{\"type\":\"function_call\\u0000\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":8,\"step\":{\"type\":\"thought\",\"summary\":[{\"type\":\"image\",\"uri\":\"files/thought-image\"}]}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":\"8\",\"step\":{\"type\":\"model_output\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":8,\"step\":null}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":8,\"delta\":{\"type\":\"thought_signature\",\"signature\":\"opaque\\ud800\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":\"8\",\"delta\":{\"type\":\"text\\u0000\",\"text\":\"ignored\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":\"8\",\"delta\":{\"type\":\"text\",\"text\":\"visible\\ud800\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"incomplete\"}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":1,\"blockType\":\"reasoning\"},{\"type\":\"block-start\",\"index\":2,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":2,\"text\":\"visible\\ud800\"},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"reasoning\",\"text\":\"\",\"kind\":\"summary\",\"providerState\":{\"signature\":\"opaque\\ud800\",\"summary\":[{\"type\":\"image\",\"uri\":\"files/thought-image\"}]}}},{\"type\":\"block-end\",\"index\":2,\"block\":{\"type\":\"text\",\"text\":\"visible\\ud800\"}},{\"type\":\"finish\",\"reason\":{\"kind\":\"max-tokens\"}}]"
+    },
+    {
+      "name": "isolates cached delta actions by step kind and reopens the same opaque wire index",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":\"step-\\ud800\",\"step\":{\"type\":\"model_output\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":\"step-\\ud800\",\"delta\":{\"type\":\"text\",\"text\":\"first\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":\"step-�\",\"step\":{\"type\":\"thought\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":\"step-�\",\"delta\":{\"type\":\"text\",\"text\":\"ignored\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.stop\",\"index\":\"step-\\ud800\"}"
+        },
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":\"step-\\ud800\",\"step\":{\"type\":\"model_output\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"step.delta\",\"index\":\"step-\\ud800\",\"delta\":{\"type\":\"text\",\"text\":\"second\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":1,\"total_output_tokens\":2,\"total_tokens\":3}}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":0,\"text\":\"first\"},{\"type\":\"block-start\",\"index\":1,\"blockType\":\"reasoning\"},{\"type\":\"block-end\",\"index\":0,\"block\":{\"type\":\"text\",\"text\":\"first\"}},{\"type\":\"block-start\",\"index\":2,\"blockType\":\"text\"},{\"type\":\"text-delta\",\"index\":2,\"text\":\"second\"},{\"type\":\"block-end\",\"index\":1,\"block\":{\"type\":\"reasoning\",\"text\":\"\",\"kind\":\"summary\",\"providerState\":{}}},{\"type\":\"block-end\",\"index\":2,\"block\":{\"type\":\"text\",\"text\":\"second\"}},{\"type\":\"usage\",\"usage\":{\"outputTokens\":2,\"totalTokens\":3,\"inputTokens\":1}},{\"type\":\"finish\",\"reason\":{\"kind\":\"stop\"}}]"
+    },
+    {
+      "name": "reports a failed interaction before closing an open function call",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"function_call\",\"id\":\"call\"}}"
+        },
+        {
+          "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"failed\"}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "error": {
+        "code": "SERVER",
+        "message": "Gemini test interaction failed"
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"tool-call\"}]"
+    },
+    {
+      "name": "fails closed for malformed and truncated streams",
+      "frames": [
+        {
+          "event": "step.delta",
+          "data": "{bad"
+        }
+      ],
+      "displayName": "Gemini test",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Gemini test sent a malformed stream event",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "fails closed for malformed and truncated streams",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}"
+        }
+      ],
+      "displayName": "Gemini test",
+      "error": {
+        "code": "STREAM_CLOSED",
+        "message": "Gemini test stream ended before the interaction completed"
+      },
+      "chunksJson": "[{\"type\":\"block-start\",\"index\":0,\"blockType\":\"text\"}]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'gemini'",
+      "frames": [
+        {
+          "data": "null"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'gemini'",
+      "frames": [
+        {
+          "data": "[]"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'gemini'",
+      "frames": [
+        {
+          "data": "42"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "classifies non-object frames and closes the source through 'gemini'",
+      "frames": [
+        {
+          "data": "\"ordinary fixture\""
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"error\",\"error\":{\"code\":\"RESOURCE_EXHAUSTED\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "QUOTA",
+        "message": "Fixture reported a streaming error"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"error\",\"error\":{\"code\":\"INVALID_ARGUMENT\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "Fixture reported a streaming error"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"error\",\"error\":{\"code\":\"rate\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "RATE_LIMIT",
+        "message": "Fixture reported a streaming error"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"error\",\"error\":{\"code\":\"context\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "message": "Fixture reported a streaming error"
+      },
+      "chunksJson": "[]"
+    },
+    {
+      "name": "records dialect metadata and edge cases",
+      "frames": [
+        {
+          "data": "{\"event_type\":\"error\",\"error\":{\"code\":\"other\"}}"
+        }
+      ],
+      "displayName": "Fixture",
+      "error": {
+        "code": "SERVER",
+        "message": "Fixture reported a streaming error"
+      },
+      "chunksJson": "[]"
+    }
+  ],
+  "defaultDialect": {
+    "store": false,
+    "thinkingSummaries": "auto"
+  },
+  "endpointPath": "/interactions"
+}

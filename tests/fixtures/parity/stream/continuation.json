@@ -1,0 +1,69 @@
+[
+  {
+    "operation": "textAccumulator",
+    "input": {
+      "initial": "start",
+      "parts": [
+        "a",
+        "😀",
+        "é",
+        "",
+        "last"
+      ]
+    },
+    "value": [
+      [
+        "starta",
+        6
+      ],
+      [
+        "starta😀",
+        8
+      ],
+      [
+        "starta😀é",
+        9
+      ],
+      [
+        "starta😀é",
+        9
+      ],
+      [
+        "starta😀élast",
+        13
+      ]
+    ]
+  },
+  {
+    "operation": "streamWatchdog",
+    "input": "completed",
+    "value": {
+      "reads": 2,
+      "closes": 0,
+      "chunks": [
+        "chunk"
+      ],
+      "error": null
+    }
+  },
+  {
+    "operation": "streamWatchdog",
+    "input": "idle",
+    "value": {
+      "reads": 1,
+      "closes": 1,
+      "chunks": [],
+      "error": "idle"
+    }
+  },
+  {
+    "operation": "streamWatchdog",
+    "input": "teardown",
+    "value": {
+      "reads": 1,
+      "closes": 1,
+      "chunks": [],
+      "error": "stream source ignored cancellation for more than 5ms"
+    }
+  }
+]

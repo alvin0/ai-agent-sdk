@@ -1,0 +1,272 @@
+[
+  {
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "workspace-write",
+      "network": "allow-all",
+      "entries": [
+        {
+          "path": "/fixture/masked",
+          "access": "deny"
+        },
+        {
+          "path": "/fixture/masked/nested",
+          "access": "write"
+        },
+        {
+          "path": "/fixture/masked/nested/file",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {
+      "protectSubpaths": false,
+      "deniedPaths": [
+        "/fixture/absent"
+      ]
+    },
+    "aliases": [
+      "/fixture/alias"
+    ],
+    "variant": "full",
+    "expected": [
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-user",
+      "--new-session",
+      "--die-with-parent",
+      "--cap-drop",
+      "ALL",
+      "--json-status-fd",
+      "3",
+      "--bind",
+      "/fixture",
+      "/fixture",
+      "--tmpfs",
+      "/fixture/absent",
+      "--tmpfs",
+      "/fixture/masked",
+      "--bind",
+      "/fixture/masked/nested",
+      "/fixture/masked/nested",
+      "--ro-bind-try",
+      "/dev/null",
+      "/fixture/masked/nested/file",
+      "--ro-bind-try",
+      "/fixture/alias",
+      "/fixture/alias",
+      "--remount-ro",
+      "/fixture/absent",
+      "--remount-ro",
+      "/fixture/masked",
+      "--chdir",
+      "/fixture"
+    ],
+    "probe": [
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-user",
+      "--new-session",
+      "--die-with-parent",
+      "--cap-drop",
+      "ALL",
+      "--json-status-fd",
+      "3",
+      "--chdir",
+      "/fixture",
+      "--",
+      "true"
+    ],
+    "network": "none"
+  },
+  {
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "workspace-write",
+      "network": "loopback",
+      "entries": [
+        {
+          "path": "/fixture/masked",
+          "access": "deny"
+        },
+        {
+          "path": "/fixture/masked/nested",
+          "access": "write"
+        },
+        {
+          "path": "/fixture/masked/nested/file",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {
+      "protectSubpaths": false,
+      "deniedPaths": [
+        "/fixture/absent"
+      ]
+    },
+    "aliases": [
+      "/fixture/alias"
+    ],
+    "variant": "restricted",
+    "expected": [
+      "--unshare-net",
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-user",
+      "--new-session",
+      "--die-with-parent",
+      "--cap-drop",
+      "ALL",
+      "--json-status-fd",
+      "3",
+      "--bind",
+      "/fixture",
+      "/fixture",
+      "--tmpfs",
+      "/fixture/absent",
+      "--tmpfs",
+      "/fixture/masked",
+      "--bind",
+      "/fixture/masked/nested",
+      "/fixture/masked/nested",
+      "--ro-bind-try",
+      "/dev/null",
+      "/fixture/masked/nested/file",
+      "--ro-bind-try",
+      "/fixture/alias",
+      "/fixture/alias",
+      "--remount-ro",
+      "/fixture/absent",
+      "--remount-ro",
+      "/fixture/masked",
+      "--chdir",
+      "/fixture"
+    ],
+    "probe": [
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-user",
+      "--new-session",
+      "--die-with-parent",
+      "--cap-drop",
+      "ALL",
+      "--json-status-fd",
+      "3",
+      "--chdir",
+      "/fixture",
+      "--",
+      "true"
+    ],
+    "network": "full"
+  },
+  {
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only",
+      "network": "deny",
+      "entries": [
+        {
+          "path": "/fixture/masked",
+          "access": "deny"
+        },
+        {
+          "path": "/fixture/masked/nested",
+          "access": "write"
+        },
+        {
+          "path": "/fixture/masked/nested/file",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {
+      "protectSubpaths": false,
+      "deniedPaths": [
+        "/fixture/absent"
+      ]
+    },
+    "aliases": [
+      "/fixture/alias"
+    ],
+    "variant": "full",
+    "expected": [
+      "--unshare-net",
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-user",
+      "--new-session",
+      "--die-with-parent",
+      "--cap-drop",
+      "ALL",
+      "--json-status-fd",
+      "3",
+      "--tmpfs",
+      "/fixture/masked",
+      "--bind",
+      "/fixture/masked/nested",
+      "/fixture/masked/nested",
+      "--ro-bind-try",
+      "/dev/null",
+      "/fixture/masked/nested/file",
+      "--remount-ro",
+      "/fixture/masked",
+      "--chdir",
+      "/fixture"
+    ],
+    "probe": [
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-user",
+      "--new-session",
+      "--die-with-parent",
+      "--cap-drop",
+      "ALL",
+      "--json-status-fd",
+      "3",
+      "--chdir",
+      "/fixture",
+      "--",
+      "true"
+    ],
+    "network": "full"
+  }
+]

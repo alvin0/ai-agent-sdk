@@ -1,0 +1,96 @@
+{
+  "effects": [
+    [
+      "list",
+      "primary",
+      "a"
+    ],
+    [
+      "list",
+      "backup",
+      "b"
+    ],
+    [
+      "prepare",
+      "primary",
+      "a",
+      "requested"
+    ],
+    [
+      "switch",
+      "primary",
+      "backup",
+      "AUTH",
+      300000
+    ],
+    [
+      "prepare",
+      "backup",
+      "b",
+      "backup-model"
+    ],
+    [
+      "stream",
+      "backup"
+    ],
+    [
+      "close",
+      "backup"
+    ],
+    [
+      "list",
+      "backup",
+      "b"
+    ],
+    [
+      "prepare",
+      "primary",
+      "a",
+      "requested"
+    ]
+  ],
+  "models": [
+    {
+      "provider": "route",
+      "id": "backup-model",
+      "name": "Backup model"
+    }
+  ],
+  "after": [
+    {
+      "provider": "route",
+      "id": "backup-model",
+      "name": "Backup model"
+    }
+  ],
+  "prepared": {
+    "provider": "route",
+    "id": "requested",
+    "name": "Backup model"
+  },
+  "first": {
+    "value": {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      },
+      "replayState": {
+        "response": {
+          "ai-agent-sdk.failover": "backup",
+          "response": {
+            "value": "opaque"
+          }
+        }
+      }
+    },
+    "done": false
+  },
+  "closed": {
+    "value": {
+      "reason": "consumer stopped"
+    },
+    "done": true
+  },
+  "closedByIdentity": true,
+  "rejectedByIdentity": true
+}

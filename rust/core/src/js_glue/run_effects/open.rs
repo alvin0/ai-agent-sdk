@@ -1,0 +1,218 @@
+//! The turn snapshot is captured eagerly. Only the first pull can acquire
+//! live capabilities. No user references escape to the portable grant graph.
+use super::{Js, JsResult, Type, live};
+mod bind;
+mod delivery;
+
+mod prepare;
+struct Hooks<V> {
+    callbacks: V,
+    identity: V,
+}
+struct Catalog<V> {
+    source: V,
+    table: V,
+    pinned: V,
+    catalog: V,
+}
+struct Request<V> {
+    system: V,
+    forced: V,
+    schemas: V,
+    all: V,
+    request: V,
+}
+struct Features<V> {
+    programs: V,
+    lifecycle: V,
+    parent: V,
+}
+struct Open<J: Js> {
+    js: J,
+    ports: J::Value,
+    decoder: J::Value,
+    options: J::Value,
+    plan: J::Value,
+    execution: J::Value,
+    resources: J::Value,
+}
+impl<J: Js> Open<J> {
+    fn option(&self, key: &'static str) -> JsResult<J> {
+        self.js.get_static(&self.options, key)
+    }
+    fn plan(&self, key: &'static str) -> JsResult<J> {
+        self.js.get_static(&self.plan, key)
+    }
+    fn flag(&self, key: &'static str) -> JsResult<J> {
+        self.js.get_static(&self.execution, key)
+    }
+    fn call(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
+        live::invoke(self.js, (&self.decoder, &self.ports), key, args)
+    }
+    fn save(&self, key: &'static str, value: J::Value) -> JsResult<J> {
+        self.js.set_static(&self.resources, key, &value)?;
+        Ok(value)
+    }
+    fn history_binding(&self, programs: bool) -> JsResult<J> {
+        let js = self.js;
+        let runtime = self.call("getRustRuntime", &[])?;
+        let engine = js.opt_get_static(&runtime, "AgentSessionEngine")?;
+        let history = js.opt_get_static(&runtime, "RunHistoryHandle")?;
+        let prototype = js.opt_get_static(&engine, "prototype")?;
+        let owner = self.option("history")?;
+        if !js.is_undefined(&history)
+            && js.type_of(&js.opt_get_static(&prototype, "startTurn")?) == Type::Function
+            && (!programs || js.type_of(&js.get_static(&prototype, "startProgramChild")?) == Type::Function)
+            && js.is_instance(&owner, &js.get_static(&self.ports, "History")?)?
+            && js.is_undefined(&js.call_static(&owner, "imageRetentionPolicy", &[])?)
+            && !js.is_undefined(&self.call("retainedHistoryLimits", std::slice::from_ref(&owner))?)
+        {
+            let handle = self.call("sharedRunHistory", &[owner, history])?;
+            if js.truthy(&handle) {
+                self.save("history", handle)?;
+                return Ok(engine);
+            }
+        }
+        Err(js.error("TypeError", &js.text(&self.flag("invalid")?).unwrap_or_default()))
+    }
+    fn acquire(&self, pinned: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let programs = self.plan("programs")?;
+        let engine_type = self.history_binding(!js.is_undefined(&programs))?;
+        self.save("inline", self.flag("inline")?)?;
+        let (hooks, has_snapshot) = self.snapshot_hooks()?;
+        let catalog = self.catalog(pinned)?;
+        let inline = js.truthy(&self.flag("inline")?);
+        let lifecycle = if inline && !js.is_undefined(&self.option("lifecycleHooks")?) {
+            self.call("captureLifecycle", &[self.option("lifecycleHooks")?])?
+        } else {
+            js.undefined()
+        };
+        self.save("lifecycle", lifecycle.clone())?;
+        let trace = self.option("trace")?;
+        let identity = self.save(
+            "identity",
+            js.record_static(&[("conversationId", js.opt_get_static(&trace, "conversationId")?)])?,
+        )?;
+        let tools = if inline {
+            self.call("runSpillReader", &[catalog.catalog.clone(), self.option("spillStore")?])?
+        } else {
+            catalog.catalog.clone()
+        };
+        let controller = self.save("controller", js.new_instance("AbortController", &[])?)?;
+        let parent = self.option("signal")?;
+        let scope = self.save("scope", self.call("runAbortScope", &[controller, parent.clone()])?)?;
+
+        let prepared = self.request(&tools, &scope)?;
+        self.configure(&tools, has_snapshot, &lifecycle)?;
+        self.save("engine", js.construct(&engine_type, &[])?)?;
+        let ids = self.ids()?;
+
+        let catalog_host = self.bind_catalog(catalog, &programs, &prepared)?;
+        let features = Features {
+            programs,
+            lifecycle,
+            parent,
+        };
+        let Request {
+            system,
+            forced,
+            schemas,
+            request,
+            ..
+        } = prepared;
+        let command = self.command(&ids, &catalog_host, features)?;
+        self.trace(&command, inline, [system, forced, schemas])?;
+        let slots = self.slots(
+            &ids,
+            &catalog_host,
+            Hooks {
+                callbacks: hooks,
+                identity,
+            },
+        )?;
+        self.connect(&ids, &command, (request, tools, slots))
+    }
+    fn snapshot_hooks(&self) -> JsResult<J, (J::Value, bool)> {
+        let js = self.js;
+        let owner = self.save("owner", self.option("history")?)?;
+        let snapshot = self.call("callerHistorySnapshot", &[owner])?;
+        let has_snapshot = !js.is_undefined(&snapshot);
+        let hooks = self.option("hooks")?;
+        let hooks = if has_snapshot {
+            self.call("snapshotHooks", &[hooks, snapshot])?
+        } else {
+            hooks
+        };
+        Ok((hooks, has_snapshot))
+    }
+    fn connect(
+        &self,
+        ids: &J::Value,
+        command: &J::Value,
+        (request, tools, slots): (J::Value, J::Value, J::Value),
+    ) -> JsResult<J> {
+        let js = self.js;
+        let effects = self.save(
+            "effects",
+            self.call(
+                "runEffects",
+                &[
+                    self.option("registry")?,
+                    request,
+                    tools,
+                    js.opt_get_static(&self.option("accounting")?, "modelInvocation")?,
+                    js.opt_get_static(&js.get_static(&self.resources, "ledger")?, "record")?,
+                    slots,
+                    js.get_static(ids, "firstModel")?,
+                ],
+            )?,
+        )?;
+        js.set_static(command, "modelHost", &js.get_static(&effects, "modelHost")?)?;
+        self.call("connect", std::slice::from_ref(&self.resources))
+    }
+}
+pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |k| js.get_static(args, k);
+    let action = js.parse(js.string(&crate::tool::grant::host_admission(
+        &js.text(&at("1")?).unwrap_or_default(),
+    )))?;
+    let error = js.get_static(&action, "error")?;
+    if !js.is_undefined(&error) {
+        let name = if js.equal(&js.get_static(&error, "name")?, &js.string("RangeError")) {
+            "RangeError"
+        } else {
+            "TypeError"
+        };
+        return Err(js.error(name, &js.text(&js.get_static(&error, "message")?).unwrap_or_default()));
+    }
+    let plan = js.get_static(&js.get_static(&action, "args")?, "0")?;
+    let operation = Open {
+        js,
+        ports: at("4")?,
+        decoder: at("5")?,
+        options: at("2")?,
+        execution: js.get_static(&plan, "execution")?,
+        plan,
+        resources: js.object()?,
+    };
+    let result = operation.acquire(at("3")?);
+    match result {
+        Err(e) => {
+            let reason = js.caught(e)?;
+            // The parent cleanup region starts only once the scope exists.
+            let resource = |key| js.get_static(&operation.resources, key);
+            let scope = resource("scope")?;
+            if !js.is_undefined(&scope) {
+                js.call_static(&scope, "dispose", &[])?;
+                let lifecycle = resource("lifecycle")?;
+                if !js.nullish(&lifecycle) {
+                    js.call_static(&lifecycle, "close", &[])?;
+                }
+                js.opt_call(&resource("engine")?, "free", &[])?;
+            }
+            Err(js.throw(reason))
+        }
+        Ok(session) => delivery::run(operation, session),
+    }
+}

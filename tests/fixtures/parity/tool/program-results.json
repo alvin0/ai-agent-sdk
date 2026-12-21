@@ -1,0 +1,230 @@
+{
+  "limits": {
+    "ttlMs": 10,
+    "maxEntries": 2,
+    "maxEntryBytes": 8,
+    "maxTotalBytes": 10
+  },
+  "rows": [
+    {
+      "step": [
+        "save",
+        "owner",
+        {
+          "a": 1
+        }
+      ],
+      "result": {
+        "handle": "h1"
+      },
+      "size": 1,
+      "bytes": 7
+    },
+    {
+      "step": [
+        "load",
+        "other",
+        "h1"
+      ],
+      "result": {
+        "kind": "unavailable",
+        "reason": "unknown"
+      },
+      "size": 1,
+      "bytes": 7
+    },
+    {
+      "step": [
+        "load",
+        "owner",
+        "h1",
+        "stale"
+      ],
+      "result": {
+        "kind": "unavailable",
+        "reason": "stale"
+      },
+      "size": 1,
+      "bytes": 7
+    },
+    {
+      "step": [
+        "load",
+        "owner",
+        "h1"
+      ],
+      "result": {
+        "kind": "found",
+        "value": {
+          "a": 1
+        },
+        "schema": "validated",
+        "provenance": {
+          "toolName": "child",
+          "callId": "call",
+          "parentCallId": "parent",
+          "storedAt": 0
+        }
+      },
+      "size": 1,
+      "bytes": 7
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        "four"
+      ],
+      "result": {
+        "refused": "store-full"
+      },
+      "size": 1,
+      "bytes": 7
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        "too large"
+      ],
+      "result": {
+        "refused": "entry-too-large"
+      },
+      "size": 1,
+      "bytes": 7
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        "a"
+      ],
+      "result": {
+        "handle": "h2"
+      },
+      "size": 2,
+      "bytes": 10
+    },
+    {
+      "step": [
+        "release",
+        "other",
+        "h1"
+      ],
+      "result": false,
+      "size": 2,
+      "bytes": 10
+    },
+    {
+      "step": [
+        "release",
+        "owner",
+        "h1"
+      ],
+      "result": true,
+      "size": 1,
+      "bytes": 3
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        "four"
+      ],
+      "result": {
+        "handle": "h3"
+      },
+      "size": 2,
+      "bytes": 9
+    },
+    {
+      "step": [
+        "time",
+        10
+      ],
+      "result": null,
+      "size": 2,
+      "bytes": 9
+    },
+    {
+      "step": [
+        "load",
+        "owner",
+        "h2"
+      ],
+      "result": {
+        "kind": "unavailable",
+        "reason": "expired"
+      },
+      "size": 1,
+      "bytes": 6
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        1
+      ],
+      "result": {
+        "handle": "h4"
+      },
+      "size": 1,
+      "bytes": 1
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        2
+      ],
+      "result": {
+        "handle": "h5"
+      },
+      "size": 2,
+      "bytes": 2
+    },
+    {
+      "step": [
+        "close"
+      ],
+      "result": null,
+      "size": 0,
+      "bytes": 0
+    },
+    {
+      "step": [
+        "load",
+        "owner",
+        "h3"
+      ],
+      "result": {
+        "kind": "unavailable",
+        "reason": "closed"
+      },
+      "size": 0,
+      "bytes": 0
+    },
+    {
+      "step": [
+        "save",
+        "owner",
+        1
+      ],
+      "result": {
+        "refused": "closed"
+      },
+      "size": 0,
+      "bytes": 0
+    },
+    {
+      "step": [
+        "release",
+        "owner",
+        "h3"
+      ],
+      "result": false,
+      "size": 0,
+      "bytes": 0
+    }
+  ]
+}

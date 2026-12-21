@@ -335,6 +335,8 @@ describe('runtime session lifecycle hooks', () => {
       expect(events).toContainEqual(expect.objectContaining({
         type: 'hook-system-message', hookEventName: 'SessionEnd', message: 'ended with an error',
       }))
+      const report = await handle.report
+      expect(report.errors.map(error => error.code)).toEqual(['USAGE_MISSING', 'LIFECYCLE_HOOK_STOP'])
       expect(events.at(-1)).toMatchObject({ type: 'error', error: { code: 'LIFECYCLE_HOOK_STOP' } })
     } finally { await runtime.close() }
   })

@@ -1,0 +1,434 @@
+{
+  "operations": [
+    [
+      "start",
+      "tool",
+      "tool-a"
+    ],
+    [
+      "start",
+      "tool",
+      "tool-a"
+    ],
+    [
+      "start",
+      "tool",
+      "tool-b"
+    ],
+    [
+      "end",
+      "tool-a",
+      "success"
+    ],
+    [
+      "end",
+      "tool-a",
+      "error"
+    ],
+    [
+      "end",
+      "nonexistent",
+      "success"
+    ],
+    [
+      "start",
+      "hook",
+      "hook-a"
+    ],
+    [
+      "end",
+      "hook-a",
+      "invalid"
+    ]
+  ],
+  "cases": [
+    {
+      "defectMode": "production",
+      "mode": "audit",
+      "steps": [
+        "tool-a",
+        "tool-a",
+        {
+          "name": "AgentSdkError",
+          "message": "run exceeded 1 tool calls",
+          "code": "LEDGER_LIMIT_EXCEEDED"
+        },
+        null,
+        null,
+        null,
+        "hook-a",
+        {
+          "name": "TypeError",
+          "message": "invalid operation status 'invalid'"
+        }
+      ],
+      "events": [
+        [
+          "sdk.agent.run",
+          "start",
+          null
+        ],
+        [
+          "sdk.tool.call",
+          "start",
+          null
+        ],
+        [
+          "sdk.observer.failure",
+          "point",
+          null
+        ],
+        [
+          "sdk.tool.call",
+          "end",
+          "success"
+        ],
+        [
+          "sdk.observer.failure",
+          "point",
+          null
+        ],
+        [
+          "sdk.observer.failure",
+          "point",
+          null
+        ],
+        [
+          "sdk.hook.call",
+          "start",
+          null
+        ],
+        [
+          "sdk.hook.call",
+          "end",
+          "unknown"
+        ],
+        [
+          "sdk.agent.run",
+          "end",
+          "unknown"
+        ],
+        [
+          "sdk.observer.failure",
+          "point",
+          null
+        ]
+      ],
+      "late": {
+        "name": "AgentSdkError",
+        "message": "operation start occurred after run ledger closure",
+        "code": "LEDGER_STATE_INVALID"
+      },
+      "final": {
+        "status": "unknown",
+        "errors": [
+          {
+            "type": "AgentSdkError",
+            "message": "duplicate tool operation start 'tool-a'",
+            "code": "LEDGER_STATE_INVALID"
+          },
+          {
+            "type": "AgentSdkError",
+            "message": "duplicate operation terminal 'tool-a'",
+            "code": "LEDGER_STATE_INVALID"
+          },
+          {
+            "type": "AgentSdkError",
+            "message": "orphan operation terminal 'nonexistent'",
+            "code": "LEDGER_STATE_INVALID"
+          },
+          {
+            "type": "AgentAccountingError",
+            "message": "hook operation 'hook-a' closed without a terminal event",
+            "code": "OPERATION_TERMINAL_MISSING"
+          }
+        ],
+        "operationCounts": {
+          "turn": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "model-call": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "provider-attempt": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "tool": {
+            "total": 1,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 1
+          },
+          "compaction": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "hook": {
+            "total": 1,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 1
+          },
+          "user-input": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "skill": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "memory": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "credential": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "integration": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          }
+        },
+        "delivery": {
+          "mode": "audit",
+          "requiredBoundary": "local-durable",
+          "reachedBoundary": "none",
+          "complete": false,
+          "acceptedCritical": 9,
+          "rejectedCritical": 0,
+          "pendingCritical": 0,
+          "lastFailure": {
+            "type": "AgentAccountingError",
+            "message": "run terminal checkpoint was accepted",
+            "code": "OBSERVABILITY_CAPTURE_REJECTED"
+          }
+        },
+        "terminalAuditFailure": true
+      }
+    },
+    {
+      "defectMode": "test",
+      "mode": "operational",
+      "steps": [
+        "tool-a",
+        {
+          "name": "AgentSdkError",
+          "message": "duplicate tool operation start 'tool-a'",
+          "code": "LEDGER_STATE_INVALID"
+        },
+        {
+          "name": "AgentSdkError",
+          "message": "run exceeded 1 tool calls",
+          "code": "LEDGER_LIMIT_EXCEEDED"
+        },
+        null,
+        {
+          "name": "AgentSdkError",
+          "message": "duplicate operation terminal 'tool-a'",
+          "code": "LEDGER_STATE_INVALID"
+        },
+        {
+          "name": "AgentSdkError",
+          "message": "orphan operation terminal 'nonexistent'",
+          "code": "LEDGER_STATE_INVALID"
+        },
+        "hook-a",
+        {
+          "name": "TypeError",
+          "message": "invalid operation status 'invalid'"
+        }
+      ],
+      "events": [
+        [
+          "sdk.agent.run",
+          "start",
+          null
+        ],
+        [
+          "sdk.tool.call",
+          "start",
+          null
+        ],
+        [
+          "sdk.tool.call",
+          "end",
+          "success"
+        ],
+        [
+          "sdk.hook.call",
+          "start",
+          null
+        ],
+        [
+          "sdk.hook.call",
+          "end",
+          "unknown"
+        ],
+        [
+          "sdk.agent.run",
+          "end",
+          "unknown"
+        ]
+      ],
+      "late": {
+        "name": "AgentSdkError",
+        "message": "operation start occurred after run ledger closure",
+        "code": "LEDGER_STATE_INVALID"
+      },
+      "final": {
+        "status": "unknown",
+        "errors": [
+          {
+            "type": "AgentAccountingError",
+            "message": "hook operation 'hook-a' closed without a terminal event",
+            "code": "OPERATION_TERMINAL_MISSING"
+          }
+        ],
+        "operationCounts": {
+          "turn": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "model-call": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "provider-attempt": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "tool": {
+            "total": 1,
+            "success": 1,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "compaction": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "hook": {
+            "total": 1,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 1
+          },
+          "user-input": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "skill": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "memory": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "credential": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          },
+          "integration": {
+            "total": 0,
+            "success": 0,
+            "error": 0,
+            "aborted": 0,
+            "rejected": 0,
+            "unknown": 0
+          }
+        },
+        "delivery": {
+          "mode": "operational",
+          "requiredBoundary": "none",
+          "reachedBoundary": "none",
+          "complete": true,
+          "acceptedCritical": 6,
+          "rejectedCritical": 0,
+          "pendingCritical": 0
+        },
+        "terminalAuditFailure": false
+      }
+    }
+  ]
+}

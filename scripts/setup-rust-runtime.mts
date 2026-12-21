@@ -2,13 +2,13 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { basename, resolve } from 'node:path'
 import { runtimePackage } from './rust-build/common.mts'
 
-type Flavor = 'node' | 'edge' | 'web'
+type Flavor = 'node' | 'edge' | 'edge-light' | 'web'
 const [slug = 'core', option, ...rest] = process.argv.slice(2)
 if ((option !== undefined && option !== '--clean') || rest.length > 0) {
   throw new Error('Usage: setup-rust-runtime.mts [package] [--clean]')
 }
 const { root: packageRoot, wasmStage, edgeWasmFilename, nativeAbi, nodeOnly } = runtimePackage(slug)
-const flavors: readonly Flavor[] = nodeOnly ? ['node', 'web'] : ['node', 'edge', 'web']
+const flavors: readonly Flavor[] = nodeOnly ? ['node', 'web'] : ['node', 'edge', 'edge-light', 'web']
 const entryExtension = nodeOnly ? '.mjs' : '.js'
 const declarationExtension = nodeOnly ? '.d.mts' : '.d.ts'
 const clean = option === '--clean'
@@ -38,8 +38,13 @@ function writeRuntime(flavor: Flavor, outDir: string): void {
     writeFileSync(resolve(outDir, 'platforms.js'), `export const expectedAbi = ${abi}\nexport default ${data}`)
     return
   }
+  if (flavor === 'edge-light') {
+    writeEdgeLightRuntime(outDir)
+    return
+  }
   if (!hasWasm) {
     writeFileSync(resolve(outDir, 'runtime.js'), 'export {}\n')
+    if (flavor === 'web') writeFileSync(resolve(outDir, 'web-sync.js'), 'export {}\n')
     return
   }
   if (flavor === 'edge') {
@@ -50,7 +55,15 @@ function writeRuntime(flavor: Flavor, outDir: string): void {
 }
 
 function writeWebRuntime(outDir: string): void {
-  copyLoader('web', outDir)
+  // Protocol entry points read metadata during module evaluation. A sibling
+  // import with top-level await cannot order those reads. Only core needs
+  // async initialization and its consumers wait for the public entry.
+  if (slug === 'core') copyLoader('web', outDir)
+  else writeFileSync(resolve(outDir, 'runtime.js'), "export { installedWasm } from './web-sync.js'\n")
+  // Node require(esm) needs a synchronous graph. Browsers impose size limits
+  // on both synchronous WASM compilation and synchronous instantiation.
+  const sync = readFileSync(new URL('./rust-build/loaders/web-sync.mjs', import.meta.url), 'utf8')
+  writeFileSync(resolve(outDir, 'web-sync.js'), sync.replace('rust-runtime/index.js', `rust-runtime/index${entryExtension}`))
   // Web publishes inline bytes. A static URL here makes bundlers resolve
   // a separate binary even if the application only calls initSync.
   const embeddedBytes = "(await import('./wasm-bytes.js')).decodeWasmBytes()"
@@ -67,6 +80,33 @@ function writeEdgeRuntime(outDir: string): void {
   writeFileSync(resolve(outDir, 'runtime.js'), template.replace('./sdk_bg.wasm', `./${edgeWasmFilename}`))
   const wasmInput = `new URL('${edgeWasmFilename}', import.meta.url)`
   writeFileSync(resolve(outDir, 'sdk.js'), withDefaultWasmInput(glue, wasmInput))
+  copyFileSync(wasmPath, resolve(outDir, edgeWasmFilename))
+}
+
+function writeEdgeLightRuntime(outDir: string): void {
+  const runtime = resolve(outDir, 'runtime.js')
+  if (!hasWasm) {
+    const message = `Missing Rust WASM for ${slug} on edge-light. Build the Rust artifacts before packaging.`
+    writeFileSync(runtime, `throw new Error(${JSON.stringify(message)})\n`)
+    return
+  }
+
+  const glue = readWasmGlue()
+  // wasm-bindgen 0.2.130 tests instanceof before compiling bytes. Next.js passes a
+  // precompiled module from another realm, which WebAssembly.Instance accepts directly.
+  const syncInstantiation = `    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);`
+  if (!glue.includes(syncInstantiation)) {
+    throw new Error(`Missing wasm-bindgen initSync instantiation for ${slug} on edge-light`)
+  }
+  const patchedGlue = glue.replace(syncInstantiation, '    const instance = new WebAssembly.Instance(module, imports);')
+  const wasmImport = `import precompiledWasmModule from './${edgeWasmFilename}?module'\n`
+  writeFileSync(resolve(outDir, 'sdk.js'), wasmImport + 'export { precompiledWasmModule }\n' +
+    withDefaultWasmInput(patchedGlue, 'precompiledWasmModule'))
+  const template = readFileSync(new URL('./rust-build/loaders/edge-light.mjs', import.meta.url), 'utf8')
+  writeFileSync(runtime, template.replace('__SDK_PACKAGE__', slug))
   copyFileSync(wasmPath, resolve(outDir, edgeWasmFilename))
 }
 
@@ -90,19 +130,12 @@ function copyLoader(flavor: Flavor, outDir: string): void {
     writeCoreNodeLoader(template, outDir, output)
     return
   }
-  if (!nodeOnly && (flavor !== 'node' || slug !== 'protocol-gemini-interactions')) {
+  if (!nodeOnly) {
     copyFileSync(template, output)
     return
   }
   const source = readFileSync(template, 'utf8')
-  const loader = nodeOnly ? source.replace('internal/rust-runtime/index.js', 'internal/rust-runtime/index.mjs') : source
-  writeFileSync(output, geminiLoader(loader))
-}
-
-function geminiLoader(source: string): string {
-  return slug === 'protocol-gemini-interactions'
-    ? source.replaceAll('installRustRuntime', 'installVerifiedGeminiRuntime')
-    : source
+  writeFileSync(output, source.replace('internal/rust-runtime/index.js', 'internal/rust-runtime/index.mjs'))
 }
 
 function writeCoreNodeLoader(template: URL, outDir: string, output: string): void {

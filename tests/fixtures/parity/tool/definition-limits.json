@@ -1,0 +1,18 @@
+{
+  "limits": {
+    "tools": 1024,
+    "nameBytes": 256,
+    "descriptionBytes": 16384,
+    "schemaBytes": 262144,
+    "schemaDepth": 32,
+    "schemaNodes": 16384,
+    "schemaFields": 512,
+    "schemaArrayItems": 1024,
+    "schemaKeyBytes": 256
+  },
+  "codes": {
+    "DUPLICATE_TOOL": "DUPLICATE_TOOL",
+    "INVALID_TOOL": "INVALID_TOOL",
+    "UNKNOWN_TOOL_FILTER": "UNKNOWN_TOOL_FILTER"
+  }
+}

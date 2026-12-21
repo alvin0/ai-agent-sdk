@@ -1,0 +1,65 @@
+{
+  "policy": {
+    "mode": "workspace-write",
+    "workspaceRoot": "/work",
+    "entries": [
+      {
+        "path": "/work/hidden",
+        "access": "deny"
+      }
+    ]
+  },
+  "files": {
+    "/work": {
+      "real": "/real"
+    },
+    "/work/hidden": {
+      "real": "/real/hidden"
+    },
+    "/work/sym": {
+      "link": "../elsewhere"
+    },
+    "/elsewhere": {
+      "real": "/elsewhere"
+    },
+    "/real/shared": {
+      "real": "/real/shared",
+      "count": 2
+    },
+    "/work/shared": {
+      "real": "/real/shared"
+    }
+  },
+  "cases": [
+    {
+      "op": "isWritable",
+      "path": "/work/new",
+      "result": true
+    },
+    {
+      "op": "isReadable",
+      "path": "/work/hidden/new",
+      "result": false
+    },
+    {
+      "op": "isWritable",
+      "path": "/work/sym/new",
+      "result": false
+    },
+    {
+      "op": "isWritable",
+      "path": "/work/shared",
+      "result": false
+    },
+    {
+      "op": "isAliased",
+      "path": "/work/shared",
+      "result": true
+    },
+    {
+      "op": "isReadable",
+      "path": "/work/shared",
+      "result": true
+    }
+  ]
+}

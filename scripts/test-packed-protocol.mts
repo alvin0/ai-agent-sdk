@@ -120,15 +120,15 @@ function testStrictLocal(standards: string, addon: string): void {
   const wasm = nodeEvidence(process.execPath, standards)
   assertFixture(wasm, 'Node WASM', 'wasm')
   const recovered = JSON.parse(run(process.execPath, ['node-evidence.mjs', '--without-finalizers'], standards))
-  assert.deepEqual(recovered, { ...(wasm as object), wireCalls: 0 })
+  assert.deepEqual(recovered, wasm)
   const native = prepareConsumer('native', 'standards', [coreTarball, protocolTarball, addon])
   assertFixture(nodeEvidence(process.execPath, native), 'Node native', 'native')
-  if (protocol.slug === 'protocol-gemini-interactions') {
-    run(process.execPath, ['native-request-plan.mjs'], native)
-  }
   assertFixture(nodeEvidence('bun', native), 'Bun native', 'native')
-  const fallback = nodeEvidence(process.execPath, native, ['--conditions=edge-light'])
-  assertFixture(fallback, 'TypeScript fallback', 'typescript')
+  const withoutWasm = ['--no-experimental-require-module']
+  assert.throws(() => nodeEvidence(process.execPath, standards, withoutWasm),
+    error => error instanceof Error
+      && /ModelError\]?: /.test(error.message)
+      && error.message.includes(protocolId + ' requires a native or WASM Rust runtime'))
   testNativeCarrierSkew(native)
 }
 

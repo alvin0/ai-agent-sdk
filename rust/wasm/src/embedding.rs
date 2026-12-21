@@ -26,6 +26,11 @@ pub fn embedding_token_limit(limit: f64) -> bool {
     request::token_limit_applies(limit)
 }
 
+#[wasm_bindgen(js_name = embeddingPositiveInteger)]
+pub fn embedding_positive_integer(value: f64) -> bool {
+    embedding::usable_limit(value)
+}
+
 #[wasm_bindgen(js_name = embeddingTokenViolations)]
 pub fn embedding_token_violations(estimates: &[f64], limit: f64) -> Box<[u32]> {
     request::oversized_estimates(estimates, limit).into_boxed_slice()

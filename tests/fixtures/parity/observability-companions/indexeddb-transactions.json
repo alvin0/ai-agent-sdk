@@ -1,0 +1,35 @@
+{
+  "sameStage": true,
+  "result": {
+    "batchId": "fixture",
+    "accepted": true,
+    "retryable": false
+  },
+  "before": {
+    "eventCount": 1,
+    "totalBytes": 114,
+    "batchCount": 1
+  },
+  "pending": [
+    "fixture"
+  ],
+  "recovered": [
+    {
+      "eventId": "e1",
+      "sequence": 1,
+      "priority": "verbose",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    }
+  ],
+  "acknowledged": 1,
+  "after": {
+    "eventCount": 0,
+    "totalBytes": 0,
+    "batchCount": 0
+  }
+}

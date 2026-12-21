@@ -1,0 +1,121 @@
+//! Estimate a Rust-owned prompt using the same cost words as public estimates.
+use super::wire::{WireFault, history_width};
+use crate::{
+    js_json_utf16,
+    memory::estimate_context_cost,
+    model::{ExtraFields, Message},
+};
+use serde::Serialize;
+use serde_json::Value;
+
+#[derive(Debug)]
+pub(super) enum Fault {
+    Size,
+    InvalidBlock,
+    Encoding(WireFault),
+}
+
+pub(super) fn measure(
+    system: Option<&str>,
+    messages: &[&Message],
+    schemas: &[crate::model::ToolDefinition],
+) -> Result<Vec<f64>, Fault> {
+    let mut words = vec![
+        system.map_or(Ok(0.0), width)?,
+        count(messages.len())?,
+        count(schemas.len())?,
+    ];
+    for message in messages {
+        for block in &message.content {
+            block_words(&block.kind, &block.fields, block, &mut words)?;
+        }
+        words.push(2.0);
+    }
+    for schema in schemas {
+        words.push(json_width(schema)?);
+    }
+    estimate_context_cost(&words).map_err(|_| Fault::InvalidBlock)
+}
+
+fn block_words(
+    kind: &str,
+    fields: &ExtraFields,
+    serialized: &impl Serialize,
+    words: &mut Vec<f64>,
+) -> Result<(), Fault> {
+    let text = |key| fields.get(key).and_then(Value::as_str).map_or(Ok(0.0), width);
+    match kind {
+        "text" => words.extend([3.0, text("text")?]),
+        "reasoning" => words.extend([
+            4.0,
+            text("text")?,
+            fields.get("providerState").map_or(Ok(0.0), json_width)?,
+        ]),
+        "image" => words.extend([5.0, image_detail(fields.get("detail"))?]),
+        "document" => words.extend([6.0, fields.get("pages").and_then(Value::as_f64).unwrap_or(0.0)]),
+        "tool-call" => words.extend([7.0, text("name")?, text("arguments")?]),
+        "tool-result" => nested_words(fields, words)?,
+        "native-tool-call" => words.extend([8.0, json_width(serialized)?]),
+        _ => words.extend([9.0, json_width(serialized)?]),
+    }
+    Ok(())
+}
+
+fn nested_words(fields: &ExtraFields, words: &mut Vec<f64>) -> Result<(), Fault> {
+    let children = fields
+        .get("content")
+        .and_then(Value::as_array)
+        .ok_or(Fault::InvalidBlock)?;
+    words.push(1.0);
+    for child in children {
+        let fields = child.as_object().ok_or(Fault::InvalidBlock)?;
+        let tag = fields.get("type").and_then(Value::as_str).ok_or(Fault::InvalidBlock)?;
+        block_words(tag, fields, child, words)?;
+    }
+    words.push(2.0);
+    Ok(())
+}
+
+fn image_detail(value: Option<&Value>) -> Result<f64, Fault> {
+    match value {
+        Some(Value::String(detail)) if detail == "low" => Ok(0.0),
+        Some(Value::String(detail)) if detail == "auto" || detail == "high" => Ok(1.0),
+        Some(Value::String(detail)) if detail == "original" => Ok(2.0),
+        None | Some(Value::Null) => Ok(1.0),
+        _ => Err(Fault::InvalidBlock),
+    }
+}
+
+fn count(length: usize) -> Result<f64, Fault> {
+    u32::try_from(length).map(f64::from).map_err(|_| Fault::Size)
+}
+
+fn width(value: &str) -> Result<f64, Fault> {
+    if value.contains(js_json_utf16::MARKER) {
+        count(js_json_utf16::units(value).len())
+    } else {
+        count(value.encode_utf16().count())
+    }
+}
+
+fn json_width(value: &impl Serialize) -> Result<f64, Fault> {
+    let (units, _) = history_width(value).map_err(Fault::Encoding)?;
+    count(units)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::measure;
+    use crate::model::Message;
+    use serde_json::json;
+
+    #[test]
+    fn matches_the_wire_estimator_for_nested_results_and_utf16() -> Result<(), Box<dyn std::error::Error>> {
+        let message: Message = serde_json::from_value(json!({
+            "role":"user",
+            "content":[{"type":"tool-result","content":[{"type":"text","text":"abc😀"}]}]
+        }))?;
+        assert_eq!(measure(Some("abcd"), &[&message], &[]).ok(), Some(vec![25.0, 16.0]));
+        Ok(())
+    }
+}

@@ -1,0 +1,108 @@
+[
+  {
+    "scenario": "forced",
+    "requests": [
+      {
+        "choice": null,
+        "output": null,
+        "last": "user"
+      },
+      {
+        "choice": "none",
+        "output": null,
+        "last": "tool"
+      }
+    ],
+    "errors": [],
+    "result": {
+      "reason": {
+        "kind": "budget-exhausted",
+        "budget": "steps",
+        "forcedFinalAnswer": true
+      },
+      "text": "42"
+    }
+  },
+  {
+    "scenario": "retry error",
+    "requests": [
+      {
+        "choice": null,
+        "output": null,
+        "last": "user"
+      },
+      {
+        "choice": "none",
+        "output": null,
+        "last": "tool"
+      },
+      {
+        "choice": "none",
+        "output": null,
+        "last": "tool"
+      }
+    ],
+    "errors": [
+      "TRANSPORT"
+    ],
+    "result": {
+      "reason": {
+        "kind": "budget-exhausted",
+        "budget": "steps",
+        "forcedFinalAnswer": true
+      },
+      "text": "42"
+    }
+  },
+  {
+    "scenario": "retry empty",
+    "requests": [
+      {
+        "choice": null,
+        "output": null,
+        "last": "user"
+      },
+      {
+        "choice": "none",
+        "output": null,
+        "last": "tool"
+      },
+      {
+        "choice": "none",
+        "output": null,
+        "last": "app"
+      }
+    ],
+    "errors": [],
+    "result": {
+      "reason": {
+        "kind": "budget-exhausted",
+        "budget": "steps",
+        "forcedFinalAnswer": true
+      },
+      "text": "42"
+    }
+  },
+  {
+    "scenario": "structured",
+    "requests": [
+      {
+        "choice": null,
+        "output": "text",
+        "last": "user"
+      },
+      {
+        "choice": "none",
+        "output": "json_schema",
+        "last": "app"
+      }
+    ],
+    "errors": [],
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "{\"answer\":42}"
+    }
+  }
+]

@@ -89,6 +89,23 @@ describe('tool output budget', () => {
     expect(textOf(results[1])).not.toContain('Re-run the original call')
   })
 
+  it('reads the spill notice before metadata and preserves the two byte counts', async () => {
+    const reads: string[] = []
+    const store: SpillStore = { ...createMemorySpillStore(), async save() {
+      return {
+        get bytes() { reads.push('bytes'); return reads.length === 1 ? 125 : 126 },
+        get retrieval() { reads.push('retrieval'); return 'Read the saved result.' },
+        get locator() { reads.push('locator'); return 'receipt' },
+      }
+    } }
+    const state = setup([toolRound([{ id: 'dump', name: 'dump' }]), textRound('done')])
+    for await (const _ of runTurn({ registry: state.registry, config: { provider: 'test', model: 'gpt-6-luna' },
+      history: state.history, tools: state.tools, spillStore: store, bounds: { maxToolResultTokens: 100 } })) { /* drain */ }
+    expect(reads).toEqual(['bytes', 'retrieval', 'locator', 'bytes'])
+    expect(textOf(resultOf(state.history))).toContain('125 bytes')
+    expect(resultOf(state.history)?.meta).toMatchObject({ outputSpilled: { locator: 'receipt', bytes: 126 } })
+  })
+
   it('OUT-03: failed save preserves completed result and provides safe recovery guidance', async () => {
     const backing = createMemorySpillStore()
     const store: SpillStore = { ...backing, save() { throw new Error('fixture unavailable') } }

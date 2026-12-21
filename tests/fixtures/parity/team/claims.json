@@ -1,0 +1,42 @@
+{
+  "released": [
+    [
+      "a",
+      {
+        "kind": "completed",
+        "text": "followup"
+      }
+    ]
+  ],
+  "next": [
+    {
+      "worker": "a",
+      "status": "completed",
+      "text": "followup"
+    }
+  ],
+  "retained": [
+    [
+      "w4",
+      {
+        "kind": "completed",
+        "text": "4"
+      }
+    ],
+    [
+      "w5",
+      {
+        "kind": "completed",
+        "text": "newest"
+      }
+    ],
+    [
+      "w259",
+      {
+        "kind": "completed",
+        "text": "259"
+      }
+    ]
+  ],
+  "archiveCount": 260
+}

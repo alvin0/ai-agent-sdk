@@ -88,6 +88,29 @@ impl MemoryCapacity {
         })
     }
 
+    pub fn state(&self) -> [f64; 3] {
+        [self.next_id, self.items, self.stored_chars]
+    }
+
+    pub fn restore_state(&mut self, state: &[f64]) -> Result<(), InvalidMemoryCapacity> {
+        let [next_id, items, stored_chars] = *state else {
+            return Err(InvalidMemoryCapacity);
+        };
+        if !is_safe_count(next_id)
+            || next_id < 1.0
+            || !is_safe_count(items)
+            || items > self.max_items
+            || !is_safe_count(stored_chars)
+            || stored_chars > self.max_stored_chars
+        {
+            return Err(InvalidMemoryCapacity);
+        }
+        self.next_id = next_id;
+        self.items = items;
+        self.stored_chars = stored_chars;
+        Ok(())
+    }
+
     pub fn next_id(&self) -> f64 {
         self.next_id
     }
@@ -161,7 +184,7 @@ fn is_safe_count(value: f64) -> bool {
     (0.0..=MAX_SAFE_INTEGER).contains(&value) && value.fract() == 0.0
 }
 
-fn id_successor(id: &str) -> Option<f64> {
+pub(super) fn id_successor(id: &str) -> Option<f64> {
     let suffix = id.strip_prefix("memory-")?;
     let mut value = 0.0;
     for byte in suffix.bytes() {

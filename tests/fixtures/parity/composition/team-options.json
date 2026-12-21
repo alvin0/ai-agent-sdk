@@ -1,0 +1,21 @@
+{
+  "names": [
+    "Alpha",
+    "Beta"
+  ],
+  "error": {
+    "code": "TEAM_MEMBER_CONFLICT",
+    "name": "e",
+    "conflict": {
+      "namespace": "team-member-name",
+      "key": "[redacted]",
+      "firstIndex": 0,
+      "secondIndex": 1
+    }
+  },
+  "events": [
+    "member-attached",
+    "member-attached",
+    "team-closed"
+  ]
+}

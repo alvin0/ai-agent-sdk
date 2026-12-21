@@ -1,0 +1,168 @@
+{
+  "decisions": [
+    {
+      "action": 0,
+      "report": {
+        "modelCallId": "usage",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false
+      },
+      "result": {
+        "accepted": {
+          "modelCallId": "usage",
+          "provider": "fixture",
+          "model": "fixture",
+          "reported": {
+            "inputTokens": 10
+          },
+          "coverage": "partial",
+          "authoritative": false
+        },
+        "usageRequired": false,
+        "closed": false
+      },
+      "errors": [
+        {
+          "type": "Error",
+          "code": "PRIOR",
+          "message": "prior"
+        }
+      ]
+    },
+    {
+      "action": 2,
+      "report": {
+        "modelCallId": "usage",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false
+      },
+      "result": {
+        "accepted": {
+          "modelCallId": "usage",
+          "provider": "fixture",
+          "model": "fixture",
+          "reported": {
+            "inputTokens": 10
+          },
+          "coverage": "partial",
+          "authoritative": false
+        },
+        "usageRequired": true,
+        "closed": false
+      },
+      "errors": [
+        {
+          "type": "AgentAccountingError",
+          "message": "provider usage is required by the configured run policy",
+          "code": "USAGE_REQUIRED"
+        },
+        {
+          "type": "Error",
+          "code": "PRIOR",
+          "message": "prior"
+        }
+      ]
+    },
+    {
+      "action": 3,
+      "report": {
+        "modelCallId": "usage",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false
+      },
+      "result": {
+        "accepted": {
+          "modelCallId": "usage",
+          "provider": "fixture",
+          "model": "fixture",
+          "reported": {
+            "inputTokens": 10
+          },
+          "coverage": "partial",
+          "authoritative": false
+        },
+        "usageRequired": false,
+        "closed": false
+      },
+      "errors": [
+        {
+          "type": "AgentAccountingError",
+          "message": "model call completed without authoritative provider usage",
+          "code": "USAGE_MISSING"
+        },
+        {
+          "type": "Error",
+          "code": "PRIOR",
+          "message": "prior"
+        }
+      ]
+    },
+    {
+      "action": 4,
+      "report": {
+        "modelCallId": "usage",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false,
+        "error": {
+          "code": "USAGE_MISSING"
+        }
+      },
+      "result": {
+        "accepted": {
+          "modelCallId": "usage",
+          "provider": "fixture",
+          "model": "fixture",
+          "reported": {
+            "inputTokens": 10
+          },
+          "coverage": "partial",
+          "authoritative": false,
+          "error": {
+            "code": "USAGE_MISSING"
+          }
+        },
+        "usageRequired": false,
+        "closed": false
+      },
+      "errors": [
+        {
+          "type": "Error",
+          "code": "PRIOR",
+          "message": "prior"
+        }
+      ]
+    }
+  ],
+  "reported": {
+    "inputTokens": 10,
+    "outputTokens": 2,
+    "cacheReadTokens": 1,
+    "reasoningTokens": 2
+  },
+  "totals": {
+    "inputTokens": 10,
+    "outputTokens": 2,
+    "cachedInputTokens": 1,
+    "reasoningTokens": 2
+  }
+}

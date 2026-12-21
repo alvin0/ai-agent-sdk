@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['../../tests/vitest-rust-runtime.ts'],
     include: [
       '../../tests/unit/anthropic-serialize.spec.ts',
       '../../tests/unit/anthropic-translate.spec.ts',

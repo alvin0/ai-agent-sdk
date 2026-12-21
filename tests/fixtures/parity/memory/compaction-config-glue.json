@@ -1,0 +1,257 @@
+[
+  {
+    "input": null,
+    "reads": [],
+    "value": {
+      "auto": true,
+      "thresholdRatio": 0.8,
+      "retainRatio": 0.2,
+      "maxSummaryTokens": 4096,
+      "compactionRetries": 1,
+      "maxOverflowRetries": 1,
+      "maxSummaryInputChars": 12000,
+      "maxSummaryRequestChars": 256000,
+      "maxSummaryRequestBytes": 33554432,
+      "maxSummaryResponseBytes": 8388608,
+      "maxSummaryStreamEvents": 50000,
+      "teardownTimeoutMs": 30000,
+      "maxToolResultChars": 24000
+    },
+    "captured": true,
+    "frozen": true,
+    "keys": [
+      "auto",
+      "maxInputTokens",
+      "thresholdRatio",
+      "retainRatio",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "summarizationEffort",
+      "maxSummaryTokens",
+      "compactionRetries",
+      "maxOverflowRetries",
+      "maxSummaryInputChars",
+      "maxSummaryRequestChars",
+      "maxSummaryRequestBytes",
+      "maxSummaryResponseBytes",
+      "maxSummaryStreamEvents",
+      "teardownTimeoutMs",
+      "maxToolResultChars"
+    ]
+  },
+  {
+    "input": {},
+    "reads": [
+      "retainRatio",
+      "summarizationProvider",
+      "summarizationModel",
+      "thresholdRatio",
+      "retainTokens",
+      "retainRatio",
+      "auto",
+      "maxInputTokens",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "summarizationEffort",
+      "maxSummaryTokens",
+      "compactionRetries",
+      "maxOverflowRetries",
+      "maxSummaryInputChars",
+      "maxSummaryRequestChars",
+      "maxSummaryRequestBytes",
+      "maxSummaryResponseBytes",
+      "maxSummaryStreamEvents",
+      "summaryTimeoutMs",
+      "teardownTimeoutMs",
+      "maxToolResultChars"
+    ],
+    "value": {
+      "auto": true,
+      "thresholdRatio": 0.8,
+      "retainRatio": 0.2,
+      "maxSummaryTokens": 4096,
+      "compactionRetries": 1,
+      "maxOverflowRetries": 1,
+      "maxSummaryInputChars": 12000,
+      "maxSummaryRequestChars": 256000,
+      "maxSummaryRequestBytes": 33554432,
+      "maxSummaryResponseBytes": 8388608,
+      "maxSummaryStreamEvents": 50000,
+      "teardownTimeoutMs": 30000,
+      "maxToolResultChars": 24000
+    },
+    "captured": true,
+    "frozen": true,
+    "keys": [
+      "auto",
+      "maxInputTokens",
+      "thresholdRatio",
+      "retainRatio",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "summarizationEffort",
+      "maxSummaryTokens",
+      "compactionRetries",
+      "maxOverflowRetries",
+      "maxSummaryInputChars",
+      "maxSummaryRequestChars",
+      "maxSummaryRequestBytes",
+      "maxSummaryResponseBytes",
+      "maxSummaryStreamEvents",
+      "teardownTimeoutMs",
+      "maxToolResultChars"
+    ]
+  },
+  {
+    "input": {
+      "retainTokens": 24,
+      "summaryTimeoutMs": 11
+    },
+    "reads": [
+      "retainRatio",
+      "summarizationProvider",
+      "summarizationModel",
+      "thresholdRatio",
+      "retainTokens",
+      "auto",
+      "maxInputTokens",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "summarizationEffort",
+      "maxSummaryTokens",
+      "compactionRetries",
+      "maxOverflowRetries",
+      "maxSummaryInputChars",
+      "maxSummaryRequestChars",
+      "maxSummaryRequestBytes",
+      "maxSummaryResponseBytes",
+      "maxSummaryStreamEvents",
+      "summaryTimeoutMs",
+      "summaryTimeoutMs",
+      "teardownTimeoutMs",
+      "maxToolResultChars"
+    ],
+    "value": {
+      "auto": true,
+      "thresholdRatio": 0.8,
+      "retainTokens": 24,
+      "maxSummaryTokens": 4096,
+      "compactionRetries": 1,
+      "maxOverflowRetries": 1,
+      "maxSummaryInputChars": 12000,
+      "maxSummaryRequestChars": 256000,
+      "maxSummaryRequestBytes": 33554432,
+      "maxSummaryResponseBytes": 8388608,
+      "maxSummaryStreamEvents": 50000,
+      "summaryTimeoutMs": 11,
+      "teardownTimeoutMs": 30000,
+      "maxToolResultChars": 24000
+    },
+    "captured": true,
+    "frozen": true,
+    "keys": [
+      "auto",
+      "maxInputTokens",
+      "thresholdRatio",
+      "retainRatio",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "summarizationEffort",
+      "maxSummaryTokens",
+      "compactionRetries",
+      "maxOverflowRetries",
+      "maxSummaryInputChars",
+      "maxSummaryRequestChars",
+      "maxSummaryRequestBytes",
+      "maxSummaryResponseBytes",
+      "maxSummaryStreamEvents",
+      "summaryTimeoutMs",
+      "teardownTimeoutMs",
+      "maxToolResultChars"
+    ]
+  },
+  {
+    "input": {
+      "retainRatio": 0.8
+    },
+    "reads": [
+      "retainRatio",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "thresholdRatio",
+      "retainTokens",
+      "retainRatio"
+    ],
+    "error": {
+      "name": "RangeError",
+      "message": "agent compaction retainRatio must be lower than thresholdRatio"
+    }
+  },
+  {
+    "input": {
+      "retainTokens": 0,
+      "retainRatio": 0.1
+    },
+    "reads": [
+      "retainRatio",
+      "retainTokens"
+    ],
+    "error": {
+      "name": "TypeError",
+      "message": "agent compaction retainRatio and retainTokens are mutually exclusive"
+    }
+  },
+  {
+    "input": {
+      "summarizationModel": "test"
+    },
+    "reads": [
+      "retainRatio",
+      "summarizationProvider",
+      "summarizationModel"
+    ],
+    "error": {
+      "name": "TypeError",
+      "message": "agent compaction summarizationProvider and summarizationModel must be set together"
+    }
+  },
+  {
+    "input": {
+      "teardownTimeoutMs": 0
+    },
+    "reads": [
+      "retainRatio",
+      "summarizationProvider",
+      "summarizationModel",
+      "thresholdRatio",
+      "retainTokens",
+      "retainRatio",
+      "auto",
+      "maxInputTokens",
+      "retainTokens",
+      "summarizationProvider",
+      "summarizationModel",
+      "summarizationEffort",
+      "maxSummaryTokens",
+      "compactionRetries",
+      "maxOverflowRetries",
+      "maxSummaryInputChars",
+      "maxSummaryRequestChars",
+      "maxSummaryRequestBytes",
+      "maxSummaryResponseBytes",
+      "maxSummaryStreamEvents",
+      "summaryTimeoutMs",
+      "teardownTimeoutMs"
+    ],
+    "error": {
+      "name": "RangeError",
+      "message": "Timeout must be a bounded integer number of milliseconds"
+    }
+  }
+]

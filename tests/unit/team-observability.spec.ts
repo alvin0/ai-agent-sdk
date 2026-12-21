@@ -1,4 +1,3 @@
-import { teamInternals } from '../../packages/core/src/agent/team/team-internal.ts'
 import { createCoreSpan as internalSpan, type ObservationEvent as InternalEvent } from '../../packages/core/src/observation/index.ts'
 import { TeamObservation } from '../../packages/core/src/agent/team/team-observation.ts'
 import { describe, expect, it, vi } from 'vitest'
@@ -66,19 +65,23 @@ describe('host team timeline and snapshots', () => {
   it('publishes settlement metadata after an active join has claimed its result', async () => {
     const adapter = new GatedTeam()
     adapter.join = true
-    const claims: unknown[] = []
+    const competingJoins: Promise<{ results: readonly unknown[] }>[] = []
     const team = create(adapter, { team: { onEvent: event => {
       if (event.type === 'team-timeline' && event.kind === 'worker-settled') {
-        claims.push(...teamInternals(team.team).takeResults('lead', ['w']))
+        competingJoins.push(tool(team, 'wait_agents', { targets: ['w'] }))
       }
     } } })
-    // captureResults is private runtime plumbing; spy on the instance to observe the active join.
-    const capture = vi.spyOn(team.team as unknown as { captureResults(): unknown }, 'captureResults')
     const running = team.run('Research')
-    await vi.waitFor(() => expect(capture).toHaveBeenCalled())
+    // A reverse edge must be rejected while the lead's join is parked.
+    await vi.waitFor(() => {
+      expect(adapter.leadRequests).toHaveLength(2)
+      expect(() => team.team.beginWait('w', ['lead'])()).toThrowError(
+        expect.objectContaining({ code: 'TEAM_WAIT_CYCLE' }),
+      )
+    })
     adapter.gates.get('w')!.resolve()
     expect((await running).text).toBe('synthesis')
-    expect(claims).toEqual([])
+    expect((await Promise.all(competingJoins)).map(join => join.results)).toEqual([[]])
   })
 
   it('detects empty synthesis wakes and reports the existing retry budget', async () => {

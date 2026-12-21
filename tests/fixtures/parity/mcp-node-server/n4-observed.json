@@ -1,0 +1,58 @@
+{
+  "calls": [
+    "start",
+    [
+      "received",
+      {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "method": "tools/list"
+      },
+      1
+    ],
+    [
+      "send",
+      {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "result": {}
+      }
+    ],
+    [
+      "idle",
+      0
+    ],
+    [
+      "received",
+      {
+        "id": 2,
+        "jsonrpc": "2.0",
+        "method": "tools/list"
+      },
+      1
+    ],
+    [
+      "send",
+      {
+        "id": 2,
+        "jsonrpc": "2.0",
+        "result": {}
+      }
+    ],
+    [
+      "received",
+      {
+        "id": 3,
+        "jsonrpc": "2.0",
+        "method": "tools/list"
+      },
+      1
+    ],
+    "close",
+    [
+      "closed",
+      1
+    ]
+  ],
+  "active": 1
+}

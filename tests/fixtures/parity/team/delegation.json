@@ -1,0 +1,134 @@
+[
+  {
+    "inputs": {
+      "same": true,
+      "kind": "local",
+      "name": "sender",
+      "delivery": null
+    },
+    "expected": {
+      "name": "Error",
+      "message": "an A2A member cannot message itself"
+    }
+  },
+  {
+    "inputs": {
+      "same": true,
+      "kind": "local",
+      "name": "sender",
+      "delivery": "quiet"
+    },
+    "expected": {
+      "name": "Error",
+      "message": "an A2A member cannot message itself"
+    }
+  },
+  {
+    "inputs": {
+      "same": true,
+      "kind": "local",
+      "name": "sender",
+      "delivery": "wakeup"
+    },
+    "expected": {
+      "name": "Error",
+      "message": "an A2A member cannot message itself"
+    }
+  },
+  {
+    "inputs": {
+      "same": true,
+      "kind": "local",
+      "name": "sender",
+      "delivery": 12
+    },
+    "expected": {
+      "name": "Error",
+      "message": "an A2A member cannot message itself"
+    }
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "local",
+      "name": "peer",
+      "delivery": null
+    },
+    "expected": "quiet"
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "local",
+      "name": "peer",
+      "delivery": "quiet"
+    },
+    "expected": "quiet"
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "local",
+      "name": "peer",
+      "delivery": "wakeup"
+    },
+    "expected": "wakeup"
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "local",
+      "name": "peer",
+      "delivery": 12
+    },
+    "expected": {
+      "name": "TypeError",
+      "message": "A2A delivery must be 'quiet' or 'wakeup'"
+    }
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "remote",
+      "name": "linked",
+      "delivery": null
+    },
+    "expected": {
+      "name": "Error",
+      "message": "remote A2A member 'linked' cannot accept quiet injection; use followup_task or delivery 'wakeup'"
+    }
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "remote",
+      "name": "linked",
+      "delivery": "quiet"
+    },
+    "expected": {
+      "name": "Error",
+      "message": "remote A2A member 'linked' cannot accept quiet injection; use followup_task or delivery 'wakeup'"
+    }
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "remote",
+      "name": "linked",
+      "delivery": "wakeup"
+    },
+    "expected": "wakeup"
+  },
+  {
+    "inputs": {
+      "same": false,
+      "kind": "remote",
+      "name": "linked",
+      "delivery": 12
+    },
+    "expected": {
+      "name": "TypeError",
+      "message": "A2A delivery must be 'quiet' or 'wakeup'"
+    }
+  }
+]

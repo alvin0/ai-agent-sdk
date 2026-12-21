@@ -1,0 +1,13 @@
+{
+  "remote": 2,
+  "requests": 3,
+  "counts": [
+    1,
+    2
+  ],
+  "sameAbort": true,
+  "closed": {
+    "name": "Http2ClosedError",
+    "message": "HTTP/2 fetch has been closed"
+  }
+}

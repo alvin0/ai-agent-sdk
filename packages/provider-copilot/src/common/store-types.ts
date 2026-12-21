@@ -1,3 +1,5 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /**
  * The persisted half of the two-tier Copilot credential contract.
  *
@@ -26,18 +28,18 @@ import type { CredentialStore } from '@alvin0/ai-agent-sdk-core/provider'
  */
 export interface CopilotGitHubToken {
   /** The token value. Never put this in an error message or a trace. */
-  readonly token: string
+  readonly token: string;
   /** Token type as declared by the endpoint, when present. Diagnostics only. */
-  readonly tokenType?: string
+  readonly tokenType?: string;
   /** Granted scope, when the endpoint discloses it. Diagnostics only. */
-  readonly scope?: string
+  readonly scope?: string;
 }
 
 /** Session identity, limited to what the endpoint actually discloses. */
 export interface CopilotAccountIdentity {
-  readonly login?: string
-  readonly id?: number
-  readonly name?: string
+  readonly login?: string;
+  readonly id?: number;
+  readonly name?: string;
 }
 
 /**
@@ -64,13 +66,13 @@ export interface CopilotAuthFile {
    * Structure version. Reading a file with an unknown version is an error, not
    * an implicit migration.
    */
-  readonly version: 1
-  readonly github: CopilotGitHubToken
-  readonly account?: CopilotAccountIdentity
+  readonly version: 1;
+  readonly github: CopilotGitHubToken;
+  readonly account?: CopilotAccountIdentity;
   /** The OAuth client id that minted this token; used to diagnose a 403. */
-  readonly clientId?: string
+  readonly clientId?: string;
   /** Login time, ISO-8601. */
-  readonly obtainedAt?: string
+  readonly obtainedAt?: string;
 }
 
 /**
@@ -78,9 +80,9 @@ export interface CopilotAuthFile {
  * runtime composition uses {@link CopilotCredentialStore}.
  */
 export interface CopilotAuthStore {
-  readonly location: string
-  read(): Promise<CopilotAuthFile | undefined>
-  write(file: CopilotAuthFile): Promise<void>
+  readonly location: string;
+  read(): Promise<CopilotAuthFile | undefined>;
+  write(file: CopilotAuthFile): Promise<void>;
 }
 
 /** Compare-and-swap variant used by normal runtime composition. */

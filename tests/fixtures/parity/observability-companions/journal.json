@@ -1,0 +1,50 @@
+[
+  {
+    "operation": "journal.delete",
+    "input": {
+      "acknowledged": false,
+      "now": 5000,
+      "mtimeMs": 1000,
+      "retained": 200,
+      "retentionMs": 1000,
+      "maxRetainedBytes": 100
+    },
+    "expected": false
+  },
+  {
+    "operation": "journal.delete",
+    "input": {
+      "acknowledged": true,
+      "now": 5000,
+      "mtimeMs": 4500,
+      "retained": 90,
+      "retentionMs": 1000,
+      "maxRetainedBytes": 100
+    },
+    "expected": false
+  },
+  {
+    "operation": "journal.delete",
+    "input": {
+      "acknowledged": true,
+      "now": 5000,
+      "mtimeMs": 4500,
+      "retained": 101,
+      "retentionMs": 1000,
+      "maxRetainedBytes": 100
+    },
+    "expected": true
+  },
+  {
+    "operation": "journal.delete",
+    "input": {
+      "acknowledged": true,
+      "now": 5000,
+      "mtimeMs": 4000,
+      "retained": 90,
+      "retentionMs": 1000,
+      "maxRetainedBytes": 100
+    },
+    "expected": true
+  }
+]

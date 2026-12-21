@@ -1,0 +1,82 @@
+[
+  {
+    "kind": "completed",
+    "result": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledRequests": 0
+    }
+  },
+  {
+    "kind": "failed",
+    "result": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledRequests": 0,
+      "error": {
+        "code": "MCP_NODE_SERVER_CLOSE_FAILED",
+        "stage": "mcp-stdio-server-close",
+        "message": "Node MCP server cleanup did not complete",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  },
+  {
+    "kind": "timeout",
+    "result": {
+      "state": "closed",
+      "deadlineReached": true,
+      "unsettledRequests": 1,
+      "error": {
+        "code": "MCP_NODE_SERVER_CLOSE_TIMEOUT",
+        "stage": "mcp-stdio-server-close",
+        "message": "Node MCP server cleanup reached its deadline",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  },
+  {
+    "kind": "aborted",
+    "result": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledRequests": 0,
+      "error": {
+        "code": "MCP_NODE_SERVER_CLOSE_ABORTED",
+        "stage": "mcp-stdio-server-close",
+        "message": "Node MCP server cleanup wait was aborted",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  }
+]

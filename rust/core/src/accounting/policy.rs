@@ -24,6 +24,38 @@ pub fn model_usage_plan(policy: &str, incomplete: bool, cumulative_budget: bool)
     }
 }
 
+/// A diagnostic that must be inserted before the provider's evidence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UsageDiagnostic {
+    Required,
+    Missing,
+}
+
+impl UsageDiagnostic {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Required => "USAGE_REQUIRED",
+            Self::Missing => "USAGE_MISSING",
+        }
+    }
+
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Required => "provider usage is required by the configured run policy",
+            Self::Missing => "model call completed without authoritative provider usage",
+        }
+    }
+}
+
+pub fn usage_diagnostic(action: f64, already_missing: bool) -> Option<UsageDiagnostic> {
+    match action {
+        0.0 | 1.0 => None,
+        2.0 => Some(UsageDiagnostic::Required),
+        _ if already_missing => None,
+        _ => Some(UsageDiagnostic::Missing),
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum Boundary {

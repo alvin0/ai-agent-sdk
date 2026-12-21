@@ -1,0 +1,287 @@
+[
+  {
+    "operation": "define",
+    "input": {
+      "id": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "invocation": {
+        "userInvocable": false
+      },
+      "resources": {
+        "notes/a.txt": "🚀"
+      },
+      "resourceManifest": [
+        {
+          "path": "notes/z.txt",
+          "sizeBytes": 900
+        },
+        {
+          "path": "notes/a.txt",
+          "sizeBytes": 4
+        }
+      ]
+    },
+    "output": {
+      "kind": "skill",
+      "id": "audit-flow",
+      "name": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "resources": {
+        "notes/a.txt": "🚀"
+      },
+      "resourceManifest": [
+        {
+          "path": "notes/a.txt",
+          "sizeChars": 2
+        },
+        {
+          "path": "notes/z.txt",
+          "sizeBytes": 900
+        }
+      ],
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "runtime",
+      "provider": "inline"
+    }
+  },
+  {
+    "operation": "define",
+    "input": {
+      "id": "Bad",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target."
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "skill id must be kebab-case"
+    }
+  },
+  {
+    "operation": "define",
+    "input": {
+      "id": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "name": "﻿ "
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "skill 'audit-flow' name must be a non-empty string"
+    }
+  },
+  {
+    "operation": "define",
+    "input": {
+      "id": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "resourceManifest": [
+        {
+          "path": "../notes.txt"
+        }
+      ]
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "skill 'audit-flow' resource '../notes.txt' must be a normalized relative path"
+    }
+  },
+  {
+    "operation": "define",
+    "input": {
+      "id": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "resourceManifest": [
+        {
+          "path": "notes.txt",
+          "sizeBytes": -1
+        }
+      ]
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "skill 'audit-flow' resource 'notes.txt' sizeBytes must be a non-negative safe integer"
+    }
+  },
+  {
+    "operation": "define",
+    "input": {
+      "id": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "resourceManifest": [
+        {
+          "path": "notes.txt"
+        },
+        {
+          "path": "notes.txt"
+        }
+      ]
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "skill 'audit-flow' has duplicate resource 'notes.txt'"
+    }
+  },
+  {
+    "operation": "define",
+    "input": {
+      "id": "audit-flow",
+      "description": "Audit source records",
+      "instructions": "Compare the source and target.",
+      "invocation": {
+        "modelInvocable": "yes"
+      }
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "skill 'audit-flow' invocation.modelInvocable must be boolean"
+    }
+  },
+  {
+    "operation": "render",
+    "input": {
+      "skill": {
+        "id": "audit-flow",
+        "instructions": "Run the audit.",
+        "resourceManifest": []
+      },
+      "maxChars": 90
+    },
+    "output": "<skill_content id=\"audit-flow\">\nBundled resources: none.\n<skill_instructions>\nRun the audit.\n</skill_instructions>\n</skill_content>"
+  },
+  {
+    "operation": "render",
+    "input": {
+      "skill": {
+        "id": "audit-flow",
+        "instructions": "Run the audit.",
+        "resourceManifest": []
+      },
+      "maxChars": 250
+    },
+    "output": "<skill_content id=\"audit-flow\">\nBundled resources: none.\n<skill_instructions>\nRun the audit.\n</skill_instructions>\n</skill_content>"
+  },
+  {
+    "operation": "render",
+    "input": {
+      "skill": {
+        "id": "audit-flow",
+        "instructions": "Run the audit.",
+        "resourceManifest": [
+          {
+            "path": "🚀-notes.txt",
+            "sizeChars": 12
+          },
+          {
+            "path": "guide&plan.md",
+            "sizeBytes": 900
+          },
+          {
+            "path": "third.txt"
+          }
+        ]
+      },
+      "maxChars": 90
+    },
+    "output": "<skill_content id=\"audit-flow\">\nBundled resources (use search_skill_resources or read_skill_resource):\n- omi...[truncated]\n<skill_instructions>\nRun the audit.\n</skill_instructions>\n</skill_content>"
+  },
+  {
+    "operation": "render",
+    "input": {
+      "skill": {
+        "id": "audit-flow",
+        "instructions": "Run the audit.",
+        "resourceManifest": [
+          {
+            "path": "🚀-notes.txt",
+            "sizeChars": 12
+          },
+          {
+            "path": "guide&plan.md",
+            "sizeBytes": 900
+          },
+          {
+            "path": "third.txt"
+          }
+        ]
+      },
+      "maxChars": 250
+    },
+    "output": "<skill_content id=\"audit-flow\">\nBundled resources (use search_skill_resources or read_skill_resource):\n- 🚀-notes.txt: 12 chars\n- guide&amp;plan.md: 900 bytes\n- third.txt\n<skill_instructions>\nRun the audit.\n</skill_instructions>\n</skill_content>"
+  },
+  {
+    "operation": "chunk",
+    "input": {
+      "content": "abcdef",
+      "offset": 0,
+      "maxChars": 100
+    },
+    "output": "abcdef"
+  },
+  {
+    "operation": "chunk",
+    "input": {
+      "content": "🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍",
+      "offset": 9,
+      "maxChars": 43
+    },
+    "output": "[resource chunk 9:10 of 400; ...[truncated]"
+  },
+  {
+    "operation": "catalog",
+    "input": {
+      "instructions": "Base\nInstructions",
+      "summaries": [],
+      "options": {
+        "maxCatalogChars": 512
+      }
+    },
+    "output": "Base\nInstructions"
+  },
+  {
+    "operation": "catalog",
+    "input": {
+      "instructions": "Base\nInstructions",
+      "summaries": [
+        {
+          "id": "hidden",
+          "name": "hidden",
+          "description": "secret",
+          "invocation": {
+            "modelInvocable": false,
+            "userInvocable": true
+          }
+        },
+        {
+          "id": "sample",
+          "name": "sample",
+          "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "invocation": {
+            "modelInvocable": true,
+            "userInvocable": true
+          }
+        },
+        {
+          "id": "reports",
+          "name": "reports",
+          "description": "Check <a> & reports",
+          "invocation": {
+            "modelInvocable": true,
+            "userInvocable": true
+          }
+        }
+      ],
+      "options": {
+        "maxCatalogChars": 512
+      }
+    },
+    "output": "Base\nInstructions\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: reports\n  name: reports\n  description: Check &lt;a&gt; &amp; reports\n- omitted: 1 additional skills; ask the host to narrow the catalog\n</available_skills>"
+  }
+]

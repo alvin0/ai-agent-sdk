@@ -25,6 +25,7 @@ type RuntimeEvidence = {
   backend: string
   abortSignalAny: string
   contracts: true | string
+  runEngine: true | 'missing-abort-signal-any'
 }
 
 try {
@@ -32,9 +33,12 @@ try {
   const refined = install('candidate', resolve(candidate), true)
   for (const bundler of ['--turbopack', '--webpack']) {
     const originalEvidence = await verify(baseline, bundler, 'original')
-    const candidateEvidence = await verify(refined, bundler, 'typescript')
-    assert.deepEqual(candidateEvidence, originalEvidence, `Production Next.js Edge parity failed for ${bundler}`)
-    console.log(`Next.js 16.4.5 ${bundler} production: Node contracts passed, Edge block projection passed, Edge contracts ${originalEvidence.contracts}`)
+    const candidateEvidence = await verify(refined, bundler, 'wasm')
+    const { runEngine: _candidateEngine, ...candidateContracts } = candidateEvidence
+    const { runEngine: _originalEngine, ...originalContracts } = originalEvidence
+    assert.deepEqual(candidateContracts, originalContracts, `Production Next.js Edge parity failed for ${bundler}`)
+    console.log(`Next.js 16.4.5 ${bundler} production: Node contracts passed, Edge WASM block projection passed, `
+      + `Edge contracts ${candidateEvidence.contracts}, Edge run engine passed`)
   }
 } finally {
   rmSync(temporaryRoot, { recursive: true, force: true })
@@ -52,15 +56,22 @@ function install(label: string, archive: string, rustBacked: boolean): string {
   cpSync(route, join(appRoute, 'route.js'))
   const nodeRoute = join(directory, 'app', 'api', 'sdk-node')
   mkdirSync(nodeRoute, { recursive: true })
-  writeFileSync(join(nodeRoute, 'route.js'), "import { GET as runContracts } from '../sdk/route.js'\nexport function GET() { return runContracts() }\n")
+  writeFileSync(join(nodeRoute, 'route.js'), `import { GET as runContracts } from '../sdk/route.js'
+export function GET() { return runContracts() }
+`)
   const backend = rustBacked
-    ? `import { rustRuntimeBackend as backend } from './node_modules/${coreId}/dist/internal/rust-runtime/index.js'\nexport const rustRuntimeBackend = () => backend() ?? 'typescript'\n`
-    : "export const rustRuntimeBackend = () => 'original'\n"
+    ? `export { getRustRuntime, installRustRuntime } from './node_modules/${coreId}/dist/internal/rust-runtime/index.js'
+import { rustRuntimeBackend as backend } from './node_modules/${coreId}/dist/internal/rust-runtime/index.js'
+export const rustRuntimeBackend = () => backend() ?? 'typescript'
+`
+    : "export const rustRuntimeBackend = () => 'original'\nexport const getRustRuntime = () => undefined\nexport const installRustRuntime = () => {}\n"
   writeFileSync(join(directory, 'core-binding.js'), backend)
   return directory
 }
 
-async function verify(directory: string, bundler: string, expectedBackend: string): Promise<{ contracts: true | string }> {
+async function verify(
+  directory: string, bundler: string, expectedBackend: 'original' | 'wasm',
+): Promise<Omit<RuntimeEvidence, 'backend'>> {
   rmSync(join(directory, '.next'), { recursive: true, force: true })
   run(process.execPath, [next, 'build', bundler], directory)
   const child = spawn(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', '0'], {
@@ -77,11 +88,13 @@ async function verify(directory: string, bundler: string, expectedBackend: strin
     assert.equal(node.host, 'nodejs')
     assert.equal(node.abortSignalAny, 'function')
     assert.equal(node.contracts, true)
-    assert.equal(node.backend, expectedBackend === 'original' ? 'original' : 'wasm')
+    assert.equal(node.runEngine, true)
+    assert.equal(node.backend, expectedBackend)
     const { backend, ...evidence } = await runtimeEvidence(`${address}/api/sdk`)
     assert.equal(backend, expectedBackend)
     assert.equal(evidence.host, 'edge-runtime')
     assert.equal(evidence.contracts, evidence.abortSignalAny === 'function' ? true : 'missing-abort-signal-any')
+    assert.equal(evidence.runEngine, expectedBackend === 'wasm' || evidence.abortSignalAny === 'function' ? true : 'missing-abort-signal-any')
     return evidence
   } catch (cause) {
     throw new Error(`Packed Next.js Edge failed for ${expectedBackend} ${bundler}\n${logs}`, { cause })

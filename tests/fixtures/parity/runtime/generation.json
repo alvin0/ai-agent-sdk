@@ -1,0 +1,58 @@
+{
+  "requests": [
+    {
+      "provider": "first",
+      "model": "sample",
+      "messages": []
+    },
+    {
+      "provider": "first",
+      "model": "sample",
+      "messages": []
+    },
+    {
+      "provider": "second",
+      "model": "alternate",
+      "messages": []
+    }
+  ],
+  "retries": [
+    {
+      "attempt": 1,
+      "delayMs": 1,
+      "code": "SERVER"
+    }
+  ],
+  "switches": [
+    {
+      "from": "first",
+      "to": "second",
+      "cooldownMs": 300000
+    }
+  ],
+  "chunks": [
+    {
+      "type": "usage-progress",
+      "usage": {
+        "inputTokens": 3
+      }
+    },
+    {
+      "type": "usage-progress",
+      "usage": {
+        "inputTokens": 3
+      }
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "recovered"
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    }
+  ]
+}

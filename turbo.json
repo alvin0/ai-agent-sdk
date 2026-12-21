@@ -44,43 +44,43 @@
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "@alvin0/ai-agent-sdk-sandbox#build": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "@alvin0/ai-agent-sdk-core#build": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "@alvin0/ai-agent-sdk-protocol-responses#build": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "@alvin0/ai-agent-sdk-protocol-openai-chat-completions#build": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "@alvin0/ai-agent-sdk-protocol-anthropic-messages#build": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "@alvin0/ai-agent-sdk-protocol-gemini-interactions#build": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-web/**"]
+      "outputs": ["dist/**", "dist-node/**", "dist-edge/**", "dist-edge-light/**", "dist-web/**"]
     },
     "typecheck": {
       "dependsOn": ["^build"],

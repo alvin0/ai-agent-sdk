@@ -1,0 +1,342 @@
+[
+  {
+    "seed": 2,
+    "steps": [
+      {
+        "op": "message",
+        "input": {
+          "target": "alpha",
+          "message": " Check "
+        }
+      },
+      {
+        "op": "message",
+        "input": {
+          "target": " bad",
+          "message": "Check"
+        }
+      },
+      {
+        "op": "message",
+        "input": {
+          "target": "alpha",
+          "message": " ",
+          "extra": true
+        }
+      },
+      {
+        "op": "wait",
+        "input": {
+          "targets": [
+            "alpha",
+            "peer"
+          ],
+          "timeoutMs": -1
+        }
+      },
+      {
+        "op": "wait",
+        "input": {
+          "targets": [
+            "alpha",
+            "alpha"
+          ]
+        }
+      },
+      {
+        "op": "wait",
+        "input": {
+          "targets": [
+            "alpha"
+          ],
+          "timeoutMs": "10"
+        }
+      },
+      {
+        "op": "list",
+        "input": {}
+      },
+      {
+        "op": "list",
+        "input": {
+          "targets": [
+            "alpha"
+          ]
+        }
+      },
+      {
+        "op": "content",
+        "input": "🔬",
+        "max": 6
+      },
+      {
+        "op": "content",
+        "input": "🔬",
+        "max": 5
+      },
+      {
+        "op": "content",
+        "input": [
+          {
+            "type": "text",
+            "text": "Finding"
+          }
+        ],
+        "max": 100
+      },
+      {
+        "op": "content",
+        "input": [],
+        "max": 100
+      }
+    ],
+    "expected": [
+      {
+        "value": {
+          "target": "alpha",
+          "message": " Check "
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A member name must start with a letter and contain only letters, digits, _ or -"
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A tool arguments contain unknown fields"
+        }
+      },
+      {
+        "value": {
+          "targets": [
+            "alpha",
+            "peer"
+          ],
+          "timeoutMs": -1
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "wait_agents targets must be unique"
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "wait_agents timeoutMs must be a number"
+        }
+      },
+      {
+        "value": {}
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "list_agents takes no arguments"
+        }
+      },
+      {
+        "value": [
+          {
+            "type": "text",
+            "text": "🔬"
+          }
+        ]
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A message exceeds the 5-byte limit"
+        }
+      },
+      {
+        "value": [
+          {
+            "type": "text",
+            "text": "Finding"
+          }
+        ]
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A message content must not be empty"
+        }
+      }
+    ]
+  },
+  {
+    "seed": 7,
+    "steps": [
+      {
+        "op": "message",
+        "input": {
+          "target": "omega",
+          "message": " Check "
+        }
+      },
+      {
+        "op": "message",
+        "input": {
+          "target": " bad",
+          "message": "Check"
+        }
+      },
+      {
+        "op": "message",
+        "input": {
+          "target": "omega",
+          "message": " ",
+          "extra": true
+        }
+      },
+      {
+        "op": "wait",
+        "input": {
+          "targets": [
+            "omega",
+            "peer"
+          ],
+          "timeoutMs": -1
+        }
+      },
+      {
+        "op": "wait",
+        "input": {
+          "targets": [
+            "omega",
+            "omega"
+          ]
+        }
+      },
+      {
+        "op": "wait",
+        "input": {
+          "targets": [
+            "omega"
+          ],
+          "timeoutMs": "10"
+        }
+      },
+      {
+        "op": "list",
+        "input": {}
+      },
+      {
+        "op": "list",
+        "input": {
+          "targets": [
+            "omega"
+          ]
+        }
+      },
+      {
+        "op": "content",
+        "input": "🔬",
+        "max": 6
+      },
+      {
+        "op": "content",
+        "input": "🔬",
+        "max": 5
+      },
+      {
+        "op": "content",
+        "input": [
+          {
+            "type": "text",
+            "text": "Finding"
+          }
+        ],
+        "max": 100
+      },
+      {
+        "op": "content",
+        "input": [],
+        "max": 100
+      }
+    ],
+    "expected": [
+      {
+        "value": {
+          "target": "omega",
+          "message": " Check "
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A member name must start with a letter and contain only letters, digits, _ or -"
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A tool arguments contain unknown fields"
+        }
+      },
+      {
+        "value": {
+          "targets": [
+            "omega",
+            "peer"
+          ],
+          "timeoutMs": -1
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "wait_agents targets must be unique"
+        }
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "wait_agents timeoutMs must be a number"
+        }
+      },
+      {
+        "value": {}
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "list_agents takes no arguments"
+        }
+      },
+      {
+        "value": [
+          {
+            "type": "text",
+            "text": "🔬"
+          }
+        ]
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A message exceeds the 5-byte limit"
+        }
+      },
+      {
+        "value": [
+          {
+            "type": "text",
+            "text": "Finding"
+          }
+        ]
+      },
+      {
+        "error": {
+          "name": "TypeError",
+          "message": "A2A message content must not be empty"
+        }
+      }
+    ]
+  }
+]

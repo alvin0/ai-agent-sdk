@@ -1,0 +1,49 @@
+{
+  "projected": [
+    {
+      "type": "text",
+      "text": "working",
+      "phase": "commentary"
+    },
+    {
+      "type": "tool-call",
+      "id": "one",
+      "name": "inspect",
+      "arguments": "{}"
+    },
+    {
+      "type": "text",
+      "text": "done",
+      "phase": "final-answer"
+    }
+  ],
+  "dropped": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "working"
+      },
+      {
+        "type": "text",
+        "text": "done",
+        "phase": "final-answer"
+      }
+    ],
+    "dropped": [
+      "one"
+    ]
+  },
+  "text": "done",
+  "hasImage": true,
+  "retained": {
+    "content": [
+      {
+        "type": "text",
+        "phase": "commentary",
+        "text": "[A generated image was here; it is not kept in the conversation history.]"
+      }
+    ],
+    "omittedImages": 1
+  },
+  "answeredWithImage": true
+}

@@ -1,0 +1,67 @@
+[
+  {
+    "maxBytes": 4096,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "hello"
+        }
+      ],
+      "structuredContent": {
+        "result": 42
+      }
+    },
+    "bytes": 78,
+    "expected": {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          }
+        ],
+        "structuredContent": {
+          "result": 42
+        }
+      }
+    }
+  },
+  {
+    "maxBytes": 8,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "large"
+        }
+      ]
+    },
+    "bytes": 44,
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "MCP tool 'fixture/run' result exceeds the 8-byte limit"
+      }
+    }
+  },
+  {
+    "maxBytes": 4096,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "failure"
+        }
+      ],
+      "isError": true
+    },
+    "bytes": 61,
+    "expected": {
+      "error": {
+        "name": "McpRemoteToolError",
+        "message": "MCP tool 'fixture/run' failed: failure"
+      }
+    }
+  }
+]

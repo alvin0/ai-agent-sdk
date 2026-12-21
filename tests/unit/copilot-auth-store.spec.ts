@@ -12,6 +12,7 @@ import { AgentSdkError, MISSING_CREDENTIAL_CODE } from '@alvin0/ai-agent-sdk-cor
 import { CREDENTIAL_CAPABILITY_API_VERSION } from '@alvin0/ai-agent-sdk-core/provider'
 import type { SdkLogger } from '@alvin0/ai-agent-sdk-core/provider'
 import { describe, expect, it } from 'vitest'
+import { RecordingLogger } from './fixtures/integration-logger.ts'
 import { captureCopilotStore } from '../../packages/provider-copilot/src/common/store-capture.ts'
 import {
   COPILOT_ERROR_CODES,
@@ -47,6 +48,28 @@ describe('Copilot memory stores', () => {
   it('starts empty when no initial file is given', async () => {
     expect(await memoryCopilotAuthStore().read()).toBeUndefined()
     expect(await memoryCopilotCredentialStore().read(operation())).toBeUndefined()
+  })
+
+  it('keeps detached methods isolated and emits one capability trace per call', async () => {
+    const store = memoryCopilotCredentialStore()
+    expect(Object.isFrozen(store)).toBe(true)
+    expect(Object.keys(store)).toEqual(['kind', 'apiVersion', 'id', 'label', 'read', 'commit'])
+    const { commit, read } = store
+    const other = memoryCopilotCredentialStore()
+    const logger = new RecordingLogger()
+    const controller = new AbortController()
+    const options = { logger, signal: controller.signal }
+    await commit({ value: file(), expectedRevision: null }, options)
+    expect(await read(options)).toEqual({ revision: '1', value: file() })
+    expect(await other.read(operation())).toBeUndefined()
+    const reason = new Error('cancelled')
+    controller.abort(reason)
+    await expect(commit({ value: file(), expectedRevision: '1' }, options)).rejects.toBe(reason)
+    expect((await read(operation()))?.revision).toBe('1')
+    expect(logger.entries.map(({ fields }) => [fields.integrationFamily, fields.integrationOperation, fields.kind]))
+      .toEqual(['commit', 'read', 'commit'].flatMap(name =>
+        ['logical-start', 'attempt-start', 'attempt-terminal', 'logical-terminal']
+          .map(kind => ['core-credential', name, kind])))
   })
 
   it('clones in both directions so no caller shares state with the store', async () => {

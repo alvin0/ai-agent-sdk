@@ -1,0 +1,23 @@
+{
+  "snapshots": [
+    [
+      false,
+      1,
+      1,
+      false
+    ],
+    [
+      false,
+      0,
+      0,
+      false
+    ],
+    [
+      true,
+      0,
+      0,
+      false
+    ]
+  ],
+  "activeAborted": true
+}

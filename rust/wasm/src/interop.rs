@@ -1,6 +1,16 @@
 use crate::binding_error;
 use ai_agent_sdk_core::interop;
-use wasm_bindgen::{JsError, prelude::wasm_bindgen};
+use std::cell::RefCell;
+use wasm_bindgen::{JsError, JsValue, prelude::wasm_bindgen};
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(typescript_type = "(kind: string, payload: string) => string")]
+    pub type WaitEffect;
+
+    #[wasm_bindgen(method, catch, js_name = call)]
+    fn invoke(effect: &WaitEffect, receiver: &JsValue, kind: &str, payload: &str) -> Result<String, JsValue>;
+}
 
 #[wasm_bindgen(js_name = taskEdit)]
 pub fn task_edit(action: u32, status: u32, facts: u32) -> u32 {
@@ -34,7 +44,7 @@ pub fn managed_worker_state(status: u32) -> u32 {
 #[derive(Default)]
 #[wasm_bindgen]
 pub struct WaitGraph {
-    inner: interop::WaitGraph,
+    inner: RefCell<interop::WaitGraph>,
 }
 
 #[wasm_bindgen]
@@ -44,24 +54,33 @@ impl WaitGraph {
         Self::default()
     }
 
+    pub fn apply(&self, operation: &str, input: &str, effect: &WaitEffect) -> Result<String, JsError> {
+        ai_agent_sdk_core::team::coordination::apply(&self.inner, operation, input, |kind, payload| {
+            effect
+                .invoke(&JsValue::UNDEFINED, kind, payload)
+                .map_err(|error| error.as_string().unwrap_or_else(|| "Wait effect failed".into()))
+        })
+        .map_err(binding_error)
+    }
+
     #[wasm_bindgen(js_name = wouldCycle)]
     pub fn would_cycle(&self, sender: &[u16], target: &[u16]) -> bool {
-        self.inner.would_cycle(sender, target)
+        self.inner.borrow().would_cycle(sender, target)
     }
 
     #[wasm_bindgen]
     pub fn hold(&mut self, sender: &[u16], target: &[u16]) {
-        self.inner.hold(sender, target);
+        self.inner.get_mut().hold(sender, target);
     }
 
     #[wasm_bindgen]
     pub fn release(&mut self, sender: &[u16], target: &[u16]) {
-        self.inner.release(sender, target);
+        self.inner.get_mut().release(sender, target);
     }
 
     #[wasm_bindgen]
     pub fn clear(&mut self) {
-        self.inner.clear();
+        self.inner.get_mut().clear();
     }
 }
 

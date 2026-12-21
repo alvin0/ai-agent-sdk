@@ -36,7 +36,7 @@ export async function runPackedProtocolFixture() {
     geminiInteractionsProtocol.defaultDialect,
   )
   assertReplay(request)
-  assertRepeatedPlans(request)
+  assertRepeatedGroups(request)
   assertArgumentsError(request)
   let usage
   let text = ''
@@ -57,12 +57,7 @@ export async function runPackedProtocolFixture() {
 }
 
 function assertReplay(request) {
-  const order = []
-  const discriminators = ['unknown', 'unknown', 'image', 'text']
-  const block = {
-    get type() { order.push('type'); return discriminators.shift() },
-    get text() { order.push('text'); return 'first\ud800' },
-  }
+  const block = { type: 'text', text: 'first\ud800' }
   const assistant = { role: 'assistant', content: [
     block,
     { type: 'tool-call', id: 'a', name: 'lookup', arguments: '{"name":"\\udc00"}' },
@@ -75,8 +70,8 @@ function assertReplay(request) {
     { type: 'function_call', id: 'a', name: 'lookup', arguments: { name: '\udc00' } },
     { type: 'model_output', content: [{ type: 'text', text: 'last' }] },
   ]
-  if (order.join('/') !== 'type/type/type/type/text' || JSON.stringify(wire.input) !== JSON.stringify(expected)) {
-    throw new Error('Gemini changed replay grouping, discriminator reads, or Unicode')
+  if (JSON.stringify(wire.input) !== JSON.stringify(expected)) {
+    throw new Error('Gemini changed replay grouping or Unicode')
   }
 }
 
@@ -94,7 +89,7 @@ function assertArgumentsError(request) {
   throw new Error('Gemini accepted an invalid tool request')
 }
 
-function assertRepeatedPlans(request) {
+function assertRepeatedGroups(request) {
   const messages = []
   const expected = []
   const output = (...content) => ({ type: 'model_output', content })
@@ -115,6 +110,6 @@ function assertRepeatedPlans(request) {
   const withHistory = { ...request, options: { ...request.options, messages } }
   const wire = serializeGeminiInteractionsRequest(withHistory, geminiInteractionsProtocol.defaultDialect)
   if (JSON.stringify(wire.input) !== JSON.stringify(expected)) {
-    throw new Error('Gemini changed repeated two-record plans or reused earlier payloads')
+    throw new Error('Gemini changed repeated two-record groups or reused earlier payloads')
   }
 }

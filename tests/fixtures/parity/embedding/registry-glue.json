@@ -1,0 +1,17 @@
+{
+  "updates": [
+    [
+      "fixture"
+    ],
+    [
+      "fixture",
+      "alias"
+    ]
+  ],
+  "cached": true,
+  "retained": true,
+  "invalidated": true,
+  "size": 1,
+  "failure": "EMBEDDING_REGISTRATION_DISPOSED",
+  "final": []
+}

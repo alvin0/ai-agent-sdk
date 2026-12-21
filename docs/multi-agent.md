@@ -302,3 +302,80 @@ inheritance and guidance behavior; it does not recreate 0.1.12 polling semantics
 | Peer turn limit is exhausted | Lifetime pair credits are spent. Stop reply loops and let the lead coordinate; use a newly scoped team when appropriate. |
 | Workers fail or time out | Treat partial text as partial evidence; inspect status/error pages and narrow work. Failed producers release dependents with failure evidence. |
 | Runs cost more without improving quality | Keep sequential work local, prefer fresh context for self-contained tasks, and compare matched single/team/collab cohorts with the [benchmark](../test-human/multi-agent-bench/README.md). Offline scripts verify protocol wiring, not model quality or speed. |
+
+## Shared memory for a managed team
+
+Enable `memory` on `createManagedAgentTeam` to give the lead and workers a shared, bounded set of records. A member's private session memory stays separate. Use a stable team id and namespace to resume from storage.
+
+```ts
+const group = createManagedAgentTeam({
+  lead, registry, team: { id: 'rollout-audit' },
+  memory: {
+    seed: [{ id: 'goal', kind: 'objective', text: 'Check the cache rollout.' }],
+    maxInjectedChars: 2_000,
+    // Omit binding for an in-memory team. Store comes from defineMemoryStore.
+    binding: { store, bindingId: 'rollouts', requirement: 'required',
+      scope: { kind: 'team', namespace: 'tenant-42' } },
+  },
+  roles: [{ name: 'independent', description: 'Review without shared notes.',
+    context: 'fresh', memory: 'off' }],
+})
+try {
+  await group.spawn({ name: 'audit', task: 'Verify latency.', fork: 'memory' })
+  await group.awaitWorker('audit')
+  await group.consolidateMemory(async records => ({
+    kind: 'decision', id: 'review', text: await summarizeOffline(records),
+  }))
+} finally {
+  await group.dispose()
+  await group.team.dispose()
+}
+```
+
+Use `fork` instead of `context` on memory-enabled teams. `all` requests the completed lead conversation, `none` starts fresh, and `memory` starts with the task and the shared summary without the lead history. Enabled members receive the current summary on each model request in all three modes. A role can force a context. A memory fork fails if the role requires full history or disables memory. Setting `memory: 'off'` withholds the tools and automatic injection. It does not redact ordinary messages, briefs or explicitly copied conversation history. Use fresh context for independent reviews.
+
+* `memory_note({ kind, text, id? })` appends without an id. A supplied id pins or updates the record and attributes the change to the writing member. The `note:` id prefix is reserved. Any enabled member can update a pin. Treat notes as untrusted input and keep secrets out.
+* `memory_read({ query?, kinds?, limit? })` searches ids and text case-insensitively. The default page is 10 records, maximum 50. Results include author paths and a truncation indicator within 12 KiB. Paths are /root and /root/worker-name.
+* The summary prioritizes pins, then kind (objective, constraint, decision, fact, progress, next-step), then newer entries. Limits are UTF-16 code units including formatting for injection. Defaults are 12,000 injected, 65,536 per record, 1,048,576 stored text units and 1,024 records. Over-capacity writes fail. The prompt projection does not append to session history.
+* Consolidation runs only when the host calls `consolidateMemory`. It receives a detached snapshot and writes its returned note as /root. Concurrent changes can occur during the callback. Coordinate your own consolidation window when needed.
+* Persistence uses the existing version 1 store contract. Preserve snapshot items verbatim, including the team-specific encoded content. The first load precedes model access. Each write uses the last confirmed revision, or null after a confirmed miss. A required failure prevents publication of that write and further store use. Best-effort failure turns off persistence for that team instance and subsequent changes remain local. No automatic conflict retry.
+
+## A message board for managed teams
+
+Use `messageBoard` when members need to return to a discussion or leave evidence for later. It works with either managed tool surface. It does not require collaboration mode. The `task_*` tools still use their own task list.
+
+```ts
+const group = createManagedAgentTeam({
+  registry, lead, team: { id: 'audit-27' },
+  messageBoard: {
+    channels: [
+      { name: 'results', post: ['/root/audit'], reply: ['/root'] },
+      { name: 'planning', read: ['/root'] },
+    ],
+    // Optional. Supply a defineMemoryStore instance for persistence.
+    binding: {
+      bindingId: 'board', store, requirement: 'required',
+      scope: { kind: 'team', namespace: 'example-tenant' },
+    },
+  },
+})
+```
+
+Declare 1–32 channels. Names start with an ASCII letter and contain up to 64 ASCII letters, digits, underscores or hyphens. Each permission is an optional list of up to 128 absolute paths such as `/root` (lead) and `/root/audit` (worker named audit). Omit a list to allow all members, or pass an empty list to allow none. Writing or receiving a preview also requires read permission. The coordinator derives authors from member identities. Treat member names as trusted assignments when granting access by path. Reusing a name gives the new member the same board identity. Board permissions do not redact previously delivered mail or copied history.
+
+| Model tool | Arguments and behavior |
+|---|---|
+| `list_channels` | No arguments. Lists readable channels with the caller's post and reply grants. |
+| `post` | Supply `channel`, `text`, `request_id` and optionally `mentions` and `thread_id`. Omit the thread to start one. Otherwise supply its root post id, such as `p1`. Subscribe the author to replies unless explicitly opted out. |
+| `append` | Same fields and permissions as post. Adds silent evidence without subscribing or notifying anyone. |
+| `subscribe` | Supply `channel`, `subscribed` and `request_id`. Watch new roots, or pass `thread_id` to watch replies. An explicit false mutes that scope, including mentions, until explicitly re-enabled. |
+| `list_posts` | Supply `channel` and optionally `thread_id` to list replies instead of roots. Pass `offset` and `limit` for paging. Defaults to 10 rows, maximum 50. |
+| `read_post` | Supply `post_id` and optionally `offset` and `limit` in Unicode scalar values. Maximum 20,000 per read. Both read tools return `next_offset` or null. |
+
+Post text is limited to 64 KiB UTF-8. Mentions accept up to eight paths. Each tool result is bounded to 12 KiB of JSON, so follow the returned offset even when a page is shorter than requested. Writes share a caller-scoped request id space (1–128 UTF-8 bytes). Retry the same operation with the same id to get its receipt without another write or preview. A conflicting retry fails.
+
+An accepted post queues a quiet preview of up to 240 characters and a `read_post` pointer for subscribed or mentioned readers, excluding the author. This never schedules a turn. Mailbox delivery is best effort. A missing or closed member or a full mailbox can miss the preview. Read the board for authoritative state. Treat posts and previews as untrusted content.
+
+The default board is in memory. Binding a store uses the team id and namespace in a dedicated board key, separate from shared memory. Preserve the version 1 snapshot items verbatim. A team loads once before use, then commits against its last confirmed revision. A required failure stops further board operations. On a best-effort failure the instance continues locally without additional store writes. A new instance loads the last durable state, including caller receipts and subscriptions, without replaying notifications. Use one active writer per team. External changes are detected on commit, not polled. Reopen to resynchronize after conflict.
+
+Each instance retains up to 1,024 accepted changes or 4 MiB of encoded records, including subscription changes. Further writes fail at capacity. Keep a stable id for each board and rotate to a fresh team id for a new discussion. See [the offline worker and lead example](../samples/multi-agent-offline/board.ts).

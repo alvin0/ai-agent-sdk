@@ -1,0 +1,152 @@
+[
+  {
+    "image": false,
+    "status": 200,
+    "response": "{\"plan_type\":\"plus\"}",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/api/codex/usage",
+        "method": "GET",
+        "body": null
+      }
+    ],
+    "result": {
+      "source": "usage-endpoint",
+      "planType": "plus",
+      "additionalRateLimits": [],
+      "models": {}
+    }
+  },
+  {
+    "image": false,
+    "status": 200,
+    "response": "<html>",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/api/codex/usage",
+        "method": "GET",
+        "body": null
+      }
+    ],
+    "result": {
+      "name": "CodexUsageError",
+      "code": "CODEX_USAGE_MALFORMED",
+      "message": "Codex usage response was not a JSON object",
+      "status": 200
+    }
+  },
+  {
+    "image": false,
+    "status": 307,
+    "response": "",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/api/codex/usage",
+        "method": "GET",
+        "body": null
+      }
+    ],
+    "result": {
+      "name": "CodexUsageError",
+      "code": "CODEX_USAGE_REDIRECT",
+      "message": "Codex usage request was redirected; refusing to follow it",
+      "status": 307
+    }
+  },
+  {
+    "image": false,
+    "status": 403,
+    "response": "private fixture body",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/api/codex/usage",
+        "method": "GET",
+        "body": null
+      }
+    ],
+    "result": {
+      "name": "CodexUsageError",
+      "code": "CODEX_USAGE_UNAUTHORIZED",
+      "message": "Codex usage request was rejected (HTTP 403); sign in again",
+      "status": 403
+    }
+  },
+  {
+    "image": true,
+    "status": 200,
+    "response": "{\"created\":1,\"data\":[{\"b64_json\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC\",\"generation_id\":\"fixture-id\"}]}",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/images/generations",
+        "method": "POST",
+        "body": "{\"model\":\"fixture-image-model\",\"prompt\":\"Draw a circle.\",\"n\":1,\"quality\":\"auto\",\"size\":\"auto\",\"background\":\"opaque\"}"
+      }
+    ],
+    "result": {
+      "images": [
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "image": true,
+    "status": 200,
+    "response": "<html>",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/images/generations",
+        "method": "POST",
+        "body": "{\"model\":\"fixture-image-model\",\"prompt\":\"Draw a circle.\",\"n\":1,\"quality\":\"auto\",\"size\":\"auto\",\"background\":\"opaque\"}"
+      }
+    ],
+    "result": {
+      "name": "CodexImageError",
+      "code": "CODEX_IMAGE_MALFORMED",
+      "message": "Codex Images response was not a JSON object",
+      "status": null
+    }
+  },
+  {
+    "image": true,
+    "status": 307,
+    "response": "",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/images/generations",
+        "method": "POST",
+        "body": "{\"model\":\"fixture-image-model\",\"prompt\":\"Draw a circle.\",\"n\":1,\"quality\":\"auto\",\"size\":\"auto\",\"background\":\"opaque\"}"
+      }
+    ],
+    "result": {
+      "name": "CodexImageError",
+      "code": "CODEX_IMAGE_REDIRECT",
+      "message": "Codex Images refused a redirect",
+      "status": 307
+    }
+  },
+  {
+    "image": true,
+    "status": 403,
+    "response": "private fixture body",
+    "requests": [
+      {
+        "url": "https://fixture.invalid/v1/images/generations",
+        "method": "POST",
+        "body": "{\"model\":\"fixture-image-model\",\"prompt\":\"Draw a circle.\",\"n\":1,\"quality\":\"auto\",\"size\":\"auto\",\"background\":\"opaque\"}"
+      }
+    ],
+    "result": {
+      "name": "CodexImageError",
+      "code": "CODEX_IMAGE_FORBIDDEN",
+      "message": "Codex Images access was forbidden for this connection; successful Codex chat does not establish Images access",
+      "status": 403
+    }
+  }
+]

@@ -1,0 +1,150 @@
+{
+  "batch": {
+    "provider": "fixture",
+    "model": "model",
+    "items": [
+      {
+        "index": 3
+      },
+      {
+        "index": 7
+      }
+    ],
+    "dimensions": 2,
+    "truncation": "reject"
+  },
+  "cases": [
+    {
+      "vectors": [
+        {
+          "index": 7,
+          "values": [
+            0.5,
+            1
+          ]
+        },
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "error": null
+    },
+    {
+      "vectors": [
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "error": {
+        "code": "EMBEDDING_VECTOR_COUNT_MISMATCH",
+        "message": "Provider returned 1 vectors for 2 inputs"
+      }
+    },
+    {
+      "vectors": [
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        },
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "error": {
+        "code": "EMBEDDING_VECTOR_INDEX_INVALID",
+        "message": "Provider returned a duplicate, missing or out-of-range vector index"
+      }
+    },
+    {
+      "vectors": [
+        {
+          "index": 7,
+          "values": [
+            0,
+            null
+          ]
+        },
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "error": {
+        "code": "EMBEDDING_VECTOR_VALUE_INVALID",
+        "message": "Provider returned a vector containing a non-finite value",
+        "itemIndexes": [
+          7
+        ]
+      }
+    },
+    {
+      "vectors": [
+        {
+          "index": 7,
+          "values": [
+            0
+          ]
+        },
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "error": {
+        "code": "EMBEDDING_VECTOR_DIMENSIONS_MISMATCH",
+        "message": "Provider returned a 1-dimensional vector, expected 2",
+        "itemIndexes": [
+          7
+        ],
+        "limit": 2
+      }
+    },
+    {
+      "vectors": [
+        {
+          "index": 7,
+          "values": [
+            0,
+            1
+          ],
+          "truncated": true
+        },
+        {
+          "index": 3,
+          "values": [
+            0,
+            1
+          ]
+        }
+      ],
+      "error": {
+        "code": "EMBEDDING_RESPONSE_MALFORMED",
+        "message": "Provider reported truncation although truncation was rejected",
+        "itemIndexes": [
+          7
+        ]
+      }
+    }
+  ]
+}

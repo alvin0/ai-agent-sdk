@@ -1,0 +1,14 @@
+{
+  "previous": "running",
+  "status": "closed",
+  "trace": [
+    "abort",
+    "cancel",
+    "settle",
+    "settle",
+    "slot",
+    "cancelled/close boundary",
+    "detach",
+    "dependents"
+  ]
+}

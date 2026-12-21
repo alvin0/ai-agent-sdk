@@ -1,0 +1,92 @@
+[
+  {
+    "broken": false,
+    "events": [
+      {
+        "index": 4,
+        "text": "checking",
+        "phase": "commentary",
+        "incomplete": false
+      },
+      {
+        "index": 7,
+        "text": "answer",
+        "phase": "final-answer",
+        "incomplete": false
+      },
+      {
+        "status": "success",
+        "output": {
+          "text": "answer",
+          "commentary": [
+            "checking"
+          ],
+          "reasoning": [],
+          "toolCalls": 0
+        },
+        "error": null
+      },
+      {
+        "status": "success",
+        "output": {
+          "reason": {
+            "kind": "completed"
+          },
+          "text": "answer"
+        },
+        "error": null
+      }
+    ]
+  },
+  {
+    "broken": true,
+    "events": [
+      {
+        "index": 4,
+        "text": "checking",
+        "phase": "commentary",
+        "incomplete": true
+      },
+      {
+        "index": 7,
+        "text": "answer",
+        "phase": "final-answer",
+        "incomplete": true
+      },
+      {
+        "status": "error",
+        "output": {
+          "text": "answer",
+          "commentary": [
+            "checking"
+          ],
+          "reasoning": [],
+          "toolCalls": 1
+        },
+        "error": {
+          "type": "ModelError",
+          "message": "fixture stream failed",
+          "code": "TRANSPORT"
+        }
+      },
+      {
+        "status": "error",
+        "output": {
+          "reason": {
+            "kind": "error",
+            "failure": {
+              "code": "TRANSPORT",
+              "message": "fixture stream failed"
+            }
+          },
+          "text": "answer"
+        },
+        "error": {
+          "type": "ModelError",
+          "message": "fixture stream failed",
+          "code": "TRANSPORT"
+        }
+      }
+    ]
+  }
+]

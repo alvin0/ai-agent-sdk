@@ -127,9 +127,10 @@ it('rejects changed retained payloads without preventing a subsequent valid retr
     await expect(journal.export(batch('changed', [{ ...original, data: { content: 'changed' } }]), signal))
       .rejects.toThrow(/different data/)
     await journal.export(batch('retry', [original]), signal)
-    expect((await journal.recover()).records.map(record => record.event)).toEqual([original])
-    const hashes = Reflect.get(journal, 'retainedPayloadHashes') as Map<string, string>
-    expect([...hashes.values()]).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)])
+    const { records } = await journal.recover()
+    expect(records.map(record => record.event)).toEqual([original])
+    const frame = JSON.parse(await readFile(join(root, records[0]!.segment), 'utf8')) as { sha256: string }
+    expect(frame.sha256).toMatch(/^[0-9a-f]{64}$/)
   } finally {
     await journal.shutdown(signal)
     await rm(root, { recursive: true, force: true })
@@ -178,13 +179,11 @@ it('releases expired event identities before a queued restage writes the event a
     await journal.stage(retained)
     const restaged = { ...expired, data: { content: 'new payload after retention' } }
     await Promise.all([journal.cleanup(), journal.export(batch('restaged', [restaged]), signal)])
-    const hashes = Reflect.get(journal, 'retainedPayloadHashes') as Map<string, string>
-    expect(hashes.size).toBe(2)
     const recovered = await journal.recover()
     expect(recovered.quarantinedSegments).toEqual([])
     expect(recovered.records.map(record => record.event)).toEqual([retained, restaged])
     await journal.shutdown(signal)
-    expect(hashes.size).toBe(2)
+    expect((await journal.recover()).records.map(record => record.event)).toEqual([retained, restaged])
   } finally {
     await journal.shutdown(signal)
     await rm(root, { recursive: true, force: true })
@@ -205,15 +204,14 @@ it('reclaims a receipt when an earlier partial acknowledgment has already expire
     const originalBatch = batch('partial-expiry', [first, second])
     await journal.export(originalBatch, signal)
     await journal.acknowledgeEvents([first.eventId])
-    const batches = Reflect.get(journal, 'batchEvents') as Map<string, unknown>
-    expect(batches.has('partial-expiry')).toBe(true)
     expect((await journal.recover()).records.map(record => record.event.eventId)).toEqual([second.eventId])
     await journal.export(originalBatch, signal)
     await expect(journal.export(batch('partial-expiry', [{ ...first, data: { content: 'changed' } }, second]), signal))
       .rejects.toThrow(/different events/)
     expect((await journal.recover()).records.map(record => record.event.eventId)).toEqual([second.eventId])
     await journal.acknowledgeEvents([second.eventId])
-    expect(batches.size).toBe(0)
+    await journal.export(batch(originalBatch.batchId, [event(3)]), signal)
+    await expect(journal.acknowledgeBatch(originalBatch.batchId)).resolves.toBe(1)
   } finally {
     await journal.shutdown(signal)
     await rm(root, { recursive: true, force: true })
@@ -252,18 +250,16 @@ it('reclaims runtime batch receipts only after every payload in the batch expire
   try {
     await journal.ready(signal)
     const first = { id: 'first', resource: event(0).resource, events: [event(1), event(2)], runRecords: [] }
-    await journal.export(first, signal)
-    const batches = Reflect.get(journal, 'batches') as Map<string, readonly string[]>
-    expect(batches.has('first')).toBe(true)
-    await journal.export(first, signal)
-    await expect(journal.export({ ...first, events: [event(3)] }, signal)).rejects.toThrow(/different items/)
-    await journal.export({ ...first, id: 'second', events: [event(4)] }, signal)
-    expect(batches.has('first')).toBe(false)
-    expect(batches.has('second')).toBe(true)
+    const firstAck = await journal.export(first, signal)
+    await expect(journal.export(first, signal)).resolves.toBe(firstAck)
+    const replacement = { ...first, events: [event(3)] }
+    await expect(journal.export(replacement, signal)).rejects.toThrow(/different items/)
+    const second = { ...first, id: 'second', events: [event(4)] }
+    const secondAck = await journal.export(second, signal)
+    await expect(journal.export(second, signal)).resolves.toBe(secondAck)
+    await expect(journal.export(replacement, signal)).resolves.toMatchObject({ batchId: first.id })
     await journal.shutdown(signal)
-    for (const name of ['payloads', 'pending', 'batches', 'accepted']) {
-      expect(Reflect.get(journal, name).size).toBe(0)
-    }
+    await expect(journal.export(second, signal)).rejects.toThrow(/closed/)
   } finally {
     await journal.shutdown(signal)
     await rm(root, { recursive: true, force: true })
@@ -279,17 +275,17 @@ it('keeps advanced batch receipts until all of their event acknowledgments commi
     const events = [event(1), event(2)]
     const batch = { schemaVersion: 1 as const, batchId: 'receipt', createdAt: new Date().toISOString(), events }
     await journal.export(batch, signal)
-    const batches = Reflect.get(journal, 'batchEvents') as Map<string, unknown>
     await journal.acknowledgeEvents([events[0]!.eventId])
-    expect(batches.has(batch.batchId)).toBe(true)
     await journal.export(batch, signal)
     await expect(journal.export({ ...batch, events: [event(3)] }, signal)).rejects.toThrow(/different events/)
     await journal.acknowledgeEvents([events[1]!.eventId])
-    expect(batches.has(batch.batchId)).toBe(false)
-    await journal.stage(event(4))
+    const replacement = event(3)
+    await journal.export({ ...batch, events: [replacement] }, signal)
+    const staged = event(4)
+    await journal.stage(staged)
     await journal.shutdown(signal)
-    expect(Reflect.get(journal, 'pendingStages').size).toBe(0)
-    expect((await journal.recover()).records).toHaveLength(3)
+    expect(() => journal.stage(event(5))).toThrow(/closed/)
+    expect((await journal.recover()).records.map(record => record.event)).toEqual([...events, replacement, staged])
   } finally {
     await journal.shutdown(signal)
     await rm(root, { recursive: true, force: true })

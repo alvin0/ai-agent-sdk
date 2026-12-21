@@ -1,4 +1,5 @@
 // The diagnostic ring and bounded identity metadata remain owned by the runtime.
+import './core-source-rust-runtime.mjs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
@@ -48,9 +49,8 @@ try {
   assert.equal(store.stats().queuedItems, 0)
   assert.equal(store.stats().queuedBytes, 0)
   assert.equal(alive(records), 0)
-  for (const identities of [store.eventIds, store.runIds]) {
-    for (const entry of identities.values()) assert.ok(!('item' in entry))
-  }
+  // Identity metadata lives in Rust. Check the retained JavaScript payloads through the queue view and WeakRefs.
+  assert.deepEqual(store.activeEntries(), [])
 } finally {
   DeliveryQueueStore.prototype.admitRunRecord = admitRecord
   await runtime.close()

@@ -1,0 +1,117 @@
+{
+  "revisions": [
+    [
+      {
+        "id": "remote",
+        "name": "Remote",
+        "description": "Remote instructions",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": true
+        },
+        "source": "fixture",
+        "provider": "discovery",
+        "locator": {
+          "path": "remote"
+        }
+      }
+    ],
+    [
+      {
+        "id": "remote",
+        "name": "Remote",
+        "description": "Remote instructions",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": true
+        },
+        "source": "fixture",
+        "provider": "discovery",
+        "locator": {
+          "path": "remote"
+        }
+      }
+    ],
+    [
+      {
+        "id": "remote",
+        "name": "Remote",
+        "description": "New revision",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": true
+        },
+        "source": "fixture",
+        "provider": "discovery",
+        "locator": {
+          "path": "remote"
+        }
+      }
+    ],
+    []
+  ],
+  "steps": [
+    {
+      "retained": [
+        [
+          "direct",
+          "Direct instructions"
+        ],
+        [
+          "remote",
+          "Remote instructions"
+        ]
+      ],
+      "activated": true
+    },
+    {
+      "retained": [
+        [
+          "direct",
+          "Direct instructions"
+        ],
+        [
+          "remote",
+          "Remote instructions"
+        ]
+      ],
+      "activated": true
+    },
+    {
+      "retained": [
+        [
+          "direct",
+          "Direct instructions"
+        ],
+        [
+          "remote",
+          "New revision"
+        ]
+      ],
+      "activated": false
+    },
+    {
+      "error": {
+        "name": "Error",
+        "message": "configured skill not available: remote"
+      },
+      "retained": [
+        [
+          "direct",
+          "Direct instructions"
+        ],
+        [
+          "remote",
+          "New revision"
+        ]
+      ],
+      "activated": false
+    }
+  ],
+  "sources": [
+    "discovery",
+    "discovery",
+    "discovery",
+    "discovery"
+  ]
+}

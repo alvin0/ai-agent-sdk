@@ -7,27 +7,30 @@ process. A Rust application can depend directly on the crate and supply its own 
 
 ## Ownership in a turn
 
-The host starts one `TurnDriver` per turn. Rust requests an operation such as reading a model
-round, dispatching tools, or running the completion hook. JavaScript awaits the original callback
-or iterator, applies the result, and returns feedback. Rust validates the transition and selects the
-next operation. A rejected transition leaves the driver in its preceding state. The host keeps
-exceptions, messages, tool results, and plugin instances in their original JavaScript representation.
-[Turn driver](../rust/core/src/execution.rs) · [Host adapter](../packages/core/src/agent/loop/turn/rust-lifecycle.ts)
+The Core agent starts one Rust lifecycle task per turn. Rust requests named host operations to
+start the turn, read a model round, dispatch tools, run completion hooks, and publish the outcome.
+It also orders recovery, failure reporting, and cleanup. JavaScript awaits the original callback or
+iterator and returns the feedback for the next transition. Messages, stream events, and tool results
+stay in their original JavaScript representation. Host exceptions use the task's error handles.
+[Turn lifecycle](../rust/core/src/agent_loop/mod.rs) · [Host adapter](../packages/core/src/agent/loop/turn/rust-lifecycle.ts)
 
 | Area | Shared decisions and state | Host responsibilities |
 | --- | --- | --- |
+| Agent definitions and sessions | Definition validation, session startup and resume, run admission, compaction and hook ordering | JavaScript callbacks, session resources, traces and public run handles |
 | Agent execution | Turn phases, continuation, yield, round disposition, tool and token budget reminders, exhaustion, finalization, deep-mode completion, draft replay and submission admission | Provider calls, hooks, history writes, teardown and event delivery |
 | Tools, skills and permission | Segment scheduling, budget tickets, repeat detection, approval, skill catalog admission, evidence selection and captured output-schema decisions | Concurrent JS promises, interceptors, approval broker, tool bodies, schema property access and result identity |
-| Stream and usage | Terminal ordering, event/byte limits, wire block lifecycle, block projection, normalized counters, usage requirements and run ledger delivery policy | Async iterators, event serialization, estimator callbacks, error construction and assembly state tied to block objects |
-| Memory and history | Admission by capacity, generated ID sequence, pinned memory priority and truncation, compaction budgets and pressure cooldown, unanswered input selection, and allocation of the image retention budget | Snapshots, locale comparisons, string escaping, JS messages, storage adapters, clocks and placeholder callbacks |
-| Agent collaboration | Mailbox reservations, wake coalescing and acknowledgment, dependency release, queued spawn order, task and progress transitions, batch completion and write-scope conflicts | Transport clients, worker instances, timers, immutable records and callbacks |
+| Stream and usage | Terminal ordering, event and byte limits, wire block lifecycle, block projection, normalized counters, usage requirements, and run ledger operation lifecycle and limits | Async iterators, event serialization, estimator callbacks, error construction, observation spans and report objects |
+| Memory and history | Admission by capacity, generated IDs, pinned memory priority, compaction budgets, journal positions and byte totals, content validation, surface replay, and image retention queues and metrics | Structured cloning, locale comparisons, JavaScript payload identity, storage adapters, clocks and image placeholder callbacks |
+| Agent collaboration | Mailbox reservations, local wake execution and acknowledgment, managed join sequencing, dependency release, batch admission, join phases, result claims, settlement order, bounded archives, progress decisions and write-scope conflicts | Transport clients, worker instances, timers, immutable records and callbacks |
 | Model failover and retries | Ready-member order, cooldown generations, stale-success handling, model limit precedence, retry admission, reasoning-prefix commitment and replay, backoff and attempt usage attribution | Provider instances, async iterator cleanup, clocks, random source, observers, original chunks and provider errors |
-| Embedding batches | Item, token and byte limits, singleton overflow, dispatch order, cancellation, first-failure selection, usage coverage and ordered counter aggregation | Input iterators, concurrent promises, estimator callbacks, provider getters, warnings and returned vector objects |
-| Composition lifecycle | Lease admission, seal, settlement, and close quiescence | Abort signals, deadlines, resources, observers and promise settlement |
+| Embedding request and cache policy | Input and response validation, cache keys and entry admission, provider ID and route claims | Provider and cache callbacks, JavaScript input capture, public errors and frozen result arrays |
+| Embedding batches | Batch limits, dispatch windows, retry admission and delays, cancellation, first-failure selection, usage coverage and output ordering | Adapter and cache calls, estimator and observation callbacks, provider getters and original vector arrays |
+| Composition lifecycle | Lease admission, seal, settlement, close quiescence, provider activation and rollback, startup and shutdown sequencing | Abort signals, deadlines, resources, observers and promise settlement |
+| Composition options and persistence | Agent, invocation, team, and owner option admission, memory-store validation and persistence outcomes, tool-source snapshot admission | Callback receivers, stores, schemas, signals and SDK error classes |
 | Model catalog and registry | Static, fresh and stale catalog selection, backoff, revisions, live route ordering and configured model selection | Frozen catalog snapshots, provider objects and callbacks, shared promises and per-waiter cancellation |
 | Observation delivery | Capacity and priority eviction, protected usage, batch sizes, best-effort delivery under pressure, partial acknowledgment and retry decisions | Event identities, exporter responses, clocks and callbacks |
-| Provider wire protocols | Stream and block transitions, replay and request-shaping decisions for Responses, Chat Completions, Anthropic Messages and Gemini Interactions | Provider objects, JSON and SSE parsing, JavaScript property access, payload and exception identity |
-| Trace and observation privacy | Parent and end-event lookup in stream order, key classification, and usage rollups | Event getters, date parsing, payloads, redaction and byte measurement |
+| Provider wire protocols | Request serialization and SSE translation for Responses, Chat Completions, Anthropic Messages and Gemini Interactions | Async iteration, transport and error rehydration |
+| Trace and observation privacy | Span lookup in stream order, recursive content and secret policy, event validation and size limits, usage counters and projections | Property access, JavaScript date parsing, opaque payloads and callback receivers |
 
 The JavaScript layer waits for consumer demand and routes the run's abort signal through model and
 tool execution. Dropping a turn's host stack releases its per-turn binding handles. Strings whose
@@ -35,17 +38,11 @@ code-unit identity matters use UTF-16 across the boundary. Bulk operations pass 
 and use indexes to select values from the host's existing objects.
 [Tool admission](../packages/core/src/agent/loop/admission.ts) · [Binding contracts](../packages/core/src/internal/rust-runtime/index.ts)
 
-The assembler updates closure permission with the original JavaScript block, preserving the
-payload getter order and reentrant close behavior. Shared Rust owns turn stream admission and
-block projection. The Native and WASM bindings retain the raw block closure ledger for ABI
-compatibility. The core and wire packages use TypeScript for persistent handles when WASM
-finalizers are unavailable. Stateless calls can still use Rust.
-[Raw block closure ledger](../rust/core/src/protocol/assembly.rs) · [Block assembler](../packages/core/src/stream/assembler.ts)
-
-Gemini Interactions keeps a single host map from provider keys to open JavaScript step objects.
-Rust still allocates SDK indices, determines the finish reason and classifies wire deltas. The
-codec caches up to two recognized actions per step kind and binding instance.
-[Gemini open steps](../packages/protocol-gemini-interactions/src/open-steps.ts) · [Delta classification](../packages/protocol-gemini-interactions/src/wire-actions.ts)
+The block assembler keeps first-seen order, open block text, closure, and replay selection in
+Rust. The host retains provider-owned blocks and finish metadata by reference. Rust releases
+its state borrow before requesting a getter so that a getter can reenter the assembler.
+The turn pump uses Rust-granted admission windows to preserve consumer backpressure.
+[Block assembly](../rust/core/src/leaf/assembly.rs) · [JavaScript facade](../packages/core/src/stream/assembler.ts)
 
 Round results use Rust masks for default text phases, forced-answer phase boundaries, explicit
 answer text and tool removal after call validation fails. JavaScript reads the reverse boundary,
@@ -65,9 +62,12 @@ generation only after the host constructs the snapshot. An invalid clock can con
 while preserving the previous good snapshot.
 [Completion policy](../rust/core/src/agent_mode.rs) · [Cache policy](../rust/core/src/catalog_cache.rs)
 
-The four protocol packages, A2A, MCP and sandbox each install a private runtime. Its public entry points work with
-the original 0.1.19 core peer as well as the migrated core. Node and Bun share the SDK's native
-carrier. Each universal package uses its own feature-specific WASM in browser and workerd builds. A2A ships an embedded Node fallback. Sandbox can be installed without Core. The core WASM build contains the SDK runtime without any of the optional protocols.
+The four protocol packages, A2A, MCP and sandbox each install a private runtime. A2A and MCP use
+the current Core release for integration evidence and task execution. Node and Bun share the SDK's native
+carrier. Each universal package uses its own feature-specific WASM in browser and workerd builds.
+A2A requires Rust and ships embedded WASM for Node hosts without a matching native carrier. Sandbox can be installed without Core and requires a native
+or WASM runtime. The core WASM build includes the four wire codecs for provider HTTP streaming.
+The companion protocols still use separate builds.
 [Protocol features](../rust/wasm/Cargo.toml) · [Cross-version packed checks](../scripts/test-packed-protocol.mts)
 
 ## Distribution and runtime selection
@@ -77,8 +77,16 @@ carrier. Each universal package uses its own feature-specific WASM in browser an
 | Node and Bun | A Node-API addon in an exact-version optional npm package for the host OS, CPU and Linux libc. If the addon is unavailable, a host supporting synchronous ESM loading can initialize the embedded WASM. Hosts without that facility use the TypeScript compatibility path. |
 | Cloudflare Workers | The `workerd` condition imports a compiled WebAssembly module as an asset and passes it to wasm-bindgen's synchronous initializer. |
 | Browser, Deno and generic ESM | The web facade instantiates embedded WASM when the host permits compilation. A restrictive CSP or unavailable WebAssembly uses the TypeScript compatibility path. |
-| Next.js Edge | The `edge-light` condition uses the existing universal TypeScript implementation. It can run in isolates that prohibit dynamic WASM compilation. |
+| Next.js Edge | The `edge-light` condition imports the precompiled Rust WASM with `?module` and instantiates it synchronously. Initialization failure aborts package loading. |
 | Rust | Add a path dependency on `rust/core`. Use `host::run_turn` with an async host callback, or use `execution::TurnDriver` to integrate with a host-owned event loop. |
+
+Agent definitions, sessions, hooks, modes, teams, composition, model registry, retry and failover,
+Core tools, memory, skills, observation, history, accounting, and the migrated Core leaf APIs
+require a Rust runtime.
+Rust is also required by the Node policy adapters, decision adapters, embedding calls, the four
+protocol packages, the migrated providers, A2A, MCP, sandbox, Code Mode, testkit, and observability
+companions. Missing-runtime errors name the affected package. The protocol WASM translators free
+each handle explicitly when iteration ends, including in hosts without finalizers.
 
 Each Node entry checks the addon's ABI revision for its own package before installing it.
 A carrier built without a particular codec can still serve Core and its other codecs. The
@@ -86,11 +94,10 @@ missing codec follows its normal fallback path. Node loads the embedded WASM on 
 through a literal CommonJS import that bundlers can relocate with the application.
 [Node loader](../scripts/rust-build/loaders/node.mjs) · [Native ABI](../rust/native/src/lib.rs)
 
-Core requires revision 6 for the current private bindings.
-Responses, Chat Completions and Gemini require revision 2. An older same-version carrier
-can expose the Chat planner and still fail when the host hides the global `process` object.
-The revision check selects the embedded WASM in that case. Anthropic, A2A, MCP and sandbox
-use revision 1. Each package negotiates independently in a mixed installation.
+Core requires revision 91 for the current private bindings.
+Responses, Chat Completions and Gemini Interactions require revision 3. Anthropic Messages requires revision 2. The revision check selects embedded WASM when the same-version carrier has
+a mismatched wire ABI. Sandbox requires revision 4. A2A requires revision 6 and MCP requires revision 5. Each package
+negotiates independently in a mixed installation.
 [Carrier compatibility checks](../scripts/test-packed-protocol.mts) · [Native input handling](../rust/native/src/typed_array.rs)
 
 The eight carrier manifests cover macOS and Windows on x64 and arm64, and Linux on x64 and arm64
@@ -116,8 +123,10 @@ runtime dependencies after starting Node.
 
 This follows SWC's distribution model of prebuilt platform binaries. The SDK uses napi-rs
 for the Node-API interface and wasm-bindgen's web target for browser-compatible ES modules.
-Its existing public TypeScript declarations stay in the SDK packages. CI compares them to the
-archived SDK and type-checks the generated WASM interfaces against the private binding contracts.
+Public TypeScript declarations ship in the SDK packages. The Core pilot generates selected
+modules from Rust. CI compares the published surface to the archived SDK and type-checks
+the generated WASM interfaces against the private binding contracts.
+[Public type generation](rust-typegen.md)
 [SWC binary distribution](https://swc.rs/docs/getting-started) · [napi-rs packages](https://napi.rs/docs/introduction/simple-package)
 · [wasm-bindgen deployment targets](https://wasm-bindgen.github.io/wasm-bindgen/reference/deployment.html)
 
@@ -135,9 +144,9 @@ pnpm workspace:build
 pnpm build:cli
 ```
 
-`WASM_BINDGEN` can point to a verified CLI executable. The build checks its version. A plain
-TypeScript development build also runs without prepared Rust artifacts and exercises the compatibility
-implementation. For release verification, exercise the packed binaries explicitly.
+`WASM_BINDGEN` can point to a verified CLI executable. The build checks its version. Prepare the Rust
+artifacts before running the SDK from a development build. For release verification, exercise the
+packed binaries explicitly.
 The strict packed matrix uses Bun, Chromium and the workspace's pinned Wrangler alongside Node.
 
 ```sh
@@ -221,12 +230,22 @@ The live-provider report records which operations reached the signed-in provider
 [Package inventory](rust-package-audit.md) · [Core ownership](rust-core-ownership-audit.md) ·
 [Core migration ledger](rust-core-migration.md) · [Signed-in provider tests](rust-live-providers.md)
 
-MCP and A2A use the existing upstream client and server implementations through JavaScript. Sandbox
-packages use their existing isolation mechanisms. Provider translators keep payloads in their
-original JavaScript representation while Rust selects operations on those payloads. For example,
-the Responses codec keeps the host's reasoning and tool payloads intact while Rust tracks their
-item indices, paragraph boundaries and terminal recovery. For embeddings, the host reads provider arrays and proxies in their original order. Rust validates numerical result-shape facts.
-[Responses translator](../packages/protocol-responses/src/translate.ts) · [MCP runtime](../packages/mcp/src/client/runtime-helpers.ts)
+The MCP client uses its companion runtime for startup fallback, authorization decisions, catalog
+selection and limits, HTTP redirect security, cleanup reporting, and result rendering. The MCP server
+uses the Core runtime for request limits and SDK tool result processing. Both packages use upstream
+JavaScript MCP components for framing, correlation, and negotiation. A2A projects protocol content,
+builds agent cards, checks endpoints, and reduces streamed task results in Rust. The default
+v1 JSON-RPC send transport uses Rust for envelopes and SSE framing, with JavaScript for fetch
+and generated SDK model conversion. Code Mode uses the Core runtime for limit checks, guest
+preparation, declarations, and result shaping. QuickJS still evaluates guest code in a Node worker.
+Sandbox policy, path handling, fence decisions and command classification run in Rust. The
+sandbox-node package continues to run the platform isolation mechanisms. Responses, Chat
+Completions, Anthropic Messages and Gemini Interactions
+serialize requests and translate SSE frames in Rust. Their JavaScript facades rehydrate chunks and errors
+and manage the async iterators. The Rust embedding task holds the input positions and orders vector
+references while the host reads provider arrays and proxies. Numeric validation uses typed arrays, and
+the public vectors retain their original JavaScript values and precision.
+[Responses translator](../rust/core/src/wire/responses/translate.rs) · [MCP runtime](../packages/mcp/src/client/runtime-helpers.ts)
 
 The baseline and migrated Next.js Edge full-agent probe both encountered an unavailable
 `AbortSignal.any`. Browser and workerd tests exercise full streaming and abort propagation.

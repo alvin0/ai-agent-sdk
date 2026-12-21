@@ -1,0 +1,286 @@
+{
+  "seed": 29,
+  "schedule": [
+    [
+      1
+    ],
+    [],
+    [
+      0
+    ],
+    [],
+    []
+  ],
+  "events": [
+    "00000000000000000000000000000001",
+    "00000000000000000000000000000002",
+    "00000000000000000000000000000003",
+    "00000000000000000000000000000004"
+  ],
+  "resource": {
+    "sdkName": "ai-agent-sdk",
+    "sdkVersion": "0.1.19",
+    "runtime": "unknown",
+    "runtimeId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "serviceName": "parity",
+    "attributes": {
+      "versions": [
+        1,
+        {
+          "active": true
+        }
+      ]
+    }
+  },
+  "staged": [
+    "0:00000000000000000000000000000001",
+    "1:00000000000000000000000000000001"
+  ],
+  "failures": [
+    {
+      "exporterIndex": 0,
+      "required": true,
+      "code": "OBSERVABILITY_STAGE_FAILED",
+      "stage": "stage",
+      "message": "Observation staging failed"
+    }
+  ],
+  "calls": [
+    {
+      "index": 0,
+      "ids": [
+        "00000000000000000000000000000001",
+        "00000000000000000000000000000002",
+        "00000000000000000000000000000004"
+      ]
+    },
+    {
+      "index": 0,
+      "ids": [
+        "00000000000000000000000000000001",
+        "00000000000000000000000000000003",
+        "00000000000000000000000000000004"
+      ]
+    },
+    {
+      "index": 1,
+      "ids": [
+        "00000000000000000000000000000002",
+        "00000000000000000000000000000004"
+      ]
+    },
+    {
+      "index": 1,
+      "ids": [
+        "00000000000000000000000000000001",
+        "00000000000000000000000000000002",
+        "00000000000000000000000000000003",
+        "00000000000000000000000000000004"
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "status": "incomplete",
+      "requiredComplete": false,
+      "complete": false,
+      "reachedBoundary": "none",
+      "exporters": [
+        {
+          "exporterIndex": 0,
+          "requirement": "required",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "partial",
+            "complete": false,
+            "boundary": "none",
+            "acceptedEventIds": [
+              "00000000000000000000000000000001",
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        },
+        {
+          "exporterIndex": 1,
+          "requirement": "best-effort",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "deferred",
+            "complete": false,
+            "boundary": "none",
+            "acceptedEventIds": [],
+            "acceptedRunIds": []
+          }
+        }
+      ]
+    },
+    {
+      "status": "required-complete",
+      "requiredComplete": true,
+      "complete": false,
+      "reachedBoundary": "local-durable",
+      "exporters": [
+        {
+          "exporterIndex": 0,
+          "requirement": "required",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "complete",
+            "complete": true,
+            "boundary": "local-durable",
+            "acceptedEventIds": [
+              "00000000000000000000000000000001",
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000003",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        },
+        {
+          "exporterIndex": 1,
+          "requirement": "best-effort",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "partial",
+            "complete": false,
+            "boundary": "none",
+            "acceptedEventIds": [
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        }
+      ]
+    },
+    {
+      "status": "complete",
+      "requiredComplete": true,
+      "complete": true,
+      "reachedBoundary": "local-durable",
+      "exporters": [
+        {
+          "exporterIndex": 0,
+          "requirement": "required",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "complete",
+            "complete": true,
+            "boundary": "local-durable",
+            "acceptedEventIds": [
+              "00000000000000000000000000000001",
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000003",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        },
+        {
+          "exporterIndex": 1,
+          "requirement": "best-effort",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "complete",
+            "complete": true,
+            "boundary": "local-durable",
+            "acceptedEventIds": [
+              "00000000000000000000000000000001",
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000003",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        }
+      ]
+    },
+    {
+      "status": "complete",
+      "requiredComplete": true,
+      "complete": true,
+      "reachedBoundary": "local-durable",
+      "exporters": [
+        {
+          "exporterIndex": 0,
+          "requirement": "required",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "complete",
+            "complete": true,
+            "boundary": "local-durable",
+            "acceptedEventIds": [
+              "00000000000000000000000000000001",
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000003",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        },
+        {
+          "exporterIndex": 1,
+          "requirement": "best-effort",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "complete",
+            "complete": true,
+            "boundary": "local-durable",
+            "acceptedEventIds": [
+              "00000000000000000000000000000001",
+              "00000000000000000000000000000002",
+              "00000000000000000000000000000003",
+              "00000000000000000000000000000004"
+            ],
+            "acceptedRunIds": []
+          }
+        }
+      ]
+    },
+    {
+      "status": "closed",
+      "requiredComplete": false,
+      "complete": false,
+      "reachedBoundary": "none",
+      "exporters": [
+        {
+          "exporterIndex": 0,
+          "requirement": "required",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "closed",
+            "complete": false,
+            "boundary": "none",
+            "acceptedEventIds": [],
+            "acceptedRunIds": [],
+            "error": {
+              "code": "OBSERVATION_DELIVERY_CLOSED",
+              "stage": "export",
+              "message": "Observation delivery did not complete"
+            }
+          }
+        },
+        {
+          "exporterIndex": 1,
+          "requirement": "best-effort",
+          "selectedBoundary": "local-durable",
+          "delivery": {
+            "status": "closed",
+            "complete": false,
+            "boundary": "none",
+            "acceptedEventIds": [],
+            "acceptedRunIds": [],
+            "error": {
+              "code": "OBSERVATION_DELIVERY_CLOSED",
+              "stage": "export",
+              "message": "Observation delivery did not complete"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

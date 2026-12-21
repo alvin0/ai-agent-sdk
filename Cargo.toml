@@ -1,5 +1,5 @@
 [workspace]
-members = ["rust/core", "rust/native", "rust/wasm"]
+members = ["rust/core", "rust/host", "rust/native", "rust/wasm"]
 resolver = "3"
 
 [workspace.package]
@@ -36,3 +36,8 @@ strip = "debuginfo"
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+strip = "none"

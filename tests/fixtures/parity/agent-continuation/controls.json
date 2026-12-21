@@ -1,0 +1,424 @@
+{
+  "text": {
+    "accept": "This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.",
+    "acceptWithDraft": "This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.",
+    "orphan": "There is no earlier answer in this run eligible for <<deep-mode:answer-unchanged>> to keep. A new user or delegated task after the earlier answer makes it ineligible too. Reply with the answer itself now, in the requested format.",
+    "check": "Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. This reminder does not change the task or request a process report. Rephrasing a completion claim without submitting does not satisfy this gate.",
+    "checkInput": "Your previously accepted submission is no longer current because a new user request or delegated task arrived afterwards. Review the latest input and call submit_result again when complete; the old instruction not to resubmit no longer applies. Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. This reminder does not change the task or request a process report. Rephrasing a completion claim without submitting does not satisfy this gate.",
+    "checkTool": "Your previously accepted submission is no longer current because you called another substantive tool afterwards. Review the later tool results and call submit_result again when complete; the old instruction not to resubmit no longer applies. Self-check required: this run has no accepted current self-check. Acceptance recorded in an earlier run does not complete this request or follow-up; an earlier instruction not to resubmit applied only to that earlier run. Compare the current result against the user's objective and every constraint. If anything is missing, continue with tools. If blocked and request_user_input is available, ask the user. Only when the work is actually complete, call submit_result. Keep verification in that tool call and then deliver the current user or assigned task's requested output in its original format. This reminder does not change the task or request a process report. Rephrasing a completion claim without submitting does not satisfy this gate.",
+    "userInputSchema": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "description": "Questions to show the user. Prefer one and do not exceed three.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable snake_case answer key."
+              },
+              "header": {
+                "type": "string",
+                "description": "Short UI label, ideally 12 characters or fewer."
+              },
+              "question": {
+                "type": "string",
+                "description": "Single-sentence question."
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 3,
+                "description": "Mutually exclusive choices. Put the recommended choice first and suffix its label with \"(Recommended)\". Do not add Other; the client supplies free-form input.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "description": "User-facing label, one to five words."
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "One sentence explaining impact or trade-off."
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "description"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "header",
+              "question",
+              "options"
+            ]
+          }
+        }
+      },
+      "required": [
+        "questions"
+      ],
+      "additionalProperties": false
+    },
+    "worker": "You are managed worker 'fixture'. Focus on your assigned task; the parent coordinates the overall work. You share the workspace with others. Do not revert others' edits. Stay within your assigned write scope. If no write scope is assigned, do not edit files; report proposed changes. Verify your work with appropriate checks. Return a concise report with the result, changed files, verification evidence, and remaining risks, respecting the requested output format. If blocked, report the blocker and what you tried instead of guessing. Your terminal result is delivered automatically; a message update does not replace it. Keep inter-worker coordination in the parent.",
+    "workerRole": "You are managed worker 'fixture'. Focus on your assigned task; the parent coordinates the overall work. You share the workspace with others. Do not revert others' edits. Stay within your assigned write scope. If no write scope is assigned, do not edit files; report proposed changes. Verify your work with appropriate checks. Return a concise report with the result, changed files, verification evidence, and remaining risks, respecting the requested output format. If blocked, report the blocker and what you tried instead of guessing. Your terminal result is delivered automatically; a message update does not replace it. Role 'reader': Read only Keep inter-worker coordination in the parent."
+  },
+  "input": [
+    {
+      "input": null,
+      "error": "request_user_input arguments must be an object"
+    },
+    {
+      "input": {},
+      "error": "questions must contain one to three items"
+    },
+    {
+      "input": {
+        "questions": [
+          {
+            "id": "pick_one",
+            "header": "Choice",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              },
+              {
+                "label": "Second",
+                "description": "Another"
+              }
+            ]
+          }
+        ]
+      },
+      "result": {
+        "questions": [
+          {
+            "id": "pick_one",
+            "header": "Choice",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              },
+              {
+                "label": "Second",
+                "description": "Another"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "questions": [
+          {
+            "id": "pick_one",
+            "header": "Choice",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              },
+              {
+                "label": "Second",
+                "description": "Another"
+              }
+            ]
+          },
+          {
+            "id": "pick_one",
+            "header": "Choice",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              },
+              {
+                "label": "Second",
+                "description": "Another"
+              }
+            ]
+          }
+        ]
+      },
+      "error": "question id \"pick_one\" is duplicated"
+    },
+    {
+      "input": {
+        "questions": [
+          {
+            "id": "No",
+            "header": "Choice",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              },
+              {
+                "label": "Second",
+                "description": "Another"
+              }
+            ]
+          }
+        ]
+      },
+      "error": "questions[0].id must be snake_case"
+    },
+    {
+      "input": {
+        "questions": [
+          {
+            "id": "pick_one",
+            "header": "﻿ ",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              },
+              {
+                "label": "Second",
+                "description": "Another"
+              }
+            ]
+          }
+        ]
+      },
+      "error": "questions[0].header must be a non-empty string"
+    },
+    {
+      "input": {
+        "questions": [
+          {
+            "id": "pick_one",
+            "header": "Choice",
+            "question": "Choose?",
+            "options": [
+              {
+                "label": "First",
+                "description": "One thing"
+              }
+            ]
+          }
+        ]
+      },
+      "error": "questions[0].options must contain two or three choices"
+    }
+  ],
+  "depth": [
+    {
+      "input": {},
+      "result": {
+        "depth": 0,
+        "maxDepth": 1
+      }
+    },
+    {
+      "input": {
+        "depth": 2
+      },
+      "result": {
+        "depth": 2,
+        "maxDepth": 1
+      }
+    },
+    {
+      "input": {
+        "maxDepth": 0
+      },
+      "result": {
+        "depth": 0,
+        "maxDepth": 0
+      }
+    },
+    {
+      "input": {
+        "depth": -1
+      },
+      "error": "depth must be a non-negative integer"
+    },
+    {
+      "input": {
+        "maxDepth": 0.5
+      },
+      "error": "maxDepth must be a non-negative integer"
+    }
+  ],
+  "team": [
+    {
+      "kind": "name",
+      "input": "Worker-1",
+      "local": false,
+      "result": "Worker-1"
+    },
+    {
+      "kind": "name",
+      "input": "Worker-1",
+      "local": true,
+      "result": "Worker-1"
+    },
+    {
+      "kind": "name",
+      "input": "_worker",
+      "local": false,
+      "error": "A2A member name must start with a letter and contain only letters, digits, _ or -"
+    },
+    {
+      "kind": "name",
+      "input": "_worker",
+      "local": true,
+      "error": "managed agent name must start with a letter and contain only letters, digits, _ or -"
+    },
+    {
+      "kind": "name",
+      "input": " x ",
+      "local": false,
+      "error": "A2A member name must start with a letter and contain only letters, digits, _ or -"
+    },
+    {
+      "kind": "name",
+      "input": " x ",
+      "local": true,
+      "error": "managed agent name must start with a letter and contain only letters, digits, _ or -"
+    },
+    {
+      "kind": "name",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "local": false,
+      "error": "A2A member name must not exceed 128 characters"
+    },
+    {
+      "kind": "name",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "local": true,
+      "error": "managed agent name must not exceed 128 characters"
+    },
+    {
+      "kind": "nonEmpty",
+      "input": "﻿ ",
+      "local": false,
+      "error": "fixture must be a non-empty string"
+    },
+    {
+      "kind": "nonEmpty",
+      "input": "﻿ ",
+      "local": true,
+      "error": "fixture must be a non-empty string"
+    },
+    {
+      "kind": "bounded",
+      "input": "😀😀",
+      "limit": 7,
+      "local": false,
+      "error": "fixture must not exceed 7 bytes"
+    },
+    {
+      "kind": "bounded",
+      "input": "😀😀",
+      "limit": 7,
+      "local": true,
+      "error": "fixture exceeds the 7-byte limit"
+    },
+    {
+      "kind": "bounded",
+      "input": "é",
+      "limit": 2,
+      "local": false,
+      "result": "é"
+    },
+    {
+      "kind": "bounded",
+      "input": "é",
+      "limit": 2,
+      "local": true,
+      "result": "é"
+    },
+    {
+      "kind": "bounded",
+      "input": "abc",
+      "limit": 2,
+      "local": false,
+      "error": "fixture must not exceed 2 bytes"
+    },
+    {
+      "kind": "bounded",
+      "input": "abc",
+      "limit": 2,
+      "local": true,
+      "error": "fixture exceeds the 2-byte limit"
+    },
+    {
+      "kind": "positive",
+      "input": 0,
+      "local": false,
+      "error": "fixture must be a positive integer"
+    },
+    {
+      "kind": "positive",
+      "input": 0,
+      "local": true,
+      "error": "fixture must be a positive integer"
+    },
+    {
+      "kind": "positive",
+      "input": 2,
+      "local": false,
+      "result": 2
+    },
+    {
+      "kind": "positive",
+      "input": 2,
+      "local": true,
+      "result": 2
+    },
+    {
+      "kind": "object",
+      "input": [],
+      "local": false,
+      "error": "fixture must be an object"
+    },
+    {
+      "kind": "object",
+      "input": [],
+      "local": true,
+      "error": "fixture must be an object"
+    },
+    {
+      "kind": "object",
+      "input": {
+        "flag": true
+      },
+      "local": false,
+      "result": {
+        "flag": true
+      }
+    },
+    {
+      "kind": "object",
+      "input": {
+        "flag": true
+      },
+      "local": true,
+      "result": {
+        "flag": true
+      }
+    }
+  ]
+}

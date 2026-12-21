@@ -1,0 +1,123 @@
+{
+  "input": [
+    {
+      "id": "revised",
+      "role": "user",
+      "source": {
+        "kind": "user"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "original"
+        }
+      ]
+    },
+    {
+      "id": "second",
+      "role": "assistant",
+      "source": {
+        "kind": "model",
+        "provider": "test",
+        "model": "test"
+      },
+      "content": [
+        {
+          "type": "tool-call",
+          "id": "open",
+          "name": "fixture",
+          "arguments": "{}"
+        }
+      ]
+    }
+  ],
+  "snapshot": {
+    "version": 1,
+    "entries": [
+      {
+        "seq": 1,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "first",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "original"
+              }
+            ]
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 2,
+        "event": {
+          "kind": "assistant",
+          "message": {
+            "id": "second",
+            "role": "assistant",
+            "source": {
+              "kind": "model",
+              "provider": "test",
+              "model": "test"
+            },
+            "content": [
+              {
+                "type": "tool-call",
+                "id": "open",
+                "name": "fixture",
+                "arguments": "{}"
+              }
+            ]
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 3,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "revised",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "original"
+              }
+            ]
+          }
+        },
+        "surfaceOp": {
+          "op": "replace",
+          "from": 1,
+          "to": 1,
+          "targets": [
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "projected": [
+    3,
+    2
+  ],
+  "normalized": [
+    "revised",
+    "second",
+    "synthetic-tool-result:second:open"
+  ],
+  "error": {
+    "name": "TypeError",
+    "message": "duplicate message id 'first'"
+  }
+}

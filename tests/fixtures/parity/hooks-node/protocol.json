@@ -1,0 +1,50 @@
+{
+  "event": "PreToolUse",
+  "input": {
+    "decision": "ask",
+    "extra": 1,
+    "hookSpecificOutput": {
+      "hookEventName": "PreToolUse",
+      "permissionDecision": "allow",
+      "updatedInput": {
+        "blocked": true
+      },
+      "typo": true
+    }
+  },
+  "diagnostics": [
+    {
+      "event": "PreToolUse",
+      "key": "extra",
+      "message": "Unknown hook output field"
+    },
+    {
+      "event": "PreToolUse",
+      "key": "hookSpecificOutput.typo",
+      "message": "Unknown hook output field"
+    }
+  ],
+  "output": {
+    "decision": "ask"
+  },
+  "fields": {
+    "hookEventName": "PostToolBatch",
+    "conversationId": "session",
+    "calls": [
+      {
+        "toolCallId": "id",
+        "args": {
+          "a": 1
+        }
+      }
+    ]
+  },
+  "wire": "{\"hook_event_name\":\"PostToolBatch\",\"session_id\":\"session\",\"tool_calls\":[{\"tool_use_id\":\"id\",\"tool_input\":{\"a\":1}}],\"cwd\":\"/project\"}",
+  "plain": {
+    "additionalContext": "  context"
+  },
+  "exit": {
+    "decision": "deny",
+    "reason": "exited"
+  }
+}

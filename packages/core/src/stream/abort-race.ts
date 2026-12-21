@@ -1,3 +1,5 @@
+import { operationAborted } from '../internal/rust-host/abort-diagnostics.ts'
+
 /**
  * Race each read of a stream against one abort signal.
  *
@@ -14,10 +16,14 @@
  */
 export class AbortRace {
   private aborted: boolean
-  private rejectPending: ((error: unknown) => void) | undefined
+  private readonly pendingReads = new Set<(error: unknown) => void>()
   private readonly onAbort = (): void => {
     this.aborted = true
-    this.rejectPending?.(this.toError(this.signal.reason))
+    if (this.pendingReads.size === 0) return
+    let reason: unknown
+    try { reason = this.toError(this.signal.reason) } catch (error) { reason = error }
+    for (const reject of this.pendingReads) reject(reason)
+    this.pendingReads.clear()
   }
 
   /**
@@ -38,27 +44,27 @@ export class AbortRace {
    * After an abort every read rejects at once, and a late failure of `pending`
    * is observed rather than left unhandled.
    */
-  async next<T>(pending: Promise<T>): Promise<T> {
+  next<T>(pending: Promise<T>): Promise<T> {
     if (this.aborted) {
       void pending.catch(() => undefined)
-      throw this.toError(this.signal.reason)
+      return Promise.reject(this.toError(this.signal.reason))
     }
-    return await new Promise<T>((resolve, reject) => {
-      this.rejectPending = reject
+    return new Promise<T>((resolve, reject) => {
+      this.pendingReads.add(reject)
       pending.then(
-        (value) => { this.rejectPending = undefined; resolve(value) },
-        (error: unknown) => { this.rejectPending = undefined; reject(error) },
+        (value) => { this.pendingReads.delete(reject); resolve(value) },
+        (error: unknown) => { this.pendingReads.delete(reject); reject(error) },
       )
     })
   }
 
   /** Remove the listener; later reads still race nothing but their own source. */
   dispose(): void {
-    this.rejectPending = undefined
+    this.pendingReads.clear()
     this.signal.removeEventListener('abort', this.onAbort)
   }
 }
 
 function defaultAbortError(reason: unknown): unknown {
-  return reason ?? new Error('operation aborted')
+  return reason ?? new Error(operationAborted)
 }

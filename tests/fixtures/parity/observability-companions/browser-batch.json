@@ -1,0 +1,97 @@
+[
+  {
+    "operation": "browser.duplicate",
+    "input": {
+      "duplicate": {
+        "eventId": "x",
+        "payloadJson": "{}",
+        "runId": "run",
+        "sequence": 4
+      },
+      "identity": {
+        "itemKind": "event",
+        "id": "x",
+        "runId": "run",
+        "sequence": 4,
+        "priority": "normal"
+      },
+      "payloadJson": "{}"
+    },
+    "expected": true
+  },
+  {
+    "operation": "browser.duplicate",
+    "input": {
+      "duplicate": {
+        "eventId": "x",
+        "payloadJson": "[]",
+        "runId": "run",
+        "sequence": 4
+      },
+      "identity": {
+        "itemKind": "event",
+        "id": "x",
+        "runId": "run",
+        "sequence": 4,
+        "priority": "normal"
+      },
+      "payloadJson": "{}"
+    },
+    "expected": false
+  },
+  {
+    "operation": "browser.duplicate",
+    "input": {
+      "duplicate": {
+        "eventId": "x",
+        "payloadJson": "{}",
+        "runId": "run",
+        "sequence": 5
+      },
+      "identity": {
+        "itemKind": "event",
+        "id": "x",
+        "runId": "run",
+        "sequence": 4,
+        "priority": "normal"
+      },
+      "payloadJson": "{}"
+    },
+    "expected": false
+  },
+  {
+    "operation": "browser.sameBatch",
+    "input": {
+      "existing": [
+        "x"
+      ],
+      "submitted": [
+        "x"
+      ]
+    },
+    "expected": true
+  },
+  {
+    "operation": "browser.sameBatch",
+    "input": {
+      "existing": [
+        "x",
+        "y"
+      ],
+      "submitted": [
+        "x"
+      ]
+    },
+    "expected": false
+  },
+  {
+    "operation": "browser.sameBatch",
+    "input": {
+      "existing": [],
+      "submitted": [
+        "x"
+      ]
+    },
+    "expected": true
+  }
+]

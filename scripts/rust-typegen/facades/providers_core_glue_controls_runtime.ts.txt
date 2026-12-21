@@ -1,0 +1,10 @@
+export interface ManagedControlsHost {
+  readonly options: ManagedAgentTeamOptions
+  readonly spawnTimeoutMs: number | undefined; readonly workerTimeoutMs: number | undefined
+  spawnGuidance(): string | undefined
+  roleSchema(): Record<string, unknown>
+  spawn(request: ManagedAgentSpawnRequest, signal?: AbortSignal): Promise<ManagedAgentWorker>
+  workerBusy?(name: string): boolean
+  workerRuntime(name: string): WorkerRuntime | undefined
+  closeWorker(name: string): Promise<ManagedAgentWorkerStatus>
+}

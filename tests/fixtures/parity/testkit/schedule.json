@@ -1,0 +1,198 @@
+{
+  "input": [
+    {
+      "scenario": "success",
+      "id": "inert",
+      "route": "inert-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "success",
+      "id": "wrong-kind",
+      "route": "wrong-kind-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "success",
+      "id": "wrong-version",
+      "route": "wrong-version-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "success",
+      "id": "duplicate-a",
+      "route": "shared-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "success",
+      "id": "rollback-first",
+      "route": "rollback-first-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "success",
+      "id": "case-success",
+      "route": "route-success",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "retry-success",
+      "id": "case-retry-success",
+      "route": "route-retry-success",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "retry-exhaustion",
+      "id": "case-retry-exhaustion",
+      "route": "route-retry-exhaustion",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "missing-usage",
+      "id": "case-missing-usage",
+      "route": "route-missing-usage",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "malformed-usage",
+      "id": "case-malformed-usage",
+      "route": "route-malformed-usage",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "abort-in-flight",
+      "id": "case-abort-in-flight",
+      "route": "route-abort-in-flight",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "stream-bound-failure",
+      "id": "case-stream-bound-failure",
+      "route": "route-stream-bound-failure",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "cleanup-failure",
+      "id": "cleanup-failure",
+      "route": "cleanup-failure-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "catalog-empty",
+      "id": "catalog-empty",
+      "route": "catalog-empty-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    {
+      "scenario": "catalog-failure",
+      "id": "catalog-failure",
+      "route": "catalog-failure-route",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    }
+  ],
+  "report": {
+    "schemaVersion": 1,
+    "status": "failed",
+    "checks": [
+      {
+        "id": "inert-construction",
+        "status": "failed",
+        "message": "inert-construction failed"
+      },
+      {
+        "id": "marker-kind-preflight",
+        "status": "failed",
+        "message": "marker-kind-preflight failed"
+      },
+      {
+        "id": "marker-version-preflight",
+        "status": "failed",
+        "message": "marker-version-preflight failed"
+      },
+      {
+        "id": "duplicate-route-preflight",
+        "status": "failed",
+        "message": "duplicate-route-preflight failed"
+      },
+      {
+        "id": "transactional-rollback",
+        "status": "failed",
+        "message": "transactional-rollback failed"
+      },
+      {
+        "id": "success-stream-order",
+        "status": "failed",
+        "message": "success-stream-order failed"
+      },
+      {
+        "id": "complete-usage",
+        "status": "failed",
+        "message": "complete-usage failed"
+      },
+      {
+        "id": "observation-correlation-privacy",
+        "status": "failed",
+        "message": "observation-correlation-privacy failed"
+      },
+      {
+        "id": "idempotent-cleanup",
+        "status": "failed",
+        "message": "idempotent-cleanup failed"
+      },
+      {
+        "id": "retry-success-accounting",
+        "status": "failed",
+        "message": "retry-success-accounting failed"
+      },
+      {
+        "id": "retry-exhaustion-accounting",
+        "status": "failed",
+        "message": "retry-exhaustion-accounting failed"
+      },
+      {
+        "id": "missing-usage-honesty",
+        "status": "failed",
+        "message": "missing-usage-honesty failed"
+      },
+      {
+        "id": "malformed-usage-honesty",
+        "status": "failed",
+        "message": "malformed-usage-honesty failed"
+      },
+      {
+        "id": "in-flight-cancellation",
+        "status": "failed",
+        "message": "in-flight-cancellation failed"
+      },
+      {
+        "id": "bounded-stream-failure",
+        "status": "failed",
+        "message": "bounded-stream-failure failed"
+      },
+      {
+        "id": "failure-redaction",
+        "status": "failed",
+        "message": "failure-redaction failed"
+      },
+      {
+        "id": "cleanup-failure-containment",
+        "status": "failed",
+        "message": "cleanup-failure-containment failed"
+      },
+      {
+        "id": "empty-catalog",
+        "status": "failed",
+        "message": "empty-catalog failed"
+      },
+      {
+        "id": "failed-catalog-explicit-call",
+        "status": "failed",
+        "message": "failed-catalog-explicit-call failed"
+      }
+    ],
+    "passed": 0,
+    "failed": 19
+  },
+  "message": "Provider conformance failed: inert-construction failed; marker-kind-preflight failed; marker-version-preflight failed; duplicate-route-preflight failed; transactional-rollback failed; success-stream-order failed; complete-usage failed; observation-correlation-privacy failed; idempotent-cleanup failed; retry-success-accounting failed; retry-exhaustion-accounting failed; missing-usage-honesty failed; malformed-usage-honesty failed; in-flight-cancellation failed; bounded-stream-failure failed; failure-redaction failed; cleanup-failure-containment failed; empty-catalog failed; failed-catalog-explicit-call failed"
+}

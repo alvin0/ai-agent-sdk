@@ -60,7 +60,9 @@ function verifyCompanion(slug: Companion, engine: Engine, consumer: string): voi
   const command = join(probe, 'companion-node.mjs')
   run(process.execPath, [command, engine], probe)
   run('bun', [command, engine], probe)
-  if (engine === 'wasm') run(process.execPath, ['--conditions=edge-light', command, 'typescript'], probe)
+  if (engine === 'wasm') {
+    run(process.execPath, ['--no-experimental-require-module', command, 'unavailable'], probe)
+  }
   const peer = slug === 'sandbox' ? 'with no Core peer' : 'with the original Core peer'
   console.log(`${slug} passed Node/Bun ${engine} ${peer}`)
 }

@@ -10,11 +10,20 @@ publish = false
 crate-type = ["cdylib"]
 
 [features]
-companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
-companion-mcp = ["ai-agent-sdk-core/companion-mcp"]
-companion-sandbox = ["ai-agent-sdk-core/companion-sandbox"]
+companion-a2a = ["ai-agent-sdk-core/companion-a2a", "ai-agent-sdk-core/js-glue", "dep:js-sys"]
+companion-mcp = ["ai-agent-sdk-core/companion-mcp", "ai-agent-sdk-core/js-glue", "dep:js-sys"]
+companion-sandbox = ["ai-agent-sdk-core/companion-sandbox", "ai-agent-sdk-core/js-glue", "dep:js-sys"]
 default = ["sdk-runtime"]
-sdk-runtime = []
+sdk-runtime = [
+  "ai-agent-sdk-core/decision",
+  "ai-agent-sdk-core/js-glue",
+  "dep:js-sys",
+  "ai-agent-sdk-core/companion-mcp",
+  "ai-agent-sdk-core/wire-responses",
+  "ai-agent-sdk-core/wire-openai-chat-completions",
+  "ai-agent-sdk-core/wire-anthropic-messages",
+  "ai-agent-sdk-core/wire-gemini-interactions",
+]
 wire-responses = ["ai-agent-sdk-core/wire-responses"]
 wire-openai-chat-completions = ["ai-agent-sdk-core/wire-openai-chat-completions"]
 wire-anthropic-messages = ["ai-agent-sdk-core/wire-anthropic-messages"]
@@ -23,6 +32,7 @@ wire-gemini-interactions = ["ai-agent-sdk-core/wire-gemini-interactions"]
 [dependencies]
 ai-agent-sdk-core = { path = "../core" }
 wasm-bindgen = "=0.2.130"
+js-sys = { version = "=0.3.107", optional = true }
 
 [lints]
 workspace = true

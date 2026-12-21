@@ -1,0 +1,163 @@
+[
+  {
+    "reports": [],
+    "result": {
+      "reported": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0
+      },
+      "coverage": {
+        "logicalCalls": 0,
+        "attempts": 0,
+        "complete": 0,
+        "partial": 0,
+        "estimated": 0,
+        "missing": 0,
+        "notApplicable": 0,
+        "possiblyBilledAttemptsWithoutUsage": 0
+      },
+      "authoritative": true
+    },
+    "errors": []
+  },
+  {
+    "reports": [
+      {
+        "reported": {
+          "inputTokens": 4,
+          "outputTokens": 2,
+          "totalTokens": 6
+        },
+        "coverage": "complete",
+        "authoritative": true,
+        "possiblyBilledAttemptsWithoutUsage": 1,
+        "attempts": [
+          {
+            "reported": {
+              "inputTokens": 4,
+              "outputTokens": 2,
+              "totalTokens": 6
+            },
+            "coverage": "complete",
+            "authoritative": true,
+            "dispatchState": "sent"
+          },
+          {
+            "reported": {
+              "inputTokens": 4,
+              "outputTokens": 2,
+              "totalTokens": 6
+            },
+            "coverage": "complete",
+            "authoritative": true,
+            "dispatchState": "sent"
+          },
+          {
+            "reported": {
+              "inputTokens": 4,
+              "outputTokens": 2,
+              "totalTokens": 6
+            },
+            "coverage": "complete",
+            "authoritative": true,
+            "dispatchState": "not-sent"
+          }
+        ]
+      },
+      {
+        "reported": {
+          "inputTokens": 3
+        },
+        "estimated": {
+          "inputTokens": 10,
+          "outputTokens": 1
+        },
+        "coverage": "estimated",
+        "authoritative": false,
+        "possiblyBilledAttemptsWithoutUsage": 0,
+        "attempts": []
+      }
+    ],
+    "result": {
+      "reported": {
+        "inputTokens": 7,
+        "outputTokens": 2
+      },
+      "estimated": {
+        "inputTokens": 10,
+        "outputTokens": 1
+      },
+      "budgetTokens": 16,
+      "coverage": {
+        "logicalCalls": 2,
+        "attempts": 3,
+        "complete": 1,
+        "partial": 0,
+        "estimated": 1,
+        "missing": 0,
+        "notApplicable": 0,
+        "possiblyBilledAttemptsWithoutUsage": 1
+      },
+      "authoritative": false
+    },
+    "errors": []
+  },
+  {
+    "reports": [
+      {
+        "reported": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 0,
+          "totalTokens": 9007199254740991
+        },
+        "coverage": "complete",
+        "authoritative": true,
+        "possiblyBilledAttemptsWithoutUsage": 0,
+        "attempts": []
+      },
+      {
+        "reported": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 0,
+          "totalTokens": 9007199254740991
+        },
+        "coverage": "complete",
+        "authoritative": true,
+        "possiblyBilledAttemptsWithoutUsage": 0,
+        "attempts": []
+      }
+    ],
+    "result": {
+      "reported": {
+        "inputTokens": 9007199254740991,
+        "outputTokens": 0,
+        "totalTokens": 9007199254740991
+      },
+      "budgetTokens": 9007199254740991,
+      "coverage": {
+        "logicalCalls": 2,
+        "attempts": 0,
+        "complete": 2,
+        "partial": 0,
+        "estimated": 0,
+        "missing": 0,
+        "notApplicable": 0,
+        "possiblyBilledAttemptsWithoutUsage": 0
+      },
+      "authoritative": false
+    },
+    "errors": [
+      {
+        "type": "AgentAccountingError",
+        "message": "usage aggregation saturated at Number.MAX_SAFE_INTEGER",
+        "code": "USAGE_COUNTER_OVERFLOW"
+      },
+      {
+        "type": "AgentAccountingError",
+        "message": "usage budget saturated at Number.MAX_SAFE_INTEGER",
+        "code": "USAGE_COUNTER_OVERFLOW"
+      }
+    ]
+  }
+]

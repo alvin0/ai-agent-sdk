@@ -1,0 +1,106 @@
+[
+  {
+    "package": "@alvin0/ai-agent-sdk-core",
+    "file": "dist/agent/memory/persistence-types.d.ts",
+    "reason": "Team Milestone A/B, reviewed",
+    "baselineSha256": "247bb5ac8025b01944944783e5114012d6502da1be3adb8b98e24b6ef61d4e9b",
+    "insertions": [
+      {
+        "after": "type MemoryScope = ",
+        "add": "{ readonly kind: 'team'; readonly namespace: string; } | "
+      }
+    ]
+  },
+  {
+    "package": "@alvin0/ai-agent-sdk-core",
+    "file": "dist/agent.d.ts",
+    "reason": "Team Milestone A/B, reviewed",
+    "baselineSha256": "4f60d1d5ccaebb6dbb9025213d0a6411951a830fef3a5a855f56e53507ce8b7e",
+    "insertions": [
+      {
+        "after": "ManagedAgentWorkerResult, ManagedAgentWorkerStatus, ",
+        "add": "ManagedBoardChannel, ManagedMemoryEntry, ManagedMemoryNote, ManagedMessageBoardOptions, ManagedTeamMemoryOptions, "
+      },
+      {
+        "after": "type ManagedAgentWorkerStatus, ",
+        "add": "type ManagedBoardChannel, type ManagedMemoryEntry, type ManagedMemoryNote, type ManagedMessageBoardOptions, "
+      },
+      {
+        "after": "type ManagedTeamCollaborationOptions, ",
+        "add": "type ManagedTeamMemoryOptions, "
+      }
+    ]
+  },
+  {
+    "package": "@alvin0/ai-agent-sdk-core",
+    "file": "dist/agent/team/managed-types.d.ts",
+    "reason": "Team Milestone A/B, reviewed",
+    "baselineSha256": "e64461b915c6182f02cd6d5d3e2b404e14cd9431adec0505d866b547780b4b18",
+    "insertions": [
+      {
+        "after": "import { ToolCatalog } from \"../tool/registry.js\";",
+        "add": "\nimport { MemoryBinding } from \"../memory/persistence-types.js\";"
+      },
+      {
+        "after": "type ManagedAgentDelegationMode = 'explicit' | 'proactive';",
+        "add": "\ninterface ManagedBoardChannel {\n  readonly name: string;\n  readonly read?: readonly string[];\n  readonly post?: readonly string[];\n  readonly reply?: readonly string[];\n}\ninterface ManagedMessageBoardOptions {\n  readonly channels: readonly ManagedBoardChannel[];\n  readonly binding?: MemoryBinding;\n}\ninterface ManagedMemoryNote {\n  readonly kind: 'objective' | 'constraint' | 'decision' | 'fact' | 'progress' | 'next-step';\n  readonly text: string;\n  readonly id?: string;\n}\ninterface ManagedMemoryEntry {\n  readonly id: string;\n  readonly kind: 'objective' | 'constraint' | 'decision' | 'fact' | 'progress' | 'next-step';\n  readonly text: string;\n  readonly author: string;\n  readonly pinned: boolean;\n  readonly createdAt: string;\n  readonly updatedAt: string;\n}\ninterface ManagedTeamMemoryOptions {\n  readonly seed?: readonly ManagedMemoryNote[];\n  readonly maxItems?: number;\n  readonly maxItemChars?: number;\n  readonly maxStoredChars?: number;\n  readonly maxInjectedChars?: number;\n  readonly binding?: MemoryBinding;\n}"
+      },
+      {
+        "after": "interface ManagedAgentRole {",
+        "add": " readonly memory?: 'on' | 'off';"
+      },
+      {
+        "after": "interface ManagedAgentSpawnRequest {",
+        "add": " readonly fork?: 'all' | 'none' | 'memory';"
+      },
+      {
+        "after": "interface ManagedAgentTeamOptions {",
+        "add": " readonly messageBoard?: ManagedMessageBoardOptions; readonly memory?: ManagedTeamMemoryOptions;"
+      },
+      {
+        "after": "ManagedAgentWorkerResult, ManagedAgentWorkerStatus, ",
+        "add": "ManagedBoardChannel, ManagedMemoryEntry, ManagedMemoryNote, ManagedMessageBoardOptions, ManagedTeamMemoryOptions, "
+      }
+    ]
+  },
+  {
+    "package": "@alvin0/ai-agent-sdk-core",
+    "file": "dist/agent/team/index.d.ts",
+    "reason": "Team Milestone A/B, reviewed",
+    "baselineSha256": "3e11d10b9977fc7e0658d818168da8504e2fcba0bf5a94ede91a359307e10ab4",
+    "insertions": [
+      {
+        "after": "ManagedAgentWorkerResult, ManagedAgentWorkerStatus, ",
+        "add": "ManagedBoardChannel, ManagedMemoryEntry, ManagedMemoryNote, ManagedMessageBoardOptions, ManagedTeamMemoryOptions, "
+      },
+      {
+        "after": "type ManagedAgentWorkerStatus, ",
+        "add": "type ManagedBoardChannel, type ManagedMemoryEntry, type ManagedMemoryNote, type ManagedMessageBoardOptions, "
+      },
+      {
+        "after": "type ManagedTeamCollaborationOptions, ",
+        "add": "type ManagedTeamMemoryOptions, "
+      }
+    ]
+  },
+  {
+    "package": "@alvin0/ai-agent-sdk-core",
+    "file": "dist/agent/team/managed.d.ts",
+    "reason": "Team Milestone A/B, reviewed",
+    "baselineSha256": "155251fab28b02fb86a66c11b1b770ad54770fe804c8c1b38306cd7d31365f7b",
+    "insertions": [
+      {
+        "after": "ManagedAgentWorkerResult, ManagedAgentWorkerStatus, ",
+        "add": "ManagedBoardChannel, ManagedMemoryEntry, ManagedMemoryNote, ManagedMessageBoardOptions, ManagedTeamMemoryOptions, "
+      },
+      {
+        "after": "type ManagedAgentWorkerStatus, ",
+        "add": "type ManagedBoardChannel, type ManagedMemoryEntry, type ManagedMemoryNote, type ManagedMessageBoardOptions, type ManagedTeamMemoryOptions, "
+      },
+      {
+        "after": "spawn(request: ManagedAgentSpawnRequest, signal?: AbortSignal): Promise<ManagedAgentWorker>;",
+        "add": "\n  consolidateMemory(summarize: (records: readonly ManagedMemoryEntry[]) => ManagedMemoryNote | Promise<ManagedMemoryNote>, signal?: AbortSignal): Promise<void>;"
+      }
+    ]
+  }
+]

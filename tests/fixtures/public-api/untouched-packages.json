@@ -407,7 +407,7 @@
           "withRetry",
           "withoutRunReport"
         ],
-        "declarationSha256": "06c23beb7d76009447a80e1c02b06510927f3486af53adef29050556b2133b06"
+        "declarationSha256": "2729c47026da57ab7c0184e84b2211c23140689b68ca453a4150989b6927a4c6"
       },
       "./agent": {
         "exports": [
@@ -566,7 +566,12 @@
           "ManagedAgentWorker",
           "ManagedAgentWorkerResult",
           "ManagedAgentWorkerStatus",
+          "ManagedBoardChannel",
+          "ManagedMemoryEntry",
+          "ManagedMemoryNote",
+          "ManagedMessageBoardOptions",
           "ManagedTeamCollaborationOptions",
+          "ManagedTeamMemoryOptions",
           "MemorySpillStoreLimits",
           "ModelCallPolicyDecision",
           "PostToolDecision",
@@ -779,7 +784,7 @@
           "validateSkillSource",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "d0a7d54822da387a96d75e0d37a690a19b59e3f8b849b5be889061a81ff74b20"
+        "declarationSha256": "61a0ede6dbcacb7ad485f3d1bb6fd536d783126cbe523e69a7b7acd8d88d1b56"
       },
       "./memory": {
         "exports": [
@@ -818,7 +823,7 @@
           "resolveMemoryConfig",
           "selectCompactablePrefix"
         ],
-        "declarationSha256": "2791b4ae2fafa64d4a7c10a8f9929cec277834f0005af3ee9f605fa1adaac1e2"
+        "declarationSha256": "b076574a8e89a471a9119f4eebfa800c0c0dcdddefa3240b35051f62aaa776e7"
       },
       "./provider": {
         "exports": [
@@ -1047,7 +1052,7 @@
           "validateJsonFileContent",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "517f9243aff55e6ecf781fc56a5f1dce506bca61bd8177a7bb7fca7079ff6450"
+        "declarationSha256": "51366eb25ccaff5aa8bb7b6033de977e87d902f48fcd563f1576455a6c9b3a22"
       },
       "./observability": {
         "exports": [

@@ -1,6 +1,7 @@
 //! Output reservation and model ceiling policy shared by the native and WASM hosts.
 
 pub mod metadata;
+pub mod window;
 
 /// Default output is capped to the provider ceiling and omitted when it leaves
 /// no room for input. Omitted limits are represented by positive infinity.

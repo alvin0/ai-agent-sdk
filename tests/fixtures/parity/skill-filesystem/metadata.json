@@ -1,0 +1,22 @@
+{
+  "skill": "﻿---\r\nname: offline\r\ndescription: \"A local fixture\"\r\ndisplay-name: Offline\r\nmetadata:\r\n  when_to_use: on request\r\nuser-invocable: false\r\n---\r\n  Evidence stays local.\r\n",
+  "yaml": "policy:\n  allow_implicit_invocation: false\n",
+  "expected": {
+    "id": "offline",
+    "name": "Offline",
+    "description": "A local fixture",
+    "whenToUse": "on request",
+    "instructions": "Evidence stays local.",
+    "invocation": {
+      "modelInvocable": false,
+      "userInvocable": false
+    },
+    "metadata": {
+      "name": "offline",
+      "description": "A local fixture",
+      "display-name": "Offline",
+      "metadata.when_to_use": "on request",
+      "user-invocable": "false"
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "cases": [
+    null,
+    {
+      "onMissing": "bad"
+    },
+    {
+      "onMissing": "estimate"
+    },
+    {
+      "onMissing": "fail",
+      "estimateTimeoutMs": 0
+    },
+    {
+      "estimateTimeoutMs": 2147483648
+    },
+    {
+      "onMissing": "estimate",
+      "estimateTimeoutMs": 15,
+      "estimator": {
+        "id": "valid"
+      }
+    }
+  ],
+  "policies": [
+    {
+      "value": {
+        "onMissing": "warn",
+        "estimateTimeoutMs": 30000
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "usage policy onMissing is invalid"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "estimate usage policy requires an estimator with a non-empty id"
+      }
+    },
+    {
+      "error": {
+        "name": "RangeError",
+        "message": "estimateTimeoutMs must be a positive safe integer"
+      }
+    },
+    {
+      "error": {
+        "name": "RangeError",
+        "message": "estimateTimeoutMs exceeds the timer range"
+      }
+    },
+    {
+      "value": {
+        "onMissing": "estimate",
+        "estimateTimeoutMs": 15,
+        "estimator": {
+          "id": "valid"
+        }
+      }
+    }
+  ],
+  "operations": [
+    [
+      "receipt",
+      {
+        "status": "accepted",
+        "boundary": "local-durable"
+      }
+    ],
+    [
+      "receipt",
+      {
+        "status": "rejected",
+        "boundary": "remote-acknowledged"
+      }
+    ],
+    [
+      "merge",
+      {
+        "acceptedCritical": 2,
+        "rejectedCritical": 1,
+        "pendingCritical": 1,
+        "reachedBoundary": "remote-acknowledged"
+      }
+    ]
+  ],
+  "delivery": [
+    {
+      "mode": "audit",
+      "requiredBoundary": "local-durable",
+      "reachedBoundary": "local-durable",
+      "complete": true,
+      "acceptedCritical": 1,
+      "rejectedCritical": 0,
+      "pendingCritical": 0
+    },
+    {
+      "mode": "audit",
+      "requiredBoundary": "local-durable",
+      "reachedBoundary": "local-durable",
+      "complete": false,
+      "acceptedCritical": 1,
+      "rejectedCritical": 1,
+      "pendingCritical": 0
+    },
+    {
+      "mode": "audit",
+      "requiredBoundary": "remote-acknowledged",
+      "reachedBoundary": "remote-acknowledged",
+      "complete": false,
+      "acceptedCritical": 3,
+      "rejectedCritical": 2,
+      "pendingCritical": 1
+    }
+  ]
+}

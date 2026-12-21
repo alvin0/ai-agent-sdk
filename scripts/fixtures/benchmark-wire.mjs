@@ -103,8 +103,8 @@ function workload(key, exportName, probe, frames) {
 }
 
 export const workloads = [
-  workload('responses', 'openAiResponsesProtocol', ['ResponsesStream', 'open'], responses),
-  workload('anthropic-messages', 'anthropicMessagesProtocol', ['AnthropicStream', 'opened'], anthropic),
-  workload('openai-chat-completions', 'openAiChatCompletionsProtocol', ['ChatStreamPolicy', 'followChoice'], chat),
-  workload('gemini-interactions', 'geminiInteractionsProtocol', ['GeminiStream', 'nextIndex'], gemini),
+  workload('responses', 'openAiResponsesProtocol', ['ResponsesTranslator', 'push'], responses),
+  workload('anthropic-messages', 'anthropicMessagesProtocol', ['AnthropicTranslator', 'push'], anthropic),
+  workload('openai-chat-completions', 'openAiChatCompletionsProtocol', ['ChatTranslator', 'push'], chat),
+  workload('gemini-interactions', 'geminiInteractionsProtocol', ['GeminiTranslator', 'push'], gemini),
 ]

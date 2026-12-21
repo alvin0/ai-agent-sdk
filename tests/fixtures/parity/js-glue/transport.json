@@ -1,0 +1,63 @@
+{
+  "responses": [
+    [
+      200,
+      "{\"answer\":42}"
+    ],
+    [
+      200,
+      "{"
+    ],
+    [
+      429,
+      "{\"error\":{\"message\":\"retry\"}}"
+    ]
+  ],
+  "requests": [
+    [
+      "https://fixture.test/answer",
+      "POST",
+      {
+        "X-Test": "fixture"
+      },
+      "{\"ask\":true}"
+    ],
+    [
+      "https://fixture.test/answer",
+      "POST",
+      {
+        "X-Test": "fixture"
+      },
+      "{\"ask\":true}"
+    ],
+    [
+      "https://fixture.test/answer",
+      "POST",
+      {
+        "X-Test": "fixture"
+      },
+      "{\"ask\":true}"
+    ]
+  ],
+  "output": [
+    {
+      "answer": 42
+    },
+    {
+      "code": "MALFORMED_RESPONSE",
+      "message": "Fixture response body is not valid JSON",
+      "cause": "ModelError"
+    },
+    {
+      "code": "RATE_LIMIT",
+      "message": "retry",
+      "status": 429,
+      "retryAfter": 2000,
+      "cause": "ModelError"
+    }
+  ],
+  "echo": {
+    "value": 1
+  },
+  "original": true
+}

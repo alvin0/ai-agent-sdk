@@ -1,0 +1,61 @@
+{
+  "calls": [
+    [
+      "list",
+      "responses",
+      "fixture",
+      true
+    ],
+    [
+      "list",
+      "chat-completions",
+      "fixture",
+      true
+    ],
+    [
+      "catalog",
+      "responses",
+      "fixture",
+      true
+    ],
+    [
+      "catalog",
+      "chat-completions",
+      "fixture",
+      true
+    ],
+    [
+      "stream",
+      "chat-completions",
+      "c"
+    ],
+    [
+      "stream",
+      "responses",
+      "unknown"
+    ]
+  ],
+  "listed": [
+    {
+      "id": "r"
+    },
+    {
+      "id": "c"
+    }
+  ],
+  "catalog": {
+    "provider": "fixture",
+    "state": "fresh",
+    "revision": "dual-api:responses+chat-completions",
+    "models": [
+      {
+        "id": "r"
+      },
+      {
+        "id": "c"
+      }
+    ]
+  },
+  "listedFrozen": true,
+  "modelsFrozen": true
+}

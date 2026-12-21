@@ -32,7 +32,7 @@ describe('captured session runtime limits', () => {
     })
   })
 
-  it('preserves repeated reads of a property inherited by the spread snapshot', () => {
+  it('captures only own limits without inherited getter calls', () => {
     let reads = 0
     let error: unknown
     Object.defineProperty(Object.prototype, 'maxTotalTokens', {
@@ -46,11 +46,8 @@ describe('captured session runtime limits', () => {
     } finally {
       Reflect.deleteProperty(Object.prototype, 'maxTotalTokens')
     }
-    expect(reads).toBe(4)
-    expect(error).toBeInstanceOf(RangeError)
-    expect(error).toMatchObject({
-      message: "agent runtimeLimits.maxTotalTokens must be a positive safe integer or 'auto'",
-    })
+    expect(reads).toBe(0)
+    expect(error).toBeUndefined()
   })
 
   it.each([

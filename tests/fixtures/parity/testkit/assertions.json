@@ -1,0 +1,54 @@
+[
+  {
+    "operation": "testkit.stream",
+    "input": {
+      "status": "success",
+      "resultStatus": "resolved",
+      "runId": "fixture-run",
+      "events": [
+        {
+          "type": "assistant-delta",
+          "runId": "fixture-run",
+          "sequence": 1
+        },
+        {
+          "type": "usage",
+          "runId": "fixture-run",
+          "sequence": 2
+        }
+      ]
+    },
+    "expected": null
+  },
+  {
+    "operation": "testkit.usage",
+    "input": {
+      "kind": "missing",
+      "usage": {
+        "authoritative": false,
+        "coverage": {
+          "missing": 1
+        },
+        "reported": {}
+      }
+    },
+    "expected": null
+  },
+  {
+    "operation": "testkit.usage",
+    "input": {
+      "kind": "complete",
+      "expected": 4,
+      "usage": {
+        "authoritative": true,
+        "coverage": {
+          "complete": 1
+        },
+        "reported": {
+          "totalTokens": 4
+        }
+      }
+    },
+    "expected": null
+  }
+]

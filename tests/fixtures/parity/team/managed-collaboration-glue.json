@@ -1,0 +1,19 @@
+{
+  "sent": {
+    "target": "bob",
+    "status": "accepted",
+    "delivery": "wakeup"
+  },
+  "capped": {
+    "code": "TEAM_PEER_TURN_LIMIT",
+    "message": "peer turn limit reached; publish findings on the task board"
+  },
+  "peerMessages": [
+    {
+      "sender": "alice",
+      "target": "bob",
+      "delivery": "wakeup"
+    }
+  ],
+  "bobTurns": 2
+}

@@ -1,0 +1,251 @@
+[
+  {
+    "input": {
+      "providers": [
+        {
+          "kind": "model-provider-plugin",
+          "apiVersion": 1,
+          "id": "generation",
+          "displayName": "Generation",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        },
+        {
+          "kind": "embedding-provider-plugin",
+          "apiVersion": 1,
+          "id": "embedding",
+          "displayName": "Embedding",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        }
+      ],
+      "defaultProvider": "shared"
+    },
+    "plan": {
+      "generation": {
+        "providers": [
+          {
+            "id": "generation",
+            "displayName": "Generation",
+            "family": "generation",
+            "routes": [
+              "shared",
+              "alias"
+            ],
+            "defaultModel": {
+              "provider": "shared",
+              "id": "default"
+            }
+          }
+        ],
+        "defaultProvider": "shared"
+      },
+      "embedding": {
+        "providers": [
+          {
+            "id": "embedding",
+            "displayName": "Embedding",
+            "family": "embedding",
+            "routes": [
+              "shared",
+              "alias"
+            ],
+            "defaultModel": {
+              "provider": "shared",
+              "id": "default"
+            }
+          }
+        ]
+      }
+    },
+    "topology": [
+      {
+        "id": "shared",
+        "route": "shared",
+        "name": "Generation",
+        "pluginId": "generation",
+        "family": "generation",
+        "defaultModel": {
+          "provider": "shared",
+          "id": "default"
+        }
+      },
+      {
+        "id": "alias",
+        "route": "alias",
+        "name": "Generation",
+        "pluginId": "generation",
+        "family": "generation"
+      }
+    ],
+    "models": [
+      {
+        "value": {
+          "provider": "shared",
+          "id": "default"
+        }
+      },
+      {
+        "target": {
+          "provider": "shared",
+          "id": "explicit"
+        },
+        "value": {
+          "provider": "shared",
+          "id": "explicit"
+        }
+      },
+      {
+        "target": {
+          "provider": "alias"
+        },
+        "error": {
+          "code": "MODEL_DEFAULT_MISSING",
+          "name": "AgentSdkError",
+          "message": "Route \"alias\" has no configured model default; give the agent a full target { provider: \"alias\", id: '<model-id>' } or set defaultModel on that route"
+        }
+      },
+      {
+        "target": {
+          "provider": "missing"
+        },
+        "error": {
+          "code": "MODEL_ROUTE_UNAVAILABLE",
+          "name": "AgentSdkError",
+          "message": "Agent model route \"missing\" is unavailable; configured routes: \"shared\", \"alias\""
+        }
+      }
+    ]
+  },
+  {
+    "input": {
+      "providers": [
+        {
+          "kind": "model-provider-plugin",
+          "apiVersion": 1,
+          "id": "generation",
+          "displayName": "Generation",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        },
+        {
+          "kind": "unknown",
+          "apiVersion": 1,
+          "id": "embedding",
+          "displayName": "Embedding",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        },
+        {
+          "kind": "model-provider-plugin",
+          "apiVersion": 1,
+          "id": "other",
+          "displayName": "Generation",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        },
+        {
+          "kind": "model-provider-plugin",
+          "apiVersion": 1,
+          "id": "generation",
+          "displayName": "Generation",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        }
+      ]
+    },
+    "error": {
+      "code": "RUNTIME_CONSTRUCTION_FAILED",
+      "failureCode": "CAPABILITY_KIND_MISMATCH",
+      "stage": "preflight",
+      "reason": "invalid",
+      "cleanup": [],
+      "aggregate": [
+        {
+          "index": 1,
+          "code": "CAPABILITY_KIND_MISMATCH",
+          "pluginId": "embedding"
+        },
+        {
+          "index": 2,
+          "code": "PROVIDER_ROUTE_CONFLICT",
+          "pluginId": "other",
+          "conflictsWithIndex": 0
+        },
+        {
+          "index": 3,
+          "code": "CAPABILITY_ID_CONFLICT",
+          "pluginId": "generation",
+          "conflictsWithIndex": 0
+        }
+      ],
+      "name": "AgentRuntimeConstructionError"
+    }
+  },
+  {
+    "input": {
+      "providers": [
+        {
+          "kind": "model-provider-plugin",
+          "apiVersion": 1,
+          "id": "generation",
+          "displayName": "Generation",
+          "routes": [
+            "shared",
+            "alias"
+          ],
+          "defaultModel": {
+            "provider": "shared",
+            "id": "default"
+          }
+        }
+      ],
+      "defaultProvider": "alias"
+    },
+    "error": {
+      "code": "RUNTIME_CONSTRUCTION_FAILED",
+      "failureCode": "CAPABILITY_STARTUP_FAILED",
+      "stage": "preflight",
+      "reason": "invalid",
+      "cleanup": [],
+      "aggregate": [],
+      "name": "AgentRuntimeConstructionError"
+    }
+  }
+]

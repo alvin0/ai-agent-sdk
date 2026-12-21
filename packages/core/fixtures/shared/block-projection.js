@@ -29,6 +29,11 @@ export function assertBlockProjection({ BlockAssembler, ToolCallId }) {
   if (assembler.blocks()[0] !== closedText || replay.response !== replayState.response) {
     throw new Error('packed block projection lost payload identity')
   }
+  for (const text of ['a\udc36', 'b\ud83d', '\udc36\ud83d', '\ud83d\udc36']) {
+    const partial = new BlockAssembler()
+    partial.push({ type: 'text-delta', index: 0, text })
+    assertProjection(partial.blocks(), [{ type: 'text', text }])
+  }
   assertAccessorOrder(BlockAssembler)
   assertReentrantInterruption(BlockAssembler)
   assertReentrantClose(BlockAssembler)

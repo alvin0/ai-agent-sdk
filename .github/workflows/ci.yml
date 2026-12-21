@@ -101,6 +101,9 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/deno" --ignore-scripts --no-audit --no-fund @deno/linux-x64-glibc@2.9.6
           echo "$RUNNER_TEMP/deno/node_modules/@deno/linux-x64-glibc" >> "$GITHUB_PATH"
 
+      - name: Check public type and runtime facade drift
+        run: node scripts/generate-public-types.mjs --check
+
       - name: Build runtime artifacts
         run: node scripts/build-rust-artifacts.mts && pnpm workspace:build && pnpm build:cli
       - name: Archive compiled workspace for forced backend tests
@@ -294,6 +297,7 @@ jobs:
           node scripts/check-rust-boundaries.mjs
           node --test scripts/test-rust-boundaries.mjs
           cargo fmt --all -- --check
+          rustfmt --edition 2024 --check scripts/rust-typegen/main.rs rust/core/src/public_types/support/symbols.rs
 
       - name: Rust host lint and tests
         run: |

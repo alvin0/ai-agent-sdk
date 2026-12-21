@@ -35,6 +35,25 @@ const openAiConformance = officialProviderConformanceFixture({
 })
 
 describe('Universal OpenAI provider plugin', () => {
+  it('takes one snapshot before building both wires', async () => {
+    const reads: string[] = []
+    const adapter = openAiAdapter({
+      get apiKey() { reads.push('credential'); return 'offline' },
+      get models() {
+        reads.push('catalog')
+        return [
+          { get id() { reads.push('first'); return 'a' }, api: 'responses' as const },
+          { get id() { reads.push('second'); return 'b' }, api: 'chat-completions' as const },
+        ]
+      },
+      fetch: () => { throw new Error('unexpected network') },
+    })
+    const snapshot = [...reads]
+    expect(snapshot.sort()).toEqual(['catalog', 'credential', 'first', 'second'])
+    expect((await adapter.listModels('offline')).map(row => row.id).sort()).toEqual(['a', 'b'])
+    expect(reads.sort()).toEqual(snapshot)
+  })
+
   it('passes the reusable provider conformance contract', async () => {
     await expect(runProviderConformanceSuite(openAiConformance, { caseTimeoutMs: 1_000 }))
       .resolves.toMatchObject({ status: 'passed', passed: 19, failed: 0 })

@@ -1,0 +1,39 @@
+{
+  "boundary": "local-durable",
+  "events": [
+    "00000000000000000000000000000001"
+  ],
+  "current": {
+    "status": "deferred",
+    "complete": false,
+    "boundary": "none",
+    "acceptedEventIds": [],
+    "acceptedRunIds": []
+  },
+  "shared": true,
+  "aborted": true,
+  "settled": {
+    "status": "closed",
+    "complete": false,
+    "boundary": "none",
+    "acceptedEventIds": [],
+    "acceptedRunIds": [],
+    "error": {
+      "code": "OBSERVATION_DELIVERY_CLOSED",
+      "stage": "export",
+      "message": "Observation delivery did not complete"
+    }
+  },
+  "closed": {
+    "status": "closed",
+    "complete": false,
+    "boundary": "none",
+    "acceptedEventIds": [],
+    "acceptedRunIds": [],
+    "error": {
+      "code": "OBSERVATION_DELIVERY_CLOSED",
+      "stage": "export",
+      "message": "Observation delivery did not complete"
+    }
+  }
+}

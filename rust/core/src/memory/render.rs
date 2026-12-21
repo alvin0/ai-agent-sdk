@@ -2,6 +2,14 @@
 
 use std::fmt;
 
+pub const MEMORY_RENDER_PREAMBLE: &str = concat!(
+    "<task-memory>\n",
+    "Retained context is background from earlier work. ",
+    "Newer user messages supersede conflicting objectives or constraints below. ",
+    "Follow the latest request and its output format.",
+);
+pub const MEMORY_RENDER_CLOSING: &str = "</task-memory>";
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct InvalidMemoryRender;
 

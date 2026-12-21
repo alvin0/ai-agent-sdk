@@ -1,0 +1,1744 @@
+[
+  {
+    "seed": 2,
+    "steps": [
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-2",
+          "title": "Collect findings"
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "child-2",
+          "title": "Write summary",
+          "blockedBy": [
+            "root-2"
+          ]
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "missing",
+          "title": "Wait",
+          "blockedBy": [
+            "unknown"
+          ]
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "cycle",
+          "title": "Wait",
+          "blockedBy": [
+            "cycle"
+          ]
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "child-2",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "child-2",
+          "action": "complete",
+          "expectedRevision": 2
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-2",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-2",
+          "action": "release",
+          "expectedRevision": 2
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-2",
+          "action": "complete",
+          "expectedRevision": 2
+        },
+        "reject": true
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-2",
+          "action": "complete",
+          "expectedRevision": 2,
+          "result": "🔬 Evidence"
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "child-2",
+          "action": "complete",
+          "expectedRevision": 2
+        }
+      },
+      {
+        "actor": "lead",
+        "input": {
+          "id": "root-2",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "lead",
+        "input": {
+          "id": "child-2",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "lead",
+        "input": {
+          "id": "root-2",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-2",
+          "action": "claim",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-2",
+          "action": "claim",
+          "expectedRevision": 4
+        }
+      }
+    ],
+    "expected": {
+      "states": [
+        {
+          "result": {
+            "id": "root-2",
+            "revision": 1,
+            "title": "Collect findings",
+            "status": "pending",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-2",
+            "revision": 1,
+            "title": "Write summary",
+            "status": "pending",
+            "blockedBy": [
+              "root-2"
+            ],
+            "notes": "",
+            "result": "",
+            "ready": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 1,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "missing blocker 'unknown'",
+            "code": "TEAM_TASK_NOT_FOUND",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 1,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "task dependency cycle at 'cycle'",
+            "code": "TEAM_TASK_DEPENDENCY_CYCLE",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 1,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-2",
+            "revision": 2,
+            "title": "Write summary",
+            "status": "claimed",
+            "blockedBy": [
+              "root-2"
+            ],
+            "notes": "",
+            "result": "",
+            "owner": "alice",
+            "ready": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "blocked tasks cannot complete",
+            "code": "TEAM_TASK_BLOCKED",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-2",
+            "revision": 2,
+            "title": "Collect findings",
+            "status": "claimed",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "owner": "alice",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 2,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "task 'root-2' requires its owner or lead",
+            "code": "TEAM_TASK_UNAUTHORIZED",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 2,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "Error",
+            "message": "gate denied",
+            "code": null,
+            "same": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 2,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-2",
+            "revision": 3,
+            "title": "Collect findings",
+            "status": "completed",
+            "blockedBy": [],
+            "notes": "",
+            "result": "🔬 Evidence",
+            "owner": "alice",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-2",
+            "revision": 3,
+            "title": "Write summary",
+            "status": "completed",
+            "blockedBy": [
+              "root-2"
+            ],
+            "notes": "",
+            "result": "",
+            "owner": "alice",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 3,
+              "title": "Write summary",
+              "status": "completed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "reopen completed dependents first",
+            "code": "TEAM_TASK_HAS_DEPENDENTS",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 3,
+              "title": "Write summary",
+              "status": "completed",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-2",
+            "revision": 4,
+            "title": "Write summary",
+            "status": "pending",
+            "blockedBy": [
+              "root-2"
+            ],
+            "notes": "",
+            "result": "",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-2",
+            "revision": 4,
+            "title": "Collect findings",
+            "status": "pending",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 4,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "stale task 'root-2'; current revision is 4",
+            "code": "TEAM_TASK_STALE_REVISION",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 4,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-2",
+            "revision": 5,
+            "title": "Collect findings",
+            "status": "claimed",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "owner": "bob",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-2",
+              "revision": 5,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-2",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-2"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        }
+      ],
+      "events": [
+        [
+          "before",
+          "alice",
+          "create",
+          "root-2",
+          1
+        ],
+        [
+          "commit",
+          "alice",
+          "create",
+          "root-2",
+          1
+        ],
+        [
+          "notice",
+          "alice",
+          "Shared task 'root-2' is ready and unclaimed. Read task_list and claim with its current revision if you can help."
+        ],
+        [
+          "wake",
+          "alice"
+        ],
+        [
+          "before",
+          "alice",
+          "create",
+          "child-2",
+          1
+        ],
+        [
+          "commit",
+          "alice",
+          "create",
+          "child-2",
+          1
+        ],
+        [
+          "before",
+          "alice",
+          "claim",
+          "child-2",
+          2
+        ],
+        [
+          "commit",
+          "alice",
+          "claim",
+          "child-2",
+          2
+        ],
+        [
+          "before",
+          "alice",
+          "claim",
+          "root-2",
+          2
+        ],
+        [
+          "commit",
+          "alice",
+          "claim",
+          "root-2",
+          2
+        ],
+        [
+          "before",
+          "alice",
+          "complete",
+          "root-2",
+          3
+        ],
+        [
+          "before",
+          "alice",
+          "complete",
+          "root-2",
+          3
+        ],
+        [
+          "commit",
+          "alice",
+          "complete",
+          "root-2",
+          3
+        ],
+        [
+          "notice",
+          "alice",
+          "Shared task 'child-2' is now unblocked. Read task_list with ids for dependencies and findings; work only when ready=true."
+        ],
+        [
+          "wake",
+          "alice"
+        ],
+        [
+          "before",
+          "alice",
+          "complete",
+          "child-2",
+          3
+        ],
+        [
+          "commit",
+          "alice",
+          "complete",
+          "child-2",
+          3
+        ],
+        [
+          "before",
+          "lead",
+          "reopen",
+          "child-2",
+          4
+        ],
+        [
+          "commit",
+          "lead",
+          "reopen",
+          "child-2",
+          4
+        ],
+        [
+          "notice",
+          "bob",
+          "Shared task 'child-2' is ready and unclaimed. Read task_list and claim with its current revision if you can help."
+        ],
+        [
+          "wake",
+          "bob"
+        ],
+        [
+          "before",
+          "lead",
+          "reopen",
+          "root-2",
+          4
+        ],
+        [
+          "commit",
+          "lead",
+          "reopen",
+          "root-2",
+          4
+        ],
+        [
+          "before",
+          "bob",
+          "claim",
+          "root-2",
+          5
+        ],
+        [
+          "commit",
+          "bob",
+          "claim",
+          "root-2",
+          5
+        ]
+      ]
+    }
+  },
+  {
+    "seed": 7,
+    "steps": [
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-7",
+          "title": "Collect findings"
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "child-7",
+          "title": "Write summary",
+          "blockedBy": [
+            "root-7"
+          ]
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "missing",
+          "title": "Wait",
+          "blockedBy": [
+            "unknown"
+          ]
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "cycle",
+          "title": "Wait",
+          "blockedBy": [
+            "cycle"
+          ]
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "child-7",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "child-7",
+          "action": "complete",
+          "expectedRevision": 2
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-7",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-7",
+          "action": "release",
+          "expectedRevision": 2
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-7",
+          "action": "complete",
+          "expectedRevision": 2
+        },
+        "reject": true
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "root-7",
+          "action": "complete",
+          "expectedRevision": 2,
+          "result": "🔬 Evidence"
+        }
+      },
+      {
+        "actor": "bob",
+        "input": {
+          "id": "child-7",
+          "action": "complete",
+          "expectedRevision": 2
+        }
+      },
+      {
+        "actor": "lead",
+        "input": {
+          "id": "root-7",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "lead",
+        "input": {
+          "id": "child-7",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "lead",
+        "input": {
+          "id": "root-7",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-7",
+          "action": "claim",
+          "expectedRevision": 3
+        }
+      },
+      {
+        "actor": "alice",
+        "input": {
+          "id": "root-7",
+          "action": "claim",
+          "expectedRevision": 4
+        }
+      }
+    ],
+    "expected": {
+      "states": [
+        {
+          "result": {
+            "id": "root-7",
+            "revision": 1,
+            "title": "Collect findings",
+            "status": "pending",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-7",
+            "revision": 1,
+            "title": "Write summary",
+            "status": "pending",
+            "blockedBy": [
+              "root-7"
+            ],
+            "notes": "",
+            "result": "",
+            "ready": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 1,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "missing blocker 'unknown'",
+            "code": "TEAM_TASK_NOT_FOUND",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 1,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "task dependency cycle at 'cycle'",
+            "code": "TEAM_TASK_DEPENDENCY_CYCLE",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 1,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-7",
+            "revision": 2,
+            "title": "Write summary",
+            "status": "claimed",
+            "blockedBy": [
+              "root-7"
+            ],
+            "notes": "",
+            "result": "",
+            "owner": "bob",
+            "ready": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "blocked tasks cannot complete",
+            "code": "TEAM_TASK_BLOCKED",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 1,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-7",
+            "revision": 2,
+            "title": "Collect findings",
+            "status": "claimed",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "owner": "bob",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 2,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "task 'root-7' requires its owner or lead",
+            "code": "TEAM_TASK_UNAUTHORIZED",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 2,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "Error",
+            "message": "gate denied",
+            "code": null,
+            "same": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 2,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-7",
+            "revision": 3,
+            "title": "Collect findings",
+            "status": "completed",
+            "blockedBy": [],
+            "notes": "",
+            "result": "🔬 Evidence",
+            "owner": "bob",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 2,
+              "title": "Write summary",
+              "status": "claimed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-7",
+            "revision": 3,
+            "title": "Write summary",
+            "status": "completed",
+            "blockedBy": [
+              "root-7"
+            ],
+            "notes": "",
+            "result": "",
+            "owner": "bob",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 3,
+              "title": "Write summary",
+              "status": "completed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "reopen completed dependents first",
+            "code": "TEAM_TASK_HAS_DEPENDENTS",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 3,
+              "title": "Write summary",
+              "status": "completed",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "owner": "bob",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "child-7",
+            "revision": 4,
+            "title": "Write summary",
+            "status": "pending",
+            "blockedBy": [
+              "root-7"
+            ],
+            "notes": "",
+            "result": "",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 3,
+              "title": "Collect findings",
+              "status": "completed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "🔬 Evidence",
+              "owner": "bob",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": true
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-7",
+            "revision": 4,
+            "title": "Collect findings",
+            "status": "pending",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 4,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "name": "AgentSdkError",
+            "message": "stale task 'root-7'; current revision is 4",
+            "code": "TEAM_TASK_STALE_REVISION",
+            "same": false
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 4,
+              "title": "Collect findings",
+              "status": "pending",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        },
+        {
+          "result": {
+            "id": "root-7",
+            "revision": 5,
+            "title": "Collect findings",
+            "status": "claimed",
+            "blockedBy": [],
+            "notes": "",
+            "result": "",
+            "owner": "alice",
+            "ready": true
+          },
+          "tasks": [
+            {
+              "id": "root-7",
+              "revision": 5,
+              "title": "Collect findings",
+              "status": "claimed",
+              "blockedBy": [],
+              "notes": "",
+              "result": "",
+              "owner": "alice",
+              "ready": true
+            },
+            {
+              "id": "child-7",
+              "revision": 4,
+              "title": "Write summary",
+              "status": "pending",
+              "blockedBy": [
+                "root-7"
+              ],
+              "notes": "",
+              "result": "",
+              "ready": false
+            }
+          ]
+        }
+      ],
+      "events": [
+        [
+          "before",
+          "bob",
+          "create",
+          "root-7",
+          1
+        ],
+        [
+          "commit",
+          "bob",
+          "create",
+          "root-7",
+          1
+        ],
+        [
+          "notice",
+          "alice",
+          "Shared task 'root-7' is ready and unclaimed. Read task_list and claim with its current revision if you can help."
+        ],
+        [
+          "wake",
+          "alice"
+        ],
+        [
+          "before",
+          "bob",
+          "create",
+          "child-7",
+          1
+        ],
+        [
+          "commit",
+          "bob",
+          "create",
+          "child-7",
+          1
+        ],
+        [
+          "before",
+          "bob",
+          "claim",
+          "child-7",
+          2
+        ],
+        [
+          "commit",
+          "bob",
+          "claim",
+          "child-7",
+          2
+        ],
+        [
+          "before",
+          "bob",
+          "claim",
+          "root-7",
+          2
+        ],
+        [
+          "commit",
+          "bob",
+          "claim",
+          "root-7",
+          2
+        ],
+        [
+          "before",
+          "bob",
+          "complete",
+          "root-7",
+          3
+        ],
+        [
+          "before",
+          "bob",
+          "complete",
+          "root-7",
+          3
+        ],
+        [
+          "commit",
+          "bob",
+          "complete",
+          "root-7",
+          3
+        ],
+        [
+          "notice",
+          "bob",
+          "Shared task 'child-7' is now unblocked. Read task_list with ids for dependencies and findings; work only when ready=true."
+        ],
+        [
+          "wake",
+          "bob"
+        ],
+        [
+          "before",
+          "bob",
+          "complete",
+          "child-7",
+          3
+        ],
+        [
+          "commit",
+          "bob",
+          "complete",
+          "child-7",
+          3
+        ],
+        [
+          "before",
+          "lead",
+          "reopen",
+          "child-7",
+          4
+        ],
+        [
+          "commit",
+          "lead",
+          "reopen",
+          "child-7",
+          4
+        ],
+        [
+          "notice",
+          "bob",
+          "Shared task 'child-7' is ready and unclaimed. Read task_list and claim with its current revision if you can help."
+        ],
+        [
+          "wake",
+          "bob"
+        ],
+        [
+          "before",
+          "lead",
+          "reopen",
+          "root-7",
+          4
+        ],
+        [
+          "commit",
+          "lead",
+          "reopen",
+          "root-7",
+          4
+        ],
+        [
+          "before",
+          "alice",
+          "claim",
+          "root-7",
+          5
+        ],
+        [
+          "commit",
+          "alice",
+          "claim",
+          "root-7",
+          5
+        ]
+      ]
+    }
+  }
+]

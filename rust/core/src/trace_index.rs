@@ -3,8 +3,8 @@ use std::fmt;
 
 /// Index span starts in arrival order without retaining host span payloads.
 #[derive(Debug, Default)]
-pub struct TraceIndex {
-    latest: HashMap<Box<[u16]>, u32>,
+pub struct TraceIndex<K = Box<[u16]>> {
+    latest: HashMap<K, u32>,
     opened: u32,
 }
 
@@ -22,16 +22,35 @@ impl std::error::Error for SpanLimit {}
 impl TraceIndex {
     /// Return the parent row, or zero for a root. Rows are one-based.
     pub fn open(&mut self, id: &[u16], parent: Option<&[u16]>) -> Result<u32, SpanLimit> {
-        let row = self.opened.checked_add(1).ok_or(SpanLimit)?;
-        self.opened = row;
-        self.latest.insert(id.into(), row);
-        // Lookup follows insertion, including when a span names itself.
+        self.insert(id.into())?;
         Ok(parent.map_or(0, |key| self.latest(key)))
     }
 
-    /// Return the latest start for the id, or zero if no start has arrived.
     pub fn latest(&self, id: &[u16]) -> u32 {
         self.latest.get(id).copied().unwrap_or(0)
+    }
+}
+
+impl<K: Eq + std::hash::Hash> TraceIndex<K> {
+    fn insert(&mut self, id: K) -> Result<(), SpanLimit> {
+        let row = self.opened.checked_add(1).ok_or(SpanLimit)?;
+        self.opened = row;
+        self.latest.insert(id, row);
+        Ok(())
+    }
+}
+
+// Bindings intern host identities, including arbitrary JS values. Missing references
+// do not allocate slots, and a null parent is always a root even for an untyped id.
+impl TraceIndex<u32> {
+    pub fn open_handle(&mut self, id: u32, parent: Option<u32>, null_parent: bool) -> Result<u32, SpanLimit> {
+        self.insert(id)?;
+        // Lookup follows insertion, including when a span names itself.
+        Ok(if null_parent { 0 } else { self.latest_handle(parent) })
+    }
+
+    pub fn latest_handle(&self, id: Option<u32>) -> u32 {
+        id.and_then(|key| self.latest.get(&key).copied()).unwrap_or(0)
     }
 }
 

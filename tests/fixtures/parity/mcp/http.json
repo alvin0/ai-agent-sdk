@@ -1,0 +1,179 @@
+{
+  "base": "https://example.org/mcp",
+  "options": {
+    "requireHttps": true,
+    "allowPrivateNetwork": false,
+    "allowRedirects": true,
+    "maxTransportBytes": 100,
+    "timeoutMs": 500,
+    "teardownTimeoutMs": 100
+  },
+  "cases": [
+    {
+      "path": [
+        {
+          "status": 200
+        }
+      ],
+      "method": "POST",
+      "expected": {
+        "visited": [
+          {
+            "url": "https://example.org/mcp",
+            "method": "POST",
+            "header": "fixture"
+          }
+        ],
+        "cancelled": [
+          0
+        ],
+        "outcome": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "path": [
+        {
+          "status": 303,
+          "location": "/next"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "method": "POST",
+      "expected": {
+        "visited": [
+          {
+            "url": "https://example.org/mcp",
+            "method": "POST",
+            "header": "fixture"
+          },
+          {
+            "url": "https://example.org/next",
+            "method": "GET",
+            "header": "fixture"
+          }
+        ],
+        "cancelled": [
+          0,
+          1
+        ],
+        "outcome": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "path": [
+        {
+          "status": 307,
+          "location": "https://next.example.org/mcp"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "method": "POST",
+      "expected": {
+        "visited": [
+          {
+            "url": "https://example.org/mcp",
+            "method": "POST",
+            "header": "fixture"
+          },
+          {
+            "url": "https://next.example.org/mcp",
+            "method": "POST",
+            "header": null
+          }
+        ],
+        "cancelled": [
+          0,
+          1
+        ],
+        "outcome": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "path": [
+        {
+          "status": 302,
+          "location": "http://127.0.0.1/"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "method": "GET",
+      "expected": {
+        "visited": [
+          {
+            "url": "https://example.org/mcp",
+            "method": "GET",
+            "header": "fixture"
+          }
+        ],
+        "cancelled": [
+          0
+        ],
+        "outcome": {
+          "name": "TypeError",
+          "message": "MCP HTTP endpoint host '127.0.0.1' is private or local"
+        }
+      }
+    },
+    {
+      "path": [
+        {
+          "status": 307
+        }
+      ],
+      "method": "GET",
+      "expected": {
+        "visited": [
+          {
+            "url": "https://example.org/mcp",
+            "method": "GET",
+            "header": "fixture"
+          }
+        ],
+        "cancelled": [
+          0
+        ],
+        "outcome": {
+          "name": "Error",
+          "message": "MCP HTTP transport received a redirect without a location"
+        }
+      }
+    },
+    {
+      "path": [
+        {
+          "status": 200,
+          "bytes": 101
+        }
+      ],
+      "method": "GET",
+      "expected": {
+        "visited": [
+          {
+            "url": "https://example.org/mcp",
+            "method": "GET",
+            "header": "fixture"
+          }
+        ],
+        "cancelled": [
+          0
+        ],
+        "outcome": {
+          "name": "Error",
+          "message": "MCP HTTP response exceeds the 100-byte limit"
+        }
+      }
+    }
+  ]
+}

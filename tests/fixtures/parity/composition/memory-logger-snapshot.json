@@ -1,0 +1,65 @@
+{
+  "memory": {
+    "load": {
+      "status": "not-found",
+      "revision": null
+    },
+    "commit": {
+      "status": "committed",
+      "revision": "r2"
+    },
+    "storeCalls": [
+      [
+        "load",
+        "fixture-key",
+        true
+      ],
+      [
+        "commit",
+        "fixture-key",
+        true,
+        null
+      ]
+    ]
+  },
+  "events": [
+    {
+      "name": "sdk.log",
+      "sequence": 1,
+      "priority": "normal",
+      "data": {
+        "level": "warn",
+        "message": "child",
+        "fields": {
+          "root": true,
+          "child": true,
+          "field": 1
+        }
+      }
+    },
+    {
+      "name": "sdk.log",
+      "sequence": 2,
+      "priority": "normal",
+      "data": {
+        "level": "info",
+        "message": "parent",
+        "fields": {
+          "root": true
+        }
+      }
+    }
+  ],
+  "snapshots": {
+    "references": [
+      {
+        "sourceId": "fixture-tools",
+        "revision": "fixture-tools"
+      }
+    ],
+    "tools": [
+      "lookup"
+    ],
+    "conflict": "TOOL_NAME_CONFLICT"
+  }
+}

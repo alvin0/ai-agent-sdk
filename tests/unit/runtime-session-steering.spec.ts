@@ -353,7 +353,10 @@ describe('RuntimeAgentSession: deep-mode kept answer, end to end', () => {
       const handle = session.stream('question')
       const done = drain(handle)
       await started.opened
-      session.inject('also mention costs')
+      const count = session.inject('also mention costs')
+      expect(session.hasUnansweredInput()).toBe(true)
+      expect(session.snapshot().history.entries).toHaveLength(count)
+      expect(userTexts(session)).toEqual(['question', 'also mention costs'])
       release.open()
       await done
       // The steering is answered in the same run, so its answer is the result.

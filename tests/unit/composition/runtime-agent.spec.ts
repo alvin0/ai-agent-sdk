@@ -469,3 +469,26 @@ describe('runtime-bound agent', () => {
     await runtime.close()
   })
 })
+
+
+it('uses the runtime spill store from the owned tool effect', async () => {
+  const adapter = new ToolAdapter('payload')
+  const payload = 'x'.repeat(256)
+  const save = vi.fn(async () => ({ locator: 'spill:runtime', retrieval: 'Read the saved result.', bytes: 256 }))
+  const runtime = await createRuntimeCompositionOwner({ providers: [provider(adapter)] })
+  try {
+    const session = runtime.agent({
+      id: 'spill-runtime', instructions: 'Check the fixture.', compaction: false,
+      tools: [defineTool({
+        name: 'payload', description: 'Read the fixture.', parameters: { type: 'object' },
+        maxOutputTokens: 12, execute: () => payload,
+      })],
+    }).createSession({ spillStore: { save, read: () => undefined, search: () => undefined } })
+    const response = await session.run('Check.')
+    expect(response.text).toBe('hello')
+    expect(save).toHaveBeenCalledExactlyOnceWith(payload, { toolName: 'payload', callId: 'lookup-1' })
+    expect(adapter.requests[0]?.tools?.map(tool => tool.name)).toContain('read_tool_output')
+  } finally {
+    await runtime.close()
+  }
+})

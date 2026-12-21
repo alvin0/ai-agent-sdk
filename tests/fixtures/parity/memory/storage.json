@@ -1,0 +1,249 @@
+{
+  "now": "2026-01-01T00:00:00.000Z",
+  "limits": {
+    "maxItems": 4,
+    "maxItemChars": 16,
+    "maxStoredChars": 30
+  },
+  "operations": [
+    [
+      "remember",
+      {
+        "id": "memory-0017",
+        "kind": "fact",
+        "content": " seed "
+      }
+    ],
+    [
+      "remember",
+      {
+        "kind": "constraint",
+        "content": "😀 sides"
+      }
+    ],
+    [
+      "remember",
+      {
+        "id": "memory-0017",
+        "kind": "progress",
+        "content": "ready"
+      }
+    ],
+    [
+      "remember",
+      {
+        "id": "bad id",
+        "kind": "fact",
+        "content": "invalid id"
+      }
+    ],
+    [
+      "remember",
+      {
+        "id": "too-long",
+        "kind": "fact",
+        "content": "12345678901234567"
+      }
+    ],
+    [
+      "capture",
+      "original goal"
+    ],
+    [
+      "capture",
+      "second goal"
+    ],
+    [
+      "snapshot"
+    ],
+    [
+      "rewrite",
+      [
+        "not the original",
+        "original goal"
+      ],
+      "revised goal"
+    ],
+    [
+      "remember",
+      {
+        "id": "extra",
+        "kind": "fact",
+        "content": "012345678901234"
+      }
+    ],
+    [
+      "forget",
+      "missing"
+    ],
+    [
+      "forget",
+      "memory-0017"
+    ],
+    [
+      "snapshot"
+    ],
+    [
+      "resume"
+    ],
+    [
+      "remember",
+      {
+        "kind": "fact",
+        "content": "new"
+      }
+    ],
+    [
+      "remember",
+      {
+        "id": "original-objective",
+        "kind": "objective",
+        "content": "host note"
+      }
+    ],
+    [
+      "rewrite",
+      [
+        "host note"
+      ],
+      "ignored"
+    ],
+    [
+      "snapshot"
+    ]
+  ],
+  "results": [
+    {
+      "id": "memory-0017",
+      "kind": "fact",
+      "content": "seed",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "memory-18",
+      "kind": "constraint",
+      "content": "😀 sides",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "memory-0017",
+      "kind": "progress",
+      "content": "ready",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "TypeError",
+      "message": "agent memory id must be non-empty, at most 256 characters, and contain no whitespace"
+    },
+    {
+      "name": "RangeError",
+      "message": "agent memory item 'too-long' exceeds the 16-character limit"
+    },
+    {
+      "id": "original-objective",
+      "kind": "objective",
+      "content": "original goal",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    null,
+    {
+      "version": 1,
+      "items": [
+        {
+          "id": "memory-0017",
+          "kind": "progress",
+          "content": "ready",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "memory-18",
+          "kind": "constraint",
+          "content": "😀 sides",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "original-objective",
+          "kind": "objective",
+          "content": "original goal",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    null,
+    {
+      "name": "RangeError",
+      "message": "agent memory reached its 30-character limit"
+    },
+    false,
+    true,
+    {
+      "version": 1,
+      "items": [
+        {
+          "id": "memory-18",
+          "kind": "constraint",
+          "content": "😀 sides",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "original-objective",
+          "kind": "objective",
+          "content": "revised goal",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    null,
+    {
+      "id": "memory-19",
+      "kind": "fact",
+      "content": "new",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "original-objective",
+      "kind": "objective",
+      "content": "host note",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    },
+    null,
+    {
+      "version": 1,
+      "items": [
+        {
+          "id": "memory-18",
+          "kind": "constraint",
+          "content": "😀 sides",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "original-objective",
+          "kind": "objective",
+          "content": "host note",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "memory-19",
+          "kind": "fact",
+          "content": "new",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "explicitOriginalObjective": true
+    }
+  ]
+}

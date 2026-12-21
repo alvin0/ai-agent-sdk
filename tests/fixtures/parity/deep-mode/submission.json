@@ -1,0 +1,63 @@
+[
+  {
+    "input": null,
+    "error": "submit_result arguments must be an object"
+  },
+  {
+    "input": {},
+    "error": "summary must be a non-empty string"
+  },
+  {
+    "input": {
+      "summary": " ",
+      "evidence": [
+        "verified"
+      ]
+    },
+    "error": "summary must be a non-empty string"
+  },
+  {
+    "input": {
+      "summary": "checked",
+      "evidence": [
+        1
+      ]
+    },
+    "error": "evidence must be an array of non-empty strings"
+  },
+  {
+    "input": {
+      "summary": "checked",
+      "evidence": [
+        "﻿ "
+      ]
+    },
+    "error": "evidence must be an array of non-empty strings"
+  },
+  {
+    "input": {
+      "summary": " checked ",
+      "evidence": []
+    },
+    "result": {
+      "summary": " checked ",
+      "evidence": []
+    }
+  },
+  {
+    "input": {
+      "summary": " checked ",
+      "evidence": [
+        " verified ",
+        "😀"
+      ]
+    },
+    "result": {
+      "summary": " checked ",
+      "evidence": [
+        " verified ",
+        "😀"
+      ]
+    }
+  }
+]

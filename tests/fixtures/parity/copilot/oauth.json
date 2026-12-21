@@ -1,0 +1,116 @@
+{
+  "initialTime": 1800000000000,
+  "replies": [
+    {
+      "device_code": "offline-device-fixture",
+      "user_code": "ABCD-1234",
+      "verification_uri": "https://example.invalid/sign-in",
+      "expires_in": 120,
+      "interval": "2s"
+    },
+    {
+      "error": "authorization_pending",
+      "interval": "3"
+    },
+    {
+      "error": "slow_down",
+      "interval": 4
+    },
+    {
+      "access_token": "offline-access-fixture",
+      "token_type": "bearer",
+      "scope": "read:user",
+      "login": "fixture-user",
+      "id": 123
+    }
+  ],
+  "polls": [
+    [
+      0,
+      2
+    ],
+    [
+      3000,
+      3
+    ],
+    [
+      11000,
+      8
+    ]
+  ],
+  "waits": [
+    3000,
+    8000
+  ],
+  "requests": [
+    {
+      "path": "/login/device/code",
+      "method": "POST",
+      "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}",
+      "headers": {
+        "accept": "application/json",
+        "content-type": "application/json"
+      },
+      "redirect": "manual"
+    },
+    {
+      "path": "/login/oauth/access_token",
+      "method": "POST",
+      "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-device-fixture\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}",
+      "headers": {
+        "accept": "application/json",
+        "content-type": "application/json"
+      },
+      "redirect": "manual"
+    },
+    {
+      "path": "/login/oauth/access_token",
+      "method": "POST",
+      "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-device-fixture\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}",
+      "headers": {
+        "accept": "application/json",
+        "content-type": "application/json"
+      },
+      "redirect": "manual"
+    },
+    {
+      "path": "/login/oauth/access_token",
+      "method": "POST",
+      "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-device-fixture\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}",
+      "headers": {
+        "accept": "application/json",
+        "content-type": "application/json"
+      },
+      "redirect": "manual"
+    }
+  ],
+  "prompts": [
+    {
+      "verificationUrl": "https://example.invalid/sign-in",
+      "userCode": "ABCD-1234",
+      "deviceCode": "offline-device-fixture",
+      "intervalSeconds": 2,
+      "expiresInSeconds": 120
+    }
+  ],
+  "result": {
+    "location": "<memory>",
+    "login": "fixture-user",
+    "accountId": 123,
+    "scope": "read:user"
+  },
+  "stored": {
+    "version": 1,
+    "github": {
+      "token": "offline-access-fixture",
+      "tokenType": "bearer",
+      "scope": "read:user"
+    },
+    "account": {
+      "login": "fixture-user",
+      "id": 123
+    },
+    "clientId": "fixture-client",
+    "obtainedAt": "2027-01-15T08:00:11.000Z"
+  }
+}

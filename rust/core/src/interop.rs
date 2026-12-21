@@ -13,8 +13,8 @@ pub use managed_team::{
     InvalidManagedTeamState, ManagedBatchState, ManagedSpawnOrder, dependencies_ready, dependent_release_plan,
 };
 pub use settlement::{
-    ScalarTeamResultClaims, TeamProgressRetry, TeamResultClaims, decode_team_claim_address, managed_settlement_budget,
-    team_progress_delay,
+    ScalarTeamResultClaims, TeamProgressRetry, TeamReceiptLedger, TeamResultClaims, decode_team_claim_address,
+    managed_settlement_budget, team_progress_delay,
 };
 pub use synthesis::TeamSynthesisGuard;
 pub use team_policy::{TeamWakeState, team_progress_decision, team_progress_report_action, team_progress_stop_blocks};
@@ -117,6 +117,26 @@ impl MailboxBudget {
         self.retained_bytes = 0.0;
     }
 
+    /// Check sequential acceptances without copying or evicting any retained records.
+    pub(crate) fn check_acceptances(&self, sizes: impl IntoIterator<Item = f64>) -> Result<(), MailboxLimit> {
+        let may_evict = self.retained_sizes.is_some();
+        let mut messages = self.pending_messages + if may_evict { 0.0 } else { self.retained_messages };
+        let mut bytes = self.pending_bytes + if may_evict { 0.0 } else { self.retained_bytes };
+        for size in sizes {
+            if messages >= self.max_messages {
+                return Err(MailboxLimit::Messages);
+            }
+            if bytes + size > self.max_bytes {
+                return Err(MailboxLimit::Bytes);
+            }
+            if !may_evict {
+                messages += 1.0;
+                bytes += size;
+            }
+        }
+        Ok(())
+    }
+
     fn exceeded_limit(&self, bytes: f64) -> Option<MailboxLimit> {
         if self.retained_messages + self.pending_messages >= self.max_messages {
             Some(MailboxLimit::Messages)
@@ -167,6 +187,20 @@ mod tests {
         budget.accept(3.0);
         budget.release(6.0);
         assert_eq!(budget.reserve(3.0), Ok(0.0));
+    }
+
+    #[test]
+    fn checking_a_spawn_batch_leaves_retained_entries_in_place() {
+        let mut reject = MailboxBudget::new(2.0, 12.0, false);
+        reject.accept(6.0);
+        assert_eq!(reject.check_acceptances([4.0, 1.0]), Err(MailboxLimit::Messages));
+        assert_eq!(reject.reserve(7.0), Err(MailboxLimit::Bytes));
+        assert_eq!(reject.reserve(6.0), Ok(0.0));
+
+        let mut evict = MailboxBudget::new(2.0, 12.0, true);
+        evict.accept(6.0);
+        assert_eq!(evict.check_acceptances([12.0, 13.0]), Err(MailboxLimit::Bytes));
+        assert_eq!(evict.reserve(1.0), Ok(0.0));
     }
 
     #[test]

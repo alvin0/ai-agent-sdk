@@ -109,11 +109,12 @@ describe('official MCP ToolSource composition', () => {
       })
       const first = await agent.generate('first invocation')
 
-      const generation = (connection as unknown as { current: Client }).current
-      generation.listTools = vi.fn(async () => ({ tools: [
-        { name: 'first', description: 'First remote tool.', inputSchema: { type: 'object' } },
-        { name: 'second', description: 'Second remote tool.', inputSchema: { type: 'object' } },
-      ] })) as typeof generation.listTools
+      await connection.withClient<Client, void>(async generation => {
+        generation.listTools = vi.fn(async () => ({ tools: [
+          { name: 'first', description: 'First remote tool.', inputSchema: { type: 'object' } },
+          { name: 'second', description: 'Second remote tool.', inputSchema: { type: 'object' } },
+        ] })) as typeof generation.listTools
+      })
       await connection.refreshTools()
       const second = await agent.generate('second invocation')
 

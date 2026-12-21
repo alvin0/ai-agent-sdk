@@ -1,5 +1,6 @@
 //! Captured output schema validation without transferring host string payloads.
 
+pub(crate) mod captured;
 mod json;
 
 use super::schema::{OutputSchemaValidator, Verdict};
@@ -49,6 +50,10 @@ pub fn validate(schema: &[f64], value: &[f64]) -> Verdict {
         Some(false) => Verdict::Invalid,
         None => Verdict::Unsupported,
     }
+}
+
+pub fn supports(words: &[f64]) -> bool {
+    json::read(words).is_some_and(|schema| supported(&schema))
 }
 
 fn supported(node: &Json) -> bool {
@@ -104,7 +109,7 @@ fn visit(schema: &Json, data: &Json, visits: &mut u32) -> Option<bool> {
         _ => return None,
     };
     let scalar = scalar_constraints(fields, data);
-    let nested = match data {
+    let nested = match shape(data) {
         Json::Array(items) => check_items(fields, items, visits)?,
         Json::Object(properties) => check_properties(fields, properties, visits)?,
         _ => true,
@@ -113,20 +118,36 @@ fn visit(schema: &Json, data: &Json, visits: &mut u32) -> Option<bool> {
 }
 
 fn scalar_constraints(fields: &Fields, data: &Json) -> bool {
+    let shape = shape(data);
     let type_matches = fields.get(&TYPE).is_none_or(|declared| match declared {
-        Json::Array(types) => types.iter().any(|kind| matches_type(kind, data)),
-        kind => matches_type(kind, data),
+        Json::Array(types) => types.iter().any(|kind| matches_type(kind, shape)),
+        kind => matches_type(kind, shape),
     });
-    let constant = fields.get(&CONST).is_none_or(|literal| literal == data);
-    let enum_matches = fields
-        .get(&ENUM)
-        .is_none_or(|choices| matches!(choices, Json::Array(literals) if literals.contains(data)));
-    let bounds = match data {
+    let constant = fields.get(&CONST).is_none_or(|literal| equals_literal(literal, data));
+    let enum_matches = fields.get(&ENUM).is_none_or(|choices| match choices {
+        Json::Array(literals) => literals.iter().any(|literal| equals_literal(literal, data)),
+        _ => false,
+    });
+    let bounds = match shape {
         Json::Number(value) => in_range(fields, *value, MINIMUM, MAXIMUM),
         Json::String { length, .. } => in_range(fields, f64::from(*length), MIN_LENGTH, MAX_LENGTH),
         _ => true,
     };
     type_matches && constant && enum_matches && bounds
+}
+
+fn shape(value: &Json) -> &Json {
+    match value {
+        Json::CanonicalValue(_, inner) => inner,
+        value => value,
+    }
+}
+
+fn equals_literal(literal: &Json, value: &Json) -> bool {
+    match (literal, value) {
+        (Json::CanonicalLiteral(expected), Json::CanonicalValue(actual, _)) => expected == actual,
+        _ => literal == value,
+    }
 }
 
 fn matches_type(kind: &Json, data: &Json) -> bool {

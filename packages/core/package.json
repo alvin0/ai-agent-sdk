@@ -20,12 +20,14 @@
   "sideEffects": [
     "./dist-node/*.js",
     "./dist-edge/*.js",
+    "./dist-edge-light/*.js",
     "./dist-web/*.js"
   ],
   "files": [
     "dist",
     "dist-node",
     "dist-edge",
+    "dist-edge-light",
     "dist-web",
     "README.md",
     "LICENSE"
@@ -36,7 +38,7 @@
     ".": {
       "types": "./dist/index.d.ts",
       "workerd": "./dist-edge/index.js",
-      "edge-light": "./dist/index.js",
+      "edge-light": "./dist-edge-light/index.js",
       "worker": "./dist-web/index.js",
       "browser": "./dist-web/index.js",
       "deno": "./dist-web/index.js",
@@ -48,7 +50,7 @@
     "./agent": {
       "types": "./dist/agent.d.ts",
       "workerd": "./dist-edge/agent.js",
-      "edge-light": "./dist/agent.js",
+      "edge-light": "./dist-edge-light/agent.js",
       "worker": "./dist-web/agent.js",
       "browser": "./dist-web/agent.js",
       "deno": "./dist-web/agent.js",
@@ -60,7 +62,7 @@
     "./memory": {
       "types": "./dist/memory.d.ts",
       "workerd": "./dist-edge/memory.js",
-      "edge-light": "./dist/memory.js",
+      "edge-light": "./dist-edge-light/memory.js",
       "worker": "./dist-web/memory.js",
       "browser": "./dist-web/memory.js",
       "deno": "./dist-web/memory.js",
@@ -72,7 +74,7 @@
     "./provider": {
       "types": "./dist/provider.d.ts",
       "workerd": "./dist-edge/provider.js",
-      "edge-light": "./dist/provider.js",
+      "edge-light": "./dist-edge-light/provider.js",
       "worker": "./dist-web/provider.js",
       "browser": "./dist-web/provider.js",
       "deno": "./dist-web/provider.js",
@@ -84,7 +86,7 @@
     "./skills": {
       "types": "./dist/skills.d.ts",
       "workerd": "./dist-edge/skills.js",
-      "edge-light": "./dist/skills.js",
+      "edge-light": "./dist-edge-light/skills.js",
       "worker": "./dist-web/skills.js",
       "browser": "./dist-web/skills.js",
       "deno": "./dist-web/skills.js",
@@ -96,7 +98,7 @@
     "./tools": {
       "types": "./dist/tools.d.ts",
       "workerd": "./dist-edge/tools.js",
-      "edge-light": "./dist/tools.js",
+      "edge-light": "./dist-edge-light/tools.js",
       "worker": "./dist-web/tools.js",
       "browser": "./dist-web/tools.js",
       "deno": "./dist-web/tools.js",
@@ -108,7 +110,7 @@
     "./embedding": {
       "types": "./dist/embedding.d.ts",
       "workerd": "./dist-edge/embedding.js",
-      "edge-light": "./dist/embedding.js",
+      "edge-light": "./dist-edge-light/embedding.js",
       "worker": "./dist-web/embedding.js",
       "browser": "./dist-web/embedding.js",
       "deno": "./dist-web/embedding.js",
@@ -120,7 +122,7 @@
     "./observability": {
       "types": "./dist/observability.d.ts",
       "workerd": "./dist-edge/observability.js",
-      "edge-light": "./dist/observability.js",
+      "edge-light": "./dist-edge-light/observability.js",
       "worker": "./dist-web/observability.js",
       "browser": "./dist-web/observability.js",
       "deno": "./dist-web/observability.js",
@@ -136,7 +138,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsdown && node ../../scripts/setup-rust-runtime.mts core",
+    "build": "node ../../scripts/rust-build/core-types.mjs && tsdown && node ../../scripts/rust-build/core-declaration-order.mjs && node ../../scripts/setup-rust-runtime.mts core",
     "clean": "node ../../scripts/setup-rust-runtime.mts core --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",

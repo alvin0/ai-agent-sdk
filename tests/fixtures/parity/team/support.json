@@ -1,0 +1,148 @@
+{
+  "outcomes": [
+    {
+      "response": {
+        "text": "working",
+        "yielded": true,
+        "completed": false,
+        "outcome": {
+          "completion": {
+            "source": "yield"
+          }
+        }
+      },
+      "failure": null,
+      "outcome": {
+        "kind": "completed",
+        "text": "working",
+        "structured": {
+          "source": "yield"
+        }
+      }
+    },
+    {
+      "response": {
+        "text": "partial",
+        "outcome": {
+          "completed": false,
+          "reason": {
+            "kind": "error",
+            "failure": {
+              "message": "offline"
+            }
+          }
+        }
+      },
+      "failure": "offline",
+      "outcome": {
+        "kind": "failed",
+        "message": "offline",
+        "text": "partial"
+      }
+    },
+    {
+      "response": {
+        "text": "",
+        "stopReason": {
+          "kind": "usage-unavailable"
+        }
+      },
+      "failure": "member run did not complete (usage-unavailable)",
+      "outcome": {
+        "kind": "failed",
+        "message": "member run did not complete (usage-unavailable)"
+      }
+    },
+    {
+      "response": {
+        "text": "answer",
+        "completion": {
+          "source": "legacy"
+        }
+      },
+      "failure": null,
+      "outcome": {
+        "kind": "completed",
+        "text": "answer",
+        "structured": {
+          "source": "legacy"
+        }
+      }
+    },
+    {
+      "response": {
+        "text": "answer",
+        "outcome": {
+          "completion": null
+        },
+        "completion": {
+          "source": "fallback"
+        }
+      },
+      "failure": null,
+      "outcome": {
+        "kind": "completed",
+        "text": "answer",
+        "structured": {
+          "source": "fallback"
+        }
+      }
+    },
+    {
+      "response": {
+        "completed": false
+      },
+      "failure": "member run did not complete (unknown)",
+      "outcome": {
+        "kind": "failed",
+        "message": "member run did not complete (unknown)"
+      }
+    },
+    {
+      "response": null,
+      "failure": null,
+      "outcome": {
+        "kind": "completed",
+        "text": ""
+      }
+    }
+  ],
+  "timeouts": [
+    {
+      "options": {},
+      "values": {
+        "disposeTimeoutMs": 30000,
+        "observerTimeoutMs": 1000,
+        "minWaitTimeoutMs": 100
+      },
+      "description": "Optional: give up after this long and report instead. Omit it to wait until they settle. Anything under 100 is raised to it: a wait too short to finish anything costs a model round without new results."
+    },
+    {
+      "options": {
+        "waitTimeoutMs": 50
+      },
+      "values": {
+        "disposeTimeoutMs": 30000,
+        "observerTimeoutMs": 1000,
+        "waitTimeoutMs": 50,
+        "minWaitTimeoutMs": 50
+      },
+      "description": "Give up after this long and report instead, default 50. Anything under 50 is raised to it: a wait too short to finish anything costs a model round without new results."
+    },
+    {
+      "options": {
+        "waitTimeoutMs": 30,
+        "minWaitTimeoutMs": 15,
+        "operationTimeoutMs": 7
+      },
+      "values": {
+        "disposeTimeoutMs": 30000,
+        "operationTimeoutMs": 7,
+        "observerTimeoutMs": 1000,
+        "waitTimeoutMs": 30,
+        "minWaitTimeoutMs": 15
+      },
+      "description": "Give up after this long and report instead, default 30. Anything under 15 is raised to it: a wait too short to finish anything costs a model round without new results."
+    }
+  ]
+}

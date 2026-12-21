@@ -1,0 +1,206 @@
+{
+  "events": [
+    {
+      "message": "SDK capability operation started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000001",
+        "kind": "logical-start"
+      }
+    },
+    {
+      "message": "SDK capability attempt started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000001",
+        "kind": "attempt-start",
+        "attemptId": "00000000000000000000000000000002",
+        "attemptNumber": 1
+      }
+    },
+    {
+      "message": "SDK capability operation completed",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000001",
+        "kind": "attempt-terminal",
+        "attemptId": "00000000000000000000000000000002",
+        "attemptNumber": 1,
+        "status": "success",
+        "durationMs": 1
+      }
+    },
+    {
+      "message": "SDK capability operation completed",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000001",
+        "kind": "logical-terminal",
+        "status": "success",
+        "durationMs": 3
+      }
+    },
+    {
+      "message": "SDK capability operation started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000003",
+        "kind": "logical-start"
+      }
+    },
+    {
+      "message": "SDK capability attempt started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000003",
+        "kind": "attempt-start",
+        "attemptId": "00000000000000000000000000000004",
+        "attemptNumber": 1
+      }
+    },
+    {
+      "message": "SDK capability operation failed",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000003",
+        "kind": "attempt-terminal",
+        "attemptId": "00000000000000000000000000000004",
+        "attemptNumber": 1,
+        "status": "error",
+        "durationMs": 1,
+        "errorCode": "FIXTURE"
+      }
+    },
+    {
+      "message": "SDK capability operation failed",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000003",
+        "kind": "logical-terminal",
+        "status": "error",
+        "errorCode": "FIXTURE",
+        "durationMs": 3
+      }
+    },
+    {
+      "message": "SDK capability operation started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000005",
+        "kind": "logical-start"
+      }
+    },
+    {
+      "message": "SDK capability attempt started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000005",
+        "kind": "attempt-start",
+        "attemptId": "00000000000000000000000000000006",
+        "attemptNumber": 1
+      }
+    },
+    {
+      "message": "SDK capability operation completed",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000005",
+        "kind": "attempt-terminal",
+        "attemptId": "00000000000000000000000000000006",
+        "attemptNumber": 1,
+        "status": "success",
+        "durationMs": 1
+      }
+    },
+    {
+      "message": "SDK capability operation completed",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000005",
+        "kind": "logical-terminal",
+        "status": "success",
+        "durationMs": 3
+      }
+    },
+    {
+      "message": "SDK capability operation started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000007",
+        "kind": "logical-start"
+      }
+    },
+    {
+      "message": "SDK capability attempt started",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000007",
+        "kind": "attempt-start",
+        "attemptId": "00000000000000000000000000000008",
+        "attemptNumber": 1
+      }
+    },
+    {
+      "message": "SDK capability operation aborted",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000007",
+        "kind": "attempt-terminal",
+        "attemptId": "00000000000000000000000000000008",
+        "attemptNumber": 1,
+        "status": "aborted",
+        "durationMs": 1
+      }
+    },
+    {
+      "message": "SDK capability operation aborted",
+      "data": {
+        "integrationSchemaVersion": 1,
+        "integrationFamily": "core-memory-store",
+        "integrationOperation": "load",
+        "operationId": "00000000000000000000000000000007",
+        "kind": "logical-terminal",
+        "status": "aborted",
+        "durationMs": 3
+      }
+    }
+  ],
+  "effects": [
+    "same exception",
+    "read then",
+    "called then",
+    "returned",
+    "value",
+    "same abort reason"
+  ]
+}

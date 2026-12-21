@@ -30,22 +30,3 @@ export const VECTOR_CODES: ReadonlySet<string> = new Set([
   EMBEDDING_ERROR_CODES.VECTOR_DIMENSIONS_MISMATCH,
   EMBEDDING_ERROR_CODES.RESPONSE_MALFORMED,
 ])
-
-/**
- * Codes that mean "someone stopped this".
- *
- * A set rather than one value because three owners can be the first to notice a
- * cancellation: the embedding runtime, a transport reporting its own abort, and
- * `RuntimeOperations` sealing a lease during `close()`.
- */
-export const ABORT_CODES: ReadonlySet<string> = new Set([
-  EMBEDDING_ERROR_CODES.ABORTED,
-  'ABORTED',
-  'RUNTIME_OPERATION_ABORTED',
-  'RUNTIME_CLOSING',
-  'RUNTIME_CLOSED',
-])
-
-/** Dispatch states a `Provider_Attempt` may honestly report. */
-export const DISPATCH_STATES: ReadonlySet<string> = new Set(['not-sent', 'sent', 'unknown'])
-

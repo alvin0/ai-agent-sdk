@@ -1,0 +1,29 @@
+{
+  "ids": [
+    "ordinary",
+    "🦆",
+    "replacement"
+  ],
+  "rows": [
+    [
+      false,
+      false,
+      false
+    ],
+    [
+      true,
+      false,
+      false
+    ],
+    [
+      true,
+      true,
+      false
+    ],
+    [
+      true,
+      true,
+      true
+    ]
+  ]
+}

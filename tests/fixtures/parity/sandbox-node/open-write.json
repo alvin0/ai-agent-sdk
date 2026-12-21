@@ -1,0 +1,73 @@
+[
+  {
+    "scenario": "open",
+    "effects": [
+      "realpath",
+      "assertWritable",
+      "realpath"
+    ],
+    "error": null,
+    "content": ""
+  },
+  {
+    "scenario": "append",
+    "effects": [
+      "realpath",
+      "assertWritable",
+      "realpath"
+    ],
+    "error": null,
+    "content": "oldnew"
+  },
+  {
+    "scenario": "truncate",
+    "effects": [
+      "realpath",
+      "assertWritable",
+      "realpath"
+    ],
+    "error": null,
+    "content": "new"
+  },
+  {
+    "scenario": "symlink",
+    "effects": [
+      "realpath",
+      "assertWritable"
+    ],
+    "error": {
+      "name": "SandboxDeniedError",
+      "code": "SANDBOX_DENIED",
+      "original": false
+    },
+    "content": "outside"
+  },
+  {
+    "scenario": "changed-parent",
+    "effects": [
+      "realpath",
+      "assertWritable",
+      "realpath"
+    ],
+    "error": {
+      "name": "SandboxDeniedError",
+      "code": "SANDBOX_DENIED",
+      "original": false
+    },
+    "content": ""
+  },
+  {
+    "scenario": "resolver-error",
+    "effects": [
+      "realpath",
+      "assertWritable",
+      "realpath"
+    ],
+    "error": {
+      "name": "Error",
+      "code": null,
+      "original": true
+    },
+    "content": ""
+  }
+]

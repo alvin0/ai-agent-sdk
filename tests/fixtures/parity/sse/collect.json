@@ -1,0 +1,127 @@
+[
+  {
+    "name": "split BOM, UTF-8, CRLF, and multiline data",
+    "status": 200,
+    "mediaType": "text/event-stream; charset=utf-8",
+    "chunks": [
+      "efbb",
+      "bf6576656e743a2064656c74610d0a646174613a206368c3",
+      "a06f20f09f",
+      "918b0d",
+      "0a646174613a206c696e652074776f0d0a0d",
+      "0a3a206b656570616c6976650a0a646174613a205b444f4e455d0a0a646174613a20646973636172646564"
+    ],
+    "limits": {},
+    "events": [
+      {
+        "event": "delta",
+        "data": "chào 👋\nline two"
+      },
+      {
+        "event": null,
+        "data": "[DONE]"
+      }
+    ],
+    "error": null
+  },
+  {
+    "name": "response byte limit",
+    "status": 200,
+    "mediaType": "text/event-stream; charset=utf-8",
+    "chunks": [
+      "646174613a206f766572206c696d69740a0a"
+    ],
+    "limits": {
+      "maxResponseBytes": 3
+    },
+    "events": [],
+    "error": {
+      "code": "TRANSPORT",
+      "message": "provider response exceeds the 3-byte limit",
+      "status": null
+    }
+  },
+  {
+    "name": "SSE event limit",
+    "status": 200,
+    "mediaType": "text/event-stream; charset=utf-8",
+    "chunks": [
+      "646174613a20746f6f206d616e790a0a"
+    ],
+    "limits": {
+      "maxEvents": 0
+    },
+    "events": [],
+    "error": {
+      "code": "HTTP_SSE_LIMIT_EXCEEDED",
+      "message": "provider SSE event buffer event-count limit exceeded",
+      "status": null
+    }
+  },
+  {
+    "name": "non-SSE response",
+    "status": 200,
+    "mediaType": "application/json",
+    "chunks": [
+      "7b7d"
+    ],
+    "limits": {},
+    "events": [],
+    "error": {
+      "code": "HTTP_STREAM_MEDIA_TYPE_INVALID",
+      "message": "provider response is not text/event-stream",
+      "status": null
+    }
+  },
+  {
+    "name": "HTTP 429",
+    "status": 429,
+    "mediaType": "application/json",
+    "chunks": [
+      "7b7d"
+    ],
+    "limits": {},
+    "events": [],
+    "error": {
+      "code": "RATE_LIMIT",
+      "message": "provider error (HTTP 429) from {{origin}}",
+      "status": 429
+    }
+  },
+  {
+    "name": "HTTP redirect",
+    "status": 307,
+    "mediaType": "text/event-stream; charset=utf-8",
+    "chunks": [
+      "7b7d"
+    ],
+    "limits": {},
+    "events": [],
+    "error": {
+      "code": "HTTP_REDIRECT_REJECTED",
+      "message": "provider transport rejected a redirect before following it",
+      "status": 307
+    }
+  },
+  {
+    "name": "abort during pending read",
+    "status": 200,
+    "mediaType": "text/event-stream; charset=utf-8",
+    "chunks": [
+      "646174613a2066697273740a0a"
+    ],
+    "limits": {},
+    "events": [
+      {
+        "event": null,
+        "data": "first"
+      }
+    ],
+    "error": {
+      "code": "ABORTED",
+      "message": "operation aborted: \"fixture cancel\"",
+      "status": null
+    },
+    "abortAfterFirst": "fixture cancel"
+  }
+]

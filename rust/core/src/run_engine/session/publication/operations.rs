@@ -1,0 +1,101 @@
+//! Publish the current request, team, and observer operation facts.
+use super::{Action, Effect, ProviderContext, Publication, Response, SpanHandle, TerminalFault};
+
+impl Publication<'_> {
+    /// Unobserved workers have no JS response consumer. The coordinator
+    /// commits their typed terminal record and supplies awaitWorker later.
+    /// Keep ordinary publications for errors, hooks and detached lifetimes.
+    pub(in crate::run_engine::session) fn member_json(&self, private: bool) -> Result<String, super::WireFault> {
+        if private
+            && self.response.is_some()
+            && self.failure.is_none()
+            && self.detached_around.is_none()
+            && !self.events_ready
+            && self.events.is_none()
+            && self.observations.is_empty()
+            && self.admission_failure.is_none()
+        {
+            return Ok(r#"{"settled":true,"step":{"effects":[]}}"#.into());
+        }
+        self.protected_json()
+    }
+
+    pub(in crate::run_engine::session) fn model_request(&self) -> bool {
+        self.step
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Model { .. } | Effect::CheckpointModel { .. }))
+    }
+
+    pub(in crate::run_engine::session) fn team_terminal(
+        &self,
+    ) -> Option<super::super::team_sessions::timeline::Terminal> {
+        self.response.as_ref().map(Response::team_terminal)
+    }
+
+    pub(in crate::run_engine::session) fn dispatched_model(&self) -> bool {
+        self.step
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Model { .. } | Effect::DispatchModel { .. }))
+    }
+
+    pub(in crate::run_engine::session) fn with_observation(
+        mut self,
+        actions: Vec<Action>,
+        forget: Vec<SpanHandle>,
+        provider: Option<ProviderContext>,
+    ) -> Self {
+        self.observations = actions;
+        self.forget_spans = forget;
+        if provider.is_some() && self.dispatched_model() {
+            self.step.plan = None;
+        }
+        self.provider_scope = provider;
+        self
+    }
+
+    pub(in crate::run_engine::session) fn with_root_correlation(
+        mut self,
+        correlation: Option<crate::run_engine::observation::Correlation>,
+    ) -> Self {
+        self.root_correlation = correlation;
+        self
+    }
+
+    pub(in crate::run_engine::session) fn with_audit_failure(mut self, audit_failed: bool) -> Self {
+        if self.failure.is_none() && self.response.is_some() && audit_failed {
+            self.failure = Some(TerminalFault::AuditUnavailable);
+        }
+        self
+    }
+
+    pub(in crate::run_engine::session) fn worker_terminal(
+        &self,
+    ) -> Option<super::super::managed_members::WorkerTerminal> {
+        self.response.as_ref().map(Response::worker_terminal).or_else(|| {
+            let failure = self.admission_failure.as_ref()?;
+            Some(super::super::managed_members::WorkerTerminal {
+                reason: crate::run_engine::Reason::Error {
+                    failure: crate::run_engine::ModelFailure::local(failure.code, failure.message.clone()),
+                },
+                text: String::new(),
+                completed: false,
+                yielded: false,
+                timeout_ms: None,
+                structured: None,
+            })
+        })
+    }
+}
+
+impl super::JsonSession {
+    pub(in crate::run_engine::session) fn estimation_wave(
+        request: super::super::usage_policy::Request<'_>,
+    ) -> Publication<'_> {
+        Publication {
+            estimate_usage: Some(request),
+            ..Publication::control()
+        }
+    }
+}

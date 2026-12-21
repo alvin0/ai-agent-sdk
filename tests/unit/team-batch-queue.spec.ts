@@ -1,4 +1,3 @@
-import { teamInternals } from '../../packages/core/src/agent/team/team-internal.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { DISCLOSED_TEAM_GUIDANCE } from '../../packages/core/src/agent/team/managed-lazy-tools.ts'
 import { defineAgent } from '../../packages/core/src/agent/index.ts'
@@ -161,8 +160,11 @@ describe('managed batch queue and review regressions', () => {
     team.team.attach(old, { name: 'a' })
     team.team.recordOutcome('a', { kind: 'completed', text: 'archived prior evidence' })
     team.team.detach('a')
-    await execute(team, 'spawn_agents', { tasks: [tasks()[0]], join: true })
-    expect(teamInternals(team.team).takeResults('lead', ['a'])).toMatchObject([{ text: 'archived prior evidence' }])
+    const joined = await execute(team, 'spawn_agents', { tasks: [tasks()[0]], join: true })
+    expect(JSON.stringify(joined)).toContain('setup failed')
+    expect(JSON.stringify(joined)).not.toContain('archived prior evidence')
+    // The one-shot claim itself is checked in hosted_peers/retention.rs,
+    // where Rust owns the archived peer after the address has been reused.
   })
 
   it.each([undefined, DISCLOSED_TEAM_GUIDANCE])('bounds escaped payload with optional lazy guidance: %s', guidance => {

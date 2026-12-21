@@ -1,0 +1,14 @@
+{
+  "order": [
+    "pull:0",
+    "emit:commentary:visible",
+    "consumer-ready",
+    "ack",
+    "pull:1",
+    "pull:2",
+    "pull:3",
+    "close"
+  ],
+  "usageRequired": false,
+  "usageUnavailable": false
+}

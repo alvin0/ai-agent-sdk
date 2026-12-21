@@ -18,12 +18,14 @@
   "sideEffects": [
     "./dist-node/*.js",
     "./dist-edge/*.js",
+    "./dist-edge-light/*.js",
     "./dist-web/*.js"
   ],
   "files": [
     "dist",
     "dist-node",
     "dist-edge",
+    "dist-edge-light",
     "dist-web",
     "README.md",
     "LICENSE"
@@ -34,7 +36,7 @@
     ".": {
       "types": "./dist/index.d.ts",
       "workerd": "./dist-edge/index.js",
-      "edge-light": "./dist/index.js",
+      "edge-light": "./dist-edge-light/index.js",
       "worker": "./dist-web/index.js",
       "browser": "./dist-web/index.js",
       "deno": "./dist-web/index.js",

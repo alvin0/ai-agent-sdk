@@ -1,0 +1,15 @@
+{
+  "lead": "lead",
+  "empty": [],
+  "worker": "w",
+  "active": [
+    [
+      "w",
+      "running"
+    ]
+  ],
+  "duplicate": "managed worker 'w' already exists",
+  "closed": "running",
+  "retained": [],
+  "sharedDisposal": true
+}

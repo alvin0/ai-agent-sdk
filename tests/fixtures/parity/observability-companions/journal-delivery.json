@@ -1,0 +1,51 @@
+{
+  "batch": {
+    "id": "recorded-delivery",
+    "resource": {
+      "sdkName": "ai-agent-sdk",
+      "sdkVersion": "test",
+      "runtime": "node"
+    },
+    "events": [
+      {
+        "schemaVersion": 1,
+        "eventId": "0123456789abcdef0123456789abcdef",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "point",
+        "priority": "normal",
+        "monotonicMs": 0,
+        "occurredAt": "2026-12-04T03:00:00.000Z",
+        "correlation": {
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "spanId": "0123456789abcdef",
+          "parentSpanId": null,
+          "runId": "fixture-run"
+        },
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "test",
+          "runtime": "node"
+        },
+        "data": {
+          "text": "héllo 🐱"
+        }
+      }
+    ],
+    "runRecords": []
+  },
+  "ack": {
+    "batchId": "recorded-delivery",
+    "acceptedEventIds": [
+      "0123456789abcdef0123456789abcdef"
+    ],
+    "acceptedRunIds": []
+  },
+  "sameAck": true,
+  "cursor": {
+    "schemaVersion": 1,
+    "acceptedItemKeys": [
+      "event:0123456789abcdef0123456789abcdef"
+    ]
+  }
+}

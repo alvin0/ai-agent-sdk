@@ -1,0 +1,122 @@
+[
+  {
+    "seed": 17,
+    "names": [
+      "worker-17",
+      "worker-18",
+      "worker-19",
+      "worker-20"
+    ],
+    "admitted": [
+      {
+        "target": "worker-17",
+        "status": "running"
+      },
+      {
+        "target": "worker-18",
+        "status": "queued"
+      }
+    ],
+    "stopped": {
+      "completed": 0,
+      "failed": [],
+      "pending": [],
+      "deficit": [
+        "item-worker-19"
+      ]
+    },
+    "tail": {
+      "completed": 0,
+      "failed": [],
+      "pending": [
+        "item-worker-20"
+      ],
+      "deficit": []
+    },
+    "started": [
+      "worker-17",
+      "worker-18",
+      "worker-20"
+    ]
+  },
+  {
+    "seed": 41,
+    "names": [
+      "worker-41",
+      "worker-42",
+      "worker-43",
+      "worker-44"
+    ],
+    "admitted": [
+      {
+        "target": "worker-41",
+        "status": "running"
+      },
+      {
+        "target": "worker-42",
+        "status": "queued"
+      }
+    ],
+    "stopped": {
+      "completed": 0,
+      "failed": [],
+      "pending": [],
+      "deficit": [
+        "item-worker-43"
+      ]
+    },
+    "tail": {
+      "completed": 0,
+      "failed": [],
+      "pending": [
+        "item-worker-44"
+      ],
+      "deficit": []
+    },
+    "started": [
+      "worker-41",
+      "worker-42",
+      "worker-44"
+    ]
+  },
+  {
+    "seed": 97,
+    "names": [
+      "worker-97",
+      "worker-98",
+      "worker-99",
+      "worker-100"
+    ],
+    "admitted": [
+      {
+        "target": "worker-97",
+        "status": "running"
+      },
+      {
+        "target": "worker-98",
+        "status": "queued"
+      }
+    ],
+    "stopped": {
+      "completed": 0,
+      "failed": [],
+      "pending": [],
+      "deficit": [
+        "item-worker-99"
+      ]
+    },
+    "tail": {
+      "completed": 0,
+      "failed": [],
+      "pending": [
+        "item-worker-100"
+      ],
+      "deficit": []
+    },
+    "started": [
+      "worker-97",
+      "worker-98",
+      "worker-100"
+    ]
+  }
+]

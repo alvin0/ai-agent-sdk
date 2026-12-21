@@ -1,10 +1,11 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /** Inward structural contracts shared by sessions and the team control plane. */
 
 import type { UserMessage } from '../../message/index.ts'
 import type { AgentRunEvent } from '../mode/run-agent.ts'
 import type { ToolDefinition } from '../tool/definition.ts'
 import type { ToolCatalog } from '../tool/registry.ts'
-
 /**
  * How much of the team tool set one member may use.
  *
@@ -20,12 +21,12 @@ export type TeamToolAccess = 'full' | 'reporting'
 
 /** Team-owned metadata applied while attaching one local session. */
 export interface TeamMemberAttachmentOptions {
-  readonly name?: string
-  readonly description?: string
-  readonly instructions?: string
-  readonly role?: 'lead' | 'peer'
+  readonly name?: string;
+  readonly description?: string;
+  readonly instructions?: string;
+  readonly role?: 'lead' | 'peer';
   /** `false` attaches no team tools; a {@link TeamToolAccess} narrows them. */
-  readonly tools?: boolean | TeamToolAccess
+  readonly tools?: boolean | TeamToolAccess;
 }
 
 /**
@@ -36,31 +37,33 @@ export interface TeamMemberAttachmentOptions {
  * pointing back out to the team implementation.
  */
 export interface TeamSessionPort {
-  readonly definition: { readonly id: string }
-  readonly conversationId: string
-  readonly isRunning: boolean
-  inject(input: UserMessage): number
-  whenIdle(signal?: AbortSignal): Promise<void>
+  readonly definition: {
+    readonly id: string;
+  };
+  readonly conversationId: string;
+  readonly isRunning: boolean;
+  inject(input: UserMessage): number;
+  whenIdle(signal?: AbortSignal): Promise<void>;
   /**
    * Optional: whether anything still awaits an answer. A session that answers
    * input queued during its own run reports false, and the wake-up skips it.
    */
-  hasUnansweredInput?(): boolean
+  hasUnansweredInput?(): boolean;
   /** Terminal result of a host-owned run that may already have answered a wake. */
-  lastOutcome?(): import('../mode/run-agent.ts').AgentRunOutcome | undefined
+  lastOutcome?(): import('../mode/run-agent.ts').AgentRunOutcome | undefined;
   runPending(invocation?: {
-    readonly signal?: AbortSignal
-    readonly onEvent?: (event: AgentRunEvent) => void | Promise<void>
-  }): Promise<unknown>
+    readonly signal?: AbortSignal;
+    readonly onEvent?: (event: AgentRunEvent) => void | Promise<void>;
+  }): Promise<unknown>;
 }
 
 /** Session-facing surface of a team control plane. */
 export interface TeamPort {
   /** Runtime invocation lifetime, including consumer cancellation; never the shorter step signal. */
-  observeInvocation?(sender: string, signal: AbortSignal): void
-  attach(session: TeamSessionPort, options?: TeamMemberAttachmentOptions): void
-  toolsFor(sender: string, access?: TeamToolAccess): readonly ToolDefinition<any>[]
-  instructionsFor(name: string): string
+  observeInvocation?(sender: string, signal: AbortSignal): void;
+  attach(session: TeamSessionPort, options?: TeamMemberAttachmentOptions): void;
+  toolsFor(sender: string, access?: TeamToolAccess): readonly ToolDefinition<any>[];
+  instructionsFor(name: string): string;
   /** Optional live projection; must apply the same visibility to schemas and dispatch. */
-  filterCatalog?(sender: string, catalog: ToolCatalog): ToolCatalog
+  filterCatalog?(sender: string, catalog: ToolCatalog): ToolCatalog;
 }

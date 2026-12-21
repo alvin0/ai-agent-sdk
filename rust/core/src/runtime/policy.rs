@@ -1,0 +1,124 @@
+//! Synchronous decisions whose operands may be lazy JavaScript properties.
+
+use super::decision_codes::{CATALOG, COVERAGE, FINISH_STATUS, PREPARED, ROUTE, ROW, SNAPSHOT};
+
+pub fn decide<E>(operation: u32, mut read: impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    match operation {
+        ROUTE => route(&mut read),
+        CATALOG => catalog(&mut read),
+        ROW => row(&mut read),
+        SNAPSHOT => snapshot(&mut read),
+        PREPARED => prepared(&mut read),
+        COVERAGE => call_coverage(&mut read),
+        6 => attempt_admission(&mut read),
+        FINISH_STATUS => status(&mut read),
+        _ => Ok(u32::MAX),
+    }
+}
+
+fn route<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    if read(0)? == 0 {
+        return Ok(1);
+    }
+    if read(1)? != 0 || (read(2)? != 0 && read(3)? == 0) {
+        return Ok(2);
+    }
+    Ok(0)
+}
+
+fn catalog<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    if read(0)? == 0 {
+        return Ok(1);
+    }
+    if read(1)? != 0 || read(2)? != 0 {
+        return Ok(2);
+    }
+    Ok(0)
+}
+
+fn row<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    if read(0)? == 0 || read(1)? == 0 || read(2)? == 0 {
+        return Ok(1);
+    }
+    Ok(if read(3)? == 0 { 0 } else { 2 })
+}
+
+fn snapshot<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    if read(0)? == 0 || read(1)? == 0 || read(2)? == 0 || read(3)? == 0 {
+        return Ok(1);
+    }
+    // State is captured as an ordinal, with zero for unsupported states.
+    Ok(u32::from(
+        !(1..=5).contains(&read(4)?) || read(5)? == 0 || read(6)? == 0 || read(7)? == 0,
+    ))
+}
+
+fn prepared<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    if read(0)? != 0 {
+        return Ok(1);
+    }
+    Ok(if read(1)? == 0 { 2 } else { 0 })
+}
+
+fn call_coverage<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    // Matches AttemptCoverage discriminants, with 4 delegating to the attempt rollup.
+    if read(0)? != 0 || read(1)? != 0 {
+        return Ok(4);
+    }
+    Ok(match read(2)? {
+        0 if read(3)? != 0 => 3,
+        0 => 0,
+        1 => 1,
+        _ => 2,
+    })
+}
+
+fn attempt_admission<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    // Audit checkpoints gate transport before dispatch. Operational delivery proceeds immediately.
+    Ok(u32::from(read(0)? != 0))
+}
+
+fn status<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
+    if read(0)? != 0 {
+        return Ok(2);
+    }
+    Ok(u32::from(read(1)? != 0))
+}
+
+/// Output chunks are the first evidence that a call or attempt produced model content.
+pub fn call_output(kind: &str) -> bool {
+    matches!(
+        kind,
+        "text-delta" | "reasoning-delta" | "image-delta" | "tool-call-delta" | "block-end"
+    )
+}
+
+/// Use microseconds for published timing and keep it within the full elapsed interval.
+pub fn call_first_output_ms(started: f64, first: f64, duration: f64) -> f64 {
+    let measured = ((first - started) * 1000.0).floor() / 1000.0;
+    if measured.is_nan() || duration.is_nan() {
+        return f64::NAN;
+    }
+    measured.max(0.0).min(duration)
+}
+
+/// The native SDK binding remains selected for the lifetime of its JavaScript module.
+pub fn preserve_runtime_backend(selected: Option<&str>) -> bool {
+    selected == Some("native")
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BindingPersistence {
+    Available,
+    Disabled,
+    WithFinalizers,
+}
+
+/// WASM handles can persist only when the binding and the current host provide finalizers.
+pub fn binding_persistence(backend: Option<&str>, can_finalize: bool) -> BindingPersistence {
+    match (backend, can_finalize) {
+        (Some("wasm"), true) => BindingPersistence::WithFinalizers,
+        (Some("wasm"), false) => BindingPersistence::Disabled,
+        _ => BindingPersistence::Available,
+    }
+}

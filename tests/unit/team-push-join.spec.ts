@@ -90,6 +90,25 @@ describe('event-driven managed settlement', () => {
     expect((await tool(team, 'get_agent_result', { target: 'a' })).result.text).toBe('a finding 2')
   })
 
+  it('defers the deep self-check until the last worker report is visible', async () => {
+    const adapter = new GatedTeam()
+    let team!: ManagedAgentTeam
+    let released = false
+    team = create(adapter, {
+      lead: defineAgent({ id: 'lead', provider: 'test', model: 'scripted', mode: 'deep', maxTurns: 8,
+        instructions: 'Research and synthesize.' }),
+      leadSessionOptions: { hooks: { onTurnEnd: async () => {
+        if (released) return
+        released = true
+        adapter.gates.get('w')!.resolve()
+        await team.awaitWorker('w')
+      } } },
+    })
+    expect((await team.run('Research')).text).toBe('synthesis')
+    expect(adapter.leadRequests.length).toBeGreaterThan(2)
+    expect(JSON.stringify(adapter.leadRequests[2]!.messages)).toContain('w finding')
+  })
+
   it('does not lose synthesis when the last result arrives at an exhausted turn boundary', async () => {
     const adapter = new GatedTeam()
     let team!: ManagedAgentTeam
@@ -189,7 +208,8 @@ describe('event-driven managed settlement', () => {
     expect(adapter.leadRequests).toHaveLength(3)
   })
 
-  it('rejects a failed synthesis instead of returning the earlier yielded answer', async () => {
+  it.each(['default compaction', 'compaction disabled'] as const)(
+    'rejects a failed synthesis instead of returning the earlier yielded answer (%s)', async mode => {
     class FailedSynthesis extends GatedTeam {
       override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
         if (this.leadRequests.length >= 2 && options.tools?.some(tool => tool.name === 'spawn_agent')) {
@@ -199,7 +219,9 @@ describe('event-driven managed settlement', () => {
       }
     }
     const adapter = new FailedSynthesis()
-    const team = create(adapter)
+    const team = create(adapter, mode === 'default compaction' ? {} : {
+      leadSessionOptions: { compaction: false }, workerSessionOptions: { compaction: false },
+    })
     const running = team.run('Research')
     const rejected = expect(running).rejects.toThrow('Lead synthesis failed: Synthesis failed')
     await vi.waitFor(() => expect(team.lead.isRunning).toBe(false))

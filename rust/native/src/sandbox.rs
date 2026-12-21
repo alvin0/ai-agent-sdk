@@ -1,31 +1,33 @@
-use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::sandbox;
-use napi::{
-    Env,
-    bindgen_prelude::{Function, Result, Uint16ArraySlice, Uint32Array, Uint32ArraySlice},
-};
+use napi::bindgen_prelude::{Function, Result};
 use napi_derive::napi;
 
-#[napi]
-pub fn sandbox_grant_plan(
-    env: Env,
-    words: Uint32ArraySlice<'_>,
-    compare_units: Uint16ArraySlice<'_>,
-    baseline: f64,
-) -> Result<Uint32Array> {
-    let words = prepare_typed_array(&env, &words)?;
-    let compare_units = prepare_typed_array(&env, &compare_units)?;
-    sandbox::grant_plan(&words, &compare_units, baseline)
-        .map(Uint32Array::from)
-        .map_err(binding_error)
+#[napi(ts_args_type = "operation: string, input: string, compare: (pairJson: string) => number")]
+pub fn sandbox_call(operation: String, input: String, compare: Function<'_, String, i32>) -> Result<String> {
+    let mut failure = None;
+    let result = sandbox::call(&operation, &input, |pair| {
+        if failure.is_none() {
+            match compare.apply((), pair.into()) {
+                Ok(result) => return result.cmp(&0),
+                Err(error) => failure = Some(error),
+            }
+        }
+        std::cmp::Ordering::Equal
+    });
+    failure.map_or(Ok(result), Err)
+}
+
+#[napi(ts_args_type = "any: boolean, read: (selector: number) => number")]
+pub fn sandbox_resources(any: bool, read: Function<'_, u32, f64>) -> Result<u32> {
+    sandbox::decide_resources(any, |selector| read.apply((), selector))
 }
 
 #[napi]
-pub fn sandbox_narrow_authority(ceiling: f64, requested: f64) -> bool {
-    sandbox::narrow_authority(ceiling, requested)
+pub fn sandbox_mode_rank(mode: String) -> i32 {
+    sandbox::mode_rank(&mode)
 }
 
-#[napi(ts_args_type = "readExceeded: (fact: number) => boolean")]
-pub fn sandbox_resource_breach(read_exceeded: Function<'_, u32, bool>) -> Result<u32> {
-    sandbox::resource_breach(|fact| read_exceeded.apply((), fact))
+#[napi]
+pub fn sandbox_policy_index(root: String, selectors: i32) -> u32 {
+    sandbox::scalar_choice(&root, selectors)
 }

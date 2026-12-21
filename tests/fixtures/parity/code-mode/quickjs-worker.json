@@ -1,0 +1,100 @@
+[
+  {
+    "mode": "async",
+    "id": "quickjs-async",
+    "callStyle": "await",
+    "result": {
+      "logs": [
+        "ready"
+      ],
+      "result": {
+        "value": 7
+      }
+    },
+    "oversized": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_SOURCE_TOO_LARGE",
+        "message": "program source exceeds the byte limit"
+      }
+    },
+    "unavailable": {
+      "logs": [],
+      "error": {
+        "code": "EXECUTOR_UNAVAILABLE",
+        "message": "the code executor is not installed"
+      }
+    },
+    "aborted": {
+      "logs": [],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      }
+    },
+    "calls": [
+      "start",
+      {
+        "tool": "echo",
+        "args": {
+          "value": 7
+        },
+        "options": {
+          "retain": false
+        }
+      },
+      "exit",
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "id": "quickjs-sync",
+    "callStyle": "direct",
+    "result": {
+      "logs": [
+        "ready"
+      ],
+      "result": {
+        "value": 7
+      }
+    },
+    "oversized": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_SOURCE_TOO_LARGE",
+        "message": "program source exceeds the byte limit"
+      }
+    },
+    "unavailable": {
+      "logs": [],
+      "error": {
+        "code": "EXECUTOR_UNAVAILABLE",
+        "message": "the code executor is not installed"
+      }
+    },
+    "aborted": {
+      "logs": [],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      }
+    },
+    "calls": [
+      "start",
+      {
+        "tool": "echo",
+        "args": {
+          "value": 7
+        },
+        "options": {
+          "retain": false
+        }
+      },
+      "exit",
+      "start",
+      "exit"
+    ]
+  }
+]

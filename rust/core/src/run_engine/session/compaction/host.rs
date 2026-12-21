@@ -1,0 +1,213 @@
+//! The host resolves model metadata and prepares one stream. Selection,
+//! replay shape and admission stay with the session's compaction attempt.
+use super::{
+    CompactionTrigger, Fault, JsonSession, Message, ModelFailure, Request, WireFault, encode, invalid_plan, selection,
+};
+use crate::{
+    js_json_utf16,
+    memory::compaction_text::COMPACTION_INSTRUCTION,
+    model::ContentBlock,
+    run_engine::{
+        compaction_replay::{Replay, text_block},
+        history_pairing,
+        wire::encoded_bytes,
+    },
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json, value::RawValue};
+use std::borrow::Cow;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SummaryRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<f64>,
+    messages: Box<RawValue>,
+    request: Options,
+    include_tools: bool,
+    tool_choice: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Options {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
+}
+
+// Serialize in createMessage / createUserMessage insertion order. A source
+// from a model never carries replay state into a different summarizer.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Item<'a> {
+    Replay {
+        role: &'a str,
+        source: Cow<'a, Value>,
+        content: Vec<ContentBlock>,
+        id: String,
+    },
+    Instruction {
+        source: Value,
+        content: [ContentBlock; 1],
+        role: &'static str,
+        id: String,
+    },
+}
+
+impl SummaryRequest {
+    pub(super) fn new(selected: &[&Message], request: &Request, instructions: String) -> Result<Self, WireFault> {
+        let normalized = history_pairing::normalize(selected).map_err(|_| invalid_plan())?;
+        let mut replay = Replay::new(request.max_summary_input_chars, request.max_summary_request_chars);
+        let mut items = Vec::with_capacity(normalized.len() + 1);
+        for (index, message) in normalized.iter().enumerate() {
+            let source = message.extra.get("source").ok_or_else(invalid_plan)?;
+            let source = if source.get("kind").and_then(Value::as_str) == Some("model") {
+                Cow::Owned(json!({"kind":"model","provider":source.get("provider"),"model":source.get("model")}))
+            } else {
+                Cow::Borrowed(source)
+            };
+            items.push(Item::Replay {
+                role: &message.role,
+                source,
+                content: replay.content(message)?,
+                id: format!("{}:replay:{index}", request.id),
+            });
+        }
+        items.push(Item::Instruction {
+            source: json!({"kind":"app","producer":"agent-compaction"}),
+            content: [text_block(if instructions.is_empty() {
+                COMPACTION_INSTRUCTION.to_owned()
+            } else {
+                format!("{COMPACTION_INSTRUCTION}\n\n{instructions}")
+            })],
+            role: "user",
+            id: format!("{}:instructions", request.id),
+        });
+        Ok(Self {
+            max_tokens: request.generation.as_ref().map(selection::SummaryLimits::maximum),
+            messages: serde_json::value::to_raw_value(&items).map_err(WireFault::Output)?,
+            request: Options {
+                system: request.system.clone().filter(|s| !s.is_empty()),
+            },
+            include_tools: !request.tools.is_empty(),
+            tool_choice: "none",
+        })
+    }
+    pub(super) fn width(&self) -> usize {
+        let raw = self.messages.get();
+        if raw.contains(js_json_utf16::MARKER) {
+            encoded_bytes(&js_json_utf16::decode_with(raw.to_owned(), true))
+        } else {
+            encoded_bytes(raw)
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Routing {
+    provider: String,
+    model: String,
+    summarization_provider: Option<String>,
+    summarization_model: Option<String>,
+    summarization_effort: Option<String>,
+    trigger: CompactionTrigger,
+    report: bool,
+    observed: bool,
+    teardown: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Route<'a> {
+    provider: &'a str,
+    model: &'a str,
+    resolve: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<String>,
+    collect: bool,
+    collect_cleanup: bool,
+    teardown: (String, &'static str),
+}
+
+impl Routing {
+    pub(super) fn resolve(self) -> Result<String, WireFault> {
+        let provider = self.summarization_provider.as_ref().unwrap_or(&self.provider);
+        let model = self.summarization_model.as_ref().unwrap_or(&self.model);
+        encode(&Route {
+            provider,
+            model,
+            resolve: provider != &self.provider || model != &self.model,
+            reasoning_effort: self.summarization_effort,
+            collect: self.trigger != CompactionTrigger::Manual || self.report,
+            collect_cleanup: self.report || self.observed,
+            teardown: (
+                format!(
+                    "compaction model stream ignored cancellation for more than {}ms",
+                    self.teardown
+                ),
+                "MODEL_TEARDOWN_TIMEOUT",
+            ),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Prepared {
+    // JSON.stringify of the prepared request with [] in the messages slot.
+    envelope: Box<RawValue>,
+}
+
+impl JsonSession {
+    pub(super) fn admit_prepared(&self, id: &str, input: Prepared) -> Result<String, WireFault> {
+        let active = self
+            .compaction
+            .as_ref()
+            .filter(|a| a.attempt.id == id)
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let envelope = js_json_utf16::decode_with(input.envelope.get().to_owned(), true);
+        let bytes = envelope.len().saturating_sub(2).saturating_add(active.request_bytes);
+        let limit = active.request_limit.ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let error = (bytes as u64 > limit).then(|| {
+            ModelFailure::local(
+                "MODEL_REQUEST_TOO_LARGE",
+                format!("compaction summary request exceeds the {limit}-byte limit"),
+            )
+        });
+        encode(&error)
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct Failure {
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) code: Option<String>,
+}
+
+impl From<ModelFailure> for Failure {
+    fn from(failure: ModelFailure) -> Self {
+        Self {
+            message: failure.message,
+            code: (failure.code != "COMPACTION_FAILED").then_some(failure.code),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Setting {
+    Disabled(bool),
+    Enabled(serde::de::IgnoredAny),
+}
+
+impl Setting {
+    pub(super) fn admit(&self) -> Result<String, WireFault> {
+        match self {
+            Self::Disabled(false) => encode(&false),
+            Self::Enabled(_) => encode(&json!({"trigger":"manual","owner":"agent-run"})),
+            Self::Disabled(true) => Err(WireFault::Run(Fault::InvalidConfig)),
+        }
+    }
+}

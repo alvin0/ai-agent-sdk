@@ -3,30 +3,34 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { JsonlObservationJournalExporter } from '../../packages/observability-node/src/journal.ts'
+import { jsonlObservationExporter } from '../../packages/observability-node/src/index.ts'
 import {
   RuntimeJsonlJournal, recoverRuntimeJournal,
 } from '../../packages/observability-node/src/journal/runtime-store.ts'
 import { captureRuntimeJournalOptions } from '../../packages/observability-node/src/journal/runtime-options.ts'
 import { event } from './observability-journal-fixtures.ts'
 
-it('checks only the completed receipt when no retained payload has expired', async () => {
+it('reuses completed acknowledgments while their payload remains retained', async () => {
   const root = await mkdtemp(join(tmpdir(), 'journal-receipt-reclamation-'))
-  const journal = new RuntimeJsonlJournal(captureRuntimeJournalOptions({ rootDir: root, mode: 'reliable' }))
+  const now = vi.fn(() => new Date())
+  const journal = jsonlObservationExporter({ rootDir: root, mode: 'reliable', now })
   const signal = new AbortController().signal
   try {
-    await journal.ready(signal)
+    await journal.ready?.(signal)
     const retained = event(1)
     const batch = { id: 'seed', resource: retained.resource, events: [retained], runRecords: [] }
-    for (let index = 0; index < 32; index++) await journal.export({ ...batch, id: `seed-${index}` }, signal)
-    const payloads = Reflect.get(journal, 'payloads') as Map<string, string>
-    const has = vi.spyOn(payloads, 'has')
+    const seed = { ...batch, id: 'seed-0' }
+    const acknowledgment = await journal.export(seed, signal)
+    for (let index = 1; index < 32; index++) await journal.export({ ...batch, id: `seed-${index}` }, signal)
     await journal.export({ ...batch, id: 'measured' }, signal)
-    expect(has).toHaveBeenCalledTimes(1)
-    await expect(journal.export({ ...batch, id: 'seed-0' }, signal)).resolves.toMatchObject({ batchId: 'seed-0' })
-    expect(has).toHaveBeenCalledTimes(1)
+    expect(now).toHaveBeenCalled()
+    now.mockClear()
+    await expect(journal.export(seed, signal)).resolves.toBe(acknowledgment)
+    expect(now).not.toHaveBeenCalled()
+    await journal.shutdown?.(signal)
+    await expect(journal.export(seed, signal)).rejects.toThrow(/closed/)
   } finally {
-    await journal.shutdown(signal)
-    vi.restoreAllMocks()
+    await journal.shutdown?.(signal)
     await rm(root, { recursive: true, force: true })
   }
 })

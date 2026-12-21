@@ -1,0 +1,72 @@
+[
+  {
+    "raw": "",
+    "expected": {
+      "ok": false,
+      "reason": "empty"
+    }
+  },
+  {
+    "raw": " \t\n ",
+    "expected": {
+      "ok": false,
+      "reason": "empty"
+    }
+  },
+  {
+    "raw": " example-key ",
+    "expected": {
+      "ok": true,
+      "value": "example-key"
+    }
+  },
+  {
+    "raw": "﻿example-key ",
+    "expected": {
+      "ok": true,
+      "value": "example-key"
+    }
+  },
+  {
+    "raw": "a b",
+    "expected": {
+      "ok": false,
+      "reason": "illegalCharacters"
+    }
+  },
+  {
+    "raw": "a\u0000b",
+    "expected": {
+      "ok": false,
+      "reason": "illegalCharacters"
+    }
+  },
+  {
+    "raw": "ab",
+    "expected": {
+      "ok": false,
+      "reason": "illegalCharacters"
+    }
+  },
+  {
+    "raw": "exámple",
+    "expected": {
+      "ok": false,
+      "reason": "illegalCharacters"
+    }
+  },
+  {
+    "raw": "\ud800",
+    "expected": {
+      "ok": false,
+      "reason": "illegalCharacters"
+    }
+  },
+  {
+    "raw": "~!",
+    "expected": {
+      "ok": true,
+      "value": "~!"
+    }
+  }
+]

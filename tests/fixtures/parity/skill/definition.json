@@ -1,0 +1,273 @@
+{
+  "rows": [
+    [
+      "define",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "resources": {
+          "notes/a.txt": "docs"
+        },
+        "resourceManifest": [
+          {
+            "path": "notes/b.txt",
+            "sizeBytes": 42
+          }
+        ],
+        "invocation": {
+          "userInvocable": false
+        }
+      }
+    ],
+    [
+      "define",
+      {
+        "id": "Fixture",
+        "description": "Example",
+        "instructions": "Test"
+      }
+    ],
+    [
+      "define",
+      {
+        "id": "fixture",
+        "description": " \n ",
+        "instructions": "Test"
+      }
+    ],
+    [
+      "define",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "﻿ "
+      }
+    ],
+    [
+      "define",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "invocation": {
+          "unknown": "no"
+        }
+      }
+    ],
+    [
+      "define",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "resources": {
+          "../unsafe.txt": "docs"
+        }
+      }
+    ],
+    [
+      "define",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "resourceManifest": [
+          {
+            "path": "README.md",
+            "sizeChars": -1
+          }
+        ]
+      }
+    ],
+    [
+      "candidate",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "name": "Example",
+        "source": "fixture",
+        "provider": "fixture",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": false
+        }
+      }
+    ],
+    [
+      "candidate",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "name": 42,
+        "source": "fixture",
+        "provider": "fixture",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": false
+        }
+      }
+    ],
+    [
+      "candidate",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "name": "Example",
+        "source": "fixture",
+        "provider": "elsewhere",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": false
+        }
+      }
+    ],
+    [
+      "candidate",
+      {
+        "id": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "name": "Example",
+        "source": "fixture",
+        "provider": "fixture",
+        "invocation": {
+          "modelInvocable": true
+        }
+      }
+    ],
+    [
+      "provider",
+      {
+        "kind": "skill-provider",
+        "id": ""
+      }
+    ],
+    [
+      "provider",
+      {
+        "kind": "skill-provider",
+        "id": "fixture",
+        "load": "value"
+      }
+    ],
+    [
+      "provider",
+      {
+        "kind": "other",
+        "id": "fixture"
+      }
+    ]
+  ],
+  "outcomes": [
+    {
+      "value": {
+        "kind": "skill",
+        "id": "fixture",
+        "name": "fixture",
+        "description": "Example",
+        "instructions": "Test",
+        "resources": {
+          "notes/a.txt": "docs"
+        },
+        "resourceManifest": [
+          {
+            "path": "notes/a.txt",
+            "sizeChars": 4
+          },
+          {
+            "path": "notes/b.txt",
+            "sizeBytes": 42
+          }
+        ],
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": false
+        },
+        "source": "runtime",
+        "provider": "inline"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill id must be kebab-case"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill 'fixture' description must be a non-empty string"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill 'fixture' instructions must be a non-empty string"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill 'fixture' invocation.unknown must be boolean"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill 'fixture' resource '../unsafe.txt' must be a normalized relative path"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill 'fixture' resource 'README.md' sizeChars must be a non-negative safe integer"
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "error": {
+        "name": "SkillCandidateValidationError",
+        "message": "skill 'fixture' name must be a non-empty string",
+        "reason": "name-invalid"
+      }
+    },
+    {
+      "error": {
+        "name": "SkillCandidateValidationError",
+        "message": "skill 'fixture' declares provider 'elsewhere', expected 'fixture'",
+        "reason": "provider-mismatch"
+      }
+    },
+    {
+      "error": {
+        "name": "SkillCandidateValidationError",
+        "message": "skill 'fixture' must declare boolean invocation policy",
+        "reason": "invocation-invalid"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill provider id must be a non-empty string"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill provider 'fixture' must implement load()"
+      }
+    },
+    {
+      "error": {
+        "name": "TypeError",
+        "message": "skill provider kind must be skill-provider"
+      }
+    }
+  ]
+}

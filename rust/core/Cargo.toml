@@ -8,13 +8,29 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-companion-a2a = []
-companion-mcp = []
-companion-sandbox = []
-wire-responses = []
-wire-openai-chat-completions = []
-wire-anthropic-messages = []
-wire-gemini-interactions = []
+js-glue = []
+decision = ["serde_json/preserve_order", "serde_json/float_roundtrip"]
+testing = []
+companion-a2a = ["serde_json/preserve_order"]
+companion-mcp = ["serde_json/preserve_order"]
+companion-sandbox = ["serde_json/preserve_order"]
+wire-responses = ["serde_json/preserve_order", "serde_json/float_roundtrip"]
+wire-openai-chat-completions = ["regex/perf", "serde_json/preserve_order", "serde_json/float_roundtrip", "serde_json/arbitrary_precision", "serde_json/raw_value"]
+wire-anthropic-messages = ["serde_json/preserve_order", "serde_json/float_roundtrip"]
+wire-gemini-interactions = ["serde_json/preserve_order", "serde_json/float_roundtrip"]
+
+[dependencies]
+url = { version = "=2.5.9", default-features = false }
+base64 = { version = "=0.22.1", default-features = false, features = ["alloc"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode-perl"] }
+ryu-js = { version = "=1.0.4" }
+serde = { version = "=1.0.229", default-features = false, features = ["derive", "alloc", "rc"] }
+sha2 = { version = "=0.10.9", default-features = false }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std", "preserve_order", "raw_value"] }
+
+[dev-dependencies]
+serde_json = { version = "=1.0.157", default-features = false, features = ["alloc", "raw_value"] }
 
 [lints]
 workspace = true

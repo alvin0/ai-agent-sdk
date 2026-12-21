@@ -1,0 +1,54 @@
+{
+  "event": {
+    "schemaVersion": 1,
+    "eventId": "193761a29bac7d771979bbd190e41bf0",
+    "sequence": 1,
+    "name": "sdk.model.call",
+    "phase": "start",
+    "occurredAt": "2026-12-05T08:59:30.950Z",
+    "monotonicMs": 0.1740700000000288,
+    "priority": "critical",
+    "resource": {
+      "sdkName": "ai-agent-sdk",
+      "sdkVersion": "0.1.0",
+      "runtime": "unknown"
+    },
+    "correlation": {
+      "traceId": "3dcf4979ce58a0040597199d1c7c31c0",
+      "spanId": "e06e21df83ffde4c",
+      "parentSpanId": null,
+      "runId": "run-1"
+    },
+    "data": {
+      "status": "success"
+    }
+  },
+  "outcome": {
+    "checkpoint": {
+      "eventId": "193761a29bac7d771979bbd190e41bf0",
+      "status": "accepted",
+      "durable": true,
+      "boundary": "local-durable"
+    },
+    "shutdown": {
+      "complete": true,
+      "exportedEvents": 0,
+      "pendingEvents": 0,
+      "rejectedCritical": 0,
+      "timedOut": false
+    },
+    "calls": [
+      [
+        "stage",
+        "193761a29bac7d771979bbd190e41bf0"
+      ],
+      [
+        "export",
+        "193761a29bac7d771979bbd190e41bf0"
+      ],
+      [
+        "shutdown"
+      ]
+    ]
+  }
+}

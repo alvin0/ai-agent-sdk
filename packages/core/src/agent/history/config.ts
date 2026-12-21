@@ -1,27 +1,31 @@
-import { utf8ByteLength } from '../../primitives/utf8.ts'
+import { captureFailure } from '../../internal/rust-host/session-bindings.ts'
+import { requireAgentRuntime } from '../../internal/rust-host/agent-policy.ts'
 import { type HistoryLimits, type ResolvedHistoryLimits } from './types.ts'
 
-export const MAX_CONTENT_DEPTH = 64
 const INLINE_BYTE_COUNT_LIMIT = 2_048
+const inlineUtf8 = new Uint8Array(INLINE_BYTE_COUNT_LIMIT * 3)
+let encoder: TextEncoder | undefined
+
 export function resolveHistoryLimits(input: HistoryLimits): ResolvedHistoryLimits {
-  const maxEntries = positiveLimit(input.maxEntries ?? 100_000, 'maxEntries')
-  const maxEntryBytes = positiveLimit(input.maxEntryBytes ?? 16 * 1024 * 1024, 'maxEntryBytes')
-  const maxBytes = positiveLimit(input.maxBytes ?? 128 * 1024 * 1024, 'maxBytes')
-  if (maxEntryBytes > maxBytes) throw new RangeError('history maxEntryBytes must not exceed maxBytes')
-  return Object.freeze({ maxEntries, maxEntryBytes, maxBytes })
+  return requireAgentRuntime().coreJsGlue('c1cPolicy', ['historyLimits', input]) as ResolvedHistoryLimits
 }
 
-export function positiveLimit(value: number, name: string): number {
-  if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`history ${name} must be a positive safe integer`)
-  return value
+export function serializedHistory(value: unknown): string {
+  let json: string | undefined
+  try { json = JSON.stringify(value) }
+  catch (cause: unknown) { captureFailure(false, undefined, { cause }) }
+  return json ?? captureFailure(false)
 }
 
 export function serializedBytes(value: unknown): number {
-  let json: string | undefined
-  try { json = JSON.stringify(value) }
-  catch (error: unknown) { throw new TypeError('history value must be JSON-serializable', { cause: error }) }
-  if (json === undefined) throw new TypeError('history value must be JSON-serializable')
+  return historyByteLength(serializedHistory(value))
+}
+
+export function historyByteLength(json: string): number {
+  // Capture byte lengths alongside the host's JSON serialization so history
+  // batches can pass just their sizes to Rust for admission.
+  encoder ??= new TextEncoder()
   return json.length <= INLINE_BYTE_COUNT_LIMIT
-    ? utf8ByteLength(json)
-    : new TextEncoder().encode(json).byteLength
+    ? encoder.encodeInto(json, inlineUtf8).written
+    : encoder.encode(json).byteLength
 }

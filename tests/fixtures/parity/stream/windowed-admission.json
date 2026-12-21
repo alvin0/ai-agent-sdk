@@ -1,0 +1,134 @@
+[
+  {
+    "limits": [
+      3,
+      100
+    ],
+    "actions": [
+      [
+        "check",
+        34
+      ],
+      [
+        "check",
+        33
+      ],
+      [
+        "check",
+        33
+      ],
+      [
+        "check",
+        0
+      ],
+      [
+        "finish"
+      ],
+      [
+        "check",
+        3
+      ]
+    ],
+    "results": [
+      0,
+      0,
+      0,
+      2,
+      null,
+      2
+    ]
+  },
+  {
+    "limits": [
+      100,
+      100
+    ],
+    "actions": [
+      [
+        "check",
+        70
+      ],
+      [
+        "check",
+        30
+      ],
+      [
+        "finish"
+      ],
+      [
+        "check",
+        1
+      ]
+    ],
+    "results": [
+      0,
+      0,
+      null,
+      3
+    ]
+  },
+  {
+    "limits": [
+      1.5,
+      100000
+    ],
+    "actions": [
+      [
+        "check",
+        16
+      ],
+      [
+        "check",
+        16
+      ]
+    ],
+    "results": [
+      0,
+      2
+    ]
+  },
+  {
+    "limits": [
+      10,
+      10000
+    ],
+    "actions": [
+      [
+        "isClosed",
+        "x"
+      ],
+      [
+        "close",
+        "x"
+      ],
+      [
+        "isClosed",
+        "x"
+      ],
+      [
+        "isClosed",
+        "y"
+      ],
+      [
+        "check",
+        1
+      ],
+      [
+        "finish"
+      ],
+      [
+        "check",
+        1
+      ]
+    ],
+    "results": [
+      false,
+      null,
+      true,
+      false,
+      0,
+      null,
+      4
+    ]
+  }
+]

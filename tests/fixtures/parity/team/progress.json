@@ -1,0 +1,83 @@
+{
+  "options": {
+    "maxReports": 3,
+    "maxDurationMs": 30,
+    "stalledIntervals": 10
+  },
+  "steps": [
+    {
+      "advance": 10
+    },
+    {
+      "hint": "src/first\nfile.ts",
+      "advance": 10
+    },
+    {
+      "advance": 10
+    }
+  ],
+  "configured": {
+    "scheduled": true,
+    "interval_ms": 10,
+    "targets": [
+      "a",
+      "b"
+    ]
+  },
+  "events": [
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 10,
+      "reportsSent": 1,
+      "members": [
+        {
+          "name": "a",
+          "toolCalls": 0,
+          "hint": null
+        },
+        {
+          "name": "b",
+          "toolCalls": 0,
+          "hint": null
+        }
+      ]
+    },
+    {
+      "phase": "report",
+      "reason": null,
+      "elapsedMs": 20,
+      "reportsSent": 2,
+      "members": [
+        {
+          "name": "a",
+          "toolCalls": 1,
+          "hint": "src/first file.ts"
+        },
+        {
+          "name": "b",
+          "toolCalls": 0,
+          "hint": null
+        }
+      ]
+    },
+    {
+      "phase": "stopped",
+      "reason": "max-duration",
+      "elapsedMs": 30,
+      "reportsSent": 2,
+      "members": [
+        {
+          "name": "a",
+          "toolCalls": 0,
+          "hint": "src/first file.ts"
+        },
+        {
+          "name": "b",
+          "toolCalls": 0,
+          "hint": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "provider": "fixture-embeddings",
+  "model": {
+    "id": "vectors",
+    "name": "Fixture vectors",
+    "description": "Offline catalog",
+    "dimensions": [
+      384,
+      768
+    ],
+    "defaultDimensions": 384,
+    "maxInputTokens": 4096,
+    "maxBatchItems": 32,
+    "maxBatchTokens": 8192,
+    "maxBatchBytes": 65536,
+    "purposeHandling": "unsupported",
+    "normalization": "none",
+    "compatibilityIdentity": "fixture-space"
+  },
+  "missing": "future-model",
+  "expected": {
+    "listed": {
+      "provider": "fixture-embeddings",
+      "id": "vectors",
+      "name": "Fixture vectors",
+      "description": "Offline catalog",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "supported",
+        "value": [
+          384,
+          768
+        ]
+      },
+      "defaultDimensions": {
+        "state": "supported",
+        "value": 384
+      },
+      "maxInputTokens": {
+        "state": "supported",
+        "value": 4096
+      },
+      "maxBatchItems": {
+        "state": "supported",
+        "value": 32
+      },
+      "maxBatchTokens": {
+        "state": "supported",
+        "value": 8192
+      },
+      "maxBatchBytes": {
+        "state": "supported",
+        "value": 65536
+      },
+      "purposeHandling": {
+        "state": "unsupported"
+      },
+      "normalization": {
+        "state": "supported",
+        "value": "none"
+      },
+      "compatibilityIdentity": {
+        "state": "supported",
+        "value": "fixture-space"
+      }
+    },
+    "resolved": {
+      "provider": "fixture-embeddings",
+      "id": "vectors",
+      "name": "Fixture vectors",
+      "description": "Offline catalog",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "supported",
+        "value": [
+          384,
+          768
+        ]
+      },
+      "defaultDimensions": {
+        "state": "supported",
+        "value": 384
+      },
+      "maxInputTokens": {
+        "state": "supported",
+        "value": 4096
+      },
+      "maxBatchItems": {
+        "state": "supported",
+        "value": 32
+      },
+      "maxBatchTokens": {
+        "state": "supported",
+        "value": 8192
+      },
+      "maxBatchBytes": {
+        "state": "supported",
+        "value": 65536
+      },
+      "purposeHandling": {
+        "state": "unsupported"
+      },
+      "normalization": {
+        "state": "supported",
+        "value": "none"
+      },
+      "compatibilityIdentity": {
+        "state": "supported",
+        "value": "fixture-space"
+      }
+    },
+    "missing": {
+      "provider": "fixture-embeddings",
+      "id": "future-model",
+      "name": "future-model",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "unknown"
+      },
+      "defaultDimensions": {
+        "state": "unknown"
+      },
+      "maxInputTokens": {
+        "state": "unknown"
+      },
+      "maxBatchItems": {
+        "state": "unknown"
+      },
+      "maxBatchTokens": {
+        "state": "unknown"
+      },
+      "maxBatchBytes": {
+        "state": "unknown"
+      },
+      "purposeHandling": {
+        "state": "unknown"
+      },
+      "normalization": {
+        "state": "unknown"
+      },
+      "compatibilityIdentity": {
+        "state": "unknown"
+      }
+    }
+  }
+}

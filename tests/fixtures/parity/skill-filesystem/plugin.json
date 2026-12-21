@@ -1,0 +1,120 @@
+{
+  "catalog": [
+    {
+      "id": "first",
+      "name": "First",
+      "description": "A skill",
+      "invocation": "agent",
+      "source": "project",
+      "provider": "recorded",
+      "locator": {
+        "folder": "first",
+        "version": 1
+      }
+    },
+    {
+      "id": "second",
+      "name": "Second",
+      "description": "Another skill",
+      "whenToUse": "Sometimes",
+      "invocation": "user",
+      "source": "user",
+      "provider": "recorded"
+    }
+  ],
+  "listed": {
+    "revision": "7ca02721f8aecac5fe57eba47db0f45477cfeee10805901c2ea2f2403f4362ff",
+    "candidates": [
+      {
+        "id": "first",
+        "name": "First",
+        "description": "A skill",
+        "invocation": "agent",
+        "source": "project",
+        "provider": "recorded",
+        "locator": {
+          "folder": "first",
+          "version": 1
+        }
+      },
+      {
+        "id": "second",
+        "name": "Second",
+        "description": "Another skill",
+        "whenToUse": "Sometimes",
+        "invocation": "user",
+        "source": "user",
+        "provider": "recorded"
+      }
+    ]
+  },
+  "serialized": "[{\"id\":\"first\",\"name\":\"First\",\"description\":\"A skill\",\"invocation\":\"agent\",\"source\":\"project\",\"provider\":\"recorded\",\"locator\":{\"folder\":\"first\",\"version\":1}},{\"id\":\"second\",\"name\":\"Second\",\"description\":\"Another skill\",\"whenToUse\":\"Sometimes\",\"invocation\":\"user\",\"source\":\"user\",\"provider\":\"recorded\"}]",
+  "cases": [
+    {
+      "reference": {
+        "id": "first",
+        "source": "project",
+        "provider": "recorded",
+        "locator": {
+          "folder": "first",
+          "version": 1
+        }
+      },
+      "load": "first",
+      "resource": "first:guide.md",
+      "locatorJson": "{\"folder\":\"first\",\"version\":1}"
+    },
+    {
+      "reference": {
+        "id": "first",
+        "source": "project",
+        "provider": "recorded",
+        "locator": {
+          "version": 1,
+          "folder": "first"
+        }
+      },
+      "load": null,
+      "resource": null,
+      "locatorJson": "{\"version\":1,\"folder\":\"first\"}"
+    },
+    {
+      "reference": {
+        "id": "first",
+        "source": "project",
+        "provider": "other",
+        "locator": {
+          "folder": "first",
+          "version": 1
+        }
+      },
+      "load": null,
+      "resource": null,
+      "locatorJson": "{\"folder\":\"first\",\"version\":1}"
+    },
+    {
+      "reference": {
+        "id": "first",
+        "source": "user",
+        "provider": "recorded",
+        "locator": {
+          "folder": "first",
+          "version": 1
+        }
+      },
+      "load": null,
+      "resource": null,
+      "locatorJson": "{\"folder\":\"first\",\"version\":1}"
+    },
+    {
+      "reference": {
+        "id": "second",
+        "source": "user",
+        "provider": "recorded"
+      },
+      "load": "second",
+      "resource": "second:guide.md",
+      "locatorJson": null
+    }
+  ]
+}

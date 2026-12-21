@@ -1,0 +1,27 @@
+{
+  "events": [
+    "member-attached",
+    "member-linked",
+    "member-run-start",
+    "member-run-end",
+    "message-accepted",
+    "team-closed"
+  ],
+  "memberNames": [
+    "lead"
+  ],
+  "sharedClose": true,
+  "sessionError": "TEAM_CLOSED",
+  "status": "accepted",
+  "result": {
+    "kind": "message",
+    "succeeded": true,
+    "text": "after:lead",
+    "contextId": "logger"
+  },
+  "component": {
+    "kind": "agent-team",
+    "id": "parity-team",
+    "status": "closed"
+  }
+}

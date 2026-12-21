@@ -2,12 +2,19 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { platforms, runtimePackages, workspace } from './rust-build/common.mts'
 
-const [backend, ...filters] = process.argv.slice(2)
-if ((backend !== 'native' && backend !== 'wasm') || filters.some(filter => filter.startsWith('-'))) {
-  throw new Error('Usage: test-rust-runtime.mts <native|wasm> [test-file-filter ...]')
+const [backend, ...args] = process.argv.slice(2)
+if (backend !== 'native' && backend !== 'wasm') {
+  throw new Error('Usage: test-rust-runtime.mts <native|wasm> [test-file-filter ...] [-t <test-name-pattern>]')
 }
+const { positionals: filters, values } = parseArgs({
+  args,
+  allowPositionals: true,
+  options: { testNamePattern: { type: 'string', short: 't' } },
+})
+const pattern = values.testNamePattern === undefined ? [] : ['--testNamePattern', values.testNamePattern]
 
 function libcFamily(): 'glibc' | 'musl' | undefined {
   if (process.platform !== 'linux') return undefined
@@ -39,15 +46,15 @@ writeFileSync(observations, '')
 try {
   const result = spawnSync(process.execPath, [
     resolve(workspace, 'node_modules/vitest/vitest.mjs'), 'run',
-    '--config', resolve(workspace, 'scripts/vitest-rust.config.mts'), ...filters,
+    '--config', resolve(workspace, 'scripts/vitest-rust.config.mts'), ...filters, ...pattern,
   ], {
     cwd: workspace,
     stdio: 'inherit',
     env: {
       ...process.env,
-      SDK_TEST_RUST_BACKEND: backend,
-      SDK_TEST_RUST_ADDON: addon,
-      SDK_TEST_RUST_DISPATCH: observations,
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + new URL('./rust-build/subprocess-runtime.mjs', import.meta.url).href]
+        .filter(Boolean).join(' '),
+      SDK_TEST_RUST_BACKEND: backend, SDK_TEST_RUST_ADDON: addon, SDK_TEST_RUST_DISPATCH: observations,
     },
   })
   if (result.error) throw result.error
@@ -59,7 +66,24 @@ try {
       return sum
     }, {} as Record<string, number>)
   console.log(`Rust ${backend} calls: ${runtimePackages.map(({ slug }) => `${slug}=${totals[slug] ?? 0}`).join(', ')}`)
-  if (process.exitCode === 0 && filters.length === 0) {
+  const engineMode = process.env.SDK_TEST_RUN_ENGINE
+  if (engineMode) {
+    const legacy = Object.entries(totals).filter(([key]) => key.startsWith("legacy:"))
+      .sort(([first, countA], [second, countB]) => countB - countA || first.localeCompare(second))
+    const totalLegacy = legacy.reduce((count, [, entries]) => count + entries, 0)
+    console.log(`Run engine coverage: owned sessions=${totals["owned-agent-session"] ?? 0}, owned teams=${totals["owned-team-session"] ?? 0}, owned direct turns=${totals["owned-direct-turn"] ?? 0}, legacy session runs=${totals["legacy-agent-run"] ?? 0}, legacy entries=${totalLegacy}`)
+    if (engineMode === "coverage" || engineMode === "only") {
+      for (const [key, count] of legacy) console.log(`  ${count}	${key.slice("legacy:".length)}`)
+
+      if (process.env.SDK_TEST_RUN_ENGINE_FILE_COUNTS === "1") {
+        const files = Object.entries(totals).filter(([key]) => key.startsWith("legacy-file:"))
+          .sort(([first, countA], [second, countB]) => countB - countA || first.localeCompare(second))
+        for (const [key, count] of files) console.log(`  legacy-file\t${count}\t${key.slice("legacy-file:".length)}`)
+      }
+      if (engineMode === "only" && legacy.length !== 0) process.exitCode = 1
+    }
+  }
+  if (process.exitCode === 0 && filters.length === 0 && pattern.length === 0) {
     for (const { slug } of runtimePackages) {
       if ((totals[slug] ?? 0) === 0) throw new Error(`The suite did not exercise the ${slug} ${backend} ABI.`)
     }

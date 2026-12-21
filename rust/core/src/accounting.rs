@@ -1,7 +1,17 @@
 //! Token-counter validation and saturating accounting shared by SDK runtimes.
 
+pub mod budget;
+pub mod delivery;
+pub mod estimate;
+pub mod estimator_policy;
+pub mod event_buffer;
+pub mod ledger;
+pub mod operation_kinds;
 pub mod policy;
 pub mod rollup;
+pub mod terminal;
+pub mod transactions;
+pub mod usage;
 
 pub(crate) const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 const COUNTER_COUNT: usize = 6;
@@ -386,3 +396,5 @@ mod tests {
         assert_eq!(fold_usage_budget(0.0, 3.0, f64::NAN), f64::INFINITY);
     }
 }
+
+pub mod lifecycle;

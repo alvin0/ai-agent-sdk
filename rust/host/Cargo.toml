@@ -1,0 +1,39 @@
+[package]
+name = "ai-agent-sdk"
+description = "Tokio HTTP and callback host for the portable ai-agent-sdk core"
+repository = "https://github.com/alvin0/ai-agent-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
+default = ["provider-http-codecs"]
+provider-http-codecs = [
+  "ai-agent-sdk-core/wire-responses",
+  "ai-agent-sdk-core/wire-openai-chat-completions",
+  "ai-agent-sdk-core/wire-anthropic-messages",
+  "ai-agent-sdk-core/wire-gemini-interactions",
+]
+
+companion-mcp = ["ai-agent-sdk-core/companion-mcp"]
+companion-sandbox = ["ai-agent-sdk-core/companion-sandbox"]
+
+[dependencies]
+base64 = { version = "=0.22.1", default-features = false, features = ["alloc"] }
+ai-agent-sdk-core = { path = "../core", version = "=0.1.19", features = ["decision"] }
+getrandom = { version = "=0.4.3", default-features = false }
+reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls-native-roots"] }
+serde_json = "=1.0.157"
+tokio = { version = "=1.54.1", default-features = false, features = ["fs", "io-util", "rt", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "=0.2.191", default-features = false }
+
+[dev-dependencies]
+serde = { version = "=1.0.229", default-features = false, features = ["derive"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["io-util", "macros", "net", "sync"] }
+
+[lints]
+workspace = true

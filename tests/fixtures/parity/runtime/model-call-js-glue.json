@@ -1,0 +1,172 @@
+[
+  {
+    "scenario": "complete",
+    "effects": [
+      "begin",
+      "read",
+      "read",
+      "read",
+      "read"
+    ],
+    "chunks": [
+      "text-delta",
+      "usage",
+      "finish"
+    ],
+    "observation": [
+      "open:sdk.model.call",
+      "capture:start",
+      "span:success",
+      "checkpoint:end"
+    ],
+    "report": {
+      "status": "success",
+      "dispatchState": "unknown",
+      "coverage": "complete",
+      "reported": {
+        "inputTokens": 4,
+        "outputTokens": 2,
+        "totalTokens": 6
+      },
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": true,
+        "acceptedCritical": 2,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "durationMs": 28,
+      "firstOutputMs": 7
+    }
+  },
+  {
+    "scenario": "return",
+    "effects": [
+      "begin",
+      "read",
+      "close"
+    ],
+    "chunks": [
+      "text-delta"
+    ],
+    "observation": [
+      "open:sdk.model.call",
+      "capture:start",
+      "span:aborted",
+      "checkpoint:end"
+    ],
+    "report": {
+      "status": "aborted",
+      "dispatchState": "unknown",
+      "coverage": "missing",
+      "reported": {},
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": true,
+        "acceptedCritical": 2,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "durationMs": 7,
+      "firstOutputMs": 7
+    }
+  },
+  {
+    "scenario": "throw",
+    "effects": [],
+    "chunks": [],
+    "observation": [
+      "open:sdk.model.call",
+      "capture:start",
+      "span:error",
+      "checkpoint:end"
+    ],
+    "errorIdentity": true,
+    "report": {
+      "status": "error",
+      "dispatchState": "not-sent",
+      "coverage": "not-applicable",
+      "reported": {},
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": true,
+        "acceptedCritical": 2,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "durationMs": 0
+    }
+  },
+  {
+    "scenario": "open-error",
+    "effects": [
+      "begin"
+    ],
+    "chunks": [],
+    "observation": [
+      "open:sdk.model.call",
+      "capture:start",
+      "span:error",
+      "checkpoint:end"
+    ],
+    "errorIdentity": true,
+    "report": {
+      "status": "error",
+      "dispatchState": "not-sent",
+      "coverage": "not-applicable",
+      "reported": {},
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": true,
+        "acceptedCritical": 2,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "durationMs": 0
+    }
+  },
+  {
+    "scenario": "read-error",
+    "effects": [
+      "begin",
+      "read",
+      "read",
+      "close"
+    ],
+    "chunks": [
+      "text-delta"
+    ],
+    "observation": [
+      "open:sdk.model.call",
+      "capture:start",
+      "span:error",
+      "checkpoint:end"
+    ],
+    "errorIdentity": true,
+    "report": {
+      "status": "error",
+      "dispatchState": "unknown",
+      "coverage": "missing",
+      "reported": {},
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "local-durable",
+        "complete": true,
+        "acceptedCritical": 2,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "durationMs": 14,
+      "firstOutputMs": 7
+    }
+  }
+]

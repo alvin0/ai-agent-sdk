@@ -1,0 +1,239 @@
+{
+  "questions": [
+    {
+      "id": "scope",
+      "header": "Scope",
+      "question": "Which scope?",
+      "options": [
+        {
+          "label": "Small",
+          "description": "Keep scope small"
+        },
+        {
+          "label": "Large",
+          "description": "Use full scope"
+        }
+      ],
+      "allowFreeForm": true
+    }
+  ],
+  "rows": [
+    {
+      "kind": "answered",
+      "events": [
+        [
+          "start",
+          "user-input",
+          {
+            "toolCallId": "input-call",
+            "data": {
+              "questionCount": 1
+            }
+          }
+        ],
+        [
+          "broker"
+        ],
+        [
+          "user-input-request",
+          null
+        ],
+        [
+          "user-input-response",
+          {
+            "answers": {
+              "scope": {
+                "answers": [
+                  "Small"
+                ]
+              }
+            }
+          }
+        ],
+        [
+          "end",
+          "operation",
+          "success",
+          false
+        ]
+      ],
+      "state": {},
+      "outcome": {
+        "result": {
+          "answers": {
+            "scope": {
+              "answers": [
+                "Small"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "aborted",
+      "events": [
+        [
+          "start",
+          "user-input",
+          {
+            "toolCallId": "input-call",
+            "data": {
+              "questionCount": 1
+            }
+          }
+        ],
+        [
+          "broker"
+        ],
+        [
+          "user-input-request",
+          null
+        ],
+        [
+          "user-input-response",
+          "abort"
+        ],
+        [
+          "concluded"
+        ],
+        [
+          "end",
+          "operation",
+          "aborted",
+          false
+        ]
+      ],
+      "state": {
+        "draftAnswer": "draft",
+        "draftSeq": 2,
+        "completion": {
+          "summary": "confirmed"
+        },
+        "userAborted": true
+      },
+      "outcome": {
+        "result": {
+          "aborted": true
+        }
+      }
+    },
+    {
+      "kind": "timeout",
+      "events": [
+        [
+          "start",
+          "user-input",
+          {
+            "toolCallId": "input-call",
+            "data": {
+              "questionCount": 1
+            }
+          }
+        ],
+        [
+          "broker"
+        ],
+        [
+          "user-input-request",
+          null
+        ],
+        [
+          "user-input-response",
+          "abort"
+        ],
+        [
+          "end",
+          "operation",
+          "aborted",
+          false
+        ]
+      ],
+      "state": {
+        "draftAnswer": "draft",
+        "draftSeq": 2,
+        "completion": {
+          "summary": "confirmed"
+        }
+      },
+      "outcome": {
+        "result": {
+          "answered": false,
+          "reason": "The user did not answer within 0 seconds. Continue without their answer: state the assumption you make for each open question, and do not ask the same questions again in this run."
+        }
+      }
+    },
+    {
+      "kind": "throws",
+      "events": [
+        [
+          "start",
+          "user-input",
+          {
+            "toolCallId": "input-call",
+            "data": {
+              "questionCount": 1
+            }
+          }
+        ],
+        [
+          "broker"
+        ],
+        [
+          "end",
+          "operation",
+          "error",
+          true
+        ]
+      ],
+      "state": {
+        "draftAnswer": "draft",
+        "draftSeq": 2,
+        "completion": {
+          "summary": "confirmed"
+        }
+      },
+      "outcome": {
+        "identity": true
+      }
+    },
+    {
+      "kind": "publish-throws",
+      "events": [
+        [
+          "start",
+          "user-input",
+          {
+            "toolCallId": "input-call",
+            "data": {
+              "questionCount": 1
+            }
+          }
+        ],
+        [
+          "broker"
+        ],
+        [
+          "user-input-request",
+          null
+        ],
+        [
+          "end",
+          "operation",
+          "error",
+          true
+        ]
+      ],
+      "state": {
+        "draftAnswer": "draft",
+        "draftSeq": 2,
+        "completion": {
+          "summary": "confirmed"
+        }
+      },
+      "outcome": {
+        "identity": true
+      }
+    }
+  ]
+}

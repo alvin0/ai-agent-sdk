@@ -1,0 +1,177 @@
+[
+  {
+    "name": "independent byte and item limits",
+    "values": [
+      "a",
+      "é",
+      "abcdefg",
+      "b",
+      "c"
+    ],
+    "maxBytes": 4,
+    "maxItems": 2,
+    "usage": "reported",
+    "batches": [
+      [
+        0,
+        1
+      ],
+      [
+        2
+      ],
+      [
+        3,
+        4
+      ]
+    ],
+    "vectors": [
+      [
+        0.41316880844533443,
+        0.1304769883863628
+      ],
+      [
+        0.17967297043651342,
+        0.6292857634834945
+      ],
+      [
+        0.7452686605975032,
+        0.8447648999281228
+      ],
+      [
+        -0.8156246417202055,
+        -0.09823380783200264
+      ],
+      [
+        -0.5518905641511083,
+        -0.8713427600450814
+      ]
+    ],
+    "usageReport": {
+      "status": "complete",
+      "tokens": {
+        "inputTokens": 6,
+        "totalTokens": 6
+      },
+      "batches": 3,
+      "batchesWithUsage": 3,
+      "providerAttempts": 3,
+      "inputsFromCache": 0,
+      "inputsFromProvider": 5
+    },
+    "warnings": []
+  },
+  {
+    "name": "omitted usage",
+    "values": [
+      "one",
+      "two",
+      "three"
+    ],
+    "maxBytes": 80,
+    "maxItems": 2,
+    "usage": "absent",
+    "batches": [
+      [
+        0,
+        1
+      ],
+      [
+        2
+      ]
+    ],
+    "vectors": [
+      [
+        -0.7331237983889878,
+        0.5539826499298215
+      ],
+      [
+        0.08277423679828644,
+        -0.19022584706544876
+      ],
+      [
+        0.7081933286972344,
+        0.8181571229360998
+      ]
+    ],
+    "usageReport": {
+      "status": "missing",
+      "batches": 2,
+      "batchesWithUsage": 0,
+      "providerAttempts": 2,
+      "inputsFromCache": 0,
+      "inputsFromProvider": 3
+    },
+    "warnings": [
+      {
+        "code": "usage-unreported",
+        "itemIndexes": [
+          0,
+          1
+        ],
+        "message": "provider reported no usage for this batch; no token count was assumed"
+      },
+      {
+        "code": "usage-unreported",
+        "itemIndexes": [
+          2
+        ],
+        "message": "provider reported no usage for this batch; no token count was assumed"
+      }
+    ]
+  },
+  {
+    "name": "malformed usage",
+    "values": [
+      "one",
+      "two"
+    ],
+    "maxBytes": 80,
+    "maxItems": 1,
+    "usage": "inconsistent",
+    "batches": [
+      [
+        0
+      ],
+      [
+        1
+      ]
+    ],
+    "vectors": [
+      [
+        -0.7331237983889878,
+        0.5539826499298215
+      ],
+      [
+        0.08277423679828644,
+        -0.19022584706544876
+      ]
+    ],
+    "usageReport": {
+      "status": "complete",
+      "tokens": {
+        "inputTokens": 2
+      },
+      "batches": 2,
+      "batchesWithUsage": 2,
+      "providerAttempts": 2,
+      "inputsFromCache": 0,
+      "inputsFromProvider": 2
+    },
+    "warnings": [
+      {
+        "code": "usage-malformed",
+        "itemIndexes": [
+          0
+        ],
+        "message": "provider reported usage that could not be read as embedding token counts"
+      },
+      {
+        "code": "usage-malformed",
+        "itemIndexes": [
+          1
+        ],
+        "message": "provider reported usage that could not be read as embedding token counts"
+      }
+    ]
+  }
+]

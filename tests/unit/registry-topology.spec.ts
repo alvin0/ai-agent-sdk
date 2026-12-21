@@ -101,3 +101,15 @@ it('admits candidate occurrences between iterator steps and adapter callbacks', 
   expect(order).toEqual(['first', 'info:shared', 'second'])
   expect(registry.listProviders()).toEqual([{ id: 'nested', name: 'Fake' }])
 })
+
+it('keeps escaped, well-formed and lone-surrogate routes distinct across replacement', () => {
+  const registry = new ModelRegistry()
+  const names = ['\0#1', '\0' + JSON.stringify('\ud800'), '\ud800', '\udc00', '\ud800\udc00', '\ufffd']
+  const release = registry.registerAdapter(names, new Adapter())
+  expect(registry.listProviders().map(row => row.id)).toEqual(names)
+  for (const name of names) expect(registry.retryPolicy(name)).toBeDefined()
+  release.replace([...names].reverse())
+  expect(registry.listProviders().map(row => row.id)).toEqual([...names].reverse())
+  release()
+  expect(registry.listProviders()).toEqual([])
+})

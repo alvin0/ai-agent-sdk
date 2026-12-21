@@ -1,0 +1,221 @@
+[
+  {
+    "seed": 100,
+    "expected": {
+      "steps": [
+        {
+          "index": 0,
+          "outcome": "failure"
+        },
+        {
+          "index": 1,
+          "outcome": "failure"
+        },
+        {
+          "index": 2,
+          "outcome": "failure"
+        },
+        {
+          "index": 3,
+          "outcome": "failure"
+        },
+        {
+          "index": 4,
+          "outcome": "failure"
+        },
+        {
+          "index": 5,
+          "outcome": "failure"
+        },
+        {
+          "index": 6,
+          "outcome": "success"
+        },
+        {
+          "index": 7,
+          "outcome": "failure"
+        }
+      ],
+      "trace": [
+        "member-run-start",
+        "send:0",
+        "member-run-error",
+        "member-run-start",
+        "send:1",
+        "member-run-error",
+        "member-run-start",
+        "send:2",
+        "member-run-error",
+        "member-run-start",
+        "send:3",
+        "member-run-error",
+        "member-run-start",
+        "send:4",
+        "member-run-error",
+        "member-run-start",
+        "send:5",
+        "member-run-error"
+      ],
+      "replies": [
+        "transport rejected",
+        "transport rejected",
+        "transport rejected",
+        "transport rejected",
+        "transport rejected",
+        "transport rejected",
+        "Remote member has too many unsettled sends",
+        "Remote member has too many unsettled sends"
+      ],
+      "outcome": {
+        "kind": "failed",
+        "message": "transport rejected"
+      },
+      "error": "transport rejected"
+    }
+  },
+  {
+    "seed": 12345,
+    "expected": {
+      "steps": [
+        {
+          "index": 0,
+          "outcome": "oversize"
+        },
+        {
+          "index": 1,
+          "outcome": "oversize"
+        },
+        {
+          "index": 2,
+          "outcome": "success"
+        },
+        {
+          "index": 3,
+          "outcome": "success"
+        },
+        {
+          "index": 4,
+          "outcome": "oversize"
+        },
+        {
+          "index": 5,
+          "outcome": "success"
+        },
+        {
+          "index": 6,
+          "outcome": "oversize"
+        },
+        {
+          "index": 7,
+          "outcome": "abort"
+        }
+      ],
+      "trace": [
+        "member-run-start",
+        "send:0",
+        "member-run-error",
+        "member-run-start",
+        "send:1",
+        "member-run-error",
+        "member-run-start",
+        "send:2",
+        "member-run-end",
+        "member-run-start",
+        "send:3",
+        "member-run-end",
+        "member-run-start",
+        "send:4",
+        "member-run-error",
+        "member-run-start",
+        "send:5",
+        "member-run-end"
+      ],
+      "replies": [
+        "linked A2A result exceeds the 128-byte limit",
+        "linked A2A result exceeds the 128-byte limit",
+        "response",
+        "response",
+        "linked A2A result exceeds the 128-byte limit",
+        "response",
+        "Remote member has too many unsettled sends",
+        "Remote member has too many unsettled sends"
+      ],
+      "outcome": {
+        "kind": "completed",
+        "text": "response"
+      },
+      "error": null
+    }
+  },
+  {
+    "seed": 9771,
+    "expected": {
+      "steps": [
+        {
+          "index": 0,
+          "outcome": "failure"
+        },
+        {
+          "index": 1,
+          "outcome": "success"
+        },
+        {
+          "index": 2,
+          "outcome": "abort"
+        },
+        {
+          "index": 3,
+          "outcome": "failure"
+        },
+        {
+          "index": 4,
+          "outcome": "success"
+        },
+        {
+          "index": 5,
+          "outcome": "oversize"
+        },
+        {
+          "index": 6,
+          "outcome": "abort"
+        },
+        {
+          "index": 7,
+          "outcome": "abort"
+        }
+      ],
+      "trace": [
+        "member-run-start",
+        "send:0",
+        "member-run-error",
+        "member-run-start",
+        "send:1",
+        "member-run-end",
+        "member-run-start",
+        "send:3",
+        "member-run-error",
+        "member-run-start",
+        "send:4",
+        "member-run-end",
+        "member-run-start",
+        "send:5",
+        "member-run-error"
+      ],
+      "replies": [
+        "transport rejected",
+        "response",
+        "abort:2",
+        "transport rejected",
+        "response",
+        "linked A2A result exceeds the 128-byte limit",
+        "Remote member has too many unsettled sends",
+        "Remote member has too many unsettled sends"
+      ],
+      "outcome": {
+        "kind": "failed",
+        "message": "linked A2A result exceeds the 128-byte limit"
+      },
+      "error": "linked A2A result exceeds the 128-byte limit"
+    }
+  }
+]

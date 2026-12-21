@@ -1,0 +1,80 @@
+{
+  "inputs": [
+    "Remember these constraints.",
+    "Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. ",
+    "Continue with the next work."
+  ],
+  "milestones": [
+    {
+      "id": "future",
+      "throughSeq": 100,
+      "summary": "Later",
+      "remainingTurns": 4,
+      "compactionCost": 0
+    },
+    {
+      "id": "done",
+      "throughSeq": 2,
+      "summary": "Reviewed the evidence.",
+      "remainingTurns": 4,
+      "compactionCost": 0
+    },
+    {
+      "id": "same",
+      "throughSeq": 2,
+      "summary": "Repeated boundary",
+      "remainingTurns": 4,
+      "compactionCost": 0
+    }
+  ],
+  "commands": [
+    "project",
+    "project",
+    "redact",
+    "project"
+  ],
+  "rows": [
+    {
+      "text": [
+        "Remember these constraints.",
+        "[Completed done: Reviewed the evidence.]",
+        "Continue with the next work."
+      ],
+      "effects": [
+        "done"
+      ],
+      "compacted": 1,
+      "skipped": 2
+    },
+    {
+      "text": [
+        "Remember these constraints.",
+        "[Completed done: Reviewed the evidence.]",
+        "Continue with the next work."
+      ],
+      "effects": [],
+      "compacted": 1,
+      "skipped": 2
+    },
+    {
+      "text": [
+        "Remember these constraints.",
+        "Redacted evidence",
+        "Continue with the next work."
+      ],
+      "effects": [],
+      "compacted": 1,
+      "skipped": 2
+    },
+    {
+      "text": [
+        "Remember these constraints.",
+        "Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. Repeated evidence. ",
+        "Continue with the next work."
+      ],
+      "effects": [],
+      "compacted": 1,
+      "skipped": 2
+    }
+  ]
+}

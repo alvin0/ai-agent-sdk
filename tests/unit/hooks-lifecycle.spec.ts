@@ -38,6 +38,44 @@ const agent = defineAgent({ id: 'hook-fixture', mode: 'basic', provider: 'fixtur
   instructions: 'Follow request.', compaction: false })
 
 describe('lifecycle hooks through an agent session', () => {
+  it('preserves a pre-tool lifecycle stop as the terminal reason', async () => {
+    const { registry, requests } = setup(tool('write'))
+    const execute = vi.fn(() => 'unexpected')
+    const session = agent.createSession({
+      registry,
+      tools: [defineTool({ name: 'write', description: 'Write', parameters: { type: 'object' }, execute })],
+      lifecycleHooks: { PreToolUse: [{ handler: () => ({ continue: false, stopReason: 'cancel this run' }) }] },
+    })
+    await expect(session.run('go')).rejects.toMatchObject({
+      code: 'LIFECYCLE_HOOK_STOP', message: 'cancel this run',
+    })
+    expect(execute).not.toHaveBeenCalled()
+    expect(requests).toHaveLength(1)
+    await session.close()
+  })
+
+  it('delivers one permission denial with its originating policy', async () => {
+    const { registry } = setup(tool('write'), stop('done'))
+    const execute = vi.fn(() => 'unexpected')
+    const denied = vi.fn()
+    const session = agent.createSession({
+      registry,
+      tools: [defineTool({ name: 'write', description: 'Write', parameters: { type: 'object' }, execute })],
+      lifecycleHooks: {
+        PreToolUse: [{ handler: () => ({ decision: 'ask' }) }],
+        PermissionRequest: [{ handler: () => ({ decision: 'deny' }) }],
+        PermissionDenied: [{ handler: denied }],
+      },
+    })
+    await session.run('go')
+    expect(denied).toHaveBeenCalledTimes(1)
+    expect(denied).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'write', toolCallId: 'write', reason: 'permission denied by hook', by: 'hook',
+    }))
+    expect(execute).not.toHaveBeenCalled()
+    await session.close()
+  })
+
   it('isolates nested tool arguments across hooks and dispatch', async () => {
     const { registry } = setup(tool('write', { target: { path: 'original' } }), stop('finished'))
     const observed = vi.fn()

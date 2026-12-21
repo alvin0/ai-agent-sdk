@@ -1,0 +1,71 @@
+{
+  "result": [
+    {
+      "message": "SDK integration operation started",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "logical-start"
+    },
+    {
+      "message": "SDK integration attempt started",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "attempt-start",
+      "attemptNumber": 1
+    },
+    {
+      "message": "SDK integration operation failed",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "attempt-terminal",
+      "attemptNumber": 1,
+      "status": "error",
+      "errorCode": "MCP_REQUEST_ID_REUSED"
+    },
+    {
+      "message": "SDK integration operation failed",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "logical-terminal",
+      "status": "error",
+      "errorCode": "MCP_REQUEST_ID_REUSED"
+    },
+    {
+      "message": "SDK integration operation started",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "logical-start"
+    },
+    {
+      "message": "SDK integration attempt started",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "attempt-start",
+      "attemptNumber": 1
+    },
+    {
+      "message": "SDK integration operation completed",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "attempt-terminal",
+      "attemptNumber": 1,
+      "status": "success"
+    },
+    {
+      "message": "SDK integration operation completed",
+      "integrationSchemaVersion": 1,
+      "integrationFamily": "mcp-stdio-server",
+      "integrationOperation": "request",
+      "kind": "logical-terminal",
+      "status": "success"
+    }
+  ],
+  "active": 0
+}

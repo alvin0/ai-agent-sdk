@@ -1,0 +1,33 @@
+{
+  "input": {
+    "correlation": {
+      "traceId": "11111111111111111111111111111111",
+      "spanId": "2222222222222222",
+      "parentSpanId": "3333333333333333",
+      "runId": "recorded-run",
+      "modelCallId": "recorded-model-call"
+    },
+    "traceparent": "00-11111111111111111111111111111111-2222222222222222-00"
+  },
+  "output": {
+    "correlation": {
+      "traceId": "11111111111111111111111111111111",
+      "spanId": "2222222222222222",
+      "parentSpanId": "3333333333333333",
+      "runId": "recorded-run",
+      "modelCallId": "recorded-model-call"
+    },
+    "traceparent": "00-11111111111111111111111111111111-2222222222222222-00"
+  },
+  "endArgs": [
+    "success",
+    "2026-04-12T10:11:12.000Z",
+    7.5
+  ],
+  "call": [
+    true,
+    "success",
+    "2026-04-12T10:11:12.000Z",
+    7.5
+  ]
+}

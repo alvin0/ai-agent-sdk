@@ -1,3 +1,5 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /**
  * Turn-scoped model-visible context sections.
  *
@@ -23,28 +25,28 @@ export interface ContextSectionState {
    * other value replaces the live node. A content digest is the usual choice;
    * a monotonic counter works when the producer already tracks versions.
    */
-  readonly revision: string
+  readonly revision: string;
   /** Exact model-facing text. The loop never trims, wraps, or rewrites it. */
-  readonly text: string
+  readonly text: string;
 }
 
 /** One tool call committed since the previous resolve. */
 export interface ContextToolTouch {
-  readonly toolName: string
+  readonly toolName: string;
   /** Verbatim provider arguments; a section parses only what it recognizes. */
-  readonly rawArguments: string
+  readonly rawArguments: string;
   /** Whether the call ended in a tool failure. */
-  readonly failed: boolean
+  readonly failed: boolean;
 }
 
 export interface ContextSectionResolveInput {
-  readonly signal: AbortSignal
+  readonly signal: AbortSignal;
   /** 0 before the first model round of the turn, then one per completed step. */
-  readonly step: number
+  readonly step: number;
   /** Tool calls committed since the previous resolve, in model order. */
-  readonly touches: readonly ContextToolTouch[]
+  readonly touches: readonly ContextToolTouch[];
   /** The state currently on the model surface, when this section has one. */
-  readonly current: ContextSectionState | undefined
+  readonly current: ContextSectionState | undefined;
   /**
    * Who is asking, so a section instance shared by several agents can keep its
    * state apart.
@@ -56,13 +58,13 @@ export interface ContextSectionResolveInput {
    * into another's context. Both fields are absent for a bare `runTurn` that
    * was given no trace identity.
    */
-  readonly scope: ContextSectionScope
+  readonly scope: ContextSectionScope;
 }
 
 /** Stable identity of the conversation a resolve belongs to. */
 export interface ContextSectionScope {
-  readonly agentId: string | undefined
-  readonly conversationId: string | undefined
+  readonly agentId: string | undefined;
+  readonly conversationId: string | undefined;
 }
 
 /**
@@ -80,15 +82,14 @@ export interface ContextSectionScope {
  */
 export interface ContextSection {
   /** Kebab-case identity, unique within one turn. */
-  readonly id: string
+  readonly id: string;
   /**
    * Recompute this section.
    *
    * Return the same revision to leave the surface untouched, a new state to
    * replace it, or `undefined` to retract the section entirely.
    */
-  resolve(input: ContextSectionResolveInput):
-  | ContextSectionState | undefined | Promise<ContextSectionState | undefined>
+  resolve(input: ContextSectionResolveInput): ContextSectionState | undefined | Promise<ContextSectionState | undefined>;
   /**
    * Replaces the live node when a section that had one retracts.
    *
@@ -96,5 +97,5 @@ export interface ContextSection {
    * message saying the earlier text no longer applies. Defaults to a generic
    * line naming the section id.
    */
-  readonly retractionText?: string
+  readonly retractionText?: string;
 }

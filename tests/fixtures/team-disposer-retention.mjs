@@ -1,14 +1,17 @@
+import './core-source-rust-runtime.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { setImmediate } from 'node:timers/promises'
 
 const tree = fileURLToPath(new URL('../../', import.meta.url))
 const { AgentTeam } = await import(pathToFileURL(`${tree}/packages/core/src/agent/team/team.ts`))
+const { teamInternals } = await import(pathToFileURL(`${tree}/packages/core/src/agent/team/team-internal.ts`))
 if (!global.gc) throw new Error('Use --expose-gc')
 const count = 100
 const payloadBytes = 64 * 1024
 const held = []
 const probes = new Map()
 const team = new AgentTeam()
+const { guardWake, guardWait } = teamInternals(team)
 function payload(name) {
   const value = { bytes: new Uint8Array(payloadBytes) }
   const refs = probes.get(name) ?? []
@@ -22,11 +25,11 @@ function addCases(index) {
   unsubscribe()
   held.push(unsubscribe)
   const wakePayload = payload('wake-guard')
-  const removeWake = team.guardWake(() => void wakePayload.bytes.length)
+  const removeWake = guardWake(() => void wakePayload.bytes.length)
   removeWake()
   held.push(removeWake)
   const waitPayload = payload('wait-guard')
-  const removeWait = team.guardWait(() => void waitPayload.bytes.length)
+  const removeWait = guardWait(() => void waitPayload.bytes.length)
   removeWait()
   held.push(removeWait)
   const remotePayload = payload('remote-transport')

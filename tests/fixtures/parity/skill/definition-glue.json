@@ -1,0 +1,131 @@
+[
+  {
+    "input": {
+      "id": "example",
+      "description": "Description",
+      "instructions": "Instructions"
+    },
+    "definition": {
+      "kind": "skill",
+      "id": "example",
+      "name": "example",
+      "description": "Description",
+      "instructions": "Instructions",
+      "resources": {},
+      "resourceManifest": [],
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": true
+      },
+      "source": "runtime",
+      "provider": "inline"
+    },
+    "summary": {
+      "id": "example",
+      "name": "example",
+      "description": "Description",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": true
+      },
+      "source": "runtime",
+      "provider": "inline"
+    }
+  },
+  {
+    "input": {
+      "id": "override",
+      "name": "Override",
+      "description": "Description",
+      "instructions": "Instructions",
+      "whenToUse": "Here",
+      "provider": "example",
+      "source": "fixture",
+      "path": "/fixture",
+      "invocation": {
+        "modelInvocable": false
+      },
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "fixture"
+      },
+      "metadata": {
+        "owners": [
+          "example"
+        ]
+      },
+      "resources": {
+        "b": "😀",
+        "a": "text"
+      },
+      "resourceManifest": [
+        {
+          "path": "c",
+          "sizeBytes": 2
+        },
+        {
+          "path": "b",
+          "sizeBytes": 12
+        }
+      ]
+    },
+    "definition": {
+      "kind": "skill",
+      "id": "override",
+      "name": "Override",
+      "description": "Description",
+      "whenToUse": "Here",
+      "instructions": "Instructions",
+      "resources": {
+        "b": "😀",
+        "a": "text"
+      },
+      "resourceManifest": [
+        {
+          "path": "a",
+          "sizeChars": 4
+        },
+        {
+          "path": "b",
+          "sizeChars": 2
+        },
+        {
+          "path": "c",
+          "sizeBytes": 2
+        }
+      ],
+      "invocation": {
+        "modelInvocable": false,
+        "userInvocable": true
+      },
+      "source": "fixture",
+      "provider": "example",
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "fixture"
+      },
+      "path": "/fixture",
+      "metadata": {
+        "owners": [
+          "example"
+        ]
+      }
+    },
+    "summary": {
+      "id": "override",
+      "name": "Override",
+      "description": "Description",
+      "whenToUse": "Here",
+      "invocation": {
+        "modelInvocable": false,
+        "userInvocable": true
+      },
+      "source": "fixture",
+      "provider": "example",
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "fixture"
+      }
+    }
+  }
+]

@@ -1,0 +1,309 @@
+[
+  {
+    "kind": "allow",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "permission"
+      ]
+    ],
+    "outcome": {
+      "result": null,
+      "args": {
+        "value": 1
+      }
+    }
+  },
+  {
+    "kind": "deny",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "permission"
+      ],
+      [
+        "denied",
+        "permission denied",
+        "interceptor"
+      ]
+    ],
+    "outcome": {
+      "result": {
+        "kind": "final",
+        "result": {
+          "isError": true,
+          "error": {
+            "message": "permission denied",
+            "code": "TOOL_DENIED"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Error: permission denied"
+            }
+          ]
+        }
+      },
+      "args": {
+        "value": 1
+      }
+    }
+  },
+  {
+    "kind": "abort",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "permission"
+      ]
+    ],
+    "outcome": {
+      "name": "ToolError",
+      "code": "TOOL_ABORTED",
+      "message": "permission aborted by hook"
+    }
+  },
+  {
+    "kind": "broker-allow",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "broker"
+      ],
+      [
+        "published"
+      ],
+      [
+        "settled",
+        "success",
+        false
+      ]
+    ],
+    "outcome": {
+      "result": null,
+      "args": {
+        "value": 1
+      }
+    }
+  },
+  {
+    "kind": "broker-deny",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "broker"
+      ],
+      [
+        "published"
+      ],
+      [
+        "settled",
+        "success",
+        false
+      ],
+      [
+        "denied",
+        "review",
+        "approver"
+      ]
+    ],
+    "outcome": {
+      "result": {
+        "kind": "final",
+        "result": {
+          "isError": true,
+          "error": {
+            "message": "review",
+            "code": "TOOL_DENIED"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Error: review"
+            }
+          ]
+        }
+      },
+      "args": {
+        "value": 1
+      }
+    }
+  },
+  {
+    "kind": "broker-throws",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "broker"
+      ]
+    ],
+    "outcome": {
+      "same": true
+    }
+  },
+  {
+    "kind": "publish-throws",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "broker"
+      ],
+      [
+        "published"
+      ],
+      [
+        "settled",
+        "error",
+        true
+      ]
+    ],
+    "outcome": {
+      "same": true
+    }
+  },
+  {
+    "kind": "replace",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "permission"
+      ],
+      [
+        "parse",
+        {
+          "value": 2
+        }
+      ],
+      [
+        "before",
+        {
+          "value": 2
+        }
+      ]
+    ],
+    "outcome": {
+      "result": null,
+      "args": {
+        "value": 2
+      }
+    }
+  },
+  {
+    "kind": "replace-invalid",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "permission"
+      ],
+      [
+        "parse",
+        {
+          "value": 3
+        }
+      ]
+    ],
+    "outcome": {
+      "result": {
+        "kind": "final",
+        "result": {
+          "isError": true,
+          "error": {
+            "message": "invalid arguments: a policy supplied invalid replacement arguments",
+            "code": "INVALID_ARGUMENTS"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Error: invalid arguments: a policy supplied invalid replacement arguments"
+            }
+          ]
+        }
+      },
+      "args": {
+        "value": 1
+      }
+    }
+  },
+  {
+    "kind": "missing",
+    "order": [
+      [
+        "before",
+        {
+          "value": 1
+        }
+      ],
+      [
+        "denied",
+        "review",
+        "approver"
+      ]
+    ],
+    "outcome": {
+      "result": {
+        "kind": "final",
+        "result": {
+          "isError": true,
+          "error": {
+            "message": "review",
+            "code": "TOOL_DENIED"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Error: review"
+            }
+          ]
+        }
+      },
+      "args": {
+        "value": 1
+      }
+    }
+  }
+]

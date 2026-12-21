@@ -44,3 +44,8 @@ impl Default for OutputSchemaValidator {
         Self::new()
     }
 }
+
+#[wasm_bindgen(js_name = toolOutputSchemaSupported)]
+pub fn tool_output_schema_supported(schema: &[f64]) -> bool {
+    schema_tree::supports(schema)
+}

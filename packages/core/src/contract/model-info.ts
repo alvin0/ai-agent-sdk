@@ -1,3 +1,5 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /**
  * Metadata an adapter reports about the routes and models it serves.
  *
@@ -7,20 +9,19 @@
 import type { ReasoningEffortId } from '../primitives/brand.ts'
 import type { NativeToolName } from './tool.ts'
 import type { SupportSafeError } from '../support-safe/error.ts'
-
 /** Display metadata for one registered provider route. */
 export interface ProviderInfo {
   /** Route key used by {@link GenerateOptions.provider}. */
-  id: string
+  id: string;
   /** Human-readable provider name for selectors and diagnostics. */
-  name: string
+  name: string;
 }
 
 /** Merge-extensible model input-modality vocabulary. */
 export interface ModelModalityMap {
-  text: 'text'
-  image: 'image'
-  document: 'document'
+  text: 'text';
+  image: 'image';
+  document: 'document';
 }
 
 /** Any declared model input modality. */
@@ -35,13 +36,13 @@ export type ModelModality = ModelModalityMap[keyof ModelModalityMap]
  */
 export interface ModelInfo {
   /** Provider route that owns this entry. */
-  provider: string
+  provider: string;
   /** Model id passed to {@link GenerateOptions.model}. */
-  id: string
+  id: string;
   /** Human-readable name for selectors. */
-  name: string
+  name: string;
   /** Optional user-facing distinction from otherwise similar models. */
-  description?: string
+  description?: string;
   /**
    * Accepted request modalities.
    *
@@ -49,11 +50,11 @@ export interface ModelInfo {
    * capability claim, and the registry acts on it by projecting images and
    * documents to text.
    */
-  inputModalities?: readonly ModelModality[]
+  inputModalities?: readonly ModelModality[];
   /** Modalities this model route may return, directly or through native tools. */
-  outputModalities?: readonly ModelModality[]
+  outputModalities?: readonly ModelModality[];
   /** Provider-native tools explicitly supported; omission means unknown. */
-  nativeTools?: readonly NativeToolName[]
+  nativeTools?: readonly NativeToolName[];
 }
 
 /**
@@ -67,35 +68,35 @@ export interface ModelInfo {
  */
 export interface RuntimeDefaults {
   /** Combined request/response budget assumed when a route names none. */
-  readonly contextWindow?: number
+  readonly contextWindow?: number;
   /** Output cap sent when neither the caller nor the route names one. */
-  readonly maxTokens?: number
+  readonly maxTokens?: number;
   /** Accepted request modalities assumed when a route names none. */
-  readonly inputModalities?: readonly ModelModality[]
+  readonly inputModalities?: readonly ModelModality[];
 }
 
 /** Provider-owned context capacity for one exact model route. */
 export interface ModelContext {
   /** Operating budget for combined request and response tokens. */
-  contextWindow: number
+  contextWindow: number;
   /** Known technical ceiling, independent of the operating budget. */
-  maxContextWindow?: number
+  maxContextWindow?: number;
   /** Provider/model operating default before an explicit override. */
-  defaultContextWindow?: number
+  defaultContextWindow?: number;
   /** Input-token threshold above which long-context pricing may apply. */
-  standardPriceInputTokens?: number
+  standardPriceInputTokens?: number;
   /** Advisory warning, not a prediction of actual billed token counts. */
-  pricingWarning?: 'extended-context-may-cost-more'
+  pricingWarning?: 'extended-context-may-cost-more';
 }
 
 /** Display metadata for one adapter-owned reasoning effort. */
 export interface ReasoningEffortInfo {
   /** Opaque stable value accepted by {@link GenerateOptions.reasoningEffort}. */
-  id: ReasoningEffortId
+  id: ReasoningEffortId;
   /** Human-readable effort name. */
-  name: string
+  name: string;
   /** Optional user-facing distinction from otherwise similar efforts. */
-  description?: string
+  description?: string;
 }
 
 /**
@@ -108,35 +109,35 @@ export interface ReasoningEffortInfo {
  */
 export interface ModelReasoningInfo {
   /** Supported efforts, in adapter-preferred display order. */
-  efforts: readonly ReasoningEffortInfo[]
+  efforts: readonly ReasoningEffortInfo[];
 }
 
 /** Exact-route model metadata, resolved by the adapter that owns the route. */
 export interface ResolvedModelInfo extends ModelInfo {
   /** Provider-owned context capacity, when known. */
-  context?: ModelContext
+  context?: ModelContext;
   /** Per-request output cap materialized when the caller omits one. */
-  defaultMaxTokens?: number
+  defaultMaxTokens?: number;
   /** Hard provider/model output ceiling; explicit requests above it are rejected. */
-  maxOutputTokens?: number
+  maxOutputTokens?: number;
   /** Selectable reasoning levels, when the route exposes any. */
-  reasoning?: ModelReasoningInfo
+  reasoning?: ModelReasoningInfo;
 }
 
 export type ModelCatalogState = 'static' | 'fresh' | 'empty' | 'stale' | 'unavailable'
 
 export interface ModelCatalogOptions {
-  readonly signal?: AbortSignal
-  readonly refresh?: 'if-stale' | 'force'
+  readonly signal?: AbortSignal;
+  readonly refresh?: 'if-stale' | 'force';
 }
 
 export interface ModelCatalogSnapshot {
-  readonly provider: ProviderInfo
-  readonly state: ModelCatalogState
-  readonly revision: string
-  readonly models: readonly ModelInfo[]
-  readonly observedAt: string
-  readonly expiresAt?: string
-  readonly retryAt?: string
-  readonly error?: SupportSafeError
+  readonly provider: ProviderInfo;
+  readonly state: ModelCatalogState;
+  readonly revision: string;
+  readonly models: readonly ModelInfo[];
+  readonly observedAt: string;
+  readonly expiresAt?: string;
+  readonly retryAt?: string;
+  readonly error?: SupportSafeError;
 }

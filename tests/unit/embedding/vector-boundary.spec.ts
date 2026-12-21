@@ -44,3 +44,24 @@ it('rejects typed-array values and gives the first invalid value priority over l
     index: 1, get values(): never { throw untouched },
   }] })).toThrowError(expect.objectContaining({ code: 'EMBEDDING_VECTOR_VALUE_INVALID', itemIndexes: [0] }))
 })
+
+it('closes an adapter-defined value iterator at the first non-finite value', () => {
+  const values = [1, 2]
+  const reads: string[] = []
+  Object.defineProperty(values, Symbol.iterator, {
+    value: function* () {
+      try {
+        reads.push('first')
+        yield Number.POSITIVE_INFINITY
+        reads.push('unread')
+        yield 2
+      } finally {
+        reads.push('closed')
+      }
+    },
+  })
+  expect(() => validateBatchResult(sameBatch, { vectors: [{ index: 0, values }] })).toThrowError(
+    expect.objectContaining({ code: 'EMBEDDING_VECTOR_VALUE_INVALID', itemIndexes: [0] }),
+  )
+  expect(reads).toEqual(['first', 'closed'])
+})

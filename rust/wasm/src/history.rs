@@ -2,7 +2,7 @@ use ai_agent_sdk_core::history::{
     HistoryIndex as Index, validate_history_end_fields as validate_end, validate_history_metadata as validate,
     validate_history_prune_fields as validate_prune, validate_history_tool_fields as validate_tool,
 };
-use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::prelude::{JsError, JsValue, wasm_bindgen};
 
 #[derive(Default)]
 #[wasm_bindgen]
@@ -131,4 +131,45 @@ pub fn validate_history_prune_fields(original: f64, seq: f64, before: f64, after
 #[wasm_bindgen(js_name = validateHistoryEndFields)]
 pub fn validate_history_end_fields(threshold: f64, non_compactable: f64, backoff: f64, cooldown: f64) -> u32 {
     validate_end(threshold, non_compactable, backoff, cooldown)
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(typescript_type = "(kind: string, payload: string) => string")]
+    pub type AgentPolicyEffect;
+
+    #[wasm_bindgen(method, catch, js_name = call)]
+    pub(crate) fn invoke(
+        effect: &AgentPolicyEffect,
+        receiver: &JsValue,
+        kind: &str,
+        payload: &str,
+    ) -> Result<String, JsValue>;
+}
+
+#[wasm_bindgen(js_name = agentPolicy)]
+pub fn agent_policy(operation: &str, input: &str, effect: &AgentPolicyEffect) -> Result<String, JsError> {
+    ai_agent_sdk_core::agent_policy::binding(operation, input, |kind, payload| {
+        effect
+            .invoke(&JsValue::NULL, kind, &payload)
+            .map_err(|_| "Synchronous Core host effect failed".to_owned())
+    })
+    .map_err(|error| JsError::new(&error.to_string()))
+}
+
+#[wasm_bindgen(js_name = leafPolicy)]
+pub fn leaf_policy(operation: &str, input: &str, effect: &AgentPolicyEffect) -> Result<String, JsError> {
+    ai_agent_sdk_core::leaf::binding(operation, input, |kind, payload| {
+        effect
+            .invoke(&JsValue::NULL, kind, &payload)
+            .map_err(|_| "Synchronous Core host effect failed".to_owned())
+    })
+    .map_err(|error| JsError::new(&error.to_string()))
+}
+
+#[wasm_bindgen(js_name = historyCheckBytes)]
+pub fn history_check_bytes(sizes: &[f64], total: f64, max_entry_bytes: f64, max_bytes: f64) -> Box<[f64]> {
+    ai_agent_sdk_core::history::storage::check_bytes(sizes, total, max_entry_bytes, max_bytes)
+        .to_vec()
+        .into_boxed_slice()
 }

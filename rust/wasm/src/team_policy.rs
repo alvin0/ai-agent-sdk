@@ -46,6 +46,12 @@ extern "C" {
     #[wasm_bindgen(typescript_type = "(fact: number) => boolean")]
     pub type ProgressReader;
 
+    #[wasm_bindgen(typescript_type = "(kind: string, payload: string) => string")]
+    pub type SurfaceEffect;
+
+    #[wasm_bindgen(method, catch, js_name = call)]
+    fn apply(effect: &SurfaceEffect, receiver: &JsValue, kind: &str, payload: &str) -> Result<String, JsValue>;
+
     #[wasm_bindgen(method, catch, js_name = call)]
     fn invoke(reader: &ProgressReader, receiver: &JsValue, fact: u32) -> Result<bool, JsValue>;
 }
@@ -63,4 +69,28 @@ pub fn team_progress_report_action(busy: bool, elapsed: f64, stall_threshold: f6
 #[wasm_bindgen(js_name = teamProgressStopBlocks)]
 pub fn team_progress_stop_blocks(reason: &str) -> bool {
     interop::team_progress_stop_blocks(reason)
+}
+
+#[derive(Default)]
+#[wasm_bindgen]
+pub struct TeamSurface {
+    inner: ai_agent_sdk_core::team::TeamSurface,
+}
+
+#[wasm_bindgen]
+impl TeamSurface {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn dispatch(&self, operation: &str, input: &str, effect: &SurfaceEffect) -> Result<String, JsValue> {
+        self.inner
+            .binding(operation, input, |kind, payload| {
+                effect
+                    .apply(&JsValue::NULL, kind, &payload)
+                    .map_err(|_| "Synchronous Core team host effect failed".into())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
 }

@@ -1,0 +1,19 @@
+[
+  {
+    "fail": false,
+    "trace": [
+      "exchangeAuthorization",
+      "closeAuthorization",
+      "reconnectAuthorized"
+    ],
+    "error": null
+  },
+  {
+    "fail": true,
+    "trace": [
+      "exchangeAuthorization",
+      "closeAuthorization"
+    ],
+    "error": "fixture exchange failed"
+  }
+]

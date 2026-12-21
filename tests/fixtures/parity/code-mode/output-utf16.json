@@ -1,0 +1,4 @@
+{
+  "args": "[{\"logs\":[\"\\ud800\",\"\",\"ignored\"],\"error\":{\"code\":\"E\\udfff\",\"message\":\"\\udc00\"}},{\"maxLogBytes\":9,\"maxResultBytes\":16},[{\"name\":\"sample\",\"calls\":1,\"failed\":1}]]",
+  "expected": "{\"toolsUsed\":[{\"name\":\"sample\",\"calls\":1,\"failed\":1}],\"logs\":[\"\\ud800\",\"\"],\"logsDropped\":{\"entries\":1,\"bytes\":7},\"error\":{\"code\":\"E\\udfff\",\"message\":\"\\udc00\"}}"
+}

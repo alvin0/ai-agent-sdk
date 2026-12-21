@@ -28,6 +28,43 @@ impl ToolReminderBudget {
             0.0
         }
     }
+
+    #[must_use]
+    pub(crate) fn notice(&self, cursor: f64) -> Option<String> {
+        let mut maximum = ryu_js::Buffer::new();
+        let maximum = maximum.format(self.limit);
+        let mut value = ryu_js::Buffer::new();
+        if cursor > 0.0 {
+            let remaining = value.format(self.limit - self.used);
+            let continuation = if self.hard_limit {
+                concat!(
+                    "verification. When the budget runs out no further work call will run, ",
+                    "so finish with what you can still verify.",
+                )
+            } else {
+                "verification. Past the budget you are expected to be wrapping up, not opening new lines of work."
+            };
+            return Some(format!(
+                concat!(
+                    "Tool budget: {} of {} calls remain in this turn. Stop broad exploration, ",
+                    "make the necessary edits, and reserve calls for {}",
+                ),
+                remaining, maximum, continuation,
+            ));
+        }
+        if cursor < 0.0 {
+            let used = value.format(self.used);
+            return Some(format!(
+                concat!(
+                    "Tool budget spent: {} calls made against a budget of {}. Do not start new substantive work. ",
+                    "Finish what is in flight, verify what you can, and answer — ",
+                    "stating plainly what is unverified or unfinished.",
+                ),
+                used, maximum,
+            ));
+        }
+        None
+    }
 }
 
 /// The host keeps four mutable scalar facts in front of its immutable thresholds.
@@ -61,6 +98,35 @@ pub fn step_reminder_due<E>(work_steps: f64, remaining: impl FnOnce() -> Result<
         return remaining().map(|remaining| remaining <= 2.0);
     }
     Ok(false)
+}
+
+pub(crate) fn token_notice(limit: f64, used: f64, cursor: f64) -> String {
+    let mut remaining = ryu_js::Buffer::new();
+    let left = remaining.format((limit - used).max(0.0));
+    let mut maximum_buffer = ryu_js::Buffer::new();
+    let maximum = maximum_buffer.format(limit);
+    let action = if cursor >= 2.0 {
+        "Stop broad exploration."
+    } else {
+        "Prioritize outstanding verification and reporting."
+    };
+    format!(
+        "Token budget: {left} of {maximum} aggregate tokens remain. Each request also spends input tokens \
+             on the accumulated context. {action} Reserve capacity for the required self-check, honest todo \
+             reconciliation and substantive final report. State unavailable evidence and unfinished work; \
+             do not claim it is verified. No extra model call is allowed after the hard token limit."
+    )
+}
+
+pub(crate) fn step_notice(remaining: u64) -> String {
+    format!(
+        concat!(
+            "{} work steps remain. Finish essential verification, update any task list honestly, ",
+            "and submit the result if required. Summarize findings, evidence, and unfinished work; ",
+            "do not start new exploration.",
+        ),
+        remaining,
+    )
 }
 
 #[cfg(test)]

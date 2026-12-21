@@ -1,28 +1,28 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 import type { TeamWakeState } from '../../internal/rust-runtime/index.ts'
 import type { TeamSessionPort, TeamToolAccess } from './contracts.ts'
 import type { AgentMemberOutcome, LinkAgentOptions } from './types.ts'
-
 export interface LocalMemberRuntime {
-  slotReleased: boolean
-  readonly kind: 'local'
-  readonly name: string
-  readonly description?: string
-  readonly instructions?: string
-  readonly role: 'lead' | 'peer'
+  readonly kind: 'local';
+  readonly name: string;
+  readonly description?: string;
+  readonly instructions?: string;
+  readonly role: 'lead' | 'peer';
   /** Which team verbs it was attached with; shapes its routing guidance. */
-  readonly access: TeamToolAccess | false
-  readonly session: TeamSessionPort
-  readonly wakeState: TeamWakeState
-  wakeTask: Promise<void> | undefined
-  wakeController: AbortController | undefined
-  error: string | undefined
+  readonly access: TeamToolAccess | false;
+  readonly session: TeamSessionPort;
+  readonly wakeState?: TeamWakeState;
+  wakeTask: Promise<void> | undefined;
+  wakeController: AbortController | undefined;
+  error: string | undefined;
   /** How its last run ended, for a coordinator that did not await the run. */
-  outcome: AgentMemberOutcome | undefined
+  outcome: AgentMemberOutcome | undefined;
   /**
    * Set while the host is holding this member back, and resolved when it lets
    * it start. See {@link AgentTeam.markPending}.
    */
-  pendingStart: Promise<void> | undefined
+  pendingStart: Promise<void> | undefined;
   /**
    * Aborted when the user steers something into this member mid-turn.
    *
@@ -33,22 +33,20 @@ export interface LocalMemberRuntime {
    * reason. Replaced after each notification, so one interruption ends one
    * wait.
    */
-  steerController: AbortController | undefined
+  steerController: AbortController | undefined;
 }
 
 export interface RemoteMemberRuntime {
-  outcome?: AgentMemberOutcome
-  readonly kind: 'remote'
-  readonly name: string
-  readonly description?: string
-  readonly role: 'peer'
-  readonly transport: LinkAgentOptions['transport']
-  tail: Promise<void>
-  pending: number
-  readonly controllers: Set<AbortController>
-  error: string | undefined
+  outcome?: AgentMemberOutcome;
+  readonly kind: 'remote';
+  readonly name: string;
+  readonly description?: string;
+  readonly role: 'peer';
+  readonly transport: LinkAgentOptions['transport'];
+  tail: Promise<void>;
+  pending: number;
+  readonly controllers: Set<AbortController>;
+  error: string | undefined;
 }
 
 export type AddressableMember = LocalMemberRuntime | RemoteMemberRuntime
-
-

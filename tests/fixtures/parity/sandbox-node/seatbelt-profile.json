@@ -1,0 +1,148 @@
+[
+  {
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "workspace-write",
+      "network": "allow-all",
+      "entries": [
+        {
+          "path": "/fixture/masked",
+          "access": "deny"
+        },
+        {
+          "path": "/fixture/masked/nested",
+          "access": "write"
+        },
+        {
+          "path": "/fixture/masked/nested/file",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {
+      "protectSubpaths": false,
+      "deniedPaths": [
+        "/fixture/absent"
+      ]
+    },
+    "aliases": [
+      "/fixture/alias"
+    ],
+    "expected": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\")) (allow file-write* (subpath \"/fixture\")) (allow file-read* (subpath \"/fixture\")) (deny file-write* (subpath \"/fixture/absent\")) (deny file-read* (subpath \"/fixture/absent\")) (deny network-outbound (subpath \"/fixture/absent\")) (deny file-write* (subpath \"/fixture/masked\")) (deny file-read* (subpath \"/fixture/masked\")) (deny network-outbound (subpath \"/fixture/masked\")) (allow file-write* (subpath \"/fixture/masked/nested\")) (allow file-read* (subpath \"/fixture/masked/nested\")) (deny file-write* (subpath \"/fixture/masked/nested/file\")) (deny file-read* (subpath \"/fixture/masked/nested/file\")) (deny network-outbound (subpath \"/fixture/masked/nested/file\")) (deny file-write* (literal \"/fixture/alias\"))"
+    ],
+    "probe": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\"))",
+      "true"
+    ],
+    "network": "none"
+  },
+  {
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "workspace-write",
+      "network": "loopback",
+      "entries": [
+        {
+          "path": "/fixture/masked",
+          "access": "deny"
+        },
+        {
+          "path": "/fixture/masked/nested",
+          "access": "write"
+        },
+        {
+          "path": "/fixture/masked/nested/file",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {
+      "protectSubpaths": false,
+      "deniedPaths": [
+        "/fixture/absent"
+      ]
+    },
+    "aliases": [
+      "/fixture/alias"
+    ],
+    "expected": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\")) (deny network*) (allow network* (remote ip \"localhost:*\")) (allow file-write* (subpath \"/fixture\")) (allow file-read* (subpath \"/fixture\")) (deny file-write* (subpath \"/fixture/absent\")) (deny file-read* (subpath \"/fixture/absent\")) (deny network-outbound (subpath \"/fixture/absent\")) (deny file-write* (subpath \"/fixture/masked\")) (deny file-read* (subpath \"/fixture/masked\")) (deny network-outbound (subpath \"/fixture/masked\")) (allow file-write* (subpath \"/fixture/masked/nested\")) (allow file-read* (subpath \"/fixture/masked/nested\")) (deny file-write* (subpath \"/fixture/masked/nested/file\")) (deny file-read* (subpath \"/fixture/masked/nested/file\")) (deny network-outbound (subpath \"/fixture/masked/nested/file\")) (deny file-write* (literal \"/fixture/alias\"))"
+    ],
+    "probe": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\"))",
+      "true"
+    ],
+    "network": "full"
+  },
+  {
+    "policy": {
+      "workspaceRoot": "/fixture",
+      "mode": "read-only",
+      "network": "deny",
+      "entries": [
+        {
+          "path": "/fixture/masked",
+          "access": "deny"
+        },
+        {
+          "path": "/fixture/masked/nested",
+          "access": "write"
+        },
+        {
+          "path": "/fixture/masked/nested/file",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {
+      "protectSubpaths": false,
+      "deniedPaths": [
+        "/fixture/absent"
+      ]
+    },
+    "aliases": [
+      "/fixture/alias"
+    ],
+    "expected": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\")) (deny network*) (deny file-write* (subpath \"/fixture/absent\")) (deny file-read* (subpath \"/fixture/absent\")) (deny network-outbound (subpath \"/fixture/absent\")) (deny file-write* (subpath \"/fixture/masked\")) (deny file-read* (subpath \"/fixture/masked\")) (deny network-outbound (subpath \"/fixture/masked\")) (allow file-write* (subpath \"/fixture/masked/nested\")) (allow file-read* (subpath \"/fixture/masked/nested\")) (deny file-write* (subpath \"/fixture/masked/nested/file\")) (deny file-read* (subpath \"/fixture/masked/nested/file\")) (deny network-outbound (subpath \"/fixture/masked/nested/file\"))"
+    ],
+    "probe": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\"))",
+      "true"
+    ],
+    "network": "full"
+  },
+  {
+    "policy": {
+      "mode": "read-only",
+      "workspaceRoot": "/fixture",
+      "baseline": "read",
+      "network": "loopback",
+      "entries": [
+        {
+          "path": "/fixture/quoted\"back\\slash",
+          "access": "deny"
+        }
+      ]
+    },
+    "options": {},
+    "aliases": [],
+    "expected": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\")) (deny network*) (allow network* (remote ip \"localhost:*\")) (deny file-write* (subpath \"/fixture/quoted\\\"back\\\\slash\")) (deny file-read* (subpath \"/fixture/quoted\\\"back\\\\slash\")) (deny network-outbound (subpath \"/fixture/quoted\\\"back\\\\slash\"))"
+    ],
+    "probe": [
+      "-p",
+      "(version 1) (allow default) (deny file-write*) (allow file-write* (literal \"/dev/null\"))",
+      "true"
+    ],
+    "network": "full"
+  }
+]

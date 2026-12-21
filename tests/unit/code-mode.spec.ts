@@ -240,6 +240,14 @@ describe('code-mode-quickjs executor', () => {
     expect(text(outputs)).toContain('PROGRAM_FAILED')
   }, 20_000)
 
+  it('reports an interruption in a user prelude as a prelude failure', async () => {
+    const tool = createCodeModeTool({
+      executor: createQuickJsCodeExecutor(), prelude: 'for (;;) {}', limits: { cpuMs: 100 },
+    })
+    const outputs = await runCode(tool, 'return 42')
+    expect(text(outputs)).toContain('PRELUDE_FAILED')
+  }, 20_000)
+
   it('excludes child approval from the executor, tool and scheduler deadlines', async () => {
     const tool = createCodeModeTool({ executor: createQuickJsCodeExecutor(), limits: { wallMs: 1200 } })
     let asked = false

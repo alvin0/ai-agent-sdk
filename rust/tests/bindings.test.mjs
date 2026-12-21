@@ -372,9 +372,19 @@ function checkLifecycle({ RuntimeLifecycle, RuntimeLeaseState }) {
 test('native and WASM have matching required JavaScript exports', () => {
   const nativeNames = Object.keys(native)
     .filter(name => !nativeOnlyExports.has(name) && !nativeWireExports.has(name) && !nativeCompanionExports.has(name))
+    .map(name => name === 'embeddingSpaceMatchesText' ? 'embeddingSpaceMatches' : name)
     .sort()
   const wasmNames = Object.keys(wasm).filter(name => !wasmSetup.has(name)).sort()
   assert.deepEqual(nativeNames, wasmNames)
+})
+
+test('embedding space matching preserves UTF-16 units on Native and WASM', () => {
+  const text = 'space\ud800'
+  const units = Uint16Array.of(0x73, 0x70, 0x61, 0x63, 0x65, 0xd800)
+  assert.equal(native.embeddingSpaceMatchesText(text, text), true)
+  assert.equal(native.embeddingSpaceMatchesText(text, 'space\ufffd'), false)
+  assert.equal(wasm.embeddingSpaceMatches(units, units), true)
+  assert.equal(wasm.embeddingSpaceMatches(units, Uint16Array.of(0x73, 0x70, 0x61, 0x63, 0x65, 0xfffd)), false)
 })
 
 test('delivery acknowledgment uses identical typed identifiers on Native and WASM', () => {

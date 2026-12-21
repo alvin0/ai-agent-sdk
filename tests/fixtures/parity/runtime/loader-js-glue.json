@@ -1,0 +1,32 @@
+[
+  {
+    "backend": null,
+    "missingRuntime": "@alvin0/ai-agent-sdk-core requires a Rust runtime"
+  },
+  {
+    "backend": "wasm",
+    "installed": true,
+    "persistent": false
+  },
+  {
+    "backend": "wasm",
+    "installed": true,
+    "persistent": true
+  },
+  {
+    "backend": "wasm",
+    "persistent": false
+  },
+  {
+    "backend": "native",
+    "installed": true,
+    "persistent": true,
+    "encoded": "same original buffer"
+  },
+  {
+    "backend": "native",
+    "installed": true,
+    "persistent": true,
+    "encoded": "same original buffer"
+  }
+]

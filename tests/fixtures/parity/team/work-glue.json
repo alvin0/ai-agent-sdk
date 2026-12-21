@@ -1,0 +1,14 @@
+{
+  "trace": [
+    "local",
+    "same reason",
+    "remote",
+    "same reason",
+    "clear"
+  ],
+  "shared": true,
+  "reasonIdentity": true,
+  "causeIdentity": true,
+  "code": "TEAM_DISPOSE_TIMEOUT",
+  "message": "A2A team 'recorded' did not dispose within 1000ms"
+}

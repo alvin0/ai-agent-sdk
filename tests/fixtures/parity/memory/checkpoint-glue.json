@@ -1,0 +1,175 @@
+{
+  "checkpoint": {
+    "role": "user",
+    "source": {
+      "kind": "app",
+      "producer": "fixture"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "summary"
+      }
+    ]
+  },
+  "at": "2026-12-01T00:00:00.000Z",
+  "rows": [
+    {
+      "input": {
+        "compactionId": "fixture",
+        "summarized": {
+          "summary": "summary",
+          "provider": "router",
+          "model": "model"
+        },
+        "shadowedSeqs": [
+          7,
+          2,
+          4
+        ],
+        "totalBefore": 180,
+        "estimatedTokensAfter": 70,
+        "estimatedNonCompactableTokens": 14
+      },
+      "writes": [
+        {
+          "event": {
+            "kind": "compaction-summary",
+            "compactionId": "fixture",
+            "summary": "summary",
+            "shadowedSeqs": [
+              7,
+              2,
+              4
+            ],
+            "estimatedTokensBefore": 180,
+            "estimatedTokensAfter": 70,
+            "provider": "router",
+            "model": "model"
+          }
+        },
+        {
+          "event": {
+            "kind": "user",
+            "message": {
+              "role": "user",
+              "source": {
+                "kind": "app",
+                "producer": "fixture"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "summary"
+                }
+              ]
+            }
+          },
+          "surfaceOp": {
+            "op": "replace",
+            "from": 2,
+            "to": 7,
+            "targets": [
+              7,
+              2,
+              4
+            ]
+          }
+        },
+        {
+          "event": {
+            "kind": "compaction-end",
+            "compactionId": "fixture",
+            "status": "completed",
+            "at": "2026-12-01T00:00:00.000Z",
+            "estimatedNonCompactableTokens": 14
+          }
+        }
+      ]
+    },
+    {
+      "input": {
+        "compactionId": "fixture",
+        "summarized": {
+          "summary": "summary",
+          "provider": "router",
+          "model": "model",
+          "usage": {
+            "inputTokens": 4
+          }
+        },
+        "shadowedSeqs": [
+          7,
+          2,
+          4
+        ],
+        "totalBefore": 180,
+        "estimatedTokensAfter": 70,
+        "estimatedNonCompactableTokens": 14,
+        "thresholdTokens": 100,
+        "pressureBackoff": "low-savings"
+      },
+      "writes": [
+        {
+          "event": {
+            "kind": "compaction-summary",
+            "compactionId": "fixture",
+            "summary": "summary",
+            "shadowedSeqs": [
+              7,
+              2,
+              4
+            ],
+            "estimatedTokensBefore": 180,
+            "estimatedTokensAfter": 70,
+            "provider": "router",
+            "model": "model",
+            "usage": {
+              "inputTokens": 4
+            }
+          }
+        },
+        {
+          "event": {
+            "kind": "user",
+            "message": {
+              "role": "user",
+              "source": {
+                "kind": "app",
+                "producer": "fixture"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "summary"
+                }
+              ]
+            }
+          },
+          "surfaceOp": {
+            "op": "replace",
+            "from": 2,
+            "to": 7,
+            "targets": [
+              7,
+              2,
+              4
+            ]
+          }
+        },
+        {
+          "event": {
+            "kind": "compaction-end",
+            "compactionId": "fixture",
+            "status": "completed",
+            "at": "2026-12-01T00:00:00.000Z",
+            "thresholdTokens": 100,
+            "estimatedNonCompactableTokens": 14,
+            "backoffReason": "low-savings",
+            "cooldownSteps": 4
+          }
+        }
+      ]
+    }
+  ]
+}

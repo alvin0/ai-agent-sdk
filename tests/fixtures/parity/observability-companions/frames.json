@@ -1,0 +1,141 @@
+[
+  {
+    "operation": "journal.line",
+    "input": {
+      "eventId": "0123456789abcdef0123456789abcdef",
+      "payloadJson": "{\"schemaVersion\":1,\"eventId\":\"0123456789abcdef0123456789abcdef\",\"sequence\":1,\"name\":\"sdk.model.call\",\"phase\":\"point\",\"priority\":\"normal\",\"monotonicMs\":0,\"occurredAt\":\"2026-12-04T03:00:00.000Z\",\"correlation\":{\"traceId\":\"1123456789abcdef0123456789abcdef\",\"spanId\":\"0123456789abcdef\",\"parentSpanId\":null,\"runId\":\"fixture-run\"},\"resource\":{\"sdkName\":\"ai-agent-sdk\",\"sdkVersion\":\"test\",\"runtime\":\"node\"},\"data\":{\"text\":\"héllo 🐱\"}}",
+      "sha256": "bf2d9bcaaa9e94d4423d6797ebd7046679ec634d56a1a097618c14f676fa571e"
+    },
+    "expected": "{\"schemaVersion\":1,\"eventId\":\"0123456789abcdef0123456789abcdef\",\"payloadJson\":\"{\\\"schemaVersion\\\":1,\\\"eventId\\\":\\\"0123456789abcdef0123456789abcdef\\\",\\\"sequence\\\":1,\\\"name\\\":\\\"sdk.model.call\\\",\\\"phase\\\":\\\"point\\\",\\\"priority\\\":\\\"normal\\\",\\\"monotonicMs\\\":0,\\\"occurredAt\\\":\\\"2026-12-04T03:00:00.000Z\\\",\\\"correlation\\\":{\\\"traceId\\\":\\\"1123456789abcdef0123456789abcdef\\\",\\\"spanId\\\":\\\"0123456789abcdef\\\",\\\"parentSpanId\\\":null,\\\"runId\\\":\\\"fixture-run\\\"},\\\"resource\\\":{\\\"sdkName\\\":\\\"ai-agent-sdk\\\",\\\"sdkVersion\\\":\\\"test\\\",\\\"runtime\\\":\\\"node\\\"},\\\"data\\\":{\\\"text\\\":\\\"héllo 🐱\\\"}}\",\"sha256\":\"bf2d9bcaaa9e94d4423d6797ebd7046679ec634d56a1a097618c14f676fa571e\"}\n"
+  },
+  {
+    "operation": "journal.checksum",
+    "input": "{\"schemaVersion\":1,\"eventId\":\"0123456789abcdef0123456789abcdef\",\"sequence\":1,\"name\":\"sdk.model.call\",\"phase\":\"point\",\"priority\":\"normal\",\"monotonicMs\":0,\"occurredAt\":\"2026-12-04T03:00:00.000Z\",\"correlation\":{\"traceId\":\"1123456789abcdef0123456789abcdef\",\"spanId\":\"0123456789abcdef\",\"parentSpanId\":null,\"runId\":\"fixture-run\"},\"resource\":{\"sdkName\":\"ai-agent-sdk\",\"sdkVersion\":\"test\",\"runtime\":\"node\"},\"data\":{\"text\":\"héllo 🐱\"}}",
+    "expected": "bf2d9bcaaa9e94d4423d6797ebd7046679ec634d56a1a097618c14f676fa571e"
+  },
+  {
+    "operation": "journal.event",
+    "input": {
+      "event": {
+        "schemaVersion": 1,
+        "eventId": "0123456789abcdef0123456789abcdef",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "point",
+        "priority": "normal",
+        "monotonicMs": 0,
+        "occurredAt": "2026-12-04T03:00:00.000Z",
+        "correlation": {
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "spanId": "0123456789abcdef",
+          "parentSpanId": null,
+          "runId": "fixture-run"
+        },
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "test",
+          "runtime": "node"
+        },
+        "data": {
+          "text": "héllo 🐱"
+        }
+      },
+      "eventId": "0123456789abcdef0123456789abcdef"
+    },
+    "expected": true
+  },
+  {
+    "operation": "journal.event",
+    "input": {
+      "event": {
+        "schemaVersion": 1,
+        "eventId": "0123456789abcdef0123456789abcdef",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "point",
+        "priority": "normal",
+        "monotonicMs": 0,
+        "occurredAt": "2026-12-04",
+        "correlation": {
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "spanId": "0123456789abcdef",
+          "parentSpanId": null,
+          "runId": "fixture-run"
+        },
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "test",
+          "runtime": "node"
+        },
+        "data": {
+          "text": "héllo 🐱"
+        }
+      },
+      "eventId": "0123456789abcdef0123456789abcdef"
+    },
+    "expected": false
+  },
+  {
+    "operation": "journal.event",
+    "input": {
+      "event": {
+        "schemaVersion": 1,
+        "eventId": "0123456789abcdef0123456789abcdef",
+        "sequence": -1,
+        "name": "sdk.model.call",
+        "phase": "point",
+        "priority": "normal",
+        "monotonicMs": 0,
+        "occurredAt": "2026-12-04T03:00:00.000Z",
+        "correlation": {
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "spanId": "0123456789abcdef",
+          "parentSpanId": null,
+          "runId": "fixture-run"
+        },
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "test",
+          "runtime": "node"
+        },
+        "data": {
+          "text": "héllo 🐱"
+        }
+      },
+      "eventId": "0123456789abcdef0123456789abcdef"
+    },
+    "expected": false
+  },
+  {
+    "operation": "journal.event",
+    "input": {
+      "event": {
+        "schemaVersion": 1,
+        "eventId": "0123456789abcdef0123456789abcdef",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "point",
+        "priority": "normal",
+        "monotonicMs": 0,
+        "occurredAt": "2026-12-04T03:00:00.000Z",
+        "correlation": {
+          "traceId": "1123456789abcdef0123456789abcdef",
+          "spanId": "0123456789abcdef",
+          "parentSpanId": null,
+          "runId": "fixture-run"
+        },
+        "resource": {},
+        "data": {
+          "text": "héllo 🐱"
+        }
+      },
+      "eventId": "0123456789abcdef0123456789abcdef"
+    },
+    "expected": false
+  },
+  {
+    "operation": "journal.checksum",
+    "input": "{\"text\":\"a-é\"}",
+    "expected": "cd1f2aaaa81703f63a57861a3247fdea63cb98678c4cfc386c0beb6a12305b37"
+  }
+]

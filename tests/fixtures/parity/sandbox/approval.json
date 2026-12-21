@@ -1,0 +1,99 @@
+[
+  {
+    "grant": {
+      "expiresAt": 50,
+      "mode": "workspace-write",
+      "entries": [
+        {
+          "path": "/repo/private",
+          "access": "write"
+        }
+      ]
+    },
+    "times": [
+      51,
+      50,
+      50,
+      51
+    ],
+    "token": {
+      "expiresAt": 50,
+      "mode": "workspace-write",
+      "entries": [
+        {
+          "path": "/repo/private",
+          "access": "write"
+        }
+      ],
+      "approved": true
+    },
+    "results": [
+      {
+        "spent": false,
+        "error": "This sandbox approval has expired; an escalation outliving the moment it was granted is an escalation nobody is still watching"
+      },
+      {
+        "spent": true
+      },
+      {
+        "spent": true,
+        "error": "This sandbox approval was already used; a grant given for one operation cannot be replayed for the next"
+      },
+      {
+        "spent": true,
+        "error": "This sandbox approval has expired; an escalation outliving the moment it was granted is an escalation nobody is still watching"
+      }
+    ]
+  },
+  {
+    "grant": {
+      "scope": "session",
+      "expiresAt": 50
+    },
+    "times": [
+      45,
+      50,
+      51,
+      49
+    ],
+    "token": {
+      "scope": "session",
+      "expiresAt": 50,
+      "approved": true
+    },
+    "results": [
+      {
+        "spent": false
+      },
+      {
+        "spent": false
+      },
+      {
+        "spent": false,
+        "error": "This sandbox approval has expired; an escalation outliving the moment it was granted is an escalation nobody is still watching"
+      },
+      {
+        "spent": false
+      }
+    ]
+  },
+  {
+    "grant": {},
+    "times": [
+      0,
+      0
+    ],
+    "token": {
+      "approved": true
+    },
+    "results": [
+      {
+        "spent": true
+      },
+      {
+        "spent": true,
+        "error": "This sandbox approval was already used; a grant given for one operation cannot be replayed for the next"
+      }
+    ]
+  }
+]

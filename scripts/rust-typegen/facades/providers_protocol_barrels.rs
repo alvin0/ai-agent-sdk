@@ -1,0 +1,194 @@
+use super::super::{
+    Binding::{Type, Value},
+    Module, link,
+};
+
+pub(super) fn protocol_anthropic_messages_index(module: &mut Module) {
+    module.module_docs(&["Anthropic Messages wire schema, serializer, translator, and dialect."]);
+    link(
+        module,
+        true,
+        &[
+            Type("ProtocolDefinition"),
+            Type("ProtocolRequest"),
+            Type("ProtocolSseEvent"),
+            Type("ProtocolStreamChunk"),
+        ],
+        "./contract.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("ANTHROPIC_MESSAGES_PROTOCOL_ID"),
+            Value("ANTHROPIC_VERSION"),
+            Value("DEFAULT_THINKING_BUDGETS"),
+            Value("anthropicMessagesProtocol"),
+            Type("AnthropicDialect"),
+            Type("AnthropicMessagesProtocolDefinition"),
+        ],
+        "./protocol.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("serializeAnthropicRequest"),
+            Value("DEFAULT_MAX_TOKENS"),
+            Type("AnthropicReasoningFormat"),
+            Type("AnthropicReasoningState"),
+            Type("AnthropicSerializeOptions"),
+            Type("ThinkingBudgets"),
+        ],
+        "./serialize.ts",
+    );
+    link(
+        module,
+        true,
+        &[Value("translateAnthropicStream"), Type("AnthropicTranslateOptions")],
+        "./translate.ts",
+    );
+    module.star("./wire.ts");
+}
+
+pub(super) fn protocol_gemini_interactions_index(module: &mut Module) {
+    module.module_docs(&["Gemini Interactions wire schema, serializer, translator, and dialect."]);
+    link(
+        module,
+        true,
+        &[
+            Type("ProtocolDefinition"),
+            Type("ProtocolRequest"),
+            Type("ProtocolSseEvent"),
+            Type("ProtocolStreamChunk"),
+        ],
+        "./contract.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("GEMINI_INTERACTIONS_PROTOCOL_ID"),
+            Value("geminiInteractionsProtocol"),
+            Type("GeminiInteractionsProtocolDefinition"),
+        ],
+        "./protocol.ts",
+    );
+    link(
+        module,
+        true,
+        &[Value("serializeGeminiInteractionsRequest")],
+        "./serialize.ts",
+    );
+    link(
+        module,
+        true,
+        &[Value("translateGeminiInteractionsStream")],
+        "./translate.ts",
+    );
+    module.star("./wire.ts");
+}
+
+pub(super) fn protocol_openai_chat_completions_index(module: &mut Module) {
+    module.module_docs(&["OpenAI Chat Completions wire schema, serializer, translator, and dialect."]);
+    link(
+        module,
+        true,
+        &[
+            Type("ProtocolDefinition"),
+            Type("ProtocolRequest"),
+            Type("ProtocolSseEvent"),
+            Type("ProtocolStreamChunk"),
+        ],
+        "./contract.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("chatCompletionsErrorCode"),
+            Value("chatCompletionsHttpError"),
+            Value("chatCompletionsRequestId"),
+            Value("chatCompletionsRetryAfterMs"),
+            Value("chatCompletionsStreamError"),
+            Value("chatCompletionsTransportError"),
+            Value("isContentFilteredError"),
+            Value("parseChatCompletionsErrorBody"),
+            Type("ChatCompletionsHttpFailure"),
+            Type("ParsedChatCompletionsError"),
+        ],
+        "./errors.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("OPENAI_CHAT_COMPLETIONS_PROTOCOL_ID"),
+            Value("createOpenAiChatCompletionsProtocol"),
+            Value("openAiChatCompletionsProtocol"),
+            Type("ChatCompletionsProtocolOptions"),
+            Type("ChatCompletionsDialect"),
+            Type("ChatCompletionsProtocolDefinition"),
+        ],
+        "./protocol.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Type("ChatCompletionsReasoningField"),
+            Type("ChatCompletionsReasoningState"),
+        ],
+        "./reasoning.ts",
+    );
+    link(
+        module,
+        true,
+        &[Value("serializeChatCompletionsRequest")],
+        "./serialize.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("jsonAnswerFromReasoning"),
+            Value("translateChatCompletionsStream"),
+            Type("ChatCompletionsTranslateOptions"),
+        ],
+        "./translate.ts",
+    );
+    module.star("./wire.ts");
+}
+
+pub(super) fn protocol_responses_index(module: &mut Module) {
+    module.module_docs(&["OpenAI Responses/Codex wire schema, serializer, translator, and dialect."]);
+    link(
+        module,
+        true,
+        &[
+            Type("ProtocolDefinition"),
+            Type("ProtocolRequest"),
+            Type("ProtocolSseEvent"),
+            Type("ProtocolStreamChunk"),
+        ],
+        "./contract.ts",
+    );
+    link(
+        module,
+        true,
+        &[
+            Value("OPENAI_RESPONSES_PROTOCOL_ID"),
+            Value("openAiResponsesProtocol"),
+            Type("ResponsesProtocolDefinition"),
+        ],
+        "./protocol.ts",
+    );
+    link(
+        module,
+        true,
+        &[Value("serializeResponsesRequest"), Type("ResponsesReasoningState")],
+        "./serialize.ts",
+    );
+    link(module, true, &[Value("translateResponsesStream")], "./translate.ts");
+    module.star("./wire.ts");
+}

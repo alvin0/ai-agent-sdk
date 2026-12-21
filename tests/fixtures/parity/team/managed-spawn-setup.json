@@ -1,0 +1,10 @@
+{
+  "names": [
+    "w",
+    "w"
+  ],
+  "capacity": "managed agent team reached its 1-worker limit",
+  "preservedReason": true,
+  "afterAbort": [],
+  "retry": "w"
+}

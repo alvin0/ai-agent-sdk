@@ -1,0 +1,43 @@
+[
+  {
+    "input": {},
+    "id": "typesafe",
+    "routes": [
+      "typesafe"
+    ]
+  },
+  {
+    "input": {
+      "id": "decisions"
+    },
+    "id": "decisions",
+    "routes": [
+      "typesafe"
+    ]
+  },
+  {
+    "input": {
+      "routes": [
+        "route-b",
+        "route-a"
+      ]
+    },
+    "id": "typesafe",
+    "routes": [
+      "route-b",
+      "route-a"
+    ]
+  },
+  {
+    "input": {
+      "id": "primary",
+      "routes": [
+        "primary"
+      ]
+    },
+    "id": "primary",
+    "routes": [
+      "primary"
+    ]
+  }
+]

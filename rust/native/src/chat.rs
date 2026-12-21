@@ -1,69 +1,104 @@
-use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::wire::chat;
-use napi::Env;
-use napi::bindgen_prelude::{
-    Float64ArraySlice, Result, Uint8Array, Uint8ArraySlice, Uint16ArraySlice, Uint32Array, Utf16String,
-};
 use napi_derive::napi;
 
-#[derive(Default)]
 #[napi]
-pub struct ChatStreamPolicy {
-    inner: chat::ChatStreamPolicy,
+pub fn chat_slots(header: String, settings: String, shapes: String, output: u32) -> String {
+    chat::SlotPlan::packet(&header, &settings, &shapes, output)
 }
 
 #[napi]
-impl ChatStreamPolicy {
+pub fn chat_serialize(request: String, dialect: String) -> String {
+    chat::serialize_js_body(&request, &dialect)
+}
+
+#[napi]
+pub fn chat_project(request: String, dialect: String) -> String {
+    chat::project_js_object(&request, &dialect)
+}
+
+#[napi]
+pub fn chat_operation(operation: String, input: String) -> String {
+    chat::operation_json(&operation, &input)
+}
+
+#[napi]
+pub struct ChatTranslator {
+    inner: chat::BindingTranslator,
+}
+
+#[napi]
+impl ChatTranslator {
     #[napi(constructor)]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(display_name: String, options: String) -> Self {
+        Self {
+            inner: chat::BindingTranslator::new(display_name, &options),
+        }
     }
 
     #[napi]
-    pub fn follow_choice(&mut self, index: f64) -> bool {
-        self.inner.follow_choice(index)
+    pub fn push(&mut self, data: String) -> String {
+        self.inner.push(data)
     }
 
     #[napi]
-    pub fn next_block(&mut self) -> f64 {
-        self.inner.next_block()
+    pub fn push_bytes(
+        &mut self,
+        env: napi::Env,
+        bytes: napi::bindgen_prelude::Uint8ArraySlice<'_>,
+        limits: String,
+    ) -> napi::Result<napi::bindgen_prelude::Unknown<'static>> {
+        crate::js_glue::push_sse_chunk(env, bytes, |input| {
+            self.inner.push_bytes(input, &limits).map_err(crate::binding_error)
+        })
     }
 
     #[napi]
-    pub fn finish(&mut self, reason: String) {
-        self.inner.finish(&reason);
+    pub fn push_packet(&mut self, packet: napi::bindgen_prelude::Uint8Array) -> String {
+        self.inner.push_packet(&packet)
     }
 
-    #[napi(getter)]
-    pub fn finish_kind(&self) -> u32 {
-        self.inner.finish_kind() as u32
+    #[napi]
+    pub fn finish(&mut self) -> String {
+        self.inner.finish()
     }
 }
 
 #[napi]
-pub fn chat_message_plan(env: Env, kinds: Uint8ArraySlice<'_>, assistant: bool) -> Result<Uint8Array> {
-    let kinds = prepare_typed_array(&env, &kinds)?;
-    Ok(Uint8Array::from(chat::message_plan(&kinds, assistant)))
+pub struct ChatSlotPlan {
+    inner: chat::SlotPlan,
 }
 
 #[napi]
-pub fn chat_tool_order(env: Env, indexes: Float64ArraySlice<'_>) -> Result<Uint32Array> {
-    let indexes = prepare_typed_array(&env, &indexes)?;
-    Ok(Uint32Array::from(chat::tool_order(&indexes)))
-}
+impl ChatSlotPlan {
+    #[napi(constructor)]
+    pub fn new(header: String, dialect: String) -> Self {
+        Self {
+            inner: chat::SlotPlan::new(&header, &dialect),
+        }
+    }
 
-#[napi]
-pub fn chat_think_plan(env: Env, units: Uint16ArraySlice<'_>, mode: f64, flush: bool) -> Result<Uint32Array> {
-    let units = prepare_typed_array(&env, &units)?;
-    encode_think_plan(&units, mode, flush)
-}
+    #[napi]
+    pub fn literals(&self) -> String {
+        self.inner.literals()
+    }
 
-#[napi]
-pub fn chat_think_plan_text(text: Utf16String, mode: f64, flush: bool) -> Result<Uint32Array> {
-    encode_think_plan(&text, mode, flush)
-}
+    #[napi]
+    pub fn envelope(&self) -> String {
+        self.inner.envelope()
+    }
 
-fn encode_think_plan(units: &[u16], mode: f64, flush: bool) -> Result<Uint32Array> {
-    let mode = chat::think::ThinkMode::try_from(mode).map_err(binding_error)?;
-    Ok(Uint32Array::from(chat::think::think_plan(units, mode, flush).offsets()))
+    #[napi]
+    pub fn operations(&self, tags: String) -> String {
+        self.inner.apply(&tags, &[])
+    }
+
+    #[napi]
+    pub fn body(
+        &self,
+        env: napi::Env,
+        tags: String,
+        payload: napi::bindgen_prelude::Uint8ArraySlice<'_>,
+    ) -> napi::Result<napi::bindgen_prelude::Unknown<'static>> {
+        crate::js_glue::push_sse_chunk(env, payload, |bytes| Ok(self.inner.apply(&tags, bytes).into_bytes()))
+    }
 }

@@ -1,7 +1,7 @@
 use crate::js_text::is_js_whitespace;
 use std::borrow::Cow;
 
-const MARKER: &[u8] = b"<<deep-mode:answer-unchanged>>";
+const MARKER: &[u8] = super::super::control_names::UNCHANGED_ANSWER_MARKER.as_bytes();
 
 fn marker_prefix(units: &[u16]) -> bool {
     units.len() <= MARKER.len() && units.iter().zip(MARKER).all(|(&unit, &byte)| unit == u16::from(byte))

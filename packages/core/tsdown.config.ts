@@ -9,6 +9,7 @@ const entry = {
   provider: 'src/provider.ts',
   skills: 'src/skills.ts',
   tools: 'src/tools.ts',
+  'internal/rust-host/index': 'src/internal/rust-host/index.ts',
   'internal/rust-runtime/index': 'src/internal/rust-runtime/index.ts',
 }
 
@@ -17,6 +18,16 @@ const core = {
   minify: true,
   root: 'src',
 } satisfies Omit<LibraryBuildOptions, 'entry'>
+
+// Preserve the declaration paths used by existing consumers when source moves.
+const declarationPaths = new Map([
+  ['/agent/loop/event-types.d.ts', 'agent/loop/events.d.ts'],
+  ['/agent/loop/schedule-host.d.ts', 'agent/loop/schedule.d.ts'],
+  ['/agent/mode/run-agent-contract.d.ts', 'agent/mode/run-agent.d.ts'],
+  ['/agent/session-contract.d.ts', 'agent/define/session/types.d.ts'],
+  ['/agent/tool/pipeline-contract.d.ts', 'agent/tool/pipeline.d.ts'],
+  ['/internal/rust-host/agent-hook-registry.d.ts', 'agent/hooks/registry.d.ts'],
+])
 
 export default [
   libraryBuild({
@@ -42,5 +53,33 @@ export default [
     entry,
     unbundle: true,
     dts: { emitDtsOnly: true },
+    outputOptions(options) {
+      return {
+        ...options,
+        // Declaration traversal can visit composition through the runtime host.
+        // Keep the provider barrel's registry import with the plugin contracts.
+        plugins: [{
+          name: 'provider-declaration-order',
+          renderChunk(code, chunk) {
+            if (chunk.fileName !== 'provider.d.ts') return
+            const lines = code.split('\n')
+            const registry = lines.findIndex(line => line.endsWith(' from "./runtime/registry.js";'))
+            const plugin = lines.findIndex(line => line.endsWith(' from "./plugin/provider-plugin.js";'))
+            if (plugin < 0 || registry <= plugin + 1) return
+            lines.splice(plugin + 1, 0, ...lines.splice(registry, 1))
+            return lines.join('\n')
+          },
+        }],
+        entryFileNames(chunk) {
+          const module = chunk.facadeModuleId?.replaceAll('\\', '/')
+          for (const [source, target] of declarationPaths) {
+            if (module?.endsWith(source)) return target
+          }
+          return typeof options.entryFileNames === 'function'
+            ? options.entryFileNames(chunk)
+            : options.entryFileNames ?? '[name].js'
+        },
+      }
+    },
   }),
 ]

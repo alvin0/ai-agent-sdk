@@ -1,10 +1,10 @@
-import { waitForSettlement } from '../../../async/index.ts'
+import { streamAbortName, streamAbortMessage } from '../../../internal/rust-host/abort-diagnostics.ts'
 import { AbortRace } from '../../../stream/abort-race.ts'
 
 export class StreamAbortError extends Error {
   constructor(override readonly cause: unknown) {
-    super('model stream was aborted')
-    this.name = 'StreamAbortError'
+    super(streamAbortMessage)
+    this.name = streamAbortName
   }
 }
 
@@ -15,12 +15,6 @@ export class StreamAbortRace extends AbortRace {
   }
 }
 
-export async function closeIterator<T>(iterator: AsyncIterator<T>, timeoutMs: number): Promise<boolean> {
-  const close = iterator.return?.bind(iterator)
-  if (close === undefined) return true
-  const closing = Promise.resolve().then(async () => { await close() })
-  return await waitForSettlement(closing, timeoutMs)
-}
 export async function nextValueWithAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     void pending.catch(() => undefined)

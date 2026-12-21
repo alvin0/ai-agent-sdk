@@ -60,3 +60,33 @@ pub fn team_progress_report_action(busy: bool, elapsed: f64, stall_threshold: f6
 pub fn team_progress_stop_blocks(reason: String) -> bool {
     interop::team_progress_stop_blocks(&reason)
 }
+
+#[derive(Default)]
+#[napi]
+pub struct TeamSurface {
+    inner: ai_agent_sdk_core::team::TeamSurface,
+}
+
+#[napi]
+impl TeamSurface {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[napi]
+    pub fn dispatch(
+        &self,
+        operation: String,
+        input: String,
+        effect: Function<'_, napi::bindgen_prelude::FnArgs<(String, String)>, String>,
+    ) -> Result<String> {
+        self.inner
+            .binding(&operation, &input, |kind, payload| {
+                effect
+                    .call(napi::bindgen_prelude::FnArgs::from((kind.into(), payload)))
+                    .map_err(|error| error.to_string())
+            })
+            .map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
+}

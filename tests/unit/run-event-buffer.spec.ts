@@ -48,6 +48,23 @@ it('wakes a pending consumer when stopped and discards queued values', async () 
   await expect(buffer.take()).resolves.toMatchObject({ done: true })
 })
 
+it('reconciles a reentrant drain before admitting the event being serialized', async () => {
+  const buffer = new RunEventBuffer<unknown>(1)
+  let drained: Promise<IteratorResult<unknown>> | undefined
+  const event = {
+    toJSON() {
+      buffer.close()
+      drained = buffer.take()
+      return 'second'
+    },
+  }
+  buffer.push('first')
+  buffer.push(event)
+  await expect(drained).resolves.toEqual({ done: false, value: 'first' })
+  expect((await buffer.take()).value).toBe(event)
+  await expect(buffer.take()).resolves.toMatchObject({ done: true })
+})
+
 it('replays a completed session with a large streamed answer in the original order', async () => {
   class Fixture extends ModelAdapter {
     override async *stream(): AsyncIterable<StreamChunk> {

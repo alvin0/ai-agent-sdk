@@ -1,0 +1,213 @@
+[
+  {
+    "name": "complete",
+    "chunks": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "hello"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "hello"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "opened": true,
+    "pulls": 3,
+    "abortMessage": "turn event consumer stopped",
+    "events": [
+      {
+        "type": "text-delta",
+        "text": "hello",
+        "phase": "unknown"
+      },
+      {
+        "type": "turn-end",
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ]
+  },
+  {
+    "name": "event limit",
+    "chunks": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "hello"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "hello"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "maxModelStreamEvents": 1,
+    "opened": true,
+    "pulls": 2,
+    "abortMessage": "model response resource limit exceeded",
+    "events": [
+      {
+        "type": "text-delta",
+        "text": "hello",
+        "phase": "unknown"
+      },
+      {
+        "type": "turn-end",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "model response exceeds the 1-event limit",
+            "code": "MODEL_RESPONSE_TOO_LARGE"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "byte limit",
+    "chunks": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "hello"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "hello"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "maxModelResponseBytes": 64,
+    "opened": true,
+    "pulls": 2,
+    "abortMessage": "model response resource limit exceeded",
+    "events": [
+      {
+        "type": "text-delta",
+        "text": "hello",
+        "phase": "unknown"
+      },
+      {
+        "type": "turn-end",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "model response exceeds the 64-byte limit",
+            "code": "MODEL_RESPONSE_TOO_LARGE"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "request limit",
+    "chunks": [
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "hello"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "hello"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "maxModelRequestBytes": 1,
+    "opened": false,
+    "pulls": 0,
+    "events": [
+      {
+        "type": "turn-end",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "model request exceeds the 1-byte limit",
+            "code": "MODEL_REQUEST_TOO_LARGE"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "idle timeout",
+    "chunks": [],
+    "block": true,
+    "modelIdleTimeoutMs": 10,
+    "opened": true,
+    "pulls": 1,
+    "abortMessage": "model stream sent no data for 10ms",
+    "events": [
+      {
+        "type": "turn-end",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "model stream ignored cancellation for more than 10ms; the adapter operation may still be running",
+            "code": "MODEL_TEARDOWN_TIMEOUT"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "total timeout",
+    "chunks": [],
+    "block": true,
+    "modelTimeoutMs": 10,
+    "opened": true,
+    "pulls": 1,
+    "abortMessage": "model stream exceeded 10ms",
+    "events": [
+      {
+        "type": "turn-end",
+        "reason": {
+          "kind": "error",
+          "failure": {
+            "message": "model stream ignored cancellation for more than 10ms; the adapter operation may still be running",
+            "code": "MODEL_TEARDOWN_TIMEOUT"
+          }
+        }
+      }
+    ]
+  }
+]

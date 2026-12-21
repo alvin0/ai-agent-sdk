@@ -1,0 +1,133 @@
+[
+  {
+    "states": [],
+    "aborted": false,
+    "expected": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledOperations": 0
+    }
+  },
+  {
+    "states": [
+      "succeeded",
+      "failed"
+    ],
+    "aborted": false,
+    "expected": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledOperations": 0,
+      "error": {
+        "code": "MCP_CLOSE_FAILED",
+        "stage": "mcp-close",
+        "message": "MCP cleanup failed",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  },
+  {
+    "states": [
+      "succeeded",
+      "pending",
+      "failed"
+    ],
+    "aborted": false,
+    "expected": {
+      "state": "closed",
+      "deadlineReached": true,
+      "unsettledOperations": 1,
+      "error": {
+        "code": "MCP_CLOSE_TIMEOUT",
+        "stage": "mcp-close",
+        "message": "MCP cleanup did not settle before its deadline",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  },
+  {
+    "states": [
+      "pending"
+    ],
+    "aborted": true,
+    "expected": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledOperations": 1,
+      "error": {
+        "code": "MCP_CLOSE_ABORTED",
+        "stage": "mcp-close",
+        "message": "MCP cleanup was interrupted before it settled",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  },
+  {
+    "states": [
+      "succeeded"
+    ],
+    "aborted": true,
+    "expected": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledOperations": 0
+    }
+  },
+  {
+    "states": [
+      "failed"
+    ],
+    "aborted": true,
+    "expected": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledOperations": 0,
+      "error": {
+        "code": "MCP_CLOSE_FAILED",
+        "stage": "mcp-close",
+        "message": "MCP cleanup failed",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  }
+]

@@ -1,0 +1,87 @@
+[
+  {
+    "operation": "busOptions",
+    "input": {},
+    "value": {
+      "content": "none",
+      "includeErrorStacks": false,
+      "minimumLogLevel": "info",
+      "maxQueueEvents": 10000,
+      "maxQueueBytes": 16777216,
+      "maxBatchEvents": 256,
+      "maxBatchBytes": 524288,
+      "flushTimeoutMs": 10000,
+      "shutdownTimeoutMs": 30000,
+      "redactors": []
+    }
+  },
+  {
+    "operation": "busOptions",
+    "input": {
+      "content": "redacted",
+      "minimumLogLevel": "warn",
+      "maxQueueEvents": 4
+    },
+    "value": {
+      "content": "redacted",
+      "includeErrorStacks": false,
+      "minimumLogLevel": "warn",
+      "maxQueueEvents": 4,
+      "maxQueueBytes": 16777216,
+      "maxBatchEvents": 256,
+      "maxBatchBytes": 524288,
+      "flushTimeoutMs": 10000,
+      "shutdownTimeoutMs": 30000,
+      "redactors": []
+    }
+  },
+  {
+    "operation": "busOptions",
+    "input": {
+      "minimumLogLevel": "warning"
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "invalid minimum log level"
+    }
+  },
+  {
+    "operation": "busOptions",
+    "input": {
+      "maxQueueEvents": 0
+    },
+    "error": {
+      "name": "RangeError",
+      "message": "maxQueueEvents must be a positive safe integer"
+    }
+  },
+  {
+    "operation": "busOptions",
+    "input": {
+      "maxBatchBytes": 100,
+      "flushTimeoutMs": 50
+    },
+    "value": {
+      "content": "none",
+      "includeErrorStacks": false,
+      "minimumLogLevel": "info",
+      "maxQueueEvents": 10000,
+      "maxQueueBytes": 16777216,
+      "maxBatchEvents": 256,
+      "maxBatchBytes": 100,
+      "flushTimeoutMs": 50,
+      "shutdownTimeoutMs": 30000,
+      "redactors": []
+    }
+  },
+  {
+    "operation": "busOptions",
+    "input": {
+      "content": "other"
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "invalid observation content policy"
+    }
+  }
+]

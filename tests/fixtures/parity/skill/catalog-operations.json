@@ -1,0 +1,147 @@
+{
+  "candidate": {
+    "id": "remote",
+    "name": "Remote",
+    "description": "Initial",
+    "provider": "fixture",
+    "source": "fixture",
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": true
+    },
+    "locator": {
+      "key": "remote"
+    }
+  },
+  "operations": [
+    [
+      "read",
+      "remote",
+      "notes.md"
+    ],
+    [
+      "load",
+      "unknown"
+    ],
+    [
+      "activate",
+      "remote"
+    ],
+    [
+      "read",
+      "remote",
+      "notes.md"
+    ],
+    [
+      "read",
+      "remote",
+      "missing.md"
+    ],
+    [
+      "load",
+      "remote"
+    ],
+    [
+      "change"
+    ],
+    [
+      "discover"
+    ],
+    [
+      "read",
+      "remote",
+      "notes.md"
+    ],
+    [
+      "activate",
+      "remote"
+    ],
+    [
+      "read",
+      "remote",
+      "notes.md"
+    ]
+  ],
+  "rows": [
+    {
+      "result": {
+        "name": "Error",
+        "message": "skill 'remote' must be activated before reading resources"
+      },
+      "effects": [],
+      "active": false
+    },
+    {
+      "result": null,
+      "effects": [
+        "list"
+      ],
+      "active": false
+    },
+    {
+      "result": "Initial",
+      "effects": [
+        "load"
+      ],
+      "active": true
+    },
+    {
+      "result": "remote notes",
+      "effects": [
+        "read:notes.md"
+      ],
+      "active": true
+    },
+    {
+      "result": null,
+      "effects": [],
+      "active": true
+    },
+    {
+      "result": "Initial",
+      "effects": [
+        "load"
+      ],
+      "active": true
+    },
+    {
+      "result": null,
+      "effects": [],
+      "active": true
+    },
+    {
+      "result": [
+        [
+          "remote",
+          "Changed"
+        ]
+      ],
+      "effects": [
+        "list"
+      ],
+      "active": false
+    },
+    {
+      "result": {
+        "name": "Error",
+        "message": "skill 'remote' must be activated before reading resources"
+      },
+      "effects": [],
+      "active": false
+    },
+    {
+      "result": "Changed",
+      "effects": [
+        "load"
+      ],
+      "active": true
+    },
+    {
+      "result": "remote notes",
+      "effects": [
+        "read:notes.md"
+      ],
+      "active": true
+    }
+  ]
+}

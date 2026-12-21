@@ -107,7 +107,7 @@ impl RetryBackoff {
     }
 }
 
-fn retry_power(attempt: f64) -> Result<f64, InvalidRetryBackoff> {
+pub(crate) fn retry_power(attempt: f64) -> Result<f64, InvalidRetryBackoff> {
     let exponent = (attempt - 1.0).clamp(0.0, 1024.0);
     if exponent.is_nan() {
         return Ok(f64::NAN);
@@ -127,7 +127,7 @@ fn retry_power(attempt: f64) -> Result<f64, InvalidRetryBackoff> {
     Ok(f64::from_bits(biased_exponent << 52))
 }
 
-fn js_min(left: f64, right: f64) -> f64 {
+pub(crate) fn js_min(left: f64, right: f64) -> f64 {
     if left.is_nan() || right.is_nan() {
         f64::NAN
     } else if left < right || (left == right && left.is_sign_negative()) {

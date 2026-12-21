@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { A2AAgentLink } from '../../packages/a2a/src/client.ts'
 import { endpointFetch } from '../../packages/a2a/src/client/endpoints.ts'
 import { createA2AScope } from '../../packages/a2a/src/common/deadline.ts'
+import { abortable, raceWithSignal } from '../../packages/a2a/src/internal/race.ts'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -68,6 +69,32 @@ it('preserves parent abort despite earlier listeners and keeps concurrent scope 
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('cleans up the timer for a pre-aborted scope and rejects an out-of-range deadline', () => {
+  vi.useFakeTimers()
+  const reason = { source: 'caller' }
+  const scope = createA2AScope(100, AbortSignal.abort(reason))
+  expect(scope.signal.reason).toBe(reason)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(() => createA2AScope(0x1_0000_0000)).toThrow(RangeError)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('preserves race rejection identity and handles pending failures after cancellation', async () => {
+  const late = new Error('late source failure')
+  const caller = new AbortController()
+  caller.signal.addEventListener('abort', event => { event.stopImmediatePropagation() })
+  let reject!: (reason: unknown) => void
+  const pending = new Promise<never>((_, fail) => { reject = fail })
+  const raced = expect(raceWithSignal(pending, caller.signal)).rejects.toThrow('A2A operation aborted')
+  const aborted = expect(abortable(pending, caller.signal)).rejects.toBeNull()
+  caller.abort(null)
+  reject(late)
+  await Promise.all([raced, aborted])
+  await expect(raceWithSignal(Promise.reject(late), caller.signal)).rejects.toThrow('A2A operation aborted')
+  await expect(abortable(Promise.reject(late), caller.signal)).rejects.toBeNull()
+  await expect(raceWithSignal(Promise.reject(late), undefined)).rejects.toBe(late)
+})
+
 it('keeps cancellation effective after an injected fetch stops propagation on its public signal', async () => {
   vi.useFakeTimers()
   const caller = new AbortController()
@@ -98,4 +125,30 @@ it('holds the link deadline through streaming teardown and clears it after cance
   await pending
   expect(close).toHaveBeenCalledOnce()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('retains only the latest detached task for terminal stream materialization', async () => {
+  const { TaskState } = await import('@a2a-js/sdk')
+  const ids: string[] = []
+  const client = {
+    async *sendMessageStream() {
+      for (const id of ['first', 'latest']) {
+        const part = { content: { $case: 'text', value: id } }
+        yield { payload: { $case: 'task', value: {
+          id, contextId: 'context', status: { state: TaskState.TASK_STATE_COMPLETED },
+          history: [], artifacts: [{ parts: [part] }],
+        } } }
+        part.content.value = 'changed after delivery'
+      }
+    },
+  }
+  const link = new A2AAgentLink(client as never, {
+    agentId: 'fixture', streaming: true, onStreamEvent(event) {
+      if (event.payload?.$case === 'task') ids.push(event.payload.value.id)
+    },
+  })
+  const result = await link.send({ teamId: 'fixture', messageId: 'message', sender: 'lead', senderAgentId: 'lead',
+    content: [{ type: 'text', text: 'local work' }], signal: new AbortController().signal })
+  expect(ids).toEqual(['first', 'latest'])
+  expect(result).toMatchObject({ taskId: 'latest', contextId: 'context', text: 'latest', succeeded: true })
 })

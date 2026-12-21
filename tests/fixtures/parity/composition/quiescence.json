@@ -1,0 +1,44 @@
+{
+  "quiescenceEnd": "settled",
+  "deadlineReached": false,
+  "operations": [
+    {
+      "kind": "agent-run",
+      "activeAtClose": 1,
+      "aborted": 1,
+      "settled": 1,
+      "unsettled": 0
+    },
+    {
+      "kind": "model-catalog",
+      "activeAtClose": 0,
+      "aborted": 0,
+      "settled": 0,
+      "unsettled": 0
+    },
+    {
+      "kind": "manual-compaction",
+      "activeAtClose": 0,
+      "aborted": 0,
+      "settled": 0,
+      "unsettled": 0
+    },
+    {
+      "kind": "team-operation",
+      "activeAtClose": 0,
+      "aborted": 0,
+      "settled": 0,
+      "unsettled": 0
+    },
+    {
+      "kind": "embedding-call",
+      "activeAtClose": 1,
+      "aborted": 1,
+      "settled": 1,
+      "unsettled": 0
+    }
+  ],
+  "activeRunsAtClose": 1,
+  "abortedRuns": 1,
+  "unsettledRuns": 0
+}

@@ -1,0 +1,185 @@
+{
+  "writes": [
+    {
+      "event": {
+        "kind": "user",
+        "message": {
+          "id": "u1",
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "one"
+            }
+          ],
+          "source": {
+            "kind": "user"
+          }
+        }
+      }
+    },
+    {
+      "event": {
+        "kind": "user",
+        "message": {
+          "id": "u2",
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "two"
+            }
+          ],
+          "source": {
+            "kind": "user"
+          }
+        }
+      }
+    },
+    {
+      "event": {
+        "kind": "user",
+        "message": {
+          "id": "u3",
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "summary"
+            }
+          ],
+          "source": {
+            "kind": "user"
+          }
+        }
+      },
+      "surfaceOp": {
+        "op": "replace",
+        "from": 1,
+        "to": 2,
+        "targets": [
+          2
+        ]
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "event": {
+        "kind": "user",
+        "message": {
+          "id": "u4",
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "candidate"
+            }
+          ],
+          "source": {
+            "kind": "user"
+          }
+        }
+      }
+    },
+    {
+      "event": {
+        "kind": "user",
+        "message": {
+          "id": "u4",
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "duplicate"
+            }
+          ],
+          "source": {
+            "kind": "user"
+          }
+        }
+      }
+    }
+  ],
+  "rejection": {
+    "name": "TypeError",
+    "message": "duplicate message id 'u4'"
+  },
+  "snapshot": {
+    "version": 1,
+    "entries": [
+      {
+        "seq": 1,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "u1",
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "one"
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 2,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "u2",
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "two"
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 3,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "u3",
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "summary"
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        },
+        "surfaceOp": {
+          "op": "replace",
+          "from": 1,
+          "to": 2,
+          "targets": [
+            2
+          ]
+        }
+      }
+    ]
+  },
+  "surface": [
+    1,
+    3
+  ],
+  "generation": 1
+}

@@ -1,0 +1,51 @@
+// Internal catalog handoff. The map is the existing host table for closure identity.
+// Rust admits the entire batch before any mutation or snapshot is observable.
+Object.defineProperty(ToolRegistry.prototype, Symbol.for('@alvin0/ai-agent-sdk/register-tool-batch'), {
+  value(this: ToolRegistry, definitions: readonly ToolDefinition<never>[]) {
+    const tables = host.state as WeakMap<ToolRegistry, Map<string, ToolDefinition<never>>>
+    const table = tables.get(this)
+    if (!table) throw new TypeError('Invalid tool registry receiver')
+    const installed: [string, ToolDefinition<never>][] = []
+    const rows = Array.from(definitions, definition => {
+      const { name, description, parameters, execute, timeoutMs } = definition
+      installed.push([name, definition])
+      return [typeof name === 'string' ? name : '', typeof description === 'string' && !!description,
+        parameters !== null && typeof parameters === 'object', typeof execute === 'function',
+        timeoutMs === undefined ? null : Number.isFinite(timeoutMs) ? timeoutMs : 0, table.has(name)] as const
+    })
+    const binding = getRustRuntime() as { toolRegistryBatch(packet: string): string } | undefined
+    if (!binding) throw new Error('Missing tool registry runtime')
+    const failure = binding.toolRegistryBatch(JSON.stringify(rows))
+    if (failure) {
+      const [code, message] = JSON.parse(failure) as [string, string]
+      throw new AgentSdkError(message, code)
+    }
+    for (const [name, definition] of installed) table.set(name, definition)
+    const snapshot = Array.from(table.values())
+    return { snapshot, dispose() {
+      for (const [name, definition] of installed) if (table.get(name) === definition) table.delete(name)
+    } }
+  },
+})
+
+// Materialize fresh public snapshots after Rust has admitted the definitions.
+function materializeSchemas(entries: Iterable<ToolDefinition>): readonly ToolSchema[] {
+  return Array.from(entries).map(({ name, description, parameters }) => ({
+    name, description, parameters: deepFreeze(structuredClone(parameters)),
+  }))
+}
+
+// An immutable capability that Rust has already admitted needs only host
+// reference installation. Leave dynamic getters and duplicate errors to Rust.
+function registerToolReference<Args>(owner: ToolRegistry, definition: ToolDefinition<Args>): () => void {
+  if (captured.has(definition) && (!("timeoutMs" in definition) || Object.hasOwn(definition, "timeoutMs"))) {
+    const tables = host.state as WeakMap<ToolRegistry, Map<string, object>>
+    const table = tables.get(owner)
+    const name = definition.name
+    if (table && !table.has(name)) {
+      table.set(name, definition)
+      return () => { if (table.get(name) === definition) table.delete(name) }
+    }
+  }
+  return agentGlue('toolRegistry', ['register', owner, definition], host) as () => void
+}

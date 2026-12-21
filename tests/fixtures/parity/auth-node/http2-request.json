@@ -1,0 +1,34 @@
+{
+  "fields": {
+    "method": "POST",
+    "url": "https://offline.invalid/path?q=1",
+    "headers": [
+      [
+        "connection",
+        "close"
+      ],
+      [
+        "cookie",
+        "fixture"
+      ],
+      [
+        "te",
+        "chunked"
+      ],
+      [
+        "content-type",
+        "text/plain"
+      ]
+    ],
+    "bytes": 3
+  },
+  "headers": {
+    ":method": "POST",
+    ":path": "/path?q=1",
+    "content-type": "text/plain",
+    "cookie": "fixture",
+    "accept-encoding": "gzip, deflate, br",
+    "user-agent": "node",
+    "content-length": "3"
+  }
+}

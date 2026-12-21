@@ -1,0 +1,221 @@
+{
+  "options": {
+    "keepLatest": 2,
+    "persist": "drop-pruned"
+  },
+  "writes": [
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "old",
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/png",
+                  "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              },
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/png",
+                  "data": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "new",
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/png",
+                  "data": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "latest",
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/png",
+                  "data": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                }
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        }
+      }
+    ]
+  ],
+  "rejected": [
+    {
+      "event": {
+        "kind": "user",
+        "message": {
+          "id": "bad",
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": 42
+            }
+          ],
+          "source": {
+            "kind": "user"
+          }
+        }
+      }
+    }
+  ],
+  "rejection": {
+    "name": "TypeError",
+    "message": "history entry 4 user.message.content[0].text must be a string"
+  },
+  "receipts": [
+    {
+      "sourceKind": "base64",
+      "mediaType": "image/png",
+      "serializedBytes": 141
+    },
+    {
+      "sourceKind": "base64",
+      "mediaType": "image/png",
+      "serializedBytes": 141
+    }
+  ],
+  "snapshot": {
+    "version": 1,
+    "entries": [
+      {
+        "seq": 1,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "old",
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "[redacted]"
+              },
+              {
+                "type": "text",
+                "text": "[redacted]"
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 2,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "new",
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/png",
+                  "data": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        },
+        "surfaceOp": "append"
+      },
+      {
+        "seq": 3,
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "latest",
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/png",
+                  "data": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                }
+              }
+            ],
+            "source": {
+              "kind": "user"
+            }
+          }
+        },
+        "surfaceOp": "append"
+      }
+    ]
+  },
+  "metrics": {
+    "keepLatest": 2,
+    "persist": "drop-pruned",
+    "imagesRetained": 2,
+    "imagesPruned": 0,
+    "bytesSaved": 0,
+    "requestImagesPruned": 0,
+    "requestBytesSaved": 0,
+    "persistedImagesPruned": 2,
+    "persistedBytesSaved": 212
+  },
+  "restoredMetrics": {
+    "keepLatest": 2,
+    "persist": "drop-pruned",
+    "imagesRetained": 2,
+    "imagesPruned": 0,
+    "bytesSaved": 0,
+    "requestImagesPruned": 0,
+    "requestBytesSaved": 0,
+    "persistedImagesPruned": 0,
+    "persistedBytesSaved": 0
+  }
+}

@@ -1,0 +1,180 @@
+[
+  {
+    "input": {
+      "name": "add",
+      "argsBytes": 15,
+      "hasCatalog": true,
+      "maxInputBytes": 1024,
+      "maxOutputBytes": 4096
+    },
+    "args": {
+      "a": 19,
+      "b": 23
+    },
+    "callback": {
+      "bytes": 93,
+      "tool": {
+        "isError": false,
+        "value": {
+          "sum": 42
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\n  \"sum\": 42\n}"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"sum\": 42\n}"
+        }
+      ],
+      "structuredContent": {
+        "sum": 42
+      }
+    }
+  },
+  {
+    "input": {
+      "name": "fail",
+      "argsBytes": 2,
+      "hasCatalog": true,
+      "maxInputBytes": 1024,
+      "maxOutputBytes": 4096
+    },
+    "args": {},
+    "callback": {
+      "bytes": 133,
+      "tool": {
+        "isError": true,
+        "error": {
+          "message": "fixture failed",
+          "code": "TOOL_FAILED"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: fixture failed"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: fixture failed"
+        }
+      ],
+      "structuredContent": {
+        "error": {
+          "message": "fixture failed",
+          "code": "TOOL_FAILED"
+        }
+      }
+    }
+  },
+  {
+    "input": {
+      "name": "add",
+      "argsBytes": 15,
+      "hasCatalog": true,
+      "maxInputBytes": 1024,
+      "maxOutputBytes": 10
+    },
+    "args": {
+      "a": 19,
+      "b": 23
+    },
+    "callback": {
+      "bytes": 93,
+      "tool": {
+        "isError": false,
+        "value": {
+          "sum": 42
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\n  \"sum\": 42\n}"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: tool result exceeds the 10-byte limit"
+        }
+      ],
+      "structuredContent": {
+        "error": {
+          "message": "tool result exceeds the 10-byte limit",
+          "code": "OUTPUT_TOO_LARGE"
+        }
+      }
+    }
+  },
+  {
+    "input": {
+      "name": "add",
+      "argsBytes": 15,
+      "hasCatalog": true,
+      "maxInputBytes": 1,
+      "maxOutputBytes": 10
+    },
+    "args": {
+      "a": 19,
+      "b": 23
+    },
+    "callback": null,
+    "expected": {
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: tool input exceeds the 1-byte limit"
+        }
+      ],
+      "structuredContent": {
+        "error": {
+          "message": "tool input exceeds the 1-byte limit",
+          "code": "INPUT_TOO_LARGE"
+        }
+      }
+    }
+  },
+  {
+    "input": {
+      "name": "missing",
+      "argsBytes": 2,
+      "hasCatalog": false,
+      "maxInputBytes": 1024,
+      "maxOutputBytes": 4096
+    },
+    "args": {},
+    "callback": null,
+    "expected": {
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: tool 'missing' is not available"
+        }
+      ],
+      "structuredContent": {
+        "error": {
+          "message": "tool 'missing' is not available",
+          "code": "UNKNOWN_TOOL"
+        }
+      }
+    }
+  }
+]

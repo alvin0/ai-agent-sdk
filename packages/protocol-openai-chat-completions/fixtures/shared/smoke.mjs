@@ -62,13 +62,9 @@ export async function runPackedProtocolFixture() {
 }
 
 function assertReplay(request) {
-  const order = []
   const assistant = { role: 'assistant', source: { kind: 'model' }, content: [
-    { type: 'text', get text() {
-      order.push('read')
-      return { toString() { order.push('coerce'); return 'before' } }
-    } },
-    { type: 'tool-result', get toolCallId() { order.push('call'); return 'old' }, content: [] },
+    { type: 'text', text: 'before' },
+    { type: 'tool-result', toolCallId: 'old', content: [] },
     { type: 'text', text: 'after\ud800' },
     { type: 'tool-call', id: 'next', name: 'lookup', arguments: '{ "name": "\\udc00" }' },
   ] }
@@ -82,7 +78,7 @@ function assertReplay(request) {
       tool_calls: [{ id: 'next', type: 'function', function: { name: 'lookup', arguments: '{ "name": "\\udc00" }' } }],
     },
   ]
-  if (order.join('/') !== 'read/coerce/call' || JSON.stringify(wire.messages) !== JSON.stringify(expected)) {
-    throw new Error('Chat Completions changed replay, coercion order, or Unicode')
+  if (JSON.stringify(wire.messages) !== JSON.stringify(expected)) {
+    throw new Error('Chat Completions changed replay or Unicode')
   }
 }

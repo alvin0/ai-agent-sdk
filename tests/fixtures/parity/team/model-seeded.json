@@ -1,0 +1,430 @@
+[
+  {
+    "eager": true,
+    "protected": false,
+    "tools": [
+      {
+        "name": "spawn_agent",
+        "description": "Delegate one worthwhile side task or fresh-context check. Brief objective, output, writes and verification. Keep blockers local; do not redo work. Returns a target; results are pushed automatically.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "Task and requested output."
+            },
+            "context": {
+              "type": "string",
+              "enum": [
+                "fresh",
+                "fork"
+              ],
+              "description": "fresh: only the task; include everything needed. fork: inherits the completed conversation; state only what is new."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Disjoint workspace write scope; omit for read-only."
+            },
+            "dependsOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Producer targets to join before starting."
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "close_agent",
+        "description": "Close a worker. This cancels unfinished work.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent."
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "send_input",
+        "description": "Queue a worker task; send context to the lead. Use wait_agents for new results. Set interrupt=true to stop current work and redirect it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent, or the lead id for context."
+            },
+            "message": {
+              "type": "string"
+            },
+            "interrupt": {
+              "type": "boolean",
+              "description": "Stop current work first. Defaults to false."
+            }
+          },
+          "required": [
+            "target",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "wait_agents",
+        "description": "Join all selected workers and return new results, excluding prior notices and waits. Omit targets for all workers. Returns when all selected workers settle, on timeout, or user interruption.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "Ids returned by spawn_agent."
+            },
+            "timeout_ms": {
+              "type": "number",
+              "description": "Maximum wait in milliseconds; bounded by host limits."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  {
+    "eager": false,
+    "protected": true,
+    "tools": [
+      {
+        "name": "spawn_agent",
+        "description": "Delegate one worthwhile side task or fresh-context check; small tasks stay local. Returns target; results pushed.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "Objective, output, scope, verification."
+            },
+            "context": {
+              "type": "string",
+              "enum": [
+                "fresh",
+                "fork"
+              ],
+              "description": "fresh: self-contained task. fork: copies completed turns, not this turn."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Disjoint relative write scopes; omit for read-only. No permission grant."
+            },
+            "dependsOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Existing producer targets; start after settlement."
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "close_agent",
+        "description": "Close a finished worker. Unfinished work is protected by the host.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent."
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "send_input",
+        "description": "Queue worker work or send lead context. Returns acceptance, not result. Unfinished work is protected by the host.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent, or the lead id for context."
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "wait_agents",
+        "description": "Join selected workers (default all); return only new results. Stops on settlement, timeout or user interruption.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "Ids returned by spawn_agent."
+            },
+            "timeout_ms": {
+              "type": "number",
+              "description": "Milliseconds, capped by host."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  {
+    "eager": true,
+    "protected": true,
+    "tools": [
+      {
+        "name": "spawn_agent",
+        "description": "Delegate one worthwhile side task or fresh-context check. Brief objective, output, writes and verification. Keep blockers local; do not redo work. Returns a target; results are pushed automatically.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "Task and requested output."
+            },
+            "context": {
+              "type": "string",
+              "enum": [
+                "fresh",
+                "fork"
+              ],
+              "description": "fresh: only the task; include everything needed. fork: inherits the completed conversation; state only what is new."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Disjoint workspace write scope; omit for read-only."
+            },
+            "dependsOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Producer targets to join before starting."
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "close_agent",
+        "description": "Close a finished worker. Unfinished work is protected by the host.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent."
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "send_input",
+        "description": "Queue a worker task; send context to the lead. Use wait_agents for new results. Unfinished work is protected by the host.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent, or the lead id for context."
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "wait_agents",
+        "description": "Join all selected workers and return new results, excluding prior notices and waits. Omit targets for all workers. Returns when all selected workers settle, on timeout, or user interruption.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "Ids returned by spawn_agent."
+            },
+            "timeout_ms": {
+              "type": "number",
+              "description": "Maximum wait in milliseconds; bounded by host limits."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  {
+    "eager": false,
+    "protected": false,
+    "tools": [
+      {
+        "name": "spawn_agent",
+        "description": "Delegate one worthwhile side task or fresh-context check; small tasks stay local. Returns target; results pushed.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "Objective, output, scope, verification."
+            },
+            "context": {
+              "type": "string",
+              "enum": [
+                "fresh",
+                "fork"
+              ],
+              "description": "fresh: self-contained task. fork: copies completed turns, not this turn."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Disjoint relative write scopes; omit for read-only. No permission grant."
+            },
+            "dependsOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Existing producer targets; start after settlement."
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "close_agent",
+        "description": "Close a worker. This cancels unfinished work.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent."
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "send_input",
+        "description": "Queue worker work or send lead context. Returns acceptance, not result. Set interrupt=true to stop current work and redirect it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string",
+              "description": "Id returned by spawn_agent, or the lead id for context."
+            },
+            "message": {
+              "type": "string"
+            },
+            "interrupt": {
+              "type": "boolean",
+              "description": "Stop current work first; default false."
+            }
+          },
+          "required": [
+            "target",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "wait_agents",
+        "description": "Join selected workers (default all); return only new results. Stops on settlement, timeout or user interruption.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "Ids returned by spawn_agent."
+            },
+            "timeout_ms": {
+              "type": "number",
+              "description": "Milliseconds, capped by host."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+]

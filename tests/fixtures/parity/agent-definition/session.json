@@ -1,0 +1,24 @@
+{
+  "running": true,
+  "idle": true,
+  "hooks": [
+    "start",
+    "end",
+    "start",
+    "end"
+  ],
+  "conversationId": "fixture-conversation",
+  "text": "recorded response",
+  "status": "success",
+  "terminalEvents": [
+    "text-end",
+    "step-end",
+    "turn-end",
+    "agent-end"
+  ],
+  "requestCount": 2,
+  "persistedEvents": [
+    "user",
+    "assistant"
+  ]
+}

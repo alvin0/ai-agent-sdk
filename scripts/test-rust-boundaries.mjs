@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { measureCoreDebt } from './measure-core-debt.mjs'
 
 const checker = fileURLToPath(new URL('./check-rust-boundaries.mjs', import.meta.url))
 const repo = dirname(dirname(checker))
+const { allowed } = measureCoreDebt(repo)
 
 function copy(root, path) {
   const target = join(root, path)
@@ -19,7 +21,8 @@ function fixture(testContext) {
   const root = mkdtempSync(join(tmpdir(), 'sdk-rust-boundaries-'))
   testContext.after(() => rmSync(root, { recursive: true, force: true }))
   for (const path of ['Cargo.toml', 'Cargo.lock', 'packages/core/package.json']) copy(root, path)
-  for (const crate of ['core', 'native', 'wasm']) {
+  for (const { file } of allowed) copy(root, `packages/core/src/${file}`)
+  for (const crate of ['core', 'host', 'native', 'wasm']) {
     copy(root, `rust/${crate}/Cargo.toml`)
     const directory = join(root, 'rust', crate, 'src')
     mkdirSync(directory)
@@ -63,6 +66,19 @@ test('portable crates must forbid unsafe code', (context) => {
   assert.match(result.stderr, /ai-agent-sdk-wasm must forbid unsafe code/)
 })
 
+test('public async trait expectation is scoped to the portable host contract', (context) => {
+  const root = fixture(context)
+  const path = join(root, 'rust/core/src/io.rs')
+  const attribute = '#[expect(async_fn_in_trait, reason = "host futures are local")]\n'
+  writeFileSync(path, attribute + 'pub trait ByteStream {}\n' + attribute + 'pub trait Host {}\n')
+  const accepted = check(root)
+  assert.equal(accepted.status, 0, accepted.stderr)
+  writeFileSync(path, attribute + 'pub trait Unreviewed {}\n')
+  const rejected = check(root)
+  assert.equal(rejected.status, 1)
+  assert.match(rejected.stderr, /rust\/core\/src\/io\.rs:1 weakens lints in source/)
+})
+
 test('active, conditional, and unreasoned lint relaxations are rejected', (context) => {
   const root = fixture(context)
   const cases = [
@@ -78,4 +94,12 @@ test('active, conditional, and unreasoned lint relaxations are rejected', (conte
   const result = check(root)
   assert.equal(result.status, 1)
   assert.equal((result.stderr.match(/weakens lints in source/g) ?? []).length, cases.length, result.stderr)
+})
+
+test('the shell inventory rejects a stale entry', (context) => {
+  const root = fixture(context)
+  rmSync(join(root, 'packages/core/src', allowed[0].file))
+  const result = check(root)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /stale allowlist/)
 })

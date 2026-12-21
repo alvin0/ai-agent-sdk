@@ -1,0 +1,9 @@
+export interface ToolCatalog {
+  experimentalForRequest?(signal: AbortSignal): ToolCatalog
+  get(name: string): ToolDefinition | undefined; has(name: string): boolean
+  names(): readonly string[]; schemas(): readonly ToolSchema[]
+  executionMode(name: string, args: unknown): ToolExecutionMode
+}
+/** Omit allow to start from every name. Apply deny after allow. */
+export interface ToolFilter { allow?: readonly string[]; deny?: readonly string[] }
+export const REGISTRY_ERROR_CODES = TOOL_REGISTRY_ERROR_CODES

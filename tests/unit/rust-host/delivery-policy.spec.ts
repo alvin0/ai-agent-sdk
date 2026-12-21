@@ -1,0 +1,88 @@
+import { requireEmbeddingRuntime } from "../../../packages/core/src/embedding/rust.ts"
+import { expect, it, vi } from "vitest"
+import { streamDelivery } from "../../../packages/core/src/internal/rust-host/run-engine-stream.ts"
+import { createNamedRegistryAdapterStore } from "../../../packages/core/src/internal/rust-host/registry-route-store.ts"
+import { requireRustRuntime } from "../../../packages/core/src/internal/rust-runtime/index.ts"
+import { effectReceipt } from "../../../packages/core/src/internal/rust-host/run-effect-binding.ts"
+
+const captureBatchVectors = (vectors: unknown[]) => effectReceipt<{ indexes: number[]; flags: unknown[]; values: number[][] }>("embedding", "captureVectors", vectors)
+const projectVectorOrder = (...args: unknown[]) => effectReceipt<number[][]>("embedding", "projectVectors", ...args)
+
+it("delivers the encoded tail, then closing events by identity and the exact failure", async () => {
+  const tail = { type: "tail" }
+  const closing = { type: "closing" }
+  const delivery = streamDelivery({ take: () => JSON.stringify([tail]), close() {} }, new AbortController())
+  const reason = new Error("failed")
+  const handle = delivery.expose("run", "trace", Promise.reject(reason))
+  delivery.closingEvent(closing as never)
+  await expect(handle.report).rejects.toBe(reason)
+  await handle.eventsSettled
+  const reader = handle[Symbol.asyncIterator]()
+  const second = handle[Symbol.asyncIterator]()
+  await expect(second.next()).rejects.toThrow("an agent run handle can only be iterated once")
+  expect((await reader.next()).value).toEqual(tail)
+  expect((await reader.next()).value).toBe(closing)
+  await expect(reader.next()).rejects.toBe(reason)
+})
+
+it("suppresses closing events and drain failure after sealing", async () => {
+  const delivery = streamDelivery({ take: () => "null", close() {} }, new AbortController())
+  const handle = delivery.expose("run", "trace", Promise.reject(undefined))
+  await expect(handle.seal()).rejects.toBeUndefined()
+  delivery.closingEvent({ type: "late" } as never)
+  await handle.eventsSettled
+  await expect(handle[Symbol.asyncIterator]().next()).resolves.toMatchObject({ done: true })
+})
+
+it("asks the topology even for an empty store and surfaces carrier RangeErrors", () => {
+  const binding = requireRustRuntime() as unknown as {
+    NamedRegistryRoutes: new () => { get(route: string): number; exchange(input: string): Uint32Array; free?(): void }
+  }
+  const lookup = vi.spyOn(binding.NamedRegistryRoutes.prototype, "get")
+  const topology = new binding.NamedRegistryRoutes()
+  try {
+    expect(createNamedRegistryAdapterStore().has("missing")).toBe(false)
+    expect(lookup).toHaveBeenCalledWith("missing")
+    // A rejected exchange and counter exhaustion share the binding's None result.
+    const rejected = () => topology.exchange("[[],[],[17]]")
+    expect(rejected).toThrow(RangeError)
+    expect(rejected).toThrow("Registry has exhausted its slots")
+  } finally {
+    lookup.mockRestore()
+    topology.free?.()
+  }
+})
+
+it("uses Rust's exact truncation indexes and explicit cached and fresh offsets", () => {
+  const captured = captureBatchVectors([
+    { index: 8, values: [1], truncated: 1 as unknown as boolean },
+    { index: 4, values: [2], truncated: true },
+    { index: 7, values: [3] },
+  ])
+  const truncated = requireEmbeddingRuntime().coreJsGlue('coreSurface', ['truncatedIndexes', [captured.indexes, captured.flags]])
+  expect(truncated).toEqual([4])
+  const cached = [[8], [9]]
+  const output = projectVectorOrder([[1, 1], [1, 5, 2]], new Map([[5, { vectors: captured.values }]]), cached)
+  expect(output[0]).toBe(cached[1])
+  expect(output[1]).toBe(captured.values[2])
+})
+
+it("captures live provider vector fields in order and stops at the first throwing read", () => {
+  const reads: string[] = []
+  const failure = new RangeError("values")
+  const values = [1, 2]
+  const vector = (n: number) => ({
+    get index() { reads.push(`index:${n}`); return n },
+    get values() {
+      reads.push(`values:${n}`)
+      if (n === 1) throw failure
+      return values
+    },
+    get truncated() { reads.push(`truncated:${n}`); return false },
+  })
+  let caught: unknown
+  try { captureBatchVectors([vector(0), vector(1), vector(2)]) }
+  catch (error) { caught = error }
+  expect(caught).toBe(failure)
+  expect(reads).toEqual(["index:0", "values:0", "truncated:0", "index:1", "values:1"])
+})

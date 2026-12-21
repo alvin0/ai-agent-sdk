@@ -1,0 +1,7 @@
+# Prepared and authorized tool state
+
+The slice 2 native trace attributed 84 bridge entries and 4.76 ms of self time to tool result handling, 96 entries and 4.15 ms to stage handling, and 48 entries and 3.13 ms to the tool pipeline. The tool scheduler slice removes the stage facades from scheduled slots. The remaining pipeline work should use the same prepared and authorized state as the scheduler.
+
+A prepared call should own the parsed arguments, selected tool, execution mode, and checked call limits. Authorization should produce either a terminal result or an authorized call. The executor should hold both Rust states directly. At a public prepare or dispatch entry, convert the caller data once and materialize the public prepared, authorization, or result object at egress. An intercepted call should materialize its user-facing context when it invokes the interceptor.
+
+Drive preparation, authorization, execution, and finalization through typed methods. A stage with a real hook can await that hook. A stage with no hook can advance directly, preserving the Rust driver’s cancellation checkpoints. Only a genuine approval request should allocate approval event callbacks. Continue to preserve thrown identity, user-selected timeouts, late tool settlement, and approvals that replace arguments. Compare the same agent and team workloads on both backends and keep the fixtures with real interceptors, nested programs, and cancellation in the focused suite.

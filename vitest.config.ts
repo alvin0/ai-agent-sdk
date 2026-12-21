@@ -9,6 +9,7 @@ export default defineConfig({
   root,
   test: {
     environment: 'node',
+    setupFiles: process.env.SDK_TEST_RUST_BACKEND === undefined ? ['tests/vitest-rust-runtime.ts'] : [],
     include: ['tests/**/*.spec.ts', 'test-human/**/*.spec.ts'],
     // Integration specs reach real provider endpoints and need credentials, so
     // they stay out of the default run.

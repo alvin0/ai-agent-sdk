@@ -1,10 +1,23 @@
 use std::fmt;
 
+pub mod activation;
+pub mod cache;
+pub mod defaults;
+pub mod errors;
 pub mod limiter;
+pub mod manager;
+pub mod preflight;
 pub mod profile;
 pub mod request;
 pub mod result;
+pub mod task;
+mod text_packet;
 pub mod usage;
+pub mod validation;
+
+pub(crate) fn default_token_estimate(bytes: f64) -> f64 {
+    (bytes / 4.0).ceil()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidEmbeddingBatchLimits;
@@ -151,7 +164,7 @@ fn safe_unsigned(value: f64) -> bool {
     value >= 0.0 && crate::accounting::is_safe_integer(value)
 }
 
-fn usable_limit(value: f64) -> bool {
+pub fn usable_limit(value: f64) -> bool {
     value.is_finite() && value > 0.0 && value.fract() == 0.0
 }
 

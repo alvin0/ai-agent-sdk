@@ -1,0 +1,35 @@
+{
+  "hook": [
+    "member-attached",
+    "member-attached",
+    "message-accepted",
+    "team-timeline",
+    "team-timeline",
+    "team-disposed"
+  ],
+  "events": [
+    "member-attached",
+    "member-attached",
+    "message-accepted"
+  ],
+  "delivery": [
+    [
+      "A2A message <message-id> from lead:",
+      "check"
+    ]
+  ],
+  "status": "accepted",
+  "roster": [
+    [
+      "lead",
+      "idle"
+    ],
+    [
+      "worker",
+      "idle"
+    ]
+  ],
+  "remaining": [
+    "lead"
+  ]
+}

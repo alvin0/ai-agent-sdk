@@ -1,0 +1,50 @@
+{
+  "list": [
+    {
+      "tool": "program",
+      "exposure": "code-only",
+      "allow": [
+        "inspect",
+        {
+          "source": "files"
+        }
+      ],
+      "maxCalls": 2
+    },
+    {
+      "tool": "summarize",
+      "allow": [
+        "notes"
+      ],
+      "maxCalls": 1
+    }
+  ],
+  "errors": [
+    {
+      "name": "RangeError",
+      "message": "program \"program\" maxCalls must be an integer from 1 to 1000"
+    },
+    {
+      "name": "TypeError",
+      "message": "program \"program\" exposure must be both or code-only"
+    },
+    {
+      "name": "TypeError",
+      "message": "program \"program\" is granted twice"
+    },
+    {
+      "name": "RangeError",
+      "message": "program \"program\" may not call program \"summarize\""
+    },
+    {
+      "name": "TypeError",
+      "message": "Unsupported program grant option"
+    }
+  ],
+  "frozen": true,
+  "sections": [
+    "program:70-72-6f-67-72-61-6d",
+    "program:78-1f680",
+    "program:d800"
+  ]
+}

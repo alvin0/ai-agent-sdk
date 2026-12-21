@@ -47,3 +47,36 @@ describe('model call lifetime', () => {
     expect(calls()).toBe(0)
   })
 })
+
+it.each([true, false])('samples middleware at first demand and closes the adapter once (enabled=%s)', async enabled => {
+  const trace: string[] = []
+  class Fixture extends ModelAdapter {
+    async *stream(): AsyncIterable<StreamChunk> {
+      try {
+        trace.push('start')
+        yield { type: 'text-delta', index: 0, text: 'hello' }
+        trace.push('unexpected pull')
+      } finally {
+        trace.push('close')
+      }
+    }
+  }
+  const registry = new ModelRegistry()
+  registry.registerAdapter(['fixture'], new Fixture())
+  const handle = registry.stream({ provider: 'fixture', model: 'fixture', messages: [] })
+  const iterator = handle[Symbol.asyncIterator]()
+  const remove = registry.use((_, next) => {
+    trace.push('middleware')
+    return next()
+  })
+  if (!enabled) remove()
+  expect(trace).toEqual([])
+  const first = iterator.next()
+  const close = iterator.return!()
+  const final = iterator.next()
+  await expect(first).resolves.toMatchObject({ done: false, value: { text: 'hello' } })
+  await expect(close).resolves.toMatchObject({ done: true })
+  await expect(final).resolves.toMatchObject({ done: true })
+  await expect(handle.report).resolves.toMatchObject({ status: 'aborted', dispatchState: 'unknown' })
+  expect(trace).toEqual(enabled ? ['middleware', 'start', 'close'] : ['start', 'close'])
+})

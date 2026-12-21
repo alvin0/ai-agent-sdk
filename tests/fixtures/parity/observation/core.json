@@ -1,0 +1,903 @@
+{
+  "events": [
+    {
+      "input": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "end",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "runtime": "node",
+          "serviceName": "test",
+          "environment": "private"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "status": "success",
+          "provider": "fixture",
+          "model": "restricted-dimension",
+          "durationMs": 1.25,
+          "usageReport": {
+            "coverage": "complete",
+            "reported": {
+              "inputTokens": 18,
+              "outputTokens": 2
+            },
+            "estimated": {
+              "cacheReadTokens": 0
+            }
+          },
+          "headers": {
+            "User-Agent": "fixture",
+            "X-Private": "private"
+          },
+          "prompt": [
+            "synthetic fixture"
+          ],
+          "note": "Bearer fixture-example",
+          "api_key": "synthetic example"
+        }
+      },
+      "options": {
+        "content": "none",
+        "redactors": [],
+        "includeErrorStacks": false
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "end",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "serviceName": "test",
+          "runtime": "node"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "status": "success",
+          "provider": "fixture",
+          "model": "restricted-dimension",
+          "durationMs": 1.25,
+          "usageReport": {
+            "coverage": "complete",
+            "reported": {
+              "inputTokens": 18,
+              "outputTokens": 2
+            },
+            "estimated": {
+              "cacheReadTokens": 0
+            }
+          },
+          "headers": {
+            "User-Agent": "fixture",
+            "X-Private": "[REDACTED]"
+          },
+          "note": "Bearer [REDACTED]",
+          "api_key": "[REDACTED]"
+        }
+      },
+      "bytes": 746,
+      "trace": {
+        "eventId": "11111111111111111111111111111111",
+        "name": "sdk.model.call",
+        "phase": "end",
+        "traceId": "22222222222222222222222222222222",
+        "spanId": "3333333333333333",
+        "parentSpanId": null,
+        "status": "success",
+        "durationMs": 1.25
+      },
+      "log": null,
+      "metrics": [
+        {
+          "name": "ai_agent_sdk.model.call.duration",
+          "value": 1.25,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.usage.coverage",
+          "value": 1,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "coverage": "complete"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 18,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "input",
+            "source": "reported"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 2,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "output",
+            "source": "reported"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 0,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "cache-read",
+            "source": "estimated"
+          }
+        }
+      ]
+    },
+    {
+      "input": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "end",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "runtime": "node",
+          "serviceName": "test",
+          "environment": "private"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "status": "success",
+          "provider": "fixture",
+          "model": "restricted-dimension",
+          "durationMs": 1.25,
+          "usageReport": {
+            "coverage": "complete",
+            "reported": {
+              "inputTokens": 18,
+              "outputTokens": 2
+            },
+            "estimated": {
+              "cacheReadTokens": 0
+            }
+          },
+          "headers": {
+            "User-Agent": "fixture",
+            "X-Private": "private"
+          },
+          "prompt": [
+            "synthetic fixture"
+          ],
+          "note": "Bearer fixture-example",
+          "api_key": "synthetic example"
+        }
+      },
+      "options": {
+        "content": "metadata",
+        "redactors": [],
+        "includeErrorStacks": false
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "end",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "serviceName": "test",
+          "runtime": "node"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "status": "success",
+          "provider": "fixture",
+          "model": "restricted-dimension",
+          "durationMs": 1.25,
+          "usageReport": {
+            "coverage": "complete",
+            "reported": {
+              "inputTokens": 18,
+              "outputTokens": 2
+            },
+            "estimated": {
+              "cacheReadTokens": 0
+            }
+          },
+          "headers": {
+            "User-Agent": "fixture",
+            "X-Private": "[REDACTED]"
+          },
+          "prompt": {
+            "kind": "array",
+            "length": 1
+          },
+          "note": "Bearer [REDACTED]",
+          "api_key": "[REDACTED]"
+        }
+      },
+      "bytes": 783,
+      "trace": {
+        "eventId": "11111111111111111111111111111111",
+        "name": "sdk.model.call",
+        "phase": "end",
+        "traceId": "22222222222222222222222222222222",
+        "spanId": "3333333333333333",
+        "parentSpanId": null,
+        "status": "success",
+        "durationMs": 1.25
+      },
+      "log": null,
+      "metrics": [
+        {
+          "name": "ai_agent_sdk.model.call.duration",
+          "value": 1.25,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.usage.coverage",
+          "value": 1,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "coverage": "complete"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 18,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "input",
+            "source": "reported"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 2,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "output",
+            "source": "reported"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 0,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "cache-read",
+            "source": "estimated"
+          }
+        }
+      ]
+    },
+    {
+      "input": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "end",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "runtime": "node",
+          "serviceName": "test",
+          "environment": "private"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "status": "success",
+          "provider": "fixture",
+          "model": "restricted-dimension",
+          "durationMs": 1.25,
+          "usageReport": {
+            "coverage": "complete",
+            "reported": {
+              "inputTokens": 18,
+              "outputTokens": 2
+            },
+            "estimated": {
+              "cacheReadTokens": 0
+            }
+          },
+          "headers": {
+            "User-Agent": "fixture",
+            "X-Private": "private"
+          },
+          "prompt": [
+            "synthetic fixture"
+          ],
+          "note": "Bearer fixture-example",
+          "api_key": "synthetic example"
+        }
+      },
+      "options": {
+        "content": "redacted",
+        "redactors": [],
+        "includeErrorStacks": false
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.model.call",
+        "phase": "end",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "serviceName": "test",
+          "runtime": "node"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "status": "success",
+          "provider": "fixture",
+          "model": "restricted-dimension",
+          "durationMs": 1.25,
+          "usageReport": {
+            "coverage": "complete",
+            "reported": {
+              "inputTokens": 18,
+              "outputTokens": 2
+            },
+            "estimated": {
+              "cacheReadTokens": 0
+            }
+          },
+          "headers": {
+            "User-Agent": "fixture",
+            "X-Private": "[REDACTED]"
+          },
+          "prompt": [
+            "synthetic fixture"
+          ],
+          "note": "Bearer [REDACTED]",
+          "api_key": "[REDACTED]"
+        }
+      },
+      "bytes": 777,
+      "trace": {
+        "eventId": "11111111111111111111111111111111",
+        "name": "sdk.model.call",
+        "phase": "end",
+        "traceId": "22222222222222222222222222222222",
+        "spanId": "3333333333333333",
+        "parentSpanId": null,
+        "status": "success",
+        "durationMs": 1.25
+      },
+      "log": null,
+      "metrics": [
+        {
+          "name": "ai_agent_sdk.model.call.duration",
+          "value": 1.25,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.usage.coverage",
+          "value": 1,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "coverage": "complete"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 18,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "input",
+            "source": "reported"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 2,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "output",
+            "source": "reported"
+          }
+        },
+        {
+          "name": "ai_agent_sdk.token.usage",
+          "value": 0,
+          "attributes": {
+            "provider": "fixture",
+            "status": "success",
+            "tokenType": "cache-read",
+            "source": "estimated"
+          }
+        }
+      ]
+    },
+    {
+      "input": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.log",
+        "phase": "point",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "runtime": "node",
+          "serviceName": "test",
+          "environment": "private"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "level": "info",
+          "message": "example",
+          "fields": {
+            "label": "data",
+            "access_token": "synthetic secret"
+          }
+        }
+      },
+      "options": {
+        "content": "none",
+        "redactors": [],
+        "includeErrorStacks": false
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.log",
+        "phase": "point",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "serviceName": "test",
+          "runtime": "node"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "level": "info",
+          "message": "example",
+          "fields": {
+            "label": "data",
+            "access_token": "[REDACTED]"
+          }
+        }
+      },
+      "bytes": 512,
+      "trace": null,
+      "log": {
+        "eventId": "11111111111111111111111111111111",
+        "level": "info",
+        "message": "example",
+        "fields": {
+          "label": "data",
+          "access_token": "[REDACTED]"
+        },
+        "traceId": "22222222222222222222222222222222",
+        "spanId": "3333333333333333"
+      },
+      "metrics": []
+    },
+    {
+      "input": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.log",
+        "phase": "point",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "runtime": "node",
+          "serviceName": "test",
+          "environment": "private"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "level": "info",
+          "message": "example",
+          "fields": {
+            "label": "data",
+            "access_token": "synthetic secret"
+          }
+        }
+      },
+      "options": {
+        "content": "metadata",
+        "redactors": [],
+        "includeErrorStacks": false
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.log",
+        "phase": "point",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "serviceName": "test",
+          "runtime": "node"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "level": "info",
+          "message": "example",
+          "fields": {
+            "label": "data",
+            "access_token": "[REDACTED]"
+          }
+        }
+      },
+      "bytes": 512,
+      "trace": null,
+      "log": {
+        "eventId": "11111111111111111111111111111111",
+        "level": "info",
+        "message": "example",
+        "fields": {
+          "label": "data",
+          "access_token": "[REDACTED]"
+        },
+        "traceId": "22222222222222222222222222222222",
+        "spanId": "3333333333333333"
+      },
+      "metrics": []
+    },
+    {
+      "input": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.log",
+        "phase": "point",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "runtime": "node",
+          "serviceName": "test",
+          "environment": "private"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "level": "info",
+          "message": "example",
+          "fields": {
+            "label": "data",
+            "access_token": "synthetic secret"
+          }
+        }
+      },
+      "options": {
+        "content": "redacted",
+        "redactors": [],
+        "includeErrorStacks": false
+      },
+      "expected": {
+        "schemaVersion": 1,
+        "eventId": "11111111111111111111111111111111",
+        "sequence": 1,
+        "name": "sdk.log",
+        "phase": "point",
+        "occurredAt": "2026-01-01T00:00:00.000Z",
+        "monotonicMs": 1.25,
+        "priority": "critical",
+        "resource": {
+          "sdkName": "ai-agent-sdk",
+          "sdkVersion": "fixture",
+          "serviceName": "test",
+          "runtime": "node"
+        },
+        "correlation": {
+          "traceId": "22222222222222222222222222222222",
+          "spanId": "3333333333333333",
+          "parentSpanId": null,
+          "runId": "test"
+        },
+        "data": {
+          "level": "info",
+          "message": "example",
+          "fields": {
+            "label": "data",
+            "access_token": "[REDACTED]"
+          }
+        }
+      },
+      "bytes": 512,
+      "trace": null,
+      "log": {
+        "eventId": "11111111111111111111111111111111",
+        "level": "info",
+        "message": "example",
+        "fields": {
+          "label": "data",
+          "access_token": "[REDACTED]"
+        },
+        "traceId": "22222222222222222222222222222222",
+        "spanId": "3333333333333333"
+      },
+      "metrics": []
+    }
+  ],
+  "receipts": [
+    {
+      "input": {
+        "eventId": "11111111111111111111111111111111",
+        "status": "accepted",
+        "boundary": "remote-acknowledged",
+        "durable": true
+      },
+      "eventId": "11111111111111111111111111111111",
+      "expected": {
+        "eventId": "11111111111111111111111111111111",
+        "status": "accepted",
+        "durable": true,
+        "boundary": "remote-acknowledged"
+      }
+    },
+    {
+      "input": {
+        "eventId": "11111111111111111111111111111111",
+        "status": "rejected",
+        "boundary": "local-durable",
+        "durable": true
+      },
+      "eventId": "11111111111111111111111111111111",
+      "error": "a rejected or disabled observation receipt cannot claim durability"
+    },
+    {
+      "input": {
+        "eventId": "11111111111111111111111111111111",
+        "status": "disabled",
+        "boundary": "none",
+        "durable": false
+      },
+      "eventId": "11111111111111111111111111111111",
+      "expected": {
+        "eventId": "11111111111111111111111111111111",
+        "status": "disabled",
+        "durable": false,
+        "boundary": "none"
+      }
+    }
+  ],
+  "usage": [
+    {
+      "input": {
+        "inputTokens": 2,
+        "outputTokens": 5
+      },
+      "expected": {
+        "reported": {
+          "inputTokens": 2,
+          "outputTokens": 5,
+          "totalTokens": 7
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      }
+    },
+    {
+      "input": {
+        "inputTokens": 3,
+        "outputTokens": 1,
+        "reasoningTokens": 2
+      },
+      "expected": {
+        "reported": {
+          "inputTokens": 3,
+          "outputTokens": 1
+        },
+        "invalidFields": [
+          "reasoningTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "input": {
+        "inputTokens": 9007199254740991,
+        "outputTokens": 1
+      },
+      "expected": {
+        "reported": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 1
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": true
+      }
+    }
+  ],
+  "coverage": [
+    {
+      "input": [],
+      "expected": "not-applicable"
+    },
+    {
+      "input": [
+        {
+          "dispatchState": "sent",
+          "coverage": "missing",
+          "reported": {}
+        }
+      ],
+      "expected": "missing"
+    },
+    {
+      "input": [
+        {
+          "dispatchState": "unknown",
+          "coverage": "partial",
+          "reported": {
+            "inputTokens": 2
+          }
+        }
+      ],
+      "expected": "partial"
+    }
+  ],
+  "errors": [
+    {
+      "input": {
+        "type": "ToolError",
+        "message": "fixture error",
+        "code": "FIXTURE",
+        "retryable": false,
+        "status": 429
+      },
+      "expected": {
+        "type": "ToolError",
+        "message": "fixture error",
+        "code": "FIXTURE",
+        "retryable": false,
+        "status": 429
+      }
+    },
+    {
+      "input": {
+        "type": "Unsafe<name>",
+        "message": "fixture",
+        "code": ""
+      },
+      "expected": {
+        "type": "object",
+        "message": "fixture"
+      }
+    },
+    {
+      "input": {
+        "unrelated": true
+      },
+      "expected": {
+        "type": "object",
+        "message": "[object Object]"
+      }
+    },
+    {
+      "input": 42,
+      "expected": {
+        "type": "number",
+        "message": "42"
+      }
+    }
+  ]
+}

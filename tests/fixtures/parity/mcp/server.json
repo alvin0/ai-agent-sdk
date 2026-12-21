@@ -1,0 +1,99 @@
+[
+  {
+    "method": "POST",
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "fixture",
+          "version": "1"
+        }
+      }
+    },
+    "expected": {
+      "status": 200,
+      "type": "text/event-stream",
+      "body": "event: message\ndata: {\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"recorded\",\"version\":\"1.0.0\"}},\"jsonrpc\":\"2.0\",\"id\":1}\n\n"
+    }
+  },
+  {
+    "method": "POST",
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/list"
+    },
+    "expected": {
+      "status": 200,
+      "type": "text/event-stream",
+      "body": "event: message\ndata: {\"result\":{\"tools\":[]},\"jsonrpc\":\"2.0\",\"id\":2}\n\n"
+    }
+  },
+  {
+    "method": "POST",
+    "body": {
+      "jsonrpc": "2.0",
+      "id": "ping",
+      "method": "ping"
+    },
+    "expected": {
+      "status": 200,
+      "type": "text/event-stream",
+      "body": "event: message\ndata: {\"result\":{},\"jsonrpc\":\"2.0\",\"id\":\"ping\"}\n\n"
+    }
+  },
+  {
+    "method": "POST",
+    "body": {
+      "jsonrpc": "2.0",
+      "id": "missing",
+      "method": "absent"
+    },
+    "expected": {
+      "status": 200,
+      "type": "text/event-stream",
+      "body": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"missing\",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n\n"
+    }
+  },
+  {
+    "method": "POST",
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "absent"
+      }
+    },
+    "expected": {
+      "status": 200,
+      "type": "text/event-stream",
+      "body": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":3,\"error\":{\"code\":-32602,\"message\":\"Tool absent not found\"}}\n\n"
+    }
+  },
+  {
+    "method": "POST",
+    "body": {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized"
+    },
+    "expected": {
+      "status": 202,
+      "type": null,
+      "body": ""
+    }
+  },
+  {
+    "method": "POST",
+    "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expected": {
+      "status": 413,
+      "type": "application/json",
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"MCP request exceeds maxRequestBytes\"}}"
+    }
+  }
+]

@@ -47,6 +47,6 @@ function exerciseSandbox() {
 
 export async function runCompanions() {
   const mcp = await observe(mcpRegistry, mcpRegistry.getMcpRuntime(), 'mcpCatalogPlan', exerciseMcp)
-  const sandbox = await observe(sandboxRegistry, sandboxRegistry.getSandboxRuntime(), 'sandboxGrantPlan', exerciseSandbox)
+  const sandbox = await observe(sandboxRegistry, sandboxRegistry.getSandboxRuntime(), 'sandboxCall', exerciseSandbox)
   return { mcp, sandbox }
 }

@@ -79,3 +79,72 @@ impl ManagedBatchState {
         self.inner.view().map(Vec::into_boxed_slice).map_err(binding_error)
     }
 }
+
+#[derive(Default)]
+#[wasm_bindgen]
+pub struct TeamOrderedSlots {
+    inner: ai_agent_sdk_core::team::OrderedSlots,
+}
+
+#[wasm_bindgen]
+impl TeamOrderedSlots {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn allocate(&mut self) -> Result<u32, JsError> {
+        self.inner
+            .allocate()
+            .ok_or_else(|| binding_error("Team slot capacity exhausted"))
+    }
+
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[wasm_bindgen]
+    pub fn insert(&mut self, slot: u32) {
+        self.inner.insert(slot);
+    }
+
+    #[wasm_bindgen]
+    pub fn retain(&mut self, slot: u32, limit: u32) -> u32 {
+        self.inner.retain(slot, limit as usize)
+    }
+
+    #[wasm_bindgen]
+    pub fn remove(&mut self, slot: u32) -> bool {
+        self.inner.remove(slot)
+    }
+
+    #[wasm_bindgen]
+    pub fn slots(&self) -> Box<[u32]> {
+        Vec::into_boxed_slice(self.inner.slots())
+    }
+
+    #[wasm_bindgen]
+    pub fn drain(&mut self, limit: u32) -> Box<[u32]> {
+        Vec::into_boxed_slice(self.inner.drain(limit as usize))
+    }
+}
+
+#[wasm_bindgen]
+pub struct TeamRosterState {
+    inner: ai_agent_sdk_core::team::Roster,
+}
+
+#[wasm_bindgen]
+impl TeamRosterState {
+    #[wasm_bindgen(constructor)]
+    pub fn new(id: String, limit: f64) -> Self {
+        Self {
+            inner: ai_agent_sdk_core::team::Roster::new(id, limit),
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn apply(&mut self, command: String) -> Result<String, JsError> {
+        self.inner.apply(&command).map_err(binding_error)
+    }
+}

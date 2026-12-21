@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "description": "Questions to show the user. Prefer one and do not exceed three.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable snake_case answer key."
+          },
+          "header": {
+            "type": "string",
+            "description": "Short UI label, ideally 12 characters or fewer."
+          },
+          "question": {
+            "type": "string",
+            "description": "Single-sentence question."
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Mutually exclusive choices. Put the recommended choice first and suffix its label with \"(Recommended)\". Do not add Other; the client supplies free-form input.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "description": "User-facing label, one to five words."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "One sentence explaining impact or trade-off."
+                }
+              },
+              "required": [
+                "label",
+                "description"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "header",
+          "question",
+          "options"
+        ]
+      }
+    }
+  },
+  "required": [
+    "questions"
+  ],
+  "additionalProperties": false
+}

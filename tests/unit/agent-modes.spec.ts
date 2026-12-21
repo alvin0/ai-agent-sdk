@@ -132,11 +132,11 @@ describe('agent modes', () => {
     expect(events.at(-1)).toMatchObject({ type: 'agent-end', outcome: { completed: false, text: '' } })
   })
 
-  it('records interruption even when deep mode has a turn-end hook', async () => {
+  it.each(["basic", "deep"] as const)('records a pre-aborted %s run as interrupted', async mode => {
     const state = setup([textRound('draft')])
     const controller = new AbortController()
     controller.abort()
-    const events = await collect({ mode: 'deep', registry: state.registry, config: { provider: 'test', model: 'm' }, history: state.history, signal: controller.signal })
+    const events = await collect({ mode, registry: state.registry, config: { provider: 'test', model: 'm' }, history: state.history, signal: controller.signal })
     expect(events.at(-1)).toMatchObject({ type: 'agent-end', outcome: { completed: false, reason: { kind: 'aborted' } } })
     expect(JSON.stringify(state.history.messages())).toContain('turn-interrupted')
   })

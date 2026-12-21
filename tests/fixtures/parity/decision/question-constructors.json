@@ -1,0 +1,100 @@
+[
+  {
+    "kind": "choice",
+    "args": [
+      "Route",
+      {
+        "billing": null,
+        "support": [
+          "technical",
+          {
+            "priority": 1
+          }
+        ]
+      }
+    ],
+    "value": {
+      "type": "choice",
+      "instructions": "Route",
+      "options": {
+        "billing": null,
+        "support": [
+          "technical",
+          {
+            "priority": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "kind": "score",
+    "args": [
+      {
+        "prompt": "Severity"
+      },
+      [
+        "low",
+        {
+          "label": "high"
+        }
+      ]
+    ],
+    "value": {
+      "type": "score",
+      "instructions": {
+        "prompt": "Severity"
+      },
+      "levels": [
+        "low",
+        {
+          "label": "high"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "boolean",
+    "args": [
+      [
+        "Escalate?"
+      ]
+    ],
+    "value": {
+      "type": "boolean",
+      "instructions": [
+        "Escalate?"
+      ]
+    }
+  },
+  {
+    "kind": "boolean",
+    "args": [
+      "Urgent?",
+      {
+        "true": "urgent",
+        "false": "routine"
+      }
+    ],
+    "value": {
+      "type": "boolean",
+      "instructions": "Urgent?",
+      "criteria": {
+        "true": "urgent",
+        "false": "routine"
+      }
+    }
+  },
+  {
+    "kind": "boolean",
+    "args": [
+      "Any criteria?",
+      {}
+    ],
+    "value": {
+      "type": "boolean",
+      "instructions": "Any criteria?",
+      "criteria": {}
+    }
+  }
+]

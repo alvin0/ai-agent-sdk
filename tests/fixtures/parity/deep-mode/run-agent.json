@@ -1,0 +1,16 @@
+[
+  {
+    "type": "agent-start",
+    "mode": "basic",
+    "maxTurns": 1
+  },
+  {
+    "type": "turn-end",
+    "text": ""
+  },
+  {
+    "type": "agent-end",
+    "text": "",
+    "completed": false
+  }
+]

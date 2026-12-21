@@ -1,3 +1,5 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /**
  * Content blocks: the provider-neutral pieces a message is made of.
  *
@@ -27,26 +29,26 @@ export type ReasoningKind = 'summary' | 'content'
 
 /** Plain text visible to the end user. */
 export interface TextBlock {
-  type: 'text'
-  text: string
+  type: 'text';
+  text: string;
   /** Provider-supplied or loop-inferred phase for assistant text. */
-  phase?: AssistantTextPhase
+  phase?: AssistantTextPhase;
   /** Provider-returned citations and other public annotations. */
-  annotations?: readonly TextAnnotation[]
+  annotations?: readonly TextAnnotation[];
 }
 
 export interface UrlCitationAnnotation {
-  type: 'url-citation'
-  url: string
-  title?: string
-  startIndex?: number
-  endIndex?: number
+  type: 'url-citation';
+  url: string;
+  title?: string;
+  startIndex?: number;
+  endIndex?: number;
   /** Adapter-private citation payload needed for byte-faithful replay. */
-  providerState?: unknown
+  providerState?: unknown;
 }
 
 export interface TextAnnotationMap {
-  'url-citation': UrlCitationAnnotation
+  'url-citation': UrlCitationAnnotation;
 }
 
 export type TextAnnotation = TextAnnotationMap[keyof TextAnnotationMap]
@@ -61,12 +63,12 @@ export type TextAnnotation = TextAnnotationMap[keyof TextAnnotationMap]
  * reconstruct itself. The value is adapter-private and opaque above that layer.
  */
 export interface ReasoningBlock {
-  type: 'reasoning'
-  text: string
+  type: 'reasoning';
+  text: string;
   /** Summary or raw content, when the provider says which; unset when it does not. */
-  kind?: ReasoningKind
+  kind?: ReasoningKind;
   /** Adapter-private lossless state needed to replay this block on a later request. */
-  providerState?: unknown
+  providerState?: unknown;
 }
 
 /** Raster image media types both supported providers accept. */
@@ -79,18 +81,25 @@ export type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/w
  * cannot assume its host has one. A consumer that does have durable storage
  * resolves its own reference into one of these before building the request.
  */
-export type ImageSource =
-  | { kind: 'base64'; mediaType: ImageMediaType; data: string }
-  | { kind: 'url'; url: string }
-  | { kind: 'file'; fileId: string }
+export type ImageSource = {
+  kind: 'base64';
+  mediaType: ImageMediaType;
+  data: string;
+} | {
+  kind: 'url';
+  url: string;
+} | {
+  kind: 'file';
+  fileId: string;
+}
 
 export type ImageDetail = 'auto' | 'low' | 'high' | 'original'
 
 /** An image, valid in user content and echoed in assistant content. */
 export interface ImageBlock {
-  type: 'image'
-  source: ImageSource
-  detail?: ImageDetail
+  type: 'image';
+  source: ImageSource;
+  detail?: ImageDetail;
 }
 
 /**
@@ -111,10 +120,17 @@ export type DocumentMediaType = 'application/pdf'
  * Interactions (`document`) each accept inline base64, a remote URL, and a
  * provider-side uploaded file id.
  */
-export type DocumentSource =
-  | { kind: 'base64'; mediaType: DocumentMediaType; data: string }
-  | { kind: 'url'; url: string }
-  | { kind: 'file'; fileId: string }
+export type DocumentSource = {
+  kind: 'base64';
+  mediaType: DocumentMediaType;
+  data: string;
+} | {
+  kind: 'url';
+  url: string;
+} | {
+  kind: 'file';
+  fileId: string;
+}
 
 /**
  * A document (PDF), valid in user content and echoed in assistant content.
@@ -126,8 +142,8 @@ export type DocumentSource =
  * layer.
  */
 export interface DocumentBlock {
-  type: 'document'
-  source: DocumentSource
+  type: 'document';
+  source: DocumentSource;
   /**
    * Display file name.
    *
@@ -135,9 +151,9 @@ export interface DocumentBlock {
    * the extension. Adapters substitute a neutral default when it is absent, so
    * setting it is optional here but always worth doing.
    */
-  filename?: string
+  filename?: string;
   /** Short human title for the document, when the provider surfaces one. */
-  title?: string
+  title?: string;
   /**
    * Page count, when the caller knows it.
    *
@@ -146,39 +162,39 @@ export interface DocumentBlock {
    * lets the context estimator cost a document accurately instead of assuming.
    * Absent it, the estimator falls back to a documented assumption.
    */
-  pages?: number
+  pages?: number;
   /** Extra context about the document, passed through where supported. */
-  context?: string
+  context?: string;
   /**
    * Ask the provider to emit verifiable citations into this document.
    *
    * Honored only by providers with a native citation feature; ignored elsewhere
    * rather than emulated, because a fabricated page reference is worse than none.
    */
-  citations?: boolean
+  citations?: boolean;
 }
 
 /** A tool the provider ran internally, such as web search or image generation. */
 export interface NativeToolCallBlock {
-  type: 'native-tool-call'
+  type: 'native-tool-call';
   /** Provider item id, used for replay and GUI correlation. */
-  id: string
+  id: string;
   /** Neutral tool name (`web-search`, `image-generation`, or an extension). */
-  name: string
-  status?: string
-  arguments?: JsonValue
+  name: string;
+  status?: string;
+  arguments?: JsonValue;
   /** Public result content, including generated images. */
-  content: ContentBlock[]
+  content: ContentBlock[];
   /** Adapter-private item needed for stateless replay. */
-  providerState?: unknown
+  providerState?: unknown;
 }
 
 /** A tool invocation requested by the model. */
 export interface ToolCallBlock {
-  type: 'tool-call'
+  type: 'tool-call';
   /** Provider-issued call id; correlates with the matching tool result. */
-  id: ToolCallId
-  name: string
+  id: ToolCallId;
+  name: string;
   /**
    * Arguments as the RAW JSON string the model produced.
    *
@@ -187,15 +203,15 @@ export interface ToolCallBlock {
    * sent bad arguments" into an unrecoverable stream failure. The tool layer
    * parses, and reports any error back into the conversation.
    */
-  arguments: string
+  arguments: string;
 }
 
 /** The result of a tool invocation, sent back to the model. */
 export interface ToolResultBlock {
-  type: 'tool-result'
-  toolCallId: ToolCallId
-  content: ContentBlock[]
-  isError?: boolean
+  type: 'tool-result';
+  toolCallId: ToolCallId;
+  content: ContentBlock[];
+  isError?: boolean;
 }
 
 /**
@@ -203,13 +219,13 @@ export interface ToolResultBlock {
  * this interface; a new CORE block must land with support in every adapter.
  */
 export interface ContentBlockMap {
-  'text': TextBlock
-  'reasoning': ReasoningBlock
-  'image': ImageBlock
-  'document': DocumentBlock
-  'native-tool-call': NativeToolCallBlock
-  'tool-call': ToolCallBlock
-  'tool-result': ToolResultBlock
+  'text': TextBlock;
+  'reasoning': ReasoningBlock;
+  'image': ImageBlock;
+  'document': DocumentBlock;
+  'native-tool-call': NativeToolCallBlock;
+  'tool-call': ToolCallBlock;
+  'tool-result': ToolResultBlock;
 }
 
 /** The block `type` tag vocabulary; widens with {@link ContentBlockMap}. */

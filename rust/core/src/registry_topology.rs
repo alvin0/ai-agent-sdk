@@ -1,24 +1,35 @@
 //! Ordered provider routes and model choice from captured configuration.
 
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    borrow::Borrow,
+    collections::{BTreeMap, HashMap},
+    hash::Hash,
+};
 
 /// A route and its host registration are represented by distinct nonzero tokens.
 /// Replacing an occupied route preserves insertion order.
-#[derive(Default)]
-pub struct RegistryTopology {
-    positions: HashMap<u32, u64>,
+pub type RegistryTopology = OrderedRoutes<u32>;
+
+pub struct OrderedRoutes<Key> {
+    positions: HashMap<Key, u64>,
     registrations: BTreeMap<u64, u32>,
     next: u64,
+}
+
+impl<Key> Default for OrderedRoutes<Key> {
+    fn default() -> Self {
+        Self {
+            positions: HashMap::new(),
+            registrations: BTreeMap::new(),
+            next: 0,
+        }
+    }
 }
 
 impl RegistryTopology {
     /// Read the currently installed registration for one route.
     pub fn get(&self, route: u32) -> u32 {
-        self.positions
-            .get(&route)
-            .and_then(|position| self.registrations.get(position))
-            .copied()
-            .unwrap_or_default()
+        self.lookup(&route)
     }
 
     /// Store a registration and return the previous registration or zero.
@@ -26,6 +37,28 @@ impl RegistryTopology {
         if route == 0 || registration == 0 {
             return 0;
         }
+        self.install(route, registration)
+    }
+
+    /// Remove a route if it holds the expected registration. Zero matches any occupant.
+    pub fn remove(&mut self, route: u32, expected: u32) -> u32 {
+        self.release(&route, expected)
+    }
+}
+
+impl<Key: Eq + Hash> OrderedRoutes<Key> {
+    fn lookup<Q: Eq + Hash + ?Sized>(&self, route: &Q) -> u32
+    where
+        Key: Borrow<Q>,
+    {
+        self.positions
+            .get(route)
+            .and_then(|position| self.registrations.get(position))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn install(&mut self, route: Key, registration: u32) -> u32 {
         let position = self.positions.entry(route).or_insert_with(|| {
             let position = self.next;
             self.next += 1;
@@ -34,13 +67,15 @@ impl RegistryTopology {
         self.registrations.insert(*position, registration).unwrap_or_default()
     }
 
-    /// Remove a route if it holds the expected registration. Zero matches any occupant.
-    pub fn remove(&mut self, route: u32, expected: u32) -> u32 {
-        let registration = self.get(route);
+    fn release<Q: Eq + Hash + ?Sized>(&mut self, route: &Q, expected: u32) -> u32
+    where
+        Key: Borrow<Q>,
+    {
+        let registration = self.lookup(route);
         if registration == 0 || (expected != 0 && registration != expected) {
             return 0;
         }
-        if let Some(position) = self.positions.remove(&route) {
+        if let Some(position) = self.positions.remove(route) {
             self.registrations.remove(&position);
         }
         registration
@@ -49,6 +84,94 @@ impl RegistryTopology {
     /// Read or project active registrations in route insertion order.
     pub fn ordered(&self) -> impl Iterator<Item = u32> + '_ {
         self.registrations.values().copied()
+    }
+}
+
+/// Allocate distinct route and registration tokens for an opaque host store.
+#[derive(Default)]
+pub struct RegistrySlots {
+    pub topology: RegistryTopology,
+    last: u32,
+}
+
+impl RegistrySlots {
+    /// Return the existing or newly allocated route token and its new registration token.
+    pub fn reserve(&mut self, route: Option<u32>) -> Option<(u32, u32)> {
+        let slots = if route.is_some() { 1 } else { 2 };
+        self.last = self.last.checked_add(slots)?;
+        Some((route.unwrap_or(self.last - 1), self.last))
+    }
+}
+
+/// Map provider names to the stable slots used by the JavaScript adapter capability store.
+#[derive(Default)]
+pub struct RegistryAdapterSlots {
+    topology: OrderedRoutes<String>,
+    identities: u64,
+    last: u32,
+}
+
+impl RegistryAdapterSlots {
+    pub const SLOTS_EXHAUSTED: &'static str = "Registry has exhausted its slots";
+    pub const IDENTITIES_EXHAUSTED: &'static str = "Registry has exhausted its route identities";
+
+    pub fn identity(&mut self) -> Option<String> {
+        if self.identities >= (1 << 53) - 1 {
+            return None;
+        }
+        self.identities += 1;
+        Some(format!("\0#{}", self.identities))
+    }
+
+    /// Replace a lease in one synchronous mutation. All fallible decoding and
+    /// capacity checks precede removal, so bad packets cannot partially commit.
+    pub fn exchange(&mut self, packet: &str) -> Option<Vec<u32>> {
+        let (owned, incoming, observations): (Vec<String>, Vec<String>, Vec<u8>) = serde_json::from_str(packet).ok()?;
+        // Facts reflect the exact point before each reentrant adapter effect,
+        // not the topology after all effects have returned.
+        for flags in &observations {
+            let status =
+                crate::runtime::policy::decide(0, |bit| Ok::<_, ()>(u32::from(flags & (1 << bit) != 0))).ok()?;
+            if status != 0 {
+                return Some(vec![status]);
+            }
+            if flags & 16 == 0 {
+                return Some(vec![3]);
+            }
+        }
+        if incoming.len() != observations.len() {
+            return None;
+        }
+        self.last.checked_add(u32::try_from(incoming.len()).ok()?)?;
+        let mut ids = Vec::with_capacity(1 + owned.len() + incoming.len() * 2);
+        ids.push(0);
+        for key in owned {
+            ids.push(self.remove(&key));
+        }
+        for key in incoming {
+            ids.extend(self.set(key)?);
+        }
+        Some(ids)
+    }
+
+    pub fn get(&self, route: &str) -> u32 {
+        self.topology.lookup(route)
+    }
+
+    /// Allocate a new registration ID and return the previous ID to release.
+    pub fn set(&mut self, route: String) -> Option<[u32; 2]> {
+        let id = self.last.checked_add(1)?;
+        let previous = self.topology.install(route, id);
+        self.last = id;
+        Some([id, previous])
+    }
+
+    pub fn remove(&mut self, route: &str) -> u32 {
+        self.topology.release(route, 0)
+    }
+
+    pub fn ordered(&self) -> impl Iterator<Item = u32> + '_ {
+        self.topology.ordered()
     }
 }
 
@@ -128,7 +251,20 @@ pub fn select_model_words(words: &[u32], explicit_route: u32, explicit_id: bool)
 
 #[cfg(test)]
 mod tests {
-    use super::{RegistryTopology, select_model_words};
+    use super::{RegistryAdapterSlots, RegistryTopology, select_model_words};
+
+    #[test]
+    fn bad_route_packets_do_not_release_the_previous_registration() {
+        let mut routes = super::RegistryAdapterSlots::default();
+        assert_eq!(routes.exchange(r#"[[],["a"],[17]]"#), Some(vec![0, 1, 0]));
+        for (facts, code) in [(0, 1), (3, 2), (5, 2), (1, 3)] {
+            let packet = format!(r#"[["a"],[],[{facts}]]"#);
+            assert_eq!(routes.exchange(&packet), Some(vec![code]));
+            assert_eq!(routes.get("a"), 1);
+        }
+        assert_eq!(routes.exchange(r#"[["a"],["b"],[]]"#), None);
+        assert_eq!(routes.get("a"), 1);
+    }
 
     #[test]
     fn replacement_preserves_order_until_removal_and_protects_registration_identity() {
@@ -157,5 +293,20 @@ mod tests {
         assert_eq!(select_model_words(&[3, 0, 1], 0, false), None);
         assert_eq!(select_model_words(&[2, 0, 1, 2, 0, 2], 0, false), Some(5));
         assert_eq!(select_model_words(&[0, 0], 0, false), Some(1));
+    }
+
+    #[test]
+    fn exhausted_adapter_tokens_never_wrap_or_remove_live_routes() {
+        let mut slots = RegistryAdapterSlots {
+            identities: (1 << 53) - 2,
+            last: u32::MAX - 1,
+            ..RegistryAdapterSlots::default()
+        };
+        assert_eq!(slots.identity().as_deref(), Some("\0#9007199254740991"));
+        assert_eq!(slots.identity(), None);
+        assert_eq!(slots.set("old".into()), Some([u32::MAX, 0]));
+        assert_eq!(slots.exchange(r#"[["old"],["new"],[17]]"#), None);
+        assert_eq!(slots.set("new".into()), None);
+        assert_eq!(slots.get("old"), u32::MAX);
     }
 }

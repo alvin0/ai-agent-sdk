@@ -1,0 +1,272 @@
+mod change;
+mod config;
+mod objective;
+
+use super::memory_capacity::{self, Operation};
+use super::{
+    Js, JsResult, Type,
+    callback::{bind_callback, bind_methods},
+};
+use std::{cell::RefCell, rc::Rc};
+
+#[derive(Clone)]
+struct Records<J: Js> {
+    capacity: Rc<RefCell<crate::memory::MemoryCapacity>>,
+    js: J,
+    state: J::Value,
+    api: J::Value,
+}
+
+pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let name = js.text(&js.get(args, "0")?).unwrap_or_default();
+    let value = js.get(args, "1")?;
+    let api = js.get(args, "2")?;
+    match name.as_str() {
+        "config" => config::resolve(js, &value),
+        "limits" => config::limits(js, &value),
+        "seedRecords" => config::seed_records(js, &value, &api),
+        "seed" => seed_field(js, &value, &js.text(&api).unwrap_or_default()),
+        "admit" => admit(js, &api, &value),
+        "create" => create(js, value, api),
+        "construct" => construct(js, &value, &api),
+        "fromSnapshot" => from_snapshot(js, &value, &api),
+        _ => Err(js.error("TypeError", "Unknown memory record operation")),
+    }
+}
+
+/// `new AgentMemory(seed, limits)`: bounded records on the owner, then the seed in order.
+fn construct<J: Js>(js: J, owner: &J::Value, args: &J::Value) -> JsResult<J> {
+    let [seed, limits, hooks] = [js.get(args, "0")?, js.get(args, "1")?, js.get(args, "2")?];
+    let limits = config::limits(js, &limits)?;
+    let records = js.call(&hooks, "createMemoryRecords", &[limits])?;
+    js.set(owner, "records", &records)?;
+    config::seed_records(js, owner, &seed)
+}
+
+/// `AgentMemory.fromSnapshot(snapshot, limits)`: admit the snapshot, then restore it into empty memory.
+#[cfg_attr(target_arch = "wasm32", inline(never))]
+fn from_snapshot<J: Js>(js: J, class: &J::Value, args: &J::Value) -> JsResult<J> {
+    let [snapshot, limits, hooks] = [js.get(args, "0")?, js.get(args, "1")?, js.get(args, "2")?];
+    js.call(&hooks, "admitMemorySnapshot", std::slice::from_ref(&snapshot))?;
+    let memory = js.construct(class, &[js.array(&[])?, limits])?;
+    js.call(&js.get(&memory, "records")?, "restore", &[snapshot])?;
+    Ok(memory)
+}
+
+fn create<J: Js>(js: J, limits: J::Value, api: J::Value) -> JsResult<J> {
+    let capacity = Rc::new(RefCell::new(memory_capacity::create(js, &limits)?));
+    let state = js.record(&[
+        ("records", js.new_instance("Map", &[])?),
+        ("explicit", js.boolean(false)),
+        ("revision", js.number(0.0)),
+        ("limits", limits),
+    ])?;
+    bind_methods(
+        js,
+        (&api, &state),
+        &[
+            "store", "restore", "forget", "items", "snapshot", "capture", "rewrite", "render",
+        ],
+        move |api, state, name, args| {
+            Records {
+                js,
+                state,
+                api,
+                capacity: Rc::clone(&capacity),
+            }
+            .method(name, &args)
+        },
+    )
+}
+
+impl<J: Js> Records<J> {
+    fn transfer(&self) -> JsResult<J> {
+        let js = self.js;
+        let limits = self.get("limits")?;
+        let snapshot = self.snapshot()?;
+        let next = self.capacity(Operation::NextId, &[])?;
+        for field in ["maxItems", "maxItemChars", "maxStoredChars"] {
+            let limit = js.numeric(&js.get_static(&limits, field)?);
+            if !limit.is_some_and(|n| n.fract() == 0.0 && n <= f64::from(u32::MAX)) {
+                return js.object();
+            }
+        }
+        let config = js.object()?;
+        js.spread(&config, limits)?;
+        js.set_static(&config, "maxInjectedChars", &js.number(12_000.0))?;
+        js.set_static(&config, "autoCaptureObjective", &js.boolean(false))?;
+        js.record_static(&[("config", config), ("restored", snapshot), ("nextId", next)])
+    }
+
+    fn method(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let value = || args.first().cloned().unwrap_or_else(|| js.undefined());
+        match name {
+            "store" => self.change("memoryRecord", &[("source", value())]),
+            "restore" => self.restore(value()),
+            "forget" => self.forget(value()),
+            "items" => self.items(),
+            "snapshot" if js.equal(&value(), &js.boolean(true)) => self.transfer(),
+            "snapshot" => self.snapshot(),
+            "capture" => self.change("memoryCaptureObjective", &[("message", value())]),
+            "rewrite" => {
+                let message = args.get(1).cloned().unwrap_or_else(|| js.undefined());
+                self.change(
+                    "memoryRewriteObjective",
+                    &[("originals", value()), ("message", message), ("cursor", js.number(0.0))],
+                )?;
+                Ok(js.undefined())
+            }
+            "render" => self.api("renderMemory", &[self.get("records")?, value()]),
+            _ => Err(js.error("TypeError", "Unknown memory record method")),
+        }
+    }
+
+    fn get(&self, name: &str) -> JsResult<J> {
+        self.js.get(&self.state, name)
+    }
+
+    fn set(&self, name: &str, value: &J::Value) -> JsResult<J, ()> {
+        self.js.set(&self.state, name, value)
+    }
+
+    fn api(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
+        self.js.call(&self.api, name, args)
+    }
+
+    fn map(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
+        self.js.call(&self.get("records")?, name, args)
+    }
+
+    fn capacity(&self, operation: Operation, args: &[J::Value]) -> JsResult<J> {
+        memory_capacity::apply(self.js, &self.capacity, operation, args)
+    }
+
+    fn revised(&self) -> JsResult<J> {
+        let js = self.js;
+        self.set(
+            "revision",
+            &js.number(js.numeric(&self.get("revision")?).unwrap_or_default() + 1.0),
+        )?;
+        Ok(js.undefined())
+    }
+
+    fn items(&self) -> JsResult<J> {
+        let js = self.js;
+        freeze(
+            js,
+            js.call(&js.global_value("Array")?, "from", &[self.map("values", &[])?])?,
+        )
+    }
+
+    fn snapshot(&self) -> JsResult<J> {
+        let js = self.js;
+        let copy = js.function(move |[item, _, _]| freeze(js, js.global_call("structuredClone", &[item])?))?;
+        let items = freeze(js, js.call(&self.items()?, "map", &[copy])?)?;
+        let output = js.record(&[("version", js.number(1.0)), ("items", items)])?;
+        if js.truthy(&self.get("explicit")?) {
+            js.set(&output, "explicitOriginalObjective", &js.boolean(true))?;
+        }
+        freeze(js, output)
+    }
+
+    fn forget(&self, id: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let records = self.clone();
+        let state = js.record(&[("id", id.clone())])?;
+        let effect = bind_callback(js, &state, move |[state, kind, payload]| {
+            let kind = js.text(&kind).unwrap_or_default();
+            records.forget_effect(&state, &kind, payload)
+        })?;
+        self.api("agentPolicy", &[js.string("memoryForget"), id, effect])
+    }
+
+    fn forget_effect(&self, state: &J::Value, kind: &str, payload: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let id = js.get(state, "id")?;
+        match kind {
+            "lookup" => {
+                let prior = self.map("get", &[id])?;
+                js.set(state, "prior", &prior)?;
+                Ok(if js.is_undefined(&prior) {
+                    js.null()
+                } else {
+                    js.boolean(true)
+                })
+            }
+            "remove" => {
+                let content = js.get(&js.get(state, "prior")?, "content")?;
+                self.capacity(Operation::Forget, &[js.get(&content, "length")?])?;
+                self.map("delete", &[id])?;
+                self.revised()
+            }
+            "explicit" => {
+                self.set("explicit", &payload)?;
+                Ok(js.undefined())
+            }
+            _ => Err(js.error("Error", "Unexpected memory removal effect")),
+        }
+    }
+}
+
+fn admit<J: Js>(js: J, api: &J::Value, snapshot: &J::Value) -> JsResult<J> {
+    let effect = bind_callback(js, snapshot, move |[snapshot, kind, _]| {
+        let result = match js.text(&kind).as_deref() {
+            Some("object") => js.boolean(js.type_of(&snapshot) == Type::Object),
+            Some("version") => {
+                if js.equal(&js.get(&snapshot, "version")?, &js.number(1.0)) {
+                    js.number(1.0)
+                } else {
+                    js.null()
+                }
+            }
+            Some("items") => js.boolean(js.is_array(&js.get(&snapshot, "items")?)?),
+            Some("markerValid") => js.boolean(
+                js.is_undefined(&js.get(&snapshot, "explicitOriginalObjective")?)
+                    || js.equal(&js.get(&snapshot, "explicitOriginalObjective")?, &js.boolean(true)),
+            ),
+            Some("marker") => js.boolean(js.truthy(&js.get(&snapshot, "explicitOriginalObjective")?)),
+            Some("declaresObjective") => return declares_objective(js, &snapshot),
+            _ => return Err(js.error("Error", "Unexpected memory snapshot effect")),
+        };
+        Ok(result)
+    })?;
+    js.call(
+        api,
+        "agentPolicy",
+        &[js.string("memorySnapshotAdmission"), js.null(), effect],
+    )?;
+    Ok(js.undefined())
+}
+
+fn declares_objective<J: Js>(js: J, snapshot: &J::Value) -> JsResult<J> {
+    let matched = js.function(move |[item, _, _]| {
+        Ok(js.boolean(
+            js.equal(&js.opt_get(&item, "id")?, &js.string("original-objective"))
+                && js.equal(&js.get(&item, "kind")?, &js.string("objective")),
+        ))
+    })?;
+    js.call(&js.get(snapshot, "items")?, "some", &[matched])
+}
+
+fn string_or_null<J: Js>(js: J, value: J::Value) -> J::Value {
+    if js.type_of(&value) == Type::String {
+        value
+    } else {
+        js.null()
+    }
+}
+
+fn seed_field<J: Js>(js: J, source: &J::Value, name: &str) -> JsResult<J> {
+    match name {
+        "hasId" => Ok(js.boolean(!js.is_undefined(&js.get(source, "id")?))),
+        "id" | "kind" | "content" => Ok(string_or_null(js, js.get(source, name)?)),
+        "idDisplay" => js.global_call("String", &[js.get(source, "id")?]),
+        "kindDisplay" => js.global_call("String", &[js.get(source, "kind")?]),
+        _ => Err(js.error("Error", &format!("Unexpected memory seed effect '{name}'"))),
+    }
+}
+
+fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
+    js.call(&js.global_value("Object")?, "freeze", &[value])
+}

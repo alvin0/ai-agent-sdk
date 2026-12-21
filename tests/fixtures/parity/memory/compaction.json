@@ -1,0 +1,99 @@
+[
+  {
+    "scenario": "manual",
+    "inputs": [
+      "Original goal facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts ",
+      "Latest request and next steps"
+    ],
+    "result": {
+      "trigger": "manual",
+      "summary": "Keep the original goal.",
+      "shadowedSeqs": [
+        1
+      ],
+      "estimatedTokensBefore": 382,
+      "estimatedTokensAfter": 104,
+      "thresholdTokens": 500,
+      "estimatedNonCompactableTokens": 27,
+      "provider": "fixture",
+      "model": "model"
+    },
+    "effects": [
+      "resolve",
+      "PreCompact",
+      "resolve",
+      "prepare",
+      "stream",
+      "PostCompact"
+    ],
+    "dispatched": true,
+    "entries": [
+      "user",
+      "user",
+      "compaction-start",
+      "compaction-summary",
+      "user",
+      "compaction-end"
+    ]
+  },
+  {
+    "scenario": "below-pressure",
+    "inputs": [
+      "Original goal facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts ",
+      "Latest request and next steps"
+    ],
+    "result": null,
+    "effects": [
+      "resolve"
+    ],
+    "dispatched": false,
+    "entries": [
+      "user",
+      "user"
+    ]
+  },
+  {
+    "scenario": "blocked",
+    "inputs": [
+      "Original goal facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts ",
+      "Latest request and next steps"
+    ],
+    "result": null,
+    "effects": [
+      "resolve",
+      "PreCompact"
+    ],
+    "dispatched": false,
+    "entries": [
+      "user",
+      "user"
+    ]
+  },
+  {
+    "scenario": "overflow",
+    "inputs": [
+      "Original goal facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts facts ",
+      "Latest request and next steps"
+    ],
+    "result": "retry",
+    "effects": [
+      "resolve",
+      "PreCompact",
+      "compaction-start",
+      "resolve",
+      "prepare",
+      "stream",
+      "compaction-end",
+      "PostCompact"
+    ],
+    "dispatched": true,
+    "entries": [
+      "user",
+      "user",
+      "compaction-start",
+      "compaction-summary",
+      "user",
+      "compaction-end"
+    ]
+  }
+]

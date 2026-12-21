@@ -1,0 +1,454 @@
+[
+  {
+    "operation": "embeddingProfile",
+    "input": {
+      "model": {
+        "provider": "fixture",
+        "id": "model",
+        "name": "model",
+        "inputTypes": {
+          "state": "unknown"
+        },
+        "representation": {
+          "state": "unknown"
+        },
+        "dimensions": {
+          "state": "unknown"
+        },
+        "defaultDimensions": {
+          "state": "unknown"
+        },
+        "maxInputTokens": {
+          "state": "unknown"
+        },
+        "maxBatchItems": {
+          "state": "unknown"
+        },
+        "maxBatchTokens": {
+          "state": "unknown"
+        },
+        "maxBatchBytes": {
+          "state": "unknown"
+        },
+        "purposeHandling": {
+          "state": "unknown"
+        },
+        "normalization": {
+          "state": "unknown"
+        },
+        "compatibilityIdentity": {
+          "state": "unknown"
+        }
+      },
+      "options": {}
+    },
+    "value": {
+      "modelIdentity": "fixture:model",
+      "dimensions": 0,
+      "representation": "dense-float32",
+      "normalization": "unknown",
+      "documentRecipeRevision": "1",
+      "queryRecipeRevision": "1",
+      "compatibilityIdentity": "fixture:model",
+      "profileRevision": "1"
+    }
+  },
+  {
+    "operation": "embeddingLimits",
+    "input": {
+      "model": {
+        "provider": "fixture",
+        "id": "model",
+        "name": "model",
+        "inputTypes": {
+          "state": "unknown"
+        },
+        "representation": {
+          "state": "unknown"
+        },
+        "dimensions": {
+          "state": "unknown"
+        },
+        "defaultDimensions": {
+          "state": "unknown"
+        },
+        "maxInputTokens": {
+          "state": "unknown"
+        },
+        "maxBatchItems": {
+          "state": "unknown"
+        },
+        "maxBatchTokens": {
+          "state": "unknown"
+        },
+        "maxBatchBytes": {
+          "state": "unknown"
+        },
+        "purposeHandling": {
+          "state": "unknown"
+        },
+        "normalization": {
+          "state": "unknown"
+        },
+        "compatibilityIdentity": {
+          "state": "unknown"
+        }
+      },
+      "options": {}
+    },
+    "value": {
+      "maxItems": 96,
+      "maxTokens": 100000,
+      "maxBytes": 1048576
+    }
+  },
+  {
+    "operation": "embeddingProfile",
+    "input": {
+      "model": {
+        "provider": "fixture",
+        "id": "model",
+        "name": "model",
+        "inputTypes": {
+          "state": "unknown"
+        },
+        "representation": {
+          "state": "unknown"
+        },
+        "dimensions": {
+          "state": "unknown"
+        },
+        "defaultDimensions": {
+          "state": "supported",
+          "value": 96
+        },
+        "maxInputTokens": {
+          "state": "unknown"
+        },
+        "maxBatchItems": {
+          "state": "supported",
+          "value": -1
+        },
+        "maxBatchTokens": {
+          "state": "supported",
+          "value": 1024
+        },
+        "maxBatchBytes": {
+          "state": "unknown"
+        },
+        "purposeHandling": {
+          "state": "unknown"
+        },
+        "normalization": {
+          "state": "unknown"
+        },
+        "compatibilityIdentity": {
+          "state": "supported",
+          "value": "a|b"
+        },
+        "modelRevision": "v2"
+      },
+      "options": {
+        "dimensions": 64,
+        "maxItems": 8,
+        "maxTokens": 0,
+        "profileRevision": "r\\2"
+      }
+    },
+    "value": {
+      "modelIdentity": "fixture:model",
+      "modelRevision": "v2",
+      "dimensions": 64,
+      "representation": "dense-float32",
+      "normalization": "unknown",
+      "documentRecipeRevision": "1",
+      "queryRecipeRevision": "1",
+      "compatibilityIdentity": "a|b",
+      "profileRevision": "r\\2"
+    }
+  },
+  {
+    "operation": "embeddingLimits",
+    "input": {
+      "model": {
+        "provider": "fixture",
+        "id": "model",
+        "name": "model",
+        "inputTypes": {
+          "state": "unknown"
+        },
+        "representation": {
+          "state": "unknown"
+        },
+        "dimensions": {
+          "state": "unknown"
+        },
+        "defaultDimensions": {
+          "state": "supported",
+          "value": 96
+        },
+        "maxInputTokens": {
+          "state": "unknown"
+        },
+        "maxBatchItems": {
+          "state": "supported",
+          "value": -1
+        },
+        "maxBatchTokens": {
+          "state": "supported",
+          "value": 1024
+        },
+        "maxBatchBytes": {
+          "state": "unknown"
+        },
+        "purposeHandling": {
+          "state": "unknown"
+        },
+        "normalization": {
+          "state": "unknown"
+        },
+        "compatibilityIdentity": {
+          "state": "supported",
+          "value": "a|b"
+        },
+        "modelRevision": "v2"
+      },
+      "options": {
+        "dimensions": 64,
+        "maxItems": 8,
+        "maxTokens": 0,
+        "profileRevision": "r\\2"
+      }
+    },
+    "value": {
+      "maxItems": 8,
+      "maxTokens": 1024,
+      "maxBytes": 1048576
+    }
+  },
+  {
+    "operation": "unknownEmbeddingModel",
+    "input": [
+      "fixture",
+      "model"
+    ],
+    "value": {
+      "provider": "fixture",
+      "id": "model",
+      "name": "model",
+      "inputTypes": {
+        "state": "unknown"
+      },
+      "representation": {
+        "state": "unknown"
+      },
+      "dimensions": {
+        "state": "unknown"
+      },
+      "defaultDimensions": {
+        "state": "unknown"
+      },
+      "maxInputTokens": {
+        "state": "unknown"
+      },
+      "maxBatchItems": {
+        "state": "unknown"
+      },
+      "maxBatchTokens": {
+        "state": "unknown"
+      },
+      "maxBatchBytes": {
+        "state": "unknown"
+      },
+      "purposeHandling": {
+        "state": "unknown"
+      },
+      "normalization": {
+        "state": "unknown"
+      },
+      "compatibilityIdentity": {
+        "state": "unknown"
+      }
+    }
+  },
+  {
+    "operation": "embeddingSpace",
+    "input": {
+      "modelIdentity": "fixture:model",
+      "modelRevision": "v2",
+      "dimensions": 96,
+      "representation": "dense-float32",
+      "normalization": "unknown",
+      "documentRecipeRevision": "1",
+      "queryRecipeRevision": "1",
+      "compatibilityIdentity": "a|b",
+      "profileRevision": "r\\2"
+    },
+    "value": "emb:1|a\\|b|96|dense-float32|unknown|none|r\\\\2"
+  },
+  {
+    "operation": "embeddingSpaces",
+    "input": [
+      {
+        "modelIdentity": "fixture:model",
+        "modelRevision": "v2",
+        "dimensions": 96,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "a|b",
+        "profileRevision": "r\\2"
+      },
+      {
+        "modelIdentity": "fixture:model",
+        "modelRevision": "v2",
+        "dimensions": 96,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "next",
+        "compatibilityIdentity": "a|b",
+        "profileRevision": "r\\2"
+      }
+    ],
+    "value": true
+  },
+  {
+    "operation": "embeddingSpaces",
+    "input": [
+      {
+        "modelIdentity": "fixture:model",
+        "modelRevision": "v2",
+        "dimensions": 96,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "a|b",
+        "profileRevision": "r\\2"
+      },
+      {
+        "modelIdentity": "fixture:model",
+        "modelRevision": "v2",
+        "dimensions": 96,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "a|b",
+        "profileRevision": "r\\2",
+        "postProcessing": {
+          "kind": "l2-renormalize",
+          "revision": "r1"
+        }
+      }
+    ],
+    "value": false
+  },
+  {
+    "operation": "embeddingUsage",
+    "input": null,
+    "value": {
+      "invalidFields": [],
+      "complete": false,
+      "overflow": false
+    }
+  },
+  {
+    "operation": "embeddingUsage",
+    "input": {
+      "inputTokens": 3,
+      "totalTokens": 2
+    },
+    "value": {
+      "reported": {
+        "inputTokens": 3
+      },
+      "invalidFields": [
+        "totalTokens"
+      ],
+      "complete": false,
+      "overflow": false
+    }
+  },
+  {
+    "operation": "embeddingUsage",
+    "input": {
+      "inputTokens": 3,
+      "totalTokens": 3
+    },
+    "value": {
+      "reported": {
+        "inputTokens": 3,
+        "totalTokens": 3
+      },
+      "invalidFields": [],
+      "complete": true,
+      "overflow": false
+    }
+  },
+  {
+    "operation": "embeddingUsage",
+    "input": {
+      "totalTokens": 2
+    },
+    "value": {
+      "invalidFields": [],
+      "complete": false,
+      "overflow": false
+    }
+  },
+  {
+    "operation": "embeddingUsage",
+    "input": {
+      "inputTokens": "3"
+    },
+    "value": {
+      "invalidFields": [
+        "inputTokens"
+      ],
+      "complete": false,
+      "overflow": false
+    }
+  },
+  {
+    "operation": "embeddingUsageStatus",
+    "input": [
+      2,
+      0
+    ],
+    "value": "missing"
+  },
+  {
+    "operation": "embeddingUsageStatus",
+    "input": [
+      2,
+      1
+    ],
+    "value": "partial"
+  },
+  {
+    "operation": "embeddingUsageStatus",
+    "input": [
+      2,
+      2
+    ],
+    "value": "complete"
+  },
+  {
+    "operation": "embeddingEstimateText",
+    "input": "",
+    "value": 0
+  },
+  {
+    "operation": "embeddingEstimateText",
+    "input": "abcdé",
+    "value": 2
+  },
+  {
+    "operation": "embeddingEstimateText",
+    "input": "😀a",
+    "value": 2
+  }
+]

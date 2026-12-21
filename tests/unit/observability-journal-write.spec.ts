@@ -108,3 +108,58 @@ it.each(['audit', 'reliable'] as const)('retries a %s sync failure without appen
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('commits operational frames together and preserves standalone event JSON across a short write', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'journal-group-test-'))
+  const journal = new JsonlObservationJournalExporter({ rootDir: root, mode: 'operational' })
+  const signal = new AbortController().signal
+  try {
+    await journal.ready()
+    const handle = Reflect.get(journal, 'current').handle as JournalFileHandle
+    const write = handle.write.bind(handle)
+    const buffers: Buffer[] = []
+    const writes = vi.spyOn(handle, 'write').mockImplementation(async (buffer, offset, length, position) => {
+      buffers.push(buffer)
+      return write(buffer, offset, offset === 0 ? 17 : length, position)
+    })
+    const events = [1, 2, 3].map(sequence => ({ ...event(sequence), data: { text: '🧪\uE000\uD800' } }))
+    const inputs = events.map(value => ({ ...value, toJSON(key: string) {
+      expect(key).toBe('')
+      return value
+    } }))
+    await journal.export(batch('group', inputs), signal)
+    expect(writes).toHaveBeenCalledTimes(2)
+    expect(buffers[0]).toBe(buffers[1])
+    const recovered = await journal.recover()
+    expect(recovered.records.map(record => record.payloadJson)).toEqual(events.map(value => JSON.stringify(value)))
+    expect(recovered.quarantinedSegments).toEqual([])
+  } finally {
+    vi.restoreAllMocks()
+    await journal.shutdown(signal)
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('splits an operational batch at a UTC day change without losing the boundary event', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'journal-day-test-'))
+  let reads = 0
+  let segment = 0
+  const journal = new JsonlObservationJournalExporter({
+    rootDir: root, mode: 'operational', segmentId: () => 'daysplit' + ++segment,
+    now: () => new Date(reads++ < 2 ? '2026-01-01T23:59:59.000Z' : '2026-01-02T00:00:00.000Z'),
+  })
+  const signal = new AbortController().signal
+  try {
+    await journal.ready()
+    const events = [event(1), event(2), event(3)]
+    await journal.export(batch('days', events), signal)
+    const { records } = await journal.recover()
+    expect(records.map(record => record.event)).toEqual(events)
+    expect(segment).toBe(2)
+    expect(records[0]!.segment).not.toBe(records[1]!.segment)
+    expect(records[1]!.segment).toBe(records[2]!.segment)
+  } finally {
+    await journal.shutdown(signal)
+    await rm(root, { recursive: true, force: true })
+  }
+})

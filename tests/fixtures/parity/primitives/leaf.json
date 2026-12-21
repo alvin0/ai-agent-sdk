@@ -1,0 +1,363 @@
+[
+  {
+    "operation": "utf8Bytes",
+    "input": [],
+    "value": 0
+  },
+  {
+    "operation": "utf8Bytes",
+    "input": [
+      104,
+      101,
+      108,
+      108,
+      111
+    ],
+    "value": 5
+  },
+  {
+    "operation": "utf8Bytes",
+    "input": [
+      233,
+      55296,
+      56320
+    ],
+    "value": 6
+  },
+  {
+    "operation": "utf8Bytes",
+    "input": [
+      55296
+    ],
+    "value": 3
+  },
+  {
+    "operation": "utf8Bytes",
+    "input": [
+      97,
+      56320,
+      57344
+    ],
+    "value": 7
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": null,
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "value": null
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": [
+        "x",
+        {
+          "aa": 2
+        }
+      ],
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "value": [
+      "x",
+      {
+        "aa": 2
+      }
+    ]
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": {
+        "a": {
+          "b": {
+            "c": 1
+          }
+        }
+      },
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "JSON data exceeds its bound"
+    }
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": {
+        "ééé": 1
+      },
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "JSON object key exceeds its bound"
+    }
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": [
+        1,
+        2,
+        3
+      ],
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "JSON array exceeds its bound"
+    }
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": {
+        "a": 1,
+        "b": 2,
+        "c": 3
+      },
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "JSON object fields exceed their bound"
+    }
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "limits": {
+        "maxObjectFields": 2,
+        "maxArrayItems": 2,
+        "maxDepth": 2,
+        "maxNodes": 6,
+        "maxKeyBytes": 4,
+        "maxBytes": 40
+      }
+    },
+    "error": {
+      "name": "TypeError",
+      "message": "JSON data exceeds its byte bound"
+    }
+  },
+  {
+    "operation": "isJsonValue",
+    "input": null,
+    "value": true
+  },
+  {
+    "operation": "isJsonValue",
+    "input": [
+      "x",
+      {
+        "aa": 2
+      }
+    ],
+    "value": true
+  },
+  {
+    "operation": "isJsonValue",
+    "input": {
+      "a": {
+        "b": {
+          "c": 1
+        }
+      }
+    },
+    "value": true
+  },
+  {
+    "operation": "isJsonValue",
+    "input": {
+      "ééé": 1
+    },
+    "value": true
+  },
+  {
+    "operation": "isJsonValue",
+    "input": [
+      1,
+      2,
+      3
+    ],
+    "value": true
+  },
+  {
+    "operation": "isJsonValue",
+    "input": {
+      "a": 1,
+      "b": 2,
+      "c": 3
+    },
+    "value": true
+  },
+  {
+    "operation": "isJsonValue",
+    "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "value": true
+  },
+  {
+    "operation": "drainBackoff",
+    "input": [
+      [
+        "fail",
+        50
+      ],
+      [
+        "read",
+        299
+      ],
+      [
+        "read",
+        300
+      ],
+      [
+        "fail",
+        300
+      ],
+      [
+        "fail",
+        301
+      ],
+      [
+        "succeed",
+        302
+      ],
+      [
+        "read",
+        303
+      ]
+    ],
+    "value": [
+      {
+        "failures": 1,
+        "paused": true,
+        "resumesAt": 300
+      },
+      {
+        "failures": 1,
+        "paused": true,
+        "resumesAt": 300
+      },
+      {
+        "failures": 1,
+        "paused": false,
+        "resumesAt": null
+      },
+      {
+        "failures": 2,
+        "paused": true,
+        "resumesAt": 800
+      },
+      {
+        "failures": 3,
+        "paused": true,
+        "resumesAt": 1301
+      },
+      {
+        "failures": 0,
+        "paused": false,
+        "resumesAt": null
+      },
+      {
+        "failures": 0,
+        "paused": false,
+        "resumesAt": null
+      }
+    ]
+  },
+  {
+    "operation": "detach",
+    "input": {
+      "a": [
+        1,
+        "hi",
+        {}
+      ]
+    },
+    "value": {
+      "a": [
+        1,
+        "hi",
+        {}
+      ]
+    }
+  },
+  {
+    "operation": "detach",
+    "input": {
+      "__proto__": {
+        "enabled": true
+      },
+      "key": 3
+    },
+    "value": {
+      "__proto__": {
+        "enabled": true
+      },
+      "key": 3
+    }
+  },
+  {
+    "operation": "detach",
+    "input": [
+      null,
+      1
+    ],
+    "value": [
+      null,
+      1
+    ]
+  },
+  {
+    "operation": "detach",
+    "input": 12,
+    "value": 12
+  }
+]

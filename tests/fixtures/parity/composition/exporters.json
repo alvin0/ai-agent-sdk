@@ -1,0 +1,96 @@
+{
+  "identities": [
+    {
+      "exporter": {
+        "id": "first",
+        "supportedBoundaries": [
+          "none"
+        ]
+      },
+      "ownership": "owned",
+      "requirement": "best-effort",
+      "boundary": "none"
+    },
+    {
+      "exporter": {
+        "id": "borrowed",
+        "supportedBoundaries": [
+          "none"
+        ]
+      },
+      "ownership": "borrowed",
+      "requirement": "best-effort",
+      "boundary": "none"
+    },
+    {
+      "exporter": {
+        "id": "last",
+        "supportedBoundaries": [
+          "none"
+        ]
+      },
+      "ownership": "owned",
+      "requirement": "best-effort",
+      "boundary": "none"
+    }
+  ],
+  "calls": [
+    "ready:first",
+    "ready:borrowed",
+    "ready:last",
+    "shutdown:last",
+    "shutdown:first"
+  ],
+  "closed": [
+    {
+      "kind": "observation-exporter",
+      "id": "exporter-2",
+      "status": "failed",
+      "error": {
+        "code": "CAPABILITY_CLEANUP_FAILED",
+        "stage": "exporter-shutdown",
+        "message": "Observation exporter shutdown did not complete"
+      }
+    },
+    {
+      "kind": "observation-exporter",
+      "id": "exporter-0",
+      "status": "closed"
+    }
+  ],
+  "failures": [
+    {
+      "code": "RUNTIME_CONSTRUCTION_FAILED",
+      "failureCode": "CAPABILITY_ID_CONFLICT",
+      "stage": "preflight",
+      "reason": "invalid",
+      "conflict": {
+        "namespace": "observation-exporter-id",
+        "key": "[redacted]",
+        "firstIndex": 0,
+        "secondIndex": 1
+      },
+      "cleanup": [],
+      "aggregate": [],
+      "name": "AgentRuntimeConstructionError"
+    },
+    {
+      "code": "RUNTIME_CONSTRUCTION_FAILED",
+      "failureCode": "OBSERVATION_BOUNDARY_UNSUPPORTED",
+      "stage": "preflight",
+      "reason": "invalid",
+      "cleanup": [],
+      "aggregate": [],
+      "name": "AgentRuntimeConstructionError"
+    },
+    {
+      "code": "RUNTIME_CONSTRUCTION_FAILED",
+      "failureCode": "CAPABILITY_STARTUP_FAILED",
+      "stage": "preflight",
+      "reason": "invalid",
+      "cleanup": [],
+      "aggregate": [],
+      "name": "AgentRuntimeConstructionError"
+    }
+  ]
+}

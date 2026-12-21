@@ -1,0 +1,153 @@
+[
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "__proto__": {
+          "safe": true
+        },
+        "key": "😀",
+        "items": [
+          false,
+          {
+            "value": null
+          }
+        ]
+      },
+      {
+        "maxDepth": 5,
+        "maxNodes": 20,
+        "maxObjectFields": 8,
+        "maxArrayItems": 5,
+        "maxKeyBytes": 12,
+        "maxBytes": 120
+      }
+    ],
+    "output": {
+      "__proto__": {
+        "safe": true
+      },
+      "key": "😀",
+      "items": [
+        false,
+        {
+          "value": null
+        }
+      ]
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "ééééééé": true
+      },
+      {
+        "maxDepth": 5,
+        "maxNodes": 20,
+        "maxObjectFields": 8,
+        "maxArrayItems": 5,
+        "maxKeyBytes": 12,
+        "maxBytes": 120
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "JSON object key exceeds its byte bound"
+    }
+  },
+  {
+    "operation": "snapshotJson",
+    "input": [
+      {
+        "x": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      {
+        "maxDepth": 5,
+        "maxNodes": 20,
+        "maxObjectFields": 8,
+        "maxArrayItems": 5,
+        "maxKeyBytes": 12,
+        "maxBytes": 120
+      }
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "JSON array exceeds its item bound"
+    }
+  },
+  {
+    "operation": "mergeHeaders",
+    "input": [
+      [
+        {
+          "layer": "transport",
+          "headers": {
+            "Accept": "application/json"
+          }
+        },
+        {
+          "layer": "auth",
+          "headers": {
+            "X-Custom-Credential": "fixture"
+          }
+        }
+      ]
+    ],
+    "output": {
+      "headers": {
+        "accept": "application/json",
+        "x-custom-credential": "fixture"
+      },
+      "sensitiveHeaderNames": [
+        "x-custom-credential"
+      ]
+    }
+  },
+  {
+    "operation": "mergeHeaders",
+    "input": [
+      [
+        {
+          "layer": "endpoint",
+          "headers": {
+            "Host": "fixture.test"
+          }
+        }
+      ]
+    ],
+    "error": {
+      "type": "AgentSdkError",
+      "message": "Header name is reserved by the transport",
+      "code": "HTTP_HEADER_RESERVED"
+    }
+  },
+  {
+    "operation": "identifier",
+    "input": [
+      "é😀",
+      6,
+      "fixture identifier"
+    ],
+    "output": "é😀"
+  },
+  {
+    "operation": "identifier",
+    "input": [
+      "é😀",
+      5,
+      "fixture identifier"
+    ],
+    "error": {
+      "type": "TypeError",
+      "message": "fixture identifier must be a bounded non-empty string"
+    }
+  }
+]

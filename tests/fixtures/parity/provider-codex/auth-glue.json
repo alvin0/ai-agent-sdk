@@ -1,0 +1,43 @@
+{
+  "requests": [
+    {
+      "path": "/api/accounts/deviceauth/usercode",
+      "method": "POST",
+      "redirect": "manual",
+      "contentType": "application/json",
+      "body": "{\"client_id\":\"fixture-client\"}"
+    },
+    {
+      "path": "/oauth/token",
+      "method": "POST",
+      "redirect": "manual",
+      "contentType": "application/json",
+      "body": "{\"client_id\":\"fixture-client\",\"grant_type\":\"refresh_token\",\"refresh_token\":\"<credential>\"}"
+    }
+  ],
+  "deviceReply": {
+    "device_auth_id": "fixture-device",
+    "user_code": "ABCD-1234",
+    "interval": "2s"
+  },
+  "device": {
+    "verificationUrl": "https://auth.example.invalid/codex/device",
+    "userCode": "ABCD-1234",
+    "deviceAuthId": "fixture-device",
+    "intervalSeconds": 2
+  },
+  "verify": [
+    {
+      "updated": true,
+      "retainedRefresh": true,
+      "retainedId": true,
+      "account": null
+    },
+    {
+      "updated": true,
+      "retainedRefresh": true,
+      "retainedId": true,
+      "account": null
+    }
+  ]
+}

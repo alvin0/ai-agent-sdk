@@ -76,18 +76,18 @@ it('keeps reentrant capacity rejection ahead of a late invalid kind', () => {
   expect(memory.items()).toMatchObject([{ ...seed, id: 'nested' }])
 })
 
-it('replans capacity if new selected-id validation reenters a write', () => {
+it('replans capacity if freezing a record with a late selected id reenters a write', () => {
   const memory = new AgentMemory([], { maxItems: 1 })
   const lateId = 'late'
-  const test = RegExp.prototype.test
+  const freeze = Object.freeze
   let reads = 0
   let reentered = false
-  const spy = vi.spyOn(RegExp.prototype, 'test').mockImplementation(function (this: RegExp, value: string) {
-    if (value === lateId && this.source === '\\s') {
+  const spy = vi.spyOn(Object, 'freeze').mockImplementation(value => {
+    if (value !== null && typeof value === 'object' && 'id' in value && value.id === lateId) {
       reentered = true
       memory.remember({ ...seed, id: 'nested' })
     }
-    return test.call(this, value)
+    return freeze(value)
   })
   let error: unknown
   try {

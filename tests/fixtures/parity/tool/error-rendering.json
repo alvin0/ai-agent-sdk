@@ -1,0 +1,275 @@
+{
+  "rows": [
+    {
+      "kind": "default",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "[ENOENT] File is missing"
+          }
+        ]
+      },
+      "unchanged": false
+    },
+    {
+      "kind": "disabled",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          }
+        ]
+      },
+      "unchanged": true
+    },
+    {
+      "kind": "custom",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "ENOENT means File is missing"
+          }
+        ]
+      },
+      "unchanged": false
+    },
+    {
+      "kind": "blank",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "[ENOENT] File is missing"
+          }
+        ]
+      },
+      "unchanged": false
+    },
+    {
+      "kind": "throws",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "[ENOENT] File is missing"
+          }
+        ]
+      },
+      "unchanged": false
+    },
+    {
+      "kind": "foreign-content",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Tool-authored output"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Tool-authored output"
+          }
+        ]
+      },
+      "unchanged": true
+    },
+    {
+      "kind": "multiple-blocks",
+      "input": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          },
+          {
+            "type": "text",
+            "text": "Extra"
+          }
+        ]
+      },
+      "output": {
+        "isError": true,
+        "error": {
+          "code": "ENOENT",
+          "message": "File is missing"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: File is missing"
+          },
+          {
+            "type": "text",
+            "text": "Extra"
+          }
+        ]
+      },
+      "unchanged": true
+    }
+  ],
+  "exceptions": [
+    {
+      "kind": "ordinary",
+      "publicOnly": false,
+      "disposition": "respond-to-model",
+      "same": true,
+      "message": "private"
+    },
+    {
+      "kind": "ordinary",
+      "publicOnly": true,
+      "disposition": "respond-to-model",
+      "same": false,
+      "message": "The program call failed",
+      "code": "TOOL_FAILED"
+    },
+    {
+      "kind": "fatal",
+      "publicOnly": false,
+      "disposition": "fatal",
+      "same": true,
+      "message": "private",
+      "code": "CUSTOM"
+    },
+    {
+      "kind": "fatal",
+      "publicOnly": true,
+      "disposition": "fatal",
+      "same": false,
+      "message": "The program call failed",
+      "code": "TOOL_FAILED"
+    },
+    {
+      "kind": "respond-to-model",
+      "publicOnly": false,
+      "disposition": "respond-to-model",
+      "same": true,
+      "message": "private",
+      "code": "CUSTOM"
+    },
+    {
+      "kind": "respond-to-model",
+      "publicOnly": true,
+      "disposition": "respond-to-model",
+      "same": true,
+      "message": "private",
+      "code": "CUSTOM"
+    }
+  ],
+  "invalid": {
+    "name": "TypeError",
+    "message": "toolErrorRendering must be false or a function"
+  }
+}

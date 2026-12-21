@@ -1,0 +1,23 @@
+{
+  "trace": [
+    "register:first",
+    "register:second",
+    "release:second",
+    "release:first",
+    "cleanup",
+    "get:then",
+    "call:then"
+  ],
+  "report": {
+    "kind": "provider-registration",
+    "id": "provider-0",
+    "status": "failed",
+    "error": {
+      "code": "PROVIDER_CLEANUP_ASYNC_UNSUPPORTED",
+      "stage": "provider-cleanup",
+      "message": "Provider cleanup did not complete synchronously"
+    }
+  },
+  "reused": true,
+  "frozen": true
+}

@@ -42,7 +42,7 @@ import type { ChatCompletionsDialect } from '../../packages/protocol-openai-chat
 import {
   OPENAI_RESPONSES_PROTOCOL_ID,
   openAiResponsesProtocol,
-} from '../../packages/protocol-responses/src/protocol.ts'
+} from '@alvin0/ai-agent-sdk-protocol-responses'
 import type { ResponsesDialect } from '../../packages/protocol-responses/src/wire.ts'
 import type {
   ProtocolRequest,

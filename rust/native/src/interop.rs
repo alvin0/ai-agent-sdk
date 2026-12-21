@@ -1,7 +1,7 @@
 use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::interop;
 use napi::Env;
-use napi::bindgen_prelude::{Result, Uint16Array, Uint16ArraySlice, Uint32Array, Uint32ArraySlice};
+use napi::bindgen_prelude::{FnArgs, Function, Result, Uint16Array, Uint16ArraySlice, Uint32Array, Uint32ArraySlice};
 use napi_derive::napi;
 use std::cell::RefCell;
 
@@ -54,6 +54,21 @@ impl WaitGraph {
     #[napi(constructor)]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[napi]
+    pub fn apply(
+        &self,
+        operation: String,
+        input: String,
+        effect: Function<'_, FnArgs<(String, String)>, String>,
+    ) -> Result<String> {
+        ai_agent_sdk_core::team::coordination::apply(&self.inner, &operation, &input, |kind, payload| {
+            effect
+                .call(FnArgs::from((kind.into(), payload.into())))
+                .map_err(|error| error.to_string())
+        })
+        .map_err(binding_error)
     }
 
     #[napi]

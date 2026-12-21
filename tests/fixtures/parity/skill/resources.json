@@ -1,0 +1,181 @@
+{
+  "resources": {
+    "a.md": "# Parent\r\nA Needle below.\r\n## Child\r\nneedle 🧩\r\n# Following\r\nNothing.",
+    "b.md": "needle 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "c.md": "unread"
+  },
+  "cases": [
+    {
+      "input": {
+        "operation": "search",
+        "query": "NEEDLE",
+        "skillId": "fixture",
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 4,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "output": "fixture/a.md:2 [Parent] A Needle below.\nfixture/a.md:4 [Child] needle 🧩\nfixture/b.md:1 [(root)] needle 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"
+    },
+    {
+      "input": {
+        "operation": "search",
+        "query": "unmatched",
+        "skillId": "fixture",
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 1,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "output": "No skill resource matched 'unmatched'.\nSearch stopped at the configured budget (1 resources, 69 characters). Narrow the query or read a named resource."
+    },
+    {
+      "input": {
+        "operation": "search",
+        "query": "needle",
+        "skillId": "fixture",
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 256,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 256,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "output": "fixture/a.md:2 [Parent] A Needle below.\nfixture/a.md:4 [Child] needle 🧩\nfixture/b.md:1 [(root)] needle 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂...[truncated]"
+    },
+    {
+      "input": {
+        "operation": "read",
+        "skillId": "fixture",
+        "path": "a.md",
+        "section": "Parent",
+        "offset": 0,
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "output": "# Parent\nA Needle below.\n## Child\nneedle 🧩"
+    },
+    {
+      "input": {
+        "operation": "read",
+        "skillId": "fixture",
+        "path": "a.md",
+        "section": "Missing",
+        "offset": 0,
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "error": {
+        "name": "Error",
+        "message": "resource 'a.md' has no section 'Missing'; sections: Parent, Child, Following"
+      }
+    },
+    {
+      "input": {
+        "operation": "read",
+        "skillId": "fixture",
+        "path": "b.md",
+        "section": null,
+        "offset": 8,
+        "maxChars": 42,
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "output": "[resource chunk 8:9 of 287; ...[truncated]"
+    },
+    {
+      "input": {
+        "operation": "read",
+        "skillId": "fixture",
+        "path": "missing.md",
+        "section": null,
+        "offset": 0,
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "error": {
+        "name": "Error",
+        "message": "skill 'fixture' has no resource 'missing.md'"
+      }
+    },
+    {
+      "input": {
+        "operation": "read",
+        "skillId": "fixture",
+        "path": "b.md",
+        "section": null,
+        "offset": 400,
+        "options": {
+          "maxCatalogChars": 8000,
+          "searchLimit": 12,
+          "maxWholeResourceChars": 10000,
+          "maxManifestChars": 4000,
+          "maxSearchResultChars": 8000,
+          "maxSearchResources": 32,
+          "maxSearchInputChars": 200000,
+          "maxSkills": 1024,
+          "maxDiscoveryBytes": 4194304
+        }
+      },
+      "error": {
+        "name": "RangeError",
+        "message": "offset 400 exceeds resource length 287"
+      }
+    }
+  ]
+}

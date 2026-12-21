@@ -1,0 +1,26 @@
+[
+  {
+    "checked": false,
+    "text": "a draft",
+    "draft": "a draft",
+    "attempts": 1,
+    "nudged": false,
+    "prompts": 1
+  },
+  {
+    "checked": true,
+    "text": "<<deep-mode:answer-unchanged>>",
+    "draft": null,
+    "attempts": 1,
+    "nudged": true,
+    "prompts": 2
+  },
+  {
+    "checked": true,
+    "text": "<<deep-mode:answer-unchanged>>",
+    "draft": null,
+    "attempts": 1,
+    "nudged": true,
+    "prompts": 2
+  }
+]

@@ -1,0 +1,133 @@
+//! Assign retained prompts a stable inspection identity across a session.
+use crate::{model::Message, run_engine::history_log::human_input};
+use serde_json::Value;
+use std::collections::{BTreeSet, VecDeque};
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::run_engine) struct PromptId(String);
+
+impl PromptId {
+    fn of(message: &Message) -> Option<Self> {
+        let id = message.extra.get("id")?.as_str()?;
+        Some(Self(id.into()))
+    }
+}
+
+pub(in crate::run_engine) struct StoredPrompt {
+    pub(in crate::run_engine) id: PromptId,
+    pub(in crate::run_engine) row: usize,
+    pub(in crate::run_engine) message: Message,
+    pub(in crate::run_engine) rewritten: bool,
+}
+
+impl StoredPrompt {
+    pub(super) fn original_id(&self) -> &str {
+        &self.id.0
+    }
+
+    pub(in crate::run_engine) fn matches(&self, original: &Message) -> bool {
+        PromptId::of(original).as_ref() == Some(&self.id)
+    }
+}
+
+/// Mark an inspection only when its checked reply arrives. A blocked prompt
+/// must be inspected again if it is still present on the next invocation.
+#[derive(Default)]
+pub(in crate::run_engine) struct Inspections {
+    checked: BTreeSet<PromptId>,
+}
+
+impl Inspections {
+    pub(in crate::run_engine) fn pending(&self, history: &[Message]) -> VecDeque<StoredPrompt> {
+        history
+            .iter()
+            .enumerate()
+            .skip(
+                history
+                    .iter()
+                    .rposition(|message| message.role == "assistant")
+                    .map_or(0, |index| index + 1),
+            )
+            .filter(|(_, message)| human_input(message))
+            .filter_map(|(row, message)| {
+                let id = PromptId::of(message)?;
+                (!self.checked.contains(&id)).then(|| StoredPrompt {
+                    id,
+                    row,
+                    message: message.clone(),
+                    rewritten: false,
+                })
+            })
+            .collect()
+    }
+
+    pub(in crate::run_engine) fn checked(&mut self, prompt: &StoredPrompt) -> bool {
+        let first = self.checked.insert(prompt.id.clone());
+        self.check_submitted(&prompt.message);
+        first
+    }
+
+    pub(in crate::run_engine) fn check_submitted(&mut self, message: &Message) {
+        if let Some(id) = PromptId::of(message) {
+            self.checked.insert(id);
+        }
+    }
+
+    #[cfg(test)]
+    fn reset(&mut self) {
+        self.checked.clear();
+    }
+}
+
+pub(in crate::run_engine) fn replace_prompt(message: &mut Message, prompt: String) {
+    let first_text = message
+        .content
+        .iter()
+        .position(|block| block.kind == "text")
+        .unwrap_or_default();
+    message.content.retain(|block| block.kind != "text");
+    message.content.insert(
+        first_text,
+        crate::model::ContentBlock {
+            kind: "text".into(),
+            fields: crate::model::ExtraFields::from_iter([("text".into(), Value::String(prompt))]),
+        },
+    );
+}
+
+pub(in crate::run_engine) fn rewritten_prompt(mut message: Message, id: String) -> Message {
+    message.extra.retain(|key, _| key == "source");
+    message.extra.insert("id".into(), Value::String(id));
+    message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Inspections, Message, replace_prompt};
+    use serde_json::json;
+
+    #[test]
+    fn reordering_retained_prompts_does_not_inspect_them_again() -> Result<(), Box<dyn std::error::Error>> {
+        let text = |id, source| -> Result<Message, serde_json::Error> {
+            serde_json::from_value(json!({
+                "role":"user", "id":id, "source":{"kind":source},
+                "content":[{"type":"text","text":id}]
+            }))
+        };
+        let first = text("first", "user")?;
+        let second = text("second", "user")?;
+        let synthetic = text("context", "app")?;
+        let mut inspections = Inspections::default();
+        let mut initial = inspections.pending(&[first.clone(), synthetic.clone()]);
+        let mut prompt = initial.pop_front().ok_or("missing retained message")?;
+        assert!(initial.is_empty());
+        assert_eq!(prompt.row, 0);
+        replace_prompt(&mut prompt.message, "clean".into());
+        assert!(inspections.checked(&prompt));
+        inspections.check_submitted(&second);
+        assert!(inspections.pending(&[synthetic, second, prompt.message]).is_empty());
+        inspections.reset();
+        assert_eq!(inspections.pending(&[first]).len(), 1);
+        Ok(())
+    }
+}

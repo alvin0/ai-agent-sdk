@@ -1,0 +1,47 @@
+{
+  "usage": [
+    {},
+    {
+      "onMissing": "estimate",
+      "estimateTimeoutMs": 5,
+      "estimator": {
+        "id": "est"
+      }
+    },
+    {
+      "name": "TypeError",
+      "message": "Runtime usage policy is invalid"
+    },
+    {
+      "name": "TypeError",
+      "message": "Runtime usage estimateTimeoutMs is invalid"
+    }
+  ],
+  "interceptors": [
+    [
+      {
+        "name": "fixture"
+      }
+    ],
+    {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    },
+    {
+      "name": "TypeError",
+      "message": "Runtime policy method 'around' is invalid"
+    }
+  ],
+  "sections": [
+    [
+      {
+        "id": "fixture",
+        "retractionText": "gone"
+      }
+    ],
+    {
+      "name": "TypeError",
+      "message": "Runtime policy method 'resolve' is invalid"
+    }
+  ]
+}

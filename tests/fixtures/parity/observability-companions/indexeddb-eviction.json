@@ -1,0 +1,21 @@
+{
+  "recovered": [
+    {
+      "eventId": "e2",
+      "sequence": 2,
+      "priority": "normal",
+      "correlation": {
+        "runId": "fixture"
+      },
+      "data": {
+        "text": "héllo 🐱"
+      }
+    }
+  ],
+  "batches": [],
+  "stats": {
+    "eventCount": 1,
+    "totalBytes": 113,
+    "batchCount": 0
+  }
+}

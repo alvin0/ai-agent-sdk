@@ -1,0 +1,128 @@
+//! Publish a validated team member step and retain its terminal settlement facts.
+use super::super::local_loop::Drive;
+use super::{
+    JsonSession, JsonTeamSessions, ManagedFault, MemberId, Stamp, Step, WorkerTerminal, append_failure, write_member,
+};
+
+impl JsonTeamSessions {
+    pub(super) fn publish_member(
+        &mut self,
+        (member, session): (MemberId, &mut JsonSession),
+        (step, stamp, opening): (Step, Stamp, Option<Stamp>),
+        output: &mut String,
+    ) -> Result<Option<(WorkerTerminal, Stamp)>, ManagedFault> {
+        let Drive {
+            mut step,
+            opening: publish_opening,
+            delivery,
+            waiting,
+        } = self.prepare_drive((member, session), step, (&stamp, opening.is_some()))?;
+        let mut terminal = None;
+        let mut observed_terminal = None;
+        let mut requested_model = false;
+        let settled_at = stamp.clone();
+        if let Some(managed) = &mut self.0.managed {
+            managed.record_progress_tools(member, &step.effects, &settled_at);
+        }
+        let managed = self.0.managed.as_ref();
+        let run_id = opening
+            .as_ref()
+            .zip(session.active.as_ref())
+            .map(|(_, run)| run.run_id.clone());
+        let timeout_ms = self.worker_timeout(member, session);
+        session.prepare_terminal_history(&mut step)?;
+        capture_model_controls(managed, member, session, &step);
+        let parked = waiting.is_some();
+        let (observed, private) = audience(session, member, managed);
+        let emit = |publication: crate::run_engine::session::publication::Publication<'_>| {
+            if managed.is_some() {
+                terminal = publication.worker_terminal();
+                observed_terminal = publication.team_terminal();
+                requested_model = publication.dispatched_model();
+            }
+            let schemas = managed.filter(|_| publication.model_request());
+            write_member(output, member, publication.member_json(private)?, (schemas, waiting))
+        };
+        let result = if observed && !parked {
+            session.observed_publish(step, (stamp, publish_opening, delivery), emit)
+        } else {
+            session.publish(step, (stamp, publish_opening, delivery), emit)
+        };
+        if let Err(error) = result {
+            append_failure(output, member, error)?;
+        } else if let Some(managed) = self.0.managed.as_mut() {
+            if let Some(stamp) = &opening {
+                let sender = (member != MemberId::LEAD && managed.timeline.observing()).then(|| managed.lead_sender());
+                managed.timeline.start(member, stamp, (run_id, sender));
+                managed.progress_started(member, stamp);
+            }
+            if requested_model {
+                managed.timeline.model(member, &settled_at);
+                managed.progress_activity(member, &settled_at);
+            }
+            if let Some(terminal) = observed_terminal {
+                managed.timeline.finish(member, terminal, &settled_at);
+            }
+        }
+        Ok(terminal.map(|mut outcome| {
+            outcome.timeout_ms = timeout_ms;
+            (outcome, settled_at)
+        }))
+    }
+
+    fn prepare_drive(
+        &mut self,
+        (member, session): (MemberId, &mut JsonSession),
+        step: Step,
+        clock: (&Stamp, bool),
+    ) -> Result<Drive, ManagedFault> {
+        let mut drive = self.0.drive_local((member, session), step, clock)?;
+        if member == MemberId::LEAD
+            && let Some(managed) = &self.0.managed
+        {
+            managed.manage_lead_completion(session, &mut drive.step)?;
+        }
+        Ok(drive)
+    }
+
+    pub(super) fn worker_timeout(&self, member: MemberId, session: &JsonSession) -> Option<u32> {
+        if member == MemberId::LEAD || session.active.as_ref()?.caller_abort.as_deref() != Some("TEAM_WORKER_TIMEOUT") {
+            return None;
+        }
+        self.0.managed.as_ref()?.worker_timeout_ms
+    }
+}
+
+fn audience(
+    session: &JsonSession,
+    member: MemberId,
+    managed: Option<&super::super::coordinator::Coordinator>,
+) -> (bool, bool) {
+    let Some(active) = &session.active else {
+        return (false, false);
+    };
+    let private = member != MemberId::LEAD
+        && managed.is_some_and(super::super::coordinator::Coordinator::live_settlement)
+        && active.stream.is_none();
+    (active.observation.is_some(), private)
+}
+
+fn capture_model_controls(
+    managed: Option<&super::super::coordinator::Coordinator>,
+    member: MemberId,
+    session: &mut JsonSession,
+    step: &Step,
+) {
+    if let (Some(managed), Some(active)) = (managed, session.active.as_mut())
+        && step
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, crate::run_engine::Effect::Model { .. }))
+    {
+        active.run.undisclosed_team_controls = !managed.collaborating()
+            && matches!(
+                managed.tool_access(member),
+                crate::team::managed_catalog::Access::Lead { disclosed: false },
+            );
+    }
+}

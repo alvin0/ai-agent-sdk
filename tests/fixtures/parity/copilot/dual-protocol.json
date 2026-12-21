@@ -1,0 +1,77 @@
+[
+  {
+    "accept": "text/event-stream"
+  },
+  {
+    "model": "responses",
+    "endpoint": "responses",
+    "protocolId": "responses",
+    "source": "default"
+  },
+  [
+    "responses",
+    "path",
+    {
+      "messagePhase": false,
+      "sampling": true,
+      "maxOutputTokens": true,
+      "structuredOutputs": true,
+      "store": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ]
+    }
+  ],
+  [
+    "responses",
+    "body",
+    {
+      "messagePhase": false,
+      "sampling": true,
+      "maxOutputTokens": true,
+      "structuredOutputs": true,
+      "store": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ]
+    }
+  ],
+  {
+    "model": "chat",
+    "endpoint": "chat-completions",
+    "protocolId": "chat",
+    "source": "default"
+  },
+  [
+    "chat",
+    "path",
+    {
+      "path": "/chat",
+      "seed": true,
+      "sampling": true,
+      "tools": true,
+      "streamUsage": true,
+      "systemRole": "system",
+      "parallelToolCalls": false,
+      "reasoningFormat": false,
+      "maxTokensField": "max_tokens",
+      "structuredOutputs": "json-schema"
+    }
+  ],
+  [
+    "chat",
+    "body",
+    {
+      "path": "/chat",
+      "seed": true,
+      "sampling": true,
+      "tools": true,
+      "streamUsage": true,
+      "systemRole": "system",
+      "parallelToolCalls": false,
+      "reasoningFormat": false,
+      "maxTokensField": "max_tokens",
+      "structuredOutputs": "json-schema"
+    }
+  ]
+]

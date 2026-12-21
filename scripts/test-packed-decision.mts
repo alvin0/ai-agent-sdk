@@ -70,9 +70,10 @@ try {
   const imports: Record<string, string> = {}
   for (const pkg of ['core', 'decision-adapter', 'provider-typesafe']) {
     const name = `@alvin0/ai-agent-sdk-${pkg}`
-    const manifest = JSON.parse(readFileSync(join(consumer, 'node_modules', name, 'package.json'), 'utf8')) as { exports: Record<string, { import?: string }> }
+    const manifest = JSON.parse(readFileSync(join(consumer, 'node_modules', name, 'package.json'), 'utf8')) as { exports: Record<string, { browser?: string; import?: string; default?: string }> }
     for (const [subpath, entry] of Object.entries(manifest.exports)) {
-      if (typeof entry.import === 'string') imports[name + (subpath === '.' ? '' : subpath.slice(1))] = `/node_modules/${name}/${entry.import.slice(2)}`
+      const target = entry.browser ?? entry.import ?? entry.default
+      if (typeof target === 'string') imports[name + (subpath === '.' ? '' : subpath.slice(1))] = `/node_modules/${name}/${target.slice(2)}`
     }
   }
   const importMap = JSON.stringify({ imports })

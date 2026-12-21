@@ -14,6 +14,7 @@ function unhandledRejections(source: string): unknown {
 
 it('observes a tool promise rejected after cancellation has already won', () => {
   expect(unhandledRejections(`
+    import '@alvin0/ai-agent-sdk-core';
     import { raceWithSignal } from './packages/core/dist/agent/tool/pipeline-support.js';
     const controller = new AbortController();
     controller.abort();
@@ -23,6 +24,7 @@ it('observes a tool promise rejected after cancellation has already won', () => 
 
 it('observes an approval rejection while its request event is backpressured', () => {
   expect(unhandledRejections(`
+    import '@alvin0/ai-agent-sdk-core';
     import { approveToolCall } from './packages/core/dist/agent/tool/pipeline-authorization.js';
     const controller = new AbortController();
     const prepared = {

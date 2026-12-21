@@ -59,3 +59,8 @@ impl McpPolicy {
         self.inner.plan_reconnect(timer_pending, now).code()
     }
 }
+
+#[napi(js_name = "mcpDispatch")]
+pub fn mcp_dispatch(operation: String, input: String) -> Result<String> {
+    mcp::dispatch_json(&operation, &input).map_err(binding_error)
+}

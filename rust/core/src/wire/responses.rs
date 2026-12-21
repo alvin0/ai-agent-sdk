@@ -190,3 +190,29 @@ pub fn output_format(text: bool, supported: bool) -> u32 {
 
 #[cfg(test)]
 mod tests;
+
+mod binding;
+mod request;
+mod translate;
+
+pub use super::codec::stringify;
+use super::codec::{js_string, list, put, string, truthy, utf16};
+pub use crate::model::WireError;
+pub use binding::{BindingTranslator, metadata_json, serialize_json};
+pub use request::serialize;
+pub use translate::Translator;
+
+use serde_json::{Value, json};
+
+pub const ENDPOINT_PATH: &str = "/responses";
+
+pub fn default_dialect() -> Value {
+    json!({
+        "sampling": true,
+        "maxOutputTokens": true,
+        "structuredOutputs": true,
+        "store": false,
+        "include": ["reasoning.encrypted_content"],
+        "reasoningSummary": "auto",
+    })
+}

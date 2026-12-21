@@ -1,0 +1,71 @@
+{
+  "statuses": [
+    {
+      "complete": false,
+      "required": false,
+      "result": "incomplete"
+    },
+    {
+      "complete": false,
+      "required": true,
+      "result": "required-complete"
+    },
+    {
+      "complete": true,
+      "required": false,
+      "result": "complete"
+    },
+    {
+      "complete": true,
+      "required": true,
+      "result": "complete"
+    }
+  ],
+  "boundaries": [
+    {
+      "left": "none",
+      "right": "none",
+      "result": "none"
+    },
+    {
+      "left": "none",
+      "right": "local-durable",
+      "result": "none"
+    },
+    {
+      "left": "none",
+      "right": "remote-acknowledged",
+      "result": "none"
+    },
+    {
+      "left": "local-durable",
+      "right": "none",
+      "result": "none"
+    },
+    {
+      "left": "local-durable",
+      "right": "local-durable",
+      "result": "local-durable"
+    },
+    {
+      "left": "local-durable",
+      "right": "remote-acknowledged",
+      "result": "local-durable"
+    },
+    {
+      "left": "remote-acknowledged",
+      "right": "none",
+      "result": "none"
+    },
+    {
+      "left": "remote-acknowledged",
+      "right": "local-durable",
+      "result": "local-durable"
+    },
+    {
+      "left": "remote-acknowledged",
+      "right": "remote-acknowledged",
+      "result": "remote-acknowledged"
+    }
+  ]
+}

@@ -1,0 +1,219 @@
+[
+  {
+    "result": {
+      "mode": "normal",
+      "maxRetries": 5,
+      "retryableCodes": [
+        "EMPTY_RESPONSE",
+        "RATE_LIMIT",
+        "SERVER",
+        "TIMEOUT",
+        "TRANSPORT"
+      ],
+      "initialDelayMs": 500,
+      "maxDelayMs": 10000,
+      "jitterRatio": 0.1
+    }
+  },
+  {
+    "config": {
+      "mode": "normal"
+    },
+    "result": {
+      "mode": "normal",
+      "maxRetries": 5,
+      "retryableCodes": [
+        "EMPTY_RESPONSE",
+        "RATE_LIMIT",
+        "SERVER",
+        "TIMEOUT",
+        "TRANSPORT"
+      ],
+      "initialDelayMs": 500,
+      "maxDelayMs": 10000,
+      "jitterRatio": 0.1
+    }
+  },
+  {
+    "config": {
+      "mode": "always",
+      "maxRetries": -1,
+      "retryableCodes": []
+    },
+    "result": {
+      "mode": "always",
+      "initialDelayMs": 500,
+      "maxDelayMs": 10000,
+      "jitterRatio": 0.1
+    }
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "maxRetries": 0,
+      "retryableCodes": [
+        "CUSTOM"
+      ],
+      "backoff": {
+        "initialDelayMs": 0.25,
+        "maxDelayMs": 2,
+        "jitterRatio": 1
+      }
+    },
+    "result": {
+      "mode": "normal",
+      "maxRetries": 0,
+      "retryableCodes": [
+        "CUSTOM"
+      ],
+      "initialDelayMs": 0.25,
+      "maxDelayMs": 2,
+      "jitterRatio": 1
+    }
+  },
+  {
+    "config": {
+      "mode": "unknown",
+      "typo": true
+    },
+    "error": "policy.mode must be \"normal\" or \"always\""
+  },
+  {
+    "config": {
+      "mode": "always",
+      "typo": true
+    },
+    "error": "policy: unknown key \"typo\""
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "maxRetries": -1,
+      "retryableCodes": []
+    },
+    "error": "policy.maxRetries must be a non-negative safe integer"
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "maxRetries": 9007199254740991
+    },
+    "result": {
+      "mode": "normal",
+      "maxRetries": 9007199254740991,
+      "retryableCodes": [
+        "EMPTY_RESPONSE",
+        "RATE_LIMIT",
+        "SERVER",
+        "TIMEOUT",
+        "TRANSPORT"
+      ],
+      "initialDelayMs": 500,
+      "maxDelayMs": 10000,
+      "jitterRatio": 0.1
+    }
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "maxRetries": 1.5
+    },
+    "error": "policy.maxRetries must be a non-negative safe integer"
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "retryableCodes": []
+    },
+    "error": "policy.retryableCodes must not be empty"
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "retryableCodes": [
+        ""
+      ]
+    },
+    "error": "policy.retryableCodes must contain only non-empty strings"
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "retryableCodes": [
+        "x",
+        42
+      ]
+    },
+    "error": "policy.retryableCodes must contain only non-empty strings"
+  },
+  {
+    "config": {
+      "mode": "normal",
+      "retryableCodes": [
+        "x",
+        "x"
+      ]
+    },
+    "error": "policy.retryableCodes must not contain duplicates"
+  },
+  {
+    "config": {
+      "mode": "always",
+      "backoff": {
+        "typo": 0,
+        "initialDelayMs": 0
+      }
+    },
+    "error": "policy.backoff: unknown key \"typo\""
+  },
+  {
+    "config": {
+      "mode": "always",
+      "backoff": {
+        "initialDelayMs": 0
+      }
+    },
+    "error": "policy.backoff.initialDelayMs must be a positive finite number no greater than 2147483647"
+  },
+  {
+    "config": {
+      "mode": "always",
+      "backoff": {
+        "maxDelayMs": 2147483648
+      }
+    },
+    "error": "policy.backoff.maxDelayMs must be a positive finite number no greater than 2147483647"
+  },
+  {
+    "config": {
+      "mode": "always",
+      "backoff": {
+        "maxDelayMs": 1
+      }
+    },
+    "error": "policy.backoff.initialDelayMs must be less than or equal to maxDelayMs"
+  },
+  {
+    "config": {
+      "mode": "always",
+      "backoff": {
+        "jitterRatio": -0.01
+      }
+    },
+    "error": "policy.backoff.jitterRatio must be between 0 and 1"
+  },
+  {
+    "config": {
+      "mode": "always",
+      "backoff": {
+        "initialDelayMs": null
+      }
+    },
+    "result": {
+      "mode": "always",
+      "initialDelayMs": 500,
+      "maxDelayMs": 10000,
+      "jitterRatio": 0.1
+    }
+  }
+]

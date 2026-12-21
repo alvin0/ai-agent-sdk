@@ -158,6 +158,27 @@ pub fn validate<E>(mut read: impl FnMut(MetadataFact) -> Result<f64, E>) -> Resu
     Ok(Validation::Valid)
 }
 
+impl MetadataValidation {
+    #[must_use]
+    pub fn reason(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Valid => return None,
+            Self::Identity => "mismatched identity",
+            Self::ContextWindow => "a non-positive context window",
+            Self::DefaultOutput => "a non-positive defaultMaxTokens",
+            Self::ContextPolicy => "invalid context policy",
+            Self::ContextCeiling => "contextWindow above maxContextWindow",
+            Self::MaxOutput => "a non-positive maxOutputTokens",
+            Self::OutputCeiling => "defaultMaxTokens above maxOutputTokens",
+            Self::InputHeadroom => "no input headroom",
+            Self::Reasoning => "empty or duplicated reasoning efforts",
+            Self::InputModalities => "invalid input modalities",
+            Self::OutputModalities => "invalid output modalities",
+            Self::NativeTools => "invalid native tools",
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MetadataFact as Fact, MetadataValidation as Validation, validate};

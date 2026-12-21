@@ -327,16 +327,18 @@ describe('bounded runtime progress schedule', () => {
     expect(() => f.start()).toThrow(/live lead invocation/)
   })
 
-  it('clears activity hints and the latest signal on disposal', () => {
+  it('clears activity hints and the latest signal on disposal', async () => {
     const f = fixture()
     f.tool()
     f.start()
     f.progress.dispose()
     expectStopped('closed')
-    // Disposed instances must not retain path hints or invocation signals.
-    const retained = f.progress as unknown as { activity: Map<string, unknown>; rawInvocation: unknown }
-    expect(retained.activity.size).toBe(0)
-    expect(retained.rawInvocation).toBeUndefined()
+    expect(() => f.start()).toThrow(/live lead invocation/)
+    f.progress.beginManagedInvocation(new AbortController().signal)
+    f.start(['a'])
+    await vi.advanceTimersByTimeAsync(10)
+    expect(events.at(-1)?.members[0]).toMatchObject({ name: 'a', toolCalls: 0 })
+    expect(events.at(-1)?.members[0]).not.toHaveProperty('argumentHint')
   })
 
   it.each(['error', 'aborted'])('stops on a failed lead run (%s)', status => {

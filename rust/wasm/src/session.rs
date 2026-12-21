@@ -72,3 +72,61 @@ impl SessionInputAdmission {
         self.inner.claim_extending()
     }
 }
+
+#[wasm_bindgen(js_name = admitRunGuards)]
+pub fn admit_run_guards(packet: String) -> bool {
+    ai_agent_sdk_core::run_engine::JsonSession::admit_run_guards(&packet)
+}
+
+#[wasm_bindgen(js_name = composeSessionSystem)]
+pub fn compose_session_system(
+    base: String,
+    mode: String,
+    commentary: String,
+    overlay: Option<String>,
+) -> Result<String, JsError> {
+    ai_agent_sdk_core::run_engine::JsonSession::compose_system(
+        base,
+        (mode.get(1..).unwrap_or_default(), mode.starts_with('1')),
+        &commentary,
+        overlay.as_deref(),
+    )
+    .map_err(binding_error)
+}
+
+#[wasm_bindgen(js_name = admitSessionEntry)]
+pub fn admit_session_entry(packet: String) -> String {
+    ai_agent_sdk_core::run_engine::JsonSession::admit_entry(&packet)
+}
+
+#[wasm_bindgen(js_name = sessionHost)]
+pub fn session_host(packet: String) -> Result<String, JsError> {
+    ai_agent_sdk_core::run_engine::JsonSession::host_access(&packet).map_err(binding_error)
+}
+
+#[derive(Default)]
+#[wasm_bindgen]
+pub struct RunArgumentLeases(session::argument_leases::ArgumentLeases);
+
+#[wasm_bindgen]
+impl RunArgumentLeases {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[wasm_bindgen]
+    pub fn acquire(&mut self, slot: u32) -> Result<u32, JsError> {
+        self.0.acquire(slot).map_err(binding_error)
+    }
+
+    #[wasm_bindgen]
+    pub fn current(&self, slot: u32) -> Option<u32> {
+        self.0.current(slot)
+    }
+
+    #[wasm_bindgen]
+    pub fn retire(&mut self, slot: u32, ticket: Option<u32>) -> Vec<u32> {
+        self.0.retire(slot, ticket)
+    }
+}

@@ -1,0 +1,719 @@
+[
+  {
+    "profile": "mcp-client",
+    "family": "mcp-http-client",
+    "operation": "connect",
+    "status": "success",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "success",
+          "durationMs": 4
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "success",
+          "durationMs": 12
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "",
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "mcp-client",
+    "family": "mcp-http-client",
+    "operation": "connect",
+    "status": "error",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK integration operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "error",
+          "durationMs": 4,
+          "errorCode": "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK integration operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "error",
+          "durationMs": 12,
+          "errorCode": "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "",
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "mcp-client",
+    "family": "mcp-http-client",
+    "operation": "connect",
+    "status": "aborted",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "aborted",
+          "durationMs": 4
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-http-client",
+          "integrationOperation": "connect",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "aborted",
+          "durationMs": 12
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "",
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "mcp-server",
+    "family": "mcp-web-server",
+    "operation": "request",
+    "status": "success",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "success",
+          "durationMs": 4
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "success",
+          "durationMs": 12
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "",
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "mcp-server",
+    "family": "mcp-web-server",
+    "operation": "request",
+    "status": "error",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK integration operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "error",
+          "durationMs": 4,
+          "errorCode": "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK integration operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "error",
+          "durationMs": 12,
+          "errorCode": "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "",
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "mcp-server",
+    "family": "mcp-web-server",
+    "operation": "request",
+    "status": "aborted",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "aborted",
+          "durationMs": 4
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "mcp-web-server",
+          "integrationOperation": "request",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "aborted",
+          "durationMs": 12
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "",
+        "INTEGRATION_ERROR"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "a2a",
+    "family": "a2a-client-link",
+    "operation": "send",
+    "status": "success",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "success",
+          "durationMs": 4
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation completed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "success",
+          "durationMs": 12
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "A2A_OPERATION_FAILED"
+      ],
+      [
+        "",
+        "A2A_OPERATION_FAILED"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "a2a",
+    "family": "a2a-client-link",
+    "operation": "send",
+    "status": "error",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK integration operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "error",
+          "durationMs": 4,
+          "errorCode": "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      {
+        "level": "error",
+        "message": "SDK integration operation failed",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "error",
+          "durationMs": 12,
+          "errorCode": "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "A2A_OPERATION_FAILED"
+      ],
+      [
+        "",
+        "A2A_OPERATION_FAILED"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  },
+  {
+    "profile": "a2a",
+    "family": "a2a-client-link",
+    "operation": "send",
+    "status": "aborted",
+    "code": "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "records": [
+      {
+        "level": "info",
+        "message": "SDK integration operation started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "logical-start"
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration attempt started",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "attempt-start",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "attempt-terminal",
+          "attemptId": "recorded-2",
+          "attemptNumber": 1,
+          "status": "aborted",
+          "durationMs": 4
+        }
+      },
+      {
+        "level": "info",
+        "message": "SDK integration operation aborted",
+        "fields": {
+          "integrationSchemaVersion": 1,
+          "integrationFamily": "a2a-client-link",
+          "integrationOperation": "send",
+          "operationId": "recorded-1",
+          "kind": "logical-terminal",
+          "status": "aborted",
+          "durationMs": 12
+        }
+      }
+    ],
+    "invalid": {
+      "name": "TypeError",
+      "message": "integration attemptNumber must be a positive safe integer"
+    },
+    "errorCodes": [
+      [
+        null,
+        "A2A_OPERATION_FAILED"
+      ],
+      [
+        "",
+        "A2A_OPERATION_FAILED"
+      ],
+      [
+        "Private/🧪 token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "Private____token:_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ]
+    ]
+  }
+]

@@ -1,11 +1,16 @@
 //! Round boundaries and the eligibility of queued session inputs.
 
+#[path = "run_engine/session/argument_leases.rs"]
+pub mod argument_leases;
 pub mod limits;
 
+use crate::io::bridge::policy::Fault;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::fmt;
 
 /// Whether the host's pending inputs can extend the active run.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[repr(u32)]
 pub enum PendingInput {
     #[default]
@@ -50,7 +55,7 @@ impl TryFrom<f64> for SessionInputEvent {
 }
 
 /// Tracks run boundaries while the host retains payloads, validation and commits.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 pub struct SessionInputAdmission {
     in_flight: bool,
     called_tools: bool,
@@ -120,6 +125,39 @@ impl SessionInputAdmission {
     }
 }
 
+/// Apply one operation and return the updated snapshot for bindings without finalizers.
+pub fn input_admission(input: &Value) -> Result<Value, Fault> {
+    let mut state = input
+        .get("state")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|error| Fault::new("TypeError", error.to_string()))?
+        .unwrap_or_default();
+    let updated = apply_admission(&mut state, input)?;
+    Ok(json!({"state": state, "value": updated}))
+}
+
+fn apply_admission(state: &mut SessionInputAdmission, input: &Value) -> Result<Value, Fault> {
+    let argument = input.get("arg");
+    let flag = argument.and_then(Value::as_bool).unwrap_or_default();
+    match input.get("method").and_then(Value::as_str) {
+        Some("inFlight") => return Ok(json!(state.in_flight())),
+        Some("pending") => return Ok(json!(state.pending() as u32)),
+        Some("setRound") => state.set_round(flag),
+        Some("observe") => {
+            let event = SessionInputEvent::try_from(argument.and_then(Value::as_f64).unwrap_or(f64::NAN))
+                .map_err(|error| Fault::new("TypeError", error.to_string()))?;
+            return Ok(json!(state.observe(event)));
+        }
+        Some("recordQueued") => state.record_queued(flag),
+        Some("clearQueued") => state.clear_queued(),
+        Some("claimExtending") => return Ok(json!(state.claim_extending())),
+        _ => return Err(Fault::new("TypeError", "Unknown session input admission operation")),
+    }
+    Ok(Value::Null)
+}
+
 /// Requested JavaScript facts in the order the session contract reads them.
 #[repr(u32)]
 #[derive(Clone, Copy)]
@@ -135,6 +173,16 @@ impl OutstandingInputFact {
     pub fn address(self, index: u32) -> f64 {
         f64::from(index) * 4.0 + f64::from(self as u32)
     }
+}
+
+pub(crate) fn outstanding_message(app: bool, user: bool, producer: Option<&str>) -> Option<bool> {
+    if app && producer == Some("turn-interrupted") {
+        return Some(false);
+    }
+    if app && user && !matches!(producer, Some("managed-team" | "managed-team-settlement")) {
+        return None;
+    }
+    Some(user)
 }
 
 /// Stop at the most recent decisive message. The fact reader owns the JS

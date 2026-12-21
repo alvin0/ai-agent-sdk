@@ -590,6 +590,86 @@ describe('Feature: github-copilot-provider, Property 51: Số bản ghi attempt 
     }
   }, 30_000) // Generated retries use real timers, including Windows timer granularity.
 
+  it('captures one option snapshot and retains it across prepares', async () => {
+    const spy = surfaceSpy()
+    const reads: string[] = []
+    const options = new Proxy({
+      authStore: memoryCopilotCredentialStore(AUTH_FILE), models: [{ id: MODEL_ID }],
+      requestTimeoutMs: 1000, maxResponseBytes: 4096, allowInsecureHttp: false, fetch: spy.impl,
+    }, {
+      get(target, key, receiver) {
+        reads.push(String(key))
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const adapter = copilotAdapter(options)
+    const expected = [...reads]
+    expect([...reads].sort()).toEqual(Object.keys(options).sort())
+    options.fetch = () => { throw new Error('late fetch mutation') }
+    options.models = [{ id: 'late' }]
+    await adapter.prepareCall('copilot', MODEL_ID)
+    await adapter.prepareCall('copilot', MODEL_ID)
+    expect(spy.exchanges()).toBe(1)
+    expect(reads).toEqual(expected)
+  })
+
+  it('isolates nested construction and discards a failed capture without publishing state', async () => {
+    const spy = surfaceSpy()
+    const create = () => copilotAdapter({
+      authStore: memoryCopilotCredentialStore(AUTH_FILE),
+      models: [{ id: MODEL_ID }],
+      fetch: spy.impl,
+    })
+    let nested: ReturnType<typeof create> | undefined
+    const failure = new Error('nested capture')
+    let caught: unknown
+    try {
+      copilotAdapter({
+        authStore: memoryCopilotCredentialStore(),
+        get baseUrl(): string {
+          nested = create()
+          throw failure
+        },
+      })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBe(failure)
+    expect(nested).toBeDefined()
+    expect(spy.exchanges()).toBe(0)
+    await nested?.prepareCall('copilot', MODEL_ID)
+    await create().prepareCall('copilot', MODEL_ID)
+    expect(spy.exchanges()).toBe(2)
+  })
+
+  it('retains the prepared body across retries but gives each dispatch an independent lifetime', async () => {
+    const spy = surfaceSpy()
+    spy.script([{ kind: 'status', status: 503 }, { kind: 'stream' }, { kind: 'stream' }])
+    const sends: RequestInit[] = []
+    const adapter = copilotAdapter({
+      authStore: memoryCopilotCredentialStore(AUTH_FILE),
+      models: [{ id: MODEL_ID }],
+      fetch: ((input, init) => {
+        if (init?.method === 'POST') sends.push(init)
+        return spy.impl(input, init)
+      }) as typeof globalThis.fetch,
+    })
+    const first = await adapter.prepareCall('copilot', MODEL_ID)
+    await expect(drain(first.stream(REQUEST))).rejects.toMatchObject({
+      failure: { status: 503 }, cause: { failure: { status: 503 } },
+    })
+    await drain(first.stream(REQUEST))
+    const second = await adapter.prepareCall('copilot', MODEL_ID)
+    await drain(second.stream({ ...REQUEST, messages: [createTextMessage('another call')] }))
+    expect(sends).toHaveLength(3)
+    expect(typeof sends[0]?.body).toBe('string')
+    expect(sends[1]?.body).toBe(sends[0]?.body)
+    expect(sends[2]?.body).not.toBe(sends[0]?.body)
+    expect(new Set(sends.map(send => send.signal)).size).toBe(3)
+    expect(sends.every(send => send.signal?.aborted)).toBe(true)
+    expect(spy.exchanges()).toBe(1)
+  })
+
   it('records no attempt at all when the failure happens before dispatch', async () => {
     // An empty credential store fails in `auth.resolve`, which runs before the
     // attempt is admitted: zero dispatches, and therefore zero records. An

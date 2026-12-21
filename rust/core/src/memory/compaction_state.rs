@@ -24,6 +24,23 @@ impl Default for CompactionState {
 }
 
 impl CompactionState {
+    pub fn state(&self) -> [f64; 4] {
+        [
+            self.overflow_turn,
+            self.overflow_retries,
+            f64::from(u8::from(self.recovering_overflow)),
+            self.pressure_cooldown,
+        ]
+    }
+
+    pub fn restore_state(&mut self, state: [f64; 4]) {
+        let [turn, retries, recovering, cooldown] = state;
+        self.overflow_turn = turn;
+        self.overflow_retries = retries;
+        self.recovering_overflow = recovering > 0.0;
+        self.pressure_cooldown = cooldown;
+    }
+
     pub fn consume_pressure_cooldown(&mut self) -> bool {
         if self.pressure_cooldown > 0.0 {
             self.pressure_cooldown -= 1.0;

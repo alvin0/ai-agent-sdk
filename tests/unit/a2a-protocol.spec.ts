@@ -585,13 +585,18 @@ describe('official A2A protocol integration', () => {
     expect(observed.every(event => Object.isFrozen(event))).toBe(true)
     expect(integrationOperations(logger)).toEqual(['send', 'stream'])
 
+    const admitted: StreamResponse[] = []
     const bounded = await createA2AAgentLink({
       client, agentId: 'bounded-stream', streaming: true, maxStreamEvents: 1,
+      onStreamEvent(event) { admitted.push(event); throw new Error('observer fault') },
     })
     await expect(bounded.send({
       teamId: 'team', sender: 'lead', senderAgentId: 'lead', messageId: 'message-2',
       content: [{ type: 'text', text: 'work' }],
     })).rejects.toThrow(/1-event limit/)
+    expect(admitted).toEqual([events[0]])
+    expect(admitted[0]).not.toBe(events[0])
+    expect(Object.isFrozen(admitted[0]?.payload)).toBe(true)
   })
 
   it('bounds non-cooperative unary and streaming A2A clients', async () => {
@@ -624,4 +629,47 @@ describe('official A2A protocol integration', () => {
     await expect(streaming.send(input)).rejects.toBeDefined()
     expect(Date.now() - streamStarted).toBeLessThan(250)
   })
+})
+
+it('projects A2A input content before serialization and preserves metadata read order', async () => {
+  const reads: string[] = []
+  const client = {
+    async sendMessage(packet: SendMessageRequest) {
+      expect(packet.message?.parts[0]?.content).toEqual({ $case: 'text', value: 'work' })
+      return { ...request('ok').message!, role: Role.ROLE_AGENT }
+    },
+  } as unknown as Client
+  const link = await createA2AAgentLink({ client, agentId: 'remote', streaming: false })
+  const block = {
+    get type() { reads.push('type'); return 'text' as const },
+    get text() { reads.push('text'); return 'work' },
+    toJSON() { throw new Error('unexpected input hook') },
+  }
+  await link.send({
+    get teamId() { reads.push('team'); return 'team' },
+    get sender() { reads.push('sender'); return 'lead' },
+    get messageId() { reads.push('id'); return 'message' },
+    get senderAgentId() { reads.push('agent'); return 'lead' },
+    get content() { reads.push('content'); return [block] },
+  })
+  expect(reads).toEqual(['team', 'sender', 'id', 'content', 'type', 'text', 'team', 'sender', 'agent', 'team', 'sender'])
+})
+
+it('admits unary transport JSON once and uses the original peer fields for the response', async () => {
+  const reads: string[] = []
+  const client = {
+    async sendMessage(packet: SendMessageRequest) {
+      reads.push(packet.message?.contextId ?? 'missing')
+      return {
+        ...request('peer', 'ctx').message!,
+        get role() { reads.push('role'); return Role.ROLE_AGENT },
+        toJSON() { reads.push('wire'); return { text: 'wire only' } },
+      }
+    },
+  } as unknown as Client
+  const link = await createA2AAgentLink({ client, agentId: 'remote', streaming: false, maxTransportBytes: 48 })
+  const input = { teamId: 'team', sender: 'lead', senderAgentId: 'lead', messageId: 'm', content: [{ type: 'text', text: 'work' }] } as const
+  expect(await link.send(input)).toEqual({ kind: 'message', contextId: 'ctx', text: 'peer', succeeded: true })
+  await link.send(input)
+  expect(reads).toEqual(['', 'wire', 'role', 'ctx', 'wire', 'role'])
 })

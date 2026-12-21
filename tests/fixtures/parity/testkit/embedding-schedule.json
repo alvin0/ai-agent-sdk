@@ -1,0 +1,35 @@
+[
+  {
+    "failing": "",
+    "visited": [
+      "mappingIndexFaithful",
+      "mappingInvalidRejected",
+      "vectorValidation",
+      "batchLimitsRespected",
+      "batchMemoryBounded",
+      "abortStopsUnsent",
+      "closeCoversOperation",
+      "retryNoResend",
+      "timeoutDispatchUnknown",
+      "cacheKeyComposition",
+      "spaceGuard",
+      "noModelFallback",
+      "pluginGenerationOnly",
+      "pluginEmbeddingOnly",
+      "usageHonesty",
+      "tracePrivacy"
+    ],
+    "error": null
+  },
+  {
+    "failing": "batchMemoryBounded",
+    "visited": [
+      "mappingIndexFaithful",
+      "mappingInvalidRejected",
+      "vectorValidation",
+      "batchLimitsRespected",
+      "batchMemoryBounded"
+    ],
+    "error": "recorded check failure"
+  }
+]

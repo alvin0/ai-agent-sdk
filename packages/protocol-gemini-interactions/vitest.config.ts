@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['../../tests/vitest-rust-runtime.ts'],
     include: [
       '../../tests/unit/gemini-interactions-serialize.spec.ts',
       '../../tests/unit/gemini-interactions-translate.spec.ts',

@@ -344,6 +344,27 @@ function expectMandatoryHeaders(dispatch: Dispatch, trace: string): void {
 // ---------------------------------------------------------------------------
 
 describe('Copilot adapter request surfaces', () => {
+  it('keeps default and explicit policies isolated across constructions', async () => {
+    const first = deployment()
+    const last = deployment()
+    const a = copilotAdapter({ authStore: memoryCopilotCredentialStore(authFile()), fetch: first.impl })
+    const custom = copilotAdapter({
+      authStore: memoryCopilotCredentialStore(authFile()), fetch: deployment().impl,
+      retryPolicy: { mode: 'normal', maxRetries: 0 }, maxCatalogModels: 1,
+      editorHeaders: { editorVersion: 'vscode/1.97.0' },
+    })
+    const b = copilotAdapter({ authStore: memoryCopilotCredentialStore(authFile()), fetch: last.impl })
+    const policy = a.providerRetryPolicy(COPILOT_ROUTE_ID)
+    expect(Object.isFrozen(policy)).toBe(true)
+    expect(custom.providerRetryPolicy(COPILOT_ROUTE_ID)).toMatchObject({ maxRetries: 0 })
+    expect(b.providerRetryPolicy(COPILOT_ROUTE_ID)).toEqual(policy)
+    expect((await generate(a, CHAT_MODEL)).ok).toBe(true)
+    expect(last.of('exchange')).toHaveLength(0)
+    expect((await generate(b, RESPONSES_MODEL)).ok).toBe(true)
+    expect(first.of('exchange')).toHaveLength(1)
+    expect(last.of('exchange')).toHaveLength(1)
+  })
+
   it('exchanges once, discovers the catalog once, and routes each model to its endpoint', async () => {
     const deployed = deployment()
     const counted = countingStore()

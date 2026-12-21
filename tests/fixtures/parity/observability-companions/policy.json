@@ -1,0 +1,598 @@
+[
+  {
+    "operation": "otel.initial",
+    "input": {
+      "name": "sdk.agent.run",
+      "runId": "run-parity"
+    },
+    "expected": {
+      "name": "invoke_agent",
+      "kind": 0,
+      "attributes": {
+        "ai_agent_sdk.operation.name": "sdk.agent.run",
+        "ai_agent_sdk.run.id": "run-parity",
+        "gen_ai.operation.name": "invoke_agent"
+      }
+    }
+  },
+  {
+    "operation": "otel.initial",
+    "input": {
+      "name": "sdk.model.call",
+      "runId": "run-parity"
+    },
+    "expected": {
+      "name": "chat",
+      "kind": 2,
+      "attributes": {
+        "ai_agent_sdk.operation.name": "sdk.model.call",
+        "ai_agent_sdk.run.id": "run-parity",
+        "gen_ai.operation.name": "chat"
+      }
+    }
+  },
+  {
+    "operation": "otel.initial",
+    "input": {
+      "name": "sdk.tool.call",
+      "runId": "run-parity"
+    },
+    "expected": {
+      "name": "execute_tool",
+      "kind": 0,
+      "attributes": {
+        "ai_agent_sdk.operation.name": "sdk.tool.call",
+        "ai_agent_sdk.run.id": "run-parity",
+        "gen_ai.operation.name": "execute_tool"
+      }
+    }
+  },
+  {
+    "operation": "otel.initial",
+    "input": {
+      "name": "sdk.provider.attempt",
+      "runId": "run-parity"
+    },
+    "expected": {
+      "name": "sdk.provider.attempt",
+      "kind": 2,
+      "attributes": {
+        "ai_agent_sdk.operation.name": "sdk.provider.attempt",
+        "ai_agent_sdk.run.id": "run-parity"
+      }
+    }
+  },
+  {
+    "operation": "otel.initial",
+    "input": {
+      "name": "custom",
+      "runId": "run-parity"
+    },
+    "expected": {
+      "name": "custom",
+      "kind": 0,
+      "attributes": {
+        "ai_agent_sdk.operation.name": "custom",
+        "ai_agent_sdk.run.id": "run-parity"
+      }
+    }
+  },
+  {
+    "operation": "otel.span",
+    "input": {
+      "event": {
+        "name": "sdk.model.call",
+        "phase": "start",
+        "correlation": {
+          "runId": "run-parity",
+          "spanId": "0123456789abcdef",
+          "conversationId": "conversation",
+          "toolCallId": "tool-1"
+        },
+        "data": {
+          "model": "example",
+          "provider": "fixture",
+          "prompt": "prompt"
+        },
+        "eventId": "fixture-event",
+        "sequence": 5
+      },
+      "allowContent": true
+    },
+    "expected": {
+      "attributes": {
+        "ai_agent_sdk.event.id": "fixture-event",
+        "ai_agent_sdk.event.sequence": 5,
+        "gen_ai.conversation.id": "conversation",
+        "gen_ai.provider.name": "fixture",
+        "gen_ai.request.model": "example",
+        "gen_ai.input.messages": "prompt"
+      },
+      "name": "chat example"
+    }
+  },
+  {
+    "operation": "otel.status",
+    "input": {
+      "name": "sdk.model.call",
+      "phase": "start",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "model": "example",
+        "provider": "fixture",
+        "prompt": "prompt"
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": {}
+  },
+  {
+    "operation": "otel.span",
+    "input": {
+      "event": {
+        "name": "sdk.model.call",
+        "phase": "end",
+        "correlation": {
+          "runId": "run-parity",
+          "spanId": "0123456789abcdef",
+          "conversationId": "conversation",
+          "toolCallId": "tool-1"
+        },
+        "data": {
+          "model": "example",
+          "provider": "fixture",
+          "status": "success",
+          "response": {
+            "text": "hi"
+          },
+          "reported": {
+            "inputTokens": 4,
+            "cacheReadTokens": 2,
+            "cacheWriteTokens": 1,
+            "outputTokens": 3,
+            "reasoningTokens": 1
+          }
+        },
+        "eventId": "fixture-event",
+        "sequence": 5
+      },
+      "allowContent": true
+    },
+    "expected": {
+      "attributes": {
+        "ai_agent_sdk.event.id": "fixture-event",
+        "ai_agent_sdk.event.sequence": 5,
+        "ai_agent_sdk.operation.status": "success",
+        "gen_ai.conversation.id": "conversation",
+        "gen_ai.provider.name": "fixture",
+        "gen_ai.response.model": "example",
+        "gen_ai.output.messages": "{\"text\":\"hi\"}",
+        "gen_ai.usage.input_tokens": 7,
+        "gen_ai.usage.output_tokens": 3,
+        "gen_ai.usage.cache_read.input_tokens": 2,
+        "gen_ai.usage.cache_write.input_tokens": 1,
+        "gen_ai.usage.reasoning.output_tokens": 1
+      },
+      "name": "chat example"
+    }
+  },
+  {
+    "operation": "otel.status",
+    "input": {
+      "name": "sdk.model.call",
+      "phase": "end",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "model": "example",
+        "provider": "fixture",
+        "status": "success",
+        "response": {
+          "text": "hi"
+        },
+        "reported": {
+          "inputTokens": 4,
+          "cacheReadTokens": 2,
+          "cacheWriteTokens": 1,
+          "outputTokens": 3,
+          "reasoningTokens": 1
+        }
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": {
+      "ai_agent_sdk.operation.status": "success"
+    }
+  },
+  {
+    "operation": "otel.usage",
+    "input": {
+      "name": "sdk.model.call",
+      "phase": "end",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "model": "example",
+        "provider": "fixture",
+        "status": "success",
+        "response": {
+          "text": "hi"
+        },
+        "reported": {
+          "inputTokens": 4,
+          "cacheReadTokens": 2,
+          "cacheWriteTokens": 1,
+          "outputTokens": 3,
+          "reasoningTokens": 1
+        }
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": [
+      {
+        "sink": "sdkTokenUsage",
+        "method": "add",
+        "value": 4,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "ai_agent_sdk.token.type": "input",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      },
+      {
+        "sink": "sdkTokenUsage",
+        "method": "add",
+        "value": 3,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "ai_agent_sdk.token.type": "output",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      },
+      {
+        "sink": "sdkTokenUsage",
+        "method": "add",
+        "value": 2,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "ai_agent_sdk.token.type": "cache-read",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      },
+      {
+        "sink": "sdkTokenUsage",
+        "method": "add",
+        "value": 1,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "ai_agent_sdk.token.type": "cache-write",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      },
+      {
+        "sink": "sdkTokenUsage",
+        "method": "add",
+        "value": 1,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "ai_agent_sdk.token.type": "reasoning",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      },
+      {
+        "sink": "genAiTokenUsage",
+        "method": "record",
+        "value": 7,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "gen_ai.operation.name": "chat",
+          "gen_ai.token.type": "input",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      },
+      {
+        "sink": "genAiTokenUsage",
+        "method": "record",
+        "value": 3,
+        "attributes": {
+          "gen_ai.provider.name": "fixture",
+          "ai_agent_sdk.status": "success",
+          "gen_ai.operation.name": "chat",
+          "gen_ai.token.type": "output",
+          "ai_agent_sdk.usage.source": "reported"
+        }
+      }
+    ]
+  },
+  {
+    "operation": "otel.span",
+    "input": {
+      "event": {
+        "name": "sdk.provider.attempt",
+        "phase": "end",
+        "correlation": {
+          "runId": "run-parity",
+          "spanId": "0123456789abcdef",
+          "conversationId": "conversation",
+          "toolCallId": "tool-1"
+        },
+        "data": {
+          "provider": "fixture",
+          "method": "POST",
+          "httpStatus": 429,
+          "origin": "https://example.org:8443",
+          "error": {
+            "code": "RATE_LIMIT"
+          }
+        },
+        "eventId": "fixture-event",
+        "sequence": 5
+      },
+      "allowContent": true
+    },
+    "expected": {
+      "attributes": {
+        "ai_agent_sdk.event.id": "fixture-event",
+        "ai_agent_sdk.event.sequence": 5,
+        "error.type": "RATE_LIMIT",
+        "gen_ai.conversation.id": "conversation",
+        "gen_ai.provider.name": "fixture",
+        "http.request.method": "POST",
+        "http.response.status_code": 429,
+        "server.address": "example.org",
+        "url.scheme": "https",
+        "server.port": 8443
+      }
+    }
+  },
+  {
+    "operation": "otel.status",
+    "input": {
+      "name": "sdk.provider.attempt",
+      "phase": "end",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "provider": "fixture",
+        "method": "POST",
+        "httpStatus": 429,
+        "origin": "https://example.org:8443",
+        "error": {
+          "code": "RATE_LIMIT"
+        }
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": {
+      "error.type": "RATE_LIMIT"
+    }
+  },
+  {
+    "operation": "otel.usage",
+    "input": {
+      "name": "sdk.provider.attempt",
+      "phase": "end",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "provider": "fixture",
+        "method": "POST",
+        "httpStatus": 429,
+        "origin": "https://example.org:8443",
+        "error": {
+          "code": "RATE_LIMIT"
+        }
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": []
+  },
+  {
+    "operation": "otel.span",
+    "input": {
+      "event": {
+        "name": "sdk.tool.call",
+        "phase": "end",
+        "correlation": {
+          "runId": "run-parity",
+          "spanId": "0123456789abcdef",
+          "conversationId": "conversation",
+          "toolCallId": "tool-1"
+        },
+        "data": {
+          "name": "execute_tool   lookup",
+          "status": "error",
+          "error": {
+            "type": "TypeError"
+          }
+        },
+        "eventId": "fixture-event",
+        "sequence": 5
+      },
+      "allowContent": true
+    },
+    "expected": {
+      "attributes": {
+        "ai_agent_sdk.event.id": "fixture-event",
+        "ai_agent_sdk.event.sequence": 5,
+        "ai_agent_sdk.operation.status": "error",
+        "error.type": "TypeError",
+        "gen_ai.conversation.id": "conversation",
+        "gen_ai.tool.name": "lookup",
+        "gen_ai.tool.call.id": "tool-1"
+      },
+      "name": "execute_tool lookup"
+    }
+  },
+  {
+    "operation": "otel.status",
+    "input": {
+      "name": "sdk.tool.call",
+      "phase": "end",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "name": "execute_tool   lookup",
+        "status": "error",
+        "error": {
+          "type": "TypeError"
+        }
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": {
+      "ai_agent_sdk.operation.status": "error",
+      "error.type": "TypeError"
+    }
+  },
+  {
+    "operation": "otel.usage",
+    "input": {
+      "name": "sdk.tool.call",
+      "phase": "end",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "name": "execute_tool   lookup",
+        "status": "error",
+        "error": {
+          "type": "TypeError"
+        }
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": []
+  },
+  {
+    "operation": "otel.span",
+    "input": {
+      "event": {
+        "name": "sdk.agent.run",
+        "phase": "point",
+        "correlation": {
+          "runId": "run-parity",
+          "spanId": "0123456789abcdef",
+          "conversationId": "conversation",
+          "toolCallId": "tool-1"
+        },
+        "data": {
+          "agentId": "example",
+          "status": "running"
+        },
+        "eventId": "fixture-event",
+        "sequence": 5
+      },
+      "allowContent": true
+    },
+    "expected": {
+      "attributes": {
+        "ai_agent_sdk.event.id": "fixture-event",
+        "ai_agent_sdk.event.sequence": 5,
+        "ai_agent_sdk.operation.status": "running",
+        "error.type": "running",
+        "gen_ai.conversation.id": "conversation",
+        "gen_ai.agent.id": "example"
+      },
+      "name": "invoke_agent"
+    }
+  },
+  {
+    "operation": "otel.status",
+    "input": {
+      "name": "sdk.agent.run",
+      "phase": "point",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "data": {
+        "agentId": "example",
+        "status": "running"
+      },
+      "eventId": "fixture-event",
+      "sequence": 5
+    },
+    "expected": {
+      "ai_agent_sdk.operation.status": "running",
+      "error.type": "running"
+    }
+  },
+  {
+    "operation": "browser.identity",
+    "input": {
+      "runId": "run-parity"
+    },
+    "expected": {
+      "itemKind": "run-record",
+      "runId": "run-parity",
+      "sequence": -1,
+      "id": "run:run-parity",
+      "priority": "critical"
+    }
+  },
+  {
+    "operation": "browser.identity",
+    "input": {
+      "eventId": "event-1",
+      "correlation": {
+        "runId": "run-parity",
+        "spanId": "0123456789abcdef",
+        "conversationId": "conversation",
+        "toolCallId": "tool-1"
+      },
+      "sequence": 1,
+      "priority": "normal"
+    },
+    "expected": {
+      "itemKind": "event",
+      "runId": "run-parity",
+      "sequence": 1,
+      "id": "event-1",
+      "priority": "normal"
+    }
+  }
+]

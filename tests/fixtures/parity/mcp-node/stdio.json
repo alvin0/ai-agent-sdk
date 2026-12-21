@@ -1,0 +1,82 @@
+{
+  "commands": [
+    {
+      "command": "",
+      "error": {
+        "name": "TypeError",
+        "message": "MCP stdio command must not be empty"
+      }
+    },
+    {
+      "command": " \t\r\n",
+      "error": {
+        "name": "TypeError",
+        "message": "MCP stdio command must not be empty"
+      }
+    },
+    {
+      "command": "﻿",
+      "error": {
+        "name": "TypeError",
+        "message": "MCP stdio command must not be empty"
+      }
+    },
+    {
+      "command": "  ",
+      "error": {
+        "name": "TypeError",
+        "message": "MCP stdio command must not be empty"
+      }
+    },
+    {
+      "command": "",
+      "error": null
+    },
+    {
+      "command": " fixture-command ",
+      "error": null
+    }
+  ],
+  "failures": [
+    {
+      "failureStatus": "connecting",
+      "stage": "handshake",
+      "evidence": {
+        "code": "MCP_CONNECT_FAILED",
+        "stage": "stdio-connect",
+        "message": "MCP stdio connection startup failed",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    {
+      "failureStatus": "failed",
+      "stage": "unknown",
+      "evidence": {
+        "code": "MCP_CONNECT_FAILED",
+        "stage": "stdio-connect",
+        "message": "MCP stdio connection startup failed",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,1658 @@
+[
+  {
+    "operation": "sessionLimits",
+    "input": {
+      "maxTotalTokens": "auto",
+      "finalizeSteps": 2
+    },
+    "expected": {
+      "value": {
+        "maxTotalTokens": "auto",
+        "finalizeSteps": 2
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionLimits",
+        "input": null,
+        "effects": [
+          {
+            "name": "hasInherited",
+            "payload": "maxTotalTokens",
+            "reply": {
+              "value": false
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxTotalTokens",
+            "reply": {
+              "value": "auto"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "finalReportReserveTokens",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "finalizeSteps",
+            "reply": {
+              "value": 2
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxTurnDurationMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "userInputTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "teardownTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "modelTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "modelIdleTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxModelRequestBytes",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxModelResponseBytes",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxModelStreamEvents",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolResultBytes",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolDurationMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "toolTeardownTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxParallelToolCalls",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxConsecutiveToolErrors",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "consecutiveToolErrorWarningAt",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "repeatToolWarningAt",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "repeatToolLimit",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "toolCycleWarningAt",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "toolCycleLimit",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolCycleLength",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolResultTokens",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "hookTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "hookTeardownTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "memoryOperationTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "observerTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "mode",
+            "payload": "toolResultOverflow",
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "mode",
+            "payload": "onExhausted",
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionLimits",
+    "input": {
+      "repeatToolWarningAt": 3,
+      "repeatToolLimit": 2
+    },
+    "expected": {
+      "error": {
+        "name": "RangeError",
+        "message": "agent runtimeLimits.repeatToolLimit must be >= repeatToolWarningAt"
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionLimits",
+        "input": null,
+        "effects": [
+          {
+            "name": "hasInherited",
+            "payload": "maxTotalTokens",
+            "reply": {
+              "value": false
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxTotalTokens",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "finalReportReserveTokens",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "finalizeSteps",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxTurnDurationMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "userInputTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "teardownTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "modelTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "modelIdleTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxModelRequestBytes",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxModelResponseBytes",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxModelStreamEvents",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolResultBytes",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolDurationMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "toolTeardownTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxParallelToolCalls",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxConsecutiveToolErrors",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "consecutiveToolErrorWarningAt",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "repeatToolWarningAt",
+            "reply": {
+              "value": 3
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "repeatToolLimit",
+            "reply": {
+              "value": 2
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "toolCycleWarningAt",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "toolCycleLimit",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolCycleLength",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "maxToolResultTokens",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "hookTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "hookTeardownTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "memoryOperationTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "fact",
+            "payload": "observerTimeoutMs",
+            "reply": {
+              "value": "missing"
+            }
+          },
+          {
+            "name": "mode",
+            "payload": "toolResultOverflow",
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "mode",
+            "payload": "onExhausted",
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "error": {
+            "name": "RangeError",
+            "message": "agent runtimeLimits.repeatToolLimit must be >= repeatToolWarningAt"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionOptions",
+    "input": {
+      "compaction": false,
+      "tools": [],
+      "trace": {
+        "label": "a"
+      },
+      "historyLimits": {}
+    },
+    "expected": {
+      "value": {
+        "options": {
+          "compaction": false,
+          "tools": [],
+          "trace": {
+            "label": "a"
+          },
+          "historyLimits": {}
+        },
+        "frozen": true,
+        "toolsFrozen": true
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionOptions",
+        "input": null,
+        "effects": [
+          {
+            "name": "capture",
+            "payload": [
+              "historyLimits",
+              "object"
+            ],
+            "reply": {
+              "value": 0
+            }
+          },
+          {
+            "name": "checkHistory",
+            "payload": 0,
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "imageRetention",
+              "image"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "toolErrorRendering",
+              "rendering"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "compaction",
+              "compaction"
+            ],
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "trace",
+              "object"
+            ],
+            "reply": {
+              "value": 2
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "team",
+              "object"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "ledgerLimits",
+              "object"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "eventBufferLimits",
+              "object"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "copy",
+            "payload": null,
+            "reply": {
+              "value": 3
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "skills",
+              "list"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "tools",
+              "array"
+            ],
+            "reply": {
+              "value": 4
+            }
+          },
+          {
+            "name": "capture",
+            "payload": [
+              "interceptors",
+              "list"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "finish",
+            "payload": [
+              3,
+              [
+                [
+                  "historyLimits",
+                  0
+                ],
+                [
+                  "compaction",
+                  1
+                ],
+                [
+                  "trace",
+                  2
+                ],
+                [
+                  "tools",
+                  4
+                ]
+              ]
+            ],
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionModel",
+    "input": [
+      {
+        "provider": "base",
+        "model": "base-model",
+        "contextWindow": 300,
+        "maxTokens": 10
+      },
+      {
+        "provider": "runtime",
+        "model": "runtime-model",
+        "maxTokens": 20
+      },
+      {
+        "model": {
+          "model": "override"
+        },
+        "maxTokens": 30
+      }
+    ],
+    "expected": {
+      "value": {
+        "provider": "runtime",
+        "model": "override",
+        "maxTokens": 30,
+        "contextWindow": 300
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionModel",
+        "input": null,
+        "effects": [
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "contextWindow"
+            ],
+            "reply": {
+              "value": 0
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "contextWindow"
+            ],
+            "reply": {
+              "value": 0
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "inputModalities"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "hasRuntime",
+            "payload": null,
+            "reply": {
+              "value": true
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "runtime",
+              "provider"
+            ],
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "runtime",
+              "model"
+            ],
+            "reply": {
+              "value": 2
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "runtime",
+              "reasoningEffort"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "runtime",
+              "maxTokens"
+            ],
+            "reply": {
+              "value": 3
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "runtime",
+              "maxTokens"
+            ],
+            "reply": {
+              "value": 3
+            }
+          },
+          {
+            "name": "hasInvocation",
+            "payload": null,
+            "reply": {
+              "value": true
+            }
+          },
+          {
+            "name": "target",
+            "payload": null,
+            "reply": {
+              "value": true
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "target",
+              "provider"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "readNullable",
+            "payload": [
+              "invocation",
+              "maxTokens"
+            ],
+            "reply": {
+              "value": 4
+            }
+          },
+          {
+            "name": "readNullable",
+            "payload": [
+              "target",
+              "provider"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "readNullable",
+            "payload": [
+              "target",
+              "model"
+            ],
+            "reply": {
+              "value": 5
+            }
+          },
+          {
+            "name": "finish",
+            "payload": [
+              [
+                "provider",
+                1
+              ],
+              [
+                "model",
+                5
+              ],
+              [
+                "maxTokens",
+                4
+              ],
+              [
+                "contextWindow",
+                0
+              ]
+            ],
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionSnapshot",
+    "input": {
+      "version": 1,
+      "conversationId": "c-1",
+      "agentId": "agent-a",
+      "skills": {
+        "activated": [
+          {
+            "id": "doc",
+            "provider": "agent",
+            "source": "local",
+            "resourceBase": {
+              "kind": "opaque",
+              "value": "x"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "value": null
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionSnapshot",
+        "input": {
+          "expectedAgentId": "agent-a",
+          "maxActivatedSkills": 2
+        },
+        "effects": [
+          {
+            "name": "version",
+            "payload": null,
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "readSnapshot",
+            "payload": "conversationId",
+            "reply": {
+              "value": "c-1"
+            }
+          },
+          {
+            "name": "readSnapshot",
+            "payload": "agentId",
+            "reply": {
+              "value": "agent-a"
+            }
+          },
+          {
+            "name": "readSnapshot",
+            "payload": "agentId",
+            "reply": {
+              "value": "agent-a"
+            }
+          },
+          {
+            "name": "hasSkills",
+            "payload": null,
+            "reply": {
+              "value": true
+            }
+          },
+          {
+            "name": "skillCount",
+            "payload": null,
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "activation",
+            "payload": 0,
+            "reply": {
+              "value": "legacy"
+            }
+          },
+          {
+            "name": "activationRead",
+            "payload": "id",
+            "reply": {
+              "value": "doc"
+            }
+          },
+          {
+            "name": "activationRead",
+            "payload": "provider",
+            "reply": {
+              "value": "agent"
+            }
+          },
+          {
+            "name": "activationRead",
+            "payload": "source",
+            "reply": {
+              "value": "local"
+            }
+          },
+          {
+            "name": "resourceKind",
+            "payload": null,
+            "reply": {
+              "value": "opaque"
+            }
+          },
+          {
+            "name": "resourceValue",
+            "payload": null,
+            "reply": {
+              "value": "x"
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionSnapshot",
+    "input": {
+      "version": 1,
+      "conversationId": "c-1",
+      "agentId": "agent-b"
+    },
+    "expected": {
+      "error": {
+        "name": "TypeError",
+        "message": "cannot resume conversation for agent 'agent-b' with agent 'agent-a'"
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionSnapshot",
+        "input": {
+          "expectedAgentId": "agent-a",
+          "maxActivatedSkills": 2
+        },
+        "effects": [
+          {
+            "name": "version",
+            "payload": null,
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "readSnapshot",
+            "payload": "conversationId",
+            "reply": {
+              "value": "c-1"
+            }
+          },
+          {
+            "name": "readSnapshot",
+            "payload": "agentId",
+            "reply": {
+              "value": "agent-b"
+            }
+          },
+          {
+            "name": "readSnapshot",
+            "payload": "agentId",
+            "reply": {
+              "value": "agent-b"
+            }
+          },
+          {
+            "name": "displayAgent",
+            "payload": null,
+            "reply": {
+              "value": "agent-b"
+            }
+          }
+        ],
+        "output": {
+          "error": {
+            "name": "TypeError",
+            "message": "cannot resume conversation for agent 'agent-b' with agent 'agent-a'"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionRuntimeBinding",
+    "input": null,
+    "expected": {
+      "value": {
+        "calls": [
+          [
+            "configure",
+            "store-a"
+          ],
+          [
+            "stream",
+            "hello",
+            {},
+            "follow up"
+          ],
+          [
+            "pending",
+            {}
+          ]
+        ],
+        "configuration": {
+          "provider": "example",
+          "model": "model-a",
+          "memoryBindingId": "store-a"
+        }
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionRuntimeBinding",
+        "input": {
+          "available": true
+        },
+        "effects": [
+          {
+            "name": "binding",
+            "payload": null,
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      },
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionRuntimeBinding",
+        "input": {
+          "available": true
+        },
+        "effects": [
+          {
+            "name": "binding",
+            "payload": null,
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      },
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionRuntimeBinding",
+        "input": {
+          "available": true
+        },
+        "effects": [
+          {
+            "name": "binding",
+            "payload": null,
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      }
+    ]
+  },
+  {
+    "operation": "sessionModel",
+    "input": [
+      {
+        "provider": "provider",
+        "model": "model"
+      }
+    ],
+    "expected": {
+      "value": {
+        "provider": "provider",
+        "model": "model"
+      }
+    },
+    "calls": [
+      {
+        "kind": "agentPolicy",
+        "operation": "sessionModel",
+        "input": null,
+        "effects": [
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "contextWindow"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "inputModalities"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "hasRuntime",
+            "payload": null,
+            "reply": {
+              "value": false
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "provider"
+            ],
+            "reply": {
+              "value": 0
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "model"
+            ],
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "effort"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "read",
+            "payload": [
+              "definition",
+              "maxTokens"
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "hasInvocation",
+            "payload": null,
+            "reply": {
+              "value": false
+            }
+          },
+          {
+            "name": "finish",
+            "payload": [
+              [
+                "provider",
+                0
+              ],
+              [
+                "model",
+                1
+              ]
+            ],
+            "reply": {
+              "value": null
+            }
+          }
+        ],
+        "output": {
+          "value": null
+        }
+      }
+    ]
+  },
+  {
+    "operation": "jsonSnapshot",
+    "input": {
+      "greeting": "chào",
+      "content": [
+        true,
+        null,
+        14
+      ]
+    },
+    "expected": {
+      "value": {
+        "value": {
+          "greeting": "chào",
+          "content": [
+            true,
+            null,
+            14
+          ]
+        },
+        "frozen": true,
+        "nullPrototype": true
+      }
+    },
+    "calls": [
+      {
+        "kind": "leafPolicy",
+        "operation": "jsonSnapshot",
+        "input": {
+          "root": 0,
+          "limits": {
+            "maxDepth": 4,
+            "maxNodes": 30,
+            "maxBytes": 500,
+            "maxObjectFields": 12,
+            "maxArrayItems": 12,
+            "maxKeyBytes": 50
+          },
+          "customBound": false
+        },
+        "effects": [
+          {
+            "name": "describe",
+            "payload": 0,
+            "reply": {
+              "value": "object"
+            }
+          },
+          {
+            "name": "plain",
+            "payload": 0,
+            "reply": {
+              "value": true
+            }
+          },
+          {
+            "name": "keys",
+            "payload": 0,
+            "reply": {
+              "value": [
+                "greeting",
+                "content"
+              ]
+            }
+          },
+          {
+            "name": "allocate",
+            "payload": "object",
+            "reply": {
+              "value": 1
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              0,
+              "greeting"
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 2
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 2,
+            "reply": {
+              "value": "scalar"
+            }
+          },
+          {
+            "name": "write",
+            "payload": [
+              1,
+              "greeting",
+              2
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              0,
+              "content"
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 3
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 3,
+            "reply": {
+              "value": "array"
+            }
+          },
+          {
+            "name": "length",
+            "payload": 3,
+            "reply": {
+              "value": 3
+            }
+          },
+          {
+            "name": "allocate",
+            "payload": "array",
+            "reply": {
+              "value": 4
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              3,
+              0
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 5
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 5,
+            "reply": {
+              "value": "scalar"
+            }
+          },
+          {
+            "name": "write",
+            "payload": [
+              4,
+              0,
+              5
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              3,
+              1
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 6
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 6,
+            "reply": {
+              "value": "scalar"
+            }
+          },
+          {
+            "name": "write",
+            "payload": [
+              4,
+              1,
+              6
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              3,
+              2
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 7
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 7,
+            "reply": {
+              "value": "scalar"
+            }
+          },
+          {
+            "name": "write",
+            "payload": [
+              4,
+              2,
+              7
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "freeze",
+            "payload": 4,
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "write",
+            "payload": [
+              1,
+              "content",
+              4
+            ],
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "freeze",
+            "payload": 1,
+            "reply": {
+              "value": null
+            }
+          },
+          {
+            "name": "bytes",
+            "payload": 1,
+            "reply": {
+              "value": 45
+            }
+          }
+        ],
+        "output": {
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "operation": "isJsonValue",
+    "input": [
+      {
+        "true": false
+      },
+      3
+    ],
+    "expected": {
+      "value": true
+    },
+    "calls": [
+      {
+        "kind": "leafPolicy",
+        "operation": "isJsonValue",
+        "input": {
+          "root": 0,
+          "customBound": false
+        },
+        "effects": [
+          {
+            "name": "describe",
+            "payload": 0,
+            "reply": {
+              "value": "array"
+            }
+          },
+          {
+            "name": "length",
+            "payload": 0,
+            "reply": {
+              "value": 2
+            }
+          },
+          {
+            "name": "keyCount",
+            "payload": 0,
+            "reply": {
+              "value": 3
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              0,
+              0
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 1
+              }
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              0,
+              1
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 2
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 1,
+            "reply": {
+              "value": "object"
+            }
+          },
+          {
+            "name": "plain",
+            "payload": 1,
+            "reply": {
+              "value": true
+            }
+          },
+          {
+            "name": "keys",
+            "payload": 1,
+            "reply": {
+              "value": [
+                "true"
+              ]
+            }
+          },
+          {
+            "name": "own",
+            "payload": [
+              1,
+              "true"
+            ],
+            "reply": {
+              "value": {
+                "enumerable": true,
+                "id": 3
+              }
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 3,
+            "reply": {
+              "value": "scalar"
+            }
+          },
+          {
+            "name": "describe",
+            "payload": 2,
+            "reply": {
+              "value": "scalar"
+            }
+          }
+        ],
+        "output": {
+          "value": true
+        }
+      }
+    ]
+  }
+]

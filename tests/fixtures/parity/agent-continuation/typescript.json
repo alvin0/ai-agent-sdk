@@ -1,0 +1,637 @@
+{
+  "projection": [
+    {
+      "original": [
+        "a",
+        "b"
+      ],
+      "current": [
+        "a",
+        "b",
+        "c"
+      ],
+      "proposed": [
+        {
+          "id": "a",
+          "app": false
+        },
+        {
+          "id": "d",
+          "app": true
+        }
+      ],
+      "prepend": [],
+      "result": [
+        "a",
+        "d",
+        "c"
+      ]
+    },
+    {
+      "original": [
+        "a",
+        "b"
+      ],
+      "current": [
+        "b",
+        "c"
+      ],
+      "proposed": [
+        {
+          "id": "a",
+          "app": false
+        },
+        {
+          "id": "d",
+          "app": true
+        },
+        {
+          "id": "b",
+          "app": false
+        },
+        {
+          "id": "e",
+          "app": false
+        }
+      ],
+      "prepend": [],
+      "result": [
+        "d",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "original": [
+        "a",
+        "b"
+      ],
+      "current": [
+        "c",
+        "a"
+      ],
+      "proposed": [
+        {
+          "id": "a",
+          "app": false
+        },
+        {
+          "id": "d",
+          "app": true
+        },
+        {
+          "id": "e",
+          "app": false
+        }
+      ],
+      "prepend": [
+        "b"
+      ],
+      "result": [
+        "b",
+        "d",
+        "c",
+        "a"
+      ]
+    },
+    {
+      "original": [
+        "a",
+        "b"
+      ],
+      "current": [
+        "a",
+        "b",
+        "c"
+      ],
+      "proposed": [
+        {
+          "id": "a",
+          "app": false
+        },
+        {
+          "id": "d",
+          "app": true
+        },
+        {
+          "id": "c",
+          "app": false
+        }
+      ],
+      "prepend": [],
+      "result": [
+        "a",
+        "d",
+        "c"
+      ]
+    }
+  ],
+  "draft": [
+    {
+      "input": {
+        "text": "<<deep-mode:answer-unchanged>>",
+        "completion": true,
+        "markerReply": true,
+        "draft": "earlier"
+      },
+      "text": "earlier",
+      "same": false
+    },
+    {
+      "input": {
+        "text": "<<deep-mode:answer-unchanged>>",
+        "completion": false,
+        "markerReply": true,
+        "draft": "orphaned"
+      },
+      "text": "",
+      "same": false
+    },
+    {
+      "input": {
+        "text": "<<deep-mode:answer-unchanged>>",
+        "completion": false,
+        "resolved": "",
+        "draft": "ignored"
+      },
+      "text": "",
+      "same": false
+    },
+    {
+      "input": {
+        "text": " <<deep-mode:answer-unchanged>>   answer😀 ",
+        "completion": false
+      },
+      "text": "answer😀",
+      "same": false
+    },
+    {
+      "input": {
+        "text": "<<deep-mode:",
+        "completion": false,
+        "markerCut": true,
+        "draft": "kept"
+      },
+      "text": "kept",
+      "same": false
+    },
+    {
+      "input": {
+        "text": "﻿",
+        "completion": true,
+        "markerCut": true,
+        "draft": "kept"
+      },
+      "text": "﻿",
+      "same": true
+    }
+  ],
+  "steering": [
+    {
+      "kind": "user",
+      "retainedCompletion": false,
+      "retainedDraft": false
+    },
+    {
+      "kind": "app",
+      "retainedCompletion": true,
+      "retainedDraft": true
+    },
+    {
+      "kind": "agent-message",
+      "retainedCompletion": false,
+      "retainedDraft": false
+    },
+    {
+      "kind": "a2a-message",
+      "retainedCompletion": false,
+      "retainedDraft": false
+    }
+  ],
+  "finish": [
+    {
+      "kind": "stop",
+      "stripped": false,
+      "invalid": true,
+      "result": "error",
+      "same": false
+    },
+    {
+      "kind": "stop",
+      "stripped": true,
+      "invalid": false,
+      "result": "stop",
+      "same": false
+    },
+    {
+      "kind": "tool-calls",
+      "stripped": false,
+      "invalid": true,
+      "result": "error",
+      "same": false
+    },
+    {
+      "kind": "tool-calls",
+      "stripped": true,
+      "invalid": false,
+      "result": "stop",
+      "same": false
+    },
+    {
+      "kind": "aborted",
+      "stripped": false,
+      "invalid": true,
+      "result": "aborted",
+      "same": true
+    },
+    {
+      "kind": "aborted",
+      "stripped": true,
+      "invalid": false,
+      "result": "aborted",
+      "same": true
+    },
+    {
+      "kind": "error",
+      "stripped": false,
+      "invalid": true,
+      "result": "error",
+      "same": true
+    },
+    {
+      "kind": "error",
+      "stripped": true,
+      "invalid": false,
+      "result": "error",
+      "same": true
+    },
+    {
+      "kind": "max-tokens",
+      "stripped": false,
+      "invalid": true,
+      "result": "error",
+      "same": false
+    },
+    {
+      "kind": "max-tokens",
+      "stripped": true,
+      "invalid": false,
+      "result": "stop",
+      "same": false
+    }
+  ],
+  "queue": {
+    "trace": [
+      "cancel:two",
+      "start:one:false",
+      "start:three:false"
+    ],
+    "size": 0
+  },
+  "workers": [
+    {
+      "scenario": "closed",
+      "status": "closed",
+      "evidence": {},
+      "trace": [
+        "settle",
+        "release"
+      ]
+    },
+    {
+      "scenario": "reject",
+      "status": "failed",
+      "evidence": {
+        "status": "failed",
+        "error": "runner failed"
+      },
+      "trace": [
+        {
+          "kind": "failed",
+          "message": "runner failed",
+          "status": "failed"
+        },
+        "notify",
+        "settle",
+        "release"
+      ]
+    },
+    {
+      "scenario": "deadline",
+      "status": "failed",
+      "evidence": {
+        "status": "failed",
+        "error": "it ran past its 10ms deadline without finishing. Narrow the task, or split it, before delegating it again"
+      },
+      "trace": [
+        {
+          "kind": "failed",
+          "message": "it ran past its 10ms deadline without finishing. Narrow the task, or split it, before delegating it again",
+          "status": "failed"
+        },
+        "notify",
+        "settle",
+        "release"
+      ]
+    },
+    {
+      "scenario": "empty",
+      "status": "failed",
+      "evidence": {
+        "status": "failed",
+        "error": "it produced no answer"
+      },
+      "trace": [
+        {
+          "kind": "failed",
+          "message": "it produced no answer",
+          "status": "failed"
+        },
+        "notify",
+        "settle",
+        "release"
+      ]
+    },
+    {
+      "scenario": "failed",
+      "status": "failed",
+      "evidence": {
+        "status": "failed",
+        "result": {
+          "worker": "worker",
+          "agentId": "fixture",
+          "conversationId": "conversation",
+          "text": "answer",
+          "succeeded": false
+        },
+        "error": "provider failed"
+      },
+      "trace": [
+        {
+          "kind": "failed",
+          "message": "provider failed",
+          "status": "failed",
+          "text": "answer"
+        },
+        "notify",
+        "settle",
+        "release"
+      ]
+    },
+    {
+      "scenario": "complete",
+      "status": "completed",
+      "evidence": {
+        "status": "completed",
+        "result": {
+          "worker": "worker",
+          "agentId": "fixture",
+          "conversationId": "conversation",
+          "text": "answer",
+          "succeeded": true
+        }
+      },
+      "trace": [
+        {
+          "kind": "completed",
+          "text": "answer"
+        },
+        "notify",
+        "settle",
+        "release"
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "request": {
+        "system": " ﻿ instructions \n\t  example ",
+        "tools": [
+          {
+            "name": "demo"
+          }
+        ],
+        "toolChoice": "auto",
+        "messages": [
+          {
+            "id": "0",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "1",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "2",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "3",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "4",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "5",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "6",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "7",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": []
+          },
+          {
+            "id": "summary",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "hi"
+              },
+              {
+                "type": "tool-call",
+                "name": "demo",
+                "arguments": "a \n b"
+              },
+              {
+                "type": "tool-result",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "result"
+                  }
+                ]
+              },
+              {
+                "type": "extension"
+              },
+              {
+                "type": "reasoning",
+                "text": "why"
+              }
+            ]
+          },
+          {
+            "id": "trimmed",
+            "role": "assistant",
+            "source": {
+              "kind": "app"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA😀Z"
+              }
+            ]
+          }
+        ]
+      },
+      "result": {
+        "messageCount": 10,
+        "lastMessageId": "trimmed",
+        "system": "instructions example",
+        "tools": [
+          "demo"
+        ],
+        "toolChoice": "auto",
+        "earlierMessagesOmitted": 2,
+        "messages": [
+          {
+            "role": "assistant",
+            "producer": "app"
+          },
+          {
+            "role": "assistant",
+            "producer": "app"
+          },
+          {
+            "role": "assistant",
+            "producer": "app"
+          },
+          {
+            "role": "assistant",
+            "producer": "app"
+          },
+          {
+            "role": "assistant",
+            "producer": "app"
+          },
+          {
+            "role": "assistant",
+            "producer": "app"
+          },
+          {
+            "role": "assistant",
+            "producer": "app",
+            "text": "hi result [extension] why",
+            "toolCalls": [
+              "demo(a b)"
+            ]
+          },
+          {
+            "role": "assistant",
+            "producer": "app",
+            "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\ud83d…"
+          }
+        ]
+      }
+    },
+    {
+      "request": {},
+      "result": {
+        "messageCount": 0,
+        "messages": []
+      }
+    }
+  ],
+  "spawns": [
+    {
+      "scenario": "complete",
+      "trace": [
+        "scopes",
+        "definition",
+        "options",
+        "session",
+        "runtime",
+        "registered",
+        "deliver",
+        "objective",
+        "hold",
+        "start",
+        "accept",
+        "finish",
+        "drain"
+      ],
+      "rejected": false
+    },
+    {
+      "scenario": "held",
+      "trace": [
+        "request",
+        "definition",
+        "options",
+        "session",
+        "runtime",
+        "registered",
+        "deliver",
+        "objective",
+        "hold",
+        "accept",
+        "finish",
+        "drain"
+      ],
+      "rejected": false
+    },
+    {
+      "scenario": "fail",
+      "trace": [
+        "scopes",
+        "definition",
+        "fail",
+        "finish",
+        "drain"
+      ],
+      "rejected": true
+    }
+  ]
+}

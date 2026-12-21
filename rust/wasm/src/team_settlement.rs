@@ -78,3 +78,18 @@ pub fn managed_settlement_budget(message_byte_limit: f64, reports: f64) -> f64 {
 pub fn team_progress_delay(interval: f64, elapsed: f64, max_duration: f64) -> f64 {
     progress_delay(interval, elapsed, max_duration)
 }
+#[derive(Default)]
+#[wasm_bindgen]
+pub struct TeamReceiptState(ai_agent_sdk_core::team::Receipts);
+
+#[wasm_bindgen]
+impl TeamReceiptState {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn apply(&mut self, input: &str) -> Result<String, wasm_bindgen::JsError> {
+        self.0.apply(input).map_err(crate::binding_error)
+    }
+}

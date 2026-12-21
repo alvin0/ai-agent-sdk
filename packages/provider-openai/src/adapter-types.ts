@@ -1,22 +1,10 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 import type { RetryPolicyConfig } from '@alvin0/ai-agent-sdk-core'
-import {
-  type CredentialInput,
-  type ModelTarget,
-} from '@alvin0/ai-agent-sdk-core/provider'
+import type { CredentialInput, ModelTarget } from '@alvin0/ai-agent-sdk-core/provider'
 import { type OpenAiApi } from './dual-api.ts'
-import type {
-  HeaderContext,
-  ProviderCatalogModel,
-  ProviderRequestLogger,
-  ProviderResponseLogger,
-  RequestContext,
-} from '@alvin0/ai-agent-sdk-provider-http'
-import {
-  type CredentialSource,
-} from '@alvin0/ai-agent-sdk-provider-http'
-import {
-  type ChatCompletionsDialect,
-} from '@alvin0/ai-agent-sdk-protocol-openai-chat-completions'
+import type { HeaderContext, ProviderCatalogModel, ProviderRequestLogger, ProviderResponseLogger, RequestContext, CredentialSource } from '@alvin0/ai-agent-sdk-provider-http'
+import type { ChatCompletionsDialect } from '@alvin0/ai-agent-sdk-protocol-openai-chat-completions'
 
 /** How the API key is obtained. */
 export type OpenAiCredential = CredentialSource
@@ -36,7 +24,7 @@ export interface OpenAiChatCompletionsCompat {
    * codex2claudecode probe). `'deepseek'` matches an endpoint that reasons
    * unless told not to. `false` sends nothing regardless of agent effort.
    */
-  reasoningFormat?: ChatCompletionsDialect['reasoningFormat']
+  reasoningFormat?: ChatCompletionsDialect['reasoningFormat'];
   /**
    * Send the model's own reasoning back on the assistant messages of the
    * current tool loop. Defaults to `'auto'`: reasoning this endpoint emitted
@@ -45,75 +33,74 @@ export interface OpenAiChatCompletionsCompat {
    * DeepSeek-style thinking models need this to keep their chain of thought
    * across tool calls. Name a field to force it, or `false` to never replay.
    */
-  reasoningReplay?: ChatCompletionsDialect['reasoningReplay']
+  reasoningReplay?: ChatCompletionsDialect['reasoningReplay'];
   /**
    * Read a `<think>…</think>` block that opens `content` as reasoning, for
    * local servers running without a reasoning parser. Defaults to true, except
    * on `api.openai.com`; set false for an endpoint whose answers may
    * legitimately start with that tag.
    */
-  thinkTags?: boolean
+  thinkTags?: boolean;
   /** Name of the output-length field; `false` sends none. */
-  maxTokensField?: ChatCompletionsDialect['maxTokensField']
+  maxTokensField?: ChatCompletionsDialect['maxTokensField'];
   /** Role the system prompt travels under. */
-  systemRole?: ChatCompletionsDialect['systemRole']
+  systemRole?: ChatCompletionsDialect['systemRole'];
   /** `response_format` support. */
-  structuredOutputs?: ChatCompletionsDialect['structuredOutputs']
+  structuredOutputs?: ChatCompletionsDialect['structuredOutputs'];
   /** Send `tools` + `tool_choice`. */
-  tools?: boolean
+  tools?: boolean;
   /** Send `parallel_tool_calls`. */
-  parallelToolCalls?: boolean
+  parallelToolCalls?: boolean;
   /** Send `stream_options: { include_usage: true }`. */
-  streamUsage?: boolean
+  streamUsage?: boolean;
   /** Send `stop`. */
-  stop?: boolean
+  stop?: boolean;
   /** Send `seed`. */
-  seed?: boolean
+  seed?: boolean;
   /** Prompt/session cache key, when the endpoint accepts one. */
-  promptCacheKey?: string
+  promptCacheKey?: string;
 }
 
 /** A catalog entry that can also name which OpenAI wire this exact model speaks. */
 export interface OpenAiCatalogModel extends ProviderCatalogModel {
-  /** Overrides the route's own `api` for this one model id. */
-  api?: OpenAiApi
+  api?: OpenAiApi;
 }
 
 /** Options for {@link openAiAdapter}. */
 export interface OpenAiAdapterOptions {
   /** Injected API key or resolver. Universal packages never read environment variables. */
-  apiKey: OpenAiCredential
+  apiKey: OpenAiCredential;
   /**
    * Endpoint base; defaults to {@link OPENAI_BASE_URL}.
    *
    * Point this at a compatible gateway to reuse this provider wholesale.
    */
-  baseUrl?: string
+  baseUrl?: string;
   /**
    * Name this endpoint uses in diagnostics and error messages. Defaults to
    * `'OpenAI'`; set it to the real vendor name (e.g. `'DeepSeek'`) when pointing
    * this provider at a compatible gateway, so a rejection names who rejected it.
    */
-  displayName?: string
+  displayName?: string;
   /** Extra endpoint headers, captured once per operation. Reserved names and collisions fail. */
-  headers?: Readonly<Record<string, string>> | ((ctx: HeaderContext) => Readonly<Record<string, string>>)
+  headers?: Readonly<Record<string, string>> | ((ctx: HeaderContext) => Readonly<Record<string, string>>);
   /** Permit cleartext HTTP explicitly for trusted local gateways. */
-  allowInsecureHttp?: boolean
+  allowInsecureHttp?: boolean;
   /** Override the request path this protocol would otherwise pick (e.g. an Azure deployment path). */
-  path?: string
+  path?: string;
   /** Extra query-string parameters, or a resolver for them (e.g. Azure's `api-version`). Never for secrets. */
-  query?: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>)
+  query?: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>);
   /**
    * Fields to deep-merge into the serialized body. The caller's value always
    * wins, even over a field the SDK set. A `null` value deletes the field.
    */
-  body?: Readonly<Record<string, unknown>>
+  body?: Readonly<Record<string, unknown>>;
   /** Last-resort hook with full authority over the body, run after `body` is merged in. */
-  transformRequest?: (body: unknown, ctx: RequestContext) => unknown
+  transformRequest?: (body: unknown, ctx: RequestContext) => unknown;
   /** Organization to bill, when the key belongs to several. */
-  organization?: string
+  organization?: string;
   /** Project to attribute usage to. */
-  project?: string
+  project?: string;
   /**
    * Which OpenAI wire this endpoint speaks. Defaults to `'responses'`.
    *
@@ -121,9 +108,9 @@ export interface OpenAiAdapterOptions {
    * Qwen/DashScope, vLLM, Ollama, LM Studio, many gateways) only implement
    * `/chat/completions` — set `'chat-completions'` to reach those.
    */
-  api?: 'responses' | 'chat-completions'
+  api?: 'responses' | 'chat-completions';
   /** Chat Completions wire knobs. Ignored unless `api: 'chat-completions'`. */
-  compat?: OpenAiChatCompletionsCompat
+  compat?: OpenAiChatCompletionsCompat;
   /**
    * Advisory model catalog.
    *
@@ -136,9 +123,9 @@ export interface OpenAiAdapterOptions {
    * and newer reasoning models (only on `/responses`), for instance. Omitted,
    * an entry follows the route's own `api`.
    */
-  models?: readonly OpenAiCatalogModel[]
+  models?: readonly OpenAiCatalogModel[];
   /** Whether the provider may retain responses server-side. Defaults to false. */
-  store?: boolean
+  store?: boolean;
   /**
    * Stable key letting the provider route a session's calls to the same
    * cached-prefix-warm backend, cutting cost and latency on a long
@@ -150,7 +137,7 @@ export interface OpenAiAdapterOptions {
    * one per adapter instance (one per conversation, in the common case of
    * building a fresh registry per session) rather than naming your own.
    */
-  promptCacheKey?: string
+  promptCacheKey?: string;
   /**
    * Auto-generate a stable {@link promptCacheKey} when none is given.
    *
@@ -160,42 +147,41 @@ export interface OpenAiAdapterOptions {
    * rejected specifically for it, this adapter turns caching off for
    * itself, permanently, and retries once without it.
    */
-  promptCaching?: boolean
+  promptCaching?: boolean;
   /** Output cap when neither caller nor catalog names one. */
-  defaultMaxTokens?: number
+  defaultMaxTokens?: number;
   /** Context capacity assumed for an uncatalogued model. */
-  defaultContextWindow?: number
+  defaultContextWindow?: number;
   /** Idle bound while a stream read is outstanding. */
-  streamIdleTimeoutMs?: number
-  requestTimeoutMs?: number
-  maxRequestBytes?: number
-  maxResponseBytes?: number
-  maxResponseChunks?: number
-  maxSseEvents?: number
-  maxSseEventChars?: number
-  maxErrorBodyBytes?: number
-  requestLoggerTimeoutMs?: number
+  streamIdleTimeoutMs?: number;
+  requestTimeoutMs?: number;
+  maxRequestBytes?: number;
+  maxResponseBytes?: number;
+  maxResponseChunks?: number;
+  maxSseEvents?: number;
+  maxSseEventChars?: number;
+  maxErrorBodyBytes?: number;
+  requestLoggerTimeoutMs?: number;
   /**
    * How this route's failures are classified as retryable. Classification
    * only: nothing retries until the adapter is wrapped with `withRetry`.
    */
-  retryPolicy?: RetryPolicyConfig
+  retryPolicy?: RetryPolicyConfig;
   /** Optional exact wire-request logger; credentials are redacted. */
-  requestLogger?: ProviderRequestLogger
+  requestLogger?: ProviderRequestLogger;
   /** Optional exact wire-response logger, fired once a stream ends. */
-  responseLogger?: ProviderResponseLogger
-  fetch?: typeof globalThis.fetch
+  responseLogger?: ProviderResponseLogger;
+  fetch?: typeof globalThis.fetch;
 }
 
+/** Registry routes installed by the plugin default to `['openai']`. */
 export interface OpenAiPluginOptions extends OpenAiAdapterOptions {
-  /** Registry routes installed by the plugin. Defaults to `['openai']`. */
-  readonly routes?: readonly string[]
+  readonly routes?: readonly string[];
 }
 
 export interface OpenAiProviderOptions extends Omit<OpenAiAdapterOptions, 'apiKey'> {
-  readonly defaultModel?: string | ModelTarget
-  readonly apiKey: CredentialInput
-  readonly id?: string
-  readonly routes?: readonly string[]
+  readonly defaultModel?: string | ModelTarget;
+  readonly apiKey: CredentialInput;
+  readonly id?: string;
+  readonly routes?: readonly string[];
 }
-

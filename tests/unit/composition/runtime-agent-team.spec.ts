@@ -217,7 +217,8 @@ describe('runtime-owned Universal agent teams', () => {
     expect(teamReports).toHaveLength(1_024)
     expect(teamReports).not.toContainEqual({ kind: 'agent-team', id: 'churn-0', status: 'closed' })
     expect(teamReports).toContainEqual({ kind: 'agent-team', id: 'churn-1029', status: 'closed' })
-  })
+  // 1,030 create/close cycles: a churn bound, not a latency check; WASM under a parallel suite needs headroom.
+  }, 20_000)
 
   it('cancels an active linked send through team-operation before closing providers', async () => {
     const runtime = await createRuntimeCompositionOwner({ providers: [provider(new TeamAdapter())] })

@@ -1,0 +1,647 @@
+{
+  "defaultDialect": {
+    "sampling": true,
+    "maxOutputTokens": true,
+    "structuredOutputs": true,
+    "store": false,
+    "include": [
+      "reasoning.encrypted_content"
+    ],
+    "reasoningSummary": "auto"
+  },
+  "serializeCases": [
+    {
+      "name": "full request and ordered options",
+      "request": {
+        "options": {
+          "provider": "fixture",
+          "model": "fixture-model",
+          "system": "Keep citations.",
+          "messages": [
+            {
+              "role": "system",
+              "id": "sys",
+              "source": {
+                "kind": "fixture"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Work in order."
+                }
+              ]
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "reasoning",
+                  "text": "display",
+                  "providerState": {
+                    "id": "r",
+                    "encryptedContent": "opaque",
+                    "content": [
+                      "first",
+                      "",
+                      8,
+                      "second"
+                    ],
+                    "summary": [
+                      "display"
+                    ]
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "Checking",
+                  "phase": "commentary",
+                  "annotations": [
+                    {
+                      "type": "url-citation",
+                      "url": "https://example.com/",
+                      "startIndex": 0,
+                      "endIndex": 8
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "Checked",
+                  "phase": "final-answer"
+                },
+                {
+                  "type": "custom-extension",
+                  "payload": [
+                    1,
+                    null
+                  ]
+                },
+                {
+                  "type": "tool-call",
+                  "id": "f",
+                  "name": "run",
+                  "arguments": ""
+                },
+                {
+                  "type": "native-tool-call",
+                  "id": "search",
+                  "name": "web-search",
+                  "content": [],
+                  "providerState": {
+                    "type": "web_search_call",
+                    "status": "completed",
+                    "id": "search",
+                    "action": {
+                      "3": "numeric",
+                      "zebra": 1,
+                      "alpha": 2
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool-result",
+                  "toolCallId": "f",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "A file follows"
+                    },
+                    {
+                      "type": "document",
+                      "source": {
+                        "kind": "base64",
+                        "mediaType": "application/pdf",
+                        "data": "AQID"
+                      }
+                    },
+                    {
+                      "type": "image",
+                      "source": {
+                        "kind": "file",
+                        "fileId": "file-9"
+                      },
+                      "detail": "original"
+                    }
+                  ]
+                },
+                {
+                  "type": "image",
+                  "source": {
+                    "kind": "base64",
+                    "mediaType": "image/jpeg",
+                    "data": "AA=="
+                  },
+                  "detail": "low"
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "kind": "url",
+                    "url": "https://example.com/fixture.pdf"
+                  }
+                }
+              ]
+            }
+          ],
+          "tools": [
+            {
+              "name": "run",
+              "description": "A function",
+              "parameters": {
+                "title": "Arguments",
+                "type": "object",
+                "properties": {}
+              }
+            },
+            {
+              "type": "native",
+              "name": "web-search",
+              "searchContextSize": "low",
+              "allowedDomains": [
+                "example.com"
+              ],
+              "userLocation": {
+                "city": "Seattle"
+              },
+              "searchContentTypes": [
+                "text"
+              ]
+            },
+            {
+              "type": "native",
+              "name": "image-generation",
+              "format": "webp",
+              "partialImages": 2
+            }
+          ],
+          "toolChoice": {
+            "type": "native",
+            "name": "image-generation"
+          },
+          "outputFormat": {
+            "type": "json_schema",
+            "name": "answer",
+            "schema": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "reasoningEffort": "medium",
+          "temperature": 1e-07,
+          "topP": 0.75,
+          "customOption": {
+            "keep": null
+          }
+        },
+        "maxTokens": 1200,
+        "customRequest": [
+          "pass through"
+        ]
+      },
+      "dialect": {
+        "sampling": true,
+        "maxOutputTokens": true,
+        "structuredOutputs": true,
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "reasoningSummary": "auto",
+        "messagePhase": true,
+        "promptCacheKey": "fixture-key"
+      },
+      "wireJson": "{\"model\":\"fixture-model\",\"instructions\":\"Keep citations.\\n\\nWork in order.\",\"input\":[{\"type\":\"reasoning\",\"id\":\"r\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"display\"}],\"content\":[{\"type\":\"reasoning_text\",\"text\":\"first\"},{\"type\":\"reasoning_text\",\"text\":\"second\"}],\"encrypted_content\":\"opaque\"},{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Checking\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.com/\",\"start_index\":0,\"end_index\":8}]}],\"phase\":\"commentary\"},{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Checked\"}],\"phase\":\"final_answer\"},{\"type\":\"function_call\",\"call_id\":\"f\",\"name\":\"run\",\"arguments\":\"{}\"},{\"type\":\"web_search_call\",\"id\":\"search\",\"status\":\"completed\",\"action\":{\"3\":\"numeric\",\"zebra\":1,\"alpha\":2}},{\"type\":\"function_call_output\",\"call_id\":\"f\",\"output\":[{\"type\":\"input_text\",\"text\":\"A file follows\"},{\"type\":\"input_file\",\"filename\":\"document.pdf\",\"file_data\":\"data:application/pdf;base64,AQID\"},{\"type\":\"input_image\",\"file_id\":\"file-9\",\"detail\":\"original\"}]},{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_image\",\"image_url\":\"data:image/jpeg;base64,AA==\",\"detail\":\"low\"},{\"type\":\"input_file\",\"file_url\":\"https://example.com/fixture.pdf\"}]}],\"tools\":[{\"type\":\"function\",\"name\":\"run\",\"description\":\"A function\",\"strict\":false,\"parameters\":{\"title\":\"Arguments\",\"type\":\"object\",\"properties\":{}}},{\"type\":\"web_search\",\"search_context_size\":\"low\",\"filters\":{\"allowed_domains\":[\"example.com\"]},\"user_location\":{\"type\":\"approximate\",\"city\":\"Seattle\"},\"search_content_types\":[\"text\"]},{\"type\":\"image_generation\",\"output_format\":\"webp\",\"partial_images\":2}],\"parallel_tool_calls\":true,\"tool_choice\":{\"type\":\"image_generation\"},\"reasoning\":{\"effort\":\"medium\",\"summary\":\"auto\"},\"text\":{\"format\":{\"type\":\"json_schema\",\"name\":\"answer\",\"schema\":{\"type\":\"object\",\"additionalProperties\":false},\"strict\":true}},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"prompt_cache_key\":\"fixture-key\",\"max_output_tokens\":1200,\"temperature\":1e-7,\"top_p\":0.75,\"stream\":true}"
+    },
+    {
+      "name": "optional fields omitted",
+      "request": {
+        "options": {
+          "provider": "fixture",
+          "model": "fixture-model",
+          "messages": []
+        }
+      },
+      "dialect": {
+        "sampling": false,
+        "maxOutputTokens": false,
+        "structuredOutputs": false,
+        "include": []
+      },
+      "wireJson": "{\"model\":\"fixture-model\",\"input\":[],\"stream\":true}"
+    },
+    {
+      "name": "unsupported JSON Schema",
+      "request": {
+        "options": {
+          "model": "fixture-model",
+          "messages": [],
+          "outputFormat": {
+            "type": "json_schema",
+            "name": "answer",
+            "schema": {}
+          }
+        }
+      },
+      "dialect": {
+        "sampling": true,
+        "maxOutputTokens": true,
+        "structuredOutputs": false,
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "reasoningSummary": "auto"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "This Responses endpoint does not support JSON Schema output"
+      }
+    },
+    {
+      "name": "unsupported blocked domains",
+      "request": {
+        "options": {
+          "provider": "fixture",
+          "model": "fixture-model",
+          "messages": [],
+          "tools": [
+            {
+              "type": "native",
+              "name": "web-search",
+              "blockedDomains": [
+                "example.com"
+              ]
+            }
+          ]
+        }
+      },
+      "dialect": {
+        "sampling": true,
+        "maxOutputTokens": true,
+        "structuredOutputs": true,
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "reasoningSummary": "auto"
+      },
+      "error": {
+        "code": "INVALID_REQUEST",
+        "message": "OpenAI Responses web search does not support blockedDomains; use allowedDomains"
+      }
+    }
+  ],
+  "streamCases": [
+    {
+      "name": "interleaved reasoning, commentary, tool, and native image",
+      "request": {
+        "options": {
+          "model": "fixture-model",
+          "messages": [],
+          "outputFormat": {
+            "type": "json_schema",
+            "name": "answer",
+            "schema": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "tools": [
+            {
+              "type": "native",
+              "name": "image-generation",
+              "format": "webp",
+              "partialImages": 2
+            }
+          ]
+        }
+      },
+      "frames": [
+        "{\"type\":\"response.output_item.added\",\"item\":{\"type\":\"reasoning\",\"id\":\"r\"}}",
+        "{\"type\":\"response.output_item.added\",\"item\":{\"type\":\"message\",\"id\":\"m\",\"phase\":\"commentary\"}}",
+        "{\"type\":\"response.output_text.delta\",\"item_id\":\"m\",\"delta\":\"draft\"}",
+        "{\"type\":\"response.reasoning_summary_text.delta\",\"item_id\":\"r\",\"summary_index\":0,\"delta\":\"one\"}",
+        "{\"type\":\"response.reasoning_summary_text.delta\",\"item_id\":\"r\",\"summary_index\":1,\"delta\":\"two\"}",
+        "{\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"id\":\"r\",\"encrypted_content\":\"opaque\",\"summary\":[{\"text\":\"authoritative\"}]}}",
+        "{\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\",\"id\":\"m\",\"phase\":\"final_answer\",\"content\":[{\"text\":\"answer\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.com/\",\"start_index\":0,\"end_index\":6}]}]}}",
+        "{\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"id\":\"f\",\"call_id\":\"call-f\",\"name\":\"run\"}}",
+        "{\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"f\",\"delta\":\"{\\\"x\\\":\"}",
+        "{\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"f\",\"delta\":\"1}\"}",
+        "{\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"id\":\"f\"}}",
+        "{\"type\":\"response.output_item.added\",\"item\":{\"type\":\"image_generation_call\",\"id\":\"image\"}}",
+        "{\"type\":\"response.image_generation_call.partial_image\",\"item_id\":\"image\",\"partial_image_b64\":\"AAA\",\"partial_image_index\":0}",
+        "{\"type\":\"response.output_item.done\",\"item\":{\"type\":\"image_generation_call\",\"id\":\"image\",\"status\":\"completed\",\"result\":\"AQID\",\"provider_extension\":17}}",
+        "{\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":16,\"output_tokens\":7,\"total_tokens\":23,\"input_tokens_details\":{\"cached_tokens\":2,\"cache_write_tokens\":3},\"output_tokens_details\":{\"reasoning_tokens\":1}}}}",
+        "trailing frame must remain unread"
+      ],
+      "chunks": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "reasoning"
+        },
+        {
+          "type": "block-start",
+          "index": 1,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 1,
+          "text": "draft",
+          "phase": "commentary"
+        },
+        {
+          "type": "reasoning-delta",
+          "index": 0,
+          "text": "one",
+          "kind": "summary"
+        },
+        {
+          "type": "reasoning-delta",
+          "index": 0,
+          "text": "\n\ntwo",
+          "kind": "summary"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "reasoning",
+            "text": "authoritative",
+            "kind": "summary",
+            "providerState": {
+              "id": "r",
+              "encryptedContent": "opaque",
+              "summary": [
+                "authoritative"
+              ]
+            }
+          }
+        },
+        {
+          "type": "block-end",
+          "index": 1,
+          "block": {
+            "type": "text",
+            "text": "answer",
+            "phase": "final-answer",
+            "annotations": [
+              {
+                "type": "url-citation",
+                "url": "https://example.com/",
+                "startIndex": 0,
+                "endIndex": 6
+              }
+            ]
+          }
+        },
+        {
+          "type": "block-start",
+          "index": 2,
+          "blockType": "tool-call"
+        },
+        {
+          "type": "tool-call-delta",
+          "index": 2,
+          "id": "call-f",
+          "name": "run",
+          "argumentsDelta": "{\"x\":"
+        },
+        {
+          "type": "tool-call-delta",
+          "index": 2,
+          "id": "call-f",
+          "name": "run",
+          "argumentsDelta": "1}"
+        },
+        {
+          "type": "block-end",
+          "index": 2,
+          "block": {
+            "type": "tool-call",
+            "id": "call-f",
+            "name": "run",
+            "arguments": "{\"x\":1}"
+          }
+        },
+        {
+          "type": "block-start",
+          "index": 3,
+          "blockType": "native-tool-call"
+        },
+        {
+          "type": "image-delta",
+          "index": 3,
+          "itemId": "image",
+          "data": "AAA",
+          "mediaType": "image/webp",
+          "partialIndex": 0
+        },
+        {
+          "type": "block-end",
+          "index": 3,
+          "block": {
+            "type": "native-tool-call",
+            "id": "image",
+            "name": "image-generation",
+            "status": "completed",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "kind": "base64",
+                  "mediaType": "image/webp",
+                  "data": "AQID"
+                }
+              }
+            ],
+            "providerState": {
+              "type": "image_generation_call",
+              "id": "image",
+              "status": "completed",
+              "provider_extension": 17
+            }
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "outputTokens": 7,
+            "totalTokens": 23,
+            "cacheReadTokens": 2,
+            "cacheWriteTokens": 3,
+            "reasoningTokens": 1,
+            "inputTokens": 11
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "tool-calls"
+          }
+        }
+      ]
+    },
+    {
+      "name": "JSON recovered from reasoning",
+      "request": {
+        "options": {
+          "model": "fixture-model",
+          "messages": [],
+          "outputFormat": {
+            "type": "json_schema",
+            "name": "answer",
+            "schema": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "frames": [
+        "{\"type\":\"response.output_item.added\",\"item\":{\"type\":\"reasoning\",\"id\":\"r\"}}",
+        "{\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"id\":\"r\",\"content\":[{\"type\":\"reasoning_text\",\"text\":\"  {\\\"value\\\":42}  \"}]}}",
+        "{\"type\":\"response.completed\",\"response\":{\"usage\":{}}}"
+      ],
+      "chunks": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "reasoning"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "reasoning",
+            "text": "  {\"value\":42}  ",
+            "kind": "content",
+            "providerState": {
+              "id": "r",
+              "content": [
+                "  {\"value\":42}  "
+              ]
+            }
+          }
+        },
+        {
+          "type": "block-start",
+          "index": 1,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 1,
+          "text": "{\"value\":42}"
+        },
+        {
+          "type": "block-end",
+          "index": 1,
+          "block": {
+            "type": "text",
+            "text": "{\"value\":42}"
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an incomplete response can reach the output cap",
+      "frames": [
+        "{\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"usage\":{\"input_tokens\":7,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":null}}}}"
+      ],
+      "chunks": [
+        {
+          "type": "usage",
+          "usage": {
+            "cacheWriteTokens": null,
+            "inputTokens": 7
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "max-tokens"
+          }
+        }
+      ]
+    },
+    {
+      "name": "failed responses can report usage before throwing",
+      "frames": [
+        "{\"type\":\"response.failed\",\"response\":{\"id\":\"abc_1\",\"status\":\"failed\",\"error\":{\"type\":\"insufficient_quota\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}"
+      ],
+      "chunks": [
+        {
+          "type": "usage",
+          "usage": {
+            "outputTokens": 0,
+            "inputTokens": 10
+          }
+        }
+      ],
+      "error": {
+        "code": "QUOTA",
+        "message": "Fixture reported a failed response (code insufficient_quota, response abc_1, status failed)"
+      }
+    },
+    {
+      "name": "malformed non-object frame",
+      "frames": [
+        "null"
+      ],
+      "chunks": [],
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "TypeError",
+          "message": "stream event must be an object"
+        }
+      }
+    },
+    {
+      "name": "malformed truncated JSON",
+      "frames": [
+        "{"
+      ],
+      "chunks": [],
+      "error": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Fixture sent a malformed stream event",
+        "cause": {
+          "name": "SyntaxError",
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+        }
+      }
+    },
+    {
+      "name": "stream closed without completion",
+      "frames": [
+        "{\"type\":\"response.output_item.added\",\"item\":{\"type\":\"message\",\"id\":\"m\"}}"
+      ],
+      "chunks": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        }
+      ],
+      "error": {
+        "code": "STREAM_CLOSED",
+        "message": "Fixture stream ended before the response completed"
+      }
+    }
+  ]
+}

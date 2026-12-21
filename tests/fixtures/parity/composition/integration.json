@@ -1,0 +1,184 @@
+[
+  {
+    "input": {
+      "expected": [],
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "authoritative-export",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "result": {
+      "status": "complete",
+      "reason": "complete"
+    }
+  },
+  {
+    "input": {
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "authoritative-export",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "result": {
+      "status": "unknown",
+      "reason": "expected-instrumentation-unavailable"
+    }
+  },
+  {
+    "input": {
+      "expected": [],
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "authoritative-export",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 1
+        }
+      }
+    },
+    "result": {
+      "status": "incomplete",
+      "reason": "evidence-loss"
+    }
+  },
+  {
+    "input": {
+      "expected": [],
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "authoritative-export",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 9007199254740991
+        }
+      }
+    },
+    "result": {
+      "status": "unknown",
+      "reason": "evidence-counter-overflow"
+    }
+  },
+  {
+    "input": {
+      "expected": [],
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "diagnostic-ring",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 0
+        }
+      },
+      "diagnosticEvictions": 1
+    },
+    "result": {
+      "status": "unknown",
+      "reason": "diagnostic-ring-incomplete"
+    }
+  },
+  {
+    "input": {
+      "expected": [],
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "authoritative-export",
+      "cleanup": "failed",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "result": {
+      "status": "incomplete",
+      "reason": "cleanup-failed"
+    }
+  },
+  {
+    "input": {
+      "expected": [],
+      "events": [],
+      "source": "authoritative-export",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "result": {
+      "status": "unknown",
+      "reason": "delivery-acknowledgment-unavailable"
+    }
+  },
+  {
+    "input": {
+      "expected": [
+        {
+          "family": "http",
+          "operation": "fetch",
+          "logicalOperations": 1,
+          "attempts": 1
+        }
+      ],
+      "events": [],
+      "acceptedEventIds": [],
+      "source": "authoritative-export",
+      "cleanup": "complete",
+      "health": {
+        "integrationEvidence": {
+          "captured": 0,
+          "delivered": 0,
+          "filtered": 0,
+          "dropped": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "result": {
+      "status": "incomplete",
+      "reason": "operation-cardinality-mismatch"
+    }
+  }
+]

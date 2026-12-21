@@ -15,15 +15,15 @@
   "homepage": "https://github.com/alvin0/ai-agent-sdk/tree/main/packages/mcp#readme",
   "bugs": { "url": "https://github.com/alvin0/ai-agent-sdk/issues" },
   "type": "module",
-  "sideEffects": ["./dist-node/*.js", "./dist-edge/*.js", "./dist-web/*.js"],
-  "files": ["dist", "dist-node", "dist-edge", "dist-web", "README.md", "LICENSE"],
+  "sideEffects": ["./dist-node/*.js", "./dist-edge/*.js", "./dist-edge-light/*.js", "./dist-web/*.js"],
+  "files": ["dist", "dist-node", "dist-edge", "dist-edge-light", "dist-web", "README.md", "LICENSE"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "workerd": "./dist-edge/index.js",
-      "edge-light": "./dist/index.js",
+      "edge-light": "./dist-edge-light/index.js",
       "worker": "./dist-web/index.js",
       "browser": "./dist-web/index.js",
       "deno": "./dist-web/index.js",
@@ -35,7 +35,7 @@
     "./client": {
       "types": "./dist/client.d.ts",
       "workerd": "./dist-edge/client.js",
-      "edge-light": "./dist/client.js",
+      "edge-light": "./dist-edge-light/client.js",
       "worker": "./dist-web/client.js",
       "browser": "./dist-web/client.js",
       "deno": "./dist-web/client.js",
@@ -47,7 +47,7 @@
     "./server": {
       "types": "./dist/server.d.ts",
       "workerd": "./dist-edge/server.js",
-      "edge-light": "./dist/server.js",
+      "edge-light": "./dist-edge-light/server.js",
       "worker": "./dist-web/server.js",
       "browser": "./dist-web/server.js",
       "deno": "./dist-web/server.js",

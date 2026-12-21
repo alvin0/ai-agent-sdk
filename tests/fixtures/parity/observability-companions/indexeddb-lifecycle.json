@@ -1,0 +1,26 @@
+{
+  "id": "fixture",
+  "boundaries": [
+    "local-durable"
+  ],
+  "sameAbort": true,
+  "calls": [
+    [
+      "open",
+      "fixture-db",
+      1
+    ],
+    "close",
+    [
+      "open",
+      "late-db",
+      1
+    ],
+    "close"
+  ],
+  "early": {
+    "name": "BrowserObservationError",
+    "code": "OBSERVABILITY_EXPORT_FAILED",
+    "message": "browser observation exporter is closed"
+  }
+}

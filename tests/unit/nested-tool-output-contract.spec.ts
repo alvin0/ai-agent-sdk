@@ -140,6 +140,8 @@ describe('output schema subset', () => {
     const supported = child('live', null, { type: 'object' }).experimentalOutputSchema!
     const unsupported = child('ignored', null, { pattern: '' }).experimentalOutputSchema!
     expect(checkOutputSchema(unsupported, live)).toBe('unsupported')
+    expect(checkOutputSchema(true, live)).toBe('valid')
+    expect(checkOutputSchema(false, live)).toBe('invalid')
     expect(() => checkOutputSchema(supported, live)).toThrow(fail)
   })
 
@@ -221,13 +223,14 @@ describe('PTC-A15: output metadata survives capture and MCP, and stays off the p
     const connection = new McpClientConnection({ serverName: 'rows', reconnect: false }, () => clientTransport)
     try {
       await connection.connect()
-      const generation = (connection as unknown as { current: Client }).current
-      generation.listTools = vi.fn(async () => ({ tools: [
-        { name: 'row', inputSchema: { type: 'object' }, outputSchema: ROW_SCHEMA },
-      ] })) as typeof generation.listTools
-      generation.callTool = vi.fn(async () => ({
-        content: [{ type: 'text', text: 'row r9' }], structuredContent: { id: 'r9', total: 2 },
-      })) as unknown as typeof generation.callTool
+      await connection.withClient<Client, void>(async generation => {
+        generation.listTools = vi.fn(async () => ({ tools: [
+          { name: 'row', inputSchema: { type: 'object' }, outputSchema: ROW_SCHEMA },
+        ] })) as typeof generation.listTools
+        generation.callTool = vi.fn(async () => ({
+          content: [{ type: 'text', text: 'row r9' }], structuredContent: { id: 'r9', total: 2 },
+        })) as unknown as typeof generation.callTool
+      })
       await connection.refreshTools()
       const snapshot = () => connection.snapshot({
         signal: new AbortController().signal, logger: new RecordingLogger(),

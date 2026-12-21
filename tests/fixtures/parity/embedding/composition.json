@@ -1,0 +1,719 @@
+[
+  {
+    "seed": 7,
+    "values": [
+      "0:ééé",
+      "1:éé",
+      "2:é",
+      "3:é",
+      "4:éééé",
+      "5:éééé",
+      "6:"
+    ],
+    "maxItems": 3,
+    "maxBytes": 6,
+    "failAttempt": 2,
+    "runs": [
+      {
+        "embeddings": [
+          [
+            0,
+            5
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            6,
+            2
+          ]
+        ],
+        "usage": {
+          "status": "complete",
+          "tokens": {
+            "inputTokens": 10,
+            "totalTokens": 10
+          },
+          "batches": 7,
+          "batchesWithUsage": 7,
+          "providerAttempts": 8,
+          "inputsFromCache": 0,
+          "inputsFromProvider": 7
+        },
+        "warnings": [],
+        "effects": [
+          [
+            "get",
+            "d44f366328f2b11e1d6ef10921ecebf791229c291bca372fc3fca6843174bccc",
+            false
+          ],
+          [
+            "get",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            false
+          ],
+          [
+            "get",
+            "6cf94e2e375ecc5ad7c7746f4e6b6639fe9667fd22739027fb8559a2eee51f5d",
+            false
+          ],
+          [
+            "get",
+            "e24a83ae57e1c4db2554ee5fe6653ab2c73d36e888711c7ef196c999b1db8559",
+            false
+          ],
+          [
+            "get",
+            "b97990c4f2ee87911b2c2f0e9840220ee1304b8500d70e0f69fb951040bb083c",
+            false
+          ],
+          [
+            "get",
+            "41e8563cc8ac908927f83ccc5ed7d45e1baede4355d99b14a528f29e821fea35",
+            false
+          ],
+          [
+            "get",
+            "98261822c2bbf823eacf8bcbcca60a53686073df4fa26499ec41374fb7679932",
+            false
+          ],
+          [
+            "set",
+            "d44f366328f2b11e1d6ef10921ecebf791229c291bca372fc3fca6843174bccc",
+            false
+          ],
+          [
+            "set",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            false
+          ],
+          [
+            "set",
+            "6cf94e2e375ecc5ad7c7746f4e6b6639fe9667fd22739027fb8559a2eee51f5d",
+            false
+          ],
+          [
+            "set",
+            "e24a83ae57e1c4db2554ee5fe6653ab2c73d36e888711c7ef196c999b1db8559",
+            false
+          ],
+          [
+            "set",
+            "b97990c4f2ee87911b2c2f0e9840220ee1304b8500d70e0f69fb951040bb083c",
+            false
+          ],
+          [
+            "set",
+            "41e8563cc8ac908927f83ccc5ed7d45e1baede4355d99b14a528f29e821fea35",
+            false
+          ],
+          [
+            "set",
+            "98261822c2bbf823eacf8bcbcca60a53686073df4fa26499ec41374fb7679932",
+            false
+          ]
+        ],
+        "dispatches": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            3
+          ],
+          [
+            4
+          ],
+          [
+            5
+          ],
+          [
+            6
+          ]
+        ]
+      },
+      {
+        "embeddings": [
+          [
+            0,
+            5
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            6,
+            2
+          ]
+        ],
+        "usage": {
+          "status": "missing",
+          "batches": 0,
+          "batchesWithUsage": 0,
+          "providerAttempts": 0,
+          "inputsFromCache": 7,
+          "inputsFromProvider": 0
+        },
+        "warnings": [],
+        "effects": [
+          [
+            "get",
+            "d44f366328f2b11e1d6ef10921ecebf791229c291bca372fc3fca6843174bccc",
+            true
+          ],
+          [
+            "get",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            true
+          ],
+          [
+            "get",
+            "6cf94e2e375ecc5ad7c7746f4e6b6639fe9667fd22739027fb8559a2eee51f5d",
+            true
+          ],
+          [
+            "get",
+            "e24a83ae57e1c4db2554ee5fe6653ab2c73d36e888711c7ef196c999b1db8559",
+            true
+          ],
+          [
+            "get",
+            "b97990c4f2ee87911b2c2f0e9840220ee1304b8500d70e0f69fb951040bb083c",
+            true
+          ],
+          [
+            "get",
+            "41e8563cc8ac908927f83ccc5ed7d45e1baede4355d99b14a528f29e821fea35",
+            true
+          ],
+          [
+            "get",
+            "98261822c2bbf823eacf8bcbcca60a53686073df4fa26499ec41374fb7679932",
+            true
+          ]
+        ],
+        "dispatches": []
+      }
+    ]
+  },
+  {
+    "seed": 108,
+    "values": [
+      "0:ééé",
+      "1:éé",
+      "2:éééé",
+      "3:ééé",
+      "4:ééé",
+      "5:éééé",
+      "6:éééé"
+    ],
+    "maxItems": 2,
+    "maxBytes": 5,
+    "failAttempt": 2,
+    "runs": [
+      {
+        "embeddings": [
+          [
+            0,
+            5
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            6
+          ],
+          [
+            3,
+            5
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            6,
+            6
+          ]
+        ],
+        "usage": {
+          "status": "complete",
+          "tokens": {
+            "inputTokens": 13,
+            "totalTokens": 13
+          },
+          "batches": 7,
+          "batchesWithUsage": 7,
+          "providerAttempts": 8,
+          "inputsFromCache": 0,
+          "inputsFromProvider": 7
+        },
+        "warnings": [],
+        "effects": [
+          [
+            "get",
+            "d44f366328f2b11e1d6ef10921ecebf791229c291bca372fc3fca6843174bccc",
+            false
+          ],
+          [
+            "get",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            false
+          ],
+          [
+            "get",
+            "61b44e8e0514c1c2a217aff04b4bd30b437a386d697fe34364e31ee118632d77",
+            false
+          ],
+          [
+            "get",
+            "f4238faa8f04459c7f74cfa9e97b942a143daa246c334b6e555a5efadb31daaf",
+            false
+          ],
+          [
+            "get",
+            "eedf3862c61935ea438572e5d1fae6295dd22d4294db02dabbf1db96a337b171",
+            false
+          ],
+          [
+            "get",
+            "41e8563cc8ac908927f83ccc5ed7d45e1baede4355d99b14a528f29e821fea35",
+            false
+          ],
+          [
+            "get",
+            "7aa2e9c61f55a19666a5efd27bd6c545fba0a28c65a965de1579e22dd820b6ef",
+            false
+          ],
+          [
+            "set",
+            "d44f366328f2b11e1d6ef10921ecebf791229c291bca372fc3fca6843174bccc",
+            false
+          ],
+          [
+            "set",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            false
+          ],
+          [
+            "set",
+            "61b44e8e0514c1c2a217aff04b4bd30b437a386d697fe34364e31ee118632d77",
+            false
+          ],
+          [
+            "set",
+            "f4238faa8f04459c7f74cfa9e97b942a143daa246c334b6e555a5efadb31daaf",
+            false
+          ],
+          [
+            "set",
+            "eedf3862c61935ea438572e5d1fae6295dd22d4294db02dabbf1db96a337b171",
+            false
+          ],
+          [
+            "set",
+            "41e8563cc8ac908927f83ccc5ed7d45e1baede4355d99b14a528f29e821fea35",
+            false
+          ],
+          [
+            "set",
+            "7aa2e9c61f55a19666a5efd27bd6c545fba0a28c65a965de1579e22dd820b6ef",
+            false
+          ]
+        ],
+        "dispatches": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            3
+          ],
+          [
+            4
+          ],
+          [
+            5
+          ],
+          [
+            6
+          ]
+        ]
+      },
+      {
+        "embeddings": [
+          [
+            0,
+            5
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            6
+          ],
+          [
+            3,
+            5
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            6,
+            6
+          ]
+        ],
+        "usage": {
+          "status": "missing",
+          "batches": 0,
+          "batchesWithUsage": 0,
+          "providerAttempts": 0,
+          "inputsFromCache": 7,
+          "inputsFromProvider": 0
+        },
+        "warnings": [],
+        "effects": [
+          [
+            "get",
+            "d44f366328f2b11e1d6ef10921ecebf791229c291bca372fc3fca6843174bccc",
+            true
+          ],
+          [
+            "get",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            true
+          ],
+          [
+            "get",
+            "61b44e8e0514c1c2a217aff04b4bd30b437a386d697fe34364e31ee118632d77",
+            true
+          ],
+          [
+            "get",
+            "f4238faa8f04459c7f74cfa9e97b942a143daa246c334b6e555a5efadb31daaf",
+            true
+          ],
+          [
+            "get",
+            "eedf3862c61935ea438572e5d1fae6295dd22d4294db02dabbf1db96a337b171",
+            true
+          ],
+          [
+            "get",
+            "41e8563cc8ac908927f83ccc5ed7d45e1baede4355d99b14a528f29e821fea35",
+            true
+          ],
+          [
+            "get",
+            "7aa2e9c61f55a19666a5efd27bd6c545fba0a28c65a965de1579e22dd820b6ef",
+            true
+          ]
+        ],
+        "dispatches": []
+      }
+    ]
+  },
+  {
+    "seed": 9321,
+    "values": [
+      "0:",
+      "1:éé",
+      "2:éé",
+      "3:",
+      "4:é",
+      "5:ééé",
+      "6:ééé"
+    ],
+    "maxItems": 3,
+    "maxBytes": 5,
+    "failAttempt": 3,
+    "runs": [
+      {
+        "embeddings": [
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            3
+          ],
+          [
+            5,
+            5
+          ],
+          [
+            6,
+            5
+          ]
+        ],
+        "usage": {
+          "status": "complete",
+          "tokens": {
+            "inputTokens": 9,
+            "totalTokens": 9
+          },
+          "batches": 7,
+          "batchesWithUsage": 7,
+          "providerAttempts": 8,
+          "inputsFromCache": 0,
+          "inputsFromProvider": 7
+        },
+        "warnings": [],
+        "effects": [
+          [
+            "get",
+            "2bacc28bfe4cb1bd0e20d3993dba62d67d9bea24d40d10ef3dc25a5092af5e97",
+            false
+          ],
+          [
+            "get",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            false
+          ],
+          [
+            "get",
+            "c72e9b344785b9264894734ff28e345bc85ac66e258b4aa4ba667e5eafa594e4",
+            false
+          ],
+          [
+            "get",
+            "dfead536f50a54d13c8904570fe2efa6d5a477320d193763e8768ebd652eb30e",
+            false
+          ],
+          [
+            "get",
+            "9398b5a2ffe54d01589f683e822b127d129b4d80b296ae341abea9b89dab3dca",
+            false
+          ],
+          [
+            "get",
+            "4b0b50e91e268274e19f4f5492720e0ce975922a9b5b6dd6d1cea0d212d25f86",
+            false
+          ],
+          [
+            "get",
+            "54b64c994afd52a32860628a12dd2f35d545b1bafaa3dd0fb34d0a5ba0e4dbbd",
+            false
+          ],
+          [
+            "set",
+            "2bacc28bfe4cb1bd0e20d3993dba62d67d9bea24d40d10ef3dc25a5092af5e97",
+            false
+          ],
+          [
+            "set",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            false
+          ],
+          [
+            "set",
+            "c72e9b344785b9264894734ff28e345bc85ac66e258b4aa4ba667e5eafa594e4",
+            false
+          ],
+          [
+            "set",
+            "dfead536f50a54d13c8904570fe2efa6d5a477320d193763e8768ebd652eb30e",
+            false
+          ],
+          [
+            "set",
+            "9398b5a2ffe54d01589f683e822b127d129b4d80b296ae341abea9b89dab3dca",
+            false
+          ],
+          [
+            "set",
+            "4b0b50e91e268274e19f4f5492720e0ce975922a9b5b6dd6d1cea0d212d25f86",
+            false
+          ],
+          [
+            "set",
+            "54b64c994afd52a32860628a12dd2f35d545b1bafaa3dd0fb34d0a5ba0e4dbbd",
+            false
+          ]
+        ],
+        "dispatches": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            2
+          ],
+          [
+            3
+          ],
+          [
+            4
+          ],
+          [
+            5
+          ],
+          [
+            6
+          ]
+        ]
+      },
+      {
+        "embeddings": [
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            3
+          ],
+          [
+            5,
+            5
+          ],
+          [
+            6,
+            5
+          ]
+        ],
+        "usage": {
+          "status": "missing",
+          "batches": 0,
+          "batchesWithUsage": 0,
+          "providerAttempts": 0,
+          "inputsFromCache": 7,
+          "inputsFromProvider": 0
+        },
+        "warnings": [],
+        "effects": [
+          [
+            "get",
+            "2bacc28bfe4cb1bd0e20d3993dba62d67d9bea24d40d10ef3dc25a5092af5e97",
+            true
+          ],
+          [
+            "get",
+            "c00e6e230566d09ec7a92b70a5caa56a807e865b3990f86319987565b5dedb71",
+            true
+          ],
+          [
+            "get",
+            "c72e9b344785b9264894734ff28e345bc85ac66e258b4aa4ba667e5eafa594e4",
+            true
+          ],
+          [
+            "get",
+            "dfead536f50a54d13c8904570fe2efa6d5a477320d193763e8768ebd652eb30e",
+            true
+          ],
+          [
+            "get",
+            "9398b5a2ffe54d01589f683e822b127d129b4d80b296ae341abea9b89dab3dca",
+            true
+          ],
+          [
+            "get",
+            "4b0b50e91e268274e19f4f5492720e0ce975922a9b5b6dd6d1cea0d212d25f86",
+            true
+          ],
+          [
+            "get",
+            "54b64c994afd52a32860628a12dd2f35d545b1bafaa3dd0fb34d0a5ba0e4dbbd",
+            true
+          ]
+        ],
+        "dispatches": []
+      }
+    ]
+  }
+]

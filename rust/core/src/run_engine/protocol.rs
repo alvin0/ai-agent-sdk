@@ -1,0 +1,304 @@
+mod completion_id;
+mod config;
+mod effects;
+mod fault;
+pub(super) mod host;
+pub(in crate::run_engine) mod maintenance;
+mod model_failure;
+mod outcome;
+mod pending;
+mod publications;
+
+pub use config::Config;
+pub(super) use config::{HookConfig, ToolRegistration};
+pub use effects::{Effect, Launch, ReviewPlan};
+pub use fault::Fault;
+pub use maintenance::Maintenance;
+pub use model_failure::ModelFailure;
+pub use outcome::Outcome;
+pub(super) use outcome::{BudgetTrigger, Reason};
+pub(super) use pending::Pending;
+
+pub(super) use publications::HistoryTarget;
+
+pub use publications::{
+    AssistantContent, CompactionBackoff, CompactionStatus, CompactionTrigger, ContentTiming, Event, HistoryEvent,
+    ModelEnd, ReasoningKind, Step, TextPhase, ToolResult,
+};
+
+use super::{
+    tool_after::Review,
+    tool_batch::{HostValueId, Mode, SlotId},
+    tool_policy,
+};
+use crate::model::{ContentBlock, Message, StreamChunk};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct EffectId(pub(super) u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ToolId(pub(super) u32);
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchCall {
+    pub(super) tool_name: String,
+    pub(super) tool_call_id: String,
+    pub(super) is_error: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCall {
+    pub(super) call_id: String,
+    pub(super) tool_name: String,
+    pub(super) raw_arguments: String,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Completion {
+    LifecycleAdmission {
+        id: EffectId,
+        reply: super::lifecycle_hooks::dispatch::Reply,
+    },
+    MemoryStoreLoaded {
+        id: EffectId,
+        result: super::session::RuntimeMemoryLoad,
+    },
+    MemoryStoreSaved {
+        id: EffectId,
+        result: super::session::RuntimeMemorySave,
+    },
+
+    ModelCatalogCaptured {
+        id: EffectId,
+        snapshot: super::model_catalog::Snapshot,
+    },
+    ToolSourcesPrepared {
+        id: EffectId,
+        snapshot: super::session::SourceSnapshot,
+    },
+    ModelInputResolved {
+        id: EffectId,
+        model: String,
+        modalities: Option<Vec<super::model_modality::Kind>>,
+    },
+    ProgramContextsResolved {
+        id: EffectId,
+        replies: Vec<super::context_wave::Reply>,
+    },
+    ContextResolved {
+        id: EffectId,
+        reply: super::context_wave::Reply,
+    },
+    MaintenanceComplete {
+        id: EffectId,
+        failed: bool,
+    },
+    OutputValidated {
+        id: EffectId,
+        valid: bool,
+    },
+    CheckpointModel {
+        id: EffectId,
+        failure: Option<String>,
+    },
+    Model {
+        id: EffectId,
+        chunks: Vec<StreamChunk>,
+        eof: bool,
+        wait: Option<super::turn::ReadReceipt>,
+        #[serde(skip)]
+        sizes: Vec<usize>,
+    },
+    ModelClosed {
+        id: EffectId,
+        close: super::turn::ModelClose,
+    },
+    ToolDeadline {
+        id: EffectId,
+    },
+    ToolPrepared {
+        id: EffectId,
+        preparation: ToolPreparation,
+    },
+    ToolPolicy {
+        id: EffectId,
+        receipts: Vec<tool_policy::Receipt>,
+    },
+    ToolAfter {
+        id: EffectId,
+        hook: Option<super::lifecycle_hooks::dispatch::Reply>,
+        review: Review,
+    },
+    UserInputSettled {
+        id: EffectId,
+        answer: super::deep::clarification::Answer,
+    },
+    ToolErrorRendered {
+        id: EffectId,
+        text: Option<String>,
+    },
+    ToolOutputSpilled {
+        id: EffectId,
+        record: Option<super::tool_result::spill::Record>,
+    },
+    ToolCheckpoint {
+        id: EffectId,
+        failure: Option<String>,
+    },
+    ToolStarted {
+        id: EffectId,
+    },
+    AroundReceived {
+        id: EffectId,
+        receipts: Vec<super::tool_around_wave::Reply>,
+    },
+    ToolsSettled {
+        id: EffectId,
+        results: Vec<ToolSettlement>,
+    },
+    StepDecision {
+        id: EffectId,
+        decision: Option<StepDecision>,
+        #[serde(default)]
+        events: Vec<Maintenance>,
+    },
+    RetryDecision {
+        id: EffectId,
+        decision: RetryDecision,
+        #[serde(default)]
+        events: Vec<Maintenance>,
+    },
+    HookComplete {
+        id: EffectId,
+        hook: Option<super::lifecycle_hooks::dispatch::Reply>,
+    },
+    TerminalRecovered {
+        id: EffectId,
+        formatted: Option<String>,
+    },
+    TerminalDecision {
+        id: EffectId,
+        decision: Option<super::TerminalDecision>,
+    },
+    Tool {
+        id: EffectId,
+        result: Box<ToolOutcome>,
+    },
+    Failure {
+        id: EffectId,
+        error: u32,
+        diagnostic: Option<super::FailureDiagnostic>,
+        call_id: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RetryDecision {
+    Fail,
+    Retry,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum StepDecision {
+    Proceed {
+        #[serde(default)]
+        prepend: Vec<Message>,
+        #[serde(default)]
+        messages: Option<Vec<Message>>,
+    },
+    Reject {
+        reason: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ToolPreparation {
+    Ready {
+        args: HostValueId,
+        #[serde(deserialize_with = "host::mode")]
+        mode: Mode,
+    },
+    Failed {
+        error: ToolFailure,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolSettlement {
+    pub(super) slot: SlotId,
+    pub(super) outcome: ToolSettlementOutcome,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum ToolSettlementOutcome {
+    TimedOut,
+    PipelineTimedOut,
+    Result {
+        result: Box<ToolOutcome>,
+    },
+    Fault {
+        error: u32,
+        diagnostic: Option<super::FailureDiagnostic>,
+    },
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolOutcome {
+    #[serde(default = "budgeted_default")]
+    pub(super) admitted: bool,
+    #[serde(skip)]
+    pub(super) budget_declined: bool,
+    #[serde(default)]
+    pub(super) error: Option<ToolFailure>,
+    #[serde(default)]
+    pub(super) facts: u32,
+    pub(super) uncaptured_tool: Option<String>,
+    #[serde(default)]
+    pub(super) content: Option<Vec<ContentBlock>>,
+    #[serde(default)]
+    pub(super) meta: Option<Value>,
+    #[serde(default)]
+    pub(super) render_error: Option<String>,
+    #[serde(default)]
+    pub(super) rendered_value: bool,
+    #[serde(default, deserialize_with = "present")]
+    pub(super) value: Option<Value>,
+    #[serde(default)]
+    pub(super) additional_context: Vec<ContentBlock>,
+    #[serde(default)]
+    pub(super) concludes_turn: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(from = "host::Failure")]
+pub struct ToolFailure {
+    pub(super) code: String,
+    pub(super) message: String,
+}
+
+const fn budgeted_default() -> bool {
+    true
+}
+
+fn present<'de, D: Deserializer<'de>>(decoder: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(decoder).map(Some)
+}

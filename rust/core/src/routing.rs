@@ -1,5 +1,7 @@
 //! Provider failover ordering shared by prepared calls, streams and model discovery.
 
+pub mod constants;
+
 use std::{cmp::Ordering, collections::HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,9 +98,8 @@ impl FailoverRoutes {
     /// Apply the host's cooldown policy and report the delay to its observer.
     /// An invalid clock sample follows JavaScript Math.max's NaN propagation.
     pub fn trip(&mut self, index: u32, now: f64, milliseconds: f64) -> f64 {
-        const DAY_MS: f64 = 86_400_000.0;
         let delay = if milliseconds.is_finite() {
-            milliseconds.clamp(0.0, DAY_MS)
+            milliseconds.clamp(0.0, f64::from(constants::MAX_COOLDOWN_MS))
         } else {
             0.0
         };

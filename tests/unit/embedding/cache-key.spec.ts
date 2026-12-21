@@ -648,3 +648,21 @@ describe('cache store faults', () => {
     expect(await readEmbeddingCacheEntry(cache, 'key', spaceOf('emb:1|other'))).toBeUndefined()
   })
 })
+
+it('retains the persisted v1 cache-key format for escaped Unicode inputs', async () => {
+  expect(await embeddingCacheKey({
+    scope: 'tenant|a',
+    purpose: 'retrieval-query',
+    profile: {
+      modelIdentity: 'model\\id',
+      profileRevision: 'p1',
+      queryRecipeRevision: 'q2',
+      documentRecipeRevision: 'd3',
+      dimensions: 3,
+      representation: 'dense-float32',
+      normalization: 'none',
+      compatibilityIdentity: 'legacy-space',
+    },
+    contentParts: [{ type: 'text', text: 'snow ☃|\\' }, { type: 'text', text: 'emoji 😀' }],
+  })).toBe('8ff3e57022aacb11a771508cbd563dfb0c6b08c6989daae27c0ec7213be9c389')
+})

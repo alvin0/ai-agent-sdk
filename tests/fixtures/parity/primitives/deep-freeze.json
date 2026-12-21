@@ -1,0 +1,46 @@
+[
+  {
+    "input": null,
+    "visited": []
+  },
+  {
+    "input": "value",
+    "visited": []
+  },
+  {
+    "input": [
+      1,
+      {
+        "child": true
+      },
+      [
+        2
+      ]
+    ],
+    "visited": [
+      "",
+      "/1",
+      "/2"
+    ]
+  },
+  {
+    "input": {
+      "first": {
+        "one": {
+          "key": 1
+        },
+        "two": 2
+      },
+      "second": [
+        3,
+        4
+      ]
+    },
+    "visited": [
+      "",
+      "/first",
+      "/first/one",
+      "/second"
+    ]
+  }
+]

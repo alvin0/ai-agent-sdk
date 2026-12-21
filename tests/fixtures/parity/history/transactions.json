@@ -1,0 +1,228 @@
+{
+  "writes": [
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "one",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "one"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "two",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "two"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "duplicate",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "duplicate"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "duplicate",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "duplicate"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "checkpoint",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "checkpoint"
+              }
+            ]
+          }
+        },
+        "surfaceOp": {
+          "op": "replace",
+          "from": 1,
+          "to": 2,
+          "targets": [
+            1,
+            2
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "last",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "last"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "event": {
+          "kind": "user",
+          "message": {
+            "id": "extra",
+            "role": "user",
+            "source": {
+              "kind": "user"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "extra"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  ],
+  "outcomes": [
+    {
+      "result": [
+        1,
+        2
+      ],
+      "entries": [
+        1,
+        2
+      ],
+      "surface": [
+        1,
+        2
+      ],
+      "generation": 0
+    },
+    {
+      "result": {
+        "name": "TypeError",
+        "message": "duplicate message id 'duplicate'"
+      },
+      "entries": [
+        1,
+        2
+      ],
+      "surface": [
+        1,
+        2
+      ],
+      "generation": 0
+    },
+    {
+      "result": [
+        3
+      ],
+      "entries": [
+        1,
+        2,
+        3
+      ],
+      "surface": [
+        3
+      ],
+      "generation": 1
+    },
+    {
+      "result": [
+        4
+      ],
+      "entries": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "surface": [
+        3,
+        4
+      ],
+      "generation": 1
+    },
+    {
+      "result": {
+        "name": "RangeError",
+        "message": "history reached its 4-entry limit"
+      },
+      "entries": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "surface": [
+        3,
+        4
+      ],
+      "generation": 1
+    }
+  ]
+}

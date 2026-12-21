@@ -1,3 +1,5 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /**
  * The streaming protocol every adapter emits, and the values it carries.
  *
@@ -5,11 +7,8 @@
  */
 
 import type { ModelFailure } from '../errors/failure.ts'
-import type {
-  AssistantTextPhase, ContentBlock, ContentBlockType, ImageMediaType, ReasoningKind,
-} from '../message/content.ts'
+import type { AssistantTextPhase, ContentBlock, ContentBlockType, ImageMediaType, ReasoningKind } from '../message/content.ts'
 import type { ToolCallId } from '../primitives/brand.ts'
-
 /**
  * Why a model response stopped. Merge-extensible, so an adapter can surface a
  * provider-specific reason without a core release.
@@ -19,11 +18,23 @@ import type { ToolCallId } from '../primitives/brand.ts'
  * had already been assembled.
  */
 export interface FinishReasonMap {
-  'stop': { kind: 'stop' }
-  'tool-calls': { kind: 'tool-calls' }
-  'max-tokens': { kind: 'max-tokens' }
-  'aborted': { kind: 'aborted'; failure: ModelFailure }
-  'error': { kind: 'error'; failure: ModelFailure }
+  'stop': {
+    kind: 'stop';
+  };
+  'tool-calls': {
+    kind: 'tool-calls';
+  };
+  'max-tokens': {
+    kind: 'max-tokens';
+  };
+  'aborted': {
+    kind: 'aborted';
+    failure: ModelFailure;
+  };
+  'error': {
+    kind: 'error';
+    failure: ModelFailure;
+  };
 }
 
 /** Any known finish reason. Switch on `kind` and fall through unknowns. */
@@ -40,18 +51,18 @@ export type FinishReason = FinishReasonMap[keyof FinishReasonMap]
  */
 export interface TokenUsage {
   /** Uncached input tokens. */
-  inputTokens: number
-  outputTokens: number
+  inputTokens: number;
+  outputTokens: number;
   /**
    * Exact full-call total.
    *
    * Set only when authoritative: preserved from a provider total, or derived from
    * aggregate counters that agree. Omitted rather than guessed.
    */
-  totalTokens?: number
-  cacheReadTokens?: number
-  cacheWriteTokens?: number
-  reasoningTokens?: number
+  totalTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
 }
 
 /**
@@ -64,7 +75,7 @@ export interface TokenUsage {
  */
 export interface ReplayEnvelope {
   /** Response-level adapter-private metadata (ids, native stop reason). */
-  response: unknown
+  response: unknown;
   /**
    * Per-block adapter-private metadata, one entry per emitted block in first-seen
    * stream order.
@@ -74,7 +85,7 @@ export interface ReplayEnvelope {
    * whole, because a misaligned mapping is worse than none. An adapter whose
    * metadata is independent of block structure omits this field.
    */
-  blocks?: readonly unknown[]
+  blocks?: readonly unknown[];
 }
 
 /**
@@ -91,26 +102,47 @@ export interface ReplayEnvelope {
  * An adapter may throw, but the registry normalizes that into a terminal `error`
  * or `aborted` finish before a consumer ever sees it.
  */
-export type StreamChunk =
-  | { type: 'block-start'; index: number; blockType: ContentBlockType }
-  | { type: 'text-delta'; index: number; text: string; phase?: AssistantTextPhase }
-  | { type: 'reasoning-delta'; index: number; text: string; kind?: ReasoningKind }
-  | {
-    type: 'image-delta'
-    index: number
-    itemId: string
-    data: string
-    mediaType: ImageMediaType
-    partialIndex?: number
-  }
-  | { type: 'tool-call-delta'; index: number; id: ToolCallId; name?: string; argumentsDelta: string }
-  | { type: 'block-end'; index: number; block: ContentBlock }
-  | { type: 'usage'; usage: TokenUsage }
-  /** Cumulative snapshot for this attempt, never an additive or final report. */
-  | { type: 'usage-progress'; usage: Partial<TokenUsage>; attemptId?: string }
-  | {
-    type: 'finish'
-    reason: FinishReason
-    /** Replay metadata for a successful response; see {@link ReplayEnvelope}. */
-    replayState?: ReplayEnvelope
-  }
+export type StreamChunk = {
+  type: 'block-start';
+  index: number;
+  blockType: ContentBlockType;
+} | {
+  type: 'text-delta';
+  index: number;
+  text: string;
+  phase?: AssistantTextPhase;
+} | {
+  type: 'reasoning-delta';
+  index: number;
+  text: string;
+  kind?: ReasoningKind;
+} | {
+  type: 'image-delta';
+  index: number;
+  itemId: string;
+  data: string;
+  mediaType: ImageMediaType;
+  partialIndex?: number;
+} | {
+  type: 'tool-call-delta';
+  index: number;
+  id: ToolCallId;
+  name?: string;
+  argumentsDelta: string;
+} | {
+  type: 'block-end';
+  index: number;
+  block: ContentBlock;
+} | {
+  type: 'usage';
+  usage: TokenUsage;
+} | {
+  type: 'usage-progress';
+  usage: Partial<TokenUsage>;
+  attemptId?: string;
+} | {
+  type: 'finish';
+  reason: FinishReason;
+  /** Replay metadata for a successful response; see {@link ReplayEnvelope}. */
+  replayState?: ReplayEnvelope;
+}

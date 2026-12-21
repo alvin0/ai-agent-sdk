@@ -1,0 +1,74 @@
+[
+  {
+    "mode": "success",
+    "trace": [
+      "access",
+      "budget",
+      "acquire",
+      "publishWorking",
+      "runSession",
+      "succeed",
+      "dispose",
+      "release"
+    ],
+    "error": null
+  },
+  {
+    "mode": "run",
+    "trace": [
+      "access",
+      "budget",
+      "acquire",
+      "publishWorking",
+      "runSession",
+      "fail",
+      "reportError",
+      "publishFailure",
+      "dispose",
+      "release"
+    ],
+    "error": "recorded error"
+  },
+  {
+    "mode": "canceled",
+    "trace": [
+      "access",
+      "budget",
+      "acquire",
+      "publishWorking",
+      "runSession",
+      "abort",
+      "dispose",
+      "release"
+    ],
+    "error": null
+  },
+  {
+    "mode": "acquire",
+    "trace": [
+      "access",
+      "budget",
+      "acquire",
+      "fail",
+      "reportError",
+      "publishFailure",
+      "dispose"
+    ],
+    "error": "recorded error"
+  },
+  {
+    "mode": "publish",
+    "trace": [
+      "access",
+      "budget",
+      "acquire",
+      "publishWorking",
+      "fail",
+      "reportError",
+      "publishFailure",
+      "dispose",
+      "release"
+    ],
+    "error": "recorded error"
+  }
+]

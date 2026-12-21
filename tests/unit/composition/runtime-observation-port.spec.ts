@@ -1,3 +1,4 @@
+import { isInactiveObservationPort } from '../../../packages/core/src/internal/rust-host/inactive-observation.ts'
 import { describe, expect, it, vi } from 'vitest'
 import type { DeliveryMode } from '../../../packages/core/src/observation/index.ts'
 import { createRuntimePlatform } from '../../../packages/core/src/platform/adapter.ts'
@@ -261,4 +262,14 @@ describe('runtime observation port', () => {
     expect(JSON.stringify(health)).not.toContain('PRIVATE_EXPORT/BODY~SENTINEL%')
     resources.close()
   })
+})
+
+it('only marks resolved runtime ports without delivery or observer effects as inactive', () => {
+  const empty = fixture('operational', []).port
+  expect(isInactiveObservationPort(empty)).toBe(true)
+  expect(isInactiveObservationPort(Object.create(empty))).toBe(false)
+  expect(isInactiveObservationPort({ mode: 'operational', inactive: true })).toBe(false)
+  expect(isInactiveObservationPort(fixture('operational', [], { openSpan() { throw new Error('unused') } }).port)).toBe(false)
+  const processor = { id: 'pass', transform: (input: ReturnType<typeof event>) => input }
+  expect(isInactiveObservationPort(fixture('operational', [], { processors: [processor] }).port)).toBe(false)
 })

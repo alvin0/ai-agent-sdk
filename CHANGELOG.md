@@ -2,6 +2,12 @@
 
 All notable changes to the AI Agent SDK are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- Options are read once when an API is called. Getters and proxies on option objects are no longer re-read. Program turn options and grants use this entry snapshot.
+
 ## 0.1.19 - 2026-12-03
 
 ### Added

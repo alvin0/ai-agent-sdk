@@ -1,0 +1,184 @@
+[
+  {
+    "left": {
+      "provider": "route",
+      "model": "model"
+    },
+    "right": {
+      "provider": "route",
+      "model": "model"
+    },
+    "equal": true
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model"
+    },
+    "right": {
+      "provider": "other",
+      "model": "model"
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model"
+    },
+    "right": {
+      "provider": "route",
+      "model": "other"
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model"
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "temperature": 0
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "topP": 0.5
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "topP": 0.6
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "reasoningEffort": "medium"
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "reasoningEffort": "high"
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "maxTokens": 1
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "maxTokens": 2
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "contextWindow": 1
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "contextWindow": 2
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model"
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "stop": []
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "stop": [
+        "end",
+        "done"
+      ]
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "stop": [
+        "end",
+        "done"
+      ]
+    },
+    "equal": true
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "stop": [
+        "end",
+        "done"
+      ]
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "stop": [
+        "done",
+        "end"
+      ]
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "stop": [
+        "end"
+      ]
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "stop": [
+        "end",
+        "done"
+      ]
+    },
+    "equal": false
+  },
+  {
+    "left": {
+      "provider": "route",
+      "model": "model",
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "right": {
+      "provider": "route",
+      "model": "model",
+      "inputModalities": [
+        "image"
+      ]
+    },
+    "equal": false
+  }
+]

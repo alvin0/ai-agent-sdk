@@ -1,0 +1,52 @@
+{
+  "idle": {
+    "name": "Error",
+    "message": "MCP server 'fixture' is not connected"
+  },
+  "joined": true,
+  "original": true,
+  "joinedClose": true,
+  "report": {
+    "state": "closed",
+    "deadlineReached": false,
+    "unsettledOperations": 0
+  },
+  "closed": {
+    "name": "Error",
+    "message": "MCP client 'fixture' is closed"
+  },
+  "factories": 1,
+  "states": [
+    [
+      "connecting",
+      0,
+      0
+    ],
+    [
+      "connecting",
+      0,
+      1
+    ],
+    [
+      "ready",
+      0,
+      1
+    ],
+    [
+      "ready",
+      0,
+      2
+    ],
+    [
+      "closed",
+      0,
+      2
+    ]
+  ],
+  "catalog": {
+    "revision": "1",
+    "names": [
+      "mcp__fixture__echo"
+    ]
+  }
+}

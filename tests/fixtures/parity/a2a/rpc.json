@@ -1,0 +1,131 @@
+[
+  {
+    "stream": false,
+    "request": {
+      "jsonrpc": "2.0",
+      "method": "SendMessage",
+      "params": {
+        "message": {
+          "messageId": "in",
+          "role": "ROLE_USER"
+        }
+      },
+      "id": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "message": {
+          "messageId": "m",
+          "contextId": "c",
+          "role": "ROLE_AGENT",
+          "parts": [
+            {
+              "text": "done"
+            }
+          ]
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"message\":{\"messageId\":\"m\",\"contextId\":\"c\",\"role\":\"ROLE_AGENT\",\"parts\":[{\"text\":\"done\"}]}}}",
+    "input": {
+      "tenant": "",
+      "message": {
+        "messageId": "in",
+        "role": 1,
+        "contextId": "",
+        "taskId": "",
+        "parts": [],
+        "extensions": [],
+        "referenceTaskIds": []
+      }
+    },
+    "expected": {
+      "messageId": "m",
+      "contextId": "c",
+      "taskId": "",
+      "role": 2,
+      "parts": [
+        {
+          "content": {
+            "$case": "text",
+            "value": "done"
+          },
+          "filename": "",
+          "mediaType": ""
+        }
+      ],
+      "extensions": [],
+      "referenceTaskIds": []
+    }
+  },
+  {
+    "stream": true,
+    "request": {
+      "jsonrpc": "2.0",
+      "method": "SendStreamingMessage",
+      "params": {
+        "message": {
+          "messageId": "in",
+          "role": "ROLE_USER"
+        }
+      },
+      "id": 1
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "message": {
+          "messageId": "m",
+          "contextId": "c",
+          "role": "ROLE_AGENT",
+          "parts": [
+            {
+              "text": "done"
+            }
+          ]
+        }
+      }
+    },
+    "wire": ": ignored\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"message\":{\"messageId\":\"m\",\"contextId\":\"c\",\"role\":\"ROLE_AGENT\",\"parts\":[{\"text\":\"done\"}]}}}\r\n\r\n",
+    "input": {
+      "tenant": "",
+      "message": {
+        "messageId": "in",
+        "role": 1,
+        "contextId": "",
+        "taskId": "",
+        "parts": [],
+        "extensions": [],
+        "referenceTaskIds": []
+      }
+    },
+    "expected": [
+      {
+        "payload": {
+          "$case": "message",
+          "value": {
+            "messageId": "m",
+            "contextId": "c",
+            "taskId": "",
+            "role": 2,
+            "parts": [
+              {
+                "content": {
+                  "$case": "text",
+                  "value": "done"
+                },
+                "filename": "",
+                "mediaType": ""
+              }
+            ],
+            "extensions": [],
+            "referenceTaskIds": []
+          }
+        }
+      }
+    ]
+  }
+]

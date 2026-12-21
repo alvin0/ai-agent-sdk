@@ -1,0 +1,38 @@
+{
+  "afterRollback": [
+    "first"
+  ],
+  "failures": [
+    {
+      "message": "a tool named \"first\" is already registered",
+      "code": "DUPLICATE_TOOL"
+    },
+    {
+      "message": "tool filter names \"unknown\", which is not registered",
+      "code": "UNKNOWN_TOOL_FILTER"
+    },
+    {
+      "message": "tool \"invalid\" declared a non-positive timeoutMs",
+      "code": "INVALID_TOOL"
+    }
+  ],
+  "allow": [
+    "first"
+  ],
+  "deny": [
+    "second"
+  ],
+  "schema": {
+    "name": "second",
+    "description": "Inspect second",
+    "parameters": {
+      "type": "object"
+    }
+  },
+  "mode": "parallel",
+  "frozenParameters": true,
+  "registrationOrder": [
+    "second",
+    "first"
+  ]
+}

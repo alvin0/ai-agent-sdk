@@ -1,0 +1,50 @@
+{
+  "retry": {
+    "phase": "failed",
+    "original": true,
+    "itemIndexes": [
+      4
+    ],
+    "records": [
+      {
+        "attempt": 1,
+        "outcome": "failure",
+        "dispatch": "unknown",
+        "failureCode": "EMBEDDING_RESPONSE_MALFORMED"
+      }
+    ],
+    "sameState": true
+  },
+  "result": {
+    "embeddings": [
+      [
+        0,
+        0.5
+      ],
+      [
+        1,
+        0.5
+      ],
+      [
+        2,
+        0.5
+      ]
+    ],
+    "space": "emb:1|fixture:fixture-model|2|dense-float32|unknown|none|1",
+    "usage": {
+      "status": "complete",
+      "batches": 1,
+      "batchesWithUsage": 1,
+      "providerAttempts": 1,
+      "inputsFromCache": 0,
+      "inputsFromProvider": 3,
+      "tokens": {
+        "inputTokens": 4,
+        "totalTokens": 4
+      }
+    },
+    "warnings": [],
+    "frozen": true,
+    "retained": true
+  }
+}

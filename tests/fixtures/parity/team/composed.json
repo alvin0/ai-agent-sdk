@@ -1,0 +1,95 @@
+[
+  {
+    "seed": 2,
+    "members": [
+      {
+        "id": "alpha"
+      },
+      {
+        "id": "beta",
+        "name": "lead",
+        "role": "lead"
+      },
+      {
+        "id": "omega",
+        "fail": false
+      }
+    ],
+    "expected": {
+      "attached": [
+        [
+          "alpha",
+          "peer"
+        ],
+        [
+          "lead",
+          "lead"
+        ],
+        [
+          "omega",
+          "peer"
+        ]
+      ],
+      "names": [
+        "alpha",
+        "lead",
+        "omega"
+      ],
+      "live": [
+        [
+          "alpha",
+          "peer"
+        ],
+        [
+          "lead",
+          "lead"
+        ],
+        [
+          "omega",
+          "peer"
+        ]
+      ],
+      "error": null
+    }
+  },
+  {
+    "seed": 7,
+    "members": [
+      {
+        "id": "alpha"
+      },
+      {
+        "id": "beta",
+        "name": "lead",
+        "role": "lead"
+      },
+      {
+        "id": "omega",
+        "fail": true
+      }
+    ],
+    "expected": {
+      "attached": [
+        [
+          "alpha",
+          "peer"
+        ],
+        [
+          "lead",
+          "lead"
+        ],
+        [
+          "omega",
+          "peer"
+        ]
+      ],
+      "names": [],
+      "live": [],
+      "error": {
+        "name": "Error",
+        "message": "compose failed",
+        "same": true
+      }
+    }
+  }
+]

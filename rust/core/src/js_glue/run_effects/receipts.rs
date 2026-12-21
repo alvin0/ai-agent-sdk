@@ -1,0 +1,259 @@
+use super::{Js, JsResult, Type};
+
+pub(super) fn section<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let request = js.get_static(args, "1")?;
+    let state = js.get_static(args, "2")?;
+    let kind = |name: &str| js.record_static(&[("kind", js.string(name))]);
+    if js.is_undefined(&request) {
+        return Err(js.error("Error", "Missing context section capability"));
+    }
+    if js.truthy(&js.get_static(args, "3")?) {
+        return kind("unchanged");
+    }
+    if js.nullish(&state) {
+        return kind("retract");
+    }
+    // Resolver output can be live. Validation, comparison, measurement and
+    // publication each have their own read. Only capture errors are recoverable.
+    let Some((text, revision, equal)) = section_fields(js, &request, &state)? else {
+        return kind("unchanged");
+    };
+    let fields = if equal {
+        [("revision", revision), ("text", text)]
+    } else {
+        [("text", text), ("revision", revision)]
+    };
+    js.record_static(&[("kind", js.string("set")), ("state", js.record_static(&fields)?)])
+}
+
+type SectionFields<V> = Option<(V, V, bool)>;
+
+fn section_fields<J: Js>(js: J, request: &J::Value, state: &J::Value) -> JsResult<J, SectionFields<J::Value>> {
+    // A thrown resolver getter preserves the previous section. A failure
+    // reading an engine request must still propagate to the caller.
+    macro_rules! read {
+        ($key:literal) => {
+            match js.get_static(state, $key) {
+                Ok(value) => value,
+                Err(e) => {
+                    js.caught(e)?;
+                    return Ok(None);
+                }
+            }
+        };
+    }
+    if js.type_of(&read!("revision")) != Type::String || js.type_of(&read!("text")) != Type::String {
+        return Ok(None);
+    }
+    let current = js.get_static(request, "current")?;
+    let prior = js.opt_get_static(&current, "text")?;
+    let prior = if js.nullish(&prior) {
+        js.get_static(request, "adoptionText")?
+    } else {
+        prior
+    };
+    if !js.is_undefined(&prior) {
+        let compared = read!("revision");
+        if js.equal(
+            &js.opt_get_static(&js.get_static(request, "current")?, "revision")?,
+            &compared,
+        ) {
+            return Ok(None);
+        }
+        let text = read!("text");
+        if js.equal(&text, &prior) {
+            return Ok(Some((text, read!("revision"), true)));
+        }
+    }
+    let measured = read!("text");
+    let limit = || -> JsResult<J, f64> { Ok(js.numeric(&js.get_static(request, "maxTextBytes")?).unwrap_or(f64::NAN)) };
+    let length = || -> JsResult<J, f64> {
+        if let Some(units) = js.string_units(&measured) {
+            return Ok(units);
+        }
+        Ok(js.numeric(&js.get_static(&measured, "length")?).unwrap_or(f64::NAN))
+    };
+    if length()? > limit()? || (length()? > limit()? / 3.0 && js.utf8_bytes(&measured).unwrap_or_default() > limit()?) {
+        return Ok(None);
+    }
+    Ok(Some((read!("text"), read!("revision"), false)))
+}
+
+fn counters<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
+    let invalid = || js.error("TypeError", "Invalid usage counters");
+    if js.type_of(value) != Type::Object {
+        return Err(invalid());
+    }
+    let mut fields = Vec::new();
+    for key in [
+        "inputTokens",
+        "outputTokens",
+        "totalTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "reasoningTokens",
+    ] {
+        let v = js.get_static(value, key)?;
+        if !js.is_undefined(&v) {
+            if !js.numeric(&v).is_some_and(f64::is_finite) {
+                return Err(invalid());
+            }
+            fields.push((key, v));
+        }
+    }
+    js.record_static(&fields)
+}
+
+pub(super) fn usage<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let host = js.get_static(args, "1")?;
+    let get = |k| js.get_static(&host, k);
+    let outcome = js.text(&js.get_static(args, "2")?);
+    let failed = || js.record_static(&[("kind", js.string("failed"))]);
+    let estimate = if js.truthy(&js.get_static(&get("signal")?, "aborted")?) {
+        let parent = get("parent")?;
+        let source = if js.truthy(&js.get_static(&parent, "aborted")?) {
+            parent
+        } else {
+            get("requestSignal")?
+        };
+        if js.truthy(&js.opt_get_static(&source, "aborted")?) {
+            let error = js.get_static(&source, "reason")?;
+            let code = js.invoke(&get("errorCodeOf")?, &js.undefined(), std::slice::from_ref(&error))?;
+            let message = js.invoke(&get("messageOf")?, &js.undefined(), &[error])?;
+            let data = js.record_static(&[("kind", js.string("cancelled")), ("message", message)])?;
+            if !js.is_undefined(&code) {
+                js.set_static(&data, "code", &code)?;
+            }
+            data
+        } else {
+            failed()?
+        }
+    } else if outcome.as_deref() == Some("value") {
+        match counters(js, &js.get_static(args, "3")?) {
+            Ok(values) => js.record_static(&[("kind", js.string("counters")), ("counters", values)])?,
+            Err(e) => {
+                js.caught(e)?;
+                failed()?
+            }
+        }
+    } else if matches!(outcome.as_deref(), Some("threw-sync" | "rejected" | "aborted")) {
+        // The ledger exposes no estimator cause. Never inspect a user exception.
+        failed()?
+    } else {
+        return Err(js.error("TypeError", "Unknown usage estimation outcome"));
+    };
+    js.record_static(&[
+        ("modelCallId", js.get_static(&get("report")?, "modelCallId")?),
+        ("estimate", estimate),
+    ])
+}
+
+pub(super) fn answer<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |key| js.get_static(args, key);
+    let id = at("1")?;
+    let outcome = js.text(&at("4")?);
+    let value = at("5")?;
+    let reply = |kind: &str| js.record_static(&[("kind", js.string(kind)), ("requestId", id.clone())]);
+    if outcome.as_deref() != Some("throw") && js.truthy(&js.get_static(&at("3")?, "aborted")?) {
+        return reply(if js.truthy(&js.get_static(&at("2")?, "aborted")?) {
+            "aborted"
+        } else {
+            "unanswered"
+        });
+    }
+    if outcome.as_deref() != Some("value") {
+        let row = reply("failed")?;
+        js.set_static(&row, "message", &js.invoke(&at("6")?, &js.undefined(), &[value])?)?;
+        return Ok(row);
+    }
+    if js.equal(&value, &js.string("abort")) {
+        return reply("aborted");
+    }
+    let row = reply("answered")?;
+    js.set_static(&row, "response", &value)?;
+    Ok(row)
+}
+
+pub(super) fn program<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let requests = js.get_static(args, "1")?;
+    // As in the turn catalog, later entries replace earlier ones for the same name.
+    let renderers = js.new_instance("Map", &[js.get_static(args, "2")?])?;
+    let freeze = js.get_static(args, "3")?;
+    let mut replies = Vec::new();
+    for request in js.elements(&requests)? {
+        let kind = |name: &str| js.record_static(&[("kind", js.string(name))]);
+        let reply = match render(js, &request, &renderers, &freeze) {
+            Ok(text) if js.type_of(&text) == Type::String => {
+                let state = js.record_static(&[("text", text.clone()), ("revision", text)])?;
+                js.record_static(&[("kind", js.string("set")), ("state", state)])?
+            }
+            Ok(text) if js.is_undefined(&text) => kind("retract")?,
+            Ok(_) => kind("unchanged")?,
+            Err(e) => {
+                js.caught(e)?;
+                kind("unchanged")?
+            }
+        };
+        replies.push(reply);
+    }
+    js.array(&replies)
+}
+
+pub(super) fn before_step<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let hooks = js.get_static(args, "1")?;
+    let callback = js.opt_get_static(&hooks, "beforeStep")?;
+    if !js.nullish(&callback) {
+        let result = js.invoke(&callback, &hooks, &[js.get_static(args, "2")?])?;
+        if !js.nullish(&result) {
+            return Ok(result);
+        }
+    }
+    js.record_static(&[("kind", js.string("proceed"))])
+}
+
+pub(super) fn section_context<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let request = js.get_static(args, "1")?;
+    let scope = js.get_static(args, "2")?;
+    let freeze = js.get_static(args, "4")?;
+    let frozen = |key| js.invoke(&freeze, &js.undefined(), &[js.get_static(&request, key)?]);
+    let scope = if js.nullish(&scope) {
+        js.record_static(&[("agentId", js.undefined()), ("conversationId", js.undefined())])?
+    } else {
+        scope
+    };
+    let current = js.get_static(&request, "current")?;
+    js.record_static(&[
+        ("signal", js.get_static(args, "3")?),
+        ("step", js.get_static(&request, "step")?),
+        ("touches", frozen("touches")?),
+        (
+            "current",
+            if js.nullish(&current) {
+                js.undefined()
+            } else {
+                js.invoke(&freeze, &js.undefined(), &[current])?
+            },
+        ),
+        ("scope", js.freeze_object(scope)?),
+    ])
+}
+
+fn render<J: Js>(js: J, request: &J::Value, renderers: &J::Value, freeze: &J::Value) -> JsResult<J> {
+    match js.text(&js.get_static(request, "kind")?).as_deref() {
+        Some("absent") => Ok(js.undefined()),
+        Some("tooLarge") => {
+            let size = js.numeric(&js.get_static(request, "size")?).unwrap_or_default();
+            Ok(js.string(&format!(
+                "PROGRAM_GRANT_TOO_LARGE: Program grant resolved to {size} tools (maximum 256)"
+            )))
+        }
+        _ => {
+            let callback = js.call_static(renderers, "get", &[js.get_static(request, "name")?])?;
+            if js.nullish(&callback) {
+                return Ok(js.undefined());
+            }
+            let tools = js.invoke(freeze, &js.undefined(), &[js.get_static(request, "tools")?])?;
+            js.invoke(&callback, &js.undefined(), &[tools])
+        }
+    }
+}

@@ -12,12 +12,11 @@ try {
   globalThis.process = undefined
   evidence = await runProtocolEvidence()
   if (loadedWithoutFinalizers) {
-    assert.equal(evidence.wireCalls, 0)
     globalThis.FinalizationRegistry = savedFinalizationRegistry
     assert.deepEqual(await runProtocolEvidence(), evidence)
   } else if (evidence.wireBackend === 'wasm') {
     globalThis.FinalizationRegistry = undefined
-    assert.deepEqual(await runProtocolEvidence(), { ...evidence, wireCalls: 0 })
+    assert.deepEqual(await runProtocolEvidence(), evidence)
   }
 } finally {
   globalThis.Buffer = savedBuffer

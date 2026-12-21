@@ -1,0 +1,33 @@
+[
+  {
+    "path": "/wrong",
+    "method": "GET",
+    "status": 404,
+    "page": "<!doctype html><meta charset=\"utf-8\"><title>Codex sign-in</title><p>Not found.</p>\n"
+  },
+  {
+    "path": "/auth/callback",
+    "method": "POST",
+    "status": 405,
+    "page": "<!doctype html><meta charset=\"utf-8\"><title>Codex sign-in</title><p>Method not allowed.</p>\n"
+  },
+  {
+    "path": "/auth/callback?state=wrong",
+    "method": "GET",
+    "status": 400,
+    "page": "<!doctype html><meta charset=\"utf-8\"><title>Codex sign-in</title><p>This sign-in link does not belong to the login that is waiting.</p>\n"
+  },
+  {
+    "path": "/cancel",
+    "method": "GET",
+    "browser": true,
+    "status": 403,
+    "page": "<!doctype html><meta charset=\"utf-8\"><title>Codex sign-in</title><p>Forbidden.</p>\n"
+  },
+  {
+    "path": "/cancel",
+    "method": "GET",
+    "status": 200,
+    "page": "<!doctype html><meta charset=\"utf-8\"><title>Codex sign-in</title><p>Sign-in cancelled.</p>\n"
+  }
+]

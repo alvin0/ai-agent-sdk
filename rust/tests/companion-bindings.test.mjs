@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { runtimePackage } from '../../scripts/rust-build/common.mts'
 import { companionExports } from './companion-exports.mjs'
 
 const nativeFile = process.env.SDK_RUST_BINDINGS_NATIVE ?? process.argv[2]
@@ -16,9 +17,11 @@ function checkA2A({ A2AStream }) {
   const stream = new A2AStream(2, 10)
   try {
     assert.equal(stream.event(10), 0)
-    stream.observe(1, 2, false)
-    stream.observe(4, 0, true)
-    assert.equal(stream.result(2), 27)
+    stream.reduce(JSON.stringify({ payload: { $case: 'task', value: { id: 'task-1', contextId: 'context-1' } } }))
+    const result = JSON.parse(stream.finish())
+    assert.equal(result.kind, 'task')
+    assert.equal(result.taskId, 'task-1')
+    assert.equal(result.contextId, 'context-1')
     assert.equal(stream.event(1), 2)
     assert.equal(stream.event(1), 1)
   } finally {
@@ -53,24 +56,34 @@ function checkMcp(binding) {
 }
 
 function checkSandbox(binding) {
-  const words = Uint32Array.of(1, 1, 0, 0, 0, 1, 0, 2, 0, 2, 0)
-  assert.deepEqual(binding.sandboxGrantPlan(words, Uint16Array.of(47, 97), 1), Uint32Array.of(0, 2, 0))
-  assert.equal(binding.sandboxNarrowAuthority(2, 0), true)
-  assert.equal(binding.sandboxNarrowAuthority(0, 2), false)
+  const compare = pair => {
+    const [left, right] = JSON.parse(pair)
+    return left.localeCompare(right)
+  }
+  const call = (op, ...args) => JSON.parse(binding.sandboxCall(op, JSON.stringify(args), compare))
+  assert.equal(binding.sandboxPolicyIndex('/root', 0), 1)
+  assert.equal(binding.sandboxPolicyIndex('/root/..', 0), 0)
+  assert.deepEqual(call('grantLayers', { mode: 'workspace-write', workspaceRoot: '/a' }, { protectSubpaths: false }),
+    { value: [{ path: '/a', access: 'write', origin: 'mode' }] })
+  assert.deepEqual(call('narrowNetwork', 'allow-all', 'deny'), { value: 'deny' })
+  assert.deepEqual(call('narrowNetwork', 'deny', 'allow-all'), { value: 'deny' })
+  assert.match(JSON.parse(binding.sandboxCall('grantLayers', 'malformed', compare)).error, /expected value/)
   const reads = []
-  assert.equal(binding.sandboxResourceBreach(fact => {
-    reads.push(fact)
-    return fact === 2
+  assert.equal(binding.sandboxResources(false, selector => {
+    reads.push(selector)
+    return [6, 7].includes(selector) ? 1 : 0
   }), 3)
-  assert.deepEqual(reads, [0, 1, 2])
+  assert.deepEqual(reads, [0, 3, 6, 7, 8])
   const failure = { message: 'resource access failed' }
-  assert.throws(() => binding.sandboxResourceBreach(() => { throw failure }), error => error === failure)
+  assert.throws(() => binding.sandboxResources(false, () => { throw failure }), error => error === failure)
+  assert.throws(() => binding.sandboxCall('dedupeRoots', '[["/a","/b"]]', () => { throw failure }),
+    error => error === failure)
 }
 
 const checks = { a2a: checkA2A, mcp: checkMcp, sandbox: checkSandbox }
 for (const [domain, check] of Object.entries(checks)) {
   test(`${domain} WASM exports only its domain and matches Native behavior`, async () => {
-    assert.equal(native.nativeSdkAbi(domain), 1)
+    assert.equal(native.nativeSdkAbi(domain), runtimePackage(domain).nativeAbi)
     const directory = resolve(target, `sdk-wasm-${domain}`)
     const wasm = await import(pathToFileURL(resolve(directory, 'sdk.js')).href)
     const bytes = await readFile(resolve(directory, 'sdk_bg.wasm'))
@@ -83,7 +96,9 @@ for (const [domain, check] of Object.entries(checks)) {
 }
 
 test('Native addon ABI markers distinguish the SDK core from companion views', () => {
-  assert.equal(native.nativeSdkAbi('core'), 6)
-  assert.equal(native.nativeSdkAbi('protocol-openai-chat-completions'), 2)
+  assert.equal(native.nativeSdkAbi('core'), runtimePackage('core').nativeAbi)
+  assert.equal(native.nativeSdkAbi('a2a'), runtimePackage('a2a').nativeAbi)
+  assert.equal(native.nativeSdkAbi('mcp'), runtimePackage('mcp').nativeAbi)
+  assert.equal(native.nativeSdkAbi('protocol-openai-chat-completions'), runtimePackage('protocol-openai-chat-completions').nativeAbi)
   assert.equal(native.nativeSdkAbi('unknown'), 0)
 })

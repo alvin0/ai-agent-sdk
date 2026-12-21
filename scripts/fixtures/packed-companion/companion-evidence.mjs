@@ -10,15 +10,14 @@ function validateFixture(result) {
 }
 
 function observeMethod(binding, count) {
-  const target = probe.className === undefined ? binding : binding[probe.className].prototype
-  const descriptor = Object.getOwnPropertyDescriptor(target, probe.method)
+  const descriptor = Object.getOwnPropertyDescriptor(binding, probe.method)
   const original = descriptor?.value
   if (typeof original !== 'function') throw new Error(`Missing Rust probe method ${probe.method}`)
-  Object.defineProperty(target, probe.method, { ...descriptor, value(...args) {
-    count()
+  Object.defineProperty(binding, probe.method, { ...descriptor, value(...args) {
+    count(args)
     return Reflect.apply(original, this, args)
   } })
-  return () => Object.defineProperty(target, probe.method, descriptor)
+  return () => Object.defineProperty(binding, probe.method, descriptor)
 }
 
 function observeWasmFunction(binding, count) {
@@ -27,7 +26,7 @@ function observeWasmFunction(binding, count) {
   // ESM namespace exports are immutable. Wrap the already selected WASM binding.
   const finalizes = binding.wasmFinalizersAvailable === true
   const observed = { ...binding, [probe.method](...args) {
-    count()
+    count(args)
     return Reflect.apply(original, binding, args)
   } }
   registry.installRustRuntime('wasm', observed, finalizes)
@@ -44,8 +43,21 @@ export async function runCompanionEvidence(expected) {
   const binding = registry[probe.getter]()
   if (!binding) throw new Error(`${probe.slug} did not load the ${backend} binding`)
   let calls = 0
-  const count = () => { calls++ }
-  const cleanup = backend === 'wasm' && probe.className === undefined
+  // Count actual admissions into the Rust reducer, not link creation or
+  // unrelated uses of the shared bridge. Each Rust plan supplies its own
+  // send function and passes the reducer's accept callback to the reader.
+  const count = args => {
+    if (probe.slug !== 'a2a') { calls++; return }
+    const [operation, , hooks] = args
+    if (operation !== 'init') return
+    args[2] = { ...hooks, prepareStream(link, options, plan, fallback) {
+      const send = plan.stream.send
+      plan.stream.send = (drain, input) => send((params, accept, finish) =>
+        drain(params, (...event) => { calls++; return accept(...event) }, finish), input)
+      return hooks.prepareStream(link, options, plan, fallback)
+    } }
+  }
+  const cleanup = backend === 'wasm'
     ? observeWasmFunction(binding, count) : observeMethod(binding, count)
   try {
     validateFixture(await fixture[probe.run]())

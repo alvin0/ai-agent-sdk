@@ -1,0 +1,70 @@
+[
+  {
+    "scenario": "complete",
+    "events": [
+      "idle",
+      "member-run-start",
+      "run",
+      "member-run-end"
+    ],
+    "pending": false,
+    "outcome": {
+      "kind": "completed",
+      "text": "New response"
+    }
+  },
+  {
+    "scenario": "already answered",
+    "events": [
+      "idle"
+    ],
+    "pending": false,
+    "outcome": {
+      "kind": "completed",
+      "text": "Earlier response"
+    }
+  },
+  {
+    "scenario": "request during run",
+    "events": [
+      "idle",
+      "member-run-start",
+      "run",
+      "member-run-end",
+      "idle",
+      "member-run-start",
+      "run",
+      "member-run-end"
+    ],
+    "pending": false,
+    "outcome": {
+      "kind": "completed",
+      "text": "New response"
+    }
+  },
+  {
+    "scenario": "failure",
+    "events": [
+      "idle",
+      "member-run-start",
+      "run",
+      "member-run-error"
+    ],
+    "pending": false,
+    "outcome": {
+      "kind": "failed",
+      "message": "provider failed"
+    }
+  },
+  {
+    "scenario": "cancel",
+    "events": [
+      "idle",
+      "member-run-start",
+      "run",
+      "member-run-cancelled"
+    ],
+    "pending": false,
+    "outcome": null
+  }
+]

@@ -1,0 +1,102 @@
+[
+  {
+    "input": {
+      "runId": "final-fixture",
+      "policy": {
+        "mode": "reliable",
+        "requiredBoundary": "local-durable"
+      },
+      "prior": {
+        "mode": "reliable",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "remote-acknowledged",
+        "complete": true,
+        "acceptedCritical": 5,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "terminal": {
+        "runId": "final-fixture",
+        "status": "accepted",
+        "durable": true,
+        "boundary": "local-durable"
+      }
+    },
+    "result": {
+      "mode": "reliable",
+      "requiredBoundary": "local-durable",
+      "reachedBoundary": "local-durable",
+      "complete": true,
+      "acceptedCritical": 6,
+      "rejectedCritical": 0,
+      "pendingCritical": 0
+    }
+  },
+  {
+    "input": {
+      "runId": "final-fixture",
+      "policy": {
+        "mode": "reliable",
+        "requiredBoundary": "local-durable"
+      },
+      "prior": {
+        "mode": "reliable",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "remote-acknowledged",
+        "complete": true,
+        "acceptedCritical": 5,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "terminal": {
+        "runId": "final-fixture",
+        "status": "rejected",
+        "durable": false,
+        "boundary": "none",
+        "reason": "capacity",
+        "delivery": {
+          "pendingRequired": 1
+        }
+      }
+    },
+    "result": {
+      "mode": "reliable",
+      "requiredBoundary": "local-durable",
+      "reachedBoundary": "none",
+      "complete": false,
+      "acceptedCritical": 5,
+      "rejectedCritical": 1,
+      "pendingCritical": 1,
+      "lastFailure": {
+        "type": "Error",
+        "message": "Agent operation failed",
+        "code": "OBSERVABILITY_CAPTURE_REJECTED"
+      }
+    }
+  },
+  {
+    "input": {
+      "runId": "final-fixture",
+      "policy": {
+        "mode": "reliable",
+        "requiredBoundary": "local-durable"
+      },
+      "prior": {
+        "mode": "reliable",
+        "requiredBoundary": "local-durable",
+        "reachedBoundary": "remote-acknowledged",
+        "complete": true,
+        "acceptedCritical": 5,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      },
+      "terminal": {
+        "runId": "wrong",
+        "status": "accepted",
+        "durable": true,
+        "boundary": "local-durable"
+      }
+    },
+    "error": "DeliveryDataError"
+  }
+]

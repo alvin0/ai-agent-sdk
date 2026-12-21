@@ -19,13 +19,13 @@ export const wasmStage = resolve(cargoTarget, 'sdk-wasm')
 export const corePackage = resolve(workspace, 'packages/core')
 // Native ABI revisions must agree with native_sdk_abi in rust/native/src/lib.rs.
 const addonPackages = {
-  a2a: { wasmFeature: 'companion-a2a', nativeAbi: 1, nodeOnly: true },
-  mcp: { wasmFeature: 'companion-mcp', nativeAbi: 1 },
-  sandbox: { wasmFeature: 'companion-sandbox', nativeAbi: 1 },
-  'protocol-responses': { wasmFeature: 'wire-responses', nativeAbi: 2 },
-  'protocol-openai-chat-completions': { wasmFeature: 'wire-openai-chat-completions', nativeAbi: 2 },
-  'protocol-anthropic-messages': { wasmFeature: 'wire-anthropic-messages', nativeAbi: 1 },
-  'protocol-gemini-interactions': { wasmFeature: 'wire-gemini-interactions', nativeAbi: 2 },
+  a2a: { wasmFeature: 'companion-a2a', nativeAbi: 907, nodeOnly: true },
+  mcp: { wasmFeature: 'companion-mcp', nativeAbi: 904 },
+  sandbox: { wasmFeature: 'companion-sandbox', nativeAbi: 906 },
+  'protocol-responses': { wasmFeature: 'wire-responses', nativeAbi: 4 },
+  'protocol-openai-chat-completions': { wasmFeature: 'wire-openai-chat-completions', nativeAbi: 5 },
+  'protocol-anthropic-messages': { wasmFeature: 'wire-anthropic-messages', nativeAbi: 3 },
+  'protocol-gemini-interactions': { wasmFeature: 'wire-gemini-interactions', nativeAbi: 4 },
 } as const
 
 export interface RuntimePackage {
@@ -39,7 +39,7 @@ export interface RuntimePackage {
 }
 
 export const runtimePackages: readonly RuntimePackage[] = [
-  { slug: 'core', root: corePackage, wasmStage, edgeWasmFilename: 'sdk_bg.wasm', nativeAbi: 6 },
+  { slug: 'core', root: corePackage, wasmStage, edgeWasmFilename: 'sdk_bg.wasm', nativeAbi: 943 },
   ...Object.entries(addonPackages).map(([slug, options]) => ({
     slug,
     root: resolve(workspace, 'packages', slug),

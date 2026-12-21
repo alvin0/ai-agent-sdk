@@ -1,0 +1,52 @@
+{
+  "skill": "---\nname: offline\ndescription: Fixture.\n---\nOffline workflow.\n",
+  "resource": "﻿  First\r\nSecond  \r\n",
+  "expected": {
+    "id": "offline",
+    "source": "custom-1",
+    "resourceManifest": [
+      {
+        "path": "references/outline.md",
+        "sizeBytes": 22
+      }
+    ],
+    "text": "First\nSecond",
+    "events": [
+      {
+        "phase": "discovery",
+        "operation": "scan",
+        "path": "",
+        "bytesRead": 0,
+        "entriesScanned": 1
+      },
+      {
+        "phase": "discovery",
+        "operation": "read",
+        "path": "offline/SKILL.md",
+        "bytesRead": 62
+      },
+      {
+        "phase": "activation",
+        "operation": "read",
+        "path": "offline/SKILL.md",
+        "skillId": "offline",
+        "bytesRead": 62
+      },
+      {
+        "phase": "activation",
+        "operation": "scan",
+        "path": "offline",
+        "skillId": "offline",
+        "bytesRead": 0,
+        "entriesScanned": 3
+      },
+      {
+        "phase": "resource",
+        "operation": "read",
+        "path": "offline/references/outline.md",
+        "skillId": "offline",
+        "bytesRead": 22
+      }
+    ]
+  }
+}

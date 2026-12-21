@@ -1,0 +1,95 @@
+{
+  "definitions": [
+    {
+      "id": "agent",
+      "name": "agent",
+      "model": {
+        "provider": "fixture",
+        "id": "fixture-model"
+      },
+      "instructions": "Reply",
+      "mode": "basic",
+      "tools": [],
+      "nativeTools": [],
+      "toolSources": [],
+      "skills": [],
+      "compaction": {
+        "auto": true,
+        "thresholdRatio": 0.8,
+        "retainRatio": 0.2,
+        "maxSummaryTokens": 4096,
+        "compactionRetries": 1,
+        "maxOverflowRetries": 1,
+        "maxSummaryInputChars": 12000,
+        "maxSummaryRequestChars": 256000,
+        "maxSummaryRequestBytes": 33554432,
+        "maxSummaryResponseBytes": 8388608,
+        "maxSummaryStreamEvents": 50000,
+        "teardownTimeoutMs": 30000,
+        "maxToolResultChars": 24000
+      },
+      "maxTurns": "auto",
+      "maxToolCalls": "auto",
+      "commentary": "auto"
+    },
+    {
+      "name": "TypeError",
+      "message": "Runtime agent effort must be a string"
+    },
+    {
+      "id": "agent",
+      "name": "agent",
+      "model": {
+        "provider": "fixture",
+        "id": "fixture-model"
+      },
+      "instructions": "Reply",
+      "maxTokens": 400,
+      "mode": "basic",
+      "tools": [],
+      "nativeTools": [],
+      "toolSources": [],
+      "skills": [],
+      "compaction": false,
+      "maxTurns": "auto",
+      "maxToolCalls": "auto",
+      "commentary": "while-working"
+    },
+    {
+      "name": "TypeError",
+      "message": "Runtime agent definition contains unsupported fields"
+    }
+  ],
+  "clone": {
+    "id": "clone",
+    "name": "agent",
+    "model": {
+      "provider": "fixture",
+      "id": "fixture-model"
+    },
+    "instructions": "Updated",
+    "mode": "basic",
+    "tools": [],
+    "nativeTools": [],
+    "toolSources": [],
+    "skills": [],
+    "compaction": {
+      "auto": true,
+      "thresholdRatio": 0.8,
+      "retainRatio": 0.2,
+      "maxSummaryTokens": 4096,
+      "compactionRetries": 1,
+      "maxOverflowRetries": 1,
+      "maxSummaryInputChars": 12000,
+      "maxSummaryRequestChars": 256000,
+      "maxSummaryRequestBytes": 33554432,
+      "maxSummaryResponseBytes": 8388608,
+      "maxSummaryStreamEvents": 50000,
+      "teardownTimeoutMs": 30000,
+      "maxToolResultChars": 24000
+    },
+    "maxTurns": "auto",
+    "maxToolCalls": "auto",
+    "commentary": "auto"
+  }
+}

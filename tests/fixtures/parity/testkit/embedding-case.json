@@ -1,0 +1,311 @@
+[
+  {
+    "operation": "create",
+    "variant": "valid",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "value": {
+        "provider": "embedding-route-embedding-batch-limits",
+        "model": "fixture-embedding",
+        "dimensions": 4,
+        "concurrency": 2,
+        "batchLimits": {
+          "maxItems": 2,
+          "maxTokens": 128,
+          "maxBytes": 1024
+        }
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "null",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture did not return a case"
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "identity",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture changed the requested identity"
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "route",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture changed the requested route"
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "model",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture returned no model id"
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "setup",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture performed provider work at construction time"
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "cleanup",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture performed provider work at construction time"
+      }
+    }
+  },
+  {
+    "operation": "create",
+    "variant": "dispatch",
+    "input": {
+      "scenario": "embedding-batch-limits",
+      "id": "embedding-case-embedding-batch-limits",
+      "route": "embedding-route-embedding-batch-limits",
+      "inputs": [
+        "one",
+        "two",
+        "three"
+      ],
+      "purpose": "retrieval-document",
+      "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+    },
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "embedding fixture performed provider work at construction time"
+      }
+    }
+  },
+  {
+    "operation": "limits",
+    "value": {
+      "maxItems": 2,
+      "maxTokens": 128,
+      "maxBytes": 1024
+    },
+    "inputCount": 3,
+    "result": {
+      "value": {
+        "maxItems": 2,
+        "maxTokens": 128,
+        "maxBytes": 1024
+      }
+    }
+  },
+  {
+    "operation": "limits",
+    "value": {
+      "maxItems": 3,
+      "maxTokens": 128,
+      "maxBytes": 1024
+    },
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "the declared maxItems of 3 covers the whole corpus of 3 inputs"
+      }
+    }
+  },
+  {
+    "operation": "limits",
+    "value": {
+      "maxItems": 2
+    },
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a batching scenario must declare maxItems, maxTokens and maxBytes explicitly"
+      }
+    }
+  },
+  {
+    "operation": "limits",
+    "value": null,
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a batching scenario must declare maxItems, maxTokens and maxBytes explicitly"
+      }
+    }
+  },
+  {
+    "operation": "concurrency",
+    "value": 2,
+    "inputCount": 3,
+    "result": {
+      "value": 2
+    }
+  },
+  {
+    "operation": "concurrency",
+    "value": 0,
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a batching scenario must declare a positive concurrency"
+      }
+    }
+  },
+  {
+    "operation": "concurrency",
+    "value": 1.5,
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a batching scenario must declare a positive concurrency"
+      }
+    }
+  },
+  {
+    "operation": "concurrency",
+    "value": null,
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a batching scenario must declare a positive concurrency"
+      }
+    }
+  },
+  {
+    "operation": "space",
+    "value": "fixture-other-space",
+    "inputCount": 3,
+    "result": {
+      "value": "fixture-other-space"
+    }
+  },
+  {
+    "operation": "space",
+    "value": "",
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a compatibility scenario must declare an incompatible Space_Id"
+      }
+    }
+  },
+  {
+    "operation": "space",
+    "value": null,
+    "inputCount": 3,
+    "result": {
+      "error": {
+        "name": "ConformanceAssertionError",
+        "message": "a compatibility scenario must declare an incompatible Space_Id"
+      }
+    }
+  }
+]

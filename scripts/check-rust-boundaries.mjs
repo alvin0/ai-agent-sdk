@@ -1,23 +1,46 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { measureCoreDebt } from './measure-core-debt.mjs'
 
 const root = process.cwd()
 const core = 'ai-agent-sdk-core'
 const wasm = 'ai-agent-sdk-wasm'
 const checkedCasts = new Set(['clippy::cast_possible_truncation', 'clippy::cast_sign_loss'])
 const nativeTypedArray = join('rust', 'native', 'src', 'typed_array.rs')
+const nativeJsGlue = join('rust', 'native', 'src', 'js_glue.rs')
+const portableHost = join('rust', 'core', 'src', 'io.rs')
+const runEngine = join('rust', 'core', 'src', 'run_engine')
 const sdkVersion = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8')).version
 const policies = new Map([
-  [core, { directory: 'core', dependencies: new Map() }],
+  [core, {
+    directory: 'core',
+    dependencies: new Map([
+      ['serde', null],
+      ['futures-util', null], // Local scheduling of host effects without a runtime dependency.
+      ['serde_json', [null, 'dev']],
+      // The error classifiers and Chat number formatter use feature-gated portable dependencies.
+      ['regex', null],
+      ['ryu-js', null],
+      ['url', null], // OAuth and Cloud Code endpoint parsing in portable provider policy.
+      ['base64', null], // Portable Codex JWT, PKCE and inline image decoding.
+      ['sha2', null], // Portable SHA-256 for the existing embedding cache-key format.
+    ]),
+  }],
+  ['ai-agent-sdk', {
+    directory: 'host',
+    dependencies: new Map([[core, null], ['getrandom', null], ['reqwest', null], ['serde', 'dev'], ['serde_json', null], ['tokio', [null, 'dev']],
+      ['base64', null], ['libc', null]]),
+  }],
   ['ai-agent-sdk-native', {
     directory: 'native',
-    dependencies: new Map([[core, null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
+    // Reuse napi-sys's loader for the optional Node-API 10 property-key symbol on ABI 8.
+    dependencies: new Map([[core, null], ['libloading', null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
   }],
   [wasm, {
     directory: 'wasm',
-    dependencies: new Map([[core, null], ['wasm-bindgen', null]]),
+    dependencies: new Map([[core, null], ['wasm-bindgen', null], ['js-sys', null]]),
   }],
 ])
 
@@ -28,7 +51,7 @@ const errors = []
 
 function checkDependency(pkg, dependency, allowed) {
   const { name, kind, path, req, source } = dependency
-  if (!allowed.has(name) || allowed.get(name) !== kind) {
+  if (!allowed.has(name) || ![allowed.get(name)].flat().includes(kind)) {
     errors.push(`${pkg.name} has unreviewed ${kind ?? 'normal'} dependency ${name}`)
     return
   }
@@ -53,9 +76,11 @@ function checkPackage(pkg, policy) {
     errors.push(`${pkg.name}@${pkg.version} must match the core SDK version ${sdkVersion}`)
   }
   for (const dependency of pkg.dependencies) checkDependency(pkg, dependency, policy.dependencies)
-  for (const name of policy.dependencies.keys()) {
-    if (!pkg.dependencies.some(dependency => dependency.name === name)) {
-      errors.push(`${pkg.name} must depend on ${name}`)
+  for (const [name, kinds] of policy.dependencies) {
+    for (const kind of [kinds].flat()) {
+      if (!pkg.dependencies.some(dependency => dependency.name === name && dependency.kind === kind)) {
+        errors.push(`${pkg.name} must depend on ${name} as a ${kind ?? 'normal'} dependency`)
+      }
     }
   }
 }
@@ -72,7 +97,8 @@ function checkLintAttributes(source, display) {
     const body = attribute[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
     const override = /\b(?:allow|warn)\s*\(/.test(body)
     const expectations = [...body.matchAll(/\bexpect\s*\(([^)]*)\)/g)]
-    const unreviewedExpectation = expectations.some(([, expectation]) => invalidExpectation(expectation, display))
+    const next = source.slice(attribute.index + attribute[0].length)
+    const unreviewedExpectation = expectations.some(([, expectation]) => invalidExpectation(expectation, display, next))
     if (override || unreviewedExpectation) {
       const line = source.slice(0, attribute.index).split('\n').length
       errors.push(`${display}:${line} weakens lints in source`)
@@ -80,11 +106,14 @@ function checkLintAttributes(source, display) {
   }
 }
 
-function invalidExpectation(body, display) {
+function invalidExpectation(body, display, next) {
   const match = /^(.*?)\breason\s*=\s*"([^"\r\n]+)"\s*,?\s*$/s.exec(body)
   if (!match || !match[2].trim()) return true
   const lints = match[1].trim().replace(/,$/, '').split(',').map(lint => lint.trim())
+  if (display === nativeJsGlue && lints.length === 1 && lints[0] === 'unsafe_code') return false
   if (display === nativeTypedArray && lints.length === 1 && lints[0] === 'deprecated') return false
+  if (display === portableHost && lints.length === 1 && lints[0] === 'async_fn_in_trait'
+    && /^\s*pub trait (Host|ByteStream) \{/.test(next)) return false
   return lints.some(lint => !checkedCasts.has(lint))
 }
 
@@ -93,6 +122,10 @@ function checkSource(path) {
   const source = readFileSync(path, 'utf8')
   const lines = source.replace(/\r?\n$/, '').split(/\r?\n/)
   checkLintAttributes(source, display)
+  const isRunEngine = display === runEngine + '.rs' || display.startsWith(runEngine + sep)
+  if (isRunEngine && /\b(?:Js|JsResult|js_glue|napi|js_sys|wasm_bindgen)\b/.test(source)) {
+    errors.push(`${display} must keep the Rust run engine independent of JavaScript bindings`)
+  }
   if (lines.length > 400) errors.push(`${display} has ${lines.length} lines (maximum 400)`)
   for (const [index, line] of lines.entries()) {
     if ([...line].length > 120) errors.push(`${display}:${index + 1} exceeds 120 characters`)
@@ -113,6 +146,11 @@ for (const pkg of metadata.packages) {
 for (const name of policies.keys()) {
   if (!metadata.packages.some(pkg => pkg.name === name)) errors.push(`Missing Rust workspace crate ${name}`)
 }
+
+// Check the same handwritten paths as the ownership report. Reviewers
+// still decide whether the bodies contain policy.
+const { debt } = measureCoreDebt(root)
+console.log(`Core host shell inventory checked. Remaining debt: ${debt} code lines.`)
 
 if (errors.length > 0) {
   for (const error of errors) console.error(`- ${error}`)

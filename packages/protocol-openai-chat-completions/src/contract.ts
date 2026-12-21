@@ -1,3 +1,5 @@
+// @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
+
 /**
  * Structural protocol contract for the OpenAI Chat Completions wire protocol.
  *
@@ -22,33 +24,32 @@ import type { ResolvedModelInfo } from '@alvin0/ai-agent-sdk-core/provider'
  * possible for a composite protocol built on top of this one.
  */
 export interface ProtocolRequest {
-  readonly options: GenerateOptions
-  readonly model: ResolvedModelInfo
+  readonly options: GenerateOptions;
+  readonly model: ResolvedModelInfo;
   /** Absent when neither the caller, the model, nor the route names an output cap. */
-  readonly maxTokens?: number
+  readonly maxTokens?: number;
 }
 
 /** One decoded SSE event, expressed without depending on an HTTP transport. */
 export interface ProtocolSseEvent {
-  readonly event: string | undefined
-  readonly data: string
+  readonly event: string | undefined;
+  readonly data: string;
 }
 
 /** Protocol-internal chunks may carry a partial untrusted usage report. */
-export type ProtocolStreamChunk =
-  | Exclude<StreamChunk, { readonly type: 'usage' }>
-  | { readonly type: 'usage'; readonly usage: UsageCounters }
+export type ProtocolStreamChunk = Exclude<StreamChunk, {
+  readonly type: 'usage';
+}> | {
+  readonly type: 'usage';
+  readonly usage: UsageCounters;
+}
 
 /** Structural protocol contract implemented without importing provider-http. */
 export interface ProtocolDefinition<Dialect> {
-  readonly id: string
-  readonly defaultDialect: Dialect
-  endpointPath(request: ProtocolRequest, dialect: Dialect): string
-  protocolHeaders?(dialect: Dialect): Record<string, string>
-  serialize(request: ProtocolRequest, dialect: Dialect): unknown | Promise<unknown>
-  translate(
-    events: AsyncIterable<ProtocolSseEvent>,
-    request: ProtocolRequest,
-    displayName: string,
-  ): AsyncGenerator<ProtocolStreamChunk>
+  readonly id: string;
+  readonly defaultDialect: Dialect;
+  endpointPath(request: ProtocolRequest, dialect: Dialect): string;
+  protocolHeaders?(dialect: Dialect): Record<string, string>;
+  serialize(request: ProtocolRequest, dialect: Dialect): unknown | Promise<unknown>;
+  translate(events: AsyncIterable<ProtocolSseEvent>, request: ProtocolRequest, displayName: string): AsyncGenerator<ProtocolStreamChunk>;
 }

@@ -1,0 +1,120 @@
+//! `composeTeam`: the policy decides member order and roles; this creates or adopts the team and
+//! attaches one session per member with its merged options.
+
+use super::super::{Js, JsResult, callback::bind_callback};
+
+/// `{ team, sessions, session(name) }` for a defined team's members.
+pub(super) fn compose<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsResult<J> {
+    let sessions = js.new_instance("Map", &[])?;
+    let state = js.record(&[
+        ("hooks", hooks.clone()),
+        ("options", options),
+        ("sessions", sessions.clone()),
+        ("team", js.undefined()),
+    ])?;
+    let effect = bind_callback(js, &state, move |[state, effect, raw]| {
+        compose_effect(js, &state, js.text(&effect).as_deref(), raw)
+    })?;
+    js.call(hooks, "agentPolicy", &[js.string("teamCompose"), js.null(), effect])?;
+    let lookup = bind_callback(js, &state, move |[state, name, _]| {
+        let found = js.call(&js.get(&state, "sessions")?, "get", std::slice::from_ref(&name))?;
+        if !js.nullish(&found) {
+            return Ok(found);
+        }
+        let name = js.global_call("String", &[name])?;
+        js.call(
+            &js.get(&state, "hooks")?,
+            "agentPolicy",
+            &[js.string("teamComposedMemberMissing"), name],
+        )
+    })?;
+    js.record(&[
+        ("team", js.get(&state, "team")?),
+        ("sessions", sessions),
+        ("session", lookup),
+    ])
+}
+
+fn member<J: Js>(js: J, options: &J::Value, index: &J::Value) -> JsResult<J> {
+    let key = js
+        .text(&js.global_call("String", std::slice::from_ref(index))?)
+        .unwrap_or_default();
+    js.get(&js.get(options, "members")?, &key)
+}
+
+fn compose_effect<J: Js>(js: J, state: &J::Value, effect: Option<&str>, raw: J::Value) -> JsResult<J> {
+    let options = js.get(state, "options")?;
+    match effect {
+        Some("members") => {
+            let members = js.get(&options, "members")?;
+            if !js.is_array(&members)? {
+                return Ok(js.number(0.0));
+            }
+            js.get(&js.get(&options, "members")?, "length")
+        }
+        Some("lead") => {
+            let member = member(js, &options, &raw)?;
+            Ok(js.boolean(js.equal(&js.opt_get(&member, "role")?, &js.string("lead"))))
+        }
+        Some("team") => {
+            let hooks = js.get(state, "hooks")?;
+            let team = js.get(&options, "team")?;
+            let class = js.get(&hooks, "AgentTeam")?;
+            let team = if js.is_instance(&team, &class)? {
+                js.get(&options, "team")?
+            } else {
+                js.construct(&js.get(&hooks, "AgentTeam")?, &[js.get(&options, "team")?])?
+            };
+            js.set(state, "team", &team)?;
+            Ok(js.null())
+        }
+        Some("identity") => {
+            let member = member(js, &options, &raw)?;
+            let mut name = js.get(&member, "name")?;
+            if js.nullish(&name) {
+                name = js.get(&js.get(&member, "agent")?, "id")?;
+            }
+            js.record(&[("name", name), ("role", js.get(&member, "role")?)])
+        }
+        Some("attach") => attach(js, state, &options, &raw),
+        _ => {
+            js.call(&js.get(state, "team")?, "detach", &[raw])?;
+            Ok(js.null())
+        }
+    }
+}
+
+/// `sessions.set(name, member.agent.createSession({ ...shared, ...own, registry, team }))`.
+fn attach<J: Js>(js: J, state: &J::Value, options: &J::Value, raw: &J::Value) -> JsResult<J> {
+    let index = js.get(raw, "index")?;
+    let name = js.get(raw, "name")?;
+    let role = js.get(raw, "role")?;
+    let member = member(js, options, &index)?;
+    let agent = js.get(&member, "agent")?;
+    let create = js.get(&agent, "createSession")?;
+    let session_options = js.object()?;
+    js.spread(&session_options, js.get(options, "sessionOptions")?)?;
+    js.spread(&session_options, js.get(&member, "sessionOptions")?)?;
+    let mut registry = js.get(&member, "registry")?;
+    if js.nullish(&registry) {
+        registry = js.get(options, "registry")?;
+    }
+    js.set(&session_options, "registry", &registry)?;
+    let team = js.record(&[("team", js.get(state, "team")?), ("name", name.clone())])?;
+    if js.type_of(&role) != super::super::Type::Null {
+        js.set(&team, "role", &role)?;
+    }
+    for (field, key) in [
+        ("description", "description"),
+        ("collaborationInstructions", "instructions"),
+        ("tools", "tools"),
+    ] {
+        if !js.is_undefined(&js.get(&member, field)?) {
+            js.set(&team, key, &js.get(&member, field)?)?;
+        }
+    }
+    js.set(&session_options, "team", &team)?;
+    let session = js.invoke(&create, &agent, &[session_options])?;
+    js.call(&js.get(state, "sessions")?, "set", &[name, session])?;
+    Ok(js.null())
+}

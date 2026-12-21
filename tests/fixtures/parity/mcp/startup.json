@@ -1,0 +1,54 @@
+[
+  {
+    "mode": "success",
+    "expected": [
+      "connecting",
+      "primary",
+      "connected",
+      "ready",
+      false
+    ]
+  },
+  {
+    "mode": "fallback",
+    "expected": [
+      "connecting",
+      "primary",
+      "close",
+      "fallback",
+      "connected",
+      "ready",
+      true
+    ]
+  },
+  {
+    "mode": "unavailable",
+    "expected": [
+      "connecting",
+      "primary",
+      "close",
+      "reconnect",
+      "fixture unavailable"
+    ]
+  },
+  {
+    "mode": "unauthorized",
+    "expected": [
+      "connecting",
+      "primary",
+      "close",
+      "authentication-failed",
+      "fixture unauthorized"
+    ]
+  },
+  {
+    "mode": "abort",
+    "expected": [
+      "connecting",
+      "primary",
+      "close",
+      "reconnect",
+      "fixture stopped"
+    ]
+  }
+]

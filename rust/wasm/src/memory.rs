@@ -68,6 +68,13 @@ pub fn worth_compacting(saved: f64, cost: f64, turns: f64, token_cost: f64) -> b
     memory::worth_compacting(saved, cost, turns, token_cost)
 }
 
+#[wasm_bindgen(js_name = projectHistoryReplay)]
+pub fn project_history_replay(words: &[f64]) -> Result<Box<[u32]>, JsError> {
+    ai_agent_sdk_core::history::replay::project_words(words.iter().copied())
+        .map(Vec::into_boxed_slice)
+        .map_err(binding_error)
+}
+
 #[wasm_bindgen(js_name = projectHistoryIndexes)]
 pub fn project_history_indexes(entry_count: u32, codes: &[u32]) -> Result<Box<[u32]>, JsError> {
     memory::project_history_indexes(entry_count, codes)
@@ -91,6 +98,15 @@ impl MemoryCapacity {
     pub fn new(max_items: f64, max_item_chars: f64, max_stored_chars: f64) -> Result<Self, JsError> {
         let inner = memory::MemoryCapacity::new(max_items, max_item_chars, max_stored_chars).map_err(binding_error)?;
         Ok(Self { inner })
+    }
+
+    pub fn state(&self) -> Box<[f64]> {
+        Box::new(self.inner.state())
+    }
+
+    #[wasm_bindgen(js_name = restoreState)]
+    pub fn restore_state(&mut self, state: &[f64]) -> Result<(), JsError> {
+        self.inner.restore_state(state).map_err(binding_error)
     }
 
     #[wasm_bindgen(js_name = nextId)]

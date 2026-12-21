@@ -1,0 +1,27 @@
+{
+  "errors": [
+    {
+      "code": "TOOL_SOURCE_ID_CONFLICT",
+      "name": "AgentSdkError",
+      "conflict": {
+        "namespace": "tool-source-id",
+        "key": "[redacted]",
+        "firstIndex": 0,
+        "secondIndex": 1
+      }
+    },
+    {
+      "code": "TOOL_SOURCE_API_UNSUPPORTED",
+      "name": "AgentSdkError"
+    }
+  ],
+  "snapshot": {
+    "tools": [],
+    "references": [
+      {
+        "sourceId": "source",
+        "revision": "r1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "events": [
+    [
+      "updated",
+      "route"
+    ],
+    [
+      "list",
+      "first",
+      true
+    ],
+    [
+      "list",
+      "first",
+      true
+    ],
+    [
+      "resolve",
+      "first",
+      "sample",
+      true
+    ],
+    [
+      "resolve",
+      "first",
+      "broken",
+      true
+    ],
+    [
+      "updated"
+    ],
+    [
+      "updated",
+      "route"
+    ],
+    [
+      "middleware",
+      "sample",
+      "fixture-agent"
+    ],
+    [
+      "stream",
+      "first",
+      25,
+      "fixture-agent"
+    ],
+    [
+      "resolve",
+      "second",
+      "sample",
+      false
+    ],
+    [
+      "stream",
+      "second",
+      25,
+      null
+    ]
+  ],
+  "listed": [
+    {
+      "provider": "route",
+      "id": "sample",
+      "name": "first"
+    }
+  ],
+  "catalog": {
+    "models": [
+      {
+        "provider": "route",
+        "id": "sample",
+        "name": "first"
+      }
+    ],
+    "state": "fresh"
+  },
+  "identity": true,
+  "prepared": {
+    "config": {
+      "provider": "route",
+      "model": "sample",
+      "maxTokens": 25
+    },
+    "context": {
+      "contextWindow": 100
+    },
+    "adapterDefaults": {
+      "maxTokens": true
+    },
+    "frozen": true
+  },
+  "chunks": [
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "first"
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "second"
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    }
+  ],
+  "secondDispatch": "INVALID_PREPARED_CALL"
+}

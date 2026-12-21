@@ -1,0 +1,17 @@
+{
+  "calls": [
+    "load:fixture-key",
+    "commit:fixture-key"
+  ],
+  "load": {
+    "status": "not-found",
+    "revision": null
+  },
+  "commit": {
+    "status": "disabled",
+    "error": {
+      "code": "MEMORY_COMMIT_FAILED",
+      "name": "AgentSdkError"
+    }
+  }
+}

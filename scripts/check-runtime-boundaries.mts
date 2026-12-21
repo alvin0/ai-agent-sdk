@@ -14,7 +14,7 @@ const forbiddenGlobals = new Set(['Buffer', 'process', '__dirname', '__filename'
 const nativePackagePrefix = '@alvin0/ai-agent-sdk-core-native-'
 const nativeConditions = new Set(['node', 'node-addons', 'bun'])
 const portableConditions = new Set(['browser', 'worker', 'workerd', 'edge-light', 'deno'])
-const emittedDirectories = ['dist', 'dist-edge', 'dist-web'] as const
+const emittedDirectories = ['dist', 'dist-edge', 'dist-edge-light', 'dist-web'] as const
 const errors: string[] = []
 
 type ExportRuntime = 'universal' | 'native' | 'portable'

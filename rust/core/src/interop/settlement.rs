@@ -114,6 +114,10 @@ where
     pub fn clear(&mut self) {
         self.delivered.clear();
     }
+
+    pub fn recipient_count(&self) -> usize {
+        self.delivered.len()
+    }
 }
 
 impl ScalarTeamResultClaims {

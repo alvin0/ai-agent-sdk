@@ -1,0 +1,12 @@
+export interface HistoryAdmissionIndex {
+  fork(): HistoryAdmissionIndex
+  compactionGuard(id: string, action: number): number
+  recordCompaction(id: string, action: number): void
+  finishCompaction(id: string, flags: number): number
+  firstInvisible(targets: readonly number[], skipHoles: boolean): number
+  hasVisibleInRange(from: number, to: number): boolean
+  removeRange(from: number, to: number): void
+  removeTargets(targets: readonly number[]): void
+  recordMessage(seq: number): void
+  free?(): void
+}

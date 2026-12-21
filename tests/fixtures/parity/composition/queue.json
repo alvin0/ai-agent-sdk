@@ -1,0 +1,98 @@
+{
+  "options": {
+    "maxEvents": 2
+  },
+  "envelope": 196,
+  "inputs": [
+    {
+      "kind": "event",
+      "id": "00000000000000000000000000000001",
+      "runId": "run-one",
+      "sequence": 1,
+      "priority": "verbose",
+      "bytes": 475
+    },
+    {
+      "kind": "event",
+      "id": "00000000000000000000000000000002",
+      "runId": "run-one",
+      "sequence": 2,
+      "priority": "normal",
+      "bytes": 474
+    },
+    {
+      "kind": "event",
+      "id": "00000000000000000000000000000003",
+      "runId": "run-one",
+      "sequence": 3,
+      "priority": "critical",
+      "bytes": 476
+    },
+    {
+      "kind": "event",
+      "id": "00000000000000000000000000000004",
+      "runId": "run-one",
+      "sequence": 4,
+      "priority": "critical",
+      "bytes": 476
+    }
+  ],
+  "accepted": [
+    {
+      "status": "accepted",
+      "entry": {
+        "ordinal": 1,
+        "kind": "event",
+        "id": "00000000000000000000000000000001",
+        "runId": "run-one",
+        "sequence": 1,
+        "priority": "verbose",
+        "bytes": 475
+      }
+    },
+    {
+      "status": "accepted",
+      "entry": {
+        "ordinal": 2,
+        "kind": "event",
+        "id": "00000000000000000000000000000002",
+        "runId": "run-one",
+        "sequence": 2,
+        "priority": "normal",
+        "bytes": 474
+      }
+    },
+    {
+      "status": "accepted",
+      "entry": {
+        "ordinal": 3,
+        "kind": "event",
+        "id": "00000000000000000000000000000003",
+        "runId": "run-one",
+        "sequence": 3,
+        "priority": "critical",
+        "bytes": 476
+      }
+    },
+    {
+      "status": "rejected",
+      "reason": "capacity"
+    }
+  ],
+  "retained": [
+    1,
+    3
+  ],
+  "evicted": [
+    2
+  ],
+  "stats": {
+    "queuedItems": 2,
+    "queuedBytes": 951,
+    "evictedVerbose": 0,
+    "evictedNormal": 1,
+    "evictedBytes": 474,
+    "criticalRejected": 1,
+    "accepted": 3
+  }
+}

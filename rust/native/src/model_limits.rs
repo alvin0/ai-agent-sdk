@@ -21,3 +21,13 @@ pub fn model_input_plan(read: Function<'_, u32, u32>) -> Result<u32> {
 pub fn model_metadata_plan(read: Function<'_, u32, f64>) -> Result<u32> {
     model_limits::metadata::validate(|fact| read.apply((), fact as u32)).map(|issue| issue as u32)
 }
+
+#[napi(ts_args_type = "operation: number, read: (fact: number) => number")]
+pub fn model_runtime_decision(operation: u32, read: Function<'_, u32, u32>) -> Result<u32> {
+    ai_agent_sdk_core::runtime::policy::decide(operation, |fact| read.apply((), fact))
+}
+
+#[napi]
+pub fn catalog_packet(operation: String, input: String) -> String {
+    model_limits::window::packet(&operation, &input)
+}

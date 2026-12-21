@@ -1,0 +1,210 @@
+{
+  "progress": [
+    {
+      "input": {
+        "expired": "closed"
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "stop:closed"
+        ],
+        "count": 0,
+        "error": null
+      }
+    },
+    {
+      "input": {
+        "settled": true
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled"
+        ],
+        "count": 0,
+        "error": null
+      }
+    },
+    {
+      "input": {
+        "busy": false
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled",
+          "targets",
+          "busy"
+        ],
+        "count": 0,
+        "error": null
+      }
+    },
+    {
+      "input": {
+        "busy": true,
+        "stalled": true
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled",
+          "targets",
+          "busy",
+          "stop:stalled"
+        ],
+        "count": 0,
+        "error": null
+      }
+    },
+    {
+      "input": {
+        "busy": true,
+        "delivery": false
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled",
+          "targets",
+          "busy",
+          "deliver"
+        ],
+        "count": 0,
+        "error": "progress delivery failed"
+      }
+    },
+    {
+      "input": {
+        "busy": true,
+        "replaced": true
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled",
+          "targets",
+          "busy",
+          "deliver"
+        ],
+        "count": 0,
+        "error": null
+      }
+    },
+    {
+      "input": {
+        "busy": true,
+        "maxed": true
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled",
+          "targets",
+          "busy",
+          "deliver",
+          "retry",
+          "stop:max-reports"
+        ],
+        "count": 5,
+        "error": null
+      }
+    },
+    {
+      "input": {
+        "busy": true
+      },
+      "expected": {
+        "trace": [
+          "expired",
+          "settled",
+          "targets",
+          "busy",
+          "deliver",
+          "retry"
+        ],
+        "count": 1,
+        "error": null
+      }
+    }
+  ],
+  "workers": [
+    {
+      "input": {
+        "status": "completed",
+        "owns": true,
+        "closing": true,
+        "aborted": true,
+        "stale": true
+      },
+      "expected": [
+        "status"
+      ]
+    },
+    {
+      "input": {
+        "status": "pending",
+        "owns": true,
+        "closing": true
+      },
+      "expected": [
+        "status",
+        "owns"
+      ]
+    },
+    {
+      "input": {
+        "status": "pending",
+        "closing": true
+      },
+      "expected": [
+        "status",
+        "owns",
+        "closing"
+      ]
+    },
+    {
+      "input": {
+        "status": "pending",
+        "aborted": true
+      },
+      "expected": [
+        "status",
+        "owns",
+        "closing",
+        "aborted"
+      ]
+    },
+    {
+      "input": {
+        "status": "pending",
+        "stale": true
+      },
+      "expected": [
+        "status",
+        "owns",
+        "closing",
+        "aborted",
+        "registered"
+      ]
+    },
+    {
+      "input": {
+        "status": "pending"
+      },
+      "expected": [
+        "status",
+        "owns",
+        "closing",
+        "aborted",
+        "registered",
+        "start",
+        "unhold",
+        "status:running",
+        "run",
+        "watch"
+      ]
+    }
+  ]
+}

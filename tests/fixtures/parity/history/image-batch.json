@@ -1,0 +1,63 @@
+{
+  "config": {
+    "count": 40,
+    "every": 5,
+    "keepLatest": [
+      0,
+      2,
+      12
+    ]
+  },
+  "texts": {
+    "before": "ordinary text",
+    "placeholder": "[hidden]"
+  },
+  "outcomes": [
+    {
+      "calls": 8,
+      "images": 0,
+      "metrics": {
+        "imagesPruned": 8,
+        "bytesSaved": 384
+      },
+      "delta": 384,
+      "changed": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35
+      ]
+    },
+    {
+      "calls": 6,
+      "images": 2,
+      "metrics": {
+        "imagesPruned": 6,
+        "bytesSaved": 288
+      },
+      "delta": 288,
+      "changed": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25
+      ]
+    },
+    {
+      "calls": 0,
+      "images": 8,
+      "metrics": {
+        "imagesPruned": 0,
+        "bytesSaved": 0
+      },
+      "delta": 0,
+      "changed": []
+    }
+  ]
+}

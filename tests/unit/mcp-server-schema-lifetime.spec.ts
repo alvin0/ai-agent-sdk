@@ -158,3 +158,77 @@ it('releases each snapshot on rejection before connect, explicit close, and clie
     }
   } finally { await handler.close() }
 })
+
+it('keys a validator by the same detached properties it validates despite inherited serialization hooks', async () => {
+  const owner = {}
+  const field = { type: 'number' as 'number' | 'string' }
+  const input = { type: 'object' as const, properties: { field } }
+  const numeric = captureInputSchema(input, owner)
+  Object.setPrototypeOf(field, { toJSON: () => ({ type: 'number' }) })
+  field.type = 'string'
+  const string = captureInputSchema(input, owner)
+  expect(string).not.toBe(numeric)
+  expect(await string['~standard'].validate({ field: 1 })).toHaveProperty('issues')
+  let reads = 0
+  Object.defineProperty(field, 'type', { get: () => ++reads === 1 ? 'number' : 'string' })
+  const current = captureInputSchema(Object.freeze(input), owner)
+  expect(reads).toBe(1)
+  expect(await current['~standard'].validate({ field: 1 })).toEqual({ value: { field: 1 } })
+  expect(await captureInputSchema(input, owner)['~standard'].validate({ field: 1 })).toHaveProperty('issues')
+})
+
+it('serializes MCP arguments for admission and dispatch in baseline order', async () => {
+  const { callSdkTool } = await import('../../packages/mcp-server/src/server/advanced-calls.ts')
+  const { ToolRegistry, defineTool } = await import('@alvin0/ai-agent-sdk-core/tools')
+  const tools = new ToolRegistry()
+  tools.register(defineTool({ name: 'inspect', description: 'Inspect', parameters: { type: 'object' }, execute: args => args as { field: number } }))
+  const reads: string[] = []
+  const args = {
+    get field() { reads.push('field'); return reads.length },
+    toJSON() { reads.push('toJSON'); return { field: this.field } },
+  }
+  const reply = await callSdkTool({ name: 'local', version: '1', tools }, 'inspect', args,
+    { mcpReq: { id: 1, signal: new AbortController().signal } } as never)
+  expect(reads).toEqual(['toJSON', 'field', 'toJSON', 'field'])
+  expect(reply.structuredContent).toEqual({ field: 4 })
+})
+
+it('reads live MCP limits in order on every prepared call', async () => {
+  const { callSdkTool } = await import('../../packages/mcp-server/src/server/advanced-calls.ts')
+  const { ToolRegistry, defineTool } = await import('@alvin0/ai-agent-sdk-core/tools')
+  const tools = new ToolRegistry()
+  tools.register(defineTool({ name: 'inspect', description: 'Inspect', parameters: { type: 'object' }, execute: () => ({ ok: true }) }))
+  const reads: string[] = []
+  let max = 1
+  const options = {
+    name: 'local', version: '1', tools,
+    get maxInputBytes() { reads.push('input'); return max },
+    get maxOutputBytes() { reads.push('output'); return 4096 },
+  }
+  const invoke = () => callSdkTool(options, 'inspect', { field: 1 },
+    { mcpReq: { id: 1, signal: new AbortController().signal } } as never)
+  expect((await invoke()).isError).toBe(true)
+  max = 4096
+  expect((await invoke()).structuredContent).toEqual({ ok: true })
+  expect(reads).toEqual(['input', 'output', 'input', 'output'])
+})
+
+it('stops at the first invalid server limit and rejects oversized input before reading the catalog', async () => {
+  const { callSdkTool } = await import('../../packages/mcp-server/src/server/advanced-calls.ts')
+  const context = { mcpReq: { id: 1, signal: new AbortController().signal } } as never
+  const reads: string[] = []
+  let limit = -1
+  const options = {
+    name: 'local', version: '1',
+    get maxInputBytes() { reads.push('limit'); return limit },
+    get maxOutputBytes() { reads.push('output'); return 4096 },
+    get tools(): never { throw new Error('catalog read too early') },
+  }
+  const input = { toJSON() { reads.push('encode'); return { text: 'é' } } }
+  await expect(callSdkTool(options, 'inspect', input, context)).rejects.toThrow('maxInputBytes')
+  expect(reads).toEqual(['limit'])
+  limit = 12
+  const reply = await callSdkTool(options, 'inspect', input, context)
+  expect(reply.isError).toBe(true)
+  expect(reads).toEqual(['limit', 'limit', 'output', 'encode'])
+})

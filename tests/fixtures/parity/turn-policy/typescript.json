@@ -1,0 +1,411 @@
+{
+  "seed": 1138055963,
+  "hooks": [
+    {
+      "index": 0,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    },
+    {
+      "index": 1,
+      "kind": "throw",
+      "events": [
+        "start",
+        "callback",
+        "error"
+      ],
+      "original": true
+    },
+    {
+      "index": 2,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 2
+    },
+    {
+      "index": 3,
+      "kind": "throw",
+      "events": [
+        "start",
+        "callback",
+        "error"
+      ],
+      "original": true
+    },
+    {
+      "index": 4,
+      "kind": "throw",
+      "events": [
+        "start",
+        "callback",
+        "error"
+      ],
+      "original": true
+    },
+    {
+      "index": 5,
+      "kind": "teardown",
+      "events": [
+        "start",
+        "callback",
+        "TimeoutError",
+        "error"
+      ],
+      "code": "HOOK_TEARDOWN_TIMEOUT",
+      "message": "turn hook 'fixture' ignored cancellation for more than 20ms",
+      "original": false
+    },
+    {
+      "index": 6,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 6
+    },
+    {
+      "index": 7,
+      "kind": "teardown",
+      "events": [
+        "start",
+        "callback",
+        "TimeoutError",
+        "error"
+      ],
+      "code": "HOOK_TEARDOWN_TIMEOUT",
+      "message": "turn hook 'fixture' ignored cancellation for more than 20ms",
+      "original": false
+    },
+    {
+      "index": 8,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 8
+    },
+    {
+      "index": 9,
+      "kind": "throw",
+      "events": [
+        "start",
+        "callback",
+        "error"
+      ],
+      "original": true
+    },
+    {
+      "index": 10,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 10
+    },
+    {
+      "index": 11,
+      "kind": "teardown",
+      "events": [
+        "start",
+        "callback",
+        "TimeoutError",
+        "error"
+      ],
+      "code": "HOOK_TEARDOWN_TIMEOUT",
+      "message": "turn hook 'fixture' ignored cancellation for more than 20ms",
+      "original": false
+    },
+    {
+      "index": 12,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    },
+    {
+      "index": 13,
+      "kind": "throw",
+      "events": [
+        "start",
+        "callback",
+        "error"
+      ],
+      "original": true
+    },
+    {
+      "index": 14,
+      "kind": "teardown",
+      "events": [
+        "start",
+        "callback",
+        "TimeoutError",
+        "error"
+      ],
+      "code": "HOOK_TEARDOWN_TIMEOUT",
+      "message": "turn hook 'fixture' ignored cancellation for more than 20ms",
+      "original": false
+    },
+    {
+      "index": 15,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 15
+    },
+    {
+      "index": 16,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    },
+    {
+      "index": 17,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    },
+    {
+      "index": 18,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 18
+    },
+    {
+      "index": 19,
+      "kind": "success",
+      "events": [
+        "start",
+        "callback",
+        "success"
+      ],
+      "value": 19
+    },
+    {
+      "index": 20,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    },
+    {
+      "index": 21,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    },
+    {
+      "index": 22,
+      "kind": "timeout",
+      "events": [
+        "start",
+        "callback",
+        "TimeoutError",
+        "error"
+      ],
+      "code": "HOOK_TIMEOUT",
+      "message": "turn hook 'fixture' exceeded 1ms",
+      "original": false
+    },
+    {
+      "index": 23,
+      "kind": "abort",
+      "events": [
+        "start",
+        "callback",
+        "caller",
+        "aborted"
+      ],
+      "message": "model stream was aborted",
+      "original": true
+    }
+  ],
+  "limits": [
+    {
+      "kind": "positiveFinite",
+      "value": "-1",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "0",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "0.25",
+      "output": 0.25
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "1",
+      "output": 1
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "2147483647",
+      "output": 2147483647
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "2147483648",
+      "output": 2147483648
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "9007199254740992",
+      "output": 9007199254740992
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "Infinity",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "positiveFinite",
+      "value": "NaN",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "-1",
+      "error": "limit must be a positive safe integer"
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "0",
+      "error": "limit must be a positive safe integer"
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "0.25",
+      "error": "limit must be a positive safe integer"
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "1",
+      "output": 1
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "2147483647",
+      "output": 2147483647
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "2147483648",
+      "output": 2147483648
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "9007199254740992",
+      "error": "limit must be a positive safe integer"
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "Infinity",
+      "error": "limit must be a positive safe integer"
+    },
+    {
+      "kind": "positiveSafeInteger",
+      "value": "NaN",
+      "error": "limit must be a positive safe integer"
+    },
+    {
+      "kind": "timerMs",
+      "value": "-1",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "timerMs",
+      "value": "0",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "timerMs",
+      "value": "0.25",
+      "output": 0.25
+    },
+    {
+      "kind": "timerMs",
+      "value": "1",
+      "output": 1
+    },
+    {
+      "kind": "timerMs",
+      "value": "2147483647",
+      "output": 2147483647
+    },
+    {
+      "kind": "timerMs",
+      "value": "2147483648",
+      "error": "limit must not exceed 2147483647ms"
+    },
+    {
+      "kind": "timerMs",
+      "value": "9007199254740992",
+      "error": "limit must not exceed 2147483647ms"
+    },
+    {
+      "kind": "timerMs",
+      "value": "Infinity",
+      "error": "limit must be a positive finite number"
+    },
+    {
+      "kind": "timerMs",
+      "value": "NaN",
+      "error": "limit must be a positive finite number"
+    }
+  ]
+}

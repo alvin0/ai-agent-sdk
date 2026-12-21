@@ -1,0 +1,63 @@
+{
+  "responses": [
+    "data: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"message\",\"type\":\"message\"}}\n\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"message\",\"delta\":\"blue\"}\n\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"message\",\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"blue\"}]}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":4,\"total_tokens\":14}}}\n\n",
+    "data: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"fc_1\",\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"add\",\"arguments\":\"\"}}\n\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_1\",\"delta\":\"{\\\"a\\\":17,\\\"b\\\":25}\"}\n\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"fc_1\",\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"add\",\"arguments\":\"{\\\"a\\\":17,\\\"b\\\":25}\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":4,\"total_tokens\":14}}}\n\n",
+    "data: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"message\",\"type\":\"message\"}}\n\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"message\",\"delta\":\"RESULT=42\"}\n\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"message\",\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"RESULT=42\"}]}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":4,\"total_tokens\":14}}}\n\n"
+  ],
+  "requests": [
+    {
+      "url": "https://chatgpt.com/backend-api/codex/responses",
+      "body": "{\"model\":\"gpt-6-luna\",\"input\":[{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Name the color blue.\"}]}],\"reasoning\":{\"summary\":\"auto\"},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"prompt_cache_key\":\"p3-codex-parity\",\"stream\":true}"
+    },
+    {
+      "url": "https://chatgpt.com/backend-api/codex/responses",
+      "body": "{\"model\":\"gpt-6-luna\",\"instructions\":\"Call add once, then output exactly RESULT=<sum>.\\n\\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.\",\"input\":[{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<task-memory>\\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\\n- objective [original-objective]: \\\"Use add to add 17 and 25.\\\"\\n</task-memory>\"}]},{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Use add to add 17 and 25.\"}]}],\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two integers.\",\"strict\":false,\"parameters\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"integer\"}},\"required\":[\"a\",\"b\"],\"additionalProperties\":false}}],\"parallel_tool_calls\":true,\"reasoning\":{\"summary\":\"auto\"},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"prompt_cache_key\":\"p3-codex-parity\",\"stream\":true}"
+    },
+    {
+      "url": "https://chatgpt.com/backend-api/codex/responses",
+      "body": "{\"model\":\"gpt-6-luna\",\"instructions\":\"Call add once, then output exactly RESULT=<sum>.\\n\\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.\",\"input\":[{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<task-memory>\\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\\n- objective [original-objective]: \\\"Use add to add 17 and 25.\\\"\\n</task-memory>\"}]},{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Use add to add 17 and 25.\"}]},{\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"add\",\"arguments\":\"{\\\"a\\\":17,\\\"b\\\":25}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_1\",\"output\":\"{\\n  \\\"sum\\\": 42\\n}\"},{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration.\"}]}],\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two integers.\",\"strict\":false,\"parameters\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"integer\"}},\"required\":[\"a\",\"b\"],\"additionalProperties\":false}}],\"parallel_tool_calls\":true,\"reasoning\":{\"summary\":\"auto\"},\"store\":false,\"include\":[\"reasoning.encrypted_content\"],\"prompt_cache_key\":\"p3-codex-parity\",\"stream\":true}"
+    }
+  ],
+  "chunks": [
+    {
+      "type": "block-start",
+      "index": 0,
+      "blockType": "text"
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "blue"
+    },
+    {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "text",
+        "text": "blue"
+      }
+    },
+    {
+      "type": "usage",
+      "usage": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "totalTokens": 14
+      }
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    }
+  ],
+  "completed": true,
+  "text": "RESULT=42",
+  "calls": [
+    {
+      "a": 17,
+      "b": 25
+    }
+  ]
+}

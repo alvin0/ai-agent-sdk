@@ -1,0 +1,180 @@
+[
+  {
+    "report": {
+      "modelCallId": "call",
+      "provider": "fixture",
+      "model": "fixture",
+      "reported": {
+        "inputTokens": 10
+      },
+      "coverage": "partial",
+      "authoritative": false
+    },
+    "estimate": {
+      "inputTokens": 20,
+      "outputTokens": 5
+    },
+    "result": {
+      "accepted": {
+        "modelCallId": "call",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false,
+        "estimated": {
+          "outputTokens": 5
+        }
+      },
+      "usageRequired": false,
+      "closed": false
+    },
+    "errors": []
+  },
+  {
+    "report": {
+      "modelCallId": "call",
+      "provider": "fixture",
+      "model": "fixture",
+      "reported": {},
+      "coverage": "missing",
+      "authoritative": false
+    },
+    "estimate": {
+      "inputTokens": 7
+    },
+    "result": {
+      "accepted": {
+        "modelCallId": "call",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {},
+        "coverage": "estimated",
+        "authoritative": false,
+        "estimated": {
+          "inputTokens": 7
+        }
+      },
+      "usageRequired": false,
+      "closed": false
+    },
+    "errors": []
+  },
+  {
+    "report": {
+      "modelCallId": "call",
+      "provider": "fixture",
+      "model": "fixture",
+      "reported": {
+        "inputTokens": 10
+      },
+      "coverage": "partial",
+      "authoritative": false
+    },
+    "estimate": {
+      "inputTokens": 8
+    },
+    "result": {
+      "accepted": {
+        "modelCallId": "call",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false
+      },
+      "usageRequired": true,
+      "closed": false
+    },
+    "errors": [
+      {
+        "type": "AgentAccountingError",
+        "message": "usage estimation failed after a provider response",
+        "code": "USAGE_REQUIRED",
+        "causeTypes": [
+          "TypeError"
+        ]
+      }
+    ]
+  },
+  {
+    "report": {
+      "modelCallId": "call",
+      "provider": "fixture",
+      "model": "fixture",
+      "reported": {
+        "inputTokens": 10
+      },
+      "coverage": "partial",
+      "authoritative": false
+    },
+    "estimate": {
+      "outputTokens": -1
+    },
+    "result": {
+      "accepted": {
+        "modelCallId": "call",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false
+      },
+      "usageRequired": true,
+      "closed": false
+    },
+    "errors": [
+      {
+        "type": "AgentAccountingError",
+        "message": "usage estimation failed after a provider response",
+        "code": "USAGE_REQUIRED",
+        "causeTypes": [
+          "TypeError"
+        ]
+      }
+    ]
+  },
+  {
+    "report": {
+      "modelCallId": "call",
+      "provider": "fixture",
+      "model": "fixture",
+      "reported": {
+        "inputTokens": 10
+      },
+      "coverage": "partial",
+      "authoritative": false
+    },
+    "estimate": {},
+    "result": {
+      "accepted": {
+        "modelCallId": "call",
+        "provider": "fixture",
+        "model": "fixture",
+        "reported": {
+          "inputTokens": 10
+        },
+        "coverage": "partial",
+        "authoritative": false
+      },
+      "usageRequired": true,
+      "closed": false
+    },
+    "errors": [
+      {
+        "type": "AgentAccountingError",
+        "message": "usage estimation failed after a provider response",
+        "code": "USAGE_REQUIRED",
+        "causeTypes": [
+          "TypeError"
+        ]
+      }
+    ]
+  }
+]

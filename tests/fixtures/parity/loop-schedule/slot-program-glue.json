@@ -1,0 +1,96 @@
+{
+  "order": [
+    "call:cached",
+    "result:cached:recovered",
+    "call:restricted",
+    "result:restricted:declined",
+    "call:outer",
+    "checkpoint:outer",
+    "checkpoint:outer:1",
+    "body:outer:1",
+    "result:outer:ran"
+  ],
+  "outcome": {
+    "results": [
+      {
+        "isError": false,
+        "value": "cached",
+        "content": [
+          {
+            "type": "text",
+            "text": "cached"
+          }
+        ]
+      },
+      {
+        "isError": false,
+        "content": [
+          {
+            "type": "text",
+            "text": "This call was not run: the turn has no model steps left. Answer now from what you already have, and say plainly what is unverified or unfinished."
+          }
+        ],
+        "meta": {
+          "declined": true,
+          "reason": "steps"
+        }
+      },
+      {
+        "isError": false,
+        "value": "done",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ],
+        "additionalContext": [
+          {
+            "type": "text",
+            "text": "program finished"
+          }
+        ],
+        "concludesTurn": true
+      }
+    ],
+    "concluded": true,
+    "concludedBy": "program",
+    "dispatched": 1,
+    "declined": 1,
+    "budgeted": 2
+  },
+  "children": [
+    {
+      "ok": true,
+      "schema": "unchecked",
+      "value": {
+        "answer": 7
+      },
+      "retained": true
+    },
+    {
+      "ok": true,
+      "schema": "unchecked",
+      "value": {
+        "answer": 7
+      },
+      "callId": "outer:1",
+      "parentCallId": "outer"
+    },
+    true,
+    {
+      "ok": false,
+      "code": "PROGRAM_CALL_CAP",
+      "message": "the program reached its limit of 1 tool calls"
+    }
+  ],
+  "history": [
+    "tool-call",
+    "tool-result",
+    "tool-call",
+    "tool-result",
+    "tool-call",
+    "tool-result",
+    "user"
+  ]
+}

@@ -139,7 +139,7 @@ describe('serializeResponsesRequest', () => {
     })
   })
 
-  it('reads fallback reasoning fields lazily and preserves their UTF-16 payload', () => {
+  it('serializes each fallback reasoning field once and preserves its UTF-16 payload', () => {
     const reads: string[] = []
     const message = createAssistantMessage({ content: [], source: { provider: 'p', model: 'm' } })
     const block = {
@@ -151,7 +151,7 @@ describe('serializeResponsesRequest', () => {
     const body = serializeResponsesRequest(providerRequest({
       messages: [{ ...message, content: [block] }],
     }), dialect)
-    expect(reads).toEqual(['providerState', 'kind', 'text', 'text'])
+    expect(reads).toEqual(['providerState', 'kind', 'text'])
     expect(body.input).toEqual([{
       type: 'reasoning', id: 'reason\ud800', summary: [], content: [{ type: 'reasoning_text', text: 'payload\ud800' }],
     }])

@@ -335,7 +335,8 @@ describe('Feature: embedding-support, Property 29: Close report cân bằng số
         .toEqual({ ...context, attempts: completedCalls })
       expect({ ...context, state: report.state }).toEqual({ ...context, state: 'closed' })
     }
-  })
+  // RUNS fresh runtimes per property: a balance check, not a latency check; WASM under a parallel suite needs headroom.
+  }, 20_000)
 
   it('reports a zero-filled embedding summary when no embedding call is live', async () => {
     const { runtime } = await gatedRuntime(50)

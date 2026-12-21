@@ -1,0 +1,134 @@
+[
+  {
+    "name": "boundedText",
+    "value": "route",
+    "limit": 5,
+    "result": "route"
+  },
+  {
+    "name": "boundedText",
+    "value": "",
+    "limit": 5,
+    "error": {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    }
+  },
+  {
+    "name": "boundedText",
+    "value": "  padded",
+    "limit": 100,
+    "error": {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    }
+  },
+  {
+    "name": "boundedText",
+    "value": "a b",
+    "limit": 3,
+    "result": "a b"
+  },
+  {
+    "name": "boundedText",
+    "value": "﻿alpha",
+    "limit": 20,
+    "error": {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    }
+  },
+  {
+    "name": "boundedText",
+    "value": "🙂",
+    "limit": 4,
+    "result": "🙂"
+  },
+  {
+    "name": "boundedText",
+    "value": "🙂",
+    "limit": 3,
+    "error": {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    }
+  },
+  {
+    "name": "boundedText",
+    "value": "é",
+    "limit": 1,
+    "error": {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    }
+  },
+  {
+    "name": "boundedText",
+    "value": "é",
+    "limit": 2,
+    "result": "é"
+  },
+  {
+    "name": "boundedText",
+    "value": 0,
+    "limit": 10,
+    "error": {
+      "name": "TypeError",
+      "message": "Invalid bounded composition text"
+    }
+  },
+  {
+    "name": "boundedText",
+    "value": "界",
+    "limit": 3,
+    "result": "界"
+  },
+  {
+    "name": "arrayData",
+    "value": [
+      "item"
+    ],
+    "limit": 1,
+    "result": [
+      "item"
+    ]
+  },
+  {
+    "name": "arrayData",
+    "value": [
+      null,
+      {}
+    ],
+    "limit": 2,
+    "result": [
+      null,
+      {}
+    ]
+  },
+  {
+    "name": "arrayData",
+    "value": [],
+    "limit": 0,
+    "result": []
+  },
+  {
+    "name": "arrayData",
+    "value": [
+      0
+    ],
+    "limit": 0,
+    "error": {
+      "name": "TypeError",
+      "message": "Composition array exceeds its bound"
+    }
+  },
+  {
+    "name": "arrayData",
+    "value": {},
+    "limit": 1,
+    "error": {
+      "name": "TypeError",
+      "message": "Expected a composition data array"
+    }
+  }
+]

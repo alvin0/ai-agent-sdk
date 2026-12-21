@@ -1,0 +1,37 @@
+{
+  "reused": {
+    "history": true,
+    "memory": true
+  },
+  "beforeReset": {
+    "conversationId": "session-fixture-id",
+    "snapshotKeys": [
+      "version",
+      "conversationId",
+      "agentId",
+      "history",
+      "memory"
+    ],
+    "pending": true,
+    "events": [
+      "user"
+    ],
+    "frozen": true,
+    "result": null
+  },
+  "afterReset": {
+    "changedConversation": true,
+    "changedHistory": true,
+    "changedMemory": true,
+    "pending": false,
+    "events": 0,
+    "idle": true
+  },
+  "restored": {
+    "conversationId": "session-fixture-id",
+    "pending": true,
+    "events": [
+      "user"
+    ]
+  }
+}

@@ -13,6 +13,8 @@ pub(super) enum Json {
     String { token: u32, length: u32 },
     Array(Vec<Self>),
     Object(BTreeMap<u32, Self>),
+    CanonicalLiteral(u32),
+    CanonicalValue(u32, Box<Self>),
 }
 
 // Only finite numbers enter a tree. Canonical JSON treats both zero signs alike.
@@ -34,6 +36,7 @@ impl Hash for Json {
             }
             Self::Array(items) => items.hash(state),
             Self::Object(fields) => fields.hash(state),
+            Self::CanonicalLiteral(token) | Self::CanonicalValue(token, _) => token.hash(state),
         }
     }
 }
@@ -72,6 +75,8 @@ impl Reader<'_> {
             }),
             5.0 => self.array(depth + 1),
             6.0 => self.object(depth + 1),
+            7.0 => self.token().map(Json::CanonicalLiteral),
+            8.0 => Some(Json::CanonicalValue(self.token()?, Box::new(self.node(depth + 1)?))),
             _ => None,
         }
     }

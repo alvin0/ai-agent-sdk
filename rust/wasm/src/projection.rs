@@ -87,3 +87,51 @@ pub fn repeated_tool_suffix_cycle(steps: &[u32], max_period: f64) -> Box<[u32]> 
 pub fn fold_usage_budget(current: f64, attempts: f64, logical: f64) -> f64 {
     accounting::fold_usage_budget(current, attempts, logical)
 }
+
+#[wasm_bindgen(js_name = rollupUsageBudget)]
+pub fn rollup_usage_budget(rows: &[f64]) -> Box<[f64]> {
+    accounting::budget::rollup_budget(rows).into_boxed_slice()
+}
+
+#[wasm_bindgen(js_name = projectUsageBudget)]
+pub fn project_usage_budget(parts: &[f64], total: f64) -> f64 {
+    accounting::budget::project_budget(parts, total)
+}
+
+#[wasm_bindgen(js_name = toolArgumentPlan)]
+pub fn tool_argument_plan(units: &[u16]) -> Box<[u32]> {
+    ai_agent_sdk_core::tool::arguments::plan(units).into_boxed_slice()
+}
+
+#[wasm_bindgen(js_name = toolJsonErrorOffset)]
+pub fn tool_json_error_offset(units: &[u16]) -> u32 {
+    ai_agent_sdk_core::tool::arguments::offset(tool_output::json_write::error_offset(units))
+}
+
+#[wasm_bindgen(js_name = toolEstimateTokens)]
+pub fn tool_estimate_tokens(length: u32) -> u32 {
+    ai_agent_sdk_core::tool::result::estimate_tokens(length)
+}
+
+#[wasm_bindgen(js_name = toolSchemaFacts)]
+pub fn tool_schema_facts(facts: &[u32]) -> String {
+    ai_agent_sdk_core::tool::definition::schema_receipt(facts)
+}
+
+#[wasm_bindgen(js_name = toolSpillCharacters)]
+pub fn tool_spill_characters(units: &[u16]) -> u32 {
+    tool_output::spill_characters(units)
+}
+
+#[wasm_bindgen(js_name = toolSpillWindow)]
+pub fn tool_spill_window(units: &[u16], characters: u32, range: &[f64]) -> Result<Box<[f64]>, JsError> {
+    let [offset, limit] = range else {
+        return Err(binding_error("expected a tool spill range"));
+    };
+    Ok(Box::new(tool_output::spill_window(units, characters, *offset, *limit)))
+}
+
+#[wasm_bindgen(js_name = jsonGraph)]
+pub fn json_graph(query: u32, facts: u32, depth: u32) -> u32 {
+    ai_agent_sdk_core::json_graph(query, facts, depth)
+}

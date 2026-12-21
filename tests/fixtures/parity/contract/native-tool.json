@@ -1,0 +1,50 @@
+[
+  {
+    "input": {
+      "name": "search",
+      "description": "function",
+      "schema": {
+        "type": "object"
+      }
+    },
+    "native": false
+  },
+  {
+    "input": {
+      "type": "native",
+      "name": "web-search"
+    },
+    "native": true
+  },
+  {
+    "input": {
+      "type": "native",
+      "name": "image-generation"
+    },
+    "native": true
+  },
+  {
+    "input": {
+      "type": "native",
+      "name": "custom"
+    },
+    "native": true
+  },
+  {
+    "input": {
+      "type": "function",
+      "name": "search"
+    },
+    "native": false
+  },
+  {
+    "input": {
+      "type": null
+    },
+    "native": false
+  },
+  {
+    "input": {},
+    "native": false
+  }
+]

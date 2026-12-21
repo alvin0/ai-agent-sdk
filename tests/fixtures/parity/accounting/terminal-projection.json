@@ -1,0 +1,1282 @@
+[
+  {
+    "report": {
+      "runId": "parity-run",
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "startedAt": "2026-12-06T06:00:00.000Z",
+      "endedAt": "2026-12-06T06:00:00.015Z",
+      "durationMs": 15.5,
+      "status": "error",
+      "usage": {
+        "reported": {
+          "inputTokens": 10
+        },
+        "estimated": {
+          "outputTokens": 3
+        },
+        "budgetTokens": 13,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 2,
+          "complete": 0,
+          "partial": 1,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "remote-acknowledged",
+        "reachedBoundary": "local-durable",
+        "complete": false,
+        "acceptedCritical": 4,
+        "rejectedCritical": 0,
+        "pendingCritical": 1
+      },
+      "operationCounts": {
+        "turn": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "modelCalls": [
+        {
+          "runId": "parity-run",
+          "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "spanId": "bbbbbbbbbbbbbbbb",
+          "modelCallId": "call-1",
+          "provider": "account-a",
+          "providerFamily": "platform",
+          "model": "fixture-模型",
+          "status": "error",
+          "startedAt": "2026-12-06T06:00:00.000Z",
+          "endedAt": "2026-12-06T06:00:00.015Z",
+          "durationMs": 15.5,
+          "firstOutputMs": 2.5,
+          "dispatchState": "unknown",
+          "coverage": "partial",
+          "reported": {
+            "inputTokens": 10
+          },
+          "estimated": {
+            "outputTokens": 3
+          },
+          "authoritative": false,
+          "delivery": {
+            "mode": "audit",
+            "requiredBoundary": "remote-acknowledged",
+            "reachedBoundary": "local-durable",
+            "complete": false,
+            "acceptedCritical": 4,
+            "rejectedCritical": 0,
+            "pendingCritical": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1,
+          "error": {
+            "type": "ModelError",
+            "code": "TRANSIENT",
+            "message": "private diagnostic",
+            "retryable": true,
+            "status": 500
+          },
+          "attempts": [
+            {
+              "attemptId": "attempt-1",
+              "attemptNumber": 1,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 503,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            },
+            {
+              "attemptId": "attempt-2",
+              "attemptNumber": 2,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 429,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        },
+        {
+          "code": "broken-code",
+          "status": 408,
+          "retryable": false
+        },
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        }
+      ]
+    },
+    "sources": [
+      {
+        "sourceId": "tools",
+        "revision": "1"
+      }
+    ],
+    "record": {
+      "kind": "run-terminal-record",
+      "runId": "parity-run",
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "startedAt": "2026-12-06T06:00:00.000Z",
+      "endedAt": "2026-12-06T06:00:00.015Z",
+      "durationMs": 15.5,
+      "status": "error",
+      "usage": {
+        "reported": {
+          "inputTokens": 10
+        },
+        "estimated": {
+          "outputTokens": 3
+        },
+        "budgetTokens": 13,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 2,
+          "complete": 0,
+          "partial": 1,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "modelCalls": [
+        {
+          "runId": "parity-run",
+          "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "modelCallId": "call-1",
+          "spanId": "bbbbbbbbbbbbbbbb",
+          "provider": "account-a",
+          "providerFamily": "platform",
+          "model": "fixture-模型",
+          "status": "error",
+          "startedAt": "2026-12-06T06:00:00.000Z",
+          "endedAt": "2026-12-06T06:00:00.015Z",
+          "durationMs": 15.5,
+          "firstOutputMs": 2.5,
+          "dispatchState": "unknown",
+          "coverage": "partial",
+          "reported": {
+            "inputTokens": 10
+          },
+          "estimated": {
+            "outputTokens": 3
+          },
+          "attempts": [
+            {
+              "attemptId": "attempt-1",
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "attemptNumber": 1,
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "dispatchState": "sent",
+              "coverage": "missing",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 503,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "Error",
+                "message": "Agent operation failed",
+                "code": "TRANSIENT",
+                "retryable": true
+              }
+            },
+            {
+              "attemptId": "attempt-2",
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "attemptNumber": 2,
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "dispatchState": "sent",
+              "coverage": "missing",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 429,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "Error",
+                "message": "Agent operation failed",
+                "code": "TRANSIENT",
+                "retryable": true
+              }
+            }
+          ],
+          "possiblyBilledAttemptsWithoutUsage": 1,
+          "authoritative": false,
+          "delivery": {
+            "mode": "audit",
+            "requiredBoundary": "remote-acknowledged",
+            "reachedBoundary": "local-durable",
+            "complete": false,
+            "acceptedCritical": 4,
+            "rejectedCritical": 0,
+            "pendingCritical": 1
+          },
+          "error": {
+            "type": "Error",
+            "message": "Agent operation failed",
+            "code": "TRANSIENT",
+            "retryable": true,
+            "status": 500
+          }
+        }
+      ],
+      "operationCounts": {
+        "turn": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "toolSourceSnapshots": [
+        {
+          "sourceId": "tools",
+          "revision": "1"
+        }
+      ],
+      "errors": [
+        {
+          "code": "TRANSIENT",
+          "stage": "model-call",
+          "message": "Provider operation failed",
+          "provider": "platform",
+          "route": "account-a",
+          "origin": "https://example.invalid",
+          "status": 500,
+          "requestId": "request-é",
+          "retryable": true,
+          "dispatchState": "sent",
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 2,
+            "complete": 0,
+            "partial": 1,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        {
+          "code": "OPERATION_FAILED",
+          "stage": "agent-run",
+          "message": "Agent operation failed",
+          "status": 408,
+          "retryable": false,
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 2,
+            "complete": 0,
+            "partial": 1,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        {
+          "code": "TRANSIENT",
+          "stage": "provider-attempt",
+          "message": "Provider operation failed",
+          "provider": "platform",
+          "route": "account-a",
+          "origin": "https://example.invalid",
+          "status": 503,
+          "requestId": "request-é",
+          "retryable": true,
+          "dispatchState": "sent",
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 2,
+            "complete": 0,
+            "partial": 1,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        {
+          "code": "TRANSIENT",
+          "stage": "provider-attempt",
+          "message": "Provider operation failed",
+          "provider": "platform",
+          "route": "account-a",
+          "origin": "https://example.invalid",
+          "status": 429,
+          "requestId": "request-é",
+          "retryable": true,
+          "dispatchState": "sent",
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 2,
+            "complete": 0,
+            "partial": 1,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        }
+      ]
+    },
+    "bytes": 4733
+  },
+  {
+    "report": {
+      "runId": "parity-run",
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "startedAt": "2026-12-06T06:00:00.000Z",
+      "endedAt": "2026-12-06T06:00:00.015Z",
+      "durationMs": 15.5,
+      "status": "error",
+      "usage": {
+        "reported": {
+          "inputTokens": 10
+        },
+        "estimated": {
+          "outputTokens": 3
+        },
+        "budgetTokens": 13,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 2,
+          "complete": 0,
+          "partial": 1,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "remote-acknowledged",
+        "reachedBoundary": "local-durable",
+        "complete": false,
+        "acceptedCritical": 4,
+        "rejectedCritical": 0,
+        "pendingCritical": 1
+      },
+      "operationCounts": {
+        "turn": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "modelCalls": [
+        {
+          "runId": "parity-run",
+          "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "spanId": "bbbbbbbbbbbbbbbb",
+          "modelCallId": "call-1",
+          "provider": "account-a",
+          "providerFamily": "platform",
+          "model": "fixture-模型",
+          "status": "error",
+          "startedAt": "2026-12-06T06:00:00.000Z",
+          "endedAt": "2026-12-06T06:00:00.015Z",
+          "durationMs": 15.5,
+          "firstOutputMs": 2.5,
+          "dispatchState": "unknown",
+          "coverage": "partial",
+          "reported": {
+            "inputTokens": 10
+          },
+          "estimated": {
+            "outputTokens": 3
+          },
+          "authoritative": false,
+          "delivery": {
+            "mode": "audit",
+            "requiredBoundary": "remote-acknowledged",
+            "reachedBoundary": "local-durable",
+            "complete": false,
+            "acceptedCritical": 4,
+            "rejectedCritical": 0,
+            "pendingCritical": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1,
+          "error": {
+            "type": "ModelError",
+            "code": "TRANSIENT",
+            "message": "private diagnostic",
+            "retryable": true,
+            "status": 500
+          },
+          "attempts": [
+            {
+              "attemptId": "attempt-1",
+              "attemptNumber": 1,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 503,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            },
+            {
+              "attemptId": "attempt-1",
+              "attemptNumber": 1,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 503,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        },
+        {
+          "code": "broken-code",
+          "status": 408,
+          "retryable": false
+        },
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        }
+      ]
+    },
+    "sources": [
+      {
+        "sourceId": "tools",
+        "revision": "1"
+      }
+    ],
+    "error": {
+      "name": "DeliveryDataError",
+      "code": "OBSERVATION_DELIVERY_DATA_INVALID",
+      "message": "Observation delivery data is invalid"
+    }
+  },
+  {
+    "report": {
+      "runId": "parity-run",
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "startedAt": "2026-02-29T00:00:00.000Z",
+      "endedAt": "2026-12-06T06:00:00.015Z",
+      "durationMs": 15.5,
+      "status": "error",
+      "usage": {
+        "reported": {
+          "inputTokens": 10
+        },
+        "estimated": {
+          "outputTokens": 3
+        },
+        "budgetTokens": 13,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 2,
+          "complete": 0,
+          "partial": 1,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "remote-acknowledged",
+        "reachedBoundary": "local-durable",
+        "complete": false,
+        "acceptedCritical": 4,
+        "rejectedCritical": 0,
+        "pendingCritical": 1
+      },
+      "operationCounts": {
+        "turn": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "modelCalls": [
+        {
+          "runId": "parity-run",
+          "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "spanId": "bbbbbbbbbbbbbbbb",
+          "modelCallId": "call-1",
+          "provider": "account-a",
+          "providerFamily": "platform",
+          "model": "fixture-模型",
+          "status": "error",
+          "startedAt": "2026-12-06T06:00:00.000Z",
+          "endedAt": "2026-12-06T06:00:00.015Z",
+          "durationMs": 15.5,
+          "firstOutputMs": 2.5,
+          "dispatchState": "unknown",
+          "coverage": "partial",
+          "reported": {
+            "inputTokens": 10
+          },
+          "estimated": {
+            "outputTokens": 3
+          },
+          "authoritative": false,
+          "delivery": {
+            "mode": "audit",
+            "requiredBoundary": "remote-acknowledged",
+            "reachedBoundary": "local-durable",
+            "complete": false,
+            "acceptedCritical": 4,
+            "rejectedCritical": 0,
+            "pendingCritical": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1,
+          "error": {
+            "type": "ModelError",
+            "code": "TRANSIENT",
+            "message": "private diagnostic",
+            "retryable": true,
+            "status": 500
+          },
+          "attempts": [
+            {
+              "attemptId": "attempt-1",
+              "attemptNumber": 1,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 503,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            },
+            {
+              "attemptId": "attempt-2",
+              "attemptNumber": 2,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 429,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        },
+        {
+          "code": "broken-code",
+          "status": 408,
+          "retryable": false
+        },
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        }
+      ]
+    },
+    "sources": [
+      {
+        "sourceId": "tools",
+        "revision": "1"
+      }
+    ],
+    "error": {
+      "name": "DeliveryDataError",
+      "code": "OBSERVATION_DELIVERY_DATA_INVALID",
+      "message": "Observation delivery data is invalid"
+    }
+  },
+  {
+    "report": {
+      "runId": "parity-run",
+      "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "startedAt": "2026-12-06T06:00:00.000Z",
+      "endedAt": "2026-12-06T06:00:00.015Z",
+      "durationMs": 15.5,
+      "status": "error",
+      "usage": {
+        "reported": {
+          "inputTokens": 10
+        },
+        "estimated": {
+          "outputTokens": 3
+        },
+        "budgetTokens": 13,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 2,
+          "complete": 0,
+          "partial": 1,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "delivery": {
+        "mode": "audit",
+        "requiredBoundary": "remote-acknowledged",
+        "reachedBoundary": "local-durable",
+        "complete": false,
+        "acceptedCritical": 4,
+        "rejectedCritical": 0,
+        "pendingCritical": 1
+      },
+      "operationCounts": {
+        "turn": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "modelCalls": [
+        {
+          "runId": "parity-run",
+          "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "spanId": "bbbbbbbbbbbbbbbb",
+          "modelCallId": "call-1",
+          "provider": "account-a",
+          "providerFamily": "platform",
+          "model": "fixture-模型",
+          "status": "error",
+          "startedAt": "2026-12-06T06:00:00.000Z",
+          "endedAt": "2026-12-06T06:00:00.015Z",
+          "durationMs": 15.5,
+          "firstOutputMs": 2.5,
+          "dispatchState": "unknown",
+          "coverage": "partial",
+          "reported": {
+            "inputTokens": 10
+          },
+          "estimated": {
+            "outputTokens": 3
+          },
+          "authoritative": false,
+          "delivery": {
+            "mode": "audit",
+            "requiredBoundary": "remote-acknowledged",
+            "reachedBoundary": "local-durable",
+            "complete": false,
+            "acceptedCritical": 4,
+            "rejectedCritical": 0,
+            "pendingCritical": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1,
+          "error": {
+            "type": "ModelError",
+            "code": "TRANSIENT",
+            "message": "private diagnostic",
+            "retryable": true,
+            "status": 500
+          },
+          "attempts": [
+            {
+              "attemptId": "attempt-1",
+              "attemptNumber": 1,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 503,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            },
+            {
+              "attemptId": "attempt-2",
+              "attemptNumber": 2,
+              "spanId": "bbbbbbbbbbbbbbbb",
+              "status": "error",
+              "startedAt": "2026-12-06T06:00:00.000Z",
+              "endedAt": "2026-12-06T06:00:00.015Z",
+              "durationMs": 15.5,
+              "coverage": "missing",
+              "dispatchState": "sent",
+              "reported": {},
+              "origin": "https://example.invalid",
+              "httpStatus": 429,
+              "providerRequestId": "request-é",
+              "error": {
+                "type": "ModelError",
+                "code": "TRANSIENT",
+                "message": "private diagnostic",
+                "retryable": true
+              }
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        },
+        {
+          "code": "broken-code",
+          "status": 408,
+          "retryable": false
+        },
+        {
+          "type": "ModelError",
+          "code": "TRANSIENT",
+          "message": "private diagnostic",
+          "retryable": true
+        }
+      ]
+    },
+    "sources": [
+      {
+        "sourceId": "tools",
+        "revision": "1"
+      },
+      {
+        "sourceId": "tools",
+        "revision": "1"
+      }
+    ],
+    "error": {
+      "name": "DeliveryDataError",
+      "code": "OBSERVATION_DELIVERY_DATA_INVALID",
+      "message": "Observation delivery data is invalid"
+    }
+  }
+]

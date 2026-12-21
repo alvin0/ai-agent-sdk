@@ -1,0 +1,99 @@
+{
+  "definition": {
+    "id": "cloned",
+    "name": "test",
+    "instructions": "Keep exact spacing. ",
+    "provider": "codex",
+    "model": "gpt-6-luna",
+    "maxTurns": 3,
+    "maxToolCalls": "auto",
+    "mode": "basic"
+  },
+  "invalidDefinition": {
+    "name": "TypeError",
+    "message": "agent id must start with a letter and contain only letters, numbers, _ or -"
+  },
+  "duplicateContext": {
+    "name": "AgentSdkError",
+    "message": "duplicate context section 'notes'",
+    "code": "CONTEXT_SECTION_INVALID"
+  },
+  "surface": [
+    [
+      [
+        {
+          "type": "text",
+          "text": "First"
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "type": "text",
+          "text": "First"
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "type": "text",
+          "text": "Second"
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "type": "text",
+          "text": "The previously provided 'notes' context no longer applies."
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "type": "text",
+          "text": "The previously provided 'notes' context no longer applies."
+        }
+      ]
+    ]
+  ],
+  "trace": [
+    {
+      "traceId": "trace",
+      "spanId": "root",
+      "parentSpanId": null,
+      "name": "root",
+      "kind": "invoke_agent",
+      "startedAt": "2026-01-01T00:00:00Z",
+      "durationMs": 1000,
+      "status": "success",
+      "children": [
+        {
+          "traceId": "trace",
+          "spanId": "child",
+          "parentSpanId": "root",
+          "name": "child",
+          "kind": "chat",
+          "startedAt": "2026-01-01T00:00:00.012Z",
+          "durationMs": 30,
+          "status": "success",
+          "children": [],
+          "output": {
+            "ok": true
+          }
+        }
+      ]
+    }
+  ],
+  "hook": {
+    "decision": "deny",
+    "reason": "policy"
+  },
+  "emissions": [
+    "allowed",
+    "denied"
+  ]
+}
