@@ -31,7 +31,7 @@ fn factory<J: Js>(js: J, api: J::Value) -> JsResult<J> {
         "safeData",
         &js.new_instance("RegExp", &[js.string("^[A-Za-z0-9+/=_-]*$")])?,
     )?;
-    batch::install(js, &api)?;
+    js.set_static(&api, "visit", &js.entry("image-count-child", batch::child)?)?;
     callback_with(js, &api, dispatch)
 }
 

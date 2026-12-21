@@ -1,0 +1,131 @@
+//! Program attachments borrow the current tool slot and its checkpoint.
+//! The parent deadline pauses and resumes with human-input waits.
+use super::{Args, Js, JsResult, Run};
+use crate::js_glue::promise::promise;
+impl<J: Js> Run<J> {
+    pub(super) fn connect(
+        &self,
+        effect: &J::Value,
+        attachment: J::Value,
+        (tool, snapshot): (&J::Value, J::Value),
+    ) -> JsResult<J, ()> {
+        let j = self.js;
+        let slot = j.get_static(effect, "slot")?;
+        let programs = self.field("leases", "programs")?;
+        if j.is_undefined(&self.direct("programHost")?) || j.is_undefined(&programs) {
+            return Err(j.error("Error", "Missing program capability"));
+        }
+        let host = self.direct("programHost")?;
+        let call = j.get_static(tool, "call")?;
+        let lifecycle = self.direct("lifecycle")?;
+        let tools = self.get("tools")?;
+        let position = self.copy(self.call("callbacks", &[])?, &[])?;
+        for k in ["turn", "step"] {
+            j.set_static(&position, k, &j.get_static(effect, k)?)?;
+        }
+        let child = self.child(&[
+            ("slot", slot.clone()),
+            ("tool", tool.clone()),
+            ("snapshot", snapshot),
+            ("programs", programs.clone()),
+        ])?;
+        let input = j.record_static(&[
+            ("lifecycle", lifecycle),
+            ("notifyResult", self.get("resultWave")?),
+            ("tools", tools),
+            ("position", position),
+            ("signal", self.lease("toolSignal", &[])?),
+            ("teardownMs", self.teardown()?),
+            ("policies", self.policies()?),
+            ("broker", self.direct("approvals")?),
+            ("errors", self.get("errors")?),
+            ("retained", j.get_static(&programs, "retained")?),
+            ("wait", child.bind(Self::program_wait)?),
+            ("publication", self.publication()?),
+            ("checkpoint", child.bind(Self::program_checkpoint)?),
+        ])?;
+        let close = self.host("attachProgram", &[host, attachment, call, input])?;
+        j.call_static(&j.get_static(&programs, "closes")?, "set", &[slot, close])?;
+        Ok(())
+    }
+    fn publication(&self) -> JsResult<J> {
+        let j = self.js;
+        let observer = self.get("observer")?;
+        if j.is_undefined(&observer) && !j.equal(&self.direct("publishEvents")?, &j.boolean(true)) {
+            return Ok(j.undefined());
+        }
+        j.record_static(&[
+            ("stamp", self.field("host", "runStamp")?),
+            ("observation", observer),
+            ("notifyStream", self.direct("notifyProgramStream")?),
+        ])
+    }
+    fn program_wait(&self, [waiting, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let slot = self.get("slot")?;
+        if !j.truthy(&j.call_static(&self.field("programs", "closes")?, "has", std::slice::from_ref(&slot))?) {
+            return Ok(j.undefined());
+        }
+        let timer = self.timer(&slot)?;
+        if !j.nullish(&timer) {
+            j.call_static(&timer, "wait", std::slice::from_ref(&waiting))?;
+        }
+        let deadline = j.call_static(
+            &self.field("programs", "deadlines")?,
+            "get",
+            std::slice::from_ref(&slot),
+        )?;
+        if !j.nullish(&deadline) {
+            j.invoke(&deadline, &j.undefined(), std::slice::from_ref(&waiting))?;
+        }
+        if !j.truthy(&j.get_static(&self.field("tool", "tool")?, "awaitsPerson")?) && !j.nullish(&self.get("work")?) {
+            let label = if j.truthy(&waiting) { "person" } else { "tool" };
+            j.call_static(&self.get("work")?, "change", &[slot, j.string(label)])?;
+        }
+        Ok(j.undefined())
+    }
+    fn program_checkpoint(&self, [call, signal, ..]: Args<J>) -> JsResult<J> {
+        let js = self.js;
+        let state = self.state.clone();
+        promise(js, move |scope| async move {
+            let run = Self { js, state };
+            let message = run.field("host", "messageOf")?;
+            let Some(pending) = run.begin_checkpoint(call, signal)? else {
+                return Ok(js.undefined());
+            };
+            let result = match pending {
+                Ok(pending) => scope.wait_result(Ok(pending)).await,
+                Err(error) => Err(error),
+            };
+            match result {
+                Ok(_) => Ok(js.undefined()),
+                Err(error) => js.invoke(&message, &js.undefined(), &[js.caught(error)?]),
+            }
+        })
+    }
+    fn begin_checkpoint(self, call: J::Value, signal: J::Value) -> JsResult<J, Option<JsResult<J>>> {
+        let js = self.js;
+        let callback = js.opt_get_static(&self.direct("hooks")?, "checkpoint")?;
+        let snapshot = self.get("snapshot")?;
+        if js.is_undefined(&callback) || js.is_undefined(&snapshot) {
+            return Ok(None);
+        }
+        Ok(Some(self.submit_checkpoint(&callback, (call, signal, snapshot))))
+    }
+    fn submit_checkpoint(
+        &self,
+        callback: &J::Value,
+        (call, signal, snapshot): (J::Value, J::Value, J::Value),
+    ) -> JsResult<J> {
+        let js = self.js;
+        let receiver = self.direct("hooks")?;
+        let event = js.record_static(&[
+            ("kind", js.string("before-tool-dispatch")),
+            ("call", self.host("deepFreeze", &[call])?),
+            ("snapshot", self.host("deepFreeze", &[snapshot])?),
+            ("parentCallId", js.get_static(&self.field("tool", "call")?, "callId")?),
+            ("signal", signal),
+        ])?;
+        js.call_static(callback, "call", &[receiver, event])
+    }
+}

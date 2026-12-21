@@ -18,7 +18,7 @@ import { captureEmbeddingItems, embeddingFault } from './input-host.ts'
 import { resolveEmbeddingConcurrency } from './limiter.ts'
 import { normalizeModelFailure } from '../../errors/failure.ts'
 import { beginEmbeddingCallObservation } from './observation.ts'
-import { measureEmbeddingBytes, encoder } from './planner-host.ts'
+import { scratch, encoder } from './planner-host.ts'
 import { embeddingRetryDispatcher } from './retry-host.ts'
 import { embeddingConfigurationError } from './manager-options.ts'
 import { embeddingState } from './state.ts'
@@ -45,7 +45,7 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
     prepareEmbeddingCall: (...args: Parameters<typeof adapter.prepareEmbeddingCall>) => callUser(adapter.prepareEmbeddingCall, adapter, ...args),
     embeddingRetryDispatcher, estimateTokens, validatePreDispatch, validateBatchResult,
     truncationWarnings, embeddingCacheKey, readEmbeddingCacheEntry, writeEmbeddingCacheEntry, normalizeModelFailure,
-    measureEmbeddingBytes, encoder, compositionPolicy, embeddingFault,
+    scratch, encoder, compositionPolicy, embeddingFault,
     async drive(config: { signal?: AbortSignal }, ports: Ports) {
       return operations.execute('embedding-call', config, async lease => {
         ports.signal = lease.signal

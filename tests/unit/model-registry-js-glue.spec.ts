@@ -64,3 +64,47 @@ it('replays TypeScript registry lookup, subscriptions, and prepared generation b
   const fixture = new URL('../fixtures/parity/runtime/model-registry-js-glue.json', import.meta.url)
   expect(await record()).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
 })
+
+it('validates live route metadata before committing and closes a failed replacement iterator', () => {
+  const events: string[] = []
+  const reason = Object.freeze({ source: 'metadata' })
+  class Routes extends ModelAdapter {
+    override providerInfo(route: string) {
+      events.push(route)
+      return {
+        get id() { events.push('id'); return route },
+        get name() {
+          events.push('name')
+          if (route === 'broken') throw reason
+          return route
+        },
+      }
+    }
+    override providerRetryPolicy(route: string) {
+      events.push('retry')
+      return super.providerRetryPolicy(route)
+    }
+    override async *stream(): AsyncIterable<StreamChunk> {
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  }
+  const registry = new ModelRegistry()
+  const release = registry.registerAdapter(['original'], new Routes())
+  expect(events).toEqual(['original', 'id', 'id', 'name', 'name', 'id', 'name', 'retry'])
+  events.length = 0
+  function* replacement() {
+    try {
+      yield 'broken'
+      yield 'unreachable'
+    } finally {
+      events.push('closed')
+      throw new Error('iterator cleanup')
+    }
+  }
+  let thrown: unknown
+  try { release.replace(replacement() as unknown as string[]) } catch (error) { thrown = error }
+  expect(thrown).toBe(reason)
+  expect(events).toEqual(['broken', 'id', 'id', 'name', 'closed'])
+  expect(registry.listProviders()).toEqual([{ id: 'original', name: 'original' }])
+  release()
+})

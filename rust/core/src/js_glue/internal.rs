@@ -2,6 +2,8 @@ use super::{Js, JsResult, context_sections, embedding_validation, program_waits,
 
 pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
     match method {
+        "sessionFlow" => session::flow::dispatch(js, args),
+        "managedFlow" => session::managed::dispatch(js, args),
         "sessionOptions" => session::options::dispatch(js, args),
         "sessionRuntimeBinding" => session::binding::factory(js),
         _ => other(js, method, args),

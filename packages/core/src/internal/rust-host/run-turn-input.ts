@@ -1,3 +1,4 @@
+import { effectReceipt } from "./run-effect-binding.ts"
 import type { History, HistorySnapshot } from "../../agent/history/history.ts"
 import type { AgentInput } from "../../agent/session-contract.ts"
 import { deepFreeze } from "../../primitives/index.ts"
@@ -15,24 +16,13 @@ export function openTurnInput(owner: History, port: TurnEngine): () => void {
 }
 
 export function injectOwnedTurn(history: History, input: AgentInput): number | undefined {
-  // A journal write would interrupt this turn. Queue follow-ups for the next wake.
-  const route = routes.get(history)
-  if (!route) return undefined
-  if (typeof input !== "string" && input.role !== "user") throw new TypeError("agent input message must have role user")
-  route.injected = true
-  return route.port.inject(JSON.stringify({ input, id: runTraceId() }))
+  return effectReceipt("injectTurn", { routes, history, input, runTraceId })
 }
 
 export function hasOwnedTurnInput(history: History): boolean | undefined {
-  const route = routes.get(history)
-  return route?.injected ? route.port.hasUnansweredInput() : undefined
+  return effectReceipt("hasTurnInput", { routes, history })
 }
 
 export function snapshotOwnedTurnInput(history: History, snapshot: HistorySnapshot): HistorySnapshot {
-  const route = routes.get(history)
-  if (!route?.injected) return snapshot
-  const { history: { queued } } = JSON.parse(route.port.checkpoint()) as { history: { queued: HistorySnapshot["entries"] } }
-  if (!queued?.length) return snapshot
-  const entries = snapshot.entries.concat(queued)
-  return deepFreeze({ ...snapshot, entries })
+  return effectReceipt("snapshotTurnInput", { routes, history, snapshot, deepFreeze })
 }

@@ -1,13 +1,14 @@
+import { memberError } from "../../../packages/core/src/internal/rust-runtime/member-error.ts"
 import { expect, it } from "vitest"
 import { effectReceipt } from "../../../packages/core/src/internal/rust-host/run-effect-binding.ts"
 import { defineTool, type ToolDefinition } from "../../../packages/core/src/agent/tool/definition.ts"
 import { ToolRegistry } from "../../../packages/core/src/agent/tool/registry.ts"
 import { dispatchToolCall, prepareToolCall, type ToolCallRequest, type ToolInterceptor } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
 import { snapshotToolSchema } from "../../../packages/core/src/agent/tool/schema-snapshot.ts"
-import { beforeInvocation } from "../../../packages/core/src/internal/rust-host/tool-hook-callback.ts"
+import { beforeInvocation, toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
 import { settleTools } from "../../../packages/core/src/internal/rust-host/run-tool-batch.ts"
-import { replacementValue } from "../../../packages/core/src/internal/rust-host/program-handles.ts"
+import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { concurrency, execute } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
 
@@ -198,7 +199,7 @@ it("retains context order and the block identity for mixed addContext calls", as
 
 it("forwards unparsed program values and reads a parser once with its receiver", () => {
   const value = {}
-  expect(replacementValue(tool, value)).toBe(value)
+  expect(toolFlow("authorityParse", tool, value)).toBe(value)
   expect(concurrency(tool, value)).toBe(false)
   const trace: string[] = []
   const parser = {
@@ -211,7 +212,7 @@ it("forwards unparsed program values and reads a parser once with its receiver",
       }
     },
   }
-  expect(replacementValue(parser, value)).toBe(value)
+  expect(toolFlow("authorityParse", parser, value)).toBe(value)
   expect(trace).toEqual(["read", "parser"])
 })
 
@@ -247,4 +248,128 @@ it("stops descriptor capture at the first throwing trap and preserves its identi
   for (const root of [null, [], "text", false]) {
     expect(() => snapshotToolSchema(root)).toThrow("Expected a JSON object")
   }
+})
+it("preserves the synchronous tool boundary and the single thenable adoption turn", async () => {
+  const trace: string[] = []
+  const body: ToolDefinition = {
+    ...tool,
+    execute(_, ctx) {
+      expect(ctx.concludeTurn.name).toBe("concludeTurn")
+      expect(ctx.addContext.length).toBe(1)
+      trace.push("body")
+      return {
+        get then() {
+          trace.push("get then")
+          return (resolve: (value: number) => void) => { trace.push("resolve"); resolve(1) }
+        },
+      } as unknown as Promise<number>
+    },
+    render() { trace.push("render"); return [] },
+    meta() { trace.push("meta"); return {} },
+  }
+  const pending = execute({ tool: body, call, args: {} }, 1, 1, signal)
+  expect(trace).toEqual(["body", "get then"])
+  await Promise.resolve()
+  expect(trace).toEqual(["body", "get then", "resolve"])
+  await Promise.resolve()
+  expect(trace).toEqual(["body", "get then", "resolve", "render", "meta"])
+  expect((await pending).value).toBe(1)
+})
+
+it("retains a thrown getter by identity across a synchronous nested after chain", async () => {
+  const trace: string[] = []
+  const errors: unknown[] = []
+  const cause = Object.create(null) as object
+  const policies: ToolInterceptor[] = [
+    { name: "outer", after(_, __, next) { trace.push("outer"); return next() } },
+    { name: "inner", async after() {
+      trace.push("inner")
+      return { get kind(): never { trace.push("kind"); throw cause } } as { kind: "accept" }
+    } },
+  ]
+  const pending = reviewEffects([0, 1], { isError: false, content: [], value: 1 }, context, policies, errors, undefined, unexpected)
+  expect(trace).toEqual(["outer", "inner"])
+  await Promise.resolve()
+  expect(trace).toEqual(["outer", "inner", "kind"])
+  expect(errors[0]).toBe(cause)
+  expect(await pending).toEqual({ review: { kind: "throw", error: 0 } })
+})
+
+it("keeps tool input and result accessors ordered and skips metadata on render failure", () => {
+  const reads: string[] = []
+  const definition: ToolDefinition = {
+    ...tool,
+    get omitResultValue(): true { reads.push("omit"); return true },
+    execute(_, ctx) {
+      reads.push("execute")
+      ctx.addContext("note")
+      ctx.concludeTurn()
+      return 7
+    },
+    render() { reads.push("render"); throw new Error("render failed") },
+    meta() { reads.push("meta"); return {} },
+  }
+  const output = execute({
+    get call() { reads.push("call"); return call },
+    get tool() { reads.push("tool"); return definition },
+    get args() { reads.push("args"); return {} },
+  }, 1, 2, signal, () => { reads.push("expired"); return false })
+  expect(reads).toEqual(["call", "tool", "args", "execute", "expired", "omit", "render"])
+  expect(output).toMatchObject({
+    value: undefined, renderedValue: true, renderError: "render failed",
+    additionalContext: [{ type: "text", text: "note" }], concludesTurn: true,
+  })
+})
+
+function directFailure(expression: () => unknown) {
+  try { expression() } catch (cause) {
+    expect(cause).toBeInstanceOf(TypeError)
+    return String(cause)
+  }
+  throw new Error("expected a direct TypeError")
+}
+
+async function permissionError(permission: unknown) {
+  const errors: unknown[] = []
+  const port = toolPolicyPort([{ permission } as ToolInterceptor], {
+    context: () => context, replace: unexpected,
+    error: cause => errors.push(cause) - 1, getError: id => errors[id],
+  })
+  await port.perform([{ kind: "permission", args: 0, policy: 0 }])
+  expect(errors).toHaveLength(1)
+  return errors[0]
+}
+
+it.each([null, undefined])("preserves member diagnostics for %s hook replies", async value => {
+  const reply = value as unknown as { kind: string, decision: string }
+  const errors: unknown[] = []
+  const policy = { after: async () => value } as unknown as ToolInterceptor
+  await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], errors, undefined, unexpected)
+  expect(String(errors[0])).toBe(directFailure(() => reply.kind))
+  expect(String(await permissionError(async () => value))).toBe(directFailure(() => reply.decision))
+})
+
+it("preserves non-callable diagnostics without reading the member twice", async () => {
+  let calls = 0
+  let reads = 0
+  function read() {
+    return ++reads === 1 ? 17 as unknown as () => void : () => { calls++ }
+  }
+  const handler = { get call() { return read() } }
+  const expectedCall = directFailure(() => handler.call())
+  reads = 0
+  // Runtime installation can select a minified copy. Pin lexical names in source only.
+  expect(directFailure(() => memberError(17, "call", true))).toBe(expectedCall)
+  expect(await permissionError(handler)).toBeInstanceOf(TypeError)
+  expect({ reads, calls }).toEqual({ reads: 1, calls: 0 })
+
+  const policy = { before: unexpected, get rewritesArguments() { return read() } }
+  const effect = { kind: "invoke" as const, args: 0, invocation: 1, epoch: 1 as Epoch, policy: 0, review: false }
+  const caps = { context: () => context, replace: unexpected, error: unexpected, getError: unexpected }
+  reads = 0
+  const expected = directFailure(() => policy.rewritesArguments())
+  reads = 0
+  expect(directFailure(() => memberError(17, "rewritesArguments", true))).toBe(expected)
+  expect(() => beforeInvocation(policy as unknown as ToolInterceptor, caps, effect)).toThrow(TypeError)
+  expect({ reads, calls }).toEqual({ reads: 1, calls: 0 })
 })

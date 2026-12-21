@@ -11,7 +11,6 @@ use ai_agent_sdk_core::js_glue::{Entry, EntryCache, Js, JsResult, Type};
 #[cfg(feature = "sdk-runtime")]
 use ai_agent_sdk_core::js_glue::{agent_bridge, core_glue, provider_bridge, run_owned_task, run_task, sdk_bridge};
 use js_sys::{Array, Function, Object, Reflect, Symbol, Uint8Array};
-use primordials::{invoke_0, invoke_1, invoke_2, invoke_3, invoke_4};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
@@ -44,6 +43,7 @@ extern "C" {
 }
 
 thread_local! {
+    static DIAGNOSTIC: RefCell<Option<JsValue>> = const { RefCell::new(None) };
     static ENTRIES: EntryCache<JsValue> = EntryCache::default();
     static PROPERTY_KEYS: RefCell<HashMap<&'static str, Rc<JsValue>>> = RefCell::new(HashMap::new());
 }
@@ -89,6 +89,12 @@ impl Js for Web {
     type Error = JsValue;
     type Callback = Closure<Callback>;
 
+    fn member_diagnostic(self, install: Option<JsValue>) -> Option<JsValue> {
+        DIAGNOSTIC.with(|slot| match install {
+            Some(value) => slot.replace(Some(value)),
+            None => slot.borrow().clone(),
+        })
+    }
     fn global(self) -> JsResult<Self> {
         Ok(js_sys::global().into())
     }
@@ -189,7 +195,9 @@ impl Js for Web {
                 _ => {}
             }
         }
-        self.invoke(&self.get_static(target, key)?, target, args)
+        let method = self.get_static(target, key)?;
+        self.invoke(&method, target, args)
+            .or_else(|e| self.member_failure(&method, key, e))
     }
 
     fn observe_promise(self, value: JsValue, [fulfilled, rejected]: [JsValue; 2]) -> JsResult<Self, ()> {
@@ -229,20 +237,7 @@ impl Js for Web {
     }
 
     fn invoke(self, function: &JsValue, receiver: &JsValue, args: &[JsValue]) -> JsResult<Self> {
-        let apply = || primordials::apply(function, receiver, args);
-        let result = match args {
-            [] => invoke_0(function, receiver),
-            [a] => invoke_1(function, receiver, a),
-            [a, b] => invoke_2(function, receiver, a, b),
-            [a, b, c] => invoke_3(function, receiver, a, b, c),
-            [a, b, c, d] => invoke_4(function, receiver, a, b, c, d),
-            _ => return apply(),
-        };
-        if result.is_err() && !function.is_function() {
-            // Keep the usual Reflect.apply diagnostic for a non-callable value.
-            return apply();
-        }
-        result
+        primordials::invoke(function, receiver, args)
     }
 
     fn construct(self, function: &JsValue, args: &[JsValue]) -> JsResult<Self> {

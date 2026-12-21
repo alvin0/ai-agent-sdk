@@ -40,27 +40,9 @@ impl<J: Js> Images<J> {
     ) -> JsResult<J, (J::Value, ImageRetentionSummary)> {
         let js = self.js;
         let (value, summary) = if limit > 0. {
-            let cache = self.projection_cache()?;
-            // The public order is the occurrence order, not object identity.
-            // A callback may mutate a later slot; resolve its live value only
-            // when the host reaches that selected ordinal.
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "positive window bounded by captured image count"
-            )]
-            let selected = (0..limit.floor() as u32).flat_map(u32::to_ne_bytes).collect();
-            let packet = self.api(name, &[source, js.own_bytes(selected)?, cache, self.policy.clone()])?;
-            let bytes = js.copy_bytes(&js.get_static(&packet, "bytes")?)?;
-            let deltas = bytes
-                .as_chunks::<8>()
-                .0
-                .iter()
-                .copied()
-                .map(f64::from_ne_bytes)
-                .collect::<Vec<_>>();
+            let (value, deltas) = self.replace(name, source, limit)?;
             let summary = summarize_image_retention(&deltas, 0..0).map_err(|e| js.error("Error", &e.to_string()))?;
-            (js.get_static(&packet, "value")?, summary)
+            (value, summary)
         } else {
             (source, ImageRetentionSummary::default())
         };

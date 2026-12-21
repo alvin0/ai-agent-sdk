@@ -1,6 +1,5 @@
-import { performWire, type WireAction } from "./host-executor.ts"
+import type { WireAction } from "./host-executor.ts"
 import { NOOP_OBSERVATION_PORT } from "../../observation/index.ts"
-import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
 import { launchFactory } from "./run-worker-factory.ts"
 import { captureLimit, constructingWorkers } from "./session-bindings.ts"
@@ -10,7 +9,9 @@ import { AgentSession, type AgentSessionOptions } from "../../agent/define/sessi
 import type { ManagedAgentTeamOptions } from "../../agent/team/managed-types.ts"
 import { workerSetupScope } from "./run-team-scopes.ts"
 import { runStamp } from "./run-engine-effects.ts"
-import { captureWorkerSession, inheritedWorkerTools } from "./run-engine-session.ts"
+import { states } from "./run-session-lease.ts"
+import { sessionDiagnostics, hostError } from "./session-bindings.ts"
+import { captureWorkerSession } from "./run-engine-session.ts"
 
 export interface WorkerSetupEngine {
   beginWorkerSetup(member: number, stamp: ReturnType<typeof runStamp>, source: WorkerSetupRequest["select"]["key"], lead: string, worker?: string): Promise<WorkerSetupRequest>
@@ -93,20 +94,6 @@ export function workerOverlay(...args: Parameters<typeof overlayFacts>) {
   return agentPolicy<Choice>("teamPortWorkerOverlay", overlayFacts(...args))
 }
 
-function createWorkerSession(
-  definition: DefinedAgent, options: AgentSessionOptions, choice: Choice,
-): AgentSession {
-  if (choice.definition === "reuse") return new AgentSession(definition, options)
-  const base = choice.copy ? { ...definition } : definition
-  for (const key of choice.omit) Reflect.deleteProperty(base, key)
-  const worker = cloneAgent(base, { id: definition.id, ...choice.patch })
-  // Run the SDK constructor directly. An inherited createSession method
-  // must never grant more capabilities than the selected worker definition.
-  constructingWorkers.set(options, worker)
-  try { return new AgentSession(worker, options) }
-  finally { constructingWorkers.delete(options) }
-}
-
 /** Retain the user callbacks and session inputs at team construction. */
 export function captureWorkerSetup(options: ManagedAgentTeamOptions, host: AgentSession, receiver: ManagedAgentTeamOptions) {
   const { lead, workerTemplate, workerFactory, workerSessionOptionsFactory, inheritLeadTools,
@@ -128,94 +115,26 @@ export function captureWorkerSetup(options: ManagedAgentTeamOptions, host: Agent
   }
 }
 
-/** Call the user factories in order, then return one captured configuration receipt. */
-export async function setupManagedWorker(
-  engine: WorkerSetupEngine,
-  member: number,
-  {
-    receiver, source, host, projection, hooks, overlay: launchOverlay, base, leadInstructions, workerInstructions,
-    lead, workerTemplate, workerFactory, workerSessionOptionsFactory, inheritLeadTools,
-    guards, lifecycleHooks, registry,
-  }: ReturnType<typeof captureWorkerSetup>,
-  parent: AbortSignal, timeoutMs?: number, visitor?: ManagedAgentTeamOptions["onWorkerEvent"],
-): Promise<ConfiguredWorker> {
-  const command = await engine.beginWorkerSetup(member, runStamp(), source, leadInstructions, workerInstructions)
-  const scoped = workerSetupScope(parent, command.timeoutMs)
-  const { signal, deadline: timer } = scoped
-  const complete = (outcome: WorkerSetupReceipt) => {
-    const agent = prepared?.agent
-    const drive = agent && {
-      format: agent.definition.outputFormat?.type, skills: agent.definition.skills.length, extra: agent.options.skills?.length, mode: agent.definition.mode,
-      native: agent.definition.nativeTools.length, instructions: agent.definition.instructions.length,
-      noop: agent.options.observation === NOOP_OBSERVATION_PORT, timeout: timeoutMs !== undefined, visitor: visitor !== undefined,
-    }
-    return engine.finishWorkerSetup({ member, id: command.id, stamp: runStamp(), outcome, drive })
+function workerDriveFacts(agent: AgentSession, timeoutMs: unknown, visitor: unknown) {
+  return {
+    format: agent.definition.outputFormat?.type, skills: agent.definition.skills.length, extra: agent.options.skills?.length, mode: agent.definition.mode,
+    native: agent.definition.nativeTools.length, instructions: agent.definition.instructions.length,
+    noop: agent.options.observation === NOOP_OBSERVATION_PORT, timeout: timeoutMs !== undefined, visitor: visitor !== undefined,
   }
-  let prepared: WorkerCapabilities | undefined
-  let failure: { cause: unknown } | undefined
-  let outcome: WorkerSetupReceipt
-  try {
-    const { request } = command
-    const selected = performWire<ReturnType<typeof launchFactory<DefinedAgent>> & { admitted?: Choice | null }>(command.select, {
-      factory: () => launchFactory(() => Reflect.apply(workerFactory!, receiver, [request]), signal),
-      template: () => ({ kind: "value", value: lead, admitted: projection }),
-      worker: () => ({ kind: "value", value: cloneAgent(workerTemplate!, command.definition!) }),
-      lead: () => ({ kind: "value", value: cloneAgent(lead, command.definition!) }),
-    })
-    const agentDefinition = selected.kind === "pending" ? await selected.promise : selected.value
-    const options = performWire<ReturnType<typeof launchFactory<Partial<AgentSessionOptions>>> | null>(launchOverlay, {
-      factory: () => launchFactory(() => Reflect.apply(workerSessionOptionsFactory!, receiver, [request]), signal),
-    })
-    const overlay = options?.kind === "pending" ? await options.promise : options === null ? undefined : await options.value
-    signal.throwIfAborted()
-    const entries = overlay == null ? undefined : Object.entries(overlay)
-    const choice = selected.admitted ?? workerOverlay(command.select.key, inheritLeadTools, agentDefinition, base, host, entries, overlay === null ? "null" : typeof overlay)
-    if (choice.template) {
-      prepared = { agent: host, catalog: { tools: inheritedWorkerTools(host), lifecycle: undefined } }
-      outcome = { ...choice.template, agentId: request.name }
-    } else {
-      const layers = { base, factory: Object.fromEntries(choice.indices.map(index => entries![index]!)) }
-      const config = choice.layers.reduce<Partial<AgentSessionOptions>>((out, key) => ({ ...out, ...layers[key] }), {})
-      const definition = choice.identity === "member" ? cloneAgent(lead, command.definition!) : agentDefinition
-      const parts = { options: config, hooks: memberHooks(hooks, lifecycleHooks, config.lifecycleHooks),
-        registry: { registry } }
-      const session = choice.session.reduce<Partial<AgentSessionOptions>>((out, key) => ({ ...out, ...parts[key] }), {})
-      const agent = createWorkerSession(definition, session as AgentSessionOptions, choice)
-      const catalog = captureWorkerSession(agent)
-      const inheritance = choice.access === "inherit" ? guards(config) : undefined
-      prepared = { agent, catalog }
-      outcome = { kind: choice.configured, config: catalog.configuration, agentId: definition.id,
-        ...(inheritance === undefined ? {} : { inheritance }) }
-    }
-  } catch (error) {
-    failure = { cause: error }
-    outcome = requireRustRuntime().coreJsGlue("diagnosticError", ["workerSetup", error, parent.aborted]) as WorkerSetupReceipt
-  } finally {
-    scoped.dispose()
+}
+
+export function workerSetupHost() {
+  return {
+    AgentSession, cloneAgent, constructingWorkers, workerSetupScope, memberHooks,
+    captureWorkerSession, states, sessionDiagnostics, hostError, setupSettlement, workerOverlay,
+    startFactory(factory: Function, receiver: unknown, request: unknown, signal: AbortSignal) {
+      return launchFactory(() => Reflect.apply(factory, receiver, [request]), signal)
+    },
+    workerDriveFacts,
+    overlayType: (value: unknown) => value === null ? "null" : typeof value,
+    selectedEntries: (entries: [string, unknown][], indices: number[]) => Object.fromEntries(indices.map(i => entries[i]!)),
+    copyLayers: (...layers: object[]) => layers.reduce((out, layer) => ({ ...out, ...layer }), {}),
   }
-  function release() {
-    if (prepared && prepared.agent !== host) void prepared.agent.close().catch(() => undefined)
-  }
-  let result: WorkerSetupResult
-  let settlement: ReturnType<typeof setupSettlement>
-  try {
-    result = await complete(outcome)
-    settlement = "settlement" in result ? result.settlement :
-      setupSettlement(result, prepared !== undefined, failure !== undefined, parent.aborted, timer?.reason != null)
-  } catch (cause) {
-    release()
-    throw cause
-  }
-  if (settlement.release) release()
-  return performWire<ConfiguredWorker>(settlement.action, {
-    get timer() { return timer!.reason },
-    get timeout() { return new DOMException(settlement.message, settlement.errorName) },
-    get rethrow() { return failure!.cause },
-    get abort() { return parent.reason },
-    get failure() { return new Error(settlement.message) },
-    get lost() { return new Error(settlement.message) },
-    ready: () => Object.assign(prepared!, result) as ConfiguredWorker,
-  })
 }
 
 export function setupSettlement(result: WorkerSetupResult, prepared: boolean, thrown: boolean, aborted: boolean, timer: boolean) {

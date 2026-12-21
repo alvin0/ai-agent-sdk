@@ -1,4 +1,5 @@
-import { defineAgent } from "../../../packages/core/src/agent/index.ts"
+import { AgentSession } from "../../../packages/core/src/agent/define/session.ts"
+import { AgentTeam, defineAgent } from "../../../packages/core/src/agent/index.ts"
 import { expect, it, vi } from "vitest"
 import { requireRustRuntime } from "../../../packages/core/src/internal/rust-runtime/index.ts"
 import type { TeamEngine } from "../../../packages/core/src/internal/rust-host/run-team-sessions.ts"
@@ -228,4 +229,108 @@ it("does not invoke the options callback when the worker source throws", async (
   })
   await expect(team.spawn({ name: "audit", task: "Verify.", context: "fresh" })).rejects.toBe(original)
   expect(overlay).not.toHaveBeenCalled()
+})
+
+it("retains every managed team and collaboration method signature from rb2", () => {
+  const { team } = fixture({ collaboration: { maxPeerTurnsPerPair: 1 } })
+  const signatures = (value: object) => Object.fromEntries(Object.entries(value)
+    .filter(([, fn]) => typeof fn === "function")
+    .map(([key, fn]) => [key, [fn.name, fn.length]]))
+  expect(signatures(team.team)).toEqual({
+    dispose: ["dispose", 1], members: ["members", 0], snapshot: ["snapshot", 0],
+    messages: ["messages", 0], subscribe: ["subscribe", 1], whenIdle: ["whenIdle", 2],
+    sendMessage: ["sendMessage", 1], followup: ["followup", 4], toolsFor: ["toolsFor", 3],
+    markPending: ["markPending", 2], wake: ["wake", 1], beginWait: ["beginWait", 2],
+    recordOutcome: ["recordOutcome", 0], linkAgent: ["linkAgent", 1], attach: ["attach", 2],
+    detach: ["detach", 1], instructionsFor: ["instructionsFor", 1], cancel: ["cancel", 2],
+  })
+  expect(signatures(team.collaboration!)).toEqual({
+    toolsFor: ["collaborationTools", 2], attach: ["attach", 2], instructionsFor: ["instructionsFor", 1],
+    send: ["send", 3], whenMembersIdle: ["whenMembersIdle", 1], whenQuiet: ["whenQuiet", 1],
+  })
+})
+
+it("preserves the local input name in invalid send errors", async () => {
+  const { team } = fixture()
+  await expect(team.team.sendMessage(undefined as never)).rejects.toMatchObject({
+    name: "TypeError", message: "Cannot destructure property 'signal' of 'input' as it is undefined.",
+  })
+})
+
+it("closes a prepared worker when its outcome getter fails", async () => {
+  const failure = new Error("outcome")
+  const source = defineAgent({ id: "audit", provider: "test", model: "scripted", instructions: "Verify." })
+  const definition = { ...source }
+  let reads = 0
+  Object.defineProperty(definition, "id", { enumerable: false, get() {
+    if (++reads === 2) throw failure
+    return source.id
+  } })
+  const { team } = fixture({ workerFactory: () => definition })
+  const close = vi.spyOn(AgentSession.prototype, "close")
+  try {
+    await expect(team.spawn({ name: "audit", task: "Verify.", context: "fresh" })).rejects.toBe(failure)
+    expect(reads).toBe(2)
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(close.mock.contexts[0]).not.toBe(team.lead)
+  } finally { close.mockRestore() }
+})
+
+it("looks up lead.createSession before reading the lead hook layers", () => {
+  const calls: string[] = []
+  const source = defineAgent({ id: "lead", provider: "test", model: "scripted", instructions: "Lead." })
+  const lead = new Proxy(source, { get(target, key, receiver) {
+    if (key === "createSession") calls.push("createSession")
+    return Reflect.get(target, key, receiver)
+  } })
+  const hooks = new Proxy([{}], { get(target, key, receiver) {
+    if (key === "0") calls.push("hooks")
+    return Reflect.get(target, key, receiver)
+  } })
+  fixture({ lead, lifecycleHooks: hooks })
+  expect(calls).toContain("createSession")
+  expect(calls.indexOf("hooks")).toBeGreaterThan(calls.indexOf("createSession"))
+})
+
+it("keeps caller-owned collaboration instructions intact", () => {
+  const shared = new AgentTeam()
+  const custom = Object.freeze(function customInstructions() { return "custom" })
+  Object.defineProperty(shared, "instructionsFor", { value: custom })
+  const { team } = fixture({ team: shared, collaboration: { maxPeerTurnsPerPair: 1 } })
+  expect(team.collaboration!.instructionsFor).toBe(custom)
+  expect([custom.name, custom.length]).toEqual(["customInstructions", 0])
+})
+
+it("uses the engine's lead redirect for a specialty on an otherwise reusable template", async () => {
+  const runtime = requireRustRuntime() as ReturnType<typeof requireRustRuntime> & { TeamSessionEngine: new () => TeamEngine }
+  const finish = vi.spyOn(runtime.TeamSessionEngine.prototype, "finishWorkerSetups")
+  async function run(forceLead: boolean) {
+    finish.mockClear()
+    const { adapter, team } = fixture(forceLead ? { leadSessionOptions: {} } : {})
+    const events: string[] = []
+    const unsubscribe = team.team.subscribe(event => events.push(event.type))
+    try {
+      await team.spawn({ name: "a", task: "Inspect.", specialty: "security" })
+      await vi.waitFor(() => expect(adapter.workers.has("a")).toBe(true))
+      const request = adapter.workers.get("a")!
+      adapter.finishes.get("a")!.resolve()
+      await team.awaitWorker("a")
+      const packet = finish.mock.calls[0]?.[0]
+      if (typeof packet !== "string") throw new Error("Expected serialized setup receipt")
+      const [{ outcome, drive }] = JSON.parse(packet)
+      const { initializedAt: _at, ...config } = outcome.config
+      const messages = JSON.stringify(request.messages).replace(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi, "<id>")
+      return { drive, outcome: { ...outcome, config }, events, messages, system: request.system,
+        provider: request.provider, model: request.model, tools: request.tools?.map(t => t.name) }
+    } finally {
+      unsubscribe()
+      await team.dispose()
+    }
+  }
+  // An empty lead session options object selects the original lead path at admission.
+  const reference = await run(true)
+  expect(reference.system).toContain("Solve it. Your specialization is: security.")
+  expect(reference.drive.instructions).toBe(43)
+  expect(reference.outcome).toMatchObject({ kind: "configured", agentId: "a" })
+  expect(await run(false)).toEqual(reference)
 })

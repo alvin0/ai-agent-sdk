@@ -2,6 +2,7 @@ use super::super::{Binding, link};
 use super::{Module, project};
 
 pub(super) fn runtime_index(module: &mut Module) {
+    module.line("import { memberError } from './member-error.ts'");
     project(module, crate::contracts::internal::rust_runtime::index::emit);
     RuntimeSelection {
         state: "Selection",
@@ -120,7 +121,7 @@ impl RuntimeSelection {
             "  if (typeof runtime.{entry} !== 'function') throw new Error({fault})"
         ));
         module.line(&format!(
-            "  {slot} = runtime.{entry}({operation}, [{slot}, {args}]) as {state}"
+            "  {slot} = runtime.{entry}({operation}, [{slot}, {args}, memberError]) as {state}"
         ));
         module.line("}");
     }

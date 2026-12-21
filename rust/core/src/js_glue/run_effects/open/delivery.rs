@@ -223,19 +223,14 @@ impl<J: Js> Turn<J> {
     }
     async fn interrupt(&self, scope: &Scope<J>) -> JsResult<J, ()> {
         let js = self.host.js;
-        let profile = self.host.call("runProfile", &[])?;
-        if self.finished {
-            let key = if self.inline { "1" } else { "0" };
-            if !js.truthy(&js.get_static(&js.get_static(&profile, "stopOnFinish")?, key)?) {
-                return Ok(());
-            }
-        } else if !js.truthy(&self.resource("started")?) {
+        if if self.finished {
+            self.inline
+        } else {
+            !js.truthy(&self.resource("started")?)
+        } {
             return Ok(());
         }
-        let cause = js.new_instance(
-            "Error",
-            &[js.get_static(&js.get_static(&profile, "errors")?, "stopped")?],
-        )?;
+        let cause = js.new_instance("Error", &[js.string("turn event consumer stopped")])?;
         js.call_static(&self.resource("controller")?, "abort", std::slice::from_ref(&cause))?;
         if self.finished {
             return Ok(());

@@ -1,118 +1,129 @@
 # Performance and migration workflow
 
-This file records how the Rust migration and the performance work are run, so that any harness or agent can continue the process. The measured history of every slice is in [progress.md](progress.md).
+This is the **single source of truth** for how the Rust migration and the performance work are run. [perf-direction-reset.md](../plans/perf-direction-reset.md) keeps the background and the milestone history; when it and this file disagree, this file wins. The current state is in [STATUS.md](STATUS.md). The slice log is in [progress.md](progress.md), and older logs are in [archive/](archive/).
 
 ## Goal and acceptance
 
-The [maintainer's direction reset](../plans/perf-direction-reset.md) governs M0–M6. Rust core owns **100% of SDK decisions** on the Cargo, Node native and WASM/Edge paths.
+Rust core owns **100% of SDK decisions** on the Cargo, Node native and WASM/Edge paths. TypeScript keeps the public API and policy-free host plumbing only.
 
 - The npm and Rust installations behave the same. Edge Runtime (WASM) stays supported.
-- The code must be stricter: strict Clippy for the workspace and for `wasm32`, and no `any` in TypeScript.
+- Strict Clippy for the workspace and for `wasm32`, no TypeScript `any`, Rust files ≤400 lines (`check-rust-boundaries`).
 
-### D1 · Compatibility
+### Metrics
 
-At each public API entry capture the supplied options once as plain data and transfer one typed snapshot. Rust validates it and makes all decisions from it. Later mutations are invisible. Preserve byte-equal outputs, events, errors, messages and model requests against TS 65bdc1d, public types, error classes, package surface, cancellation and the order, count, arguments and timing boundaries of user callbacks including adapter streams, tools, hooks, memory stores and fetch.
+1. **Primary: handwritten core TS lines and deleted files.** These are `core` in `scripts/measure-core-debt.mjs` and the count of deleted core files. Moving a file onto the allowlist does not change them.
+2. **Secondary: migration debt** (core TS outside the host-shell allowlist). It is reported, but it is not the success measure of a slice.
+3. **Crossings per operation** (named binding entries and low-level N-API calls / WASM imports) for the fixed workload set. These are capped, see D3.
+4. Every number in a slice report comes from `node scripts/perf/slice-report.mjs --base <base> [--head <rev>] [--counts <file>]`. Agents write only the narrative. Reviewers verify by rerunning the script.
 
-Plain option, schema, configuration and definition property read order, read count, re-reading changed getters and exact validation stop points are outside the contract. Getter and ordered dispatch replay are informational only. Rewrite affected read-order tests for snapshot semantics and list each change in the slice report. Retain callback assertions. Include this release note when the behavior ships.
+### D1 · Compatibility (Direction B, binding)
 
-> Options are read once when an API is called. Getters and proxies on option objects are no longer re-read.
+Every change must be byte-identical to the parent in public behavior:
 
-### D2 · Ownership
+- outputs, events, errors (class, identity and message), messages and model requests;
+- the order, count, arguments and receivers of user callbacks (`adapter.stream`, `tool.execute`, hooks, memory stores, `fetch`);
+- getter reads on user objects (count and order). JavaScript reads `obj.m` before it evaluates the arguments, and Rust call sites must do the same;
+- sync versus async returns, microtask timing, iterator pacing and `return()`, abort reasons, cleanup and error precedence;
+- public types, error classes, package surface, and the `name`/`length` of public functions.
 
-The [host-shell inventory](baseline-reset.md) measures hand-written core TS outside an explicit allowlist as debt. Each allowed module needs a reason. JS may capture inputs without defaults or validation, invoke user callbacks and fetch, handle promises, streams, AbortSignal and lifetimes, construct public objects from Rust data, and load or select bindings. A policy branch inside the shell is a defect. Never hide decisions in generated JS. Report Rust share for context only. Keep strict Clippy on both targets and no TypeScript `any`.
+The engine must produce error text itself, in dot form (`port.capture is not a function`). Only an identifier chosen by the minifier may differ in packaged builds. The earlier "capture options once, getters not re-read" relaxation is **withdrawn**: Rust drives live JS objects and reproduces the parent's reads.
+
+### D2 · Ownership and the allowlist
+
+- Core TS outside the allowlist in `measure-core-debt.mjs` is debt. An allowlisted module may contain only these:
+  - capturing input with no defaults or validation;
+  - calling user callbacks and `fetch`;
+  - promise, stream, AbortSignal and lifetime plumbing;
+  - constructing public objects from Rust data;
+  - binding loading.
+
+  A branch on SDK meaning inside it is a defect.
+- **Allowlist changes are a separate step.** A conversion slice never edits the allowlist. To add a file, the lane submits an allowlist request with each file's reason and the lines that prove it is plumbing only. The reviewer audits that request on its own and applies it, or rejects it.
+- No decision tables. Typegen constant-table rewrites of TS conditions (`routes.k[Number(x)] === "label"`) are banned. A decision has moved only when Rust computes it at runtime. Never hide logic in generated JS, templates or interpreters, and never use `eval` or `Function`.
 
 ### D3 · Performance
 
 | Class | Native | WASM |
 | --- | --- | --- |
 | Steady state, including concurrent throughput | ≥3× TS | ≥1× TS, report ratio |
-| Short operations, including program, compaction, schema and append | ≥1.5× TS | ≥1× TS |
-| Setup and cold, including P23/P41/P4 construction and whole bodies | ≤1× TS elapsed | ≤2× TS elapsed |
-| Memory | Peak RSS ≤1.5× TS | 20 MiB stream linear memory ≤80 MiB and flat soak |
+| Short operations (program, compaction, schema, append) | ≥1.5× TS | ≥1× TS |
+| Setup and cold (P23/P41/P4 construction, whole bodies) | ≤1× TS elapsed | ≤2× TS elapsed |
+| Memory | Peak RSS ≤1.5× TS | 20 MiB stream linear memory ≤80 MiB, flat soak |
 
-Use the [reset baseline](baseline-reset.md) for the workload definitions, including 1,000 held sessions. Treat every missed target as a defect. For unchanged workloads also compare to the parent over three runs of 24 adjacent pairs with a +3% ceiling. Investigate reliable smaller losses.
+While conversion is running, these cheap guards replace full benchmarks:
 
-### D4 · Scope and stop-loss
+- **Crossing ceiling.** For each workload in [crossing-ceilings.json](crossing-ceilings.json), low-level crossings per operation must stay at or below **2× the int32y count**, on both native and WASM. A chunk over a ceiling is blocked: `slice-report` exits 3. A workload that is already over its ceiling may not grow, and the owning lane must bring it back under the ceiling before it delivers new conversion work in that area.
+- **P1 smoke per integration.** Each integration runs a quick P1 smoke without a quiet window. It only catches regressions larger than 1.5× against the previous integration; it does not score anything.
+- After conversion, run one full balanced P1, then optimization slices against the targets above.
+- **Maintainer decision 2026-12-21: option B (temporary relaxed ceiling).**
+  - Until conversion is complete, the crossing ceiling in crossing-ceilings.json is a **warning**. slice-report still prints OVER CEILING, and the chunk report must list the overruns.
+  - The blocking limit is **time**: the interleaved p1-smoke against the int32y archive must be **≤2.0×** on every workload and backend. A chunk or integration above 2.0× is blocked.
+  - Each integration also must not regress more than 1.15× against the previous integration.
+  - After conversion: one optimization phase against the original targets (≤1.25× int32y, crossings within the ceilings).
+  - The hot-path rule stays as guidance for new code.
+- **Hot-path rule (2026-12-21).** Any loop that runs once per event, step, turn or tool call must cost a fixed, small number of crossings per iteration, independent of payload size:
+  - Rust owns the loop state and emits one batched receipt per step;
+  - a policy-free TS consumer performs that receipt;
+  - JS handles are captured once at setup.
 
-Before coding, declare the target, class, mechanism and expected gain of at least 10% time saved, a named crossing reduction or at least 300 debt lines removed. A non-regression alone cannot qualify a slice. Stop after two misses, record them and move on. Keep direct host effects and coarse Rust operations. No per-field or per-register exchange, instruction interpreter or boolean-to-step plans. Build only touched carriers during development. Run full suites once per batch.
+  Live-handle driving (Direction B) is for cold paths only: setup, admission, errors and the user-callback boundary. See [slices/perf-recovery-design.md](slices/perf-recovery-design.md).
 
-## Roles
+### D4 · Scope and stop-loss (per goal)
 
-- **Implementer:** one Codex agent at a time (currently `gpt-6.3-astra`, reasoning effort `medium`). It works in an isolated git worktree and never in the main checkout.
-- **Reviewer:** reads every slice, verifies the claims against code and logs, and either accepts the slice or sends it back with concrete fixes. If a design or architecture is the cause of a problem, the reviewer orders a root-cause redesign instead of incremental tuning.
+- Before coding, each chunk declares its target files, the mechanism, and the expected core TS reduction or named crossing cut.
+- Stop-loss applies to the **goal**, not the slice name. After two misses the goal moves to the **Needs redesign** list in STATUS.md. Reopening it needs a short design note that the reviewer approves first, covering: the profile, the root cause, and a mechanism that is clearly different from the previous ones. Renaming a slice does not reopen a goal.
+- No per-register VM or instruction interpreter. Live-handle access through the Js trait is allowed under the cost discipline: group ordered plain reads, cache keys and handles, avoid intermediate objects.
 
-## Change flow (Changes → Staged Changes)
+## Roles and lanes
 
-1. The implementer delivers a slice in its worktree and appends a section to `progress.md`. Start each section with the [slice report block](../plans/perf-direction-reset.md#slice-report-format-append-to-progressmd), before the narrative. Keep it under about 150 lines and link separate raw evidence. Each section lists every check with its exit status and test counts, an A/B table of median and minimum/maximum timings, and the crossing counts (binding entries and tracked Js operations).
-2. The reviewer takes the worktree diff, excluding `packages/*/dist-*` and `target`. The reviewer runs `git apply --check`, then `git apply` into the main checkout. The patch stays **unstaged** (Changes). `--3way` is never used.
-3. The reviewer runs the full verification below. The patch is staged only when every step exits 0:
-   `git add -A -- . ':(exclude)packages/*/dist-*' ':(exclude).claude'`.
-4. Anything that fails review is discarded and regenerated. Nothing is committed or pushed unless the maintainer asks.
+- **Implementers:** three Codex lanes (`gpt-6.3-astra`, reasoning effort `medium`), each in its own git worktree, never in the main checkout.
+- **File ownership.** Each lane owns an explicit file list, recorded in STATUS.md, and may not edit another lane's files. Shared files (the binding trait, the ABI lines, `measure-core-debt.mjs`) change only through the reviewer, or through the one lane STATUS.md names as owner.
+- **Reviewer:** reviews each chunk for D1 with a behavior review, a table-pattern grep and the slice-report numbers. It accepts the chunk, or returns it with concrete fixes and orders a redesign when the design is the cause. The reviewer steers each lane at least every 20 minutes.
 
-## Full verification (all must exit 0)
+## Chunk delivery
 
-```sh
-export CARGO_BUILD_JOBS=4
-pnpm rust:artifacts && pnpm workspace:build --concurrency=3 && pnpm build:cli
-pnpm exec tsc --noEmit
-cargo fmt --all -- --check
-node scripts/check-rust-boundaries.mjs
-node scripts/check-public-api.mjs <typescript-baseline-checkout>
-node scripts/generate-public-types.mjs --check
-cargo deny --locked check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo clippy -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --all-features -- -D warnings
-cargo test --workspace --all-features -- --test-threads=4
-node scripts/test-rust-runtime.mts native
-node scripts/test-rust-runtime.mts wasm
-node scripts/benchmark-live.mts --backend native
-node scripts/benchmark-live.mts --backend wasm
-node scripts/measure-rust-share.mjs
-```
+1. Each lane works on the **latest integration base** and uses its assigned ABI number.
+2. Before delivery, the lane passes all of these:
+   - `cargo fmt --all -- --check`;
+   - `cargo clippy -j1 --workspace --all-targets --all-features -- -D warnings`;
+   - the `wasm32` clippy (`-p ai-agent-sdk-wasm --target wasm32-unknown-unknown`);
+   - `node scripts/check-rust-boundaries.mjs`;
+   - focused tests on both backends;
+   - the full forced-native suite (`node scripts/test-rust-runtime.mts native`);
+   - the full default suite (`pnpm exec vitest run`);
+   - pinned digests, getter logs and API parity.
+3. The lane writes its details to `docs/perf/slices/<chunk>.md`, and **does not edit progress.md**. It writes the commit SHA to `<chunk>.commit`, and commits WIP about every 30 minutes.
 
-Also run the Edge Runtime check and the live integration tests:
+## Integration (fixed cadence)
 
-```sh
-node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts \
-  tests/integration/codex.spec.ts tests/integration/copilot-embedding.spec.ts tests/integration/sdk-invariants-live.spec.ts
-```
+Integrate after every 2–3 chunks per lane, or once a day, whichever comes first.
 
-Run heavy suites in a memory-capped unit, for example `systemd-run --property=MemoryMax=22G`. Keep worker test runs focused, and run the full suites once per batch.
+1. Merge the accepted chunks in the merge worktree with `git apply --3way`. That is allowed in worktrees only, never in main. Renumber the core ABI, and run fmt, clippy and boundaries.
+2. In main, use plain `git apply` of the diff from the previous integration commit. Copy `docs/perf` and prove tree identity with a temporary index.
+3. Run the release gate: fmt, clippy, wasm-clippy, artifacts, workspace, cli, tsc, boundaries, generated, api, wire- and companion-bindings, the native/WASM/default suites, the Edge and Node tests, cargo tests and deny. Then run the packed gate (28 checks), the live suite and the P1 smoke.
+4. When everything exits 0, stage with `git add -A -- . ':(exclude)packages/*/dist-*' ':(exclude).claude'` and **commit locally** on the working branch as `intNN: …`, one commit per integration. Never push.
+5. Append the `slice-report` block and the gate table to progress.md (about 15 lines per chunk, with links to `slices/`), and update STATUS.md.
+6. All lanes move to the new base.
+7. **Clean up:** remove merged review and lane worktrees and their `target/` directories. Before each removal, check that `git status` is clean. Use literal paths only, never paths built from command output.
 
-## Benchmarks
+If a gate step fails, leave the work unstaged, send the failure to the owning lane, and fold the fix into the next integration.
 
-- For every timing, profiling or memory run, create `quiet-request` exclusively in the reviewer's scratch directory with the lane name. Wait for `quiet-granted` before measuring. Remove only your own request on exit. The reviewer owns the grant.
+## Benchmarks and providers
 
-- Offline A/B runners: `scripts/perf/p1-agent-ab.mts` (agent, team, program, history, schema), `scripts/perf/p2-wire-ab.mts` (request, request-body, SSE, stream, embedMany, JSON), `scripts/perf/p3-boundary-ab.mts` (companions and micro workloads). Each runner compares TypeScript, native and WASM, and asserts equal output.
-- Live benchmarks use the providers in `.providers`: `gpt-6-luna` for text generation and `text-embedding-3-small` for embeddings. Copilot is used for embeddings only. Never use an older OpenAI model, and never fall back to one after an error (see `AGENTS.md`).
-- **Honesty rules:**
-  - Do not add yields, GC or finalizer turns between samples to help one lane. Real applications do not pause between runs. Report the no-yield number as the headline.
-  - Never special-case benchmark adapters. The direct path must call the user's real `adapter.stream` and `tool.execute`.
-  - Report crossings next to timings.
+- Offline A/B runners: `scripts/perf/p1-agent-ab.mts`, `p2-wire-ab.mts`, `p3-boundary-ab.mts`. They compare TS, native and WASM, and assert equal output.
+- Live runs use the providers in `.providers`: `gpt-6-luna` for generation and `text-embedding-3-small` for embeddings. Copilot is used for embeddings only. Never use an older OpenAI model, and never fall back to one (see `AGENTS.md`).
+- Honesty rules:
+  - no yields or GC turns between samples;
+  - no special-casing of benchmark adapters;
+  - report crossings next to timings.
 
-## Security and safety rules
+## Security and safety
 
-- Never edit, print or copy anything under `.providers/`. The SDK refreshes those credentials itself. Never print tokens.
-- Exclude `.providers` and `.claude` from any copy or sync.
-- Never stage `packages/*/dist-*` or `.claude/`.
-- Watch disk usage. Release targets are large (about 26 GB per worktree), so delete old worktree targets when they are no longer needed.
+- Never edit, print or copy anything under `.providers/`. Never print tokens. Exclude `.providers` and `.claude` from copies.
+- Never stage `packages/*/dist-*` or `.claude/`. Commit locally per integration only; never push.
+- Never `rm` paths built from command output; use literal paths. Keep disk usage below about 85%.
 
 ## Architecture notes
 
-- [diagnosis.md](diagnosis.md): why the first Rust port was slower. Rust was driving JS objects through the `Js` trait, with about 121k Rust→JS operations per agent-3x4 run.
-- [run-engine.md](run-engine.md): the sans-IO run engine that replaced it. `start`/`resume` return `{effects, events, done}` with one boundary crossing per step. Rust owns the session, history, ledger, observation, team coordinator and mailbox.
-- The other files in this folder describe individual state machines (stream decoder, turn, tool pipeline and schedule, journal batches, host effects, companions).
-
-## Remaining work
-
-Follow [M0 through M6 in the direction reset](../plans/perf-direction-reset.md#milestones-in-order). Team collaboration C–E resume after M6.
-
-## Integration procedure (two parallel workers)
-
-1. Snapshot the engine worker's verified tree with a temporary index: `GIT_INDEX_FILE=<tmp> git read-tree HEAD; git add -A -- . ':(exclude)packages/*/dist-*'; git commit-tree $(git write-tree) -p HEAD`. HEAD and the real index stay untouched.
-2. In the wire worker's worktree, save its diff against its current base, `git reset --hard <snapshot>`, then `git apply --3way` the diff. 3-way apply is allowed only in worktrees, never in main. Resolve conflicts. Core ABI numbers are expected to conflict.
-3. The wire worker runs the full gate on the rebased tree with the standard commands and settings. No changes to affinity, parallelism or timeouts. When every step exits 0, it writes a snapshot commit the same way.
-4. In main, apply the diff from the previous integration commit to the new one with plain `git apply` (unstaged). Exclude `docs/perf` (synced separately) and `packages/*/dist-*`.
-5. Prove tree identity: write a temporary-index tree of main's working copy and `git diff` it against the verified snapshot. It must be empty.
-6. Build in main and run the live provider suite (Codex `gpt-6-luna`, Copilot embeddings only). Stage only when every step exits 0: `git add -A -- . ':(exclude)packages/*/dist-*' ':(exclude).claude'`.
-7. If the live suite fails, leave the work unstaged, send the failure to the owning worker, and fold the fix into the next integration.
+- [diagnosis.md](diagnosis.md) and [run-engine.md](run-engine.md) cover the history of the boundary costs and the sans-IO engine.
+- Direction B (approved 2026-12-20) lets Rust js_glue modules own whole flows and drive live JS handles.

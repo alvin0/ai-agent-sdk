@@ -1,4 +1,4 @@
-import { bindEffectPorts } from "../../../packages/core/src/internal/rust-host/run-effect-ports.ts"
+import { openEffects } from "./effect-fixture.ts"
 import * as policy from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { expect, it, vi } from "vitest"
 import { ModelRegistry } from "../../../packages/core/src/runtime/registry.ts"
@@ -7,8 +7,6 @@ import * as scopes from "../../../packages/core/src/internal/rust-host/run-abort
 import * as channels from "../../../packages/core/src/internal/rust-host/run-channels.ts"
 import * as engine from "../../../packages/core/src/internal/rust-host/run-engine-effects.ts"
 import { runTurnHost } from "../../../packages/core/src/internal/rust-host/run-turn-port.ts"
-import { runModelPort } from "../../../packages/core/src/internal/rust-host/run-engine-model.ts"
-import { captureEffectEntry } from "../../../packages/core/src/internal/rust-host/run-profiles.ts"
 import { admitEntry } from "../../../packages/core/src/internal/rust-host/run-program-capabilities.ts"
 import { execute } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 
@@ -24,8 +22,7 @@ function model(next: () => Promise<IteratorResult<never>>, close: () => Promise<
       [Symbol.asyncIterator]: () => ({ next, return: close }),
     } as unknown as ReturnType<ModelRegistry["stream"]>
   })
-  const profile = captureEffectEntry(false, false, false, false, false, false, false)
-  return { signals, port: runModelPort(registry, new AbortController().signal, profile) }
+  return { signals, port: openEffects(registry).model }
 }
 
 it.each([false, true])("leaves a rejected read attached for interruption (report %s)", async hasReport => {
@@ -119,8 +116,7 @@ it("treats callable tool output as a synchronous result without invoking then", 
 
 it("reads a replacement parser twice and calls the second with its receiver", async () => {
   const policyPort = vi.spyOn(policy, "toolPolicyPort")
-  const ports = bindEffectPorts(new ModelRegistry(), { ...config, signal: new AbortController().signal },
-    undefined, undefined, { workTime: true } as Parameters<typeof bindEffectPorts>[4])
+  const { effects, state: ports } = openEffects(new ModelRegistry(), undefined, undefined, { workTime: true } as never)
   const log: string[] = []
   const tool = {
     get parse() {
@@ -131,13 +127,15 @@ it("reads a replacement parser twice and calls the second with its receiver", as
   }
   try {
     const id = ports.leases.store({ tool: { tool }, context: {}, slot: 0 } as unknown as Parameters<typeof ports.leases.store>[0])
-    ports.openPolicy(0)
+    const reply = await effects.perform({ kind: "toolPolicy", slot: 0, id: 1,
+      actions: [{ kind: "invalidApproval", message: "denied", code: "INVALID_APPROVAL" }] } as never)
+    expect(reply.kind).toBe("toolPolicy")
     const replacement = policyPort.mock.calls[0]![1].replace(id, 42)
     expect(ports.leases.capability(replacement).tool.args).toEqual([42])
     expect(log).toEqual(["parse", "parse"])
   } finally {
     policyPort.mockRestore()
-    await ports.close()
+    await effects.close()
   }
 })
 
@@ -158,4 +156,110 @@ it("reads awaitsPerson live and uses truthiness for every measured execution", a
     }
     expect(reads).toEqual([0, 1])
   } finally { await port.close() }
+})
+
+it("propagates the registry's synchronous throw unchanged before returning a pull", () => {
+  const registry = new ModelRegistry()
+  const reason = { origin: "registry" }
+  const stream = vi.spyOn(registry, "stream").mockImplementation(function (this: ModelRegistry) {
+    expect(this).toBe(registry)
+    throw reason
+  })
+  const port = openEffects(registry).model
+  try {
+    port.dispatch(1, input)
+    expect.unreachable()
+  } catch (error) {
+    expect(error).toBe(reason)
+  }
+  expect(stream).toHaveBeenCalledOnce()
+  expect(port.openedModel).toBe(true)
+})
+
+it("records the registry request and report once and observes accounting getters in order", async () => {
+  const registry = new ModelRegistry()
+  const reads: string[] = []
+  const report = { id: "original" }
+  const replacement = { id: "recorded" }
+  const stream = vi.spyOn(registry, "stream").mockImplementation(() => ({
+    report: Promise.resolve(report),
+    [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true }) }),
+  }) as never)
+  const record = vi.fn(async () => ({
+    get usageRequired() { reads.push("required"); return true },
+    get usageUnavailable() { reads.push("unavailable"); return true },
+    get report() { reads.push("report"); return replacement },
+  }))
+  const port = openEffects(registry, undefined, record as never).model
+  const pull = port.dispatch(1, input)
+  expect(record).not.toHaveBeenCalled()
+  await expect(pull).resolves.toMatchObject({ eof: true })
+  expect(record).toHaveBeenCalledOnce()
+  expect(stream).toHaveBeenCalledOnce()
+  expect(record.mock.calls[0]).toEqual([report, input])
+  expect(reads).toEqual(["required", "unavailable", "report"])
+  expect(port.accountingStop).toBe("required")
+  expect(port.report).toBe(replacement)
+  expect(port.reports).toEqual([replacement])
+})
+
+it("stops the ordered effect admission reads at the throwing getter", () => {
+  const reason = { from: "stream limit" }
+  const reads: string[] = []
+  const direct = {
+    get observation() { reads.push("observation"); return undefined },
+    get logger() { reads.push("logger"); return undefined },
+    get exactStreamLimit() { reads.push("exactStreamLimit"); throw reason },
+    get publishEvents() { reads.push("publishEvents"); return false },
+    get workTime() { reads.push("workTime"); return false },
+  }
+  try {
+    openEffects(new ModelRegistry(), undefined, undefined, direct as never)
+    expect.unreachable()
+  } catch (error) {
+    expect(error).toBe(reason)
+  }
+  expect(reads).toEqual(["observation", "logger", "exactStreamLimit"])
+})
+
+it("keeps separate conversation and session reads when building the provider correlation", () => {
+  const reads: string[] = []
+  const direct = {
+    get agentId() { reads.push("agent"); return "agent" },
+    get runId() { reads.push("run"); return "run" },
+    get traceId() { reads.push("trace"); return "trace" },
+    get parentSpanId() { reads.push("parent"); return "parent" },
+    get conversationId() { reads.push("conversation"); return String(reads.length) },
+  }
+  const port = openEffects(new ModelRegistry(), undefined, undefined, direct as never).model
+  expect(port.invocationContextForProvider()?.correlation).toMatchObject({ conversationId: "5", sessionId: "6" })
+  expect(reads).toEqual(["agent", "run", "trace", "parent", "conversation", "conversation", "run", "conversation"])
+})
+
+it("propagates the host's strict-mode error when tools cannot be deleted", async () => {
+  const target = Object.defineProperty({ ...config, signal: new AbortController().signal },
+    "tools", { value: [], configurable: false })
+  const port = engine.runEffects(new ModelRegistry(), target, [])
+  let expected: TypeError | undefined
+  try { delete (target as { tools?: unknown }).tools } catch (error) { expected = error as TypeError }
+  try {
+    expect(expected).toBeInstanceOf(TypeError)
+    expect(() => port.projectProgramTools([])).toThrow(expected!)
+  } finally { await port.close() }
+})
+
+it("requires an iterator when appending a question to a captured tool list", async () => {
+  const reads: string[] = []
+  const tools = {
+    get [Symbol.iterator]() { reads.push("iterator"); return undefined },
+    get length() { reads.push("length"); return 0 },
+  }
+  const direct = { programHost: { question: {} }, captureRequestCatalog: () => ({ tools, allSchemas: [] }) }
+  const { effects } = openEffects(undefined, undefined, undefined, direct as never)
+  try {
+    const reply = await effects.perform({ kind: "captureModelCatalog", id: 1 } as never)
+    expect(reply.kind).toBe("failure")
+    expect(effects.errors[0]).toBeInstanceOf(TypeError)
+    expect(reads).toEqual(["iterator"])
+  } finally { await effects.close() }
 })

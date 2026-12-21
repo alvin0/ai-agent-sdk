@@ -125,7 +125,7 @@ fn capture_callback<J: Js>(js: J, state: &J::Value, queue: &Queue) -> JsResult<J
     bind_callback(js, state, move |[data, _, event]| {
         let writer = js.get_static(&data, "writer")?;
         let caps = js.get_static(&js.get_static(&data, "hooks")?, "embeddingHooks")?;
-        if !js.truthy(&js.call_static(&caps, "localData", std::slice::from_ref(&event))?) {
+        if !crate::js_glue::run_effects::embedding::observation::local_data(js, &caps, &event)? {
             js.call_static(&writer, "release", &[])?;
             js.call_static(&js.get_static(&data, "port")?, "capture", &[event])?;
         } else {

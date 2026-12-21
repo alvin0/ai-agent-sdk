@@ -19,7 +19,7 @@ import type { runPipelineTimer } from './run-pipeline-timer.ts'
 import type { GenerateOptions } from '../../contract/index.ts'
 import type { ModelRegistry } from '../../runtime/registry.ts'
 import type { RunCapabilities } from './run-capabilities.ts'
-import type { runModelPort } from './run-engine-model.ts'
+import type { ModelPort } from './run-engine-model.ts'
 import type { HookContext } from './run-engine-effects.ts'
 import type { runWorkClock } from './run-work-clock.ts'
 import type { runObservationEffects } from './run-observation-effects.ts'
@@ -102,7 +102,7 @@ export interface EffectLease extends ToolLease {
   registry: ModelRegistry
   request: Omit<GenerateOptions, 'messages'>
   direct: RunCapabilities | undefined
-  model: ReturnType<typeof runModelPort>
+  model: ModelPort
   work: ReturnType<typeof runWorkClock> | undefined
   observer: ReturnType<typeof runObservationEffects> | undefined
   remember: (args: number, snapshot: NonNullable<HookContext['snapshot']>) => void

@@ -1,7 +1,9 @@
 //! Embedding receipts use opaque JS capabilities for vectors and cache entries.
 //! The scheduler gets only indexes, counts and measured costs.
 pub(in crate::js_glue) mod lease;
+pub(in crate::js_glue) mod observation;
 mod operation;
+mod planner;
 mod vectors;
 use super::{Js, JsResult, Type};
 
@@ -9,6 +11,9 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let at = |k| js.get_static(args, k);
     let input = at("2")?;
     match js.text(&at("1")?).as_deref() {
+        Some("captureEvent") => observation::capture(js, args),
+        Some("planner") => planner::open(js, input),
+        Some("measureItem") => planner::measure(js, &input, at("3")?, at("4")?),
         Some("captureVectors") => vectors::capture(js, &input),
         Some("projectVectors") => vectors::project(js, input, at("3")?, at("4")?),
         Some("defaults") => defaults(js, args, input),

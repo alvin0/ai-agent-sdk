@@ -1,4 +1,5 @@
 use super::{Catalog, Features, Js, JsResult, Open, Request};
+use crate::js_glue::callback::member;
 impl<J: Js> Open<J> {
     pub(super) fn catalog(&self, pinned: J::Value) -> JsResult<J, Catalog<J::Value>> {
         let js = self.js;
@@ -9,11 +10,7 @@ impl<J: Js> Open<J> {
             pinned.clone()
         };
         let catalog = if js.truthy(&table) {
-            js.call_static(
-                &js.global_value("Array")?,
-                "from",
-                &[js.call_static(&table, "values", &[])?],
-            )?
+            member(js, &js.global_value("Array")?, "from")?(&[js.call_static(&table, "values", &[])?])?
         } else {
             js.array(&[])?
         };
@@ -29,14 +26,10 @@ impl<J: Js> Open<J> {
         let js = self.js;
         let schemas = js.call_static(tools, "map", &[js.get_static(&self.ports, "toolSchema")?])?;
         if js.truthy(&self.flag("selfCheck")?) {
-            js.call_static(&schemas, "push", &[self.call("selfCheckSchema", &[])?])?;
+            member(js, &schemas, "push")?(&[self.call("selfCheckSchema", &[])?])?;
         }
         if js.truthy(&self.plan("ask")?) {
-            js.call_static(
-                &schemas,
-                "push",
-                &[self.call("clarificationSchema", &[self.flag("interactive")?])?],
-            )?;
+            member(js, &schemas, "push")?(&[self.call("clarificationSchema", &[self.flag("interactive")?])?])?;
         }
         let native = self.option("nativeTools")?;
         let all = if js.nullish(&native) {
@@ -121,9 +114,10 @@ impl<J: Js> Open<J> {
             forced,
             ..
         } = prepared;
-        self.call(
-            "turnCatalog",
-            &[js.record_static(&[
+        super::super::engine::turn_catalog(
+            js,
+            js.record_static(&[
+                ("host", self.ports.clone()),
                 ("table", table),
                 ("pinned", pinned),
                 ("programs", programs.clone()),
@@ -134,7 +128,7 @@ impl<J: Js> Open<J> {
                 ("request", request.clone()),
                 ("bytes", self.flag("requestBytes")?),
                 ("forcedSystem", forced.clone()),
-            ])?],
+            ])?,
         )
     }
     pub(super) fn command(&self, ids: &J::Value, catalog_host: &J::Value, features: Features<J::Value>) -> JsResult<J> {
@@ -184,7 +178,7 @@ impl<J: Js> Open<J> {
     ) -> JsResult<J, ()> {
         let js = self.js;
         let surface = if inline {
-            js.get_static(&self.call("runProfile", &[])?, "inlineSurface")?
+            js.string("agent-inline")
         } else {
             js.undefined()
         };

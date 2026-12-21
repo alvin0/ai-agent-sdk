@@ -1,3 +1,4 @@
+import { toolFlow } from "./tool-host-contract.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import type { SdkLogger } from "../../logging/types.ts"
 import type { ToolCallContext } from "../../agent/tool/pipeline-contract.ts"
@@ -54,10 +55,9 @@ export function toolHandles(
   function forget(slot: number, head?: number): void {
     if (argumentsBook) for (const id of argumentsBook.retire(slot, head)) prepared.delete(id)
   }
-  function capability(id: number, source = prepared) {
-    const value = source.get(id)
-    if (value === undefined) return effectReceipt<Capability>("missingArgument", source === prepared)
-    return value
+  const lease = { prepared, missing: (live: boolean) => effectReceipt<Capability>("missingArgument", live) }
+  function capability(id: number, source = prepared): Capability {
+    return toolFlow("capability", source.get(id), source, lease)
   }
   function store(value: Capability): number {
     if (!argumentsBook) {
@@ -90,7 +90,7 @@ export function toolHandles(
     try {
       const pending = runToolDeadline(executionSignal, deadline, tool.tool.name, teardown(),
         (signal, expiry, wait) => {
-          if (programs?.closes.has(slot)) programs.deadlines.set(slot, wait)
+          toolFlow("link", programs, slot, wait)
           return execute(tool, turn, step, signal, expiry, callbacks())
         })
       if (!(pending instanceof Promise)) return pending

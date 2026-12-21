@@ -6,7 +6,7 @@ import { captureManaged } from '../../../packages/core/src/internal/rust-host/ru
 import { prepareSources } from '../../../packages/core/src/internal/rust-host/run-callbacks.ts'
 import { sessionHooks, turnHooks } from '../../../packages/core/src/internal/rust-host/run-hook-facts.ts'
 import { validRunGuards } from '../../../packages/core/src/internal/rust-host/run-engine.ts'
-import { admissionPayload, type LifecycleAdmission } from '../../../packages/core/src/internal/rust-host/run-admission-payload.ts'
+import { performLifecycleAdmission, type LifecycleAdmission } from '../../../packages/core/src/internal/rust-host/run-lifecycle-admission.ts'
 
 it('preserves callback receivers, synchronous entry and the ordered public context', async () => {
   const received: unknown[] = []
@@ -47,15 +47,27 @@ it('keeps parse and user validation failure distinct from a missing host capabil
   expect(() => effectReceipt<{ valid: boolean }>('callback', input, undefined)).toThrow('Missing output validator')
 })
 
-it('projects both stop variants without dropping false or leaking private worker fields', () => {
+it('projects both stop variants without dropping false or leaking private worker fields', async () => {
+  async function admissionPayload(request: LifecycleAdmission, identity: { conversationId: string }) {
+    const handler = vi.fn((_input: Record<string, unknown>) => ({}))
+    const registration = { callbacks: [{ handler }] } as unknown as Parameters<typeof performLifecycleAdmission>[0]
+    await performLifecycleAdmission(registration, { request, ...identity }, new AbortController().signal)
+    expect(handler).toHaveBeenCalledOnce()
+    const { signal, hookEventName, ...payload } = handler.mock.calls[0]![0]
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(hookEventName).toBe(request.wave.event)
+    return payload
+  }
   for (const stopHookActive of [false, true]) {
     const tail = { lastAssistantMessage: 'done', stopHookActive }
     const worker = { agentId: 'a', agentType: 'test', task: 'private' }
-    const wave = {} as LifecycleAdmission['wave']
+    const wave: LifecycleAdmission['wave'] = {
+      event: 'Stop', handlers: [{ fields: [], id: 0, timeoutMs: 100, background: false, matchRegex: false }],
+    }
     const identity = { conversationId: 'session' }
-    expect(admissionPayload({ wave, payload: { kind: 'stop', reason: 'end', ...tail } }, identity))
+    expect(await admissionPayload({ wave, payload: { kind: 'stop', reason: 'end', ...tail } }, identity))
       .toStrictEqual({ ...identity, reason: 'end', ...tail })
-    expect(admissionPayload({ wave, payload: { kind: 'lifecycle', intent: { kind: 'subagentStop', worker, ...tail } } }, identity))
+    expect(await admissionPayload({ wave, payload: { kind: 'lifecycle', intent: { kind: 'subagentStop', worker, ...tail } } }, identity))
       .toStrictEqual({ ...identity, agentId: 'a', agentType: 'test', ...tail })
   }
 })

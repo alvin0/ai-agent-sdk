@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { sessionSystemInstructions } from '../../../packages/core/src/internal/rust-host/agent-session-system-instructions.ts'
-import { receiptScope } from '../../../packages/core/src/internal/rust-host/run-entry.ts'
+import { nextSessionCommand } from '../../../packages/core/src/internal/rust-host/run-publication.ts'
 
 type Input = Parameters<typeof sessionSystemInstructions>[0]
 
@@ -44,6 +44,14 @@ it('publishes final model accounting even when another receipt requests a sequen
   const eof = { kind: 'model', id: 4, chunks: [], eof: true } as const
   const finished = { ...eof, chunks: [] }
   const drain = { kind: 'failure', id: 3, error: 0, diagnostic: { type: 'Error', message: 'error' } } as const
-  expect(receiptScope(receiptScope('retain', drain), finished)).toBe('model')
-  expect(receiptScope(receiptScope('retain', finished), drain)).toBe('model')
+  for (const replies of [[drain, finished], [finished, drain]]) {
+    const effects = {
+      retireToolTimers() {}, publishDetached() {}, stamp() {}, takeBackground() {},
+      takeObservationReceipt: () => 'lease', modelReport: 'final',
+      resume: (_: unknown, apply: (values: unknown) => unknown) => apply(replies),
+    }
+    expect(nextSessionCommand({ step: { effects: [] } } as unknown as Parameters<typeof nextSessionCommand>[0],
+      effects as unknown as Parameters<typeof nextSessionCommand>[1]))
+      .toMatchObject({ kind: 'resume', input: { replies, modelReport: 'final', providerSequence: 'lease' } })
+  }
 })

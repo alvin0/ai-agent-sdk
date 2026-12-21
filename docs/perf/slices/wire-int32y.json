@@ -1,0 +1,74 @@
+{
+  "tool-dispatch": {
+    "native": 736,
+    "wasm": 501,
+    "named": {
+      "native": 8,
+      "wasm": 9
+    }
+  },
+  "tool-around": {
+    "native": 786,
+    "wasm": 542,
+    "named": {
+      "native": 8,
+      "wasm": 9
+    }
+  },
+  "agent-wrapped": {
+    "native": 1690,
+    "wasm": 484,
+    "named": {
+      "native": 156,
+      "wasm": 164
+    }
+  },
+  "program-4": {
+    "native": 1456,
+    "wasm": 828,
+    "named": {
+      "native": 30,
+      "wasm": 31
+    }
+  },
+  "agent-3x4": {
+    "native": 910,
+    "wasm": 484,
+    "named": {
+      "native": 51,
+      "wasm": 53
+    }
+  },
+  "team-3": {
+    "native": 907,
+    "wasm": 418,
+    "named": {
+      "native": 64,
+      "wasm": 67
+    }
+  },
+  "team-12": {
+    "native": 1447,
+    "wasm": 445,
+    "named": {
+      "native": 136,
+      "wasm": 139
+    }
+  },
+  "reuse": {
+    "native": 41,
+    "wasm": 3,
+    "named": {
+      "native": 5,
+      "wasm": 5
+    }
+  },
+  "embedMany": {
+    "native": 3843,
+    "wasm": 3294,
+    "named": {
+      "native": 32,
+      "wasm": 33
+    }
+  }
+}

@@ -169,7 +169,7 @@ impl<J: Js> Open<J> {
             )?,
         )?;
         js.set_static(command, "modelHost", &js.get_static(&effects, "modelHost")?)?;
-        self.call("connect", std::slice::from_ref(&self.resources))
+        super::engine::channel(js, &self.resources, &self.ports, &self.options)
     }
 }
 pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {

@@ -79,16 +79,6 @@ export function policyLifetime(kind: string) {
   if ((kind === 'toolPolicy') || (kind === 'lifecycleAdmission')) return 'keep' as const
   return 'close' as const
 }
-export function receiptScope(scope: 'retain' | 'sequence' | 'model', reply: Completion) {
-  if (scope === 'model') return 'model' as const
-  if (scope === 'sequence') {
-    if ((reply.kind === 'modelClosed') || (reply.kind === 'model' && reply.eof)) return 'model' as const
-    return 'sequence' as const
-  }
-  if ((reply.kind === 'modelClosed') || (reply.kind === 'model' && reply.eof)) return 'model' as const
-  if ((reply.kind === 'maintenanceComplete') || (reply.kind === 'failure')) return 'sequence' as const
-  return 'retain' as const
-}
 const plansStreamEntry = new Uint8Array([
   0, 1, 1, 1, 2, 3, 3, 3, 0, 1, 1, 1, 6, 7, 7, 7,
 ])

@@ -1,7 +1,9 @@
 pub(super) mod binding;
 mod compactor;
 mod construction;
+pub(super) mod flow;
 mod lifecycle;
+pub(super) mod managed;
 pub(super) mod options;
 pub(super) mod run_options;
 pub(super) mod setup;

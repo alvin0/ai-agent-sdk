@@ -1,0 +1,38 @@
+{
+  "tool-dispatch": {
+    "native": 1472,
+    "wasm": 1002
+  },
+  "tool-around": {
+    "native": 1572,
+    "wasm": 1084
+  },
+  "agent-wrapped": {
+    "native": 3380,
+    "wasm": 968
+  },
+  "program-4": {
+    "native": 2912,
+    "wasm": 1656
+  },
+  "agent-3x4": {
+    "native": 1820,
+    "wasm": 968
+  },
+  "team-3": {
+    "native": 1814,
+    "wasm": 836
+  },
+  "team-12": {
+    "native": 2894,
+    "wasm": 890
+  },
+  "reuse": {
+    "native": 82,
+    "wasm": 6
+  },
+  "embedMany": {
+    "native": 7686,
+    "wasm": 6588
+  }
+}

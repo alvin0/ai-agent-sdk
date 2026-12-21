@@ -10,26 +10,8 @@ pub type Pending<V> = (V, Box<dyn FnOnce(bool, V)>);
 // the statically compiled functions and their private operation names.
 pub type Entry<J> = fn(J, [<J as Js>::Value; 3]) -> JsResult<J>;
 
-pub struct EntryCache<V>(std::cell::RefCell<std::collections::HashMap<(&'static str, usize), V>>);
-
-impl<V> Default for EntryCache<V> {
-    fn default() -> Self {
-        Self(Default::default())
-    }
-}
-
-impl<V: Clone + 'static> EntryCache<V> {
-    pub fn get<J: Js<Value = V>>(&self, js: J, name: &'static str, entry: Entry<J>) -> JsResult<J> {
-        let key = (name, entry as usize);
-        if let Some(value) = self.0.borrow().get(&key) {
-            return Ok(value.clone());
-        }
-        let function = js.function(move |args| entry(js, args))?;
-        self.0.borrow_mut().insert(key, function.clone());
-        Ok(function)
-    }
-}
-
+mod cache;
+pub use cache::{EntryCache, Type};
 pub trait Js: Copy + 'static {
     /// Standalone companions drive JS-backed tasks with Call and Sleep only.
     /// Exclude the Core provider, retry and HTTP implementations from those modules.
@@ -37,6 +19,24 @@ pub trait Js: Copy + 'static {
     type Value: Clone + 'static;
     type Error: 'static;
     type Callback: 'static;
+
+    /// Prefer direct key arguments for wide, single-pass projections.
+    /// Only affects this callback scope, never nested calls into the addon.
+    fn prefer_named_properties(self) {}
+    fn member_diagnostic(self, install: Option<Self::Value>) -> Option<Self::Value>;
+    fn member_failure(self, method: &Self::Value, key: &str, error: Self::Error) -> JsResult<Self> {
+        if self.type_of(method) == Type::Function {
+            return Err(error);
+        }
+        let Some(diagnostic) = self.member_diagnostic(None) else {
+            return Err(error);
+        };
+        self.invoke(
+            &diagnostic,
+            &self.undefined(),
+            &[method.clone(), self.string(key), self.boolean(true)],
+        )
+    }
 
     fn global(self) -> JsResult<Self>;
     fn undefined(self) -> Self::Value;
@@ -63,6 +63,22 @@ pub trait Js: Copy + 'static {
     }
     fn get_object_static(self, target: &Self::Value, key: &'static str) -> JsResult<Self> {
         self.get_static(target, key)
+    }
+    /// Ordered reads from a known object. No enumeration, short-circuit on the
+    /// first throwing getter. Carriers may borrow the receiver once for the group.
+    fn read_slots<const N: usize>(
+        self,
+        object: &Self::Value,
+        keys: [&'static str; N],
+    ) -> JsResult<Self, [Self::Value; N]> {
+        let mut values = std::array::from_fn(|_| self.undefined());
+        for (slot, key) in values.iter_mut().zip(keys) {
+            *slot = self.get_object_static(object, key)?;
+        }
+        Ok(values)
+    }
+    fn write_slot(self, target: &Self::Value, key: &'static str, value: &Self::Value) -> JsResult<Self, ()> {
+        self.set_static(target, key, value)
     }
     /// Private trampoline slots must never resolve a prototype property.
     fn owns_slot(self, target: &Self::Value, key: &'static str) -> JsResult<Self, bool> {
@@ -164,7 +180,9 @@ pub trait Js: Copy + 'static {
     }
 
     fn call(self, target: &Self::Value, key: &str, args: &[Self::Value]) -> JsResult<Self> {
-        self.invoke(&self.get(target, key)?, target, args)
+        let function = self.get(target, key)?;
+        self.invoke(&function, target, args)
+            .or_else(|e| self.member_failure(&function, key, e))
     }
 
     fn global_value(self, key: &str) -> JsResult<Self> {
@@ -262,6 +280,7 @@ pub trait Js: Copy + 'static {
             Ok(self.undefined())
         } else {
             self.invoke(&function, target, args)
+                .or_else(|e| self.member_failure(&function, key, e))
         }
     }
 
@@ -364,16 +383,4 @@ pub trait Js: Copy + 'static {
         }
         Ok(values)
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Type {
-    Undefined,
-    Null,
-    Boolean,
-    Number,
-    String,
-    Object,
-    Function,
-    Other,
 }

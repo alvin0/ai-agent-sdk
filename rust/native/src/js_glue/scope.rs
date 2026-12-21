@@ -155,7 +155,6 @@ thread_local! {
 pub(super) struct Frame {
     open: bool,
 }
-
 impl Frame {
     fn close(&mut self) {
         if !std::mem::replace(&mut self.open, false) {
@@ -169,13 +168,11 @@ impl Frame {
         }
     }
 }
-
 impl Drop for Frame {
     fn drop(&mut self) {
         self.close();
     }
 }
-
 impl Node {
     pub(super) fn enter(env: sys::napi_env) -> (Self, Frame) {
         let node = Self(env);
@@ -194,6 +191,13 @@ impl Node {
         (node, Frame { open: true })
     }
 
+    pub(super) fn use_named_properties(self) {
+        FRAMES.with_borrow_mut(|frames| {
+            if let Some(frame) = frames.last_mut().filter(|frame| frame.env == self.0) {
+                frame.keys = super::property::Local::new(None);
+            }
+        });
+    }
     pub(super) fn cached_key(self, key: &str) -> JsResult<Self, Option<sys::napi_value>> {
         use super::property::Lookup;
         if key.len() > 48 || key.as_bytes().contains(&0) {
@@ -361,7 +365,6 @@ impl Drop for WeakFunction {
         unsafe { sys::napi_delete_reference(self.0.0, self.1) };
     }
 }
-
 impl WeakFunction {
     fn get(&self) -> JsResult<Node, Option<Value>> {
         let mut raw = ptr::null_mut();

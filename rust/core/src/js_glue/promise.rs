@@ -163,6 +163,39 @@ impl<J: Js> Scope<J> {
         Ok(())
     }
 
+    /// Carry the suspended frame as a JS bound argument. Only the reaction owns
+    /// that edge while pending, so an unreachable promise/run cycle is collectible.
+    pub async fn wait_bound(&self, value: J::Value, frame: J::Value) -> JsResult<J, (J::Value, J::Value)> {
+        let reply = Rc::new(RefCell::new(None));
+        self.bind_frame(value, frame, Rc::clone(&reply))?;
+        poll_fn(|_| reply.take().map_or(Poll::Pending, Poll::Ready)).await
+    }
+    fn bind_frame(&self, value: J::Value, frame: J::Value, reply: FrameReply<J>) -> JsResult<J, ()> {
+        let js = self.js;
+        let job = self
+            .job
+            .upgrade()
+            .ok_or_else(|| js.error("Error", "No JavaScript job to resume"))?;
+        let pending = Rc::new(Cell::new(Some((job, reply))));
+        let success = Rc::clone(&pending);
+        let resolve = js.function(move |[owner, value, _]| {
+            if let Some((job, reply)) = success.take() {
+                reply.replace(Some(Ok((owner, value))));
+                job.poll();
+            }
+            Ok(js.undefined())
+        })?;
+        let fulfilled = js.call_static(&resolve, "bind", &[js.undefined(), frame])?;
+        let rejected = js.function(move |[reason, ..]| {
+            if let Some((job, reply)) = pending.take() {
+                reply.replace(Some(Err(js.throw(reason))));
+                job.poll();
+            }
+            Ok(js.undefined())
+        })?;
+        js.observe_promise(value, [fulfilled, rejected])
+    }
+
     // JavaScript reactions resume this local future on its owning thread.
     // Drop the awaited handle before suspending so it can be collected.
     pub async fn wait_result(&self, value: JsResult<J>) -> JsResult<J> {
@@ -194,6 +227,7 @@ impl<J: Js> Scope<J> {
     }
 }
 
+type FrameReply<J> = Rc<RefCell<Option<JsResult<J, (<J as Js>::Value, <J as Js>::Value)>>>>;
 type Reply<J> = Rc<RefCell<Option<JsResult<J>>>>;
 
 // No discriminator crosses JS. Each branch takes the same one-shot slot,
@@ -207,6 +241,7 @@ fn reaction<J: Js>(js: J, pending: Continuation<J>) -> JsResult<J, [J::Value; 2]
                 return Ok(js.undefined());
             };
             reply.replace(Some(if failed { Err(js.throw(value)) } else { Ok(value) }));
+            js.prefer_named_properties();
             job.poll();
             Ok(js.undefined())
         })

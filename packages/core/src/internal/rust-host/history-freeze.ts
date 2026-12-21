@@ -115,10 +115,10 @@ export class FrozenEntries {
     this.cached = undefined
     this.rows.push(row)
     for (const object of objects) Object.freeze(object)
-    if (Object.hasOwn(row.event, 'message') && 'message' in row.event) {
-      this.nodes.push(Object.freeze({ seq: row.seq, message: row.event.message }))
-    }
-    return row
+  }
+
+  publishNode(seq: number, message: HistorySurfaceNode['message']) {
+    this.nodes.push(Object.freeze({ seq, message }))
   }
 
   clear() {

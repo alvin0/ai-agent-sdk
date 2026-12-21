@@ -32,6 +32,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "errorPolicy" => inspect::error_policy(js, &hooks, [at("0")?, at("1")?, at("2")?]),
         "scalar" => Ok(scalar(js, at("0")?)),
         "safeError" => inspect::safe_error(js, &hooks, at("0")?, &at("1")?),
+        "toolSchema" => json::schema(js, [at("0")?, at("1")?, at("2")?], hooks),
         "jsonValue" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], false),
         "jsonObject" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], true),
         "validateErrorFacts" => facts::validate(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?, at("4")?]),
@@ -49,6 +50,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "agentModeValue" => validation::mode(js, &hooks, at("0")?),
         "agentMaxTurns" => validation::max_turns(js, &hooks, at("0")?),
         "agentTask" => agent_task::run(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?, at("4")?, at("5")?]),
+        "mcpServer" => mcp_bridge::server(js, &hooks, at("0")?),
         "mcpServerBridge" => mcp_bridge::bridge(js, &hooks, at("0")?),
         "integrationBegin" | "integrationPair" => integration::begin(
             js,

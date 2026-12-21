@@ -1,6 +1,16 @@
 use super::{Js, JsResult, Open, Type};
 
 impl<J: Js> Open<J> {
+    fn detached(&self, engine: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let take = js.entry("takeDetachedAround", |j, [e, id, _]| {
+            if !j.truthy(&j.get_static(&e, "takeDetachedAround")?) {
+                return Err(j.error("Error", "Missing detached tool continuation binding"));
+            }
+            j.call_static(&e, "takeDetachedAround", &[id])
+        })?;
+        js.call_static(&take, "bind", &[js.undefined(), engine])
+    }
     fn fresh_id(&self, value: J::Value) -> JsResult<J> {
         if self.js.nullish(&value) {
             self.call("runTraceId", &[])
@@ -124,7 +134,7 @@ impl<J: Js> Open<J> {
         }
         for policy in js.elements(&policies)? {
             if !js.is_undefined(&js.get_static(&policy, "around")?) {
-                set("takeDetachedAround", self.call("detached", &[engine])?)?;
+                set("takeDetachedAround", self.detached(engine)?)?;
                 break;
             }
         }
@@ -169,10 +179,7 @@ impl<J: Js> Open<J> {
         if js.type_of(&rendering) == Type::Function {
             set("renderToolError", rendering)?;
         }
-        set(
-            "publishEvents",
-            js.get_static(&self.call("runProfile", &[])?, "publish")?,
-        )?;
+        set("publishEvents", js.boolean(true))?;
         set("userInput", broker)?;
         set("exactStreamLimit", self.flag("exact")?)?;
         set("requiresReport", self.flag("report")?)?;

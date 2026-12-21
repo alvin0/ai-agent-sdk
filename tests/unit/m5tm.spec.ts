@@ -100,3 +100,34 @@ it('hydrates absolute progress and a single detached rejection with one request 
   expect(view.next).toBe(4)
   expect(read).toHaveBeenCalledOnce()
 })
+
+it('keeps request controls across live refresh and reads the source method with its receiver', () => {
+  const owner = {} as Parameters<typeof attachTeamCatalog>[0]
+  const reads: string[] = []
+  let name = 'one'
+  attachTeamCatalog(owner, () => {
+    reads.push(name)
+    return JSON.stringify([{ tool: 'wait', handler: 'control', schema: { name, parameters: {} } }])
+  }, vi.fn())
+  const signal = new AbortController().signal
+  const app = {
+    get experimentalForRequest() {
+      reads.push('get')
+      return function (this: unknown, current: AbortSignal) {
+        expect(this).toBe(app)
+        expect(current).toBe(signal)
+        reads.push('call')
+        return app
+      }
+    },
+    names: () => [], schemas: () => [], has: () => false, get: () => undefined,
+  }
+  const live = managedSessionCatalog(owner, app as never)!
+  const view = live.experimentalForRequest!(signal)
+  name = 'two'
+  expect(live.names()).toEqual(['two'])
+  expect(view.names()).toEqual(['one'])
+  expect(view.has('one')).toBe(true)
+  expect(view.get('two')).toBeUndefined()
+  expect(reads).toEqual(['one', 'get', 'call', 'two'])
+})

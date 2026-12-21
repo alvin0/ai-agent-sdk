@@ -48,7 +48,7 @@ pub(in crate::run_engine::session) fn lifecycle([registered, one_shot, configure
     }
 }
 
-pub(super) fn idle([pending, signal, aborted]: [bool; 3]) -> &'static str {
+pub(crate) fn idle([pending, signal, aborted]: [bool; 3]) -> &'static str {
     match (pending, signal, aborted) {
         (false, _, _) => "inactive",
         (true, false, _) => "settle",
@@ -100,7 +100,7 @@ pub(super) fn history_attachment([shared, exposed, supplied, retention]: [bool; 
     }
 }
 
-pub(super) fn release_plan([cancel, reset, sealed, closing, active]: [bool; 5]) -> &'static str {
+pub(crate) fn release_plan([cancel, reset, sealed, closing, active]: [bool; 5]) -> &'static str {
     if cancel {
         return if active { "cancel" } else { "released" };
     }

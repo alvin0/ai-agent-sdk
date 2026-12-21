@@ -9,6 +9,7 @@ mod history;
 mod history_view;
 mod hook_timing;
 mod host_access;
+pub(crate) use host_access::leases::{idle, release_plan};
 mod host_member_outcome;
 mod injection;
 mod input;

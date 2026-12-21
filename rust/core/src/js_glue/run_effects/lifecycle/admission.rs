@@ -1,6 +1,6 @@
 //! Resolve the hook identity once. The lifecycle signal belongs to the
 //! registration and outlives individual foreground requests.
-use super::{Js, JsResult, live};
+use super::{Js, JsResult};
 
 pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let at = |k| js.get_static(args, k);
@@ -9,6 +9,11 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
     let signal = at("3")?;
     let identity = at("4")?;
     let teardown = at("5")?;
+    let teardown = if js.is_undefined(&teardown) {
+        js.boolean(false)
+    } else {
+        teardown
+    };
     let decoder = at("6")?;
     let ports = at("7")?;
     let request = js.get_static(&effect, "request")?;
@@ -28,7 +33,7 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
         }
     }
     let wave = js.get_static(&request, "wave")?;
-    let payload = live::invoke(js, (&decoder, &ports), "admissionPayload", &[request, selected])?;
+    let payload = payload(js, &request, selected)?;
     let parameters = js.record_static(&[
         ("wave", wave),
         ("payload", payload),
@@ -50,4 +55,59 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
             ports,
         ])?,
     )
+}
+
+fn payload<J: Js>(j: J, request: &J::Value, out: J::Value) -> JsResult<J> {
+    let p = j.get_static(request, "payload")?;
+    let kind = j.text(&j.get_static(&p, "kind")?);
+
+    let assign = |name, value| j.set_static(&out, name, &value);
+    let field = |name| assign(name, j.get_static(&p, name)?);
+    match kind.as_deref() {
+        Some("notification") => {
+            field("notificationType")?;
+            field("message")?;
+        }
+        Some("stopFailure") => {
+            field("reason")?;
+            assign("error", j.get_static(&j.get_static(&p, "reason")?, "failure")?)?;
+        }
+        Some("stop") => {
+            field("reason")?;
+            field("lastAssistantMessage")?;
+            field("stopHookActive")?;
+        }
+        Some("userPromptSubmit") => {
+            field("prompt")?;
+            field("message")?;
+        }
+        _ => {
+            let intent = j.get_static(&p, "intent")?;
+            let get = |name| j.get_static(&intent, name);
+            let nested = |key, name| j.get_static(&get(key)?, name);
+            match j.text(&get("kind")?).as_deref() {
+                Some("subagentStart") => j.spread(&out, get("worker")?)?,
+                Some("subagentStop") => {
+                    assign("agentId", nested("worker", "agentId")?)?;
+                    assign("agentType", nested("worker", "agentType")?)?;
+                    assign("lastAssistantMessage", get("lastAssistantMessage")?)?;
+                    assign("stopHookActive", get("stopHookActive")?)?;
+                }
+                Some("end") => assign("reason", get("reason")?)?,
+                Some("start") => assign("source", get("source")?)?,
+                Some("instructionsLoaded") => {
+                    assign("source", get("id")?)?;
+                    assign("loadReason", get("loadReason")?)?;
+                }
+                Some("preModelSwitch" | "postModelSwitch") => {
+                    assign("fromProvider", nested("from", "provider")?)?;
+                    assign("fromModel", nested("from", "model")?)?;
+                    assign("toProvider", nested("to", "provider")?)?;
+                    assign("toModel", nested("to", "model")?)?;
+                }
+                _ => return Ok(j.undefined()),
+            }
+        }
+    }
+    Ok(out)
 }

@@ -304,6 +304,9 @@ fn replacement<J: Js>(js: J, op: &J::Value) -> JsResult<J> {
 pub(super) fn published<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let items = js.get_static(args, "0")?;
     let identities = js.get_static(args, "1")?;
+    reuse_items(js, &items, identities)
+}
+pub(super) fn reuse_items<J: Js>(js: J, items: &J::Value, identities: J::Value) -> JsResult<J> {
     let pick = js.function(move |[item, _, _]| {
         let prior = js.call_static(&identities, "get", &[js.get_static(&item, "id")?])?;
         if js.is_undefined(&prior) {
@@ -316,5 +319,5 @@ pub(super) fn published<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         }
         Ok(prior)
     })?;
-    js.call_static(&items, "map", &[pick])
+    js.call_static(items, "map", &[pick])
 }

@@ -5,7 +5,7 @@
 const PLAIN_DEPTH: u32 = 64;
 
 #[path = "graph_flags.rs"]
-mod flags;
+pub(crate) mod flags;
 use flags::*;
 
 const SCALAR: u32 = NON_FINITE | UNDEFINED | BIGINT | FUNCTION | SYMBOL;

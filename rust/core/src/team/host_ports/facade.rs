@@ -11,13 +11,6 @@ pub(super) fn dispatch(op: &str, f: &Value) -> Result<Value, Fault> {
                 "run"
             }
         }
-        "teamPortFacadeSignal" => {
-            if f["progress"] == true && f["aborted"] == false {
-                "subscribe"
-            } else {
-                "skip"
-            }
-        }
         "teamPortFacadeCleanup" => {
             if f["aborted"] == true {
                 "close"
@@ -29,13 +22,6 @@ pub(super) fn dispatch(op: &str, f: &Value) -> Result<Value, Fault> {
         "teamPortFacadeTicket" => decision::host_wait(decode(f)?),
         "teamPortFacadeDelivery" => decision::delivery_lease(decode(f)?),
         "teamPortFacadeReply" => decision::publish_delivery(decode(f)?),
-        "teamPortFacadeObserve" => {
-            let [callable, empty, remove, removed, closed] = decode::<[bool; 5]>(f)?;
-            if !callable {
-                return Err(Fault::new("TypeError", "team observer must be a function"));
-            }
-            decision::subscription([empty && !remove, empty && remove && removed, closed])
-        }
         "teamPortFacadeClose" => match decode::<[bool; 2]>(f)? {
             [_, true] => "retired",
             [true, false] => "cancel",

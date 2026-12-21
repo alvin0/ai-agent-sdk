@@ -3,6 +3,25 @@
 use super::{Js, JsResult, Team};
 
 impl<J: Js> Team<J> {
+    pub(super) fn forward(&self, method: &str, args: &J::Value) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        let bound = js.call(
+            &js.get(&self.hooks, "receivers")?,
+            "get",
+            std::slice::from_ref(&self.instance),
+        )?;
+        if js.is_undefined(&bound)
+            || !js.truthy(&js.call(
+                &js.global_value("Object")?,
+                "hasOwn",
+                &[bound.clone(), js.string(method)],
+            )?)
+        {
+            return Ok(None);
+        }
+        let tail = js.call(args, "slice", &[js.number(2.)])?;
+        js.call(&bound, method, &js.elements(&tail)?).map(Some)
+    }
     pub(super) fn retain_receiver(&self, method: &str, args: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let owner = &self.instance;

@@ -1,4 +1,5 @@
 mod images;
+mod initial;
 mod transaction;
 
 use super::{Js, JsResult, callback::bind_methods, executor_codec::effect_id, history_journal::Journals};
@@ -16,6 +17,9 @@ struct History<J: Js> {
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.get(args, "0")?;
     let api = js.get(args, "1")?;
+    if js.equal(&action, &js.string("initial")) {
+        return initial::open(js, api);
+    }
     if js.equal(&action, &js.string("restore")) {
         return transaction::restore(js, &api, args);
     }

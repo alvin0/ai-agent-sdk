@@ -1,9 +1,10 @@
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { ModelCallHandle } from "../../observation/report.ts"
 import type { StreamChunk } from "../../stream/index.ts"
-import type { TransportReceipt } from "./run-model-transport.ts"
+import type { AttemptUsageReport } from "../../observation/usage.ts"
 import { runModelCursor } from "./run-model-cursor.ts"
 
+type TransportReceipt = { attempts: AttemptUsageReport[]; dispatched: boolean; retry: import("../../runtime/model-stream.ts").RuntimeAdapterRegistration["retryPolicy"] }
 type ReadReceipt = { callStartedAt: number; openedAt: number; lastReadAt?: number; wakeAt?: number }
 export type ModelCompletion = { kind: "model"; id: number; chunks: StreamChunk[]; eof: boolean; wait?: ReadReceipt }
 export type ModelClosed = { kind: "modelClosed"; id: number; close:

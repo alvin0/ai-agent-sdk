@@ -1,3 +1,5 @@
+import { bindHandleMethods } from "./bind-handle-methods.ts"
+import { requireAgentRuntime } from "./agent-policy.ts"
 import { hostError, type Diagnostic, sessionDiagnostics, summaryTimer } from "./session-bindings.ts"
 import { retainSummaryReplay } from "./encoded-run-history.ts"
 import { performWire, type WireAction, type WireReply } from "./host-executor.ts"
@@ -191,7 +193,19 @@ export async function performCompaction(
     const handle = prepared.stream(summaryRequest, context)
     const iterator = handle[Symbol.asyncIterator]()
     const cursor = runModelCursor(iterator)
-    let finished = false
+    const reports = requireAgentRuntime().coreJsGlue("summaryDelivery", [{
+      bindHandleMethods, route,
+      missing: () => sessionDiagnostics().modelReceipt,
+      report: () => ({ report: handle.report }),
+      unsettled: () => ({ value: snapshotUnsettledModelCall(iterator) }),
+      finish: () => effects?.finishScope(),
+      commit: (batch: object[], providerSequence: unknown) => commit({ batch, modelReport, providerSequence }),
+    }]) as {
+      state: { finished: boolean }
+      pull(batch: unknown): Action | { report: typeof handle.report }
+      resume(): Action
+      cleanup(settled: boolean): { report: typeof handle.report } | { value: ModelCallReport | undefined } | undefined
+    }
     try {
       const result = await receive<Update>(start, {
         ...ports,
@@ -208,15 +222,11 @@ export async function performCompaction(
       async function pull() {
         const batch = await applyEffects(signal, [modelBatchSize], max => cursor.pull(max, false, () => {}), results => results?.[0])
         signal.throwIfAborted()
-        if (!batch) throw new Error(sessionDiagnostics().modelReceipt)
-        if (route.collect && batch.eof) {
-          modelReport = await handle.report
-          if (modelReport !== undefined) delivery.summaryReport?.(modelReport)
-        }
-        if (batch.error !== undefined) throw batch.error.reason
-        finished = batch.eof
-        const reply = { kind: "model", id: 0, chunks: batch.chunks, eof: batch.eof }
-        return commit({ batch: [reply], modelReport, providerSequence: batch.eof ? effects?.finishScope() : undefined })
+        const step = reports.pull(batch)
+        if (!("report" in step)) return step
+        modelReport = await step.report
+        if (modelReport !== undefined) delivery.summaryReport?.(modelReport)
+        return reports.resume()
       }
       if (result.next === "overflow") return null
       selected = result.next === "close"
@@ -233,13 +243,14 @@ export async function performCompaction(
       }
       return null
     } finally {
-      if (!finished) {
+      if (!reports.state.finished) {
         lifetime.abort(new Error(sessionDiagnostics().stopped))
         cursor.close(signal.reason)
         const cleanup = iterator.return?.()
         const settled = cleanup === undefined || await waitForSettlement(cleanup, teardownTimeoutMs)
-        if (route.collectCleanup) {
-          modelReport = settled ? await handle.report : snapshotUnsettledModelCall(iterator)
+        const receipt = reports.cleanup(settled)
+        if (receipt) {
+          modelReport = "report" in receipt ? await receipt.report : receipt.value
           if (modelReport !== undefined) delivery.summaryReport?.(modelReport)
         }
         if (!settled) {

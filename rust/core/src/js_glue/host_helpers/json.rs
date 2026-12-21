@@ -35,6 +35,7 @@ struct Snapshot<J: Js> {
     limits: J::Value,
     bound: J::Value,
     nodes: f64,
+    schema: Option<[f64; 6]>,
     seen: J::Value,
     object: J::Value,
     reflect: J::Value,
@@ -48,6 +49,7 @@ pub(super) fn snapshot<J: Js>(js: J, [value, limits, bound]: [J::Value; 3], obje
         limits,
         bound,
         nodes: 0.0,
+        schema: None,
         seen: js.new_instance("Set", &[])?,
         object: js.global_value("Object")?,
         reflect: js.global_value("Reflect")?,
@@ -70,6 +72,13 @@ impl<J: Js> Snapshot<J> {
     fn check(&self, limit: Limit, observed: f64) -> JsResult<J, ()> {
         let js = self.js;
         let (key, message) = limit.spec();
+        if let Some(bounds) = self.schema {
+            return if bounds.get(limit as usize).is_some_and(|max| observed > *max) {
+                Err(js.error("TypeError", message))
+            } else {
+                Ok(())
+            };
+        }
         let maximum = js.get_static(&self.limits, key)?;
         let accepted = if js.is_undefined(&self.bound) {
             let maximum = match js.numeric(&maximum) {
@@ -194,4 +203,75 @@ impl<J: Js> Snapshot<J> {
 /// A non-negative safe integer.
 fn safe_index(count: f64) -> bool {
     count.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&count)
+}
+
+/// Use the same descriptor walk for tools, with the intrinsics captured by
+/// the module and fixed Rust bounds. No schema values cross as JSON.
+pub(super) fn schema<J: Js>(js: J, [input, limits, definition]: [J::Value; 3], hooks: J::Value) -> JsResult<J> {
+    use crate::tool::limits::{
+        SCHEMA_ARRAY_ITEMS, SCHEMA_BYTES, SCHEMA_DEPTH, SCHEMA_FIELDS, SCHEMA_KEY_BYTES, SCHEMA_NODES,
+    };
+    use Limit::{ArrayItems, Bytes, Depth, KeyBytes, Nodes, ObjectFields};
+    let mut bounds = [
+        SCHEMA_NODES,
+        SCHEMA_DEPTH,
+        SCHEMA_ARRAY_ITEMS,
+        SCHEMA_FIELDS,
+        SCHEMA_KEY_BYTES,
+        SCHEMA_BYTES,
+    ]
+    .map(f64::from);
+    if !js.is_undefined(&limits) {
+        for (limit, bound) in [Nodes, Depth, ArrayItems, ObjectFields, KeyBytes, Bytes]
+            .into_iter()
+            .zip(&mut bounds)
+        {
+            let maximum = js.get_static(&limits, limit.spec().0)?;
+            if let Some(n) = js.numeric(&maximum) {
+                *bound = bound.min(n);
+            }
+        }
+    }
+    let mut capture = Snapshot {
+        js,
+        limits,
+        bound: js.undefined(),
+        nodes: 0.,
+        schema: Some(bounds),
+        seen: js.new_instance("Set", &[])?,
+        object: hooks.clone(),
+        reflect: hooks.clone(),
+        number: js.undefined(),
+    };
+    let snapshot = capture.clone_value(input, 0.)?;
+    let text = js.call_static(&hooks, "stringify", std::slice::from_ref(&snapshot))?;
+    capture.check(Bytes, js.utf8_bytes(&text).unwrap_or(f64::INFINITY))?;
+    if js.type_of(&snapshot) != Type::Object || js.is_array(&snapshot)? {
+        return Err(js.error("TypeError", "Expected a JSON object"));
+    }
+    publish(js, snapshot, definition)
+}
+
+fn publish<J: Js>(js: J, snapshot: J::Value, definition: J::Value) -> JsResult<J> {
+    let mut output = false;
+    let mut control = false;
+    if !js.is_undefined(&definition) {
+        let words = js.get_static(&definition, "facts")?;
+        let mut facts = [0; 12];
+        facts[0] = 10;
+        for (key, word) in ["9", "10", "11"].into_iter().zip(&mut facts[9..]) {
+            *word = crate::js_glue::executor_codec::effect_id(js, &js.get_static(&words, key)?)?;
+        }
+        if !crate::tool::definition::schema_facts(&facts).is_empty() {
+            return Err(js.throw(js.call_static(&definition, "invalid", &[])?));
+        }
+        output = js.truthy(&js.get_static(&definition, "output")?);
+        control = js.truthy(&js.get_static(&definition, "control")?);
+    }
+    let verdict = js.record_static(&[
+        ("kind", js.string("publish")),
+        ("snapshotOutput", js.boolean(output)),
+        ("markControl", js.boolean(control)),
+    ])?;
+    js.record_static(&[("snapshot", snapshot), ("verdict", verdict)])
 }

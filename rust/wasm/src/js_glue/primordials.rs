@@ -70,3 +70,20 @@ pub(super) fn global(key: &str) -> Option<JsValue> {
     };
     Some(reference.with(Clone::clone))
 }
+
+pub(super) fn invoke(function: &JsValue, receiver: &JsValue, args: &[JsValue]) -> Result<JsValue, JsValue> {
+    let apply = || apply(function, receiver, args);
+    let result = match args {
+        [] => invoke_0(function, receiver),
+        [a] => invoke_1(function, receiver, a),
+        [a, b] => invoke_2(function, receiver, a, b),
+        [a, b, c] => invoke_3(function, receiver, a, b, c),
+        [a, b, c, d] => invoke_4(function, receiver, a, b, c, d),
+        _ => return apply(),
+    };
+    if result.is_err() && !function.is_function() {
+        // Keep the usual Reflect.apply diagnostic for a non-callable value.
+        return apply();
+    }
+    result
+}

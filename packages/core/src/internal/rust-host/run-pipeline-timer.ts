@@ -1,6 +1,7 @@
 import { activeTimer } from "./run-active-timer.ts"
 import { waitForSettlement } from "../../async/index.ts"
-import { raceSettlement, expiryReason, cleanupTarget, teardownFailure } from "./tool-expiry.ts"
+import { executionTeardown, bodyTeardown } from "./run-settlement.ts"
+import { toolFlow } from "./tool-host-contract.ts"
 import { deferred } from "./executor.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 
@@ -13,28 +14,20 @@ export function runPipelineTimer(
 ) {
   const controller = new AbortController()
   const scope = runAbortScope(controller, parent)
-  let reason: Error | undefined
-  const expired = () => reason !== undefined && scope.signal.reason === reason
   const wake = deferred<undefined>()
-  const timer = activeTimer(milliseconds, () => {
-    if (parent.aborted) return
-    reason = expiryReason(milliseconds, body)
-    controller.abort(reason)
-    wake.resolve(undefined)
-  })
+  const state = {
+    controller, parent, milliseconds, signal: scope.signal, reason: undefined, wake, body,
+    teardownMs, toolName, race, finishTimeout, executionTeardown, bodyTeardown,
+  }
+  const expired = () => toolFlow<boolean>("timerCheck", state)
+  const timer = activeTimer(milliseconds, () => toolFlow<void>("timerFire", state))
   function disarm() { timer.dispose() }
   parent.addEventListener("abort", disarm, { once: true })
 
   function read<T>(invoke: (signal: AbortSignal) => T | Promise<T>,
     hold?: (reason: unknown) => Promise<unknown> | undefined,
   ): Result<T> | Promise<Result<T>> {
-    if (expired()) {
-      const cleanup = hold?.(reason)
-      return cleanup === undefined ? { kind: "expired" } : finishTimeout(cleanup)
-    }
-    const pending = invoke(scope.signal)
-    if (!(pending instanceof Promise)) return { kind: "settled", value: pending }
-    return race(pending, hold)
+    return toolFlow("timerRead", state, invoke, hold)
   }
 
   async function race<T>(
@@ -45,14 +38,11 @@ export function runPipelineTimer(
       (error: unknown) => ({ kind: "error" as const, error }),
     )
     const first = await Promise.race([settled, wake.promise])
-    return raceSettlement(first, expired, () => finishTimeout(cleanupTarget(hold?.(reason), pending)))
+    return toolFlow<Result<T>>("timerRace", state, first, { pending, hold })
   }
 
   async function finishTimeout(cleanup: Promise<unknown>): Promise<{ kind: "expired" }> {
-    if (!await waitForSettlement(cleanup, teardownMs)) {
-      throw teardownFailure(body, teardownMs, toolName, reason!)
-    }
-    return { kind: "expired" }
+    return toolFlow("timerFinish", state, await waitForSettlement(cleanup, teardownMs))
   }
 
   function dispose() {
@@ -66,12 +56,8 @@ export function runPipelineTimer(
     settled: () => void,
     failed: (error: unknown) => void,
   ): () => void {
-    function expire() {
-      if (!expired()) return
-      const cleanup = stop(reason!)
-      if (cleanup === undefined) settled()
-      else void finishTimeout(cleanup).then(settled, failed)
-    }
+    const callbacks = { stop, settled, failed }
+    const expire = () => toolFlow<void>("timerWatch", state, callbacks)
     if (scope.signal.aborted) expire()
     else scope.signal.addEventListener("abort", expire, { once: true })
     return () => scope.signal.removeEventListener("abort", expire)

@@ -1,10 +1,11 @@
 import { executeHost } from "./run-host-executor.ts"
 import type { ChildCapabilities, ChildEffect } from "./run-child.ts"
 import type { ProgramBinding } from "./run-ports.ts"
-import { loadedChild } from "./program-handles.ts"
-import { waitTransitions, childRequest, childFailure } from "./program-authority.ts"
+import { toolFlow } from "./tool-host-contract.ts"
+import { jsonDescriptorFacts } from "../../primitives/json-check.ts"
+import { errorCodeOf, messageOf } from "../../errors/thrown-value.ts"
 import type {
-  NestedLoadResult, NestedToolDescriptor, NestedToolPort, NestedToolResult,
+  NestedToolDescriptor, NestedToolPort, NestedToolResult,
 } from "../../agent/tool/nested.ts"
 import { freezePacket } from "./freeze-packet.ts"
 export type { ToolFault, BodyReceipt as ToolOutcome } from "./run-protocol.ts"
@@ -61,48 +62,21 @@ export function runProgramPort(
 ): NestedToolPort {
   const catalog = freezePacket(descriptors)
   const waiters = new Set<(waiting: boolean) => void>()
-  const observeWait = waitTransitions(waiting => {
-    capabilities.wait(waiting)
-    for (const listener of waiters) listener(waiting)
-  })
-
-  capabilities.observe(observeWait)
-
-  const generation: ChildHost["generation"] = name => {
-    if (name === undefined) return {}
-    try {
-      const value = capabilities.sourceGeneration(name)
-      return value === undefined ? {} : { generation: value }
-    } catch (error) {
-      return { authorityError: capabilities.rememberError(error) }
-    }
+  const state = {
+    binding, id, capabilities, publication, executeHost, freezePacket, facts: jsonDescriptorFacts,
+    parse, stringify, active: 0, observeWait: undefined, generation: undefined,
+    plain: (request: string) => request.slice(0, -1) + ',"plainArguments":true}',
+    notify(waiting: boolean) {
+      capabilities.wait(waiting)
+      for (const listener of waiters) listener(waiting)
+    },
   }
-
-  const call: NestedToolPort["call"] = (name, args, options) => {
-    try {
-      const { input, stamp } = childRequest(name, args, options, generation, capabilities, publication)
-      const initial = JSON.parse(binding.startProgramChild(id, input, stamp)) as Packet
-      return executeHost({ kind: "child", packet: initial, id, binding, name, capabilities, publication, observeWait, generation })
-    } catch (error) {
-      return Promise.reject(error)
-    }
-  }
-
+  toolFlow("programOpen", state)
   return {
     catalog: () => catalog,
-    call,
-    load(handle) {
-      const { generation: source, authorityError } = generation(capabilities.retained.get(handle))
-      const result = JSON.parse(binding.loadProgramResult(id, JSON.stringify({
-        handle, source, authorityError, at: Date.now(),
-      }))) as NestedLoadResult
-      return freezePacket(loadedChild(result, capabilities, authorityError))
-    },
-    release(handle) {
-      const released = binding.releaseProgramResult(id, handle)
-      if (released) capabilities.retained.delete(handle)
-      return released
-    },
+    call: (name, args, options) => toolFlow("programStart", state, name, { args, options }),
+    load(handle) { return toolFlow("programLoad", state, handle) },
+    release(handle) { return toolFlow("programRelease", state, handle) },
     experimentalOnWait(listener) {
       waiters.add(listener)
       return () => { waiters.delete(listener) }
@@ -110,14 +84,8 @@ export function runProgramPort(
   }
 }
 
-export function materializeChild(packet: ChildResult, { capabilities, name }: ChildHost): NestedToolResult {
-  switch (packet.kind) {
-    case "completed": {
-      if (packet.retained !== undefined) capabilities.retained.set(packet.retained, name)
-      return freezePacket(packet.result)
-    }
-    case "rejected": return Object.freeze({ ok: packet.ok, code: packet.code, message: packet.message })
-    case "toolFailed": return childFailure(capabilities.error(packet.error))
-    case "fatal": throw capabilities.error(packet.error)
-  }
+const { parse, stringify } = JSON
+const helpers = { errorCodeOf, messageOf, freezePacket }
+export function materializeChild(packet: ChildResult, host: ChildHost): NestedToolResult {
+  return toolFlow("programResult", host, packet, helpers)
 }

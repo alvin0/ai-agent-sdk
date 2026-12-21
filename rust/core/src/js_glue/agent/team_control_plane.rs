@@ -12,6 +12,9 @@ pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResul
         instance: js.get(&args, "1")?,
         hooks,
     };
+    if let Some(result) = team.forward(&method, &args)? {
+        return Ok(result);
+    }
     let arg = |key| js.get(&args, key);
     let result = match method.as_str() {
         "init" => team.init(arg("2")?, arg("3")?),

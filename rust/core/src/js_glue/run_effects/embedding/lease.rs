@@ -285,14 +285,9 @@ pub(in crate::js_glue) async fn resume<J: Js>(
                 get("encoder")?,
             ],
         ),
-        Some("measureDefault") => lease.call(
-            "measureEmbeddingBytes",
-            &[
-                get("pending")?,
-                js.get_static(&value, "0")?,
-                js.get_static(&value, "1")?,
-            ],
-        ),
+        Some("measureDefault") => {
+            super::planner::packed(js, &get("pending")?, &value, (&get("encoder")?, &get("scratch")?))
+        }
         Some("completeBatch") => lease
             .receipt("complete", &[get("writes")?, value])
             .map(|_| js.undefined()),

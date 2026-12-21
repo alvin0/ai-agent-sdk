@@ -1,6 +1,8 @@
 # Direction reset: decisions in Rust, one capture per entry
 
-Maintainer decision, 2026-12-18. This plan replaces the "Remaining work" list in [docs/perf/WORKFLOW.md](../perf/WORKFLOW.md) and takes priority over any slice now queued. Everything in WORKFLOW.md that this plan does not change stays in force: roles, worktree isolation, Changes → Staged flow, honesty rules, provider and model policy, security rules, and no commits.
+Maintainer decision, 2026-12-18, revised 2026-12-21.
+
+> **Rules live in [docs/perf/WORKFLOW.md](../perf/WORKFLOW.md), the single source of truth.** This file keeps the background, the milestones and their history. On 2026-12-21 the D1 and D4 sections below were replaced, because their earlier text contradicted Direction B. Current state: [docs/perf/STATUS.md](../perf/STATUS.md).
 
 ## Why the direction changes
 
@@ -10,24 +12,11 @@ Maintainer decision, 2026-12-18. This plan replaces the "Remaining work" list in
 
 ## Decisions (binding)
 
-### D1. Compatibility contract
+### D1. Compatibility contract (revised 2026-12-21)
 
-**Still required:**
-- Byte-equal outputs, events, errors, messages and model requests against TS on every workload.
-- The public types, error classes and package surface.
-- The order, count and arguments of calls to user callbacks: `adapter.stream`, `tool.execute`, hooks, memory stores, `fetch`. User functions are never called earlier, more often or less often than today.
+D1 is now the exact-parity contract in [WORKFLOW.md § D1](../perf/WORKFLOW.md#d1--compatibility-direction-b-binding). Rust drives live JS objects and reproduces the parent's callback, getter, error and timing behavior.
 
-**No longer required:**
-- The read order and read count of properties on user-supplied plain objects: options, definitions, schemas, configs.
-- Re-reading a getter to observe a changed value.
-- Stopping validation at the exact getter where TS stopped.
-
-**New rule.** Every public entry point (agent/session creation, run, program, managed team, tool definition, adapter construction, memory and board options) captures its user options **once, at entry**, into plain data. That capture crosses into Rust as one typed snapshot. Rust validates and decides everything from the snapshot. Later changes to the user's object are not observed.
-
-**Consequences:**
-- `scripts/perf/p1-public-getters.mts` and the ordered getter and dispatch replay become informational. They are no longer gates.
-- Update tests that pin read order to assert the snapshot semantics instead. List every such test in the slice report. Do not delete them silently.
-- Add a changelog entry: "Options are read once when an API is called. Getters and proxies on option objects are no longer re-read."
+The 2026-12-18 relaxation ("capture options once, getters and proxies are no longer re-read") is **withdrawn**. Direction B made it unnecessary, and the two rules contradicted each other. No changelog note about read-once options ships.
 
 ### D2. Ownership metric: every decision in Rust
 
@@ -38,7 +27,8 @@ Maintainer decision, 2026-12-18. This plan replaces the "Remaining work" list in
   - promise, stream, AbortSignal and lifetime plumbing;
   - constructing public objects from Rust-produced data;
   - binding loading and backend selection.
-- Extend `scripts/check-rust-boundaries.mjs` with this allowlist. Report hand-written core TS **outside** the allowlist as migration debt. That debt number is the ownership metric from now on.
+- Extend `scripts/check-rust-boundaries.mjs` with this allowlist. Report hand-written core TS **outside** the allowlist as migration debt.
+- **Revised 2026-12-21:** the primary metric is handwritten core TS plus the number of deleted files. Debt is secondary. Allowlist changes are approved in their own reviewer step (see WORKFLOW.md § D2).
 - A host-shell module that contains a branch on SDK policy counts as a defect. Policy includes defaults, limits, admission, retry, ordering, error classification and so on.
 
 ### D3. Performance targets by workload class
@@ -53,15 +43,13 @@ Maintainer decision, 2026-12-18. This plan replaces the "Remaining work" list in
 - A workload outside its class target is a defect with an owner milestone below. It is never reported as "within noise".
 - On unchanged workloads, the paired non-regression gate (+3%, three runs of 24 adjacent pairs) still applies.
 
-### D4. Process: declare the gain up front and stop the loss
+### D4. Process (revised 2026-12-21)
 
-- Before coding, every slice states:
-  - the workload or metric it targets;
-  - the expected gain (≥10% time, or a named crossing reduction, or ≥300 lines of debt removed);
-  - the mechanism.
-- If two implementation attempts of a slice miss the declared gain, stop. Record the result in progress.md and move on. Do not open a third variant.
-- Slices whose only outcome is "no regression" are not allowed. Neither are designs that exchange per field or per register with the host (the Arch10–12 style).
-- Build cost: build only the carriers a slice touches. Run the full suites once per batch, not once per slice (see `docs/perf/WORKFLOW.md`).
+D4 is now [WORKFLOW.md § D4](../perf/WORKFLOW.md#d4--scope-and-stop-loss-per-goal).
+
+- Each chunk declares its target files and expected core TS reduction.
+- Stop-loss applies to the goal, not the slice name. A goal that hits it moves to "Needs redesign" in STATUS.md, and reopening it requires an approved design note.
+- The old ban on per-field host exchange conflicted with Direction B. It is replaced by the cost discipline and the crossing ceiling: ≤2× the int32y count per workload, with a P1 smoke at each integration.
 
 ## Milestones (in order)
 
@@ -169,24 +157,23 @@ Measured result: coarse receipts with no added crossings moved only tens of debt
 - Rerun the M0 table at the final tree and publish it as the release table in `docs/perf/`.
 - Only after M6 resume team collaboration milestones C–E in [team-collaboration.md](team-collaboration.md).
 
-## Slice report format (append to progress.md)
+## Slice report format (revised 2026-12-21)
 
-Every slice section starts with this block, before any narrative:
+The numbers come only from `node scripts/perf/slice-report.mjs --base <base> --head <rev> [--counts <file>]`:
+- handwritten core TS before → after;
+- deleted and added files;
+- debt (secondary);
+- allowlist changes;
+- changed files and tests;
+- crossings against the ceilings.
 
-```
-Target: <workload/metric>   Class: <D3 class>   Mechanism: <one line>
-Declared gain: <x>          Achieved: <y>       Attempt: <1|2>   Stop-loss: <no|hit>
-Crossings/op before → after: native <a → b>, WASM <c → d>
-Debt lines before → after: <n → m>   Allowlist changes: <list or none>
-Tests changed for D1 snapshot semantics: <list or none>
-```
-
-After that block, give the gate table with exit statuses and the paired timing table, as today. Keep each section under about 150 lines. Put raw tables and profiles in a separate file under `docs/perf/` and link to it.
+Agents add a short narrative. Lanes write details to `docs/perf/slices/<chunk>.md`. At integration the reviewer appends the script block and the gate table to progress.md, about 15 lines per chunk.
 
 ## Do not
 
-- Reintroduce getter-order replay as a gate, or add code whose only purpose is to preserve read order.
 - Build register VMs, per-field host exchanges or "straight-line host batch" designs (Arch10–12).
 - Add yields, GC turns or adapter special cases to benchmarks.
 - Use any OpenAI model older than `gpt-6-luna`, or fall back to one.
-- Touch `.providers/`, stage `packages/*/dist-*` or `.claude/`, or commit.
+- Touch `.providers/` or stage `packages/*/dist-*` or `.claude/`.
+- Push. Local commits happen once per gated integration (see WORKFLOW.md).
+- Edit the allowlist inside a conversion chunk, or reopen a stop-lossed goal under a new name.

@@ -1,15 +1,14 @@
+mod admission;
 use super::{Js, JsResult, Type, callback::bind_callback, iterable};
 use crate::runtime::policy;
 
 pub(super) fn invoke<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let method = js.get_static(args, "0")?;
-    let routes = Routes {
-        js,
-        state: js.get_static(args, "1")?,
-    };
-    let first = js.get_static(args, "2")?;
+    let [method, state, first] = js.read_slots(args, ["0", "1", "2"])?;
+    let routes = Routes { js, state };
     let second = || js.get_static(args, "3");
     match js.text(&method).as_deref() {
+        Some("create") => routes.create(first),
+        Some("register") => routes.register(first, second()?),
         Some("install") => routes.install(first, second()?),
         Some("onAdaptersUpdated") => routes.subscribe(first),
         Some("listProviders") => routes.providers(),

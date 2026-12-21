@@ -38,6 +38,8 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         hook(js, &hooks, "createOperationId", &[])?
     };
     let inactive = hook(js, &hooks, "isInactiveObservationPort", from_ref(&port))?;
+    let inactive = js.truthy(&inactive)
+        && !(js.truthy(&port) && js.type_of(&port) == Type::Object && js.has(&port, "diagnostics")?);
     let queue = local::Queue::default();
     let hooks = local::install(js, hooks, (&port, &resource, &supplied), &queue)?;
     let owner = Observer {
@@ -50,7 +52,7 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         state,
         run_id,
         port,
-        inactive: js.truthy(&inactive),
+        inactive,
     };
     owner.call(facts)
 }

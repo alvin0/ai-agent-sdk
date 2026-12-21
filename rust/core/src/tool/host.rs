@@ -1,7 +1,7 @@
 //! Callback labels and diagnostics shared by the native and WASM carriers.
 use serde_json::{Value, json};
 
-pub(super) fn contract() -> Value {
+pub(crate) fn contract() -> Value {
     let mut contract = json!({
         "schema": super::definition::capture(),
         "preparation": super::preparation::packet(),

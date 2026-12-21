@@ -5,7 +5,7 @@ pub mod arguments;
 pub mod definition;
 pub mod errors;
 pub mod grant;
-mod host;
+pub(crate) mod host;
 pub mod limits;
 pub mod parallel;
 mod preparation;

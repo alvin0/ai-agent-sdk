@@ -1,7 +1,8 @@
 import { admitEntry } from "../../../packages/core/src/internal/rust-host/run-program-capabilities.ts"
-import { captureEffectEntry, captureModelEntry } from "../../../packages/core/src/internal/rust-host/run-profiles.ts"
+import { openEffects } from './effect-fixture.ts'
+import * as registryPorts from '../../../packages/core/src/internal/rust-host/run-engine-registry.ts'
 import { teamObservers } from "../../../packages/core/src/internal/rust-host/run-team-observers.ts"
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   captureStreamEntry, captureSurfaceEntry, captureTurnEntry,
 } from '../../../packages/core/src/internal/rust-host/run-entry.ts'
@@ -97,9 +98,7 @@ it('stops capturing options at the first decisive getter', () => {
     .toEqual({ independent: true, seal: false, track: false })
   // Summary routing now consumes captured data in Rust. The switched-provider
   // callback contract is covered in compaction-owned.spec.ts.
-  const context = { get observation() { return unexpected() } }
-  expect(captureModelEntry(true, true, true, context)).toEqual({ adapter: true, transport: false })
-  expect(captureModelEntry(true, false, false, context)).toEqual({ adapter: false, transport: false })
+  // Model getter short circuits are checked through dispatch for all 32 cases below.
 })
 
 it('distinguishes local catalogs, managed controls, observer order and overridden methods', () => {
@@ -107,9 +106,7 @@ it('distinguishes local catalogs, managed controls, observer order and overridde
   expect(captureTurnEntry(options, false, false)).toEqual({ dynamic: false, inlineAgent: false })
   expect(captureTurnEntry(options, true, true)).toEqual({ dynamic: true, inlineAgent: true })
   expect(captureSurfaceEntry('deep-human-in-loop', true)).toEqual({ check: true, ask: true, interactive: true })
-  expect(captureEffectEntry(true, true, true, true, false, true, true)).toMatchObject({
-    ownContext: false, bindLogger: false, batch: 32, progress: 4, measure: true, observe: true,
-  })
+  // Logger, observer and batching are checked through the live effect lease below.
 })
 
 it('delivers worker-only and combined observers once and captures the invocation callback', async () => {
@@ -187,30 +184,58 @@ it('publishes reminder values rather than the snapshot reference for both entry 
   }
 })
 
-it('preserves model routes and context getter order for every combination of capabilities', () => {
-  for (let mask = 0; mask < 32; mask++) {
-    const direct = !!(mask & 1), adapter = !!(mask & 2), transport = !!(mask & 4)
-    const observed = !!(mask & 8), scoped = !!(mask & 16)
-    const reads: string[] = []
-    const context = {
-      get observation() { reads.push('observation'); return observed ? {} : undefined },
-      get scope() { reads.push('scope'); return scoped ? {} : undefined },
-    } as Parameters<typeof captureModelEntry>[3]
-    const eligible = direct && !adapter && transport
-    expect(captureModelEntry(direct, adapter, transport, context)).toEqual({
-      adapter: direct && adapter, transport: eligible && !observed && !scoped,
-    })
-    expect(reads).toEqual(!eligible ? [] : observed ? ['observation'] : ['observation', 'scope'])
+it('preserves model routes and context getter order for every combination of capabilities', async () => {
+  const lookup = vi.spyOn(registryPorts, 'runEngineAdapter')
+  const transportLookup = vi.spyOn(registryPorts, 'transportRegistration')
+  try {
+    for (let mask = 0; mask < 32; mask++) {
+      const direct = !!(mask & 1), adapter = !!(mask & 2), transport = !!(mask & 4)
+      const observed = !!(mask & 8), scoped = !!(mask & 16)
+      const registry = new ModelRegistry()
+      const reads: string[] = []
+      const marker = new Error('selected')
+      const stop = () => { throw marker }
+      vi.spyOn(registry, 'stream').mockImplementation(stop)
+      lookup.mockReturnValue(adapter ? { stream: stop } as never : undefined)
+      transportLookup.mockClear().mockImplementation(stop)
+      const { effects, model } = openEffects(registry, {}, undefined, direct ? {} as never : undefined)
+      Object.defineProperties(model.invocationContextForProvider()!, {
+        observation: { get() { reads.push('observation'); return observed ? {} : undefined } },
+        scope: { get() { reads.push('scope'); return scoped ? {} : undefined } },
+      })
+      try {
+        const pull = model.dispatch(1, { provider: 'offline', model: 'gpt-6-luna', messages: [] },
+          undefined, transport ? 'adapterOrTransport' : 'adapter')
+        expect(direct && adapter).toBe(true)
+        await pull
+      } catch (error) { expect(error).toBe(marker) }
+      const eligible = direct && !adapter && transport
+      expect(transportLookup).toHaveBeenCalledTimes(eligible && !observed && !scoped ? 1 : 0)
+      expect(registry.stream).toHaveBeenCalledTimes((direct && adapter) || (eligible && !observed && !scoped) ? 0 : 1)
+      expect(reads).toEqual(!eligible ? [] : observed ? ['observation'] : ['observation', 'scope'])
+      await effects.close()
+    }
+  } finally {
+    lookup.mockRestore()
+    transportLookup.mockRestore()
   }
 })
 
-it('keeps effect ownership, batching and reporting identical across the full capability table', () => {
+it('keeps effect ownership, batching and reporting identical across reachable capabilities', async () => {
   for (let mask = 0; mask < 128; mask++) {
     const direct = !!(mask & 1), accounting = !!(mask & 2), observer = !!(mask & 4)
     const logger = !!(mask & 8), exact = !!(mask & 16), events = !!(mask & 32), work = !!(mask & 64)
-    expect(captureEffectEntry(direct, accounting, observer, logger, exact, events, work)).toMatchObject({
-      ownContext: direct && !accounting, bindLogger: !observer && logger,
-      batch: exact ? 1 : 32, progress: events ? 4 : false, measure: work, observe: observer,
-    })
+    const log = vi.fn()
+    const context = {}
+    const { effects, model, state } = openEffects(undefined, context, accounting ? vi.fn() as never : undefined,
+      direct ? { observation: observer ? {} : undefined, logger: logger ? log : undefined,
+        exactStreamLimit: exact, publishEvents: events, workTime: work } as never : undefined)
+    expect(model.invocationContextForProvider() !== context).toBe(direct && !accounting)
+    expect(log).toHaveBeenCalledTimes(direct && !observer && logger ? 1 : 0)
+    expect(state.pullBatch).toBe(direct && exact ? 1 : 32)
+    expect(state.pullProgress).toBe(direct && events ? 4 : false)
+    expect(!!state.work).toBe(direct && work)
+    expect(!!effects.observer).toBe(direct && observer)
+    await effects.close()
   }
 })

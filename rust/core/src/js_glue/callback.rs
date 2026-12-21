@@ -108,3 +108,31 @@ pub(super) fn bind_methods<J: Js>(
         &[state.clone(), method, js.string(&names.join(","))],
     )
 }
+
+/// Resolve the reference before evaluating the argument list, as for obj.m(args).
+pub(super) fn member<J: Js>(
+    js: J,
+    target: &J::Value,
+    key: &'static str,
+) -> JsResult<J, impl FnOnce(&[J::Value]) -> JsResult<J>> {
+    let function = js.get_static(target, key)?;
+    Ok(move |args: &[J::Value]| {
+        js.invoke(&function, target, args)
+            .or_else(|error| js.member_failure(&function, key, error))
+    })
+}
+
+/// Bound trampolines otherwise expose carrier-dependent names and arity.
+pub(super) fn signature<J: Js>(js: J, function: &J::Value, name: &str, arity: u8) -> JsResult<J, ()> {
+    let property = |value| js.record_static(&[("value", value), ("configurable", js.boolean(true))]);
+    let descriptors = js.record_static(&[
+        ("name", property(js.string(name))?),
+        ("length", property(js.number(f64::from(arity)))?),
+    ])?;
+    js.call_static(
+        &js.global_value("Object")?,
+        "defineProperties",
+        &[function.clone(), descriptors],
+    )?;
+    Ok(())
+}

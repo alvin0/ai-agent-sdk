@@ -14,7 +14,27 @@ impl Node {
         Ok(unsafe { ToNapiValue::to_napi_value(self.0, value)? })
     }
 
-    pub(super) fn property_receiver(self, target: &Value, raw: sys::napi_value) -> JsResult<Self, sys::napi_value> {
+    pub(super) fn read_member(
+        self,
+        target: &Value,
+        raw: sys::napi_value,
+        key: &str,
+    ) -> JsResult<Self, sys::napi_value> {
+        self.property_receiver(target, raw)
+            .and_then(|object| self.property(object, key))
+            .or_else(|error| {
+                if self.nullish(target)
+                    && let Some(diagnostic) = self.diagnostic(None)
+                {
+                    return self
+                        .invoke(&diagnostic, &Value::Undefined, &[target.clone(), self.string(key)])
+                        .and_then(|value| self.raw(&value));
+                }
+                Err(error)
+            })
+    }
+
+    fn property_receiver(self, target: &Value, raw: sys::napi_value) -> JsResult<Self, sys::napi_value> {
         // Node-API property access already applies ToObject. Do not inspect
         // a borrowed receiver just to hand its original handle back to V8.
         if matches!(target, Value::Root(_)) {
@@ -56,7 +76,9 @@ impl Node {
             (Value::Root(root), Value::Undefined) | (Value::Undefined, Value::Root(root)) => {
                 return root.kind() == Type::Undefined;
             }
-            (Value::Root(root), Value::Null) | (Value::Null, Value::Root(root)) => return root.kind() == Type::Null,
+            (Value::Root(root), Value::Null) | (Value::Null, Value::Root(root)) => {
+                return root.kind() == Type::Null;
+            }
             (Value::Root(root), Value::Boolean(expected)) | (Value::Boolean(expected), Value::Root(root)) => {
                 return root.kind() == Type::Boolean
                     && matches!(root.copied(), Some(Value::Boolean(v)) if v == expected);
@@ -132,6 +154,11 @@ impl Node {
         Some(u32::try_from(size).map_or(f64::INFINITY, f64::from))
     }
 
+    pub(super) fn output(self, action: impl FnOnce(*mut sys::napi_value) -> sys::napi_status) -> JsResult<Self> {
+        let raw = self.raw_output(action)?;
+        self.root(unsafe { napi::bindgen_prelude::Unknown::from_raw_unchecked(self.0, raw) })
+    }
+
     pub(super) fn raw_output(
         self,
         action: impl FnOnce(*mut sys::napi_value) -> sys::napi_status,
@@ -177,14 +204,14 @@ impl Node {
             return Ok(());
         }
         let target = self.raw(target)?;
-        let source = self.property_receiver(source, self.raw(source)?)?;
+        let raw = self.raw(source)?;
         for key in keys {
-            let value = self.property(source, key)?;
+            let value = self.read_member(source, raw, key)?;
             let mut kind = sys::ValueType::napi_undefined;
             self.check(unsafe { sys::napi_typeof(self.0, value, &mut kind) })?;
             if kind != sys::ValueType::napi_undefined {
                 // Preserve the second read on the defined branch, including getter effects.
-                self.set_property(target, key, self.property(source, key)?)?;
+                self.set_property(target, key, self.read_member(source, raw, key)?)?;
             }
         }
         Ok(())
@@ -246,6 +273,32 @@ impl Node {
             self.set_property(object, key, self.raw(value)?)?;
         }
         self.local(object, Some(Type::Object))
+    }
+
+    // Private slots are usually touched once per callback. Resolve their names
+    // directly instead of fetching a key handle out of the per-env JS array.
+    pub(super) fn named_slots<const N: usize>(self, target: &Value, keys: [&str; N]) -> JsResult<Self, [Value; N]> {
+        let object = self.raw(target)?;
+        let mut values = std::array::from_fn(|_| Value::Undefined);
+        let mut buffer = [0; 64];
+        for (slot, key) in values.iter_mut().zip(keys) {
+            buffer.fill(0);
+            let raw = if let Some(name) = named_key(key, &mut buffer) {
+                self.raw_output(|out| unsafe { sys::napi_get_named_property(self.0, object, name.as_ptr(), out) })?
+            } else {
+                self.property(object, key)?
+            };
+            *slot = self.local(raw, None)?;
+        }
+        Ok(values)
+    }
+
+    pub(super) fn write_named_slot(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
+        let (receiver, value) = (self.raw(target)?, self.raw(value)?);
+        if let Some(key) = named_key(key, &mut [0; 64]) {
+            return self.check(unsafe { sys::napi_set_named_property(self.0, receiver, key.as_ptr(), value) });
+        }
+        self.set_property(receiver, key, value)
     }
 
     pub(super) fn set_property(self, target: sys::napi_value, key: &str, value: sys::napi_value) -> JsResult<Self, ()> {

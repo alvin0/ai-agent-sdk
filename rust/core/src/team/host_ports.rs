@@ -34,6 +34,7 @@ struct Control<'a> {
 }
 
 mod operation;
+pub(crate) use operation::{Route, route};
 #[derive(Deserialize)]
 struct PeerStart<'a> {
     effect: Option<&'a str>,
@@ -74,7 +75,9 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
         "teamPortLease" => return leases::admit(input),
         "teamPortCollision" => return leases::collision(input),
         "teamPortBatch" => return leases::check(input),
-        "teamPortControl" | "teamPortMember" | "teamPortQuiet" => return operation::dispatch(operation, input),
+        "teamPortControl" | "teamPortMember" | "teamPortQuiet" => {
+            return operation::dispatch(operation, input);
+        }
         "teamPortAbort" => policy::control_entry([true, input == "spawnBatch"]),
         "teamPortSteer" => "Team lead received steering",
         "teamPortControlWait" => {

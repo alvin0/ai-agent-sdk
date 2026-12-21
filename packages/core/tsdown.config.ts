@@ -34,6 +34,8 @@ export default [
     ...core,
     entry: {
       ...entry,
+      // Keep the runtime singleton in its entry across module resets.
+      'internal/rust-runtime/member-error': 'src/internal/rust-runtime/member-error.ts',
       'agent/define/session': 'src/agent/define/session.ts',
       'agent/history/history': 'src/agent/history/history.ts',
       'agent/loop/tool-call-support': 'src/agent/loop/tool-call-support.ts',

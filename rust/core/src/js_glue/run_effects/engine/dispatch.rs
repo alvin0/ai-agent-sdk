@@ -1,0 +1,155 @@
+//! Attach an adapter, transport or registry stream and start the first pull.
+use super::{Args, Js, JsResult, Run, route};
+use crate::js_glue::callback::member;
+// Only the attached stream escapes dispatch. Retain the opening handles on
+// the Rust stack, including the initial identity consumed by either route.
+struct Opening<V> {
+    controller: V,
+    scope: V,
+    initial: V,
+    request: V,
+    call: V,
+}
+
+impl<J: Js> Run<J> {
+    pub(super) fn dispatch(&self, [id, input, ms, plan]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let controller = j.new_instance("AbortController", &[])?;
+        let scope = self.host("runAbortScope", &[controller.clone(), self.get("signal")?])?;
+        let call = self.copy(input.clone(), &[])?;
+        j.set_static(&call, "signal", &j.get_static(&scope, "signal")?)?;
+        self.put("openedModel", &j.boolean(true))?;
+        for key in ["report", "accountingStop", "timing"] {
+            self.put(key, &j.undefined())?;
+        }
+        if !j.is_undefined(&self.direct("usagePolicy")?) {
+            self.put("lastRequest", &call)?;
+        }
+        let port = j.text(&plan);
+        let adapter = if matches!(port.as_deref(), Some("adapter" | "adapterOrTransport")) {
+            self.host(
+                "runEngineAdapter",
+                &[self.get("registry")?, j.get_static(&input, "provider")?],
+            )?
+        } else {
+            j.undefined()
+        };
+        let bits = route(
+            j,
+            [
+                !j.is_undefined(&self.get("direct")?),
+                j.truthy(&adapter),
+                port.as_deref() == Some("adapterOrTransport"),
+            ],
+            &self.get("context")?,
+        )?;
+        let initial = self.take("first")?;
+        let transport = if bits & 2 != 0 {
+            self.host(
+                "transportRegistration",
+                &[self.get("registry")?, j.get_static(&input, "provider")?],
+            )?
+        } else {
+            j.undefined()
+        };
+        let opening = Opening {
+            controller,
+            scope,
+            initial,
+            request: input,
+            call,
+        };
+        if bits & 1 == 0 && !j.truthy(&transport) {
+            if let Err(e) = self.registry_stream(&opening) {
+                j.call_static(&opening.scope, "dispose", &[])?;
+                return Err(e);
+            }
+        } else {
+            let timing = self.direct_timing(opening.initial.clone())?;
+            if let Err(e) = self.direct_stream(&opening, &timing, (adapter, transport)) {
+                j.call_static(&opening.scope, "dispose", &[])?;
+                return self.failure(id, timing, (j.caught(e)?, j.array(&[])?));
+            }
+        }
+        self.pull(id, ms)
+    }
+    fn direct_timing(&self, initial: J::Value) -> JsResult<J> {
+        let j = self.js;
+        let identity = if j.nullish(&initial) {
+            self.host("modelIdentity", &[])?
+        } else {
+            initial
+        };
+        j.record_static(&[
+            ("spanId", j.get_static(&identity, "spanId")?),
+            ("modelCallId", j.get_static(&identity, "modelCallId")?),
+            ("started", self.host("runStamp", &[])?),
+        ])
+    }
+    fn attach(&self, opening: &Opening<J::Value>, source: J::Value, publication: J::Value) -> JsResult<J, ()> {
+        let active = self.host(
+            "attachModel",
+            &[
+                source,
+                opening.controller.clone(),
+                self.js.get_object_static(&opening.scope, "dispose")?,
+                self.bind(Self::note)?,
+                publication,
+            ],
+        )?;
+        self.put("stream", &active)
+    }
+    fn registry_stream(&self, opening: &Opening<J::Value>) -> JsResult<J, ()> {
+        let j = self.js;
+        let start = self.host("runStamp", &[])?;
+        let handle = member(j, &self.get("registry")?, "stream")?(&[opening.call.clone(), self.provider_context()?])?;
+        let mut id = j.get_static(&handle, "modelCallId")?;
+        if j.nullish(&id) {
+            id = j.opt_get_static(&opening.initial, "modelCallId")?;
+        }
+        if j.nullish(&id) {
+            id = self.host("runTraceId", &[])?;
+        }
+        let mut span = j.opt_get_static(&opening.initial, "spanId")?;
+        if j.nullish(&span) {
+            span = self.host("runSpanId", &[])?;
+        }
+        let timing = j.record_static(&[("modelCallId", id), ("spanId", span), ("started", start)])?;
+        self.attach(
+            opening,
+            handle.clone(),
+            j.record_static(&[
+                ("kind", j.string("registry")),
+                ("handle", handle),
+                ("request", opening.request.clone()),
+                ("timing", timing),
+            ])?,
+        )
+    }
+    fn direct_stream(
+        &self,
+        opening: &Opening<J::Value>,
+        timing: &J::Value,
+        (adapter, transport): (J::Value, J::Value),
+    ) -> JsResult<J, ()> {
+        let j = self.js;
+        let context = self.get("context")?;
+        let ctx = self.copy(context.clone(), &[])?;
+        let correlation = self.copy(j.opt_get_static(&context, "correlation")?, &[])?;
+        j.set_static(&correlation, "parentSpanId", &self.direct("parentSpanId")?)?;
+        for k in ["spanId", "modelCallId"] {
+            j.set_static(&correlation, k, &j.get_static(timing, k)?)?;
+        }
+        j.set_static(&ctx, "correlation", &correlation)?;
+        let source = if j.truthy(&adapter) {
+            j.call_static(&adapter, "stream", &[opening.call.clone(), ctx])?
+        } else {
+            self.stream_transport(&transport, opening.call.clone(), (ctx, timing))?
+        };
+        self.attach(
+            opening,
+            source,
+            j.record_static(&[("kind", j.string("direct")), ("timing", timing.clone())])?,
+        )
+    }
+}

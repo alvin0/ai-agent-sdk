@@ -5,6 +5,7 @@ mod capabilities;
 mod control;
 mod diagnostics;
 pub(super) mod embedding;
+mod engine;
 mod estimate;
 mod hooks;
 mod lifecycle;
@@ -79,6 +80,11 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 }
 fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
+        Some(
+            "pinTurn" | "bindEffects" | "sessionSources" | "modelInput" | "requestLimit" | "programWidths"
+            | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionConfig" | "endLifecycle"
+            | "publication",
+        ) => engine::start(js, args, key),
         Some("modelOutcome") => model::outcome(js, args),
         Some("embedding") => embedding::dispatch(js, args),
         Some("lifecycleAdmission") => hooks::lifecycle_admission(js, args),

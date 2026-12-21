@@ -71,7 +71,14 @@ pub(super) fn emit(m: &mut Module) {
     use super::capture_tree::decision;
     super::lifetimes::emit(m);
     m.import("import type", &["Completion"], "./run-protocol.ts");
-    decision(m, "instructionBase", "skills: boolean", ["skills"], plan::instruction_base);
+
+    decision(
+        m,
+        "instructionBase",
+        "skills: boolean",
+        ["skills"],
+        plan::instruction_base,
+    );
     decision(
         m,
         "instructionSections",
@@ -85,16 +92,6 @@ pub(super) fn emit(m: &mut Module) {
         "kind: string",
         ["kind === 'toolPolicy'", "kind === 'lifecycleAdmission'"],
         plan::policy_lifetime,
-    );
-    decision(
-        m,
-        "receiptScope",
-        "scope: 'retain' | 'sequence' | 'model', reply: Completion",
-        [
-            "scope === 'model'", "scope === 'sequence'", "reply.kind === 'modelClosed'",
-            "reply.kind === 'model' && reply.eof", "reply.kind === 'maintenanceComplete'", "reply.kind === 'failure'",
-        ],
-        plan::receipt_scope,
     );
     assert_eq!(plan::delivery([true, false, false, false]), "publish");
     assert_ne!(plan::team_close_default(0.0), 0);
@@ -148,8 +145,12 @@ fn emitted_tables_match_rust() {
     for c in CAPTURES {
         let start = format!("const plans{} = new Uint8Array([", c.name);
         let rows = text.split_once(&start).unwrap().1.split_once("])").unwrap().0;
-        let values: Vec<u32> = rows.split(',').map(str::trim).filter(|s| !s.is_empty())
-            .map(|s| s.parse().unwrap()).collect();
+        let values: Vec<u32> = rows
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.parse().unwrap())
+            .collect();
         assert_eq!(values.len(), 1 << c.layout.len());
         for (mask, row) in values.iter().enumerate() {
             assert_eq!(*row, (c.decide)(u32::try_from(mask).unwrap()), "{} mask {mask}", c.name);

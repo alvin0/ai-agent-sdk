@@ -15,14 +15,23 @@ import { providerTopologyEvidence } from '../../packages/core/fixtures/shared/pr
 const [backend, prior] = process.argv.slice(2)
 assert(['wasm', 'native'].includes(backend) && prior)
 const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex')
+// The live session experiment counts its new entry independently in s3g-count.
+// Keep the unchanged binding counts and callback interval checks here.
+const s3g = process.argv[4] === '--s3g'
+const additional = counts => s3g ? (counts.sessionFlow ?? 0) + (counts.managedFlow ?? 0) : 0
 let active
 function instrument(key, fn) {
   return function (...args) {
     if (active) {
-      const name = key === 'sessionHost' ? key + '.' + Object.keys(JSON.parse(args[0]))[0] : key
+      const name = s3g && key === 'coreJsGlue' && (args[0] === 'sessionFlow' || args[0] === 'managedFlow') ? args[0]
+        : key === 'sessionHost' ? key + '.' + Object.keys(JSON.parse(args[0]))[0] : key
       active[name] = (active[name] ?? 0) + 1
     }
-    return Reflect.apply(fn, this, args)
+    const result = Reflect.apply(fn, this, args)
+    // Include each invocation of the installed Rust function as a named entry.
+    if (key === 'coreJsGlue' && (args[0] === 'sessionFlow' || args[0] === 'managedFlow') && args[1]?.length === 1 && typeof result === 'function')
+      return instrument(args[0], result)
+    return result
   }
 }
 function wrap(binding) {
@@ -167,16 +176,17 @@ for (const [name, plan] of Object.entries(cases)) {
   }
   const totals = counts.map(t => Object.values(t).reduce((a, b) => a + b, 0) / 8)
   console.log(name, ...totals, expected)
-  assert(totals[1] <= totals[0], JSON.stringify(counts))
+  assert(totals[1] - additional(counts[1]) / 8 <= totals[0], JSON.stringify(counts))
 }
 const before = await boundaries(sdks[0])
 const after = await boundaries(sdks[1])
 console.log('intervals', JSON.stringify(before.log), JSON.stringify(after.log))
-assert.deepEqual(after.log, before.log)
+const intervals = log => !s3g ? log : log.map(([label, { sessionFlow, managedFlow, ...rest }]) => [label, rest])
+assert.deepEqual(intervals(after.log), intervals(before.log))
 const total = counts => Object.values(counts).reduce((sum, n) => sum + n, 0)
 assert.deepEqual(after.late.map(([label]) => label), before.late.map(([label]) => label))
 for (const [i, [label, counts]] of after.late.entries()) {
   const prior = before.late[i][1]
   console.log(label, total(prior), total(counts), JSON.stringify([prior, counts]))
-  assert(total(counts) <= total(prior), label)
+  assert(total(counts) - additional(counts) <= total(prior), label)
 }

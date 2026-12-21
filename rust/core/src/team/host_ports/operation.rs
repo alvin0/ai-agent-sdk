@@ -24,14 +24,11 @@ impl HostOperation for Managed<'_> {
                 },
                 vec![],
             ),
-            Request::Control(c) => match c.tool {
-                _ if c.closed => return HostAction::Throw(Call::Throw { key: "closed" }),
-                "memoryRead" | "memoryNote" if c.store => Call::call("store", vec![]),
-                key if c.store && key.starts_with("board") => Call::call("store", vec![]),
-                "taskCreate" | "taskUpdate" if c.board => {
-                    Call::call("change", vec![c.member == 0, c.tool == "taskCreate"])
-                }
-                _ => Call::call("execute", vec![c.member == 0]),
+            Request::Control(c) => match route(c.tool, [c.closed, c.store, c.board]) {
+                Route::Closed => return HostAction::Throw(Call::Throw { key: "closed" }),
+                Route::Store => Call::call("store", vec![]),
+                Route::Change => Call::call("change", vec![c.member == 0, c.tool == "taskCreate"]),
+                Route::Execute => Call::call("execute", vec![c.member == 0]),
             },
         };
         HostAction::Effect(action)
@@ -47,4 +44,21 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
         HostAction::Effect(action) | HostAction::Throw(action) => json!(action),
         HostAction::Finish(()) => Value::Null,
     })
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) enum Route {
+    Closed,
+    Store,
+    Change,
+    Execute,
+}
+pub(crate) fn route(tool: &str, [closed, store, board]: [bool; 3]) -> Route {
+    match tool {
+        _ if closed => Route::Closed,
+        "memoryRead" | "memoryNote" if store => Route::Store,
+        key if store && key.starts_with("board") => Route::Store,
+        "taskCreate" | "taskUpdate" if board => Route::Change,
+        _ => Route::Execute,
+    }
 }

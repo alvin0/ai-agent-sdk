@@ -3,6 +3,10 @@ use super::{Js, JsResult, Type};
 use crate::runtime::policy::{BindingPersistence, binding_persistence, preserve_runtime_backend};
 
 pub(super) fn install<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let diagnostic = js.get(args, "5")?;
+    if js.type_of(&diagnostic) == Type::Function {
+        js.member_diagnostic(Some(diagnostic));
+    }
     let current = js.get(args, "0")?;
     let backend = js.get(args, "1")?;
     let binding = js.get(args, "2")?;

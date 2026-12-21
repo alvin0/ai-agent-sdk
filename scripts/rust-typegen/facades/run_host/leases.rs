@@ -80,7 +80,7 @@ const EFFECT: Fields = &[
     ("registry", "ModelRegistry"),
     ("request", "Omit<GenerateOptions, 'messages'>"),
     ("direct", "RunCapabilities | undefined"),
-    ("model", "ReturnType<typeof runModelPort>"),
+    ("model", "ModelPort"),
     ("work", "ReturnType<typeof runWorkClock> | undefined"),
     ("observer", "ReturnType<typeof runObservationEffects> | undefined"),
     (
@@ -197,7 +197,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("../../contract/index.ts", &["GenerateOptions"]),
     ("../../runtime/registry.ts", &["ModelRegistry"]),
     ("./run-capabilities.ts", &["RunCapabilities"]),
-    ("./run-engine-model.ts", &["runModelPort"]),
+    ("./run-engine-model.ts", &["ModelPort"]),
     ("./run-engine-effects.ts", &["HookContext"]),
     ("./run-work-clock.ts", &["runWorkClock"]),
     ("./run-observation-effects.ts", &["runObservationEffects"]),

@@ -1,5 +1,5 @@
-import { requiredProgramValue, requiredProgramTool, programArgumentId } from "./program-authority.ts"
-import { replacementValue, waitObserver, programAuthority, nestedClosed, programClosed } from "./program-handles.ts"
+import { captured } from "../../agent/tool/callback-binding.ts"
+import { toolFlow, toolContract } from "./tool-host-contract.ts"
 export { programGenerations } from "./program-handles.ts"
 import { attachNestedToolPort, type NestedToolDescriptor } from "../../agent/tool/nested.ts"
 import { createApprovalRequest, type ApprovalBroker } from "../../agent/tool/approval.ts"
@@ -10,7 +10,7 @@ import { reviewEffects, type NotifyResult } from "./run-tool-after.ts"
 import { aroundOutcome, toolFaultSink, concurrency, execute, prepare } from "./run-engine-tools.ts"
 import { runToolAround } from "./run-tool-around.ts"
 import { runToolDeadline, type ToolDeadline } from "./run-tool-deadline.ts"
-import { toolPolicyPort } from "./run-tool-policy.ts"
+import { toolPolicyPort, type ToolCapabilities } from "./run-tool-policy.ts"
 import { runProgramPort, type Program, type ProgramBinding, type ProgramPublication, type ToolOutcome } from "./run-program-port.ts"
 
 type Position = Pick<ToolRunContext, "turn" | "step" | "runId" | "conversationId" | "logger">
@@ -43,9 +43,20 @@ export function attachProgram(
   },
 ) {
   const { tools, position, policies, broker, errors } = input
-  const { sourceGeneration, plainArguments } = programAuthority(host, tools)
-  const capabilities = new Map<number, Capability>()
-  let next = 0
+  const fault = toolFaultSink(errors)
+  const state = {
+    tools, host, parent, position, captured, prepare, concurrency, broker, createApprovalRequest, fault, aroundOutcome,
+    deadline(tool: Capability["tool"], deadline: ToolDeadline) {
+      return runToolDeadline(children(), deadline, tool.tool.name, input.teardownMs,
+        (signal, expired) => execute(tool, position.turn, position.step, signal, expired, position, "caller"))
+    },
+    run: (tool: Capability["tool"]) => execute(tool, position.turn, position.step, children(), undefined, position, "caller"),
+    byName: new Map(tools.map((tool, index) => [tool.name, index])),
+    slots: new Map<number, Capability>(), next: 0,
+    get execution() { return execution },
+    notify: undefined as ((waiting: boolean) => void) | undefined,
+  }
+  const context = (id: number) => toolFlow<ToolCallContext>("authorityContext", state, id)
   // Child execution lives until the program closes, including after each
   // successful body returns. The parent signal carries its own timeout.
   const shutdown = new AbortController()
@@ -63,73 +74,15 @@ export function attachProgram(
   }
   follow(input.signal)
 
-  function get(id: number) {
-    return requiredProgramValue(capabilities.get(id))
-  }
-  function store(value: Capability) {
-    const id = programArgumentId(next++)
-    capabilities.set(id, value)
-    return id
-  }
   let policy: ReturnType<typeof toolPolicyPort> | undefined
-  const openPolicy = () => policy ??= toolPolicyPort(policies, {
-    lifecycle: input.lifecycle === undefined ? undefined : {
-      registration: input.lifecycle, conversationId: position.conversationId,
-      ...(position.runId === undefined ? {} : { runId: position.runId }),
-    },
-    context: id => get(id).context,
-    replace(id, value) {
-      const { tool, context } = get(id)
-      const args = replacementValue(tool.tool, value)
-      return store({ tool: { ...tool, args }, context: { ...context, args } })
-    },
-    error: cause => errors.push(cause) - 1,
-    getError: id => errors[id],
-    approve: broker === undefined ? undefined : (call, reason) => {
-      const request = createApprovalRequest({
-        callId: call.callId, toolName: call.toolName, args: call.args,
-        turn: position.turn, step: position.step,
-        ...(position.runId === undefined ? {} : { runId: position.runId }),
-        ...(position.conversationId === undefined ? {} : { conversationId: position.conversationId }),
-        ...(reason === undefined ? {} : { reason }),
-      })
-      return { request, pending: broker.request(request, call.signal) }
-    },
-  })
+  const openPolicy = () => policy ??= toolPolicyPort(policies, toolFlow<ToolCapabilities>("authorityPolicy", state, {
+    lifecycle: undefined, context,
+    replace: (id, value) => toolFlow<number>("authorityReplace", state, id, value),
+    error: cause => errors.push(cause) - 1, getError: id => errors[id], approve: undefined,
+  } satisfies ToolCapabilities, input.lifecycle))
 
-  const fault = toolFaultSink(errors)
-
-  let notifyWait: ((waiting: boolean) => void) | undefined
-  function executeChild(args: number, deadline: ToolDeadline | undefined): ToolOutcome | Promise<ToolOutcome> {
-    const { tool } = get(args)
-    const notify = waitObserver(tool.tool, notifyWait)
-    notify?.(true)
-    let value: ToolOutcome | Promise<ToolOutcome>
-    try {
-      value = executeBody(tool, deadline)
-    } catch (error) {
-      notify?.(false)
-      throw error
-    }
-    if (value instanceof Promise) return notify ? value.finally(() => notify(false)) : value
-    notify?.(false)
-    return value
-  }
-
-  function executeBody(tool: Capability["tool"], deadline: ToolDeadline | undefined): ToolOutcome | Promise<ToolOutcome> {
-    try {
-      if (deadline !== undefined) {
-        const result = runToolDeadline(children(), deadline, tool.tool.name, input.teardownMs,
-          (signal, expired) => execute(tool, position.turn, position.step, signal, expired, position, "caller"))
-        return result instanceof Promise ? result.catch(fault) : result
-      }
-      const result = execute(tool, position.turn, position.step, children(), undefined, position, "caller")
-      return result instanceof Promise
-        ? result.then(value => ({ kind: "result", result: value }), fault)
-        : { kind: "result", result }
-    } catch (cause) {
-      return fault(cause)
-    }
+  function executeChild(id: number, deadline: ToolDeadline | undefined): ToolOutcome | Promise<ToolOutcome> {
+    return toolFlow("authorityExecute", state, id, deadline)
   }
 
   let around: ReturnType<typeof runToolAround> | undefined
@@ -139,46 +92,35 @@ export function attachProgram(
   }
   const port = runProgramPort(host.binding, attachment, {
     wait: input.wait,
-    observe(notify) { notifyWait = notify },
-    plainArguments,
+    observe(notify) { state.notify = notify },
+    plainArguments: (name, index) => toolFlow("authorityPlain", state, name, index),
     executePlain(index, call, timeout) {
-      const tool = requiredProgramTool(tools[index])
-      return executeBody({ tool, call, args: call.args }, timeout)
+      return toolFlow("authorityPlainBody", state, index, { call, timeout })
     },
-    prepare(index, call) {
-      const tool = prepare(call, tools[index])
-      if ("error" in tool) return { kind: "failed", error: tool.error }
-      const args = store({ tool, context: {
-        ...position, ...call, parentCallId: parent.callId, signal: execution, tool: tool.tool, args: tool.args,
-      } })
-      return { kind: "ready", args, mode: concurrency(tool.tool, tool.args) }
-    },
+    prepare: (index, call) => toolFlow("authorityPrepare", state, index, call),
     authorize: actions => openPolicy().perform(actions),
     checkpoint: (_args, call) => input.checkpoint(call, execution),
     execute: executeChild,
     around(actions, deadline) {
       around ??= runToolAround(policies, {
-        context: id => get(id).context,
-        execute(id) {
-          const pending = executeChild(id, deadline)
-          return pending instanceof Promise ? pending.then(aroundOutcome) : aroundOutcome(pending)
-        },
+        context,
+        execute: id => toolFlow("authorityAround", state, id, deadline),
         fault: cause => fault(cause),
         getError: id => errors[id],
       })
       return around.perform(actions)
     },
-    releaseAround: () => closeAround(nestedClosed()),
-    review: (args, callbacks, result, hook) => reviewEffects(callbacks, result, get(args).context, policies, errors, hook, input.notifyResult),
-    sourceGeneration, error: id => errors[id], rememberError: cause => errors.push(cause) - 1,
+    releaseAround: () => closeAround(new Error(toolContract().nestedClosed)),
+    review: (args, callbacks, result, hook) => reviewEffects(callbacks, result, context(args), policies, errors, hook, input.notifyResult),
+    sourceGeneration: name => toolFlow("authoritySource", state, name), error: id => errors[id], rememberError: cause => errors.push(cause) - 1,
     retained: input.retained,
   }, input.publication)
   attachNestedToolPort(parent, port, follow)
   return (reason: unknown) => {
     execution.removeEventListener("abort", cancel)
-    shutdown.abort(programClosed())
+    shutdown.abort(new Error(toolContract().programClosed))
     closeAround(reason)
     policy?.close(reason)
-    capabilities.clear()
+    state.slots.clear()
   }
 }

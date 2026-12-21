@@ -1,0 +1,270 @@
+//! Session operations. All live values retained between transitions belong to
+//! JS objects bound to the callback, never to a Rust closure or global.
+use crate::js_glue::{Js, JsResult};
+
+struct Launch<V> {
+    invocation: V,
+    run: bool,
+    instructions: V,
+    config: V,
+}
+struct Operation<'a, V> {
+    op: &'a str,
+    config: &'a V,
+    instructions: &'a V,
+}
+struct Flow<J: Js> {
+    js: J,
+    host: J::Value,
+    runtime: J::Value,
+}
+
+type Transition<J> = fn(&Flow<J>, &<J as Js>::Value, &[<J as Js>::Value]) -> JsResult<J>;
+
+mod admission;
+mod callbacks;
+mod catalog;
+mod command;
+mod drive;
+mod entry;
+mod join;
+mod launch;
+mod lease;
+mod linked;
+mod opening;
+mod storage;
+mod stream;
+mod tools;
+
+pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    js.variadic(&js.get(args, "0")?, |js, host, args| {
+        js.prefer_named_properties();
+        let [runtime, method, owner, rest @ ..] = args else {
+            return Err(js.error("TypeError", "Missing session arguments"));
+        };
+        let flow = Flow {
+            js,
+            host,
+            runtime: runtime.clone(),
+        };
+        invoke(flow, js.text(method).unwrap_or_default(), owner.clone(), rest)
+    })
+}
+fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Value]) -> JsResult<J> {
+    let js = flow.js;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| js.undefined());
+    let a = arg(0);
+    let b = arg(1);
+    match method.as_str() {
+        "options" | "inputs" | "guards" | "limits" | "retain" | "invocation" => flow.entry(&method, owner, args),
+        "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "reset" | "cancel" | "close" => {
+            flow.lease(&method, owner, (a, b))
+        }
+        "linkedMemory" => flow.linked_memory(owner),
+        "instructions" => flow.instructions(&owner, a),
+        "synthesis" => flow.synthesis(owner, a, b),
+        "teamCatalog" => flow.team_catalog(owner, a),
+        "broker" => flow.broker(&owner),
+        "compaction" => flow.compaction(&owner),
+        "maintenance" => flow.maintenance(&owner),
+        "system" => flow.system(&owner, a, js.is_undefined(&b) || js.truthy(&b)),
+        "skills" => flow.skills(&owner, &a),
+        "select" => flow.select(a, &owner),
+        "hooks" => js.opt_get(&flow.state(&owner)?, "lifecycle"),
+        "inherit" => inherited_tools(js, &flow.host, &owner),
+        "surface" => flow.surface(&owner, &a, b),
+        "capture" => flow.capture(&owner, a),
+        "attach" => flow.attach(&owner, a),
+        "restore" => flow.restore(owner, a, b),
+        "expose" => flow.expose(owner, a, (b, arg(2))),
+        "history" | "memory" | "unanswered" | "inject" => flow.storage(&method, owner, a),
+        "compact" | "runtimeCompact" => flow.compact(owner, a, (b, method == "compact")),
+        "runtimeStream" if js.is_undefined(&js.get(&owner, "definition")?) => Ok(js.undefined()),
+        "runtimeStream" | "stream" | "run" => flow.launch(
+            owner,
+            a,
+            Launch {
+                invocation: b,
+                run: method == "run",
+                instructions: arg(if method == "runtimeStream" { 3 } else { 2 }),
+                config: arg(if method == "runtimeStream" { 2 } else { 3 }),
+            },
+        ),
+        _ => Err(js.error("TypeError", "Unknown session operation")),
+    }
+}
+
+impl<J: Js> Flow<J> {
+    fn bind(&self, state: &J::Value, resume: Transition<J>) -> JsResult<J> {
+        self.js.bind_slots(
+            &self.host,
+            &[self.runtime.clone(), state.clone()],
+            move |js, host, args| {
+                js.prefer_named_properties();
+                let [runtime, state, rest @ ..] = args else {
+                    return Err(js.error("TypeError", "Missing session callback state"));
+                };
+                resume(
+                    &Self {
+                        js,
+                        host,
+                        runtime: runtime.clone(),
+                    },
+                    state,
+                    rest,
+                )
+            },
+        )
+    }
+    fn h(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        js.invoke(&js.get(&self.host, name)?, &js.undefined(), args)
+    }
+    fn map(&self, name: &str, op: &str, args: &[J::Value]) -> JsResult<J> {
+        self.js.call(&self.js.get(&self.host, name)?, op, args)
+    }
+    fn state(&self, owner: &J::Value) -> JsResult<J> {
+        self.map("states", "get", std::slice::from_ref(owner))
+    }
+    fn profile(&self, owner: &J::Value) -> JsResult<J> {
+        self.h("sessionProfile", std::slice::from_ref(owner))
+    }
+    fn field(&self, owner: &J::Value, key: &str) -> JsResult<J> {
+        self.js.get(&self.profile(owner)?, key)
+    }
+    fn flag(&self, v: &J::Value, key: &str) -> JsResult<J, bool> {
+        Ok(self.js.truthy(&self.js.opt_get(v, key)?))
+    }
+    fn is(&self, v: &J::Value, key: &str, text: &str) -> JsResult<J, bool> {
+        Ok(self.js.equal(&self.js.get(v, key)?, &self.js.string(text)))
+    }
+    fn diagnostic(&self, key: &str) -> JsResult<J> {
+        self.js.get(&self.h("sessionDiagnostics", &[])?, key)
+    }
+    fn fail(&self, key: &str) -> JsResult<J> {
+        Err(self.js.throw(self.h("hostError", &[self.diagnostic(key)?])?))
+    }
+    fn broker(&self, owner: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        if js.truthy(&self.field(owner, "broker")?) {
+            js.get(&js.get(owner, "options")?, "userInput")
+        } else {
+            Ok(js.undefined())
+        }
+    }
+    fn compaction(&self, owner: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        match js.text(&self.field(owner, "compaction")?).as_deref() {
+            Some("definition") => js.get(&js.get(owner, "definition")?, "compaction"),
+            Some("session") => self.h(
+                "resolveCompactionConfig",
+                &[js.get(&js.get(owner, "options")?, "compaction")?],
+            ),
+            _ => Ok(js.boolean(false)),
+        }
+    }
+    fn maintenance(&self, owner: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        if self.is(&self.profile(owner)?, "compaction", "disabled")? {
+            return Ok(js.undefined());
+        }
+        let policy = self.compaction(owner)?;
+        js.record(&[
+            ("auto", js.get(&policy, "auto")?),
+            ("pressureRetries", js.get(&policy, "compactionRetries")?),
+            ("overflowRetries", js.get(&policy, "maxOverflowRetries")?),
+        ])
+    }
+    fn system(&self, owner: &J::Value, instructions: J::Value, skills: bool) -> JsResult<J> {
+        let js = self.js;
+        let profile = self.profile(owner)?;
+        let source = if skills {
+            js.get(&js.get(&profile, "system")?, "source")?
+        } else {
+            js.get(&profile, "restrictedSource")?
+        };
+        self.render(owner, instructions, &source)
+    }
+    fn render(&self, owner: &J::Value, instructions: J::Value, source: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let definition = js.get(owner, "definition")?;
+        let owned = js.equal(source, &js.string("owner"));
+        let base = if owned {
+            js.call(owner, "systemInstructions", std::slice::from_ref(&instructions))?
+        } else {
+            let skills = if js.equal(source, &js.string("managed")) {
+                js.get(owner, "skills")?
+            } else {
+                js.undefined()
+            };
+            self.h(
+                "sessionSystemInstructions",
+                &[js.record(&[
+                    ("definition", definition.clone()),
+                    ("skills", skills),
+                    ("team", js.undefined()),
+                ])?],
+            )?
+        };
+        js.call(
+            &self.runtime,
+            "composeSessionSystem",
+            &[
+                base,
+                self.field(owner, "mode")?,
+                js.get(&definition, "commentary")?,
+                if owned { js.undefined() } else { instructions },
+            ],
+        )
+    }
+}
+
+impl<J: Js> Flow<J> {
+    fn instructions(&self, input: &J::Value, extra: J::Value) -> JsResult<J> {
+        use crate::run_engine::host_plan::{instruction_base, instruction_sections};
+        let js = self.js;
+        let definition = js.get(input, "definition")?;
+        let skills = js.get(input, "skills")?;
+        let team = js.get(input, "team")?;
+        let mut base = js.get(&definition, "instructions")?;
+        if instruction_base([!js.is_undefined(&skills)]) == "render" {
+            base = self.h(
+                "renderSkillCatalog",
+                &[
+                    base,
+                    js.call(&skills, "summaries", &[])?,
+                    js.get(&definition, "skillOptions")?,
+                ],
+            )?;
+        }
+        match instruction_sections([!js.is_undefined(&team), !js.is_undefined(&extra)]) {
+            "team" => {
+                let target = js.get(&team, "team")?;
+                let read = js.get(&target, "instructionsFor")?;
+                let mut name = js.get(&team, "name")?;
+                if js.nullish(&name) {
+                    name = js.get(&definition, "id")?;
+                }
+                let value = js.invoke(&read, &target, &[name])?;
+                let text = self.h("interpolate", &[value])?;
+                self.h(
+                    "agentPolicy",
+                    &[js.string("composeInstructions"), js.array(&[base, text, extra])?],
+                )
+            }
+            "overlay" => self.h(
+                "agentPolicy",
+                &[js.string("appendInstructions"), js.array(&[base, extra])?],
+            ),
+            _ => Ok(base),
+        }
+    }
+}
+
+pub(super) fn inherited_tools<J: Js>(js: J, host: &J::Value, state: &J::Value) -> JsResult<J> {
+    if js.is_undefined(state) {
+        let diagnostics = js.call(host, "sessionDiagnostics", &[])?;
+        return Err(js.throw(js.call(host, "hostError", &[js.get(&diagnostics, "lead")?])?));
+    }
+    js.get(state, "tools")
+}

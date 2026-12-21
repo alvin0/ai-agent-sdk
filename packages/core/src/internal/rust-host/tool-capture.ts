@@ -1,15 +1,9 @@
 import type { DispatchToolCallOptions, ToolInterceptor } from "../../agent/tool/pipeline-contract.ts"
 
-// Include prototype methods without walking private state. Invocations use
-// the original receiver, even when this snapshot passes through another API.
-const methods = ["rewritesArguments", "before", "permission", "denied", "around", "after"] as const
+import { toolFlow } from "./tool-host-contract.ts"
+
 export function captureInterceptor(source: ToolInterceptor): ToolInterceptor {
-  const row: Record<string, unknown> = { name: source.name }
-  for (const key of methods) {
-    const method = source[key]
-    if (method !== undefined) row[key] = typeof method === "function" ? method.bind(source) : method
-  }
-  return Object.freeze(row) as unknown as ToolInterceptor
+  return toolFlow("capture", source)
 }
 
 export function captureDispatch(input: DispatchToolCallOptions) {

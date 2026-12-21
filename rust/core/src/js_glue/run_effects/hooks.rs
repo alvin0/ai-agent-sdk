@@ -156,19 +156,29 @@ fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {
 }
 
 pub(super) fn batch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let at = |k| js.get_static(args, k);
-    let handles = at("1")?;
-    let effect = at("2")?;
     let args = args.clone();
     crate::js_glue::promise::promise(js, move |scope| async move {
-        let at = |k| js.get_static(&args, k);
-        if js.truthy(&js.get_static(&effect, "invoke")?) {
-            let hooks = js.get_static(&js.get_static(&handles, "direct")?, "hooks")?;
-            let pending = js.call_static(&hooks, "afterToolBatch", &[at("3")?, at("4")?])?;
-            if !js.is_undefined(&pending) {
-                scope.wait_result(Ok(pending)).await?;
+        let pending = {
+            let effect = js.get_static(&args, "2")?;
+            if js.truthy(&js.get_static(&effect, "invoke")?) {
+                let handles = js.get_static(&args, "1")?;
+                let hooks = js.get_static(&js.get_static(&handles, "direct")?, "hooks")?;
+                js.call_static(
+                    &hooks,
+                    "afterToolBatch",
+                    &[js.get_static(&args, "3")?, js.get_static(&args, "4")?],
+                )?
+            } else {
+                js.undefined()
             }
-        }
+        };
+        let args = if js.is_undefined(&pending) {
+            args
+        } else {
+            scope.wait_bound(pending, args).await?.0
+        };
+        let at = |k| js.get_static(&args, k);
+        let [handles, effect] = js.read_slots(&args, ["1", "2"])?;
         let wave = js.get_static(&effect, "hook")?;
         if js.nullish(&wave) {
             return Ok(js.undefined());

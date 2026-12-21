@@ -48,3 +48,22 @@ pub(super) fn bridge<J: Js>(js: J, hooks: &J::Value, runtime: J::Value) -> JsRes
     })?;
     js.record(&[("glue", glue), ("dispatch", dispatch), ("run", run)])
 }
+
+pub(super) fn server<J: Js>(js: J, hooks: &J::Value, runtime: J::Value) -> JsResult<J> {
+    if js.type_of(&js.get_static(&runtime, "mcpDispatch")?) != Type::Function
+        || js.type_of(&js.get_static(&runtime, "mcpTask")?) != Type::Function
+    {
+        return Ok(js.undefined());
+    }
+    hook(
+        js,
+        hooks,
+        "expose",
+        &[
+            runtime.clone(),
+            js.get_static(&runtime, "sdkJsGlue")?,
+            js.get_static(&runtime, "mcpToolFrame")?,
+            js.get_static(&runtime, "mcpToolProject")?,
+        ],
+    )
+}

@@ -9,6 +9,7 @@ pub mod bindings;
 mod bytes;
 #[cfg(any(feature = "companion-a2a", feature = "companion-mcp", feature = "companion-sandbox"))]
 pub mod companion;
+mod node;
 mod primordials;
 mod property;
 mod raw;
@@ -18,7 +19,7 @@ mod task;
 use ai_agent_sdk_core::js_glue::{Entry, Js, JsResult, Type};
 pub(super) use bytes::{inspect_f64_packet, push_sse_chunk};
 use napi::{
-    Env, JsValue,
+    JsValue,
     bindgen_prelude::{Error, Uint8ArraySlice, Unknown},
     sys,
 };
@@ -50,49 +51,14 @@ impl From<Error> for JsError {
 #[derive(Clone, Copy)]
 struct Node(sys::napi_env);
 
-impl Node {
-    fn env(self) -> Env {
-        Env::from_raw(self.0)
-    }
-
-    fn output(self, action: impl FnOnce(*mut sys::napi_value) -> sys::napi_status) -> JsResult<Self> {
-        let raw = self.raw_output(action)?;
-        self.root(unsafe { Unknown::from_raw_unchecked(self.0, raw) })
-    }
-
-    // V8 ToObject can throw on a nullish property receiver while Node-API
-    // returns napi_object_expected. Drain the original exception even then,
-    // so callers that catch the error can safely continue in this callback.
-    fn exception_pending(self) -> bool {
-        let mut pending = false;
-        unsafe { sys::napi_is_exception_pending(self.0, &mut pending) == sys::Status::napi_ok && pending }
-    }
-
-    fn check(self, status: sys::napi_status) -> JsResult<Self, ()> {
-        match status {
-            sys::Status::napi_ok => Ok(()),
-            _ if status == sys::Status::napi_pending_exception || self.exception_pending() => {
-                let mut raw = ptr::null_mut();
-                if unsafe { sys::napi_get_and_clear_last_exception(self.0, &mut raw) } != sys::Status::napi_ok {
-                    return Err(Error::from_reason("Failed to extract JavaScript exception").into());
-                }
-                Err(JsError::Thrown(
-                    self.root(unsafe { Unknown::from_raw_unchecked(self.0, raw) })?,
-                ))
-            }
-            _ => Err(Error::new(napi::Status::from(status), "JavaScript handle operation failed").into()),
-        }
-    }
-
-    fn returned(self, value: &Value) -> JsResult<Self, Unknown<'static>> {
-        Ok(unsafe { Unknown::from_raw_unchecked(self.0, self.raw(value)?) })
-    }
-}
-
 impl Js for Node {
     type Callback = ();
     type Value = Value;
     type Error = JsError;
+
+    fn prefer_named_properties(self) {
+        self.use_named_properties();
+    }
 
     fn global(self) -> JsResult<Self> {
         self.root(self.env().get_global()?.to_unknown())
@@ -166,19 +132,28 @@ impl Js for Node {
         self.with_effect_bytes(value, <[u8]>::to_vec)
     }
 
+    fn member_diagnostic(self, install: Option<Value>) -> Option<Value> {
+        self.diagnostic(install)
+    }
+
     fn get_object_static(self, target: &Value, key: &'static str) -> JsResult<Self> {
         if let Some(value) = self.method(target, key) {
             return Ok(value);
         }
-        self.local(self.property(self.raw(target)?, key)?, None)
+        self.local(self.read_member(target, self.raw(target)?, key)?, None)
     }
 
+    fn read_slots<const N: usize>(self, object: &Value, keys: [&'static str; N]) -> JsResult<Self, [Value; N]> {
+        self.named_slots(object, keys)
+    }
+    fn write_slot(self, target: &Value, key: &'static str, value: &Value) -> JsResult<Self, ()> {
+        self.write_named_slot(target, key, value)
+    }
     fn get(self, target: &Value, key: &str) -> JsResult<Self> {
         if let Some(value) = self.method(target, key) {
             return Ok(value);
         }
-        let target = self.property_receiver(target, self.raw(target)?)?;
-        let value = self.property(target, key)?;
+        let value = self.read_member(target, self.raw(target)?, key)?;
         self.root(unsafe { Unknown::from_raw_unchecked(self.0, value) })
     }
 
@@ -188,9 +163,9 @@ impl Js for Node {
         }
         // The current callback's handle scope already owns the temporary method.
         let receiver = self.raw(target)?;
-        let object = self.property_receiver(target, receiver)?;
-        let method = self.property(object, key)?;
+        let method = self.read_member(target, receiver, key)?;
         self.invoke_raw(method, receiver, args)
+            .or_else(|error| self.member_failure(&self.local(method, None)?, key, error))
     }
 
     fn entry(self, name: &'static str, callback: Entry<Self>) -> JsResult<Self> {

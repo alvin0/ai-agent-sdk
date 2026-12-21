@@ -86,26 +86,8 @@ pub(super) const OUTPUTS: Registry = &[
     ),
 ];
 
-/// Fields are listed in observable property order. An input can contribute
-/// more than one public field, or be spread intact (e.g. worker identity).
-struct Field {
-    source: &'static str,
-    ty: &'static str,
-    projection: Projection,
-}
-enum Projection {
-    Copy,
-    Spread,
-    Select(&'static [(&'static str, &'static str)]),
-}
-
-fn field(source: &'static str, ty: &'static str) -> Field {
-    Field {
-        source,
-        ty,
-        projection: Projection::Copy,
-    }
-}
+struct Field { source: &'static str, ty: &'static str }
+fn field(source: &'static str, ty: &'static str) -> Field {Field{source,ty}}
 
 struct Variant {
     tags: Vec<&'static str>,
@@ -120,26 +102,6 @@ impl Variant {
         format!("{{ {} }}", fields.join("; "))
     }
 
-    fn project(&self, module: &mut Module, packet: &str) {
-        for tag in &self.tags {
-            module.line(&format!("    case {}:", quote(tag)));
-        }
-        let mut output = vec!["...identity".to_string()];
-        for field in &self.fields {
-            let name = field.source;
-            let value = format!("{packet}.{name}");
-            match field.projection {
-                Projection::Copy => output.push(format!("{name}: {value}")),
-                Projection::Spread => output.push(format!("...{value}")),
-                Projection::Select(paths) => {
-                    for (key, path) in paths {
-                        output.push(format!("{key}: {value}{path}"));
-                    }
-                }
-            }
-        }
-        module.line(&format!("      return {{ {} }}", output.join(", ")));
-    }
 }
 
 type Fields = &'static [(&'static str, &'static str)];

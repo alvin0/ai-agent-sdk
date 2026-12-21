@@ -85,3 +85,16 @@ export function pullBatches<T>(run: (emit: (batch: readonly T[]) => Promise<bool
     },
   }
 }
+export function joinHost<K, T, R>(keys: Iterable<K>, take: (key: K) => T | Promise<T>,
+  publish: (key: K, result: T) => void | Promise<void>, finish: () => R): R | Promise<R> {
+  const iterator = keys[Symbol.iterator]()
+  function advance(): R | Promise<R> {
+    for (let item = iterator.next(); !item.done; item = iterator.next()) {
+      const key = item.value
+      const pending = resumeHost(take(key), value => publish(key, value))
+      if (pending) return pending.then(advance)
+    }
+    return finish()
+  }
+  return advance()
+}

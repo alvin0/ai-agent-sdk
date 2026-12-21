@@ -4,21 +4,12 @@ import type { runToolAround, DetachedAroundTicket } from "./run-tool-around.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { createApprovalRequest } from "../../agent/tool/approval.ts"
 import type { ToolCallContext } from "../../agent/tool/pipeline-contract.ts"
-export { bindEffectLogger } from "./run-effect-logger.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
-import type { runModelPort } from "./run-engine-model.ts"
+import type { ModelPort } from "./run-engine-model.ts"
 import type { Capability, toolHandles } from "./run-tool-handles.ts"
 import { settleTools, type toolBatch } from "./run-tool-batch.ts"
 
-type Model = ReturnType<typeof runModelPort>
-
-export function modelCapabilities(direct: RunCapabilities | undefined, accounting: boolean) {
-  return direct === undefined ? undefined : {
-    accounting: accounting ? true as const : undefined, native: direct.hasNativeTools || undefined,
-    report: direct.requiresReport || undefined, policy: direct.usagePolicy === undefined ? undefined : true as const,
-    observer: direct.observation === undefined ? undefined : true as const,
-  }
-}
+type Model = ModelPort
 
 export async function releaseEffects(
   host: { release(): void }, leases: ReturnType<typeof toolHandles>, model: Model,

@@ -1,0 +1,236 @@
+//! Ownership of policy waves, around continuations and lazy tool batches.
+use super::{Args, Js, JsResult, Run};
+impl<J: Js> Run<J> {
+    pub(super) fn setup_ports(&self, plan: &super::EffectProfile) -> JsResult<J, ()> {
+        let j = self.js;
+        if plan.measure {
+            self.put("work", &self.host("runWorkClock", &[])?)?;
+        }
+        self.put("errors", &j.array(&[])?)?;
+        if plan.observe {
+            self.put(
+                "observer",
+                &self.host("runObservationEffects", &[self.direct("observation")?])?,
+            )?;
+        }
+        let model = self.model(plan.own_context)?;
+        self.put("model", &model)?;
+        self.setup_logger(plan.bind_logger)?;
+        self.put("fault", &self.host("toolFaultSink", &[self.get("errors")?])?)?;
+        let leases = self.host(
+            "toolHandles",
+            &[
+                self.get("signal")?,
+                j.boolean(!j.is_undefined(&self.direct("programHost")?)),
+                self.get("fault")?,
+                self.get("callbacks")?,
+                self.bind(|s, _| s.teardown())?,
+            ],
+        )?;
+        self.put("leases", &leases)?;
+        self.put("failed", &self.bind(Self::failed)?)?;
+        self.put("resultWave", &self.bind(Self::result_wave)?)?;
+        self.put("hasEntered", &j.boolean(false))?;
+        self.install_capabilities()
+    }
+    fn install_capabilities(&self) -> JsResult<J, ()> {
+        let j = self.js;
+        self.put("remember", &self.bind(Self::checkpoint)?)?;
+        self.put(
+            "entered",
+            &self.bind(|s, _| {
+                s.put("hasEntered", &s.js.boolean(true))?;
+                Ok(s.js.undefined())
+            })?,
+        )?;
+        let names = ["timers", "retireTimer", "forget"];
+        let values = j.read_slots(&self.get("leases")?, names)?;
+        for (key, value) in names.into_iter().zip(values) {
+            self.put(key, &value)?;
+        }
+        self.put(
+            "capabilities",
+            &self.host("effectCapabilities", std::slice::from_ref(&self.state))?,
+        )
+    }
+    pub(super) fn failed(&self, [id, cause, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let fault = self.call("fault", &[cause])?;
+        j.record_static(&[
+            ("kind", j.string("failure")),
+            ("id", id),
+            ("error", j.get_static(&fault, "error")?),
+            ("diagnostic", j.get_static(&fault, "diagnostic")?),
+        ])
+    }
+    fn policy_lifecycle(&self) -> JsResult<J> {
+        let j = self.js;
+        if j.is_undefined(&self.direct("lifecycle")?) {
+            return Ok(j.undefined());
+        }
+        let result = j.record_static(&[("registration", self.direct("lifecycle")?)])?;
+        let identity = self.direct("lifecycleIdentity")?;
+        if j.nullish(&identity) {
+            for k in ["conversationId", "runId"] {
+                j.set_static(&result, k, &self.direct(k)?)?;
+            }
+        } else {
+            j.spread(&result, identity)?;
+        }
+        Ok(result)
+    }
+    fn checkpoint(&self, [id, snapshot, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        if j.truthy(&self.field("leases", "programs")?) {
+            j.set_static(&self.lease("capability", &[id])?, "checkpoint", &snapshot)?;
+        }
+        Ok(j.undefined())
+    }
+    fn result_wave(&self, [wave, payload, signal, _]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let handle = std::cell::Cell::new(0.0);
+        let next = j.function(move |_| {
+            let n = handle.get();
+            handle.set(n + 1.0);
+            Ok(j.number(n))
+        })?;
+        super::super::hooks::wave(
+            j,
+            &j.array(&[
+                j.undefined(),
+                self.get("direct")?,
+                wave,
+                payload,
+                signal,
+                next,
+                self.field("host", "performLifecycleWave")?,
+            ])?,
+        )
+    }
+    pub(super) fn close_ports(&self, _: Args<J>) -> JsResult<J> {
+        self.host(
+            "releaseEffects",
+            &[
+                self.get("capabilities")?,
+                self.get("leases")?,
+                self.get("model")?,
+                self.bind(|s, _| s.batch())?,
+                self.opt("policy", "port")?,
+                self.bind(|s, _| {
+                    let reason = s.field("signal", "reason")?;
+                    if s.js.nullish(&reason) {
+                        s.js.call_static(&s.get("errors")?, "at", &[s.js.number(-1.0)])
+                    } else {
+                        Ok(reason)
+                    }
+                })?,
+                self.bind(|s, _| s.close_around())?,
+            ],
+        )
+    }
+    pub(super) fn batch(&self) -> JsResult<J> {
+        let j = self.js;
+        let batch = self.get("batch")?;
+        if !j.nullish(&batch) {
+            return Ok(batch);
+        }
+        let data = j.object()?;
+        for key in [
+            "started",
+            "timers",
+            "retireTimer",
+            "forget",
+            "programs",
+            "inFlightTools",
+            "scope",
+        ] {
+            j.set_static(&data, key, &self.field("leases", key)?)?;
+        }
+        for key in ["failed", "errors", "signal"] {
+            j.set_static(&data, key, &self.get(key)?)?;
+        }
+        j.set_static(&data, "teardown", &self.teardown()?)?;
+        j.set_static(
+            &data,
+            "metadata",
+            &self.bind(|s, [slot, v, ..]| {
+                let id = s.lease("current", &[slot])?;
+                if !s.js.nullish(&id) {
+                    s.js.set_static(&s.lease("capability", &[id])?, "metadata", &v)?;
+                }
+                Ok(s.js.undefined())
+            })?,
+        )?;
+        let batch = self.host("toolBatch", &[data])?;
+        self.put("batch", &batch)?;
+        Ok(batch)
+    }
+    pub(super) fn close_policy(&self) -> JsResult<J, ()> {
+        let j = self.js;
+        let active = self.get("policy")?;
+        if !j.is_undefined(&active) {
+            j.call_static(
+                &j.get_static(&active, "port")?,
+                "close",
+                &[j.new_instance("Error", &[j.string("Tool policy is complete")])?],
+            )?;
+        }
+        Ok(())
+    }
+    pub(super) fn open_policy(&self, slot: J::Value) -> JsResult<J> {
+        let j = self.js;
+        if j.equal(&self.opt("policy", "slot")?, &slot) {
+            return self.field("policy", "port");
+        }
+        self.close_policy()?;
+        let policies = self.policies()?;
+        let data = j.record_static(&[
+            ("lifecycle", self.policy_lifecycle()?),
+            ("approve", self.host("approvalBinding", &[self.get("direct")?])?),
+            (
+                "context",
+                self.bind(|s, [id, ..]| s.js.get_static(&s.lease("capability", &[id])?, "context"))?,
+            ),
+            ("replace", self.bind(Self::replace)?),
+            (
+                "error",
+                self.bind(|s, [e, ..]| {
+                    let index = s.js.call_static(&s.get("errors")?, "push", &[e])?;
+                    Ok(s.js.number(s.js.numeric(&index).unwrap_or_default() - 1.0))
+                })?,
+            ),
+            ("getError", self.bind(Self::error_at)?),
+        ])?;
+        let timer = j.call_static(&self.field("leases", "timers")?, "has", std::slice::from_ref(&slot))?;
+        let port = self.host("toolPolicyPort", &[policies, data, timer])?;
+        self.put("policy", &j.record_static(&[("slot", slot), ("port", port.clone())])?)?;
+        Ok(port)
+    }
+    pub(super) fn error_at(&self, [id, ..]: Args<J>) -> JsResult<J> {
+        self.index(&self.get("errors")?, id)
+    }
+    pub(super) fn index(&self, obj: &J::Value, key: J::Value) -> JsResult<J> {
+        self.js
+            .call_static(&self.js.global_value("Reflect")?, "get", &[obj.clone(), key])
+    }
+    fn replace(&self, [id, input, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let cap = self.lease("capability", &[id])?;
+        let tool = j.get_static(&cap, "tool")?;
+        let context = j.get_static(&cap, "context")?;
+        let slot = j.get_static(&cap, "slot")?;
+        let args = if j.is_undefined(&j.get_static(&j.get_static(&tool, "tool")?, "parse")?) {
+            input
+        } else {
+            j.call_static(&j.get_static(&tool, "tool")?, "parse", &[input])?
+        };
+        self.lease(
+            "store",
+            &[j.record_static(&[
+                ("slot", slot),
+                ("tool", self.copy(tool, &[("args", args.clone())])?),
+                ("context", self.copy(context, &[("args", args)])?),
+            ])?],
+        )
+    }
+}

@@ -11,6 +11,7 @@ use std::{
 
 #[derive(Default)]
 struct Table {
+    diagnostic: RefCell<Option<Value>>,
     names: Rc<super::property::Names>,
     entries: ai_agent_sdk_core::js_glue::EntryCache<Value>,
     globals: HashMap<&'static str, Value>,
@@ -28,6 +29,14 @@ thread_local! {
 #[cfg(not(test))]
 mod init;
 impl Node {
+    pub(super) fn diagnostic(self, install: Option<Value>) -> Option<Value> {
+        let table = self.table()?;
+        match install {
+            Some(value) => table.diagnostic.replace(Some(value)),
+            None => table.diagnostic.borrow().clone(),
+        }
+    }
+
     fn table(self) -> Option<Rc<Table>> {
         TABLES.with_borrow(|tables| tables.get(&self.0).and_then(Weak::upgrade))
     }
