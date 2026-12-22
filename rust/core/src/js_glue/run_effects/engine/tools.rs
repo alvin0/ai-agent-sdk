@@ -1,16 +1,61 @@
 //! Tool issue and resume. A prepared argument is a live capability. Retire it
 //! only after the scheduler has committed to the body or the review wave.
 use super::{Args, Js, JsResult, Run};
+pub(super) struct Batch<J: Js> {
+    tools: J::Value,
+    leases: J::Value,
+    parse: J::Value,
+    host: J::Value,
+}
 impl<J: Js> Run<J> {
-    pub(super) fn execute(&self, effect: &J::Value) -> JsResult<J> {
+    pub(super) fn execute(&self, effect: &J::Value, batch: &mut Option<Batch<J>>) -> JsResult<J> {
         let j = self.js;
         let get = |k| j.get_static(effect, k);
         let indexed = j.equal(&get("kind")?, &j.string("executeTool"));
         let result = if indexed && j.is_undefined(&self.get("work")?) {
             // Use the captured Reflect.get for the current catalog, as on the instrumented path.
-            let definition = self.index(&self.get("tools")?, get("tool")?)?;
-            self.lease("launchPacket", &[effect.clone(), definition])?
+            let tools = self.get("tools")?;
+            let leases = self.get("leases")?;
+            if batch
+                .as_ref()
+                .is_some_and(|b| !j.equal(&b.tools, &tools) || !j.equal(&b.leases, &leases))
+            {
+                *batch = None;
+            }
+            let active = if let Some(active) = batch {
+                active
+            } else {
+                let [parse, host] = j.read_slots(&leases, ["parseJson", "executionHost"])?;
+                batch.insert(Batch {
+                    tools,
+                    leases,
+                    parse,
+                    host,
+                })
+            };
+            let definition = self.index(&active.tools, get("tool")?)?;
+            let result = crate::js_glue::tool_flow::leases::packet(
+                j,
+                effect,
+                definition,
+                [active.leases.clone(), active.parse.clone(), active.host.clone()],
+            )?;
+            if !j.is_undefined(&j.get_object_static(&active.leases, "programs")?) {
+                *batch = None;
+            }
+            use crate::js_glue::tool_flow::leases::Launch;
+            match result {
+                Launch::Ready(value) => {
+                    return j.record_static(&[
+                        ("kind", j.string("tool")),
+                        ("id", j.get_object_static(effect, "id")?),
+                        ("result", value),
+                    ]);
+                }
+                Launch::Receipt(value) => value,
+            }
         } else {
+            *batch = None;
             self.instrumented_launch(effect, indexed)?
         };
         if j.is_instance(&result, &j.global_value("Promise")?)? {
@@ -37,7 +82,8 @@ impl<J: Js> Run<J> {
             })?;
             j.call_static(&self.get("tools")?, "find", &[find])?
         };
-        let tool = self.host("prepare", &[get("call")?, definition])?;
+        let tool =
+            crate::js_glue::tool_flow::prepare_call(j, [get("call")?, definition, self.field("host", "parseJson")?])?;
         if !indexed || j.has(&tool, "error")? {
             return self.launch(effect, tool);
         }
@@ -84,7 +130,8 @@ impl<J: Js> Run<J> {
         let definition = self.definition(effect)?;
         let [slot, turn, step] = j.read_slots(effect, ["slot", "turn", "step"])?;
         self.arm_timer(effect, &slot, &definition)?;
-        let tool = self.host("prepare", &[get("call")?, definition])?;
+        let tool =
+            crate::js_glue::tool_flow::prepare_call(j, [get("call")?, definition, self.field("host", "parseJson")?])?;
         if j.has(&tool, "error")? {
             return j.record_static(&[
                 ("kind", j.string("toolPrepared")),
@@ -96,8 +143,7 @@ impl<J: Js> Run<J> {
             ]);
         }
         self.lease("forget", std::slice::from_ref(&slot))?;
-        let context = self.copy(self.call("callbacks", &[])?, &[])?;
-        j.spread(&context, get("call")?)?;
+        let context = self.host("toolContext", &[self.get("logContext")?, get("call")?])?;
         j.set_static(&context, "turn", &turn)?;
         j.set_static(&context, "step", &step)?;
         let mut signal = j.opt_get_static(&self.timer(&slot)?, "signal")?;
@@ -207,36 +253,22 @@ impl<J: Js> Run<J> {
         j.call_static(&self.field("leases", "started")?, "set", &[slot.clone(), task])?;
         self.settle(effect, j.array(&[slot])?)
     }
-    pub(super) fn settle(&self, effect: &J::Value, slots: J::Value) -> JsResult<J> {
-        let j = self.js;
-        j.call_static(
-            &self.batch()?,
-            "settle",
-            &[j.record_static(&[
-                ("kind", j.string("settleTools")),
-                ("id", j.get_static(effect, "id")?),
-                ("slots", slots),
-            ])?],
-        )
-    }
     pub(super) fn policy_wave(&self, effect: &J::Value) -> JsResult<J> {
         let j = self.js;
         let port = self.open_policy(j.get_static(effect, "slot")?)?;
         // With no pipeline deadline the scheduler's packet is complete.
         // Reuse the registered port instead of binding two wave callbacks.
-        let batch = self.batch()?;
+        self.ensure_batch()?;
         if j.is_undefined(&self.timer(&j.get_object_static(effect, "slot")?)?) {
             return j.call_static(&port, "packet", std::slice::from_ref(effect));
         }
         let op = self.child(&[("effect", effect.clone()), ("port", port.clone())])?;
-        j.call_static(
-            &batch,
-            "wave",
-            &[
-                effect.clone(),
-                op.bind(|s, _| {
-                    s.js.call_static(&s.get("port")?, "perform", &[s.field("effect", "actions")?])
-                })?,
+        self.tool_wave(
+            effect,
+            op.bind(|s, _| {
+                s.js.call_static(&s.get("port")?, "perform", &[s.field("effect", "actions")?])
+            })?,
+            (
                 op.bind(|s, [receipts, ..]| {
                     let j = s.js;
                     j.record_static(&[
@@ -246,7 +278,7 @@ impl<J: Js> Run<J> {
                     ])
                 })?,
                 j.get_static(&port, "close")?,
-            ],
+            ),
         )
     }
     pub(super) fn after(&self, effect: &J::Value) -> JsResult<J> {
@@ -266,33 +298,32 @@ impl<J: Js> Run<J> {
             ("start", start),
             ("result", result),
         ])?;
-        j.call_static(
-            &self.batch()?,
-            "wave",
-            &[
-                effect.clone(),
-                op.bind(|s, _| {
-                    s.host(
-                        "reviewEffects",
-                        &[
-                            s.field("effect", "policies")?,
-                            s.get("result")?,
-                            s.get("toolContext")?,
-                            s.policies()?,
-                            s.get("errors")?,
-                            s.field("effect", "hook")?,
-                            s.get("resultWave")?,
-                            s.get("start")?,
-                        ],
-                    )
-                })?,
+        self.tool_wave(
+            effect,
+            op.bind(|s, _| {
+                s.host(
+                    "reviewEffects",
+                    &[
+                        s.field("effect", "policies")?,
+                        s.get("result")?,
+                        s.get("toolContext")?,
+                        s.policies()?,
+                        s.get("errors")?,
+                        s.field("effect", "hook")?,
+                        s.get("resultWave")?,
+                        s.get("start")?,
+                    ],
+                )
+            })?,
+            (
                 op.bind(|s, [reply, ..]| {
                     let j = s.js;
                     let out = j.record_static(&[("kind", j.string("toolAfter")), ("id", s.field("effect", "id")?)])?;
                     j.spread(&out, reply)?;
                     Ok(out)
                 })?,
-            ],
+                j.undefined(),
+            ),
         )
     }
 }

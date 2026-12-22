@@ -6,12 +6,14 @@ import { defineTool, type ToolDefinition } from "../../../packages/core/src/agen
 import { ToolRegistry } from "../../../packages/core/src/agent/tool/registry.ts"
 import { dispatchToolCall, prepareToolCall, type ToolCallRequest, type ToolInterceptor } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
 import { snapshotToolSchema } from "../../../packages/core/src/agent/tool/schema-snapshot.ts"
-import { beforeInvocation, toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
+import { beforeInvocation } from "./tool-engine-entry.ts"
+import { toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
-import { settleTools } from "../../../packages/core/src/internal/rust-host/run-tool-batch.ts"
+import { settleTools } from "../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts"
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { AgentSdkError } from "../../../packages/core/src/errors/agent-sdk-error.ts"
-import { concurrency, execute, prepare as prepareEngineCall } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
+import { concurrency } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
+import { execute, prepare as prepareEngineCall } from "./tool-engine-entry.ts"
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
 
 beforeEach(sourceDiagnostics)
@@ -500,4 +502,83 @@ it.each([false, true])("frees the detached continuation after mailbox delivery (
   if (fail) await expect(task).rejects.toBe(failure)
   else await expect(task).resolves.toBeUndefined()
   expect(events).toEqual([[{ slot: 2, receipt: { kind: "body", invocation: 4, outcome: { kind: "timedOut" } } }], "free"])
+})
+
+it("captures inherited methods once before schema traversal and preserves their receiver", () => {
+  const trace: string[] = []
+  const source = {
+    name: "inherited", description: "Inherited",
+    parameters: new Proxy({}, { ownKeys() { trace.push("schema"); return [] } }),
+    timeoutMs: 42,
+  }
+  Object.setPrototypeOf(source, {
+    get execute() {
+      trace.push("execute")
+      return function (this: unknown) { return this }
+    },
+    get parse() { trace.push("parse"); return undefined },
+  })
+  const result = defineTool(source as unknown as ToolDefinition)
+  expect(trace).toEqual(["execute", "parse", "schema"])
+  expect(Object.keys(result)).toEqual(["name", "description", "parameters", "execute", "timeoutMs"])
+  expect(Reflect.apply(result.execute, null, [])).toBe(source)
+})
+
+it("reads a live Reflect.get exactly once per callback during admission", () => {
+  const original = Reflect.get
+  const keys: PropertyKey[] = []
+  const input = { ...tool }
+  try {
+    Reflect.get = (target, key, receiver = target) => {
+      if (target === input) keys.push(key)
+      return original(target, key, receiver)
+    }
+    defineTool(input)
+  } finally {
+    Reflect.get = original
+  }
+  expect(keys).toEqual(["execute", "parse", "render", "meta", "isConcurrencySafe", "experimentalProgramContext"])
+})
+
+it("uses the installed TypeError and direct program reply labels", () => {
+  const original = globalThis.TypeError
+  const parse = JSON.parse
+  const handle = { receive: () => '{"kind":"conclude"}' }
+  let receive: unknown, conclude: unknown, json: unknown
+  try {
+    globalThis.TypeError = new Proxy(original, { construct: () => new Error("live constructor") })
+    try { toolFlow("programReply", { receive: 42 }, {}, undefined) } catch (error) { receive = error }
+    try { toolFlow("programReply", handle, {}, 42) } catch (error) { conclude = error }
+    JSON.parse = 42 as never
+    try { toolFlow("programReply", handle, {}, undefined) } catch (error) { json = error }
+  } finally {
+    JSON.parse = parse
+    globalThis.TypeError = original
+  }
+  for (const [error, label] of [[receive, "handle.receive"], [conclude, "concludeTurn"], [json, "JSON.parse"]] as const) {
+    expect(Object.getPrototypeOf(error)).toBe(TypeError.prototype)
+    expect(String(error)).toBe(`TypeError: ${label} is not a function`)
+  }
+})
+
+it("labels a non-callable detached resume and frees its handle", async () => {
+  let freed = 0
+  const port = runToolAround([], {
+    context: unexpected, getError: unexpected, fault: unexpected,
+    execute: async () => ({ kind: "timedOut" as const }),
+  })
+  const pending = port.finishDetached({ resume: 42 as never, free() { freed++ } },
+    { id: 1, actions: [{ kind: "execute", slot: 2, args: 0, invocation: 4 }], done: false }, signal)
+  await expect(pending).rejects.toEqual(new TypeError("handle.resume is not a function"))
+  expect(freed).toBe(1)
+})
+
+it.each([null, undefined])("skips listener cleanup for a %s execution signal", execution => {
+  const state = {
+    host: {}, toolFaultSink() {}, index() {}, runProgramPort() {}, attachNestedToolPort() {},
+    execution: signal as AbortSignal | null | undefined,
+  }
+  const close = toolFlow<() => void>("attach", state, {}, { signal, tools: [], errors: [] })
+  state.execution = execution
+  expect(close).not.toThrow()
 })

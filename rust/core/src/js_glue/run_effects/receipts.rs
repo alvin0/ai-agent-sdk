@@ -122,7 +122,7 @@ pub(super) fn usage<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             let message = js.invoke(&get("messageOf")?, &js.undefined(), &[error])?;
             let data = js.record_static(&[("kind", js.string("cancelled")), ("message", message)])?;
             if !js.is_undefined(&code) {
-                js.set_static(&data, "code", &code)?;
+                js.define(&data, "code", &code)?;
             }
             data
         } else {

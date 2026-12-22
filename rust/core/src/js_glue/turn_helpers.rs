@@ -185,7 +185,7 @@ fn accounting_error<J: Js>(js: J, hooks: &J::Value, [message, code, cause]: [J::
         } else {
             types
         };
-        js.set_static(&error, "causeTypes", &types)?;
+        js.define(&error, "causeTypes", &types)?;
     }
     js.call(&js.global_value("Object")?, "freeze", &[error])
 }

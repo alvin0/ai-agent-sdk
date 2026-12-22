@@ -225,16 +225,19 @@ impl<J: Js> Marker<'_, J> {
                 return Ok(false);
             }
         }
-        if !js.truthy(&js.call(self.hooks, "usesRawHistorySnapshots", &[])?)
-            || !js.equal(&js.get(&prototype, "constructor")?, &array)
-        {
+        if !js.truthy(&js.call(self.hooks, "usesRawHistorySnapshots", &[])?) {
+            return Ok(false);
+        }
+        // Read the live own species descriptor on the verified constructor.
+        let constructor = js.get(&prototype, "constructor")?;
+        if !js.equal(&constructor, &array) {
             return Ok(false);
         }
         let species = js.get(&js.global_value("Symbol")?, "species")?;
         let descriptor = js.call(
             &js.global_value("Object")?,
             "getOwnPropertyDescriptor",
-            &[array, species],
+            &[constructor, species],
         )?;
         Ok(js.equal(&js.opt_get(&descriptor, "get")?, &js.get(self.hooks, "arraySpecies")?))
     }

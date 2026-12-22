@@ -146,9 +146,9 @@ fn activate_providers<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
     ])?;
     let signal = js.get(state, "signal")?;
     if !js.is_undefined(&signal) {
-        js.set(&input, "signal", &signal)?;
+        js.define(&input, "signal", &signal)?;
     }
-    js.set(
+    js.define(
         &input,
         "deadlines",
         &js.record(&[("startup", startup), ("rollback", rollback)])?,

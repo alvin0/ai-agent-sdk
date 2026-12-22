@@ -244,7 +244,7 @@ impl<J: Js> Executor<J> {
             ),
         ])?;
         if self.input_type()? {
-            js.set(&options, "execArgv", &js.array(&[])?)?;
+            js.define(&options, "execArgv", &js.array(&[])?)?;
         }
         let file = if self.sync {
             "./worker-sync.mjs"

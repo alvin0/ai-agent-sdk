@@ -1,3 +1,4 @@
+import { toolFlow } from "./tool-host-contract.ts"
 import { settlesWithin } from "./run-host-executor.ts"
 import { hookTeardown, hookExpired } from "./run-settlement.ts"
 import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
@@ -13,9 +14,7 @@ export interface HookTiming {
 interface Options { hookTimeoutMs?: number | "auto" | undefined; hookTeardownTimeoutMs?: number | undefined }
 
 export function hookTiming(options: Options) {
-  const { hookTimeoutMs, hookTeardownTimeoutMs } = options
-  if (hookTimeoutMs === undefined && hookTeardownTimeoutMs === undefined) return undefined
-  return { timeoutMs: hookTimeoutMs === "auto" ? undefined : hookTimeoutMs, teardownMs: hookTeardownTimeoutMs }
+  return toolFlow<{ timeoutMs: number | undefined; teardownMs: number | undefined } | undefined>("hookTiming", options)
 }
 
 export async function invokeTimedHook<T>(
@@ -27,18 +26,9 @@ export async function invokeTimedHook<T>(
     const cancellation = deadline.cancellation(() => "cancelled" as const)
     const result = Promise.allSettled([invoke(deadline.signal)] as const)
     const reply = await Promise.race([cancellation, result])
-    if (reply !== "cancelled" && !deadline.signal.aborted) {
-      if (reply[0].status === "rejected") throw reply[0].reason
-      return reply[0].value
-    }
-    const settled = await settlesWithin(result, timing.teardownMs > 2_147_483_647 ? 1 : timing.teardownMs)
-    const cause = new StreamAbortError(deadline.signal.reason)
-    if (!settled) {
-      throw hookTeardown(timing.teardownMs, timing.name, cause)
-    }
-    if (parent.aborted) throw cause
-    throw hookExpired(timing.timeoutMs, timing.name, cause)
-  } finally {
-    deadline.close()
-  }
+    const state = { deadline, timing, parent, hookTeardown, hookExpired, StreamAbortError }
+    const step = toolFlow<{ done: true; value: T } | { done: false; timeout: number }>("hookResult", state, reply)
+    if (step.done) return step.value
+    return toolFlow("hookExpired", state, await settlesWithin(result, step.timeout))
+  } finally { deadline.close() }
 }

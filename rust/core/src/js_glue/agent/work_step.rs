@@ -164,7 +164,7 @@ impl<J: Js> Work<J> {
             ("forcedFinalAnswer", js.boolean(false)),
         ])?;
         if reserve {
-            js.set(&result, "trigger", &js.string("report-reserve"))?;
+            js.define(&result, "trigger", &js.string("report-reserve"))?;
         }
         Ok(result)
     }

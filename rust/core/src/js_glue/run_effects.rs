@@ -2,6 +2,7 @@
 use super::{Js, JsResult, Type};
 mod accounting;
 mod capabilities;
+mod compact;
 mod control;
 mod diagnostics;
 pub(super) mod embedding;
@@ -82,12 +83,14 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
         Some(
-            "pinTurn" | "bindEffects" | "sessionSources" | "modelInput" | "requestLimit" | "programWidths"
-            | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionConfig" | "endLifecycle"
-            | "publication",
+            "cursor" | "releaseEffects" | "issue" | "pinTurn" | "bindEffects" | "sessionSources" | "modelInput"
+            | "requestLimit" | "programWidths" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory"
+            | "sessionConfig" | "endLifecycle" | "publication",
         ) => engine::start(js, args, key),
+        Some("streamQueue") => stream::queue(js, args),
         Some("rejectedReport") => stream::rejected(js, args),
         Some(key @ ("abortStream" | "sealStream" | "stopStream")) => stream::failure(js, args, key),
+        Some("compact") => compact::start(js, args),
         Some("modelOutcome") => model::outcome(js, args),
         Some("embedding") => embedding::dispatch(js, args),
         Some("lifecycleAdmission") => hooks::lifecycle_admission(js, args),

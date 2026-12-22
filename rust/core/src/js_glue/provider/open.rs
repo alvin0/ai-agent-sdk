@@ -160,8 +160,8 @@ pub(super) fn open<J: Js>(js: J, [input, pipeline, callbacks]: [J::Value; 3], ho
     if retain {
         state.expose_response(&bridge)?;
     }
-    js.set_static(&bridge, "signal", &signal)?;
-    js.set_static(&bridge, "close", &close)?;
+    js.define(&bridge, "signal", &signal)?;
+    js.define(&bridge, "close", &close)?;
     Ok(bridge)
 }
 
@@ -295,7 +295,7 @@ impl<J: Js> Open<J> {
         if self.build.is_none() && !js.is_undefined(&js.get_static(&self.input, "observeRequest")?) {
             let names = js.get_static(&self.connection, "sensitiveQueryParamNames")?;
             let log_url = super::http_boundary::redact_query(js, [href, names], &self.hooks)?;
-            js.set_static(&result, "logUrl", &log_url)?;
+            js.define(&result, "logUrl", &log_url)?;
         }
         Ok(result)
     }

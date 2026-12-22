@@ -69,11 +69,11 @@ fn progress_effect<J: Js>(js: J, state: &J::Value, key: &str, args: &[J::Value])
         let url = js.get(&first, if browser { "url" } else { "verificationUrl" })?;
         let input = js.record(&[("provider", provider), ("url", url.clone())])?;
         if browser {
-            js.set(&input, "browser", &js.boolean(true))?;
+            js.define(&input, "browser", &js.boolean(true))?;
         } else {
-            js.set(&input, "code", &js.get(&first, "userCode")?)?;
-            js.set(&input, "expires", &js.get(&first, "expiresInSeconds")?)?;
-            js.set(&input, "warning", &second)?;
+            js.define(&input, "code", &js.get(&first, "userCode")?)?;
+            js.define(&input, "expires", &js.get(&first, "expiresInSeconds")?)?;
+            js.define(&input, "warning", &second)?;
         }
         let prompt = js.call(&hooks, "policy", &[js.string("cli.prompt"), input])?;
         output(js, &hooks, "stdout", prompt)?;

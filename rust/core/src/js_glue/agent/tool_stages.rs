@@ -107,10 +107,10 @@ impl<J: Js> Stages<J> {
                 ("snapshot", snapshot),
             ])?;
             if !js.is_undefined(&parent) {
-                js.set(&input, "parentCallId", &parent)?;
+                js.define(&input, "parentCallId", &parent)?;
             }
             if !js.is_undefined(&js.get(&host, "logger")?) {
-                js.set(&input, "logger", &js.get(&host, "logger")?)?;
+                js.define(&input, "logger", &js.get(&host, "logger")?)?;
             }
             js.invoke(&checkpoint, &host, &[input])?
         };
@@ -148,7 +148,7 @@ impl<J: Js> Stages<J> {
         let result = self.get("result")?;
         let input = js.record(&[("status", status.clone())])?;
         if js.truthy(&js.get(&result, "isError")?) {
-            js.set(&input, "error", &js.get(&result, "error")?)?;
+            js.define(&input, "error", &js.get(&result, "error")?)?;
         }
         let span = self.hook("agentPolicy", &[js.string("loopToolEndEvent"), input])?;
         if js.is_undefined(&status) {
@@ -184,7 +184,7 @@ impl<J: Js> Stages<J> {
                 };
                 stages.error_effect(name, raw, &resolve)
             })?;
-            let callback = js.call(&callback, "bind", &[js.undefined(), state.clone()])?;
+            let callback = js.bind_private(&callback, &[js.undefined(), state.clone()])?;
             js.call(&map, "set", &[js.string(name), callback])?;
         }
         Ok(map)

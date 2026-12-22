@@ -78,7 +78,7 @@ pub(super) fn record<J: Js>(js: J, hooks: &J::Value, [identity, delivery, payloa
         ),
     ])?;
     if !js.is_undefined(&result) {
-        js.set(&record, "result", &result)?;
+        js.define(&record, "result", &result)?;
     }
     js.call(hooks, "deepCloneFreeze", &[record])
 }

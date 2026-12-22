@@ -68,7 +68,7 @@ impl<J: Js> Flow<J> {
         if js.nullish(&options) {
             options = js.get(owner, "options")?;
         }
-        let inputs = self.h("sessionInputs", std::slice::from_ref(&options))?;
+        let inputs = self.session_inputs(&options)?;
         let data = Admission {
             owner,
             state,
@@ -79,10 +79,9 @@ impl<J: Js> Flow<J> {
         let state = &data.state;
         let options = &data.options;
         let (definition, lease) = self.lease_facts(&data, &operation)?;
-        let entry = self.h(
-            "admitInvocation",
+        let entry = self.invocation_entry(
+            definition,
             &[
-                definition,
                 options.clone(),
                 invocation,
                 self.runtime.clone(),
@@ -270,7 +269,7 @@ impl<J: Js> Flow<J> {
         } else {
             self.direct(owner, &grant, (history, memory))?
         };
-        self.h("retainAdmission", &[state.clone(), options, js.string(op), grant])?;
+        self.retain_entry(state.clone(), &[options, js.string(op), grant])?;
         js.set(&entry, "state", &state)?;
         Ok(entry)
     }

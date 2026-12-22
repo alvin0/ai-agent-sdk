@@ -63,7 +63,7 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         let callback = bind_callback(js, &state, move |[state, value, _]| {
             Optimizer { js, state }.method(method, value)
         })?;
-        js.set(&output, method, &callback)?;
+        js.define(&output, method, &callback)?;
     }
     freeze(js, output)
 }

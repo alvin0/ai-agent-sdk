@@ -45,13 +45,13 @@ fn hook<J: Js>(js: J, owner: J::Value, values: &[J::Value]) -> JsResult<J> {
     optional(js, &fields, "conversationId", conversation)?;
     optional(js, &fields, "parentCallId", parent)?;
     if matches(js, wave, "event", label("/payloadRaw/0"))? {
-        js.set(&fields, "rawArguments", &raw)?;
+        js.define(&fields, "rawArguments", &raw)?;
     }
     if !js.nullish(reason) {
-        js.set(&fields, "reason", reason)?;
+        js.define(&fields, "reason", reason)?;
     }
     if !js.nullish(by) {
-        js.set(&fields, "by", by)?;
+        js.define(&fields, "by", by)?;
     }
     let retained = js.get(&owner, "retained")?;
     js.set(&retained, "length", &js.number(0.))?;

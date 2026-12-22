@@ -47,7 +47,7 @@ impl<J: Js> Decision<J> {
                 ("customDecode", js.boolean(!js.is_undefined(&decode))),
             ])?;
             js.spread(&plan, native)?;
-            js.set(&plan, "attribution", &driver.hook("attributionHeaders", &[])?)?;
+            js.define(&plan, "attribution", &driver.hook("attributionHeaders", &[])?)?;
             let host = js.record(&[
                 ("callbacks", callbacks),
                 ("preserveResponse", js.boolean(true)),

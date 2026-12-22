@@ -159,7 +159,7 @@ impl<J: Js> Observer<J> {
         let start = fallback(js, js.opt_get_static(&supplied, "startProviderAttempt")?, || {
             self.attempt_callback(correlation)
         })?;
-        js.set_static(&view, "startProviderAttempt", &start)?;
+        js.define(&view, "startProviderAttempt", &start)?;
         freeze(js, view)
     }
 

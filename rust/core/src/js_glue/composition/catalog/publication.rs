@@ -66,7 +66,7 @@ impl<J: Js> Catalog<J> {
             ("observedAt", iso(js, now)?),
         ])?;
         if !permanent {
-            js.set(&snapshot, "expiresAt", &iso(js, expires)?)?;
+            js.define(&snapshot, "expiresAt", &iso(js, expires)?)?;
         }
         let snapshot = self.hook("deepFreeze", &[snapshot])?;
         let mut entry = entry.borrow_mut();

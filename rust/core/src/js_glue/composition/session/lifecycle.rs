@@ -111,14 +111,14 @@ impl<J: Js> Session<J> {
                 &[error],
             )
         })?;
-        js.set(&data, "finish", &finish)?;
+        js.define(&data, "finish", &finish)?;
         if !js.is_undefined(signal) {
             let reason = js.caught(self.fault(
                 "Runtime idle wait was aborted",
                 "RUNTIME_OPERATION_ABORTED",
                 &js.undefined(),
             )?)?;
-            let abort = js.call(&finish, "bind", &[js.undefined(), reason])?;
+            let abort = js.bind_private(&finish, &[js.undefined(), reason])?;
             let resources = js.get(&self.host, "resources")?;
             let release = js.call(&resources, "onAbort", &[signal.clone(), abort])?;
             if self.aborted(signal)? {

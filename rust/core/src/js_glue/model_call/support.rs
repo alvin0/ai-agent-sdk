@@ -100,7 +100,7 @@ impl<J: Js> Support<J> {
         ])?;
         if !js.is_undefined(&retry) {
             let retried = js.invoke(&retry, &js.undefined(), &[js.get(&failure, "code")?])?;
-            js.set(&record, "retryable", &retried)?;
+            js.define(&record, "retryable", &retried)?;
         }
         self.copy_if_defined(&record, &failure, "status")?;
         freeze(js, record)
@@ -166,8 +166,8 @@ impl<J: Js> Support<J> {
         } else {
             js.null()
         };
-        js.set(&parent, "parentSpanId", &parent_id)?;
-        js.set(&parent, "runId", &js.get(value, "runId")?)?;
+        js.define(&parent, "parentSpanId", &parent_id)?;
+        js.define(&parent, "runId", &js.get(value, "runId")?)?;
         for key in [
             "conversationId",
             "turnId",
@@ -261,7 +261,7 @@ impl<J: Js> Support<J> {
             }
             Ok(js.undefined())
         })?;
-        let end = js.call_static(&finish, "bind", &[js.undefined(), span.input, span.end])?;
+        let end = js.bind_private(&finish, &[js.undefined(), span.input, span.end])?;
         // The snapshot contract permits only scalar correlation fields.
         let correlation = freeze(js, super::super::leaf_effect::decode(js, correlation)?)?;
         let header = super::super::leaf_effect::decode(js, header)?;
@@ -275,7 +275,7 @@ impl<J: Js> Support<J> {
     fn copy_if_defined(&self, target: &J::Value, source: &J::Value, key: &str) -> JsResult<J, ()> {
         let js = self.js;
         if !js.is_undefined(&js.get(source, key)?) {
-            js.set(target, key, &js.get(source, key)?)?;
+            js.define(target, key, &js.get(source, key)?)?;
         }
         Ok(())
     }

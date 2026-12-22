@@ -13,6 +13,7 @@ struct Operation<'a, V> {
     config: &'a V,
     instructions: &'a V,
 }
+#[derive(Clone)]
 struct Flow<J: Js> {
     js: J,
     host: J::Value,
@@ -27,10 +28,12 @@ mod catalog;
 mod command;
 mod drive;
 mod entry;
+mod finish;
 mod join;
 mod launch;
 mod lease;
 mod linked;
+mod member;
 mod opening;
 mod profiles;
 mod projection;
@@ -58,12 +61,14 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
     let a = arg(0);
     let b = arg(1);
     match method.as_str() {
+        "finishDrive" => flow.finish_drive(owner, args),
         "options" | "inputs" | "guards" | "limits" | "retain" | "invocation" => flow.entry(&method, owner, args),
         "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "reset" | "cancel" | "close" => {
             flow.lease(&method, owner, (a, b))
         }
         "profileFacts" => flow.profile_facts(&owner, &a),
         "profile" => flow.resolve_profile(&owner),
+        "member" => flow.member(owner, args),
         "linkedMemory" => flow.linked_memory(owner),
         "instructions" => flow.instructions(&owner, a),
         "synthesis" => flow.synthesis(owner, a, b),

@@ -197,7 +197,7 @@ impl<J: Js> Scheduler<J> {
         ])?;
         let last = self.get("lastExportAt")?;
         if !js.is_undefined(&last) {
-            js.set(&health, "lastExportAt", &last)?;
+            js.define(&health, "lastExportAt", &last)?;
         }
         freeze(js, health)
     }

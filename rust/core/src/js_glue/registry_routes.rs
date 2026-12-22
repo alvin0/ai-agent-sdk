@@ -146,7 +146,7 @@ impl<J: Js> Routes<J> {
         } else {
             policy
         };
-        js.set(&row, "retryPolicy", &policy)?;
+        js.define(&row, "retryPolicy", &policy)?;
         Ok(row)
     }
 

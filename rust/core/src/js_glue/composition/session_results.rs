@@ -113,14 +113,14 @@ fn publish<J: Js>(js: J, hooks: &J::Value, (response, report): (J::Value, J::Val
     ])?;
     set_defined(js, &result, "output", output)?;
     if !js.is_undefined(&js.get(&response, "message")?) {
-        js.set(
+        js.define(
             &result,
             "message",
             &hook(js, hooks, "publicMessage", &[js.get(&response, "message")?])?,
         )?;
     }
-    js.set(&result, "usage", &js.get(&report, "usage")?)?;
-    js.set(&result, "report", &report)?;
+    js.define(&result, "usage", &js.get(&report, "usage")?)?;
+    js.define(&result, "report", &report)?;
     freeze(js, result)
 }
 

@@ -1,3 +1,4 @@
+use super::prepare::Prepared;
 use super::*;
 
 pub(super) fn classify<J: Js>(js: J, [tool, args, _]: [J::Value; 3]) -> JsResult<J> {
@@ -39,57 +40,162 @@ pub(super) fn add<J: Js>(js: J, [input, _, _]: [J::Value; 3]) -> JsResult<J> {
     }
 }
 
-pub(super) fn render<J: Js>(js: J, [port, value, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
-    let expired = js.get_object_static(&port, "expired")?;
+pub(super) fn fault<J: Js>(js: J, [errors, cause, record]: [J::Value; 3]) -> JsResult<J> {
+    let [kind, message, code] = js.read_slots(&record, ["type", "message", "code"])?;
+    // run-engine-tools.ts toolFaultSink
+    let length = js.call_labeled(&errors, ("push", "errors.push"), &[cause])?;
+    let diagnostic = js.record_static(&[("type", kind), ("message", message)])?;
+    if !js.is_undefined(&code) {
+        js.write_slot(&diagnostic, "code", &code)?;
+    }
+    js.record_static(&[
+        ("kind", js.string(label("/callbacks/fault"))),
+        ("error", js.number(js.numeric(&length).unwrap_or_default() - 1.)),
+        ("diagnostic", diagnostic),
+    ])
+}
+
+fn render<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
+    let fields = js.read_slots(&state, ["expired", "host", "tool", "args"])?;
+    finish(js, state, value, fields)
+}
+
+fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, args]: [J::Value; 4]) -> JsResult<J> {
     if !js.nullish(&expired) && js.equal(&js.invoke(&expired, &js.undefined(), &[])?, &js.boolean(true)) {
-        return js.call_static(&port, "cancelled", &[]);
+        let detail = js.record_static(&[
+            ("code", js.string(label("/cancelled/code"))),
+            ("message", js.string(label("/cancelled/message"))),
+        ])?;
+        return js.record_static(&[("error", detail)]);
     }
     let facts = if js.is_undefined(&value) {
         0
     } else {
-        descriptor_facts(js, &port, &value)?
+        descriptor_facts(js, &host, &value)?
     };
     if facts != 0 {
-        return js.call_static(&port, "invalid", &[js.number(f64::from(facts))]);
+        return js.record_static(&[
+            ("facts", js.number(f64::from(facts))),
+            ("uncapturedTool", js.call_static(&host, "name", &[tool])?),
+        ]);
     }
-    // Read omitResultValue outside the render/meta catch. Both user effects
-    // share one call, so meta is skipped if render throws.
-    let omit = js.call_static(&port, "omit", &[])?;
-    let pair = [value, omit];
-    match js.call_static(&port, "render", &pair) {
-        Ok(output) => Ok(output),
+    // run-engine-tools.ts port.render samples concludesTurn before the render hook.
+    let omit = js.get_static(&tool, "omitResultValue")?;
+    let result = js.call_static(
+        &host,
+        "result",
+        &[state.clone(), js.number(0.), value.clone(), omit.clone()],
+    )?;
+    let pair = [value, args];
+    let hooks = || {
+        let content = js.opt_call_labeled(&tool, ("render", "tool.render"), &pair)?;
+        let meta = js.opt_call_labeled(&tool, ("meta", "tool.meta"), &pair)?;
+        Ok((content, meta))
+    };
+    match hooks() {
+        Ok((content, meta)) => {
+            js.write_slot(&result, "content", &content)?;
+            js.write_slot(&result, "meta", &meta)?;
+        }
         Err(error) => {
-            let [value, omit] = pair;
-            let retained = if js.truthy(&omit) { js.undefined() } else { value };
-            js.call_static(&port, "renderFailure", &[retained, omit, js.caught(error)?])
+            let cause = js.caught(error)?;
+            if js.truthy(&omit) {
+                js.write_slot(&result, "value", &js.undefined())?;
+            }
+            js.write_slot(
+                &result,
+                "concludesTurn",
+                &js.get_object_static(&state, "concludesTurn")?,
+            )?;
+            js.write_slot(&result, "renderError", &prepare::message(js, cause)?)?;
         }
     }
+    Ok(result)
 }
 
-pub(super) fn execute<J: Js>(js: J, [prepared, port, caller]: [J::Value; 3]) -> JsResult<J> {
+pub(super) fn execute<J: Js>(js: J, [prepared, frame, host]: [J::Value; 3]) -> JsResult<J> {
+    run(
+        js,
+        Prepared::Object(prepared),
+        host,
+        js.read_slots(&frame, ["0", "1", "2", "3", "4", "5"])?,
+    )
+}
+
+pub(super) fn run<J: Js>(
+    js: J,
+    prepared: Prepared<J::Value>,
+    host: J::Value,
+    [turn, step, signal, expired, run, caller]: [J::Value; 6],
+) -> JsResult<J> {
     js.prefer_named_properties();
-    if js.has(&prepared, "error")? {
-        let output = js.object()?;
-        js.spread(&output, prepared)?;
-        js.set(&output, "admitted", &js.boolean(flag("/callbacks/admittedFailure")))?;
-        return Ok(output);
-    }
-    // Destructure the live input in order before reading AbortSignal.any.
-    let any = js.call_static(&port, "open", &[prepared])?;
-    if js.type_of(&any) == Type::Function && !js.equal(&caller, &js.string("caller")) {
-        js.call_static(&port, "isolate", &[])?;
-    }
+    let [call, tool, args] = match prepared {
+        Prepared::Ready(fields) => fields,
+        Prepared::Object(prepared) if js.has(&prepared, "error")? => {
+            let output = js.object()?;
+            js.spread(&output, prepared)?;
+            js.set(&output, "admitted", &js.boolean(flag("/callbacks/admittedFailure")))?;
+            return Ok(output);
+        }
+        Prepared::Object(prepared) => js.read_slots(&prepared, ["call", "tool", "args"])?,
+    };
+    let any = js.get_static(&live(js, "AbortSignal")?, "any")?;
+    let body = if js.type_of(&any) == Type::Function && !js.equal(&caller, &js.string("caller")) {
+        // run-engine-tools.ts port.isolate reads the live member again.
+        js.call_static(&host, "isolate", std::slice::from_ref(&signal))?
+    } else {
+        signal.clone()
+    };
+    let state = js.call_static(&host, "state", &[js.boolean(false)])?;
+    // Only suspended or failed calls need a heap frame visible to a later entry.
+    let retain = || -> JsResult<J, ()> {
+        for (key, v) in [
+            ("host", &host),
+            ("tool", &tool),
+            ("args", &args),
+            ("signal", &signal),
+            ("expired", &expired),
+        ] {
+            js.write_slot(&state, key, v)?;
+        }
+        Ok(())
+    };
     let launch = || -> JsResult<J, (J::Value, bool)> {
-        let value = js.call_static(&port, "execute", &[])?;
+        let value = js.call_static(
+            &host,
+            "invoke",
+            &[state.clone(), call, tool.clone(), args.clone(), body, run, turn, step],
+        )?;
         if js.type_of(&value) == Type::Object && js.has(&value, "then")? {
-            return Ok((js.call_static(&port, "adopt", &[value])?, true));
+            retain()?;
+            return Ok((adopt(js, &state, value)?, true));
         }
         Ok((value, false))
     };
     match launch() {
         Ok((pending, true)) => Ok(pending),
-        Ok((value, false)) => render(js, [port, value, js.undefined()]),
-        Err(error) => js.call_static(&port, "failed", &[js.caught(error)?]),
+        Ok((value, false)) => finish(js, state, value, [expired, host, tool, args]),
+        Err(error) => {
+            let cause = js.caught(error)?;
+            retain()?;
+            fail(js, [state, cause, js.undefined()])
+        }
     }
+}
+
+fn fail<J: Js>(js: J, [state, cause, _]: [J::Value; 3]) -> JsResult<J> {
+    prepare::failed(js, [cause, state, js.undefined()])
+}
+
+fn adopt<J: Js>(js: J, state: &J::Value, value: J::Value) -> JsResult<J> {
+    let pending = promise(js, value)?;
+    let then = js.get_static(&pending, "then")?;
+    js.invoke(
+        &then,
+        &pending,
+        &[
+            bind_shared(js, "body-render", state, render)?,
+            bind_shared(js, "body-fail", state, fail)?,
+        ],
+    )
 }

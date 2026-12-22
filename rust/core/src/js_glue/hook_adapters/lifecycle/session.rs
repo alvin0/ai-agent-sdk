@@ -119,10 +119,10 @@ impl<J: Js> Session<J> {
         };
         let output = js.record(&[("emit", emitter(js, emit)?), ("inbox", self.get("inbox")?)])?;
         if !js.is_undefined(accounting) {
-            js.set(&output, "accounting", accounting)?;
+            js.define(&output, "accounting", accounting)?;
         }
         if !js.is_undefined(&logger) {
-            js.set(&output, "logger", &logger)?;
+            js.define(&output, "logger", &logger)?;
         }
         Ok(output)
     }
@@ -191,12 +191,12 @@ pub(super) fn emitter<J: Js>(js: J, emit: J::Value) -> JsResult<J> {
 fn identity<J: Js>(js: J, session: &J::Value, accounting: &J::Value, peer: bool) -> JsResult<J> {
     let result = js.record(&[("conversationId", js.get(session, "conversationId")?)])?;
     if !js.is_undefined(accounting) {
-        js.set(&result, "runId", &js.get(accounting, "runId")?)?;
+        js.define(&result, "runId", &js.get(accounting, "runId")?)?;
     }
     if peer {
-        js.set(&result, "agentId", &js.get(&js.get(session, "definition")?, "id")?)?;
+        js.define(&result, "agentId", &js.get(&js.get(session, "definition")?, "id")?)?;
         let kind = js.opt_get(&js.get(&js.get(session, "options")?, "team")?, "agentType")?;
-        js.set(
+        js.define(
             &result,
             "agentType",
             &if js.nullish(&kind) { js.string("worker") } else { kind },

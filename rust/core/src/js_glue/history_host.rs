@@ -17,6 +17,12 @@ struct History<J: Js> {
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.get(args, "0")?;
     let api = js.get(args, "1")?;
+    if js.equal(&action, &js.string("admit")) {
+        return initial::admit(js, &api);
+    }
+    if js.equal(&action, &js.string("captureFirst")) {
+        return initial::capture(js, &api, js.get(args, "2")?);
+    }
     if js.equal(&action, &js.string("initial")) {
         return initial::open(js, api);
     }
@@ -172,13 +178,14 @@ impl<J: Js> History<J> {
         if number(js, &js.get_static(&entries, "length")?) >= 512.0
             && hooks.raw_rows(&entries)?
             && let Some(push) = hooks.append_method(&log)?
+            && js.truthy(&self.api(
+                "onlyAppends",
+                &[entries.clone(), js.get_static(&hooks.hooks, "hostClones")?],
+            )?)
         {
-            let facts = self.api("historyCommitFacts", std::slice::from_ref(&entries))?;
-            let flags = js.copy_effect_bytes(&facts)?;
-            if flags.iter().all(|flag| *flag == 0) {
-                self.journal.borrow_mut().commit(&flags, number(js, &bytes));
-                return self.api("pushHistoryRows", &[log, entries, push]);
-            }
+            let count = effect_id(js, &js.get_static(&entries, "length")?)? as usize;
+            self.journal.borrow_mut().commit(&vec![0; count], number(js, &bytes));
+            return push_rows(js, &log, &entries, &push);
         }
         let rows = js.elements(&entries)?;
         let mut replacements = Vec::with_capacity(rows.len());
@@ -234,4 +241,16 @@ fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
 
 fn free_index<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
     js.opt_call(&js.get(state, "index")?, "free", &[])
+}
+
+fn push_rows<J: Js>(js: J, log: &J::Value, rows: &J::Value, push: &J::Value) -> JsResult<J> {
+    let mut start = 0.;
+    while start < number(js, &js.get_static(rows, "length")?) {
+        let reflect = js.get_static(&js.global()?, "Reflect")?;
+        let apply = js.get_static(&reflect, "apply")?;
+        let part = js.call_static(rows, "slice", &[js.number(start), js.number(start + 512.)])?;
+        js.invoke(&apply, &reflect, &[push.clone(), log.clone(), part])?;
+        start += 512.;
+    }
+    Ok(js.undefined())
 }

@@ -98,7 +98,7 @@ fn require_file<J: Js>(js: J, file: J::Value, label: J::Value, hooks: &J::Value)
 fn read_error_body<J: Js>(js: J, [response, max_bytes, signal]: [J::Value; 3], hooks: &J::Value) -> JsResult<J> {
     let options = js.record_static(&[("maxResponseBytes", max_bytes)])?;
     if !js.is_undefined(&signal) {
-        js.set_static(&options, "signal", &signal)?;
+        js.define(&options, "signal", &signal)?;
     }
     let read = js.string("readError");
     super::copilot_bridge_http::read(js, hooks, [response, options, read])

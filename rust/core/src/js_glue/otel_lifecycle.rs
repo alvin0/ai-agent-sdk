@@ -26,7 +26,7 @@ pub(super) fn diagnostic_recorder<J: Js>(
         let safe = js.record(&[("type", js.get(&source, "type")?), ("message", js.string(message))])?;
         let code = js.get(&source, "code")?;
         if !js.is_undefined(&code) {
-            js.set(&safe, "code", &js.get(&source, "code")?)?;
+            js.define(&safe, "code", &js.get(&source, "code")?)?;
         }
         let safe = js.call(&hooks, "deepFreeze", &[safe])?;
         let length = js.call(&diagnostics, "push", from_ref(&safe))?;
@@ -61,7 +61,7 @@ pub(super) fn finish_span<J: Js>(js: J, hooks: &J::Value, states: &J::Value, sta
         let code = otel::completion_code(success);
         let output = js.record(&[("code", js.number(f64::from(code)))])?;
         if !success {
-            js.set(&output, "message", &js.get(&status_request, "status")?)?;
+            js.define(&output, "message", &js.get(&status_request, "status")?)?;
         }
         js.call(&js.get(&state_handle, "span")?, "setStatus", &[output])
     });

@@ -199,35 +199,17 @@ impl Node {
         Ok(present)
     }
 
-    pub(super) fn copy_defined_properties(self, target: &Value, source: &Value, keys: &[&str]) -> JsResult<Self, ()> {
-        if keys.is_empty() {
-            return Ok(());
-        }
-        let target = self.raw(target)?;
-        let raw = self.raw(source)?;
-        for key in keys {
-            let value = self.read_member(source, raw, key)?;
-            let mut kind = sys::ValueType::napi_undefined;
-            self.check(unsafe { sys::napi_typeof(self.0, value, &mut kind) })?;
-            if kind != sys::ValueType::napi_undefined {
-                // Preserve the second read on the defined branch, including getter effects.
-                self.set_property(target, key, self.read_member(source, raw, key)?)?;
-            }
-        }
-        Ok(())
-    }
-
     // Only for new records. The descriptor array and its NUL-terminated
     // names stay on the stack until Node has consumed the entire batch.
     #[inline(never)]
-    fn define_fields<const CAPACITY: usize>(
+    pub(super) fn define_fields<const CAPACITY: usize>(
         self,
         object: sys::napi_value,
         fields: &[(&str, Value)],
-    ) -> JsResult<Self, bool> {
+    ) -> JsResult<Self, ()> {
         use sys::PropertyAttributes as attr;
         if fields.len() > CAPACITY {
-            return Ok(false);
+            return Err(self.error("RangeError", "Property descriptor capacity exceeded"));
         }
         let mut names = [[0; 64]; CAPACITY];
         let mut properties = [sys::napi_property_descriptor {
@@ -241,54 +223,37 @@ impl Node {
             data: ptr::null_mut(),
         }; CAPACITY];
         for (((key, value), buffer), property) in fields.iter().zip(&mut names).zip(&mut properties) {
-            let Some(name) = named_key(key, buffer) else {
-                return Ok(false);
-            };
-            if *key == "__proto__" {
-                return Ok(false);
-            }
             if let Some(key) = self.cached_key(key)? {
                 property.name = key;
-            } else {
+            } else if let Some(name) = named_key(key, buffer) {
                 property.utf8name = name.as_ptr();
+            } else {
+                property.name = self.primitive(*key)?;
             }
             property.value = self.raw(value)?;
         }
         self.check(unsafe { sys::napi_define_properties(self.0, object, fields.len(), properties.as_ptr()) })?;
-        Ok(true)
+        Ok(())
     }
 
     pub(super) fn make_record(self, fields: &[(&str, Value)]) -> JsResult<Self> {
         let object = self.raw_output(|result| unsafe { sys::napi_create_object(self.0, result) })?;
-        let defined = match fields.len() {
-            2..=6 => self.define_fields::<6>(object, fields)?,
-            7..=12 => self.define_fields::<12>(object, fields)?,
-            13..=24 => self.define_fields::<24>(object, fields)?,
-            _ => false,
-        };
-        if defined {
-            return self.local(object, Some(Type::Object));
-        }
-        for (key, value) in fields {
-            self.set_property(object, key, self.raw(value)?)?;
+        for chunk in fields.chunks(24) {
+            match chunk.len() {
+                1..=6 => self.define_fields::<6>(object, chunk)?,
+                7..=12 => self.define_fields::<12>(object, chunk)?,
+                _ => self.define_fields::<24>(object, chunk)?,
+            }
         }
         self.local(object, Some(Type::Object))
     }
 
-    // Private slots are usually touched once per callback. Resolve their names
-    // directly instead of fetching a key handle out of the per-env JS array.
+    // Preserve member diagnostics and stop at the first throwing key.
     pub(super) fn named_slots<const N: usize>(self, target: &Value, keys: [&str; N]) -> JsResult<Self, [Value; N]> {
         let object = self.raw(target)?;
         let mut values = std::array::from_fn(|_| Value::Undefined);
-        let mut buffer = [0; 64];
         for (slot, key) in values.iter_mut().zip(keys) {
-            buffer.fill(0);
-            let raw = if let Some(name) = named_key(key, &mut buffer) {
-                self.raw_output(|out| unsafe { sys::napi_get_named_property(self.0, object, name.as_ptr(), out) })?
-            } else {
-                self.property(object, key)?
-            };
-            *slot = self.local(raw, None)?;
+            *slot = self.local(self.read_member(target, object, key)?, None)?;
         }
         Ok(values)
     }

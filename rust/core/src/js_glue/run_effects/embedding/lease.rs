@@ -122,8 +122,8 @@ impl<J: Js> Lease<'_, J> {
         if js.is_undefined(&self.get("cache")?) {
             js.spread(&packet, self.configure()?)?;
         } else {
-            js.set_static(&packet, "cache", &js.boolean(true))?;
-            js.set_static(&packet, "configure", &js.boolean(true))?;
+            js.define(&packet, "cache", &js.boolean(true))?;
+            js.define(&packet, "configure", &js.boolean(true))?;
         }
         Ok(packet)
     }

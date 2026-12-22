@@ -14,7 +14,7 @@ impl<J: Js> Open<J> {
         let js = self.js;
         let host = js.record_static(&[("callbacks", callbacks)])?;
         if !js.is_undefined(&js.get_static(&self.input, "preparedBody")?) {
-            js.set_static(&host, "preparedBody", &js.get_static(&self.input, "preparedBody")?)?;
+            js.define(&host, "preparedBody", &js.get_static(&self.input, "preparedBody")?)?;
         }
         let state = Rc::clone(self);
         let take_body = js.function(move |[response, _, _]| {
@@ -29,9 +29,9 @@ impl<J: Js> Open<J> {
             let state = Rc::clone(self);
             js.function(move |[url, init, _]| state.fetch(url, init))?
         };
-        js.set_static(&host, "takeBody", &take_body)?;
-        js.set_static(&host, "responseHeaders", &response_headers)?;
-        js.set_static(&host, "fetch", &fetch)?;
+        js.define(&host, "takeBody", &take_body)?;
+        js.define(&host, "responseHeaders", &response_headers)?;
+        js.define(&host, "fetch", &fetch)?;
         Ok(host)
     }
 

@@ -42,7 +42,7 @@ impl<J: Js> Decision<J> {
                 nullish(js, js.get(&input, "timeoutMs")?, || js.number(NO_DEADLINE)),
             ),
         ])?;
-        js.set(&data, "plan", &js.stringify(plan.clone())?)?;
+        js.define(&data, "plan", &js.stringify(plan.clone())?)?;
         let callbacks = js.new_instance("Map", &[])?;
         let consume = driver.method(&data, |driver, data, args| {
             let signal = argument(driver.js, args, 1);

@@ -62,11 +62,11 @@ impl<J: Js> Prepared<J> {
             ("adapterDefaults", adapter_defaults),
         ])?;
         if !js.is_undefined(&context) {
-            js.set(&published, "context", &context)?;
+            js.define(&published, "context", &context)?;
         }
         if !js.is_undefined(&js.get(&resolved, "inputModalities")?) {
             let copy = array_copy(js, js.get(&resolved, "inputModalities")?)?;
-            js.set(&published, "inputModalities", &freeze(js, copy)?)?;
+            js.define(&published, "inputModalities", &freeze(js, copy)?)?;
         }
         let bound = js.record(&[
             ("registration", registration),
@@ -77,7 +77,7 @@ impl<J: Js> Prepared<J> {
             ("host", self.host.clone()),
             ("hooks", self.hooks.clone()),
         ])?;
-        js.set(&published, "stream", &self.dispatcher(bound)?)?;
+        js.define(&published, "stream", &self.dispatcher(bound)?)?;
         freeze(js, published)
     }
 
@@ -122,7 +122,7 @@ impl<J: Js> Prepared<J> {
             };
             prepared.stream(&bound, [options, context], &dispatched)
         })?;
-        js.call(&stream, "bind", &[js.undefined(), bound])
+        js.bind_private(&stream, &[js.undefined(), bound])
     }
 
     fn stream(&self, bound: &J::Value, [options, context]: [J::Value; 2], dispatched: &Cell<bool>) -> JsResult<J> {
@@ -141,7 +141,7 @@ impl<J: Js> Prepared<J> {
         dispatched.set(true);
         let dispatch =
             js.function(move |[prepared, request, active]| js.call(&prepared, "stream", &[request, active]))?;
-        let dispatch = js.call(&dispatch, "bind", &[js.undefined(), js.get(bound, "prepared")?])?;
+        let dispatch = js.bind_private(&dispatch, &[js.undefined(), js.get(bound, "prepared")?])?;
         let plan = js.record(&[
             ("registration", js.get(bound, "registration")?),
             ("config", config),

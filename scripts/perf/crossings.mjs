@@ -105,7 +105,11 @@ async function worker(backend, name, dir, prior) {
   globalThis.fetch = () => { throw new Error('offline fixture attempted fetch') }
   const count = instrumentation()
   if (backend === 'wasm') count.watchImports()
-  const sdk = await loadSdk(backend, count.wrap, prior)
+  let binding
+  const sdk = await loadSdk(backend, raw => {
+    binding = raw
+    return count.wrap(raw)
+  }, prior)
   const job = await fixture(name, sdk, prior ?? root)
   const gate = backend === 'native' ? controller(dir) : () => {}
   try {
@@ -114,6 +118,14 @@ async function worker(backend, name, dir, prior) {
     const values = []
     gate('enable')
     for (let i = 0; i < samples; i++) {
+      // Optional cache-pressure regression check. Only measure the workload.
+      if (backend === 'wasm' && process.env.CROSSINGS_STRESS_NAMES === '1' && i === 1) {
+        count.reset()
+        for (let key = 0; key < 4096; key++) {
+          const name = 'property' + key
+          binding.coreJsGlue('terminalAccounting', ['optional', {}, { [name]: key }, name, value => value])
+        }
+      }
       count.reset()
       const value = await job.measure()
       rows.push(count.read())

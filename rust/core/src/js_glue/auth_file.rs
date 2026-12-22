@@ -219,7 +219,7 @@ impl<J: Js> FileEffects<'_, J> {
         self.abort(signal)?;
         let options = js.record(&[("encoding", js.string("utf8"))])?;
         if !js.is_undefined(signal) {
-            js.set(&options, "signal", signal)?;
+            js.define(&options, "signal", signal)?;
         }
         self.scope
             .wait_result(js.call(handle, "writeFile", &[payload, options]))

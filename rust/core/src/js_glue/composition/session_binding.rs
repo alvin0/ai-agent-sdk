@@ -35,7 +35,7 @@ fn create_agent<J: Js>(
         ("createSession", ""),
         ("resumeSession", ""),
     ] {
-        js.set(
+        js.define(
             &agent,
             name,
             &callback_with(js, &data, move |js, data, args| {

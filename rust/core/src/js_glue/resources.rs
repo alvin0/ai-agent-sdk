@@ -115,7 +115,7 @@ impl<J: Js> Resources<J> {
         ])?;
         let shutdown =
             callback::bind_callback(js, &scope, move |[scope, _, _]| abort_scope(js, &scope, js.undefined()))?;
-        js.set(&scope, "shutdown", &shutdown)?;
+        js.define(&scope, "shutdown", &shutdown)?;
         js.call_static(&self.field("scopes")?, "add", &[shutdown])?;
         if let Err(error) = self.attach(&scope, &signals, delay) {
             let original = js.caught(error)?;

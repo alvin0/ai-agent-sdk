@@ -84,7 +84,7 @@ pub(super) async fn connect<J: Js>(
     let options = js.get(&adapter.state, "options")?;
     let input = js.record(&[("provider", provider)])?;
     if !js.is_undefined(&js.opt_get(&context, "agentId")?) {
-        js.set(&input, "agentId", &js.get(&context, "agentId")?)?;
+        js.define(&input, "agentId", &js.get(&context, "agentId")?)?;
     }
     optional(js, &input, "signal", signal.clone())?;
     let extra = js.invoke(&js.get(&adapter.state, "headers")?, &js.undefined(), &[input])?;
@@ -113,7 +113,7 @@ pub(super) async fn connect<J: Js>(
         "fetch",
     ] {
         if !js.is_undefined(&js.get(&options, name)?) {
-            js.set(&connection, name, &js.get(&options, name)?)?;
+            js.define(&connection, name, &js.get(&options, name)?)?;
         }
     }
     freeze(js, connection)

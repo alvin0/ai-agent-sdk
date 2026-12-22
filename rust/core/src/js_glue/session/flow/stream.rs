@@ -72,7 +72,7 @@ impl<J: Js> Flow<J> {
                 ("runId", self.h("runTraceId", &[])?),
                 (
                     "traceId",
-                    js.get(&self.h("sessionInputs", &[js.get(owner, "options")?])?, "traceId")?,
+                    js.get(&self.session_inputs(&js.get(owner, "options")?)?, "traceId")?,
                 ),
                 ("reportTraceId", self.h("runTraceId", &[])?),
                 ("parentSpanId", self.h("runSpanId", &[])?),
@@ -136,61 +136,69 @@ impl<J: Js> Flow<J> {
             js.set(d, "opened", &opened)?;
             (
                 trace,
-                self.later(self.bind(d, |f, d, _| f.finish(d, f.js.get(&f.js.get(d, "opened")?, "run")?))?)?,
+                self.later(self.bind(d, |f, d, _| {
+                    let run = f.js.get(&f.js.get(d, "opened")?, "run")?;
+                    f.finish(d, || f.invoke_run(&run))
+                })?)?,
             )
         } else {
-            (
-                js.get(&ids, "reportTraceId")?,
-                self.later(self.bind(d, Self::deferred_drive)?)?,
-            )
+            (js.get(&ids, "reportTraceId")?, self.later(self.deferred(d)?)?)
         };
         let done = self.track(d, controller, running)?;
         js.call(&delivery, "expose", &[id, trace, done])
     }
-    pub(super) fn deferred_drive(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
+    // These continuations take no JS arguments. Bind the three private
+    // handles directly to fixed-arity entries, without a variadic adapter.
+    pub(super) fn deferred(&self, d: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let entry = js.entry("session.drive.defer", |js, [host, runtime, d]| {
+            js.prefer_named_properties();
+            Self { js, host, runtime }.deferred_drive(&d)
+        })?;
+        js.bind_private(
+            &entry,
+            &[js.undefined(), self.host.clone(), self.runtime.clone(), d.clone()],
+        )
+    }
+    fn deferred_drive(&self, d: &J::Value) -> JsResult<J> {
         let js = self.js;
         if js.is_undefined(&js.get(d, "runId")?) {
             js.set(d, "runId", &self.h("runTraceId", &[])?)?;
         }
+        let entry = js.entry("session.drive.prepare", |js, [host, runtime, d]| {
+            js.prefer_named_properties();
+            let flow = Self { js, host, runtime };
+            if let Err(error) = flow.prepare(&d) {
+                flow.h("expireReleaseActive", &[js.get(&d, "state")?])?;
+                return Err(error);
+            }
+            flow.finish(&d, || flow.start_drive(&d))
+        })?;
         self.h(
             "adopt",
-            &[self.bind(d, |f, d, _| {
-                if let Err(error) = f.prepare(d) {
-                    f.h("expireReleaseActive", &[f.js.get(d, "state")?])?;
-                    return Err(error);
-                }
-                f.finish(
-                    d,
-                    f.bind(d, |f, d, _| {
-                        let js = f.js;
-                        let state = js.get(d, "state")?;
-                        let drive = js.get(&state, "drive")?;
-                        let args = [
-                            js.get(d, "command")?,
-                            js.get(d, "effects")?,
-                            f.bind(d, Self::publish)?,
-                            js.opt_get(&js.get(d, "stream")?, "events")?,
-                        ];
-                        js.invoke(&drive, &state, &args)
-                            .or_else(|e| js.member_failure(&drive, "d.state.drive", e))
-                    })?,
-                )
-            })?],
+            &[js.bind_private(
+                &entry,
+                &[js.undefined(), self.host.clone(), self.runtime.clone(), d.clone()],
+            )?],
         )
     }
-    fn finish(&self, d: &J::Value, run: J::Value) -> JsResult<J> {
+    fn start_drive(&self, d: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let state = js.get(d, "state")?;
+        let drive = js.get(&state, "drive")?;
+        let args = [
+            js.get(d, "command")?,
+            js.get(d, "effects")?,
+            self.bind(d, Self::publish)?,
+            js.opt_get(&js.get(d, "stream")?, "events")?,
+        ];
+        js.invoke(&drive, &state, &args)
+            .or_else(|e| js.member_failure(&drive, "d.state.drive", e))
+    }
+    fn finish(&self, d: &J::Value, run: impl FnOnce() -> JsResult<J>) -> JsResult<J> {
         let js = self.js;
         let success = js.get(&js.get(&js.get(d, "grant")?, "run")?, "success")?;
-        self.h(
-            "finishDrive",
-            &[
-                js.get(d, "owner")?,
-                js.get(d, "state")?,
-                js.get(d, "effects")?,
-                js.get(&js.get(d, "scope")?, "signal")?,
-                success,
-                run,
-            ],
-        )
+        let signal = js.get(&js.get(d, "scope")?, "signal")?;
+        self.settle_drive(d, (&success, &signal), run)
     }
 }

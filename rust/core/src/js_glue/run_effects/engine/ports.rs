@@ -23,12 +23,17 @@ impl<J: Js> Run<J> {
             "toolHandles",
             &[
                 self.get("signal")?,
-                j.boolean(!j.is_undefined(&self.direct("programHost")?)),
+                if j.is_undefined(&self.direct("programHost")?) {
+                    j.undefined()
+                } else {
+                    self.field("host", "programHandles")?
+                },
                 fault,
-                self.get("callbacks")?,
+                self.state.clone(),
                 self.bind(|s, _| s.teardown())?,
             ],
         )?;
+        crate::js_glue::tool_flow::leases::open(j, &leases)?;
         self.put("leases", &leases)?;
         self.put("failed", &bind_pair!(self, failed)?)?;
         self.put("resultWave", &self.bind(Self::result_wave)?)?;
@@ -50,7 +55,13 @@ impl<J: Js> Run<J> {
         for (key, value) in names.into_iter().zip(values) {
             self.put(key, &value)?;
         }
-        let capabilities = self.host("effectCapabilities", std::slice::from_ref(&self.state))?;
+        let capabilities = self.host(
+            "effectCapabilities",
+            &[
+                self.state.clone(),
+                j.entry("run.issue", |js, [state, _, _]| Run { js, state }.issue_capability())?,
+            ],
+        )?;
         self.put("issueCapability", &j.get_static(&capabilities, "perform")?)?;
         self.put("capabilities", &capabilities)
     }
@@ -73,7 +84,7 @@ impl<J: Js> Run<J> {
         let identity = self.direct("lifecycleIdentity")?;
         if j.nullish(&identity) {
             for k in ["conversationId", "runId"] {
-                j.set_static(&result, k, &self.direct(k)?)?;
+                j.define(&result, k, &self.direct(k)?)?;
             }
         } else {
             j.spread(&result, identity)?;
@@ -115,7 +126,8 @@ impl<J: Js> Run<J> {
                 self.get("capabilities")?,
                 self.get("leases")?,
                 self.get("model")?,
-                self.bind(|s, _| s.batch())?,
+                bind_pair!(self, drain_tools)?,
+                bind_pair!(self, dispose_tools)?,
                 self.opt("policy", "port")?,
                 self.bind(|s, _| {
                     let reason = s.field("signal", "reason")?;
@@ -129,43 +141,6 @@ impl<J: Js> Run<J> {
             ],
         )
     }
-    pub(super) fn batch(&self) -> JsResult<J> {
-        let j = self.js;
-        let batch = self.get("batch")?;
-        if !j.nullish(&batch) {
-            return Ok(batch);
-        }
-        let data = j.object()?;
-        for key in [
-            "started",
-            "timers",
-            "retireTimer",
-            "forget",
-            "programs",
-            "inFlightTools",
-            "scope",
-        ] {
-            j.set_static(&data, key, &self.field("leases", key)?)?;
-        }
-        for key in ["failed", "errors", "signal"] {
-            j.set_static(&data, key, &self.get(key)?)?;
-        }
-        j.set_static(&data, "teardown", &self.teardown()?)?;
-        j.set_static(
-            &data,
-            "metadata",
-            &self.bind(|s, [slot, v, ..]| {
-                let id = s.lease("current", &[slot])?;
-                if !s.js.nullish(&id) {
-                    s.js.set_static(&s.lease("capability", &[id])?, "metadata", &v)?;
-                }
-                Ok(s.js.undefined())
-            })?,
-        )?;
-        let batch = self.host("toolBatch", &[data])?;
-        self.put("batch", &batch)?;
-        Ok(batch)
-    }
     pub(super) fn close_policy(&self) -> JsResult<J, ()> {
         let j = self.js;
         let active = self.get("policy")?;
@@ -178,6 +153,44 @@ impl<J: Js> Run<J> {
         }
         Ok(())
     }
+    fn approval_binding(&self) -> JsResult<J> {
+        let j = self.js;
+        let direct = self.get("direct")?;
+        if j.is_undefined(&j.opt_get_static(&direct, "approvals")?) {
+            return Ok(j.undefined());
+        }
+        let [approvals, run, conversation] = j.read_slots(&direct, ["approvals", "runId", "conversationId"])?;
+        self.child(&[
+            ("approvals", approvals),
+            ("runId", run),
+            ("conversationId", conversation),
+        ])?
+        .bind(|s, [call, reason, ..]| {
+            let j = s.js;
+            let [id, name, args, turn, step, signal] =
+                j.read_slots(&call, ["callId", "toolName", "args", "turn", "step", "signal"])?;
+            let input = j.record_static(&[
+                ("callId", id),
+                ("toolName", name),
+                ("args", args),
+                ("turn", turn),
+                ("step", step),
+                ("runId", s.get("runId")?),
+                ("conversationId", s.get("conversationId")?),
+            ])?;
+            if !j.is_undefined(&reason) {
+                j.write_slot(&input, "reason", &reason)?;
+            }
+            let request = s.host("createApprovalRequest", &[input])?;
+            // run-effect-lifetime.ts:55 approvalBinding
+            let pending = j.call_labeled(
+                &s.get("approvals")?,
+                ("request", "approvals.request"),
+                &[request.clone(), signal],
+            )?;
+            j.record_static(&[("request", request), ("pending", pending)])
+        })
+    }
     pub(super) fn open_policy(&self, slot: J::Value) -> JsResult<J> {
         let j = self.js;
         if j.equal(&self.opt("policy", "slot")?, &slot) {
@@ -187,7 +200,7 @@ impl<J: Js> Run<J> {
         let policies = self.policies()?;
         let data = j.record_static(&[
             ("lifecycle", self.policy_lifecycle()?),
-            ("approve", self.host("approvalBinding", &[self.get("direct")?])?),
+            ("approve", self.approval_binding()?),
             (
                 "context",
                 self.bind(|s, [id, ..]| s.js.get_static(&s.lease("capability", &[id])?, "context"))?,

@@ -54,6 +54,64 @@ plans['agent-wrapped'] = {
   },
 }
 
+// Public History and long streams. A loop that crosses into Rust for every row,
+// block or delta stays invisible in the short agent cases above.
+const notes = (core, count, blocks) => Array.from({ length: count }, (_, i) => ({
+  ...core.createTextMessage('note'), id: 'note-' + i,
+  content: Array.from({ length: blocks }, (_, block) => ({ type: 'text', text: 'Finding ' + i + '.' + block })),
+}))
+plans['append-128'] = {
+  create({ agent, core }) {
+    const messages = [...notes(core, 112, 1), ...notes(core, 16, 32).map(row => ({ ...row, id: row.id + '-wide' }))]
+    return {
+      measure() {
+        const history = new agent.History()
+        for (const message of messages) history.append({ kind: 'user', message })
+        return history.messages().length
+      },
+      check(count) { assert.equal(count, 128) },
+    }
+  },
+}
+plans['batch-2048'] = {
+  create({ agent, core }) {
+    const writes = notes(core, 2048, 1).map(message => ({ event: { kind: 'user', message } }))
+    return {
+      measure() {
+        const history = new agent.History()
+        history.appendBatch(writes)
+        return agent.History.fromSnapshot(history.snapshot()).messages().length
+      },
+      check(count) { assert.equal(count, 2048) },
+    }
+  },
+}
+plans['stream-2000'] = {
+  create({ agent, core }) {
+    const registry = new core.ModelRegistry()
+    registry.registerAdapter(['local'], new class extends core.ModelAdapter {
+      async *stream() {
+        for (let i = 0; i < 2000; i++) yield { type: 'text-delta', index: 0, text: 'word ' }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: 'word '.repeat(2000) } }
+        yield { type: 'usage', usage: { inputTokens: 1, outputTokens: 2000, totalTokens: 2001 } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+    }())
+    const definition = agent.defineAgent({ id: 'writer', provider: 'local', model: 'gpt-6-luna',
+      mode: 'basic', instructions: 'Write.', compaction: false })
+    return {
+      async measure() {
+        const session = definition.createSession({ registry })
+        let deltas = 0
+        for await (const event of session.stream('go')) if (event.type === 'text-delta') deltas++
+        await session.close()
+        return deltas
+      },
+      check(count) { assert.equal(count, 2000) },
+    }
+  },
+}
+
 async function embedding(sdk, root) {
   const load = key => import(pathToFileURL(resolve(root, "packages/core/dist", key + ".js")).href)
   const { EmbeddingAdapter } = await load('embedding')

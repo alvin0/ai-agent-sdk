@@ -9,20 +9,15 @@ export { advanceRunSession, driveRunSession, performPublication, type Waiting, t
 import type { Publication, RunEffects, SessionRunPort, SessionStart, TerminalPublication } from "./run-commands.ts"
 export type { Publication, RunEffects, SessionAbort, SessionCommand, SessionResume, SessionRunPort, SessionStart, TerminalPublication } from "./run-commands.ts"
 
-import { deliverChild } from "./run-child-delivery.ts"
-import type { NestedToolResult } from "../../agent/tool/nested.ts"
-import type { ChildHost } from "./run-program-port.ts"
 
 // A pull pauses BEFORE the next host batch. The caller can abandon the
 // iterator here, in which case only the abort publication will be drained.
 export function executeHost(host: SessionDelivery): Promise<TerminalPublication>
 export function executeHost(host: Delivery): Promise<Publication>
-export function executeHost(host: ChildHost): Promise<NestedToolResult>
 export function executeHost(
-  host: Delivery | SessionDelivery | ChildHost,
-): Promise<Publication | NestedToolResult> {
+  host: Delivery | SessionDelivery,
+): Promise<Publication> {
   if (host.kind === "session") return deliverSession(host)
-  if (host.kind === "child") return deliverChild(host)
   if (host.kind === "delivery") return deliverPublication(host)
   return deliverRun(host)
 }

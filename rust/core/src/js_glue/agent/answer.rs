@@ -19,7 +19,7 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: J::Va
                 }
                 promise(js, |scope| answer.event(scope, event))
             })?;
-            js.call(&emit, "bind", &[js.undefined(), state, hooks])
+            js.bind_private(&emit, &[js.undefined(), state, hooks])
         }
     }
 }

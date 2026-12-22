@@ -57,7 +57,7 @@ pub(super) fn tool_authorization<J: Js>(
             ])?;
             let scope_name = js.get(&error, "requiredScope")?;
             if !js.is_undefined(&scope_name) {
-                js.set(&authorization, "requiredScope", &scope_name)?;
+                js.define(&authorization, "requiredScope", &scope_name)?;
             }
             let details = js.record(&[("authorization", authorization)])?;
             with_protocol(js, &details, &host)?;
@@ -121,7 +121,7 @@ pub(super) fn apply_unauthorized<J: Js>(js: J, hooks: J::Value, values: [J::Valu
         }
         let details = js.record(&[("authorization", js.get(&decision, "authorization")?)])?;
         if !js.is_undefined(&protocol) {
-            js.set(&details, "protocol", &protocol)?;
+            js.define(&details, "protocol", &protocol)?;
         }
         let args = [
             js.get(&decision, "status")?,

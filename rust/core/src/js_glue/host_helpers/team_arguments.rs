@@ -50,7 +50,7 @@ pub(super) fn wait_tool<J: Js>(js: J, hooks: &J::Value, raw: J::Value) -> JsResu
     let result = js.record(&[("targets", js.call(hooks, "deepFreeze", &[names])?)])?;
     let timeout = js.get(&state, "timeout")?;
     if !js.is_undefined(&timeout) {
-        js.set(&result, "timeoutMs", &timeout)?;
+        js.define(&result, "timeoutMs", &timeout)?;
     }
     Ok(result)
 }

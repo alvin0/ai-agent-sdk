@@ -135,7 +135,7 @@ impl<J: Js> Team<J> {
         let report = js.record_static(&[("kind", js.string("agent-team")), ("id", self.field("team", "id")?)])?;
         if let Err(error) = status {
             js.caught(error)?;
-            js.set_static(&report, "status", &js.string("timed-out"))?;
+            js.define(&report, "status", &js.string("timed-out"))?;
             let error = freeze(
                 js,
                 js.record_static(&[
@@ -147,9 +147,9 @@ impl<J: Js> Team<J> {
                     ),
                 ])?,
             )?;
-            js.set_static(&report, "error", &error)?;
+            js.define(&report, "error", &error)?;
         } else {
-            js.set_static(&report, "status", &js.string("closed"))?;
+            js.define(&report, "status", &js.string("closed"))?;
         }
         freeze(js, report)
     }

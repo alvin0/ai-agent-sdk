@@ -2,7 +2,7 @@
 use super::super::worker_setup::continuations::Attempt;
 use super::super::{
     JsonTeamSessions,
-    worker_setup::{Configured, Outcome, Receipt, SetupId},
+    worker_setup::{Configured, Outcome, Receipt, SetupId, Source},
 };
 use super::{Fault, JsonSession, ManagedFault, MemberId, Status, WireFault, decode, worker_id};
 use crate::run_engine::{
@@ -52,15 +52,6 @@ impl Started {
     }
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-enum Source {
-    Template,
-    Lead,
-    Worker,
-    Factory,
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Started {
@@ -87,6 +78,8 @@ struct Finished {
 enum ResultStep {
     Ready {
         driver: serde_json::Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        launch: Option<super::roles::Launch>,
         settlement: serde_json::Value,
         agent_id: String,
         use_lead_tools: bool,
@@ -171,19 +164,19 @@ impl JsonTeamSessions {
         let request = owner.members.resolved_request(worker)?;
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let timeout_ms = owner.spawn_timeout_ms;
+        let source = match start.source {
+            Some(Source::Template) if request.specialty.is_some() => Some(Source::Lead),
+            other => other,
+        };
         let id = self
             .0
             .setups
-            .admit(member, (stamp.monotonic_ms, timeout_ms))
+            .reserve(member, (stamp.monotonic_ms, timeout_ms), source)
             .map_err(WireFault::Run)?;
         owner.timeline.start_spawn(member, Some(stamp), true);
         Ok(Setup {
             definition: start.definition(&request.name, request.specialty.as_deref()),
-            select: match start.source {
-                Some(Source::Template) if request.specialty.is_some() => Some(Source::Lead),
-                other => other,
-            }
-            .map(|source| crate::run_engine::host_executor::WireAction::call(source, [])),
+            select: source.map(|source| crate::run_engine::host_executor::WireAction::call(source, [])),
             id,
             request,
             timeout_ms,
@@ -221,6 +214,7 @@ impl JsonTeamSessions {
             outcome,
             drive,
         } = finished;
+        let source = self.0.setups.source(member, id);
         let setup = self
             .0
             .setups
@@ -237,7 +231,14 @@ impl JsonTeamSessions {
             Outcome::Cancelled => (ResultStep::Cancelled, Vec::new()),
             Outcome::Stale => (ResultStep::Stale, Vec::new()),
         };
-        if let ResultStep::Ready { driver, tool_scope, .. } = &mut step {
+        if let ResultStep::Ready {
+            driver,
+            tool_scope,
+            launch,
+            ..
+        } = &mut step
+        {
+            *launch = source.map(|source| super::roles::Launch::new(member, source, &drive));
             *driver = super::roles::worker_driver(&drive, tool_scope.as_ref());
         }
         if let Some(attempt) = step.attempt() {
@@ -303,6 +304,7 @@ impl JsonTeamSessions {
         Ok((
             ResultStep::Ready {
                 driver: serde_json::Value::Null,
+                launch: None,
                 settlement: crate::team::host_ports::ready_settlement(),
                 agent_id,
                 use_lead_tools: inheritance.is_some(),

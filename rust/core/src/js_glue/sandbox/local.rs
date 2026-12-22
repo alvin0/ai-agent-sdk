@@ -28,10 +28,10 @@ pub(super) fn open<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResult
     })?;
     let roots = js.record(&[("tempRoots", temp_roots)])?;
     if !js.equal(&js.get(&options, "hardenDefaults")?, &js.boolean(false)) {
-        js.set(&roots, "deniedPaths", &js.call(&hooks, "hardenedDeniedPaths", &[])?)?;
+        js.define(&roots, "deniedPaths", &js.call(&hooks, "hardenedDeniedPaths", &[])?)?;
     }
     if !js.is_undefined(&js.get(&options, "allowAliasedWrites")?) {
-        js.set(&roots, "allowAliasedWrites", &js.get(&options, "allowAliasedWrites")?)?;
+        js.define(&roots, "allowAliasedWrites", &js.get(&options, "allowAliasedWrites")?)?;
     }
     let roots = freeze(js, roots)?;
     let probe = js.get(&options, "probe")?;
@@ -288,7 +288,7 @@ impl<J: Js> Local<J> {
             ("networkEnforcement", js.string(network)),
         ])?;
         if !result.seatbelt {
-            js.set(&output, "statusFd", &js.number(f64::from(bwrap::STATUS_FD)))?;
+            js.define(&output, "statusFd", &js.number(f64::from(bwrap::STATUS_FD)))?;
         }
         freeze(js, output)
     }

@@ -168,7 +168,7 @@ impl<J: Js> Tool<J> {
             ("accepted", js.boolean(route != "protected")),
         ])?;
         if route == "protected" {
-            js.set(&result, "error", &js.string("The host protects unfinished work."))?;
+            js.define(&result, "error", &js.string("The host protects unfinished work."))?;
             return Ok(result);
         }
         let sender = self.get("sender")?;

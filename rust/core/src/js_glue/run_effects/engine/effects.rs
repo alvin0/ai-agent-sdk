@@ -7,24 +7,26 @@ impl<J: Js> Run<J> {
         let j = self.js;
         self.put("abortedBeforeModelDispatch", &j.boolean(false))?;
         let perform = bind_pair!(self, perform)?;
+        j.write_slot(&perform, "wave", &bind_pair!(self, issue_wave)?)?;
         self.put("perform", &perform)?;
-        let data = j.record_static(&[
-            ("errors", self.get("errors")?),
-            ("reports", self.get("reports")?),
-            ("perform", perform),
-            ("signal", self.get("runSignal")?),
-            ("observer", self.get("observer")?),
-            ("bindRunLogger", self.get("bindRunLogger")?),
-            ("publishDetached", bind_pair!(self, detached)?),
-            ("modelHost", self.model_host()?),
-            ("stamp", self.clock_sample()?),
-            ("publicationScope", super::publication::classifier(j)?),
-            ("beginObservationScope", self.field("model", "beginObservationScope")?),
-            ("takeObservationReceipt", self.field("model", "takeObservationReceipt")?),
-            ("estimateUsage", bind_pair!(self, estimate)?),
-            ("resume", self.bind(Self::resume_effects)?),
-            (
-                "takeBackground",
+        let data = self.host(
+            "effectView",
+            &[
+                self.state.clone(),
+                self.get("errors")?,
+                self.get("reports")?,
+                perform,
+                self.get("runSignal")?,
+                self.get("observer")?,
+                self.get("bindRunLogger")?,
+                bind_pair!(self, detached)?,
+                self.model_host()?,
+                self.clock_sample()?,
+                super::publication::classifier(j)?,
+                self.field("model", "beginObservationScope")?,
+                self.field("model", "takeObservationReceipt")?,
+                bind_pair!(self, estimate)?,
+                self.bind(Self::resume_effects)?,
                 self.bind(|s, _| {
                     let owner = s.direct("lifecycle")?;
                     if s.js.nullish(&owner) {
@@ -33,27 +35,24 @@ impl<J: Js> Run<J> {
                         s.js.call_static(&owner, "drain", &[])
                     }
                 })?,
-            ),
-            ("projectProgramTools", bind_pair!(self, project)?),
-            ("retireToolTimers", bind_pair!(self, retire)?),
-            ("markModelDispatchAbort", bind_pair!(self, mark_abort)?),
-        ])?;
-        self.host("effectView", &[data.clone(), self.state.clone()])?;
-        j.set_static(
+                bind_pair!(self, project)?,
+                bind_pair!(self, retire)?,
+                bind_pair!(self, mark_abort)?,
+            ],
+        )?;
+        j.define(
             &data,
             "interruptedModel",
             &self.bind(|s, [stamp, ..]| {
-                s.js.call_static(
-                    &s.get("model")?,
-                    "interrupted",
-                    &[
-                        stamp,
-                        s.option("modelTeardownMs", s.field("host", "defaultTeardownMs")?)?,
-                    ],
-                )
+                s.interrupt([
+                    stamp,
+                    s.option("modelTeardownMs", s.field("host", "defaultTeardownMs")?)?,
+                    s.js.undefined(),
+                    s.js.undefined(),
+                ])
             })?,
         )?;
-        j.set_static(&data, "close", &bind_pair!(self, close_ports)?)?;
+        j.define(&data, "close", &bind_pair!(self, close_ports)?)?;
         Ok(data)
     }
     fn model_host(&self) -> JsResult<J> {
@@ -102,7 +101,7 @@ impl<J: Js> Run<J> {
             &j.array(&[
                 j.undefined(),
                 self.get("direct")?,
-                self.get("model")?,
+                self.state.clone(),
                 input,
                 self.get("runSignal")?,
                 self.field("host", "estimatorPorts")?,
@@ -186,20 +185,52 @@ impl<J: Js> Run<J> {
                 ));
         self.call("apply", &[if discard { j.undefined() } else { j.array(&[reply])? }])
     }
-    fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
+    // The scheduler owns the wave boundary. Never collect handles for later
+    // rows up front: a synchronous callback can replace a catalog entry.
+    fn issue_wave(&self, [effects, context, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
-        match self.issue(&effect, context) {
+        let len = j.numeric(&j.get_object_static(&effects, "length")?).unwrap_or_default();
+        let mut replies = Vec::new();
+        let mut batch = None;
+        let mut index = 0_u32;
+        while f64::from(index) < len {
+            let effect = if index == 0 {
+                j.get_object_static(&effects, "0")?
+            } else {
+                j.get(&effects, &index.to_string())?
+            };
+            replies.push(self.issue_row(effect, context.clone(), &mut batch)?);
+            index += 1;
+        }
+        j.array(&replies)
+    }
+    fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
+        self.issue_row(effect, context, &mut None)
+    }
+    fn issue_row(
+        &self,
+        effect: J::Value,
+        context: J::Value,
+        batch: &mut Option<super::tools::Batch<J>>,
+    ) -> JsResult<J> {
+        let j = self.js;
+        match self.issue(&effect, context, batch) {
             Ok(value) => Ok(value),
             Err(error) => {
+                *batch = None;
                 let cause = j.caught(error)?;
                 self.failed([j.get_static(&effect, "id")?, cause, j.undefined(), j.undefined()])
             }
         }
     }
-    fn issue(&self, effect: &J::Value, context: J::Value) -> JsResult<J> {
+    fn issue(&self, effect: &J::Value, context: J::Value, batch: &mut Option<super::tools::Batch<J>>) -> JsResult<J> {
         let j = self.js;
         let get = |k| j.get_static(effect, k);
-        if j.truthy(&self.get("policy")?)
+        let policy = j.truthy(&self.get("policy")?);
+        if policy {
+            *batch = None;
+        }
+        if policy
             && !matches!(
                 j.text(&get("kind")?).as_deref(),
                 Some("toolPolicy" | "lifecycleAdmission")
@@ -209,7 +240,12 @@ impl<J: Js> Run<J> {
             self.put("policy", &j.undefined())?;
             self.put("issueCapability", &self.field("capabilities", "perform")?)?;
         }
-        match j.text(&get("kind")?).as_deref() {
+        let kind = j.text(&get("kind")?);
+        if kind.as_deref() == Some("executeTool") && !policy {
+            return self.execute(effect, batch);
+        }
+        *batch = None;
+        match kind.as_deref() {
             Some("resolveProgramContexts") => j.record_static(&[
                 ("kind", j.string("programContextsResolved")),
                 ("id", get("id")?),
@@ -275,7 +311,7 @@ impl<J: Js> Run<J> {
             ),
             Some("memoryStore") => {
                 let store = self.direct("memoryStore")?;
-                let logger = j.opt_get_static(&self.call("callbacks", &[])?, "logger")?;
+                let logger = j.opt_get_static(&self.get("logContext")?, "logger")?;
                 if j.is_undefined(&store) || j.is_undefined(&logger) {
                     return Err(j.error("Error", "Missing memory store capability"));
                 }
@@ -292,12 +328,12 @@ impl<J: Js> Run<J> {
                         s.put("tools", &v)?;
                         Ok(s.js.undefined())
                     })?,
-                    self.bind(|s, _| s.js.opt_get_static(&s.call("callbacks", &[])?, "logger"))?,
+                    self.bind(|s, _| s.js.opt_get_static(&s.get("logContext")?, "logger"))?,
                     self.get("failed")?,
                 ],
             ),
-            Some("executeTool" | "execute") => self.execute(effect),
-            Some("settleTools") => j.call_static(&self.batch()?, "settle", std::slice::from_ref(effect)),
+            Some("executeTool" | "execute") => self.execute(effect, &mut None),
+            Some("settleTools") => self.settle(effect, j.get_static(effect, "slots")?),
             Some("continueAround") => self.continue_around(effect),
             _ => j.call_static(&self.get("capabilities")?, "perform", &[effect.clone(), context]),
         }

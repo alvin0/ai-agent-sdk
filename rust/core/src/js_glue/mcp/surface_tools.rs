@@ -82,9 +82,9 @@ pub(super) fn bridge_remote_tool<J: Js>(js: J, hooks: &J::Value, [owner, name, r
             ("properties", properties),
             ("required", js.array(&[js.string("structuredContent")])?),
         ])?;
-        js.set_static(&definition, "experimentalOutputSchema", &schema)?;
+        js.define(&definition, "experimentalOutputSchema", &schema)?;
     }
-    js.set_static(&definition, "timeoutMs", &js.get_static(&owner, "toolCallTimeoutMs")?)?;
+    js.define(&definition, "timeoutMs", &js.get_static(&owner, "toolCallTimeoutMs")?)?;
     attach_callbacks(js, hooks, &definition, &target)?;
     let trusted = js.equal(&js.get_static(&owner, "trustReadOnlyAnnotations")?, &js.boolean(true));
     if trusted
@@ -93,7 +93,7 @@ pub(super) fn bridge_remote_tool<J: Js>(js: J, hooks: &J::Value, [owner, name, r
             &js.boolean(true),
         )
     {
-        js.set_static(
+        js.define(
             &definition,
             "isConcurrencySafe",
             &js.function(move |_| Ok(js.boolean(true)))?,

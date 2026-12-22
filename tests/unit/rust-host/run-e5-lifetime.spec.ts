@@ -1,3 +1,4 @@
+import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { openEffects } from "./effect-fixture.ts"
 import * as policy from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { expect, it, vi } from "vitest"
@@ -8,7 +9,7 @@ import * as channels from "../../../packages/core/src/internal/rust-host/run-cha
 import * as engine from "../../../packages/core/src/internal/rust-host/run-engine-effects.ts"
 import { runTurnHost } from "../../../packages/core/src/internal/rust-host/run-turn-port.ts"
 import { admitEntry } from "../../../packages/core/src/internal/rust-host/run-program-capabilities.ts"
-import { execute } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
+import { execute } from "./tool-engine-entry.ts"
 
 const config = { provider: "offline", model: "gpt-6-luna" }
 const input = { ...config, messages: [] }
@@ -126,12 +127,12 @@ it("reads a replacement parser twice and calls the second with its receiver", as
     },
   }
   try {
-    const id = ports.leases.store({ tool: { tool }, context: {}, slot: 0 } as unknown as Parameters<typeof ports.leases.store>[0])
+    const id = toolFlow<number>("leaseStore", ports.leases, { tool: { tool }, context: {}, slot: 0 })
     const reply = await effects.perform({ kind: "toolPolicy", slot: 0, id: 1,
       actions: [{ kind: "invalidApproval", message: "denied", code: "INVALID_APPROVAL" }] } as never)
     expect(reply.kind).toBe("toolPolicy")
     const replacement = policyPort.mock.calls[0]![1].replace(id, 42)
-    expect(ports.leases.capability(replacement).tool.args).toEqual([42])
+    expect(toolFlow<{tool:{args:unknown}}>("leaseCapability", ports.leases, replacement).tool.args).toEqual([42])
     expect(log).toEqual(["parse", "parse"])
   } finally {
     policyPort.mockRestore()

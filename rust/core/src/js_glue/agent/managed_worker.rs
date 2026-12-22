@@ -191,7 +191,7 @@ impl<J: Js> Worker<J> {
         if !js.is_undefined(&js.get(&self.option("options")?, "onWorkerEvent")?) {
             let worker = self.clone();
             let observer = js.function(move |[event, _, _]| worker.observe(event))?;
-            js.set(&options, "onEvent", &observer)?;
+            js.define(&options, "onEvent", &observer)?;
         }
         js.call(&self.get("session")?, "runPending", &[options])
     }

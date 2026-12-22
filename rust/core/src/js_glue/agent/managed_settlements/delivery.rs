@@ -23,7 +23,7 @@ impl<J: Js> Settlements<J> {
         let js = self.js;
         let queue = self.bind(|state, [worker, _]| state.queue_outcome(worker))?;
         let wake = self.bind(|state, [worker, _]| state.wake(worker))?;
-        let bind = |function| js.call(&function, "bind", &[js.undefined(), worker.clone()]);
+        let bind = |function| js.bind_private(&function, &[js.undefined(), worker.clone()]);
         let callbacks = js.record(&[
             ("queue", bind(queue)?),
             ("wake", bind(wake)?),
@@ -57,7 +57,7 @@ impl<J: Js> Settlements<J> {
     pub(super) fn wake(&self, worker: J::Value) -> JsResult<J> {
         let js = self.js;
         let effect = self.bind(|state, [worker, kind]| state.wake_fact(&worker, kind))?;
-        let effect = js.call(&effect, "bind", &[js.undefined(), worker])?;
+        let effect = js.bind_private(&effect, &[js.undefined(), worker])?;
         let wake = self.helper("agentPolicy", &[js.string("teamSettlementWake"), js.null(), effect])?;
         if js.truthy(&wake) {
             // A disposed team may reject a wake after delivery has already succeeded.
@@ -99,7 +99,7 @@ impl<J: Js> Settlements<J> {
             ("leadName", self.host("leadName")?),
             ("signal", self.host("signal")?),
         ])?;
-        let callback = |invoke| js.call(&self.bind(invoke)?, "bind", &[js.undefined(), notice.clone()]);
+        let callback = |invoke| js.bind_private(&self.bind(invoke)?, &[js.undefined(), notice.clone()]);
         let callbacks = js.record(&[
             (
                 "collect",

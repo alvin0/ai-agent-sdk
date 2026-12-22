@@ -40,6 +40,6 @@ it("reports the shipped around hook diagnostic through the agent packet", async 
   try {
     const error = await session.run("Read").catch((cause: unknown) => cause)
     console.log("hook.call", String(error))
-    expect(String(error)).toContain(".call is not a function")
+    expect(String(error)).toBe("AgentRunError: hook.call is not a function")
   } finally { await session.close() }
 })

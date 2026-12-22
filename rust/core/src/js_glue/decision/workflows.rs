@@ -220,7 +220,7 @@ impl<J: Js> Decision<J> {
         let input = js.record(&[("state", state), ("questions", js.get(data, "questions")?)])?;
         let timeout = js.get(data, "timeoutMs")?;
         if !js.is_undefined(&timeout) {
-            js.set(&input, "timeoutMs", &timeout)?;
+            js.define(&input, "timeoutMs", &timeout)?;
         }
         js.spread(&input, call)?;
         Ok(input)

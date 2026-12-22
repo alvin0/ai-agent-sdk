@@ -38,7 +38,7 @@ pub(super) fn run<J: Js>(
     ])?;
     let payload = js.record(&[("operation", js.string(operation))])?;
     js.spread(&payload, input)?;
-    js.set(&payload, "options", &options)?;
+    js.define(&payload, "options", &options)?;
     let hooks = js.get_static(data, "hooks")?;
     js.call_static(
         &hooks,

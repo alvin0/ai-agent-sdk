@@ -62,11 +62,11 @@ fn provider_tool<J: Js>(js: J, state: &J::Value, input: J::Value) -> JsResult<J>
         ("limits", limits),
     ])?;
     if !js.is_undefined(&helpers) {
-        js.set(&options, "prelude", &helpers)?;
+        js.define(&options, "prelude", &helpers)?;
     }
     let types = js.get(state, "types")?;
     if !js.is_undefined(&types) {
-        js.set(&options, "types", &types)?;
+        js.define(&options, "types", &types)?;
     }
     create(js, &js.get(state, "hooks")?, options, false)
 }

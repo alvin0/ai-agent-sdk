@@ -126,19 +126,19 @@ impl<J: Js> RoundResult<J> {
         let js = self.js;
         let result = js.record(&[("trace", js.get(context, "trace")?)])?;
         self.optional(&result, "message", message)?;
-        js.set(&result, "finish", &finish)?;
+        js.define(&result, "finish", &finish)?;
         self.optional(&result, "usage", js.get(&assembler, "usage")?)?;
         self.optional(&result, "report", js.get(stream, "modelCallReport")?)?;
         for key in ["usageRequired", "usageUnavailable"] {
             if js.truthy(&js.get(stream, key)?) {
-                js.set(&result, key, &js.boolean(true))?;
+                js.define(&result, key, &js.boolean(true))?;
             }
         }
-        js.set(&result, "calls", &calls)?;
-        js.set(&result, "afterToolCallIds", &after_calls)?;
-        js.set(&result, "timing", &timing)?;
+        js.define(&result, "calls", &calls)?;
+        js.define(&result, "afterToolCallIds", &after_calls)?;
+        js.define(&result, "timing", &timing)?;
         if self.has_items(&dropped)? {
-            js.set(&result, "droppedDuplicateCalls", &dropped)?;
+            js.define(&result, "droppedDuplicateCalls", &dropped)?;
         }
         Ok(result)
     }

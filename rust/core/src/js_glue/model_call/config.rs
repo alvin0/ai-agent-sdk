@@ -165,17 +165,17 @@ impl<J: Js> Config<J> {
         let parent = self.hook("validParent", std::slice::from_ref(&args.supplied))?;
         let input = js.record(&[("name", js.string("sdk.model.call")), ("runId", args.run_id.clone())])?;
         if !js.is_undefined(&parent) {
-            js.set(&input, "parent", &parent)?;
+            js.define(&input, "parent", &parent)?;
         }
         let correlation = js.record(&[("modelCallId", args.call_id.clone())])?;
         for key in ["conversationId", "turnId", "sessionId"] {
             if !js.is_undefined(&js.opt_get(&args.supplied, key)?) {
-                js.set(&correlation, key, &js.get(&args.supplied, key)?)?;
+                js.define(&correlation, key, &js.get(&args.supplied, key)?)?;
             }
         }
-        js.set(&input, "correlation", &correlation)?;
-        js.set(&input, "startedAt", &args.started_at)?;
-        js.set(&input, "monotonicMs", &js.call(&args.scope, "monotonicMs", &[])?)?;
+        js.define(&input, "correlation", &correlation)?;
+        js.define(&input, "startedAt", &args.started_at)?;
+        js.define(&input, "monotonicMs", &js.call(&args.scope, "monotonicMs", &[])?)?;
         self.hook("openContainedSpan", &[port.clone(), input, tracker.clone()])
     }
 
@@ -201,7 +201,7 @@ impl<J: Js> Config<J> {
             ])?;
             config.hook("deepFreeze", &[event])
         })?;
-        js.call(&create, "bind", &[js.undefined(), input, scope, span])
+        js.bind_private(&create, &[js.undefined(), input, scope, span])
     }
 
     fn capture_event(&self, port: J::Value, tracker: J::Value) -> JsResult<J> {
@@ -263,11 +263,11 @@ impl<J: Js> Config<J> {
         } else {
             owner
         };
-        js.set(&context, "terminalCheckpointOwner", &owner)?;
-        js.set(&context, "scope", &scope)?;
+        js.define(&context, "terminalCheckpointOwner", &owner)?;
+        js.define(&context, "scope", &scope)?;
         for key in ["logger", "agentId", "providerOptions"] {
             if !js.is_undefined(&self.context_value(&input, key)?) {
-                js.set(&context, key, &self.context_value(&input, key)?)?;
+                js.define(&context, key, &self.context_value(&input, key)?)?;
             }
         }
         self.attempt_callbacks(&context, accounting)?;
@@ -283,7 +283,7 @@ impl<J: Js> Config<J> {
         })?;
         let start = js.get(accounting, "startProviderAttempt")?;
         let retry = js.get(accounting, "recordProviderRetry")?;
-        let declare = js.call(&declare, "bind", &[js.undefined(), accounting.clone()])?;
+        let declare = js.bind_private(&declare, &[js.undefined(), accounting.clone()])?;
         js.set(context, "declareProviderAttemptAccounting", &declare)?;
         for (name, callback) in [("startProviderAttempt", start), ("recordProviderRetry", retry)] {
             let bound = js.call(&callback, "bind", std::slice::from_ref(accounting))?;

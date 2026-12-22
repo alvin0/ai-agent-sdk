@@ -174,7 +174,7 @@ fn schedule<J: Js>(
     ])?;
     let checkpoint = js.get(state, "checkpoint")?;
     if !js.is_undefined(&checkpoint) {
-        js.set(&input, "checkpoint", &checkpoint)?;
+        js.define(&input, "checkpoint", &checkpoint)?;
     }
     let max = js
         .numeric(&js.get(&js.get(state, "grant")?, "maxCalls")?)

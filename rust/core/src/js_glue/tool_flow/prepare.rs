@@ -154,9 +154,24 @@ pub(super) fn effects<J: Js>(js: J, [options, hooks, _]: [J::Value; 3]) -> JsRes
     js.record_static(&[("options", options), ("context", context), ("mode", mode)])
 }
 
-pub(super) fn call<J: Js>(js: J, [request, tool, parse_json]: [J::Value; 3]) -> JsResult<J> {
+pub(super) enum Prepared<V> {
+    Ready([V; 3]),
+    Object(V),
+}
+
+pub(in crate::js_glue) fn call<J: Js>(js: J, input: [J::Value; 3]) -> JsResult<J> {
+    match prepare(js, input)? {
+        Prepared::Ready([call, tool, args]) => js.record_static(&[("call", call), ("tool", tool), ("args", args)]),
+        Prepared::Object(error) => Ok(error),
+    }
+}
+
+pub(super) fn prepare<J: Js>(js: J, [request, tool, parse_json]: [J::Value; 3]) -> JsResult<J, Prepared<J::Value>> {
     js.prefer_named_properties();
-    let reject = |key, detail| js.record_static(&[("error", js.record_static(&[(key, detail)])?)]);
+    let reject = |key, detail| {
+        js.record_static(&[("error", js.record_static(&[(key, detail)])?)])
+            .map(Prepared::Object)
+    };
     if js.is_undefined(&tool) {
         return reject("missing", js.get_static(&request, "toolName")?);
     }
@@ -188,14 +203,15 @@ pub(super) fn call<J: Js>(js: J, [request, tool, parse_json]: [J::Value; 3]) -> 
         }
     };
     match parse() {
-        Ok(args) => js.record_static(&[("call", request), ("tool", tool), ("args", args)]),
+        Ok(args) => Ok(Prepared::Ready([request, tool, args])),
         Err(error) => reject("parse", message(js, js.caught(error)?)?),
     }
 }
 
 pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J> {
     let get = |key| js.get_static(&api, key);
-    let tool = js.is_instance(&error, &get("ToolError")?)?;
+    let host = get("host")?;
+    let tool = js.is_instance(&error, &js.get_static(&host, "ToolError")?)?;
     let fatal = tool && matches(js, &error, "disposition", "fatal")?;
     let cancelled = js.get_static(&get("signal")?, "aborted")?;
     let code = if tool && !fatal {
@@ -209,7 +225,7 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
         ("cancelled", cancelled),
         ("code", code),
     ])?;
-    let verdict = js.call_static(&api, "toolPolicy", &[js.string("executionFailure"), input])?;
+    let verdict = js.call_static(&host, "toolPolicy", &[js.string("executionFailure"), input])?;
     if matches(js, &verdict, "kind", "throw")? {
         return Err(js.throw(error));
     }
@@ -230,7 +246,7 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
     if !cancel {
         // int32y tool-arguments.ts:48
         match js.opt_call_labeled(&get("tool")?, ("meta", "tool.meta"), &[js.undefined(), get("args")?]) {
-            Ok(meta) => js.set_static(&result, "meta", &meta)?,
+            Ok(meta) => js.define(&result, "meta", &meta)?,
             Err(error) => {
                 js.caught(error)?;
             }

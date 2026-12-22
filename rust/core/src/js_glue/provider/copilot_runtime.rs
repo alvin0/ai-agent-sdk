@@ -169,7 +169,7 @@ pub(super) fn task<J: Js>(
         ("rehydrateError", restore),
     ])?;
     if !js.is_undefined(&signal) {
-        js.set_static(&options, "signal", &signal)?;
+        js.define(&options, "signal", &signal)?;
     }
     js.call_static(
         runtime,

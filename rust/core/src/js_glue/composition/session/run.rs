@@ -83,7 +83,7 @@ impl<J: Js> Session<J> {
         for key in ["imagePolicy", "documentPolicy"] {
             let value = js.get(options, key)?;
             if !js.is_undefined(&value) {
-                js.set(&invocation, key, &js.get(options, key)?)?;
+                js.define(&invocation, key, &js.get(options, key)?)?;
             }
         }
         self.hook(

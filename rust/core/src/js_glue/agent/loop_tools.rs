@@ -55,7 +55,7 @@ impl<J: Js> Tools<J> {
                 payload,
             )
         })?;
-        js.call(&function, "bind", &[js.undefined(), self.state.clone()])
+        js.bind_private(&function, &[js.undefined(), self.state.clone()])
     }
 
     fn error_effect(&self, invoke: impl Fn(&Self, J::Value, J::Value) -> JsResult<J> + 'static) -> JsResult<J> {
@@ -72,7 +72,7 @@ impl<J: Js> Tools<J> {
                 resolve,
             )
         })?;
-        js.call(&function, "bind", &[js.undefined(), self.state.clone()])
+        js.bind_private(&function, &[js.undefined(), self.state.clone()])
     }
 
     async fn task(
@@ -100,7 +100,7 @@ impl<J: Js> Tools<J> {
         let js = self.js;
         for key in keys {
             if !js.is_undefined(&js.get(source, key)?) {
-                js.set(target, key, &js.get(source, key)?)?;
+                js.define(target, key, &js.get(source, key)?)?;
             }
         }
         Ok(())

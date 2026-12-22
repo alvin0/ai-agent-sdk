@@ -97,9 +97,9 @@ pub(super) fn summary<J: Js>(js: J, value: &J::Value, runtime: bool) -> JsResult
     } else {
         freeze(js, overlay(js, invocation, &[])?)?
     };
-    js.set(&record, "invocation", &invocation)?;
+    js.define(&record, "invocation", &invocation)?;
     for key in ["source", "provider"] {
-        js.set(&record, key, &js.get_static(value, key)?)?;
+        js.define(&record, key, &js.get_static(value, key)?)?;
     }
     if !runtime {
         optional(js, &record, value, "resourceBase")?;

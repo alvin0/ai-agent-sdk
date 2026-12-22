@@ -154,7 +154,7 @@ impl<J: Js> Metadata<J> {
         let project = js.function5(move |[hooks, adapter, lookup, message, _]| {
             Metadata { js, hooks }.project_message(message, &adapter, &lookup)
         })?;
-        let project = js.call(&project, "bind", &[js.undefined(), self.hooks.clone(), adapter, lookup])?;
+        let project = js.bind_private(&project, &[js.undefined(), self.hooks.clone(), adapter, lookup])?;
         let source = js.get_static(&options, "messages")?;
         let messages = js.call(&source, "map", &[project])?;
         if unchanged(js, &source, &messages)? {

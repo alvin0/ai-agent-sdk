@@ -49,7 +49,7 @@ impl<J: Js> Wake<J> {
         let js = self.js;
         let event = js.record(&[("type", js.string(kind)), ("member", self.member("name")?)])?;
         for (key, value) in fields {
-            js.set(&event, key, value)?;
+            js.define(&event, key, value)?;
         }
         self.host("emit", &[event])
     }

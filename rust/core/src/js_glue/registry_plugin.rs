@@ -203,7 +203,7 @@ impl<J: Js> Plugin<J> {
             })?;
             Ok(js.undefined())
         })?;
-        let release = js.call(&release, "bind", &[js.undefined(), state])?;
+        let release = js.bind_private(&release, &[js.undefined(), state])?;
         let descriptor = js.record(&[("value", self.id.clone()), ("enumerable", js.boolean(true))])?;
         js.call(
             &js.global_value("Object")?,

@@ -25,13 +25,21 @@ impl<J: Js> Flow<J> {
             _ => self.invocation_entry(input, args),
         }
     }
+    pub(super) fn session_inputs(&self, options: &J::Value) -> JsResult<J> {
+        let view = self.map("admitted", "get", from_ref(options))?;
+        if self.js.nullish(&view) {
+            self.save_view(options.clone(), self.js.undefined())
+        } else {
+            Ok(view)
+        }
+    }
     fn save_view(&self, options: J::Value, supported: J::Value) -> JsResult<J> {
         let view = self.h("sessionView", &[options.clone(), supported])?;
         self.map("admitted", "set", &[options, view.clone()])?;
         Ok(view)
     }
     fn snapshot(&self, input: J::Value, purpose: &str) -> JsResult<J> {
-        self.h("snapshot", &[input, self.js.string(purpose)])
+        self.h("admissionSnapshot", &[input, self.js.string(purpose)])
     }
     fn admission(&self, packet: &J::Value) -> JsResult<J> {
         let js = self.js;
@@ -64,7 +72,7 @@ impl<J: Js> Flow<J> {
         }
         Ok(options)
     }
-    fn retain_entry(&self, session: J::Value, args: &[J::Value]) -> JsResult<J> {
+    pub(super) fn retain_entry(&self, session: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let [options, method, grant] = args else {
             return Err(js.error("TypeError", "Missing grant"));
@@ -108,7 +116,7 @@ impl<J: Js> Flow<J> {
         }
         js.record(&[("grant", grant), ("invocation", js.freeze_object(js.object()?)?)])
     }
-    fn invocation_entry(&self, definition: J::Value, args: &[J::Value]) -> JsResult<J> {
+    pub(super) fn invocation_entry(&self, definition: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let [options, input, runtime, rest @ ..] = args else {
             return Err(js.error("TypeError", "Missing invocation"));

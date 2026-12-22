@@ -30,7 +30,7 @@ pub(super) fn build<J: Js>(js: J, [options, reusable, _]: [J::Value; 3], hooks: 
     };
     js.set_static(&state, "resolved", &resolved)?;
     let forward = js.get_static(&state, "forward")?;
-    let method = |action: &str| js.call_static(&forward, "bind", &[js.undefined(), state.clone(), js.string(action)]);
+    let method = |action: &str| js.bind_private(&forward, &[js.undefined(), state.clone(), js.string(action)]);
     let endpoint = method("endpointPath")?;
     let serialize = method("serialize")?;
     let translate = method("translate")?;
@@ -56,7 +56,7 @@ pub(super) fn build<J: Js>(js: J, [options, reusable, _]: [J::Value; 3], hooks: 
     ])?;
     if js.truthy(&js.get_static(&state, "hasHeaders")?) {
         let headers = method("protocolHeaders")?;
-        js.set_static(&definition, "protocolHeaders", &headers)?;
+        js.define(&definition, "protocolHeaders", &headers)?;
     }
     if shared {
         super::copilot_install::define_bound(js, hooks, definition)

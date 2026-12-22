@@ -132,7 +132,7 @@ impl<J: Js> Session<J> {
         ])?;
         let compactor = self.get("compactor")?;
         if !js.is_undefined(&compactor) {
-            js.set(&options, "compactor", &compactor)?;
+            js.define(&options, "compactor", &compactor)?;
         }
         let pending = self.hook("runRuntimeCompaction", &[options]);
         promise(js, |scope| async move {

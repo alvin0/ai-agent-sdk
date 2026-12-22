@@ -140,7 +140,7 @@ impl<J: Js> CodeMode<'_, J> {
         })?;
         let captured = js.record(&[("id", id), ("createTool", create)])?;
         if !js.is_undefined(&limits) {
-            js.set(&captured, "limits", &self.limits(limits)?)?;
+            js.define(&captured, "limits", &self.limits(limits)?)?;
         }
         self.freeze(captured)
     }

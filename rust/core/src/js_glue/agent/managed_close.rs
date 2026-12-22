@@ -117,7 +117,7 @@ impl<J: Js> Close<J> {
                 ("message", js.string("Worker cancelled")),
             ])?;
             if !js.is_undefined(&js.get(runtime, "result")?) {
-                js.set(&outcome, "text", &js.get(&js.get(runtime, "result")?, "text")?)?;
+                js.define(&outcome, "text", &js.get(&js.get(runtime, "result")?, "text")?)?;
             }
             self.call("team", "recordOutcome", &[target, outcome])?;
         }

@@ -3,6 +3,7 @@
 //! Host values and effects arrive through `hooks`.
 
 mod agent_task;
+mod definition;
 mod facts;
 mod inspect;
 pub(super) use inspect::error_policy;
@@ -14,6 +15,7 @@ mod node_bridge;
 mod program_sections;
 mod registry;
 mod roles;
+mod routes;
 mod shield;
 mod team;
 mod team_arguments;
@@ -32,6 +34,8 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "errorPolicy" => inspect::error_policy(js, &hooks, [at("0")?, at("1")?, at("2")?]),
         "scalar" => Ok(scalar(js, at("0")?)),
         "safeError" => inspect::safe_error(js, &hooks, at("0")?, &at("1")?),
+        "routeStore" => routes::store(js, at("0")?, at("1")?, hooks),
+        "admitTool" => definition::admit(js, at("0")?, at("1")?, hooks),
         "toolSchema" => json::schema(js, [at("0")?, at("1")?, at("2")?], hooks),
         "jsonValue" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], false),
         "jsonObject" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], true),

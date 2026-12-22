@@ -17,9 +17,9 @@ pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsRes
         ("parameters", js.get(options, "parameters")?),
     ])?;
     if !js.is_undefined(&js.get(options, "parse")?) {
-        js.set(&definition, "parse", &js.get(options, "parse")?)?;
+        js.define(&definition, "parse", &js.get(options, "parse")?)?;
     }
-    js.set(&definition, "execute", &execute)?;
+    js.define(&definition, "execute", &execute)?;
     let tool = js.call(&hooks, "defineTool", &[definition])?;
     let names = js.function(move |[step, _, _]| js.get(&step, "tool"))?;
     let unique = js.new_instance("Set", &[js.call(&steps, "map", &[names])?])?;

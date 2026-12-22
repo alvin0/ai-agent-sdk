@@ -161,7 +161,7 @@ fn create<J: Js>(js: J, options: &J::Value, [content, replay]: [J::Value; 2], ho
         ("model", js.get(&js.get(options, "config")?, "model")?),
     ])?;
     if !js.is_undefined(&replay) {
-        js.set(&source, "replayState", &replay)?;
+        js.define(&source, "replayState", &replay)?;
     }
     js.call(
         hooks,

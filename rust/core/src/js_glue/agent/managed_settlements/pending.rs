@@ -54,7 +54,7 @@ impl<J: Js> Settlements<J> {
             js.call(&notices, "delete", &[js.get(&ticket, "notice")?])?;
             Ok(js.undefined())
         })?;
-        let forget = js.call(&callback, "bind", &[js.undefined(), notices.clone(), ticket.clone()])?;
+        let forget = js.bind_private(&callback, &[js.undefined(), notices.clone(), ticket.clone()])?;
         let notice = js.call(&task, "finally", &[forget])?;
         js.set(&ticket, "notice", &notice)?;
         js.call(&notices, "add", &[notice])?;
@@ -95,7 +95,7 @@ impl<J: Js> Settlements<J> {
             let state = state.clone();
             promise(js, |scope| state.after_idle(scope, signal))
         })?;
-        let flush = js.call(&flush, "bind", &[js.undefined(), signal.clone()])?;
+        let flush = js.bind_private(&flush, &[js.undefined(), signal.clone()])?;
         let running = js.call(&idle, "then", &[flush])?;
         let ignore = js.function(move |_| Ok(js.undefined()))?;
         let settled = js.call(&running, "catch", &[ignore])?;
@@ -107,7 +107,7 @@ impl<J: Js> Settlements<J> {
             }
             Ok(js.undefined())
         })?;
-        let finish = js.call(&finish, "bind", &[js.undefined(), signal])?;
+        let finish = js.bind_private(&finish, &[js.undefined(), signal])?;
         let deferred = js.call(&settled, "finally", &[finish])?;
         self.set("deferredFlush", &deferred)?;
         Ok(js.undefined())

@@ -72,7 +72,7 @@ impl<J: Js> Support<J> {
         for key in LIMITS {
             let value = result.get(key).filter(|value| !value.is_null());
             let value = value.map_or_else(|| Ok(js.number(f64::INFINITY)), |value| to_host(js, value))?;
-            js.set(&output, key, &value)?;
+            js.define(&output, key, &value)?;
         }
         freeze(js, output)
     }
@@ -175,8 +175,8 @@ impl<J: Js> Support<J> {
             "assign",
             &[tracker.clone(), to_host(js, &result)?],
         )?;
-        if merge {
-            set_optional(js, tracker, input, "lastFailure")?;
+        if merge && !js.is_undefined(&js.opt_get_static(input, "lastFailure")?) {
+            js.set(tracker, "lastFailure", &js.get_static(input, "lastFailure")?)?;
         }
         Ok(js.undefined())
     }
@@ -290,7 +290,7 @@ pub(super) fn policy<J: Js>(
 
 fn set_optional<J: Js>(js: J, target: &J::Value, input: &J::Value, field: &'static str) -> JsResult<J, ()> {
     if !js.is_undefined(&js.opt_get_static(input, field)?) {
-        js.set(target, field, &js.get_static(input, field)?)?;
+        js.define(target, field, &js.get_static(input, field)?)?;
     }
     Ok(())
 }
@@ -298,7 +298,7 @@ fn set_optional<J: Js>(js: J, target: &J::Value, input: &J::Value, field: &'stat
 fn copy<J: Js>(js: J, source: &J::Value, fields: &[&'static str]) -> JsResult<J> {
     let target = js.object()?;
     for &field in fields {
-        js.set(&target, field, &js.get_static(source, field)?)?;
+        js.define(&target, field, &js.get_static(source, field)?)?;
     }
     Ok(target)
 }
@@ -314,7 +314,7 @@ fn error_data<J: Js>(js: J, error: &J::Value) -> JsResult<J> {
     }
     if !js.is_undefined(&js.get_static(error, "causeTypes")?) {
         let causes = model_metadata::array_copy(js, js.get_static(error, "causeTypes")?)?;
-        js.set(&result, "causeTypes", &causes)?;
+        js.define(&result, "causeTypes", &causes)?;
     }
     Ok(result)
 }
@@ -325,9 +325,9 @@ fn span_input<J: Js>(js: J, options: &J::Value, id: J::Value, clock: &J::Value) 
     let correlation = js.object()?;
     set_optional(js, &correlation, options, "conversationId")?;
     set_optional(js, &correlation, options, "sessionId")?;
-    js.set(&value, "correlation", &correlation)?;
+    js.define(&value, "correlation", &correlation)?;
     for key in ["startedAt", "monotonicMs"] {
-        js.set(&value, key, &js.get_static(clock, key)?)?;
+        js.define(&value, key, &js.get_static(clock, key)?)?;
     }
     Ok(value)
 }

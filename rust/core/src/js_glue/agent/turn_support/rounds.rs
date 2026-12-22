@@ -81,11 +81,11 @@ async fn commit_round<J: Js>(js: J, scope: &Scope<J>, [ctx, round, hooks]: [J::V
 fn assistant_entry<J: Js>(js: J, round: &J::Value) -> JsResult<J> {
     let entry = js.record(&[("kind", js.string("assistant")), ("message", js.get(round, "message")?)])?;
     if finish_kind(js, round)?.as_deref() == Some("aborted") {
-        js.set(&entry, "interrupted", &js.boolean(true))?;
+        js.define(&entry, "interrupted", &js.boolean(true))?;
     }
     let usage = js.get(round, "usage")?;
     if !js.is_undefined(&usage) {
-        js.set(&entry, "usage", &usage)?;
+        js.define(&entry, "usage", &usage)?;
     }
     Ok(entry)
 }

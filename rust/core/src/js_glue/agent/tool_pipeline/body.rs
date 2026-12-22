@@ -193,11 +193,11 @@ impl<'a, J: Js> Body<'a, J> {
             ("content", content),
         ])?;
         if !js.is_undefined(&meta) {
-            js.set(&result, "meta", &meta)?;
+            js.define(&result, "meta", &meta)?;
         }
         self.attach_context(&result)?;
         if js.truthy(&js.get(&self.conclusion, "done")?) {
-            js.set(&result, "concludesTurn", &js.boolean(true))?;
+            js.define(&result, "concludesTurn", &js.boolean(true))?;
         }
         Ok(result)
     }

@@ -37,7 +37,7 @@ pub fn a2a_link_bridge<J: Js>(js: J, action: &str, args: J::Value, hooks: J::Val
                 let contexts = Rc::clone(&table);
                 let send =
                     js.function(move |[state, input, _]| Link::new(js, &state, Rc::clone(&contexts))?.send(input))?;
-                let send = js.call_static(&send, "bind", &[js.undefined(), state.clone()])?;
+                let send = js.bind_private(&send, &[js.undefined(), state.clone()])?;
                 let send = unary::prepare(js, &state, table, send)?;
                 js.call(&instances, "set", &[first, send])?;
                 return Ok(js.undefined());

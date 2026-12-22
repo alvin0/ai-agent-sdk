@@ -105,8 +105,8 @@ pub(super) fn program_input<J: Js>(js: J, run: &J::Value, counts: &J::Value, res
     if !js.is_undefined(result) {
         let json = js.call(&js.global_value("JSON")?, "stringify", from_ref(result))?;
         let encoded = js.call(&js.new_instance("TextEncoder", &[])?, "encode", &[json])?;
-        js.set(&facts, "result", &js.boolean(true))?;
-        js.set(&facts, "resultBytes", &js.get(&encoded, "length")?)?;
+        js.define(&facts, "result", &js.boolean(true))?;
+        js.define(&facts, "resultBytes", &js.get(&encoded, "length")?)?;
     }
     let copy = js.function(move |[count, _, _]| {
         let row = js.object()?;

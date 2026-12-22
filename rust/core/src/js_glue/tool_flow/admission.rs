@@ -19,7 +19,7 @@ pub(super) fn admit<J: Js>(js: J, [value, action, _]: [J::Value; 3]) -> JsResult
         let message = js.get_static(&js.get_static(&plan, "error")?, "message")?;
         return Err(js.throw(js.construct(&class, &[message])?));
     }
-    js.record_static(&[("value", value), ("plan", plan), ("action", action)])
+    js.record_static(&[("value", value), ("plan", plan)])
 }
 
 pub(super) fn facts<J: Js>(js: J, [state, tool, _]: [J::Value; 3]) -> JsResult<J> {

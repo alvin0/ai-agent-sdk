@@ -94,10 +94,10 @@ fn capture_protocol<J: Js>(js: J, hooks: &J::Value, source: &J::Value) -> JsResu
         ("endpointPath", endpoint),
     ])?;
     if !js.is_undefined(&headers) {
-        js.set(&protocol, "protocolHeaders", &headers)?;
+        js.define(&protocol, "protocolHeaders", &headers)?;
     }
-    js.set(&protocol, "serialize", &serialize)?;
-    js.set(&protocol, "translate", &translate)?;
+    js.define(&protocol, "serialize", &serialize)?;
+    js.define(&protocol, "translate", &translate)?;
     freeze(js, protocol)
 }
 

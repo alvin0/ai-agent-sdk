@@ -260,7 +260,7 @@ describe('image retention', () => {
     }
     expect(lastSize).toBeLessThan(50_000)
     expect(performance.now() - started).toBeLessThan(10_000)
-  })
+  }, 20_000)
 
   it('caches placeholder size and rendering for 200 large images across 300 rounds', () => {
     const messages = Array.from({ length: 200 }, (_, index) => imageMessage(

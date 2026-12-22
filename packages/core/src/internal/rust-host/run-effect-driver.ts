@@ -11,12 +11,15 @@ function deliver<T, R, C>(receiver: Receiver<T, R, C>, values: T[] | undefined, 
 export function applyEffects<Effect, Completion, Publication, Context = undefined>(
   signal: AbortSignal,
   effects: readonly Effect[],
-  perform: (effect: Effect, context?: Context) => Work<Completion>,
+  perform: ((effect: Effect, context?: Context) => Work<Completion>) & {
+    wave?: (effects: readonly Effect[], context?: Context) => Work<Completion>[]
+  },
   apply: Receiver<Completion, Publication, Context>,
   context?: Context,
 ): Publication | Promise<Publication> {
   if (signal.aborted) return deliver(apply, undefined, context)
-  const replies = effects.length === 1 ? [perform(effects[0]!, context)] : effects.map(effect => perform(effect, context))
+  const replies = effects.length === 1 ? [perform(effects[0]!, context)]
+    : Object.hasOwn(perform, "wave") ? perform.wave!(effects, context) : effects.map(effect => perform(effect, context))
   if (replies.length === 1 ? !(replies[0] instanceof Promise) : replies.every(reply => !(reply instanceof Promise))) {
     return deliver(apply, signal.aborted ? undefined : replies as Completion[], context)
   }

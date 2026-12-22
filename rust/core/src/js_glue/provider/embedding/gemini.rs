@@ -95,7 +95,7 @@ pub(super) async fn connect<J: Js>(
     let invoke = js.function(move |_| {
         let input = js.record(&[("provider", provider.clone())])?;
         if !js.is_undefined(&js.opt_get(&header_context, "agentId")?) {
-            js.set(&input, "agentId", &js.get(&header_context, "agentId")?)?;
+            js.define(&input, "agentId", &js.get(&header_context, "agentId")?)?;
         }
         optional(js, &input, "signal", header_signal.clone())?;
         js.invoke(&headers_fn, &js.undefined(), &[input])
@@ -248,8 +248,8 @@ pub(super) fn plugin<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsRes
         } else {
             js.get(&options, "defaultModel")?
         };
-        js.set(&definition, "defaultModel", &model)?;
+        js.define(&definition, "defaultModel", &model)?;
     }
-    js.set(&definition, "setup", &plugin_setup(js, &adapter)?)?;
+    js.define(&definition, "setup", &plugin_setup(js, &adapter)?)?;
     js.call(hooks, "defineEmbeddingProviderPlugin", &[definition])
 }

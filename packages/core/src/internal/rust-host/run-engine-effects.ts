@@ -14,10 +14,10 @@ import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { ToolError } from "../../agent/tool/errors.ts"
 import { reviewEffects } from "./run-tool-after.ts"
 import { estimatorPorts, type UsageEstimation, type UsageReceipt } from "./run-usage-estimator.ts"
-import { attachProgram } from "./run-program-host.ts"
+import { programState } from "./run-program-host.ts"
 import { captured as immutableTools } from "../../agent/tool/callback-binding.ts"
 import { programToolFacts } from "./run-program-capabilities.ts"
-import { concurrency, prepare } from "./run-engine-tools.ts"
+import { concurrency, parseJson } from "./run-engine-tools.ts"
 import { workStamp } from "./run-work-clock.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
 import { live, runStamp } from "./run-engine-model.ts"
@@ -33,27 +33,9 @@ import type { DetachedAroundTicket } from "./run-tool-around.ts"
 import type { CorrelationContext } from "../../observation/context.ts"
 
 type Model = EffectLease["model"]
-interface Effects {
-  errors: unknown[]
-  reports: Model["reports"]
-  perform(effect: Effect, context?: HookContext): Completion | Promise<Completion>
-  signal: AbortSignal
-  observer: EffectLease["observer"]
-  bindRunLogger(correlation: CorrelationContext): void
-  publishDetached(ticket: DetachedAroundTicket | undefined): void
-  modelHost: { accounting: true | undefined; native: true | undefined; report: true | undefined; policy: true | undefined; observer: true | undefined } | undefined
-  stamp(): ReturnType<typeof workStamp>
+type Effects = ReturnType<typeof effectView> & {
   complete: typeof completeBatch
-  issueCapability: Effects["perform"]
-  publicationScope(tags: string): "retain" | "sequence" | "model"
-  beginObservationScope: Model["beginObservationScope"]
-  takeObservationReceipt: Model["takeObservationReceipt"]
-  estimateUsage(input: UsageEstimation): UsageReceipt | Promise<UsageReceipt>
-  resume<T>(effects: readonly Effect[], apply: (completions: Completion[] | undefined) => T | Promise<T>, context?: HookContext): T | Promise<T>
-  takeBackground(): ReturnType<NonNullable<RunCapabilities["lifecycle"]>["drain"]> | undefined
-  projectProgramTools(slots: readonly number[]): void
-  retireToolTimers(slots?: readonly number[]): void
-  markModelDispatchAbort(effects: readonly Effect[]): boolean
+  issueCapability: Perform
   readonly abortedBeforeModelDispatch: boolean
   readonly modelReport: Model["report"]
   readonly accountingStop: Model["accountingStop"]
@@ -66,7 +48,22 @@ export function sessionSources(slots: RunCapabilities, tools: readonly ToolDefin
   return effectReceipt<{ skills: boolean; runtime: boolean; contexts: boolean } | undefined>("sessionSources", slots, tools)
 }
 
-function effectView(port: object, state: Model & Pick<Effects, "abortedBeforeModelDispatch" | "issueCapability">) {
+type Perform = (effect: Effect, context?: HookContext) => Completion | Promise<Completion>
+type ModelHost = Record<"accounting" | "native" | "report" | "policy" | "observer", true | undefined>
+type Resume = <T>(effects: readonly Effect[], apply: (completions: Completion[] | undefined) => T | Promise<T>, context?: HookContext) => T | Promise<T>
+
+function effectView(state: Model & { abortedBeforeModelDispatch: boolean; issueCapability: Perform },
+  errors: unknown[], reports: Model["reports"], perform: Perform, signal: AbortSignal, observer: EffectLease["observer"],
+  bindRunLogger: (correlation: CorrelationContext) => void, publishDetached: (ticket: DetachedAroundTicket | undefined) => void,
+  modelHost: ModelHost | undefined, stamp: () => ReturnType<typeof workStamp>, publicationScope: (tags: string) => "retain" | "sequence" | "model",
+  beginObservationScope: Model["beginObservationScope"], takeObservationReceipt: Model["takeObservationReceipt"],
+  estimateUsage: (input: UsageEstimation) => UsageReceipt | Promise<UsageReceipt>, resume: Resume,
+  takeBackground: () => ReturnType<NonNullable<RunCapabilities["lifecycle"]>["drain"]> | undefined,
+  projectProgramTools: (slots: readonly number[]) => void, retireToolTimers: (slots?: readonly number[]) => void,
+  markModelDispatchAbort: (effects: readonly Effect[]) => boolean) {
+  const port = { errors, reports, perform, signal, observer, bindRunLogger, publishDetached, modelHost, stamp,
+    publicationScope, beginObservationScope, takeObservationReceipt, estimateUsage, resume, takeBackground,
+    projectProgramTools, retireToolTimers, markModelDispatchAbort }
   Object.defineProperties(port, {
     complete: { value: completeBatch },
     issueCapability: live(() => state.issueCapability),
@@ -74,6 +71,7 @@ function effectView(port: object, state: Model & Pick<Effects, "abortedBeforeMod
     modelReport: live(() => state.report), modelTiming: live(() => state.timing),
     accountingStop: live(() => state.accountingStop),
   })
+  return port
 }
 
 export function runEffects(
@@ -82,9 +80,9 @@ export function runEffects(
 ) {
   const deleteTools = (target: { tools?: unknown }) => { delete target.tools }
   const appendTool = (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool]
-  const host = { ...effectPorts(), deleteTools, appendTool, effectView, performWire, defaultTeardownMs, admitLifecycle, prepareSources,
+  const host = { ...effectPorts(), toolContext: (run: object, call: object) => ({ ...run, ...call }), deleteTools, appendTool, effectView, performWire, defaultTeardownMs, admitLifecycle, prepareSources,
     toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
-    deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, attachProgram, immutableTools,
-    programToolFacts, concurrency, prepare, runPipelineTimer }
+    deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, programState, immutableTools,
+    programToolFacts, concurrency, parseJson, runPipelineTimer }
   return effectReceipt<Effects>("bindEffects", { registry, request, initialTools, options, host })
 }

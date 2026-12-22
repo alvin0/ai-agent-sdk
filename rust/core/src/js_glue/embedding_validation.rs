@@ -197,10 +197,10 @@ fn result_fault<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     ])?;
     let indexes = field("4")?;
     if !js.is_undefined(&indexes) {
-        js.set_static(&facts, "itemIndexes", &indexes)?;
+        js.define(&facts, "itemIndexes", &indexes)?;
     }
     if kind == "width" {
-        js.set_static(&facts, "limit", &field("6")?)?;
+        js.define(&facts, "limit", &field("6")?)?;
     }
     js.construct(&field("2")?, &[js.string(&message), js.string(code), facts])
 }

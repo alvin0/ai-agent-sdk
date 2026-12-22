@@ -149,7 +149,7 @@ impl<J: Js> Pipeline<J> {
             )?;
             js.call(&controller, "abort", &[error])
         })?;
-        let expire = js.call(&expire, "bind", &[js.undefined(), controller.clone()])?;
+        let expire = js.bind_private(&expire, &[js.undefined(), controller.clone()])?;
         let schedule = js.function(move |[delay, expire, _]| {
             let timer = js.timer(js.numeric(&delay).unwrap_or_default(), &expire)?;
             if js.type_of(&timer) == crate::js_glue::Type::Object && js.has(&timer, "unref")? {
@@ -159,7 +159,7 @@ impl<J: Js> Pipeline<J> {
                 js.clear_timer(timer)?;
                 Ok(js.undefined())
             })?;
-            js.call(&clear, "bind", &[js.undefined(), timer])
+            js.bind_private(&clear, &[js.undefined(), timer])
         })?;
         self.hook("startToolTimer", &[timeout, expire, schedule])
     }

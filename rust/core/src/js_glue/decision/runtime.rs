@@ -122,7 +122,7 @@ impl<J: Js> Decision<J> {
         let input = js.record(&[("mode", js.get(policy, "mode")?)])?;
         if js.equal(&js.get(policy, "mode")?, &js.string("normal")) {
             for key in ["maxRetries", "retryableCodes"] {
-                js.set(&input, key, &js.get(policy, key)?)?;
+                js.define(&input, key, &js.get(policy, key)?)?;
             }
         }
         let backoff = js.record(&[
@@ -130,7 +130,7 @@ impl<J: Js> Decision<J> {
             ("maxDelayMs", js.get(policy, "maxDelayMs")?),
             ("jitterRatio", js.get(policy, "jitterRatio")?),
         ])?;
-        js.set(&input, "backoff", &backoff)?;
+        js.define(&input, "backoff", &backoff)?;
         self.hook("resolveRetryPolicy", &[input, js.string("decision.route.retryPolicy")])
     }
 

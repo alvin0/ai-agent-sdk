@@ -63,9 +63,9 @@ fn describe<J: Js>(js: J, hooks: &J::Value, definition: J::Value) -> JsResult<J>
         )
     })?;
     let output = policy(js, hooks, ("loopProgramSchema", js.boolean(declared)), Some(support))?;
-    js.set(&descriptor, "output", &output)?;
+    js.define(&descriptor, "output", &output)?;
     if declared {
-        js.set(&descriptor, "outputSchema", &schema)?;
+        js.define(&descriptor, "outputSchema", &schema)?;
     }
     freeze(js, descriptor)
 }

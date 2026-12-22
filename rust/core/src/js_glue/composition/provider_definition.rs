@@ -51,7 +51,7 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     ])?;
     set_defined(js, &plugin, "family", family)?;
     set_defined(js, &plugin, "defaultModel", model)?;
-    js.set(&plugin, "setup", &setup)?;
+    js.define(&plugin, "setup", &setup)?;
     freeze(js, plugin)
 }
 

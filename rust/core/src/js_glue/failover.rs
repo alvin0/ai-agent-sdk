@@ -99,7 +99,7 @@ fn install<J: Js>(js: J, adapter: &J::Value, state: J::Value, routes: Routes) ->
         ("stream", stream),
     ] {
         // The adapter's callbacks retain configuration on the JavaScript heap.
-        let value = js.call(&value, "bind", &[js.undefined(), state.clone()])?;
+        let value = js.bind_private(&value, &[js.undefined(), state.clone()])?;
         let descriptor = js.record(&[
             ("value", value),
             ("writable", js.boolean(true)),

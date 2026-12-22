@@ -148,11 +148,11 @@ fn credential<J: Js>(js: J, hooks: &J::Value, options: &J::Value, token: &J::Val
     copy_optional(js, token, &github, "scope")?;
     let file = js.record(&[("version", js.number(1.0)), ("github", github)])?;
     copy_optional(js, token, &file, "account")?;
-    js.set(&file, "clientId", &client_id(js, hooks, options)?)?;
+    js.define(&file, "clientId", &client_id(js, hooks, options)?)?;
     let timer = js.call(hooks, "timerOf", from_ref(options))?;
     let now = js.call(&timer, "now", &[])?;
     let timestamp = js.call(&js.new_instance("Date", &[now])?, "toISOString", &[])?;
-    js.set(&file, "obtainedAt", &timestamp)?;
+    js.define(&file, "obtainedAt", &timestamp)?;
     Ok(file)
 }
 

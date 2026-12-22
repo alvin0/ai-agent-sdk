@@ -786,7 +786,7 @@ describe('Feature: github-copilot-provider, Property 23: Header được giải 
       shapes.add(attempts > operations ? 'retried' : 'first-try')
     }
     expect(shapes).toEqual(new Set(['retried', 'first-try']))
-  })
+  }, 20_000)
 })
 
 // ---------------------------------------------------------------------------

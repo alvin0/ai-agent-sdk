@@ -108,7 +108,7 @@ fn producer_with_channel<J: Js>(
         ("return", js.boolean(true)),
         ("throw", js.boolean(false)),
     ] {
-        let callback = js.call_static(&dispatch, "bind", &[js.undefined(), tag])?;
+        let callback = js.bind_private(&dispatch, &[js.undefined(), tag])?;
         js.set_static(&iterator, name, &callback)?;
     }
     Ok(iterator)

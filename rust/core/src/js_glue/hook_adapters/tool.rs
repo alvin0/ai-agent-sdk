@@ -8,7 +8,7 @@ impl<J: Js> Hooks<J> {
         let interceptor = js.record(&[("name", js.string("lifecycle-hooks"))])?;
         for name in ["rewritesArguments", "before", "permission", "denied", "around", "after"] {
             let method = self.method(&state, move |hooks, state, args| hooks.tool_method(name, state, args))?;
-            js.set(&interceptor, name, &method)?;
+            js.define(&interceptor, name, &method)?;
         }
         Ok(interceptor)
     }
@@ -48,8 +48,8 @@ impl<J: Js> Hooks<J> {
         }
         if operation == "denied" {
             let payload = identity(js, &call)?;
-            js.set(&payload, "reason", &second)?;
-            js.set(&payload, "by", &third)?;
+            js.define(&payload, "reason", &second)?;
+            js.define(&payload, "by", &third)?;
             job.wait_result(self.fire("PermissionDenied", payload, (js.get(&call, "signal")?, js.undefined())))
                 .await?;
             self.assert_running()?;
@@ -170,7 +170,7 @@ impl<J: Js> Hooks<J> {
     async fn pre(&self, job: &Scope<J>, state: &J::Value, call: &J::Value) -> JsResult<J> {
         let js = self.js;
         let payload = identity(js, call)?;
-        js.set(&payload, "rawArguments", &js.get(call, "rawArguments")?)?;
+        js.define(&payload, "rawArguments", &js.get(call, "rawArguments")?)?;
         let signal = js.get(call, "signal")?;
         let position = js.record(&[("turn", js.get(call, "turn")?), ("step", js.get(call, "step")?)])?;
         let output = job
@@ -217,10 +217,10 @@ impl<J: Js> Hooks<J> {
         let durations = js.get(&js.get(state, "settings")?, "duration")?;
         let duration = js.call(&durations, "get", std::slice::from_ref(call))?;
         let payload = identity(js, call)?;
-        js.set(&payload, "result", &result)?;
+        js.define(&payload, "result", &result)?;
         set_defined(js, &payload, "durationMs", duration)?;
         let name = if failed {
-            js.set(&payload, "error", &js.get(&result, "error")?)?;
+            js.define(&payload, "error", &js.get(&result, "error")?)?;
             "PostToolUseFailure"
         } else {
             "PostToolUse"
@@ -259,14 +259,14 @@ fn identity<J: Js>(js: J, call: &J::Value) -> JsResult<J> {
         ("args", js.get(call, "args")?),
     ])?;
     if !js.is_undefined(&js.get(call, "parentCallId")?) {
-        js.set(&value, "parentCallId", &js.get(call, "parentCallId")?)?;
+        js.define(&value, "parentCallId", &js.get(call, "parentCallId")?)?;
     }
     Ok(value)
 }
 
 fn set_defined<J: Js>(js: J, output: &J::Value, key: &str, value: J::Value) -> JsResult<J, ()> {
     if !js.is_undefined(&value) {
-        js.set(output, key, &value)?;
+        js.define(output, key, &value)?;
     }
     Ok(())
 }

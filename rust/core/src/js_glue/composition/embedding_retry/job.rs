@@ -250,7 +250,7 @@ impl<J: Js> Job<J> {
         } else {
             self.succeeded(&base)?
         };
-        js.set_static(&base, "state", &state)?;
+        js.define(&base, "state", &state)?;
         freeze(js, base)
     }
 

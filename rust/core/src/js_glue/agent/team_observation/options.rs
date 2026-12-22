@@ -26,7 +26,7 @@ impl<J: Js> Observation<J> {
             let callback = bind_callback(js, &data, move |[data, input, signal]| {
                 invoke(js, (&data, &surface), method, [input, signal])
             })?;
-            js.set(&observation, method, &callback)?;
+            js.define(&observation, method, &callback)?;
         }
         js.set(&result, "observation", &observation)?;
         let hooks = overlay(js, js.get(&options, "hooks")?, &[])?;
@@ -67,7 +67,7 @@ impl<J: Js> Observation<J> {
         let kind = js.get(&reason, "kind")?;
         let projected = js.record(&[("kind", kind.clone())])?;
         if js.equal(&kind, &js.string("budget-exhausted")) {
-            js.set(&projected, "budget", &js.get(&reason, "budget")?)?;
+            js.define(&projected, "budget", &js.get(&reason, "budget")?)?;
         }
         self.call(
             js.string("budget"),

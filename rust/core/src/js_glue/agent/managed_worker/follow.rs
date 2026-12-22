@@ -107,7 +107,7 @@ impl<J: Js> Worker<J> {
             }
             let outcome = js.record(&[("kind", js.string("failed")), ("message", message)])?;
             if !handoff {
-                js.set(&outcome, "status", &status)?;
+                js.define(&outcome, "status", &status)?;
             }
             js.call(&self.option("team")?, "recordOutcome", &[name, outcome])
         };
@@ -130,7 +130,7 @@ impl<J: Js> Worker<J> {
         if succeeded && !js.is_undefined(&js.get(&outcome, "completion")?) {
             let structured = js.get(&outcome, "completion")?;
             if !js.is_undefined(&structured) {
-                js.set(&evidence, "structured", &structured)?;
+                js.define(&evidence, "structured", &structured)?;
             }
         }
         self.set("status", &js.string(if succeeded { "completed" } else { "failed" }))?;
@@ -154,7 +154,7 @@ impl<J: Js> Worker<J> {
                 ("status", self.error_status(response)?),
             ])?;
             if !js.is_undefined(&self.get("result")?) {
-                js.set(&outcome, "text", &js.get(&self.get("result")?, "text")?)?;
+                js.define(&outcome, "text", &js.get(&self.get("result")?, "text")?)?;
             }
             outcome
         };
@@ -174,7 +174,7 @@ impl<J: Js> Worker<J> {
         } else {
             js.boolean(false)
         };
-        js.set(&result, "succeeded", &succeeded)?;
+        js.define(&result, "succeeded", &succeeded)?;
         js.call(&js.global_value("Object")?, "freeze", &[result])
     }
 }

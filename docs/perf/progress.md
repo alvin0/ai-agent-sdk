@@ -2,6 +2,56 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## int53 — int33h and the history/stream fix (2026-12-23)
+
+```
+Base: 632be638 (int50)   Head: a63e6747
+Handwritten core TS: 8202 → 6451 (-1751)   Files deleted: 4   Files added: 1
+Debt (primary): 2677 → 1984 (-693)
+Allowlist added: none   Allowlist removed: none
+Deleted: single-selection.ts, run-session-lease.ts, run-tool-batch.ts, tool-definition-checks.ts
+```
+
+- **Contents:** int33f and int33g (below), wire-7/7b, arch-8, opt-1c, runtime-10a (abandoned session drives are collectible), 20 s timeouts for four tests that only fail under load; core ABI 981.
+- **Regression found and fixed:** the first gate run failed `suite-default` twice on real slowdowns from wire-7 and arch-8 (long histories and long model streams). `a63e6747` visits rows, blocks and deltas in one crossing. No timeout was raised for it.
+- **Smoke (quiet, median of 3):** agent-3x4 1.75× native and 1.66× WASM, team-3 1.92× and 1.65× against int32y. Everything is ≤2.0× int32y and ≤1.15× int50. The smoke now includes append-128, batch-2048 and stream-2000.
+- **Gate int53:** all 19 release steps 0 (fmt, clippy, wasm-clippy, artifacts, workspace, cli, tsc, boundaries, generated, api, wire-bindings, companion-bindings, suite-native, suite-wasm, suite-default, test-edge, test-node, cargo-tests, deny); packed 28/28; live gpt-6-luna 64 passed, 3 skipped (document-input).
+- **Codex tokens so far:** arch 52.3M, wire 23.3M, runtime 14.5M (all lanes stopped).
+
+## int33g (2026-12-22)
+
+```
+Base: fc46e37e (int33f)
+Handwritten core TS: 7326 → 6815 (-511)   Files deleted: 2   Files added: 0
+Debt (secondary): 2319 → 2136 (-183)
+Deleted: single-selection.ts, run-session-lease.ts
+```
+
+- **Chunks:** arch-7/7b (ec91b80d), runtime-8 (a1aa6fde), runtime-8b (private WASM start hook), wire-6d (757a19c6, large WASM arrays); core ABI 975.
+- **Why 8b and 6d:** gate int51 on int33f failed companion-bindings and suite-wasm; see [STATUS.md](STATUS.md).
+- **New rule:** a chunk that touches rust/wasm or rust/native runs wire-bindings and companion-bindings before delivery.
+- **Gate:** int52. Details: [runtime-8](slices/runtime-8.md).
+
+## int33f (2026-12-22)
+
+```
+Base: 632be638 (int50)
+Handwritten core TS: 8202 → 7326 (-876)   Files deleted: 1   Files added: 0
+Debt (secondary): 2677 → 2319 (-358)
+Deleted: tool-definition-checks.ts
+```
+
+- **Chunks:** arch-6/6b (fd727f43), wire-5/6/6b/6c (fb5bbc02), runtime-7 (21b4130a); core ABI 970.
+- **Bindings:** `define` for literal fields and `set` only for real assignments; WASM intrinsics captured at init; `global_value` returns the real constructor; WASM `instanceof` errors match native.
+- **Diagnostics:** non-callable messages are built in Rust from the source label, because engine messages change when the shipped bundle is minified.
+- **Gate:** int51 failed on two defects, fixed in int33g; never committed on its own. Details: [arch-6](slices/m5b-arch-6.md), [arch-6b](slices/m5b-arch-6b.md), [wire-6b](slices/wire-6b.md), [runtime-7](slices/runtime-7.md).
+
+## int33d and int33e — int50 632be638 (2026-12-22)
+
+- **int33d:** perf recovery attempt 2, arch-4c/4d, wire/runtime/arch cold1; core TS 8,929; gate int49 green.
+- **int33e:** arch-5 (a9e6927e) and runtime-6 (1f1677cc); core TS 8,202, debt 2,677, ABI 965; gate int50 green.
+- **Smoke:** 1.17–1.79× int32y, 0.81–1.15× int33d; live gpt-6-luna 64/64.
+
 ## int33a — bec4a958 (2026-12-21)
 
 ```

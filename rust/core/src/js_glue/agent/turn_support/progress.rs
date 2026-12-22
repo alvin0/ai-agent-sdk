@@ -181,9 +181,9 @@ fn exhaustion_input<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
         ("spent", js.get(&c, "budgetTokens")?),
     ])?;
     for (key, field) in EXHAUSTION_FIELDS {
-        js.set(&input, key, &js.get(&c, field)?)?;
+        js.define(&input, key, &js.get(&c, field)?)?;
     }
-    js.set(
+    js.define(
         &input,
         "reserveCandidate",
         &js.boolean(reserve_candidate(js, &c, &bounds)?),

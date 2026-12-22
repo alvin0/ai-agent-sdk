@@ -48,7 +48,7 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "onAdaptersUpdated",
         &[clear],
     )?;
-    js.set_static(&data, "unsubscribe", &unsubscribe)?;
+    js.define(&data, "unsubscribe", &unsubscribe)?;
     bind_callback(js, &data, move |[data, name, input]| {
         let manager = Manager { js, data };
         let name = js.text(&name);

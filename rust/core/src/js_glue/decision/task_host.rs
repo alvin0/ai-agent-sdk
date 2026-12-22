@@ -9,7 +9,7 @@ pub(in crate::js_glue) fn bridge<J: Js>(js: J, api: J::Value) -> JsResult<J> {
         ),
         ("run", {
             let run = js.function5(move |[api, input, options, signal, _]| run(js, &api, [input, options, signal]))?;
-            js.call(&run, "bind", &[js.undefined(), api.clone()])?
+            js.bind_private(&run, &[js.undefined(), api.clone()])?
         }),
         ("glue", js.get(&api, "sdkJsGlue")?),
     ])
@@ -63,7 +63,7 @@ fn run<J: Js>(js: J, api: &J::Value, [input, options, signal]: [J::Value; 3]) ->
         ])?;
         if js.equal(&js.get(&input, "op")?, &js.string("batch")) {
             let decode = js.function(move |[items, resolve, _]| decode_batch(js, &items, resolve))?;
-            js.set(&options, "decodeResult", &decode)?;
+            js.define(&options, "decodeResult", &decode)?;
         }
         let task = js.call(&api, "decisionTask", &[js.stringify(input)?, js.get(&host, "sync")?])?;
         js.call(&api, "runRustTask", &[task, host, options])

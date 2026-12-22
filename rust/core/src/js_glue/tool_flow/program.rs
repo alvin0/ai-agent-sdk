@@ -55,9 +55,9 @@ fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -
         ("facts", js.number(f64::from(facts))),
         ("value", value),
     ])?;
-    js.set_static(&input, "arguments", &arguments)?;
+    js.define(&input, "arguments", &arguments)?;
     let retain = js.opt_get(&js.get_object_static(params, "options")?, "retain")?;
-    js.set_static(&input, "retain", &js.boolean(js.equal(&retain, &js.boolean(true))))?;
+    js.define(&input, "retain", &js.boolean(js.equal(&retain, &js.boolean(true))))?;
     let request = js.invoke(&stringify, &json, &[input])?;
     let clock = stamp(js, &publication)?;
     // The clock and serialization may have changed the live JSON methods.
@@ -151,7 +151,7 @@ pub(super) fn open<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
 
 pub(super) fn result<J: Js>(js: J, [host, packet, helpers]: [J::Value; 3]) -> JsResult<J> {
     js.prefer_named_properties();
-    let cap = js.get_object_static(&host, "capabilities")?;
+    let cap = js.get_object_static(&helpers, "capabilities")?;
     let read = |k| js.get_object_static(&packet, k);
     let kind = js.text(&read("kind")?).unwrap_or_default();
     match kind.as_str() {

@@ -39,7 +39,7 @@ fn section<J: Js>(js: J, input: &J::Value, error_class: &J::Value) -> JsResult<J
                 let resolve = bound(js, input, "resolve", &[])?;
                 let record = js.record(&[("id", js.get(input, "id")?), ("resolve", resolve)])?;
                 if !js.is_undefined(&js.get(input, "retractionText")?) {
-                    js.set(&record, "retractionText", &js.get(input, "retractionText")?)?;
+                    js.define(&record, "retractionText", &js.get(input, "retractionText")?)?;
                 }
                 captured = freeze(js, record)?;
             }

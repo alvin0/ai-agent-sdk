@@ -77,14 +77,14 @@ fn page<J: Js>(js: J, data: &J::Value, args: &J::Value) -> JsResult<J> {
     };
     let result = js.record(&[("name", name), ("status", status), ("succeeded", succeeded)])?;
     if !js.is_undefined(&js.get(&producer, "error")?) {
-        js.set(&result, "error", &js.get(&producer, "error")?)?;
+        js.define(&result, "error", &js.get(&producer, "error")?)?;
     }
-    js.set(&result, "text", &page)?;
+    js.define(&result, "text", &page)?;
     let next = if next < js.numeric(&js.get(&text, "length")?).unwrap_or_default() {
         js.number(next)
     } else {
         js.null()
     };
-    js.set(&result, "nextOffset", &next)?;
+    js.define(&result, "nextOffset", &next)?;
     Ok(result)
 }

@@ -29,7 +29,7 @@ pub(super) fn native_tool_event<J: Js>(js: J, hooks: &J::Value, call: J::Value, 
     ])?;
     for (key, value) in [("input", input), ("output", output)] {
         if !js.is_undefined(&value) {
-            js.set(&event, key, &value)?;
+            js.define(&event, key, &value)?;
         }
     }
     Ok(event)

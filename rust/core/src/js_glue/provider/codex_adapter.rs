@@ -65,7 +65,7 @@ fn plugin<J: Js>(js: J, options: J::Value, hooks: &J::Value) -> JsResult<J> {
             Ok(js.undefined())
         })
     })?;
-    js.set(&config, "setup", &setup)?;
+    js.define(&config, "setup", &setup)?;
     js.call(hooks, "defineModelProviderPlugin", &[config])
 }
 
@@ -136,9 +136,9 @@ fn build<J: Js>(js: J, [options, captured]: [J::Value; 2], hooks: &J::Value, ver
             let context = args.first().cloned().unwrap_or_else(|| js.undefined());
             discover(js, &data, context, versioned)
         })?;
-        js.set(&config, "discoverModels", &discover)?;
+        js.define(&config, "discoverModels", &discover)?;
     } else {
-        js.set(&config, "models", &js.get(&options, "models")?)?;
+        js.define(&config, "models", &js.get(&options, "models")?)?;
     }
     js.spread(&config, js.call(hooks, "adapterOptions", &[options])?)?;
     js.call(
@@ -164,7 +164,7 @@ fn discover<J: Js>(js: J, data: &J::Value, context: J::Value, versioned: bool) -
             ("provider", js.get(&context, "provider")?),
         ])?;
         if !js.is_undefined(&js.get(&context, "context")?) {
-            js.set(&input, "context", &js.get(&context, "context")?)?;
+            js.define(&input, "context", &js.get(&context, "context")?)?;
         }
         input
     } else {
@@ -235,7 +235,7 @@ fn settings<J: Js>(js: J, options: &J::Value, hooks: &J::Value) -> JsResult<J> {
         ("officialBaseUrl", base),
     ])?;
     if !js.is_undefined(&js.get(options, "fetch")?) {
-        js.set(&media, "fetch", &js.get(options, "fetch")?)?;
+        js.define(&media, "fetch", &js.get(options, "fetch")?)?;
     }
     let fetch = js.call(hooks, "codexResponseMediaFetch", &[media])?;
     js.set(&config, "fetch", &fetch)?;

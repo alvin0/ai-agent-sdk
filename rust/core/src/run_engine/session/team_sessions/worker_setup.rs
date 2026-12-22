@@ -12,8 +12,18 @@ use std::collections::BTreeMap;
 #[serde(transparent)]
 pub(super) struct SetupId(u32);
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Source {
+    Template,
+    Lead,
+    Worker,
+    Factory,
+}
+
 #[derive(Clone, Copy)]
 struct Pending {
+    source: Option<Source>,
     id: SetupId,
     expires_at: Option<f64>,
 }
@@ -102,14 +112,22 @@ pub(super) struct Setups {
 }
 
 impl Setups {
-    pub(super) fn admit(&mut self, member: MemberId, (now, timeout_ms): (f64, Option<u32>)) -> Result<SetupId, Fault> {
+    pub(super) fn source(&self, member: MemberId, id: SetupId) -> Option<Source> {
+        self.pending.get(&member).filter(|p| p.id == id)?.source
+    }
+    pub(super) fn reserve(
+        &mut self,
+        member: MemberId,
+        (now, timeout_ms): (f64, Option<u32>),
+        source: Option<Source>,
+    ) -> Result<SetupId, Fault> {
         if self.pending.contains_key(&member) {
             return Err(Fault::AlreadyStarted);
         }
         let id = SetupId(self.next);
         self.next = self.next.checked_add(1).ok_or(Fault::IdExhausted)?;
         let expires_at = timeout_ms.map(|timeout| now + f64::from(timeout));
-        self.pending.insert(member, Pending { id, expires_at });
+        self.pending.insert(member, Pending { id, expires_at, source });
         Ok(id)
     }
 
@@ -175,9 +193,11 @@ mod tests {
     fn an_expired_or_cancelled_setup_cannot_install_a_late_configuration() -> Result<(), Fault> {
         let target = MemberId(2);
         let mut setups = Setups::default();
-        let first = setups.admit(target, (1000.0, Some(200)))?;
+        let first = setups.reserve(target, (1000.0, Some(200)), Some(super::Source::Template))?;
         assert_eq!(setups.cancel(target), Some(first));
-        let active = setups.admit(target, (1200.0, Some(30)))?;
+        let active = setups.reserve(target, (1200.0, Some(30)), Some(super::Source::Lead))?;
+        assert!(setups.source(target, first).is_none());
+        assert!(matches!(setups.source(target, active), Some(super::Source::Lead)));
         assert_eq!(
             setups.settle((target, first), 1210.0, Outcome::Ready("obsolete"))?,
             Outcome::Stale
@@ -190,7 +210,7 @@ mod tests {
             setups.settle((target, active), 1231.0, Outcome::Ready("obsolete"))?,
             Outcome::Stale
         );
-        let latest = setups.admit(target, (1300.0, Some(30)))?;
+        let latest = setups.reserve(target, (1300.0, Some(30)), None)?;
         assert_eq!(
             setups.settle((target, latest), 1329.99, Outcome::Ready("live"))?,
             Outcome::Ready("live")

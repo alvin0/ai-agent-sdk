@@ -66,7 +66,7 @@ impl<J: Js> Decision<J> {
             "maxResponseBytes",
             "safetyIdentifier",
         ] {
-            js.set(&plan, key, &js.get(options, key)?)?;
+            js.define(&plan, key, &js.get(options, key)?)?;
         }
         self.freeze_json(self.provider_policy(kind, "providerConfig", plan)?)
     }

@@ -84,7 +84,7 @@ impl<J: Js> Collaboration<J> {
                     )?,
                 ),
                 ("parse", js.get(&self.hooks, "parseMessageTool")?),
-                ("execute", js.call(&execute, "bind", &[js.undefined(), sender])?),
+                ("execute", js.bind_private(&execute, &[js.undefined(), sender])?),
             ])?],
         )
     }
@@ -99,7 +99,7 @@ impl<J: Js> Collaboration<J> {
                 scope.wait_result(Ok(result)).await
             })
         })?;
-        let execute = js.call(&callback, "bind", &[js.undefined(), capture])?;
+        let execute = js.bind_private(&callback, &[js.undefined(), capture])?;
         self.helper("markControl", &[overlay(js, tool, &[("execute", execute)])?])
     }
 

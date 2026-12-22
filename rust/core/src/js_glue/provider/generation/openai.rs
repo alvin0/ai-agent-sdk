@@ -40,9 +40,9 @@ pub(super) fn plugin<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsRes
         } else {
             freeze(js, target)?
         };
-        js.set(&config, "defaultModel", &model)?;
+        js.define(&config, "defaultModel", &model)?;
     }
-    js.set(&config, "setup", &setup(js, hooks, options, adapter)?)?;
+    js.define(&config, "setup", &setup(js, hooks, options, adapter)?)?;
     js.call(hooks, "defineModelProviderPlugin", &[config])
 }
 
@@ -307,7 +307,7 @@ fn shared<J: Js>(js: J, hooks: &J::Value, options: &J::Value, models: J::Value) 
     let headers = js.call(hooks, "endpointHeaders", &[headers, standard])?;
     let config = js.record(&[("baseUrl", base), ("auth", auth), ("headers", headers)])?;
     if !js.is_undefined(&models) {
-        js.set(&config, "models", &models)?;
+        js.define(&config, "models", &models)?;
     }
     for field in [
         "path",

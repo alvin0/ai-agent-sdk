@@ -45,7 +45,10 @@ impl Node {
                     "freeze",
                 ][..],
             ),
-            ("Reflect", &["apply", "get", "set", "ownKeys"]),
+            (
+                "Reflect",
+                &["apply", "get", "set", "ownKeys", "has", "construct", "defineProperty"],
+            ),
             ("JSON", &["stringify", "parse"]),
             ("Symbol", &["asyncIterator", "iterator", "for"]),
             ("Function", &["prototype"]),

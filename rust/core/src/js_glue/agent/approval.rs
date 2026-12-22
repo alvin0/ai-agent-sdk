@@ -114,7 +114,7 @@ pub(super) fn interactive<J: Js>(js: J, options: &J::Value, hooks: &J::Value, ki
                 _ => broker.abort(None),
             }
         })?;
-        let bound = js.call(&method, "bind", &[js.undefined(), state.clone()])?;
+        let bound = js.bind_private(&method, &[js.undefined(), state.clone()])?;
         js.set(&broker, name, &bound)?;
     }
     Ok(broker)
@@ -189,9 +189,8 @@ impl<J: Js> Broker<J> {
                 finish(js, &waiters, (&id, &waiter), js.string("abort"))?;
                 Ok(js.undefined())
             })?;
-            let on_abort = js.call(
+            let on_abort = js.bind_private(
                 &on_abort,
-                "bind",
                 &[js.undefined(), self.waiters.clone(), id.clone(), waiter.clone()],
             )?;
             js.set(&waiter, "onAbort", &on_abort)?;
@@ -237,7 +236,7 @@ impl<J: Js> Broker<J> {
             js.call(&listeners, "delete", &[listener])?;
             Ok(js.undefined())
         })?;
-        js.call(&dispose, "bind", &[js.undefined(), listeners, listener])
+        js.bind_private(&dispose, &[js.undefined(), listeners, listener])
     }
 
     fn resolve(&self, id: &J::Value, decision: J::Value) -> JsResult<J> {
@@ -328,7 +327,7 @@ fn persistent<J: Js>(js: J, broker: &J::Value, store: &J::Value) -> JsResult<J> 
             persist_request(js, &scope, &data, [value, signal]).await
         })
     })?;
-    let request = js.call(&request, "bind", &[js.undefined(), data])?;
+    let request = js.bind_private(&request, &[js.undefined(), data])?;
     js.call(
         &js.global_value("Object")?,
         "freeze",

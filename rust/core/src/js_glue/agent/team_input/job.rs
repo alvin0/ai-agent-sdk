@@ -37,7 +37,7 @@ impl<J: Js> Input<J> {
             let job = Job::new(js, data)?;
             job.run_task(plan)
         })?;
-        let callback = js.call(&callback, "bind", &[js.undefined(), plan])?;
+        let callback = js.bind_private(&callback, &[js.undefined(), plan])?;
         let resolved = js.call(&js.global_value("Promise")?, "resolve", &[])?;
         let settled = js.call(&resolved, "then", &[callback])?;
         let job = js.record(&[("controller", controller), ("settled", settled)])?;

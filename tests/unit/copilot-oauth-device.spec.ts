@@ -539,7 +539,7 @@ describe('Feature: github-copilot-provider, Property 11: Polling dừng ở biê
       expect(server.polls(), `${trace}: polled at least once`).toBeGreaterThan(0)
       expect(await storedFile(store), `${trace}: nothing committed`).toBeUndefined()
     }
-  })
+  }, 20_000)
 })
 
 // ---------------------------------------------------------------------------

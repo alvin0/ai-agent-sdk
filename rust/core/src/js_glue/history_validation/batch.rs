@@ -43,7 +43,7 @@ impl<J: Js> Batch<J> {
         Ok(Some(Self {
             js,
             simple: SimpleMessage::new(js)?,
-            capture: js.invoke(&capture, &js.undefined(), &[])?,
+            capture: super::text::reader(js, capture)?,
             rows: Vec::new(),
             append: js.string("append"),
             user: js.string("user"),
@@ -79,17 +79,13 @@ impl<J: Js> Batch<J> {
 
     fn enqueue_captured(&mut self, entry: &J::Value, seq: Option<f64>) -> JsResult<J, bool> {
         let js = self.js;
-        let fields = js.invoke(&self.capture, &js.undefined(), std::slice::from_ref(entry))?;
-        if js.is_undefined(&fields) {
+        let Some([actual, id, role]) = super::text::fields(js, &self.capture, entry)? else {
             return Ok(false);
-        }
-        let actual = js.get_object_static(&fields, "0")?;
-        if seq.is_some_and(|seq| js.numeric(&actual) != Some(seq)) {
-            return Ok(false);
-        }
-        let id = js.get_object_static(&fields, "1")?;
-        let role = js.get_object_static(&fields, "2")?;
-        if js.type_of(&id) != Type::String || js.type_of(&role) != Type::String {
+        };
+        if seq.is_some_and(|seq| js.numeric(&actual) != Some(seq))
+            || js.type_of(&id) != Type::String
+            || js.type_of(&role) != Type::String
+        {
             return Ok(false);
         }
         self.queue(actual, id, role)

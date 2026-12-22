@@ -96,7 +96,7 @@ impl<J: Js> Tools<J> {
                 program.request_child(&scope, (name, args), retain).await
             })
         })?;
-        let call = js.call(&call, "bind", &[js.undefined(), self.state.clone()])?;
+        let call = js.bind_private(&call, &[js.undefined(), self.state.clone()])?;
         let port = js.record(&[
             ("call", call),
             ("experimentalOnWait", js.get(waits, "subscribe")?),
@@ -140,7 +140,7 @@ impl<J: Js> Tools<J> {
             };
             program.abort_program(js.get(&signal, "reason")?)
         })?;
-        let listener = js.call(&abort, "bind", &[js.undefined(), self.state.clone(), signal.clone()])?;
+        let listener = js.bind_private(&abort, &[js.undefined(), self.state.clone(), signal.clone()])?;
         self.set(
             "binding",
             &js.record(&[("signal", signal.clone()), ("listener", listener.clone())])?,
@@ -223,7 +223,7 @@ impl<J: Js> Tools<J> {
     fn load_record(&self, handle: J::Value, store: J::Value, step: J::Value) -> JsResult<J> {
         let js = self.js;
         let lookup = js.function(move |[step, name, _]| js.call(&js.get(&step, "programCatalog")?, "get", &[name]))?;
-        let lookup = js.call(&lookup, "bind", &[js.undefined(), step])?;
+        let lookup = js.bind_private(&lookup, &[js.undefined(), step])?;
         let loaded = js.call(&store, "load", &[handle, self.owner_name()?, lookup])?;
         if js.equal(&js.get(&loaded, "kind")?, &js.string("unavailable")) {
             return self.unavailable(js.get(&loaded, "reason")?);
@@ -246,7 +246,7 @@ async fn settle_within<J: Js>(js: J, scope: &Scope<J>, pending: J::Value, timeou
     let settled = js.call(&pending, "then", &[settled.clone(), settled])?;
     let expired = Deferred::new(js)?;
     let expire = js.function(move |[resolve, _, _]| js.invoke(&resolve, &js.undefined(), &[js.boolean(false)]))?;
-    let expire = js.call(&expire, "bind", &[js.undefined(), expired.resolve])?;
+    let expire = js.bind_private(&expire, &[js.undefined(), expired.resolve])?;
     let timer = js.timer(delay, &expire)?;
     let race = js.call(
         &js.global_value("Promise")?,

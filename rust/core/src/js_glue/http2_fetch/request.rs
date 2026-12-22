@@ -168,10 +168,10 @@ impl<J: Js> Request<J> {
                 ("redirect", self.prepared("redirect")?),
             ])?;
             if !js.is_undefined(&body) {
-                js.set(&init, "body", &body)?;
+                js.define(&init, "body", &body)?;
             }
             if !js.is_undefined(&stream) {
-                js.set(&init, "duplex", &js.string("half"))?;
+                js.define(&init, "duplex", &js.string("half"))?;
             }
             self.client.fallback(&[self.prepared("url")?, init])
         } else {

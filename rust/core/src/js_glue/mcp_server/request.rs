@@ -24,7 +24,7 @@ pub(super) async fn bounded<J: Js>(
         let Some(body) = read(js, scope, (js.get(request, "body")?, signal), limit).await? else {
             return Ok(None);
         };
-        js.set(&init, "body", &body)?;
+        js.define(&init, "body", &body)?;
     }
     Ok(Some(js.new_instance("Request", &[request.clone(), init])?))
 }

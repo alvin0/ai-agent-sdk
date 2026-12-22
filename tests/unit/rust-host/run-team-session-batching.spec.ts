@@ -128,3 +128,33 @@ it("runs three member rounds through the shared session effect driver", async ()
     team.free()
   }
 })
+
+it("routes a retained drive through its own team's current lease", async () => {
+  function fixture() {
+    const engine = {
+      admitWorker: () => JSON.stringify({ member: 1 }),
+      member: () => ({}),
+      driveBusy: () => false,
+      acquireDrive: () => true,
+      releaseDrive: vi.fn(),
+      clear: vi.fn(),
+      apply: vi.fn(() => JSON.stringify({ members: [[1, { settled: true }]] })),
+    }
+    const team = teamSessionPorts(engine as unknown as TeamEngine)
+    const { drive } = team.admitWorker({})
+    return { team, engine, start: () => drive({} as never, {} as never, vi.fn()) }
+  }
+  const a = fixture()
+  const b = fixture()
+  a.team.free()
+  await expect(a.start()).rejects.toThrow("Member is unavailable or already has a run command")
+  expect(a.engine.apply).not.toHaveBeenCalled()
+  expect(a.engine.releaseDrive).toHaveBeenCalledExactlyOnceWith(1)
+  try {
+    await expect(b.start()).resolves.toBeUndefined()
+    expect(b.engine.apply).toHaveBeenCalledOnce()
+    expect(b.engine.releaseDrive).toHaveBeenCalledExactlyOnceWith(1)
+  } finally {
+    b.team.free()
+  }
+})

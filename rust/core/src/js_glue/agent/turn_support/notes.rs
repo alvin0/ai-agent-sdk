@@ -66,7 +66,7 @@ fn span_event<J: Js>(js: J, options: &J::Value, root: J::Value, started: J::Valu
     ])?;
     let conversation = optional(js, &trace, "conversationId")?;
     if !js.is_undefined(&conversation) {
-        js.set(&attributes, "gen_ai.conversation.id", &conversation)?;
+        js.define(&attributes, "gen_ai.conversation.id", &conversation)?;
     }
     js.record(&[
         ("type", js.string("span-start")),
@@ -141,7 +141,7 @@ pub(super) fn context_sections<J: Js>(js: J, options: J::Value, signal: J::Value
     let init = js.record(&[("sections", sections), ("history", js.get(&options, "history")?)])?;
     let logger = js.get(&options, "logger")?;
     if !js.is_undefined(&logger) {
-        js.set(&init, "logger", &logger)?;
+        js.define(&init, "logger", &logger)?;
     }
     let data = js.record(&[
         ("options", options.clone()),
@@ -158,12 +158,12 @@ pub(super) fn context_sections<J: Js>(js: J, options: J::Value, signal: J::Value
         ];
         js.call(&js.get(&data, "hooks")?, "runHook", &input)
     })?;
-    js.set(&init, "guard", &guard)?;
+    js.define(&init, "guard", &guard)?;
     let trace = js.get(&options, "trace")?;
     let scope = js.record(&[
         ("agentId", optional(js, &trace, "agentId")?),
         ("conversationId", optional(js, &trace, "conversationId")?),
     ])?;
-    js.set(&init, "scope", &scope)?;
+    js.define(&init, "scope", &scope)?;
     js.construct(&js.get(&hooks, "ContextSectionRuntime")?, &[init])
 }

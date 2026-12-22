@@ -86,7 +86,7 @@ impl<J: Js> Persistence<J> {
         let output = js.record(&[("state", self.get("result")?)])?;
         let memory = self.get("memory")?;
         if !js.is_undefined(&memory) {
-            js.set_static(&output, "memory", &memory)?;
+            js.define(&output, "memory", &memory)?;
         }
         freeze(js, output)
     }

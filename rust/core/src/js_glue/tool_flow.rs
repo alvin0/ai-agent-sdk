@@ -4,11 +4,16 @@ use super::{Js, JsResult, Type, callback::bind_shared};
 mod admission;
 mod approval;
 mod attachment;
+pub(super) use attachment::attach;
 mod authority;
+mod child;
 mod deadline;
 mod detached;
 mod invocation;
+pub(super) mod leases;
+mod lifecycle;
 mod program;
+mod setup;
 
 use std::sync::LazyLock;
 
@@ -41,28 +46,39 @@ fn live<J: Js>(js: J, key: &'static str) -> JsResult<J> {
 }
 
 mod around;
-mod batch;
+pub(super) mod batch;
 mod before;
 mod body;
 mod policy;
 mod prepare;
+pub(super) use prepare::call as prepare_call;
 mod review;
 mod server;
+mod single;
 
 pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
     let api = operations(js)?;
     for (name, entry) in [
+        ("registerHooks", js.entry("register-hooks", lifecycle::capture)?),
+        ("hookInbox", js.entry("hook-inbox", lifecycle::inbox)?),
+        ("childStep", js.entry("child-step", child::drive)?),
+        ("childFailure", js.entry("child-failure", child::failure)?),
+        ("timerOpen", js.entry("timer-open", setup::timer)?),
+        ("timerArm", js.entry("timer-arm", setup::arm)?),
+        ("timerWait", js.entry("timer-wait", setup::wait)?),
+        ("timerDispose", js.entry("timer-dispose", setup::dispose)?),
+        ("hookTiming", js.entry("hook-timing", lifecycle::timing)?),
+        ("hookResult", js.entry("hook-result", lifecycle::result)?),
+        ("hookExpired", js.entry("hook-expired", lifecycle::expired)?),
+        ("dispatchCapture", js.entry("dispatch-capture", setup::capture)?),
+        ("defaults", js.entry("registry-defaults-capture", setup::defaults)?),
         ("prepareEffects", js.entry("prepare-effects", prepare::effects)?),
         ("prepareCall", js.entry("prepare-call", prepare::call)?),
-        ("failure", js.entry("tool-failure", prepare::failed)?),
-        (
-            "hostMessage",
-            js.entry("tool-message", |js, [cause, _, _]| prepare::message(js, cause))?,
-        ),
-        ("serverFacts", js.entry("server-facts", server::facts)?),
-        ("serverTool", js.entry("server-tool", server::select)?),
-        ("describe", js.entry("server-describe", server::describe)?),
-        ("exception", js.entry("server-exception", server::exception)?),
+        ("fault", js.entry("tool-fault", body::fault)?),
+        ("singleSetup", js.entry("single-setup", single::setup)?),
+        ("singleOpen", js.entry("single-open", single::open)?),
+        ("singleBody", js.entry("single-body", single::execute)?),
+        ("singleFinish", js.entry("single-finish", single::finish)?),
     ] {
         js.set_static(&api, name, &entry)?;
     }
@@ -71,11 +87,15 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
 
 fn operations<J: Js>(js: J) -> JsResult<J> {
     js.record_static(&[
+        ("leaseStore", js.entry("lease-store", leases::store)?),
+        ("leaseCapability", js.entry("lease-capability", leases::capability)?),
+        ("leaseRelease", js.entry("lease-release", leases::release)?),
+        ("policySetup", js.entry("policy-setup", invocation::setup)?),
+        ("policyClose", js.entry("policy-close", invocation::close)?),
         ("programOpen", js.entry("program-open", program::open)?),
         ("programStart", js.entry("program-start", program::start)?),
         ("programLoad", js.entry("program-load", program::load)?),
         ("programRelease", js.entry("program-release", program::release)?),
-        ("programResult", js.entry("program-result", program::result)?),
         (
             "authorityGeneration",
             js.entry("authority-generation", authority::generation)?,
@@ -100,20 +120,14 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("broker", js.entry("tool-broker", approval::receipt)?),
         ("around", js.entry("tool-around", around::dispatch)?),
         ("aroundNext", js.entry("tool-around-next", around::next)?),
-        ("aroundPost", js.entry("tool-around-post", around::post)?),
+        ("deadline", js.entry("tool-deadline", deadline::drive)?),
         ("aroundClose", js.entry("tool-around-close", detached::close)?),
         ("aroundFinish", js.entry("tool-around-finish", detached::finish)?),
         ("aroundPerform", js.entry("tool-around-perform", detached::perform)?),
         ("watch", js.entry("tool-watch", around::watch)?),
         ("capability", js.entry("tool-capability", batch::capability)?),
         ("link", js.entry("tool-link", batch::link)?),
-        ("drain", js.entry("tool-drain", batch::drain)?),
-        ("dispose", js.entry("tool-dispose", batch::dispose)?),
-        ("takeSlot", js.entry("tool-take-slot", batch::take_slot)?),
-        ("publish", js.entry("tool-publish", batch::publish)?),
-        ("wave", js.entry("tool-wave", batch::wave)?),
         ("execute", js.entry("tool-execute", body::execute)?),
-        ("render", js.entry("tool-render", body::render)?),
         ("add", js.entry("tool-add", body::add)?),
         ("classify", js.entry("tool-classify", body::classify)?),
         ("outcome", js.entry("tool-outcome", body::outcome)?),
@@ -191,7 +205,20 @@ fn capture<J: Js>(js: J, [source, _, _]: [J::Value; 3]) -> JsResult<J> {
             Type::Function => js.call_labeled(&value, ("bind", "method.bind"), std::slice::from_ref(&source))?,
             _ => value,
         };
-        js.set_static(&row, key, &method)?;
+        js.define(&row, key, &method)?;
     }
     js.call_static(&live(js, "Object")?, "freeze", &[row])
+}
+
+// Destructuring reports the source expression, unlike a plain member read.
+pub(super) fn require_destructurable<J: Js>(js: J, value: &J::Value, field: &str, source: &str) -> JsResult<J, ()> {
+    let kind = match js.type_of(value) {
+        Type::Undefined => "undefined",
+        Type::Null => "null",
+        _ => return Ok(()),
+    };
+    Err(js.error(
+        "TypeError",
+        &format!("Cannot destructure property '{field}' of '{source}' as it is {kind}."),
+    ))
 }

@@ -103,7 +103,7 @@ impl<J: Js> Options<J> {
             let role = role_settings(js, &hooks, role)?;
             js.array(&[name, role])
         })?;
-        let entries = js.call(&entries, "bind", &[js.undefined(), self.hooks.clone()])?;
+        let entries = js.bind_private(&entries, &[js.undefined(), self.hooks.clone()])?;
         let entries = js.call(&roles, "map", &[entries])?;
         let map = js.new_instance("Map", &[entries])?;
         let original = self.default("roles", || js.array(&[]))?;

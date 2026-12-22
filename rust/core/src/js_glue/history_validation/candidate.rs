@@ -3,6 +3,7 @@ use crate::js_glue::{Js, JsResult, history_journal::Journals};
 pub(in crate::js_glue) struct Candidate<J: Js> {
     js: J,
     bytes: J::Value,
+    transfer: J::Value,
     prepare: J::Value,
     detach: J::Value,
     native: J::Value,
@@ -16,6 +17,11 @@ impl<J: Js> Candidate<J> {
         Ok(Self {
             js,
             bytes: js.get_static(hooks, "serializedBytes")?,
+            transfer: if js.owns_slot(hooks, "transfer")? {
+                js.get_static(hooks, "transfer")?
+            } else {
+                js.undefined()
+            },
             prepare: js.get_static(hooks, "measureHistoryCandidate")?,
             detach: js.get_static(hooks, "cloneAndMeasureHistoryCandidate")?,
             native: js.get_static(&journal, "cloneForIndexing")?,
@@ -24,14 +30,34 @@ impl<J: Js> Candidate<J> {
         })
     }
 
+    fn seed(&self) -> JsResult<J> {
+        if self.js.is_undefined(&self.transfer) {
+            return Ok(self.js.undefined());
+        }
+        self.js.get_static(&self.transfer, "seed")
+    }
+
     pub(in crate::js_glue) fn make(&self, fields: [J::Value; 3]) -> JsResult<J, (J::Value, J::Value)> {
         let js = self.js;
-        let prepared = js.invoke(&self.prepare, &js.undefined(), &fields)?;
+        let seed = self.seed()?;
+        let prepared = if js.nullish(&seed) {
+            js.invoke(&self.prepare, &js.undefined(), &fields)?
+        } else {
+            seed
+        };
         self.check(js.get_object_static(&prepared, "1")?)?;
         let entry = js.get_object_static(&prepared, "0")?;
         let detach = js.global_value("structuredClone")?;
         if js.equal(&detach, &self.native) {
-            let detached = js.invoke(&self.detach, &js.undefined(), &[entry, detach])?;
+            let seed = self.seed()?;
+            if !js.is_undefined(&self.transfer) {
+                js.set_static(&self.transfer, "seed", &js.undefined())?;
+            }
+            let detached = if js.nullish(&seed) {
+                js.invoke(&self.detach, &js.undefined(), &[entry, detach])?
+            } else {
+                seed
+            };
             let bytes = self.check(js.get_object_static(&detached, "1")?)?;
             return Ok((js.get_object_static(&detached, "0")?, bytes));
         }

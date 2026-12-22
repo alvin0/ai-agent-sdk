@@ -1,41 +1,54 @@
+mod wait;
 // The queue, pending promises and parked callbacks are GC-owned. All lease
 // transitions share the same state, including reentrant member publications.
 use super::{Js, JsResult, Live, Team, from_ref};
 
 pub(in crate::js_glue::session) fn ports<J: Js>(js: J, host: J::Value, state: J::Value) -> JsResult<J> {
     let live = Live {
-        team: Team { js, host },
+        team: Team {
+            js,
+            host,
+            completions: None,
+        },
         state,
     };
-    let methods = js.record(&[
-        ("interruptLeadWait", live.bind(&[], Live::interrupt_lead)?),
-        ("configure", live.bind(&[], Live::configure_port)?),
-        ("spawnLocal", live.bind(&[], Live::spawn_port)?),
-        ("admitWorker", live.bind(&[], Live::worker_port)?),
-        ("beginDispose", live.bind(&[], Live::begin_dispose_port)?),
-        ("finishDispose", live.bind(&[], Live::finish_dispose_port)?),
-        ("admit", live.bind(&[], Live::admit_batch)?),
-        ("port", live.bind(&[], Live::port)?),
-        ("remove", live.bind(&[], Live::remove_port)?),
-        ("free", live.bind(&[], Live::free_ports)?),
-    ])?;
-    js.record(&[
-        ("methods", methods),
-        ("enqueue", live.bind(&[], Live::enqueue)?),
-        ("claimWait", live.bind(&[], Live::claim_wait)?),
-        ("resume", live.bind(&[], Live::resume_waiter)?),
-        ("admitMember", live.bind(&[], Live::admit_member)?),
-        ("redirect", live.bind(&[], Live::redirect)?),
-    ])
+    let methods = live.callbacks(
+        "methods",
+        &[
+            ("interruptLeadWait", Live::interrupt_lead),
+            ("configure", Live::configure_port),
+            ("spawnLocal", Live::spawn_port),
+            ("admitWorker", Live::worker_port),
+            ("beginDispose", Live::begin_dispose_port),
+            ("finishDispose", Live::finish_dispose_port),
+            ("admit", Live::admit_batch),
+            ("port", Live::port),
+            ("remove", Live::remove_port),
+            ("free", Live::free_ports),
+        ],
+    )?;
+    live.install_lease(live.field("ports", "active")?)?;
+    live.put("methods", methods)?;
+    live.callbacks(
+        "actions",
+        &[
+            ("park", Live::park_drive),
+            ("resume", Live::resume_waiter),
+            ("admitMember", Live::admit_member),
+            ("redirect", Live::redirect),
+        ],
+    )
 }
 
 impl<J: Js> Live<J> {
-    fn drive_callback(&self, key: &str, args: &[J::Value]) -> JsResult<J> {
+    fn drive_callback(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         js.invoke(&self.field("drives", key)?, &js.undefined(), args)
     }
     fn parked_waiter(&self, member: J::Value) -> JsResult<J> {
-        self.team.js.call(&self.field("drives", "parked")?, "get", &[member])
+        self.team
+            .js
+            .call_static(&self.field("drives", "parked")?, "get", &[member])
     }
     fn access_port(&self) -> JsResult<J, ()> {
         let js = self.team.js;
@@ -44,10 +57,10 @@ impl<J: Js> Live<J> {
         }
         Ok(())
     }
-    fn require_port(&self, v: J::Value, key: &str) -> JsResult<J> {
+    fn require_port(&self, v: J::Value, key: &'static str) -> JsResult<J> {
         let js = self.team.js;
         if js.is_undefined(&v) {
-            let label = js.get(&self.field("ports", "missing")?, key)?;
+            let label = js.get_static(&self.field("ports", "missing")?, key)?;
             return Err(js.throw(js.new_instance("Error", &[label])?));
         }
         Ok(v)
@@ -62,42 +75,45 @@ impl<J: Js> Live<J> {
         };
         self.policy(
             "teamPortLease",
-            js.record(&[("operation", js.string(operation)), ("attached", attached)])?,
+            js.record_static(&[("operation", js.string(operation)), ("attached", attached)])?,
         )
     }
-    fn enqueue(&self, args: &[J::Value]) -> JsResult<J> {
+    fn install_lease(&self, lease: J::Value) -> JsResult<J, ()> {
         let js = self.team.js;
-        let waiter = self.arg(args, 0);
-        let member = js.get(&js.get(&waiter, "command")?, "member")?;
-        let gate = self.field("lease", "enqueue")?;
-        if js.equal(&js.get(&gate, "action")?, &js.string("reject")) {
-            let reject = js.get(&waiter, "reject")?;
-            return js.invoke(
-                &reject,
-                &waiter,
-                &[js.new_instance("Error", &[js.get(&gate, "message")?])?],
-            );
-        }
-        self.method("queue", "add", &[member, waiter])?;
-        self.empty()
+        let gate = js.get_static(&lease, "enqueue")?;
+        let submit = if js.equal(&js.get_static(&gate, "action")?, &js.string("reject")) {
+            self.bind(&[js.get_static(&gate, "message")?], |live, a| {
+                let js = live.team.js;
+                let waiter = live.arg(a, 1);
+                let reject = js.get_static(&waiter, "reject")?;
+                js.invoke(&reject, &waiter, &[js.new_instance("Error", &[live.arg(a, 0)])?])
+            })?
+        } else {
+            self.get("add")?
+        };
+        self.put("lease", lease)?;
+        self.put("enqueue", submit)
+    }
+    fn enqueue(&self, args: &[J::Value]) -> JsResult<J> {
+        self.call("enqueue", args)
     }
     fn claim_wait(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let member = self.arg(args, 0);
         let aborted = js.get(&self.arg(args, 2), "aborted")?;
         let pending = self.field("queue", "pending")?;
-        let waiter = js.call(&pending, "get", from_ref(&member))?;
+        let waiter = js.call_static(&pending, "get", from_ref(&member))?;
         let kind = if js.nullish(&waiter) {
             js.undefined()
         } else {
-            js.get(&js.get(&waiter, "command")?, "kind")?
+            js.get_static(&js.get(&waiter, "command")?, "kind")?
         };
         let action = self.policy(
             "teamParked",
-            js.record(&[("source", self.arg(args, 1)), ("aborted", aborted), ("pending", kind)])?,
+            js.record_static(&[("source", self.arg(args, 1)), ("aborted", aborted), ("pending", kind)])?,
         )?;
         if !js.equal(&action, &js.string("keep")) {
-            js.call(&pending, "delete", &[member])?;
+            js.call_static(&pending, "delete", &[member])?;
         }
         Ok(action)
     }
@@ -111,9 +127,9 @@ impl<J: Js> Live<J> {
         self.drive_callback(
             "memberTransport",
             &[
-                js.get(admission, "member")?,
-                js.get(admission, "instructions")?,
-                js.get(admission, "toolScope")?,
+                js.get_static(admission, "member")?,
+                js.get_static(admission, "instructions")?,
+                js.get_static(admission, "toolScope")?,
             ],
         )
     }
@@ -132,11 +148,11 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let cancel = self.require_port(self.get("cancelMember")?, "redirect")?;
         let redirect = self.arg(args, 0);
-        let member = js.get(&redirect, "member")?;
-        let generation = js.get(&redirect, "retiring")?;
+        let member = js.get_static(&redirect, "member")?;
+        let generation = js.get_static(&redirect, "retiring")?;
         let reason = js.new_instance("Error", &[self.field("ports", "redirect")?])?;
         let result = js.invoke(&cancel, &js.undefined(), &[member.clone(), reason])?;
-        let then = js.get(&result, "then")?;
+        let then = js.get_static(&result, "then")?;
         let reject = self.bind(from_ref(&member), Self::reject_redirect)?;
         let done = self.bind(&[redirect, member, generation], Self::redirect_done)?;
         js.invoke(&then, &result, &[done, reject])?;
@@ -146,7 +162,7 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let waiter = self.parked_waiter(self.arg(args, 0))?;
         if !js.nullish(&waiter) {
-            js.call(&waiter, "reject", &[self.arg(args, 1)])?;
+            js.call_static(&waiter, "reject", &[self.arg(args, 1)])?;
         }
         self.empty()
     }
@@ -156,16 +172,16 @@ impl<J: Js> Live<J> {
         if !js.truthy(&self.attached_port("redirect", &member)?) {
             return self.empty();
         }
-        let input = js.record(&[("receipt", self.arg(args, 0)), ("stamp", self.host("runStamp", &[])?)])?;
-        let command = js.record(&[
+        let input = js.record_static(&[("receipt", self.arg(args, 0)), ("stamp", self.host("runStamp", &[])?)])?;
+        let command = js.record_static(&[
             ("kind", js.string("redirectReceipt")),
             ("member", member.clone()),
             ("generation", self.arg(args, 2)),
             ("input", input),
         ])?;
-        self.enqueue(&[js.record(&[
+        self.enqueue(&[js.record_static(&[
             ("command", command),
-            ("resolve", js.get(&self.team.host, "ignore")?),
+            ("resolve", js.get_static(&self.team.host, "ignore")?),
             ("reject", self.bind(&[member], Self::reject_redirect)?),
         ])?])?;
         self.empty()
@@ -186,8 +202,8 @@ impl<J: Js> Live<J> {
     fn send_port(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let command = self.arg(args, 0);
-        self.attached_port("send", &js.get(&command, "member")?)?;
-        self.enqueue(&[js.record(&[
+        self.attached_port("send", &js.get_static(&command, "member")?)?;
+        self.enqueue(&[js.record_static(&[
             ("command", command),
             ("resolve", self.arg(args, 1)),
             ("reject", self.arg(args, 2)),
@@ -220,39 +236,40 @@ impl<J: Js> Live<J> {
         )?;
         let notify = self.get("notify")?;
         if js.has(&admission, "fault")? {
-            if !js.nullish(&js.get(&admission, "timeline")?) && !js.nullish(&notify) {
-                let timeline = js.get(&notify, "timeline")?;
-                js.invoke(&timeline, &notify, &[js.get(&admission, "timeline")?])?;
+            if !js.nullish(&js.get_static(&admission, "timeline")?) && !js.nullish(&notify) {
+                let timeline = js.get_static(&notify, "timeline")?;
+                js.invoke(&timeline, &notify, &[js.get_static(&admission, "timeline")?])?;
             }
-            let fault = self.policy("teamPortSpawn", js.get(&admission, "fault")?)?;
-            if js.truthy(&js.get(&fault, "abort")?) && !js.nullish(&signal) {
+            let fault = self.policy("teamPortSpawn", js.get_static(&admission, "fault")?)?;
+            if js.truthy(&js.get_static(&fault, "abort")?) && !js.nullish(&signal) {
                 js.call_labeled(&signal, ("throwIfAborted", "signal?.throwIfAborted"), &[])?;
             }
             return Err(js.throw(self.host("hostError", &[fault])?));
         }
         if !js.nullish(&notify) {
-            js.call(&notify, "wake", from_ref(&admission))?;
+            js.call_static(&notify, "wake", from_ref(&admission))?;
         }
-        let out = js.object()?;
-        js.spread(&out, admission.clone())?;
-        js.spread(&out, self.admitted_transport(&admission)?)?;
-        Ok(out)
+        let transport = self.admitted_transport(&admission)?;
+        self.host("merge", &[admission, transport])
     }
     fn worker_port(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         self.access_port()?;
         let admission = self.host("admitSession", &[self.get("engine")?, self.arg(args, 0)])?;
-        let transport = self.drive_callback("transport", &[js.get(&admission, "member")?])?;
+        let transport = self.drive_callback("transport", &[js.get_static(&admission, "member")?])?;
         self.host("merge", &[admission, transport])
     }
     fn begin_dispose_port(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let packet = self.host(
             "beginDispose",
-            &[self.get("engine")?, js.record(&[("supplied", self.arg(args, 0))])?],
+            &[
+                self.get("engine")?,
+                js.record_static(&[("supplied", self.arg(args, 0))])?,
+            ],
         )?;
-        js.record(&[
-            ("plan", js.get(&packet, "value")?),
+        js.record_static(&[
+            ("plan", js.get_static(&packet, "value")?),
             (
                 "publish",
                 self.bind(&[packet], |live, a| live.call("publishUpdate", &[live.arg(a, 0)]))?,
@@ -262,7 +279,7 @@ impl<J: Js> Live<J> {
     fn finish_dispose_port(&self, _: &[J::Value]) -> JsResult<J> {
         let packet = self.host("finishDispose", &[self.get("engine")?])?;
         let pair = self.host("split", &[packet])?;
-        self.put("lease", self.team.js.get(&pair, "0")?)?;
+        self.install_lease(self.team.js.get(&pair, "0")?)?;
         self.team.js.get(&pair, "1")
     }
     fn admit_batch(&self, args: &[J::Value]) -> JsResult<J> {
@@ -274,10 +291,10 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let member = self.arg(args, 0);
         let busy = self.method("engine", "driveBusy", from_ref(&member))?;
-        let pending = js.call(&self.field("queue", "pending")?, "has", from_ref(&member))?;
+        let pending = js.call_static(&self.field("queue", "pending")?, "has", from_ref(&member))?;
         self.policy(
             "teamPortLease",
-            js.record(&[("operation", js.string("remove")), ("busy", busy), ("pending", pending)])?,
+            js.record_static(&[("operation", js.string("remove")), ("busy", busy), ("pending", pending)])?,
         )?;
         self.method("engine", "remove", &[member])?;
         self.empty()
@@ -288,13 +305,13 @@ impl<J: Js> Live<J> {
             return self.empty();
         }
         let busy = self.method("engine", "driveBusy", &[])?;
-        let pending = js.get(&self.field("queue", "pending")?, "size")?;
+        let pending = js.get_static(&self.field("queue", "pending")?, "size")?;
         let released = self.policy(
             "teamPortLease",
-            js.record(&[("operation", js.string("free")), ("busy", busy), ("pending", pending)])?,
+            js.record_static(&[("operation", js.string("free")), ("busy", busy), ("pending", pending)])?,
         )?;
         self.method("engine", "clear", &[])?;
-        self.put("lease", released)?;
+        self.install_lease(released)?;
         js.opt_call(&self.get("engine")?, "free", &[])?;
         self.empty()
     }

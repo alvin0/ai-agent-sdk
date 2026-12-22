@@ -70,7 +70,7 @@ impl<J: Js> Team<J> {
         )?;
         if !js.is_undefined(&js.get_static(options, "onEvent")?) {
             let event = self.callback(|team, args| team.on_event(team.arg(args, 0)))?;
-            js.set_static(&config, "onEvent", &event)?;
+            js.define(&config, "onEvent", &event)?;
         }
         self.copy_defined(&config, options, &["onAgentEvent"])?;
         let acquire = self.callback(|team, args| team.acquire(team.arg(args, 0)))?;
@@ -243,7 +243,7 @@ impl<J: Js> Team<J> {
                 let value = args.first().cloned().unwrap_or_else(|| js.undefined());
                 js.call(&team, name, &[value])
             })?;
-            js.set(&port, name, &callback)?;
+            js.define(&port, name, &callback)?;
         }
         freeze(js, port)
     }

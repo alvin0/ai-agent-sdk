@@ -144,9 +144,9 @@ impl<J: Js> Terminal<J> {
             ("text", js.get(&state, "text")?),
         ])?;
         if js.truthy(&js.get(&options, "tools")?) {
-            js.set(&input, "tools", &js.get(&options, "tools")?)?;
+            js.define(&input, "tools", &js.get(&options, "tools")?)?;
         }
-        js.set(
+        js.define(
             &input,
             "format",
             &js.opt_get(&js.get(&options, "hooks")?, "onTerminalRecovery")?,

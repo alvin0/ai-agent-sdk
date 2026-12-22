@@ -26,10 +26,7 @@ impl<J: Js> Flow<J> {
             ("runtime", js.boolean(false)),
             ("overlay", js.boolean(false)),
         ])?;
-        let entry = self.h(
-            "admitInvocation",
-            &[definition, options, js.object()?, self.runtime.clone(), facts],
-        )?;
+        let entry = self.invocation_entry(definition, &[options, js.object()?, self.runtime.clone(), facts])?;
         if !js.truthy(&entry) {
             return self.fail("team");
         }
@@ -47,10 +44,18 @@ impl<J: Js> Flow<J> {
     }
     pub(super) fn restore(&self, definition: J::Value, options: J::Value, create: J::Value) -> JsResult<J> {
         let js = self.js;
-        if !js.truthy(&self.h(
-            "admitInvocation",
-            &[definition.clone(), options.clone(), js.object()?, self.runtime.clone()],
-        )?) {
+        let entry = if js.owns_slot(&self.host, "admitted")? {
+            self.invocation_entry(
+                definition.clone(),
+                &[options.clone(), js.object()?, self.runtime.clone()],
+            )?
+        } else {
+            self.h(
+                "admitInvocation",
+                &[definition.clone(), options.clone(), js.object()?, self.runtime.clone()],
+            )?
+        };
+        if !js.truthy(&entry) {
             return Ok(js.undefined());
         }
         let snapshot = js.get(&options, "snapshot")?;

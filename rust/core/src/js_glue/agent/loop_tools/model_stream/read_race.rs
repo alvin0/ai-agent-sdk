@@ -21,9 +21,8 @@ impl<J: Js> ReadRace<J> {
             }
             Ok(js.undefined())
         })?;
-        let listener = js.call(
+        let listener = js.bind_private(
             &callback,
-            "bind",
             &[js.undefined(), state.clone(), signal.clone(), constructor.clone()],
         )?;
         if !js.truthy(&aborted) {

@@ -50,7 +50,7 @@ fn outcome<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
     ])?;
     let failure = js.get(state, "failure")?;
     if !js.is_undefined(&failure) {
-        js.set(&result, "failure", &failure)?;
+        js.define(&result, "failure", &failure)?;
     }
     js.call(&js.global_value("Object")?, "freeze", &[result])
 }

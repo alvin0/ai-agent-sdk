@@ -98,9 +98,9 @@ impl<J: Js> Request<J> {
         ])?;
         let logger = js.get(&self.get("options")?, "logger")?;
         if !js.is_undefined(&logger) {
-            js.set(&view, "logger", &js.get(&self.get("options")?, "logger")?)?;
+            js.define(&view, "logger", &js.get(&self.get("options")?, "logger")?)?;
         }
-        js.set(&view, "emit", &self.get("emitMaintenance")?)?;
+        js.define(&view, "emit", &self.get("emitMaintenance")?)?;
         Ok(view)
     }
 

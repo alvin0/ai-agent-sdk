@@ -168,3 +168,40 @@ describe('runtime error diagnostics', () => {
     expect(messageOf(null)).toBe('null')
   })
 })
+
+it('retains the intrinsic receiver and target of session accessors and statics', async () => {
+  const { session, runtime } = await fixture()
+  try {
+    const getter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(session), 'isRunning')?.get
+    expect(getter?.name).toBe(Object.name)
+    expect(Object.getPrototypeOf(getter)).toBe(Function.prototype)
+    expect(Reflect.ownKeys(getter!)).toEqual(Reflect.ownKeys(Object))
+    const freeze = Object.freeze
+    const all = Promise.all
+    const receivers = new Set<unknown>()
+    let liveResolves = 0
+    try {
+      Object.freeze = function (this: unknown, input: unknown) {
+        receivers.add(this)
+        return freeze(input)
+      } as typeof freeze
+      Promise.all = function (this: PromiseConstructor, input: Iterable<unknown>) {
+        receivers.add(this)
+        const resolve = Promise.resolve
+        try {
+          Promise.resolve = function (this: PromiseConstructor, item: unknown) {
+            liveResolves++
+            return Reflect.apply(resolve, this, [item])
+          } as typeof resolve
+          return Reflect.apply(all, this, [input])
+        } finally { Promise.resolve = resolve }
+      } as typeof all
+      await session.run('go')
+    } finally {
+      Object.freeze = freeze
+      Promise.all = all
+    }
+    expect(receivers).toEqual(new Set([Object, Promise]))
+    expect(liveResolves).toBeGreaterThan(0)
+  } finally { await runtime.close() }
+})

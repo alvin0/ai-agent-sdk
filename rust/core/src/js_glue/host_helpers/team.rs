@@ -102,7 +102,7 @@ fn attach<J: Js>(js: J, state: &J::Value, options: &J::Value, raw: &J::Value) ->
     js.set(&session_options, "registry", &registry)?;
     let team = js.record(&[("team", js.get(state, "team")?), ("name", name.clone())])?;
     if js.type_of(&role) != super::super::Type::Null {
-        js.set(&team, "role", &role)?;
+        js.define(&team, "role", &role)?;
     }
     for (field, key) in [
         ("description", "description"),
@@ -110,7 +110,7 @@ fn attach<J: Js>(js: J, state: &J::Value, options: &J::Value, raw: &J::Value) ->
         ("tools", "tools"),
     ] {
         if !js.is_undefined(&js.get(&member, field)?) {
-            js.set(&team, key, &js.get(&member, field)?)?;
+            js.define(&team, key, &js.get(&member, field)?)?;
         }
     }
     js.set(&session_options, "team", &team)?;

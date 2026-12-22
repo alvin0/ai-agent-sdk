@@ -38,7 +38,7 @@ pub(in crate::js_glue) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         let dispatch = js.function5(move |[state, first, second, third, _]| {
             Operations { js, state }.method(name, [first, second, third])
         })?;
-        let method = js.call_static(&dispatch, "bind", &[js.undefined(), operations.state.clone()])?;
+        let method = js.bind_private(&dispatch, &[js.undefined(), operations.state.clone()])?;
         let kind = if matches!(name, "status" | "activeCount") {
             "get"
         } else {

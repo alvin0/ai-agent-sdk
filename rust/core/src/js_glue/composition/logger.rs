@@ -220,9 +220,9 @@ impl<J: Js> Logger<J> {
         ])?;
         let scope = self.get("scope")?;
         if !js.is_undefined(&scope) {
-            js.set(&data, "scope", &scope)?;
+            js.define(&data, "scope", &scope)?;
         }
-        js.set(&data, "fields", &fields)?;
+        js.define(&data, "fields", &fields)?;
         self.hook(
             "deepFreeze",
             &[js.record(&[

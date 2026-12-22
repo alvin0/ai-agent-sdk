@@ -34,7 +34,7 @@ fn build<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
             ],
         )
     })?;
-    let adapter_iterator = js.call_static(&adapter_iterator, "bind", &[js.undefined(), stream.clone()])?;
+    let adapter_iterator = js.bind_private(&adapter_iterator, &[js.undefined(), stream.clone()])?;
     let adapter = invoke(
         js,
         &hooks,
@@ -64,7 +64,7 @@ fn build<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
     let version = js.opt_call(&runtime, "providerEndpointPolicyVersion", &[])?;
     if js.equal(&version, &js.number(1.0)) {
         for name in ["endpointPolicy", "endpointTask"] {
-            js.set(&bridge, name, &bridge_action(js, data, name)?)?;
+            js.define(&bridge, name, &bridge_action(js, data, name)?)?;
         }
     }
     Ok(bridge)
@@ -83,10 +83,10 @@ fn bridge_action<J: Js>(js: J, data: &J::Value, action: &'static str) -> JsResul
                 let restore = restore(js, &hooks, last, true)?;
                 let settings = js.record_static(&[("rehydrateError", restore)])?;
                 if !js.is_undefined(&options) {
-                    js.set_static(&settings, "signal", &options)?;
+                    js.define(&settings, "signal", &options)?;
                 }
                 if !js.is_undefined(&error_details) {
-                    js.set_static(&settings, "errorDetails", &error_details)?;
+                    js.define(&settings, "errorDetails", &error_details)?;
                 }
                 operate(js, &data, [input, plain, settings], (true, false))
             }

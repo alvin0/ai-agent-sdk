@@ -155,7 +155,7 @@ impl<J: Js> Flow<J> {
         }
         crate::js_glue::session_hooks::dispatch(js, &js.array(&[js.string("retainedSnapshot"), state, checkpoint])?)
     }
-    fn retained(&self, owner: &J::Value, state: &J::Value) -> JsResult<J> {
+    pub(super) fn retained(&self, owner: &J::Value, state: &J::Value) -> JsResult<J> {
         let js = self.js;
         let checkpoint = js.get(state, "checkpoint")?;
         if js.type_of(&checkpoint) == crate::js_glue::Type::String {
@@ -195,7 +195,7 @@ impl<J: Js> Flow<J> {
             &[owner.clone(), js.get(&layout, "version")?, contents, extra],
         )
     }
-    fn detached(&self, owner: &J::Value, state: &J::Value) -> JsResult<J> {
+    pub(super) fn detached(&self, owner: &J::Value, state: &J::Value) -> JsResult<J> {
         let js = self.js;
         let checkpoint = self.retained(owner, state)?;
         if js.is_undefined(&checkpoint) {

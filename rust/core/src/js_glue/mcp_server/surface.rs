@@ -176,7 +176,7 @@ fn new_server<J: Js>(js: J, hooks: &J::Value, options: &J::Value) -> JsResult<J>
     let settings = js.record(&[("capabilities", js.record(&[("tools", tools)])?)])?;
     let instructions = js.get(options, "instructions")?;
     if !js.is_undefined(&instructions) {
-        js.set(&settings, "instructions", &instructions)?;
+        js.define(&settings, "instructions", &instructions)?;
     }
     js.construct(&js.get(hooks, "McpServer")?, &[identity, settings])
 }

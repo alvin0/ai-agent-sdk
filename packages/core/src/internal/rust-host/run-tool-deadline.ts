@@ -1,3 +1,4 @@
+import { toolFlow } from "./tool-host-contract.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
 
 export interface ToolDeadline {
@@ -13,18 +14,5 @@ export function runToolDeadline<Value>(
   invoke: (signal: AbortSignal, expired: () => boolean, wait: (waiting: boolean) => void) => Value | Promise<Value>,
 ): ToolDeadlineResult<Value> | Promise<ToolDeadlineResult<Value>> {
   const timer = runPipelineTimer(deadline.milliseconds, parent, name, teardown, deadline)
-  const complete = (reply: Awaited<ReturnType<typeof timer.read<Value>>>): ToolDeadlineResult<Value> =>
-    reply.kind === "expired" ? { kind: "timedOut" } : { kind: "result", result: reply.value }
-  let asynchronous = false
-  try {
-    const pending = timer.read(signal => invoke(signal, timer.expired, timer.wait))
-    if (pending instanceof Promise) {
-      asynchronous = true
-      return pending.then(complete).finally(timer.dispose)
-    }
-    return complete(pending)
-  } finally {
-    // Only asynchronous readers transfer ownership of the deadline.
-    if (!asynchronous) timer.dispose()
-  }
+  return toolFlow("deadline", timer, (signal: AbortSignal) => invoke(signal, timer.expired, timer.wait))
 }

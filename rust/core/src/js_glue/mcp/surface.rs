@@ -378,7 +378,7 @@ pub(super) fn read_result<J: Js>(js: J, hooks: &J::Value, result: &J::Value) -> 
             }
             Ok(block)
         })?;
-        let validate = js.call_static(&validate, "bind", &[js.undefined(), check.clone()])?;
+        let validate = js.bind_private(&validate, &[js.undefined(), check.clone()])?;
         js.call_static(&content, "map", &[validate])?
     };
     let output = js.record_static(&[("content", detached)])?;
@@ -387,7 +387,7 @@ pub(super) fn read_result<J: Js>(js: J, hooks: &J::Value, result: &J::Value) -> 
         if !lossless(&structured)? {
             return Err(js.error("TypeError", "MCP structuredContent is not lossless JSON"));
         }
-        js.set_static(&output, "structuredContent", &structured)?;
+        js.define(&output, "structuredContent", &structured)?;
     }
     Ok(output)
 }

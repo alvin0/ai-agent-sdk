@@ -78,7 +78,7 @@ impl<J: Js> Pipeline<J> {
     fn set_if_defined(&self, target: &J::Value, key: &str, value: J::Value) -> JsResult<J, ()> {
         let js = self.js;
         if !js.is_undefined(&value) {
-            js.set(target, key, &value)?;
+            js.define(target, key, &value)?;
         }
         Ok(())
     }
@@ -86,7 +86,7 @@ impl<J: Js> Pipeline<J> {
     fn copy_if_defined(&self, to: &J::Value, from: &J::Value, key: &str) -> JsResult<J, ()> {
         let js = self.js;
         if !js.is_undefined(&js.get(from, key)?) {
-            js.set(to, key, &js.get(from, key)?)?;
+            js.define(to, key, &js.get(from, key)?)?;
         }
         Ok(())
     }

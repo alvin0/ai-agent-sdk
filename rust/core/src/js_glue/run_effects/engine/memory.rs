@@ -99,7 +99,7 @@ impl<J: Js> Run<J> {
         let method = j.get_static(&port, key)?;
         let stringify = self.live_method("JSON", "stringify")?;
         let payload = j.record_static(fields)?;
-        j.set_static(&payload, "stamp", &self.host("runStamp", &[])?)?;
+        j.define(&payload, "stamp", &self.host("runStamp", &[])?)?;
         j.invoke(&method, &port, &[stringify(payload)?])
     }
     fn memory_store(&self, [seed, ..]: Args<J>) -> JsResult<J> {

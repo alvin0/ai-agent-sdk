@@ -198,7 +198,7 @@ fn metadata<J: Js>(js: J, error: &J::Value) -> JsResult<J> {
             }
             let output = js.record(&[("name", name), ("message", message)])?;
             if js.type_of(&code) == Type::String || js.numeric(&code).is_some_and(f64::is_finite) {
-                js.set(&output, "code", &code)?;
+                js.define(&output, "code", &code)?;
             }
             Ok(output)
         } else {

@@ -48,13 +48,13 @@ pub(super) fn next<J: Js>(js: J, [owner, action, work]: [J::Value; 3]) -> JsResu
         );
     }
     let [slot, invocation] = js.read_slots(&action, ["slot", "invocation"])?;
-    let state = js.record_static(&[("owner", owner), ("slot", slot), ("invocation", invocation)])?;
+    let state = js.array(&[owner, slot, invocation])?;
     let promise = live(js, "Promise")?;
     js.construct(&promise, &[bind_shared(js, "around-register", &state, register)?])
 }
 
 fn register<J: Js>(js: J, [state, resolve, reject]: [J::Value; 3]) -> JsResult<J> {
-    let [owner, slot, invocation] = js.read_slots(&state, ["owner", "slot", "invocation"])?;
+    let [owner, slot, invocation] = js.read_slots(&state, ["0", "1", "2"])?;
     let request = js.get_static(&owner, "nextRequest")?;
     js.set_static(
         &owner,
@@ -106,26 +106,71 @@ pub(super) fn post<J: Js>(js: J, [owner, row, work]: [J::Value; 3]) -> JsResult<
     send(js, &owner, row)
 }
 
-// A scheduler packet stays attached to the escaping next and promise
-// callbacks. Do not make separate JS copies of slot and invocation, or
-// bind native functions for the success and rejection paths.
-fn launch<J: Js>(js: J, owner: &J::Value, action: &J::Value, hook: Option<(J::Value, J::Value)>) -> JsResult<J> {
-    let (ready, subscribe, failed) = if hook.is_some() {
-        ("callback", "awaitCallback", "callbackFailed")
+// The action stays live until settlement. In particular, a timer can be
+// armed after launch but before either callback posts its receipt.
+fn settle<J: Js>(js: J, state: &J::Value, value: J::Value, failed: bool) -> JsResult<J> {
+    let [owner, action, hook] = js.read_slots(state, ["0", "1", "2"])?;
+    let hook = js.truthy(&hook);
+    let fields = || js.read_slots(&action, ["slot", "invocation"]);
+    let early = if hook { Some(fields()?) } else { None };
+    let outcome = if failed {
+        let row = named(js, "threw")?;
+        js.spread(&row, js.call_static(&js.get_static(&owner, "cap")?, "fault", &[value])?)?;
+        row
+    } else if hook {
+        js.record_static(&[("kind", js.string("returned")), ("result", value)])?
     } else {
-        ("body", "awaitBody", "bodyFailed")
+        value
     };
+    let [slot, invocation] = match early {
+        Some(fields) => fields,
+        None => fields()?,
+    };
+    let (kind, key) = if hook {
+        ("callback", "value")
+    } else {
+        ("body", "outcome")
+    };
+    let receipt = js.record_static(&[("kind", js.string(kind)), ("invocation", invocation), (key, outcome)])?;
+    let row = js.record_static(&[("slot", slot.clone()), ("receipt", receipt)])?;
+    let work = js.call_static(&js.get_static(&owner, "timed")?, "get", &[slot])?;
+    post(js, [owner, row, work])
+}
+
+fn launch<J: Js>(js: J, owner: &J::Value, action: &J::Value, hook: Option<(J::Value, J::Value)>) -> JsResult<J> {
+    // A private tuple remains reachable only through the settlement callbacks.
+    let state = js.array(&[owner.clone(), action.clone(), js.boolean(hook.is_some())])?;
     let run = || {
         let output = match hook {
-            Some((policy, method)) => js.call_static(owner, "invoke", &[action.clone(), policy, method])?,
-            None => js.call_static(owner, "execute", std::slice::from_ref(action))?,
+            Some((policy, method)) => invoke_hook(js, owner, action, (policy, method))?,
+            None => {
+                let cap = js.get_static(owner, "cap")?;
+                let execute = js.get_static(&cap, "execute")?;
+                js.invoke(&execute, &cap, &[js.get_static(action, "args")?])
+                    .or_else(|err| js.member_failure(&execute, "capability.execute", err))?
+            }
         };
         if !js.is_instance(&output, &live(js, "Promise")?)? {
-            return js.call_static(owner, ready, &[action.clone(), output]);
+            return settle(js, &state, output, false);
         }
-        js.call_static(owner, subscribe, &[action.clone(), output])
+        let pending = js.call_static(
+            &output,
+            "then",
+            &[
+                bind_shared(js, "around-success", &state, |js, [state, value, _]| {
+                    settle(js, &state, value, false)
+                })?,
+                bind_shared(js, "around-failure", &state, |js, [state, error, _]| {
+                    settle(js, &state, error, true)
+                })?,
+            ],
+        )?;
+        let timed = js.get_static(owner, "timed")?;
+        let get = js.get_static(&timed, "get")?;
+        let work = js.invoke(&get, &timed, &[js.get_static(action, "slot")?])?;
+        js.call_static(owner, "trackHost", &[js.opt_get_static(&work, "pending")?, pending])
     };
-    run().or_else(|error| js.call_static(owner, failed, &[action.clone(), js.caught(error)?]))
+    run().or_else(|error| settle(js, &state, js.caught(error)?, true))
 }
 
 fn stop<J: Js>(js: J, [state, reason, _]: [J::Value; 3]) -> JsResult<J> {
@@ -163,12 +208,20 @@ fn expired<J: Js>(js: J, state: &J::Value, failure: Option<J::Value>) -> JsResul
     )
 }
 
-pub(super) fn watch<J: Js>(js: J, [state, timer, _]: [J::Value; 3]) -> JsResult<J> {
+pub(super) fn watch<J: Js>(js: J, [owner, state, timer]: [J::Value; 3]) -> JsResult<J> {
     js.prefer_named_properties();
-    // Once a timer has been armed, every completion must check for
-    // cancellation, including callbacks already in flight.
-    let owner = js.get_object_static(&state, "owner")?;
-    js.set_static(&owner, "post", &js.get_object_static(&owner, "postTimed")?)?;
+    let work = js.record_static(&[
+        ("root", js.get_static(&state, "root")?),
+        ("pending", js.new_instance("Set", &[])?),
+        ("cancel", js.get_static(&owner, "noop")?),
+    ])?;
+    js.call_static(
+        &js.get_static(&owner, "timed")?,
+        "set",
+        &[js.get_static(&state, "slot")?, work.clone()],
+    )?;
+    js.write_slot(&state, "work", &work)?;
+    js.write_slot(&state, "owner", &owner)?;
     let cancel = js.call_static(
         &timer,
         "watch",
@@ -182,4 +235,22 @@ pub(super) fn watch<J: Js>(js: J, [state, timer, _]: [J::Value; 3]) -> JsResult<
     )?;
     js.set_static(&js.get_object_static(&state, "work")?, "cancel", &cancel)?;
     Ok(js.undefined())
+}
+
+// run-tool-around.ts:32-38. Read both callees before producing the context.
+// The host supplies an ordinary, constructible next() retaining the action.
+fn invoke_hook<J: Js>(js: J, owner: &J::Value, action: &J::Value, (policy, hook): (J::Value, J::Value)) -> JsResult<J> {
+    let promise = live(js, "Promise")?;
+    let resolve = js.get_static(&promise, "resolve")?;
+    let method = js.get_static(&hook, "call")?;
+    let cap = js.get_object_static(owner, "cap")?;
+    let context = js.get_static(&cap, "context")?;
+    let input = js
+        .invoke(&context, &cap, &[js.get_static(action, "args")?])
+        .or_else(|err| js.member_failure(&context, "capability.context", err))?;
+    let next = js.call_static(owner, "continuation", std::slice::from_ref(action))?;
+    let result = js
+        .invoke(&method, &hook, &[policy, input, next])
+        .or_else(|err| js.member_failure(&method, "hook.call", err))?;
+    js.invoke(&resolve, &promise, &[result])
 }

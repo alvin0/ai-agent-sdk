@@ -41,7 +41,7 @@ impl<J: Js> Round<J> {
                 state,
             })
         })?;
-        js.call(&callback, "bind", &[js.undefined(), state.clone()])
+        js.bind_private(&callback, &[js.undefined(), state.clone()])
     }
 }
 
@@ -157,7 +157,7 @@ impl<J: Js> Effects<J> {
             let input = round.before_step_input(&context, &args)?;
             js.invoke(&hook, &js.undefined(), &[input])
         })?;
-        js.call(&callback, "bind", &[js.undefined(), context.clone(), hook])
+        js.bind_private(&callback, &[js.undefined(), context.clone(), hook])
     }
 
     fn run_optional(&self, hook: J::Value, [signal, options]: [J::Value; 2], name: &str) -> JsResult<J> {
@@ -235,13 +235,13 @@ impl<J: Js> Round<J> {
             ("phase", js.get(context, "phase")?),
         ])?;
         if js.truthy(&js.get(&position, "finalizing")?) {
-            js.set(&input, "finalizing", &js.boolean(true))?;
+            js.define(&input, "finalizing", &js.boolean(true))?;
         }
-        js.set(&input, "messages", &self.live_messages(context)?)?;
-        js.set(&input, "snapshot", &js.call(&self.history(context)?, "snapshot", &[])?)?;
-        js.set(&input, "signal", &js.get(args, "signal")?)?;
+        js.define(&input, "messages", &self.live_messages(context)?)?;
+        js.define(&input, "snapshot", &js.call(&self.history(context)?, "snapshot", &[])?)?;
+        js.define(&input, "signal", &js.get(args, "signal")?)?;
         self.if_present(&input, "logger", js.get(&js.get(context, "options")?, "logger")?)?;
-        js.set(&input, "emit", &js.get(context, "emitMaintenance")?)?;
+        js.define(&input, "emit", &js.get(context, "emitMaintenance")?)?;
         Ok(input)
     }
 }

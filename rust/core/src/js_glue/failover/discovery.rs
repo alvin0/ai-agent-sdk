@@ -54,7 +54,7 @@ impl<J: Js> Discovery<J> {
             .hook("createRustHost", &[js.record(&[("callbacks", callbacks)])?])?;
         let config = js.record(&[("opaqueErrors", js.boolean(true))])?;
         if matches!(self.query.operation, Operation::Prepare) {
-            js.set(&config, "describeCallbackError", &self.describe()?)?;
+            js.define(&config, "describeCallbackError", &self.describe()?)?;
         }
         scope
             .wait_result(Ok(self.failover.hook("runRustTask", &[task, host, config])?))

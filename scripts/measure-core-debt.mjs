@@ -6,6 +6,8 @@ import { measure } from './measure-rust-share.mjs'
 const entries = [
   ["internal/rust-host/host-executor.ts", "Execute bound host primitives and track pending promises."],
   ["internal/rust-host/drive-managed-member.ts", "Connect observer promises to Rust member completion actions."],
+  ["internal/rust-host/drive-frame.ts",
+    "Create the promise of a session drive and the JS-owned frame its two reactions resume."],
   ["agent/tool/generated-control.ts",
     "Maintain weak identity brands for SDK controls."],
   ["internal/rust-host/tool-capture.ts",

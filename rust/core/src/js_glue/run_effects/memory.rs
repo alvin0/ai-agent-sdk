@@ -84,7 +84,7 @@ fn result<J: Js>(js: J, value: J::Value, load: bool, request: &J::Value) -> JsRe
     if load {
         let value = field(js, &value, "snapshot", false)?;
         let data = snapshot(js, &value, &js.get_static(request, "maxItems")?)?;
-        js.set_static(&result, "snapshot", &data)?;
+        js.define(&result, "snapshot", &data)?;
     }
     Ok(result)
 }

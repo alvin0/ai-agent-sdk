@@ -18,7 +18,7 @@ impl<J: Js> Owner<J> {
         let result = (|| {
             let options = js.record(&[("timeoutMs", self.get("closeTimeoutMs")?)])?;
             if !js.is_undefined(&signal) {
-                js.set(&options, "signal", &signal)?;
+                js.define(&options, "signal", &signal)?;
             }
             let quiescence = self.call("operations", "beginClose", &[options])?;
             self.call("observation", "stopAdmission", &[])?;
@@ -83,8 +83,8 @@ impl<J: Js> Closing<J> {
         let quiescence = scope.wait_result(self.get("quiescence")).await?;
         let result = js.record(&[("state", js.string("closed"))])?;
         js.spread(&result, quiescence)?;
-        js.set(&result, "components", &freeze(js, self.get("components")?)?)?;
-        js.set(&result, "observationHealth", &owner.call("observation", "health", &[])?)?;
+        js.define(&result, "components", &freeze(js, self.get("components")?)?)?;
+        js.define(&result, "observationHealth", &owner.call("observation", "health", &[])?)?;
         freeze(js, result)
     }
 

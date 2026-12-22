@@ -46,7 +46,7 @@ impl<J: Js> Channel<J> {
                     _ => channel.deliver(first, second),
                 }
             })?;
-            js.set(&api, method, &callback)?;
+            js.define(&api, method, &callback)?;
         }
         Ok(api)
     }

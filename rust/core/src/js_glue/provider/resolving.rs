@@ -69,7 +69,7 @@ impl<J: Js> Resolving<J> {
             let prepare = prepare.clone();
             promise(js, |scope| state.setup(scope, [callbacks, signal, prepare]))
         })?;
-        let setup = js.call_static(&setup, "bind", &[js.undefined(), callbacks.clone()])?;
+        let setup = js.bind_private(&setup, &[js.undefined(), callbacks.clone()])?;
         js.call_static(callbacks, "set", &[js.string("setup"), setup])?;
         Ok(())
     }

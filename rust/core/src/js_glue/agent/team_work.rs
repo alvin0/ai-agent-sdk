@@ -93,11 +93,7 @@ impl<J: Js> Work<J> {
             }
             Ok(js.undefined())
         })?;
-        let clear = js.call(
-            &clear,
-            "bind",
-            &[js.undefined(), settlements, member, completion.clone()],
-        )?;
+        let clear = js.bind_private(&clear, &[js.undefined(), settlements, member, completion.clone()])?;
         js.call(&completion, "then", &[clear.clone(), clear])?;
         Ok(js.undefined())
     }
@@ -168,11 +164,7 @@ impl<J: Js> Work<J> {
         let pending = self.helper("runWakeLoop", &[member.clone(), signal, self.get("options")?])?;
         let ticket = js.record(&[("member", member.clone()), ("controller", controller)])?;
         let callback = js.function(move |[work, ticket, _]| Self::finish_wake(js, work, ticket))?;
-        let callback = js.call(
-            &callback,
-            "bind",
-            &[js.undefined(), self.instance.clone(), ticket.clone()],
-        )?;
+        let callback = js.bind_private(&callback, &[js.undefined(), self.instance.clone(), ticket.clone()])?;
         let task = js.call(&pending, "finally", &[callback])?;
         js.set(&ticket, "task", &task)?;
         js.set(&member, "wakeTask", &task)?;
@@ -222,13 +214,13 @@ fn abortable<J: Js>(js: J, pending: J::Value, signal: &J::Value) -> JsResult<J> 
         } = Deferred::new(js)?;
         let abort =
             js.function(move |[signal, reject, _]| js.invoke(&reject, &js.undefined(), &[js.get(&signal, "reason")?]))?;
-        let abort = js.call(&abort, "bind", &[js.undefined(), signal.clone(), reject.clone()])?;
+        let abort = js.bind_private(&abort, &[js.undefined(), signal.clone(), reject.clone()])?;
         js.listen(signal, &abort)?;
         let cleanup = js.function(move |[signal, abort, _]| {
             js.unlisten(&signal, &abort)?;
             Ok(js.undefined())
         })?;
-        let cleanup = js.call(&cleanup, "bind", &[js.undefined(), signal.clone(), abort])?;
+        let cleanup = js.bind_private(&cleanup, &[js.undefined(), signal.clone(), abort])?;
         let settled = js.call(&pending, "then", &[resolve, reject])?;
         js.call(&settled, "finally", &[cleanup])?;
         Ok(promise)

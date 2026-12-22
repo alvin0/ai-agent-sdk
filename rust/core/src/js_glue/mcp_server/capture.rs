@@ -19,13 +19,13 @@ pub(super) fn definition<J: Js>(js: J, source: &J::Value, hooks: J::Value) -> Js
     let max_output = limit(js, source, &defaults, ("maxResponseBytes", "maxOutputBytes"))?;
     let options = js.record(&[("name", id), ("version", js.string("1.0.0"))])?;
     if !js.is_undefined(&logger) {
-        js.set(&options, "logger", &logger)?;
+        js.define(&options, "logger", &logger)?;
     }
     if !js.is_undefined(&tools) {
-        js.set(&options, "tools", &tools)?;
+        js.define(&options, "tools", &tools)?;
     }
-    js.set(&options, "maxInputBytes", &max_input)?;
-    js.set(&options, "maxOutputBytes", &max_output)?;
+    js.define(&options, "maxInputBytes", &max_input)?;
+    js.define(&options, "maxOutputBytes", &max_output)?;
     let options = freeze(js, options)?;
     let preferred = freeze(js, js.record(&[("agents", agents)])?)?;
     js.call(&hooks, "attachPreferredState", &[options.clone(), preferred])?;

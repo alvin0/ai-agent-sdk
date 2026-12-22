@@ -1,3 +1,4 @@
+import { toolFlow } from "./tool-host-contract.ts"
 import type { Wave, Receipt, Accepted } from "./run-receipts.ts"
 export type { Wave, Receipt, Accepted } from "./run-receipts.ts"
 import type { LifecycleHooksConfig } from "./agent-hook-registry.ts"
@@ -25,55 +26,20 @@ type HookCapture = readonly [
   HookEventName, CapturedRegistration["onFailure"], unknown, unknown, number | undefined,
 ]
 
-// Keep opaque handles out of JSON, including objects with custom toJSON.
-function scalar(value: unknown) {
-  return value === undefined || typeof value === "string" || typeof value === "boolean" ? value : {}
-}
+type Registration = { callbacks: CapturedRegistration[]; metadata: HookCapture[] }
 
-/** One positional callback table. Rust assigns the corresponding HookId and
- * interprets the pattern, failure behavior and timeout on registry admission. */
 export function captureLifecycle(config: LifecycleHooksConfig) {
-  const callbacks: CapturedRegistration[] = []
-  const metadata: HookCapture[] = []
-  for (const source of captureHookSources(config)) {
-    for (const [event, rows] of Object.entries(source) as [HookEventName, readonly CapturedRegistration[]][]) {
-      for (const row of rows) {
-        const { onFailure, async: background, matcher, timeoutMs } = row
-        callbacks.push(row)
-        metadata.push([event, onFailure, scalar(background), scalar(matcher), timeoutMs])
-      }
-    }
-  }
-  return lifecycleInstance({ callbacks, metadata })
+  return lifecycleInstance(toolFlow<Registration>("registerHooks", captureHookSources(config)))
 }
 
-// Worker templates share callback identities, but each session has its own background receipts.
-export function lifecycleInstance({ callbacks, metadata }: {
-  callbacks: CapturedRegistration[]; metadata: HookCapture[]
-}) {
-  // The session signal survives individual runs. A reset installs a fresh capture.
-  let controller: AbortController | undefined
-  let closed = false
-  let ready: Receipt[] | undefined
+export function lifecycleInstance({ callbacks, metadata }: Registration) {
+  const state = { ready: undefined, controller: undefined, closed: false }
   return {
     callbacks, metadata,
-    get signal(): AbortSignal | undefined {
-      if (!closed) controller ??= new AbortController()
-      return controller?.signal
-    },
-    completeBackground(receipt: Receipt) {
-      if (!closed) (ready ??= []).push(receipt)
-    },
-    drain() {
-      const batch = ready
-      ready = undefined
-      return batch
-    },
-    close() {
-      closed = true
-      controller?.abort()
-      ready = undefined
-    },
+    get signal(): AbortSignal | undefined { return toolFlow("hookInbox", state, "signal") },
+    completeBackground(receipt: Receipt) { toolFlow("hookInbox", state, "complete", receipt) },
+    drain(): Receipt[] | undefined { return toolFlow("hookInbox", state, "drain") },
+    close() { toolFlow("hookInbox", state, "close") },
   }
 }
 

@@ -20,7 +20,7 @@ impl<J: Js> Pool<J> {
         });
         for action in ["unhold", "hold", "release"] {
             let lease = Rc::clone(&state);
-            js.set(&obj, action, &js.function(move |_| lease.act(action))?)?;
+            js.define(&obj, action, &js.function(move |_| lease.act(action))?)?;
         }
         Ok(obj)
     }

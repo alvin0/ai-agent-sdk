@@ -11,15 +11,32 @@ impl<J: Js> Run<J> {
         if j.nullish(&reason) {
             reason = j.new_instance("Error", &[j.string("Tool continuation is complete")])?;
         }
-        self.host(
-            "releaseAround",
-            &[
-                previous,
-                reason,
-                self.field("leases", "forget")?,
-                self.bind(|s, _| s.teardown())?,
-            ],
-        )
+        // run-effect-lifetime.ts releaseAround: close before cancelling children.
+        j.call_static(
+            &j.get_static(&previous, "port")?,
+            "close",
+            std::slice::from_ref(&reason),
+        )?;
+        let scope = j.get_static(&previous, "scope")?;
+        j.call_labeled(
+            &j.get_static(&scope, "controller")?,
+            ("abort", "previous.scope.controller.abort"),
+            &[reason],
+        )?;
+        j.call_static(&scope, "dispose", &[])?;
+        crate::js_glue::iterable::for_each(j, &j.get_static(&previous, "capabilities")?, |pair| {
+            let [id, cap] = j.read_slots(&pair, ["0", "1"])?;
+            self.lease("forget", &[j.get_static(&cap, "slot")?, id]).map(drop)
+        })?;
+        let active = j.get_static(&previous, "active")?;
+        if j.truthy(&j.get_static(&active, "size")?) {
+            self.host(
+                "settleTools",
+                &[active, j.get_static(&scope, "signal")?, self.teardown()?],
+            )
+        } else {
+            Ok(j.undefined())
+        }
     }
     pub(super) fn detached(&self, [ticket, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -58,7 +75,18 @@ impl<J: Js> Run<J> {
         if !j.is_undefined(&self.close_around()?) {
             return Err(j.error("Error", "An around-tool wave is still executing"));
         }
-        let owner = self.host("aroundLease", &[self.get("signal")?])?;
+        let signal = self.get("signal")?;
+        let controller = j.new_instance("AbortController", &[])?;
+        let deadlines = j.new_instance("Map", &[])?;
+        let capabilities = j.new_instance("Map", &[])?;
+        let scope = j.record_static(&[("controller", controller.clone())])?;
+        j.spread(&scope, self.host("runAbortScope", &[controller, signal])?)?;
+        let owner = j.record_static(&[
+            ("deadlines", deadlines),
+            ("capabilities", capabilities),
+            ("scope", scope),
+            ("active", j.new_instance("Set", &[])?),
+        ])?;
         let calls = self.child(&[("wave", owner.clone())])?;
         let port = self.host(
             "runToolAround",
@@ -184,8 +212,8 @@ impl<J: Js> Run<J> {
         let mut entry = self.lease("capability", std::slice::from_ref(&id))?;
         let timer = self.timer(&slot)?;
         if !j.is_undefined(&timer) {
-            let copy = self.copy(entry.clone(), &[])?;
-            let context = self.copy(j.get_static(&entry, "context")?, &[])?;
+            let copy = self.host("copy", std::slice::from_ref(&entry))?;
+            let context = self.host("copy", &[j.get_static(&entry, "context")?])?;
             j.set_static(&context, "signal", &j.get_static(&timer, "signal")?)?;
             j.set_static(&copy, "context", &context)?;
             entry = copy;

@@ -43,8 +43,13 @@ pub trait Js: Copy + 'static {
         if self.type_of(method) == Type::Function {
             return Err(error);
         }
-        // The call site supplies its full source expression. Never re-read the receiver.
-        Err(self.error("TypeError", &format!("{label} is not a function")))
+        let Some(diagnostic) = self.member_diagnostic(None) else {
+            return Err(error);
+        };
+        // Only the failed, non-callable path needs a stable source label.
+        let constructor = self.get_static(&diagnostic, "TypeError")?;
+        let message = self.string(&format!("{label} is not a function"));
+        Err(self.throw(self.construct(&constructor, &[message])?))
     }
 
     fn global(self) -> JsResult<Self>;
@@ -100,6 +105,7 @@ pub trait Js: Copy + 'static {
     fn set_static(self, target: &Self::Value, key: &'static str, value: &Self::Value) -> JsResult<Self, ()> {
         self.set(target, key, value)
     }
+    fn bind_private(self, function: &Self::Value, args: &[Self::Value]) -> JsResult<Self>;
     fn invoke(self, function: &Self::Value, receiver: &Self::Value, args: &[Self::Value]) -> JsResult<Self>;
     fn construct(self, function: &Self::Value, args: &[Self::Value]) -> JsResult<Self>;
     fn function(self, callback: impl Fn([Self::Value; 3]) -> JsResult<Self> + 'static) -> JsResult<Self>;
@@ -125,7 +131,7 @@ pub trait Js: Copy + 'static {
             let supplied = if js.truthy(&trap) { args } else { first };
             callback(js, data, &js.elements(&supplied)?)
         })?;
-        let bind = |trap| js.call_static(&deliver, "bind", &[js.undefined(), data.clone(), js.boolean(trap)]);
+        let bind = |trap| js.bind_private(&deliver, &[js.undefined(), data.clone(), js.boolean(trap)]);
         let target = bind(false)?;
         let apply = bind(true)?;
         let callable = js.new_instance("Proxy", &[target, js.record(&[("apply", apply)])?])?;
@@ -134,7 +140,7 @@ pub trait Js: Copy + 'static {
         }
         let mut args = vec![js.undefined()];
         args.extend_from_slice(slots);
-        js.call_static(&callable, "bind", &args)
+        js.bind_private(&callable, &args)
     }
 
     fn scoped_function(
@@ -205,14 +211,14 @@ pub trait Js: Copy + 'static {
         self.construct(&self.global_value(key)?, args)
     }
 
+    fn define(self, target: &Self::Value, key: &str, value: &Self::Value) -> JsResult<Self, ()>;
     fn record(self, fields: &[(&str, Self::Value)]) -> JsResult<Self> {
         let object = self.object()?;
         for (key, value) in fields {
-            self.set(&object, key, value)?;
+            self.define(&object, key, value)?;
         }
         Ok(object)
     }
-
     fn record_static(self, fields: &[(&'static str, Self::Value)]) -> JsResult<Self> {
         self.record(fields)
     }
@@ -220,7 +226,7 @@ pub trait Js: Copy + 'static {
     fn copy_defined(self, target: &Self::Value, source: &Self::Value, keys: &[&str]) -> JsResult<Self, ()> {
         for key in keys {
             if !self.is_undefined(&self.get(source, key)?) {
-                self.set(target, key, &self.get(source, key)?)?;
+                self.define(target, key, &self.get(source, key)?)?;
             }
         }
         Ok(())

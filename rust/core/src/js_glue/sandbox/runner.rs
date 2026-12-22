@@ -48,7 +48,7 @@ fn attempt<J: Js>(js: J, hooks: &J::Value, [program, args, timeout]: [J::Value; 
     let execute = || {
         let settings = js.record(&[("timeout", timeout)])?;
         if probe == Probe::Version {
-            js.set(&settings, "encoding", &js.string("utf8"))?;
+            js.define(&settings, "encoding", &js.string("utf8"))?;
         }
         let stdio = match probe {
             Probe::Version => js.array(&["ignore", "pipe", "pipe"].map(|mode| js.string(mode)))?,
@@ -57,8 +57,8 @@ fn attempt<J: Js>(js: J, hooks: &J::Value, [program, args, timeout]: [J::Value; 
             }
             Probe::Seatbelt => js.string("ignore"),
         };
-        js.set(&settings, "stdio", &stdio)?;
-        js.set(&settings, "windowsHide", &js.boolean(true))?;
+        js.define(&settings, "stdio", &stdio)?;
+        js.define(&settings, "windowsHide", &js.boolean(true))?;
         let args = if probe == Probe::Version {
             args
         } else {

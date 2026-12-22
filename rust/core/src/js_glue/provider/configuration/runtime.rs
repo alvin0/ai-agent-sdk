@@ -269,7 +269,7 @@ fn discovery_call<J: Js>(js: J, discover: &J::Value, input: &J::Value, no_signal
         ("signal", if js.nullish(&signal) { no_signal.clone() } else { signal }),
     ])?;
     if !js.is_undefined(&js.get_static(input, "context")?) {
-        js.set_static(&forwarded, "context", &js.get_static(input, "context")?)?;
+        js.define(&forwarded, "context", &js.get_static(input, "context")?)?;
     }
     js.invoke(discover, &js.undefined(), &[forwarded])
 }

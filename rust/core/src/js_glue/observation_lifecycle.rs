@@ -89,7 +89,7 @@ fn report<J: Js>(js: J, state: &J::Value, error: J::Value) -> JsResult<J> {
         let key = js.text(&js.get(&state, "failure")?).unwrap_or_default();
         js.opt_call(&js.get(&state, "options")?, &key, &[error])
     })?;
-    let bound = js.call(&notify, "bind", &[js.undefined(), error])?;
+    let bound = js.bind_private(&notify, &[js.undefined(), error])?;
     if let Err(failure) = borrow(js, &js.get(state, "hooks")?, &js.string("lifecycleFailure"), bound) {
         js.caught(failure)?;
     }

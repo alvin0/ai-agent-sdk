@@ -152,15 +152,15 @@ fn plugin<J: Js>(js: J, hooks: &J::Value, options: J::Value, composed: bool) -> 
             )?;
             Ok(js.undefined())
         })?;
-        js.set(&definition, "setup", &setup)?;
+        js.define(&definition, "setup", &setup)?;
         return freeze(js, definition);
     }
-    js.set(&definition, "family", &family)?;
-    js.set(&definition, "routes", &routes)?;
+    js.define(&definition, "family", &family)?;
+    js.define(&definition, "routes", &routes)?;
     let model = js.get(&options, "defaultModel")?;
     if !js.is_undefined(&model) {
         let model = default_model(js, hooks, model, routes)?;
-        js.set(&definition, "defaultModel", &model)?;
+        js.define(&definition, "defaultModel", &model)?;
     }
     let setup = callback_with(js, &js.array(&[hooks.clone(), options])?, |js, state, args| {
         let registrar = args.first().cloned().unwrap_or_else(|| js.undefined());
@@ -171,7 +171,7 @@ fn plugin<J: Js>(js: J, hooks: &J::Value, options: J::Value, composed: bool) -> 
             Ok(js.undefined())
         })
     })?;
-    js.set(&definition, "setup", &setup)?;
+    js.define(&definition, "setup", &setup)?;
     js.call(hooks, "defineModelProviderPlugin", &[definition])
 }
 

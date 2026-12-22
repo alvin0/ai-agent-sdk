@@ -27,12 +27,12 @@ impl<J: Js> Call<J> {
             ("durationMs", js.number(summary.duration)),
         ])?;
         self.set_optional(&end_data, "finishReason", self.reason.borrow().clone())?;
-        js.set(&end_data, "dispatchState", &self.attempt_dispatch(&attempts)?)?;
-        js.set(&end_data, "coverage", &summary.coverage)?;
+        js.define(&end_data, "dispatchState", &self.attempt_dispatch(&attempts)?)?;
+        js.define(&end_data, "coverage", &summary.coverage)?;
         let reported = js.object()?;
         js.spread(&reported, summary.reported.clone())?;
-        js.set(&end_data, "reported", &reported)?;
-        js.set(&end_data, "attemptCount", &js.get(&attempts, "length")?)?;
+        js.define(&end_data, "reported", &reported)?;
+        js.define(&end_data, "attemptCount", &js.get(&attempts, "length")?)?;
         let event = js.call(&self.host, "makeEvent", &[js.string("end"), end_data])?;
         let mode = self.get("mode")?;
         let owner = js.get(&self.get("effectiveContext")?, "terminalCheckpointOwner")?;
@@ -140,29 +140,29 @@ impl<J: Js> Call<J> {
         for key in ["providerFamily", "providerPluginId"] {
             self.set_optional(&report, key, Some(js.get(&input, key)?))?;
         }
-        js.set(&report, "model", &js.get(&options, "model")?)?;
-        js.set(&report, "status", &js.string(self.status.get()))?;
-        js.set(&report, "startedAt", &self.get("startedAt")?)?;
-        js.set(&report, "endedAt", ended)?;
-        js.set(&report, "durationMs", &js.number(summary.duration))?;
+        js.define(&report, "model", &js.get(&options, "model")?)?;
+        js.define(&report, "status", &js.string(self.status.get()))?;
+        js.define(&report, "startedAt", &self.get("startedAt")?)?;
+        js.define(&report, "endedAt", ended)?;
+        js.define(&report, "durationMs", &js.number(summary.duration))?;
         if let Some(first) = self.first_output.get() {
             let started = self.number(&self.get("startedMonotonic")?);
             let first = call_first_output_ms(started, first, summary.duration);
-            js.set(&report, "firstOutputMs", &js.number(first))?;
+            js.define(&report, "firstOutputMs", &js.number(first))?;
         }
         self.set_optional(&report, "finishReason", self.reason.borrow().clone())?;
-        js.set(&report, "dispatchState", &self.attempt_dispatch(&attempts)?)?;
-        js.set(&report, "coverage", &summary.coverage)?;
-        js.set(&report, "reported", &summary.reported)?;
+        js.define(&report, "dispatchState", &self.attempt_dispatch(&attempts)?)?;
+        js.define(&report, "coverage", &summary.coverage)?;
+        js.define(&report, "reported", &summary.reported)?;
         self.add_report_attempts(&report, attempts, &summary.coverage)?;
         let authoritative = !summary.overflow
             && (self.is(&summary.coverage, "complete") || self.is(&summary.coverage, "not-applicable"));
-        js.set(&report, "authoritative", &js.boolean(authoritative))?;
+        js.define(&report, "authoritative", &js.boolean(authoritative))?;
         let delivery = self.hook(
             "deliverySummary",
             &[self.get("port")?, self.get("mode")?, self.get("tracker")?],
         )?;
-        js.set(&report, "delivery", &delivery)?;
+        js.define(&report, "delivery", &delivery)?;
         self.set_optional(&report, "error", self.error.borrow().clone())?;
         self.hook("trackUsageReportRow", &[self.hook("deepFreeze", &[report])?])
     }
@@ -182,7 +182,7 @@ impl<J: Js> Call<J> {
 
     fn set_optional(&self, target: &J::Value, key: &str, value: Option<J::Value>) -> JsResult<J, ()> {
         if let Some(value) = value.filter(|value| !self.js.is_undefined(value)) {
-            self.js.set(target, key, &value)?;
+            self.js.define(target, key, &value)?;
         }
         Ok(())
     }

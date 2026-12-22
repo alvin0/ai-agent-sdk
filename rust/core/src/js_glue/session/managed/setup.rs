@@ -3,6 +3,7 @@
 use super::{Js, JsResult, Live, Scope, from_ref};
 use crate::js_glue::sync_policy::{decode, default_fault, encode};
 use serde_json::{Value, json};
+pub(in crate::js_glue::session) mod capture;
 mod session;
 
 struct Setup<J: Js> {
@@ -43,15 +44,20 @@ impl<J: Js> Setup<J> {
     fn get(&self, key: &str) -> JsResult<J> {
         self.live.team.js.get(&self.input, key)
     }
-    async fn run(mut self, job: Scope<J>) -> JsResult<J> {
+    async fn run(mut self, mut job: Scope<J>) -> JsResult<J> {
         let js = self.live.team.js;
-        let start = js.call_static(&self.port, "begin", from_ref(&self.member))?;
+        let start = self.begin()?;
+        // The batch ports return internal promises. Keep user factory results
+        // on the ordinary reaction path, including custom thenables.
+        job.channel = self.live.team.completions.clone();
         let cmd = job.wait_result(Ok(start)).await?;
-        let scope = self
-            .live
-            .host("workerSetupScope", &[self.parent.clone(), js.get(&cmd, "timeoutMs")?])?;
-        let signal = js.get(&scope, "signal")?;
-        let timer = js.get(&scope, "deadline")?;
+        job.channel = None;
+        let scope = self.live.host(
+            "workerSetupScope",
+            &[self.parent.clone(), js.get_static(&cmd, "timeoutMs")?],
+        )?;
+        let signal = js.get_static(&scope, "signal")?;
+        let timer = js.get_static(&scope, "deadline")?;
         // Preparation precedes outcome construction. A throwing getter can
         // leave both a session to release and an exception to propagate.
         let (outcome, failure) = match self.prepare(&job, &cmd, &signal).await {
@@ -61,13 +67,16 @@ impl<J: Js> Setup<J> {
                 (self.failure(&cause), Some(cause))
             }
         };
-        js.call(&scope, "dispose", &[])?;
+        js.call_static(&scope, "dispose", &[])?;
+        drop((scope, signal));
         let outcome = outcome?;
         let completion = async {
             let pending = self.finish(&cmd, self.prepared.as_ref(), outcome)?;
+            drop(cmd);
+            job.channel = self.live.team.completions.clone();
             let result = job.wait_result(Ok(pending)).await?;
             let plan = if js.has(&result, "settlement")? {
-                js.get(&result, "settlement")?
+                js.get_static(&result, "settlement")?
             } else {
                 self.failure_plan(&result, failure.is_some(), &timer)?
             };
@@ -85,8 +94,8 @@ impl<J: Js> Setup<J> {
     }
     fn failure_plan(&self, result: &J::Value, thrown: bool, deadline: &J::Value) -> JsResult<J> {
         let js = self.live.team.js;
-        let aborted = js.get(&self.parent, "aborted")?;
-        let timer = !js.nullish(&js.opt_get(deadline, "reason")?);
+        let aborted = js.get_static(&self.parent, "aborted")?;
+        let timer = !js.nullish(&js.opt_get_static(deadline, "reason")?);
         let optional = |key| {
             if js.has(result, key)? {
                 js.get(result, key)
@@ -94,7 +103,7 @@ impl<J: Js> Setup<J> {
                 Ok(js.undefined())
             }
         };
-        let kind = js.get(result, "kind")?;
+        let kind = js.get_static(result, "kind")?;
         let expired = optional("expired")?;
         let message = optional("message")?;
         worker_policy(
@@ -115,11 +124,16 @@ impl<J: Js> Setup<J> {
     fn settle(&self, failure: Option<J::Value>, completion: (J::Value, J::Value), timer: J::Value) -> JsResult<J> {
         let js = self.live.team.js;
         let (result, plan) = completion;
-        if js.truthy(&js.get(&plan, "release")?) {
+        if js.truthy(&js.get_static(&plan, "release")?) {
             self.release(self.prepared.as_ref())?;
         }
-        let key = js.get(&js.get(&plan, "action")?, "key")?;
+        let key = js.get_static(&js.get_static(&plan, "action")?, "key")?;
         if js.equal(&key, &js.string("ready")) {
+            let launch = js.get_static(&result, "launch")?;
+            if !js.is_undefined(&launch) && !js.equal(&js.get_static(&launch, "slot")?, &self.member) {
+                self.release(self.prepared.as_ref())?;
+                return Err(js.error("Error", "Invalid Rust worker setup receipt batch"));
+            }
             let p = self
                 .prepared
                 .as_ref()
@@ -139,7 +153,7 @@ impl<J: Js> Setup<J> {
         let args = js.array(&[
             js.string("workerSetup"),
             cause.clone(),
-            js.get(&self.parent, "aborted")?,
+            js.get_static(&self.parent, "aborted")?,
         ])?;
         crate::js_glue::diagnostic_error::dispatch(js, &args)
     }
@@ -148,21 +162,9 @@ impl<J: Js> Setup<J> {
         if let Some(p) = prepared
             && !js.equal(&p.agent, &self.get("host")?)
         {
-            self.live.ignore(&js.call(&p.agent, "close", &[])?)?;
+            self.live.ignore(&js.call_static(&p.agent, "close", &[])?)?;
         }
         Ok(())
-    }
-    fn finish(&self, cmd: &J::Value, prepared: Option<&Prepared<J::Value>>, outcome: J::Value) -> JsResult<J> {
-        let js = self.live.team.js;
-        let drive = match prepared {
-            Some(p) => js.call_static(&self.port, "facts", &[p.agent.clone(), self.timeout.clone()])?,
-            None => js.undefined(),
-        };
-        js.call_static(
-            &self.port,
-            "finish",
-            &[self.member.clone(), js.get_static(cmd, "id")?, outcome, drive],
-        )
     }
     async fn factory(&self, job: &Scope<J>, kind: &str, inputs: (&J::Value, &J::Value)) -> JsResult<J> {
         let js = self.live.team.js;
@@ -175,10 +177,10 @@ impl<J: Js> Setup<J> {
                 inputs.1.clone(),
             ],
         )?;
-        if js.equal(&js.get(&launched, "kind")?, &js.string("pending")) {
-            return job.wait_result(Ok(js.get(&launched, "promise")?)).await;
+        if js.equal(&js.get_static(&launched, "kind")?, &js.string("pending")) {
+            return job.wait_result(Ok(js.get_static(&launched, "promise")?)).await;
         }
-        let value = js.get(&launched, "value")?;
+        let value = js.get_static(&launched, "value")?;
         if kind == "workerFactory" {
             Ok(value)
         } else {
@@ -187,8 +189,8 @@ impl<J: Js> Setup<J> {
     }
     async fn prepare(&mut self, job: &Scope<J>, cmd: &J::Value, signal: &J::Value) -> JsResult<J> {
         let js = self.live.team.js;
-        let req = js.get(cmd, "request")?;
-        let source = js.get(&js.get(cmd, "select")?, "key")?;
+        let req = js.get_static(cmd, "request")?;
+        let source = js.get_static(&js.get_static(cmd, "select")?, "key")?;
         let (agent, projection) = match js.text(&source).as_deref() {
             Some("factory") => (
                 self.factory(job, "workerFactory", (&req, signal)).await?,
@@ -202,12 +204,13 @@ impl<J: Js> Setup<J> {
                     "lead"
                 })?;
                 (
-                    self.live.host("cloneAgent", &[base, js.get(cmd, "definition")?])?,
+                    self.live
+                        .host("cloneAgent", &[base, js.get_static(cmd, "definition")?])?,
                     js.undefined(),
                 )
             }
         };
-        let overlay = if js.equal(&js.get(&self.get("overlay")?, "op")?, &js.string("finish")) {
+        let overlay = if js.equal(&js.get_static(&self.get("overlay")?, "op")?, &js.string("finish")) {
             js.undefined()
         } else {
             self.factory(job, "workerSessionOptionsFactory", (&req, signal)).await?
@@ -217,7 +220,7 @@ impl<J: Js> Setup<J> {
         let entries = if js.nullish(&overlay) {
             js.undefined()
         } else {
-            js.call(&js.global_value("Object")?, "entries", from_ref(&overlay))?
+            js.call_static(&js.global_value("Object")?, "entries", from_ref(&overlay))?
         };
         let choice = if js.nullish(&projection) {
             let facts = self.live.host(
@@ -240,15 +243,15 @@ impl<J: Js> Setup<J> {
     }
     fn project(&mut self, cmd: &J::Value, choice: J::Value, inputs: (J::Value, J::Value)) -> JsResult<J> {
         let js = self.live.team.js;
-        let template = js.get(&choice, "template")?;
+        let template = js.get_static(&choice, "template")?;
         if js.truthy(&template) {
             let agent = self.get("host")?;
             let tools = self.live.inherited_tools(&agent)?;
-            let catalog = js.record(&[("tools", tools), ("lifecycle", js.undefined())])?;
+            let catalog = js.record_static(&[("tools", tools), ("lifecycle", js.undefined())])?;
             self.prepared = Some(Prepared { agent, catalog });
             return self.live.host(
                 "templateOutcome",
-                &[template, js.get(&js.get(cmd, "request")?, "name")?],
+                &[template, js.get_static(&js.get_static(cmd, "request")?, "name")?],
             );
         }
         self.configure(cmd, &choice, inputs)
@@ -260,15 +263,16 @@ fn settlement_error<J: Js>(
     plan: &J::Value,
     (timer, parent, failure): (J::Value, J::Value, J::Value),
 ) -> JsResult<J> {
-    let key = js.get(&js.get(plan, "action")?, "key")?;
+    let key = js.get_static(&js.get_static(plan, "action")?, "key")?;
     match js.text(&key).as_deref() {
-        Some("timer") => Err(js.throw(js.get(&timer, "reason")?)),
-        Some("timeout") => {
-            Err(js.throw(js.new_instance("DOMException", &[js.get(plan, "message")?, js.get(plan, "errorName")?])?))
-        }
-        Some("abort") => Err(js.throw(js.get(&parent, "reason")?)),
+        Some("timer") => Err(js.throw(js.get_static(&timer, "reason")?)),
+        Some("timeout") => Err(js.throw(js.new_instance(
+            "DOMException",
+            &[js.get_static(plan, "message")?, js.get_static(plan, "errorName")?],
+        )?)),
+        Some("abort") => Err(js.throw(js.get_static(&parent, "reason")?)),
         Some("rethrow") => Err(js.throw(failure)),
-        _ => Err(js.throw(js.new_instance("Error", &[js.get(plan, "message")?])?)),
+        _ => Err(js.throw(js.new_instance("Error", &[js.get_static(plan, "message")?])?)),
     }
 }
 
@@ -281,18 +285,18 @@ pub(in crate::js_glue::session) fn guards<J: Js>(js: J, [lead, common, worker, c
     // User hook iterators run before either guard lookup. Delay the final map
     // until both comparisons, including when Array.prototype.map is overridden.
     let hooks = js.invoke(&capture, &js.undefined(), &[common, worker.clone(), lead.clone()])?;
-    let interceptors = js.get(&lead, "interceptors")?;
-    let approvals = js.get(&lead, "approvals")?;
-    let facts = js.record(&[
-        ("interceptors", js.opt_get(&interceptors, "length")?),
+    let interceptors = js.get_static(&lead, "interceptors")?;
+    let approvals = js.get_static(&lead, "approvals")?;
+    let facts = js.record_static(&[
+        ("interceptors", js.opt_get_static(&interceptors, "length")?),
         (
             "sameInterceptors",
-            js.boolean(js.equal(&interceptors, &js.opt_get(&worker, "interceptors")?)),
+            js.boolean(js.equal(&interceptors, &js.opt_get_static(&worker, "interceptors")?)),
         ),
         ("approvals", js.boolean(!js.is_undefined(&approvals))),
         (
             "sameApprovals",
-            js.boolean(js.equal(&approvals, &js.opt_get(&worker, "approvals")?)),
+            js.boolean(js.equal(&approvals, &js.opt_get_static(&worker, "approvals")?)),
         ),
         ("hooks", js.invoke(&hooks, &js.undefined(), &[])?),
     ])?;

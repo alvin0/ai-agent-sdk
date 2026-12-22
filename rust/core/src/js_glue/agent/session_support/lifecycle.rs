@@ -79,7 +79,7 @@ fn standalone_scope<J: Js>(js: J, options: &J::Value, [signal, emit]: [&J::Value
     let logger = js.get(options, "logger")?;
     for (key, value) in [("accounting", accounting), ("logger", logger)] {
         if !js.is_undefined(&value) {
-            js.set(&scope_options, key, &value)?;
+            js.define(&scope_options, key, &value)?;
         }
     }
     let registry = js.construct(&js.get(hooks, "LifecycleRegistry")?, &[configured])?;

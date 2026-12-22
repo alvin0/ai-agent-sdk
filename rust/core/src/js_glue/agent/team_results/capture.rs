@@ -42,7 +42,7 @@ impl<J: Js> Results<J> {
         })?;
         js.invoke(&collect, &js.undefined(), &[members])?;
         self.call("collectors", "add", std::slice::from_ref(&collect))?;
-        js.set(&data, "collect", &collect)?;
+        js.define(&data, "collect", &collect)?;
         let take = bind_callback(js, &data, move |[data, _, _]| {
             clear(js, &js.get(&data, "claims")?)?;
             js.call(&js.get(&data, "results")?, "splice", &[js.number(0.0)])

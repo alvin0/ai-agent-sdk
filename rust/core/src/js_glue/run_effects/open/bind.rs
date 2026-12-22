@@ -9,7 +9,7 @@ impl<J: Js> Open<J> {
             }
             j.call_static(&e, "takeDetachedAround", &[id])
         })?;
-        js.call_static(&take, "bind", &[js.undefined(), engine])
+        js.bind_private(&take, &[js.undefined(), engine])
     }
     fn fresh_id(&self, value: J::Value) -> JsResult<J> {
         if self.js.nullish(&value) {

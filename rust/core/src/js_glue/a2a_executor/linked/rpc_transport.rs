@@ -94,7 +94,7 @@ impl<J: Js> Request<J> {
                 ("body", js.stringify(body)?),
             ])?;
             if !js.is_undefined(&signal) {
-                js.set(&init, "signal", &signal)?;
+                js.define(&init, "signal", &signal)?;
             }
             js.invoke(&fetch, &js.undefined(), &[js.get(&self.data, "url")?, init])
         })

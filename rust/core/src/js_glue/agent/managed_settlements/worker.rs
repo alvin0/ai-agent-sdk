@@ -27,7 +27,7 @@ impl<J: Js> Settlements<J> {
         let effect = js.function5(move |[event, worker, operation, payload, _]| {
             state.event_effect([event, worker, operation, payload])
         })?;
-        let effect = js.call(&effect, "bind", &[js.undefined(), event, worker])?;
+        let effect = js.bind_private(&effect, &[js.undefined(), event, worker])?;
         self.helper("agentPolicy", &[js.string("teamManagedSettlementEvent"), kind, effect])?;
         Ok(js.undefined())
     }
@@ -79,7 +79,7 @@ impl<J: Js> Settlements<J> {
             js.set(&worker, "settledComplete", &js.boolean(true))?;
             js.invoke(&resolve, &js.undefined(), &[])
         })?;
-        let mark = js.call(&mark, "bind", &[js.undefined(), worker.clone(), resolve])?;
+        let mark = js.bind_private(&mark, &[js.undefined(), worker.clone(), resolve])?;
         js.set(worker, "markSettled", &mark)
     }
 
@@ -107,7 +107,7 @@ impl<J: Js> Settlements<J> {
             js.call(&worker, "markSettled", &[])?;
             Ok(js.undefined())
         })?;
-        let settle = js.call(&settle, "bind", &[js.undefined(), worker])?;
+        let settle = js.bind_private(&settle, &[js.undefined(), worker])?;
         js.call(&task, "catch", &[settle])?;
         Ok(())
     }
@@ -141,7 +141,7 @@ impl<J: Js> Settlements<J> {
                 ),
             ])?;
             if !js.is_undefined(&js.get(outcome, "structured")?) {
-                js.set(&result, "structured", &js.get(outcome, "structured")?)?;
+                js.define(&result, "structured", &js.get(outcome, "structured")?)?;
             }
             let frozen = js.call(&js.global_value("Object")?, "freeze", &[result])?;
             js.set(worker, "result", &frozen)?;

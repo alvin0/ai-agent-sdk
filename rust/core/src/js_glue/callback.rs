@@ -24,7 +24,7 @@ pub(super) fn bind_callback<J: Js>(
     callback: impl Fn([J::Value; 3]) -> JsResult<J> + 'static,
 ) -> JsResult<J> {
     let function = js.function(callback)?;
-    js.call(&function, "bind", &[js.undefined(), data.clone()])
+    js.bind_private(&function, &[js.undefined(), data.clone()])
 }
 
 // Never select an inherited function as a trampoline. The private owner
@@ -49,7 +49,7 @@ pub(super) fn bind_shared<J: Js>(
     callback: fn(J, [J::Value; 3]) -> JsResult<J>,
 ) -> JsResult<J> {
     let method = js.entry(name, callback)?;
-    js.call_static(&method, "bind", &[js.undefined(), owner.clone()])
+    js.bind_private(&method, &[js.undefined(), owner.clone()])
 }
 
 pub(super) fn callback_with<J: Js>(

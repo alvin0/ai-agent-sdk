@@ -73,7 +73,7 @@ impl<J: Js> Tools<J> {
                 _ => Err(js.error("TypeError", "Unknown program capture effect")),
             }
         })?;
-        let callback = js.call(&callback, "bind", &[js.undefined(), data])?;
+        let callback = js.bind_private(&callback, &[js.undefined(), data])?;
         self.hook(
             "agentPolicy",
             &[js.string("loopProgramCapture"), name.clone(), callback],

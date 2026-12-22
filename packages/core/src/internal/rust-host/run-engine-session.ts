@@ -1,15 +1,22 @@
 import { sessionFlow } from "./session-flow.ts"
-import type { ModelToolSchema, ToolSchema } from "../../contract/index.ts"
+import { driveFrame } from "./drive-frame.ts"
+import { memberRequest, memberTrace } from "./run-request.ts"
+import { queueBindings } from "./run-team-setup-batch.ts"
+import { openWorkerObservation } from "./run-worker-observation.ts"
+import { freezePacket } from "./freeze-packet.ts"
+import { checkRunPublication, reportedFailure } from "./run-session-response.ts"
 import type { AgentCompactionConfig } from "../../agent/memory/compaction-config.ts"
 import { expireReleaseActive, type SessionTransport } from "./run-leases.ts"
 export type { SessionTransport } from "./run-leases.ts"
 import type { AdmissionCallbacks } from "./run-lifecycle-admission.ts"
-import { retainedCheckpoint, detachedMemory, states, closed, historyExposed, memoryExposed, observerRuns, finishDrive, type SessionState } from "./run-session-lease.ts"
-export { experimentalSessionSnapshot, resetExperimentalSession, cancelOwnedSession, closeExperimentalSession, trackSessionObserver,
-  experimentalSessionIdle, experimentalSessionOutcome, experimentalSessionRunning } from "./run-session-lease.ts"
+import { expireUnregister, expireReleaseEffects, expireFreeSession, type SessionState } from "./run-leases.ts"
+import { sessionActivationSnapshot } from "./agent-session-hooks.ts"
+import { waitForHost } from "./run-host-executor.ts"
+import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
+import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 import { hostError, profileStore, sessionDiagnostics } from "./session-bindings.ts"
 import { sessionChannel } from "./run-channels.ts"
-import { sessionTimers, workerTiming, workerTools } from "./run-capabilities.ts"
+import { type RunCapabilities, sessionTimers, workerTiming, workerTools } from "./run-capabilities.ts"
 import { sessionRequest, toolSchema, sessionTrace, invocationContext, sessionFlags } from "./run-request.ts"
 import { sessionConfig } from "./run-configuration.ts"
 import type { EngineSession } from "./run-ports.ts"
@@ -47,7 +54,7 @@ import { linkedMemory } from "./run-engine-memory.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"
 import { runEffects, sessionSources } from "./run-engine-effects.ts"
 import { streamDelivery } from "./run-engine-stream.ts"
-import { admitInvocation, retainAdmission, sessionInputs } from "./run-engine.ts"
+import { admissionHost } from "./run-engine.ts"
 import { captureLifecycle } from "./run-lifecycle-wave.ts"
 import { driveRunSession, openRunObservation } from "./run-host-executor.ts"
 import { historyPacketMarker } from "./run-engine-history-packet.ts"
@@ -65,23 +72,72 @@ export interface CapturedState {
   history?: AgentSessionSnapshot["history"] | undefined
 }
 
+export const states = new WeakMap<AgentSession, SessionState>()
+export const observerRuns = new WeakMap<AgentSession, Promise<AgentResponse>>()
+export const memoryExposed = new WeakSet<AgentSession>()
+export const historyExposed = new WeakSet<AgentSession>()
+export const closed = new WeakSet<AgentSession>()
+
+function end(owner: AgentSession, state: SessionState, reason: "close" | "reset" | "error") {
+  state.tracking?.tracker.delete(state.tracking.reference)
+  expireUnregister(state)
+  const current = state.lifecycleRun
+  return state.lifecycle && endLifecycleEffect(state.engine, state.lifecycle, reason, owner.conversationId, current?.publish, current?.runId)
+}
+
 // Keep the capability bag lazy. Several host modules import the session facade.
 function capabilities() {
   return {
+    driveFrame, end, expireFreeSession, waitForHost, sessionActivationSnapshot,
+    abortAndDrain(active: NonNullable<SessionState["active"]>, reason: unknown) {
+      active.controller.abort(reason)
+      return active.done.then(() => {}, () => {})
+    },
+    storeCheckpoint(state: SessionState) {
+      const checkpoint = state.engine.closedCheckpoint()
+      state.checkpoint = checkpoint.slice(1)
+      state.detachedUnanswered = checkpoint[0] === "1"
+    },
+    project(owner: AgentSession, version: number, contents: object, extra?: object) {
+      return deepFreeze({ version, conversationId: owner.conversationId, agentId: owner.definition.id, ...contents, ...extra })
+    },
     AgentMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
-    observerRuns, teamGrants: new WeakMap(), sessionInputs, hostError, sessionDiagnostics,
-    ...profileStore(), admitInvocation, retainAdmission,
+    observerRuns, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
+    ...profileStore(), ...admissionHost(),
     validateSessionSnapshot, captureResumedSkillActivations, captureLifecycle, sessionConfig,
     ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
     isGeneratedControl, registryTable, runSpillReader, sharedRunHistory, sharedRunMemory, linkedMemory,
-    linkedHistory, retainedCheckpoint, detachedMemory, expireReleaseActive, finishDrive, agentPolicy,
+    linkedHistory, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
     runAbortScope, streamDelivery, consumeWithObserver, discoverRunSkills, performRuntimeCompaction,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
     sessionRequest, sessionTrace, invocationContext, sessionFlags, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestion, programConfig,
     programGenerations, programCallbacks, modelRequestLimit,
     ownedMemoryStore, sessionSources,
     observationStart, historyPacketMarker, deepFreeze, performCompaction,
-    messageOwners, runEffects, workerTools, workerTiming, sessionTimers, transport,
+    memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, checkRunPublication, reportedFailure,
+    findTool: (tools: ToolDefinition[], name: string) => tools.find(tool => tool.name === name),
+    toolNames: (order: string[], groups: Record<string, ToolDefinition[]>) => order.flatMap(key => groups[key]!).map(tool => tool.name),
+    snapshot: (tools: ToolDefinition[]) => [...tools],
+    combine: (base: object, extra: object) => ({ ...base, ...extra }),
+    workerSlots(owner: AgentSession, ids: ReturnType<typeof memberIdentity>, member: Pick<RunCapabilities, "agentId" | "conversationId">,
+      driver: { native: boolean; publish: boolean }, observation: RunCapabilities["observation"]) {
+      return { runId: ids.runId, traceId: ids.reportTraceId, parentSpanId: ids.parentSpanId,
+        conversationId: member.conversationId, agentId: member.agentId, hasNativeTools: driver.native, publishEvents: driver.publish,
+        observation, contextSections: owner.contextSections, hooks: owner.options.hooks, policies: owner.options.interceptors,
+        discoverSkills: undefined, programHost: undefined, captureRequestCatalog: undefined, trailingSchemas: undefined,
+        managedControl: undefined, lifecycle: undefined }
+    },
+    workerOptions(owner: AgentSession, slots: RunCapabilities, broker: RunCapabilities["userInput"],
+      member: Pick<RunCapabilities, "agentId" | "conversationId">, maintain: RunCapabilities["maintain"]) {
+      workerTiming(owner, slots)
+      slots.userInput = broker
+      workerTools(owner, slots)
+      slots.contextScope = { agentId: member.agentId, conversationId: member.conversationId }
+      slots.maintain = maintain
+      sessionTimers(owner, slots)
+      return slots
+    },
+    messageOwners, get runEffects() { return runEffects }, workerTools, workerTiming, sessionTimers, transport,
     async adopt(call: () => unknown) { return call() },
     async follow(start: () => unknown, resume: () => unknown) { await start(); return resume() },
     queue(attached: object, empty: string) {
@@ -107,7 +163,7 @@ function driveIdentity() {
   return { traceId: ids.runId, reportTraceId: ids.traceId, parentSpanId: ids.spanId, firstModel: ids.firstModel }
 }
 
-function flow<T>(method: string, ...args: unknown[]): T {
+export function flow<T>(method: string, ...args: unknown[]): T {
   return sessionFlow(capabilities, method, ...args)
 }
 
@@ -123,12 +179,6 @@ function transport(engine: EngineSession): SessionTransport {
   }
 }
 
-export function ownedSessionSystem(owner: AgentSession, instructions?: string, includeSkills?: boolean): string {
-  return flow("system", owner, instructions, includeSkills)
-}
-export function compactionPolicy(owner: AgentSession): AgentCompactionConfig | false {
-  return flow("compaction", owner)
-}
 export function ownedSessionBroker(owner: AgentSession): AgentSessionOptions["userInput"] {
   return flow("broker", owner)
 }
@@ -138,14 +188,8 @@ export function maintenanceConfig(owner: AgentSession): { auto: AgentCompactionC
 export function managedSkills(owner: AgentSession, tools: readonly ToolDefinition[]): (string | null)[] | undefined {
   return flow("skills", owner, tools)
 }
-export function selectToolSlots(tools: readonly ToolDefinition[], slots?: readonly number[]): readonly ToolDefinition[] {
-  return flow("select", tools, slots)
-}
 export function sessionHooks(lead: AgentSession): SessionState["lifecycle"] {
   return flow("hooks", lead)
-}
-export function inheritedWorkerTools(lead: AgentSession): readonly ToolDefinition[] {
-  return flow("inherit", states.get(lead))
 }
 export function captureWorkerSession(owner: AgentSession, restored?: CapturedState): { tools: readonly ToolDefinition[]; lifecycle: SessionState["lifecycle"]; configuration: ReturnType<typeof sessionConfig> } {
   return flow("capture", owner, restored)
@@ -176,9 +220,6 @@ export function streamOwnedRuntimeSession(owner: AgentSession, input: AgentInput
 export function experimentalSessionStream(owner: AgentSession, input: AgentInput | undefined, invocation?: AgentInvocationOptions, additionalInstructions?: string, configuration?: RuntimeSessionConfiguration): RuntimeSessionRunHandle {
   return flow("stream", owner, input, invocation, additionalInstructions, configuration)
 }
-export function modelSurface(owner: AgentSession, callable: readonly ToolDefinition[], native?: AgentDefinition["nativeTools"]): { schemas: ToolSchema[]; staticSchemaCount: number; modelTools: ModelToolSchema[] } {
-  return flow("surface", owner, callable, native)
-}
 export function experimentalSessionHistory(owner: AgentSession): History | undefined {
   return flow("history", owner)
 }
@@ -190,4 +231,27 @@ export function experimentalUnansweredInput(owner: AgentSession): boolean | unde
 }
 export function experimentalSessionMemory(owner: AgentSession): AgentMemory | undefined {
   return flow("memory", owner)
+}
+
+export function resetExperimentalSession(owner: AgentSession): void { flow("reset", owner) }
+export function cancelOwnedSession(owner: AgentSession, reason?: unknown): Promise<void> | undefined {
+  return flow("cancel", owner, reason)
+}
+export function closeExperimentalSession(owner: AgentSession): Promise<void> | undefined {
+  return flow("close", owner)
+}
+export function trackSessionObserver(owner: AgentSession, observer: AgentInvocationOptions["onEvent"], result: Promise<AgentResponse>): Promise<AgentResponse> {
+  return flow("observe", owner, observer, result)
+}
+export function experimentalSessionIdle(owner: AgentSession, signal?: AbortSignal): Promise<void> | undefined {
+  return flow("idle", owner, signal)
+}
+export function experimentalSessionOutcome(owner: AgentSession): AgentResponse["outcome"] | undefined {
+  return states.get(owner)?.outcome
+}
+export function experimentalSessionRunning(owner: AgentSession): boolean | undefined {
+  return flow("running", owner)
+}
+export function experimentalSessionSnapshot(owner: AgentSession): AgentSessionSnapshot | undefined {
+  return flow("checkpoint", owner)
 }

@@ -82,7 +82,7 @@ impl<J: Js> Remote<J> {
             } else {
                 message
             };
-            js.set(&outcome, "message", &message)?;
+            js.define(&outcome, "message", &message)?;
         }
         let member = self.get("member")?;
         js.set(&member, "outcome", &outcome)?;
@@ -107,7 +107,7 @@ impl<J: Js> Remote<J> {
         let js = self.js;
         let event = js.record(&[("type", js.string(kind)), ("member", self.member("name")?)])?;
         if let Some(error) = error {
-            js.set(&event, "error", &error)?;
+            js.define(&event, "error", &error)?;
         }
         js.call(&self.get("host")?, "emit", &[event])?;
         Ok(js.undefined())

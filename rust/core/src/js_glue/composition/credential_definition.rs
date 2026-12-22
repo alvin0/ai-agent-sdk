@@ -39,13 +39,13 @@ fn capture_definition<J: Js>(js: J, input: &J::Value, hooks: &J::Value, kind: &K
                 "field" => {
                     let value = hook(js, hooks, "ownData", &[source.clone(), js.string(name)])?;
                     let fact = scalar(js, value.clone())?;
-                    js.set(&definition, name, &value)?;
+                    js.define(&definition, name, &value)?;
                     Ok(fact)
                 }
                 "method" => {
                     let value = hook(js, hooks, "capturedMethod", &[source.clone(), js.string(name)])?;
                     let method = operation_method(js, hooks, name, value)?;
-                    js.set(&definition, name, &method)?;
+                    js.define(&definition, name, &method)?;
                     Ok(Value::Null)
                 }
                 _ => Err(js.error("TypeError", "Unknown credential definition effect")),

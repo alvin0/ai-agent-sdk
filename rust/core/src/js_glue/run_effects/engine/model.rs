@@ -6,7 +6,7 @@ impl<J: Js> Run<J> {
     pub(super) fn model(&self, own_context: bool) -> JsResult<J> {
         let j = self.js;
         if own_context && !j.is_undefined(&self.get("direct")?) {
-            let ctx = self.copy(self.get("context")?, &[])?;
+            let ctx = self.host("copy", &[self.get("context")?])?;
             j.set_static(&ctx, "agentId", &self.direct("agentId")?)?;
             let [run, trace, parent, conversation, session] = j.read_slots(
                 &self.get("direct")?,
@@ -26,23 +26,24 @@ impl<J: Js> Run<J> {
         let reports = j.array(&[])?;
         self.put("reports", &reports)?;
         self.put("openedModel", &j.boolean(false))?;
-        let port = j.record_static(&[
+        // The run already holds the live timing/report slots. Keep the private
+        // model callbacks here too so no second getter facade is needed.
+        for (key, callback) in [
             ("dispatch", self.bind(Self::dispatch)?),
             ("pull", self.bind(|s, [id, ms, ..]| s.pull(id, ms))?),
-            ("reports", reports),
             ("invocationContextForProvider", self.bind(|s, _| s.provider_context())?),
             ("beginObservationScope", bind_pair!(self, begin)?),
             ("takeObservationReceipt", bind_pair!(self, end)?),
-            ("bindRunLogger", bind_pair!(self, logger)?),
-            ("closeForFailure", self.bind(Self::close_failure)?),
             ("interrupted", bind_pair!(self, interrupt)?),
+            ("closeForFailure", self.bind(Self::close_failure)?),
             (
                 "close",
                 self.bind(|s, _| s.host("disposeModel", &[s.take("stream")?, s.get("signal")?]))?,
             ),
-        ])?;
-        self.host("modelView", &[port.clone(), self.state.clone()])?;
-        Ok(port)
+        ] {
+            self.put(key, &callback)?;
+        }
+        Ok(self.state.clone())
     }
     pub(super) fn provider_context(&self) -> JsResult<J> {
         let j = self.js;
@@ -50,7 +51,7 @@ impl<J: Js> Run<J> {
         if j.is_undefined(&observed) {
             return self.get("context");
         }
-        let ctx = self.copy(self.get("context")?, &[])?;
+        let ctx = self.host("copy", &[self.get("context")?])?;
         if !j.is_undefined(&self.direct("observation")?) {
             j.set_static(&ctx, "observation", &self.direct("observation")?)?;
         }
@@ -91,7 +92,7 @@ impl<J: Js> Run<J> {
             ),
         ])
     }
-    fn logger(&self, [logger, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn logger(&self, [logger, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         if j.is_undefined(&self.get("record")?) {
             self.put("context", &self.copy(self.get("context")?, &[("logger", logger)])?)?;
@@ -122,7 +123,7 @@ impl<J: Js> Run<J> {
             ])?,
         )
     }
-    fn interrupt(&self, [stamp, timeout, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn interrupt(&self, [stamp, timeout, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let mut record = self.get("record")?;
         if j.truthy(&record) {
@@ -146,24 +147,6 @@ impl<J: Js> Run<J> {
                 ),
             ])?,
         )
-    }
-    pub(super) fn note(&self, [timing, chunk, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        if j.is_undefined(&j.get_static(&timing, "firstOutputMs")?)
-            && matches!(
-                j.text(&j.opt_get_static(&chunk, "type")?).as_deref(),
-                Some("text-delta" | "reasoning-delta" | "image-delta" | "tool-call-delta" | "block-end")
-            )
-        {
-            let now = j.call_static(&j.global_value("performance")?, "now", &[])?;
-            let start = j.get_static(&j.get_static(&timing, "started")?, "monotonicMs")?;
-            j.set_static(
-                &timing,
-                "firstOutputMs",
-                &j.number(j.numeric(&now).unwrap_or(f64::NAN) - j.numeric(&start).unwrap_or(f64::NAN)),
-            )?;
-        }
-        Ok(j.undefined())
     }
     fn remember(&self, report: J::Value) -> JsResult<J> {
         self.js
@@ -205,7 +188,7 @@ impl<J: Js> Run<J> {
     }
     fn timing(&self, timing: J::Value, end: J::Value) -> JsResult<J, ()> {
         let j = self.js;
-        let value = self.copy(timing, &[])?;
+        let value = self.host("copy", &[timing])?;
         j.set_static(
             &value,
             "ended",
@@ -287,25 +270,21 @@ impl<J: Js> Run<J> {
             j.call_static(&active, "dispose", &[])?;
             return run.failure(id, timing, (j.get_static(&error, "reason")?, chunks));
         }
-        if j.truthy(&eof) {
+        let done = j.truthy(&eof);
+        let out = run.host("completion", &[j.string("model"), id, chunks, eof])?;
+        if done {
             run.put("stream", &j.undefined())?;
             j.call_static(&active, "dispose", &[])?;
             drop(active);
             run.settle_read(scope, publication, registry).await?;
         }
-        let out = j.record_static(&[
-            ("kind", j.string("model")),
-            ("id", id),
-            ("chunks", chunks),
-            ("eof", eof),
-        ])?;
         if !j.is_undefined(&wait) {
             let row = j.record_static(&[(
                 "callStartedAt",
                 j.get_static(&j.get_static(&timing, "started")?, "monotonicMs")?,
             )])?;
             j.spread(&row, wait)?;
-            j.set_static(&out, "wait", &row)?;
+            j.define(&out, "wait", &row)?;
         }
         Ok(out)
     }

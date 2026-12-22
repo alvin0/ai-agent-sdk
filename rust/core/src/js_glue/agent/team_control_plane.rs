@@ -94,7 +94,7 @@ impl<J: Js> Team<J> {
                 [a, b, c, d],
             )
         })?;
-        js.call(&callback, "bind", &[js.undefined(), self.instance.clone()])
+        js.bind_private(&callback, &[js.undefined(), self.instance.clone()])
     }
 
     fn callbacks(&self, group: &str, methods: &[(&'static str, Callback<J>)]) -> JsResult<J> {
@@ -116,7 +116,7 @@ impl<J: Js> Team<J> {
         let result = js.object()?;
         for &(name, _) in methods {
             let invoke = js.get_static(&entry, name)?;
-            let callback = js.call_static(&invoke, "bind", &[js.undefined(), data.clone()])?;
+            let callback = js.bind_private(&invoke, &[js.undefined(), data.clone()])?;
             js.set(&result, name, &callback)?;
         }
         Ok(result)
@@ -190,7 +190,7 @@ impl<J: Js> Team<J> {
             js.call(&set, "delete", &[listener])?;
             Ok(js.undefined())
         })?;
-        let callback = js.call(&callback, "bind", &[js.undefined(), set, listener])?;
+        let callback = js.bind_private(&callback, &[js.undefined(), set, listener])?;
         self.helper("releaseOnce", &[callback])
     }
 

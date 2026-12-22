@@ -54,8 +54,8 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "defineProperty",
         &[result.clone(), js.string("budgeted"), getter],
     )?;
-    js.set_static(&result, "retain", &retain)?;
-    js.set_static(&result, "close", &release)?;
+    js.define(&result, "retain", &retain)?;
+    js.define(&result, "close", &release)?;
     Ok(result)
 }
 

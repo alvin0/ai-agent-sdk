@@ -16,7 +16,7 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let controller = j.new_instance("AbortController", &[])?;
         let scope = self.host("runAbortScope", &[controller.clone(), self.get("signal")?])?;
-        let call = self.copy(input.clone(), &[])?;
+        let call = self.host("copy", std::slice::from_ref(&input))?;
         j.set_static(&call, "signal", &j.get_static(&scope, "signal")?)?;
         self.put("openedModel", &j.boolean(true))?;
         for key in ["report", "accountingStop", "timing"] {
@@ -93,7 +93,7 @@ impl<J: Js> Run<J> {
                 source,
                 opening.controller.clone(),
                 self.js.get_object_static(&opening.scope, "dispose")?,
-                bind_pair!(self, note)?,
+                super::cursor::open(self.js, true)?,
                 publication,
             ],
         )?;
@@ -123,12 +123,10 @@ impl<J: Js> Run<J> {
         self.attach(
             opening,
             handle.clone(),
-            j.record_static(&[
-                ("kind", j.string("registry")),
-                ("handle", handle),
-                ("request", opening.request.clone()),
-                ("timing", timing),
-            ])?,
+            self.host(
+                "registryStream",
+                &[j.string("registry"), handle, opening.request.clone(), timing],
+            )?,
         )
     }
     fn direct_stream(
@@ -139,8 +137,8 @@ impl<J: Js> Run<J> {
     ) -> JsResult<J, ()> {
         let j = self.js;
         let context = self.get("context")?;
-        let ctx = self.copy(context.clone(), &[])?;
-        let correlation = self.copy(j.opt_get_static(&context, "correlation")?, &[])?;
+        let ctx = self.host("copy", std::slice::from_ref(&context))?;
+        let correlation = self.host("copy", &[j.opt_get_static(&context, "correlation")?])?;
         j.set_static(&correlation, "parentSpanId", &self.direct("parentSpanId")?)?;
         for k in ["spanId", "modelCallId"] {
             j.set_static(&correlation, k, &j.get_static(timing, k)?)?;

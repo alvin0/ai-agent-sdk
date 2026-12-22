@@ -197,7 +197,7 @@ impl<J: Js> TeamRoster<J> {
             "pendingStart",
             "steerController",
         ] {
-            js.set(&member, field, &js.undefined())?;
+            js.define(&member, field, &js.undefined())?;
         }
         self.metadata(&member, &options, ("description", "member description"))?;
         self.metadata(&member, &options, ("instructions", "member instructions"))?;

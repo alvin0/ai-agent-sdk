@@ -107,7 +107,7 @@ fn facts<J: Js>(js: J, catalog: &J::Value) -> JsResult<J, Value> {
         ("catalogStaleTtlMs", "staleTtl"),
         ("catalogFailureBackoffMs", "backoff"),
     ] {
-        js.set(&facts, output, &js.get(&options, field)?)?;
+        js.define(&facts, output, &js.get(&options, field)?)?;
     }
     json_value(js, facts)
 }

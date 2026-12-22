@@ -289,7 +289,7 @@ impl<J: Js> Installation<'_, J> {
         ])?;
         set_defined(js, &entry, "retryPolicy", retry)?;
         if !js.nullish(&self.models) {
-            js.set(&entry, "models", &freeze(js, self.models.clone())?)?;
+            js.define(&entry, "models", &freeze(js, self.models.clone())?)?;
         }
         js.call(&self.entries, "set", &[route, freeze(js, entry)?])?;
         Ok(Value::Null)

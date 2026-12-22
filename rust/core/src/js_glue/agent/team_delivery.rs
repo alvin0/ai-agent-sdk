@@ -174,7 +174,7 @@ impl<J: Js> Delivery<J> {
             ("target", js.get(&frame.target, "name")?),
         ])?;
         if !js.is_undefined(&result) {
-            js.set(&reply, "result", &result)?;
+            js.define(&reply, "result", &result)?;
         }
         self.helper("deepCloneFreeze", &[reply])
     }

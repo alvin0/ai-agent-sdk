@@ -215,16 +215,41 @@ impl Js for Node {
         self.has_property(self.raw(target)?, key)
     }
 
-    fn copy_defined(self, target: &Value, source: &Value, keys: &[&str]) -> JsResult<Self, ()> {
-        self.copy_defined_properties(target, source, keys)
-    }
-
     fn set(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
         self.set_property(self.raw(target)?, key, self.raw(value)?)
     }
 
+    fn define(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
+        // Arbitrary targets can reject a property (including through a proxy).
+        // Let V8 produce the exception once, without retrying a trap.
+        let object = self.global_value("Object")?;
+        let descriptor = self.call_static(&object, "create", &[self.null()])?;
+        self.define_fields::<4>(
+            self.raw(&descriptor)?,
+            &[
+                ("value", value.clone()),
+                ("enumerable", self.boolean(true)),
+                ("writable", self.boolean(true)),
+                ("configurable", self.boolean(true)),
+            ],
+        )?;
+        self.call_static(
+            &object,
+            "defineProperty",
+            &[target.clone(), self.string(key), descriptor],
+        )
+        .map(drop)
+    }
+
     fn record(self, fields: &[(&str, Value)]) -> JsResult<Self> {
         self.make_record(fields)
+    }
+
+    fn bind_private(self, function: &Value, args: &[Value]) -> JsResult<Self> {
+        let bind = self
+            .member("Function.prototype", "bind")
+            .ok_or_else(|| self.error("Error", "Missing JS intrinsic"))?;
+        self.invoke(&bind, function, args)
     }
 
     fn invoke(self, function: &Value, receiver: &Value, args: &[Value]) -> JsResult<Self> {

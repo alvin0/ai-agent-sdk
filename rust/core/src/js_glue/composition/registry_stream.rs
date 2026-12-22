@@ -62,7 +62,7 @@ fn base_stream<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
         ("registeredAdapter", js.get_static(&host, "registeredAdapter")?),
     ])?;
     if !js.is_undefined(&js.get_static(&host, "prepared")?) {
-        js.set_static(&args, "prepared", &js.get_static(&host, "prepared")?)?;
+        js.define(&args, "prepared", &js.get_static(&host, "prepared")?)?;
     }
     js.invoke(&js.get_static(input, "4")?, &js.undefined(), &[args])
 }

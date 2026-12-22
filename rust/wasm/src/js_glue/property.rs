@@ -17,10 +17,11 @@ pub(super) fn field(key: &str) -> Rc<JsValue> {
     }
     let name = Rc::new(JsValue::from_str(key));
     NAMES.with_borrow_mut(|names| {
-        if names.len() >= 512 {
-            names.clear();
+        // Keep warmed keys stable even under arbitrary user-key churn. Static
+        // slots have their own intern pool and never compete for this budget.
+        if names.len() < 2048 {
+            names.insert(key.into(), Rc::clone(&name));
         }
-        names.insert(key.into(), Rc::clone(&name));
     });
     name
 }

@@ -122,7 +122,7 @@ impl<J: Js> Harness<J> {
         let model = js.call(runtime, "embeddingModel", &[self.case.options(candidate, overrides)?])?;
         let request = js.record(&[(key, input), ("purpose", js.get(&self.case.config, purpose)?)])?;
         if let Some(signal) = signal {
-            js.set(&request, "signal", &signal)?;
+            js.define(&request, "signal", &signal)?;
         }
         let method = if key == "value" { "embed" } else { "embedMany" };
         js.call(&model, method, &[request])

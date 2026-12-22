@@ -132,7 +132,7 @@ impl<J: Js> Flow<J> {
         ])?;
         let config = js.get(d, "configuration")?;
         if !js.is_undefined(&config) {
-            js.set(&options, "configuration", &config)?;
+            js.define(&options, "configuration", &config)?;
         }
         self.h(
             "performRuntimeCompaction",
@@ -195,7 +195,7 @@ impl<J: Js> Flow<J> {
         }
         let controller = js.new_instance("AbortController", &[])?;
         self.scope(&entry, &controller)?;
-        let running = self.later(self.bind(&entry, Self::deferred_drive)?)?;
+        let running = self.later(self.deferred(&entry)?)?;
         self.track(&entry, controller, running)
     }
     pub(super) fn track(&self, d: &J::Value, controller: J::Value, running: J::Value) -> JsResult<J> {
@@ -224,7 +224,7 @@ impl<J: Js> Flow<J> {
     }
     fn notify(&self, owner: &J::Value, name: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.js;
-        let inputs = self.h("sessionInputs", &[js.get(owner, "options")?])?;
+        let inputs = self.session_inputs(&js.get(owner, "options")?)?;
         let team = js.get(&inputs, "team")?;
         if js.nullish(&team) {
             return Ok(js.undefined());

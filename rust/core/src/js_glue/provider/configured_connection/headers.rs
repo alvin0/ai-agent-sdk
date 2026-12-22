@@ -77,9 +77,9 @@ fn prepare<J: Js>(js: J, state: &Sources<'_, J::Value>) -> JsResult<J, (J::Value
         let input = js.record_static(&[("provider", state.provider.clone())])?;
         let context = state.context.clone();
         if !js.is_undefined(&js.opt_get_static(&context, "agentId")?) {
-            js.set_static(&input, "agentId", &js.get_static(&context, "agentId")?)?;
+            js.define(&input, "agentId", &js.get_static(&context, "agentId")?)?;
         }
-        js.set_static(&input, "signal", &state.signal.clone())?;
+        js.define(&input, "signal", &state.signal.clone())?;
         js.call_static(&options, "headers", &[input])?
     } else {
         js.get_static(&options, "headers")?

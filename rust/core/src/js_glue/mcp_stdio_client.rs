@@ -58,7 +58,7 @@ fn build_transport<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
                 }
                 _ => value,
             };
-            js.set(&options, key, &field)?;
+            js.define(&options, key, &field)?;
         }
         let ctor = js.get(&js.get(state, "hooks")?, "StdioClientTransport")?;
         js.construct(&ctor, from_ref(&options))

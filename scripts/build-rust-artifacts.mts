@@ -1,4 +1,4 @@
-import { specializeCoreImports } from './rust-build/wasm-imports.mts'
+import { inlineRecordHelpers, specializeCoreImports } from './rust-build/wasm-imports.mts'
 import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -72,6 +72,7 @@ function compileWasm(bindgen: string, wasmStage: string, feature?: string): void
       ...(leaf ? ['--remove-name-section'] : []),
       resolve(cargoTarget, wasmTarget, wasmProfile, 'ai_agent_sdk_wasm.wasm'),
     ])
+    inlineRecordHelpers(stage)
     if (feature === undefined) specializeCoreImports(resolve(stage, 'sdk.js'))
     rmSync(wasmStage, { recursive: true, force: true })
     renameSync(stage, wasmStage)

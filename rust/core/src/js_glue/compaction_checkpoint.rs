@@ -53,7 +53,7 @@ fn summary_event<J: Js>(js: J, summary: &J::Value, id: &J::Value, [seqs, before,
         ("model", js.get_static(summary, "model")?),
     ])?;
     if !js.is_undefined(&js.get_static(summary, "usage")?) {
-        js.set(&event, "usage", &js.get_static(summary, "usage")?)?;
+        js.define(&event, "usage", &js.get_static(summary, "usage")?)?;
     }
     Ok(event)
 }
@@ -89,12 +89,12 @@ fn end_event<J: Js>(js: J, id: J::Value, [threshold, non_compactable, backoff]: 
         ("at", at),
     ])?;
     if !js.is_undefined(&threshold) {
-        js.set(&end, "thresholdTokens", &threshold)?;
+        js.define(&end, "thresholdTokens", &threshold)?;
     }
-    js.set(&end, "estimatedNonCompactableTokens", &non_compactable)?;
+    js.define(&end, "estimatedNonCompactableTokens", &non_compactable)?;
     if !js.is_undefined(&backoff) {
-        js.set(&end, "backoffReason", &backoff)?;
-        js.set(&end, "cooldownSteps", &js.number(f64::from(PRESSURE_BACKOFF_STEPS)))?;
+        js.define(&end, "backoffReason", &backoff)?;
+        js.define(&end, "cooldownSteps", &js.number(f64::from(PRESSURE_BACKOFF_STEPS)))?;
     }
     Ok(end)
 }

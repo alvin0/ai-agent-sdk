@@ -293,7 +293,7 @@ impl<J: Js> Session<J> {
             ("conversationId", self.get("currentConversationId")?),
         ])?;
         if !js.is_undefined(&runtime) {
-            js.set(&config, "runtime", &runtime)?;
+            js.define(&config, "runtime", &runtime)?;
         }
         self.hook("createSessionLedger", &[config])
     }

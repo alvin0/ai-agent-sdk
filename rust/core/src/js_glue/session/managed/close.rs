@@ -37,7 +37,7 @@ impl<J: Js> Live<J> {
                 let id = self.member(&name)?;
                 let scope = self.method("closing", "get", from_ref(&id))?;
                 if self.team.js.is_undefined(&scope) {
-                    self.method("effects", "cancel", &[id, reason])?
+                    self.cancel_effect(&[id, reason])?
                 } else {
                     self.cancel_once(&scope, id, reason)?
                 }
@@ -54,7 +54,7 @@ impl<J: Js> Live<J> {
         }
         let task = self.task(move |s, job| async move {
             s.method("team", "beginCloseWorker", from_ref(&id))?;
-            let cancel = s.method("effects", "cancel", &[id.clone(), reason])?;
+            let cancel = s.cancel_effect(&[id.clone(), reason])?;
             job.wait_result(Ok(cancel)).await?;
             if s.terminal()? {
                 return s.empty();
@@ -118,10 +118,7 @@ impl<J: Js> Live<J> {
             let member = js.get(&view, "member")?;
             let previous = js.get(&js.get(&view, "worker")?, "status")?;
             let pending = s.start_close(member, name, reason)?;
-            let wait = s.host(
-                "waitForEffect",
-                &[pending, js.record(&[("timeoutMs", s.get("closeTimeoutMs")?)])?],
-            )?;
+            let wait = s.wait_effect(pending, js.record_static(&[("timeoutMs", s.get("closeTimeoutMs")?)])?)?;
             job.wait_result(Ok(wait)).await?;
             Ok(previous)
         })

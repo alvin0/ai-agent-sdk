@@ -100,7 +100,7 @@ pub(super) fn create<J: Js>(js: J, hooks: J::Value, options: J::Value) -> JsResu
         let copy = js.call(&js.global_value("Array")?, "from", &[js.get(&list, "list")?])?;
         js.call(&js.get(&list, "hooks")?, "deepFreeze", &[copy])
     })?;
-    js.set(&list, "hooks", &hooks)?;
+    js.define(&list, "hooks", &hooks)?;
     freeze(
         js,
         js.record(&[("openSpan", open), ("processor", processor), ("diagnostics", read)])?,

@@ -294,10 +294,10 @@ impl<J: Js> Hooks<J> {
         self.map("workerStops", "add", std::slice::from_ref(&self.scope))?;
         let payload = js.record(&[("agentId", agent)])?;
         if !js.is_undefined(&kind) {
-            js.set(&payload, "agentType", &kind)?;
+            js.define(&payload, "agentType", &kind)?;
         }
-        js.set(&payload, "lastAssistantMessage", &text)?;
-        js.set(&payload, "stopHookActive", &js.boolean(js.truthy(&active)))?;
+        js.define(&payload, "lastAssistantMessage", &text)?;
+        js.define(&payload, "stopHookActive", &js.boolean(js.truthy(&active)))?;
         let active_signal = if js.nullish(&signal) {
             let current = js.get(&self.scope, "signal")?;
             if js.truthy(&js.get(&current, "aborted")?) {
@@ -359,7 +359,7 @@ impl<J: Js> Hooks<J> {
             ("reason", js.opt_get(&reason, "kind")?),
         ])?;
         if is(js, &reason, "kind", "budget-exhausted")? {
-            js.set(&input, "budget", &js.get(&reason, "budget")?)?;
+            js.define(&input, "budget", &js.get(&reason, "budget")?)?;
         }
         let output = self.api("agentPolicy", &[js.string("hookNotifications"), input])?;
         if is(js, &output, "event", "Notification")? {

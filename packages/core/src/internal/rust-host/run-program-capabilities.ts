@@ -18,31 +18,19 @@ const layout = {
   symbols: [inheritedHidden, grantConstraints],
   brands: [inheritedScope, usesDefaultProgramSource],
 }
-export interface Admission {
+interface Admission {
   programs?: import("../../primitives/index.ts").JsonObject
-  error?: { name: "RangeError" | "TypeError"; message: string }
-  mode: "basic" | "deep" | "deep-human-in-loop"
-  execution: {
-    config: { maxParallel: number; maxToolResultBytes: number; useToolScheduler: true }
-    deadlines: { totalMs?: number; idleMs?: number }
-    requestBytes: number; measure: boolean; report: boolean; exact: boolean
-    inline: boolean; invalid: string
-    selfCheck: boolean; interactive: boolean; commentary: boolean
-  }
-  ask: boolean
-  instructions?: string
+  execution: { config: object }
   system?: string
   forcedSystem?: string
-  structured: boolean
-  overrideBounds?: { maxSteps: number }
 }
 export function captureTurn(input: import("../../agent/loop/turn/types.ts").RunTurnOptions | import("../../agent/mode/run-agent.ts").RunAgentOptions, purpose: "Turn" | "Agent") {
   return entrySnapshot(input, purpose, layout)
 }
 export function admitEntry<T extends object>(input: T, purpose: "Turn" | "Agent" | "Grants" | "Programs") {
   const { value, packet } = entrySnapshot(input, purpose, layout)
-  const action = JSON.parse(requireRustRuntime().admitPrograms(packet)) as { op: "callUser"; key: "open"; args: [Admission] } | Admission
-  return toolFlow<{ value: typeof value; plan: Admission; action: typeof action }>("programAdmission", value, action)
+  const action = JSON.parse(requireRustRuntime().admitPrograms(packet))
+  return toolFlow<{ value: typeof value; plan: Admission }>("programAdmission", value, action)
 }
 
 export function captureGrantList(experimentalPrograms: unknown): readonly ExperimentalProgramGrant[] {

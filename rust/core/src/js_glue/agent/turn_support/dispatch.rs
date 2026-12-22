@@ -158,7 +158,7 @@ fn internal_options<J: Js>(js: J, input: &Round<J>) -> JsResult<J> {
             }
             Ok(or(js, js.get(&state, "finalizeReason")?, js.string("steps")))
         })?;
-        js.set(&target, "restrict", &restrict)?;
+        js.define(&target, "restrict", &restrict)?;
     }
     if js.truthy(&js.get(plan, "declineRepeated")?) {
         let decline = callback_with(js, plan, |js, plan, args| {
@@ -170,7 +170,7 @@ fn internal_options<J: Js>(js: J, input: &Round<J>) -> JsResult<J> {
                 js.undefined()
             })
         })?;
-        js.set(&target, "decline", &decline)?;
+        js.define(&target, "decline", &decline)?;
     }
     let fields = ["programCatalog", "programs", "programResults"].map(|key| (key, js.get(state, key)));
     let fields = fields

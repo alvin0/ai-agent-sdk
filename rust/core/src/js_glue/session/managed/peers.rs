@@ -7,7 +7,11 @@ mod wake;
 
 pub(in crate::js_glue::session) fn open<J: Js>(js: J, [host, engine, publish, settings]: [J::Value; 4]) -> JsResult<J> {
     let live = Live {
-        team: Team { js, host },
+        team: Team {
+            js,
+            host,
+            completions: None,
+        },
         state: js.record(&[
             ("engine", engine.clone()),
             ("publish", publish.clone()),
@@ -16,13 +20,26 @@ pub(in crate::js_glue::session) fn open<J: Js>(js: J, [host, engine, publish, se
             ("closing", js.boolean(false)),
         ])?,
     };
+    let bound = live.callbacks(
+        "linkedPeers",
+        &[
+            ("retire", Live::retire_peer),
+            ("closing", |s, _| s.get("closing")),
+            ("send", Live::send_peer),
+            ("dispose", Live::dispose_peers),
+            ("whenIdle", Live::peer_idle),
+            ("has", |s, a| s.method("names", "has", &[s.arg(a, 0)])),
+            ("activity", Live::peer_activity),
+            ("cancel", Live::cancel_peer),
+        ],
+    )?;
     let peers = live.host(
         "peerBindings",
         &[
             engine,
             publish,
-            live.bind(&[], Live::retire_peer)?,
-            live.bind(&[], |s, _| s.get("closing"))?,
+            js.get_static(&bound, "retire")?,
+            js.get_static(&bound, "closing")?,
         ],
     )?;
     let [links, names, link, attach, detach] =
@@ -33,12 +50,12 @@ pub(in crate::js_glue::session) fn open<J: Js>(js: J, [host, engine, publish, se
         ("linkAgent", link),
         ("attach", attach),
         ("detach", detach),
-        ("send", live.bind(&[], Live::send_peer)?),
-        ("dispose", live.bind(&[], Live::dispose_peers)?),
-        ("whenIdle", live.bind(&[], Live::peer_idle)?),
-        ("has", live.bind(&[], |s, a| s.method("names", "has", &[s.arg(a, 0)]))?),
-        ("activity", live.bind(&[], Live::peer_activity)?),
-        ("cancel", live.bind(&[], Live::cancel_peer)?),
+        ("send", js.get_static(&bound, "send")?),
+        ("dispose", js.get_static(&bound, "dispose")?),
+        ("whenIdle", js.get_static(&bound, "whenIdle")?),
+        ("has", js.get_static(&bound, "has")?),
+        ("activity", js.get_static(&bound, "activity")?),
+        ("cancel", js.get_static(&bound, "cancel")?),
     ])
 }
 

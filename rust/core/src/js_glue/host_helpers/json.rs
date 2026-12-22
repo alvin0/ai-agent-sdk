@@ -344,7 +344,7 @@ fn publish<J: Js>(js: J, snapshot: Result<J::Value, J::Value>, definition: J::Va
     } else {
         js.number(deadline)
     };
-    let tool = js.call_static(&definition, "publish", &[parameters, timeout, output])?;
+    let tool = super::definition::publish(js, &definition, [parameters, timeout, output])?;
     if js.truthy(&control) {
         js.call_static(&definition, "markControl", &[tool])
     } else {

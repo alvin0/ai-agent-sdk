@@ -7,7 +7,7 @@ impl<J: Js> Flow<J> {
         js.set(d, "definition", &definition)?;
         let options = js.get(owner, "options")?;
         js.set(d, "options", &options)?;
-        let inputs = self.h("sessionInputs", std::slice::from_ref(&options))?;
+        let inputs = self.session_inputs(&options)?;
         let team = js.get(&inputs, "team")?;
         let tools = js.get(state, "tools")?;
         let profile = self.profile(owner)?;

@@ -60,7 +60,7 @@ impl<J: Js> Round<J> {
         let callbacks = js.record(&[("commit", commit)])?;
         for key in ["failed", "facts", "retry", "warn", "finalize"] {
             let f = bind_callback(js, &self.data, move |[data, _, _]| Self { js, data }.effect(key))?;
-            js.set(&callbacks, key, &f)?;
+            js.define(&callbacks, key, &f)?;
         }
         let action = scope
             .wait_result(self.hook("agentTask", &[js.string("turnRoundDecision"), js.null(), callbacks]))

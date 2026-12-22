@@ -165,7 +165,7 @@ impl<J: Js> Records<J> {
         let items = freeze(js, js.call(&self.items()?, "map", &[copy])?)?;
         let output = js.record(&[("version", js.number(1.0)), ("items", items)])?;
         if js.truthy(&self.get("explicit")?) {
-            js.set(&output, "explicitOriginalObjective", &js.boolean(true))?;
+            js.define(&output, "explicitOriginalObjective", &js.boolean(true))?;
         }
         freeze(js, output)
     }

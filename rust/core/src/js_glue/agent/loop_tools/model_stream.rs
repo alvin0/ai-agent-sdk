@@ -124,7 +124,7 @@ impl<J: Js> Tools<J> {
                 };
                 round.async_stream_effect(name, (value, signal))
             })?;
-            let bound = js.call(&callback, "bind", &[js.undefined(), self.state.clone()])?;
+            let bound = js.bind_private(&callback, &[js.undefined(), self.state.clone()])?;
             js.call(&callbacks, "set", &[js.string(name), bound])?;
         }
         Ok(callbacks)

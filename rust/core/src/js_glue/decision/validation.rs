@@ -191,7 +191,7 @@ impl<J: Js> Decision<J> {
         let captured = js.record(&[("state", state), ("questions", questions)])?;
         for (key, value) in [("signal", signal), ("timeoutMs", timeout)] {
             if !js.is_undefined(&value) {
-                js.set(&captured, key, &value)?;
+                js.define(&captured, key, &value)?;
             }
         }
         self.freeze(captured.clone())?;

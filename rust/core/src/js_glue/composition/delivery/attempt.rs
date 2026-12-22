@@ -107,7 +107,7 @@ impl<J: Js> Attempt<J> {
         let js = self.host.js;
         let input = js.record(&[("outcome", reason), ("closed", self.closed()?)])?;
         for (key, value) in fields {
-            js.set(&input, key, value)?;
+            js.define(&input, key, value)?;
         }
         self.host.freeze(self.apply("settle", input)?)
     }

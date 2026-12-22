@@ -130,14 +130,14 @@ impl<J: Js> Team<J> {
         let options = js.record_static(&[("name", name)])?;
         if !js.is_undefined(&description) {
             let description = self.hook("boundedText", &[description, js.number(8_192.0)])?;
-            js.set_static(&options, "description", &description)?;
+            js.define(&options, "description", &description)?;
         }
         let transport = js.record_static(&[
             ("protocol", protocol),
             ("agentId", agent_id),
             ("send", send_with_logger(js, send, logger)?),
         ])?;
-        js.set_static(&options, "transport", &freeze(js, transport)?)?;
+        js.define(&options, "transport", &freeze(js, transport)?)?;
         freeze(js, options)
     }
 

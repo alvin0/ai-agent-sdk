@@ -46,9 +46,9 @@ impl<J: Js> Observer<J> {
             owner.sample(&record)?;
             let terminal = js.record_static(&[("status", status)])?;
             if !js.is_undefined(&error) {
-                js.set_static(&terminal, "error", &owner.hook("safeEmbeddingFailure", &[error])?)?;
+                js.define(&terminal, "error", &owner.hook("safeEmbeddingFailure", &[error])?)?;
             }
-            js.set_static(&record, "terminal", &terminal)?;
+            js.define(&record, "terminal", &terminal)?;
             let event = apply(js, &owner.local, "localBatchEnd", record)?;
             if js.truthy(&event) {
                 js.call_static(&writer, "release", &[])?;

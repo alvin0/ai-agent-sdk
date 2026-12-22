@@ -1,3 +1,5 @@
+import { callbackHost } from "./run-managed-team.ts"
+import { nextSessionCommand } from "./run-host-executor.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { hostError } from "./session-bindings.ts"
 import { agentPolicy } from "./agent-policy.ts"
@@ -43,10 +45,11 @@ export function teamSessionPorts(
   const persistence = notify?.persistence
   const ports = queueBindings()
   const queue = memberQueue<Waiter>(publishBatch, ports.member)
-  const state = { engine, notify, ports, queue, lease: ports.active, cancelMember, admit, publishUpdate,
+  const state = { engine, notify, ports, queue, persistence, methods: undefined as unknown as SessionMethods,
+    add: (waiter: Waiter) => queue.add(waiter.command.member, waiter), enqueue: undefined as unknown as (waiter: Waiter) => void, cancelMember, admit, publishUpdate,
     drives: undefined as ReturnType<typeof memberDrives> | undefined }
   const actions = sessionFlow<Actions>(portHost, "teamPorts", state)
-  const { deliver } = state.drives = memberDrives(engine, actions.enqueue, actions.claimWait, persistence, cancelMember)
+  const { deliver } = state.drives = memberDrives(engine, state, actions.park, persistence)
   function publishBatch(batch: Map<number, Waiter>) {
     publishUpdate(applyTeam(engine, Array.from(batch.values(), waiter => waiter.command)), batch)
   }
@@ -69,7 +72,7 @@ export function teamSessionPorts(
     beginWorkerSetup(member, stamp, source, lead, worker) { return beginSetup({ member, stamp, source, lead, worker }) },
     finishWorkerSetup: completeSetups(engine, publishExternal),
   }
-  return { ...teamCommands(engine, publishExternal), workerSetup, ...actions.methods, executeControl }
+  return { ...teamCommands(engine, publishExternal), workerSetup, ...state.methods, executeControl }
 }
 
 type SessionMethods = {
@@ -85,15 +88,14 @@ type SessionMethods = {
   free(): void
 }
 type Actions = Pick<UpdateSinks, "resume" | "redirect"> & {
-  enqueue: Parameters<typeof memberDrives>[1]
-  claimWait: Parameters<typeof memberDrives>[2]
+  park: Parameters<typeof memberDrives>[2]
   admitMember: UpdateSinks["admit"]
-  methods: SessionMethods
 }
 
 function portHost() {
   return {
-    agentPolicy, hostError, configureManaged, admitLocal, admitSession, beginDispose, finishDispose, runStamp,
+    ...callbackHost(), nextSessionCommand, stopTimer: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
+    timer: (run: () => void, delay: number) => setTimeout(run, Math.ceil(delay)), agentPolicy, hostError, configureManaged, admitLocal, admitSession, beginDispose, finishDispose, runStamp,
     merge: (a: object, b: object) => ({ ...a, ...b }),
     withSlots: (a: object, b: ReturnType<typeof configureManaged>) => ({ ...a, ...b, toolSlots: b.toolScope?.slots }),
     channel: (engine: TeamEngine, member: number, send: (command: Command, resolve: (publication: Publication) => void, reject: Waiter["reject"]) => void, events?: RunEventsHandle) =>

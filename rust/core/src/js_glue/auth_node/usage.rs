@@ -12,11 +12,11 @@ pub(super) fn report<J: Js>(js: J, hooks: &J::Value, [store, location, options]:
     };
     let issuer = js.get_static(&options, "issuer")?;
     if !js.is_undefined(&issuer) {
-        js.set_static(&request, "oauth", &js.record(&[("issuer", issuer)])?)?;
+        js.define(&request, "oauth", &js.record(&[("issuer", issuer)])?)?;
     }
     let fetch = js.get_static(&options, "fetch")?;
     if !js.is_undefined(&fetch) {
-        js.set_static(&request, "fetch", &fetch)?;
+        js.define(&request, "fetch", &fetch)?;
     }
     let hooks = hooks.clone();
     promise(js, move |scope| async move {

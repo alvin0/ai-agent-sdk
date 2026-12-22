@@ -84,7 +84,7 @@ impl<J: Js> Link<J> {
         let js = self.js;
         let options = js.record_static(&[("signal", signal.clone())])?;
         if !js.is_undefined(&self.option("serviceParameters")?) {
-            js.set_static(&options, "serviceParameters", &self.option("serviceParameters")?)?;
+            js.define(&options, "serviceParameters", &self.option("serviceParameters")?)?;
         }
         Ok(options)
     }

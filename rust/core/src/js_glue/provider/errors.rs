@@ -7,7 +7,7 @@ pub(super) fn failure<J: Js>(js: J, hooks: &J::Value, error: J::Value) -> JsResu
     let status = js.get_static(&failure, "status")?;
     let output = js.record_static(&[("code", code)])?;
     if !js.is_undefined(&status) {
-        js.set_static(&output, "status", &status)?;
+        js.define(&output, "status", &status)?;
     }
     Ok(output)
 }

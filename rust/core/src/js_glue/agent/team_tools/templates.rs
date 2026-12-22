@@ -81,7 +81,7 @@ impl<J: Js> Tools<J> {
             ("execute", js.function(move |_| Ok(js.undefined()))?),
         ])?;
         if concurrent {
-            js.set(
+            js.define(
                 &fields,
                 "isConcurrencySafe",
                 &js.function(move |_| Ok(js.boolean(true)))?,

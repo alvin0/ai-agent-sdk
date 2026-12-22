@@ -71,7 +71,7 @@ impl<J: Js> Team<J> {
             ("delivery", js.string("wakeup")),
         ])?;
         if !js.is_undefined(&signal) {
-            js.set(&request, "signal", &signal)?;
+            js.define(&request, "signal", &signal)?;
         }
         self.public("sendMessage", &[request])
     }

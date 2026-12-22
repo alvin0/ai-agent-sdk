@@ -139,7 +139,7 @@ impl<J: Js> Wait<J> {
             ("timedOut", js.get(&outcome, "timedOut")?),
         ])?;
         if js.truthy(&js.get(&outcome, "interrupted")?) {
-            js.set(&result, "interrupted", &js.boolean(true))?;
+            js.define(&result, "interrupted", &js.boolean(true))?;
         }
         let budget = js.get(job, "budget")?;
         let waited = if js.nullish(&budget) {
@@ -147,7 +147,7 @@ impl<J: Js> Wait<J> {
         } else {
             budget
         };
-        js.set(&result, "waitedMs", &waited)?;
+        js.define(&result, "waitedMs", &waited)?;
         Ok(result)
     }
 }

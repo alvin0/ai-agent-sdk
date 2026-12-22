@@ -141,7 +141,7 @@ impl<J: Js> Tool<'_, J> {
         let options = self.call.options.clone();
         for key in ["approvals", "interceptors"] {
             if !js.is_undefined(&js.get(&options, key)?) {
-                js.set(&request, key, &js.get(&options, key)?)?;
+                js.define(&request, key, &js.get(&options, key)?)?;
             }
         }
         scope.wait_result(js.call(&hooks, "dispatchToolCall", &[request])).await
@@ -182,7 +182,7 @@ impl<J: Js> Tool<'_, J> {
         } else {
             "value"
         };
-        js.set(&tool, key, &js.get(&result, key)?)?;
+        js.define(&tool, key, &js.get(&result, key)?)?;
         Ok(crate::mcp::finish_js_tool(&packet(js, tool)?))
     }
 }

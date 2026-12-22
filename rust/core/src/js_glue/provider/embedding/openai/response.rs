@@ -25,10 +25,10 @@ pub(super) fn decode<J: Js>(js: J, hooks: &J::Value, batch: J::Value, received: 
     let result = js.record(&[("vectors", freeze(js, vectors)?)])?;
     let keys = js.call(&js.global_value("Object")?, "keys", from_ref(&usage))?;
     if !js.equal(&js.get(&keys, "length")?, &js.number(0.0)) {
-        js.set(&result, "usage", &usage)?;
+        js.define(&result, "usage", &usage)?;
     }
     if !js.is_undefined(&request_id) {
-        js.set(&result, "providerRequestId", &request_id)?;
+        js.define(&result, "providerRequestId", &request_id)?;
     }
     let result = freeze(js, result)?;
     js.invoke(

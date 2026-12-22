@@ -30,7 +30,7 @@ pub(super) fn create<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResu
     let acquire = js.function5(move |[state, source, operation, context, _]| {
         adopt(js, || admit(js, &cache, state, [source, operation, context]))
     })?;
-    let acquire = js.call_static(&acquire, "bind", &[js.undefined(), state])?;
+    let acquire = js.bind_private(&acquire, &[js.undefined(), state])?;
     let invalidate = js.function(move |_| {
         invalidation.entry.take();
         Ok(js.undefined())

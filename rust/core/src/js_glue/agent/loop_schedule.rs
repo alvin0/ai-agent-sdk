@@ -235,11 +235,11 @@ impl<J: Js> Schedule<J> {
         let frozen = js.call(&js.global_value("Object")?, "freeze", &[self.get("results")?])?;
         let output = js.record(&[("results", frozen), ("concluded", js.boolean(!js.is_undefined(&tool)))])?;
         if !js.is_undefined(&tool) {
-            js.set(&output, "concludedBy", &tool)?;
+            js.define(&output, "concludedBy", &tool)?;
         }
-        js.set(&output, "dispatched", &js.get(result, "dispatched")?)?;
-        js.set(&output, "declined", &js.get(result, "declined")?)?;
-        js.set(
+        js.define(&output, "dispatched", &js.get(result, "dispatched")?)?;
+        js.define(&output, "declined", &js.get(result, "declined")?)?;
+        js.define(
             &output,
             "budgeted",
             &js.get(&js.get(&self.get("step")?, "admission")?, "budgeted")?,
@@ -298,7 +298,7 @@ impl<J: Js> Schedule<J> {
         ])?;
         for key in ["logger", "interceptors", "approvals"] {
             if !js.is_undefined(&js.get(&options, key)?) {
-                js.set(&input, key, &js.get(&options, key)?)?;
+                js.define(&input, key, &js.get(&options, key)?)?;
             }
         }
         let prepared = self.hook("prepareToolCall", &[input])?;

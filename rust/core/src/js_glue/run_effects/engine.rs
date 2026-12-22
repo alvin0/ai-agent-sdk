@@ -11,21 +11,26 @@ macro_rules! bind_pair {
         let run = &$run;
         let js = run.js;
         let entry = js.entry(concat!("run.", stringify!($method)), |js, [state, a, b]| {
+            js.prefer_named_properties();
             let run = Run { js, state };
             run.$method([a, b, js.undefined(), js.undefined()])
         })?;
-        js.call_static(&entry, "bind", &[js.undefined(), run.state.clone()])
+        js.bind_private(&entry, &[js.undefined(), run.state.clone()])
     }};
 }
 
 mod around;
+mod batch;
 mod catalog;
 mod config;
+mod cursor;
 mod dispatch;
 mod effects;
 mod followup;
 mod input;
+mod issue;
 mod launch;
+mod lifetime;
 mod logger;
 mod memory;
 mod model;
@@ -85,8 +90,7 @@ impl<J: Js> Run<J> {
         j.invoke(&self.field("host", key)?, &j.undefined(), args)
     }
     fn lease(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
-        let j = self.js;
-        j.invoke(&self.field("leases", key)?, &j.undefined(), args)
+        crate::js_glue::tool_flow::leases::dispatch(self.js, self.get("leases")?, key, args)
     }
     fn call(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
         self.js.invoke(&self.get(key)?, &self.js.undefined(), args)
@@ -101,8 +105,11 @@ impl<J: Js> Run<J> {
     }
     fn bind(&self, method: Method<J>) -> JsResult<J> {
         let js = self.js;
-        let f = js.function5(move |[state, a, b, c, d]| method(&Self { js, state }, [a, b, c, d]))?;
-        js.call_static(&f, "bind", &[js.undefined(), self.state.clone()])
+        let f = js.function5(move |[state, a, b, c, d]| {
+            js.prefer_named_properties();
+            method(&Self { js, state }, [a, b, c, d])
+        })?;
+        js.bind_private(&f, &[js.undefined(), self.state.clone()])
     }
     fn copy(&self, source: J::Value, fields: &[(&'static str, J::Value)]) -> JsResult<J> {
         let j = self.js;
@@ -216,6 +223,10 @@ fn sources<J: Js>(j: J, slots: &J::Value, args: &J::Value) -> JsResult<J> {
     ])
 }
 pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
+    js.prefer_named_properties();
+    if key == Some("cursor") {
+        return cursor::open(js, false);
+    }
     let state = js.get_static(args, "1")?;
     let run = Run { js, state };
     match key {
@@ -223,6 +234,8 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("sessionConfig") => run.session_config(),
         Some("endLifecycle") => run.end_lifecycle(),
         Some("publication") => run.next_publication(),
+        Some("issue") => run.issue_capability(),
+        Some("releaseEffects") => run.release_effects(),
         Some("pinTurn") => run.pin_turn(),
         Some("sessionSources") => sources(js, &run.state, args),
         Some("modelInput") => run.model_input(),

@@ -13,7 +13,6 @@ use super::{
 pub fn core_glue<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
     match method {
         "toolFlow" => super::tool_flow::install(js),
-        "summaryDelivery" => super::summary_delivery::open(js, js.get_static(&args, "0")?),
         "descriptorGraph" => super::descriptor_graph::dispatch(js, &args),
         "freezeGraph" => super::deep_freeze::freeze(js, js.get_static(&args, "0")?),
         "detachedSnapshot" => super::graph_snapshot::detach(js, &args),

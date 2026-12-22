@@ -41,9 +41,9 @@ pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsRes
     let runtime = js.record(&[("authenticationKind", js.string(auth))])?;
     if !js.equal(&legacy, &js.boolean(false)) {
         let fallback = callback_with(js, &state, |js, state, _| transport(js, &state, true))?;
-        js.set(&runtime, "fallbackTransportFactory", &fallback)?;
+        js.define(&runtime, "fallbackTransportFactory", &fallback)?;
     }
-    js.set(&runtime, "integrationFamily", &js.string("mcp-http-client"))?;
+    js.define(&runtime, "integrationFamily", &js.string("mcp-http-client"))?;
     js.construct(&js.get(&hooks, "McpClientConnection")?, &[lifecycle, primary, runtime])
 }
 

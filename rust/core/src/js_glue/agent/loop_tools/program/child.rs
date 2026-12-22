@@ -232,11 +232,11 @@ impl<J: Js> Tools<J> {
         let store = js.get(&self.get("step")?, "programResults")?;
         let saved = self.retain_child(&store, value, schema)?;
         if js.nullish(&saved) {
-            js.set(&output, "retainRefused", &js.string("closed"))?;
+            js.define(&output, "retainRefused", &js.string("closed"))?;
         } else if js.has(&saved, "handle")? {
-            js.set(&output, "handle", &js.get(&saved, "handle")?)?;
+            js.define(&output, "handle", &js.get(&saved, "handle")?)?;
         } else {
-            js.set(&output, "retainRefused", &js.get(&saved, "refused")?)?;
+            js.define(&output, "retainRefused", &js.get(&saved, "refused")?)?;
         }
         Ok(output)
     }

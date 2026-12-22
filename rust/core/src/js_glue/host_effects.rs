@@ -25,7 +25,7 @@ pub(super) fn factory<J: Js>(js: J) -> JsResult<J> {
             _ => Err(js.error("TypeError", "Unknown Rust host operation")),
         }
     })?;
-    js.call_static(&invoke, "bind", &[js.undefined(), redirects])
+    js.bind_private(&invoke, &[js.undefined(), redirects])
 }
 
 fn sync<J: Js>(js: J, options: &J::Value, kind: J::Value, payload: J::Value) -> JsResult<J> {

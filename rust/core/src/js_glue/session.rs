@@ -99,7 +99,7 @@ pub(super) fn property<J: Js>(
 ) -> JsResult<J, ()> {
     let descriptor = js.record(&[(kind, value), ("configurable", js.boolean(true))])?;
     if kind == "value" {
-        js.set(&descriptor, "writable", &js.boolean(true))?;
+        js.define(&descriptor, "writable", &js.boolean(true))?;
     }
     js.call(
         &js.global_value("Object")?,

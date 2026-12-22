@@ -5,13 +5,13 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let live = self;
         let binding = live.get("binding")?;
-        let lease = js.get(&binding, "surface")?;
+        let lease = js.get_static(&binding, "surface")?;
         let shared = live.get("shared")?;
         let object = js.global_value("Object")?;
         let surface = if js.nullish(&shared) {
-            let proto = js.get(&js.get(&live.team.host, "AgentTeam")?, "prototype")?;
-            let instance = js.call(&object, "create", &[proto])?;
-            js.call(&object, "assign", &[instance, actions.clone()])?
+            let proto = js.get_static(&js.get(&live.team.host, "AgentTeam")?, "prototype")?;
+            let instance = js.call_static(&object, "create", &[proto])?;
+            js.call_static(&object, "assign", &[instance, actions.clone()])?
         } else {
             shared
         };
@@ -26,7 +26,7 @@ impl<J: Js> Live<J> {
                 .map("ownedActions", "set", &[surface.clone(), actions.clone()])?;
         }
         if js.equal(&lease, &js.string("create")) {
-            let limit = js.record(&[("value", js.get(&binding, "limit")?)])?;
+            let limit = js.record_static(&[("value", js.get_static(&binding, "limit")?)])?;
             js.call(
                 &object,
                 "defineProperty",
@@ -34,46 +34,52 @@ impl<J: Js> Live<J> {
             )?;
         }
         self.put("surface", surface)?;
-        js.record(&[
-            ("dispose", js.get(actions, "dispose")?),
-            ("snapshot", js.get(actions, "snapshot")?),
+        let base = js.record_static(&[
+            ("dispose", js.get_static(actions, "dispose")?),
+            ("snapshot", js.get_static(actions, "snapshot")?),
             ("live", self.state.clone()),
-            ("closeWorker", self.bind(&[], Self::close_worker)?),
-            ("consolidateMemory", self.bind(&[], Self::consolidate)?),
-            ("whenQuiet", self.bind(&[], Self::quiet)?),
-            ("run", live.bind(&[], Live::run)?),
-            ("workers", live.bind(&[], Live::workers)?),
-            ("steer", live.bind(&[], Live::steer)?),
-            ("progressUpdates", live.bind(&[], Live::progress)?),
-            ("stopProgressUpdates", live.bind(&[], Live::stop)?),
-            ("removeWorker", live.bind(&[], Live::remove)?),
-        ])
+        ])?;
+        let commands = self.callbacks(
+            "commands",
+            &[
+                ("closeWorker", Self::close_worker),
+                ("consolidateMemory", Self::consolidate),
+                ("whenQuiet", Self::quiet),
+                ("run", Self::run),
+                ("workers", Self::workers),
+                ("steer", Self::steer),
+                ("progressUpdates", Self::progress),
+                ("stopProgressUpdates", Self::stop),
+                ("removeWorker", Self::remove),
+            ],
+        )?;
+        self.host("copyLayers", &[base, commands])
     }
 }
 
 impl<J: Js> Live<J> {
     fn rebind(&self, surface: &J::Value, actions: &J::Value, previous: &J::Value) -> JsResult<J, ()> {
         let js = self.team.js;
-        let keys = js.call(&js.global_value("Object")?, "keys", std::slice::from_ref(actions))?;
+        let keys = js.call_static(&js.global_value("Object")?, "keys", std::slice::from_ref(actions))?;
         let reflect = js.global_value("Reflect")?;
         let mut owned = Vec::new();
         for key in js.elements(&keys)? {
-            let current = js.call(&reflect, "get", &[surface.clone(), key.clone()])?;
-            let old = js.call(&reflect, "get", &[previous.clone(), key.clone()])?;
+            let current = js.call_static(&reflect, "get", &[surface.clone(), key.clone()])?;
+            let old = js.call_static(&reflect, "get", &[previous.clone(), key.clone()])?;
             if js.equal(&current, &old) {
                 owned.push(key);
             }
         }
         for key in owned {
-            let value = js.call(&reflect, "get", &[actions.clone(), key.clone()])?;
-            js.call(&reflect, "set", &[surface.clone(), key, value])?;
+            let value = js.call_static(&reflect, "get", &[actions.clone(), key.clone()])?;
+            js.call_static(&reflect, "set", &[surface.clone(), key, value])?;
         }
         Ok(())
     }
-    fn view(&self, key: &str) -> JsResult<J> {
+    fn view(&self, key: &'static str) -> JsResult<J> {
         let js = self.team.js;
         let packet = if !js.is_undefined(&self.get("terminal")?) {
-            js.get(&self.get("binding")?, "emptyView")?
+            js.get_static(&self.get("binding")?, "emptyView")?
         } else {
             match key {
                 "workersView" => self.method("team", "workers", &[])?,
@@ -103,8 +109,8 @@ impl<J: Js> Live<J> {
         self.team.host(
             "timelineView",
             &[
-                js.get(&terminal, "timeline")?,
-                js.get(&terminal, "rejection")?,
+                js.get_static(&terminal, "timeline")?,
+                js.get_static(&terminal, "rejection")?,
                 self.get("opened")?,
                 stamp,
             ],
@@ -112,7 +118,7 @@ impl<J: Js> Live<J> {
     }
     fn progress(&self, _: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
-        let value = js.opt_get(&self.get("terminal")?, "progress")?;
+        let value = js.opt_get_static(&self.get("terminal")?, "progress")?;
         if js.nullish(&value) {
             self.method("progress", "view", &[])
         } else {
@@ -125,7 +131,7 @@ impl<J: Js> Live<J> {
             "agentPolicy",
             &[
                 js.string("teamPortFacadeStop"),
-                js.record(&[("reason", self.arg(args, 0))])?,
+                js.record_static(&[("reason", self.arg(args, 0))])?,
             ],
         )?;
         if js.is_undefined(&self.get("terminal")?) {
@@ -137,8 +143,8 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let name = self.arg(args, 0);
         let slot = self.lookup(&name)?;
-        let member = js.get(&slot, "member")?;
-        if js.truthy(&js.get(&slot, "active")?) {
+        let member = js.get_static(&slot, "member")?;
+        if js.truthy(&js.get_static(&slot, "active")?) {
             self.team.host(
                 "agentPolicy",
                 &[
@@ -175,14 +181,14 @@ impl<J: Js> super::Team<J> {
     }
     fn migrate(&self, sessions: &J::Value, actions: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let iter = js.call(sessions, "values", &[])?;
+        let iter = js.call_static(sessions, "values", &[])?;
         loop {
-            let row = js.call(&iter, "next", &[])?;
-            if js.truthy(&js.get(&row, "done")?) {
+            let row = js.call_static(&iter, "next", &[])?;
+            if js.truthy(&js.get_static(&row, "done")?) {
                 break;
             }
-            let pair = js.get(&row, "value")?;
-            js.call(actions, "attach", &[js.get(&pair, "0")?, js.get(&pair, "1")?])?;
+            let pair = js.get_static(&row, "value")?;
+            js.call_static(actions, "attach", &[js.get(&pair, "0")?, js.get(&pair, "1")?])?;
         }
         Ok(())
     }

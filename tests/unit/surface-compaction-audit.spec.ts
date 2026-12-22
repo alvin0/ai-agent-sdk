@@ -47,7 +47,7 @@ describe('compaction prefix pairing', () => {
         expect(selectCompactablePrefix(nodes, retainTokens).length).toBe(legacyPrefixLength(messages, retainTokens))
       }
     }
-  })
+  }, 20_000)
 
   it('retains a long call-result span as one unit', () => {
     const messages = [

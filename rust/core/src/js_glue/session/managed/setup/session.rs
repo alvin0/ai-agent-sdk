@@ -59,7 +59,7 @@ impl<J: Js> Setup<J> {
             ("agentId", js.get(&definition, "id")?),
         ])?;
         if !js.is_undefined(&inheritance) {
-            js.set(&outcome, "inheritance", &inheritance)?;
+            js.define(&outcome, "inheritance", &inheritance)?;
         }
         Ok(outcome)
     }

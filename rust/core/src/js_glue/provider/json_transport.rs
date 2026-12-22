@@ -103,7 +103,7 @@ fn session<J: Js>(
     for key in ["providerRequestId", "attemptId"] {
         let field = js.get(payload, key)?;
         if js.type_of(&field) != Type::Null {
-            js.set(&record, key, &field)?;
+            js.define(&record, key, &field)?;
         }
     }
     let update = callback_with(js, usage, |js, state, args| {
@@ -118,14 +118,14 @@ fn session<J: Js>(
         js.set(&state, "reported", &usage)?;
         Ok(js.undefined())
     })?;
-    js.set(&record, "reportUsage", &update)?;
+    js.define(&record, "reportUsage", &update)?;
     let outcome = if raw {
         callback_with(js, usage, |js, state, args| {
             let status = args.first().cloned().unwrap_or_else(|| js.undefined());
             let failure = args.get(1).cloned().unwrap_or_else(|| js.undefined());
             let outcome = js.record(&[("status", status)])?;
             if !js.is_undefined(&failure) {
-                js.set(&outcome, "failure", &failure)?;
+                js.define(&outcome, "failure", &failure)?;
             }
             js.set(&state, "outcome", &outcome)?;
             Ok(js.undefined())
@@ -133,6 +133,6 @@ fn session<J: Js>(
     } else {
         js.function(move |_| Ok(js.undefined()))?
     };
-    js.set(&record, "reportOutcome", &outcome)?;
+    js.define(&record, "reportOutcome", &outcome)?;
     freeze(js, record)
 }

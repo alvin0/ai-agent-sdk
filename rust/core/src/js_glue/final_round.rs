@@ -227,7 +227,7 @@ impl<J: Js> Round<J> {
             let history = self.history()?;
             let entry = js.record(&[("kind", js.string("assistant")), ("message", self.field("message")?)])?;
             if !js.is_undefined(&self.field("usage")?) {
-                js.set_static(&entry, "usage", &self.field("usage")?)?;
+                js.define(&entry, "usage", &self.field("usage")?)?;
             }
             self.hook("recordAssistant", &[history, entry])?;
         }

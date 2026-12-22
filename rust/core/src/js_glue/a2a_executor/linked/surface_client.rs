@@ -41,7 +41,7 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J:
 pub(super) fn report<J: Js>(js: J, (flag, status, value): (&str, J::Value, J::Value), error: J::Value) -> JsResult<J> {
     let report = js.record(&[("status", status), (flag, value)])?;
     if !js.is_undefined(&error) {
-        js.set(&report, "error", &error)?;
+        js.define(&report, "error", &error)?;
     }
     js.call(&js.global_value("Object")?, "freeze", &[report])
 }

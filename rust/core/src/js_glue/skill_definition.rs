@@ -77,19 +77,19 @@ impl<J: Js> Definition<J> {
             ("description", js.get_static(input, "description")?),
         ])?;
         self.copy_optional(&record, input, "whenToUse")?;
-        js.set(&record, "instructions", &js.get_static(input, "instructions")?)?;
-        js.set(&record, "resources", &resources)?;
-        js.set(&record, "resourceManifest", &manifest)?;
+        js.define(&record, "instructions", &js.get_static(input, "instructions")?)?;
+        js.define(&record, "resources", &resources)?;
+        js.define(&record, "resourceManifest", &manifest)?;
         let mut invocation = Vec::new();
         for (name, default) in skill::DEFAULT_INVOCATION {
             let policy = js.get_static(input, "invocation")?;
             let flag = self.default(js.opt_get_static(&policy, name)?, || Ok(js.boolean(default)))?;
             invocation.push((name, flag));
         }
-        js.set(&record, "invocation", &js.record(&invocation)?)?;
+        js.define(&record, "invocation", &js.record(&invocation)?)?;
         for (key, default) in skill::DEFAULT_ORIGINS {
             let value = self.default(js.get_static(input, key)?, || Ok(js.string(default)))?;
-            js.set(&record, key, &value)?;
+            js.define(&record, key, &value)?;
         }
         self.copy_optional(&record, input, "resourceBase")?;
         self.copy_optional(&record, input, "path")?;
@@ -120,7 +120,7 @@ impl<J: Js> Definition<J> {
         ])?;
         self.copy_optional(&record, skill, "whenToUse")?;
         for key in ["invocation", "source", "provider"] {
-            js.set(&record, key, &js.get_static(skill, key)?)?;
+            js.define(&record, key, &js.get_static(skill, key)?)?;
         }
         self.copy_optional(&record, skill, "resourceBase")?;
         self.freeze(record)

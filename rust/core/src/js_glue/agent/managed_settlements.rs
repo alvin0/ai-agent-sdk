@@ -107,7 +107,7 @@ impl<J: Js> Settlements<J> {
                 [a, b],
             )
         })?;
-        js.call(&callback, "bind", &[js.undefined(), self.instance.clone()])
+        js.bind_private(&callback, &[js.undefined(), self.instance.clone()])
     }
 
     fn list(&self, iterable: J::Value) -> JsResult<J, Vec<J::Value>> {

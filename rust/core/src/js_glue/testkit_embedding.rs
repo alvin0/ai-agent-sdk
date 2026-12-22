@@ -161,7 +161,7 @@ impl<J: Js> Case<J> {
         let options = js.record(&[("provider", js.get(case, "route")?), ("model", js.get(case, "model")?)])?;
         for key in ["dimensions", "concurrency", "batchLimits"] {
             if !js.is_undefined(&js.get(case, key)?) {
-                js.set(&options, key, &js.get(case, key)?)?;
+                js.define(&options, key, &js.get(case, key)?)?;
             }
         }
         js.spread(&options, overrides)?;

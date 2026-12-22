@@ -71,3 +71,22 @@ describe('TypeScript observation recordings', () => {
     await expect(observationAsyncEffect('export', raise)).rejects.toBe(thrown)
   })
 })
+
+it('collects events without looking up bind on the iterator method', async () => {
+  for (const detached of [false, true]) {
+    const events: ObservationEvent[] = []
+    const receivers: unknown[] = []
+    function iterator(this: unknown) {
+      receivers.push(this)
+      return [][Symbol.iterator]()
+    }
+    if (detached) Object.setPrototypeOf(iterator, null)
+    else Object.defineProperty(iterator, 'bind', { get() { throw new Error('unexpected bind read') } })
+    Object.defineProperty(events, Symbol.iterator, { value: iterator })
+    const batch: ObservationBatch = { ...delivery.batch, schemaVersion: 1, events }
+    const exporter = new MemoryObservationExporter('fixture')
+    await exporter.export(batch, new AbortController().signal)
+    expect(receivers).toHaveLength(1)
+    expect(receivers[0]).toBe(events)
+  }
+})

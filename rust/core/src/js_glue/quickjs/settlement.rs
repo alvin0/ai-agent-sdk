@@ -250,7 +250,7 @@ impl<J: Js> Run<J> {
             ("schema", js.get(response, "schema")?),
         ])?;
         if loaded {
-            js.set(&body, "provenance", &js.get(response, "provenance")?)?;
+            js.define(&body, "provenance", &js.get(response, "provenance")?)?;
         } else {
             copy_retention(js, response, &body)?;
         }

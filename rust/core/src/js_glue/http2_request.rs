@@ -52,13 +52,13 @@ async fn prepare<J: Js>(js: J, scope: Scope<J>, input: J::Value, init: J::Value)
         }
     } else if js.is_instance(&input, &constructor)? {
         let signal = js.get(&input, "signal")?;
-        js.set(&output, "signalOwner", &input)?;
+        js.define(&output, "signalOwner", &input)?;
         signal
     } else {
         js.get(&request, "signal")?
     };
-    js.set(&output, "signal", &signal)?;
-    js.set(&output, "redirect", &js.get(&request, "redirect")?)?;
+    js.define(&output, "signal", &signal)?;
+    js.define(&output, "redirect", &js.get(&request, "redirect")?)?;
     Ok(output)
 }
 

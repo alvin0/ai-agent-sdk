@@ -219,11 +219,11 @@ async fn run<J: Js>(js: J, scope: &Scope<J>, frame: &J::Value) -> JsResult<J> {
         ])?;
         let waits = js.get(&port, "experimentalOnWait")?;
         if js.truthy(&waits) {
-            js.set(&request, "waits", &js.call(&waits, "bind", &[port])?)?;
+            js.define(&request, "waits", &js.call(&waits, "bind", &[port])?)?;
         }
         let prelude = js.get(&state, "prelude")?;
         if !js.is_undefined(&prelude) {
-            js.set(&request, "prelude", &prelude)?;
+            js.define(&request, "prelude", &prelude)?;
         }
         let executor = js.get(&state, "executor")?;
         let running = js.call(&executor, "execute", &[request, js.get(&counted, "bridge")?]);

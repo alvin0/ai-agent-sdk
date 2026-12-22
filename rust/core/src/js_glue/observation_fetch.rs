@@ -313,10 +313,10 @@ async fn attempt<J: Js>(js: J, scope: &Scope<J>, state: &J::Value, request: &J::
     }
     let result = js.record(&[("kind", kind)])?;
     if label == "retry" {
-        js.set(&result, "status", &status)?;
+        js.define(&result, "status", &status)?;
         let retry = js.call(&js.get(&response, "headers")?, "get", &[js.string("retry-after")])?;
-        js.set(&result, "retryAfter", &retry)?;
-        js.set(&result, "now", &js.call(&options, "now", &[])?)?;
+        js.define(&result, "retryAfter", &retry)?;
+        js.define(&result, "now", &js.call(&options, "now", &[])?)?;
     }
     scope.wait_result(hook(js, &hooks, "cancelBody", &[response])).await?;
     Ok(result)

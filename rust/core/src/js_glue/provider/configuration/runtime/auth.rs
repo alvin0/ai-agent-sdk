@@ -110,7 +110,7 @@ fn dynamic_input<J: Js>(
         ("signal", if js.nullish(&signal) { signal_default } else { signal }),
     ])?;
     if !js.is_undefined(&context) {
-        js.set(&input, "context", &context)?;
+        js.define(&input, "context", &context)?;
     }
     Ok(input)
 }
@@ -124,7 +124,7 @@ fn null_logger<J: Js>(js: J, hooks: &J::Value) -> JsResult<J> {
         js.set(
             &candidate,
             "child",
-            &js.call(&identity, "bind", &[js.undefined(), candidate.clone()])?,
+            &js.bind_private(&identity, &[js.undefined(), candidate.clone()])?,
         )?;
         for key in ["trace", "debug", "info", "warn", "error", "fatal"] {
             js.set(&candidate, key, &noop)?;

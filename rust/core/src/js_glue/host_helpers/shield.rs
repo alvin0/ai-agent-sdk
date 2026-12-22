@@ -23,7 +23,7 @@ pub(super) fn shield<J: Js>(js: J, hooks: &J::Value, interceptors: &J::Value) ->
                 ("stage", js.string(stage)),
             ])?;
             let wrapped = callback_with(js, &state, move |js, state, args| staged(js, &state, args))?;
-            js.set(&shielded, stage, &wrapped)?;
+            js.define(&shielded, stage, &wrapped)?;
         }
         Ok(shielded)
     })?;

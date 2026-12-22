@@ -54,7 +54,7 @@ impl<J: Js> Round<J> {
             let message = js.get(&proposed, &index)?;
             Ok(js.boolean(js.equal(&js.get(&js.get(&message, "source")?, "kind")?, &js.string("app"))))
         })?;
-        let fact = js.call(&fact, "bind", &[js.undefined(), proposed.clone()])?;
+        let fact = js.bind_private(&fact, &[js.undefined(), proposed.clone()])?;
         let plan = self.hook("agentPolicy", &[js.string("turnRoundProjection"), input, fact])?;
         let map = js.function5(move |[proposed, messages, entry, _, _]| {
             let source = if js.equal(&js.get(&entry, "0")?, &js.string("proposed")) {
@@ -65,7 +65,7 @@ impl<J: Js> Round<J> {
             let index = js.numeric(&js.get(&entry, "1")?).unwrap_or_default().to_string();
             js.get(&source, &index)
         })?;
-        let map = js.call(&map, "bind", &[js.undefined(), proposed, messages])?;
+        let map = js.bind_private(&map, &[js.undefined(), proposed, messages])?;
         self.hook("normalizeToolPairing", &[js.call(&plan, "map", &[map])?])
     }
 

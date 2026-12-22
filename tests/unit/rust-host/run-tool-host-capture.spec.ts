@@ -1,3 +1,4 @@
+import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { expect, it } from "vitest"
 import { defineTool } from "../../../packages/core/src/agent/tool/definition.ts"
 import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
@@ -65,7 +66,7 @@ it("matches the permission result reads in 65bdc1d ToolAuthorization.approve", a
 
 import { vi } from "vitest"
 import * as decisions from "../../../packages/core/src/internal/rust-host/tool-interceptor-decisions.ts"
-import { attachProgram } from "../../../packages/core/src/internal/rust-host/run-program-host.ts"
+import { programState } from "../../../packages/core/src/internal/rust-host/run-program-host.ts"
 import { programToolFacts } from "../../../packages/core/src/internal/rust-host/run-program-capabilities.ts"
 import { captureSessionOptions } from "../../../packages/core/src/internal/rust-host/run-engine.ts"
 import type { PolicyEffect } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
@@ -102,8 +103,8 @@ it.each([true, false])("relays the initial program abort without AbortSignal.any
   Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined })
   const abort = vi.spyOn(AbortController.prototype, "abort")
   try {
-    const close = attachProgram({} as never, { kind: "open", id: 0 as never, descriptors: [] }, {} as never,
-      { tools: [], signal: parent.signal, errors: [] } as unknown as Parameters<typeof attachProgram>[3])
+    const close = toolFlow<(reason: unknown) => void>("attach", programState({} as never, {} as never), { kind: "open", id: 0, descriptors: [] },
+      { tools: [], signal: parent.signal, errors: [] })
     if (!pre) parent.abort(reason)
     const child = abort.mock.contexts.find(controller => controller !== parent)
     expect((child as AbortController)?.signal.reason).toBe(reason)

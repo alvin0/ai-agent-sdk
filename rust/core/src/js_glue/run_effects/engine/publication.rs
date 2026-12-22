@@ -88,7 +88,7 @@ impl<J: Js> Run<J> {
             ("background", j.call_static(&effects, "takeBackground", &[])?),
         ])?;
         if scope != "retain" {
-            j.set_static(
+            j.define(
                 &input,
                 "providerSequence",
                 &j.call_static(&effects, "takeObservationReceipt", &[])?,
@@ -96,7 +96,7 @@ impl<J: Js> Run<J> {
         }
         if scope == "model" {
             for key in ["modelReport", "modelTiming", "accountingStop"] {
-                j.set_static(&input, key, &j.get_static(&effects, key)?)?;
+                j.define(&input, key, &j.get_static(&effects, key)?)?;
             }
         }
         j.record_static(&[("kind", j.string("resume")), ("input", input)])
@@ -106,7 +106,7 @@ impl<J: Js> Run<J> {
         let effects = self.get("effects")?;
         let input = j.record_static(&[("stamp", self.get("stamp")?)])?;
         j.spread(&input, metadata)?;
-        j.set_static(
+        j.define(
             &input,
             "providerSequence",
             &j.call_static(&effects, "takeObservationReceipt", &[])?,
@@ -114,7 +114,7 @@ impl<J: Js> Run<J> {
         let mark = j.get_static(&effects, "markModelDispatchAbort")?;
         let work = j.get_static(&self.field("publication", "step")?, "effects")?;
         if j.truthy(&j.invoke(&mark, &effects, &[work])?) {
-            j.set_static(&input, "beforeModelDispatch", &j.boolean(true))?;
+            j.define(&input, "beforeModelDispatch", &j.boolean(true))?;
         }
         j.record_static(&[("kind", j.string("abort")), ("input", input)])
     }

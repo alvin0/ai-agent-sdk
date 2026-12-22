@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 // wasm-bindgen 0.2.130 emits a fresh inner function and f.apply(this, arguments)
 // for every throwing import. Keep its exact exception transfer and function
@@ -22,4 +23,23 @@ export function specializeCoreImports(path: string): void {
   const input = readFileSync(path, 'utf8')
   const output = specializeImports(input)
   if (output !== input) writeFileSync(path, output)
+}
+
+// Bindgen emits this private ES module beside sdk.js. Runtime packages ship
+// only sdk.js and the binary, so link the static declarations at build time.
+export function inlineRecordHelpers(stage: string): void {
+  const file = resolve(stage, 'sdk.js')
+  const source = readFileSync(file, 'utf8')
+  if (!source.includes('./snippets/')) return
+  const recordImport = /^import \{ ([\w, ]+) \} from '(\.\/snippets\/ai-agent-sdk-wasm-[\da-f]+\/src\/js_glue\/literals\.js)';$/m
+  const match = recordImport.exec(source)
+  if (!match?.[1] || !match[2]) throw new Error('Unexpected wasm-bindgen snippet import')
+  const helper = readFileSync(resolve(stage, match[2]), 'utf8')
+  for (const name of match[1].split(', ')) {
+    if (!helper.includes(`export function ${name}(`)) throw new Error(`Unknown record helper ${name}`)
+  }
+  const linked = source.replace(recordImport, () => helper.replace(/^export function /gm, 'function '))
+  if (linked.includes('./snippets/')) throw new Error('Unlinked wasm-bindgen snippet')
+  writeFileSync(file, linked)
+  rmSync(resolve(stage, 'snippets'), { recursive: true })
 }

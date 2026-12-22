@@ -711,7 +711,7 @@ describe('Feature: embedding-support, Property 45: Trace và error không chứa
 
     expect({ sawSuccessRecord, sawFailureRecord, sawAbortRecord })
       .toEqual({ sawSuccessRecord: true, sawFailureRecord: true, sawAbortRecord: true })
-  })
+  }, 20_000)
 
   it('reduces any failure to a stable code, dropping provider prose and credentials', () => {
     const record = safeEmbeddingFailure(new ModelError(

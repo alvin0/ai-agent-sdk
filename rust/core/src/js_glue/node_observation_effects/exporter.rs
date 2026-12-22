@@ -25,7 +25,7 @@ pub(super) fn exporter<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsR
             let name = js.text(&js.get(&bound, "name")?).unwrap_or_default();
             member(js, &js.get(&bound, "state")?, &name, args)
         })?;
-        js.set(&plugin, name, &member)?;
+        js.define(&plugin, name, &member)?;
     }
     hook(js, hooks, "defineObservationExporter", &[plugin])
 }

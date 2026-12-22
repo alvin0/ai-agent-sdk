@@ -136,7 +136,7 @@ impl<J: Js> Context<J> {
                     raw
                 }
             };
-            js.set(&record, "input", &value)?;
+            js.define(&record, "input", &value)?;
         } else {
             let result = js.get_static(event, "result")?;
             let is_error = js.truthy(&js.get_static(&result, "isError")?);
@@ -154,12 +154,12 @@ impl<J: Js> Context<J> {
                     None,
                 )
             };
-            js.set(
+            js.define(
                 &record,
                 "status",
                 &js.string(tool_result_status(is_error, declined, code.as_deref())),
             )?;
-            js.set(&record, "output", &js.get_static(event, "result")?)?;
+            js.define(&record, "output", &js.get_static(event, "result")?)?;
         }
         Ok(record)
     }

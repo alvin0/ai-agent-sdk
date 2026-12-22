@@ -42,7 +42,7 @@ pub(super) fn plugin<J: Js>(js: J, options: J::Value, hooks: &J::Value) -> JsRes
         )?;
     }
     if !js.is_undefined(&target) {
-        js.set_static(&config, "defaultModel", &target)?;
+        js.define(&config, "defaultModel", &target)?;
     }
     let setup = callback_with(js, &js.array(&[hooks.clone(), options])?, |js, data, args| {
         let registrar = args.first().cloned().unwrap_or_else(|| js.undefined());
@@ -53,7 +53,7 @@ pub(super) fn plugin<J: Js>(js: J, options: J::Value, hooks: &J::Value) -> JsRes
             Ok(js.undefined())
         })
     })?;
-    js.set_static(&config, "setup", &setup)?;
+    js.define(&config, "setup", &setup)?;
     js.call_static(hooks, "defineModelProviderPlugin", &[config])
 }
 

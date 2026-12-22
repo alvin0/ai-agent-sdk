@@ -84,7 +84,7 @@ pub(super) fn resolve<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
     let auto = if js.nullish(&auto) { js.boolean(true) } else { auto };
     let result = js.record(&[("autoCaptureObjective", auto), ("maxInjectedChars", injected)])?;
     js.spread(&result, limits)?;
-    js.set(&result, "seed", &freeze(js, js.array(&seed)?)?)?;
+    js.define(&result, "seed", &freeze(js, js.array(&seed)?)?)?;
     freeze(js, result)
 }
 

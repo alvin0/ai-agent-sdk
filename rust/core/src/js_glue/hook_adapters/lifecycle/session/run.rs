@@ -194,11 +194,11 @@ impl<J: Js> Session<J> {
         let task = js.get(state, "task")?;
         let payload = js.record(&[("taskId", js.get(&task, "id")?), ("subject", js.get(&task, "title")?)])?;
         if !js.is_undefined(&js.get(&task, "owner")?) {
-            js.set(&payload, "assignee", &js.get(&task, "owner")?)?;
+            js.define(&payload, "assignee", &js.get(&task, "owner")?)?;
         }
         let event = js.text(raw).unwrap_or_default();
         if event == "TaskCreated" {
-            js.set(&payload, "description", &js.get(&task, "notes")?)?;
+            js.define(&payload, "description", &js.get(&task, "notes")?)?;
         }
         let hooks = Hooks {
             scope: js.get(state, "scope")?,
@@ -225,7 +225,7 @@ impl<J: Js> Session<J> {
 
 fn set_defined<J: Js>(js: J, output: &J::Value, key: &str, value: J::Value) -> JsResult<J, ()> {
     if !js.is_undefined(&value) {
-        js.set(output, key, &value)?;
+        js.define(output, key, &value)?;
     }
     Ok(())
 }

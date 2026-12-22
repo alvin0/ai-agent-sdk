@@ -99,7 +99,7 @@ fn span_fields<J: Js>(js: J, event: &J::Value) -> JsResult<J> {
     let source = js.get(event, "correlation")?;
     let correlation = js.record(&[("conversationId", js.get(&source, "conversationId")?)])?;
     if label == "sdk.tool.call" {
-        js.set(&correlation, "toolCallId", &js.get(&source, "toolCallId")?)?;
+        js.define(&correlation, "toolCallId", &js.get(&source, "toolCallId")?)?;
     }
     js.record(&[
         ("eventId", js.get(event, "eventId")?),
@@ -164,7 +164,7 @@ fn url_parts<J: Js>(js: J, input: J::Value) -> JsResult<J> {
     let parts = js.record(&[("hostname", js.get(&url, "hostname")?), ("scheme", scheme)])?;
     let port = js.get(&url, "port")?;
     if !js.text(&port).unwrap_or_default().is_empty() {
-        js.set(&parts, "port", &js.global_call("Number", &[port])?)?;
+        js.define(&parts, "port", &js.global_call("Number", &[port])?)?;
     }
     Ok(parts)
 }

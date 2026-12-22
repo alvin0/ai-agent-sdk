@@ -57,9 +57,8 @@ impl<J: Js> Effects<J> {
                 round.project_request(context, js.get(&state, "decision")?)
             })
         })?;
-        js.call(
+        js.bind_private(
             &callback,
-            "bind",
             &[js.undefined(), context.clone(), lifecycle, self.state.clone()],
         )
     }

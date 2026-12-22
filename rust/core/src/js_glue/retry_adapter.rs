@@ -19,7 +19,7 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let object = js.global_value("Object")?;
     for name in METHODS {
         let method = js.get_static(&methods, name)?;
-        let bound = js.call_static(&method, "bind", &[js.undefined(), args.clone()])?;
+        let bound = js.bind_private(&method, &[js.undefined(), args.clone()])?;
         let descriptor = js.record_static(&[
             ("value", bound),
             ("writable", js.boolean(true)),

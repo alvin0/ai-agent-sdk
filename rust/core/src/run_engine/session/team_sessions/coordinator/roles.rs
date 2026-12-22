@@ -11,6 +11,25 @@ pub(in crate::run_engine::session::team_sessions) struct Scope {
     pub(super) restrict_domain: bool,
 }
 
+/// The selected source belongs to the reservation, never to the host reply.
+/// A replaced session profile can still require a live schema projection.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Launch {
+    slot: MemberId,
+    source: super::super::worker_setup::Source,
+    callable_only: bool,
+}
+impl Launch {
+    pub(super) fn new(slot: MemberId, source: super::super::worker_setup::Source, drive: &serde_json::Value) -> Self {
+        Self {
+            slot,
+            source,
+            callable_only: crate::run_engine::session::host_access::config::plain_worker_layout(drive["mode"].as_str()),
+        }
+    }
+}
+
 /// Select the driver from the admitted role and the host capabilities reported at setup.
 pub(super) fn worker_driver(drive: &serde_json::Value, scope: Option<&Scope>) -> serde_json::Value {
     let domain = !scope.is_some_and(|s| s.restrict_domain);

@@ -22,7 +22,7 @@ pub(super) fn create<J: Js>(js: J, limits: &J::Value, hooks: J::Value) -> JsResu
                 _ => store.search(first, second, &third),
             }
         })?;
-        let callback = js.call(&callback, "bind", &[js.undefined(), state.clone()])?;
+        let callback = js.bind_private(&callback, &[js.undefined(), state.clone()])?;
         js.set(&store, name, &callback)?;
     }
     Ok(store)

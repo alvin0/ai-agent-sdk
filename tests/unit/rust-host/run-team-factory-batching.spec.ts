@@ -29,6 +29,12 @@ it("uses one setup request and one receipt batch for three concurrent factories"
     const finishPacket = finish.mock.calls[0]?.[0]
     if (typeof finishPacket !== "string") throw new Error("Expected serialized finish packet")
     expect(JSON.parse(finishPacket)).toHaveLength(3)
+    const rows = JSON.parse(finish.mock.results[0]!.value).value
+    expect(rows).toHaveLength(3)
+    for (const [slot, { value }] of rows) {
+      expect(value.launch.slot).toBe(slot)
+      expect(value.settlement.action.key).toBe("ready")
+    }
     for (const worker of adapter.finishes.values()) worker.resolve()
     const result = await pending
     expect(result.results).toEqual(["a", "b", "c"].map(name => ({
@@ -317,7 +323,10 @@ it("uses the engine's lead redirect for a specialty on an otherwise reusable tem
       await team.awaitWorker("a")
       const packet = finish.mock.calls[0]?.[0]
       if (typeof packet !== "string") throw new Error("Expected serialized setup receipt")
-      const [{ outcome, drive }] = JSON.parse(packet)
+      const [{ outcome, drive, member }] = JSON.parse(packet)
+      const [[slot, { value }]] = JSON.parse(finish.mock.results[0]!.value).value
+      expect(slot).toBe(member)
+      expect(value.launch).toMatchObject({ slot, source: "lead", callableOnly: drive.mode === "basic" })
       const { initializedAt: _at, ...config } = outcome.config
       const messages = JSON.stringify(request.messages).replace(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi, "<id>")
       return { drive, outcome: { ...outcome, config }, events, messages, system: request.system,
@@ -333,4 +342,26 @@ it("uses the engine's lead redirect for a specialty on an otherwise reusable tem
   expect(reference.drive.instructions).toBe(43)
   expect(reference.outcome).toMatchObject({ kind: "configured", agentId: "a" })
   expect(await run(false)).toEqual(reference)
+})
+
+it("keeps concurrent rejections separate when two teams reserve the same worker slot", async () => {
+  const first = gate()
+  const second = gate()
+  const open = (pending: Promise<void>, error: Error) => fixture({
+    async workerSessionOptionsFactory() {
+      await pending
+      throw error
+    },
+  }).team
+  const request = { name: "audit", task: "Verify.", context: "fresh" } as const
+  const leftError = new Error("left")
+  const rightError = new Error("right")
+  const left = open(first.promise, leftError)
+  const right = open(second.promise, rightError)
+  const a = expect(left.spawn(request)).rejects.toBe(leftError)
+  const b = expect(right.spawn(request)).rejects.toBe(rightError)
+  second.resolve()
+  await b
+  first.resolve()
+  await a
 })

@@ -72,7 +72,7 @@ fn parse<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
             .numeric(&value)
             .filter(|count| count.is_finite() && *count >= 0.0)
             .ok_or_else(|| js.error("TypeError", &format!("{key} must be a non-negative number")))?;
-        js.set(&parsed, key, &js.number(count.floor()))?;
+        js.define(&parsed, key, &js.number(count.floor()))?;
     }
     let pattern = js.get(input, "pattern")?;
     if !js.is_undefined(&pattern) {
@@ -80,7 +80,7 @@ fn parse<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
             return Err(js.error("TypeError", "pattern must be a string"));
         }
         if js.truthy(&pattern) {
-            js.set(&parsed, "pattern", &pattern)?;
+            js.define(&parsed, "pattern", &pattern)?;
         }
     }
     js.call(&js.global_value("Object")?, "freeze", &[parsed])

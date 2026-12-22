@@ -47,7 +47,7 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("routes", routes),
     ])?;
     set_defined(js, &config, "defaultModel", default)?;
-    js.set(&config, "setup", &setup)?;
+    js.define(&config, "setup", &setup)?;
     hook(js, &hooks, "defineModelProviderPlugin", &[config])
 }
 
@@ -170,7 +170,7 @@ fn member_setup<J: Js>(js: J, data: &J::Value, member: J::Value, id: J::Value) -
     }
     let output = js.record(&[("adapter", js.get(&registration, "adapter")?), ("provider", route)])?;
     copy_defined(js, &output, &member, &["model"])?;
-    js.set(&output, "id", &id)?;
+    js.define(&output, "id", &id)?;
     Ok(output)
 }
 

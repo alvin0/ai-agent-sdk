@@ -51,7 +51,7 @@ pub(in crate::js_glue) fn create<J: Js>(js: J, host: J::Value, hooks: J::Value) 
     ] {
         // Store the state as a bound JavaScript argument so the collector can
         // see that these methods and their owning object reference each other.
-        let bound = js.call_static(&function, "bind", &args)?;
+        let bound = js.bind_private(&function, &args)?;
         js.set(&state, key, &bound)?;
     }
     let getter = js.function(move |_| Ok(js.boolean(lifecycle.borrow().awaiting())))?;
@@ -141,7 +141,7 @@ impl<J: Js> Attempts<J> {
 
     fn bind_end(&self, number: J::Value) -> JsResult<J> {
         let js = self.js;
-        js.call_static(&self.state("finishAttempt")?, "bind", &[js.undefined(), number])
+        js.bind_private(&self.state("finishAttempt")?, &[js.undefined(), number])
     }
 
     fn record_usage(&self, usage: J::Value) -> JsResult<J> {

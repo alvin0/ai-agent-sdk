@@ -36,7 +36,7 @@ pub(super) fn connect<J: Js>(js: J, host: J::Value, options: J::Value, hooks: J:
         let function = bind_callback(js, &progress.data, move |[data, a, b]| {
             Progress { js, data }.action(method, a, b)
         })?;
-        js.set(&api, method, &function)?;
+        js.define(&api, method, &function)?;
     }
     Ok(api)
 }

@@ -1,6 +1,6 @@
 // The journal window owns IDs and byte accounting. Host references remain
 // outside the metadata packet, including a detached non-text stopping row.
-use super::{Js, JsResult, Type, batch::Batch, sync_policy};
+use super::{Js, JsResult, batch::Batch, sync_policy};
 use serde_json::Value;
 
 impl<J: Js> Batch<J> {
@@ -19,6 +19,8 @@ impl<J: Js> Batch<J> {
         Ok(f64::from(*index) == end)
     }
 
+    /// Read one window of text rows. The host visits every row in a single
+    /// call, so a batch costs a fixed number of crossings per 512 rows.
     pub(in crate::js_glue) fn window(
         &mut self,
         (start, end): (f64, f64),
@@ -29,35 +31,14 @@ impl<J: Js> Batch<J> {
         if js.is_undefined(&self.capture) || !self.rows.is_empty() {
             return Ok(None);
         }
-        let read = js.get_static(&self.capture, "window")?;
-        if js.type_of(&read) != Type::Function {
-            return Ok(None);
-        }
         let base = if js.is_undefined(&append) {
-            0.0
+            js.number(0.0)
         } else {
-            super::number(js, &js.get_object_static(&append, "2")?)
+            js.get_object_static(&append, "2")?
         };
-        // One native-order byte span per window. Ordinals are safe JS
-        // integers, not offsets truncated to 32 bits.
-        let mut ordinal = start;
-        let mut sequences = Vec::new();
-        while ordinal < end {
-            sequences.extend_from_slice(&(base + ordinal + 1.0).to_ne_bytes());
-            ordinal += 1.0;
-        }
-        let reply = js.invoke(
-            &read,
-            &js.undefined(),
-            &[
-                js.number(start),
-                js.number(end),
-                js.own_bytes(sequences)?,
-                self.ids.clone(),
-                source,
-                append,
-            ],
-        )?;
+        let ids = self.ids.clone();
+        let args = [js.number(start), js.number(end), base, ids, source, append];
+        let reply = js.call_static(&self.capture, "readWindow", &args)?;
         let text = js.text(&js.get_static(&reply, "packet")?).unwrap_or_default();
         let packet: Value = serde_json::from_str(&crate::js_json_utf16::encode(&text))
             .map_err(|_| js.error("TypeError", "Invalid history window"))?;
@@ -66,12 +47,18 @@ impl<J: Js> Batch<J> {
             .ok_or_else(|| js.error("TypeError", "Invalid history rows"))?;
         if !rows.is_empty() {
             sync_policy::agent(js, "historyTextBatch", &packet, |_, _| Ok(Value::Null))?;
-            let sequences = js.call_static(&reply, "publish", &[])?;
-            js.call_static(&self.index, "recordWindow", &[sequences])?;
-            sizes.extend(
-                rows.iter()
-                    .map(|row| row.get(4).and_then(Value::as_f64).unwrap_or_default()),
-            );
+            js.call_static(&reply, "publish", &[])?;
+            let mut sequences = Vec::with_capacity(rows.len() * 4);
+            for row in rows {
+                let seq = row
+                    .get(0)
+                    .and_then(Value::as_u64)
+                    .and_then(|seq| u32::try_from(seq).ok());
+                let seq = seq.ok_or_else(|| js.error("RangeError", "Invalid history window"))?;
+                sequences.extend_from_slice(&seq.to_ne_bytes());
+                sizes.push(row.get(4).and_then(Value::as_f64).unwrap_or_default());
+            }
+            js.call_static(&self.index, "recordWindow", &[js.own_bytes(sequences)?])?;
         }
         Ok(Some(reply))
     }

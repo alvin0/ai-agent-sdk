@@ -31,13 +31,13 @@ pub(super) fn install<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("canFinalizeWasm", js.boolean(can_finalize)),
     ])?;
     match persistence {
-        BindingPersistence::Available => js.set(&selection, "persistent", &binding)?,
+        BindingPersistence::Available => js.define(&selection, "persistent", &binding)?,
         BindingPersistence::Disabled => {}
         BindingPersistence::WithFinalizers => define_persistent(js, &selection, binding)?,
     }
     let encoder = js.get(args, "4")?;
     if !js.is_undefined(&encoder) {
-        js.set(&selection, "encodeNativeContext", &encoder)?;
+        js.define(&selection, "encodeNativeContext", &encoder)?;
     }
     Ok(selection)
 }

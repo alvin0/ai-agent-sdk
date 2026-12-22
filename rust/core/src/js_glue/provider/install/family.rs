@@ -24,7 +24,7 @@ pub(super) fn create<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
             ("errorDetails", error_details),
         ])?;
         if !js.is_undefined(&signal) {
-            js.set(&settings, "signal", &signal)?;
+            js.define(&settings, "signal", &signal)?;
         }
         operate(js, &data, [options, host, settings], (true, js.truthy(&stream)))
     })?;

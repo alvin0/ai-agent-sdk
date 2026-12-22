@@ -2,33 +2,53 @@
 //! while the weak map owns each team's state and its exposed action functions.
 use super::{Js, JsResult};
 mod close;
+mod configuration;
 mod control;
+mod control_wait;
+mod effects;
 mod lifetime;
 mod mail;
 pub(super) mod peers;
 pub(super) mod ports;
+mod progress;
 mod roster;
 pub(super) mod setup;
 mod spawn;
 mod start;
 mod wait;
 mod workers;
+use crate::js_glue::promise::Channel;
 use crate::js_glue::promise::{Scope, promise};
+use std::rc::Rc;
 use std::slice::from_ref;
 
 #[derive(Clone)]
 struct Team<J: Js> {
     js: J,
     host: J::Value,
+    completions: Option<Rc<Channel<J>>>,
 }
 
 pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    js.variadic(&js.get(args, "0")?, |js, host, args| {
+    let host = js.get(args, "0")?;
+    let completions = Channel::new(js, js.get_static(&host, "awaitProviderEffect")?)?;
+    js.variadic(&host, move |js, host, args| {
         js.prefer_named_properties();
         let [op, owner, rest @ ..] = args else {
             return Err(js.error("TypeError", "Missing managed team arguments"));
         };
-        let team = Team { js, host };
+        let team = Team {
+            js,
+            host,
+            completions: completions.clone(),
+        };
+        if js.equal(op, &js.string("waits")) {
+            return Live {
+                team,
+                state: owner.clone(),
+            }
+            .control_waits();
+        }
         if js.equal(op, &js.string("init")) {
             return team.init(owner, rest.first().cloned().unwrap_or_else(|| js.undefined()));
         }
@@ -37,12 +57,13 @@ pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J>
 }
 
 impl<J: Js> Team<J> {
-    fn host(&self, key: &str, args: &[J::Value]) -> JsResult<J> {
+    fn host(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
         self.js
-            .invoke(&self.js.get(&self.host, key)?, &self.js.undefined(), args)
+            .invoke(&self.js.get_static(&self.host, key)?, &self.js.undefined(), args)
     }
-    fn map(&self, name: &str, method: &str, args: &[J::Value]) -> JsResult<J> {
-        self.js.call(&self.js.get(&self.host, name)?, method, args)
+    fn map(&self, name: &'static str, method: &'static str, args: &[J::Value]) -> JsResult<J> {
+        self.js
+            .call_static(&self.js.get_static(&self.host, name)?, method, args)
     }
     fn init(&self, owner: &J::Value, source: J::Value) -> JsResult<J> {
         let js = self.js;
@@ -126,6 +147,8 @@ impl<J: Js> Team<J> {
     }
 }
 
+type Method<J> = (&'static str, fn(&Live<J>, &[<J as Js>::Value]) -> JsResult<J>);
+
 #[derive(Clone)]
 struct Live<J: Js> {
     team: Team<J>,
@@ -133,30 +156,56 @@ struct Live<J: Js> {
 }
 
 impl<J: Js> Live<J> {
-    fn get(&self, key: &str) -> JsResult<J> {
-        self.team.js.get(&self.state, key)
+    fn get(&self, key: &'static str) -> JsResult<J> {
+        self.team.js.get_static(&self.state, key)
     }
-    fn call(&self, key: &str, args: &[J::Value]) -> JsResult<J> {
+    fn call(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
         self.team.js.invoke(&self.get(key)?, &self.team.js.undefined(), args)
     }
-    fn method(&self, key: &str, method: &str, args: &[J::Value]) -> JsResult<J> {
-        self.team.js.call(&self.get(key)?, method, args)
+    fn method(&self, key: &'static str, method: &'static str, args: &[J::Value]) -> JsResult<J> {
+        self.team.js.call_static(&self.get(key)?, method, args)
     }
     fn arg(&self, args: &[J::Value], n: usize) -> J::Value {
         args.get(n).cloned().unwrap_or_else(|| self.team.js.undefined())
     }
+    // The JS host owns one unbound callback per operation. Only the state
+    // argument varies across teams. Keep it on the bound JS function so a
+    // team can be collected independently of the callback cache.
+    fn callbacks(&self, key: &'static str, methods: &[Method<J>]) -> JsResult<J> {
+        let js = self.team.js;
+        let cache = js.get_static(&self.team.host, "callbacks")?;
+        let mut group = js.get_static(&cache, key)?;
+        if js.is_undefined(&group) {
+            let mut fields = Vec::with_capacity(methods.len());
+            for &(name, f) in methods {
+                let entry = self.bind_handles(&[], f)?;
+                fields.push((name, entry));
+            }
+            group = js.record_static(&fields)?;
+            js.set_static(&cache, key, &group)?;
+        }
+        self.host("bindCallbacks", &[group, self.state.clone()])
+    }
     fn bind(&self, slots: &[J::Value], f: fn(&Self, &[J::Value]) -> JsResult<J>) -> JsResult<J> {
         let mut handles = vec![self.state.clone()];
         handles.extend_from_slice(slots);
+        self.bind_handles(&handles, f)
+    }
+    fn bind_handles(&self, handles: &[J::Value], f: fn(&Self, &[J::Value]) -> JsResult<J>) -> JsResult<J> {
+        let completions = self.team.completions.clone();
         self.team
             .js
-            .bind_slots(&self.team.host, &handles, move |js, host, args| {
+            .bind_slots(&self.team.host, handles, move |js, host, args| {
                 js.prefer_named_properties();
                 let [state, rest @ ..] = args else {
                     return Err(js.error("TypeError", "Missing managed callback state"));
                 };
                 let live = Self {
-                    team: Team { js, host },
+                    team: Team {
+                        js,
+                        host,
+                        completions: completions.clone(),
+                    },
                     state: state.clone(),
                 };
                 f(&live, rest)
@@ -165,19 +214,19 @@ impl<J: Js> Live<J> {
 }
 
 impl<J: Js> Live<J> {
-    fn host(&self, k: &str, args: &[J::Value]) -> JsResult<J> {
+    fn host(&self, k: &'static str, args: &[J::Value]) -> JsResult<J> {
         self.team.host(k, args)
     }
-    fn put(&self, k: &str, v: J::Value) -> JsResult<J, ()> {
-        self.team.js.set(&self.state, k, &v)
+    fn put(&self, k: &'static str, v: J::Value) -> JsResult<J, ()> {
+        self.team.js.set_static(&self.state, k, &v)
     }
-    fn field(&self, k: &str, n: &str) -> JsResult<J> {
-        self.team.js.get(&self.get(k)?, n)
+    fn field(&self, k: &'static str, n: &'static str) -> JsResult<J> {
+        self.team.js.get_static(&self.get(k)?, n)
     }
-    fn plan(&self, n: &str) -> JsResult<J> {
+    fn plan(&self, n: &'static str) -> JsResult<J> {
         self.field("binding", n)
     }
-    fn flag(&self, n: &str) -> JsResult<J, bool> {
+    fn flag(&self, n: &'static str) -> JsResult<J, bool> {
         Ok(self.team.js.truthy(&self.plan(n)?))
     }
     fn terminal(&self) -> JsResult<J, bool> {
@@ -186,7 +235,7 @@ impl<J: Js> Live<J> {
     fn empty(&self) -> JsResult<J> {
         Ok(self.team.js.undefined())
     }
-    fn failure(&self, key: &str) -> JsResult<J> {
+    fn failure(&self, key: &'static str) -> JsResult<J> {
         let js = self.team.js;
         Err(js.throw(js.new_instance("Error", &[self.field("labels", key)?])?))
     }
@@ -239,7 +288,7 @@ impl<J: Js> Live<J> {
         }
     }
     fn member(&self, name: &J::Value) -> JsResult<J> {
-        self.team.js.get(&self.lookup(name)?, "member")
+        self.team.js.get_static(&self.lookup(name)?, "member")
     }
     fn lead(&self, name: &J::Value) -> JsResult<J, bool> {
         Ok(self.team.js.equal(name, &self.get("leadName")?))

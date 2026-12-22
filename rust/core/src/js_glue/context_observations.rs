@@ -252,7 +252,7 @@ impl<J: Js> Projection<J> {
                 "from",
                 &[js.get_static(&log, "requiredLines")?],
             )?;
-            js.set(&result, "requiredLines", &lines)?;
+            js.define(&result, "requiredLines", &lines)?;
         }
         Ok(result)
     }

@@ -265,7 +265,7 @@ impl<J: Js> Call<J> {
             } else {
                 response
             };
-            js.set(&structured, key, &js.get(owner, key)?)?;
+            js.define(&structured, key, &js.get(owner, key)?)?;
         }
         let result = js.record(&[("content", content), ("structuredContent", structured)])?;
         if self.over_limit(result.clone(), "maxOutputBytes")? {

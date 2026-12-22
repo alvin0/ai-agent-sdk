@@ -133,7 +133,7 @@ impl<J: Js> Collaboration<J> {
     fn state(&self, operation: &str, fields: &[(&str, J::Value)]) -> JsResult<J> {
         let js = self.js;
         let command = js.record(fields)?;
-        js.set(&command, "op", &js.string(operation))?;
+        js.define(&command, "op", &js.string(operation))?;
         self.helper("applyManagedState", &[self.instance.clone(), command])
     }
 
@@ -154,7 +154,7 @@ impl<J: Js> Collaboration<J> {
                 [a, b, c, d],
             )
         })?;
-        js.call(&function, "bind", &[js.undefined(), self.instance.clone()])
+        js.bind_private(&function, &[js.undefined(), self.instance.clone()])
     }
 
     fn base_observation(&self, sender: J::Value, signal: J::Value) -> JsResult<J> {

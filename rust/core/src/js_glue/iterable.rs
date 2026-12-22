@@ -14,6 +14,15 @@ pub(super) fn for_each<J: Js>(
 pub(super) fn for_each_until<J: Js>(
     js: J,
     source: &J::Value,
+    visit: impl FnMut(J::Value) -> JsResult<J, bool>,
+) -> JsResult<J, ()> {
+    walk(js, source, None, visit)
+}
+
+pub(super) fn walk<J: Js>(
+    js: J,
+    source: &J::Value,
+    label: Option<&str>,
     mut visit: impl FnMut(J::Value) -> JsResult<J, bool>,
 ) -> JsResult<J, ()> {
     let source_object = js.global_call("Object", std::slice::from_ref(source))?;
@@ -23,6 +32,11 @@ pub(super) fn for_each_until<J: Js>(
         "get",
         &[source_object, symbol, source.clone()],
     )?;
+    if let Some(label) = label
+        && js.type_of(&method) != Type::Function
+    {
+        return Err(js.error("TypeError", &format!("{label} is not iterable")));
+    }
     let iterator = js.invoke(&method, source, &[])?;
     check_object(js, &iterator)?;
     let next = js.get_static(&iterator, "next")?;
@@ -55,7 +69,16 @@ pub(super) fn check_object<J: Js>(js: J, value: &J::Value) -> JsResult<J, ()> {
     if matches!(js.type_of(value), Type::Object | Type::Function) {
         Ok(())
     } else {
-        Err(js.error("TypeError", "Iterator result is not an object"))
+        // for...of names the offending primitive in its message.
+        let shown = match js.text(value) {
+            Some(text) => text,
+            None => js
+                .global_call("String", std::slice::from_ref(value))
+                .ok()
+                .and_then(|text| js.text(&text))
+                .unwrap_or_default(),
+        };
+        Err(js.error("TypeError", &format!("Iterator result {shown} is not an object")))
     }
 }
 
@@ -69,7 +92,8 @@ pub(super) fn collect<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
     if js.type_of(&method) != Type::Function {
         return Err(js.error("TypeError", "Value is not iterable"));
     }
-    let bind = js.get_static(&js.get_static(&js.global_value("Function")?, "prototype")?, "bind")?;
+    let prototype = js.get_static(&js.global_value("Function")?, "prototype")?;
+    let bind = js.get_static(&prototype, "bind")?;
     let bound = js.invoke(&bind, &method, std::slice::from_ref(source))?;
     let iterable = js.object()?;
     js.call_static(&reflect, "set", &[iterable.clone(), symbol, bound])?;

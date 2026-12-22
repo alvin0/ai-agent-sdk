@@ -2,7 +2,7 @@
 //! through the engine so the entire graph can be collected after shutdown.
 use super::*;
 
-pub(super) fn attach<J: Js>(js: J, [s, attachment, input]: [J::Value; 3]) -> JsResult<J> {
+pub(in crate::js_glue) fn attach<J: Js>(js: J, [s, attachment, input]: [J::Value; 3]) -> JsResult<J> {
     let get = |k| js.get_static(&s, k);
     let [tools, position, policies, broker, errors] =
         js.read_slots(&input, ["tools", "position", "policies", "broker", "errors"])?;
@@ -56,13 +56,18 @@ fn cancel<J: Js>(js: J, [s, _, _]: [J::Value; 3]) -> JsResult<J> {
         .or_else(|e| js.member_failure(&abort, "shutdown.abort", e))
 }
 
-fn detach<J: Js>(js: J, s: &J::Value) -> JsResult<J, ()> {
+fn detach<J: Js>(js: J, s: &J::Value, optional: bool) -> JsResult<J, ()> {
     let signal = js.get_static(s, "execution")?;
     if !js.nullish(&signal) {
+        let label = if optional {
+            "execution?.removeEventListener"
+        } else {
+            "execution.removeEventListener"
+        };
         // run-program-host.ts:68,121
         js.call_labeled(
             &signal,
-            ("removeEventListener", "execution.removeEventListener"),
+            ("removeEventListener", label),
             &[js.string("abort"), js.get_static(s, "cancel")?],
         )?;
     }
@@ -70,7 +75,7 @@ fn detach<J: Js>(js: J, s: &J::Value) -> JsResult<J, ()> {
 }
 
 fn follow<J: Js>(js: J, [s, signal, _]: [J::Value; 3]) -> JsResult<J> {
-    detach(js, &s)?;
+    detach(js, &s, true)?;
     js.set_static(&s, "execution", &signal)?;
     if js.type_of(&js.get_static(&live(js, "AbortSignal")?, "any")?) != Type::Function {
         if js.truthy(&js.get_static(&signal, "aborted")?) {
@@ -107,11 +112,11 @@ fn children<J: Js>(js: J, s: &J::Value) -> JsResult<J> {
 fn run<J: Js>(js: J, [s, tool, _]: [J::Value; 3]) -> JsResult<J> {
     let position = js.get_static(&s, "position")?;
     let [turn, step] = js.read_slots(&position, ["turn", "step"])?;
-    js.call_static(
-        &s,
-        "execute",
-        &[
-            tool,
+    body::run(
+        js,
+        prepare::Prepared::Object(tool),
+        js.get_static(&s, "executionHost")?,
+        [
             turn,
             step,
             children(js, &s)?,
@@ -131,10 +136,11 @@ fn deadline<J: Js>(js: J, [s, tool, limit]: [J::Value; 3]) -> JsResult<J> {
         let [s, tool] = js.read_slots(&data, ["state", "tool"])?;
         let position = js.get_static(&s, "position")?;
         let [turn, step] = js.read_slots(&position, ["turn", "step"])?;
-        js.call_static(
-            &s,
-            "execute",
-            &[tool, turn, step, signal, expired, position, js.string("caller")],
+        body::run(
+            js,
+            prepare::Prepared::Object(tool),
+            js.get_static(&s, "executionHost")?,
+            [turn, step, signal, expired, position, js.string("caller")],
         )
     })?;
     js.call_static(&s, "runToolDeadline", &[signal, limit, name, teardown, invoke])
@@ -221,7 +227,7 @@ fn close_around<J: Js>(js: J, s: &J::Value, reason: J::Value) -> JsResult<J> {
     Ok(js.undefined())
 }
 fn close<J: Js>(js: J, [s, reason, _]: [J::Value; 3]) -> JsResult<J> {
-    detach(js, &s)?;
+    detach(js, &s, false)?;
     let shutdown = js.get_static(&s, "shutdown")?;
     let abort = js.get_static(&shutdown, "abort")?;
     // run-program-host.ts:122

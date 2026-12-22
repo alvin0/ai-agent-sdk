@@ -101,15 +101,15 @@ async fn prepare<J: Js>(
         let options = js.get(args, "6")?;
         let hooks = js.get(args, "7")?;
         let profile = js.call_static(adapter, "embeddingProfile", &[model.clone(), options.clone()])?;
-        js.set(&result, "profile", &profile)?;
+        js.define(&result, "profile", &profile)?;
         let space = js.call_static(&hooks, "deriveSpaceId", &[profile])?;
-        js.set(&result, "spaceId", &space)?;
+        js.define(&result, "spaceId", &space)?;
         let limits = js.call_static(
             &hooks,
             "resolveBatchLimits",
             &[model, js.get_static(&options, "limits")?],
         )?;
-        js.set(&result, "limits", &limits)?;
+        js.define(&result, "limits", &limits)?;
     }
     let state = js.record(&[("adapter", adapter.clone()), ("context", context)])?;
     let method = if embedding { "embedBatch" } else { "stream" };
@@ -122,7 +122,7 @@ async fn prepare<J: Js>(
         };
         js.call_static(&adapter, method, &[input, context])
     })?;
-    js.set(&result, method, &dispatch)?;
+    js.define(&result, method, &dispatch)?;
     if embedding {
         effect::freeze(js, result)
     } else {

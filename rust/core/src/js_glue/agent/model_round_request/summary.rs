@@ -38,7 +38,7 @@ impl<J: Js> Round<J> {
                 _ => round.preview(round.at(&messages, index)?),
             }
         })?;
-        js.call(&callback, "bind", &[js.undefined(), request.clone(), messages])
+        js.bind_private(&callback, &[js.undefined(), request.clone(), messages])
     }
 
     fn summary_tools(&self, request: &J::Value) -> JsResult<J> {
@@ -74,13 +74,13 @@ impl<J: Js> Round<J> {
         let kind = js.get(&block, "type")?;
         let preview = js.record(&[("type", kind.clone())])?;
         match js.text(&kind).as_deref() {
-            Some("text" | "reasoning") => js.set(&preview, "text", &js.get(&block, "text")?)?,
+            Some("text" | "reasoning") => js.define(&preview, "text", &js.get(&block, "text")?)?,
             Some("tool-call") => {
-                js.set(&preview, "name", &js.get(&block, "name")?)?;
-                js.set(&preview, "arguments", &js.get(&block, "arguments")?)?;
+                js.define(&preview, "name", &js.get(&block, "name")?)?;
+                js.define(&preview, "arguments", &js.get(&block, "arguments")?)?;
             }
             Some("tool-result") => {
-                js.set(&preview, "text", &self.hook("textOf", &[js.get(&block, "content")?])?)?;
+                js.define(&preview, "text", &self.hook("textOf", &[js.get(&block, "content")?])?)?;
             }
             _ => {}
         }
@@ -119,7 +119,7 @@ impl<J: Js> Round<J> {
             ("trace", trace),
         ])?;
         if js.truthy(&forced) {
-            js.set(&start, "forcedFinal", &js.boolean(true))?;
+            js.define(&start, "forcedFinal", &js.boolean(true))?;
         }
         scope.wait_result(js.invoke(&emit, &js.undefined(), &[start])).await?;
         Ok(js.undefined())
@@ -140,10 +140,10 @@ impl<J: Js> Round<J> {
         ])?;
         let effort = js.get(&config, "reasoningEffort")?;
         self.if_present(&attrs, "gen_ai.request.reasoning_effort", effort)?;
-        js.set(&attrs, "turn", turn)?;
-        js.set(&attrs, "step", step)?;
-        js.set(&attrs, "forcedFinal", forced)?;
-        js.set(&attrs, "phase", &js.get(context, "phase")?)?;
+        js.define(&attrs, "turn", turn)?;
+        js.define(&attrs, "step", step)?;
+        js.define(&attrs, "forcedFinal", forced)?;
+        js.define(&attrs, "phase", &js.get(context, "phase")?)?;
         Ok(attrs)
     }
 }

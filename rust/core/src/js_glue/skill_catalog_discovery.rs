@@ -57,7 +57,7 @@ pub(super) fn collect<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
                 Ok(js.undefined())
             })
         })?;
-        js.set(&callbacks, effect, &callback)?;
+        js.define(&callbacks, effect, &callback)?;
     }
     let input = js.record(&[
         ("count", js.get_static(&sources, "length")?),

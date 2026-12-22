@@ -7,7 +7,7 @@ import { descriptor, scalarFacts } from '../../primitives/graph-flags.ts'
 /** Only for an intrinsic structured clone after successful JSON encoding.
  * Data properties are enumerable and cycles have already been ruled out.
  * Keep the object references for freezing once Rust accepts the snapshot. */
-export function captureGraph(root: object) {
+function captureGraph(root: object) {
   const objects = [root]
   let facts = 0, arrays = 0
   for (let i = 0; i < objects.length; i++) {
@@ -37,7 +37,7 @@ const lookupGetter = Object.getOwnPropertyDescriptor(Object.prototype, '__lookup
 /** Copy plain data and collect graph facts together. Never invoke getters
  * speculatively. The intrinsic clone owns accessors, proxies, exotic values
  * and platforms without a proxy detector. Track aliases within one entry. */
-export function capturePlain(source: HistoryEntry) {
+function capturePlain(source: HistoryEntry) {
   const { seq, event, surfaceOp } = source
   if (!isProxy || typeof lookupGetter !== 'function' || typeof surfaceOp !== 'string' || !event || typeof event !== 'object' ||
       isProxy(event) || Object.getPrototypeOf(event) !== Object.prototype) return
@@ -104,35 +104,9 @@ export function rememberNodes(entries: readonly HistoryEntry[], nodes: Nodes) {
   published.set(entries, published.has(entries) ? new WeakRef(nodes) : null)
 }
 
-/** The detached host already owns each admitted message. Publish its
- * immutable wrapper alongside it, without projecting or selecting rows. */
-export class FrozenEntries {
-  readonly rows: HistoryEntry[] = []
-  private cached: readonly HistoryEntry[] | undefined
-  readonly nodes: HistorySurfaceNode[] = []
-
-  publish(row: HistoryEntry, objects: object[]) {
-    this.cached = undefined
-    this.rows.push(row)
-    for (const object of objects) Object.freeze(object)
-  }
-
-  publishNode(seq: number, message: HistorySurfaceNode['message']) {
-    this.nodes.push(Object.freeze({ seq, message }))
-  }
-
-  clear() {
-    this.nodes.length = 0
-    this.rows.length = 0
-    this.cached = undefined
-  }
-
-  snapshot() {
-    if (this.cached) return this.cached
-    const entries = Object.freeze([...this.rows])
-    if (Object.freeze !== freeze) return entries
-    this.cached = entries
-    if (typeof WeakRef === 'function') published.set(entries, new WeakRef(this.nodes))
-    return entries
-  }
+// Each call visits every object of one row. Keep these loops in JS: an
+// 8,192-block message would otherwise cross into Rust for every property.
+export const graphHooks = { capturePlain, captureGraph, published, freeze,
+  freezeAll(objects: object[]) { for (const object of objects) Object.freeze(object) },
+  snapshot: (rows: HistoryEntry[]) => Object.freeze([...rows]),
 }

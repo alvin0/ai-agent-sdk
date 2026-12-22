@@ -194,10 +194,10 @@ impl<J: Js> Port<J> {
             ("boundary", boundary),
         ])?;
         if let Some(reason) = outcome.reason {
-            js.set(&receipt, "reason", &js.string(reason))?;
+            js.define(&receipt, "reason", &js.string(reason))?;
         }
         if let Some(delivery) = delivery {
-            js.set(&receipt, "delivery", &delivery)?;
+            js.define(&receipt, "delivery", &delivery)?;
         }
         freeze(js, receipt)
     }

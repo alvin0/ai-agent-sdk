@@ -248,7 +248,7 @@ fn effects<J: Js>(js: J, state: &Rc<Connection<J::Value>>, auth: &J::Value) -> J
         let rows = headers::capture(js, &state.hooks, &js.get_static(&auth, "headers")?)?;
         apply_auth(js, &state, (rows, js.get_static(&auth, "query")?)).map(|done| js.boolean(done))
     })?;
-    let merge = js.call_static(&merge, "bind", &[js.undefined(), auth.clone()])?;
+    let merge = js.bind_private(&merge, &[js.undefined(), auth.clone()])?;
     let weak = Rc::downgrade(state);
     let models = js.function(move |_| {
         let state = weak

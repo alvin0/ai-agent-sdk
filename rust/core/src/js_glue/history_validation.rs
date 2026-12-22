@@ -3,6 +3,7 @@ pub(super) mod candidate;
 mod content;
 mod event;
 mod index;
+mod text;
 mod window;
 
 use super::{Js, JsResult, Type, callback::CallbackScope, sync_policy};

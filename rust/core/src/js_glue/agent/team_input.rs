@@ -26,7 +26,7 @@ pub(super) fn open<J: Js>(js: J, host: J::Value, hooks: J::Value) -> JsResult<J>
     let enqueue = js.function5(move |[state, from, target, message, interrupt]| {
         Input { js, state }.enqueue([from, target, message, interrupt])
     })?;
-    js.set(&api, "enqueue", &js.call(&enqueue, "bind", &[js.undefined(), state])?)?;
+    js.set(&api, "enqueue", &js.bind_private(&enqueue, &[js.undefined(), state])?)?;
     Ok(api)
 }
 

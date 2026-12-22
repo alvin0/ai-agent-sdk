@@ -46,7 +46,7 @@ fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
         let message = text("feedback")?;
         let block = js.record_static(&[("kind", js.string("block")), ("messageText", message)])?;
         optional(js, &block, "code", js.get(&verdict, "code")?)?;
-        js.set(&block, "feedback", &js.get(&verdict, "feedback")?)?;
+        js.define(&block, "feedback", &js.get(&verdict, "feedback")?)?;
         block
     } else {
         let message = if js.truthy(&js.get(&js.get_object_static(&state, "input")?, "isError")?) {
@@ -60,7 +60,7 @@ fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
             ("content", js.get(&verdict, "content")?),
         ])?;
         if !js.is_undefined(&js.get(&verdict, "meta")?) {
-            js.set(&replaced, "meta", &js.get(&verdict, "meta")?)?;
+            js.define(&replaced, "meta", &js.get(&verdict, "meta")?)?;
         }
         replaced
     };

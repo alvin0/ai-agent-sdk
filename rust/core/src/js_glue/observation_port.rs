@@ -109,7 +109,7 @@ impl<J: Js> Port<J> {
         if public {
             return self.call("spanHandle", &[correlation, header, noop]);
         }
-        let end = js.call_static(&noop, "bind", &[js.undefined()])?;
+        let end = js.bind_private(&noop, &[js.undefined()])?;
         freeze(
             js,
             js.record(&[("correlation", correlation), ("traceparent", header), ("end", end)])?,
@@ -142,7 +142,7 @@ impl<J: Js> Port<J> {
                 } else {
                     forward
                 };
-                let end = js.call_static(&forward, "bind", &[js.undefined(), span.input, span.end])?;
+                let end = js.bind_private(&forward, &[js.undefined(), span.input, span.end])?;
                 let snapshot = decode(js, span.packet)?;
                 js.set_static(&snapshot, "end", &end)?;
                 self.deep_freeze(snapshot)

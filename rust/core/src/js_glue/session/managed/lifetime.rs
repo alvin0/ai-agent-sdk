@@ -112,7 +112,7 @@ impl<J: Js> Live<J> {
         }
         self.method("closed", "abort", from_ref(&cause))?;
         let transport = self.method("linked", "dispose", from_ref(&cause))?;
-        let draining = self.method("effects", "dispose", &[cause])?;
+        let draining = self.dispose_effects(&[cause])?;
         let workers = if js.truthy(&js.get(&plan, "endMembers")?) {
             let end = self.bind(&[], |s, _| s.call("endAll", &[s.bind(&[], Self::end_member)?]))?;
             js.call(&draining, "then", &[end])?

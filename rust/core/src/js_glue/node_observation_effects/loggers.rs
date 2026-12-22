@@ -177,7 +177,7 @@ pub(super) fn request<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsRe
         ("allowWireBodies", js.get(&options, "allowWireBodies")?),
     ])?;
     if !js.is_undefined(&js.get(&options, "now")?) {
-        js.set(&input, "now", &js.get(&options, "now")?)?;
+        js.define(&input, "now", &js.get(&options, "now")?)?;
     }
     let wire = wire(js, hooks, input)?;
     let logger = callback_with(js, &wire, |js, wire, args| {

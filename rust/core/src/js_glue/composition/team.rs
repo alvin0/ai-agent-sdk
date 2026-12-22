@@ -131,7 +131,7 @@ impl<J: Js> Team<J> {
 
     fn put_defined(&self, target: &J::Value, name: &str, value: J::Value) -> JsResult<J, ()> {
         if !self.js.is_undefined(&value) {
-            self.js.set(target, name, &value)?;
+            self.js.define(target, name, &value)?;
         }
         Ok(())
     }

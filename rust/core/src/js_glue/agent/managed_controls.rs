@@ -48,13 +48,13 @@ fn protection<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
 fn guidance<J: Js>(js: J, hooks: &J::Value, options: J::Value, model: bool) -> JsResult<J> {
     let input = js.record(&[("mode", js.get(&options, "delegationMode")?)])?;
     if !model {
-        js.set(
+        js.define(
             &input,
             "collaboration",
             &js.boolean(js.truthy(&js.get(&options, "collaboration")?)),
         )?;
     }
-    js.set(
+    js.define(
         &input,
         "manual",
         &js.boolean(js.equal(&js.get(&options, "autoLeadCoordination")?, &js.boolean(false))),

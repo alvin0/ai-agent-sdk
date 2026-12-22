@@ -2,7 +2,7 @@ import type { JsonObject } from '../../primitives/json.ts'
 import type { JsonSnapshotLimits } from '../../primitives/json-snapshot.ts'
 import { requireToolRuntime } from './rust-tool.ts'
 
-const reflection = {
+export const reflection = {
   getOwnPropertyDescriptor: Object.getOwnPropertyDescriptor, getPrototypeOf: Object.getPrototypeOf,
   prototype: Object.prototype, create: Object.create, freeze: Object.freeze, ownKeys: Reflect.ownKeys,
   stringify: JSON.stringify, set: Reflect.set,

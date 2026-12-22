@@ -1,0 +1,124 @@
+use super::{Flow, Js, JsResult, promise};
+use std::slice::from_ref;
+
+impl<J: Js> Flow<J> {
+    pub(super) fn worker_event(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let name = js.get_static(&js.get(cell, "member")?, "name")?;
+        let event = js.get_static(cell, "event")?;
+        js.invoke(
+            &event,
+            &js.undefined(),
+            &[name, args.first().cloned().unwrap_or_else(|| js.undefined())],
+        )
+        .or_else(|e| js.member_failure(&event, "onEvent", e))
+    }
+    pub(super) fn worker_control(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let name = js.get_static(&js.get(cell, "member")?, "name")?;
+        let tools = js.invoke(&js.get_static(cell, "controls")?, &js.undefined(), &[name])?;
+        self.h(
+            "findTool",
+            &[tools, args.first().cloned().unwrap_or_else(|| js.undefined())],
+        )
+    }
+    fn worker_data(&self, cell: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let data = js.get_static(cell, "data")?;
+        if !js.nullish(&data) {
+            return Ok(data);
+        }
+        let data = js.call_labeled(&js.get_static(cell, "transport")?, ("data", "transport.data"), &[])?;
+        js.set(cell, "data", &data)?;
+        Ok(data)
+    }
+    pub(super) fn worker_program(&self, cell: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        js.record(&[
+            ("question", js.get_static(cell, "question")?),
+            ("binding", self.worker_data(cell)?),
+            ("generation", self.h("programGenerations", &[])?),
+            (
+                "source",
+                self.bind(cell, |flow, c, a| {
+                    flow.h(
+                        "findTool",
+                        &[
+                            flow.js.get_static(c, "callable")?,
+                            a.first().cloned().unwrap_or_else(|| flow.js.undefined()),
+                        ],
+                    )
+                })?,
+            ),
+        ])
+    }
+    fn worker_mode(&self, _: &J::Value, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let tool = args.first().cloned().unwrap_or_else(|| js.undefined());
+        let safe = js.opt_call_labeled(
+            &tool,
+            ("isConcurrencySafe", "tool.isConcurrencySafe"),
+            &[args.get(1).cloned().unwrap_or_else(|| js.undefined())],
+        )?;
+        self.h("agentPolicy", &[js.string("teamPortFacadeMode"), safe])
+    }
+    pub(super) fn worker_catalog(&self, c: &J::Value, _: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let [tools, schemas, all, owner, question, surface, request] = js.read_slots(
+            c,
+            [
+                "callable", "tools", "schemas", "owner", "question", "surface", "request",
+            ],
+        )?;
+        let base = js.record(&[
+            ("tools", self.h("snapshot", from_ref(&tools))?),
+            ("schemas", schemas),
+            ("allSchemas", all.clone()),
+            ("mode", self.bind(c, Self::worker_mode)?),
+        ])?;
+        let limit = js.get_static(&js.get(&owner, "runtimeLimits")?, "maxModelRequestBytes")?;
+        let questions = if js.is_undefined(&question) {
+            js.array(&[])?
+        } else {
+            js.array(&[question])?
+        };
+        let groups = js.record(&[("chosen", tools), ("question", questions)])?;
+        let names = self.h("toolNames", &[js.get_static(&surface, "question")?, groups])?;
+        let widths = self.h("programRequestWidths", &[limit, request, all, names, js.undefined()])?;
+        self.h("combine", &[base, widths])
+    }
+    pub(super) fn discover_worker(&self, c: &J::Value, _: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let flow = Self {
+            js,
+            host: self.host.clone(),
+            runtime: self.runtime.clone(),
+        };
+        let c = c.clone();
+        promise(js, move |job| async move {
+            let [owner, signal, transport, driver, request] =
+                js.read_slots(&c, ["owner", "signal", "transport", "driver", "request"])?;
+            job.wait_result(Ok(flow.h("discoverRunSkills", &[owner.clone(), signal])?))
+                .await?;
+            js.set(&request, "system", &flow.worker_system(&owner, &transport, &driver)?)?;
+            js.record(&[("requestLimit", js.undefined())])
+        })
+    }
+    pub(super) fn maintain_worker(&self, c: &J::Value, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let [owner, compaction, signal, tools, transport] =
+            js.read_slots(c, ["owner", "compaction", "signal", "tools", "transport"])?;
+        let data = self.worker_data(c)?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| js.undefined());
+        let params = js.record(&[
+            ("trigger", arg(0)),
+            ("tools", tools),
+            ("additionalInstructions", js.get_static(&transport, "instructions")?),
+            ("effects", arg(1)),
+        ])?;
+        self.h(
+            "performCompaction",
+            &[owner, data, js.object()?, compaction, signal, params],
+        )
+    }
+}

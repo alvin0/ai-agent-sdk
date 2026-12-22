@@ -2,6 +2,7 @@
 //! reentrant callback requires materialization. The bound method owns all JS
 //! references so that a journal and its owner can be collected together.
 use super::{Js, JsResult, bind_methods};
+use crate::js_glue::Type;
 
 struct Initial<J: Js> {
     js: J,
@@ -18,6 +19,9 @@ pub(super) fn open<J: Js>(js: J, api: J::Value) -> JsResult<J> {
         ("journal", js.undefined()),
         ("reading", js.boolean(false)),
         ("transfer", js.object()?),
+        ("rows", js.array(&[])?),
+        ("nodes", js.array(&[])?),
+        ("cached", js.undefined()),
     ])?;
     bind_methods(
         js,
@@ -79,7 +83,7 @@ impl<J: Js> Initial<J> {
                 self.set("reading", &js.boolean(false))?;
                 result
             }
-            "entries" if !js.truthy(&current) => js.call_static(&self.hook("frozen")?, "snapshot", &[]),
+            "entries" if !js.truthy(&current) => self.snapshot(),
             "generation" => {
                 let value = js.opt_call(&current, key, &[])?;
                 if js.nullish(&value) {
@@ -95,6 +99,28 @@ impl<J: Js> Initial<J> {
             _ => js.call_static(&self.materialize()?, key, &[first]),
         }
     }
+    fn snapshot(&self) -> JsResult<J> {
+        let js = self.js;
+        let cached = self.get("cached")?;
+        if js.truthy(&cached) {
+            return Ok(cached);
+        }
+        let entries = self.invoke("snapshot", &[self.get("rows")?])?;
+        if js.equal(
+            &js.get_static(&js.global_value("Object")?, "freeze")?,
+            &self.hook("freeze")?,
+        ) {
+            self.set("cached", &entries)?;
+            let weak = js.get_static(&js.global()?, "WeakRef")?;
+            if js.type_of(&weak) == Type::Function {
+                let map = self.hook("published")?;
+                let set = js.get_static(&map, "set")?;
+                let reference = js.construct(&weak, &[self.get("nodes")?])?;
+                js.invoke(&set, &map, &[entries.clone(), reference])?;
+            }
+        }
+        Ok(entries)
+    }
     fn materialize(&self) -> JsResult<J> {
         let js = self.js;
         let current = self.get("current")?;
@@ -102,12 +128,11 @@ impl<J: Js> Initial<J> {
             return Ok(current);
         }
         let host = self.invoke("create", &[self.get("transfer")?])?;
-        let frozen = self.hook("frozen")?;
-        let rows = js.get_static(&frozen, "rows")?;
+        let rows = self.get("rows")?;
         if js.truthy(&js.get_static(&rows, "length")?) {
             let validation = self.invoke("validateEntries", std::slice::from_ref(&rows))?;
             let payload = js.record_static(&[
-                ("entries", rows),
+                ("entries", rows.clone()),
                 ("bytes", self.get("bytes")?),
                 ("validation", validation),
             ])?;
@@ -118,7 +143,9 @@ impl<J: Js> Initial<J> {
             js.opt_call(&js.get_static(&prior, "journal")?, "free", &[])?;
         }
         self.set("journal", &js.undefined())?;
-        js.call_static(&frozen, "clear", &[])?;
+        js.set_static(&self.get("nodes")?, "length", &js.number(0.0))?;
+        js.set_static(&rows, "length", &js.number(0.0))?;
+        self.set("cached", &js.undefined())?;
         self.set("current", &host)?;
         Ok(host)
     }
@@ -174,17 +201,20 @@ impl<J: Js> Initial<J> {
     }
     fn publish(&self, row: J::Value, objects: J::Value) -> JsResult<J> {
         let js = self.js;
-        let frozen = self.hook("frozen")?;
-        js.call_static(&frozen, "publish", &[row.clone(), objects])?;
+        self.set("cached", &js.undefined())?;
+        js.call_static(&self.get("rows")?, "push", std::slice::from_ref(&row))?;
+        self.invoke("freezeAll", &[objects])?;
         let object = js.get_static(&js.global()?, "Object")?;
         let own = js.get_static(&object, "hasOwn")?;
         let event = || js.get_static(&row, "event");
         if js.truthy(&js.invoke(&own, &object, &[event()?, js.string("message")])?) && js.has(&event()?, "message")? {
-            js.call_static(
-                &frozen,
-                "publishNode",
-                &[js.get_static(&row, "seq")?, js.get_static(&event()?, "message")?],
-            )?;
+            let seq = js.get_static(&row, "seq")?;
+            let message = js.get_static(&event()?, "message")?;
+            let nodes = self.get("nodes")?;
+            let push = js.get_static(&nodes, "push")?;
+            let node = js.record_static(&[("seq", seq), ("message", message)])?;
+            let frozen = js.call_static(&js.get_static(&js.global()?, "Object")?, "freeze", &[node])?;
+            js.invoke(&push, &nodes, &[frozen])?;
         }
         Ok(row)
     }
@@ -205,7 +235,7 @@ impl<J: Js> Initial<J> {
             self.set("bytes", &js.get_static(&pair, "1")?)?;
         } else {
             let first = self.invoke("firstPacket", &[facts, arrays, packet.clone()])?;
-            let handle = self.invoke("captureFirst", &[self.hook("Handle")?, first])?;
+            let handle = capture(self.js, &self.hook("Handle")?, first)?;
             self.set("journal", &handle)?;
             if !js.truthy(&handle) {
                 return Ok(false);
@@ -215,10 +245,62 @@ impl<J: Js> Initial<J> {
                 "bytes",
                 &self.invoke("historyByteLength", std::slice::from_ref(packet))?,
             )?;
-            let rows = js.get_static(&self.hook("frozen")?, "rows")?;
+            let rows = self.get("rows")?;
             let entry = js.record_static(&[("journal", handle), ("rows", rows)])?;
             js.call_static(&self.hook("admitted")?, "set", &[self.hook("owner")?, entry])?;
         }
         Ok(true)
     }
+}
+
+// WASM returns a nullable handle. N-API constructs the receiver in place
+// and reports unsupported input separately from a thrown carrier failure.
+pub(super) fn capture<J: Js>(js: J, constructor: &J::Value, packet: J::Value) -> JsResult<J> {
+    if js.truthy(&js.get_static(constructor, "captureFirst")?) {
+        return js.call_static(constructor, "captureFirst", &[packet]);
+    }
+    let object = js.get_static(&js.global()?, "Object")?;
+    let receipt = js.call_static(&object, "create", &[js.null()])?;
+    let handle = js.construct(constructor, &[packet, receipt.clone()])?;
+    if js.truthy(&js.get_static(&receipt, "unsupported")?) {
+        Ok(js.undefined())
+    } else {
+        Ok(handle)
+    }
+}
+
+pub(super) fn admit<J: Js>(js: J, api: &J::Value) -> JsResult<J> {
+    let limits = js.get_static(api, "limits")?;
+    let slots = js.read_slots(&limits, ["maxEntries", "maxEntryBytes", "maxBytes"])?;
+    let fields = js.call_static(&js.array(&slots)?, "map", &[js.get_static(api, "captureLimit")?])?;
+    let runtime = js.get_static(api, "runtime")?;
+    let admission = js.get_static(&runtime, "historyAdmission")?;
+    let global = js.global()?;
+    let packet = js.call_static(&js.get_static(&global, "JSON")?, "stringify", &[fields])?;
+    let data = js.invoke(&admission, &runtime, &[packet])?;
+    let decoded = js.call_static(&js.get_static(&global, "JSON")?, "parse", &[data])?;
+    if js.truthy(&js.get_static(&decoded, "error")?) {
+        let host = js.get_static(api, "hostError")?;
+        return Err(js.throw(js.invoke(&host, &js.undefined(), &[js.get_static(&decoded, "error")?])?));
+    }
+    let object = js.get_static(&global, "Object")?;
+    let freeze = js.get_static(&object, "freeze")?;
+    let resolved = js.invoke(&freeze, &object, &[js.get_static(&decoded, "limits")?])?;
+    let owner = js.get_static(api, "owner")?;
+    js.call_static(
+        &js.get_static(api, "historyLimits")?,
+        "set",
+        &[owner.clone(), resolved.clone()],
+    )?;
+    let initial = js.get_static(api, "initialHistory")?;
+    js.invoke(
+        &initial,
+        &js.undefined(),
+        &[
+            owner,
+            decoded,
+            js.get_static(&runtime, "RunHistoryHandle")?,
+            js.bind_private(&js.get_static(api, "create")?, &[js.undefined(), resolved])?,
+        ],
+    )
 }

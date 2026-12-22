@@ -97,9 +97,8 @@ impl<J: Js> Decision<J> {
                     ])?,
                 )
             })?;
-            let check = js.call_static(
+            let check = js.bind_private(
                 &check,
-                "bind",
                 &[js.undefined(), host.api.clone(), provider.clone(), model.clone()],
             )?;
             let evaluate = host.hook("registerDecisionRoute", &[adapter, provider, model, context, check])?;

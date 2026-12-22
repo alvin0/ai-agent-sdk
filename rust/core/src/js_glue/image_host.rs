@@ -111,12 +111,12 @@ impl<J: Js> Images<J> {
         let js = self.js;
         let info = js.record(&[("sourceKind", js.get(&js.get(image, "source")?, "kind")?)])?;
         if js.equal(&js.get(&js.get(image, "source")?, "kind")?, &js.string("base64")) {
-            js.set(&info, "mediaType", &js.get(&js.get(image, "source")?, "mediaType")?)?;
+            js.define(&info, "mediaType", &js.get(&js.get(image, "source")?, "mediaType")?)?;
         }
         if js.type_of(&js.get(image, "detail")?) == Type::String {
-            js.set(&info, "detail", &js.get(image, "detail")?)?;
+            js.define(&info, "detail", &js.get(image, "detail")?)?;
         }
-        js.set(&info, "serializedBytes", &bytes)?;
+        js.define(&info, "serializedBytes", &bytes)?;
         self.freeze(info)
     }
 

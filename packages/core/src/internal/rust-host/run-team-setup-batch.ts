@@ -1,29 +1,17 @@
 import { agentPolicy } from "./agent-policy.ts"
 
-type Resolution = { action: "accept" } | { action: "reject"; message: string }
 type QueueBinding = { drain: boolean; channel: string }
-export type PortLease = { enqueue: Resolution; free: "ignore" | "release"; lookup: boolean } &
-  ({ access: "allow" } | { access: "reject"; message: string })
 type Bindings = {
   deadline: { name: string; message: string; code: string }
   settleWait: boolean; absentDelivery: object
-  active: PortLease
   setupWait: "all" | "any"
-  facade: {
-    invalid: string; command: string; setup: string; followup: string; worker: string; closed: string
-    cycle: string; cycleCode: string; memory: string; observed: string; detached: string
-    emptyInstructions: string; steered: boolean; end: "close"; workerType: "worker"; abort: "aborted"
-    stopProgress: "closed"; steer: "steered"
-  }
-  missing: Record<"resume" | "admit" | "redirect" | "spawn" | "cancel" | "setup", string>
-  catalog: { order: ("application" | "controls")[]; empty: never[]; block: "text"; emptyResult: null; requestSources: ("request" | "application")[] }
+  facade: { detached: string }
+  missing: Record<"cancel" | "setup", string>
+  catalog: { block: "text"; emptyResult: null }
   absentHooks: object
   hookShapes: Record<"scalar" | "array" | "nullish", "single" | "many" | "empty">; emptyHooks: never[]
-  memberHost: { emptyNative: never[]; overlay: false
-    failure: { cancelled: "reported"; published: "reported"; unpublished: "cause" }
-    delivery: Record<"direct" | "observed", { trace: boolean; empty: import("./host-executor.ts").WireAction }> }
   member: QueueBinding; setup: QueueBinding
-  redirect: string; firstGeneration: number; lead: number
+  firstGeneration: number
 }
 
 // The queue contract is constant for this ABI and contains no caller data.

@@ -129,7 +129,7 @@ fn terminal<J: Js>(js: J, logger: &J::Value, profile: Value, state: Value) -> Js
     let finish = |status: &'static str| {
         let shared = shared.clone();
         let handler = js.function(move |[logger, code, _]| shared.finish(js, &logger, (status, code)))?;
-        js.call_static(&handler, "bind", &[js.undefined(), logger.clone()])
+        js.bind_private(&handler, &[js.undefined(), logger.clone()])
     };
     js.record_static(&[
         ("success", finish("success")?),
@@ -172,7 +172,7 @@ pub(in crate::js_glue) fn begin<J: Js>(
         let attempt = terminal(js, &logger, profile.clone(), row)?;
         if frozen { freeze(js, attempt) } else { Ok(attempt) }
     })?;
-    let bound = js.call_static(&attempt, "bind", &[js.undefined(), logger])?;
+    let bound = js.bind_private(&attempt, &[js.undefined(), logger])?;
     js.set_static(&integration, "attempt", &bound)?;
     if frozen {
         freeze(js, integration)
@@ -255,5 +255,5 @@ fn pair<J: Js>(js: J, logger: J::Value, profile: Value, state: Value) -> JsResul
         }
         Ok(js.undefined())
     })?;
-    js.call_static(&finish, "bind", &[js.undefined(), logger])
+    js.bind_private(&finish, &[js.undefined(), logger])
 }

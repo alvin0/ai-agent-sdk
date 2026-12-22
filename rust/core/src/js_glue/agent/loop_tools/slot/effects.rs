@@ -229,7 +229,7 @@ impl<J: Js> Tools<J> {
         let program = self.construct("ProgramRun", &[self.get("options")?, step, grant, outer])?;
         self.set("program", &program)?;
         let bind = js.function(move |[program, signal, _]| js.call(&program, "bindExecutionSignal", &[signal]))?;
-        let bind = js.call(&bind, "bind", &[js.undefined(), program.clone()])?;
+        let bind = js.bind_private(&bind, &[js.undefined(), program.clone()])?;
         self.hook(
             "attachNestedToolPort",
             &[

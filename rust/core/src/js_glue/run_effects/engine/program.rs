@@ -19,9 +19,9 @@ impl<J: Js> Run<J> {
         let call = j.get_static(tool, "call")?;
         let lifecycle = self.direct("lifecycle")?;
         let tools = self.get("tools")?;
-        let position = self.copy(self.call("callbacks", &[])?, &[])?;
+        let position = self.host("copy", &[self.get("logContext")?])?;
         for k in ["turn", "step"] {
-            j.set_static(&position, k, &j.get_static(effect, k)?)?;
+            j.define(&position, k, &j.get_static(effect, k)?)?;
         }
         let child = self.child(&[
             ("slot", slot.clone()),
@@ -44,7 +44,8 @@ impl<J: Js> Run<J> {
             ("publication", self.publication()?),
             ("checkpoint", bind_pair!(child, program_checkpoint)?),
         ])?;
-        let close = self.host("attachProgram", &[host, attachment, call, input])?;
+        let state = self.host("programState", &[host, call])?;
+        let close = crate::js_glue::tool_flow::attach(j, [state, attachment, input])?;
         j.call_static(&j.get_static(&programs, "closes")?, "set", &[slot, close])?;
         Ok(())
     }

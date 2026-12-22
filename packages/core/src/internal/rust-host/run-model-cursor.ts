@@ -1,110 +1,62 @@
 import type { StreamChunk } from "../../stream/index.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
 
 export interface WaitReceipt { openedAt: number; lastReadAt?: number; wakeAt?: number }
 type Pull = { chunks: StreamChunk[]; eof: boolean; error?: { reason: unknown }; wait?: WaitReceipt }
-type Result = { value: IteratorResult<StreamChunk> } | { reason: unknown }
-type Reader = (result: Result) => void
+type Task = { direct: boolean; take(result: IteratorResult<StreamChunk>): void }
+export type Drive = (host: object, event: string | undefined, value: unknown, current?: object, timing?: object) => void
 
-/** Read model I/O and leave at most one fenced read outstanding between batches. */
-export function runModelCursor(
-  iterator: AsyncIterator<StreamChunk>, observe?: (chunk: StreamChunk) => void,
-) {
-  // The empty slot means no outstanding read. A pending read has
-  // either a receiver or a single result held for the following pull.
-  let read: { accept?: Reader; result?: Result } | undefined
-  let interrupted: { reason: unknown } | undefined
-  let closePull: ((error: { reason: unknown }) => void) | undefined
-
-  function wake(result: Result) {
-    if (!read) return
-    const { accept } = read
-    if (!accept) { read.result = result; return }
-    read = undefined
-    accept(result)
+/** Iterator promises, timer handles and buffered JS values stay in this realm.
+ * Rust starts each pull and decides how it ends. In a direct pull the chunks up
+ * to its limit are read here, without a call per delta. */
+export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: (chunk: StreamChunk) => void,
+  send = effectReceipt<Drive>("cursor"), timing?: object) {
+  const host = {
+    buffered: undefined, interrupted: undefined, current: undefined as Task | undefined,
+    next() {
+      const failed = (reason: unknown) => drive("error", { reason })
+      const read = (value: IteratorResult<StreamChunk>) => host.current?.direct ? host.current.take(value) : drive(undefined, value)
+      try { void Promise.resolve(iterator.next()).then(read, failed) }
+      catch (reason) { queueMicrotask(() => failed(reason)) }
+    },
   }
-
-  function next(accept: Reader) {
-    if (read) {
-      read.accept = accept
-      if (read.result) wake(read.result)
-      return
-    }
-    read = { accept }
-    try {
-      void Promise.resolve(iterator.next()).then(value => wake({ value }), reason => wake({ reason }))
-    } catch (reason) {
-      queueMicrotask(() => wake({ reason }))
-    }
-  }
-
-  function pull(
-    limit: number, progressTurns: number | false, onChunk?: (chunk: StreamChunk) => void, waitMs?: number,
-  ): Promise<Pull> {
-    if (interrupted !== undefined) return Promise.resolve({ chunks: [], eof: true, error: interrupted })
+  function drive(event: string | undefined, value: unknown) { send(host, event, value, host.current, timing) }
+  function pull(limit: number, progressTurns: number | false, onChunk?: (chunk: StreamChunk) => void,
+    waitMs?: number): Promise<Pull> {
     return new Promise((resolve, reject) => {
       const chunks: StreamChunk[] = []
-      let complete = false
-      const wait = waitMs === undefined ? undefined : { openedAt: performance.now() } as WaitReceipt
       let timer: ReturnType<typeof setTimeout> | undefined
-      function release() {
-        complete = true
-        if (timer !== undefined) clearTimeout(timer)
-        closePull = undefined
-        if (read) delete read.accept
+      let sampled = 0, turns = 0
+      function sample() { sampled = chunks.length; turns = Number(progressTurns); queueMicrotask(tick) }
+      function tick() {
+        if (host.current !== task) return
+        if (--turns > 0) queueMicrotask(tick)
+        else if (chunks.length === sampled) drive("progress", task)
+        else sample()
       }
-      function finish(eof: boolean, error?: Pull["error"]) {
-        release()
-        resolve({ chunks, eof, ...(error === undefined ? {} : { error }), ...(wait === undefined || eof ? {} : { wait }) })
+      const task = {
+        limit, chunks, waitMs, reject, resolve, direct: false, wait: undefined as WaitReceipt | undefined,
+        arm() { timer = setTimeout(() => drive("timeout", task), waitMs) },
+        cancel() { if (timer !== undefined) clearTimeout(timer) },
+        /** Watch for an iterator that stays silent for the requested turns. */
+        check() { if (progressTurns && !sampled) sample() },
+        append(result: IteratorResult<StreamChunk>) { chunks.push(result.value); return chunks.length },
+        deliver(result: IteratorResult<StreamChunk>) {
+          const chunk = result.value
+          observe?.(chunk)
+          onChunk?.(chunk)
+        },
+        take(result: IteratorResult<StreamChunk>) {
+          if (task.wait) task.wait.lastReadAt = performance.now()
+          if (result.done) return drive("end", task)
+          try { task.deliver(result) } catch (reason) { return drive("refused", { reason }) }
+          if (task.append(result) === limit) return drive("full", task)
+          host.next()
+          task.check()
+        },
       }
-      let count = 0, remaining = 0
-      function checkProgress() {
-        count = chunks.length
-        remaining = Number(progressTurns)
-        queueMicrotask(confirmProgress)
-      }
-      function confirmProgress() {
-        if (complete) return
-        if (--remaining > 0) queueMicrotask(confirmProgress)
-        else if (chunks.length === count) finish(false)
-        else checkProgress()
-      }
-      function accept(result: Result) {
-        if (wait !== undefined) wait.lastReadAt = performance.now()
-        if ("reason" in result) finish(true, { reason: result.reason })
-        else if (result.value.done) finish(true)
-        else {
-          try {
-            const chunk = result.value.value
-            observe?.(chunk)
-            onChunk?.(chunk)
-          } catch (error) {
-            release()
-            return reject(error)
-          }
-          chunks.push(result.value.value)
-          if (chunks.length === limit) return finish(false)
-          next(accept)
-          if (progressTurns && count === 0) checkProgress()
-        }
-      }
-      closePull = error => { finish(true, error) }
-      if (waitMs !== undefined && wait !== undefined) {
-        timer = setTimeout(() => {
-          if (complete) return
-          wait.wakeAt = performance.now()
-          finish(false)
-        }, waitMs)
-      }
-      next(accept)
+      drive("pull", task)
     })
   }
-
-  function close(reason: unknown): void {
-    if (interrupted !== undefined) return
-    interrupted = { reason }
-    read = undefined
-    closePull?.(interrupted)
-  }
-
-  return { pull, close }
+  return { pull, close(reason: unknown) { drive("close", { reason }) } }
 }

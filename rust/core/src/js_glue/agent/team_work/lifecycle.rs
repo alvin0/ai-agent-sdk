@@ -75,7 +75,7 @@ impl<J: Js> Work<J> {
             }
             .complete(&results)
         })?;
-        let complete = js.call(&complete, "bind", &[js.undefined(), self.instance.clone()])?;
+        let complete = js.bind_private(&complete, &[js.undefined(), self.instance.clone()])?;
         let settled = js.call(&results, "then", &[complete])?;
         let task = if can_wait {
             let timeout = self.option("disposeTimeoutMs")?;

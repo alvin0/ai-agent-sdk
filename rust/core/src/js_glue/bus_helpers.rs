@@ -191,9 +191,9 @@ fn resource<J: Js>(js: J, value: J::Value, version: J::Value, hooks: J::Value) -
     ])?;
     for key in ["serviceName", "serviceVersion"] {
         if !js.is_undefined(&option(key)?) {
-            js.set(&result, key, &js.get_static(&js.get_static(&value, "resource")?, key)?)?;
+            js.define(&result, key, &js.get_static(&js.get_static(&value, "resource")?, key)?)?;
         }
     }
-    js.set(&result, "runtime", &default("runtime", js.string("unknown"))?)?;
+    js.define(&result, "runtime", &default("runtime", js.string("unknown"))?)?;
     js.call_static(&hooks, "deepFreeze", &[result])
 }

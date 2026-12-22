@@ -114,7 +114,7 @@ pub(super) fn replace<J: Js>(js: J, [state, id, value]: [J::Value; 3]) -> JsResu
 pub(super) fn prepare<J: Js>(js: J, [state, index, call]: [J::Value; 3]) -> JsResult<J> {
     let read = |k| js.get_object_static(&state, k);
     let raw = at(js, &read("tools")?, &index)?;
-    let prepared = js.call_static(&state, "prepare", &[call.clone(), raw])?;
+    let prepared = prepare::call(js, [call.clone(), raw, js.get_static(&state, "parseJson")?])?;
     if js.has(&prepared, "error")? {
         return js.record_static(&[
             ("kind", js.string("failed")),
@@ -131,7 +131,7 @@ pub(super) fn prepare<J: Js>(js: J, [state, index, call]: [J::Value; 3]) -> JsRe
     js.set_static(&ctx, "tool", &tool)?;
     js.set_static(&ctx, "args", &args)?;
     let id = store(js, &state, prepared, ctx)?;
-    let mode = js.call_static(&state, "concurrency", &[tool, args])?;
+    let mode = body::classify(js, [tool, args, js.undefined()])?;
     js.record_static(&[("kind", js.string("ready")), ("args", id), ("mode", mode)])
 }
 

@@ -6,7 +6,7 @@ impl<J: Js> Collaboration<J> {
         let js = self.js;
         let operation = combine(js, &[self.host("signal")?, caller])?;
         let check = js.function(move |[signal, _, _]| js.call(&signal, "throwIfAborted", &[]))?;
-        let check = js.call(&check, "bind", &[js.undefined(), operation.clone()])?;
+        let check = js.bind_private(&check, &[js.undefined(), operation.clone()])?;
         let members = self.bind(|state, [signal, _, _, _]| state.host_call("joinMembers", &[signal]))?;
         let lead = self.bind(|state, [signal, _, _, _]| state.team_call("whenIdle", &[state.host("lead")?, signal]))?;
         let callbacks = js.record(&[
@@ -17,9 +17,9 @@ impl<J: Js> Collaboration<J> {
             ),
             (
                 "members",
-                js.call(&members, "bind", &[js.undefined(), operation.clone()])?,
+                js.bind_private(&members, &[js.undefined(), operation.clone()])?,
             ),
-            ("lead", js.call(&lead, "bind", &[js.undefined(), operation])?),
+            ("lead", js.bind_private(&lead, &[js.undefined(), operation])?),
         ])?;
         let task = if quiet {
             "collaborationQuiet"

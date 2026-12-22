@@ -56,7 +56,7 @@ impl<J: Js> Run<J> {
     }
     fn attempt_context(&self, context: J::Value) -> JsResult<J> {
         let j = self.js;
-        let out = self.copy(context, &[])?;
+        let out = self.host("copy", &[context])?;
         for key in ["declareProviderAttemptAccounting", "recordProviderRetry"] {
             let callback = j.function(move |_| Ok(j.undefined()))?;
             signature(j, &callback, key, 0)?;

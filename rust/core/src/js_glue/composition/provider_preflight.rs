@@ -76,7 +76,7 @@ fn plan<J: Js>(host: &Preflight<J>, providers: &J::Value, sources: &J::Value, de
     let clone = |value: &J::Value| freeze(js, super::super::sync_policy::clone_iterable(js, value)?);
     let record = js.record(&[("providers", clone(providers)?)])?;
     if !js.is_undefined(&default) {
-        js.set(&record, "defaultProvider", &default)?;
+        js.define(&record, "defaultProvider", &default)?;
     }
     host.remember(freeze(js, record)?, clone(sources)?)
 }

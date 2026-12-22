@@ -28,7 +28,6 @@ impl<J: Js> Run<J> {
                 self.attach_logger(correlation)?;
             }
         }
-        self.put("callbacks", &self.bind(|s, _| s.get("logContext"))?)?;
         self.put("bindRunLogger", &bind_pair!(self, bind_run_logger)?)?;
         self.put("loggerContext", &bind_pair!(self, logger_context)?)
     }
@@ -40,7 +39,7 @@ impl<J: Js> Run<J> {
             let previous = self.get("logContext")?;
             if !j.is_undefined(&logger) && !j.is_undefined(&previous) {
                 self.put("logContext", &self.copy(previous, &[("logger", logger.clone())])?)?;
-                j.call_static(&self.get("model")?, "bindRunLogger", &[logger])?;
+                self.logger([logger, j.undefined(), j.undefined(), j.undefined()])?;
             }
         }
         Ok(())

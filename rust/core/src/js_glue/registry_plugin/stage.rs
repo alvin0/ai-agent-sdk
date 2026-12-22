@@ -160,7 +160,7 @@ fn deactivate<J: Js>(js: J, state: &J::Value, item: &J::Value) -> JsResult<J> {
 fn bind<J: Js>(js: J, callback: J::Value, captures: &[J::Value]) -> JsResult<J> {
     let mut args = vec![js.undefined()];
     args.extend_from_slice(captures);
-    js.call(&callback, "bind", &args)
+    js.bind_private(&callback, &args)
 }
 
 fn iterator<J: Js>(js: J, routes: &J::Value) -> JsResult<J> {

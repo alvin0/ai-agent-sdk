@@ -63,7 +63,7 @@ impl<J: Js> Registry<J> {
             }
             Ok(js.undefined())
         })?;
-        js.call(&release, "bind", &[js.undefined(), captures])
+        js.bind_private(&release, &[js.undefined(), captures])
     }
 
     fn lookup(&self, key: &str, args: &J::Value) -> JsResult<J> {
@@ -126,7 +126,7 @@ impl<J: Js> Registry<J> {
         let dispatch = js.function5(move |[state, options, context, prepared, _]| {
             Self { js, state }.stream(options, context, prepared)
         })?;
-        let dispatch = js.call(&dispatch, "bind", &[js.undefined(), self.state.clone()])?;
+        let dispatch = js.bind_private(&dispatch, &[js.undefined(), self.state.clone()])?;
         let host = js.record(&[
             ("maxCatalogBytes", self.get("maxCatalogBytes")?),
             ("defaults", self.get("defaults")?),
@@ -140,7 +140,7 @@ impl<J: Js> Registry<J> {
         let js = self.js;
         let routes = self.get("routes")?;
         let register = js.function(move |[routes, provider, _]| js.call(&routes, "registration", &[provider]))?;
-        js.call(&register, "bind", &[js.undefined(), routes])
+        js.bind_private(&register, &[js.undefined(), routes])
     }
 
     fn stream(&self, options: J::Value, context: J::Value, prepared: J::Value) -> JsResult<J> {
@@ -154,21 +154,21 @@ impl<J: Js> Registry<J> {
         let args = js.record(&[("options", options.clone())])?;
         js.spread(&args, self.hook("registrationEvidence", &[registration])?)?;
         if !js.is_undefined(&context) {
-            js.set(&args, "context", &context)?;
+            js.define(&args, "context", &context)?;
         }
         let observation = self.get("observation")?;
         if !js.is_undefined(&observation) {
-            js.set(&args, "defaultObservation", &observation)?;
+            js.define(&args, "defaultObservation", &observation)?;
         }
-        js.set(&args, "resource", &self.get("observationResource")?)?;
+        js.define(&args, "resource", &self.get("observationResource")?)?;
         let route_present = if js.is_undefined(&prepared) {
             self.route("has", &[js.get(&options, "provider")?])?
         } else {
             js.boolean(true)
         };
-        js.set(&args, "routePresent", &route_present)?;
-        js.set_static(&args, "registry", &self.state)?;
-        js.set_static(&args, "prepared", &prepared)?;
+        js.define(&args, "routePresent", &route_present)?;
+        js.define(&args, "registry", &self.state)?;
+        js.define(&args, "prepared", &prepared)?;
         self.hook("createModelCallHandle", &[args])
     }
 
@@ -186,7 +186,7 @@ impl<J: Js> Registry<J> {
             let registration = js.call(&routes, "find", &[provider])?;
             js.opt_get(&registration, "adapter")
         })?;
-        let lookup = js.call(&lookup, "bind", &[js.undefined(), routes])?;
+        let lookup = js.bind_private(&lookup, &[js.undefined(), routes])?;
         let middleware = self.get("middleware")?;
         // The installed list is registry-owned. Decide at first demand, never at handle construction.
         if js.numeric(&js.get_static(&middleware, "length")?) == Some(0.0) {

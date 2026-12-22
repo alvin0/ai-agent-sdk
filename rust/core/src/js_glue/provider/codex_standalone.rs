@@ -122,8 +122,8 @@ fn dispatch_fetch<J: Js>(js: J, state: J::Value, url: J::Value, init: J::Value) 
         ])?;
         if js.is_instance(&body, &js.global_value("Uint8Array")?)? {
             let text = js.call(&js.new_instance("TextDecoder", &[])?, "decode", &[body])?;
-            js.set(&request, "method", &js.string("POST"))?;
-            js.set(&request, "body", &text)?;
+            js.define(&request, "method", &js.string("POST"))?;
+            js.define(&request, "body", &text)?;
         }
         let fetch = js.get(&state, "fetch")?;
         let response = scope

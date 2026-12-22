@@ -27,7 +27,7 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let observer = js.record_static(&[("mode", mode), ("resource", resource)])?;
     if let Some(error) = error {
         let failure = js.invoke(&at("6")?, &js.undefined(), &[error])?;
-        js.set_static(&observer, "failure", &failure)?;
+        js.define(&observer, "failure", &failure)?;
     }
     js.record_static(&[
         ("agentId", at("3")?),

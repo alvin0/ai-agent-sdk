@@ -195,7 +195,7 @@ impl<J: Js> Config<'_, J> {
             } else {
                 self.field(result, "maxRetries")?
             };
-            js.set(&policy, "maxRetries", &retries)?;
+            js.define(&policy, "maxRetries", &retries)?;
             let codes = if !js.is_undefined(&self.copied) {
                 self.copied.clone()
             } else if present {
@@ -203,7 +203,7 @@ impl<J: Js> Config<'_, J> {
             } else {
                 default_codes(js, cache, || self.field(result, "retryableCodes"))?
             };
-            js.set(&policy, "retryableCodes", &codes)?;
+            js.define(&policy, "retryableCodes", &codes)?;
         }
         for name in ["initialDelayMs", "maxDelayMs", "jitterRatio"] {
             let value = if name == "jitterRatio" && self.negative_jitter {
@@ -211,7 +211,7 @@ impl<J: Js> Config<'_, J> {
             } else {
                 self.field(result, name)?
             };
-            js.set(&policy, name, &value)?;
+            js.define(&policy, name, &value)?;
         }
         effect::freeze(js, policy)
     }

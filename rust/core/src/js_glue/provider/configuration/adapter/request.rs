@@ -114,7 +114,7 @@ impl<J: Js> Adapter<'_, J> {
         ])?;
         for (source, field) in [(request, "agentId"), (&options, "signal")] {
             if !js.is_undefined(&js.get(source, field)?) {
-                js.set(&context, field, &js.get(source, field)?)?;
+                js.define(&context, field, &js.get(source, field)?)?;
             }
         }
         js.invoke(&transform, &self.options, &[body, context])

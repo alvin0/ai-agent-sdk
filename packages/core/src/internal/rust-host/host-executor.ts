@@ -36,20 +36,6 @@ export function performWire<T = unknown>(action: WireAction<PropertyKey>, ports:
   }
 }
 
-/** For owners that resume by ticket. An undefined value is omitted on JSON
- * wires. Raw values, including undefined, are preserved until projection. */
-export function replyWire<K extends PropertyKey, T = unknown>(
-  action: Exclude<WireAction<K>, { op: "finish" }>, ports: object, observe?: (pending: boolean) => void,
-): WireReply<K, T> | Promise<WireReply<K, T>> {
-  const value = performWire<T | Promise<T>>(action, ports)
-  const reply = (value: T) => ({ key: action.key, value })
-  if (value instanceof Promise && action.op === "callUser" && action.watch) {
-    observe!(true)
-    return value.finally(() => observe!(false)).then(reply)
-  }
-  return resumeHost(value, reply)
-}
-
 /** A producer may resume only after the consumer has advanced past its
  * last yield. Return acknowledges abandonment. Throw preserves the reason. */
 export function pullBatches<T>(run: (emit: (batch: readonly T[]) => Promise<boolean>) => Promise<void>): AsyncIterable<T> {
@@ -85,16 +71,18 @@ export function pullBatches<T>(run: (emit: (batch: readonly T[]) => Promise<bool
     },
   }
 }
-export function joinHost<K, T, R>(keys: Iterable<K>, take: (key: K) => T | Promise<T>,
-  publish: (key: K, result: T) => void | Promise<void>, finish: () => R): R | Promise<R> {
+/** Preserve the separate adoption points for a read and its publication. */
+export function joinHost<K, V, R>(keys: Iterable<K>, source: object, owner: object,
+  take: (source: object, key: K) => V | Promise<V>,
+  publish: (owner: object, key: K, value: V) => void | Promise<void>, result: R) {
   const iterator = keys[Symbol.iterator]()
   function advance(): R | Promise<R> {
     for (let item = iterator.next(); !item.done; item = iterator.next()) {
       const key = item.value
-      const pending = resumeHost(take(key), value => publish(key, value))
+      const pending = resumeHost(take(source, key), value => publish(owner, key, value))
       if (pending) return pending.then(advance)
     }
-    return finish()
+    return result
   }
   return advance()
 }

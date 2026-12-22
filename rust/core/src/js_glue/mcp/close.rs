@@ -59,10 +59,10 @@ impl<J: Js> Client<J> {
             ("tasks", js.array(tasks)?),
         ])?;
         if !js.is_undefined(&logger) {
-            js.set(&plan, "logger", &logger)?;
+            js.define(&plan, "logger", &logger)?;
         }
         if !js.is_undefined(&signal) {
-            js.set(&plan, "signal", &signal)?;
+            js.define(&plan, "signal", &signal)?;
         }
         self.method("executeMcpClosePlan", &[plan])
     }

@@ -70,7 +70,7 @@ impl<J: Js> Registry<J> {
             }
             Ok(js.undefined())
         })?;
-        js.call(&dispose, "bind", &[js.undefined(), tools.clone(), entry])
+        js.bind_private(&dispose, &[js.undefined(), tools.clone(), entry])
     }
 
     fn validate(&self, definition: &J::Value) -> JsResult<J, ()> {
@@ -119,7 +119,7 @@ impl<J: Js> Registry<J> {
             dispose_all(js, &disposers)?;
             Ok(js.undefined())
         })?;
-        js.call(&dispose, "bind", &[js.undefined(), disposers])
+        js.bind_private(&dispose, &[js.undefined(), disposers])
     }
 
     fn view(&self, instance: &J::Value, state: &J::Value, filter: &J::Value) -> JsResult<J> {
@@ -244,6 +244,6 @@ fn filtered_list<J: Js>(js: J, state: &J::Value, method: &'static str) -> JsResu
     js.call(
         &list,
         "filter",
-        &[js.call(&callback, "bind", &[js.undefined(), state.clone()])?],
+        &[js.bind_private(&callback, &[js.undefined(), state.clone()])?],
     )
 }

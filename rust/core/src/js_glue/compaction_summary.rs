@@ -87,7 +87,7 @@ impl<J: Js> Summary<J> {
         ])?;
         let usage = js.get_static(&self.get("assembler")?, "usage")?;
         if !js.is_undefined(&usage) {
-            js.set(&output, "usage", &usage)?;
+            js.define(&output, "usage", &usage)?;
         }
         Ok(output)
     }
@@ -200,13 +200,13 @@ impl<J: Js> Summary<J> {
         let policy = self.get("policy")?;
         let config = js.record(&[("provider", self.get("provider")?), ("model", self.get("model")?)])?;
         if !js.is_undefined(&js.get_static(&policy, "summarizationEffort")?) {
-            js.set(
+            js.define(
                 &config,
                 "reasoningEffort",
                 &js.get_static(&policy, "summarizationEffort")?,
             )?;
         }
-        js.set(&config, "maxTokens", &tokens)?;
+        js.define(&config, "maxTokens", &tokens)?;
         let signal = self.get("signal")?;
         let prepared = scope
             .wait_result(js.call_static(
@@ -274,7 +274,7 @@ impl<J: Js> Summary<J> {
         let output = js.record(&[("kind", kind.clone())])?;
         if matches!(js.text(&kind).as_deref(), Some("error" | "aborted")) {
             let failure = js.get_static(&finish, "failure")?;
-            js.set(
+            js.define(
                 &output,
                 "failure",
                 &js.record(&[
@@ -283,7 +283,7 @@ impl<J: Js> Summary<J> {
                 ])?,
             )?;
         } else {
-            js.set(&output, "text", &summary_text(js, &assembler)?)?;
+            js.define(&output, "text", &summary_text(js, &assembler)?)?;
         }
         Ok(output)
     }

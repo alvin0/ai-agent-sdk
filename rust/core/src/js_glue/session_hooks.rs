@@ -58,7 +58,7 @@ pub(super) fn legacy_skill<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
     ])?;
     if !js.is_undefined(&js.get_static(source, "resourceBase")?) {
         let resource = freeze(js, overlay(js, js.get_static(source, "resourceBase")?)?)?;
-        js.set_static(&output, "resourceBase", &resource)?;
+        js.define(&output, "resourceBase", &resource)?;
     }
     freeze(js, output)
 }

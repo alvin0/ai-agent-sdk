@@ -50,7 +50,7 @@ impl<J: Js> Live<J> {
             ("delivery", delivery),
         ])?;
         if !js.is_undefined(&signal) {
-            js.set(&req, "signal", &signal)?;
+            js.define(&req, "signal", &signal)?;
         }
         Ok(req)
     }
@@ -70,7 +70,7 @@ impl<J: Js> Live<J> {
             self.host("trackHost", &[self.get("deliveries")?, task])?;
         }
         for id in self.list(update, "cancelSetups")? {
-            self.method("effects", "cancel", &[id])?;
+            self.cancel_effect(&[id])?;
         }
         for id in self.list(update, "prepareSetups")? {
             self.ignore(&self.ensure(&[id])?)?;

@@ -228,7 +228,7 @@ impl<J: Js> Run<J> {
             let filter = j.entry("extraSchema", |j, [names, schema, _]| {
                 Ok(j.boolean(!j.truthy(&member(j, &names, "has")?(&[j.get_static(&schema, "name")?])?)))
             })?;
-            let keep = j.call_static(&filter, "bind", &[j.undefined(), names])?;
+            let keep = j.bind_private(&filter, &[j.undefined(), names])?;
             extras = j.call_static(&extras, "filter", &[keep])?;
         }
         iterable::for_each(j, &extras, |v| {

@@ -58,3 +58,36 @@ it("keeps one outstanding read across a progress yield and consumes its buffered
   expect(await cursor.pull(1, false)).toEqual({ chunks: [], eof: true })
   expect(count).toBe(3)
 })
+
+it("reads the chunk for observation before reading it again for the batch", async () => {
+  const log: string[] = []
+  const first: StreamChunk = { type: "text-delta", index: 0, text: "first" }
+  const second: StreamChunk = { ...first, text: "second" }
+  let reads = 0
+  const cursor = runModelCursor({
+    async next() {
+      return {
+        get done(): false { log.push("done"); return false },
+        get value() { log.push("value"); return ++reads === 1 ? first : second },
+      }
+    },
+  }, chunk => { expect(chunk).toBe(first); log.push("observe") })
+  const reply = await cursor.pull(1, false, chunk => { expect(chunk).toBe(first); log.push("publish") })
+  expect(log).toEqual(["done", "value", "observe", "publish", "value"])
+  expect(reply.chunks[0]).toBe(second)
+})
+
+it("rejects observation failures by identity and never reads the chunk again", async () => {
+  const reason = {}
+  let reads = 0
+  const cursor = runModelCursor({
+    async next() {
+      return { done: false as const, get value(): StreamChunk {
+        ++reads
+        return { type: "text-delta", index: 0, text: "text" }
+      } }
+    },
+  }, () => { throw reason })
+  await expect(cursor.pull(3, 1)).rejects.toBe(reason)
+  expect(reads).toBe(1)
+})

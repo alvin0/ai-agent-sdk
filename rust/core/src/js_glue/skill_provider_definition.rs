@@ -73,7 +73,7 @@ fn capture<J: Js>(js: J, hooks: &J::Value, value: J::Value, require_marker: bool
     ] {
         if !js.is_undefined(&method) {
             let invoke = wrapped(js, hooks, &source, (method, label))?;
-            js.set(&record, key, &invoke)?;
+            js.define(&record, key, &invoke)?;
         }
     }
     freeze(js, record)

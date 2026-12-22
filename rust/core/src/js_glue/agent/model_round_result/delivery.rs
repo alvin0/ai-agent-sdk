@@ -75,7 +75,7 @@ impl<J: Js> RoundResult<J> {
             ("trace", trace),
         ])?;
         if incomplete {
-            js.set(&event, "incomplete", &js.boolean(true))?;
+            js.define(&event, "incomplete", &js.boolean(true))?;
         }
         Ok(event)
     }
@@ -110,7 +110,7 @@ impl<J: Js> RoundResult<J> {
                 ("message", js.get(&failure, "message")?),
                 ("code", js.get(&failure, "code")?),
             ])?;
-            js.set(&event, "error", &error)?;
+            js.define(&event, "error", &error)?;
         }
         self.emit(scope, context, event).await
     }

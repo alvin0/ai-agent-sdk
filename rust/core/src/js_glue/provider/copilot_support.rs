@@ -53,7 +53,7 @@ fn safe_model_failure<J: Js>(js: J, failure: &J::Value) -> JsResult<J> {
     ])?;
     let status = js.get_static(failure, "status")?;
     if !js.is_undefined(&status) {
-        js.set_static(&record, "status", &status)?;
+        js.define(&record, "status", &status)?;
     }
     freeze(js, record)
 }

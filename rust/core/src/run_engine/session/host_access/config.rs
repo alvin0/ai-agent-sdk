@@ -324,3 +324,8 @@ impl Surface {
         }
     }
 }
+
+pub(in crate::run_engine::session) fn plain_worker_layout(mode: Option<&str>) -> bool {
+    let layout = Surface::new(mode != Some("basic"), false);
+    layout.schemas == ["callable"] && layout.runtime_after == "callable" && layout.model == ["schemas", "native"]
+}

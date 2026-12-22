@@ -1,3 +1,4 @@
+import { applyEffects } from "../../../packages/core/src/internal/rust-host/run-effect-driver.ts"
 import { exclusiveTools, toolFailures, toolHooks } from "./run-engine-reference.ts"
 import { afterEach, describe, expect, it } from "vitest"
 import { ModelAdapter, ModelRegistry, ToolCallId, type GenerateOptions, type StreamChunk } from "@alvin0/ai-agent-sdk-core"
@@ -184,6 +185,40 @@ it("keeps the packet catalog lookup on the binding's captured Reflect object", a
     expect(probes).toBe(0)
   } finally {
     globalThis.Reflect = original
+    await port.close()
+  }
+})
+
+
+it("launches a mixed wave in getter order and publishes one ordered batch", async () => {
+  const log: string[] = []
+  const signal = new AbortController().signal
+  let resolve!: (value: string) => void
+  const ready = new Promise<string>(done => { resolve = done })
+  const make = (execute: () => string | Promise<string>) =>
+    defineHostTool({ name: "read", description: "Read", parameters: {}, execute })
+  const tools = [make(() => {
+    log.push("first")
+    tools[1] = make(() => { log.push("second"); throw new Error("broken") })
+    return ready
+  }), make(() => "stale"), make(() => { log.push("third"); return "done" })]
+  const port = runEffects(new HostRegistry(), { provider: "offline", model: "gpt-6-luna", signal }, tools)
+  const effects = tools.map((_, id) => ({
+    kind: "executeTool" as const, id, slot: id, tool: id, turn: 1, step: id + 1,
+    call: { callId: hostToolCallId("read-" + id), toolName: "read", get rawArguments() { log.push("args" + id); return "{}" } },
+  }))
+  try {
+    const reply = applyEffects(signal, effects, port.perform, values => { log.push("publish"); return values })
+    expect(log).toEqual(["args0", "first", "args1", "second", "args2", "third"])
+    resolve("later")
+    expect(await reply).toMatchObject([
+      { id: 0, result: { value: "later" } },
+      { id: 1, result: { error: { message: "broken" } } },
+      { id: 2, result: { value: "done" } },
+    ])
+    expect(log.slice(6)).toEqual(["publish"])
+  } finally {
+    resolve("later")
     await port.close()
   }
 })

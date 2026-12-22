@@ -108,7 +108,7 @@ it('drains the model, tool batch and around cleanup after release fails', async 
   const release = vi.fn()
   const result = releaseEffects({ release() { throw first } }, {
     timers: new Map(), inFlightTools: new Set([1]), scope: () => ({}), release,
-  } as never, model as never, () => batch as never, undefined, () => undefined, () => closing)
+  } as never, model as never, batch.drain, batch.dispose, undefined, () => undefined, () => closing)
   await Promise.resolve()
   expect(model.close).toHaveBeenCalledOnce()
   expect(batch.drain).not.toHaveBeenCalled()
@@ -123,4 +123,24 @@ it('disposes a detached scope when close throws without an unhandled rejection',
     scope: { dispose } } as never, {} as never, {} as never)
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(dispose).toHaveBeenCalledOnce()
+})
+
+it('releases every timer and program after a thrown undefined, keeping the first failure', async () => {
+  const calls: string[] = []
+  const programs = {
+    closes: new Map([[1, () => { calls.push('child'); throw Error('late') }]]),
+    retained: new Map([['id', 'value']]),
+  }
+  const leases = {
+    timers: new Map([[1, true], [2, true]]), programs, inFlightTools: new Set(),
+    retireTimer(slot: number) { calls.push(String(slot)); if (slot === 1) throw undefined },
+    release() { calls.push('release') }, scope() {},
+  }
+  const model = { async close() { calls.push('model') } }
+  const noop = () => undefined
+  await expect(releaseEffects({ release: noop }, leases as never, model as never,
+    noop, noop, undefined, noop, noop)).rejects.toBeUndefined()
+  expect(calls).toEqual(['1', '2', 'child', 'release', 'model'])
+  expect(programs.closes.size).toBe(0)
+  expect(programs.retained.size).toBe(0)
 })

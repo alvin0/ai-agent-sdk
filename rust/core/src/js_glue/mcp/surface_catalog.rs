@@ -115,9 +115,8 @@ fn start_sync<J: Js>(js: J, [host, generation, supplied, caller, hooks]: [J::Val
 fn discover<J: Js>(js: J, [host, generation, hooks, caller]: [J::Value; 4], callback: J::Value) -> JsResult<J> {
     // Bind generation references on the JS heap so a late reply cannot
     // retain the connection through a Rust closure cycle.
-    let resume = js.call_static(
+    let resume = js.bind_private(
         &callback,
-        "bind",
         &[js.undefined(), host.clone(), generation.clone(), hooks.clone()],
     )?;
     let timeout = js.get_static(&host, "operationTimeoutMs")?;

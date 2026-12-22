@@ -103,7 +103,7 @@ impl<J: Js> History<J> {
                 "newImagesPruned",
                 "newBytesSaved",
             ] {
-                js.set(&result, key, &js.number(0.0))?;
+                js.define(&result, key, &js.number(0.0))?;
             }
             return Ok(result);
         }

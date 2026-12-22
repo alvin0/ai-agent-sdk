@@ -66,12 +66,12 @@ impl<J: Js> Port<J> {
         ])?;
         let last_export = js.get(&delivery, "lastExportAt")?;
         if !js.is_undefined(&last_export) {
-            js.set(&result, "lastExportAt", &last_export)?;
+            js.define(&result, "lastExportAt", &last_export)?;
         }
         if let Some(failure) = health.get("lastFailure").filter(|failure| !failure.is_null()) {
-            js.set(&result, "lastFailure", &freeze(js, to_host(js, failure)?)?)?;
+            js.define(&result, "lastFailure", &freeze(js, to_host(js, failure)?)?)?;
         }
-        js.set(&result, "integrationEvidence", &self.integration_snapshot()?)?;
+        js.define(&result, "integrationEvidence", &self.integration_snapshot()?)?;
         freeze(js, result)
     }
 

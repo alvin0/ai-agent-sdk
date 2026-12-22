@@ -310,7 +310,7 @@ impl<J: Js> Adapter<'_, J> {
             ("model", arg(js, args, 3)),
         ])?;
         if js.is_undefined(&js.get_static(&self.options, "models")?) {
-            js.set_static(&host, "catalogHooks", &js.get_static(self.hooks, "catalogHooks")?)?;
+            js.define(&host, "catalogHooks", &js.get_static(self.hooks, "catalogHooks")?)?;
             let hooks = js.get_static(self.hooks, "connectionHooks")?;
             return super::super::configured_connection::connect(js, [host, provider, input], hooks);
         }

@@ -179,7 +179,6 @@ mod skill_provider_snapshot;
 mod skill_revision;
 mod skill_tools;
 mod stream_admission;
-mod summary_delivery;
 mod surface_compaction;
 mod sync_policy;
 mod task_iterator;

@@ -251,7 +251,7 @@ fn next_policy<J: Js>(js: J, iter: &J::Value, next: &J::Value) -> JsResult<J, Op
 fn resolved_verdict<J: Js>(js: J, kind: &str, reason: Option<J::Value>) -> JsResult<J> {
     let verdict = js.record(&[("kind", js.string(kind))])?;
     if let Some(reason) = reason {
-        js.set(&verdict, "reason", &reason)?;
+        js.define(&verdict, "reason", &reason)?;
     }
     js.call(&js.global_value("Promise")?, "resolve", &[verdict])
 }

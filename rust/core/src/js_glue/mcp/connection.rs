@@ -249,7 +249,7 @@ impl<J: Js> Client<J> {
             Ok(js.undefined())
         })?;
         let tracked = js.call(&attempt, "finally", &[clear])?;
-        js.set(&reference, "tracked", &tracked)?;
+        js.define(&reference, "tracked", &tracked)?;
         self.write("connecting", &tracked)?;
         Ok(tracked)
     }
@@ -328,17 +328,17 @@ impl<J: Js> Client<J> {
             ("catalogRevision", self.host_field("catalogRevision")?),
         ])?;
         if !js.is_undefined(&error) {
-            js.set(&next, "error", &error)?;
+            js.define(&next, "error", &error)?;
             let code = self.method("integrationErrorCode", &[error])?;
             let support = self.method(
                 "mcpSupportError",
                 &[code, js.string("mcp-client"), js.string("MCP client operation failed")],
             )?;
-            js.set(&next, "supportError", &support)?;
+            js.define(&next, "supportError", &support)?;
         }
         for key in ["authorization", "protocol"] {
             if !js.is_undefined(&js.opt_get(&details, key)?) {
-                js.set(&next, key, &freeze(js, js.get(&details, key)?)?)?;
+                js.define(&next, key, &freeze(js, js.get(&details, key)?)?)?;
             }
         }
         let next = freeze(js, next)?;

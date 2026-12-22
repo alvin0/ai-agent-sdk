@@ -147,10 +147,10 @@ fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {
     let input = js.record_static(&fields)?;
     js.spread(&input, js.invoke(&h("logger")?, &js.undefined(), &[])?)?;
     if action == "beforeStep" && js.truthy(&js.opt_get_static(&h("context")?, "finalizing")?) {
-        js.set_static(&input, "finalizing", &js.boolean(true))?;
+        js.define(&input, "finalizing", &js.boolean(true))?;
     }
     if !terminal {
-        js.set_static(&input, "emit", &h("emit")?)?;
+        js.define(&input, "emit", &h("emit")?)?;
     }
     js.invoke(&h("callback")?, &js.opt_get_static(&h("direct")?, "hooks")?, &[input])
 }

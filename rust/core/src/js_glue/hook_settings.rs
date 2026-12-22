@@ -59,7 +59,7 @@ fn register<J: Js>(js: J, state: &J::Value, config: &J::Value, row: &J::Value) -
     let io = js.record(&[("projectDir", js.get(state, "projectDir")?)])?;
     let timeout = js.get(&common, "timeoutMs")?;
     if !js.is_undefined(&timeout) {
-        js.set(&io, "timeoutMs", &timeout)?;
+        js.define(&io, "timeoutMs", &timeout)?;
     }
     let scope = js.record(&[
         ("options", js.get(state, "options")?),
@@ -67,7 +67,7 @@ fn register<J: Js>(js: J, state: &J::Value, config: &J::Value, row: &J::Value) -
         ("file", js.get(row, "file")?),
     ])?;
     let report = bind_callback(js, &scope, move |[scope, value, _]| diagnostic(js, &scope, value))?;
-    js.set(&io, "onDiagnostic", &report)?;
+    js.define(&io, "onDiagnostic", &report)?;
     let handler_options = js.object()?;
     js.spread(&handler_options, transport.clone())?;
     js.spread(&handler_options, io)?;

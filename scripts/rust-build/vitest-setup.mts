@@ -20,6 +20,9 @@ import * as responsesDist from '../../packages/protocol-responses/dist/internal/
 import * as responsesSrc from '../../packages/protocol-responses/src/internal/rust-runtime.ts'
 import { runtimePackages } from './common.mts'
 
+// The binding counter must not introduce live calls during primordial probes.
+const applyBinding = Reflect.apply
+
 type Backend = 'native' | 'wasm'
 
 interface Loader {
@@ -95,7 +98,7 @@ function listen(binding: Record<string, unknown>, slug: string): Record<string, 
         ...descriptor,
         value(this: unknown, ...args: unknown[]) {
           record("owned-direct-turn")
-          return Reflect.apply(start, this, args)
+          return applyBinding(start, this, args)
         },
       })
       directPrototypes.add(prototype)
@@ -131,7 +134,7 @@ function listen(binding: Record<string, unknown>, slug: string): Record<string, 
             if (engineMode === "only") throw new Error("Legacy run engine invoked for " + legacy)
           }
         }
-        return Reflect.apply(target, receiver, args)
+        return applyBinding(target, receiver, args)
       },
       construct(target, args: unknown[], newTarget) {
         record()

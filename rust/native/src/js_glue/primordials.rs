@@ -106,15 +106,11 @@ impl Node {
         let mut args = Vec::with_capacity(2 + slots.len());
         args.extend([Value::Undefined, data.clone()]);
         args.extend_from_slice(slots);
-        self.call_static(&target, "bind", &args)
+        self.bind_private(&target, &args)
     }
 
     pub(super) fn make_callback(self, raw: sys::napi_value) -> JsResult<Self> {
-        let result = self.local(raw, Some(Type::Function))?;
-        if let Value::Root(root) = &result {
-            root.family.set(Some("Function.prototype"));
-        }
-        Ok(result)
+        self.local(raw, Some(Type::Function))
     }
 }
 

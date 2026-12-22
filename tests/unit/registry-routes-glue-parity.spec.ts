@@ -3,7 +3,7 @@ import { ModelAdapter, ModelError, type StreamChunk } from '../../packages/core/
 import { RegistryRoutes } from '../../packages/core/src/runtime/registry-routes.ts'
 import { streamAdapter, type RuntimeAdapterRegistration } from '../../packages/core/src/runtime/model-stream.ts'
 import { ModelRegistry } from '../../packages/core/src/runtime/registry.ts'
-import { runEngineAdapter } from '../../packages/core/src/internal/rust-host/run-engine-registry.ts'
+import { runEngineAdapter, transportRegistration } from '../../packages/core/src/internal/rust-host/run-engine-registry.ts'
 import { requireRustRuntime } from '../../packages/core/src/internal/rust-runtime/index.ts'
 import topology from '../fixtures/parity/runtime/registry-routes-glue.json'
 import streams from '../fixtures/parity/runtime/raw-stream-glue.json'
@@ -93,4 +93,26 @@ it('keeps a single typed route lookup live across replacement and middleware cha
     core.mockRestore()
     lookup.mockRestore()
   }
+})
+
+it('preserves direct member labels when probing a registered transport', () => {
+  const registry = new ModelRegistry()
+  registry.registerAdapter(['probe'], new class extends ModelAdapter {
+    async *stream(): AsyncGenerator<StreamChunk> { yield { type: 'finish', reason: { kind: 'stop' } } }
+  }())
+  const prototype = Object.getPrototypeOf
+  const marker = Symbol.for
+  let first: unknown, second: unknown
+  try {
+    Object.getPrototypeOf = 42 as never
+    try { transportRegistration(registry, 'probe') } catch (error) { first = error }
+    Object.getPrototypeOf = prototype
+    Symbol.for = 42 as never
+    try { transportRegistration(registry, 'probe') } catch (error) { second = error }
+  } finally {
+    Object.getPrototypeOf = prototype
+    Symbol.for = marker
+  }
+  expect(first).toEqual(new TypeError('Object.getPrototypeOf is not a function'))
+  expect(second).toEqual(new TypeError('Symbol.for is not a function'))
 })

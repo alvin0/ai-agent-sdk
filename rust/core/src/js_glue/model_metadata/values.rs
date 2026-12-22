@@ -38,7 +38,7 @@ pub(in crate::js_glue) fn array_copy<J: Js>(js: J, source: J::Value) -> JsResult
     let object = js.global_value("Object")?;
     // The bound Object constructor returns the captured iterator unchanged.
     // Array.from then consumes it using the original next method.
-    let resume = js.call_static(&object, "bind", &[js.undefined(), iterator])?;
+    let resume = js.bind_private(&object, &[js.undefined(), iterator])?;
     let iterable = js.object()?;
     let key = js.iterator_key(false)?;
     js.call_static(&js.global_value("Reflect")?, "set", &[iterable.clone(), key, resume])?;

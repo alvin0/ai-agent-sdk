@@ -1,7 +1,10 @@
 import { expect, it, vi } from "vitest"
 import { memberIdentity } from "../../../packages/core/src/internal/rust-host/run-entropy.ts"
 import { executeSteps } from "../../../packages/core/src/internal/rust-host/run-host-executor.ts"
-import { finishDrive, type SessionState } from "../../../packages/core/src/internal/rust-host/run-session-lease.ts"
+import { flow } from "../../../packages/core/src/internal/rust-host/run-engine-session.ts"
+import type { SessionState } from "../../../packages/core/src/internal/rust-host/run-leases.ts"
+const finishDrive = (owner: object, state: SessionState, effects: object, signal: AbortSignal, success: object, run: () => Promise<unknown>) =>
+  flow<Promise<unknown>>("finishDrive", owner, state, effects, signal, success, run)
 import { effectCapabilities } from "../../../packages/core/src/internal/rust-host/run-effect-capabilities.ts"
 
 it.each([false, true])("releases activity and preserves the last failure (teardown failure %s)", async teardown => {

@@ -56,7 +56,7 @@ fn plugin<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsResult<J> {
         ("setup", setup),
     ])?;
     if !js.is_undefined(&model) {
-        js.set(&config, "defaultModel", &model)?;
+        js.define(&config, "defaultModel", &model)?;
     }
     js.call(hooks, "defineModelProviderPlugin", &[config])
 }
@@ -89,7 +89,7 @@ fn capture_store<J: Js>(js: J, hooks: &J::Value, store: J::Value) -> JsResult<J>
                 js.invoke(&read, &receiver, &[one, two])
             }
         })?;
-        js.set(&result, name, &bound)?;
+        js.define(&result, name, &bound)?;
     }
     freeze(js, result)
 }

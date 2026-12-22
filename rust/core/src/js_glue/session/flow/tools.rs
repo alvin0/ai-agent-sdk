@@ -64,7 +64,7 @@ impl<J: Js> Flow<J> {
     pub(super) fn capture(&self, owner: &J::Value, restored: J::Value) -> JsResult<J> {
         let js = self.js;
         let tools = self.registered(owner)?;
-        let inputs = self.h("sessionInputs", &[js.get(owner, "options")?])?;
+        let inputs = self.session_inputs(&js.get(owner, "options")?)?;
         let hooks = js.get(&inputs, "lifecycleHooks")?;
         let lifecycle = if js.is_undefined(&hooks) {
             js.undefined()

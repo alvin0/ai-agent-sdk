@@ -1,50 +1,10 @@
-import { requireToolRuntime, toolPolicy } from "../../agent/tool/rust-tool.ts"
+import { requireToolRuntime } from "../../agent/tool/rust-tool.ts"
 
-interface Contract {
-  callbacks: {
-    unclassified: boolean
-    outcome: { result: "returned"; fault: "threw"; timedOut: "timedOut" }
-    fault: "fault"
-    admittedFailure: false
-    emptyBlock: string
-    replacementVerdict: { kind: "invalidArguments" }
-    continueValue: "value"
-  }
-  reviewDefault: { kind: "accept" }
-  payloadRaw: string[]
-  childError: string
-  classifierFailure: boolean
-  consumerStopped: string
-  programDone: string
-  invalidSlot: string
-  cancelled: { code: string; message: string }
-  emptyArguments: string
-  emptyMessage: string
-  limit: number
-  programClosed: string
-  nestedClosed: string
-  continuationClosed: string
-  invalidReplacement: { kind: "deny"; reason: string }
-  missing: Record<"after" | "hook" | "replacement" | "broker" | "pending" | "before" | "continuation" | "permission" |
-    "denied" | "around" | "request" | "generation" | "argument" | "tool" | "value", string>
-}
-
-const contracts = new WeakMap<object, Contract>()
-export function toolContract(): Contract {
-  const runtime = requireToolRuntime()
-  let contract = contracts.get(runtime)
-  if (!contract) {
-    contract = toolPolicy<Contract>("hostContract", null)
-    contracts.set(runtime, contract)
-  }
-  return contract
-}
-
-type Entries = Record<"classify" | "execute" | "add" | "render" | "outcome" | "review" | "before" | "around" | "aroundNext" | "aroundPost" | "aroundClose" | "aroundFinish" | "aroundPerform" | "watch" | "capability" | "link"
-  | "prepareEffects" | "prepareCall" | "failure" | "hostMessage" | "serverFacts" | "serverTool" | "describe" | "exception"
-  | "drain" | "dispose" | "takeSlot" | "publish" | "wave"
+type Entries = Record<"policySetup" | "policyClose" | "leaseStore" | "leaseCapability" | "leaseRelease" | "classify" | "execute" | "add" | "outcome" | "review" | "before" | "around" | "aroundNext" | "deadline" | "aroundClose" | "aroundFinish" | "aroundPerform" | "watch" | "capability" | "link"
+  | "prepareEffects" | "prepareCall" | "fault" | "singleSetup" | "singleOpen" | "singleBody" | "singleFinish"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
-  | "programResult" | "authorityGeneration" | "attach" | "programFacts" | "programQuestion" | "programReply" | "programAdmission" | "authorityParse" | "capture"
+  | "registerHooks" | "hookInbox" | "childStep" | "childFailure" | "authorityGeneration" | "attach" | "programFacts" | "programQuestion" | "programReply" | "programAdmission" | "authorityParse" | "capture"
+  | "timerOpen" | "timerArm" | "timerWait" | "timerDispose" | "hookTiming" | "hookResult" | "hookExpired" | "dispatchCapture" | "defaults"
   | "timerFire" | "timerCheck" | "timerRead" | "timerRace" | "timerFinish" | "timerWatch"
   | "request" | "deny" | "perform" | "broker" | "permission", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()

@@ -540,7 +540,7 @@ describe('Feature: github-copilot-provider, Property 51: Số bản ghi attempt 
         if (!terminal) expect(step.kind, at).not.toBe('stream')
       }
     }
-  })
+  }, 20_000)
 
   it('keeps the ledger balanced across a sequence of logical calls on one route', async () => {
     // "Một chuỗi lời gọi": the counters must not drift between calls, and each

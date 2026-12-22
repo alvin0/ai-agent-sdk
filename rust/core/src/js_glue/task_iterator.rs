@@ -238,7 +238,7 @@ fn methods<J: Js>(
         ("return", js.boolean(true)),
         ("throw", js.boolean(false)),
     ] {
-        let method = js.call_static(&dispatch, "bind", &[js.undefined(), action])?;
+        let method = js.bind_private(&dispatch, &[js.undefined(), action])?;
         js.set_static(&result, name, &method)?;
     }
     Ok(result)

@@ -3,7 +3,7 @@ use crate::run_engine::team_decisions::{host_wait, member_wake};
 
 impl<J: Js> Live<J> {
     pub(super) fn wait(&self, pending: J::Value, signal: J::Value) -> JsResult<J> {
-        self.host("waitForEffect", &[pending, self.team.js.record(&[("signal", signal)])?])
+        self.wait_effect(pending, self.team.js.record_static(&[("signal", signal)])?)
     }
     pub(super) fn all(&self, method: &str, items: J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -69,32 +69,32 @@ impl<J: Js> Live<J> {
         let options = self.arg(a, 1);
         self.task(move |s, job| s.do_await_worker(job, name, options))
     }
-    async fn do_await_worker(self, job: super::Scope<J>, name: J::Value, options: J::Value) -> JsResult<J> {
+    async fn do_await_worker(self, mut job: super::Scope<J>, name: J::Value, options: J::Value) -> JsResult<J> {
         let js = self.team.js;
         let wait = self.host("captureWait", &[options])?;
         let view = self.lookup(&name)?;
-        let id = js.get(&view, "member")?;
-        let worker = js.get(&view, "worker")?;
-        let lease = js.get(&view, "lease")?;
+        let id = js.get_static(&view, "member")?;
+        let worker = js.get_static(&view, "worker")?;
+        let lease = js.get_static(&view, "lease")?;
         let pending = self.pending(&id)?;
         if js.equal(&lease, &js.string("snapshot")) {
             // int32y run-managed-team.ts:569-573
-            let signal = js.opt_get(&wait, "signal")?;
+            let signal = js.opt_get_static(&wait, "signal")?;
             if !js.nullish(&signal) {
                 js.call_labeled(&signal, ("throwIfAborted", "wait?.signal?.throwIfAborted"), &[])?;
             }
             self.host("waitDeadline", &[wait])?;
-            if js.is_undefined(&js.get(&worker, "result")?) {
+            if js.is_undefined(&js.get_static(&worker, "result")?) {
                 return self.empty();
             }
-            return self.frozen(js.get(&worker, "result")?);
+            return self.frozen(js.get_static(&worker, "result")?);
         }
-        job.wait_result(Ok(self.host("waitForEffect", &[pending, wait.clone()])?))
-            .await?;
-        let closing = js.opt_get(&self.method("closing", "get", from_ref(&id))?, "cancellation")?;
+        drop((view, worker, lease, name));
+        job.channel = self.team.completions.clone();
+        job.wait_result(Ok(self.wait_effect(pending, wait.clone())?)).await?;
+        let closing = js.opt_get_static(&self.method("closing", "get", from_ref(&id))?, "cancellation")?;
         if !js.is_undefined(&closing) {
-            job.wait_result(Ok(self.host("waitForEffect", &[closing, wait])?))
-                .await?;
+            job.wait_result(Ok(self.wait_effect(closing, wait)?)).await?;
         }
         if self.terminal()? {
             return self.empty();
@@ -111,7 +111,7 @@ impl<J: Js> Live<J> {
         if js.truthy(&self.field("deliveries", "size")?) {
             let mail = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal.clone())?;
             let begin = self.bind(&[signal], |s, a| s.method("synthesis", "whenQuiet", &[s.arg(a, 0)]))?;
-            return js.call(&mail, "then", &[begin]);
+            return js.call_static(&mail, "then", &[begin]);
         }
         self.method("synthesis", "whenQuiet", &[signal])
     }
@@ -142,19 +142,19 @@ impl<J: Js> Live<J> {
         let value = self.host("beginHostWait", &[self.get("engine")?, self.arg(a, 0), self.arg(a, 1)])?;
         if js.equal(&value, &js.null()) {
             let error = js.construct(
-                &js.get(&self.team.host, "AgentSdkError")?,
+                &js.get_static(&self.team.host, "AgentSdkError")?,
                 &[self.field("labels", "cycle")?, self.field("labels", "cycleCode")?],
             )?;
             return Err(js.throw(error));
         }
-        self.bind(&[js.record(&[("ticket", value)])?], |s, a| {
+        self.bind(&[js.record_static(&[("ticket", value)])?], |s, a| {
             let js = s.team.js;
             let handle = s.arg(a, 0);
-            let ticket = js.get(&handle, "ticket")?;
+            let ticket = js.get_static(&handle, "ticket")?;
             if host_wait([!js.equal(&ticket, &js.null()), s.terminal()?]) == "finish" {
                 s.method("engine", "finishHostWait", &[ticket])?;
             }
-            js.set(&handle, "ticket", &js.null())?;
+            js.set_static(&handle, "ticket", &js.null())?;
             s.empty()
         })
     }
@@ -191,7 +191,7 @@ impl<J: Js> Live<J> {
         }
         let slot = self.slot(&self.member(&name)?)?;
         if !js.nullish(&slot) {
-            let value = js.get(&js.get(&slot, "transport")?, "instructions")?;
+            let value = js.get_static(&js.get(&slot, "transport")?, "instructions")?;
             if !js.nullish(&value) {
                 return Ok(value);
             }

@@ -128,7 +128,7 @@ impl<J: Js> Capture<J> {
         let tool = js.record(&[("name", name), ("description", description), ("parameters", parameters)])?;
         for (key, value) in fields.into_iter().chain([("experimentalOutputSchema", output_schema)]) {
             if !js.is_undefined(&value) {
-                js.set(&tool, key, &value)?;
+                js.define(&tool, key, &value)?;
             }
         }
         let tool = js.call(&js.global_value("Object")?, "freeze", &[tool])?;

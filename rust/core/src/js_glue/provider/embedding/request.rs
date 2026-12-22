@@ -64,13 +64,13 @@ pub(super) async fn send<J: Js>(
         ("body", body),
     ])?;
     if !js.is_undefined(&js.get(batch, "signal")?) {
-        js.set(&input, "signal", &js.get(batch, "signal")?)?;
+        js.define(&input, "signal", &js.get(batch, "signal")?)?;
     }
     optional(js, &input, "context", context)?;
     let decode = js.function(move |[session, payload, _]| {
         let output = js.record(&[("payload", payload)])?;
         if !js.is_undefined(&js.get(&session, "providerRequestId")?) {
-            js.set(&output, "providerRequestId", &js.get(&session, "providerRequestId")?)?;
+            js.define(&output, "providerRequestId", &js.get(&session, "providerRequestId")?)?;
         }
         freeze(js, output)
     })?;

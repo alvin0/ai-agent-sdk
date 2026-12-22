@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import { defineAgent } from '../../../packages/core/src/agent/index.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
-import { finishDrive } from "../../../packages/core/src/internal/rust-host/run-session-lease.ts"
+import { flow } from "../../../packages/core/src/internal/rust-host/run-engine-session.ts"
+const finishDrive = (owner: object, state: object, effects: object, signal: AbortSignal, success: object, run: () => Promise<unknown>) =>
+  flow<Promise<unknown>>("finishDrive", owner, state, effects, signal, success, run)
 import { fixture } from '../helpers/team-batch-fixture.ts'
 
 it('retains factory order and getter failures without adopting the synchronous definition or serializing the overlay', async () => {

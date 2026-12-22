@@ -84,7 +84,7 @@ impl<J: Js> Tools<J> {
             ("mediaType", js.get_static(chunk, "mediaType")?),
         ])?;
         self.copy_defined(&event, chunk, &["partialIndex"])?;
-        js.set_static(&event, "trace", &trace)?;
+        js.define(&event, "trace", &trace)?;
         Ok(event)
     }
 }

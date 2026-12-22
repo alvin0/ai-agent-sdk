@@ -199,7 +199,7 @@ fn dual<J: Js>(js: J, hooks: &J::Value, route: J::Value, observer: Option<J::Val
         ("chat", js.get_static(hooks, "COPILOT_CHAT_PROTOCOL")?),
     ])?;
     if let Some(observer) = observer {
-        js.set_static(&protocol, "onDecision", &observer)?;
+        js.define(&protocol, "onDecision", &observer)?;
     }
     js.call_static(hooks, "adapterDualProtocol", &[protocol])
 }

@@ -49,7 +49,7 @@ fn details<J: Js>(js: J, item: &J::Value, provider: J::Value, id: J::Value) -> J
     ] {
         if !js.is_undefined(&read(key)?) {
             let target = if key == "maxTokens" { "maxOutputTokens" } else { key };
-            js.set_static(&info, target, &read(key)?)?;
+            js.define(&info, target, &read(key)?)?;
         }
     }
     Ok(info)
@@ -87,11 +87,11 @@ fn context<J: Js>(js: J, info: &J::Value, item: &J::Value, row: &mut [f64; 12]) 
             ("standardPriceInputTokens", row[8]),
         ] {
             if !n.is_nan() {
-                js.set_static(&ctx, key, &js.number(n))?;
+                js.define(&ctx, key, &js.number(n))?;
             }
         }
         if plan & 8192 != 0 {
-            js.set_static(&ctx, "pricingWarning", &js.string("extended-context-may-cost-more"))?;
+            js.define(&ctx, "pricingWarning", &js.string("extended-context-may-cost-more"))?;
         }
         js.set_static(info, "context", &ctx)?;
     }

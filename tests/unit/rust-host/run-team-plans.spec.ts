@@ -1,6 +1,6 @@
 import { linkedTeamEffects, type LinkedStart } from "../../../packages/core/src/internal/rust-host/run-linked-team-effects.ts"
 import { teamDeliveryConfig } from "../../../packages/core/src/internal/rust-host/run-team-delivery-config.ts"
-import { teamWaits } from "../../../packages/core/src/internal/rust-host/run-team-waits.ts"
+import { managedTeamGlue } from "../../../packages/core/src/internal/rust-host/run-managed-team.ts"
 import { captureManaged } from '../../../packages/core/src/internal/rust-host/run-team-admission.ts'
 import { expect, it, vi } from 'vitest'
 import * as policies from '../../../packages/core/src/internal/rust-host/agent-policy.ts'
@@ -228,7 +228,11 @@ it('waits for all setup receipts but races only live named wait callbacks in tar
   const names = new Map([[2, 'second'], [3, 'third']])
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
-  const waits = teamWaits(id => id === 2 ? pending : Promise.reject(new Error('setup')), () => undefined, id => names.get(id))
+  const waits = managedTeamGlue<{
+    waitForSetups(ids: number[], signal: AbortSignal): Promise<void>
+    publicWaitMember(callback: (name: string) => Promise<void>): (ids: number[], ms: null, signal: AbortSignal) => Promise<void>
+  }>("managedFlow", ["waits", { ensureSetup: (id: number) => id === 2 ? pending : Promise.reject(new Error("setup")),
+    pendingFor: () => undefined, nameOf: (id: number) => names.get(id), ignore() {}, steering: undefined }])
   const done = vi.fn()
   const setups = waits.waitForSetups([1, 2], signal).then(done)
   const seen: string[] = []

@@ -237,9 +237,8 @@ impl<J: Js> Configuration<J> {
             let adapter = js.function5(move |[snapshot, sources, signal, logger, occupied]| {
                 js.invoke(&snapshot, &js.undefined(), &[sources, signal, logger, occupied])
             })?;
-            let prepare = js.call(
+            let prepare = js.bind_private(
                 &adapter,
-                "bind",
                 &[js.undefined(), js.get(hooks, "snapshotToolSources")?, sources],
             )?;
             js.set(binding, "prepareTools", &prepare)?;
@@ -278,10 +277,10 @@ fn select<J: Js>(js: J, legacy: &J::Value, limits: &J::Value) -> JsResult<J> {
     }
     let overrides = js.object()?;
     if !js.is_undefined(&js.get(limits, "maxSteps")?) {
-        js.set(&overrides, "maxTurns", &js.get(limits, "maxSteps")?)?;
+        js.define(&overrides, "maxTurns", &js.get(limits, "maxSteps")?)?;
     }
     if !js.is_undefined(&js.get(limits, "maxToolCalls")?) {
-        js.set(&overrides, "maxToolCalls", &js.get(limits, "maxToolCalls")?)?;
+        js.define(&overrides, "maxToolCalls", &js.get(limits, "maxToolCalls")?)?;
     }
     js.call(legacy, "with", &[overrides])
 }
@@ -304,10 +303,10 @@ pub(super) fn assert_identity<J: Js>(
         ),
     ])?;
     if !js.is_undefined(&js.get(legacy, "skillIds")?) {
-        js.set(&facts, "allowedSkillIds", &js.get(legacy, "skillIds")?)?;
+        js.define(&facts, "allowedSkillIds", &js.get(legacy, "skillIds")?)?;
     }
     if let Some(names) = names {
-        js.set(&facts, "additionalToolNames", &names)?;
+        js.define(&facts, "additionalToolNames", &names)?;
     }
     hook(js, hooks, "assertAgentIdentitySnapshot", &[facts])
 }
@@ -327,7 +326,7 @@ pub(super) fn hook<J: Js>(js: J, hooks: &J::Value, name: &str, args: &[J::Value]
 
 pub(super) fn set_defined<J: Js>(js: J, target: &J::Value, key: &str, value: J::Value) -> JsResult<J, ()> {
     if !js.is_undefined(&value) {
-        js.set(target, key, &value)?;
+        js.define(target, key, &value)?;
     }
     Ok(())
 }

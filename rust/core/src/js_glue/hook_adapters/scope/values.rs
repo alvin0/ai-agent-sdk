@@ -155,7 +155,7 @@ pub(super) fn error_info<J: Js>(hooks: &Hooks<J>, error: J::Value) -> JsResult<J
     };
     let result = js.record(&[("message", message)])?;
     if js.type_of(&code) == Type::String {
-        js.set(&result, "code", &code)?;
+        js.define(&result, "code", &code)?;
     }
     Ok(result)
 }

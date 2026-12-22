@@ -93,7 +93,7 @@ impl<J: Js> Maintenance<J> {
         ])?;
         copy_if_defined(js, &ended, &event, "usage")?;
         if !js.is_undefined(&js.get(&event, "error")?) {
-            js.set(
+            js.define(
                 &ended,
                 "error",
                 &js.record(&[
@@ -116,7 +116,7 @@ impl<J: Js> Maintenance<J> {
 
 fn copy_if_defined<J: Js>(js: J, target: &J::Value, source: &J::Value, field: &str) -> JsResult<J, ()> {
     if !js.is_undefined(&js.get(source, field)?) {
-        js.set(target, field, &js.get(source, field)?)?;
+        js.define(target, field, &js.get(source, field)?)?;
     }
     Ok(())
 }
@@ -197,23 +197,23 @@ impl<J: Js> AssistantOutput<'_, J> {
             ("messageId", js.get(message, "id")?),
         ])?;
         if kind == "assistant-native-tool" {
-            js.set(&event, "call", &block)?;
+            js.define(&event, "call", &block)?;
             return Ok(Some(event));
         }
-        js.set(&event, "text", &js.get(&block, "text")?)?;
+        js.define(&event, "text", &js.get(&block, "text")?)?;
         if kind == "assistant-text" {
-            js.set(&event, "phase", &assistant_phase(js, round, &block)?)?;
+            js.define(&event, "phase", &assistant_phase(js, round, &block)?)?;
         } else {
             let kind = js.get(&block, "kind")?;
-            js.set(
+            js.define(
                 &event,
                 "reasoningKind",
                 &if js.nullish(&kind) { js.string("unknown") } else { kind },
             )?;
         }
-        js.set(&event, "timing", &js.get(round, "timing")?)?;
-        js.set(&event, "toolCallIds", ids)?;
-        js.set(&event, "afterToolCallIds", &js.get(round, "afterToolCallIds")?)?;
+        js.define(&event, "timing", &js.get(round, "timing")?)?;
+        js.define(&event, "toolCallIds", ids)?;
+        js.define(&event, "afterToolCallIds", &js.get(round, "afterToolCallIds")?)?;
         Ok(Some(event))
     }
 }

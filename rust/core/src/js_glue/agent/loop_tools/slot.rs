@@ -94,7 +94,7 @@ impl<J: Js> Tools<J> {
                 )?;
                 js.call(&controller, "abort", &[reason])
             })?;
-            let expire = js.call(&expire, "bind", &[js.undefined(), controller])?;
+            let expire = js.bind_private(&expire, &[js.undefined(), controller])?;
             self.set("dispose", &js.call(waits, "timer", &[duration.clone(), expire])?)?;
         }
         Ok(signal)

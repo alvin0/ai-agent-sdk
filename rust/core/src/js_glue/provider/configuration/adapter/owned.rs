@@ -29,7 +29,7 @@ pub(in crate::js_glue::provider) fn install<J: Js>(
     }
     apply_bounds(js, &hooks, &input)?;
     let scheme = js.get_static(&input, "auth")?;
-    js.set_static(&input, "auth", &values::freeze(js, js.array(&[scheme])?)?)?;
+    js.define(&input, "auth", &values::freeze(js, js.array(&[scheme])?)?)?;
     let options = values::freeze(js, input)?;
     publish(js, (&receiver, &hooks), (&options, options.clone()), true)?;
     Ok(receiver)

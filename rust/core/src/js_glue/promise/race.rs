@@ -46,7 +46,7 @@ pub(in crate::js_glue) fn race_abort_discard<J: Js>(
         };
         finish_race(js, &state, (outcome, fallback, owns_late_value), value)
     })?;
-    let reaction = |branch| js.call_static(&finish, "bind", &[js.undefined(), state.clone(), branch]);
+    let reaction = |branch| js.bind_private(&finish, &[js.undefined(), state.clone(), branch]);
     let listener = reaction(js.undefined())?;
     js.set_static(&state, "listener", &listener)?;
     if let Err(error) = js.listen(&signal, &listener).and_then(|()| {

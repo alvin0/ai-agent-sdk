@@ -53,9 +53,8 @@ impl<J: Js> Pipeline<J> {
             };
             pipeline.execute([&call, &tool, &context], waits)
         })?;
-        js.call(
+        js.bind_private(
             &run,
-            "bind",
             &[js.undefined(), call.clone(), tool.clone(), context.clone(), waits],
         )
     }
@@ -83,7 +82,7 @@ impl<J: Js> Pipeline<J> {
             }
             .execute_tool(call, signal)
         })?;
-        let execute = js.call(&execute, "bind", &[js.undefined(), call.clone()])?;
+        let execute = js.bind_private(&execute, &[js.undefined(), call.clone()])?;
         self.with_timeout(
             timeout,
             signal,
@@ -203,7 +202,7 @@ impl<J: Js> Pipeline<J> {
             bind.extend(args.iter().cloned());
             let hook = js.call(&hook, "bind", &bind)?;
             let invoke = js.function(move |[hook, inner, _]| js.invoke(&hook, &js.undefined(), &[inner]))?;
-            next = js.call(&invoke, "bind", &[js.undefined(), hook, next])?;
+            next = js.bind_private(&invoke, &[js.undefined(), hook, next])?;
         }
         Ok(next)
     }

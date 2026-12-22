@@ -46,7 +46,7 @@ impl<J: Js> Journal<J> {
         ])?;
         let current = self.current_name();
         if let Some(name) = current {
-            js.set(&result, "currentSegment", &js.string(&name))?;
+            js.define(&result, "currentSegment", &js.string(&name))?;
         }
         self.freeze(result)
     }

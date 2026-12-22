@@ -230,6 +230,8 @@ describe('managed progress across spawn waves', () => {
         expect(vi.getTimerCount()).toBe(workerTimers)
       }
       const tool = s.team.lead.effectiveCatalog()!.get('progress_updates')!
+      expect([tool.parse!.name, tool.parse!.length]).toEqual(['parse', 1])
+      expect([tool.execute.name, tool.execute.length]).toEqual(['execute', 1])
       const execute = () => {
         expect(tool.execute(tool.parse!({ interval_ms: 20 }), {} as ToolRunContext)).toMatchObject({ scheduled: true })
         if (mode === 'throw') throw new Error('immediate lead failure')

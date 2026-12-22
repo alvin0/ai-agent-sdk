@@ -4,20 +4,29 @@ use crate::team::host_ports::{Route, route};
 
 impl<J: Js> Live<J> {
     pub(super) fn controls(&self) -> JsResult<J, ()> {
+        let js = self.team.js;
+        let bound = self.callbacks(
+            "controlMethods",
+            &[
+                ("sender", Self::checked_sender),
+                ("control", Self::control),
+                ("has", Self::has_slot),
+                ("parse", Self::parse_board),
+                ("catalog", Self::lead_catalog),
+                ("leadControl", Self::lead_control),
+            ],
+        )?;
         let engine = self.get("engine")?;
         let grants = self.host(
             "controlGrants",
             &[
                 engine.clone(),
-                self.bind(&[], |s, a| {
-                    s.signal()?;
-                    s.sender(&s.arg(a, 0))
-                })?,
+                js.get_static(&bound, "sender")?,
                 self.field("waits", "waitForLocalEffect")?,
                 self.field("waits", "publicWaitMember")?,
-                self.bind(&[], Self::control)?,
-                self.bind(&[], |s, a| s.method("capabilities", "has", &[s.arg(a, 0)]))?,
-                self.bind(&[], |s, _| s.team.js.opt_get(&s.get("board")?, "parse"))?,
+                js.get_static(&bound, "control")?,
+                js.get_static(&bound, "has")?,
+                js.get_static(&bound, "parse")?,
             ],
         )?;
         self.put("grants", grants)?;
@@ -26,22 +35,8 @@ impl<J: Js> Live<J> {
             "attachTeamCatalog",
             &[
                 lead.clone(),
-                self.bind(&[], |s, _| {
-                    if s.terminal()? {
-                        s.plan("emptyCatalog")
-                    } else {
-                        s.method("team", "controlCatalog", &[s.get("leadId")?])
-                    }
-                })?,
-                self.bind(&[], |s, a| {
-                    s.control(&[
-                        s.get("leadId")?,
-                        s.arg(a, 0),
-                        s.arg(a, 1),
-                        s.arg(a, 2),
-                        s.field("waits", "waitForLocalEffect")?,
-                    ])
-                })?,
+                js.get_static(&bound, "catalog")?,
+                js.get_static(&bound, "leadControl")?,
                 self.get("allowed")?,
                 self.get("progress")?,
             ],
@@ -60,24 +55,61 @@ impl<J: Js> Live<J> {
         )?;
         self.connect_synthesis(engine, lead)
     }
+    fn checked_sender(&self, a: &[J::Value]) -> JsResult<J> {
+        self.signal()?;
+        self.sender(&self.arg(a, 0))
+    }
+    fn lead_catalog(&self, _: &[J::Value]) -> JsResult<J> {
+        if self.terminal()? {
+            self.plan("emptyCatalog")
+        } else {
+            self.method("team", "controlCatalog", &[self.get("leadId")?])
+        }
+    }
+    fn lead_control(&self, a: &[J::Value]) -> JsResult<J> {
+        self.control(&[
+            self.get("leadId")?,
+            self.arg(a, 0),
+            self.arg(a, 1),
+            self.arg(a, 2),
+            self.field("waits", "waitForLocalEffect")?,
+        ])
+    }
+    fn parse_board(&self, _: &[J::Value]) -> JsResult<J> {
+        self.team.js.opt_get(&self.get("board")?, "parse")
+    }
+    fn has_slot(&self, a: &[J::Value]) -> JsResult<J> {
+        self.method("capabilities", "has", &[self.arg(a, 0)])
+    }
     fn connect_synthesis(&self, engine: J::Value, lead: J::Value) -> JsResult<J, ()> {
         let js = self.team.js;
-        let wake = self.bind(&[], Self::wake_lead)?;
+        let bound = self.callbacks(
+            "synthesisMethods",
+            &[
+                ("wake", Self::wake_lead),
+                ("cancel", Self::cancel_group),
+                ("ready", Self::activate),
+                ("join", |s, a| s.wait(s.arg(a, 0), s.arg(a, 1))),
+                ("wait", Self::wait_group),
+                ("publish", |s, a| s.event(&s.arg(a, 0))),
+            ],
+        )?;
+        let wake = js.get_static(&bound, "wake")?;
         self.put("wakeLead", wake.clone())?;
         let sinks = js.record(&[
-            ("cancel", self.bind(&[], Self::cancel_group)?),
-            ("ready", self.bind(&[], Self::activate)?),
+            ("cancel", js.get_static(&bound, "cancel")?),
+            ("ready", js.get_static(&bound, "ready")?),
             ("forget", self.get("forget")?),
             ("progress", self.field("progress", "perform")?),
             ("leadInvocation", self.get("leadInvocation")?),
             ("wakeLead", wake),
-            ("join", self.bind(&[], |s, a| s.wait(s.arg(a, 0), s.arg(a, 1)))?),
-            ("wait", self.bind(&[], Self::wait_group)?),
-            ("publish", self.bind(&[], |s, a| s.event(&s.arg(a, 0)))?),
+            ("join", js.get_static(&bound, "join")?),
+            ("wait", js.get_static(&bound, "wait")?),
+            ("publish", js.get_static(&bound, "publish")?),
         ])?;
         self.put("synthesis", self.host("leadSynthesis", &[engine, lead, sinks])?)?;
         let closed = js.new_instance("AbortController", &[])?;
-        self.put("closedSignal", js.get(&closed, "signal")?)?;
+        self.put("closedSignal", js.get_static(&closed, "signal")?)?;
         self.put("closed", closed)?;
         if self.flag("collaboration")? {
             let board = self.host(
@@ -105,14 +137,14 @@ impl<J: Js> Live<J> {
         if js.is_undefined(&slot) {
             return self.failure("closed");
         }
-        let worker = js.get(&slot, "worker")?;
-        let agent = js.get(&worker, "agentId")?;
-        let conversation = js.get(&worker, "conversationId")?;
-        let prepared = js.get(&slot, "prepared")?;
+        let worker = js.get_static(&slot, "worker")?;
+        let agent = js.get_static(&worker, "agentId")?;
+        let conversation = js.get_static(&worker, "conversationId")?;
+        let prepared = js.get_static(&slot, "prepared")?;
         let hooks = if js.nullish(&prepared) {
             js.undefined()
         } else {
-            js.get(&js.get(&prepared, "catalog")?, "lifecycle")?
+            js.get_static(&js.get(&prepared, "catalog")?, "lifecycle")?
         };
         js.record(&[
             ("hooks", hooks),
@@ -125,7 +157,12 @@ impl<J: Js> Live<J> {
         let ids = self.arg(a, 0);
         let reason = self.arg(a, 1);
         self.task(move |s, job| async move {
-            let tasks = s.call("cancelGroup", &[s.get("effects")?, ids, reason])?;
+            let js = s.team.js;
+            let mut pending = Vec::new();
+            for member in js.elements(&ids)? {
+                pending.push(s.cancel_effect(&[member, reason.clone()])?);
+            }
+            let tasks = js.array(&pending)?;
             job.wait_result(Ok(s.all("all", tasks)?)).await?;
             s.empty()
         })
@@ -152,11 +189,11 @@ impl<J: Js> Live<J> {
     pub(super) fn wake_lead(&self, _: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let running = self.field("lead", "isRunning")?;
-        let aborted = js.get(&self.stopped()?, "aborted")?;
+        let aborted = js.get_static(&self.stopped()?, "aborted")?;
         if !js.truthy(&running) && !js.truthy(&aborted) {
             let lead = self.get("lead")?;
             let pending = js.invoke(
-                &js.get(&lead, "runPending")?,
+                &js.get_static(&lead, "runPending")?,
                 &lead,
                 &[self.call("leadInvocation", &[js.undefined()])?],
             )?;
@@ -205,11 +242,11 @@ impl<J: Js> Live<J> {
             return js.call(
                 &js.global_value("Promise")?,
                 "reject",
-                &[js.get(&self.stopped()?, "reason")?],
+                &[js.get_static(&self.stopped()?, "reason")?],
             );
         }
         let scope = self.host("controlScope", &[self.arg(a, 3), self.stopped()?])?;
-        let operation = self.execute_control(a, action, js.get(&scope, "signal")?)?;
+        let operation = self.execute_control(a, action, js.get_static(&scope, "signal")?)?;
         self.method("controls", "add", from_ref(&operation))?;
         let cleanup = self.bind(&[operation.clone(), scope], |s, a| {
             s.method("controls", "delete", &[s.arg(a, 0)])?;
@@ -230,7 +267,7 @@ impl<J: Js> Live<J> {
                 let name = if lead {
                     self.get("leadName")?
                 } else {
-                    js.get(&js.get(&self.slot(&id)?, "worker")?, "name")?
+                    js.get_static(&js.get(&self.slot(&id)?, "worker")?, "name")?
                 };
                 self.method(
                     "board",
@@ -267,7 +304,7 @@ impl<J: Js> Live<J> {
             let parent = if js.nullish(&signal) { s.stopped()? } else { signal };
             let scope = s.host("controlScope", &[parent, s.stopped()?])?;
             let result = async {
-                let task = s.method("memory", "consolidate", &[summary, js.get(&scope, "signal")?])?;
+                let task = s.method("memory", "consolidate", &[summary, js.get_static(&scope, "signal")?])?;
                 job.wait_result(Ok(task)).await
             }
             .await;

@@ -26,31 +26,28 @@ impl<J: Js> Live<J> {
             &[self.get("delivery")?, options.clone(), self.plan("observers")?],
         )?;
         self.put("reportWorker", js.get_object_static(&observers, "reportWorker")?)?;
+        let lead = js.get_object_static(&observers, "leadInvocation")?;
+        let bind = js.get_static(&lead, "bind")?;
         self.put(
             "leadInvocation",
-            js.call_static(
-                &js.get_object_static(&observers, "leadInvocation")?,
-                "bind",
-                &[js.undefined(), self.get("leadName")?],
-            )?,
+            js.invoke(&bind, &lead, &[js.undefined(), self.get("leadName")?])?,
         )?;
-        self.put("effects", self.host("teamMemberEffects", &[])?)?;
         let observer = self.field("delivery", "observer")?;
         if !js.is_undefined(&observer) {
             self.method("observers", "add", &[observer])?;
         }
-        self.put(
-            "progress",
-            self.host("teamProgressEffects", &[engine, self.get("observers")?])?,
-        )?;
+        self.put("progress", self.progress_actions()?)?;
         let definition = js.get_object_static(&options, "lead")?;
         let lead = js.invoke(
             &js.get_object_static(&definition, "createSession")?,
             &definition,
-            &[self.host("leadSessionOptions", &[options.clone(), self.get("binding")?])?],
+            &[self.lead_options(&options)?],
         )?;
         self.put("lead", lead.clone())?;
-        self.put("setup", self.host("captureWorkerSetup", &[options, lead, source])?)?;
+        self.put(
+            "setup",
+            super::setup::capture::capture(js, [options, lead, source, self.team.host.clone()])?,
+        )?;
         self.put("ignore", js.get_object_static(&self.team.host, "ignore")?)?;
         self.connect()?;
         self.controls()?;
@@ -59,41 +56,50 @@ impl<J: Js> Live<J> {
         self.expose(owner)?;
         Ok(operations)
     }
+    fn connection_callbacks(&self) -> JsResult<J> {
+        self.callbacks(
+            "connection",
+            &[
+                ("ensure", Self::ensure),
+                ("ready", Self::ready_effect),
+                ("cancel", Self::cancel_effect),
+                ("timeline", |s, a| s.timeline(&s.arg(a, 0))),
+                ("wake", |s, a| s.wakes(&s.arg(a, 0))),
+                ("activate", Self::activate),
+                ("admit", Self::admit_port),
+                ("dispatch", Self::dispatch),
+                ("configure", Self::configure),
+            ],
+        )
+    }
     fn connect(&self) -> JsResult<J, ()> {
         let js = self.team.js;
-        let ensure = self.bind(&[], Self::ensure)?;
-        let waits = self.host("teamWaits", &[ensure, self.get("pendingFor")?, self.get("nameOf")?])?;
-        self.put("steer", js.get(&waits, "steer")?)?;
+        let bound = self.connection_callbacks()?;
+        self.put("effects", bound.clone())?;
+        let ensure = js.get_static(&bound, "ensure")?;
+        self.put("ensureSetup", ensure)?;
+        let waits = self.control_waits()?;
+        self.put("steer", js.get_static(&waits, "steer")?)?;
         self.put("waits", waits.clone())?;
-        let notify = js.record(&[
-            ("persistence", js.opt_get(&self.get("memory")?, "persistence")?),
-            ("timeline", self.bind(&[], |s, a| s.timeline(&s.arg(a, 0)))?),
-            ("wake", self.bind(&[], |s, a| s.wakes(&s.arg(a, 0)))?),
-            ("awaitSetup", js.get(&waits, "waitForSetups")?),
+        let notify = js.record_static(&[
+            ("persistence", js.opt_get_static(&self.get("memory")?, "persistence")?),
+            ("timeline", js.get_static(&bound, "timeline")?),
+            ("wake", js.get_static(&bound, "wake")?),
+            ("awaitSetup", js.get_static(&waits, "waitForSetups")?),
         ])?;
         let engine = self.get("engine")?;
         let team = self.host(
             "teamSessionPorts",
             &[
                 engine.clone(),
-                self.bind(&[], Self::activate)?,
-                self.bind(&[], Self::admit_port)?,
+                js.get_static(&bound, "activate")?,
+                js.get_static(&bound, "admit")?,
                 self.field("effects", "cancel")?,
                 self.field("progress", "perform")?,
                 notify,
             ],
         )?;
-        self.put(
-            "setupPort",
-            self.host(
-                "setupPort",
-                &[
-                    js.get(&team, "workerSetup")?,
-                    self.get("setup")?,
-                    self.get("reportWorker")?,
-                ],
-            )?,
-        )?;
+        self.put("setupPort", js.get_static(&team, "workerSetup")?)?;
         self.put("team", team)?;
         self.put("opened", self.host("runStamp", &[])?)?;
         let id = if self.flag("allocateId")? {
@@ -102,75 +108,82 @@ impl<J: Js> Live<J> {
             self.plan("teamId")?
         };
         self.put("teamId", id.clone())?;
-        let params = js.record(&[
+        let params = js.record_static(&[
             ("teamId", id),
             ("disposeTimeoutMs", self.field("delivery", "disposeTimeoutMs")?),
         ])?;
         self.put(
             "linked",
-            self.host("linkedTeamEffects", &[engine, self.bind(&[], Self::dispatch)?, params])?,
+            self.host(
+                "linkedTeamEffects",
+                &[engine, js.get_static(&bound, "dispatch")?, params],
+            )?,
         )?;
         self.put("leadInstructions", js.string(""))?;
         self.host(
             "attachTeamSession",
-            &[self.get("lead")?, self.bind(&[], Self::configure)?],
+            &[self.get("lead")?, js.get_static(&bound, "configure")?],
         )?;
         Ok(())
     }
     fn configure(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
-        let capture = self.host(
-            "captureTeamConfiguration",
-            &[
-                self.get("options")?,
-                self.get("delivery")?,
-                self.get("opened")?,
-                self.get("lead")?,
-                self.arg(args, 0),
-                self.get("teamId")?,
-                self.get("leadName")?,
-                self.plan("customDelivery")?,
-                self.get("observers")?,
-                self.get("admission")?,
-                self.get("binding")?,
-                self.field("setup", "guards")?,
-            ],
-        )?;
+        let capture = self.configuration(self.arg(args, 0))?;
         let memory = self.get("memory")?;
         let config = if js.is_undefined(&memory) {
             capture
         } else {
-            self.host("copyLayers", &[capture, js.get(&memory, "config")?])?
+            self.host("copyLayers", &[capture, js.get_static(&memory, "config")?])?
         };
         let port = self.method("team", "configure", &[config])?;
-        self.put("leadInstructions", js.get(&port, "instructions")?)?;
-        self.put("allowed", js.get(&port, "allowed")?)?;
+        self.put("leadInstructions", js.get_static(&port, "instructions")?)?;
+        self.put("allowed", js.get_static(&port, "allowed")?)?;
         Ok(port)
     }
     fn actions(&self) -> JsResult<J> {
         let js = self.team.js;
-        let send = self.bind(&[], Self::send)?;
+        let bound = self.callbacks(
+            "teamMethods",
+            &[
+                ("sendMessage", Self::send),
+                ("dispose", Self::dispose),
+                ("members", Self::members),
+                ("snapshot", Self::snapshot),
+                ("messages", Self::messages),
+                ("whenIdle", Self::idle),
+                ("subscribe", Self::subscribe),
+                ("followup", Self::followup),
+                ("markPending", Self::mark),
+                ("wake", Self::wake),
+                ("beginWait", Self::ticket),
+                ("recordOutcome", Self::record),
+                ("detach", Self::detach),
+                ("instructionsFor", Self::instructions),
+                ("cancel", Self::cancel),
+            ],
+        )?;
+        let send = js.get_static(&bound, "sendMessage")?;
         self.put("sendMessage", send.clone())?;
-        let actions = js.record(&[
+        let actions = js.record_static(&[
             ("id", self.get("teamId")?),
-            ("dispose", self.bind(&[], Self::dispose)?),
-            ("members", self.bind(&[], Self::members)?),
-            ("snapshot", self.bind(&[], Self::snapshot)?),
-            ("messages", self.bind(&[], Self::messages)?),
-            ("whenIdle", self.bind(&[], Self::idle)?),
-            ("subscribe", self.bind(&[], Self::subscribe)?),
+            ("dispose", js.get_static(&bound, "dispose")?),
+            ("members", js.get_static(&bound, "members")?),
+            ("snapshot", js.get_static(&bound, "snapshot")?),
+            ("messages", js.get_static(&bound, "messages")?),
+            ("whenIdle", js.get_static(&bound, "whenIdle")?),
+            ("subscribe", js.get_static(&bound, "subscribe")?),
             ("sendMessage", send),
-            ("followup", self.bind(&[], Self::followup)?),
+            ("followup", js.get_static(&bound, "followup")?),
             ("toolsFor", self.field("grants", "toolsFor")?),
-            ("markPending", self.bind(&[], Self::mark)?),
-            ("wake", self.bind(&[], Self::wake)?),
-            ("beginWait", self.bind(&[], Self::ticket)?),
-            ("recordOutcome", self.bind(&[], Self::record)?),
+            ("markPending", js.get_static(&bound, "markPending")?),
+            ("wake", js.get_static(&bound, "wake")?),
+            ("beginWait", js.get_static(&bound, "beginWait")?),
+            ("recordOutcome", js.get_static(&bound, "recordOutcome")?),
             ("linkAgent", self.field("linked", "linkAgent")?),
             ("attach", self.field("linked", "attach")?),
-            ("detach", self.bind(&[], Self::detach)?),
-            ("instructionsFor", self.bind(&[], Self::instructions)?),
-            ("cancel", self.bind(&[], Self::cancel)?),
+            ("detach", js.get_static(&bound, "detach")?),
+            ("instructionsFor", js.get_static(&bound, "instructionsFor")?),
+            ("cancel", js.get_static(&bound, "cancel")?),
         ])?;
         self.host("publicMethods", &[actions])
     }
@@ -178,7 +191,7 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let lead = self.get("lead")?;
         let name = self.get("leadName")?;
-        let port = js.record(&[
+        let port = js.record_static(&[
             ("attach", self.field("linked", "attach")?),
             ("instructionsFor", self.field("surface", "instructionsFor")?),
             ("toolsFor", self.field("grants", "sessionTools")?),
@@ -191,8 +204,8 @@ impl<J: Js> Live<J> {
         let collaboration = if js.is_undefined(&board) {
             js.undefined()
         } else {
-            let methods = js.record(&[
-                ("board", js.get(&board, "board")?),
+            let methods = js.record_static(&[
+                ("board", js.get_static(&board, "board")?),
                 ("toolsFor", self.field("grants", "collaborationTools")?),
                 ("attach", self.field("linked", "attach")?),
                 ("instructionsFor", self.field("surface", "instructionsFor")?),
@@ -202,16 +215,23 @@ impl<J: Js> Live<J> {
             ])?;
             self.host("collaborationMethods", &[methods])?
         };
-        let fields = js.record(&[
+        let fields = js.record_static(&[
             ("team", self.get("surface")?),
             ("lead", lead),
             ("leadName", name),
             ("collaboration", collaboration),
         ])?;
-        js.call(&js.global_value("Object")?, "assign", &[owner.clone(), fields])
+        js.call_static(&js.global_value("Object")?, "assign", &[owner.clone(), fields])
     }
     pub(super) fn dispatch(&self, args: &[J::Value]) -> JsResult<J> {
-        self.call("notify", &[self.arg(args, 0), self.get("ignore")?])
+        let js = self.team.js;
+        let event = self.arg(args, 0);
+        for listener in js.elements(&self.call("observerSnapshot", &[])?)? {
+            if let Err(error) = js.invoke(&listener, &js.undefined(), from_ref(&event)) {
+                self.call("ignore", &[js.caught(error)?])?;
+            }
+        }
+        self.empty()
     }
     pub(super) fn event(&self, value: &J::Value) -> JsResult<J> {
         if self.team.js.truthy(&self.field("observers", "size")?) {
@@ -222,7 +242,9 @@ impl<J: Js> Live<J> {
     pub(super) fn timeline(&self, events: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         if !js.nullish(events) && js.truthy(&self.field("observers", "size")?) {
-            self.call("notifyGroup", &[events.clone(), self.get("ignore")?])?;
+            for event in js.elements(events)? {
+                self.event(&event)?;
+            }
         }
         self.empty()
     }

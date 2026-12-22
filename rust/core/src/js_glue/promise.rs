@@ -185,7 +185,7 @@ impl<J: Js> Scope<J> {
             }
             Ok(js.undefined())
         })?;
-        let fulfilled = js.call_static(&resolve, "bind", &[js.undefined(), frame])?;
+        let fulfilled = js.bind_private(&resolve, &[js.undefined(), frame])?;
         let rejected = js.function(move |[reason, ..]| {
             if let Some((job, reply)) = pending.take() {
                 reply.replace(Some(Err(js.throw(reason))));

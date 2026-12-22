@@ -9,16 +9,16 @@ pub(super) fn fields<J: Js>(js: J, outcome: &J::Value, maximum: f64) -> JsResult
         let text = if js.nullish(&text) { js.string("") } else { text };
         let fields = js.record(&[("text", shorten(js, text, budget)?)])?;
         if js.equal(&js.get(outcome, "kind")?, &js.string("failed")) {
-            js.set(&fields, "error", &shorten(js, js.get(outcome, "message")?, budget)?)?;
+            js.define(&fields, "error", &shorten(js, js.get(outcome, "message")?, budget)?)?;
         }
         if !js.is_undefined(&js.get(outcome, "structured")?) {
             let structured = js.get(outcome, "structured")?;
             let serialized = stringify(js, structured.clone())?;
             if compact_results::fits(serialized.as_str().unwrap_or_default(), budget) {
-                js.set(&fields, "structured", &structured)?;
+                js.define(&fields, "structured", &structured)?;
             } else {
-                js.set(&fields, "structuredTruncated", &js.boolean(true))?;
-                js.set(&fields, "structuredPreview", &shorten_value(js, &serialized, budget)?)?;
+                js.define(&fields, "structuredTruncated", &js.boolean(true))?;
+                js.define(&fields, "structuredPreview", &shorten_value(js, &serialized, budget)?)?;
             }
         }
         let serialized = stringify(js, fields.clone())?;

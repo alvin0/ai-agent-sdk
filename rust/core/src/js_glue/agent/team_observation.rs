@@ -46,7 +46,7 @@ pub(super) fn connect<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult
                 _ => observation.options(a, b),
             }
         })?;
-        let function = js.call(&function, "bind", &[js.undefined(), observation.state.clone()])?;
+        let function = js.bind_private(&function, &[js.undefined(), observation.state.clone()])?;
         js.set(&api, method, &function)?;
     }
     Ok(api)
@@ -92,7 +92,7 @@ impl<J: Js> Observation<J> {
         let kind = js.get(&original, "kind")?;
         let input = js.record(&[("kind", kind.clone())])?;
         if js.equal(&kind, &js.string("spawn-failed")) {
-            js.set(&input, "member", &js.get(&original, "member")?)?;
+            js.define(&input, "member", &js.get(&original, "member")?)?;
         }
         self.call(js.string("record"), input, original)
     }

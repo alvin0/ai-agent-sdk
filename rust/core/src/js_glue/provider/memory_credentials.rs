@@ -83,14 +83,11 @@ fn run<J: Js>(js: J, state: J::Value, options: J::Value, input: Option<J::Value>
         let method = js.entry("memoryCredentials.commit", commit)?;
         (
             "commit",
-            js.call_static(&method, "bind", &[js.undefined(), state, input, options])?,
+            js.bind_private(&method, &[js.undefined(), state, input, options])?,
         )
     } else {
         let method = js.entry("memoryCredentials.read", read)?;
-        (
-            "read",
-            js.call_static(&method, "bind", &[js.undefined(), state, options])?,
-        )
+        ("read", js.bind_private(&method, &[js.undefined(), state, options])?)
     };
     let operation = js.record_static(&[("family", js.string("core-credential")), ("name", js.string(name))])?;
     js.invoke(&runner, &js.undefined(), &[logger, operation, signal, invoke])

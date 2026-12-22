@@ -34,9 +34,8 @@ pub(super) fn abortable<J: Js>(js: J, pending: J::Value, signal: &J::Value) -> J
         js.unlisten(&signal, &js.get(&listener, "abort")?)?;
         js.invoke(&reject, &js.undefined(), &[reason(js, &signal)?])
     })?;
-    let abort = js.call(
+    let abort = js.bind_private(
         &callback,
-        "bind",
         &[js.undefined(), listener.clone(), signal.clone(), reject.clone()],
     )?;
     js.set(&listener, "abort", &abort)?;
@@ -46,11 +45,7 @@ pub(super) fn abortable<J: Js>(js: J, pending: J::Value, signal: &J::Value) -> J
             js.unlisten(&signal, &abort)?;
             js.invoke(&settle, &js.undefined(), &[value])
         })?;
-        js.call(
-            &callback,
-            "bind",
-            &[js.undefined(), signal.clone(), abort.clone(), settle],
-        )
+        js.bind_private(&callback, &[js.undefined(), signal.clone(), abort.clone(), settle])
     };
     js.call(&pending, "then", &[reaction(resolve)?, reaction(reject)?])?;
     // The JS async helper used to adopt the raced promise before exposing it.

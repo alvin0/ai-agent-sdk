@@ -38,7 +38,7 @@ fn registration<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
     let captured = js.record(&[("handler", capture_method(js, source, "handler", true)?)])?;
     for (name, value) in fields {
         if !js.is_undefined(&value) {
-            js.set(&captured, name, &value)?;
+            js.define(&captured, name, &value)?;
         }
     }
     freeze(js, captured)

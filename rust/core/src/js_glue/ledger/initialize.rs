@@ -101,10 +101,10 @@ impl<J: Js> Ledger<J> {
             ("scope", self.get("scope")?),
         ])?;
         if !js.is_undefined(&logger) {
-            js.set(&invocation, "logger", &logger)?;
+            js.define(&invocation, "logger", &logger)?;
         }
         if !js.is_undefined(&js.get(options, "providerOptions")?) {
-            js.set(&invocation, "providerOptions", &js.get(options, "providerOptions")?)?;
+            js.define(&invocation, "providerOptions", &js.get(options, "providerOptions")?)?;
         }
         freeze(js, invocation)
     }

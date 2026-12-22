@@ -69,8 +69,8 @@ pub(super) fn plugin<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsRes
         } else {
             model
         };
-        js.set(&config, "defaultModel", &model)?;
+        js.define(&config, "defaultModel", &model)?;
     }
-    js.set(&config, "setup", &setup(js, hooks, options, adapter)?)?;
+    js.define(&config, "setup", &setup(js, hooks, options, adapter)?)?;
     js.call(hooks, "defineModelProviderPlugin", &[config])
 }

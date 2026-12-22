@@ -105,7 +105,7 @@ impl<J: Js> Records<J> {
             ("createdAt", js.get(&row, "createdAt")?),
         ])?;
         if include_content {
-            js.set(&result, "content", &js.get(&row, "content")?)?;
+            js.define(&result, "content", &js.get(&row, "content")?)?;
         }
         Ok(result)
     }

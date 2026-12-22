@@ -121,3 +121,116 @@ it("preserves abort codes and shares a single reason when sealing a stream", () 
     message: "Runtime close sealed an unsettled agent run", code: "RUNTIME_OPERATION_ABORTED",
   })
 })
+
+it("keeps opaque provider identities separate from literal NUL and unpaired UTF-16 keys", () => {
+  const routes = createNamedRegistryAdapterStore()
+  const keys = ["\u0000#", "\ud800", "\ud801", {}, {}] as unknown as string[]
+  const rows = keys.map(id => ({ provider: { id } } as Parameters<typeof routes.set>[1]))
+  keys.forEach((id, index) => routes.set(id, rows[index]!))
+  expect(Array.from(routes.values())).toEqual(rows)
+  keys.forEach((id, index) => expect(routes.get(id)).toBe(rows[index]))
+  routes.delete(keys[3]!)
+  expect(routes.has(keys[3]!)).toBe(false)
+  expect(routes.get(keys[4]!)).toBe(rows[4])
+})
+
+it("defines record fields even when an inherited code property blocks assignment", () => {
+  const prototype = Object.prototype
+  const prior = Object.getOwnPropertyDescriptor(prototype, "code")
+  const writes: unknown[] = []
+  const sources: object[] = []
+  try {
+    for (const descriptor of [
+      { set(value: unknown) { writes.push(value) } },
+      { value: "inherited", writable: false },
+    ]) {
+      Object.defineProperty(prototype, "code", { configurable: true, ...descriptor })
+      // Inspect the literal before Object.assign writes to its target.
+      const assign = Object.assign
+      try {
+        Object.assign = ((target: object, ...values: object[]) => {
+          if (target instanceof Error && target.message === "Runtime close sealed an unsettled agent run") {
+            sources.push(...values)
+            return target
+          }
+          return assign(target, ...values)
+        }) as typeof Object.assign
+        effectReceipt("sealStream")
+      } finally {
+        Object.assign = assign
+      }
+    }
+  } finally {
+    if (prior) Object.defineProperty(prototype, "code", prior)
+    else Reflect.deleteProperty(prototype, "code")
+  }
+  expect(writes).toEqual([])
+  expect(sources).toHaveLength(2)
+  for (const source of sources) expect(Object.getOwnPropertyDescriptor(source, "code")).toEqual({
+    writable: true, configurable: true, enumerable: true, value: "RUNTIME_OPERATION_ABORTED",
+  })
+})
+
+it("uses ordinary instanceof when the constructor has no inherited hasInstance", () => {
+  function Detached() {}
+  const report = {}
+  const failure = Object.assign(Object.create(Detached.prototype), { report })
+  Object.setPrototypeOf(Detached, null)
+  expect(effectReceipt("rejectedReport", failure, Detached)).toBe(report)
+  const other = { report }
+  let rejected: unknown
+  try { effectReceipt("rejectedReport", other, Detached) } catch (error) { rejected = error }
+  expect(rejected).toBe(other)
+})
+
+it("rejects a non-callable constructor without an instance hook", () => {
+  let failure: unknown
+  try { effectReceipt("rejectedReport", {}, {}) } catch (error) { failure = error }
+  expect(failure).toBeInstanceOf(TypeError)
+  expect(failure).toMatchObject({ message: "Constructor must be a function", code: "ERR_NAPI_CONS_FUNCTION" })
+})
+
+it("defines single computed keys without consulting Object.prototype", () => {
+  const binding = requireRustRuntime()
+  const value = {}
+  const project = (key: string) => binding.coreJsGlue("terminalAccounting", [
+    "optional", {}, { [key]: value }, key, (v: unknown) => v,
+  ]) as object
+  const key = "dynamicRecordProbe"
+  let writes = 0
+  const records = []
+  try {
+    for (const descriptor of [{ set() { writes++ } }, { value: null, writable: false }]) {
+      Object.defineProperty(Object.prototype, key, { configurable: true, ...descriptor })
+      records.push(project(key))
+    }
+  } finally {
+    Reflect.deleteProperty(Object.prototype, key)
+  }
+  expect(writes).toBe(0)
+  for (const [name, record] of [[key, records[0]], [key, records[1]], ["__proto__", project("__proto__")]] as const) {
+    expect(Object.getPrototypeOf(record)).toBe(Object.prototype)
+    expect(Object.getOwnPropertyDescriptor(record, name)).toEqual({ value, writable: true, enumerable: true, configurable: true })
+  }
+})
+
+it("checks constructor callability before reading hasInstance and uses intrinsic errors", () => {
+  const Original = TypeError
+  let reads = 0
+  const invalid = { get [Symbol.hasInstance]() { reads++; return () => true } }
+  const errors: unknown[] = []
+  try {
+    globalThis.TypeError = class Replacement extends Original {} as TypeErrorConstructor
+    for (const ctor of [null, undefined, invalid, 1]) {
+      try { effectReceipt("rejectedReport", {}, ctor) } catch (error) { errors.push(error) }
+    }
+  } finally { globalThis.TypeError = Original }
+  expect(reads).toBe(0)
+  expect(errors).toHaveLength(4)
+  for (const [index, error] of errors.entries()) {
+    expect(Object.getPrototypeOf(error)).toBe(Original.prototype)
+    expect(error).toMatchObject(index < 2
+      ? { message: "Cannot convert undefined or null to object" }
+      : { message: "Constructor must be a function", code: "ERR_NAPI_CONS_FUNCTION" })
+  }
+})
