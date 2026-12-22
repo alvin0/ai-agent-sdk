@@ -83,7 +83,12 @@ impl<J: Js> Flow<J> {
     pub(super) fn history(&self, owner: &J::Value, state: &J::Value, existing: &J::Value) -> JsResult<J> {
         let js = self.js;
         let policy = if self.is(&self.profile(owner)?, "retentionSource", "attached")? && !js.nullish(existing) {
-            js.call(existing, "imageRetentionPolicy", &[])?
+            // int32y run-engine-session.ts:660
+            js.call_labeled(
+                existing,
+                ("imageRetentionPolicy", "existing?.imageRetentionPolicy"),
+                &[],
+            )?
         } else {
             js.undefined()
         };

@@ -5,6 +5,7 @@ fn interrupted<J: Js>(js: J, work: &J::Value) -> JsResult<J, bool> {
 }
 
 pub(super) fn dispatch<J: Js>(js: J, [owner, action, work]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     if interrupted(js, &work)? {
         return Ok(js.undefined());
     }
@@ -46,7 +47,29 @@ pub(super) fn next<J: Js>(js: J, [owner, action, work]: [J::Value; 3]) -> JsResu
             &[js.get_object_static(&source, "reason")?],
         );
     }
-    js.call_static(&owner, "open", &[action])
+    let [slot, invocation] = js.read_slots(&action, ["slot", "invocation"])?;
+    let state = js.record_static(&[("owner", owner), ("slot", slot), ("invocation", invocation)])?;
+    let promise = live(js, "Promise")?;
+    js.construct(&promise, &[bind_shared(js, "around-register", &state, register)?])
+}
+
+fn register<J: Js>(js: J, [state, resolve, reject]: [J::Value; 3]) -> JsResult<J> {
+    let [owner, slot, invocation] = js.read_slots(&state, ["owner", "slot", "invocation"])?;
+    let request = js.get_static(&owner, "nextRequest")?;
+    js.set_static(
+        &owner,
+        "nextRequest",
+        &js.number(js.numeric(&request).unwrap_or_default() + 1.),
+    )?;
+    let request = reserve(js, [request, js.undefined(), js.undefined()])?;
+    let waiter = js.record_static(&[("scope", slot.clone()), ("resolve", resolve), ("reject", reject)])?;
+    js.call_static(&js.get_static(&owner, "waiting")?, "set", &[request.clone(), waiter])?;
+    let receipt = js.record_static(&[
+        ("kind", js.string("next")),
+        ("invocation", invocation),
+        ("request", request),
+    ])?;
+    send(js, &owner, js.record_static(&[("slot", slot), ("receipt", receipt)])?)
 }
 
 pub(super) fn reserve<J: Js>(js: J, [request, _, _]: [J::Value; 3]) -> JsResult<J> {
@@ -62,6 +85,7 @@ pub(super) fn reserve<J: Js>(js: J, [request, _, _]: [J::Value; 3]) -> JsResult<
 }
 
 pub(super) fn post<J: Js>(js: J, [owner, row, work]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     if interrupted(js, &work)? {
         return Ok(js.undefined());
     }
@@ -82,98 +106,26 @@ pub(super) fn post<J: Js>(js: J, [owner, row, work]: [J::Value; 3]) -> JsResult<
     send(js, &owner, row)
 }
 
-fn timer<J: Js>(js: J, owner: &J::Value, slot: &J::Value) -> JsResult<J> {
-    js.call_static(
-        &js.get_object_static(owner, "timed")?,
-        "get",
-        std::slice::from_ref(slot),
-    )
-}
-
-fn finish<J: Js>(js: J, state: &J::Value, value: J::Value, failed: bool) -> JsResult<J> {
-    let owner = js.get_object_static(state, "owner")?;
-    let callback = js.truthy(&js.get_object_static(state, "callback")?);
-    let slot = js.get_object_static(state, "slot")?;
-    let outcome = if failed {
-        let fault = js.call_static(&js.get_object_static(&owner, "cap")?, "fault", &[value])?;
-        let result = named(js, label("/callbacks/outcome/fault"))?;
-        js.spread(&result, fault)?;
-        result
-    } else if callback {
-        js.record_static(&[
-            ("kind", js.string(label("/callbacks/outcome/result"))),
-            ("result", value),
-        ])?
-    } else {
-        value
-    };
-    let receipt = js.record_static(&[
-        ("kind", js.string(if callback { "callback" } else { "body" })),
-        ("invocation", js.get_object_static(state, "invocation")?),
-        (if callback { "value" } else { "outcome" }, outcome),
-    ])?;
-    let row = js.record_static(&[("slot", slot.clone()), ("receipt", receipt)])?;
-    let work = timer(js, &owner, &slot)?;
-    post(js, [owner, row, work])?;
-    Ok(js.undefined())
-}
-
-fn advance<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
-    let owner = js.get_object_static(&state, "owner")?;
-    let work = timer(js, &owner, &js.get_object_static(&state, "slot")?)?;
-    next(js, [owner, js.get_object_static(&state, "action")?, work])
-}
-
-// Fetch resolve before entering the hook. A synchronous hook can replace
-// Promise.resolve or reenter next() before we see the returned thenable.
+// A scheduler packet stays attached to the escaping next and promise
+// callbacks. Do not make separate JS copies of slot and invocation, or
+// bind native functions for the success and rejection paths.
 fn launch<J: Js>(js: J, owner: &J::Value, action: &J::Value, hook: Option<(J::Value, J::Value)>) -> JsResult<J> {
-    let slot = js.get_object_static(action, "slot")?;
-    let state = js.record_static(&[
-        ("owner", owner.clone()),
-        ("action", action.clone()),
-        ("callback", js.boolean(hook.is_some())),
-        ("slot", slot.clone()),
-        ("invocation", js.get_object_static(action, "invocation")?),
-    ])?;
-    let args = js.get_object_static(action, "args")?;
-    let cap = js.get_object_static(owner, "cap")?;
+    let (ready, subscribe, failed) = if hook.is_some() {
+        ("callback", "awaitCallback", "callbackFailed")
+    } else {
+        ("body", "awaitBody", "bodyFailed")
+    };
     let run = || {
-        let output = if let Some((policy, method)) = hook {
-            let promise = live(js, "Promise")?;
-            let resolve = js.get_static(&promise, "resolve")?;
-            let call = js.get_static(&method, "call")?;
-            let context = js.call_static(&cap, "context", &[args])?;
-            let next = bind_shared(js, "tool-around-next", &state, advance)?;
-            let next = js.call_static(owner, "wrap", &[next])?;
-            let result = js
-                .invoke(&call, &method, &[policy, context, next])
-                .or_else(|e| js.member_failure(&call, "call", e))?;
-            js.invoke(&resolve, &promise, &[result])?
-        } else {
-            js.call_static(&cap, "execute", &[args])?
+        let output = match hook {
+            Some((policy, method)) => js.call_static(owner, "invoke", &[action.clone(), policy, method])?,
+            None => js.call_static(owner, "execute", std::slice::from_ref(action))?,
         };
         if !js.is_instance(&output, &live(js, "Promise")?)? {
-            return finish(js, &state, output, false);
+            return js.call_static(owner, ready, &[action.clone(), output]);
         }
-        let pending = js.call_static(
-            &output,
-            "then",
-            &[
-                bind_shared(js, "tool-around-success", &state, |js, [s, v, _]| {
-                    finish(js, &s, v, false)
-                })?,
-                bind_shared(js, "tool-around-failure", &state, |js, [s, v, _]| {
-                    finish(js, &s, v, true)
-                })?,
-            ],
-        )?;
-        let work = timer(js, owner, &slot)?;
-        if !js.is_undefined(&work) {
-            js.call_static(owner, "track", &[js.get_object_static(&work, "pending")?, pending])?;
-        }
-        Ok(js.undefined())
+        js.call_static(owner, subscribe, &[action.clone(), output])
     };
-    run().or_else(|error| finish(js, &state, js.caught(error)?, true))
+    run().or_else(|error| js.call_static(owner, failed, &[action.clone(), js.caught(error)?]))
 }
 
 fn stop<J: Js>(js: J, [state, reason, _]: [J::Value; 3]) -> JsResult<J> {
@@ -212,6 +164,11 @@ fn expired<J: Js>(js: J, state: &J::Value, failure: Option<J::Value>) -> JsResul
 }
 
 pub(super) fn watch<J: Js>(js: J, [state, timer, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
+    // Once a timer has been armed, every completion must check for
+    // cancellation, including callbacks already in flight.
+    let owner = js.get_object_static(&state, "owner")?;
+    js.set_static(&owner, "post", &js.get_object_static(&owner, "postTimed")?)?;
     let cancel = js.call_static(
         &timer,
         "watch",

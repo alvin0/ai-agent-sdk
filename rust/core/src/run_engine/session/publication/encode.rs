@@ -35,7 +35,18 @@ impl Publication<'_> {
     }
 
     pub(in crate::run_engine::session) fn protected_json(&self) -> Result<String, WireFault> {
-        let mut json = serde_json::to_string(self).map_err(WireFault::Output)?;
+        #[derive(serde::Serialize)]
+        struct Envelope<'a, 'b> {
+            #[serde(flatten)]
+            publication: &'a Publication<'b>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            dispatch: Option<Dispatch>,
+        }
+        let mut json = serde_json::to_string(&Envelope {
+            publication: self,
+            dispatch: self.dispatch(),
+        })
+        .map_err(WireFault::Output)?;
         if let Some(events) = &self.events {
             json.reserve_exact(events.as_json().len() + 11);
             json.pop();
@@ -44,5 +55,64 @@ impl Publication<'_> {
             json.push('}');
         }
         Ok(json)
+    }
+}
+// One private receipt per engine transition. The existing optional fields
+// carry the arguments for the ordered notifications. Select the last action
+// here, after the observation layer has finished decorating the step.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Dispatch {
+    Observe,
+    Estimate,
+    Resume,
+    Apply,
+    Capability,
+}
+
+impl Publication<'_> {
+    fn dispatch(&self) -> Option<Dispatch> {
+        use super::{Effect, effects::Plan};
+
+        if self.response.is_some() || self.turn_exit.is_some() || self.admission_failure.is_some() {
+            return None;
+        }
+        Some(if !self.observations.is_empty() {
+            Dispatch::Observe
+        } else if self.estimate_usage.is_some() {
+            Dispatch::Estimate
+        } else if self.hook_timing.is_some() || matches!(self.step.plan, Some(Plan::Commit | Plan::Cleanup)) {
+            Dispatch::Resume
+        } else if matches!(
+            self.step.effects,
+            [Effect::Model { .. }
+                | Effect::Pull { .. }
+                | Effect::DispatchModel { .. }
+                | Effect::CloseModel { .. }
+                | Effect::CheckpointModel { .. }
+                | Effect::BeforeStep { .. }
+                | Effect::Maintain { .. }]
+        ) {
+            Dispatch::Capability
+        } else {
+            Dispatch::Apply
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Dispatch, Publication};
+    use crate::run_engine::{Effect, EffectId, session::publication::effects::Plan};
+
+    #[test]
+    fn dispatch_preserves_special_resume_and_rejection() {
+        let effects = [Effect::Pull { id: EffectId(1) }];
+        let mut packet = Publication::admission(&effects);
+        assert!(matches!(packet.dispatch(), Some(Dispatch::Capability)));
+        packet.step.plan = Some(Plan::Cleanup);
+        assert!(matches!(packet.dispatch(), Some(Dispatch::Resume)));
+        let failure = Publication::admission_rejection("STOP", String::new(), serde_json::Value::Null);
+        assert!(failure.dispatch().is_none());
     }
 }

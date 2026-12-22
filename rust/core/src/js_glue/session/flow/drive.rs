@@ -31,7 +31,6 @@ pub(super) struct Extras<V> {
 pub(super) struct Prepared<V> {
     pub(super) setup: Setup<V>,
     pub(super) model: Model<V>,
-    pub(super) ids: V,
     pub(super) extras: Extras<V>,
 }
 
@@ -46,28 +45,15 @@ impl<J: Js> Flow<J> {
                 ("parentSpanId", self.h("runSpanId", &[])?),
                 ("firstModel", js.undefined()),
             ]),
-            _ => {
-                let ids = self.h("turnIdentity", &[])?;
-                js.record(&[
-                    ("traceId", js.get(&ids, "runId")?),
-                    ("reportTraceId", js.get(&ids, "traceId")?),
-                    ("parentSpanId", js.get(&ids, "spanId")?),
-                    ("firstModel", js.get(&ids, "firstModel")?),
-                ])
-            }
+            _ => self.h("driveIdentity", &[]),
         }
     }
     pub(super) fn prepare(&self, d: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let owner = js.get(d, "owner")?;
         let state = js.get(d, "state")?;
-        self.h("driveInputs", std::slice::from_ref(d))?;
-        let definition = js.get(d, "definition")?;
-        let options = js.get(d, "options")?;
-        let inputs = js.get(d, "inputs")?;
+        let [definition, options, inputs, tools, profile] = self.drive_inputs(d, &owner, &state)?;
         let supplied = js.get(&inputs, "traceId")?;
-        let tools = js.get(d, "tools")?;
-        let profile = js.get(d, "profile")?;
         let selected = self.select(js.get(&state, "toolSlots")?, &tools)?;
         let surface = self.surface(&owner, &selected, js.undefined())?;
         let managed = js.get(&state, "managedConfiguration")?;
@@ -100,16 +86,11 @@ impl<J: Js> Flow<J> {
         let invocation_context = self.h("invocationContext", &[setup.definition.clone(), setup.owner.clone()])?;
         js.set(d, "ids", &ids)?;
         let extras = self.program(d, &setup, (source, &memory))?;
-        let frame = Prepared {
-            setup,
-            model,
-            ids,
-            extras,
-        };
+        let frame = Prepared { setup, model, extras };
         let slots = self.slots(d, &frame, memory)?;
-        let effects = self.h("bindEffects", &[d.clone(), invocation_context, slots.clone()])?;
+        let effects = self.effects(&frame, &slots, (invocation_context, ids, tools))?;
         js.set(d, "effects", &effects)?;
-        js.set(d, "command", &self.command(d, &frame, (&slots, &effects))?)
+        js.set(d, "command", &self.command(d, &frame, &slots)?)
     }
     fn request(&self, d: &J::Value, setup: &Setup<J::Value>) -> JsResult<J, Model<J::Value>> {
         let js = self.js;
@@ -299,10 +280,10 @@ impl<J: Js> Flow<J> {
                 self.capability(d, !js.is_undefined(&frame.extras.prepare), Self::tool_sources)?,
             ),
         ])?;
-        self.h("slotIdentity", &[d.clone(), slots.clone()])?;
+        self.identify(d, &slots, frame)?;
         let broker = self.broker(owner)?;
         let maintain = self.capability(d, !self.is(profile, "compaction", "disabled")?, Self::maintain)?;
-        self.h("slotContext", &[d.clone(), slots.clone(), broker, maintain])?;
+        self.context((d, &slots), frame, (broker, maintain))?;
         Ok(slots)
     }
 }

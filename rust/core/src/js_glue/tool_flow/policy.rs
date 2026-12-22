@@ -95,6 +95,7 @@ fn parse<J: Js>(js: J, [owner, handle, _]: [J::Value; 3]) -> JsResult<J> {
 // Validate a whole wave before invoking the first effect. Lifecycle
 // callbacks have an immediate result and cannot share a mailbox batch.
 pub(super) fn perform<J: Js>(js: J, [owner, actions, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let rows = js.elements(&actions)?;
     let mut work = Vec::with_capacity(rows.len());
     for action in &rows {

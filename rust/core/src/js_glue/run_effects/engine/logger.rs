@@ -29,8 +29,8 @@ impl<J: Js> Run<J> {
             }
         }
         self.put("callbacks", &self.bind(|s, _| s.get("logContext"))?)?;
-        self.put("bindRunLogger", &self.bind(Self::bind_run_logger)?)?;
-        self.put("loggerContext", &self.bind(Self::logger_context)?)
+        self.put("bindRunLogger", &bind_pair!(self, bind_run_logger)?)?;
+        self.put("loggerContext", &bind_pair!(self, logger_context)?)
     }
     fn attach_logger(&self, correlation: J::Value) -> JsResult<J, ()> {
         let j = self.js;

@@ -99,7 +99,8 @@ fn finish<J: Js>(js: J, [state, review, _]: [J::Value; 3]) -> JsResult<J> {
     js.call(&state, "publish", &[review, output])
 }
 
-pub(super) fn start<J: Js>(js: J, state: J::Value) -> JsResult<J> {
+pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let indexes = js.elements(&js.get_object_static(&state, "indexes")?)?;
     if indexes.is_empty() {
         if js.is_undefined(&js.get_object_static(&state, "wave")?) {
@@ -137,11 +138,15 @@ pub(super) fn start<J: Js>(js: J, state: J::Value) -> JsResult<J> {
         ])?;
         next = bind_shared(js, "tool-review-link", &link, |js, [s, _, _]| {
             let read = |key| js.get_object_static(&s, key);
-            js.call_static(
-                &read("hook")?,
-                "call",
+            let hook = read("hook")?;
+            let method = js.get_static(&hook, "call")?;
+            js.invoke(
+                &method,
+                &hook,
                 &[read("policy")?, read("context")?, read("input")?, read("next")?],
             )
+            // int32y run-tool-after.ts:26
+            .or_else(|e| js.member_failure(&method, "callback.call", e))
         })?;
         next = js.call_static(&state, "wrapLink", &[next])?;
     }

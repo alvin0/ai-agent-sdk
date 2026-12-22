@@ -1,9 +1,12 @@
-import { expect, it } from "vitest"
+import { beforeEach, expect, it } from "vitest"
+import { sourceDiagnostics } from "./source-diagnostics.ts"
 import type { ToolCallContext, ToolInterceptor } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
 import { beforeInvocation, toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
 import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
+
+beforeEach(sourceDiagnostics)
 
 const context = { args: {}, signal: new AbortController().signal } as ToolCallContext
 function unexpected(): never { throw new Error("unexpected capability") }
@@ -87,7 +90,7 @@ it("reads around.call once before context and reports the original non-callable 
   await port.perform([{ kind: "invoke", policy: 0, invocation: 1, slot: 0, args: 0 }])
   expect(trace).toEqual(["call", "context"])
   expect(fault).toBeInstanceOf(TypeError)
-  expect(String(fault)).toMatch(/^TypeError: [\w$]+\.call is not a function$/)
+  expect(String(fault)).toBe("TypeError: hook.call is not a function")
 })
 
 it("preserves next and defaultReview names, arities and prototypes", async () => {
@@ -117,4 +120,40 @@ it("caches the denial iterator next method across awaits", async () => {
   const port = toolPolicyPort([{ name: "probe", denied: async () => {} }], cap)
   await port.perform([{ kind: "notifyDenial", policies, args: 0, reason: "test", by: "hook" }])
   expect(reads).toBe(1)
+})
+
+it("keeps the packet id, epoch and invocation paired when before reenters synchronously", async () => {
+  const port = toolPolicyPort([{ name: "pass", before(_call, next) { return next() } }], cap)
+  const first = port.packet({ id: 7, actions: [effect] })
+  expect(first).toStrictEqual({
+    kind: "toolPolicy", id: 7,
+    receipts: [{ kind: "enter", epoch: effect.epoch, invocation: 1, request: 0 }],
+  })
+  const value = { kind: "allow" as const }
+  const second = port.packet({ id: 8, actions: [
+    { kind: "resolve", epoch: effect.epoch, request: 0, verdict: { kind: "decision", value } },
+  ] })
+  expect(second).toBeInstanceOf(Promise)
+  expect(await second).toStrictEqual({
+    kind: "toolPolicy", id: 8,
+    receipts: [{ kind: "return", epoch: effect.epoch, invocation: 1, verdict: { kind: "decision", value } }],
+  })
+})
+
+it("retains the original around packet across interleaved slots", async () => {
+  const result = { value: 42, content: [], isError: false as const }
+  const port = runToolAround([{ name: "pass", around(_call, next) { return next() } }], {
+    ...cap, execute: unexpected, fault: unexpected,
+  })
+  const slots = [4, 9]
+  const initial = port.perform(slots.map(slot => ({ kind: "invoke", policy: 0, invocation: slot + 10, slot, args: slot })))
+  expect(initial).toStrictEqual(slots.map((slot, request) => ({
+    slot, receipt: { kind: "next", invocation: slot + 10, request },
+  })))
+  const replies = await port.perform([1, 0].map(request => ({
+    kind: "resolve", slot: slots[request]!, request, value: { kind: "returned", result },
+  })))
+  expect(replies).toStrictEqual([9, 4].map(slot => ({
+    slot, receipt: { kind: "callback", invocation: slot + 10, value: { kind: "returned", result } },
+  })))
 })

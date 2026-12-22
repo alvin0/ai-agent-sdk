@@ -10,6 +10,8 @@ pub type Pending<V> = (V, Box<dyn FnOnce(bool, V)>);
 // the statically compiled functions and their private operation names.
 pub type Entry<J> = fn(J, [<J as Js>::Value; 3]) -> JsResult<J>;
 
+type Member = (&'static str, &'static str);
+
 mod cache;
 pub use cache::{EntryCache, Type};
 pub trait Js: Copy + 'static {
@@ -24,18 +26,25 @@ pub trait Js: Copy + 'static {
     /// Only affects this callback scope, never nested calls into the addon.
     fn prefer_named_properties(self) {}
     fn member_diagnostic(self, install: Option<Self::Value>) -> Option<Self::Value>;
-    fn member_failure(self, method: &Self::Value, key: &str, error: Self::Error) -> JsResult<Self> {
+    fn call_labeled(self, target: &Self::Value, (key, label): Member, args: &[Self::Value]) -> JsResult<Self> {
+        let method = self.get_static(target, key)?;
+        self.invoke(&method, target, args)
+            .or_else(|e| self.member_failure(&method, label, e))
+    }
+    fn opt_call_labeled(self, target: &Self::Value, (key, label): Member, args: &[Self::Value]) -> JsResult<Self> {
+        let method = self.opt_get_static(target, key)?;
+        if self.nullish(&method) {
+            return Ok(self.undefined());
+        }
+        self.invoke(&method, target, args)
+            .or_else(|e| self.member_failure(&method, label, e))
+    }
+    fn member_failure(self, method: &Self::Value, label: &str, error: Self::Error) -> JsResult<Self> {
         if self.type_of(method) == Type::Function {
             return Err(error);
         }
-        let Some(diagnostic) = self.member_diagnostic(None) else {
-            return Err(error);
-        };
-        self.invoke(
-            &diagnostic,
-            &self.undefined(),
-            &[method.clone(), self.string(key), self.boolean(true)],
-        )
+        // The call site supplies its full source expression. Never re-read the receiver.
+        Err(self.error("TypeError", &format!("{label} is not a function")))
     }
 
     fn global(self) -> JsResult<Self>;
@@ -182,7 +191,6 @@ pub trait Js: Copy + 'static {
     fn call(self, target: &Self::Value, key: &str, args: &[Self::Value]) -> JsResult<Self> {
         let function = self.get(target, key)?;
         self.invoke(&function, target, args)
-            .or_else(|e| self.member_failure(&function, key, e))
     }
 
     fn global_value(self, key: &str) -> JsResult<Self> {
@@ -280,7 +288,6 @@ pub trait Js: Copy + 'static {
             Ok(self.undefined())
         } else {
             self.invoke(&function, target, args)
-                .or_else(|e| self.member_failure(&function, key, e))
         }
     }
 

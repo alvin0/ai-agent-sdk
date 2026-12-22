@@ -46,6 +46,18 @@ impl<J: Js> Live<J> {
                 self.get("progress")?,
             ],
         )?;
+        self.put(
+            "driveMember",
+            self.host(
+                "bindDrive",
+                &[
+                    lead.clone(),
+                    self.field("admission", "observation")?,
+                    self.field("grants", "sessionTools")?,
+                    self.get("reportWorker")?,
+                ],
+            )?,
+        )?;
         self.connect_synthesis(engine, lead)
     }
     fn connect_synthesis(&self, engine: J::Value, lead: J::Value) -> JsResult<J, ()> {
@@ -110,15 +122,11 @@ impl<J: Js> Live<J> {
         ])
     }
     fn cancel_group(&self, a: &[J::Value]) -> JsResult<J> {
-        let js = self.team.js;
         let ids = self.arg(a, 0);
         let reason = self.arg(a, 1);
         self.task(move |s, job| async move {
-            let mut tasks = Vec::new();
-            for id in js.elements(&ids)? {
-                tasks.push(s.method("effects", "cancel", &[id, reason.clone()])?);
-            }
-            job.wait_result(Ok(s.all("all", js.array(&tasks)?)?)).await?;
+            let tasks = s.call("cancelGroup", &[s.get("effects")?, ids, reason])?;
+            job.wait_result(Ok(s.all("all", tasks)?)).await?;
             s.empty()
         })
     }
@@ -129,15 +137,11 @@ impl<J: Js> Live<J> {
     }
     async fn do_wait_group(self, job: super::Scope<J>, ids: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let mut tasks = Vec::new();
-        for id in js.elements(&ids)? {
-            let effect = self.pending(&id)?;
-            if js.is_undefined(&effect) {
-                return self.failure("worker");
-            }
-            tasks.push(effect);
+        let tasks = self.call("pendingGroup", &[ids])?;
+        if js.truthy(&js.call(&tasks, "includes", &[js.undefined()])?) {
+            return self.failure("worker");
         }
-        let wait = self.wait(self.all("allSettled", js.array(&tasks)?)?, signal.clone())?;
+        let wait = self.wait(self.all("allSettled", tasks)?, signal.clone())?;
         job.wait_result(Ok(wait)).await?;
         if js.truthy(&self.field("deliveries", "size")?) {
             let wait = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal)?;

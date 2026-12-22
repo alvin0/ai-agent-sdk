@@ -1,6 +1,6 @@
 //! Attach an adapter, transport or registry stream and start the first pull.
 use super::{Args, Js, JsResult, Run, route};
-use crate::js_glue::callback::member;
+
 // Only the attached stream escapes dispatch. Retain the opening handles on
 // the Rust stack, including the initial identity consumed by either route.
 struct Opening<V> {
@@ -93,7 +93,7 @@ impl<J: Js> Run<J> {
                 source,
                 opening.controller.clone(),
                 self.js.get_object_static(&opening.scope, "dispose")?,
-                self.bind(Self::note)?,
+                bind_pair!(self, note)?,
                 publication,
             ],
         )?;
@@ -102,7 +102,12 @@ impl<J: Js> Run<J> {
     fn registry_stream(&self, opening: &Opening<J::Value>) -> JsResult<J, ()> {
         let j = self.js;
         let start = self.host("runStamp", &[])?;
-        let handle = member(j, &self.get("registry")?, "stream")?(&[opening.call.clone(), self.provider_context()?])?;
+        // int32y run-engine-model.ts:157
+        let registry = self.get("registry")?;
+        let stream = j.get_static(&registry, "stream")?;
+        let handle = j
+            .invoke(&stream, &registry, &[opening.call.clone(), self.provider_context()?])
+            .or_else(|e| j.member_failure(&stream, "registry.stream", e))?;
         let mut id = j.get_static(&handle, "modelCallId")?;
         if j.nullish(&id) {
             id = j.opt_get_static(&opening.initial, "modelCallId")?;
@@ -142,7 +147,8 @@ impl<J: Js> Run<J> {
         }
         j.set_static(&ctx, "correlation", &correlation)?;
         let source = if j.truthy(&adapter) {
-            j.call_static(&adapter, "stream", &[opening.call.clone(), ctx])?
+            // int32y run-engine-model.ts:170
+            j.call_labeled(&adapter, ("stream", "adapter.stream"), &[opening.call.clone(), ctx])?
         } else {
             self.stream_transport(&transport, opening.call.clone(), (ctx, timing))?
         };

@@ -108,11 +108,10 @@ impl<J: Js> Live<J> {
         }
         let mark = || {
             let surface = self.get("surface")?;
-            js.invoke(
-                &js.get(&surface, "markPending")?,
-                &surface,
-                &[js.get(worker, "name")?, until],
-            )
+            // int32y run-managed-team.ts:339
+            let mark = js.get(&surface, "markPending")?;
+            js.invoke(&mark, &surface, &[js.get(worker, "name")?, until])
+                .or_else(|e| js.member_failure(&mark, "surface.markPending", e))
         };
         if let Err(error) = mark() {
             let cause = js.caught(error)?;

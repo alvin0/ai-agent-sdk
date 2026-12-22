@@ -159,8 +159,22 @@ impl<J: Js> Flow<J> {
                     f.h("expireReleaseActive", &[f.js.get(d, "state")?])?;
                     return Err(error);
                 }
-                let publish = f.bind(d, Self::publish)?;
-                f.h("finishDeferred", &[d.clone(), publish])
+                f.finish(
+                    d,
+                    f.bind(d, |f, d, _| {
+                        let js = f.js;
+                        let state = js.get(d, "state")?;
+                        let drive = js.get(&state, "drive")?;
+                        let args = [
+                            js.get(d, "command")?,
+                            js.get(d, "effects")?,
+                            f.bind(d, Self::publish)?,
+                            js.opt_get(&js.get(d, "stream")?, "events")?,
+                        ];
+                        js.invoke(&drive, &state, &args)
+                            .or_else(|e| js.member_failure(&drive, "d.state.drive", e))
+                    })?,
+                )
             })?],
         )
     }

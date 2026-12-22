@@ -1,7 +1,7 @@
 import { History } from "../../agent/history/history.ts"
 import { retainedHistoryLimits } from "./history-host.ts"
 import { getRustRuntime } from "../rust-runtime/index.ts"
-import { performWire, pullBatches } from "./host-executor.ts"
+import { pullBatches } from "./host-executor.ts"
 import { defaultTeardownMs } from "./run-settlement.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
@@ -49,7 +49,7 @@ function directPort<T>(input: RunTurnOptions | RunAgentOptions, purpose: "Turn" 
       workStamp, ...catalogPorts, turnFlags, turnTrace, turnAccounting, programQuestion, programGenerations, runEffects,
       constant: (logger: unknown) => () => logger,
       turnChannel, openTurnInput, decodeRunPublication,
-    }, performWire)
+    })
   } catch (error) {
     return () => { throw error }
   }

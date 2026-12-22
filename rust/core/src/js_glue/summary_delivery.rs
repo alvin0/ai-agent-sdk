@@ -19,7 +19,7 @@ pub(super) fn open<J: Js>(js: J, api: J::Value) -> JsResult<J> {
                     }
                     js.set_static(&state, "batch", &value)?;
                     if js.truthy(&js.get_static(&route, "collect")?) && js.truthy(&js.get_static(&value, "eof")?) {
-                        return js.call_static(&api, "report", &[]);
+                        return report(js, &api, "collectReport", "report");
                     }
                     complete(js, &state, &api)
                 }
@@ -29,9 +29,9 @@ pub(super) fn open<J: Js>(js: J, api: J::Value) -> JsResult<J> {
                         return Ok(js.undefined());
                     }
                     if js.truthy(&value) {
-                        js.call_static(&api, "report", &[])
+                        report(js, &api, "collectReport", "report")
                     } else {
-                        js.call_static(&api, "unsettled", &[])
+                        report(js, &api, "unsettled", "unsettled")
                     }
                 }
             }
@@ -62,4 +62,8 @@ fn complete<J: Js>(js: J, state: &J::Value, api: &J::Value) -> JsResult<J> {
         js.undefined()
     };
     js.call_static(api, "commit", &[js.array(&[reply])?, sequence])
+}
+
+fn report<J: Js>(js: J, api: &J::Value, op: &str, method: &'static str) -> JsResult<J> {
+    js.record_static(&[("op", js.string(op)), ("value", js.call_static(api, method, &[])?)])
 }

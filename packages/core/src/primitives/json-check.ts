@@ -1,12 +1,13 @@
 import { requireRustRuntime } from '../internal/rust-runtime/index.ts'
 import type { JsonValue } from './json.ts'
 
-const reflection = {
+export const reflection = {
   plain: Object.prototype, ownKeys: Reflect.ownKeys, getPrototypeOf: Object.getPrototypeOf,
   getOwnPropertyDescriptor: Object.getOwnPropertyDescriptor, symbol: (value: unknown) => typeof value === 'symbol',
 }
 
 export function isLosslessHistoryClone(value: unknown, clone: typeof structuredClone | undefined): boolean {
+  if (clone === undefined) return false
   return requireRustRuntime().coreJsGlue('descriptorGraph', [value, reflection, 'clone', clone]) as boolean
 }
 

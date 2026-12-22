@@ -34,10 +34,12 @@ export type ToolReply = {
 
 import { ToolError } from "../../agent/tool/errors.ts"
 import { toolPolicy } from "../../agent/tool/rust-tool.ts"
-import { jsonDescriptorFacts } from "../../primitives/json-check.ts"
+import { reflection } from "../../primitives/json-check.ts"
+
+function parseJson(text: string): unknown { return JSON.parse(text) }
 
 export function prepare(call: ToolCallRequest, tool?: ToolDefinition): PreparedTool {
-  return toolFlow("prepareCall", call, tool)
+  return toolFlow("prepareCall", call, tool, parseJson)
 }
 
 export function concurrency(tool: ToolDefinition, args: unknown): boolean {
@@ -75,7 +77,7 @@ export function execute(
     adopt(value: Promise<JsonValue | void>): Promise<ToolReply> {
       return Promise.resolve(value).then(output => toolFlow<ToolReply>("render", port, output), failed)
     },
-    failed, expired, facts: jsonDescriptorFacts,
+    failed, expired, reflection,
     cancelled: () => ({ error: { ...contract.cancelled } }),
     invalid: (facts: number) => ({ facts, uncapturedTool: `${tool.name}` }),
     omit: () => tool.omitResultValue,

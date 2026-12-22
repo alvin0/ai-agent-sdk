@@ -37,17 +37,23 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             }
         }
     }
-    let facts = match walk(js, input, &hooks, &prototype) {
+    let facts = facts(js, input, &hooks, &prototype)?;
+    Ok(if mode == "facts" {
+        js.number(f64::from(facts))
+    } else {
+        js.boolean(crate::json_graph(0, facts, 0) == 1)
+    })
+}
+
+// Tool calls already have live handles. Use the same trap order and error
+// mapping without constructing a second dispatch packet in JavaScript.
+pub(super) fn facts<J: Js>(js: J, input: J::Value, hooks: &J::Value, prototype: &J::Value) -> JsResult<J, u32> {
+    Ok(match walk(js, input, hooks, prototype) {
         Ok(flags) => flags,
         Err(error) => {
             js.caught(error)?;
             flag::MISSING
         }
-    };
-    Ok(if mode == "facts" {
-        js.number(f64::from(facts))
-    } else {
-        js.boolean(crate::json_graph(0, facts, 0) == 1)
     })
 }
 

@@ -1,5 +1,5 @@
 import type { DetachedAroundHandle } from "./run-ports.ts"
-import { toolContract, toolFlow } from "./tool-host-contract.ts"
+import { toolFlow } from "./tool-host-contract.ts"
 import { trackHost } from "./host-executor.ts"
 import type { ToolExecutionResult } from "../../agent/tool/definition.ts"
 import type { ToolCallContext, ToolInterceptor } from "../../agent/tool/pipeline-contract.ts"
@@ -19,16 +19,9 @@ type Capability = {
   getError(id: number): unknown
 }
 
-type Waiter = {
-  scope: number
-  resolve(value: ToolExecutionResult): void
-  reject(reason: unknown): void
-}
-
 /** Only callbacks and the caller-facing next() promise live in the host. */
 export function runToolAround(policies: readonly ToolInterceptor[], capability: Capability) {
   const mailbox = new RunReadyMailbox<AroundReceipt>()
-  const waiting = new Map<number, Waiter>()
   type TimedSlot = {
     root: number
     pending: Set<Promise<void>>
@@ -36,18 +29,44 @@ export function runToolAround(policies: readonly ToolInterceptor[], capability: 
     cancel: () => void
   }
   const timed = new Map<number, TimedSlot>()
-  let nextRequest = 0
+  type Hook = Extract<AroundEffect, { kind: "invoke" }>
+  type Body = Extract<AroundEffect, { kind: "execute" }>
+  function callback({ slot, invocation }: Hook, result: ToolExecutionResult) {
+    owner.post({ slot, receipt: { kind: "callback", invocation, value: { kind: "returned", result } } })
+  }
+  function callbackFailed({ slot, invocation }: Hook, error: unknown) {
+    owner.post({ slot, receipt: { kind: "callback", invocation, value: { kind: "threw", ...capability.fault(error) } } })
+  }
+  function body({ slot, invocation }: Body, outcome: BodyValue) {
+    owner.post({ slot, receipt: { kind: "body", invocation, outcome } })
+  }
+  function bodyFailed(action: Body, error: unknown) {
+    body(action, { kind: "threw", ...capability.fault(error) })
+  }
   const owner = {
-    wrap(invoke: () => unknown) { return function next() { return invoke() } },
-    policies, cap: capability, timed, waiting, mailbox, track: trackHost,
-    closed: undefined as { reason: unknown } | undefined,
-    open({ slot, invocation }: AroundEffect & { invocation: number }) {
-      return new Promise<ToolExecutionResult>((resolve, reject) => {
-        const request = toolFlow<number>("reserve", nextRequest++)
-        waiting.set(request, { scope: slot, resolve, reject })
-        mailbox.post({ slot, receipt: { kind: "next", invocation, request } })
-      })
+    policies, cap: capability, timed, waiting: new Map(), nextRequest: 0, mailbox, callback, callbackFailed, body, bodyFailed,
+    post(row: AroundReceipt) {
+      // Preserve the observable slot lookup even before the first timer is armed.
+      timed.get(row.slot)
+      mailbox.post(row)
     },
+    postTimed(row: AroundReceipt) { toolFlow("aroundPost", owner, row, timed.get(row.slot)) },
+    invoke(action: Hook, policy: ToolInterceptor, hook: NonNullable<ToolInterceptor["around"]>) {
+      function next(): Promise<ToolExecutionResult> {
+        return toolFlow("aroundNext", owner, action, timed.get(action.slot))
+      }
+      return Promise.resolve(hook.call(policy, capability.context(action.args), next))
+    },
+    execute(action: Body) { return capability.execute(action.args) },
+    awaitCallback(action: Hook, task: Promise<ToolExecutionResult>) {
+      const pending = task.then(value => callback(action, value), error => callbackFailed(action, error))
+      trackHost(timed.get(action.slot)?.pending, pending)
+    },
+    awaitBody(action: Body, task: Promise<BodyValue>) {
+      const pending = task.then(value => body(action, value), error => bodyFailed(action, error))
+      trackHost(timed.get(action.slot)?.pending, pending)
+    },
+    closed: undefined as { reason: unknown } | undefined,
   }
 
   function watch(slot: number, root: number, timer: ReturnType<typeof runPipelineTimer>) {
@@ -59,43 +78,14 @@ export function runToolAround(policies: readonly ToolInterceptor[], capability: 
   function dispatch(effect: AroundEffect): void {
     toolFlow("around", owner, effect, timed.get(effect.slot))
   }
-  async function finishDetached(handle: DetachedAroundHandle, ticket: DetachedAroundTicket, signal: AbortSignal) {
-    const cancelled = () => close(signal.reason)
-    signal.addEventListener("abort", cancelled, { once: true })
-    if (signal.aborted) cancelled()
-    try {
-      let step: Pick<DetachedAroundTicket, "actions" | "done"> = ticket
-      while (!signal.aborted) {
-        for (const action of step.actions) dispatch(action)
-        if (step.done) {
-          close(new Error(toolContract().continuationClosed))
-          break
-        }
-        const receipts = await mailbox.take()
-        if (receipts.length === 0) break
-        step = JSON.parse(handle.resume(JSON.stringify(receipts))) as typeof step
-      }
-    } finally {
-      signal.removeEventListener("abort", cancelled)
-      handle.free?.()
-    }
-  }
-
-  function close(reason: unknown): void {
-    owner.closed = { reason }
-    for (const work of timed.values()) work.cancel()
-    timed.clear()
-    mailbox.close()
-    for (const waiter of waiting.values()) waiter.reject(reason)
-    waiting.clear()
-  }
-
   return {
-    dispatch, finishDetached, watch,
-    perform(effects: readonly AroundEffect[]): AroundReceipt[] | Promise<AroundReceipt[]> {
-      for (const effect of effects) dispatch(effect)
-      return mailbox.take()
+    dispatch, watch,
+    finishDetached(handle: DetachedAroundHandle, ticket: DetachedAroundTicket, signal: AbortSignal) {
+      return toolFlow<Promise<void>>("aroundFinish", owner, handle, { ticket, signal })
     },
-    close,
+    perform(effects: readonly AroundEffect[]): AroundReceipt[] | Promise<AroundReceipt[]> {
+      return toolFlow("aroundPerform", owner, effects)
+    },
+    close(reason: unknown) { toolFlow("aroundClose", owner, reason) },
   }
 }

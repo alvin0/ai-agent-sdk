@@ -156,3 +156,34 @@ it("feeds synchronous tool completions directly to the run engine", async () => 
     await port.close()
   }
 })
+
+it("keeps the packet catalog lookup on the binding's captured Reflect object", async () => {
+  const tool = defineHostTool({ name: "sync", description: "Read", parameters: {}, execute: () => "ready" })
+  const tools = [tool]
+  const port = runEffects(new HostRegistry(), {
+    provider: "offline", model: "gpt-6-luna", signal: new AbortController().signal,
+  }, tools)
+  const execute = (id: number) => port.perform({
+    kind: "executeTool", id, slot: id, tool: 0, turn: 1, step: id,
+    call: { callId: hostToolCallId("read-" + id), toolName: "sync", rawArguments: "{}" },
+  })
+  const original = globalThis.Reflect
+  let probes = 0
+  try {
+    // Initialize the WASM thread-local before replacing the global.
+    expect(await execute(1)).toMatchObject({ result: { value: "ready" } })
+    globalThis.Reflect = Object.create(original, {
+      get: { value(target: object, key: PropertyKey, receiver = target) {
+        if (target === tools && key === 0) probes++
+        return original.get(target, key, receiver)
+      } },
+    })
+    const receipt = execute(2)
+    globalThis.Reflect = original
+    expect(await receipt).toMatchObject({ result: { value: "ready" } })
+    expect(probes).toBe(0)
+  } finally {
+    globalThis.Reflect = original
+    await port.close()
+  }
+})

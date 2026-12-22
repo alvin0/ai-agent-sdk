@@ -49,7 +49,8 @@ pub(super) fn select<J: Js>(js: J, [catalog, call, hooks]: [J::Value; 3]) -> JsR
     let method = js.get_static(&get, "call")?;
     let tool = js
         .invoke(&method, &get, &[catalog, js.get_static(&call, "toolName")?])
-        .or_else(|error| js.member_failure(&method, "call", error))?;
+        // int32y single-selection.ts:28
+        .or_else(|error| js.member_failure(&method, "get.call", error))?;
     if !js.truthy(&js.call_static(&hook("captured")?, "has", std::slice::from_ref(&tool))?) {
         return pipeline();
     }

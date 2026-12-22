@@ -116,10 +116,7 @@ pub(super) fn member<J: Js>(
     key: &'static str,
 ) -> JsResult<J, impl FnOnce(&[J::Value]) -> JsResult<J>> {
     let function = js.get_static(target, key)?;
-    Ok(move |args: &[J::Value]| {
-        js.invoke(&function, target, args)
-            .or_else(|error| js.member_failure(&function, key, error))
-    })
+    Ok(move |args: &[J::Value]| js.invoke(&function, target, args))
 }
 
 /// Bound trampolines otherwise expose carrier-dependent names and arity.

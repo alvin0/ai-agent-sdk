@@ -3,6 +3,21 @@
 //! No callback captures a native strong reference to the state it serves.
 use super::{Js, JsResult};
 use crate::run_engine::host_plan::{EffectProfile, effect_entry, model_entry};
+// Private callbacks with up to two arguments share one carrier function
+// per method. Only the JS bind retains this run, so abandoned cycles stay
+// collectable. Wider callbacks still use function5.
+macro_rules! bind_pair {
+    ($run:expr, $method:ident) => {{
+        let run = &$run;
+        let js = run.js;
+        let entry = js.entry(concat!("run.", stringify!($method)), |js, [state, a, b]| {
+            let run = Run { js, state };
+            run.$method([a, b, js.undefined(), js.undefined()])
+        })?;
+        js.call_static(&entry, "bind", &[js.undefined(), run.state.clone()])
+    }};
+}
+
 mod around;
 mod catalog;
 mod config;
@@ -40,10 +55,7 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let receiver = j.get_static(&j.global()?, owner)?;
         let method = j.get_static(&receiver, key)?;
-        Ok(move |value| {
-            j.invoke(&method, &receiver, &[value])
-                .or_else(|e| j.member_failure(&method, key, e))
-        })
+        Ok(move |value| j.invoke(&method, &receiver, &[value]))
     }
     fn get(&self, key: &'static str) -> JsResult<J> {
         let [value] = self.js.read_slots(&self.state, [key])?;

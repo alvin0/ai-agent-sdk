@@ -239,3 +239,22 @@ it('keeps effect ownership, batching and reporting identical across reachable ca
     await effects.close()
   }
 })
+
+it('rechecks live adapter methods in selector order and stops at the first override', async () => {
+  const { ModelAdapter } = await import('../../../packages/core/src/contract/adapter.ts')
+  class Fixture extends ModelAdapter {
+    override async *stream(): AsyncGenerator<never> {}
+  }
+  const registry = new ModelRegistry()
+  const adapter = new Fixture()
+  registry.registerAdapter(['fixture'], adapter)
+  expect(registryPorts.runEngineAdapter(registry, 'fixture')).toBe(adapter)
+  const reads: string[] = []
+  Object.defineProperties(adapter, {
+    prepareCall: { get() { reads.push('prepare'); return ModelAdapter.prototype.prepareCall } },
+    resolveModel: { get() { reads.push('resolve'); return undefined } },
+    providerInfo: { get() { throw new Error('unexpected read') } },
+  })
+  expect(registryPorts.runEngineAdapter(registry, 'fixture')).toBeUndefined()
+  expect(reads).toEqual(['prepare', 'resolve'])
+})

@@ -40,19 +40,51 @@ function handles(binding: import("./run-team-admission.ts").ManagedBinding, shar
   const deliveries = new Set<Promise<void>>()
   const holds = new Map<number, () => void>()
   const observers = new Set<(event: unknown) => void>()
+  const pendingFor = (member: number) => capabilities.get(member)?.pending
+  function notify(value: unknown, rejected: (error: unknown) => void) {
+    for (const observer of [...observers]) {
+      try { observer(value) } catch (error) { rejected(error) }
+    }
+  }
   return {
     binding, shared, previous, delivery, capabilities,
     leadName: binding.leadName, leadId: binding.lead, customCancel: binding.customCancel,
     deliveryMode: binding.delivery, mail: binding.mail, closeTimeoutMs: binding.closeTimeoutMs, controls, deliveries, holds, observers,
     closing: new Map(), reserved: new WeakMap(), terminal: undefined, disposeTask: undefined,
+    storeWorker(member: number, worker: { name: string }, transport: unknown, timeoutMs: unknown, pending: Promise<void>) {
+      const slot = { worker, transport, timeoutMs, pending }
+      capabilities.set(member, slot)
+    },
     forget(member: number) { capabilities.delete(member) },
-    pendingFor: (member: number) => capabilities.get(member)?.pending,
+    pendingFor,
+    pendingGroup: (members: number[]) => members.map(pendingFor),
+    pendingChanges(snapshot: Promise<void>[]) {
+      const seen = new Set(snapshot)
+      return Array.from(capabilities.values(), slot => seen.has(slot.pending)).indexOf(false)
+    },
+    cancelGroup(effects: ReturnType<typeof teamMemberEffects>, members: number[], reason: unknown) {
+      return members.map(member => effects.cancel(member, reason))
+    },
+    // The engine supplies the ordered ready list. Resolve each held promise
+    // immediately before handing the matching capability to the effect port.
+    readyGroup(effects: ReturnType<typeof teamMemberEffects>, members: number[]) {
+      for (const member of members) {
+        holds.get(member)?.()
+        holds.delete(member)
+        effects.ready(member)
+      }
+    },
     nameOf: (member: number) => capabilities.get(member)?.worker.name,
     pending: () => Array.from(capabilities.values(), slot => slot.pending),
     hold: (member: number) => new Promise<void>(resolve => holds.set(member, resolve)),
     settle: (...tasks: Promise<unknown>[]) => Promise.allSettled([...tasks, ...controls]),
     endAll: (end: (member: number) => unknown) => Promise.allSettled(Array.from(capabilities.keys(), end)),
-    listeners: () => [...observers],
+    notify,
+    notifyGroup(events: unknown[], rejected: (error: unknown) => void) {
+      for (const event of events) {
+        if (observers.size) notify(freezePacket(event), rejected)
+      }
+    },
   }
 }
 
@@ -93,7 +125,12 @@ function capabilities() {
     memoryHost, teamObservers, teamMemberEffects, teamProgressEffects, leadSessionOptions, captureWorkerSetup,
     teamWaits, teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, captureTeamConfiguration,
     controlGrants, attachTeamCatalog, leadSynthesis, teamBoard, sessionHooks, exposeTeamSessionOptions,
-    driveManagedMember, ...workerSetupHost(), workerCallScope, workerAdmissionScope, controlScope, waitForEffect,
+    bindDrive(lead: Parameters<typeof driveManagedMember>[0], observation: Parameters<typeof driveManagedMember>[4],
+      tools: Parameters<typeof driveManagedMember>[5], visitor: Parameters<typeof driveManagedMember>[6]) {
+      return (worker: Parameters<typeof driveManagedMember>[1], active: Parameters<typeof driveManagedMember>[2], signal: AbortSignal) =>
+        driveManagedMember(lead, worker, active, signal, observation, tools, visitor)
+    },
+    ...workerSetupHost(), workerCallScope, workerAdmissionScope, controlScope, waitForEffect,
     endLifecycleEffect, waitDeadline, sendMail, finishDelivery, beginHostWait, messageOf, trackHost, cancelOwnedSession,
     ignore() {},
     splitMessage(input: { signal?: AbortSignal }) {

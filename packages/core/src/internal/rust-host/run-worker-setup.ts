@@ -1,10 +1,10 @@
-import type { WireAction } from "./host-executor.ts"
+import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { NOOP_OBSERVATION_PORT } from "../../observation/index.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
 import { launchFactory } from "./run-worker-factory.ts"
-import { captureLimit, constructingWorkers } from "./session-bindings.ts"
+import { captureLimit, constructingWorkers, valueTag } from "./session-bindings.ts"
 import { agentPolicy } from "./agent-policy.ts"
-import { cloneAgent, type AgentDefinition, type DefinedAgent } from "../../agent/define/definition.ts"
+import { cloneAgent, type DefinedAgent } from "../../agent/define/definition.ts"
 import { AgentSession, type AgentSessionOptions } from "../../agent/define/session.ts"
 import type { ManagedAgentTeamOptions } from "../../agent/team/managed-types.ts"
 import { workerSetupScope } from "./run-team-scopes.ts"
@@ -44,40 +44,22 @@ export function memberHooks(order: HookLayers, common: Hooks, local: Hooks) {
 }
 
 type Team = ManagedAgentTeamOptions
-function leadGuards(lead: NonNullable<Team["leadSessionOptions"]>) {
+// Keep spread iteration, user array methods and property enumeration in JS.
+function captureHooks(common: Hooks, worker: Team["workerSessionOptions"], lead: NonNullable<Team["leadSessionOptions"]>) {
+  const shared = new Set([...hookSources(common), ...hookSources(worker?.lifecycleHooks)])
   const sources = hookSources(lead.lifecycleHooks).map(source => ({
     source, facts: Object.entries(source).map(([name, rows]) =>
       [name, Array.isArray(rows) ? rows.map(row => captureLimit(row.async)) : null]),
   }))
-  return { sources, interceptors: lead.interceptors, approvals: lead.approvals }
+  return () => sources.map(({ source, facts }) => [shared.has(source), facts])
 }
 
 export function workerGuards(lead: NonNullable<Team["leadSessionOptions"]>, common: Hooks) {
-  return (worker: Team["workerSessionOptions"]) => {
-    const shared = new Set([...hookSources(common), ...hookSources(worker?.lifecycleHooks)])
-    const { sources, interceptors, approvals } = leadGuards(lead)
-    return agentPolicy<WorkerGuards>("teamPortWorkerGuards", {
-      interceptors: interceptors?.length, sameInterceptors: interceptors === worker?.interceptors,
-      approvals: approvals !== undefined, sameApprovals: approvals === worker?.approvals,
-      hooks: sources.map(({ source, facts }) => [shared.has(source), facts]),
-    })
-  }
+  return (worker: Team["workerSessionOptions"]) =>
+    requireRustRuntime().coreJsGlue("sessionSetup", ["workerGuards", lead, common, worker, captureHooks]) as WorkerGuards
 }
 
-type Choice = {
-  copy: boolean; configured: "configured"
-  template: Omit<Extract<WorkerSetupReceipt, { kind: "template" }>, "agentId"> | null
-  identity: "member" | "selected"
-  patch: Partial<Pick<AgentDefinition, "tools" | "nativeTools" | "skills">> | null
-  omit: (keyof AgentDefinition)[]
-  layers: ("base" | "factory")[]
-  session: ("options" | "hooks" | "registry")[]
-  indices: number[]
-  definition: "template" | "strip" | "reuse" | "override" | "clone"
-  access: "own" | "inherit" | "strip"
-}
-
-function overlayFacts(
+export function overlayFacts(
   source: WorkerSetupRequest["select"]["key"], inherit: boolean | undefined, definition: DefinedAgent,
   config: Partial<AgentSessionOptions>, template?: Pick<AgentSession, "definition">, entries?: [string, unknown][], overlay?: string,
 ) {
@@ -90,17 +72,13 @@ function overlayFacts(
   }
 }
 
-export function workerOverlay(...args: Parameters<typeof overlayFacts>) {
-  return agentPolicy<Choice>("teamPortWorkerOverlay", overlayFacts(...args))
-}
-
 /** Retain the user callbacks and session inputs at team construction. */
 export function captureWorkerSetup(options: ManagedAgentTeamOptions, host: AgentSession, receiver: ManagedAgentTeamOptions) {
   const { lead, workerTemplate, workerFactory, workerSessionOptionsFactory, inheritLeadTools,
     leadSessionOptions, lifecycleHooks, registry, workerSessionOptions } = options
   const definition = host.definition
   const base = { ...workerSessionOptions }
-  const binding = agentPolicy<{ source: WorkerSetupRequest["select"]["key"]; projection: Choice | null; hooks: HookLayers; guards: WorkerGuards | null; overlay: WireAction }>("teamPortWorkerSource", {
+  const binding = agentPolicy<{ source: WorkerSetupRequest["select"]["key"]; guards: WorkerGuards | null }>("teamPortWorkerSource", {
     staticOverlay: workerSessionOptionsFactory === undefined
       ? overlayFacts("template", inheritLeadTools, lead, base, { definition }) : undefined,
     optionsFactory: workerSessionOptionsFactory !== undefined, factory: workerFactory !== undefined, template: workerTemplate !== undefined,
@@ -126,23 +104,23 @@ function workerDriveFacts(agent: AgentSession, timeoutMs: unknown, visitor: unkn
 export function workerSetupHost() {
   return {
     AgentSession, cloneAgent, constructingWorkers, workerSetupScope, memberHooks,
-    captureWorkerSession, states, sessionDiagnostics, hostError, setupSettlement, workerOverlay,
+    captureWorkerSession, states, sessionDiagnostics, hostError, overlayFacts,
     startFactory(factory: Function, receiver: unknown, request: unknown, signal: AbortSignal) {
       return launchFactory(() => Reflect.apply(factory, receiver, [request]), signal)
     },
-    workerDriveFacts,
-    overlayType: (value: unknown) => value === null ? "null" : typeof value,
+    setupPort(engine: WorkerSetupEngine, inputs: ReturnType<typeof captureWorkerSetup>, visitor: unknown) {
+      const { source, leadInstructions, workerInstructions } = inputs
+      return {
+        begin: (member: number) => engine.beginWorkerSetup(member, runStamp(), source, leadInstructions, workerInstructions),
+        facts: (agent: AgentSession, timeout: unknown) => workerDriveFacts(agent, timeout, visitor),
+        finish: (member: number, id: number, outcome: WorkerSetupReceipt, drive: object | undefined) =>
+          engine.finishWorkerSetup({ member, id, stamp: runStamp(), outcome, drive }),
+      }
+    },
+    preparedWorker: (agent: AgentSession, catalog: object, result: object) => Object.assign({ agent, catalog }, result),
+    templateOutcome: (template: object, agentId: string) => ({ ...template, agentId }),
+    overlayType: valueTag,
     selectedEntries: (entries: [string, unknown][], indices: number[]) => Object.fromEntries(indices.map(i => entries[i]!)),
     copyLayers: (...layers: object[]) => layers.reduce((out, layer) => ({ ...out, ...layer }), {}),
   }
-}
-
-export function setupSettlement(result: WorkerSetupResult, prepared: boolean, thrown: boolean, aborted: boolean, timer: boolean) {
-  return agentPolicy<{
-    action: { op: "throw"; key: string } | { op: "callUser"; key: "ready"; args: [] }
-    release: boolean; message?: string; errorName?: string
-  }>("teamPortWorkerResult", {
-    kind: result.kind, expired: "expired" in result ? result.expired : undefined,
-    message: "message" in result ? result.message : undefined, prepared, thrown, aborted, timer,
-  })
 }

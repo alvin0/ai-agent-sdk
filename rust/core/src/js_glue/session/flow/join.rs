@@ -88,7 +88,9 @@ enum Input<V> {
 impl<J: Js> Join<J> {
     fn check(&self, signal: &J::Value) -> JsResult<J, ()> {
         if !self.js.nullish(signal) {
-            self.js.call(signal, "throwIfAborted", &[])?;
+            // int32y run-lead-synthesis.ts:55,67,138
+            self.js
+                .call_labeled(signal, ("throwIfAborted", "signal?.throwIfAborted"), &[])?;
         }
         Ok(())
     }

@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { projectCallable } from '../../../packages/core/src/internal/rust-host/run-engine-session.ts'
+import { captureProfile } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
 
 function session(host: object) {
@@ -46,11 +48,67 @@ it('uses the admitted schema sections, runtime boundary and model order', () => 
   const schema = (name: string) => { reads.push(name); return name }
   const call = session({
     sessionProfile: () => ({ surface, interactive: true }),
-    toolSchema: schema,
+    handles: (values: string[]) => values.slice(),
+    projectCallable, toolSchema: schema,
     selfCheckSchema: () => schema('check'),
     clarificationSchema: (interactive: boolean) => schema(interactive ? 'ask' : 'none'),
   })
   const result = call('surface', {}, ['a', 'b'], ['native'])
   expect(reads).toEqual(['ask', 'a', 'b', 'check'])
   expect(result).toEqual({ schemas: reads, staticSchemaCount: 1, modelTools: ['native', ...reads] })
+})
+
+it('projects one ordered receipt even for large catalogs and stops at the first throwing getter', () => {
+  const reads: string[] = []
+  const failure = new Error('schema getter')
+  const tools = Array.from({ length: 128 }, (_, i) => ({
+    get name() {
+      reads.push('name ' + i)
+      if (i === 2) throw failure
+      return String(i)
+    },
+  }))
+  let packets = 0
+  const call = session({
+    sessionProfile: () => ({ surface: { schemas: ['callable'], runtimeAfter: 'callable', model: ['schemas'] } }),
+    toolSchema: (tool: typeof tools[number]) => tool.name,
+    projectCallable(batch: typeof tools, schema: (tool: typeof tools[number]) => string) {
+      packets++
+      return projectCallable(batch, schema)
+    },
+  })
+  let caught: unknown
+  try { call('surface', {}, tools, []) } catch (error) { caught = error }
+  expect(caught).toBe(failure)
+  expect(packets).toBe(1)
+  expect(reads).toEqual(['name 0', 'name 1', 'name 2'])
+})
+
+it('re-reads each runtime limit in order and stops on the original throwing getter', () => {
+  const reads: string[] = []
+  const failure = new Error('duration')
+  const options = {
+    get tools() { reads.push('tools'); return [] },
+    get team() { reads.push('team'); return undefined },
+    get runtimeLimits() {
+      reads.push('limits')
+      return new Proxy({}, {
+        get(_, key) {
+          reads.push(String(key))
+          if (key === 'maxToolDurationMs') throw failure
+          return undefined
+        },
+      })
+    },
+  }
+  const definition = { skills: [], get mode() { reads.push('mode'); return 'basic' } }
+  let caught: unknown
+  try {
+    captureProfile(definition as unknown as Parameters<typeof captureProfile>[0],
+      options as unknown as Parameters<typeof captureProfile>[1])
+  } catch (error) { caught = error }
+  expect(caught).toBe(failure)
+  expect(reads).toEqual(['tools', 'team', 'mode', 'limits', 'maxParallelToolCalls',
+    'limits', 'finalizeSteps', 'limits', 'maxTotalTokens', 'limits', 'maxTurnDurationMs',
+    'limits', 'maxToolDurationMs'])
 })

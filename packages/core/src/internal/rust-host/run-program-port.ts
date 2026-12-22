@@ -2,7 +2,7 @@ import { executeHost } from "./run-host-executor.ts"
 import type { ChildCapabilities, ChildEffect } from "./run-child.ts"
 import type { ProgramBinding } from "./run-ports.ts"
 import { toolFlow } from "./tool-host-contract.ts"
-import { jsonDescriptorFacts } from "../../primitives/json-check.ts"
+import { reflection } from "../../primitives/json-check.ts"
 import { errorCodeOf, messageOf } from "../../errors/thrown-value.ts"
 import type {
   NestedToolDescriptor, NestedToolPort, NestedToolResult,
@@ -63,9 +63,17 @@ export function runProgramPort(
   const catalog = freezePacket(descriptors)
   const waiters = new Set<(waiting: boolean) => void>()
   const state = {
-    binding, id, capabilities, publication, executeHost, freezePacket, facts: jsonDescriptorFacts,
-    parse, stringify, active: 0, observeWait: undefined, generation: undefined,
+    binding, id, capabilities, publication, freezePacket, reflection,
+    parse, stringify, active: 0,
+    observeWait: undefined as ChildHost["observeWait"] | undefined,
+    generation: undefined as ChildHost["generation"] | undefined,
     plain: (request: string) => request.slice(0, -1) + ',"plainArguments":true}',
+    startChild(name: string, request: string, clock?: string) {
+      const packet = JSON.parse(binding.startProgramChild(id, request, clock)) as Packet
+      // programOpen installs these before the port escapes.
+      return executeHost({ kind: "child", packet, id, binding, name, capabilities, publication,
+        observeWait: state.observeWait!, generation: state.generation! })
+    },
     notify(waiting: boolean) {
       capabilities.wait(waiting)
       for (const listener of waiters) listener(waiting)

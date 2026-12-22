@@ -43,7 +43,7 @@ struct PeerStart<'a> {
     draining: bool,
 }
 
-pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
+pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
     let result = match operation {
         name if name.starts_with("teamPortFacade") => return facade::dispatch(name, input),
         name if name.starts_with("teamPortWorker") => return worker::dispatch(name, input),

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Linux with the Node executable's napi:* uprobes registered. See wire-probe.md.
-// node scripts/perf/crossings.mjs [--prior ARCHIVE] [--out counts.json] [--ceilings limits.json]
+// node scripts/perf/crossings.mjs [--prior ARCHIVE] [--out counts.json] [--detail entries.json] [--ceilings limits.json]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync, writeSync } from 'node:fs'
@@ -22,21 +22,31 @@ const samples = 3
 function instrumentation() {
   let named = 0
   let imports = 0
+  let entries = {}, byEntry = {}
+  let active = '(outside named entries)'
+  function track(label, run) {
+    const outer = active
+    active = label
+    named++
+    entries[label] = (entries[label] ?? 0) + 1
+    try { return run() } finally { active = outer }
+  }
   const seen = new Set()
   function observe(fn, key) {
     return new Proxy(fn, {
       construct(target, args, derived) {
-        named++
-        return Reflect.construct(target, args, derived)
+        return track('new ' + key, () => Reflect.construct(target, args, derived))
       },
       apply(target, receiver, args) {
-        named++
-        const value = Reflect.apply(target, receiver, args)
+        const label = key === 'coreJsGlue'
+          ? args[0] === 'runEffects' ? 'runEffects.' + args[1][0] : 'glue.' + args[0]
+          : key
+        const value = track(label, () => Reflect.apply(target, receiver, args))
         if (key === 'coreJsGlue') {
-          if (['sessionFlow', 'managedFlow'].includes(args[0]) && typeof value === 'function') return observe(value)
+          if (['sessionFlow', 'managedFlow'].includes(args[0]) && typeof value === 'function') return observe(value, args[0] + '.invoke')
           if (args[0] === 'toolFlow' && value && typeof value === 'object') {
             for (const method of Object.keys(value)) {
-              if (typeof value[method] === 'function') value[method] = observe(value[method])
+              if (typeof value[method] === 'function') value[method] = observe(value[method], 'toolFlow.' + method)
             }
           }
         }
@@ -53,7 +63,7 @@ function instrumentation() {
         seen.add(proto)
         for (const [name, desc] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
           if (name !== 'constructor' && typeof desc.value === 'function' && (desc.configurable || desc.writable))
-            Object.defineProperty(proto, name, { ...desc, value: observe(desc.value) })
+            Object.defineProperty(proto, name, { ...desc, value: observe(desc.value, key + '.' + name) })
         }
       }
       result[key] = observe(fn, key)
@@ -65,14 +75,18 @@ function instrumentation() {
       construct(target, args) {
         for (const mod of Object.values(args[1])) {
           for (const [key, fn] of Object.entries(mod)) {
-            if (typeof fn === 'function') mod[key] = (...values) => { imports++; return fn(...values) }
+            if (typeof fn === 'function') mod[key] = (...values) => {
+              imports++
+              byEntry[active] = (byEntry[active] ?? 0) + 1
+              return fn(...values)
+            }
           }
         }
         return Reflect.construct(target, args)
       },
     })
   }
-  return { wrap, watchImports, reset() { imports = named = 0 }, read: () => ({ named, imports }) }
+  return { wrap, watchImports, reset() { imports = named = 0; entries = {}; byEntry = {} }, read: () => ({ named, imports, entries, byEntry }) }
 }
 
 // perf starts disabled. Wait for its acknowledgement at both boundaries.
@@ -143,24 +157,27 @@ function probe(name, prior, required) {
     const [node, ...args] = run('wasm')
     const wasm = JSON.parse(execFileSync(node, args, { timeout: 60000 }))
     assert(wasm.imports > 0 && native.named > 0 && wasm.named > 0)
-    return { native: calls / samples, wasm: wasm.imports, named: { native: native.named, wasm: wasm.named } }
+    return { detail: { native: native.entries, wasm: wasm.entries, imports: wasm.byEntry }, native: calls / samples, wasm: wasm.imports, named: { native: native.named, wasm: wasm.named } }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
 
 function main() {
-  const { values } = parseArgs({ options: { prior: { type: 'string' }, out: { type: 'string' }, ceilings: { type: 'string' } } })
+  const { values } = parseArgs({ options: { detail: { type: 'string' }, prior: { type: 'string' }, out: { type: 'string' }, ceilings: { type: 'string' } } })
   const prior = values.prior ?? process.env.PRIOR
   const required = requiredCounters(prior)
   const counts = {}
   const limits = {}
+  const details = {}
   for (const name of workloads) {
-    const row = probe(name, prior && resolve(prior), required)
+    const { detail, ...row } = probe(name, prior && resolve(prior), required)
+    details[name] = detail
     counts[name] = row
     limits[name] = { native: row.native * 2, wasm: row.wasm * 2 }
   }
   const json = data => JSON.stringify(data, null, 2) + '\n'
+  if (values.detail) writeFileSync(values.detail, json(details))
   if (values.out) writeFileSync(values.out, json(counts))
   if (values.ceilings) writeFileSync(values.ceilings, json(limits))
   process.stdout.write(json(counts))

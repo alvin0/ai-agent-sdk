@@ -119,7 +119,12 @@ impl<J: Js> Live<J> {
         let req = self.message(parts, self.get("deliveryMode")?, js.undefined())?;
         self.method("reserved", "set", &[req.clone(), receipt])?;
         let result = async {
-            let sent = self.method("surface", "sendMessage", from_ref(&req))?;
+            // int32y run-managed-team.ts:269
+            let sent = js.call_labeled(
+                &self.get("surface")?,
+                ("sendMessage", "surface.sendMessage"),
+                from_ref(&req),
+            )?;
             job.wait_result(Ok(sent)).await
         }
         .await;
@@ -143,7 +148,8 @@ impl<J: Js> Live<J> {
             let message = s.message(parts, s.get("deliveryMode")?, signal.clone())?;
             s.method("reserved", "set", &[message.clone(), delivery])?;
             let result = async {
-                let sending = js.call(&send, "call", &[s.get("surface")?, message.clone()])?;
+                // int32y run-managed-team.ts:292
+                let sending = js.call_labeled(&send, ("call", "send.call"), &[s.get("surface")?, message.clone()])?;
                 let wait = s.wait(sending.clone(), s.stopped()?)?;
                 job.wait_result(Ok(wait)).await?;
                 job.wait_result(Ok(sending)).await?;

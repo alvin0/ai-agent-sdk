@@ -10,12 +10,16 @@ pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsRe
     if js.is_undefined(&approve) {
         return Err(js.error("Error", missing("broker")));
     }
+    // int32y run-tool-policy.ts:91
+    let method = js.get_static(&approve, "call")?;
     let call = js.call(&cap, "context", &[args])?;
-    let approval = js.call_static(
-        &approve,
-        "call",
-        &[cap, call, if js.nullish(&reason) { js.undefined() } else { reason }],
-    )?;
+    let approval = js
+        .invoke(
+            &method,
+            &approve,
+            &[cap, call, if js.nullish(&reason) { js.undefined() } else { reason }],
+        )
+        .or_else(|e| js.member_failure(&method, "approve.call", e))?;
     let request = js.get(&approval, "request")?;
     let pending = promise(js, js.get(&approval, "pending")?)?;
     let mapped = js.call(&pending, "then", &[js.get(&owner, "brokerReceipt")?])?;
@@ -98,9 +102,10 @@ pub(super) fn request<J: Js>(js: J, [owner, effect, _]: [J::Value; 3]) -> JsResu
     let cap = js.get_object_static(&owner, "cap")?;
     let call = js.call_static(&cap, "context", &[js.get_object_static(&effect, "args")?])?;
     let reason = js.get_object_static(&effect, "reason")?;
-    js.call_static(
+    // int32y run-tool-policy.ts:152
+    js.call_labeled(
         &handler,
-        "call",
+        ("call", "handler.call"),
         &[policy, call, if js.nullish(&reason) { js.undefined() } else { reason }],
     )
 }
@@ -110,9 +115,10 @@ pub(super) fn denied<J: Js>(js: J, [policy, call, effect]: [J::Value; 3]) -> JsR
     if js.is_undefined(&handler) {
         return Err(js.error("Error", missing("denied")));
     }
-    js.call_static(
+    // int32y run-tool-policy.ts:160
+    js.call_labeled(
         &handler,
-        "call",
+        ("call", "bound(...).call"),
         &[
             policy,
             call,

@@ -12,9 +12,11 @@ fn replace<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
         let call = js.get_object_static(&state, "call")?;
         let parse = js.opt_get(&js.get(&call, "tool")?, "parse")?;
         if !js.is_undefined(&parse) {
-            let _ = js
-                .get_static(&parse, "call")
-                .and_then(|method| js.invoke(&method, &parse, &[js.get(&call, "tool")?, value]));
+            // int32y tool-hook-callback.ts:26. Detached parser errors are ignored.
+            let _ = js.get_static(&parse, "call").and_then(|method| {
+                js.invoke(&method, &parse, &[js.get(&call, "tool")?, value])
+                    .or_else(|e| js.member_failure(&method, "parse.call", e))
+            });
         }
     } else {
         let cap = js.get_object_static(&state, "cap")?;
@@ -59,7 +61,12 @@ pub(super) fn before<J: Js>(js: J, state: J::Value) -> JsResult<J> {
     let cap = js.get_object_static(&state, "cap")?;
     let call = js.call(&cap, "context", &[js.get_object_static(&state, "current")?])?;
     let rewrites = !js.equal(&js.get_object_static(&state, "review")?, &js.boolean(true))
-        && js.truthy(&js.opt_call(&policy, "rewritesArguments", std::slice::from_ref(&call))?);
+        // int32y tool-hook-callback.ts:17
+        && js.truthy(&js.opt_call_labeled(
+            &policy,
+            ("rewritesArguments", "policy.rewritesArguments"),
+            std::slice::from_ref(&call),
+        )?);
     if !rewrites {
         return js.call_static(&state, "plain", &[hook, call]);
     }

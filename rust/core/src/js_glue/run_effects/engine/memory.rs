@@ -57,7 +57,8 @@ impl<J: Js> Run<J> {
         if j.is_undefined(&detached) {
             self.memory_read("memorySnapshot", &[])
         } else {
-            j.call_static(&detached, "snapshot", &[])
+            // int32y run-engine-memory.ts:24
+            j.call_labeled(&detached, ("snapshot", "detached.snapshot"), &[])
         }
     }
     fn memory_render(&self, [max, ..]: Args<J>) -> JsResult<J> {
@@ -66,7 +67,8 @@ impl<J: Js> Run<J> {
         if j.is_undefined(&detached) {
             self.memory_read("memoryRender", &[max])
         } else {
-            j.call_static(&detached, "render", &[max])
+            // int32y run-engine-memory.ts:61
+            j.call_labeled(&detached, ("render", "detached.render"), &[max])
         }
     }
     fn memory_forget(&self, [id, ..]: Args<J>) -> JsResult<J> {
@@ -76,7 +78,8 @@ impl<J: Js> Run<J> {
         let removed = if j.is_undefined(&detached) {
             j.call_static(&self.get("port")?, "memoryForget", args)?
         } else {
-            j.call_static(&detached, "forget", args)?
+            // int32y run-engine-memory.ts:41
+            j.call_labeled(&detached, ("forget", "detached.forget"), args)?
         };
         if j.truthy(&removed) {
             j.call_static(&self.get("published")?, "delete", args)?;
@@ -108,7 +111,8 @@ impl<J: Js> Run<J> {
                 &[self.memory_write("memoryRemember", &[("seed", seed)])?],
             )?
         } else {
-            j.call_static(&detached, "remember", &[seed])?
+            // int32y run-engine-memory.ts:36
+            j.call_labeled(&detached, ("remember", "detached.remember"), &[seed])?
         };
         self.memory_item(item)
     }
@@ -121,7 +125,12 @@ impl<J: Js> Run<J> {
                 &[self.memory_write("memoryCapture", &[("message", message)])?],
             )?
         } else {
-            j.call_static(&detached, "captureOriginalObjective", &[message])?
+            // int32y run-engine-memory.ts:50
+            j.call_labeled(
+                &detached,
+                ("captureOriginalObjective", "detached.captureOriginalObjective"),
+                &[message],
+            )?
         };
         if j.nullish(&item) {
             Ok(j.undefined())
@@ -135,7 +144,12 @@ impl<J: Js> Run<J> {
         if j.is_undefined(&detached) {
             self.memory_write("memoryRewrite", &[("originals", originals), ("rewritten", rewritten)])?;
         } else {
-            j.call_static(&detached, "rewriteCapturedObjective", &[originals, rewritten])?;
+            // int32y run-engine-memory.ts:56
+            j.call_labeled(
+                &detached,
+                ("rewriteCapturedObjective", "detached.rewriteCapturedObjective"),
+                &[originals, rewritten],
+            )?;
         }
         Ok(j.undefined())
     }

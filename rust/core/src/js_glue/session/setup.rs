@@ -25,6 +25,8 @@ pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J>
             &[first, second, join(js, third, fourth)?],
         ),
         "team" => team(js, &first),
+        "peers" => super::managed::peers::open(js, [first, second, third, fourth]),
+        "workerGuards" => super::managed::setup::guards(js, [first, second, third, fourth]),
         "codeMode" => code_mode::configure(js, [first, second, third, fourth]),
         _ => Err(js.error("TypeError", "Unknown agent session setup operation")),
     }

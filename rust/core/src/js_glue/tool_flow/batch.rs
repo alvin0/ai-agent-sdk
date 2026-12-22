@@ -6,6 +6,7 @@ fn abort<J: Js>(js: J, scope: &J::Value, reason: J::Value) -> JsResult<J> {
 }
 
 pub(super) fn drain<J: Js>(js: J, [state, receipt, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let handles = js.get_object_static(&state, "handles")?;
     let scope = js.call_static(&handles, "scope", &[])?;
     let scoped = !js.is_undefined(&scope);
@@ -43,6 +44,7 @@ pub(super) fn drain<J: Js>(js: J, [state, receipt, _]: [J::Value; 3]) -> JsResul
 }
 
 pub(super) fn dispose<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let scope = js.call_static(&js.get_object_static(&state, "handles")?, "scope", &[])?;
     if !js.is_undefined(&scope) {
         let aborted = js.truthy(&js.get_object_static(&js.get_object_static(&scope, "signal")?, "aborted")?);
@@ -59,6 +61,7 @@ pub(super) fn dispose<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J>
 }
 
 pub(super) fn publish<J: Js>(js: J, [s, slot, outcome]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let owner = js.get_object_static(&s, "owner")?;
     let handles = js.get_object_static(&owner, "handles")?;
     let programs = js.get_object_static(&handles, "programs")?;
@@ -87,6 +90,7 @@ pub(super) fn publish<J: Js>(js: J, [s, slot, outcome]: [J::Value; 3]) -> JsResu
 }
 
 pub(super) fn take_slot<J: Js>(js: J, [started, slot, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let key = std::slice::from_ref(&slot);
     let task = js.call_static(&started, "get", key)?;
     if js.is_undefined(&task) {
@@ -97,6 +101,7 @@ pub(super) fn take_slot<J: Js>(js: J, [started, slot, _]: [J::Value; 3]) -> JsRe
 }
 
 pub(super) fn wave<J: Js>(js: J, [timer, run, state]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     if js.is_undefined(&timer) {
         let value = js.invoke(&run, &js.undefined(), &[])?;
         return js.call_static(&state, "resume", &[value, js.get_object_static(&state, "accept")?]);

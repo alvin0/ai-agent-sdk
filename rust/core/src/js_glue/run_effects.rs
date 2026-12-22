@@ -18,6 +18,7 @@ mod projection;
 mod question;
 mod receipts;
 mod resolver;
+mod stream;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match js.text(&js.get_static(args, "0")?).as_deref() {
@@ -85,6 +86,8 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
             | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionConfig" | "endLifecycle"
             | "publication",
         ) => engine::start(js, args, key),
+        Some("rejectedReport") => stream::rejected(js, args),
+        Some(key @ ("abortStream" | "sealStream" | "stopStream")) => stream::failure(js, args, key),
         Some("modelOutcome") => model::outcome(js, args),
         Some("embedding") => embedding::dispatch(js, args),
         Some("lifecycleAdmission") => hooks::lifecycle_admission(js, args),

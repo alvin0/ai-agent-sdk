@@ -190,22 +190,22 @@ export async function performCompaction(
     const messages = deepFreeze(request.messages)
     const summaryRequest = { ...prepared.config, messages, ...options, signal }
     retainSummaryReplay(summaryRequest, messages)
-    const handle = prepared.stream(summaryRequest, context)
-    const iterator = handle[Symbol.asyncIterator]()
-    const cursor = runModelCursor(iterator)
     const reports = requireAgentRuntime().coreJsGlue("summaryDelivery", [{
       bindHandleMethods, route,
       missing: () => sessionDiagnostics().modelReceipt,
-      report: () => ({ report: handle.report }),
-      unsettled: () => ({ value: snapshotUnsettledModelCall(iterator) }),
+      report: () => handle.report,
+      unsettled: () => snapshotUnsettledModelCall(iterator),
       finish: () => effects?.finishScope(),
       commit: (batch: object[], providerSequence: unknown) => commit({ batch, modelReport, providerSequence }),
     }]) as {
       state: { finished: boolean }
-      pull(batch: unknown): Action | { report: typeof handle.report }
+      pull(batch: unknown): Action | { op: "collectReport"; value: typeof handle.report }
       resume(): Action
-      cleanup(settled: boolean): { report: typeof handle.report } | { value: ModelCallReport | undefined } | undefined
+      cleanup(settled: boolean): { op: "collectReport"; value: typeof handle.report } | { op: "unsettled"; value: ModelCallReport | undefined } | undefined
     }
+    const handle = prepared.stream(summaryRequest, context)
+    const iterator = handle[Symbol.asyncIterator]()
+    const cursor = runModelCursor(iterator)
     try {
       const result = await receive<Update>(start, {
         ...ports,
@@ -223,8 +223,8 @@ export async function performCompaction(
         const batch = await applyEffects(signal, [modelBatchSize], max => cursor.pull(max, false, () => {}), results => results?.[0])
         signal.throwIfAborted()
         const step = reports.pull(batch)
-        if (!("report" in step)) return step
-        modelReport = await step.report
+        if (step.op !== "collectReport") return step
+        modelReport = await step.value
         if (modelReport !== undefined) delivery.summaryReport?.(modelReport)
         return reports.resume()
       }
@@ -250,7 +250,7 @@ export async function performCompaction(
         const settled = cleanup === undefined || await waitForSettlement(cleanup, teardownTimeoutMs)
         const receipt = reports.cleanup(settled)
         if (receipt) {
-          modelReport = "report" in receipt ? await receipt.report : receipt.value
+          modelReport = receipt.op === "collectReport" ? await receipt.value : receipt.value
           if (modelReport !== undefined) delivery.summaryReport?.(modelReport)
         }
         if (!settled) {

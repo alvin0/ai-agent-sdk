@@ -32,6 +32,8 @@ mod launch;
 mod lease;
 mod linked;
 mod opening;
+mod profiles;
+mod projection;
 mod storage;
 mod stream;
 mod tools;
@@ -60,9 +62,12 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "reset" | "cancel" | "close" => {
             flow.lease(&method, owner, (a, b))
         }
+        "profileFacts" => flow.profile_facts(&owner, &a),
+        "profile" => flow.resolve_profile(&owner),
         "linkedMemory" => flow.linked_memory(owner),
         "instructions" => flow.instructions(&owner, a),
         "synthesis" => flow.synthesis(owner, a, b),
+        "teamPorts" => super::managed::ports::ports(js, flow.host, owner),
         "teamCatalog" => flow.team_catalog(owner, a),
         "broker" => flow.broker(&owner),
         "compaction" => flow.compaction(&owner),
@@ -127,7 +132,11 @@ impl<J: Js> Flow<J> {
         self.map("states", "get", std::slice::from_ref(owner))
     }
     fn profile(&self, owner: &J::Value) -> JsResult<J> {
-        self.h("sessionProfile", std::slice::from_ref(owner))
+        if self.js.owns_slot(&self.host, "profiles")? {
+            self.resolve_profile(owner)
+        } else {
+            self.h("sessionProfile", std::slice::from_ref(owner))
+        }
     }
     fn field(&self, owner: &J::Value, key: &str) -> JsResult<J> {
         self.js.get(&self.profile(owner)?, key)
@@ -245,7 +254,10 @@ impl<J: Js> Flow<J> {
                 if js.nullish(&name) {
                     name = js.get(&definition, "id")?;
                 }
-                let value = js.invoke(&read, &target, &[name])?;
+                // int32y agent-session-system-instructions.ts:24
+                let value = js
+                    .invoke(&read, &target, &[name])
+                    .or_else(|e| js.member_failure(&read, "team.team.instructionsFor", e))?;
                 let text = self.h("interpolate", &[value])?;
                 self.h(
                     "agentPolicy",

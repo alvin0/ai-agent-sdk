@@ -51,6 +51,14 @@ pub(super) fn registry<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("store", store),
         ("middleware", middleware),
         ("dispatch", read("dispatch")?),
+        (
+            "adapter",
+            js.entry("registry-live-adapter", |js, args| lookup(js, args, false))?,
+        ),
+        (
+            "transport",
+            js.entry("registry-live-transport", |js, args| lookup(js, args, true))?,
+        ),
     ])?;
     js.call_static(&get("registries")?, "set", &[get("owner")?, ports])?;
     Ok(state)
@@ -78,4 +86,77 @@ fn registry_plan<J: Js>(js: J, host: &J::Value, args: &J::Value) -> JsResult<J> 
         plan
     };
     Ok(plan)
+}
+
+// Re-read live middleware and adapter members on each lookup. An adapter can
+// invalidate the fast path without replacing its registry entry.
+fn lookup<J: Js>(js: J, [ports, provider, class]: [J::Value; 3], transport: bool) -> JsResult<J> {
+    use crate::js_glue::iterable::for_each_until;
+    let selectors = js.opt_get_static(&ports, "dispatch")?;
+    if !js.truthy(&ports) || !js.truthy(&selectors) {
+        return Ok(js.undefined());
+    }
+    let middleware = js.get_static(&ports, "middleware")?;
+    if !js.equal(
+        &js.get_static(&middleware, "length")?,
+        &js.get_static(&selectors, "middleware")?,
+    ) {
+        return Ok(js.undefined());
+    }
+    let store = js.get_static(&ports, "store")?;
+    // run-engine-registry.ts:55
+    let registration = js.call_labeled(&store, ("get", "ports.store.get"), &[provider])?;
+    if !js.truthy(&registration) {
+        return Ok(js.undefined());
+    }
+    let mut eligible = true;
+    for_each_until(js, &js.get_static(&selectors, "absent")?, |key| {
+        eligible = js.is_undefined(&js.get(&registration, &js.text(&key).unwrap_or_default())?);
+        Ok(eligible)
+    })?;
+    if !eligible {
+        return Ok(js.undefined());
+    }
+    if !transport {
+        let adapter = js.get_static(&registration, "adapter")?;
+        for_each_until(js, &js.get_static(&selectors, "methods")?, |key| {
+            let name = js.text(&key).unwrap_or_default();
+            let method = js.get(&adapter, &name)?;
+            eligible = js.equal(&method, &js.get(&js.get_static(&class, "prototype")?, &name)?);
+            Ok(eligible)
+        })?;
+        return Ok(if eligible { adapter } else { js.undefined() });
+    }
+    transport_port(js, ports, registration, selectors)
+}
+fn transport_port<J: Js>(js: J, ports: J::Value, registration: J::Value, selectors: J::Value) -> JsResult<J> {
+    let object = js.get_static(&js.global()?, "Object")?;
+    let get_proto = js.get_static(&object, "getPrototypeOf")?;
+    // run-engine-registry.ts:73
+    let prototype = js
+        .invoke(&get_proto, &object, &[js.get_static(&registration, "adapter")?])
+        .or_else(|e| js.member_failure(&get_proto, "Object.getPrototypeOf", e))?;
+    let symbol = js.get_static(&js.global()?, "Symbol")?;
+    let get_marker = js.get_static(&symbol, "for")?;
+    // run-engine-registry.ts:74
+    let marker = js
+        .invoke(&get_marker, &symbol, &[js.get_static(&selectors, "marker")?])
+        .or_else(|e| js.member_failure(&get_marker, "Symbol.for", e))?;
+    if !js.truthy(&prototype) {
+        return Ok(js.undefined());
+    }
+    // run-engine-registry.ts:75
+    let descriptor = js.call_labeled(
+        &js.get_static(&js.global()?, "Object")?,
+        ("getOwnPropertyDescriptor", "Object.getOwnPropertyDescriptor"),
+        &[prototype, marker],
+    )?;
+    if !js.equal(&js.opt_get_static(&descriptor, "value")?, &js.boolean(true)) {
+        return Ok(js.undefined());
+    }
+    js.record_static(&[
+        ("registration", registration),
+        ("state", js.get_static(&ports, "state")?),
+        ("store", js.get_static(&ports, "store")?),
+    ])
 }

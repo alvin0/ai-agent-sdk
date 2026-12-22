@@ -30,10 +30,27 @@ impl Limit {
     }
 }
 
+fn schema_bounds() -> [f64; 6] {
+    use crate::tool::limits::{
+        SCHEMA_ARRAY_ITEMS, SCHEMA_BYTES, SCHEMA_DEPTH, SCHEMA_FIELDS, SCHEMA_KEY_BYTES, SCHEMA_NODES,
+    };
+    [
+        SCHEMA_NODES,
+        SCHEMA_DEPTH,
+        SCHEMA_ARRAY_ITEMS,
+        SCHEMA_FIELDS,
+        SCHEMA_KEY_BYTES,
+        SCHEMA_BYTES,
+    ]
+    .map(f64::from)
+}
+
 struct Snapshot<J: Js> {
     js: J,
     limits: J::Value,
     bound: J::Value,
+    exceeded: Option<Limit>,
+    invalid: bool,
     nodes: f64,
     schema: Option<[f64; 6]>,
     seen: J::Value,
@@ -48,6 +65,8 @@ pub(super) fn snapshot<J: Js>(js: J, [value, limits, bound]: [J::Value; 3], obje
         js,
         limits,
         bound,
+        exceeded: None,
+        invalid: false,
         nodes: 0.0,
         schema: None,
         seen: js.new_instance("Set", &[])?,
@@ -68,13 +87,26 @@ pub(super) fn snapshot<J: Js>(js: J, [value, limits, bound]: [J::Value; 3], obje
 }
 
 impl<J: Js> Snapshot<J> {
+    fn invalid(&mut self, message: &str) -> J::Error {
+        self.invalid = true;
+        self.js.error("TypeError", message)
+    }
+
     /// Reject when `observed > limits[key]`, or require a supplied bound check to return true.
-    fn check(&self, limit: Limit, observed: f64) -> JsResult<J, ()> {
+    fn check(&mut self, limit: Limit, observed: f64) -> JsResult<J, ()> {
         let js = self.js;
         let (key, message) = limit.spec();
         if let Some(bounds) = self.schema {
-            return if bounds.get(limit as usize).is_some_and(|max| observed > *max) {
-                Err(js.error("TypeError", message))
+            // int32y schema-snapshot.ts:42-46. User bounds stop the walk.
+            // Fixed violations are classified afterwards in receipt order.
+            let index = limit as usize;
+            if schema_bounds().get(index).is_some_and(|max| observed > *max)
+                && self.exceeded.is_none_or(|earlier| index < earlier as usize)
+            {
+                self.exceeded = Some(limit);
+            }
+            return if bounds.get(index).is_some_and(|max| observed > *max) {
+                Err(self.invalid("Invalid JSON snapshot facts"))
             } else {
                 Ok(())
             };
@@ -86,7 +118,7 @@ impl<J: Js> Snapshot<J> {
                 None => {
                     let value = js.invoke(&self.number, &js.undefined(), &[maximum])?;
                     js.numeric(&value)
-                        .ok_or_else(|| js.error("TypeError", "Invalid JSON snapshot limit"))?
+                        .ok_or_else(|| self.invalid("Invalid JSON snapshot limit"))?
                 }
             };
             observed.partial_cmp(&maximum) != Some(std::cmp::Ordering::Greater)
@@ -99,11 +131,7 @@ impl<J: Js> Snapshot<J> {
             )?;
             js.equal(&decided, &js.boolean(true))
         };
-        if accepted {
-            Ok(())
-        } else {
-            Err(js.error("TypeError", message))
-        }
+        if accepted { Ok(()) } else { Err(self.invalid(message)) }
     }
 
     fn clone_value(&mut self, input: J::Value, depth: f64) -> JsResult<J> {
@@ -114,10 +142,10 @@ impl<J: Js> Snapshot<J> {
         match js.type_of(&input) {
             Type::Null | Type::Boolean | Type::String => Ok(input),
             Type::Number if js.numeric(&input).is_some_and(f64::is_finite) => Ok(input),
-            Type::Number => Err(js.error("TypeError", "JSON number must be finite")),
+            Type::Number => Err(self.invalid("JSON number must be finite")),
             _ if js.is_array(&input)? => self.guarded(input, depth, true),
             Type::Object => self.guarded(input, depth, false),
-            _ => Err(js.error("TypeError", "JSON data contains an unsupported value")),
+            _ => Err(self.invalid("JSON data contains an unsupported value")),
         }
     }
 
@@ -128,11 +156,11 @@ impl<J: Js> Snapshot<J> {
             let prototype = js.call_static(&self.object, "getPrototypeOf", std::slice::from_ref(&source))?;
             let plain = js.get_static(&self.object, "prototype")?;
             if !js.equal(&prototype, &plain) && js.type_of(&prototype) != Type::Null {
-                return Err(js.error("TypeError", "JSON object must be plain"));
+                return Err(self.invalid("JSON object must be plain"));
             }
         }
         if js.truthy(&js.call_static(&self.seen, "has", std::slice::from_ref(&source))?) {
-            return Err(js.error("TypeError", "JSON data is cyclic"));
+            return Err(self.invalid("JSON data is cyclic"));
         }
         js.call_static(&self.seen, "add", std::slice::from_ref(&source))?;
         let result = if array {
@@ -151,7 +179,7 @@ impl<J: Js> Snapshot<J> {
             .numeric(&length)
             .filter(|count| js.type_of(&length) == Type::Number && safe_index(*count));
         let Some(count) = count else {
-            return Err(js.error("TypeError", ARRAY_BOUND));
+            return Err(self.invalid(ARRAY_BOUND));
         };
         self.check(Limit::ArrayItems, count)?;
         let result = js.array(&[])?;
@@ -169,15 +197,15 @@ impl<J: Js> Snapshot<J> {
         let js = self.js;
         let keys = js.elements(&js.call_static(&self.reflect, "ownKeys", std::slice::from_ref(source))?)?;
         if keys.iter().any(|key| js.type_of(key) != Type::String) {
-            return Err(js.error("TypeError", FIELD_BOUND));
+            return Err(self.invalid(FIELD_BOUND));
         }
-        let fields = u32::try_from(keys.len()).map_err(|_| js.error("TypeError", FIELD_BOUND))?;
+        let fields = u32::try_from(keys.len()).map_err(|_| self.invalid(FIELD_BOUND))?;
         self.check(Limit::ObjectFields, f64::from(fields))?;
         let result = js.call_static(&self.object, "create", &[js.null()])?;
         for key in keys {
             let bytes = js
                 .utf8_bytes(&key)
-                .ok_or_else(|| js.error("TypeError", "Invalid JSON object key"))?;
+                .ok_or_else(|| self.invalid("Invalid JSON object key"))?;
             self.check(Limit::KeyBytes, bytes)?;
             let item = self.own_data(source, key.clone())?;
             let item = self.clone_value(item, depth + 1.0)?;
@@ -187,14 +215,14 @@ impl<J: Js> Snapshot<J> {
     }
 
     /// An own data property value; missing slots and accessors are rejected.
-    fn own_data(&self, source: &J::Value, key: J::Value) -> JsResult<J> {
+    fn own_data(&mut self, source: &J::Value, key: J::Value) -> JsResult<J> {
         let js = self.js;
         let descriptor = js.call_static(&self.object, "getOwnPropertyDescriptor", &[source.clone(), key])?;
         if js.is_undefined(&descriptor) {
-            return Err(js.error("TypeError", "JSON arrays must not be sparse"));
+            return Err(self.invalid("JSON arrays must not be sparse"));
         }
         if !js.has(&descriptor, "value")? {
-            return Err(js.error("TypeError", "JSON data must not use accessors"));
+            return Err(self.invalid("JSON data must not use accessors"));
         }
         js.get_static(&descriptor, "value")
     }
@@ -208,34 +236,23 @@ fn safe_index(count: f64) -> bool {
 /// Use the same descriptor walk for tools, with the intrinsics captured by
 /// the module and fixed Rust bounds. No schema values cross as JSON.
 pub(super) fn schema<J: Js>(js: J, [input, limits, definition]: [J::Value; 3], hooks: J::Value) -> JsResult<J> {
-    use crate::tool::limits::{
-        SCHEMA_ARRAY_ITEMS, SCHEMA_BYTES, SCHEMA_DEPTH, SCHEMA_FIELDS, SCHEMA_KEY_BYTES, SCHEMA_NODES,
-    };
     use Limit::{ArrayItems, Bytes, Depth, KeyBytes, Nodes, ObjectFields};
-    let mut bounds = [
-        SCHEMA_NODES,
-        SCHEMA_DEPTH,
-        SCHEMA_ARRAY_ITEMS,
-        SCHEMA_FIELDS,
-        SCHEMA_KEY_BYTES,
-        SCHEMA_BYTES,
-    ]
-    .map(f64::from);
+    let mut bounds = schema_bounds();
     if !js.is_undefined(&limits) {
         for (limit, bound) in [Nodes, Depth, ArrayItems, ObjectFields, KeyBytes, Bytes]
             .into_iter()
             .zip(&mut bounds)
         {
             let maximum = js.get_static(&limits, limit.spec().0)?;
-            if let Some(n) = js.numeric(&maximum) {
-                *bound = bound.min(n);
-            }
+            *bound = js.numeric(&maximum).unwrap_or(f64::NAN);
         }
     }
     let mut capture = Snapshot {
         js,
         limits,
         bound: js.undefined(),
+        exceeded: None,
+        invalid: false,
         nodes: 0.,
         schema: Some(bounds),
         seen: js.new_instance("Set", &[])?,
@@ -243,35 +260,94 @@ pub(super) fn schema<J: Js>(js: J, [input, limits, definition]: [J::Value; 3], h
         reflect: hooks.clone(),
         number: js.undefined(),
     };
-    let snapshot = capture.clone_value(input, 0.)?;
-    let text = js.call_static(&hooks, "stringify", std::slice::from_ref(&snapshot))?;
-    capture.check(Bytes, js.utf8_bytes(&text).unwrap_or(f64::INFINITY))?;
-    if js.type_of(&snapshot) != Type::Object || js.is_array(&snapshot)? {
-        return Err(js.error("TypeError", "Expected a JSON object"));
+    // Clear a pending host exception before reading the definition facts.
+    // Only foreign throws defer to definition errors. Schema violations win.
+    let snapshot = (|| {
+        let snapshot = capture.clone_value(input, 0.)?;
+        let text = js.call_static(&hooks, "stringify", std::slice::from_ref(&snapshot))?;
+        capture.check(Bytes, js.utf8_bytes(&text).unwrap_or(f64::INFINITY))?;
+        if js.type_of(&snapshot) != Type::Object || js.is_array(&snapshot)? {
+            return Err(capture.invalid("Expected a JSON object"));
+        }
+        Ok(snapshot)
+    })();
+    if let Some(limit) = capture.exceeded {
+        if let Err(error) = snapshot {
+            js.caught(error)?;
+        }
+        return Err(js.error("TypeError", limit.spec().1));
     }
-    publish(js, snapshot, definition)
+    let snapshot = match snapshot {
+        Ok(value) => Ok(value),
+        Err(error) if capture.invalid => return Err(error),
+        Err(error) => Err(js.caught(error)?),
+    };
+    if js.is_undefined(&definition) {
+        return snapshot.map_err(|cause| js.throw(cause));
+    }
+    publish(js, snapshot, definition, hooks)
 }
 
-fn publish<J: Js>(js: J, snapshot: J::Value, definition: J::Value) -> JsResult<J> {
-    let mut output = false;
-    let mut control = false;
-    if !js.is_undefined(&definition) {
-        let words = js.get_static(&definition, "facts")?;
-        let mut facts = [0; 12];
-        facts[0] = 10;
-        for (key, word) in ["9", "10", "11"].into_iter().zip(&mut facts[9..]) {
-            *word = crate::js_glue::executor_codec::effect_id(js, &js.get_static(&words, key)?)?;
-        }
-        if !crate::tool::definition::schema_facts(&facts).is_empty() {
-            return Err(js.throw(js.call_static(&definition, "invalid", &[])?));
-        }
-        output = js.truthy(&js.get_static(&definition, "output")?);
-        control = js.truthy(&js.get_static(&definition, "control")?);
+// Descriptor errors precede foreign throws. Scalar validation comes last,
+// after the optional output schema has been snapshotted and branded.
+fn publish<J: Js>(js: J, snapshot: Result<J::Value, J::Value>, definition: J::Value, hooks: J::Value) -> JsResult<J> {
+    use crate::tool::definition::{admit_tool, schema_facts};
+
+    let invalid = || {
+        js.call_static(&definition, "invalid", &[])
+            .map_or_else(|error| error, |value| js.throw(value))
+    };
+    // Unpack the twelve nibbles in reverse capture order into the existing
+    // four-descriptors-per-word schema receipt.
+    let packed = js.numeric(&js.get_static(&definition, "facts")?).ok_or_else(invalid)?;
+    if !safe_index(packed) || packed >= 281_474_976_710_656.0 {
+        return Err(invalid());
     }
-    let verdict = js.record_static(&[
-        ("kind", js.string("publish")),
-        ("snapshotOutput", js.boolean(output)),
-        ("markControl", js.boolean(control)),
-    ])?;
-    js.record_static(&[("snapshot", snapshot), ("verdict", verdict)])
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "Validated integral 48-bit descriptor packet"
+    )]
+    let mut tags = packed as u64;
+    let mut facts = [0; 12];
+    facts[0] = 10;
+    for word in facts[9..].iter_mut().rev() {
+        for _ in 0..4 {
+            *word = (*word << 8) | (tags & 15) as u32;
+            tags >>= 4;
+        }
+    }
+    if !schema_facts(&facts).is_empty() {
+        return Err(invalid());
+    }
+    let parameters = snapshot.map_err(|cause| js.throw(cause))?;
+    let mut output = js.get_static(&definition, "outputSchema")?;
+    if !js.is_undefined(&output) {
+        output = schema(js, [output, js.undefined(), js.undefined()], hooks)?;
+        js.call_static(&definition, "markCapturedOutputSchema", std::slice::from_ref(&output))?;
+    }
+    let [name, description, duration, tokens, control] = js.read_slots(
+        &definition,
+        ["name", "description", "timeoutMs", "maxOutputTokens", "control"],
+    )?;
+    let deadline = admit_tool(
+        &js.text(&name).ok_or_else(invalid)?,
+        &js.text(&description).ok_or_else(invalid)?,
+        js.numeric(&duration),
+        js.numeric(&tokens),
+    );
+    if deadline < 0.0 {
+        return Err(invalid());
+    }
+    let timeout = if deadline == 0.0 {
+        js.undefined()
+    } else {
+        js.number(deadline)
+    };
+    let tool = js.call_static(&definition, "publish", &[parameters, timeout, output])?;
+    if js.truthy(&control) {
+        js.call_static(&definition, "markControl", &[tool])
+    } else {
+        Ok(tool)
+    }
 }

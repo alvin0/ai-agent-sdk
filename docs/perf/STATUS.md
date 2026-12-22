@@ -6,11 +6,12 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 
 | | |
 |---|---|
-| Last committed integration | int32y `85f6a890` (gate int46 green, committed locally 2026-12-21) |
-| Candidate | int33b (int33a1 + runtime-4b a1a7f798 + wire probe 94cca01c; ABI 952). The correctness gate runs as int48; it cannot be committed while the perf stop holds |
-| Handwritten core TS (primary) | **8,686** (int32y: 11,976) |
-| Debt (secondary) | 2,722 |
-| Core ABI | 952 (int33b); lanes use arch 949, wire 950, runtime 951 |
+| Last committed integration | int48 `0e4b23c0` (int33b; gate int48 green, committed 2026-12-21) |
+| Gated, awaiting commit approval | int33d (gate int49 green, smoke 1.2–1.65× int32y) and int33e `dd2e71d9` = int33d + arch-5 + runtime-6; ABI 965; gate int50 green; smoke 1.17–1.79× int32y and 0.81–1.15× int33d |
+| In review / rework | arch-6 `e79635c2` (−268; diagnostics fix arch-6b pending), wire-5+6 `b115fa32` (bindings: 4 D1 defects, rework wire-6b), runtime-7 (worker admission redesign approved) |
+| Handwritten core TS (primary) | **8,202** at int33e (int33d: 8,929; int48: 8,686; int32y: 11,976). Every chunk must be net ≥ −250. |
+| Debt (secondary) | 2,677 (int33e) |
+| Core ABI | 965 (int33e) |
 
 ## Performance stop (2026-12-21)
 
@@ -40,7 +41,15 @@ Ceiling = 2× the int32y count, in [crossing-ceilings.json](crossing-ceilings.js
 - wrapped agent: native +178%, WASM +422% vs int32y (arch).
 - team-12: native 5,969 after the runtime-4 cuts (runtime). Recheck against the baseline.
 
-## Open defects
+## Open defects (int33d)
+
+| Defect | Owner | Plan |
+|---|---|---|
+| WASM primordials are captured lazily (Reflect object) or read live (Reflect.apply, JSON via glue). A patched global splits native and WASM. | wire | Root fix: capture eagerly at WASM init (in progress) |
+| record_static uses set semantics (native single field, WASM Reflect.set) instead of define | wire | Root fix in progress |
+| WASM is_instance has no OrdinaryHasInstance fallback | wire | In progress |
+
+## Open defects (older)
 
 | Defect | Owner | Status |
 |---|---|---|

@@ -197,7 +197,6 @@ impl Js for Web {
         }
         let method = self.get_static(target, key)?;
         self.invoke(&method, target, args)
-            .or_else(|e| self.member_failure(&method, key, e))
     }
 
     fn observe_promise(self, value: JsValue, [fulfilled, rejected]: [JsValue; 2]) -> JsResult<Self, ()> {

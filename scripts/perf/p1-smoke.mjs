@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Integration smoke only. Run once without --record to check the previous
-// integration, then with --record to advance the baseline on a clean run.
+// node scripts/perf/p1-smoke.mjs --prior ARCHIVE [--record]
+// Stored results are evidence only. Every comparison measures both carriers.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -15,28 +15,51 @@ const cases = { 'agent-3x4': 3, 'team-3': 3, 'program-4': 5, 'tool-dispatch': 32
 const rounds = Number(process.env.P1_AGENT_ROUNDS ?? 5)
 assert(Number.isSafeInteger(rounds) && rounds > 0, 'P1_AGENT_ROUNDS must be a positive integer')
 
+function median(rows) {
+  const sorted = rows.toSorted((a, b) => a - b)
+  return (sorted[Math.floor((rows.length - 1) / 2)] + sorted[Math.floor(rows.length / 2)]) / 2
+}
+
+async function batch(job, iterations) {
+  let total = 0
+  for (let i = 0; i < iterations; i++) {
+    const start = performance.now()
+    const result = await job.measure()
+    total += performance.now() - start
+    job.check(result)
+  }
+  assert(Number.isFinite(total) && total > 0)
+  return total / iterations
+}
+
 async function sample(backend, prior) {
+  assert(prior, 'Missing --prior archive')
   globalThis.fetch = () => { throw new Error('offline fixture attempted fetch') }
-  const sdk = await loadSdk(backend, undefined, prior)
+  const control = await loadSdk(backend, undefined, prior)
+  const candidate = await loadSdk(backend)
   const times = {}
   for (const [name, iterations] of Object.entries(cases)) {
-    const job = await fixture(name, sdk, prior ?? root)
+    const jobs = []
     try {
-      const rows = []
-      for (let round = -1; round < rounds; round++) {
-        let total = 0
-        for (let i = 0; i < iterations; i++) {
-          const start = performance.now()
-          const result = await job.measure()
-          total += performance.now() - start
-          job.check(result)
+      jobs.push(await fixture(name, control, prior))
+      jobs.push(await fixture(name, candidate, root))
+      assert.equal(jobs[0].expected, jobs[1].expected, name)
+      const pairs = []
+      for (let round = -2; round < rounds; round++) {
+        const pair = []
+        for (const side of round % 2 ? [1, 0] : [0, 1]) {
+          pair[side] = await batch(jobs[side], iterations)
         }
-        if (round >= 0) rows.push(total / iterations)
+        if (round >= 0) pairs.push(pair)
       }
-      rows.sort((a, b) => a - b)
-      times[name] = (rows[Math.floor((rounds - 1) / 2)] + rows[Math.floor(rounds / 2)]) / 2
+      times[name] = {
+        prior: median(pairs.map(([a]) => a)),
+        current: median(pairs.map(([, b]) => b)),
+        ratio: median(pairs.map(([a, b]) => b / a)),
+        pairs,
+      }
     } finally {
-      await job.close()
+      await Promise.all(jobs.map(job => job.close()))
     }
   }
   console.log(JSON.stringify(times))
@@ -46,26 +69,20 @@ function compare() {
   const { values } = parseArgs({ options: {
     record: { type: 'boolean' }, prior: { type: 'string' }, baseline: { type: 'string' },
   } })
-  const path = resolve(values.baseline ?? resolve(root, 'docs/perf/p1-smoke.json'))
-  const before = values.record && !existsSync(path) ? null : JSON.parse(readFileSync(path, 'utf8'))
+  assert(values.prior, 'Usage: node scripts/perf/p1-smoke.mjs --prior ARCHIVE [--record]')
   const current = {}
   let regressed = false
   for (const backend of ['native', 'wasm']) {
-    const args = [fileURLToPath(import.meta.url), '--worker', backend]
-    if (values.prior) args.push(resolve(values.prior))
-    const times = JSON.parse(execFileSync(process.execPath, args, { timeout: 270000 }))
-    current[backend] = times
-    for (const name of Object.keys(cases)) {
-      const value = times[name]
-      const previous = before ? before[backend][name] : value
-      assert(Number.isFinite(previous) && previous > 0 && Number.isFinite(value) && value > 0, name)
-      const ratio = value / previous
+    const args = [fileURLToPath(import.meta.url), '--worker', backend, resolve(values.prior)]
+    current[backend] = JSON.parse(execFileSync(process.execPath, args, { timeout: 270000 }))
+    for (const [name, { prior, current: value, ratio }] of Object.entries(current[backend])) {
       if (ratio > 1.5) regressed = true
-      console.log(backend, name, value.toFixed(4), 'ms/op', before ? ratio.toFixed(3) + 'x' : 'initial', ratio > 1.5 ? 'REGRESSION' : '')
+      console.log(backend, name, prior.toFixed(4), '→', value.toFixed(4), 'ms/op', ratio.toFixed(3) + 'x', ratio > 1.5 ? 'REGRESSION' : '')
     }
   }
   if (regressed) process.exitCode = 1
-  else if (values.record) {
+  if (values.record) {
+    const path = resolve(values.baseline ?? resolve(root, 'docs/perf/p1-smoke.json'))
     const temp = path + '.' + process.pid + '.tmp'
     writeFileSync(temp, JSON.stringify(current, null, 2) + '\n')
     renameSync(temp, path)

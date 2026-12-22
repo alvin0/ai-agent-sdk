@@ -36,7 +36,8 @@ fn failure<J: Js>(js: J, hooks: &J::Value, key: &str, detail: J::Value) -> JsRes
 }
 
 fn blocked<J: Js>(js: J, [context, policy, _]: [J::Value; 3]) -> JsResult<J> {
-    let reply = js.opt_call(&policy, "rewritesArguments", &[context])?;
+    // int32y preparation-effects.ts:30
+    let reply = js.opt_call_labeled(&policy, ("rewritesArguments", "policy.rewritesArguments"), &[context])?;
     let permission = js.get_static(&policy, "permission")?;
     Ok(if js.nullish(&reply) {
         js.boolean(!js.is_undefined(&permission))
@@ -60,7 +61,8 @@ fn classify<J: Js>(js: J, options: &J::Value, tool: &J::Value, context: &J::Valu
     if js.is_undefined(&js.get_static(tool, "isConcurrencySafe")?) {
         return Ok(js.string(label("/preparation/unclassified")));
     }
-    let mode = match js.call_static(tool, "isConcurrencySafe", &[args]) {
+    // int32y preparation-effects.ts:35
+    let mode = match js.call_labeled(tool, ("isConcurrencySafe", "tool.isConcurrencySafe"), &[args]) {
         Ok(v) if js.equal(&v, &js.boolean(true)) => "parallel",
         Ok(_) => "exclusive",
         Err(error) => {
@@ -93,7 +95,8 @@ fn arguments<J: Js>(
     if js.is_undefined(&js.get_static(tool, "parse")?) {
         return Ok(Ok(value));
     }
-    match js.call_static(tool, "parse", &[value]) {
+    // int32y preparation-effects.ts:60
+    match js.call_labeled(tool, ("parse", "tool.parse"), &[value]) {
         Ok(args) => Ok(Ok(args)),
         Err(error) => {
             let mut cause = js.caught(error)?;
@@ -107,6 +110,7 @@ fn arguments<J: Js>(
 }
 
 pub(super) fn effects<J: Js>(js: J, [options, hooks, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let read = |key| js.get_static(&options, key);
     let catalog = read("catalog")?;
     let request = read("call")?;
@@ -117,7 +121,8 @@ pub(super) fn effects<J: Js>(js: J, [options, hooks, _]: [J::Value; 3]) -> JsRes
     let name = js.get_static(&request, "toolName")?;
     let id = js.get_static(&request, "callId")?;
     let raw = js.get_static(&request, "rawArguments")?;
-    let tool = js.call_static(&catalog, "get", std::slice::from_ref(&name))?;
+    // int32y preparation-effects.ts:44
+    let tool = js.call_labeled(&catalog, ("get", "catalog.get"), std::slice::from_ref(&name))?;
     let result = if js.is_undefined(&tool) {
         Err(failure(js, &hooks, "missing", name.clone())?)
     } else {
@@ -149,19 +154,26 @@ pub(super) fn effects<J: Js>(js: J, [options, hooks, _]: [J::Value; 3]) -> JsRes
     js.record_static(&[("options", options), ("context", context), ("mode", mode)])
 }
 
-pub(super) fn call<J: Js>(js: J, [request, tool, _]: [J::Value; 3]) -> JsResult<J> {
+pub(super) fn call<J: Js>(js: J, [request, tool, parse_json]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let reject = |key, detail| js.record_static(&[("error", js.record_static(&[(key, detail)])?)]);
     if js.is_undefined(&tool) {
         return reject("missing", js.get_static(&request, "toolName")?);
     }
     let decode = || {
-        let text = js.call_static(&js.get_static(&request, "rawArguments")?, "trim", &[])?;
+        // int32y tool-arguments.ts:24
+        let text = js.call_labeled(
+            &js.get_static(&request, "rawArguments")?,
+            ("trim", "call.rawArguments.trim"),
+            &[],
+        )?;
         let raw = if js.truthy(&text) {
             text
         } else {
             js.string(label("/emptyArguments"))
         };
-        js.call_static(&live(js, "JSON")?, "parse", &[raw])
+        // int32y tool-arguments.ts:25
+        js.invoke(&parse_json, &js.undefined(), &[raw])
     };
     let value = match decode() {
         Ok(value) => value,
@@ -169,7 +181,8 @@ pub(super) fn call<J: Js>(js: J, [request, tool, _]: [J::Value; 3]) -> JsResult<
     };
     let parse = || {
         if js.truthy(&js.get_static(&tool, "parse")?) {
-            js.call_static(&tool, "parse", &[value])
+            // int32y tool-arguments.ts:30
+            js.call_labeled(&tool, ("parse", "tool.parse"), &[value])
         } else {
             Ok(value)
         }
@@ -215,7 +228,8 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
     };
     let result = js.record_static(&[("error", detail), ("additionalContext", extra)])?;
     if !cancel {
-        match js.opt_call(&get("tool")?, "meta", &[js.undefined(), get("args")?]) {
+        // int32y tool-arguments.ts:48
+        match js.opt_call_labeled(&get("tool")?, ("meta", "tool.meta"), &[js.undefined(), get("args")?]) {
             Ok(meta) => js.set_static(&result, "meta", &meta)?,
             Err(error) => {
                 js.caught(error)?;

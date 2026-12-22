@@ -47,7 +47,12 @@ impl<J: Js> Flow<J> {
             self.refresh_catalog(&catalog)?
         };
         if operation == "request" {
-            let request = js.opt_call(&source, "experimentalForRequest", tail)?;
+            // int32y run-team-catalog.ts:104
+            let request = js.opt_call_labeled(
+                &source,
+                ("experimentalForRequest", "application?.experimentalForRequest"),
+                tail,
+            )?;
             if !js.nullish(&request) {
                 source = request;
             }
@@ -86,7 +91,13 @@ impl<J: Js> Flow<J> {
         let mut list = if js.nullish(&view.source) {
             js.undefined()
         } else {
-            js.call(&view.source, if schemas { "schemas" } else { "names" }, &[])?
+            // int32y run-team-catalog.ts:80-81
+            let member = if schemas {
+                ("schemas", "source?.schemas")
+            } else {
+                ("names", "source?.names")
+            };
+            js.call_labeled(&view.source, member, &[])?
         };
         if js.nullish(&list) {
             list = js.array(&[])?;
@@ -116,7 +127,13 @@ impl<J: Js> Flow<J> {
                 .elements(&self.visible_controls(&view.allowed, js.array(names)?)?)?
                 .is_empty();
         let found = if accessible && !js.nullish(&view.source) {
-            js.call(&view.source, if operation == "get" { "get" } else { "has" }, names)?
+            // int32y run-team-catalog.ts:71,77,85
+            let member = match operation {
+                "get" => ("get", "application(...)?.get"),
+                "has" => ("has", "application(...)?.has"),
+                _ => ("has", "app?.has"),
+            };
+            js.call_labeled(&view.source, member, names)?
         } else {
             js.undefined()
         };
@@ -132,7 +149,8 @@ impl<J: Js> Flow<J> {
                 let concurrent = !js.is_undefined(&js.opt_get(&js.call(&map, "get", names)?, "isConcurrencySafe")?);
                 let mode = if concurrent { "parallel" } else { "exclusive" };
                 if js.equal(&found, &js.boolean(true)) {
-                    js.call(&view.source, "executionMode", args)
+                    // int32y run-team-catalog.ts:87
+                    js.call_labeled(&view.source, ("executionMode", "app.executionMode"), args)
                 } else {
                     Ok(js.string(mode))
                 }

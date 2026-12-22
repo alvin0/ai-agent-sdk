@@ -1,6 +1,6 @@
 //! Finish a session hook wave on the same stack unless admission suspends.
 use super::{Args, Js, JsResult, Run};
-use crate::js_glue::callback::member;
+
 use crate::js_glue::iterable;
 impl<J: Js> Run<J> {
     pub(super) fn end_lifecycle(&self) -> JsResult<J> {
@@ -18,7 +18,8 @@ impl<J: Js> Run<J> {
             return Err(j.error("Error", "Missing lifecycle termination binding"));
         }
         let parse = self.live_method("JSON", "parse")?;
-        let call = member(j, &end, "call")?;
+        // int32y run-lifecycle-admission.ts:35
+        let call = j.get_static(&end, "call")?;
         let stringify = self.live_method("JSON", "stringify")?;
         let input = j.record_static(&[
             ("reason", reason),
@@ -31,7 +32,9 @@ impl<J: Js> Run<J> {
                 },
             ),
         ])?;
-        let packet = call(&[engine, stringify(input)?])?;
+        let packet = j
+            .invoke(&call, &end, &[engine, stringify(input)?])
+            .or_else(|e| j.member_failure(&call, "endLifecycle.call", e))?;
         let effect = parse(packet)?;
         if j.equal(&effect, &j.null()) {
             return Ok(j.undefined());
@@ -50,10 +53,13 @@ impl<J: Js> Run<J> {
     fn publish_end(&self, [reply, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let finish = self.get("finish")?;
-        let call = member(j, &finish, "call")?;
+        // int32y run-lifecycle-admission.ts:42
+        let call = j.get_static(&finish, "call")?;
         let stringify = self.live_method("JSON", "stringify")?;
         let input = j.record_static(&[("id", self.field("effect", "id")?), ("reply", reply)])?;
-        let packet = call(&[self.get("engine")?, stringify(input)?])?;
+        let packet = j
+            .invoke(&call, &finish, &[self.get("engine")?, stringify(input)?])
+            .or_else(|e| j.member_failure(&call, "finishLifecycle.call", e))?;
         let [publish, conversation] = j.read_slots(&self.state, ["publish", "conversationId"])?;
         if j.is_undefined(&publish) {
             return Ok(j.undefined());

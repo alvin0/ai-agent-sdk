@@ -1,17 +1,24 @@
 type Work<Completion> = Completion | Promise<Completion>
 
+type Receiver<T, R, C> = ((values: T[] | undefined) => Work<R>)
+  | { complete(packet: C, values: T[] | undefined): Work<R> }
+
+function deliver<T, R, C>(receiver: Receiver<T, R, C>, values: T[] | undefined, packet?: C) {
+  return typeof receiver === "function" ? receiver(values) : receiver.complete(packet!, values)
+}
+
 /** Feed one issued batch back to the engine, preserving its order and interruption point. */
 export function applyEffects<Effect, Completion, Publication, Context = undefined>(
   signal: AbortSignal,
   effects: readonly Effect[],
   perform: (effect: Effect, context?: Context) => Work<Completion>,
-  apply: (completions: Completion[] | undefined) => Work<Publication>,
+  apply: Receiver<Completion, Publication, Context>,
   context?: Context,
 ): Publication | Promise<Publication> {
-  if (signal.aborted) return apply(undefined)
+  if (signal.aborted) return deliver(apply, undefined, context)
   const replies = effects.length === 1 ? [perform(effects[0]!, context)] : effects.map(effect => perform(effect, context))
   if (replies.length === 1 ? !(replies[0] instanceof Promise) : replies.every(reply => !(reply instanceof Promise))) {
-    return apply(signal.aborted ? undefined : replies as Completion[])
+    return deliver(apply, signal.aborted ? undefined : replies as Completion[], context)
   }
   return new Promise<Publication>((resolve, reject) => {
     let waiting = true
@@ -24,7 +31,7 @@ export function applyEffects<Effect, Completion, Publication, Context = undefine
     const send = (completed?: Completion[]) => {
       if (!claim()) return
       try {
-        resolve(apply(signal.aborted ? undefined : completed))
+        resolve(deliver(apply, signal.aborted ? undefined : completed, context))
       } catch (error) {
         reject(error)
       }

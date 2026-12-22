@@ -154,7 +154,12 @@ impl<J: Js> Run<J> {
     }
     fn capture(&self, effect: &J::Value, paired: bool) -> JsResult<J, Option<J::Value>> {
         let j = self.js;
-        let captured = j.opt_call(&self.get("direct")?, "captureRequestCatalog", &[self.get("runSignal")?])?;
+        // int32y run-engine-effects.ts:230
+        let captured = j.opt_call_labeled(
+            &self.get("direct")?,
+            ("captureRequestCatalog", "direct?.captureRequestCatalog"),
+            &[self.get("runSignal")?],
+        )?;
         if j.is_undefined(&captured) {
             return Err(j.error("Error", "Missing request catalog capability"));
         }

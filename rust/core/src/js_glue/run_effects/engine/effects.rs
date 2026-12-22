@@ -6,20 +6,22 @@ impl<J: Js> Run<J> {
     pub(super) fn effects(&self) -> JsResult<J> {
         let j = self.js;
         self.put("abortedBeforeModelDispatch", &j.boolean(false))?;
-        self.put("perform", &self.bind(Self::perform)?)?;
+        let perform = bind_pair!(self, perform)?;
+        self.put("perform", &perform)?;
         let data = j.record_static(&[
             ("errors", self.get("errors")?),
             ("reports", self.get("reports")?),
-            ("perform", self.get("perform")?),
+            ("perform", perform),
             ("signal", self.get("runSignal")?),
             ("observer", self.get("observer")?),
             ("bindRunLogger", self.get("bindRunLogger")?),
-            ("publishDetached", self.bind(Self::detached)?),
+            ("publishDetached", bind_pair!(self, detached)?),
             ("modelHost", self.model_host()?),
-            ("stamp", self.bind(Self::stamp)?),
+            ("stamp", self.clock_sample()?),
+            ("publicationScope", super::publication::classifier(j)?),
             ("beginObservationScope", self.field("model", "beginObservationScope")?),
             ("takeObservationReceipt", self.field("model", "takeObservationReceipt")?),
-            ("estimateUsage", self.bind(Self::estimate)?),
+            ("estimateUsage", bind_pair!(self, estimate)?),
             ("resume", self.bind(Self::resume_effects)?),
             (
                 "takeBackground",
@@ -32,9 +34,9 @@ impl<J: Js> Run<J> {
                     }
                 })?,
             ),
-            ("projectProgramTools", self.bind(Self::project)?),
-            ("retireToolTimers", self.bind(Self::retire)?),
-            ("markModelDispatchAbort", self.bind(Self::mark_abort)?),
+            ("projectProgramTools", bind_pair!(self, project)?),
+            ("retireToolTimers", bind_pair!(self, retire)?),
+            ("markModelDispatchAbort", bind_pair!(self, mark_abort)?),
         ])?;
         self.host("effectView", &[data.clone(), self.state.clone()])?;
         j.set_static(
@@ -51,7 +53,7 @@ impl<J: Js> Run<J> {
                 )
             })?,
         )?;
-        j.set_static(&data, "close", &self.bind(Self::close_ports)?)?;
+        j.set_static(&data, "close", &bind_pair!(self, close_ports)?)?;
         Ok(data)
     }
     fn model_host(&self) -> JsResult<J> {
@@ -82,16 +84,16 @@ impl<J: Js> Run<J> {
             ("observer", present(&observer)),
         ])
     }
-    fn stamp(&self, _: Args<J>) -> JsResult<J> {
+    // Both private clock samplers are receiver-independent. Capture the
+    // selected handle, not a trampoline that re-reads the run on every step.
+    fn clock_sample(&self) -> JsResult<J> {
         let j = self.js;
         let work = self.get("work")?;
-        if !j.nullish(&work) {
-            let stamp = j.call_static(&work, "sample", &[])?;
-            if !j.nullish(&stamp) {
-                return Ok(stamp);
-            }
+        if j.nullish(&work) {
+            self.field("host", "runStamp")
+        } else {
+            j.get_static(&work, "sample")
         }
-        self.host("workStamp", &[j.boolean(false)])
     }
     fn estimate(&self, [input, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -205,6 +207,7 @@ impl<J: Js> Run<J> {
         {
             self.close_policy()?;
             self.put("policy", &j.undefined())?;
+            self.put("issueCapability", &self.field("capabilities", "perform")?)?;
         }
         match j.text(&get("kind")?).as_deref() {
             Some("resolveProgramContexts") => j.record_static(&[

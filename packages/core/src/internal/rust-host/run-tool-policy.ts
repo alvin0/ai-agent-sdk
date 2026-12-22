@@ -52,11 +52,29 @@ export function toolPolicyPort(
     mailbox.post({ kind: "failure", error: capabilities.error(error) })
   }
 
-  function open(request: number, scope: number, receipt: PolicyReceipt) {
-    return new Promise<PreToolDecision>((resolve, reject) => {
-      waiting.set(request, { scope, resolve, reject })
-      mailbox.post(receipt)
-    })
+  let nextRequest = 0
+  function invoke(
+    { epoch, invocation }: Extract<PolicyEffect, { kind: "invoke" }>,
+    callback: ToolInterceptor, invocationPort: Before,
+  ) {
+    function enter(updated?: number) {
+      const request = nextRequest++
+      return new Promise<PreToolDecision>((resolve, reject) => {
+        waiting.set(request, { scope: epoch, resolve, reject })
+        const receipt: PolicyReceipt = { kind: "enter", epoch, invocation, request }
+        if (updated !== undefined) receipt.updated = updated
+        mailbox.post(receipt)
+      })
+    }
+    const next = () => invocationPort.enter(enter)
+    function finish(verdict: Verdict) {
+      mailbox.post({ kind: "return", epoch, invocation, ...invocationPort.finish(verdict) })
+    }
+    function reject(error: unknown) { finish({ kind: "failure", error: capabilities.error(error) }) }
+    try {
+      const pending = Promise.resolve(invocationPort.hook.call(callback, invocationPort.input, next))
+      watch(pending.then(value => finish({ kind: "decision", value }), reject))
+    } catch (error) { reject(error) }
   }
 
   async function permission(effect: Extract<PolicyEffect, { kind: "permission" }>) {
@@ -70,8 +88,7 @@ export function toolPolicyPort(
   }
 
   const owner = {
-    wrap(invoke: () => unknown) { return { next: () => invoke() }.next },
-    policies, cap: capabilities, mailbox, waiting, open, before: beforeInvocation, nextRequest: 0, permission, deny, watch, failed, retained: [],
+    policies, cap: capabilities, mailbox, waiting, invoke, before: beforeInvocation, permission, deny, watch, failed, retained: [],
     answer: undefined, hookArgs: undefined, brokerReceipt,
     track(task: Promise<void>) { watch(task.catch(failed)) },
     fatal(message: string, code: string) { failed(ToolError.fatal(message, code)) },
@@ -80,6 +97,9 @@ export function toolPolicyPort(
     },
   }
   return {
+    packet({ id, actions }: { id: number; actions: PolicyEffect[] }) {
+      return resumeHost(this.perform(actions), receipts => ({ kind: "toolPolicy", id, receipts }))
+    },
     perform(actions: readonly PolicyEffect[]): PolicyReceipt[] | Promise<PolicyReceipt[]> {
       return toolFlow("perform", owner, actions)
     },

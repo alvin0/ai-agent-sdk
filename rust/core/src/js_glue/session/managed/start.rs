@@ -8,14 +8,16 @@ impl<J: Js> Live<J> {
         (captured, engine): (&J::Value, J::Value),
     ) -> JsResult<J> {
         let js = self.team.js;
-        let options = js.get(captured, "options")?;
+        let options = js.get_object_static(captured, "options")?;
         self.put("options", options.clone())?;
-        self.put("admission", js.get(captured, "admission")?)?;
-        self.put("labels", js.get(&self.host("queueBindings", &[])?, "facade")?)?;
+        self.put("admission", js.get_object_static(captured, "admission")?)?;
+        self.put(
+            "labels",
+            js.get_object_static(&self.host("queueBindings", &[])?, "facade")?,
+        )?;
         let engine = js.construct(&engine, &[])?;
         self.put("engine", engine.clone())?;
-        let memory = js.get(&options, "memory")?;
-        let board = js.get(&options, "messageBoard")?;
+        let [memory, board] = js.read_slots(&options, ["memory", "messageBoard"])?;
         if self.flag("store")? {
             self.put("memory", self.host("memoryHost", &[engine.clone(), memory, board])?)?;
         }
@@ -23,11 +25,11 @@ impl<J: Js> Live<J> {
             "teamObservers",
             &[self.get("delivery")?, options.clone(), self.plan("observers")?],
         )?;
-        self.put("reportWorker", js.get(&observers, "reportWorker")?)?;
+        self.put("reportWorker", js.get_object_static(&observers, "reportWorker")?)?;
         self.put(
             "leadInvocation",
-            js.call(
-                &js.get(&observers, "leadInvocation")?,
+            js.call_static(
+                &js.get_object_static(&observers, "leadInvocation")?,
                 "bind",
                 &[js.undefined(), self.get("leadName")?],
             )?,
@@ -41,15 +43,15 @@ impl<J: Js> Live<J> {
             "progress",
             self.host("teamProgressEffects", &[engine, self.get("observers")?])?,
         )?;
-        let definition = js.get(&options, "lead")?;
+        let definition = js.get_object_static(&options, "lead")?;
         let lead = js.invoke(
-            &js.get(&definition, "createSession")?,
+            &js.get_object_static(&definition, "createSession")?,
             &definition,
             &[self.host("leadSessionOptions", &[options.clone(), self.get("binding")?])?],
         )?;
         self.put("lead", lead.clone())?;
         self.put("setup", self.host("captureWorkerSetup", &[options, lead, source])?)?;
-        self.put("ignore", js.get(&self.team.host, "ignore")?)?;
+        self.put("ignore", js.get_object_static(&self.team.host, "ignore")?)?;
         self.connect()?;
         self.controls()?;
         let actions = self.actions()?;
@@ -80,6 +82,17 @@ impl<J: Js> Live<J> {
                 self.field("progress", "perform")?,
                 notify,
             ],
+        )?;
+        self.put(
+            "setupPort",
+            self.host(
+                "setupPort",
+                &[
+                    js.get(&team, "workerSetup")?,
+                    self.get("setup")?,
+                    self.get("reportWorker")?,
+                ],
+            )?,
         )?;
         self.put("team", team)?;
         self.put("opened", self.host("runStamp", &[])?)?;
@@ -198,13 +211,7 @@ impl<J: Js> Live<J> {
         js.call(&js.global_value("Object")?, "assign", &[owner.clone(), fields])
     }
     pub(super) fn dispatch(&self, args: &[J::Value]) -> JsResult<J> {
-        let js = self.team.js;
-        for observer in js.elements(&self.call("listeners", &[])?)? {
-            if let Err(e) = js.invoke(&observer, &js.undefined(), &[self.arg(args, 0)]) {
-                js.caught(e)?;
-            }
-        }
-        self.empty()
+        self.call("notify", &[self.arg(args, 0), self.get("ignore")?])
     }
     pub(super) fn event(&self, value: &J::Value) -> JsResult<J> {
         if self.team.js.truthy(&self.field("observers", "size")?) {
@@ -215,9 +222,7 @@ impl<J: Js> Live<J> {
     pub(super) fn timeline(&self, events: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         if !js.nullish(events) && js.truthy(&self.field("observers", "size")?) {
-            for event in js.elements(events)? {
-                self.event(&event)?;
-            }
+            self.call("notifyGroup", &[events.clone(), self.get("ignore")?])?;
         }
         self.empty()
     }

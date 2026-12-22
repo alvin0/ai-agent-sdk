@@ -1,5 +1,6 @@
-import { memberError } from "../../../packages/core/src/internal/rust-runtime/member-error.ts"
-import { expect, it } from "vitest"
+import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
+import { beforeEach, expect, it } from "vitest"
+import { sourceDiagnostics } from "./source-diagnostics.ts"
 import { effectReceipt } from "../../../packages/core/src/internal/rust-host/run-effect-binding.ts"
 import { defineTool, type ToolDefinition } from "../../../packages/core/src/agent/tool/definition.ts"
 import { ToolRegistry } from "../../../packages/core/src/agent/tool/registry.ts"
@@ -9,8 +10,11 @@ import { beforeInvocation, toolPolicyPort } from "../../../packages/core/src/int
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
 import { settleTools } from "../../../packages/core/src/internal/rust-host/run-tool-batch.ts"
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
-import { concurrency, execute } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
+import { AgentSdkError } from "../../../packages/core/src/errors/agent-sdk-error.ts"
+import { concurrency, execute, prepare as prepareEngineCall } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
+
+beforeEach(sourceDiagnostics)
 
 const tool = { name: "read", parameters: {}, description: "Read", execute: () => 1 }
 const call = { callId: "call" as ToolCallRequest["callId"], toolName: "read", rawArguments: "{}" }
@@ -358,9 +362,7 @@ it("preserves non-callable diagnostics without reading the member twice", async 
   const handler = { get call() { return read() } }
   const expectedCall = directFailure(() => handler.call())
   reads = 0
-  // Runtime installation can select a minified copy. Pin lexical names in source only.
-  expect(directFailure(() => memberError(17, "call", true))).toBe(expectedCall)
-  expect(await permissionError(handler)).toBeInstanceOf(TypeError)
+  expect(String(await permissionError(handler))).toBe(expectedCall)
   expect({ reads, calls }).toEqual({ reads: 1, calls: 0 })
 
   const policy = { before: unexpected, get rewritesArguments() { return read() } }
@@ -369,7 +371,133 @@ it("preserves non-callable diagnostics without reading the member twice", async 
   reads = 0
   const expected = directFailure(() => policy.rewritesArguments())
   reads = 0
-  expect(directFailure(() => memberError(17, "rewritesArguments", true))).toBe(expected)
-  expect(() => beforeInvocation(policy as unknown as ToolInterceptor, caps, effect)).toThrow(TypeError)
+  expect(directFailure(() => beforeInvocation(policy as unknown as ToolInterceptor, caps, effect))).toBe(expected)
   expect({ reads, calls }).toEqual({ reads: 1, calls: 0 })
+})
+
+
+it("identifies the failing decode expression", () => {
+  expect(prepareEngineCall({ ...call, rawArguments: 17 } as unknown as ToolCallRequest, tool))
+    .toEqual({ error: { decode: "call.rawArguments.trim is not a function" } })
+  const parse = JSON.parse
+  let result
+  try {
+    JSON.parse = 42 as unknown as typeof parse
+    result = prepareEngineCall(call, tool)
+  } finally {
+    JSON.parse = parse
+  }
+  expect(result).toEqual({ error: { decode: "JSON.parse is not a function" } })
+})
+
+it.each([false, true])("matches int32y schema error precedence with execute present = %s", execute => {
+  function rejected(parameters: unknown) {
+    try {
+      defineTool({ name: "read", description: "Read", parameters, ...(execute ? { execute: tool.execute } : {}) } as ToolDefinition)
+    } catch (error) {
+      expect(error).toBeInstanceOf(AgentSdkError)
+      expect(error).toMatchObject({ code: "INVALID_TOOL", message: "tool definition is invalid" })
+      return (error as Error).cause
+    }
+    throw new Error("expected admission failure")
+  }
+  let reads = 0
+  const trap = new Error("schema trap")
+  const parameters = new Proxy({}, { ownKeys() { reads++; throw trap } })
+  expect(rejected(parameters)).toBe(execute ? trap : undefined)
+  expect(reads).toBe(1)
+  const large = rejected({ description: "x".repeat(5_000_000) })
+  expect(large).toBeInstanceOf(TypeError)
+  expect(large).toHaveProperty("message", "JSON data exceeds its byte bound")
+  const scalar = rejected(42)
+  expect(scalar).toBeInstanceOf(TypeError)
+  expect(scalar).toHaveProperty("message", "Expected a JSON object")
+})
+
+it("identifies the source expression for each non-callable policy hook", async () => {
+  const errors: unknown[] = []
+  const policy = { before: {}, after: {} } as unknown as ToolInterceptor
+  await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], errors, undefined, unexpected)
+  expect(String(errors.shift())).toBe("TypeError: callback.call is not a function")
+  const port = toolPolicyPort([policy], {
+    context: () => context, replace: unexpected, error: cause => errors.push(cause) - 1, getError: id => errors[id],
+  })
+  await port.perform([{ kind: "invoke", args: 0, invocation: 1, epoch: 1 as Epoch, policy: 0, review: false }])
+  expect(String(errors[0])).toBe("TypeError: invocationPort.hook.call is not a function")
+})
+
+it("preserves model-facing parser text and the catalog receiver", () => {
+  const prepare = (catalog: unknown) => prepareToolCall({ catalog: catalog as ToolRegistry, signal, position, call })
+  expect(directFailure(() => prepare({ get: 42 }))).toBe("TypeError: catalog.get is not a function")
+  const result = prepare({ get: () => ({ ...tool, parse: 42 }) })
+  expect(result.argumentFailure?.error.message).toBe("invalid arguments: tool.parse is not a function")
+  expect(result.argumentFailure?.content).toEqual([{ type: "text", text: "Error: invalid arguments: tool.parse is not a function" }])
+})
+
+it("uses the engine's Reflect.apply TypeError for an unlabeled non-function", () => {
+  const options = { call, catalog: { get: () => tool }, position, signal }
+  for (const method of [undefined, 42, {}]) {
+    const expected = directFailure(() => Reflect.apply(method as () => void, undefined, []))
+    const hooks = { materializeToolArgument: () => ({}), position: method }
+    expect(directFailure(() => toolFlow("prepareEffects", options, hooks))).toBe(expected)
+  }
+})
+
+it("walks to the explicit schema limits before checking the fixed receipt", () => {
+  const limits = { maxNodes: 5000, maxDepth: 8, maxObjectFields: 4, maxArrayItems: 1025, maxKeyBytes: 16, maxBytes: 50000 }
+  const reads: string[] = []
+  const items = new Proxy(Array.from({ length: 1025 }, () => 1), {
+    getOwnPropertyDescriptor(target, key) {
+      reads.push(String(key))
+      return Reflect.getOwnPropertyDescriptor(target, key)
+    },
+  })
+  expect(directFailure(() => snapshotToolSchema({ items }, limits))).toBe("TypeError: JSON array exceeds its bound")
+  expect(reads.at(-1)).toBe("1024")
+  expect(reads).toHaveLength(1026)
+  expect(directFailure(() => snapshotToolSchema({ items: [1] }, { ...limits, maxArrayItems: 0 })))
+    .toBe("TypeError: Invalid JSON snapshot facts")
+})
+
+it("checks every descriptor tag and admits scalar bounds after output capture", () => {
+  for (const key of [
+    "execute", "parse", "render", "meta", "isConcurrencySafe", "experimentalProgramContext",
+    "timeoutMs", "maxOutputTokens", "budgetExempt", "awaitsPerson", "completionExempt", "omitResultValue",
+  ]) {
+    expect(() => defineTool({ ...tool, [key]: "invalid" })).toThrow("tool definition is invalid")
+  }
+  const cause = new Error("output walk")
+  const experimentalOutputSchema = new Proxy({}, { ownKeys() { throw cause } })
+  try {
+    defineTool({ ...tool, timeoutMs: 0, experimentalOutputSchema })
+    expect.fail("invalid definition was published")
+  } catch (error) {
+    expect(error).toBeInstanceOf(AgentSdkError)
+    expect((error as Error).cause).toBe(cause)
+  }
+  const result = defineTool({ ...tool, timeoutMs: 3_000_000_000, maxOutputTokens: 12 })
+  expect(result.timeoutMs).toBe(2_147_483_647)
+  expect(result.maxOutputTokens).toBe(12)
+  expect(Object.isFrozen(result)).toBe(true)
+  expect(Object.hasOwn(defineTool(tool), "timeoutMs")).toBe(false)
+})
+
+it.each([false, true])("frees the detached continuation after mailbox delivery (resume throws %s)", async fail => {
+  const port = runToolAround([], {
+    context: unexpected, getError: unexpected, fault: unexpected,
+    execute: async () => ({ kind: "timedOut" as const }),
+  })
+  const events: unknown[] = []
+  const failure = new Error("resume failed")
+  const task = port.finishDetached({
+    resume(packet) {
+      events.push(JSON.parse(packet))
+      if (fail) throw failure
+      return JSON.stringify({ actions: [], done: true })
+    },
+    free() { events.push("free") },
+  }, { id: 1, actions: [{ kind: "execute", slot: 2, args: 0, invocation: 4 }], done: false }, signal)
+  if (fail) await expect(task).rejects.toBe(failure)
+  else await expect(task).resolves.toBeUndefined()
+  expect(events).toEqual([[{ slot: 2, receipt: { kind: "body", invocation: 4, outcome: { kind: "timedOut" } } }], "free"])
 })

@@ -23,18 +23,19 @@ impl<J: Js> Run<J> {
             j.set_static(&ctx, "terminalCheckpointOwner", &j.string("agent-run"))?;
             self.put("context", &ctx)?;
         }
-        self.put("reports", &j.array(&[])?)?;
+        let reports = j.array(&[])?;
+        self.put("reports", &reports)?;
         self.put("openedModel", &j.boolean(false))?;
         let port = j.record_static(&[
             ("dispatch", self.bind(Self::dispatch)?),
             ("pull", self.bind(|s, [id, ms, ..]| s.pull(id, ms))?),
-            ("reports", self.get("reports")?),
+            ("reports", reports),
             ("invocationContextForProvider", self.bind(|s, _| s.provider_context())?),
-            ("beginObservationScope", self.bind(Self::begin)?),
-            ("takeObservationReceipt", self.bind(Self::end)?),
-            ("bindRunLogger", self.bind(Self::logger)?),
+            ("beginObservationScope", bind_pair!(self, begin)?),
+            ("takeObservationReceipt", bind_pair!(self, end)?),
+            ("bindRunLogger", bind_pair!(self, logger)?),
             ("closeForFailure", self.bind(Self::close_failure)?),
-            ("interrupted", self.bind(Self::interrupt)?),
+            ("interrupted", bind_pair!(self, interrupt)?),
             (
                 "close",
                 self.bind(|s, _| s.host("disposeModel", &[s.take("stream")?, s.get("signal")?]))?,

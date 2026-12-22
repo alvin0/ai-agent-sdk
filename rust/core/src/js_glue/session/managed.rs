@@ -5,8 +5,10 @@ mod close;
 mod control;
 mod lifetime;
 mod mail;
+pub(super) mod peers;
+pub(super) mod ports;
 mod roster;
-mod setup;
+pub(super) mod setup;
 mod spawn;
 mod start;
 mod wait;
@@ -230,7 +232,10 @@ impl<J: Js> Live<J> {
         if self.team.js.nullish(signal) {
             self.empty()
         } else {
-            self.team.js.call(signal, "throwIfAborted", &[])
+            // int32y run-managed-team.ts:295,444,462,549
+            self.team
+                .js
+                .call_labeled(signal, ("throwIfAborted", "signal?.throwIfAborted"), &[])
         }
     }
     fn member(&self, name: &J::Value) -> JsResult<J> {

@@ -12,7 +12,7 @@ The [control](wire-int32y.json) used the archived int32y dist and matching carri
 
 ## Integration smoke
 
-Run `node scripts/perf/p1-smoke.mjs` with built carriers. Each backend runs in its own process, with the same offline fixture checks as the crossing probe. The measurement is the median of round means in milliseconds per operation. Set `P1_AGENT_ROUNDS` to override the small default. A strict threshold breach fails the comparison and keeps the old baseline. Pass `--record` to initialize or advance the baseline on success, and `--baseline PATH` to test recording separately. The initial baseline uses the previous integrated int32y archive. A deliberately low temporary baseline failed and remained byte-identical. A passing comparison updated the temporary file.
+The original stored-baseline comparison is superseded. See [wire recovery](wire-perf-profile.md) for the required interleaved archive comparison.
 
 ## Candidate report
 

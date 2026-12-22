@@ -27,16 +27,10 @@ impl<J: Js> Flow<J> {
             ("overlay", js.boolean(!js.is_undefined(&js.get(d, "instructions")?))),
         ])
     }
-    pub(super) fn command(
-        &self,
-        d: &J::Value,
-        frame: &Prepared<J::Value>,
-        (slots, effects): (&J::Value, &J::Value),
-    ) -> JsResult<J> {
+    pub(super) fn command(&self, d: &J::Value, frame: &Prepared<J::Value>, slots: &J::Value) -> JsResult<J> {
         let js = self.js;
         let request = &frame.model.request;
         let run = &frame.setup.run;
-        let ids = &frame.ids;
         let owner = &frame.setup.owner;
         let definition = &frame.setup.definition;
         let route = if self.flag(run, "model")? {
@@ -62,14 +56,18 @@ impl<J: Js> Flow<J> {
         } else {
             js.undefined()
         };
+        // Stamp before the optional span and the source capture.
+        let lifecycle = self.lifecycle(d, frame)?;
+        let effects = js.get(d, "effects")?;
+        let ids = js.get(d, "ids")?;
         let command = js.record(&[
-            ("modelHost", js.get(effects, "modelHost")?),
+            ("modelHost", js.get(&effects, "modelHost")?),
             ("input", js.get(d, "input")?),
             ("runId", js.get(d, "runId")?),
-            ("traceId", js.get(ids, "traceId")?),
-            ("reportTraceId", js.get(ids, "reportTraceId")?),
-            ("lifecycle", self.lifecycle(d, frame)?),
-            ("stamp", js.call(effects, "stamp", &[])?),
+            ("traceId", js.get(&ids, "traceId")?),
+            ("reportTraceId", js.get(&ids, "reportTraceId")?),
+            ("lifecycle", lifecycle),
+            ("stamp", js.call(&effects, "stamp", &[])?),
             (
                 "spanId",
                 if publish {

@@ -2,19 +2,15 @@ import { bindToolMethod, captured } from '../../agent/tool/callback-binding.ts'
 import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import { isGeneratedControl, markControl } from '../../agent/tool/generated-control.ts'
 import { markCapturedOutputSchema } from '../../agent/tool/output-schema-tree.ts'
-import { captureSchema, snapshotToolSchema } from '../../agent/tool/schema-snapshot.ts'
-import { definitionHeader, definitionFailure, admitScalars, invalid } from './tool-definition-checks.ts'
+import { captureSchema } from '../../agent/tool/schema-snapshot.ts'
+import { definitionHeader, definitionFailure, invalid } from './tool-definition-checks.ts'
 
 // Descriptor tags follow tool::definition::schema_facts. Methods can be
 // inherited. Scalar descriptors are captured without invoking accessors.
 function captureBehavior(source: object) {
-  const facts = new Uint32Array(12)
-  let cursor = 0
-  function record(fact: number) {
-    const word = 9 + (cursor >> 2)
-    facts[word] = facts[word]! | (fact << (8 * (cursor & 3)))
-    cursor++
-  }
+  // Twelve four-bit descriptor tags fit exactly in one JS number.
+  let facts = 0
+  function record(tag: number) { facts = facts * 16 + tag }
   function callback(name: string) {
     const method: unknown = Reflect.get(source, name)
     record(method === undefined ? 1 : typeof method === 'function' ? 2 : 5)
@@ -51,23 +47,21 @@ export function admitTool<A>(source: ToolDefinition<A>): ToolDefinition<A> {
     if (header.kind === 'reuse') return source
     const { name, description, parameters: input, outputSchema } = header
     const { facts, fields: values } = captureBehavior(source)
-    const { snapshot: parameters, verdict } = captureSchema(input, undefined, {
-      facts, invalid, output: outputSchema !== undefined, control: isGeneratedControl(source),
-    })
-    let output
-    if (verdict.snapshotOutput) {
-      output = snapshotToolSchema(outputSchema)
-      markCapturedOutputSchema(output)
-    }
-    values.timeoutMs = admitScalars(name, description, values)
-    values.experimentalOutputSchema = output
-    const result: Record<string, unknown> = { name, description, parameters }
-    for (const key of Object.keys(values) as (keyof typeof values)[]) {
-      if (values[key] !== undefined) result[key] = values[key]
-    }
-    const tool = Object.freeze(result) as unknown as ToolDefinition<A>
-    captured.add(tool)
-    return verdict.markControl ? markControl(tool) : tool
+    return captureSchema(input, undefined, {
+      facts, invalid, outputSchema, control: isGeneratedControl(source), name, description,
+      timeoutMs: values.timeoutMs, maxOutputTokens: values.maxOutputTokens, markCapturedOutputSchema, markControl,
+      publish(parameters: unknown, timeoutMs: unknown, output: unknown) {
+        values.timeoutMs = timeoutMs
+        values.experimentalOutputSchema = output
+        const result: Record<string, unknown> = { name, description, parameters }
+        for (const key of Object.keys(values) as (keyof typeof values)[]) {
+          if (values[key] !== undefined) result[key] = values[key]
+        }
+        const tool = Object.freeze(result) as unknown as ToolDefinition<A>
+        captured.add(tool)
+        return tool
+      },
+    }) as ToolDefinition<A>
   } catch (cause) {
     throw definitionFailure(cause)
   }

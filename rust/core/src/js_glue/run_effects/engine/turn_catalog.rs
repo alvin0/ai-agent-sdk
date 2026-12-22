@@ -58,6 +58,10 @@ impl<J: Js> Run<J> {
         let [bytes, forced] = j.read_slots(&self.state, ["bytes", "forcedSystem"])?;
         let name = j.entry("turnSchemaName", |j, [tool, ..]| j.get_static(&tool, "name"))?;
         let names = j.call_static(tools, "map", &[name])?;
+        // Mapping may observe tool getters even when there is no byte cap.
+        if j.is_undefined(&bytes) {
+            return j.object();
+        }
         let state = j.record_static(&[
             ("host", self.field("host", "inputHost")?),
             ("bytes", bytes),
@@ -71,6 +75,9 @@ impl<J: Js> Run<J> {
     fn request_limit(&self, request: J::Value) -> JsResult<J> {
         let j = self.js;
         let [bytes, forced] = j.read_slots(&self.state, ["bytes", "forcedSystem"])?;
+        if j.is_undefined(&bytes) {
+            return Ok(bytes);
+        }
         let state = j.record_static(&[
             ("host", self.field("host", "inputHost")?),
             ("bytes", bytes),
@@ -102,12 +109,12 @@ impl<J: Js> Run<J> {
         j.record_static(&[
             ("capture", if capture { j.boolean(true) } else { j.undefined() }),
             ("limit", limit),
-            ("source", self.bind(Self::turn_source)?),
-            ("plainSource", self.bind(Self::plain_source)?),
+            ("source", bind_pair!(self, turn_source)?),
+            ("plainSource", bind_pair!(self, plain_source)?),
             (
                 "captureRequestCatalog",
                 if capture {
-                    self.bind(Self::capture_request)?
+                    bind_pair!(self, capture_request)?
                 } else {
                     j.undefined()
                 },
@@ -124,7 +131,8 @@ impl<J: Js> Run<J> {
         if j.nullish(&source) {
             Ok(j.undefined())
         } else {
-            j.call_static(&source, "get", &[name])
+            // int32y run-turn-policy.ts:53
+            j.call_labeled(&source, ("get", "source?.get"), &[name])
         }
     }
     fn plain_source(&self, [name, ..]: Args<J>) -> JsResult<J> {

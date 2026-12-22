@@ -124,10 +124,7 @@ impl<J: Js> Flow<J> {
             "defineProperty",
             &[owner.clone(), js.string("options"), js.record(&[("value", options)])?],
         )?;
-        self.h(
-            "installManagedOptions",
-            &[owner, js.get(&state, "managedConfiguration")?],
-        )?;
+        self.replace_profile(&owner, js.get(&state, "managedConfiguration")?)?;
         Ok(js.undefined())
     }
 }
@@ -136,7 +133,7 @@ impl<J: Js> Flow<J> {
     pub(super) fn begin(&self, owner: &J::Value, opened: J::Value, open: Open<J::Value>) -> JsResult<J> {
         let Open { direct, admit, resumed } = open;
         let js = self.js;
-        self.h("installSessionBindings", &[owner.clone(), opened.clone()])?;
+        self.install_profile(owner, &opened)?;
         let team = js.get(&opened, "team")?;
         if js.truthy(&team) && !self.flag(&team, "admit")? {
             return self.fail("team");

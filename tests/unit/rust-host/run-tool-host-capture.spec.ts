@@ -203,3 +203,22 @@ it("keeps invalid method and descriptor observations distinct from omitted optio
   })
   expect(() => defineTool(source)).toThrow("tool definition is invalid")
 })
+
+it("keeps catalog reads in order and never caches failed generations", () => {
+  const reads: string[] = []
+  const tool = {
+    get name() { reads.push("name"); return "lookup" },
+    get experimentalProgramContext() { reads.push("context"); return () => "context" },
+    get description() { reads.push("description"); return "Find" },
+    get parameters() { reads.push("parameters"); return {} },
+    get experimentalOutputSchema() { reads.push("schema"); return {} },
+    execute: () => 1,
+  }
+  const rows = new WeakMap()
+  const failure = new Error("generation")
+  expect(() => programToolFacts([tool], () => { throw failure }, rows)).toThrow(failure)
+  expect(rows.has(tool)).toBe(false)
+  const pair = programToolFacts([tool, tool], () => { reads.push("generation"); return 7 }, rows)
+  expect(pair[1]).toBe(pair[0])
+  expect(reads).toEqual(["name", "name", "generation", "context", "description", "parameters", "schema"])
+})

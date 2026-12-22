@@ -5,7 +5,12 @@ use std::slice::from_ref;
 impl<J: Js> Live<J> {
     pub(super) fn signal(&self) -> JsResult<J> {
         let js = self.team.js;
-        js.call(&self.stopped()?, "throwIfAborted", &[])
+        // int32y run-managed-team.ts:206,296,321,332,421,461,484,493,508,591
+        js.call_labeled(
+            &self.stopped()?,
+            ("throwIfAborted", "closed.signal.throwIfAborted"),
+            &[],
+        )
     }
     pub(super) fn steer(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
@@ -40,9 +45,10 @@ impl<J: Js> Live<J> {
         let halt = self.bind(&[], |s, _| {
             s.method("progress", "stop", &[s.team.js.get(&s.get("labels")?, "abort")?])
         })?;
-        js.call(
+        // int32y run-managed-team.ts:427
+        js.call_labeled(
             &signal,
-            "addEventListener",
+            ("addEventListener", "signal.addEventListener"),
             &[
                 js.string("abort"),
                 halt.clone(),
@@ -51,7 +57,12 @@ impl<J: Js> Live<J> {
         )?;
         let cleanup = self.bind(&[signal, halt], |s, a| {
             let js = s.team.js;
-            js.call(&s.arg(a, 0), "removeEventListener", &[js.string("abort"), s.arg(a, 1)])
+            // int32y run-managed-team.ts:428
+            js.call_labeled(
+                &s.arg(a, 0),
+                ("removeEventListener", "signal.removeEventListener"),
+                &[js.string("abort"), s.arg(a, 1)],
+            )
         })?;
         js.call(&pending, "finally", &[cleanup])
     }

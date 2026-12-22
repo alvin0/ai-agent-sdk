@@ -1,3 +1,4 @@
+import { AgentRunError } from "../../../packages/core/src/agent/accounting/error.ts"
 import { requireEmbeddingRuntime } from "../../../packages/core/src/embedding/rust.ts"
 import { expect, it, vi } from "vitest"
 import { streamDelivery } from "../../../packages/core/src/internal/rust-host/run-engine-stream.ts"
@@ -85,4 +86,38 @@ it("captures live provider vector fields in order and stops at the first throwin
   catch (error) { caught = error }
   expect(caught).toBe(failure)
   expect(reads).toEqual(["index:0", "values:0", "truncated:0", "index:1", "values:1"])
+})
+
+it("keeps rejected stream values and finalized reports by identity", async () => {
+  const report = { toolSourceSnapshots: [] }
+  const failure = Object.assign(Object.create(AgentRunError.prototype), { report })
+  for (const reason of [undefined, null, false, 0, "failure", { report }, failure]) {
+    const delivery = streamDelivery({ take: () => "null", close() {} }, new AbortController())
+    const handle = delivery.expose("run", "trace", Promise.reject(reason))
+    if (reason === failure) await expect(handle.report).resolves.toBe(report)
+    else await expect(handle.report).rejects.toBe(reason)
+    await handle.eventsSettled
+  }
+})
+
+it("preserves abort codes and shares a single reason when sealing a stream", () => {
+  for (const code of [undefined, "USER_CANCELLED"]) {
+    const controller = new AbortController()
+    const delivery = streamDelivery({ take: () => "null", close() {} }, controller)
+    const handle = delivery.expose("run", "trace", new Promise<never>(() => {}))
+    handle.abort({ code })
+    expect(controller.signal.reason).toBeInstanceOf(Error)
+    expect(controller.signal.reason.message).toBe("Agent run was aborted")
+    expect(Object.keys(controller.signal.reason)).toEqual(code ? ["code"] : [])
+    expect(controller.signal.reason.code).toBe(code)
+  }
+  const controller = new AbortController()
+  const sealing = new AbortController()
+  const stream = streamDelivery({ take: () => "null", close() {} }, controller, sealing)
+  const handle = stream.expose("run", "trace", new Promise<never>(() => {}))
+  expect(handle.seal()).toBe(handle.report)
+  expect(sealing.signal.reason).toBe(controller.signal.reason)
+  expect(sealing.signal.reason).toMatchObject({
+    message: "Runtime close sealed an unsettled agent run", code: "RUNTIME_OPERATION_ABORTED",
+  })
 })

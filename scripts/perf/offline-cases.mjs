@@ -102,6 +102,7 @@ export async function fixture(name, sdk, root) {
   job.check(first)
   const expected = project(first)
   return {
+    expected,
     measure: () => job.measure(),
     check(value) {
       job.check(value)

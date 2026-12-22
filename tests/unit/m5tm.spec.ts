@@ -1,10 +1,11 @@
+import { agentPolicy } from '../../packages/core/src/internal/rust-host/agent-policy.ts'
 import { expect, it, vi } from 'vitest'
 import { AgentTeam } from '../../packages/core/src/agent/team/team.ts'
 import { ModelRegistry } from '../../packages/core/src/runtime/registry.ts'
 import { captureManaged, openManaged } from '../../packages/core/src/internal/rust-host/run-team-admission.ts'
 import { teamObservers } from '../../packages/core/src/internal/rust-host/run-team-observers.ts'
 import { attachTeamCatalog, managedSessionCatalog } from '../../packages/core/src/internal/rust-host/run-team-catalog.ts'
-import { memberHooks, workerGuards, workerOverlay } from '../../packages/core/src/internal/rust-host/run-worker-setup.ts'
+import { memberHooks, workerGuards, overlayFacts } from '../../packages/core/src/internal/rust-host/run-worker-setup.ts'
 import { progressView, rejectedSpawnView, terminalView } from '../../packages/core/src/internal/rust-host/run-team-views.ts'
 
 it('retains hook identities and captures invocation and team observers once', async () => {
@@ -55,7 +56,7 @@ it('reads lead guard handles and foreground hook flags on every computation', ()
   expect(reads).toEqual(['worker hooks', 'lead hooks', 'async', 'lead interceptors', 'lead approvals', 'worker interceptors', 'worker approvals'])
   const def = { id: 'a', get tools() { reads.push('tools'); return [] } }
   const config = { get compaction() { reads.push('compaction'); return undefined } }
-  expect(workerOverlay('template', false, def as never, config as never)).toMatchObject({
+  expect(agentPolicy('teamPortWorkerOverlay', overlayFacts('template', false, def as never, config as never))).toMatchObject({
     omit: ['experimentalCodeMode', 'skillIds'], identity: 'member', definition: 'strip',
   })
   expect(reads.slice(7)).toEqual(['compaction', 'tools'])
@@ -130,4 +131,26 @@ it('keeps request controls across live refresh and reads the source method with 
   expect(view.has('one')).toBe(true)
   expect(view.get('two')).toBeUndefined()
   expect(reads).toEqual(['one', 'get', 'call', 'two'])
+})
+
+it('finishes hook comparison after the worker guard getters and preserves their exceptions', () => {
+  const reads: string[] = []
+  const failure = new Error('approval getter')
+  const leadHooks = [ { start: [{ async: false }] } ]
+  const mapped = vi.spyOn(leadHooks, "map").mockImplementation(callback => {
+    const captured = Array.prototype.map.call(leadHooks, callback)
+    return new Proxy(captured, { get(target, key, receiver) {
+      if (key === "map") reads.push("shared")
+      return Reflect.get(target, key, receiver)
+    } })
+  })
+  const resolve = workerGuards({ lifecycleHooks: leadHooks } as never, undefined)
+  try {
+    expect(() => resolve({ get approvals() { reads.push('throw'); throw failure } } as never)).toThrow(failure)
+    expect(reads).toEqual(['throw'])
+    expect(resolve({ get approvals() { reads.push('read'); return undefined } } as never).unsharedHooks).toEqual(['start'])
+    expect(reads).toEqual(['throw', 'read', 'shared'])
+  } finally {
+    mapped.mockRestore()
+  }
 })

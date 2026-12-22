@@ -1,4 +1,4 @@
-import { captureProfile, constructingWorkers, workerProfiles, type OpenReceipt, type RunBinding } from "./session-bindings.ts"
+import { captureProfile, constructingWorkers, workerProfiles, type RunBinding } from "./session-bindings.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { entrySnapshot } from "./entry-snapshot.ts"
 import { resolveImageRetention, imagePlaceholderHandle } from "../../agent/history/image-retention.ts"
@@ -27,7 +27,7 @@ function sessionView(options: AgentSessionOptions, supported?: boolean) {
 }
 const admitted = new WeakMap<object, ReturnType<typeof sessionView>>()
 interface Grant {
-  open?: OpenReceipt
+  open?: object
   reusable?: Record<string, number | boolean> | null
   error?: { name: "RangeError" | "TypeError"; message: string }
   busy?: "compact" | "busy"

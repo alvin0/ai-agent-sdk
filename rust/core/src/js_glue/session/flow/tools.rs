@@ -89,22 +89,6 @@ impl<J: Js> Flow<J> {
     pub(super) fn project(&self, tools: &J::Value) -> JsResult<J> {
         self.js.call(tools, "map", &[self.js.get(&self.host, "toolSchema")?])
     }
-    pub(super) fn combine(&self, order: &J::Value, groups: &[(&str, J::Value)]) -> JsResult<J> {
-        let js = self.js;
-        let mut result = Vec::new();
-        for key in js.elements(order)? {
-            if let Some((_, items)) = groups.iter().find(|(name, _)| js.equal(&key, &js.string(name))) {
-                result.extend(js.elements(items)?);
-            }
-        }
-        js.array(&result)
-    }
-    fn callable_schemas(&self, tools: &J::Value, schemas: &mut Vec<J::Value>) -> JsResult<J, ()> {
-        for tool in self.js.elements(tools)? {
-            schemas.push(self.h("toolSchema", &[tool])?);
-        }
-        Ok(())
-    }
     pub(super) fn surface(&self, owner: &J::Value, tools: &J::Value, native: J::Value) -> JsResult<J> {
         let js = self.js;
         let native = if js.is_undefined(&native) {
@@ -115,34 +99,6 @@ impl<J: Js> Flow<J> {
         let profile = self.profile(owner)?;
         let surface = js.get(&profile, "surface")?;
         let interactive = js.get(&profile, "interactive")?;
-        let mut schemas = Vec::new();
-        let mut count = 0;
-        for section in js.elements(&js.get(&surface, "schemas")?)? {
-            match js.text(&section).as_deref() {
-                Some("callable") => self.callable_schemas(tools, &mut schemas)?,
-                Some("selfCheck") => schemas.push(self.h("selfCheckSchema", &[])?),
-                Some("clarification") => {
-                    schemas.push(self.h("clarificationSchema", std::slice::from_ref(&interactive))?)
-                }
-                _ => {}
-            }
-            if js.equal(&section, &js.get(&surface, "runtimeAfter")?) {
-                count = u32::try_from(schemas.len()).map_err(|_| js.error("RangeError", "Invalid array length"))?;
-            }
-        }
-        let callable = js.array(&schemas)?;
-        let mut model = Vec::new();
-        for group in js.elements(&js.get(&surface, "model")?)? {
-            match js.text(&group).as_deref() {
-                Some("schemas") => model.extend_from_slice(&schemas),
-                Some("native") => model.extend(js.elements(&native)?),
-                _ => {}
-            }
-        }
-        js.record(&[
-            ("schemas", callable),
-            ("staticSchemaCount", js.number(f64::from(count))),
-            ("modelTools", js.array(&model)?),
-        ])
+        self.project_surface(surface, interactive, (tools, native))
     }
 }

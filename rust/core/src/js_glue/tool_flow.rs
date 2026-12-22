@@ -1,9 +1,12 @@
 //! Live tool effects. Entry functions never retain a host value. Each invocation
 //! supplies its own context so nested and detached callbacks cannot cross runs.
 use super::{Js, JsResult, Type, callback::bind_shared};
+mod admission;
 mod approval;
+mod attachment;
 mod authority;
 mod deadline;
+mod detached;
 mod invocation;
 mod program;
 
@@ -77,19 +80,12 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
             "authorityGeneration",
             js.entry("authority-generation", authority::generation)?,
         ),
-        ("authoritySource", js.entry("authority-source", authority::source)?),
-        ("authorityPlain", js.entry("authority-plain", authority::plain)?),
-        ("authorityContext", js.entry("authority-context", authority::context)?),
+        ("attach", js.entry("program-attach", attachment::attach)?),
+        ("programFacts", js.entry("program-facts", admission::facts)?),
+        ("programQuestion", js.entry("program-question", admission::question)?),
+        ("programReply", js.entry("program-reply", admission::reply)?),
+        ("programAdmission", js.entry("program-admission", admission::admit)?),
         ("authorityParse", js.entry("authority-parse", authority::parse)?),
-        ("authorityReplace", js.entry("authority-replace", authority::replace)?),
-        ("authorityPrepare", js.entry("authority-prepare", authority::prepare)?),
-        (
-            "authorityPlainBody",
-            js.entry("authority-plain_body", authority::plain_body)?,
-        ),
-        ("authorityExecute", js.entry("authority-execute", authority::execute)?),
-        ("authorityPolicy", js.entry("authority-policy", authority::policy)?),
-        ("authorityAround", js.entry("authority-around", authority::around)?),
         ("capture", js.entry("tool-capture", capture)?),
         ("timerFire", js.entry("tool-timer-fire", deadline::fire)?),
         ("timerCheck", js.entry("tool-timer-check", deadline::check)?),
@@ -103,7 +99,11 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("permission", js.entry("tool-permission", approval::permission)?),
         ("broker", js.entry("tool-broker", approval::receipt)?),
         ("around", js.entry("tool-around", around::dispatch)?),
-        ("reserve", js.entry("tool-reserve", around::reserve)?),
+        ("aroundNext", js.entry("tool-around-next", around::next)?),
+        ("aroundPost", js.entry("tool-around-post", around::post)?),
+        ("aroundClose", js.entry("tool-around-close", detached::close)?),
+        ("aroundFinish", js.entry("tool-around-finish", detached::finish)?),
+        ("aroundPerform", js.entry("tool-around-perform", detached::perform)?),
         ("watch", js.entry("tool-watch", around::watch)?),
         ("capability", js.entry("tool-capability", batch::capability)?),
         ("link", js.entry("tool-link", batch::link)?),
@@ -117,16 +117,18 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("add", js.entry("tool-add", body::add)?),
         ("classify", js.entry("tool-classify", body::classify)?),
         ("outcome", js.entry("tool-outcome", body::outcome)?),
-        (
-            "review",
-            js.entry("tool-review", |js, [state, _, _]| review::start(js, state))?,
-        ),
+        ("review", js.entry("tool-review", review::start)?),
         (
             "before",
             js.entry("tool-before", |js, [state, _, _]| before::before(js, state))?,
         ),
     ])
 }
+fn descriptor_facts<J: Js>(js: J, port: &J::Value, input: &J::Value) -> JsResult<J, u32> {
+    let hooks = js.get_object_static(port, "reflection")?;
+    super::descriptor_graph::facts(js, input.clone(), &hooks, &js.undefined())
+}
+
 fn named<J: Js>(js: J, kind: &str) -> JsResult<J> {
     js.record(&[("kind", js.string(kind))])
 }
@@ -185,7 +187,8 @@ fn capture<J: Js>(js: J, [source, _, _]: [J::Value; 3]) -> JsResult<J> {
         let value = js.get_static(&source, key)?;
         let method = match js.type_of(&value) {
             Type::Undefined => continue,
-            Type::Function => js.call_static(&value, "bind", std::slice::from_ref(&source))?,
+            // int32y tool-capture.ts:10
+            Type::Function => js.call_labeled(&value, ("bind", "method.bind"), std::slice::from_ref(&source))?,
             _ => value,
         };
         js.set_static(&row, key, &method)?;

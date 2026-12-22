@@ -6,7 +6,8 @@ impl<J: Js> Run<J> {
         if plan.measure {
             self.put("work", &self.host("runWorkClock", &[])?)?;
         }
-        self.put("errors", &j.array(&[])?)?;
+        let errors = j.array(&[])?;
+        self.put("errors", &errors)?;
         if plan.observe {
             self.put(
                 "observer",
@@ -16,26 +17,27 @@ impl<J: Js> Run<J> {
         let model = self.model(plan.own_context)?;
         self.put("model", &model)?;
         self.setup_logger(plan.bind_logger)?;
-        self.put("fault", &self.host("toolFaultSink", &[self.get("errors")?])?)?;
+        let fault = self.host("toolFaultSink", &[errors])?;
+        self.put("fault", &fault)?;
         let leases = self.host(
             "toolHandles",
             &[
                 self.get("signal")?,
                 j.boolean(!j.is_undefined(&self.direct("programHost")?)),
-                self.get("fault")?,
+                fault,
                 self.get("callbacks")?,
                 self.bind(|s, _| s.teardown())?,
             ],
         )?;
         self.put("leases", &leases)?;
-        self.put("failed", &self.bind(Self::failed)?)?;
+        self.put("failed", &bind_pair!(self, failed)?)?;
         self.put("resultWave", &self.bind(Self::result_wave)?)?;
         self.put("hasEntered", &j.boolean(false))?;
-        self.install_capabilities()
+        self.install_capabilities(&leases)
     }
-    fn install_capabilities(&self) -> JsResult<J, ()> {
+    fn install_capabilities(&self, leases: &J::Value) -> JsResult<J, ()> {
         let j = self.js;
-        self.put("remember", &self.bind(Self::checkpoint)?)?;
+        self.put("remember", &bind_pair!(self, checkpoint)?)?;
         self.put(
             "entered",
             &self.bind(|s, _| {
@@ -44,14 +46,13 @@ impl<J: Js> Run<J> {
             })?,
         )?;
         let names = ["timers", "retireTimer", "forget"];
-        let values = j.read_slots(&self.get("leases")?, names)?;
+        let values = j.read_slots(leases, names)?;
         for (key, value) in names.into_iter().zip(values) {
             self.put(key, &value)?;
         }
-        self.put(
-            "capabilities",
-            &self.host("effectCapabilities", std::slice::from_ref(&self.state))?,
-        )
+        let capabilities = self.host("effectCapabilities", std::slice::from_ref(&self.state))?;
+        self.put("issueCapability", &j.get_static(&capabilities, "perform")?)?;
+        self.put("capabilities", &capabilities)
     }
     pub(super) fn failed(&self, [id, cause, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -191,7 +192,7 @@ impl<J: Js> Run<J> {
                 "context",
                 self.bind(|s, [id, ..]| s.js.get_static(&s.lease("capability", &[id])?, "context"))?,
             ),
-            ("replace", self.bind(Self::replace)?),
+            ("replace", bind_pair!(self, replace)?),
             (
                 "error",
                 self.bind(|s, [e, ..]| {
@@ -199,10 +200,13 @@ impl<J: Js> Run<J> {
                     Ok(s.js.number(s.js.numeric(&index).unwrap_or_default() - 1.0))
                 })?,
             ),
-            ("getError", self.bind(Self::error_at)?),
+            ("getError", bind_pair!(self, error_at)?),
         ])?;
         let timer = j.call_static(&self.field("leases", "timers")?, "has", std::slice::from_ref(&slot))?;
         let port = self.host("toolPolicyPort", &[policies, data, timer])?;
+        // Until the policy wave closes the next capability must enter the
+        // policy-aware dispatcher, even on a single model request.
+        self.put("issueCapability", &self.get("perform")?)?;
         self.put("policy", &j.record_static(&[("slot", slot), ("port", port.clone())])?)?;
         Ok(port)
     }
@@ -222,7 +226,8 @@ impl<J: Js> Run<J> {
         let args = if j.is_undefined(&j.get_static(&j.get_static(&tool, "tool")?, "parse")?) {
             input
         } else {
-            j.call_static(&j.get_static(&tool, "tool")?, "parse", &[input])?
+            // int32y run-effect-ports.ts:55
+            j.call_labeled(&j.get_static(&tool, "tool")?, ("parse", "tool.tool.parse"), &[input])?
         };
         self.lease(
             "store",

@@ -6,6 +6,7 @@ import { toolRegistrations } from "./run-registrations.ts"
 import { performMemoryStore } from "./run-memory-store-effect.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import { resolveProgramContexts } from "./run-program-contexts.ts"
+import { completeBatch } from "./run-session-receipts.ts"
 import { applyEffects } from "./run-effect-driver.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
@@ -42,6 +43,9 @@ interface Effects {
   publishDetached(ticket: DetachedAroundTicket | undefined): void
   modelHost: { accounting: true | undefined; native: true | undefined; report: true | undefined; policy: true | undefined; observer: true | undefined } | undefined
   stamp(): ReturnType<typeof workStamp>
+  complete: typeof completeBatch
+  issueCapability: Effects["perform"]
+  publicationScope(tags: string): "retain" | "sequence" | "model"
   beginObservationScope: Model["beginObservationScope"]
   takeObservationReceipt: Model["takeObservationReceipt"]
   estimateUsage(input: UsageEstimation): UsageReceipt | Promise<UsageReceipt>
@@ -62,8 +66,10 @@ export function sessionSources(slots: RunCapabilities, tools: readonly ToolDefin
   return effectReceipt<{ skills: boolean; runtime: boolean; contexts: boolean } | undefined>("sessionSources", slots, tools)
 }
 
-function effectView(port: object, state: Model & Pick<Effects, "abortedBeforeModelDispatch">) {
+function effectView(port: object, state: Model & Pick<Effects, "abortedBeforeModelDispatch" | "issueCapability">) {
   Object.defineProperties(port, {
+    complete: { value: completeBatch },
+    issueCapability: live(() => state.issueCapability),
     abortedBeforeModelDispatch: live(() => state.abortedBeforeModelDispatch),
     modelReport: live(() => state.report), modelTiming: live(() => state.timing),
     accountingStop: live(() => state.accountingStop),
@@ -79,6 +85,6 @@ export function runEffects(
   const host = { ...effectPorts(), deleteTools, appendTool, effectView, performWire, defaultTeardownMs, admitLifecycle, prepareSources,
     toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
     deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, attachProgram, immutableTools,
-    programToolFacts, concurrency, prepare, workStamp, runPipelineTimer }
+    programToolFacts, concurrency, prepare, runPipelineTimer }
   return effectReceipt<Effects>("bindEffects", { registry, request, initialTools, options, host })
 }

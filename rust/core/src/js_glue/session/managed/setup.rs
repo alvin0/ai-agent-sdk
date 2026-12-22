@@ -1,16 +1,17 @@
 //! One setup owns the factory calls, their abort scope and the eventual
 //! publication or release of the constructed session.
 use super::{Js, JsResult, Live, Scope, from_ref};
+use crate::js_glue::sync_policy::{decode, default_fault, encode};
+use serde_json::{Value, json};
 mod session;
 
 struct Setup<J: Js> {
     live: Live<J>,
-    engine: J::Value,
+    port: J::Value,
     input: J::Value,
     member: J::Value,
     parent: J::Value,
     timeout: J::Value,
-    visitor: J::Value,
     prepared: Option<Prepared<J::Value>>,
 }
 
@@ -23,12 +24,11 @@ impl<J: Js> Live<J> {
         let setup = Setup {
             live: self.clone(),
             prepared: None,
-            engine: self.field("team", "workerSetup")?,
+            port: self.get("setupPort")?,
             input: self.get("setup")?,
             member,
             parent,
             timeout,
-            visitor: self.get("reportWorker")?,
         };
         super::promise(self.team.js, move |job| setup.run(job))
     }
@@ -45,17 +45,7 @@ impl<J: Js> Setup<J> {
     }
     async fn run(mut self, job: Scope<J>) -> JsResult<J> {
         let js = self.live.team.js;
-        let start = js.call(
-            &self.engine,
-            "beginWorkerSetup",
-            &[
-                self.member.clone(),
-                self.live.host("runStamp", &[])?,
-                self.get("source")?,
-                self.get("leadInstructions")?,
-                self.get("workerInstructions")?,
-            ],
-        )?;
+        let start = js.call_static(&self.port, "begin", from_ref(&self.member))?;
         let cmd = job.wait_result(Ok(start)).await?;
         let scope = self
             .live
@@ -79,16 +69,7 @@ impl<J: Js> Setup<J> {
             let plan = if js.has(&result, "settlement")? {
                 js.get(&result, "settlement")?
             } else {
-                self.live.host(
-                    "setupSettlement",
-                    &[
-                        result.clone(),
-                        js.boolean(self.prepared.is_some()),
-                        js.boolean(failure.is_some()),
-                        js.get(&self.parent, "aborted")?,
-                        js.boolean(!js.nullish(&js.opt_get(&timer, "reason")?)),
-                    ],
-                )?
+                self.failure_plan(&result, failure.is_some(), &timer)?
             };
             Ok((result, plan))
         }
@@ -102,6 +83,35 @@ impl<J: Js> Setup<J> {
         };
         self.settle(failure, (result, plan), timer)
     }
+    fn failure_plan(&self, result: &J::Value, thrown: bool, deadline: &J::Value) -> JsResult<J> {
+        let js = self.live.team.js;
+        let aborted = js.get(&self.parent, "aborted")?;
+        let timer = !js.nullish(&js.opt_get(deadline, "reason")?);
+        let optional = |key| {
+            if js.has(result, key)? {
+                js.get(result, key)
+            } else {
+                Ok(js.undefined())
+            }
+        };
+        let kind = js.get(result, "kind")?;
+        let expired = optional("expired")?;
+        let message = optional("message")?;
+        worker_policy(
+            js,
+            "teamPortWorkerResult",
+            &json!({
+                "kind": encode(js, kind)?,
+                "expired": encode(js, expired)?,
+                "message": encode(js, message)?,
+                "prepared": self.prepared.is_some(),
+                "thrown": thrown,
+                "aborted": encode(js, aborted)?,
+                "timer": timer,
+            }),
+        )
+    }
+
     fn settle(&self, failure: Option<J::Value>, completion: (J::Value, J::Value), timer: J::Value) -> JsResult<J> {
         let js = self.live.team.js;
         let (result, plan) = completion;
@@ -114,8 +124,9 @@ impl<J: Js> Setup<J> {
                 .prepared
                 .as_ref()
                 .ok_or_else(|| js.throw(failure.clone().unwrap_or_else(|| js.undefined())))?;
-            let target = js.record(&[("agent", p.agent.clone()), ("catalog", p.catalog.clone())])?;
-            return js.call(&js.global_value("Object")?, "assign", &[target, result]);
+            return self
+                .live
+                .host("preparedWorker", &[p.agent.clone(), p.catalog.clone(), result]);
         }
         settlement_error(
             js,
@@ -144,20 +155,14 @@ impl<J: Js> Setup<J> {
     fn finish(&self, cmd: &J::Value, prepared: Option<&Prepared<J::Value>>, outcome: J::Value) -> JsResult<J> {
         let js = self.live.team.js;
         let drive = match prepared {
-            Some(p) => self.live.host(
-                "workerDriveFacts",
-                &[p.agent.clone(), self.timeout.clone(), self.visitor.clone()],
-            )?,
+            Some(p) => js.call_static(&self.port, "facts", &[p.agent.clone(), self.timeout.clone()])?,
             None => js.undefined(),
         };
-        let receipt = js.record(&[
-            ("member", self.member.clone()),
-            ("id", js.get(cmd, "id")?),
-            ("stamp", self.live.host("runStamp", &[])?),
-            ("outcome", outcome),
-            ("drive", drive),
-        ])?;
-        js.call(&self.engine, "finishWorkerSetup", &[receipt])
+        js.call_static(
+            &self.port,
+            "finish",
+            &[self.member.clone(), js.get_static(cmd, "id")?, outcome, drive],
+        )
     }
     async fn factory(&self, job: &Scope<J>, kind: &str, inputs: (&J::Value, &J::Value)) -> JsResult<J> {
         let js = self.live.team.js;
@@ -207,15 +212,16 @@ impl<J: Js> Setup<J> {
         } else {
             self.factory(job, "workerSessionOptionsFactory", (&req, signal)).await?
         };
-        js.call(signal, "throwIfAborted", &[])?;
+        // int32y run-worker-setup.ts:170
+        js.call_labeled(signal, ("throwIfAborted", "signal.throwIfAborted"), &[])?;
         let entries = if js.nullish(&overlay) {
             js.undefined()
         } else {
             js.call(&js.global_value("Object")?, "entries", from_ref(&overlay))?
         };
         let choice = if js.nullish(&projection) {
-            self.live.host(
-                "workerOverlay",
+            let facts = self.live.host(
+                "overlayFacts",
                 &[
                     source,
                     self.get("inheritLeadTools")?,
@@ -225,7 +231,8 @@ impl<J: Js> Setup<J> {
                     entries.clone(),
                     self.live.host("overlayType", &[overlay])?,
                 ],
-            )?
+            )?;
+            worker_policy(js, "teamPortWorkerOverlay", &encode(js, facts)?)?
         } else {
             projection
         };
@@ -240,11 +247,8 @@ impl<J: Js> Setup<J> {
             let catalog = js.record(&[("tools", tools), ("lifecycle", js.undefined())])?;
             self.prepared = Some(Prepared { agent, catalog });
             return self.live.host(
-                "copyLayers",
-                &[
-                    template,
-                    js.record(&[("agentId", js.get(&js.get(cmd, "request")?, "name")?)])?,
-                ],
+                "templateOutcome",
+                &[template, js.get(&js.get(cmd, "request")?, "name")?],
             );
         }
         self.configure(cmd, &choice, inputs)
@@ -266,4 +270,31 @@ fn settlement_error<J: Js>(
         Some("rethrow") => Err(js.throw(failure)),
         _ => Err(js.throw(js.new_instance("Error", &[js.get(plan, "message")?])?)),
     }
+}
+
+fn worker_policy<J: Js>(js: J, operation: &str, facts: &Value) -> JsResult<J> {
+    let plan = crate::team::host_ports::dispatch(operation, facts).map_err(|fault| default_fault(js, fault))?;
+    decode(js, plan)
+}
+
+pub(in crate::js_glue::session) fn guards<J: Js>(js: J, [lead, common, worker, capture]: [J::Value; 4]) -> JsResult<J> {
+    // User hook iterators run before either guard lookup. Delay the final map
+    // until both comparisons, including when Array.prototype.map is overridden.
+    let hooks = js.invoke(&capture, &js.undefined(), &[common, worker.clone(), lead.clone()])?;
+    let interceptors = js.get(&lead, "interceptors")?;
+    let approvals = js.get(&lead, "approvals")?;
+    let facts = js.record(&[
+        ("interceptors", js.opt_get(&interceptors, "length")?),
+        (
+            "sameInterceptors",
+            js.boolean(js.equal(&interceptors, &js.opt_get(&worker, "interceptors")?)),
+        ),
+        ("approvals", js.boolean(!js.is_undefined(&approvals))),
+        (
+            "sameApprovals",
+            js.boolean(js.equal(&approvals, &js.opt_get(&worker, "approvals")?)),
+        ),
+        ("hooks", js.invoke(&hooks, &js.undefined(), &[])?),
+    ])?;
+    worker_policy(js, "teamPortWorkerGuards", &encode(js, facts)?)
 }

@@ -2,7 +2,9 @@ import { deferred } from "./executor.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import type { Publication } from "./run-host-executor.ts"
 import type { RunEventsHandle } from "./run-ports.ts"
-import { rejectedReport, consumerStopped, abortFailure, sealFailure, unavailable } from "./run-stream-errors.ts"
+import { AgentRunError } from "../../agent/accounting/error.ts"
+import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
 import type { ToolSourceRunReference } from "../../agent/tool/source-types.ts"
 import type { AgentResponse } from "../../agent/session-contract.ts"
 import type { RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
@@ -74,7 +76,7 @@ export function streamDelivery(
     terminalBatch = "null"
     if (disposed || stopped) return
     stopped = true
-    controller.abort(consumerStopped())
+    controller.abort(effectReceipt<Error>("stopStream"))
     events.close(true)
     notify()
   }
@@ -84,7 +86,7 @@ export function streamDelivery(
       response => { terminal = true; return response.report },
       error => {
         terminal = true
-        return rejectedReport(error)
+        return effectReceipt<AgentResponse["report"]>("rejectedReport", error, AgentRunError)
       },
     )
     // A late consumer can drain the final encoded batch without retaining the Rust queue.
@@ -120,12 +122,12 @@ export function streamDelivery(
       toolSourceSnapshots,
       abort(reason?: unknown) {
         if (terminal || controller.signal.aborted) return
-        controller.abort(abortFailure(reason))
+        controller.abort(effectReceipt<Error>("abortStream", diagnosticErrorCode(reason)))
       },
       seal: () => {
         if (terminal) return report
         stopped = true
-        const failure = sealFailure()
+        const failure = effectReceipt<Error>("sealStream")
         sealing?.abort(failure)
         controller.abort(failure)
         return report
@@ -170,4 +172,8 @@ export function streamDelivery(
   }
 
   return { notify, expose, sourceSnapshots, closingEvent }
+}
+
+async function* unavailable(message: string): AsyncGenerator<AgentRunEvent> {
+  throw new Error(message)
 }

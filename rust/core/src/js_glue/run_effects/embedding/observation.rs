@@ -37,6 +37,7 @@ pub(super) fn capture<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
             return Ok(j.undefined());
         }
     }
-    j.call_static(&port, "capture", &[event])?;
+    // int32y observation-capability.ts:26
+    j.call_labeled(&port, ("capture", "port.capture"), &[event])?;
     Ok(j.undefined())
 }

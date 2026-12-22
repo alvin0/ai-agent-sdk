@@ -17,9 +17,7 @@ impl<J: Js> Live<J> {
     pub(super) fn activate_all(&self, ids: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         if !js.nullish(ids) {
-            for id in js.elements(ids)? {
-                self.activate(&[id])?;
-            }
+            self.call("readyGroup", &[self.get("effects")?, ids.clone()])?;
         }
         self.empty()
     }
@@ -32,9 +30,13 @@ impl<J: Js> Live<J> {
     }
     pub(super) fn attach(&self, id: J::Value, worker: J::Value, (port, timeout): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.team.js;
-        let slot = js.record(&[("worker", worker), ("transport", port), ("timeoutMs", timeout)])?;
-        js.set(&slot, "pending", &self.register(&id, &slot, js.undefined())?)?;
-        self.method("capabilities", "set", &[id, slot])?;
+        let start = self.bind(&[id.clone(), port.clone(), timeout.clone()], Self::start_worker)?;
+        let pending = self.method(
+            "effects",
+            "register",
+            &[id.clone(), start, js.undefined(), js.undefined()],
+        )?;
+        self.call("storeWorker", &[id, worker, port, timeout, pending])?;
         self.empty()
     }
     pub(super) fn rearm(&self, row: &J::Value) -> JsResult<J> {
@@ -50,9 +52,7 @@ impl<J: Js> Live<J> {
     }
     fn register(&self, id: &J::Value, slot: &J::Value, generation: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let port = js.get(slot, "transport")?;
-        let timeout = js.get(slot, "timeoutMs")?;
-        let prepared = js.get(slot, "prepared")?;
+        let [port, timeout, prepared] = js.read_slots(slot, ["transport", "timeoutMs", "prepared"])?;
         let active = if js.is_undefined(&generation) {
             port
         } else {
@@ -74,18 +74,7 @@ impl<J: Js> Live<J> {
         self.method("effects", "register", &[id.clone(), start, limit, generation])
     }
     fn drive(&self, worker: J::Value, active: J::Value, signal: J::Value) -> JsResult<J> {
-        self.host(
-            "driveManagedMember",
-            &[
-                self.get("lead")?,
-                worker,
-                active,
-                signal,
-                self.field("admission", "observation")?,
-                self.field("grants", "sessionTools")?,
-                self.get("reportWorker")?,
-            ],
-        )
+        self.call("driveMember", &[worker, active, signal])
     }
     fn start_worker(&self, a: &[J::Value]) -> JsResult<J> {
         let member = self.arg(a, 0);

@@ -50,7 +50,11 @@ impl<J: Js> Flow<J> {
             ("retention", present("imageRetention")?),
             ("restored", js.boolean(restored)),
         ])?;
-        self.h("opening", &[owner.clone(), facts, team])
+        js.record(&[
+            ("profile", self.capture_profile(owner)?),
+            ("attachment", facts),
+            ("team", team),
+        ])
     }
     pub(super) fn enter(
         &self,
@@ -98,40 +102,63 @@ impl<J: Js> Flow<J> {
         let owner = data.owner;
         let state = &data.state;
         let options = &data.options;
-        let inputs = &data.inputs;
         let exists = js.truthy(state);
-        let op = operation.op;
-        let config = operation.config;
         let shared = js.equal(&js.get(owner, "currentHistory")?, &js.get(options, "history")?);
         let instance = js.is_instance(&js.get(options, "memory")?, &js.get(&self.host, "AgentMemory")?)?;
         let identity = !exists && instance && js.equal(&js.get(options, "memory")?, &js.get(owner, "memory")?);
         let definition = js.get(owner, "definition")?;
         if exists {
-            let flags = js.record(&[
-                ("open", js.undefined()),
-                ("memoryInstance", js.boolean(instance)),
-                ("memoryIdentity", js.boolean(identity)),
-                ("history", js.boolean(shared)),
-                ("runtime", js.boolean(!js.is_undefined(config))),
-                ("stream", js.boolean(op == "stream")),
-                ("compact", js.boolean(op == "compact")),
-                ("inject", js.boolean(op == "inject")),
-            ])?;
-            let lease = self.h(
-                "existingLease",
-                &[
-                    owner.clone(),
-                    state.clone(),
-                    inputs.clone(),
-                    config.clone(),
-                    flags,
-                    js.boolean(!js.is_undefined(operation.instructions)),
-                ],
-            )?;
+            let lease = self.existing_lease(data, operation, (shared, instance, identity))?;
             return Ok((definition, lease));
         }
         let lease = self.new_lease(data, operation, (shared, instance, identity))?;
         Ok((definition, lease))
+    }
+    fn existing_lease(
+        &self,
+        data: &Admission<'_, J::Value>,
+        operation: &super::Operation<'_, J::Value>,
+        (shared, instance, identity): (bool, bool, bool),
+    ) -> JsResult<J> {
+        let js = self.js;
+        let owner = data.owner;
+        let state = &data.state;
+        let config = operation.config;
+        let op = operation.op;
+        let present = |v, key| -> JsResult<J> { Ok(js.boolean(!js.is_undefined(&js.opt_get(v, key)?))) };
+        let yes = |v, key| -> JsResult<J> { Ok(js.boolean(js.equal(&js.opt_get(v, key)?, &js.boolean(true)))) };
+        js.record(&[
+            ("closed", self.map("closed", "has", std::slice::from_ref(owner))?),
+            ("foreign", self.foreign(owner)?),
+            ("existing", js.boolean(true)),
+            ("sealed", js.get(state, "sealed")?),
+            ("running", js.get(owner, "isRunning")?),
+            ("trace", present(&data.inputs, "traceId")?),
+            ("open", js.undefined()),
+            ("memoryInstance", js.boolean(instance)),
+            ("memoryIdentity", js.boolean(identity)),
+            ("history", js.boolean(shared)),
+            ("runtime", js.boolean(!js.is_undefined(config))),
+            ("stream", js.boolean(op == "stream")),
+            ("compact", js.boolean(op == "compact")),
+            ("inject", js.boolean(op == "inject")),
+            ("team", js.get(state, "team")?),
+            ("active", present(state, "active")?),
+            (
+                "observer",
+                self.map("observerRuns", "has", std::slice::from_ref(owner))?,
+            ),
+            ("external", yes(state, "externalTeamInstructions")?),
+            ("overlay", js.boolean(!js.is_undefined(operation.instructions))),
+            ("storage", present(config, "ownedMemoryStore")?),
+            ("bound", yes(state, "bound")?),
+            ("tracker", present(config, "lifecycleTracker")?),
+            ("tracking", present(state, "tracking")?),
+            ("oneShot", yes(config, "oneShot")?),
+            ("pending", present(state, "pendingSkills")?),
+            ("skills", js.get(state, "hasSkills")?),
+            ("lifecycle", js.boolean(js.truthy(&js.get(state, "lifecycle")?))),
+        ])
     }
     fn new_lease(
         &self,

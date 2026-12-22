@@ -3,8 +3,9 @@ import { requireRustRuntime } from "../rust-runtime/index.ts"
 import type { SdkLogger } from "../../logging/types.ts"
 import type { ToolCallContext } from "../../agent/tool/pipeline-contract.ts"
 import type { HistorySnapshot } from "../../agent/history/history.ts"
-import type { ToolReceipt, StartedReceipt } from "./run-protocol.ts"
-import { execute, type PreparedTool, type ToolReply, type toolFaultSink } from "./run-engine-tools.ts"
+import type { ToolDefinition } from "../../agent/tool/definition.ts"
+import type { Effect, ToolReceipt, StartedReceipt } from "./run-protocol.ts"
+import { execute, prepare, type PreparedTool, type ToolReply, type toolFaultSink } from "./run-engine-tools.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { runToolDeadline, type ToolDeadline } from "./run-tool-deadline.ts"
 import type { runPipelineTimer } from "./run-pipeline-timer.ts"
@@ -102,6 +103,9 @@ export function toolHandles(
   return {
     started, programs, timers, retireTimer, inFlightTools, toolSignal, forget, capability, store,
     track, launchTool, launchTimedTool,
+    launchPacket(effect: Extract<Effect, { kind: "executeTool" }>, definition: ToolDefinition | undefined) {
+      return launchTool(prepare(effect.call, definition), effect.turn, effect.step, toolSignal())
+    },
     current: (slot: number) => argumentsBook?.current(slot),
     scope: (): ({ controller: AbortController } & ReturnType<typeof runAbortScope>) | undefined => toolScope,
     release() {

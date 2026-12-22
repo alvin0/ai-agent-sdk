@@ -58,12 +58,8 @@ impl<J: Js> Live<J> {
             let list = self.call("pending", &[])?;
             let wait = self.wait(self.all("allSettled", list.clone())?, signal.clone())?;
             job.wait_result(Ok(wait)).await?;
-            let completed = js.new_instance("Set", &[list])?;
-            let mut done = true;
-            for item in js.elements(&self.call("pending", &[])?)? {
-                done &= js.truthy(&js.call(&completed, "has", &[item])?);
-            }
-            if done {
+            let changed = self.call("pendingChanges", &[list])?;
+            if js.equal(&changed, &js.number(-1.0)) {
                 return self.empty();
             }
         }
@@ -82,7 +78,11 @@ impl<J: Js> Live<J> {
         let lease = js.get(&view, "lease")?;
         let pending = self.pending(&id)?;
         if js.equal(&lease, &js.string("snapshot")) {
-            self.check(&js.get(&wait, "signal")?)?;
+            // int32y run-managed-team.ts:569-573
+            let signal = js.opt_get(&wait, "signal")?;
+            if !js.nullish(&signal) {
+                js.call_labeled(&signal, ("throwIfAborted", "wait?.signal?.throwIfAborted"), &[])?;
+            }
             self.host("waitDeadline", &[wait])?;
             if js.is_undefined(&js.get(&worker, "result")?) {
                 return self.empty();

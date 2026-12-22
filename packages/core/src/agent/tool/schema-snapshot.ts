@@ -7,15 +7,11 @@ const reflection = {
   prototype: Object.prototype, create: Object.create, freeze: Object.freeze, ownKeys: Reflect.ownKeys,
   stringify: JSON.stringify, set: Reflect.set,
 }
-type Publication = { kind: 'publish'; snapshotOutput: boolean; markControl: boolean }
-type Definition = { facts: Uint32Array; invalid(): Error; output: boolean; control: boolean }
 
 export function snapshotToolSchema(value: unknown, limits?: JsonSnapshotLimits): Readonly<JsonObject> {
-  return captureSchema(value, limits).snapshot
+  return captureSchema(value, limits) as Readonly<JsonObject>
 }
 
-export function captureSchema(value: unknown, limits?: JsonSnapshotLimits, behavior?: Definition) {
-  return requireToolRuntime().coreJsGlue('hostHelpers', ['toolSchema', [value, limits, behavior], reflection]) as {
-    snapshot: Readonly<JsonObject>; verdict: Publication
-  }
+export function captureSchema(value: unknown, limits?: JsonSnapshotLimits, definition?: object) {
+  return requireToolRuntime().coreJsGlue('hostHelpers', ['toolSchema', [value, limits, definition], reflection])
 }

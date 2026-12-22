@@ -188,7 +188,12 @@ impl<J: Js> Ledger<J> {
         }
         let mut raw = self.js.undefined();
         let result = self.run("ledgerCapture", Value::Null, |_, _| {
-            raw = self.call("port", "capture", std::slice::from_ref(&event))?;
+            // int32y model-call-config.ts:30
+            raw = self.js.call_labeled(
+                &self.get("port")?,
+                ("capture", "port.capture"),
+                std::slice::from_ref(&event),
+            )?;
             Ok(Value::Null)
         });
         if let Err(error) = result.and_then(|_| self.receipt(&event, raw)) {

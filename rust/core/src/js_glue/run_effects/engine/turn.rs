@@ -16,8 +16,8 @@ pub(in crate::js_glue::run_effects) fn channel<J: Js>(
         "turnChannel",
         &[
             run.get("engine")?,
-            run.bind(Run::start_turn)?,
-            run.bind(Run::receive_turn)?,
+            bind_pair!(run, start_turn)?,
+            bind_pair!(run, receive_turn)?,
         ],
     )
 }

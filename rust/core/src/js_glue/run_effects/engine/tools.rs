@@ -5,7 +5,27 @@ impl<J: Js> Run<J> {
     pub(super) fn execute(&self, effect: &J::Value) -> JsResult<J> {
         let j = self.js;
         let get = |k| j.get_static(effect, k);
-        let definition = if j.equal(&get("kind")?, &j.string("executeTool")) {
+        let indexed = j.equal(&get("kind")?, &j.string("executeTool"));
+        let result = if indexed && j.is_undefined(&self.get("work")?) {
+            // Use the captured Reflect.get for the current catalog, as on the instrumented path.
+            let definition = self.index(&self.get("tools")?, get("tool")?)?;
+            self.lease("launchPacket", &[effect.clone(), definition])?
+        } else {
+            self.instrumented_launch(effect, indexed)?
+        };
+        if j.is_instance(&result, &j.global_value("Promise")?)? {
+            let next = self
+                .child(&[("effect", effect.clone())])?
+                .bind(|s, [receipt, ..]| s.executed(&s.get("effect")?, receipt))?;
+            j.call_static(&result, "then", &[next])
+        } else {
+            self.executed(effect, result)
+        }
+    }
+    fn instrumented_launch(&self, effect: &J::Value, indexed: bool) -> JsResult<J> {
+        let j = self.js;
+        let get = |k| j.get_static(effect, k);
+        let definition = if indexed {
             self.index(&self.get("tools")?, get("tool")?)?
         } else {
             let find = self.child(&[("effect", effect.clone())])?.bind(|s, [tool, ..]| {
@@ -18,23 +38,11 @@ impl<J: Js> Run<J> {
             j.call_static(&self.get("tools")?, "find", &[find])?
         };
         let tool = self.host("prepare", &[get("call")?, definition])?;
-        let result = if j.is_undefined(&self.get("work")?)
-            || !j.equal(&get("kind")?, &j.string("executeTool"))
-            || j.has(&tool, "error")?
-        {
-            self.launch(effect, tool)?
-        } else {
-            let op = self.child(&[("tool", tool.clone()), ("effect", effect.clone())])?;
-            op.measured(&get("slot")?, &tool, |s, _| s.launch(&s.get("effect")?, s.get("tool")?))?
-        };
-        if j.is_instance(&result, &j.global_value("Promise")?)? {
-            let next = self
-                .child(&[("effect", effect.clone())])?
-                .bind(|s, [receipt, ..]| s.executed(&s.get("effect")?, receipt))?;
-            j.call_static(&result, "then", &[next])
-        } else {
-            self.executed(effect, result)
+        if !indexed || j.has(&tool, "error")? {
+            return self.launch(effect, tool);
         }
+        let op = self.child(&[("tool", tool.clone()), ("effect", effect.clone())])?;
+        op.measured(&get("slot")?, &tool, |s, _| s.launch(&s.get("effect")?, s.get("tool")?))
     }
     fn launch(&self, effect: &J::Value, tool: J::Value) -> JsResult<J> {
         let [turn, step] = self.js.read_slots(effect, ["turn", "step"])?;
@@ -139,7 +147,12 @@ impl<J: Js> Run<J> {
     }
     fn rewrites(&self, [policy, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
-        let result = j.opt_call(&policy, "rewritesArguments", &[self.get("toolContext")?])?;
+        // int32y run-engine-effects.ts:158
+        let result = j.opt_call_labeled(
+            &policy,
+            ("rewritesArguments", "policy.rewritesArguments"),
+            &[self.get("toolContext")?],
+        )?;
         if j.nullish(&result) {
             Ok(j.boolean(!j.is_undefined(&j.get_static(&policy, "permission")?)))
         } else {
@@ -209,9 +222,15 @@ impl<J: Js> Run<J> {
     pub(super) fn policy_wave(&self, effect: &J::Value) -> JsResult<J> {
         let j = self.js;
         let port = self.open_policy(j.get_static(effect, "slot")?)?;
+        // With no pipeline deadline the scheduler's packet is complete.
+        // Reuse the registered port instead of binding two wave callbacks.
+        let batch = self.batch()?;
+        if j.is_undefined(&self.timer(&j.get_object_static(effect, "slot")?)?) {
+            return j.call_static(&port, "packet", std::slice::from_ref(effect));
+        }
         let op = self.child(&[("effect", effect.clone()), ("port", port.clone())])?;
         j.call_static(
-            &self.batch()?,
+            &batch,
             "wave",
             &[
                 effect.clone(),

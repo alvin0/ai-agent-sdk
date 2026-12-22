@@ -85,7 +85,12 @@ impl<J: Js> Live<J> {
         }
         let scope = js.object()?;
         self.method("closing", "set", &[id.clone(), scope.clone()])?;
-        let start = self.method("surface", "cancel", &[name, reason.clone()])?;
+        // int32y run-managed-team.ts:378
+        let start = js.call_labeled(
+            &self.get("surface")?,
+            ("cancel", "surface.cancel"),
+            &[name, reason.clone()],
+        )?;
         let cancel = self.bind(&[scope.clone(), id.clone(), reason], |s, a| {
             s.cancel_once(&s.arg(a, 0), s.arg(a, 1), s.arg(a, 2))
         })?;

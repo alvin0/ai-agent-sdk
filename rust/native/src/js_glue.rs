@@ -165,7 +165,6 @@ impl Js for Node {
         let receiver = self.raw(target)?;
         let method = self.read_member(target, receiver, key)?;
         self.invoke_raw(method, receiver, args)
-            .or_else(|error| self.member_failure(&self.local(method, None)?, key, error))
     }
 
     fn entry(self, name: &'static str, callback: Entry<Self>) -> JsResult<Self> {

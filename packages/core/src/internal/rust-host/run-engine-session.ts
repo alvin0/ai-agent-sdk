@@ -7,9 +7,9 @@ import type { AdmissionCallbacks } from "./run-lifecycle-admission.ts"
 import { retainedCheckpoint, detachedMemory, states, closed, historyExposed, memoryExposed, observerRuns, finishDrive, type SessionState } from "./run-session-lease.ts"
 export { experimentalSessionSnapshot, resetExperimentalSession, cancelOwnedSession, closeExperimentalSession, trackSessionObserver,
   experimentalSessionIdle, experimentalSessionOutcome, experimentalSessionRunning } from "./run-session-lease.ts"
-import { hostError, installManagedOptions, opening, installSessionBindings, sessionBinding, sessionDiagnostics, sessionProfile } from "./session-bindings.ts"
+import { hostError, profileStore, sessionDiagnostics } from "./session-bindings.ts"
 import { sessionChannel } from "./run-channels.ts"
-import { type RunCapabilities, sessionTimers, workerTiming, workerTools } from "./run-capabilities.ts"
+import { sessionTimers, workerTiming, workerTools } from "./run-capabilities.ts"
 import { sessionRequest, toolSchema, sessionTrace, invocationContext, sessionFlags } from "./run-request.ts"
 import { sessionConfig } from "./run-configuration.ts"
 import type { EngineSession } from "./run-ports.ts"
@@ -49,7 +49,7 @@ import { runEffects, sessionSources } from "./run-engine-effects.ts"
 import { streamDelivery } from "./run-engine-stream.ts"
 import { admitInvocation, retainAdmission, sessionInputs } from "./run-engine.ts"
 import { captureLifecycle } from "./run-lifecycle-wave.ts"
-import { type SessionStart, type RunEffects, type Publication, driveRunSession, openRunObservation } from "./run-host-executor.ts"
+import { driveRunSession, openRunObservation } from "./run-host-executor.ts"
 import { historyPacketMarker } from "./run-engine-history-packet.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { clarificationSchema, selfCheckSchema } from "./run-engine-schema.ts"
@@ -69,19 +69,19 @@ export interface CapturedState {
 function capabilities() {
   return {
     AgentMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
-    observerRuns, teamGrants: new WeakMap(), sessionInputs, sessionProfile, hostError, sessionDiagnostics,
-    opening, installSessionBindings, installManagedOptions, admitInvocation, retainAdmission, sessionBinding,
+    observerRuns, teamGrants: new WeakMap(), sessionInputs, hostError, sessionDiagnostics,
+    ...profileStore(), admitInvocation, retainAdmission,
     validateSessionSnapshot, captureResumedSkillActivations, captureLifecycle, sessionConfig,
     ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
     isGeneratedControl, registryTable, runSpillReader, sharedRunHistory, sharedRunMemory, linkedMemory,
     linkedHistory, retainedCheckpoint, detachedMemory, expireReleaseActive, finishDrive, agentPolicy,
     runAbortScope, streamDelivery, consumeWithObserver, discoverRunSkills, performRuntimeCompaction,
-    runTraceId, runSpanId, memberIdentity, turnIdentity, toolSchema, selfCheckSchema, clarificationSchema,
-    sessionRequest, sessionTrace, invocationContext, sessionFlags, programQuestion, programConfig,
-    programGenerations, programCallbacks, modelRequestLimit, programRequestWidths,
+    runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
+    sessionRequest, sessionTrace, invocationContext, sessionFlags, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestion, programConfig,
+    programGenerations, programCallbacks, modelRequestLimit,
     ownedMemoryStore, sessionSources,
     observationStart, historyPacketMarker, deepFreeze, performCompaction,
-    finishDeferred, bindEffects, existingLease, slotIdentity, slotContext, driveInputs, transport,
+    messageOwners, runEffects, workerTools, workerTiming, sessionTimers, transport,
     async adopt(call: () => unknown) { return call() },
     async follow(start: () => unknown, resume: () => unknown) { await start(); return resume() },
     queue(attached: object, empty: string) {
@@ -90,58 +90,21 @@ function capabilities() {
   }
 }
 
-// These projections only read live fields in their original order. Rust selects
-// the lease and the optional capabilities before invoking the projections.
-function existingLease(owner: AgentSession, state: SessionState, inputs: ReturnType<typeof sessionInputs>,
-  config: (RuntimeSessionConfiguration & { lifecycleTracker?: unknown }) | undefined,
-  flags: object, overlay: boolean) {
-  return { closed: closed.has(owner), foreign: owner.currentHistory.entries !== canonicalHistoryEntries,
-    existing: !!state, sealed: state.sealed, running: owner.isRunning, trace: inputs.traceId !== undefined,
-    ...flags, team: state.team,
-    active: state.active !== undefined, observer: observerRuns.has(owner), external: state.externalTeamInstructions === true, overlay,
-    storage: config?.ownedMemoryStore !== undefined, bound: state.bound === true, tracker: config?.lifecycleTracker !== undefined,
-    tracking: state.tracking !== undefined, oneShot: config?.oneShot === true, pending: state.pendingSkills !== undefined,
-    skills: state.hasSkills, lifecycle: !!state.lifecycle }
+function handles<T>(items: readonly T[]) {
+  const values = new Array<T>(items.length)
+  for (let i = 0; i < values.length; i++) values[i] = items[i]!
+  return values
 }
 
-interface Drive {
-  owner: AgentSession; state: SessionState; definition: AgentDefinition; options: AgentSessionOptions
-  invocation: AgentInvocationOptions; configuration?: RuntimeSessionConfiguration; profile: ReturnType<typeof sessionProfile>
-  inputs: ReturnType<typeof sessionInputs>; request: ReturnType<typeof sessionRequest>; tools: SessionState["tools"]
-  runId: string; ids: ReturnType<typeof memberIdentity>; forced?: string; observation: RunCapabilities["observation"]
-  command: SessionStart; effects: RunEffects; scope: { signal: AbortSignal }; run: import("./session-bindings.ts").RunBinding
-  stream?: { notify: RunCapabilities["notifyProgramStream"]; sealing: AbortSignal; events: Parameters<SessionTransport["drive"]>[3] }
+export function projectCallable<T, S>(tools: readonly T[], schema: (tool: T) => S) {
+  const result: S[] = []
+  for (const tool of handles(tools)) result.push(schema(tool))
+  return result
 }
-function driveInputs(d: Drive) {
-  d.definition = d.owner.definition
-  d.options = d.owner.options
-  const inputs = sessionInputs(d.options)
-  return Object.assign(d, { inputs, team: inputs.team, tools: d.state.tools, profile: sessionProfile(d.owner) })
-}
-function bindEffects(d: Drive, model: ReturnType<typeof invocationContext>, slots: RunCapabilities) {
-  messageOwners.set(d.request, d.state.engine)
-  return runEffects(d.inputs.registry, d.request, d.tools, model, undefined, slots, d.ids.firstModel)
-}
-function finishDeferred(d: Drive, publish: (p: Publication) => void) {
-  return finishDrive(d.owner, d.state, d.effects, d.scope.signal, d.run.success,
-    () => d.state.drive(d.command, d.effects, publish, d.stream?.events))
-}
-function slotIdentity(d: Drive, slots: RunCapabilities) {
-  const { owner, options, ids } = d
-  Object.assign(slots, { runId: d.runId, traceId: ids.reportTraceId, parentSpanId: ids.parentSpanId,
-    conversationId: owner.conversationId, agentId: d.definition.id, forcedSystem: d.forced,
-    hooks: options.hooks, policies: options.interceptors })
-  workerTools(owner, slots)
-  workerTiming(owner, slots)
-  slots.publishEvents = d.run.publish
-  slots.notifyProgramStream = d.stream?.notify
-  slots.validateOutput = d.invocation.validateOutput
-}
-function slotContext(d: Drive, slots: RunCapabilities, userInput: RunCapabilities["userInput"], maintain: RunCapabilities["maintain"]) {
-  Object.assign(slots, { userInput, observation: d.observation, logger: d.configuration?.logger, sealing: d.stream?.sealing,
-    contextSections: d.owner.contextSections, contextScope: { agentId: d.definition.id, conversationId: d.owner.conversationId },
-    hasNativeTools: d.profile.hasNativeTools, maintain })
-  sessionTimers(d.owner, slots)
+
+function driveIdentity() {
+  const ids = turnIdentity()
+  return { traceId: ids.runId, reportTraceId: ids.traceId, parentSpanId: ids.spanId, firstModel: ids.firstModel }
 }
 
 function flow<T>(method: string, ...args: unknown[]): T {

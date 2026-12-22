@@ -1,12 +1,14 @@
 use super::*;
 
 pub(super) fn classify<J: Js>(js: J, [tool, args, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let classify = || {
         let f = js.get(&tool, "isConcurrencySafe")?;
         if js.is_undefined(&f) {
             return Ok(js.boolean(flag("/callbacks/unclassified")));
         }
-        js.call_static(&f, "call", &[tool, args])
+        // int32y tool-execution-result.ts:15
+        js.call_labeled(&f, ("call", "classify.call"), &[tool, args])
     };
     Ok(js.boolean(classify().is_ok_and(|v| js.equal(&v, &js.boolean(true)))))
 }
@@ -38,17 +40,18 @@ pub(super) fn add<J: Js>(js: J, [input, _, _]: [J::Value; 3]) -> JsResult<J> {
 }
 
 pub(super) fn render<J: Js>(js: J, [port, value, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let expired = js.get_object_static(&port, "expired")?;
     if !js.nullish(&expired) && js.equal(&js.invoke(&expired, &js.undefined(), &[])?, &js.boolean(true)) {
         return js.call_static(&port, "cancelled", &[]);
     }
     let facts = if js.is_undefined(&value) {
-        js.number(0.)
+        0
     } else {
-        js.call_static(&port, "facts", std::slice::from_ref(&value))?
+        descriptor_facts(js, &port, &value)?
     };
-    if js.numeric(&facts) != Some(0.) {
-        return js.call_static(&port, "invalid", &[facts]);
+    if facts != 0 {
+        return js.call_static(&port, "invalid", &[js.number(f64::from(facts))]);
     }
     // Read omitResultValue outside the render/meta catch. Both user effects
     // share one call, so meta is skipped if render throws.
@@ -65,6 +68,7 @@ pub(super) fn render<J: Js>(js: J, [port, value, _]: [J::Value; 3]) -> JsResult<
 }
 
 pub(super) fn execute<J: Js>(js: J, [prepared, port, caller]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     if js.has(&prepared, "error")? {
         let output = js.object()?;
         js.spread(&output, prepared)?;

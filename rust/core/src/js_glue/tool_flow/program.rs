@@ -39,23 +39,22 @@ fn stamp<J: Js>(js: J, publication: &J::Value) -> JsResult<J> {
 
 fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> JsResult<J> {
     let read = |k| js.get_object_static(state, k);
-    let cap = read("capabilities")?;
-    let publication = read("publication")?;
+    let [cap, publication] = js.read_slots(state, ["capabilities", "publication"])?;
     let observation = js.opt_get(&publication, "observation")?;
     let args = js.get_object_static(params, "args")?;
-    let facts = js.call_static(state, "facts", std::slice::from_ref(&args))?;
+    let facts = descriptor_facts(js, state, &args)?;
     let (generation, error) = source(js, &cap, name.clone())?;
     let (json, stringify) = member(js, "stringify")?;
     // Keep absent source fields omitted, including for instrumented JSON.
     let input = js.record_static(&[("name", name.clone())])?;
     optional(js, &input, "generation", generation.clone())?;
     optional(js, &input, "authorityError", error)?;
-    let value = if js.numeric(&facts) == Some(0.) {
-        args
-    } else {
-        js.undefined()
-    };
-    let arguments = js.record_static(&[("kind", js.string("json")), ("facts", facts), ("value", value)])?;
+    let value = if facts == 0 { args } else { js.undefined() };
+    let arguments = js.record_static(&[
+        ("kind", js.string("json")),
+        ("facts", js.number(f64::from(facts))),
+        ("value", value),
+    ])?;
     js.set_static(&input, "arguments", &arguments)?;
     let retain = js.opt_get(&js.get_object_static(params, "options")?, "retain")?;
     js.set_static(&input, "retain", &js.boolean(js.equal(&retain, &js.boolean(true))))?;
@@ -78,26 +77,13 @@ fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -
     } else {
         request
     };
-    let (json, parse) = member(js, "parse")?;
-    let binding = read("binding")?;
-    let id = read("id")?;
-    let raw = js.call_static(&binding, "startProgramChild", &[id.clone(), request, clock])?;
-    let packet = js.invoke(&parse, &json, &[raw])?;
-    let child = js.record_static(&[
-        ("kind", js.string("child")),
-        ("packet", packet),
-        ("id", id),
-        ("binding", binding),
-        ("name", name.clone()),
-        ("capabilities", cap),
-        ("publication", publication),
-        ("observeWait", read("observeWait")?),
-        ("generation", read("generation")?),
-    ])?;
-    js.call_static(state, "executeHost", &[child])
+    // Only the request and clock change per child. The host captures the
+    // binding, capability handles and observation callbacks when opening.
+    js.call_static(state, "startChild", &[name.clone(), request, clock])
 }
 
 pub(super) fn start<J: Js>(js: J, [state, name, params]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     request(js, &state, &name, &params).or_else(|e| js.call_static(&live(js, "Promise")?, "reject", &[js.caught(e)?]))
 }
 
@@ -164,6 +150,7 @@ pub(super) fn open<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
 }
 
 pub(super) fn result<J: Js>(js: J, [host, packet, helpers]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let cap = js.get_object_static(&host, "capabilities")?;
     let read = |k| js.get_object_static(&packet, k);
     let kind = js.text(&read("kind")?).unwrap_or_default();

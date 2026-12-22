@@ -358,6 +358,24 @@ impl Node {
                 sys::napi_call_function(self.0, receiver, function, args.len(), args.as_ptr(), result)
             })
         })
+        .or_else(|error| {
+            // Node-API rejects a non-function with a status code. Ask the
+            // engine for the same TypeError as the WASM Reflect.apply path.
+            if !matches!(error, super::JsError::Engine(_)) {
+                return Err(error);
+            }
+            let target = self.local(function, None)?;
+            if self.type_of(&target) == Type::Function {
+                return Err(error);
+            }
+            let Some(apply) = self
+                .member("Reflect", "apply")
+                .filter(|f| self.type_of(f) == Type::Function)
+            else {
+                return Err(error);
+            };
+            self.invoke(&apply, &Value::Undefined, &[target, Value::Undefined, self.array(&[])?])
+        })
     }
 
     fn call_raw(

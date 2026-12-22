@@ -15,6 +15,7 @@ fn allocate<J: Js>(js: J, state: &J::Value, label: &str) -> JsResult<J> {
 }
 
 pub(super) fn generation<J: Js>(js: J, [state, tool, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let ids = js.get_object_static(&state, "ids")?;
     let key = js.call_static(&ids, "get", std::slice::from_ref(&tool))?;
     if !js.is_undefined(&key) {
@@ -26,6 +27,7 @@ pub(super) fn generation<J: Js>(js: J, [state, tool, _]: [J::Value; 3]) -> JsRes
 }
 
 pub(super) fn source<J: Js>(js: J, [state, name, _]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let index = js.call_static(
         &js.get_object_static(&state, "byName")?,
         "get",
@@ -49,6 +51,7 @@ pub(super) fn source<J: Js>(js: J, [state, name, _]: [J::Value; 3]) -> JsResult<
 }
 
 pub(super) fn plain<J: Js>(js: J, [state, name, index]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let tool = at(js, &js.get_object_static(&state, "tools")?, &index)?;
     let ok = !js.is_undefined(&tool)
         && js.truthy(&js.call_static(
@@ -90,7 +93,8 @@ pub(super) fn parse<J: Js>(js: J, [tool, value, _]: [J::Value; 3]) -> JsResult<J
     if js.is_undefined(&parser) {
         return Ok(value);
     }
-    js.call_static(&parser, "call", &[tool, value])
+    // int32y program-handles.ts:55
+    js.call_labeled(&parser, ("call", "parse.call"), &[tool, value])
 }
 
 pub(super) fn replace<J: Js>(js: J, [state, id, value]: [J::Value; 3]) -> JsResult<J> {
@@ -132,6 +136,7 @@ pub(super) fn prepare<J: Js>(js: J, [state, index, call]: [J::Value; 3]) -> JsRe
 }
 
 pub(super) fn plain_body<J: Js>(js: J, [state, index, parameters]: [J::Value; 3]) -> JsResult<J> {
+    js.prefer_named_properties();
     let call = js.get_object_static(&parameters, "call")?;
     let tool = at(js, &js.get_object_static(&state, "tools")?, &index)?;
     if js.is_undefined(&tool) {
@@ -232,7 +237,8 @@ pub(super) fn approval<J: Js>(js: J, [state, call, reason]: [J::Value; 3]) -> Js
     let method = js.get_static(&broker, "request")?;
     let pending = js
         .invoke(&method, &broker, &[request.clone(), js.get_static(&call, "signal")?])
-        .or_else(|e| js.member_failure(&method, "request", e))?;
+        // int32y run-program-host.ts:96
+        .or_else(|e| js.member_failure(&method, "broker.request", e))?;
     js.record_static(&[("request", request), ("pending", pending)])
 }
 

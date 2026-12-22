@@ -109,10 +109,11 @@ impl<J: Js> Run<J> {
             return Ok(j.undefined());
         }
         let encoder = self.encoder()?;
+        let copy = self.field("host", "copy")?;
         let size = |stage| {
             let encode = member(j, &encoder, "encode")?;
             let stringify = self.live_method("JSON", "stringify")?;
-            let input = self.host("copy", std::slice::from_ref(base))?;
+            let input = j.invoke(&copy, &j.undefined(), std::slice::from_ref(base))?;
             j.set_static(&input, "messages", &j.array(&[])?)?;
             let encoded = encode(&[stringify(self.stage_input(input, stage)?)?])?;
             j.get_static(&encoded, "byteLength")

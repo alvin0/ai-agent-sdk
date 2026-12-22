@@ -54,58 +54,13 @@ impl<J: Js> Flow<J> {
             ],
         )?;
         js.set(d, "catalog", &catalog)?;
-        let chosen = self.project(&tools)?;
-        let controls = js.call(&js.get(d, "schemas")?, "slice", &[js.get(&catalog, "trailing")?])?;
-        let native = js.get(&definition, "nativeTools")?;
-        let surface = js.get(&js.get(d, "profile")?, "surface")?;
-        let all = self.combine(
-            &js.get(&surface, "program")?,
-            &[("chosen", chosen.clone()), ("controls", controls), ("native", native)],
-        )?;
         let question = js.get(d, "question")?;
         let extra = if js.is_undefined(&question) {
             js.array(&[])?
         } else {
             js.array(&[question])?
         };
-        let result = js.record(&[
-            ("tools", js.array(&js.elements(&tools)?)?),
-            ("schemas", chosen.clone()),
-            ("allSchemas", all.clone()),
-            ("mode", js.get(&catalog, "mode")?),
-        ])?;
-        self.widths(d, result, (chosen, extra, all, surface))
-    }
-    fn widths(
-        &self,
-        d: &J::Value,
-        result: J::Value,
-        (chosen, extra, all, surface): (J::Value, J::Value, J::Value, J::Value),
-    ) -> JsResult<J, J::Value> {
-        let js = self.js;
-        let mut names = Vec::new();
-        for group in js.elements(&js.get(&surface, "question")?)? {
-            let list = if js.equal(&group, &js.string("chosen")) {
-                &chosen
-            } else {
-                &extra
-            };
-            for tool in js.elements(list)? {
-                names.push(js.get(&tool, "name")?);
-            }
-        }
-        let widths = self.h(
-            "programRequestWidths",
-            &[
-                js.get(&js.get(d, "inputs")?, "maxModelRequestBytes")?,
-                js.get(d, "request")?,
-                all,
-                js.array(&names)?,
-                js.get(d, "forced")?,
-            ],
-        )?;
-        js.spread(&result, widths)?;
-        Ok(result)
+        self.project_program(d, catalog, (tools, extra))
     }
     pub(super) fn skills_start(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         self.h(
@@ -136,17 +91,22 @@ impl<J: Js> Flow<J> {
         if js.is_undefined(&logger) {
             return self.fail("logger");
         }
+        // int32y run-engine-session.ts:582
+        let prepare = js.get(d, "prepare")?;
+        let method = js.get_static(&prepare, "call")?;
         let model = js.get(d, "modelTools")?;
         let signal = js.get(&js.get(d, "scope")?, "signal")?;
         let mut names = Vec::new();
         for tool in js.elements(&model)? {
             names.push(js.get(&tool, "name")?);
         }
-        let snapshot = js.call(
-            &js.get(d, "prepare")?,
-            "call",
-            &[js.get(d, "configuration")?, signal, logger, js.array(&names)?],
-        )?;
+        let snapshot = js
+            .invoke(
+                &method,
+                &prepare,
+                &[js.get(d, "configuration")?, signal, logger, js.array(&names)?],
+            )
+            .or_else(|e| js.member_failure(&method, "prepareToolSources.call", e))?;
         let runtime = js.get(&snapshot, "tools")?;
         js.set(d, "runtimeTools", &runtime)?;
         let mut splice = vec![js.get(d, "staticSchemaCount")?, js.number(0.)];

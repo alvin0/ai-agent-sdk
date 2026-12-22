@@ -31,7 +31,7 @@ export function performPublication(
     return
   }
   if (!terminal(packet)) return nextSessionCommand(packet, effects)
-  effects.publishDetached(packet.detachedAround)
+  if (packet.detachedAround !== undefined) effects.publishDetached(packet.detachedAround)
   return packet
 }
 
@@ -48,7 +48,7 @@ export async function deliverSession(host: SessionDelivery): Promise<TerminalPub
       // Only a delivery at the configured bound needs a reader receipt.
       await host.publish(packet)
       if (terminal(packet)) {
-        host.effects.publishDetached(packet.detachedAround)
+        if (packet.detachedAround !== undefined) host.effects.publishDetached(packet.detachedAround)
         return packet
       }
       if ("deliveryAbort" in packet) {

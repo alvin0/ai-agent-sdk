@@ -40,14 +40,11 @@ export function toolContract(): Contract {
   return contract
 }
 
-type Entries = Record<"classify" | "execute" | "add" | "render" | "outcome" | "review" | "before" | "around" | "reserve" | "watch" | "capability" | "link"
+type Entries = Record<"classify" | "execute" | "add" | "render" | "outcome" | "review" | "before" | "around" | "aroundNext" | "aroundPost" | "aroundClose" | "aroundFinish" | "aroundPerform" | "watch" | "capability" | "link"
   | "prepareEffects" | "prepareCall" | "failure" | "hostMessage" | "serverFacts" | "serverTool" | "describe" | "exception"
   | "drain" | "dispose" | "takeSlot" | "publish" | "wave"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
-  | "programResult" | "authorityGeneration" | "authoritySource" | "authorityPlain"
-  | "authorityContext" | "authorityParse" | "authorityReplace" | "authorityPrepare"
-  | "authorityPlainBody" | "authorityExecute"
-  | "authorityPolicy" | "authorityAround" | "capture"
+  | "programResult" | "authorityGeneration" | "attach" | "programFacts" | "programQuestion" | "programReply" | "programAdmission" | "authorityParse" | "capture"
   | "timerFire" | "timerCheck" | "timerRead" | "timerRace" | "timerFinish" | "timerWatch"
   | "request" | "deny" | "perform" | "broker" | "permission", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()

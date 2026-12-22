@@ -40,9 +40,9 @@ impl<J: Js> Run<J> {
             ("broker", self.direct("approvals")?),
             ("errors", self.get("errors")?),
             ("retained", j.get_static(&programs, "retained")?),
-            ("wait", child.bind(Self::program_wait)?),
+            ("wait", bind_pair!(child, program_wait)?),
             ("publication", self.publication()?),
-            ("checkpoint", child.bind(Self::program_checkpoint)?),
+            ("checkpoint", bind_pair!(child, program_checkpoint)?),
         ])?;
         let close = self.host("attachProgram", &[host, attachment, call, input])?;
         j.call_static(&j.get_static(&programs, "closes")?, "set", &[slot, close])?;
@@ -118,6 +118,8 @@ impl<J: Js> Run<J> {
         (call, signal, snapshot): (J::Value, J::Value, J::Value),
     ) -> JsResult<J> {
         let js = self.js;
+        // int32y run-engine-effects.ts:118, before evaluating the frozen event.
+        let method = js.get_static(callback, "call")?;
         let receiver = self.direct("hooks")?;
         let event = js.record_static(&[
             ("kind", js.string("before-tool-dispatch")),
@@ -126,6 +128,7 @@ impl<J: Js> Run<J> {
             ("parentCallId", js.get_static(&self.field("tool", "call")?, "callId")?),
             ("signal", signal),
         ])?;
-        js.call_static(callback, "call", &[receiver, event])
+        js.invoke(&method, callback, &[receiver, event])
+            .or_else(|e| js.member_failure(&method, "callback.call", e))
     }
 }

@@ -1,6 +1,6 @@
 //! The turn snapshot is captured eagerly. Only the first pull can acquire
 //! live capabilities. No user references escape to the portable grant graph.
-use super::{Js, JsResult, Type, live};
+use super::{Js, JsResult, Type};
 mod bind;
 mod delivery;
 
@@ -30,7 +30,6 @@ struct Features<V> {
 struct Open<J: Js> {
     js: J,
     ports: J::Value,
-    decoder: J::Value,
     options: J::Value,
     plan: J::Value,
     execution: J::Value,
@@ -47,7 +46,7 @@ impl<J: Js> Open<J> {
         self.js.get_static(&self.execution, key)
     }
     fn call(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
-        live::invoke(self.js, (&self.decoder, &self.ports), key, args)
+        self.js.call_static(&self.ports, key, args)
     }
     fn save(&self, key: &'static str, value: J::Value) -> JsResult<J> {
         self.js.set_static(&self.resources, key, &value)?;
@@ -64,7 +63,8 @@ impl<J: Js> Open<J> {
             && js.type_of(&js.opt_get_static(&prototype, "startTurn")?) == Type::Function
             && (!programs || js.type_of(&js.get_static(&prototype, "startProgramChild")?) == Type::Function)
             && js.is_instance(&owner, &js.get_static(&self.ports, "History")?)?
-            && js.is_undefined(&js.call_static(&owner, "imageRetentionPolicy", &[])?)
+            // int32y run-history-handle.ts:30
+            && js.is_undefined(&js.call_labeled(&owner, ("imageRetentionPolicy", "owner.imageRetentionPolicy"), &[])?)
             && !js.is_undefined(&self.call("retainedHistoryLimits", std::slice::from_ref(&owner))?)
         {
             let handle = self.call("sharedRunHistory", &[owner, history])?;
@@ -190,7 +190,6 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = Open {
         js,
         ports: at("4")?,
-        decoder: at("5")?,
         options: at("2")?,
         execution: js.get_static(&plan, "execution")?,
         plan,
