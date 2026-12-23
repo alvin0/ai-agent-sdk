@@ -9,10 +9,12 @@ mod authority;
 mod child;
 mod deadline;
 mod detached;
+mod hook_time;
 mod invocation;
 pub(super) mod leases;
 mod lifecycle;
 mod program;
+pub(super) mod question;
 mod setup;
 
 use std::sync::LazyLock;
@@ -55,6 +57,8 @@ pub(super) use prepare::call as prepare_call;
 mod review;
 mod server;
 mod single;
+pub(super) mod spill;
+pub(super) use body::{classify, outcome};
 
 pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
     let api = operations(js)?;
@@ -68,17 +72,13 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
         ("timerWait", js.entry("timer-wait", setup::wait)?),
         ("timerDispose", js.entry("timer-dispose", setup::dispose)?),
         ("hookTiming", js.entry("hook-timing", lifecycle::timing)?),
-        ("hookResult", js.entry("hook-result", lifecycle::result)?),
-        ("hookExpired", js.entry("hook-expired", lifecycle::expired)?),
+        ("timedHook", js.entry("timed-hook", hook_time::timed)?),
         ("dispatchCapture", js.entry("dispatch-capture", setup::capture)?),
         ("defaults", js.entry("registry-defaults-capture", setup::defaults)?),
         ("prepareEffects", js.entry("prepare-effects", prepare::effects)?),
         ("prepareCall", js.entry("prepare-call", prepare::call)?),
         ("fault", js.entry("tool-fault", body::fault)?),
-        ("singleSetup", js.entry("single-setup", single::setup)?),
-        ("singleOpen", js.entry("single-open", single::open)?),
-        ("singleBody", js.entry("single-body", single::execute)?),
-        ("singleFinish", js.entry("single-finish", single::finish)?),
+        ("singlePrepare", js.entry("single-prepare", single::prepare)?),
     ] {
         js.set_static(&api, name, &entry)?;
     }
@@ -102,8 +102,6 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ),
         ("attach", js.entry("program-attach", attachment::attach)?),
         ("programFacts", js.entry("program-facts", admission::facts)?),
-        ("programQuestion", js.entry("program-question", admission::question)?),
-        ("programReply", js.entry("program-reply", admission::reply)?),
         ("programAdmission", js.entry("program-admission", admission::admit)?),
         ("authorityParse", js.entry("authority-parse", authority::parse)?),
         ("capture", js.entry("tool-capture", capture)?),
@@ -144,7 +142,7 @@ fn descriptor_facts<J: Js>(js: J, port: &J::Value, input: &J::Value) -> JsResult
 }
 
 fn named<J: Js>(js: J, kind: &str) -> JsResult<J> {
-    js.record(&[("kind", js.string(kind))])
+    js.record_static(&[("kind", js.string(kind))])
 }
 
 fn matches<J: Js>(js: J, v: &J::Value, key: &str, s: &str) -> JsResult<J, bool> {
@@ -152,11 +150,11 @@ fn matches<J: Js>(js: J, v: &J::Value, key: &str, s: &str) -> JsResult<J, bool> 
 }
 
 fn promise<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&live(js, "Promise")?, "resolve", &[value])
+    js.call_static(&live(js, "Promise")?, "resolve", &[value])
 }
 
 fn assign<J: Js>(js: J, values: &[J::Value]) -> JsResult<J> {
-    js.call(&live(js, "Object")?, "assign", values)
+    js.call_static(&live(js, "Object")?, "assign", values)
 }
 
 fn at<J: Js>(js: J, array: &J::Value, key: &J::Value) -> JsResult<J> {
@@ -174,14 +172,18 @@ fn optional<J: Js>(js: J, target: &J::Value, key: &str, value: J::Value) -> JsRe
     Ok(())
 }
 fn send<J: Js>(js: J, owner: &J::Value, value: J::Value) -> JsResult<J> {
-    js.call(&js.get(owner, "mailbox")?, "post", &[value])
+    js.call_static(&js.get_static(owner, "mailbox")?, "post", &[value])
 }
 fn error_id<J: Js>(js: J, owner: &J::Value, cause: J::Value) -> JsResult<J> {
-    js.call(&js.get(owner, "cap")?, "error", &[cause])
+    js.call_static(&js.get_static(owner, "cap")?, "error", &[cause])
 }
 fn reject<J: Js>(js: J, owner: &J::Value, pending: &J::Value, reply: &J::Value) -> JsResult<J> {
-    let cause = js.call(&js.get(owner, "cap")?, "getError", &[js.get(reply, "error")?])?;
-    js.call(pending, "reject", &[cause])
+    let cause = js.call_static(
+        &js.get_static(owner, "cap")?,
+        "getError",
+        &[js.get_static(reply, "error")?],
+    )?;
+    js.call_static(pending, "reject", &[cause])
 }
 
 fn take<J: Js>(js: J, owner: &J::Value, request: J::Value, scope: J::Value) -> JsResult<J> {

@@ -1,42 +1,42 @@
-use super::drive::Prepared;
+use super::drive::{Prepared, Setup};
 use super::{Flow, Js, JsResult};
 
 impl<J: Js> Flow<J> {
-    fn lifecycle(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J> {
+    fn lifecycle(&self, setup: &Setup<J::Value>) -> JsResult<J> {
         let js = self.js;
-        let state = &frame.setup.state;
-        if js.is_undefined(&js.get(state, "lifecycle")?) {
+        let lifecycle = js.get_static(&setup.state, "lifecycle")?;
+        if js.is_undefined(&lifecycle) {
             return Ok(js.undefined());
         }
-        let profile = &frame.setup.profile;
-        let background = js.call(&js.get(state, "lifecycle")?, "drain", &[])?;
+        let profile = &setup.profile;
+        let background = js.call_static(&lifecycle, "drain", &[])?;
         let worker = if self.flag(profile, "worker")? {
             let value = js.object()?;
-            js.spread(&value, js.get(profile, "worker")?)?;
-            js.set(&value, "task", &js.opt_get(&js.get(d, "team")?, "lifecycleTask")?)?;
+            js.spread(&value, js.get_static(profile, "worker")?)?;
+            js.set_static(&value, "task", &js.opt_get_static(&setup.team, "lifecycleTask")?)?;
             value
         } else {
             js.undefined()
         };
-        let id = js.get(profile, "instructionId")?;
-        js.record(&[
+        let id = js.get_static(profile, "instructionId")?;
+        js.record_static(&[
             ("background", background),
             ("worker", worker),
-            ("conversationId", js.get(&frame.setup.owner, "conversationId")?),
+            ("conversationId", js.get_static(&setup.owner, "conversationId")?),
             ("instructions", if js.nullish(&id) { js.undefined() } else { id }),
-            ("overlay", js.boolean(!js.is_undefined(&js.get(d, "instructions")?))),
+            ("overlay", js.boolean(!js.is_undefined(&setup.instructions))),
         ])
     }
-    pub(super) fn command(&self, d: &J::Value, frame: &Prepared<J::Value>, slots: &J::Value) -> JsResult<J> {
+    pub(super) fn command(&self, frame: &Prepared<J::Value>, effects: &J::Value, slots: &J::Value) -> JsResult<J> {
         let js = self.js;
         let request = &frame.model.request;
         let run = &frame.setup.run;
         let owner = &frame.setup.owner;
         let definition = &frame.setup.definition;
         let route = if self.flag(run, "model")? {
-            js.record(&[
-                ("provider", js.get(request, "provider")?),
-                ("model", js.get(request, "model")?),
+            js.record_static(&[
+                ("provider", js.get_static(request, "provider")?),
+                ("model", js.get_static(request, "model")?),
             ])?
         } else {
             js.undefined()
@@ -50,24 +50,22 @@ impl<J: Js> Flow<J> {
                     owner.clone(),
                     request.clone(),
                     frame.model.forced.clone(),
-                    js.get(d, "schemas")?,
+                    frame.setup.schemas.clone(),
                 ],
             )?
         } else {
             js.undefined()
         };
         // Stamp before the optional span and the source capture.
-        let lifecycle = self.lifecycle(d, frame)?;
-        let effects = js.get(d, "effects")?;
-        let ids = js.get(d, "ids")?;
-        let command = js.record(&[
-            ("modelHost", js.get(&effects, "modelHost")?),
-            ("input", js.get(d, "input")?),
-            ("runId", js.get(d, "runId")?),
-            ("traceId", js.get(&ids, "traceId")?),
-            ("reportTraceId", js.get(&ids, "reportTraceId")?),
+        let lifecycle = self.lifecycle(&frame.setup)?;
+        let command = js.record_static(&[
+            ("modelHost", js.get_static(effects, "modelHost")?),
+            ("input", frame.setup.input.clone()),
+            ("runId", frame.setup.run_id.clone()),
+            ("traceId", frame.ids.trace.clone()),
+            ("reportTraceId", frame.ids.report.clone()),
             ("lifecycle", lifecycle),
-            ("stamp", js.call(&effects, "stamp", &[])?),
+            ("stamp", js.call_static(effects, "stamp", &[])?),
             (
                 "spanId",
                 if publish {
@@ -81,7 +79,7 @@ impl<J: Js> Flow<J> {
             ("memoryBinding", frame.extras.binding.clone()),
             (
                 "sessionSources",
-                self.h("sessionSources", &[slots.clone(), js.get(d, "tools")?])?,
+                self.h("sessionSources", &[slots.clone(), frame.setup.tools.clone()])?,
             ),
             ("programs", frame.extras.programs.clone()),
         ])?;
@@ -93,9 +91,9 @@ impl<J: Js> Flow<J> {
         let owner = &frame.setup.owner;
         let run = &frame.setup.run;
         let request = &frame.model.request;
-        let strict = js.get(&frame.setup.grant, "strictInput")?;
+        let strict = js.get_static(&frame.setup.grant, "strictInput")?;
         if js.truthy(&strict) {
-            js.set(&command, "strictInput", &strict)?;
+            js.set_static(&command, "strictInput", &strict)?;
         }
         let flags = self.h(
             "sessionFlags",
@@ -105,7 +103,7 @@ impl<J: Js> Flow<J> {
                 frame.model.format.clone(),
             ],
         )?;
-        js.call(&js.global_value("Object")?, "assign", &[command.clone(), flags])?;
+        js.call_static(&js.global_value("Object")?, "assign", &[command.clone(), flags])?;
         let observation = frame.extras.observation.clone();
         let start = if js.is_undefined(&observation) {
             js.undefined()
@@ -114,20 +112,20 @@ impl<J: Js> Flow<J> {
                 "observationStart",
                 &[
                     observation,
-                    js.get(&frame.setup.options, "observationResource")?,
-                    js.get(definition, "id")?,
-                    js.get(owner, "conversationId")?,
+                    js.get_static(&frame.setup.options, "observationResource")?,
+                    js.get_static(definition, "id")?,
+                    js.get_static(owner, "conversationId")?,
                 ],
             )?
         };
-        js.set(&command, "observation", &start)?;
-        js.set(
+        js.set_static(&command, "observation", &start)?;
+        js.set_static(
             &command,
             "requestLimit",
             &self.h(
                 "modelRequestLimit",
                 &[
-                    js.get(&frame.setup.inputs, "maxModelRequestBytes")?,
+                    js.get_static(&frame.setup.inputs, "maxModelRequestBytes")?,
                     request.clone(),
                     frame.model.forced.clone(),
                 ],
@@ -136,12 +134,15 @@ impl<J: Js> Flow<J> {
         let history = if self.flag(run, "probeHistory")? {
             self.h(
                 "historyPacketMarker",
-                &[js.get(&frame.setup.inputs, "registry")?, js.get(request, "provider")?],
+                &[
+                    js.get_static(&frame.setup.inputs, "registry")?,
+                    js.get_static(request, "provider")?,
+                ],
             )?
         } else {
             js.undefined()
         };
-        js.set(&command, "encodedHistory", &history)?;
+        js.set_static(&command, "encodedHistory", &history)?;
         Ok(command)
     }
 }
@@ -151,9 +152,9 @@ impl<J: Js> Flow<J> {
         self.h(
             "modelRequestLimit",
             &[
-                js.get(&js.get(d, "inputs")?, "maxModelRequestBytes")?,
-                js.get(d, "request")?,
-                js.get(d, "forced")?,
+                js.get_static(&js.get_static(d, "inputs")?, "maxModelRequestBytes")?,
+                js.get_static(d, "request")?,
+                js.get_static(d, "forced")?,
             ],
         )
     }

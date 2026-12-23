@@ -1,9 +1,9 @@
 use super::*;
 
 pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsResult<J> {
-    let cap = js.get(&owner, "cap")?;
-    let approve = if js.is_undefined(&js.get(&owner, "answer")?) {
-        js.get(&cap, "approve")?
+    let cap = js.get_static(&owner, "cap")?;
+    let approve = if js.is_undefined(&js.get_static(&owner, "answer")?) {
+        js.get_static(&cap, "approve")?
     } else {
         js.undefined()
     };
@@ -12,7 +12,7 @@ pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsRe
     }
     // int32y run-tool-policy.ts:91
     let method = js.get_static(&approve, "call")?;
-    let call = js.call(&cap, "context", &[args])?;
+    let call = js.call_static(&cap, "context", &[args])?;
     let approval = js
         .invoke(
             &method,
@@ -20,15 +20,15 @@ pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsRe
             &[cap, call, if js.nullish(&reason) { js.undefined() } else { reason }],
         )
         .or_else(|e| js.member_failure(&method, "approve.call", e))?;
-    let request = js.get(&approval, "request")?;
-    let pending = promise(js, js.get(&approval, "pending")?)?;
-    let mapped = js.call(&pending, "then", &[js.get(&owner, "brokerReceipt")?])?;
+    let request = js.get_static(&approval, "request")?;
+    let pending = promise(js, js.get_static(&approval, "pending")?)?;
+    let mapped = js.call_static(&pending, "then", &[js.get_static(&owner, "brokerReceipt")?])?;
     let failure = bind_shared(js, "tool-broker-failure", &owner, |js, [s, error, _]| {
         js.record_static(&[("kind", js.string("failure")), ("error", error_id(js, &s, error)?)])
     })?;
-    let answer = js.call(&mapped, "catch", &[failure])?;
-    js.set(&owner, "answer", &answer)?;
-    js.call(&owner, "watch", &[answer])?;
+    let answer = js.call_static(&mapped, "catch", &[failure])?;
+    js.set_static(&owner, "answer", &answer)?;
+    js.call_static(&owner, "watch", &[answer])?;
     send(
         js,
         &owner,
@@ -37,41 +37,41 @@ pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsRe
 }
 
 pub(super) fn wait<J: Js>(js: J, [owner, _, _]: [J::Value; 3]) -> JsResult<J> {
-    let pending = js.get(&owner, "answer")?;
+    let pending = js.get_static(&owner, "answer")?;
     if js.is_undefined(&pending) {
         return Err(js.error("Error", missing("pending")));
     }
-    js.set(&owner, "answer", &js.undefined())?;
+    js.set_static(&owner, "answer", &js.undefined())?;
     let post = bind_shared(js, "tool-post", &owner, |js, [s, receipt, _]| send(js, &s, receipt))?;
-    js.call(&pending, "then", &[post])?;
+    js.call_static(&pending, "then", &[post])?;
     Ok(js.undefined())
 }
 
 pub(super) fn permission<J: Js>(js: J, [owner, args, answer]: [J::Value; 3]) -> JsResult<J> {
     let output = js.object()?;
     if matches(js, &answer, "decision", "deny")? {
-        js.set(&output, "decision", &js.string("deny"))?;
-        optional(js, &output, "reason", js.get(&answer, "reason")?)?;
-        optional(js, &output, "by", js.get(&answer, "by")?)?;
+        js.set_static(&output, "decision", &js.string("deny"))?;
+        optional(js, &output, "reason", js.get_static(&answer, "reason")?)?;
+        optional(js, &output, "by", js.get_static(&answer, "by")?)?;
     } else if matches(js, &answer, "decision", "abort")? {
-        js.set(&output, "decision", &js.string("abort"))?;
-        optional(js, &output, "reason", js.get(&answer, "reason")?)?;
+        js.set_static(&output, "decision", &js.string("abort"))?;
+        optional(js, &output, "reason", js.get_static(&answer, "reason")?)?;
     } else {
         let mut updated = None;
-        if !js.is_undefined(&js.get(&answer, "updatedArgs")?) {
-            let replacement = js.get(&answer, "updatedArgs")?;
-            let Ok(id) = js.call(&js.get(&owner, "cap")?, "replace", &[args, replacement]) else {
+        if !js.is_undefined(&js.get_static(&answer, "updatedArgs")?) {
+            let replacement = js.get_static(&answer, "updatedArgs")?;
+            let Ok(id) = js.call_static(&js.get_static(&owner, "cap")?, "replace", &[args, replacement]) else {
                 return send(js, &owner, named(js, label("/callbacks/replacementVerdict/kind"))?);
             };
             updated = Some(id);
         }
         if matches(js, &answer, "decision", "allow")? {
-            js.set(&output, "decision", &js.string("allow"))?;
+            js.set_static(&output, "decision", &js.string("allow"))?;
         }
         if let Some(id) = updated
             && !js.is_undefined(&id)
         {
-            js.set(&output, "updatedArgs", &id)?;
+            js.set_static(&output, "updatedArgs", &id)?;
         }
     }
     send(
@@ -95,7 +95,7 @@ pub(super) fn receipt<J: Js>(js: J, [answer, _, _]: [J::Value; 3]) -> JsResult<J
 pub(super) fn request<J: Js>(js: J, [owner, effect, _]: [J::Value; 3]) -> JsResult<J> {
     let policies = js.get_object_static(&owner, "policies")?;
     let policy = at(js, &policies, &js.get_object_static(&effect, "policy")?)?;
-    let handler = js.opt_get(&policy, "permission")?;
+    let handler = js.opt_get_static(&policy, "permission")?;
     if js.is_undefined(&handler) {
         return Err(js.error("Error", missing("permission")));
     }
@@ -111,7 +111,7 @@ pub(super) fn request<J: Js>(js: J, [owner, effect, _]: [J::Value; 3]) -> JsResu
 }
 
 pub(super) fn denied<J: Js>(js: J, [policy, call, effect]: [J::Value; 3]) -> JsResult<J> {
-    let handler = js.opt_get(&policy, "denied")?;
+    let handler = js.opt_get_static(&policy, "denied")?;
     if js.is_undefined(&handler) {
         return Err(js.error("Error", missing("denied")));
     }

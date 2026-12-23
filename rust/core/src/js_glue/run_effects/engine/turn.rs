@@ -6,10 +6,7 @@ pub(in crate::js_glue::run_effects) fn channel<J: Js>(
     ports: &J::Value,
     options: &J::Value,
 ) -> JsResult<J> {
-    let run = Run {
-        js,
-        state: state.clone(),
-    };
+    let run = Run::new(js, state.clone());
     run.put("host", ports)?;
     run.put("options", options)?;
     run.host(

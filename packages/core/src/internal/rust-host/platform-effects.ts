@@ -10,15 +10,16 @@ export function readClock(): number {
   throw new UnsupportedRuntimeError('performance.now')
 }
 
-/** Capture the receiver once per identifier, including retries after an all-zero draw. */
-export function entropySource(): (bytes?: number) => string {
+/** Capture the receiver once per identifier, including retries after an all-zero draw.
+ * Every draw gets a new buffer, unless the caller supplies one for all of them. */
+export function entropySource(kept?: Uint8Array<ArrayBuffer>): (bytes?: number) => string {
   try {
     const receiver = globalThis.crypto
     const fill = receiver.getRandomValues
     return bytes => {
       if (bytes !== undefined) {
         try {
-          const data = new Uint8Array(bytes)
+          const data = kept ?? new Uint8Array(bytes)
           Reflect.apply(fill, receiver, [data])
           return String.fromCharCode(...data)
         } catch { /* unavailable host entropy */ }
@@ -30,30 +31,21 @@ export function entropySource(): (bytes?: number) => string {
   }
 }
 
-/** An empty receipt requests another draw. Rust bounds retries and formats IDs. */
-export function randomIdentifier(bytes: 8 | 16, uuid: boolean): string {
-  return sample(bytes, uuid, false)
-}
-
-/** Supply raw entropy alongside a pending Rust admission. Empty draws need
- * a synchronous retry decision before the next clock or sequence read. */
-export function entropyRow(bytes: 8 | 16): string {
-  return sample(bytes, false, true)
-}
-
-function sample(bytes: 8 | 16, uuid: boolean, raw: boolean): string {
+/** An empty receipt requests another draw. Rust bounds retries and lays out IDs. */
+export function randomDraw(bytes: number, layout: 'hex' | 'uuid' | 'raw' | 'model' | 'turn' | 'member', kept?: Uint8Array<ArrayBuffer>): string {
   const runtime = requireRustRuntime() as ReturnType<typeof requireRustRuntime> & {
-    randomDraw(draw: string, uuid: boolean, attempt: number): string | null | undefined
+    randomDraw(draw: string, layout: string, attempt: number): string | null | undefined
   }
   try {
-    const draw = entropySource()
+    const draw = entropySource(kept)
     for (let attempt = 1; ; attempt++) {
-      const row = draw(bytes)
-      if (raw && row !== '\0'.repeat(bytes)) return row
-      const result = runtime.randomDraw(row, uuid, attempt)
+      const result = runtime.randomDraw(draw(bytes), layout, attempt)
       if (result == null) break
       if (result !== '') return result
     }
   } catch { /* unavailable host entropy */ }
   throw new UnsupportedRuntimeError('crypto.getRandomValues')
 }
+
+/** Supply raw entropy alongside a pending Rust admission. */
+export const entropyRow = (bytes: 8 | 16): string => randomDraw(bytes, 'raw')

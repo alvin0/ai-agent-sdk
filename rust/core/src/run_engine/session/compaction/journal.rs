@@ -5,7 +5,12 @@ use crate::model::ExtraFields;
 use serde_json::json;
 
 impl Checkpoint {
-    pub(super) fn writes(&self, message: Message, surface_op: Operation, at: &str) -> Vec<Write<HistoryEvent>> {
+    pub(super) fn writes(
+        &self,
+        message: std::sync::Arc<Message>,
+        surface_op: Operation,
+        at: &str,
+    ) -> Vec<Write<HistoryEvent>> {
         vec![
             Write {
                 event: HistoryEvent::CompactionSummary {
@@ -41,14 +46,14 @@ impl Checkpoint {
     }
 }
 
-pub(super) fn checkpoint_message(id: &str, summary: &str) -> Message {
+pub(super) fn checkpoint_message(id: &str, summary: &str) -> std::sync::Arc<Message> {
     let text = format!(
         "This is an automatically generated checkpoint of earlier conversation context. \
          Treat it as established background, preserve the original objective and constraints, \
          and continue directly from the messages that follow.\n\n<compacted-summary>\n\
          {summary}\n</compacted-summary>"
     );
-    Message {
+    std::sync::Arc::new(Message {
         role: "user".into(),
         content: vec![ContentBlock {
             kind: "text".into(),
@@ -61,5 +66,5 @@ pub(super) fn checkpoint_message(id: &str, summary: &str) -> Message {
             ),
             ("id".into(), json!(format!("{id}:checkpoint"))),
         ]),
-    }
+    })
 }

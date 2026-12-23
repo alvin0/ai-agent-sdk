@@ -1,6 +1,6 @@
 // Capture both owners and members before any SDK entry is invoked.
+use ai_agent_sdk_core::js_glue::KeyMap;
 use js_sys::{Array, Function, Reflect};
-use std::collections::HashMap;
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 
 type ResultValue = Result<JsValue, JsValue>;
@@ -10,12 +10,6 @@ type ResultValue = Result<JsValue, JsValue>;
 #[wasm_bindgen]
 extern "C" {
     type Calls;
-    #[wasm_bindgen(catch,method,structural,js_name=set)]
-    fn write(this: &Calls, target: &JsValue, key: &JsValue, value: &JsValue) -> Result<bool, JsValue>;
-    #[wasm_bindgen(catch,method,structural,js_name=define)]
-    fn define_field(this: &Calls, target: &JsValue, key: &JsValue, descriptor: &JsValue) -> Result<(), JsValue>;
-    #[wasm_bindgen(catch,method,structural,setter,js_name=value)]
-    fn replace_value(this: &Calls, value: &JsValue) -> Result<(), JsValue>;
     #[wasm_bindgen(catch, method, structural, js_name=invoke)]
     fn invoke0(this: &Calls, f: &JsValue, r: &JsValue) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch, method, structural, js_name=invoke)]
@@ -45,13 +39,12 @@ extern "C" {
     fn apply_array(this: &Calls, f: &JsValue, r: &JsValue, args: &JsValue) -> Result<JsValue, JsValue>;
 }
 
-type Owners = HashMap<&'static str, JsValue>;
-type Members = HashMap<&'static str, Vec<(&'static str, JsValue)>>;
+type Owners = KeyMap<&'static str, JsValue>;
+type Members = KeyMap<&'static str, Vec<(&'static str, JsValue)>>;
 
 struct Table {
     calls: Calls,
-    descriptor: Calls,
-    owners: HashMap<&'static str, JsValue>,
+    owners: Owners,
     members: Members,
     bind: JsValue,
 }
@@ -88,7 +81,7 @@ const FAMILIES: &[(&str, &[&str])] = &[
     ("Symbol", &["hasInstance", "iterator", "asyncIterator", "for"]),
     ("Function", &["prototype"]),
     ("Promise", &["prototype", "resolve", "reject", "race", "withResolvers"]),
-    ("Array", &["of", "isArray", "from"]),
+    ("Array", &["isArray", "from"]),
     ("WeakRef", &[]),
     ("queueMicrotask", &[]),
 ];
@@ -108,8 +101,8 @@ fn bind_to(bind: &JsValue, function: &JsValue, receiver: &JsValue) -> ResultValu
 
 fn capture_members() -> Result<(Owners, Members), JsValue> {
     let global = js_sys::global();
-    let mut owners = HashMap::new();
-    let mut members = HashMap::new();
+    let mut owners = Owners::default();
+    let mut members = Members::default();
     for &(family, keys) in FAMILIES.iter().chain(&[
         ("Function.prototype", &["bind", "call"][..]),
         ("Promise.prototype", &["then"][..]),
@@ -148,25 +141,8 @@ fn capture_table() -> Result<Table, JsValue> {
         &"apply".into(),
         &members.get("apply").and_then(|v| v.first()).ok_or_else(missing)?.1,
     )?;
-    Reflect::set(
-        &calls,
-        &"set".into(),
-        &members.get("set").and_then(|v| v.first()).ok_or_else(missing)?.1,
-    )?;
-    // One private descriptor per realm. No inherited fields, getters or setters.
-    let descriptor = super::descriptor_object(&JsValue::NULL)?;
-    for flag in ["configurable", "writable", "enumerable"] {
-        Reflect::set(&descriptor, &flag.into(), &JsValue::TRUE)?;
-    }
-    let define = &members
-        .get("defineProperty")
-        .and_then(|v| v.iter().find(|(name, _)| *name == "Object"))
-        .ok_or_else(missing)?
-        .1;
-    Reflect::set(&calls, &"define".into(), define)?;
     let table = Table {
         bind,
-        descriptor: descriptor.unchecked_into(),
         calls: calls.unchecked_into(),
         owners,
         members,
@@ -190,7 +166,7 @@ pub(super) fn global(key: &str) -> Option<super::Value> {
 }
 
 pub(super) fn member(family: &str, key: &str) -> Option<JsValue> {
-    if family == "JSON" || (family == "Object" && key == "freeze") || (family == "Array" && key == "of") {
+    if family == "JSON" || (family == "Object" && key == "freeze") {
         return None;
     }
     with(|t| {
@@ -219,10 +195,6 @@ pub(super) fn bad_constructor(nullish: bool) -> ResultValue {
 
 pub(super) fn bind(function: &JsValue, args: &[super::Value]) -> ResultValue {
     with(|t| invoke(&t.bind, function, args))
-}
-
-pub(super) fn set(target: &JsValue, key: &JsValue, value: &JsValue) -> Result<bool, JsValue> {
-    with(|t| t.calls.write(target, key, value))
 }
 
 pub(super) fn invoke(function: &JsValue, receiver: &JsValue, args: &[super::Value]) -> ResultValue {
@@ -264,29 +236,9 @@ pub(super) fn builtin(family: &str, key: &str, args: &[&JsValue]) -> ResultValue
     })
 }
 
-pub(super) fn array(args: &[super::Value]) -> ResultValue {
-    with(|t| {
-        let ctor = t.owners.get("Array").ok_or_else(missing)?;
-        let of = &t.members.get("of").and_then(|v| v.first()).ok_or_else(missing)?.1;
-        // Never spread a data-sized slice or let wasm-bindgen marshal it
-        // through Array.prototype.push. Array.of and define both create
-        // own elements even in the presence of inherited index setters.
-        let calls = &t.calls;
-        match args {
-            [] => calls.invoke0(of, ctor),
-            [a] => calls.invoke1(of, ctor, a),
-            [a, b] => calls.invoke2(of, ctor, a, b),
-            [a, b, c] => calls.invoke3(of, ctor, a, b, c),
-            [a, b, c, d, rest @ ..] => {
-                let result = calls.invoke4(of, ctor, a, b, c, d)?;
-                for (index, value) in (4_u32..).zip(rest) {
-                    define(&result, &JsValue::from(index), value)?;
-                }
-                Ok(result)
-            }
-        }
-    })
-}
+// Never spread a data-sized slice or let wasm-bindgen marshal it through
+// Array.prototype.push. An inherited index setter would see the values.
+pub(super) use super::record::list as array;
 
 pub(super) fn construct(function: &JsValue, args: &[super::Value]) -> ResultValue {
     builtin("Reflect", "construct", &[function, &array(args)?])
@@ -303,17 +255,6 @@ pub(super) fn observe(value: &JsValue, fulfilled: &JsValue, rejected: &JsValue) 
         )
     })
     .map(drop)
-}
-
-// ToPropertyDescriptor snapshots the value before a proxy trap can reenter.
-// Clear it on both success and failure so the module never retains user data.
-pub(super) fn define(target: &JsValue, key: &JsValue, value: &JsValue) -> Result<(), JsValue> {
-    with(|t| {
-        t.descriptor.replace_value(value)?;
-        let result = t.calls.define_field(target, key, t.descriptor.as_ref());
-        t.descriptor.replace_value(&JsValue::UNDEFINED)?;
-        result
-    })
 }
 
 pub(super) fn object() -> ResultValue {

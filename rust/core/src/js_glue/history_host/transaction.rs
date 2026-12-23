@@ -1,4 +1,4 @@
-use super::{History, Js, JsResult, free_index, freeze, number};
+use super::{History, Js, JsResult, free_index, freeze, number, validate};
 use crate::js_glue::{
     callback::CallbackScope,
     history_validation::{self, candidate::Candidate},
@@ -35,9 +35,9 @@ impl<J: Js> History<J> {
         let input = encode(
             js,
             js.record_static(&[
-                ("count", js.get(&writes, "length")?),
-                ("maxEntries", js.get(&limits, "maxEntries")?),
-                ("maxBytes", js.get(&limits, "maxBytes")?),
+                ("count", js.get_static(&writes, "length")?),
+                ("maxEntries", js.get_static(&limits, "maxEntries")?),
+                ("maxBytes", js.get_static(&limits, "maxBytes")?),
             ])?,
         )?;
         let mut state = Append {
@@ -68,12 +68,12 @@ impl<J: Js> History<J> {
             "length" => return Ok(json!(self.journal.borrow().len())),
             "captureRetention" => state.plan = self.plan_batch(&state.writes)?,
             "baseBytes" => {
-                let delta = js.get(&state.plan, "storedByteDelta")?;
+                let delta = js.get_static(&state.plan, "storedByteDelta")?;
                 return Ok(json!(self.journal.borrow().stored_bytes() - number(js, &delta)));
             }
             "cloneOne" => {
                 let seq = f64::from(self.journal.borrow().len()) + 1.0;
-                let events = js.get(&state.plan, "events")?;
+                let events = js.get_static(&state.plan, "events")?;
                 let capture = Candidate::new(js, &self.get("limits")?, &self.api)?;
                 let (entry, bytes) = self.capture_at((&state.writes, &events, &capture), "0", seq)?;
                 state.candidate = entry;
@@ -93,8 +93,8 @@ impl<J: Js> History<J> {
         let js = self.js;
         match kind {
             "fork" => {
-                state.validation = self.api("cloneValidationState", &[self.get("validation")?])?;
-                let length = number(js, &js.get(&state.writes, "length")?);
+                state.validation = history_validation::state(js, &self.get("validation")?)?;
+                let length = number(js, &js.get_static(&state.writes, "length")?);
                 state.batch = length >= 512.0 && js.truthy(&self.api("usesNativeHistoryClone", &[])?);
             }
             "captureChunk" => return self.capture_chunk(state, &payload),
@@ -110,7 +110,7 @@ impl<J: Js> History<J> {
                     .unwrap_or_else(|| js.error("Error", "Missing history failure")));
             }
             "writeRetained" => {
-                self.commit_updates(&js.get(&state.plan, "updates")?)?;
+                self.commit_updates(&js.get_static(&state.plan, "updates")?)?;
             }
             "publishEntries" => {
                 let bytes = payload
@@ -125,7 +125,7 @@ impl<J: Js> History<J> {
                 self.commit_retention(&state.plan, &state.entries)?;
             }
             "rebuild" => {
-                self.replace_validation(self.api("validateEntries", &[self.get("log")?])?)?;
+                self.replace_validation(validate(js, &self.api, &self.get("log")?)?)?;
             }
             _ => return Err(js.error("Error", "Unexpected history transaction effect")),
         }
@@ -161,7 +161,7 @@ impl<J: Js> History<J> {
     }
 
     fn validate_detached(&self, row: &J::Value) -> JsResult<J, ()> {
-        let detached = self.api("cloneValidationState", &[self.get("validation")?])?;
+        let detached = history_validation::state(self.js, &self.get("validation")?)?;
         let result = self.validate_candidate(row, &detached);
         free_index(self.js, &detached)?;
         result
@@ -185,14 +185,14 @@ impl<J: Js> History<J> {
         let end = offset(1)?;
         let chunk = Chunk {
             writes: state.writes.clone(),
-            events: js.get(&state.plan, "events")?,
+            events: js.get_static(&state.plan, "events")?,
             log: self.get("log")?,
             capture: Candidate::new(js, &self.get("limits")?, &self.api)?,
             validation: state.validation.clone(),
             entries: state.entries.clone(),
             native_clone: js.truthy(&self.api("usesNativeHistoryClone", &[])?),
         };
-        let count = number(js, &js.get(&chunk.writes, "length")?);
+        let count = number(js, &js.get_static(&chunk.writes, "length")?);
         let full = end - index == count.min(512.0);
         let mut batch = history_validation::batch::Batch::new(
             js,
@@ -278,13 +278,13 @@ impl<J: Js> History<J> {
 }
 
 pub(super) fn restore<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J> {
-    let resolved = js.call(api, "resolveHistoryLimits", &[js.get(args, "3")?])?;
-    let retention = js.call(api, "resolveImageRetention", &[js.get(args, "4")?])?;
+    let resolved = js.call_static(api, "resolveHistoryLimits", &[js.get_static(args, "3")?])?;
+    let retention = js.call_static(api, "resolveImageRetention", &[js.get_static(args, "4")?])?;
     let state = js.record_static(&[
         ("resolved", resolved),
         ("retention", retention),
-        ("snapshot", js.get(args, "2")?),
-        ("create", js.get(args, "5")?),
+        ("snapshot", js.get_static(args, "2")?),
+        ("create", js.get_static(args, "5")?),
     ])?;
     let hooks = api.clone();
     let transaction = state.clone();
@@ -292,19 +292,19 @@ pub(super) fn restore<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult
     let effect = lifetime.function(move |[kind, value, _]| {
         restore_effect(js, &hooks, &transaction, (&js.text(&kind).unwrap_or_default(), value))
     })?;
-    js.call(
+    js.call_static(
         api,
         "agentPolicy",
         &[js.string("historyLoadSnapshot"), js.null(), effect],
     )?;
-    js.get(&state, "owner")
+    js.get_static(&state, "owner")
 }
 
 fn restore_effect<J: Js>(js: J, api: &J::Value, state: &J::Value, (kind, payload): (&str, J::Value)) -> JsResult<J> {
-    let resolved = js.get(state, "resolved")?;
-    let retention = js.get(state, "retention")?;
-    let source = || js.get(state, "source");
-    let clone = || js.get(state, "clone");
+    let resolved = js.get_static(state, "resolved")?;
+    let retention = js.get_static(state, "retention")?;
+    let source = || js.get_static(state, "source");
+    let clone = || js.get_static(state, "clone");
     let call = |name, args: &[J::Value]| js.call(api, name, args);
     let store = |key, value| -> JsResult<J> {
         js.set(state, key, &value)?;
@@ -312,12 +312,13 @@ fn restore_effect<J: Js>(js: J, api: &J::Value, state: &J::Value, (kind, payload
     };
     match kind {
         "prepare" => {
-            let rows = call(
-                "snapshotEntries",
-                &[js.get(state, "snapshot")?, js.get(&resolved, "maxEntries")?],
+            let rows = history_validation::snapshot(
+                js,
+                &js.get_static(state, "snapshot")?,
+                &js.get_static(&resolved, "maxEntries")?,
             )?;
             store("source", rows)?;
-            Ok(js.boolean(js.equal(&js.opt_get(&retention, "persist")?, &js.string("drop-pruned"))))
+            Ok(js.boolean(js.equal(&js.opt_get_static(&retention, "persist")?, &js.string("drop-pruned"))))
         }
         "preflight" => {
             let limits = if js.equal(&payload, &js.boolean(true)) {
@@ -325,12 +326,15 @@ fn restore_effect<J: Js>(js: J, api: &J::Value, state: &J::Value, (kind, payload
             } else {
                 resolved
             };
-            call("assertEntriesWithinLimits", &[source()?, limits])
+            history_validation::bytes(js, &source()?, &limits, &js.get_static(api, "readHistorySizes")?)
         }
         "clone" => store("clone", call("cloneHistoryValue", &[source()?])?),
         "prune" => store("pruned", call("pruneSnapshotImages", &[clone()?, retention])?),
-        "measure" => store("bytes", call("assertEntriesWithinLimits", &[clone()?, resolved])?),
-        "validate" => store("validation", call("validateEntries", &[clone()?])?),
+        "measure" => {
+            let measure = js.get_static(api, "readHistorySizes")?;
+            store("bytes", history_validation::bytes(js, &clone()?, &resolved, &measure)?)
+        }
+        "validate" => store("validation", validate(js, api, &clone()?)?),
         "freeze" => {
             let entries = clone()?;
             let entries = if js.equal(&payload, &js.boolean(true)) {
@@ -345,8 +349,8 @@ fn restore_effect<J: Js>(js: J, api: &J::Value, state: &J::Value, (kind, payload
             store("entries", entries)
         }
         "hydrate" => {
-            let host = js.invoke(&js.get(state, "create")?, &js.undefined(), &[resolved])?;
-            store("owner", js.call(&host, "hydrate", std::slice::from_ref(state))?)
+            let host = js.invoke(&js.get_static(state, "create")?, &js.undefined(), &[resolved])?;
+            store("owner", js.call_static(&host, "hydrate", std::slice::from_ref(state))?)
         }
         _ => Err(js.error("Error", "Unexpected history restore effect")),
     }

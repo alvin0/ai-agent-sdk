@@ -73,10 +73,6 @@ record! {
         method validate_history_end_fields: JsFn<(Arg<symbols::Threshold, f64>, Arg<symbols::NonCompactable,
             f64>, Arg<symbols::Backoff, f64>, Arg<symbols::Cooldown, f64>,), f64> =>
             "validateHistoryEndFields", "Option::is_none";
-        method project_history_replay: JsFn<(Arg<symbols::Words, Float64Array>,), Uint32Array> =>
-            "projectHistoryReplay", "Option::is_none";
-        method project_history_replay_text: JsFn<(Arg<symbols::Words, String>,), String> =>
-            "projectHistoryReplayText", "Option::is_none";
         method project_history_indexes: JsFn<(Arg<symbols::EntryCount, f64>, Arg<symbols::Codes, Uint32Array>,
             ), Uint32Array> => "projectHistoryIndexes";
         method project_history_indexes_text: JsFn<(Arg<symbols::EntryCount, f64>, Arg<symbols::Codes, String>,

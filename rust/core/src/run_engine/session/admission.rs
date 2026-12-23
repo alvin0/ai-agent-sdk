@@ -139,7 +139,10 @@ impl JsonSession {
     pub(super) fn start_owned_effects(
         &mut self,
         (run, runtime_memory): (&mut AgentRun, &mut super::runtime_memory_port::Run),
-        (message, memory_binding): (Option<crate::model::Message>, Option<&super::runtime_memory::Binding>),
+        (message, memory_binding): (
+            Option<std::sync::Arc<crate::model::Message>>,
+            Option<&super::runtime_memory::Binding>,
+        ),
         input: &mut super::Start,
     ) -> Result<(Step, Option<Box<source_catalog::Pending>>), WireFault> {
         let lifecycle = input.lifecycle_delivery.take();
@@ -159,7 +162,7 @@ impl JsonSession {
     pub(super) fn admit_run_effects(
         &mut self,
         (run, runtime_memory): (&mut AgentRun, &mut runtime_memory_port::Run),
-        (message, new_binding): (Option<Message>, Option<&super::runtime_memory::Binding>),
+        (message, new_binding): (Option<std::sync::Arc<Message>>, Option<&super::runtime_memory::Binding>),
         input: &Start,
     ) -> Result<(Step, Option<Box<source_catalog::Pending>>), WireFault> {
         if let Some(binding) = new_binding.or(self.memory_binding.as_ref()) {
@@ -186,7 +189,7 @@ impl JsonSession {
         &self,
         input: &mut Start,
         queue: Option<RunEvents>,
-    ) -> Result<(Option<StreamDelivery>, Option<Message>), WireFault> {
+    ) -> Result<(Option<StreamDelivery>, Option<std::sync::Arc<Message>>), WireFault> {
         self.check_admission()?;
         input.admit_sources().map_err(WireFault::Run)?;
         if input.request_limit.as_ref().is_some_and(|limit| !limit.valid()) {

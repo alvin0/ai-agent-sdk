@@ -13,13 +13,11 @@ pub(crate) fn push_sse_chunk(
     source: Uint8ArraySlice<'_>,
     push: impl FnOnce(&[u8]) -> napi::Result<Vec<u8>>,
 ) -> napi::Result<Unknown<'static>> {
-    use napi::bindgen_prelude::{ToNapiValue, Uint8Array};
-
     let (js, frame) = Node::enter(env.raw());
     let run = || {
         let source = js.root(source.to_unknown())?;
         let output = js.with_effect_bytes(&source, push)??;
-        js.root(Uint8Array::from(output).into_unknown(&env)?)
+        js.give_bytes(output)
     };
     js.return_to_js(frame, run())
 }
@@ -54,7 +52,31 @@ impl TypedCopy {
     }
 }
 
+/// The engine tracks every buffer that Rust lends to it and calls back when it
+/// is collected. Below this size a copy costs less than that.
+const COPY_LIMIT: usize = 8 * 1024;
+
 impl Node {
+    /// Hand owned bytes to JavaScript as a `Uint8Array`.
+    pub(super) fn give_bytes(self, bytes: Vec<u8>) -> JsResult<Self> {
+        use napi::bindgen_prelude::{ToNapiValue, Uint8Array};
+
+        if bytes.is_empty() || bytes.len() > COPY_LIMIT {
+            return self.root(Uint8Array::from(bytes).into_unknown(&self.env())?);
+        }
+        let mut data = ptr::null_mut();
+        let buffer =
+            self.raw_output(|result| unsafe { sys::napi_create_arraybuffer(self.0, bytes.len(), &mut data, result) })?;
+        if data.is_null() {
+            return Err(self.error("TypeError", "Invalid SDK byte array copy"));
+        }
+        // The new buffer has exactly this length and is not visible to JavaScript yet.
+        unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), data.cast::<u8>(), bytes.len()) };
+        self.output(|result| unsafe {
+            sys::napi_create_typedarray(self.0, sys::TypedarrayType::uint8_array, bytes.len(), buffer, 0, result)
+        })
+    }
+
     // Copy inside the engine for both shared and ordinary views. Rust borrows
     // only the new, non-shared ArrayBuffer allocated by Node-API.
     pub(super) fn with_effect_bytes<T>(self, source: &Value, read: impl FnOnce(&[u8]) -> T) -> JsResult<Self, T> {

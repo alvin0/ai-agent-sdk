@@ -3,6 +3,7 @@ pub(super) use channel::Channel;
 mod deadline;
 mod race;
 pub(super) use race::{race_abort, race_abort_discard};
+mod settled;
 pub(super) mod turns;
 
 use super::{Js, JsResult};
@@ -241,7 +242,6 @@ fn reaction<J: Js>(js: J, pending: Continuation<J>) -> JsResult<J, [J::Value; 2]
                 return Ok(js.undefined());
             };
             reply.replace(Some(if failed { Err(js.throw(value)) } else { Ok(value) }));
-            js.prefer_named_properties();
             job.poll();
             Ok(js.undefined())
         })

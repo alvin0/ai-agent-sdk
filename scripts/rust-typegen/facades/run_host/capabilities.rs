@@ -31,7 +31,7 @@ const OPTIONAL: Fields = &[
     ("programHost", "ProgramsHost"),
     (
         "captureRequestCatalog",
-        "(signal: AbortSignal) => ReturnType<typeof captureCatalogCapabilities> & CatalogSnapshot",
+        "(signal: AbortSignal) => CatalogSnapshot",
     ),
     ("discoverSkills", "() => Promise<SkillDiscovery>"),
     (
@@ -67,7 +67,10 @@ const IMPORTS: &[(&str, &[&str])] = &[
         &["ContextSection", "ContextSectionScope"],
     ),
     ("../../agent/tool/approval.ts", &["ApprovalBroker"]),
-    ("../../agent/loop/event-types.ts", &["TurnHooks"]),
+    (
+        "../../agent/loop/event-types.ts",
+        &["CompactionTrigger", "TurnHooks"],
+    ),
     ("../../agent/tool/pipeline-contract.ts", &["ToolInterceptor"]),
     ("../../agent/mode/user-input.ts", &["UserInputBroker"]),
     ("../../agent/tool/output-budget/types.ts", &["SpillStore"]),
@@ -76,18 +79,18 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("./run-tool-around.ts", &["DetachedAroundHandle"]),
     ("./run-lifecycle-admission.ts", &["AdmissionCallbacks"]),
     ("../../contract/index.ts", &["GenerateOptions"]),
-    (
-        "./run-engine-compaction.ts",
-        &["CompactionEffects", "CompactionTrigger"],
-    ),
     ("../../agent/accounting/report.ts", &["UsagePolicy"]),
     ("../../observation/index.ts", &["ObservationPort"]),
+    ("../../observation/report.ts", &["ModelInvocationContext"]),
+    (
+        "./run-observation-effects.ts",
+        &["ProviderScope", "SequenceReceipt", "runObservationEffects"],
+    ),
     (
         "../../observation/context.ts",
         &["CorrelationContext", "SpanId", "TraceId"],
     ),
     ("./run-program-host.ts", &["ProgramsHost"]),
-    ("./run-catalog-capabilities.ts", &["captureCatalogCapabilities"]),
     ("../../agent/define/session.ts", &["AgentSession"]),
 ];
 
@@ -150,8 +153,14 @@ pub(super) fn emit(m: &mut Module) {
         m.import("import type", names, path);
     }
     m.line("type RequestWidth = { requestLimit?: ReturnType<typeof modelRequestLimit> }");
-    m.line("type CatalogSnapshot = RequestWidth & { programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth']; allSchemas: NonNullable<GenerateOptions['tools']> }");
+    m.line("type CatalogSnapshot = RequestWidth & { tools: readonly ToolDefinition[]; schemas: NonNullable<GenerateOptions['tools']>; mode: (tool: ToolDefinition, args: unknown) => 'parallel' | 'exclusive' | boolean; programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth']; allSchemas: NonNullable<GenerateOptions['tools']> }");
     m.line("export type SkillDiscovery = { requestLimit: ReturnType<typeof modelRequestLimit>; forcedSystem?: string | undefined }");
+    m.line("interface CompactionEffects {");
+    m.line("  context(): ModelInvocationContext | undefined");
+    m.line("  observer: ReturnType<typeof runObservationEffects> | undefined");
+    m.line("  openScope(scope: ProviderScope): void");
+    m.line("  finishScope(): SequenceReceipt | undefined");
+    m.line("}");
     m.line("export interface ModelCapabilities {");
     for (key, ty) in IDENTITY {
         m.line(&format!("  {key}: {ty}"));

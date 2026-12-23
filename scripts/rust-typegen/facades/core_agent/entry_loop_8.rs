@@ -142,13 +142,12 @@ pub(super) fn loop_turn_exhaustion(module: &mut Module) {
     ts_link!(module, type_only [[ExhaustedBudget]] from "../types.ts");
     ts_link!(module, type_only [[RoundResult]] from "./types.ts");
     ts_link!(module, type_only [[ToolCallsOutcome]] from "../schedule-host.ts");
-    ts_link!(module, mixed [[repeatKey]] from "./repetition.ts");
     ts_link!(module, type_only [[TurnState]] from "./state.ts");
     ts_link!(module, type_only [[prepareDispatch]] from "./dispatch-preparation.ts");
     ts_link!(module, mixed [[reportReserve]] from "./report-budget.ts");
     ts_link!(module, mixed [[agentPolicy]] from "../../../internal/rust-host/agent-policy.ts");
     module.item::<Context>();
-    hooks(module, TableForm::Record, &["agentPolicy", "reportReserve", "repeatKey"]);
+    hooks(module, TableForm::Record, &["agentPolicy", "reportReserve"]);
     let result = Type::Object(vec![
         field(
             "exhausted",

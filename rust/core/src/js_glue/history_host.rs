@@ -1,5 +1,7 @@
 mod images;
 mod initial;
+pub(super) mod linked;
+mod shared;
 mod transaction;
 
 use super::{Js, JsResult, callback::bind_methods, executor_codec::effect_id, history_journal::Journals};
@@ -15,25 +17,49 @@ struct History<J: Js> {
 }
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let action = js.get(args, "0")?;
-    let api = js.get(args, "1")?;
+    let action = js.get_static(args, "0")?;
+    let api = js.get_static(args, "1")?;
     if js.equal(&action, &js.string("admit")) {
-        return initial::admit(js, &api);
+        return initial::admit(js, &api, args);
+    }
+    if js.equal(&action, &js.string("share")) {
+        return shared::share(js, &api, args);
     }
     if js.equal(&action, &js.string("captureFirst")) {
-        return initial::capture(js, &api, js.get(args, "2")?);
+        return initial::capture(js, &api, js.get_static(args, "2")?);
     }
-    if js.equal(&action, &js.string("initial")) {
-        return initial::open(js, api);
+    if js.equal(&action, &js.string("replay")) {
+        return replay(js, &api, &js.get_static(args, "2")?);
     }
     if js.equal(&action, &js.string("restore")) {
         return transaction::restore(js, &api, args);
     }
+    Err(js.error("TypeError", "Unknown history host operation"))
+}
+
+/// Project the replay words of a caller's rows, after `prefix` plain messages
+/// numbered from one. The reply holds the positions of the visible rows. Words
+/// are `f64` and positions `u32`, in host byte order.
+fn replay<J: Js>(js: J, words: &J::Value, prefix: &J::Value) -> JsResult<J> {
+    let prefix = effect_id(js, prefix)?;
+    let bytes = js.copy_bytes(words)?;
+    let (chunks, _) = bytes.as_chunks::<8>();
+    let words: Vec<_> = chunks.iter().copied().map(f64::from_ne_bytes).collect();
+    let positions =
+        crate::history::replay::project_words(prefix, words).map_err(|e| js.error("TypeError", &e.to_string()))?;
+    let mut reply = Vec::with_capacity(positions.len() * 4);
+    for position in positions {
+        reply.extend_from_slice(&position.to_ne_bytes());
+    }
+    js.own_bytes(reply)
+}
+
+fn create<J: Js>(js: J, api: J::Value, owner: J::Value, limits: J::Value) -> JsResult<J> {
     let state = js.record_static(&[
-        ("owner", js.get(args, "2")?),
+        ("owner", owner),
         ("log", js.array(&[])?),
         ("validation", super::history_validation::initial_state(js, &api)?),
-        ("limits", js.call(&api, "resolveHistoryLimits", &[js.get(args, "3")?])?),
+        ("limits", limits),
     ])?;
     let history = History {
         js,
@@ -83,7 +109,7 @@ impl<J: Js> History<J> {
         match name {
             "append" => {
                 let row = js.record_static(&[("event", first), ("surfaceOp", second)])?;
-                js.get(&self.append_batch(js.array(&[row])?)?, "0")
+                js.get_static(&self.append_batch(js.array(&[row])?)?, "0")
             }
             "appendBatch" => self.append_batch(first),
             "entries" => freeze(js, self.entries()?),
@@ -105,8 +131,8 @@ impl<J: Js> History<J> {
         let js = self.js;
         let log = self.get("log")?;
         let committed = js.number(f64::from(self.journal.borrow().len()));
-        if number(js, &js.get(&log, "length")?) >= number(js, &committed) {
-            return js.call(&log, "slice", &[js.number(0.0), committed]);
+        if number(js, &js.get_static(&log, "length")?) >= number(js, &committed) {
+            return js.call_static(&log, "slice", &[js.number(0.0), committed]);
         }
         let data = log;
         let pick = super::callback::bind_callback(js, &data, move |[log, slot, _]| get_at(js, &log, slot))?;
@@ -117,7 +143,7 @@ impl<J: Js> History<J> {
             .iter()
             .map(|&slot| js.number(f64::from(slot)))
             .collect::<Vec<_>>();
-        js.call(&js.global_value("Array")?, "from", &[js.array(&slots)?, pick])
+        js.call_static(&js.global_value("Array")?, "from", &[js.array(&slots)?, pick])
     }
 
     fn project(&self, name: &str) -> JsResult<J> {
@@ -190,7 +216,7 @@ impl<J: Js> History<J> {
         let rows = js.elements(&entries)?;
         let mut replacements = Vec::with_capacity(rows.len());
         for entry in &rows {
-            let append = js.equal(&js.get(entry, "surfaceOp")?, &js.string("append"));
+            let append = js.equal(&js.get_static(entry, "surfaceOp")?, &js.string("append"));
             replacements.push(u8::from(!append));
         }
         self.journal.borrow_mut().commit(&replacements, number(js, &bytes));
@@ -207,19 +233,19 @@ impl<J: Js> History<J> {
 
     fn hydrate(&self, input: &J::Value) -> JsResult<J> {
         let js = self.js;
-        self.commit(js.get(input, "entries")?, js.get(input, "bytes")?)?;
-        self.replace_validation(js.get(input, "validation")?)?;
-        let pruned = js.get(input, "pruned")?;
-        let metrics = js.opt_get(&pruned, "persistedMetrics")?;
+        self.commit(js.get_static(input, "entries")?, js.get_static(input, "bytes")?)?;
+        self.replace_validation(js.get_static(input, "validation")?)?;
+        let pruned = js.get_static(input, "pruned")?;
+        let metrics = js.opt_get_static(&pruned, "persistedMetrics")?;
         if !js.is_undefined(&metrics) {
             self.retain_metrics(true, &metrics)?;
         }
-        let policy = js.get(input, "retention")?;
+        let policy = js.get_static(input, "retention")?;
         if !js.is_undefined(&policy) {
-            self.apply_images(policy, js.opt_get(&pruned, "imageCounts")?)?;
+            self.apply_images(policy, js.opt_get_static(&pruned, "imageCounts")?)?;
         }
         let owner = self.get("owner")?;
-        self.api("excludeHostClone", &[owner.clone(), js.get(input, "clone")?])?;
+        self.api("excludeHostClone", &[owner.clone(), js.get_static(input, "clone")?])?;
         Ok(owner)
     }
 }
@@ -228,7 +254,7 @@ fn get_at<J: Js>(js: J, target: &J::Value, index: J::Value) -> JsResult<J> {
     if let Some(index) = js.numeric(&index) {
         return js.get(target, &index.to_string());
     }
-    js.call(&js.global_value("Reflect")?, "get", &[target.clone(), index])
+    js.call_static(&js.global_value("Reflect")?, "get", &[target.clone(), index])
 }
 
 fn number<J: Js>(js: J, value: &J::Value) -> f64 {
@@ -236,11 +262,11 @@ fn number<J: Js>(js: J, value: &J::Value) -> f64 {
 }
 
 fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Object")?, "freeze", &[value])
+    js.call_static(&js.global_value("Object")?, "freeze", &[value])
 }
 
 fn free_index<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
-    js.opt_call(&js.get(state, "index")?, "free", &[])
+    js.opt_call(&js.get_static(state, "index")?, "free", &[])
 }
 
 fn push_rows<J: Js>(js: J, log: &J::Value, rows: &J::Value, push: &J::Value) -> JsResult<J> {
@@ -253,4 +279,10 @@ fn push_rows<J: Js>(js: J, log: &J::Value, rows: &J::Value, push: &J::Value) -> 
         start += 512.;
     }
     Ok(js.undefined())
+}
+
+/// Rebuild the admission index of rows this module already owns.
+fn validate<J: Js>(js: J, api: &J::Value, rows: &J::Value) -> JsResult<J> {
+    let native = js.truthy(&js.call_static(api, "usesNativeHistoryClone", &[])?);
+    super::history_validation::entries(js, rows, (native, js.get_static(api, "historyTextReader")?))
 }

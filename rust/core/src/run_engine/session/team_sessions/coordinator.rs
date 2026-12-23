@@ -137,7 +137,7 @@ pub(super) struct Coordinator {
     worker_uses_lead_tools: bool,
     next_address: u64,
     max_retained_workers: usize,
-    catalog: Catalog,
+    catalog: std::sync::Arc<Catalog>,
     catalog_disclosed: bool,
     pub(super) model_tool_surface: managed_catalog::Surface,
     protected_workers: bool,

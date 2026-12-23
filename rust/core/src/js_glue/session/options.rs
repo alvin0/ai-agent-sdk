@@ -16,5 +16,5 @@ pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J>
         }
         return Ok(js.undefined());
     }
-    snapshot::check(js, js.get(args, "1")?, args)
+    snapshot::check(js, js.get_static(args, "1")?, args)
 }

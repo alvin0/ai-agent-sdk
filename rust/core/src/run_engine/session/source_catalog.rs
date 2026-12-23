@@ -42,12 +42,12 @@ use crate::{
 
 pub(super) struct Pending {
     id: EffectId,
-    message: Option<Message>,
+    message: Option<std::sync::Arc<Message>>,
     tools_disabled: bool,
 }
 
 impl Pending {
-    fn new(id: EffectId, message: Option<Message>, tools_disabled: bool) -> Self {
+    fn new(id: EffectId, message: Option<std::sync::Arc<Message>>, tools_disabled: bool) -> Self {
         Self {
             id,
             message,
@@ -59,7 +59,7 @@ impl Pending {
 impl JsonSession {
     pub(super) fn start_with_sources(
         &mut self,
-        (run, message): (&mut AgentRun, Option<Message>),
+        (run, message): (&mut AgentRun, Option<std::sync::Arc<Message>>),
         (capture, tools_disabled): (bool, bool),
         (run_id, stamp): (&str, &Stamp),
     ) -> Result<(Step, Option<Box<Pending>>), WireFault> {

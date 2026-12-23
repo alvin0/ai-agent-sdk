@@ -28,7 +28,6 @@ enum Purpose {
     Options,
     Worker(Box<super::host_access::config::Profile>),
     Support,
-    Guards,
     Member(Invocation),
     Invocation(Invocation),
 }
@@ -316,9 +315,6 @@ fn admit(input: &Input) -> Result<String, Fault> {
     }
     if matches!(input.purpose, Purpose::ManagedTeam) {
         return super::team_sessions::admit_team(input, root).map(|receipt| receipt.to_string());
-    }
-    if matches!(input.purpose, Purpose::Guards) {
-        return Ok(valid_guards(root).to_string());
     }
     if matches!(input.purpose, Purpose::Options | Purpose::Worker(_)) {
         if root.get("history").is_some()

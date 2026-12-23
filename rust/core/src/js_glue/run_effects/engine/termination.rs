@@ -71,7 +71,7 @@ impl<J: Js> Run<J> {
                 ("message", message),
             ])?;
             if !j.is_undefined(&conversation) {
-                j.define(&event, "conversationId", &conversation)?;
+                j.extend(&event, &[("conversationId", conversation.clone())])?;
             }
             j.invoke(&publish, &j.undefined(), &[event])?;
             Ok(())

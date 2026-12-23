@@ -152,41 +152,6 @@ pub fn worth_compacting(saved: f64, cost: f64, turns: f64, token_cost: f64) -> b
 }
 
 #[napi]
-pub fn project_history_replay_text(words: Utf16String) -> Result<Utf16String> {
-    let indexes = replay_indexes(&words)?;
-    let width = if indexes.iter().all(|index| u16::try_from(*index).is_ok()) {
-        1u16
-    } else {
-        2u16
-    };
-    let mut reply = Vec::with_capacity(1 + indexes.len() * usize::from(width));
-    reply.push(width);
-    for index in indexes {
-        let [lo, hi, upper_lo, upper_hi] = index.to_le_bytes();
-        reply.push(u16::from_le_bytes([lo, hi]));
-        if width == 2 {
-            reply.push(u16::from_le_bytes([upper_lo, upper_hi]));
-        }
-    }
-    Ok(Utf16String::from(reply))
-}
-
-fn replay_indexes(words: &Utf16String) -> Result<Vec<u32>> {
-    if !words.len().is_multiple_of(4) {
-        let compact = match words.as_ref() {
-            [data @ .., 65535] => data,
-            [data @ .., 0, 65534] if data.len() % 4 == 3 => data,
-            _ => return Err(napi::Error::from_reason("Invalid history projection metadata")),
-        };
-        return ai_agent_sdk_core::history::replay::project_words(compact.iter().copied().map(f64::from))
-            .map_err(binding_error);
-    }
-    let words =
-        unpack_f64_words(words).ok_or_else(|| napi::Error::from_reason("Invalid history projection metadata"))?;
-    ai_agent_sdk_core::history::replay::project_words(words).map_err(binding_error)
-}
-
-#[napi]
 pub fn project_history_indexes(env: Env, entry_count: u32, codes: Uint32ArraySlice<'_>) -> Result<Uint32Array> {
     let codes = prepare_typed_array(&env, &codes)?;
     memory::project_history_indexes(entry_count, &codes)

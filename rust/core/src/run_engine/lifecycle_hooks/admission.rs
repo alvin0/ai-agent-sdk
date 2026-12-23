@@ -232,7 +232,8 @@ impl Admission {
                 Ok(())
             }
             Command::StoredPrompt(mut prompt) => {
-                prompt.rewritten = Self::rewrite_prompt(Some(&mut prompt.message), &mut result)?;
+                prompt.rewritten =
+                    Self::rewrite_prompt(Some(std::sync::Arc::make_mut(&mut prompt.message)), &mut result)?;
                 self.delivery.stored.push(prompt);
                 Ok(())
             }

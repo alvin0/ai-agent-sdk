@@ -131,7 +131,7 @@ pub(super) fn program_host(module: &mut Module) {
     link(module, false, &[Type("ToolDefinition")], "../tool/definition.ts");
     link(module, false, &[Value("ToolError")], "../tool/errors.ts");
     link(module, false, &[Type("NestedToolPort")], "../tool/nested.ts");
-    link(module, false, &[Value("checkOutputSchema")], "../tool/output-schema.ts");
+    link(module, false, &[Value("checkOutputSchema")], "../tool/output-schema-tree.ts");
     let pipeline = [Value("dispatchAuthorizedToolCall"), Value("prepareToolCall"), Value("toolFailure"), Type("ToolCallRequest")];
     link(module, false, &pipeline, "../tool/pipeline-contract.ts");
     link(module, false, &[Value("createSpanId"), Type("TraceRef")], "../trace/trace.ts");

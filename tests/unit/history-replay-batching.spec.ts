@@ -29,23 +29,23 @@ describe('batched history replay', () => {
 
   it.each([1, 128, 4096])('uses one binding entry for a %i-row projection', count => {
     const runtime = requireRustRuntime()
-    const binding = runtime.projectHistoryReplayText === undefined ? 'projectHistoryReplay' : 'projectHistoryReplayText'
-    const replay = vi.spyOn(runtime, binding)
-    const legacy = vi.spyOn(runtime, 'coreJsGlue')
+    const policy = vi.spyOn(runtime, 'agentPolicy')
+    const glue = vi.spyOn(runtime, 'coreJsGlue')
     try {
       const message = createTextMessage('Finding')
       const rows: HistoryEntry[] = Array.from({ length: count }, (_, index) => ({
         seq: index + 1, event: { kind: 'user', message }, surfaceOp: 'append',
       }))
-      legacy.mockClear()
+      policy.mockClear()
+      glue.mockClear()
       const projected = projectHistorySurface(rows)
       expect(projected).toHaveLength(count)
       expect(projected.at(-1)?.message).toBe(message)
-      expect(replay).toHaveBeenCalledTimes(1)
-      expect(legacy).not.toHaveBeenCalled()
+      expect(glue.mock.calls.map(([name, args]) => [name, (args as unknown[])[0]])).toEqual([['historyHost', 'replay']])
+      expect(policy).not.toHaveBeenCalled()
     } finally {
-      legacy.mockRestore()
-      replay.mockRestore()
+      glue.mockRestore()
+      policy.mockRestore()
     }
   })
 

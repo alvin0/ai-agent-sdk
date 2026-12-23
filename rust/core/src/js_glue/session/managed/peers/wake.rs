@@ -3,7 +3,7 @@ use super::{Js, JsResult, Live, Scope, from_ref};
 impl<J: Js> Live<J> {
     pub(super) fn wake_peer(&self, wake: J::Value) -> JsResult<J, ()> {
         let js = self.team.js;
-        let member = self.method("links", "get", &[js.get(&wake, "peer")?])?;
+        let member = self.method("links", "get", &[js.get_static(&wake, "peer")?])?;
         if js.equal(&self.peer_lookup(&member, true)?, &js.string("wake")) {
             let target = member.clone();
             self.track_peer(&member, false, || {
@@ -15,18 +15,18 @@ impl<J: Js> Live<J> {
 
     async fn run_wake(self, job: Scope<J>, target: J::Value, wake: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let signal = js.get(&js.get(&target, "signal")?, "signal")?;
+        let signal = js.get_static(&js.get_static(&target, "signal")?, "signal")?;
         let mut started = false;
         let run = async {
             let wait = js.call_labeled(
-                &js.get(&target, "session")?,
+                &js.get_static(&target, "session")?,
                 ("whenIdle", "target.session.whenIdle"),
                 from_ref(&signal),
             )?;
             job.wait_result(Ok(wait)).await?;
-            js.call(&signal, "throwIfAborted", &[])?;
+            js.call_static(&signal, "throwIfAborted", &[])?;
             let input = js.opt_call_labeled(
-                &js.get(&target, "session")?,
+                &js.get_static(&target, "session")?,
                 ("hasUnansweredInput", "target.session.hasUnansweredInput"),
                 &[],
             )?;
@@ -34,23 +34,23 @@ impl<J: Js> Live<J> {
                 started = true;
                 self.call(
                     "publish",
-                    &[js.record(&[
+                    &[js.record_static(&[
                         ("type", js.string("member-run-start")),
-                        ("member", js.get(&target, "name")?),
+                        ("member", js.get_static(&target, "name")?),
                     ])?],
                 )?;
-                let session = js.get(&target, "session")?;
+                let session = js.get_static(&target, "session")?;
                 let pending = js.call_labeled(
                     &session,
                     ("runPending", "target.session.runPending"),
-                    &[js.record(&[("signal", signal.clone())])?],
+                    &[js.record_static(&[("signal", signal.clone())])?],
                 )?;
                 let response = job.wait_result(Ok(pending)).await?;
                 self.call(
                     "publish",
-                    &[js.record(&[
+                    &[js.record_static(&[
                         ("type", js.string("member-run-end")),
-                        ("member", js.get(&target, "name")?),
+                        ("member", js.get_static(&target, "name")?),
                         ("response", response),
                     ])?],
                 )?;
@@ -76,7 +76,7 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         // An observer may have synchronously detached this exact target.
         let closing = self.get("closing")?;
-        let current = self.method("links", "get", &[js.get(&wake, "peer")?])?;
+        let current = self.method("links", "get", &[js.get_static(&wake, "peer")?])?;
         if js.truthy(&self.policy(
             "teamPortPeerWake",
             js.array(&[closing, js.boolean(js.equal(&current, &target))])?,
@@ -90,17 +90,20 @@ impl<J: Js> Live<J> {
     }
     fn publish_wake_error(&self, target: &J::Value, [started, signal, error]: [J::Value; 3]) -> JsResult<J, ()> {
         let js = self.team.js;
-        let kind = self.policy("teamPortPeerEvent", js.array(&[started, js.get(&signal, "aborted")?])?)?;
+        let kind = self.policy(
+            "teamPortPeerEvent",
+            js.array(&[started, js.get_static(&signal, "aborted")?])?,
+        )?;
         if !js.nullish(&kind) {
-            let member = js.get(target, "name")?;
+            let member = js.get_static(target, "name")?;
             let event = if js.equal(&kind, &js.string("member-run-error")) {
-                js.record(&[
+                js.record_static(&[
                     ("type", kind),
                     ("member", member),
                     ("error", self.host("messageOf", &[error])?),
                 ])?
             } else {
-                js.record(&[("type", kind), ("member", member)])?
+                js.record_static(&[("type", kind), ("member", member)])?
             };
             self.call("publish", &[event])?;
         }
@@ -118,18 +121,18 @@ impl<J: Js> Live<J> {
     async fn await_peer(&self, job: Scope<J>, member: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
         loop {
-            let session = if js.equal(&js.get(&member, "kind")?, &js.string("attached")) {
-                js.get(&member, "session")?
+            let session = if js.equal(&js.get_static(&member, "kind")?, &js.string("attached")) {
+                js.get_static(&member, "session")?
             } else {
                 js.undefined()
             };
-            let active = js.get(&member, "active")?;
-            let busy = js.truthy(&js.get(&active, "size")?);
-            let running = js.truthy(&js.opt_get(&session, "isRunning")?);
+            let active = js.get_static(&member, "active")?;
+            let busy = js.truthy(&js.get_static(&active, "size")?);
+            let running = js.truthy(&js.opt_get_static(&session, "isRunning")?);
             let action = self.policy("teamPortPeerIdle", js.array(&[js.boolean(busy), js.boolean(running)])?)?;
             let wait = match js.text(&action).as_deref() {
                 Some("deliveries") => {
-                    let all = js.call(&js.global_value("Promise")?, "all", &[active])?;
+                    let all = js.call_static(&js.global_value("Promise")?, "all", &[active])?;
                     self.host("waitForHost", &[all, signal.clone()])?
                 }
                 Some("idle") => js.call_labeled(&session, ("whenIdle", "session.whenIdle"), from_ref(&signal))?,

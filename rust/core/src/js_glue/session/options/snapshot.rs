@@ -8,12 +8,12 @@ use serde_json::{Value, json};
 pub(super) fn check<J: Js>(js: J, snapshot: J::Value, args: &J::Value) -> JsResult<J> {
     let input = encode(
         js,
-        js.record(&[
-            ("expectedAgentId", js.get(args, "2")?),
-            ("maxActivatedSkills", js.get(args, "3")?),
+        js.record_static(&[
+            ("expectedAgentId", js.get_static(args, "2")?),
+            ("maxActivatedSkills", js.get_static(args, "3")?),
         ])?,
     )?;
-    let reference = js.get(args, "4")?;
+    let reference = js.get_static(args, "4")?;
     let mut scan = Scan {
         js,
         snapshot,
@@ -56,11 +56,11 @@ impl<J: Js> Scan<J> {
             "hasSkills" => Ok(Value::Bool(!js.is_undefined(&read("skills")?))),
             "skillCount" => {
                 let skills = read("skills")?;
-                if !self.record(&skills)? || !js.is_array(&js.get(&skills, "activated")?)? {
+                if !self.record(&skills)? || !js.is_array(&js.get_static(&skills, "activated")?)? {
                     return Ok(Value::Null);
                 }
                 self.skills = skills;
-                encode(js, js.get(&js.get(&self.skills, "activated")?, "length")?)
+                encode(js, js.get_static(&js.get_static(&self.skills, "activated")?, "length")?)
             }
             "activation" => self.activation(payload),
             "checkReference" => {
@@ -69,7 +69,7 @@ impl<J: Js> Scan<J> {
             }
             "activationRead" => text(js, at(js, &self.activation, payload)?),
             "resourceKind" => {
-                let value = js.get(&self.activation, "resourceBase")?;
+                let value = js.get_static(&self.activation, "resourceBase")?;
                 if js.is_undefined(&value) {
                     return Ok(Value::Null);
                 }
@@ -77,21 +77,21 @@ impl<J: Js> Scan<J> {
                     return Ok(Value::Bool(false));
                 }
                 self.resource = value;
-                text(js, js.global_call("String", &[js.get(&self.resource, "kind")?])?)
+                text(js, js.global_call("String", &[js.get_static(&self.resource, "kind")?])?)
             }
-            "resourceValue" => text(js, js.get(&self.resource, "value")?),
+            "resourceValue" => text(js, js.get_static(&self.resource, "value")?),
             _ => Err(js.error("Error", "Unknown agent session snapshot effect")),
         }
     }
 
     fn activation(&mut self, index: Value) -> JsResult<J, Value> {
         let js = self.js;
-        let value = at(js, &js.get(&self.skills, "activated")?, index)?;
+        let value = at(js, &js.get_static(&self.skills, "activated")?, index)?;
         if !self.record(&value)? {
             return Ok(json!("invalid"));
         }
         self.activation = value;
-        let descriptor = js.call(
+        let descriptor = js.call_static(
             &js.global_value("Object")?,
             "getOwnPropertyDescriptor",
             &[self.activation.clone(), js.string("catalogRevision")],

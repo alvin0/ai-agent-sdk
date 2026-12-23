@@ -5,7 +5,7 @@ use super::{Args, Js, JsResult, Run};
 impl<J: Js> Run<J> {
     pub(super) fn setup_logger(&self, bind: bool) -> JsResult<J, ()> {
         let j = self.js;
-        let direct = self.get("direct")?;
+        let direct = self.parent("direct")?;
         if !j.is_undefined(&direct) {
             let [run, conversation] = j.read_slots(&direct, ["runId", "conversationId"])?;
             self.put(
@@ -33,7 +33,7 @@ impl<J: Js> Run<J> {
     }
     fn attach_logger(&self, correlation: J::Value) -> JsResult<J, ()> {
         let j = self.js;
-        let direct = self.get("direct")?;
+        let direct = self.parent("direct")?;
         if !j.nullish(&direct) {
             let logger = j.opt_call(&direct, "logger", &[correlation])?;
             let previous = self.get("logContext")?;

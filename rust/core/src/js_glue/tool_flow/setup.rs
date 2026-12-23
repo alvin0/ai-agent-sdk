@@ -93,14 +93,15 @@ pub(super) fn wait<J: Js>(js: J, [state, waiting, _]: [J::Value; 3]) -> JsResult
 
 pub(super) fn capture<J: Js>(js: J, [input, host, dispatch]: [J::Value; 3]) -> JsResult<J> {
     let options = js.call_static(&host, "snapshot", &[input])?;
-    if !js.is_undefined(&js.get_static(&options, "interceptors")?) {
+    let policies = js.get_static(&options, "interceptors")?;
+    if !js.is_undefined(&policies) {
         // tool-capture.ts:14
         let policies = js.call_labeled(
-            &js.get_static(&options, "interceptors")?,
+            &policies,
             ("map", "options.interceptors.map"),
             &[js.get_static(&host, "captureInterceptor")?],
         )?;
-        js.define(&options, "interceptors", &policies)?;
+        js.extend(&options, &[("interceptors", policies.clone())])?;
     }
     if js.truthy(&dispatch) {
         let source = js.get_static(&options, "call")?;

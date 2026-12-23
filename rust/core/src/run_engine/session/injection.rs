@@ -6,6 +6,7 @@ use crate::run_engine::{
     wire::{WireFault, decode},
 };
 use serde::Deserialize;
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -18,7 +19,7 @@ impl JsonSession {
     pub(super) fn admit(
         &mut self,
         run: &mut AgentRun,
-        message: Option<Message>,
+        message: Option<Arc<Message>>,
         (run_id, stamp): (&str, &Stamp),
     ) -> Result<Step, WireFault> {
         let reserved = message
@@ -58,7 +59,8 @@ impl JsonSession {
         self.inject_message(input.into_message(&id).map_err(WireFault::Run)?)
     }
 
-    pub(super) fn inject_message(&mut self, message: Message) -> Result<u32, WireFault> {
+    pub(super) fn inject_message(&mut self, message: impl Into<Arc<Message>>) -> Result<u32, WireFault> {
+        let message = message.into();
         if self.compaction.is_some() {
             return Err(WireFault::Run(crate::run_engine::Fault::AlreadyStarted));
         }
@@ -90,7 +92,7 @@ impl JsonSession {
     pub(super) fn hold_input(
         &self,
         reserved: (usize, u64),
-        message: Message,
+        message: impl Into<Arc<Message>>,
     ) -> Result<crate::run_engine::history_log::HeldInput, WireFault> {
         if self.compaction.is_some() {
             return Err(WireFault::Run(crate::run_engine::Fault::AlreadyStarted));
@@ -99,7 +101,7 @@ impl JsonSession {
             .active
             .as_ref()
             .map_or(&self.waiting, |active| &active.run.injected);
-        self.log.hold_input(queue, reserved, message)
+        self.log.hold_input(queue, reserved, message.into())
     }
 
     pub(super) fn accept_held_input(
@@ -135,7 +137,7 @@ impl JsonSession {
     pub(super) fn project_memory(
         &mut self,
         run: &mut AgentRun,
-        input: Option<&Message>,
+        input: Option<&Arc<Message>>,
         (run_id, stamp): (&str, &Stamp),
     ) -> Result<bool, WireFault> {
         let Some((memory, policy)) = self.memory.as_mut().zip(self.memory_policy) else {
@@ -159,7 +161,8 @@ impl JsonSession {
             }
             run.memory_prompt = memory
                 .render_message(format!("{run_id}:memory"), policy.max_injected_chars)
-                .map_err(WireFault::Run)?;
+                .map_err(WireFault::Run)?
+                .map(Arc::new);
             Ok(policy.auto_capture_objective)
         })
     }

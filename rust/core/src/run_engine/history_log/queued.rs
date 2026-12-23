@@ -2,6 +2,7 @@ use super::{HistoryLog, Pending, Snapshot};
 use crate::model::Message;
 use crate::run_engine::{Fault, HistoryEvent, injected::Queue, wire::WireFault};
 use serde::Serialize;
+use std::sync::Arc;
 
 #[derive(Serialize)]
 pub(in crate::run_engine) struct WithQueue<'a> {
@@ -13,7 +14,7 @@ pub(in crate::run_engine) struct WithQueue<'a> {
 // remains unchanged until the next wake. Use the committed sequence base.
 struct CheckpointRows<'a> {
     committed: Snapshot<'a>,
-    messages: &'a [Message],
+    messages: &'a [Arc<Message>],
 }
 
 impl Serialize for CheckpointRows<'_> {
@@ -52,7 +53,7 @@ impl Serialize for CheckpointRows<'_> {
 }
 
 pub(in crate::run_engine) struct HeldInput {
-    message: Message,
+    message: Arc<Message>,
     row_bytes: u64,
     reserved: u64,
 }
@@ -68,7 +69,7 @@ impl HistoryLog {
         &self,
         queue: &Queue,
         (held, reserved): (usize, u64),
-        message: Message,
+        message: Arc<Message>,
     ) -> Result<HeldInput, WireFault> {
         let count = self
             .entries
@@ -113,7 +114,7 @@ impl HistoryLog {
         })
     }
 
-    pub(in crate::run_engine) fn commit_held(&mut self, input: HeldInput) -> Result<(u32, Message), WireFault> {
+    pub(in crate::run_engine) fn commit_held(&mut self, input: HeldInput) -> Result<(u32, Arc<Message>), WireFault> {
         let seq = self.pending_sequence(0)?.value();
         let bytes = input.row_bytes.saturating_add(digits(seq));
         if bytes > self.limits.entry_bytes {
@@ -131,7 +132,7 @@ impl HistoryLog {
         Ok((count, input.message))
     }
 
-    pub(in crate::run_engine) fn queue(&self, queue: &mut Queue, message: Message) -> Result<u32, WireFault> {
+    pub(in crate::run_engine) fn queue(&self, queue: &mut Queue, message: Arc<Message>) -> Result<u32, WireFault> {
         let total = self
             .entries
             .rows()
@@ -213,15 +214,15 @@ mod tests {
     use crate::run_engine::history_log::LimitsInput;
     use serde_json::json;
 
-    fn input(id: &str, body: String) -> Message {
-        Message {
+    fn input(id: &str, body: String) -> std::sync::Arc<Message> {
+        std::sync::Arc::new(Message {
             role: "user".into(),
             content: vec![ContentBlock {
                 kind: "text".into(),
                 fields: ExtraFields::from_iter([("text".into(), json!(body))]),
             }],
             extra: ExtraFields::from_iter([("id".into(), json!(id)), ("source".into(), json!({ "kind": "user" }))]),
-        }
+        })
     }
 
     #[test]

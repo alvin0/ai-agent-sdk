@@ -164,7 +164,7 @@ impl<J: Js> Flow<J> {
             if self.is(&empty, "op", "finish")? {
                 return js.get_static(&empty, "value");
             }
-            let facade = js.get(&self.h("queueBindings", &[])?, "facade")?;
+            let facade = js.get_static(&self.h("queueBindings", &[])?, "facade")?;
             return Err(js.throw(js.new_instance("Error", &[js.get_static(&facade, "observed")?])?));
         }
         let response = self.h("freezePacket", &[js.get_static(&result, "response")?])?;

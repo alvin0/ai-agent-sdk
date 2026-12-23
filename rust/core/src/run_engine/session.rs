@@ -130,7 +130,9 @@ impl JsonSession {
         Self::from_config(decode(config)?)
     }
 
-    fn initialize_log(config: &mut SessionConfig) -> Result<(HistoryLog, Vec<crate::model::Message>), WireFault> {
+    fn initialize_log(
+        config: &mut SessionConfig,
+    ) -> Result<(HistoryLog, Vec<std::sync::Arc<crate::model::Message>>), WireFault> {
         let mut log = HistoryLog::new(std::mem::take(&mut config.history_limits)).map_err(WireFault::Run)?;
         if config.drop_pruned_images {
             log.persist_images(config.keep_latest_images.ok_or(WireFault::Run(Fault::InvalidConfig))?)?;
@@ -252,7 +254,7 @@ impl JsonSession {
         let (stream, message) = self.admit_start(&mut input, queue)?;
         let memory_binding = self.prepare_memory_binding(input.memory_binding.take())?;
         self.commit_waiting()?;
-        let turn = self.log.turn_with(message.as_ref());
+        let turn = self.log.turn_with(message.as_deref());
         let report_trace_id = input.report_trace_id.take().unwrap_or_else(|| input.trace_id.clone());
         let observation = observe::open_for_start(&mut input, &report_trace_id);
         let observed = stream.is_some() || observation.is_some();

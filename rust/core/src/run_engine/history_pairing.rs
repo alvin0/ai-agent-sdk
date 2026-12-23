@@ -4,20 +4,20 @@ use crate::{
     model::{ContentBlock, ExtraFields, Message},
 };
 use serde_json::{Value, json};
-use std::{borrow::Cow, collections::HashMap};
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 const SKIP: u32 = u32::MAX;
 
 #[derive(Debug)]
 pub(super) struct Fault;
 
-pub(super) fn has_call(messages: impl IntoIterator<Item = impl std::borrow::Borrow<Message>>) -> bool {
+pub(super) fn has_call<'a>(messages: impl IntoIterator<Item = &'a Arc<Message>>) -> bool {
     messages
         .into_iter()
-        .any(|message| message.borrow().content.iter().any(|block| block.kind == "tool-call"))
+        .any(|message| message.content.iter().any(|block| block.kind == "tool-call"))
 }
 
-pub(super) fn normalize<'a>(messages: &[&'a Message]) -> Result<Vec<Cow<'a, Message>>, Fault> {
+pub(super) fn normalize<'a>(messages: &[&'a Arc<Message>]) -> Result<Vec<Cow<'a, Arc<Message>>>, Fault> {
     let program = describe(messages)?;
     let corrections = plan_history_tool_pairing(&program).map_err(|_| Fault)?;
     let (pairs, []) = corrections.as_chunks::<2>() else {
@@ -35,13 +35,13 @@ pub(super) fn normalize<'a>(messages: &[&'a Message]) -> Result<Vec<Cow<'a, Mess
             let slot = usize::try_from(slot).map_err(|_| Fault)?;
             let block = message.content.get(slot).ok_or(Fault)?;
             let id = block.fields.get("id").and_then(Value::as_str).ok_or(Fault)?;
-            output.push(Cow::Owned(interrupted(message, id)?));
+            output.push(Cow::Owned(Arc::new(interrupted(message, id)?)));
         }
     }
     Ok(output)
 }
 
-fn describe(messages: &[&Message]) -> Result<Vec<u32>, Fault> {
+fn describe(messages: &[&Arc<Message>]) -> Result<Vec<u32>, Fault> {
     let mut program = Vec::new();
     let mut ids = CallIds::default();
     for (row, message) in messages.iter().enumerate() {
@@ -118,13 +118,13 @@ fn interrupted(owner: &Message, call_id: &str) -> Result<Message, Fault> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fault, Message, normalize};
+    use super::{Arc, Fault, Message, normalize};
     use serde_json::json;
     use std::borrow::Cow;
 
     #[test]
     fn drops_an_orphan_and_inserts_the_legacy_interruption() -> Result<(), Fault> {
-        let parse = |value| serde_json::from_value::<Message>(value).map_err(|_| Fault);
+        let parse = |value| serde_json::from_value::<Arc<Message>>(value).map_err(|_| Fault);
         let orphan = parse(json!({
             "role":"user", "id":"orphan", "source":{"kind":"tool","callId":"wrong"},
             "content":[{"type":"tool-result","toolCallId":"wrong"}]

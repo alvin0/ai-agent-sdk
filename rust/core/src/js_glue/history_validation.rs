@@ -17,25 +17,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let third = js.get_static(args, "3")?;
     let fourth = || js.get_static(args, "4");
     match js.text(&method).as_deref() {
-        Some("index") => index::create(js, HistoryIndex::default()),
-        Some("empty") => state(js, &js.undefined()),
-        Some("clone") => state(js, &first),
-        Some("snapshot") => snapshot(js, &first, &second),
-        Some("limits") => bytes(js, &first, &second, &third),
-        Some("candidate") => {
-            let capture = candidate::Candidate::new(js, &fourth()?, &js.get_static(args, "5")?)?;
-            let (entry, bytes) = capture.make([first, second, third])?;
-            js.record(&[("entry", entry), ("bytes", bytes)])
-        }
-        Some("entries") => entries(js, &first, (js.truthy(&second), third)),
-        Some("admit") => admit(js, &first, &second, (None, js.truthy(&third))),
-        Some("visible") => update_visible(js, &first, &second),
-        Some("surface") => surface(js, &first, &second, (&third, js.truthy(&fourth()?))),
-        Some("hasMessage") => Ok(js.boolean(has_message(js, &first)?)),
-        Some("event") => {
-            event::validate(js, first, second, (&third, js.truthy(&fourth()?)))?;
-            Ok(js.undefined())
-        }
         Some("message") => {
             event::validate_message(js, first, &second, (&third, js.truthy(&fourth()?)))?;
             Ok(js.undefined())
@@ -61,7 +42,7 @@ pub(super) fn initial_state<J: Js>(js: J, hooks: &J::Value) -> JsResult<J> {
     state_with_index(js, &js.undefined(), || index::fresh(js, hooks))
 }
 
-fn state<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
+pub(super) fn state<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
     state_with_index(js, source, || index::create(js, HistoryIndex::default()))
 }
 
@@ -80,7 +61,7 @@ fn state_with_index<J: Js>(js: J, source: &J::Value, new: impl FnOnce() -> JsRes
     Ok(result)
 }
 
-fn snapshot<J: Js>(js: J, value: &J::Value, limit: &J::Value) -> JsResult<J> {
+pub(super) fn snapshot<J: Js>(js: J, value: &J::Value, limit: &J::Value) -> JsResult<J> {
     let context = json!({
         "object": js.type_of(value) == Type::Object,
         "maxEntries": sync_policy::encode(js, limit.clone())?,
@@ -104,7 +85,7 @@ fn snapshot<J: Js>(js: J, value: &J::Value, limit: &J::Value) -> JsResult<J> {
     Ok(entries)
 }
 
-fn bytes<J: Js>(js: J, entries: &J::Value, limits: &J::Value, measure: &J::Value) -> JsResult<J> {
+pub(super) fn bytes<J: Js>(js: J, entries: &J::Value, limits: &J::Value, measure: &J::Value) -> JsResult<J> {
     use std::{cell::Cell, rc::Rc};
 
     let total = Rc::new(Cell::new(0.0));
@@ -138,7 +119,7 @@ fn bytes<J: Js>(js: J, entries: &J::Value, limits: &J::Value, measure: &J::Value
     Ok(js.number(total.get()))
 }
 
-fn entries<J: Js>(js: J, entries: &J::Value, (native, capture): (bool, J::Value)) -> JsResult<J> {
+pub(super) fn entries<J: Js>(js: J, entries: &J::Value, (native, capture): (bool, J::Value)) -> JsResult<J> {
     let state = state(js, &js.undefined())?;
     let mut batch = batch::Batch::new(
         js,

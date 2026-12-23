@@ -11,7 +11,7 @@ files cover the host adapters and private binding contracts below.
 | Area | Added files |
 | --- | --- |
 | Agent configuration | [Definition checks](../packages/core/src/agent/define/definition-policy.ts) · [Turn bounds](../packages/core/src/agent/loop/turn/bound-policy.ts) · [Compaction settings](../packages/core/src/agent/memory/compaction-policy.ts) |
-| Model and output | [Input projection](../packages/core/src/runtime/model-input-policy.ts) · [Model metadata](../packages/core/src/runtime/model-metadata-policy.ts) · [Answer markers](../packages/core/src/agent/mode/support/marker-text.ts) |
+| Model and output | [Input projection](../packages/core/src/runtime/model-input-policy.ts) · [Model metadata](../packages/core/src/runtime/model-metadata-policy.ts) · [Answer markers](../rust/core/src/js_glue/text_units.rs) |
 | Delivery and privacy | [Checkpoint facts](../packages/core/src/composition/delivery/checkpoint-policy.ts) · [Windowed redaction](../packages/core/src/observation/privacy.ts) |
 | Embedding | [Planner credit](../packages/core/src/composition/embedding/planner-window.ts) · [Space identities](../packages/core/src/embedding/space-identity.ts) |
 | Private binding contracts | [Agent config](../packages/core/src/internal/rust-runtime/agent-config.ts) · [Agent definition](../packages/core/src/internal/rust-runtime/agent-definition.ts) · [Delivery checkpoint](../packages/core/src/internal/rust-runtime/delivery-checkpoint.ts) · [Embedding profile](../packages/core/src/internal/rust-runtime/embedding-profile.ts) · [History](../packages/core/src/internal/rust-runtime/history.ts) · [Model policy](../packages/core/src/internal/rust-runtime/model-policy.ts) · [Session](../packages/core/src/internal/rust-runtime/session.ts) · [Text policy](../packages/core/src/internal/rust-runtime/text-policy.ts) |
@@ -20,7 +20,7 @@ files cover the host adapters and private binding contracts below.
 
 | Policy | Rust and host integration | Evidence |
 | --- | --- | --- |
-| Deep answer markers | Rust recognizes exact, partial and embedded markers, removes them, and selects the UTF-16 suffix to hold across deltas. TypeScript retains the event objects and delivers them in order. | [Rust policy](../rust/core/src/agent_mode/answer/marker.rs) · [Host adapter](../packages/core/src/agent/mode/support/marker-text.ts) |
+| Deep answer markers | Rust recognizes exact, partial and embedded markers, removes them, and selects the UTF-16 suffix to hold across deltas. TypeScript retains the event objects and delivers them in order. | [Rust policy](../rust/core/src/agent_mode/answer/marker.rs) · [Host adapter](../rust/core/src/js_glue/text_units.rs) |
 | Model input admission | Rust chooses projection or the first validation failure for image and document input. Host facts are read lazily in the original order. TypeScript projects the original message objects and constructs public errors. | [Rust policy](../rust/core/src/model_limits.rs) · [Host adapter](../packages/core/src/runtime/model-input-policy.ts) |
 | JSON write diagnostics | Rust computes fallback parse offsets, line, column and excerpt bounds after the host parser rejects a write. TypeScript invokes `JSON.parse`, keeps its message and builds the public `ToolError`. | [Rust policy](../rust/core/src/tool_output/json_write.rs) · [Write guard](../packages/core/src/agent/tool/json-write-guard.ts) |
 | Inline credential redaction | Rust applied the two credential matching passes with the original UTF-16 and ECMAScript whitespace semantics. This pass used the TypeScript regex above 65,536 code units to bound transfer allocations. | [Rust policy](../rust/core/src/observation_keys/redaction.rs) · [Privacy adapter](../packages/core/src/observation/privacy.ts) |
@@ -138,7 +138,7 @@ retained count binding. TypeScript still interns exact string keys, selects
 original call IDs, and runs recovery and dispatch. An older carrier or a
 host with modified typed-array selection uses the count path.
 [Shared repeat policy](../rust/core/src/repetition.rs) ·
-[TypeScript adapter](../packages/core/src/agent/loop/turn/repetition.ts)
+[Host adapter](../rust/core/src/js_glue/text_units.rs)
 
 Across 64 fixtures per backend, the new binding produced the same aggregate
 and per-call decisions as the previous planner. Each projection still

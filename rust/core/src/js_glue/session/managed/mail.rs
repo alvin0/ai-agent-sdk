@@ -1,5 +1,5 @@
 use super::{Js, JsResult, Live, Scope, from_ref};
-use crate::js_glue::promise::adopt;
+use crate::js_glue::{promise::adopt, tool_flow::require_destructurable};
 use crate::run_engine::team_decisions::{delivery_lease, publish_delivery};
 
 impl<J: Js> Live<J> {
@@ -11,21 +11,23 @@ impl<J: Js> Live<J> {
             if !js.is_undefined(&staged) {
                 return Ok(staged);
             }
-            let split = self.host("splitMessage", &[input])?;
-            let signal = js.get(&split, "signal")?;
+            require_destructurable(js, &input, "signal", "input")?;
+            let signal = js.get_static(&input, "signal")?;
+            let request = js.object()?;
+            js.copy_except(&request, &input, &["signal"])?;
             self.signal()?;
             self.check(&signal)?;
-            let update = self.host("sendMail", &[self.get("engine")?, js.get(&split, "request")?])?;
+            let update = self.host("sendMail", &[self.get("engine")?, request])?;
             if js.has(&update, "kind")? {
                 return self.method("linked", "send", &[update, signal]);
             }
-            let event = js.get(&update, "event")?;
+            let event = js.get_static(&update, "event")?;
             if !js.is_undefined(&event) {
                 self.event(&event)?;
             }
             self.wakes(&update)?;
-            self.activate_all(&js.get(&update, "ready")?)?;
-            self.frozen(js.get(&update, "receipt")?)
+            self.activate_all(&js.get_static(&update, "ready")?)?;
+            self.frozen(js.get_static(&update, "receipt")?)
         })
     }
     pub(super) fn followup(&self, a: &[J::Value]) -> JsResult<J> {
@@ -43,14 +45,14 @@ impl<J: Js> Live<J> {
         signal: J::Value,
     ) -> JsResult<J> {
         let js = self.team.js;
-        let req = js.record(&[
+        let req = js.record_static(&[
             ("from", from),
             ("target", target),
             ("message", message),
             ("delivery", delivery),
         ])?;
         if !js.is_undefined(&signal) {
-            js.define(&req, "signal", &signal)?;
+            js.extend(&req, &[("signal", signal.clone())])?;
         }
         Ok(req)
     }
@@ -62,11 +64,11 @@ impl<J: Js> Live<J> {
     }
     pub(super) fn wakes(&self, update: &J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let mail = js.get(update, "mail")?;
+        let mail = js.get_static(update, "mail")?;
         if !js.is_undefined(&mail) {
-            let after = js.get(update, "wakeAfterMail")?;
+            let after = js.get_static(update, "wakeAfterMail")?;
             let notify = self.bind(&[after], Self::after_mail)?;
-            let task = js.call(&self.deliver_mail(mail)?, "then", &[notify])?;
+            let task = js.call_static(&self.deliver_mail(mail)?, "then", &[notify])?;
             self.host("trackHost", &[self.get("deliveries")?, task])?;
         }
         for id in self.list(update, "cancelSetups")? {
@@ -76,12 +78,12 @@ impl<J: Js> Live<J> {
             self.ignore(&self.ensure(&[id])?)?;
         }
         for id in self.list(update, "removed")? {
-            self.call("forget", &[id])?;
+            self.forget(&[id])?;
         }
         for row in self.list(update, "activations")? {
             self.rearm(&row)?;
         }
-        if js.truthy(&js.get(update, "wakeLead")?) {
+        if js.truthy(&js.get_static(update, "wakeLead")?) {
             self.wake_lead(&[])?;
         }
         self.empty()
@@ -104,18 +106,22 @@ impl<J: Js> Live<J> {
         for row in js.elements(&mail)? {
             sends.push(self.task(move |s, job| async move { s.deliver_row(&job, row).await })?);
         }
-        let all = js.call(&js.global_value("Promise")?, "all", &[js.array(&sends)?])?;
+        let all = js.call_static(&js.global_value("Promise")?, "all", &[js.array(&sends)?])?;
         let replies = job.wait_result(Ok(all)).await?;
-        if delivery_lease([js.truthy(&js.get(&self.stopped()?, "aborted")?)]) == "discard" {
+        if delivery_lease([js.truthy(&js.get_static(&self.stopped()?, "aborted")?)]) == "discard" {
             return js.array(&[]);
         }
         self.method("team", "finishMail", &[replies])
     }
     async fn deliver_row(&self, job: &Scope<J>, row: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let ticket = js.get(&row, "ticket")?;
-        let parts = (js.get(&row, "from")?, js.get(&row, "target")?, js.get(&row, "message")?);
-        let receipt = js.get(&row, "receipt")?;
+        let ticket = js.get_static(&row, "ticket")?;
+        let parts = (
+            js.get_static(&row, "from")?,
+            js.get_static(&row, "target")?,
+            js.get_static(&row, "message")?,
+        );
+        let receipt = js.get_static(&row, "receipt")?;
         let req = self.message(parts, self.get("deliveryMode")?, js.undefined())?;
         self.method("reserved", "set", &[req.clone(), receipt])?;
         let result = async {
@@ -129,8 +135,8 @@ impl<J: Js> Live<J> {
         }
         .await;
         let reply = (|| match result {
-            Ok(_) => js.record(&[("ticket", ticket)]),
-            Err(e) => js.record(&[("ticket", ticket), ("error", self.host("messageOf", &[js.caught(e)?])?)]),
+            Ok(_) => js.record_static(&[("ticket", ticket)]),
+            Err(e) => js.record_static(&[("ticket", ticket), ("error", self.host("messageOf", &[js.caught(e)?])?)]),
         })();
         self.method("reserved", "delete", &[req])?;
         reply
@@ -138,13 +144,17 @@ impl<J: Js> Live<J> {
     pub(super) fn deliver(&self, entry: J::Value, send: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
         self.task(move |s, job| async move {
-            let delivery = js.get(&entry, "delivery")?;
+            let delivery = js.get_static(&entry, "delivery")?;
             if js.is_undefined(&delivery) {
                 return s.empty();
             }
-            let member = js.get(&entry, "member")?;
-            let worker = js.get(&entry, "worker")?;
-            let parts = (s.get("leadName")?, js.get(&worker, "name")?, js.get(&worker, "task")?);
+            let member = js.get_static(&entry, "member")?;
+            let worker = js.get_static(&entry, "worker")?;
+            let parts = (
+                s.get("leadName")?,
+                js.get_static(&worker, "name")?,
+                js.get_static(&worker, "task")?,
+            );
             let message = s.message(parts, s.get("deliveryMode")?, signal.clone())?;
             s.method("reserved", "set", &[message.clone(), delivery])?;
             let result = async {
@@ -164,7 +174,7 @@ impl<J: Js> Live<J> {
                 return s.empty();
             }
             let replies = job.wait_result(Ok(s.deliver_mail(js.array(&[dependency])?)?)).await?;
-            js.get(&replies, "0")
+            js.get_static(&replies, "0")
         })
     }
     fn finish_delivery(&self, id: J::Value, accepted: bool) -> JsResult<J> {
@@ -173,11 +183,11 @@ impl<J: Js> Live<J> {
         }
         let js = self.team.js;
         let reply = self.host("finishDelivery", &[self.get("engine")?, id, js.boolean(accepted)])?;
-        let dependency = js.get(&reply, "dependency")?;
-        self.timeline(&js.get(&reply, "timeline")?)?;
-        let fault = js.get(&reply, "fault")?;
+        let dependency = js.get_static(&reply, "dependency")?;
+        self.timeline(&js.get_static(&reply, "timeline")?)?;
+        let fault = js.get_static(&reply, "fault")?;
         if publish_delivery([self.terminal()?, !js.is_undefined(&fault), accepted]) == "reject" {
-            return Err(js.throw(js.new_instance("Error", &[js.get(&fault, "message")?])?));
+            return Err(js.throw(js.new_instance("Error", &[js.get_static(&fault, "message")?])?));
         }
         Ok(dependency)
     }

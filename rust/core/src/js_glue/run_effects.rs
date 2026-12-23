@@ -2,7 +2,7 @@
 use super::{Js, JsResult, Type};
 mod accounting;
 mod capabilities;
-mod compact;
+pub(super) mod compact;
 mod control;
 mod diagnostics;
 pub(super) mod embedding;
@@ -23,6 +23,7 @@ mod stream;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match js.text(&js.get_static(args, "0")?).as_deref() {
+        Some("turnPort") => open::port(js, args),
         Some("openTurn") => open::start(js, args),
         Some("constructRegistry") => projection::registry(js, args),
         Some("observationStart") => observation::start(js, args),
@@ -90,7 +91,6 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
         Some("streamQueue") => stream::queue(js, args),
         Some("rejectedReport") => stream::rejected(js, args),
         Some(key @ ("abortStream" | "sealStream" | "stopStream")) => stream::failure(js, args, key),
-        Some("compact") => compact::start(js, args),
         Some("modelOutcome") => model::outcome(js, args),
         Some("embedding") => embedding::dispatch(js, args),
         Some("lifecycleAdmission") => hooks::lifecycle_admission(js, args),

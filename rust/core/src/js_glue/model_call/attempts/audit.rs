@@ -25,13 +25,13 @@ impl<J: Js> Attempts<J> {
             if self.number_at(&tracker, "pending")? > 0.0 {
                 self.adjust(&tracker, "pending", -1.0)?;
             }
-            let known = js.is_instance(&failure, &js.get(&self.hooks, "AgentSdkError")?)?
-                && js.equal(&js.get(&failure, "code")?, &js.string(AUDIT_UNAVAILABLE));
+            let known = js.is_instance(&failure, &js.get_static(&self.hooks, "AgentSdkError")?)?
+                && js.equal(&js.get_static(&failure, "code")?, &js.string(AUDIT_UNAVAILABLE));
             if known {
                 return Err(js.throw(failure));
             }
             self.adjust(&tracker, "rejected", 1.0)?;
-            js.set(
+            js.set_static(
                 &tracker,
                 "lastFailure",
                 &self.hook("safeErrorRecord", std::slice::from_ref(&failure))?,
@@ -45,17 +45,18 @@ impl<J: Js> Attempts<J> {
     async fn receipt(&self, scope: &Scope<J>, event: &J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.js;
         let port = self.host("port")?;
-        let raw = if js.truthy(&js.get(&port, "checkpoint")?) {
+        let raw = if js.truthy(&js.get_static(&port, "checkpoint")?) {
             let input = event.clone();
-            let callback = js.function(move |_| js.call(&port, "checkpoint", &[input.clone(), signal.clone()]))?;
+            let callback =
+                js.function(move |_| js.call_static(&port, "checkpoint", &[input.clone(), signal.clone()]))?;
             scope
                 .wait_result(self.hook("observationAsyncEffect", &[js.string("checkpoint"), callback]))
                 .await?
         } else {
             freeze(
                 js,
-                js.record(&[
-                    ("eventId", js.get(event, "eventId")?),
+                js.record_static(&[
+                    ("eventId", js.get_static(event, "eventId")?),
                     ("status", js.string("rejected")),
                     ("durable", js.boolean(false)),
                     ("boundary", js.string("none")),
@@ -63,36 +64,36 @@ impl<J: Js> Attempts<J> {
                 ])?,
             )?
         };
-        self.hook("validateCaptureReceipt", &[raw, js.get(event, "eventId")?])
+        self.hook("validateCaptureReceipt", &[raw, js.get_static(event, "eventId")?])
     }
 
     fn accept_checkpoint(&self, tracker: &J::Value, receipt: &J::Value, span: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         self.adjust(tracker, "pending", -1.0)?;
         self.hook("applyReceipt", &[tracker.clone(), receipt.clone(), js.boolean(true)])?;
-        let status = js.get(receipt, "status")?;
+        let status = js.get_static(receipt, "status")?;
         let accepted = js.equal(&status, &js.string("accepted"));
-        let durable = accepted && js.truthy(&js.get(receipt, "durable")?);
+        let durable = accepted && js.truthy(&js.get_static(receipt, "durable")?);
         if terminal_delivery(accepted, durable, true) == TerminalDelivery::Accepted {
             return Ok(());
         }
         if accepted {
             self.adjust(tracker, "rejected", 1.0)?;
         }
-        let message = js.call(
+        let message = js.call_static(
             &js.string("provider-attempt audit checkpoint was "),
             "concat",
             &[status],
         )?;
         let error = freeze(
             js,
-            js.record(&[
+            js.record_static(&[
                 ("type", js.string("ObservationCheckpointError")),
                 ("message", message),
                 ("code", js.string(CAPTURE_REJECTED)),
             ])?,
         )?;
-        js.set(tracker, "lastFailure", &error)?;
+        js.set_static(tracker, "lastFailure", &error)?;
         self.reject_span(span)?;
         Err(self.audit_error(None)?)
     }
@@ -104,7 +105,7 @@ impl<J: Js> Attempts<J> {
 
     fn reject_span(&self, span: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        js.call(
+        js.call_static(
             span,
             "end",
             &[js.string("rejected"), timestamp(js)?, self.scope("monotonicMs")?],
@@ -119,8 +120,8 @@ impl<J: Js> Attempts<J> {
             js.string(AUDIT_UNAVAILABLE),
         ];
         if let Some(cause) = cause {
-            args.push(js.record(&[("cause", cause)])?);
+            args.push(js.record_static(&[("cause", cause)])?);
         }
-        Ok(js.throw(js.construct(&js.get(&self.hooks, "AgentSdkError")?, &args)?))
+        Ok(js.throw(js.construct(&js.get_static(&self.hooks, "AgentSdkError")?, &args)?))
     }
 }

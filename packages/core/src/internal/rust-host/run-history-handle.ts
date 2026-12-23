@@ -1,11 +1,11 @@
-import { consumeInitialHistory } from "./initial-history.ts"
 import { History } from "../../agent/history/history.ts"
 import { historyJournalHooks } from "../../agent/history/journal-indexes.ts"
 import { isLosslessHistoryClone, isLosslessJsonValue } from "../../primitives/json-check.ts"
-import { retainedHistoryLimits } from "./history-host.ts"
-import { linkedHistory, type SessionHistoryPort } from "./run-engine-history.ts"
+import { requireAgentRuntime } from "./agent-policy.ts"
+import { histories } from "./history-host.ts"
+import { linkedHistoryHost } from "./run-engine-history.ts"
+import type { SessionHistoryPort } from "./run-ports.ts"
 
-type HistoryHandle = new (config: string) => SessionHistoryPort
 const stateMethods = [
   "append", "appendBatch", "entries", "messages", "surface", "generation", "imageRetentionPolicy",
   "imageRetentionSnapshot", "configureImageRetention", "recordImageRetention",
@@ -13,35 +13,19 @@ const stateMethods = [
 const implementations = stateMethods.map(method => History.prototype[method])
 const snapshot = History.prototype.snapshot
 
-function ownsHistoryState(owner: History): boolean {
-  return owner instanceof History && stateMethods.every((method, index) => owner[method] === implementations[index])
-}
-
 export function callerHistorySnapshot(owner: History) {
   return owner.snapshot === snapshot ? undefined : owner.snapshot.bind(owner)
 }
 
-const histories = new WeakMap<History, SessionHistoryPort>()
+const hooks = {
+  ...linkedHistoryHost, histories,
+  ownsHistoryState: (owner: History) =>
+    owner instanceof History && stateMethods.every((method, index) => owner[method] === implementations[index]),
+  isLossless: (value: object) =>
+    isLosslessJsonValue(value) || isLosslessHistoryClone(value, historyJournalHooks.cloneForIndexing),
+}
 
-/** Turn and session entry points share the same Rust journal for each public History. */
-export function sharedRunHistory(owner: History, create: HistoryHandle): SessionHistoryPort | undefined {
-  const retained = histories.get(owner)
-  if (retained !== undefined) return retained
-  if (!ownsHistoryState(owner) || owner.imageRetentionPolicy() !== undefined ||
-      Object.getOwnPropertyDescriptor(owner, "host")?.writable !== true) return undefined
-  const limits = retainedHistoryLimits(owner)
-  if (limits === undefined) return undefined
-  const initial = consumeInitialHistory(owner)
-  const entries = initial?.rows ?? owner.entries()
-  const restored = { version: 1, entries }
-  if (!initial && !isLosslessJsonValue(restored) && !isLosslessHistoryClone(restored, historyJournalHooks.cloneForIndexing)) return undefined
-  const journal = initial?.journal ?? new create(JSON.stringify({ limits, restored }))
-  // Keep the original journal generation across egress materialization and retain
-  // existing row identity when a caller has already seen all or part of the log.
-  const generationOffset = initial ? 0 : owner.generation() - journal.historyGeneration()
-  let configured: History | undefined
-  const configure = () => configured ??= History.fromSnapshot(owner.snapshot(), limits)
-  linkedHistory(journal, () => configured, configure, owner, entries, generationOffset)
-  histories.set(owner, journal)
-  return journal
+/** Rust decides whether a caller's History can share its journal with a run. */
+export function sharedRunHistory(owner: History, create: new (config: string) => SessionHistoryPort): SessionHistoryPort | undefined {
+  return requireAgentRuntime().coreJsGlue("historyHost", ["share", hooks, owner, create]) as SessionHistoryPort | undefined
 }

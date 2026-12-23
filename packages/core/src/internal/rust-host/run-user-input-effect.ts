@@ -1,3 +1,4 @@
+import { markValidatedControl } from "../../agent/tool/generated-control.ts"
 import { performWire } from "./host-executor.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import type { UserInputBroker, UserInputRequest, UserInputResponse } from "../../agent/mode/user-input.ts"
@@ -16,3 +17,6 @@ export async function runUserInputEffect(
 ): Promise<UserInputReceipt> {
   return effectReceipt("question", broker, request, timeoutMs, parent, performWire, { timedScope, messageOf })
 }
+
+/** Host functions for the question control that Rust builds for a program. */
+export const programQuestions = { runUserInputEffect, markValidatedControl }

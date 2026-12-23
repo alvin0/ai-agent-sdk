@@ -184,7 +184,6 @@ impl<J: Js> Child<J> {
 }
 
 pub(super) fn drive<J: Js>(js: J, [host, value, resumed]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let mut child = Child::new(js, host)?;
     let mut answer = js.truthy(&resumed).then_some(value);
     let mut packet = js.get_object_static(&child.host, "packet")?;

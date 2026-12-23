@@ -3,15 +3,15 @@
 use super::super::{Js, JsResult};
 
 fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Object")?, "freeze", &[value])
+    js.call_static(&js.global_value("Object")?, "freeze", &[value])
 }
 
 /// `managedAgentRolePresets(options)`: explorer, worker and reviewer, all frozen.
 pub(super) fn presets<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
-    let listed = js.get(options, "readOnlyTools")?;
+    let listed = js.get_static(options, "readOnlyTools")?;
     let listed = if js.nullish(&listed) { js.array(&[])? } else { listed };
-    let tools = freeze(js, js.call(&js.global_value("Array")?, "from", &[listed])?)?;
-    let explorer = js.record(&[
+    let tools = freeze(js, js.call_static(&js.global_value("Array")?, "from", &[listed])?)?;
+    let explorer = js.record_static(&[
         ("name", js.string("explorer")),
         (
             "description",
@@ -27,7 +27,7 @@ pub(super) fn presets<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
         ),
         ("tools", tools.clone()),
     ])?;
-    let worker = js.record(&[
+    let worker = js.record_static(&[
         ("name", js.string("worker")),
         (
             "description",
@@ -38,7 +38,7 @@ pub(super) fn presets<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
             js.string("A concrete implementation can run in parallel with disjoint writes."),
         ),
     ])?;
-    let reviewer = js.record(&[
+    let reviewer = js.record_static(&[
         ("name", js.string("reviewer")),
         ("description", js.string("Read-only review with fresh context.")),
         (

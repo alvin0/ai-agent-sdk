@@ -20,7 +20,7 @@ function fixture(execute: ToolDefinition['execute'], options: Partial<Config> = 
   return { invoke: () => invoke(call, signal, position), ordinary: () => dispatchToolCall({ ...config, signal, call, position }) }
 }
 
-it('uses one terminal receipt per prepared call and preserves output identity', async () => {
+it('settles a prepared call without a binding call and preserves output identity', async () => {
   const value = { x: 5 }
   const signals: AbortSignal[] = []
   const dispatch = fixture((args, ctx) => {
@@ -39,7 +39,7 @@ it('uses one terminal receipt per prepared call and preserves output identity', 
       expect(actual).toStrictEqual(expected)
       expect(!actual.isError && actual.value).toBe(value)
     }
-    expect(spy).toHaveBeenCalledTimes(5)
+    expect(spy).not.toHaveBeenCalled()
     expect(signals.map(signal => signal.aborted)).toEqual(Array(6).fill(false))
   } finally { spy.mockRestore() }
 })
@@ -66,7 +66,7 @@ const serverKey = Symbol.for('@alvin0/ai-agent-sdk/prepare-server-tool')
 type Server = { [serverKey](config: Config): (call: ToolCallRequest, signal: AbortSignal) => Promise<ToolExecutionResult> }
 const prepareServer = (dispatchToolCall as unknown as Server)[serverKey]
 
-it('plans once for a server, with just one receipt per call including live catalog replacement', async () => {
+it('plans once for a server and reads a live catalog replacement without a binding call', async () => {
   const catalog = new ToolRegistry()
   const register = (n: number) => catalog.register(defineTool({
     name: 'read', description: 'read', parameters: {}, execute(_, ctx) {
@@ -86,7 +86,7 @@ it('plans once for a server, with just one receipt per call including live catal
       expect(result.isError).toBe(false)
       if (!result.isError) expect(result.value).toBe(1)
     }
-    expect(bridges.map(spy => spy.mock.calls.length)).toEqual([0, 0, 0, 40])
+    expect(bridges.map(spy => spy.mock.calls.length)).toEqual([0, 0, 0, 0])
   } finally { for (const spy of bridges) spy.mockRestore() }
   dispose()
   register(2)

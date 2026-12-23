@@ -83,7 +83,7 @@ fn finish<J: Js>(js: J, port: &J::Value, id: J::Value, outcome: &J::Value) -> Js
     ])?;
     let input = js.record_static(&[("data", data)])?;
     if let Some(failure) = failure {
-        js.define(&input, "error", &failure)?;
+        js.extend(&input, &[("error", failure.clone())])?;
     }
     js.call_static(port, "endOperation", &[id, js.string(status), input])?;
     Ok(())

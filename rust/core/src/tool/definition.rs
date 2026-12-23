@@ -1,5 +1,8 @@
 //! Bounds applied to lossless JSON captured from tool definitions.
 
+/// The message of every rejected definition.
+pub(crate) const INVALID_TOOL_MESSAGE: &str = "tool definition is invalid";
+
 /// Check one measured schema fact. The host gathers facts in descriptor order
 /// and owns the detached, immutable copy.
 pub fn schema_bound(kind: u32, observed: f64, maximum: f64) -> bool {

@@ -1,112 +1,60 @@
-use super::{Flow, Js, JsResult, drive::Prepared};
+use super::drive::{Prepared, Setup};
+use super::{Flow, Js, JsResult};
 
 impl<J: Js> Flow<J> {
-    pub(super) fn drive_inputs(&self, d: &J::Value, owner: &J::Value, state: &J::Value) -> JsResult<J, [J::Value; 5]> {
-        let js = self.js;
-        let definition = js.get(owner, "definition")?;
-        js.set(d, "definition", &definition)?;
-        let options = js.get(owner, "options")?;
-        js.set(d, "options", &options)?;
-        let inputs = self.session_inputs(&options)?;
-        let team = js.get(&inputs, "team")?;
-        let tools = js.get(state, "tools")?;
-        let profile = self.profile(owner)?;
-        for (key, value) in [
-            ("inputs", &inputs),
-            ("team", &team),
-            ("tools", &tools),
-            ("profile", &profile),
-        ] {
-            js.set(d, key, value)?;
-        }
-        Ok([definition, options, inputs, tools, profile])
-    }
-
-    pub(super) fn effects(
-        &self,
-        frame: &Prepared<J::Value>,
-        slots: &J::Value,
-        (model, ids, tools): (J::Value, J::Value, J::Value),
-    ) -> JsResult<J> {
+    pub(super) fn effects(&self, frame: &Prepared<J::Value>, slots: &J::Value, model: J::Value) -> JsResult<J> {
         let js = self.js;
         let request = &frame.model.request;
-        let owners = js.get(&self.host, "messageOwners")?;
-        let set = js.get(&owners, "set")?;
-        js.invoke(&set, &owners, &[request.clone(), js.get(&frame.setup.state, "engine")?])?;
+        let owners = js.get_static(&self.host, "messageOwners")?;
+        let engine = js.get_static(&frame.setup.state, "engine")?;
+        js.call_static(&owners, "set", &[request.clone(), engine])?;
         self.h(
             "runEffects",
             &[
-                js.get(&frame.setup.inputs, "registry")?,
+                js.get_static(&frame.setup.inputs, "registry")?,
                 request.clone(),
-                tools,
+                frame.setup.tools.clone(),
                 model,
                 js.undefined(),
                 slots.clone(),
-                js.get(&ids, "firstModel")?,
+                frame.ids.first.clone(),
             ],
         )
     }
-
-    fn assign_slots(&self, slots: &J::Value, fields: &[(&str, J::Value)]) -> JsResult<J, ()> {
-        for (key, value) in fields {
-            self.js.set(slots, key, value)?;
-        }
-        Ok(())
-    }
-    pub(super) fn identify(&self, d: &J::Value, slots: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J, ()> {
+    // The worker options read the first slots, so these fields follow them.
+    pub(super) fn context(&self, d: &J::Value, frame: &Prepared<J::Value>, slots: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let setup = &frame.setup;
-        let owner = &setup.owner;
-        let ids = js.get(d, "ids")?;
-        self.assign_slots(
+        let Setup {
+            owner,
+            definition,
+            profile,
+            stream,
+            ..
+        } = &frame.setup;
+        let maintained = !self.is(profile, "compaction", "disabled")?;
+        js.extend(
             slots,
             &[
-                ("runId", js.get(d, "runId")?),
-                ("traceId", js.get(&ids, "reportTraceId")?),
-                ("parentSpanId", js.get(&ids, "parentSpanId")?),
-                ("conversationId", js.get(owner, "conversationId")?),
-                ("agentId", js.get(&setup.definition, "id")?),
-                ("forcedSystem", frame.model.forced.clone()),
-                ("hooks", js.get(&setup.options, "hooks")?),
-                ("policies", js.get(&setup.options, "interceptors")?),
-            ],
-        )?;
-        for name in ["workerTools", "workerTiming"] {
-            self.h(name, &[owner.clone(), slots.clone()])?;
-        }
-        js.set(slots, "publishEvents", &js.get(&setup.run, "publish")?)?;
-        js.set(
-            slots,
-            "notifyProgramStream",
-            &js.opt_get(&js.get(d, "stream")?, "notify")?,
-        )?;
-        js.set(slots, "validateOutput", &js.get(&setup.invocation, "validateOutput")?)
-    }
-    pub(super) fn context(
-        &self,
-        (d, slots): (&J::Value, &J::Value),
-        frame: &Prepared<J::Value>,
-        (broker, maintain): (J::Value, J::Value),
-    ) -> JsResult<J, ()> {
-        let js = self.js;
-        let owner = &frame.setup.owner;
-        self.assign_slots(
-            slots,
-            &[
-                ("userInput", broker),
+                ("publishEvents", js.get_static(&frame.setup.run, "publish")?),
+                ("notifyProgramStream", js.opt_get_static(stream, "notify")?),
+                (
+                    "validateOutput",
+                    js.get_static(&frame.setup.invocation, "validateOutput")?,
+                ),
+                ("userInput", self.broker(owner, profile)?),
                 ("observation", frame.extras.observation.clone()),
-                ("logger", js.opt_get(&js.get(d, "configuration")?, "logger")?),
-                ("sealing", js.opt_get(&js.get(d, "stream")?, "sealing")?),
-                ("contextSections", js.get(owner, "contextSections")?),
+                ("logger", js.opt_get_static(&frame.setup.config, "logger")?),
+                ("sealing", js.opt_get_static(stream, "sealing")?),
+                ("contextSections", js.get_static(owner, "contextSections")?),
                 (
                     "contextScope",
-                    js.record(&[
-                        ("agentId", js.get(&frame.setup.definition, "id")?),
-                        ("conversationId", js.get(owner, "conversationId")?),
+                    js.record_static(&[
+                        ("agentId", js.get_static(definition, "id")?),
+                        ("conversationId", js.get_static(owner, "conversationId")?),
                     ])?,
                 ),
-                ("hasNativeTools", js.get(&frame.setup.profile, "hasNativeTools")?),
-                ("maintain", maintain),
+                ("hasNativeTools", js.get_static(profile, "hasNativeTools")?),
+                ("maintain", self.capability(d, maintained, Self::maintain)?),
             ],
         )?;
         self.h("sessionTimers", &[owner.clone(), slots.clone()])?;
@@ -118,7 +66,7 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         let project = |item: J::Value| {
             if key == "question" {
-                js.get(&item, "name")
+                js.get_static(&item, "name")
             } else {
                 Ok(item)
             }
@@ -137,14 +85,17 @@ impl<J: Js> Flow<J> {
         layout: J::Value,
         interactive: J::Value,
         (tools, native): (&J::Value, J::Value),
-    ) -> JsResult<J> {
+    ) -> JsResult<J, [J::Value; 3]> {
         let js = self.js;
         let mut schemas = Vec::new();
         let mut ends = Vec::new();
-        for section in js.elements(&js.get(&layout, "schemas")?)? {
+        for section in js.elements(&js.get_static(&layout, "schemas")?)? {
             match js.text(&section).as_deref() {
                 Some("callable") => {
-                    let batch = self.h("projectCallable", &[tools.clone(), js.get(&self.host, "toolSchema")?])?;
+                    let batch = self.h(
+                        "projectCallable",
+                        &[tools.clone(), js.get_static(&self.host, "toolSchema")?],
+                    )?;
                     schemas.extend(js.elements(&batch)?);
                 }
                 Some("clarification") => {
@@ -155,20 +106,16 @@ impl<J: Js> Flow<J> {
             }
             ends.push((section, schemas.len()));
         }
-        let boundary = js.get(&layout, "runtimeAfter")?;
+        let boundary = js.get_static(&layout, "runtimeAfter")?;
         let count = ends
             .into_iter()
             .rev()
             .find(|(section, _)| js.equal(section, &boundary))
             .map_or_else(|| js.undefined(), |(_, n)| js.number(n as f64));
         let schemas = js.array(&schemas)?;
-        let groups = js.record(&[("schemas", schemas.clone()), ("native", native)])?;
+        let groups = js.record_static(&[("schemas", schemas.clone()), ("native", native)])?;
         let model = self.ordered(&layout, "model", &groups)?;
-        js.record(&[
-            ("schemas", schemas),
-            ("staticSchemaCount", count),
-            ("modelTools", model),
-        ])
+        Ok([schemas, count, model])
     }
     pub(super) fn project_program(
         &self,
@@ -178,35 +125,35 @@ impl<J: Js> Flow<J> {
     ) -> JsResult<J> {
         let js = self.js;
         let chosen = self.project(&tools)?;
-        let schemas = js.get(d, "schemas")?;
-        let slice = js.get(&schemas, "slice")?;
-        let controls = js.invoke(&slice, &schemas, &[js.get(&catalog, "trailing")?])?;
-        let native = js.get(&js.get(d, "definition")?, "nativeTools")?;
-        let layout = js.get(&js.get(d, "profile")?, "surface")?;
-        let groups = js.record(&[
+        let schemas = js.get_static(d, "schemas")?;
+        let slice = js.get_static(&schemas, "slice")?;
+        let controls = js.invoke(&slice, &schemas, &[js.get_static(&catalog, "trailing")?])?;
+        let native = js.get_static(&js.get_static(d, "definition")?, "nativeTools")?;
+        let layout = js.get_static(&js.get_static(d, "profile")?, "surface")?;
+        let groups = js.record_static(&[
             ("chosen", chosen.clone()),
             ("controls", controls),
             ("native", native),
             ("question", question),
         ])?;
         let all = self.ordered(&layout, "program", &groups)?;
-        let result = js.record(&[
+        let result = js.record_static(&[
             ("tools", self.h("handles", &[tools])?),
             ("schemas", chosen),
             ("allSchemas", all.clone()),
-            ("mode", js.get(&catalog, "mode")?),
+            ("mode", js.get_static(&catalog, "mode")?),
         ])?;
         let names = self.ordered(&layout, "question", &groups)?;
         let object = js.global_value("Object")?;
-        let assign = js.get(&object, "assign")?;
+        let assign = js.get_static(&object, "assign")?;
         let widths = self.h(
             "programRequestWidths",
             &[
-                js.get(&js.get(d, "inputs")?, "maxModelRequestBytes")?,
-                js.get(d, "request")?,
+                js.get_static(&js.get_static(d, "inputs")?, "maxModelRequestBytes")?,
+                js.get_static(d, "request")?,
                 all,
                 names,
-                js.get(d, "forced")?,
+                js.get_static(d, "forced")?,
             ],
         )?;
         js.invoke(&assign, &object, &[result, widths])

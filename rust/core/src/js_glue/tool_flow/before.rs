@@ -10,22 +10,22 @@ pub(super) fn invalid<J: Js>(js: J) -> JsResult<J> {
 fn replace<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
     if js.truthy(&js.get_object_static(&state, "finished")?) {
         let call = js.get_object_static(&state, "call")?;
-        let parse = js.opt_get(&js.get(&call, "tool")?, "parse")?;
+        let parse = js.opt_get_static(&js.get_static(&call, "tool")?, "parse")?;
         if !js.is_undefined(&parse) {
             // int32y tool-hook-callback.ts:26. Detached parser errors are ignored.
             let _ = js.get_static(&parse, "call").and_then(|method| {
-                js.invoke(&method, &parse, &[js.get(&call, "tool")?, value])
+                js.invoke(&method, &parse, &[js.get_static(&call, "tool")?, value])
                     .or_else(|e| js.member_failure(&method, "parse.call", e))
             });
         }
     } else {
         let cap = js.get_object_static(&state, "cap")?;
-        match js.call(&cap, "replace", &[js.get_object_static(&state, "current")?, value]) {
+        match js.call_static(&cap, "replace", &[js.get_object_static(&state, "current")?, value]) {
             Ok(next) => {
-                js.set(&state, "current", &next)?;
-                js.set(&state, "updated", &next)?;
+                js.set_static(&state, "current", &next)?;
+                js.set_static(&state, "updated", &next)?;
             }
-            Err(_) => js.set(&state, "malformed", &js.boolean(true))?,
+            Err(_) => js.set_static(&state, "malformed", &js.boolean(true))?,
         }
     }
     Ok(js.undefined())
@@ -36,12 +36,12 @@ fn enter<J: Js>(js: J, [state, next, _]: [J::Value; 3]) -> JsResult<J> {
         return promise(js, invalid(js)?);
     }
     let pending = js.invoke(&next, &js.undefined(), &[js.get_object_static(&state, "updated")?])?;
-    js.set(&state, "updated", &js.undefined())?;
+    js.set_static(&state, "updated", &js.undefined())?;
     Ok(pending)
 }
 
 fn finish<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
-    js.set(&state, "finished", &js.boolean(true))?;
+    js.set_static(&state, "finished", &js.boolean(true))?;
     let verdict = if js.truthy(&js.get_object_static(&state, "malformed")?) {
         named(js, label("/callbacks/replacementVerdict/kind"))?
     } else {
@@ -54,12 +54,12 @@ fn finish<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
 
 pub(super) fn before<J: Js>(js: J, state: J::Value) -> JsResult<J> {
     let policy = js.get_object_static(&state, "callback")?;
-    let hook = js.opt_get(&policy, "before")?;
+    let hook = js.opt_get_static(&policy, "before")?;
     if js.is_undefined(&hook) {
         return Err(js.error("Error", missing("before")));
     }
     let cap = js.get_object_static(&state, "cap")?;
-    let call = js.call(&cap, "context", &[js.get_object_static(&state, "current")?])?;
+    let call = js.call_static(&cap, "context", &[js.get_object_static(&state, "current")?])?;
     let rewrites = !js.equal(&js.get_object_static(&state, "review")?, &js.boolean(true))
         // int32y tool-hook-callback.ts:17
         && js.truthy(&js.opt_call_labeled(
@@ -70,7 +70,7 @@ pub(super) fn before<J: Js>(js: J, state: J::Value) -> JsResult<J> {
     if !rewrites {
         return js.call_static(&state, "plain", &[hook, call]);
     }
-    js.set(&state, "call", &call)?;
+    js.set_static(&state, "call", &call)?;
     let method = bind_shared(js, "tool-replace", &state, replace)?;
     let methods = js.record_static(&[("replaceArgs", js.call_static(&state, "wrap", &[method])?)])?;
     let input = assign(js, &[js.object()?, call, methods])?;

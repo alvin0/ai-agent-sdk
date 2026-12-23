@@ -177,7 +177,7 @@ fn redirect_init<J: Js>(
     Ok(init)
 }
 
-fn instance<J: Js>(js: J, value: &J::Value, class: &str) -> JsResult<J, bool> {
+fn instance<J: Js>(js: J, value: &J::Value, class: &'static str) -> JsResult<J, bool> {
     let constructor = js.global_value(class)?;
     Ok(!js.is_undefined(&constructor) && js.is_instance(value, &constructor)?)
 }

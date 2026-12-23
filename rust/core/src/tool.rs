@@ -69,7 +69,7 @@ pub fn task(callback: &str, sync: bridge::SyncEffects) -> Option<bridge::BridgeT
 pub fn policy(operation: &str, input: &Value) -> Value {
     match operation {
         "hostContract" => host::contract(),
-        "definitionError" => json!({"message":"tool definition is invalid","code":limits::INVALID_TOOL}),
+        "definitionError" => json!({"message":definition::INVALID_TOOL_MESSAGE,"code":limits::INVALID_TOOL}),
         "expiryReason" => {
             if field(input, "body") == true {
                 let ms = field(input, "ms").as_str().unwrap_or_default();

@@ -5,7 +5,8 @@ import { admitEntry } from '../../../packages/core/src/internal/rust-host/run-pr
 import { captureManaged } from '../../../packages/core/src/internal/rust-host/run-team-admission.ts'
 import { prepareSources } from '../../../packages/core/src/internal/rust-host/run-callbacks.ts'
 import { sessionHooks, turnHooks } from '../../../packages/core/src/internal/rust-host/run-hook-facts.ts'
-import { validRunGuards } from '../../../packages/core/src/internal/rust-host/run-engine.ts'
+import { entrySnapshot } from '../../../packages/core/src/internal/rust-host/entry-snapshot.ts'
+import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
 import { performLifecycleAdmission, type LifecycleAdmission } from '../../../packages/core/src/internal/rust-host/run-lifecycle-admission.ts'
 
 it('preserves callback receivers, synchronous entry and the ordered public context', async () => {
@@ -88,6 +89,13 @@ it('captures turn hooks once while session and factory paths retain their separa
   expect(() => captureManaged(invalid as unknown as Parameters<typeof captureManaged>[0])).toThrow('Invalid managed team configuration')
   expect(captures).toBe(1)
 })
+
+const guardLayout = { opaque: new Set<string>(), shallow: new Set(['runtimeLimits']), receivers: new Set<string>(),
+  descriptors: new Set<PropertyKey>(), symbols: [], brands: [] }
+function validRunGuards(runtimeLimits: object): boolean {
+  const { packet } = entrySnapshot({ runtimeLimits }, 'support', guardLayout)
+  return (JSON.parse(requireRustRuntime().admitSessionEntry(packet)) as { supported: boolean }).supported
+}
 
 it('checks warning thresholds, reserves and timer bounds at admission', () => {
   for (const limit of [-1, 0, 1, 2, 3, 8, 9, 2 ** 31 - 1, 2 ** 31, NaN]) {

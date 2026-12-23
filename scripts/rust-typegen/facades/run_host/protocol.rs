@@ -361,6 +361,7 @@ pub(super) fn imports(m: &mut Module) {
         "import type",
         &[
             "AgentMaintenanceEvent",
+            "CompactionTrigger",
             "RequestErrorContext",
             "StepDecision",
             "TurnEndDecision",
@@ -395,7 +396,6 @@ pub(super) fn imports(m: &mut Module) {
     m.import("import type", &["Review"], "./run-tool-after.ts");
     m.import("import type", &["ModelModality"], "../../contract/index.ts");
     m.import("import type", &["Message"], "../../message/index.ts");
-    m.import("import type", &["CompactionTrigger"], "./run-engine-compaction.ts");
     m.import("import type", &["ProgramAttachment"], "./run-program-host.ts");
     m.import("import type", &["programToolFacts"], "./run-program-capabilities.ts");
     m.import(

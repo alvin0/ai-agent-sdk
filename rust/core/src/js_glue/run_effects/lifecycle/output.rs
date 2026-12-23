@@ -170,7 +170,7 @@ pub(super) fn project<J: Js>(js: J, output: &J::Value, fields: &J::Value, retain
                 let handle = js.invoke(retain, &js.undefined(), from_ref(&data))?;
                 let row = js.record_static(&[("handle", handle), ("shape", shape(js, &data, retain)?)])?;
                 if blocks {
-                    js.define(&row, "blocks", &data)?;
+                    js.extend(&row, &[("blocks", data.clone())])?;
                 }
                 row
             }

@@ -17,7 +17,9 @@ impl<J: Js> Live<J> {
     pub(super) fn activate_all(&self, ids: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         if !js.nullish(ids) {
-            self.call("readyGroup", &[self.get("effects")?, ids.clone()])?;
+            for id in js.elements(ids)? {
+                self.activate(&[id])?;
+            }
         }
         self.empty()
     }
@@ -35,8 +37,7 @@ impl<J: Js> Live<J> {
             js.undefined(),
             (port.clone(), timeout.clone(), js.undefined()),
         )?;
-        self.call("storeWorker", &[id, worker, port, timeout, pending])?;
-        self.empty()
+        self.store_worker(id, [worker, port, timeout, pending])
     }
     pub(super) fn rearm(&self, row: &J::Value) -> JsResult<J> {
         let js = self.team.js;

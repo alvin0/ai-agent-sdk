@@ -2,7 +2,6 @@
 use super::*;
 
 fn enter<J: Js>(js: J, [state, updated, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let owner = js.get_object_static(&state, "owner")?;
     let effect = js.get_object_static(&state, "effect")?;
     let epoch = js.get_object_static(&effect, "epoch")?;
@@ -27,12 +26,10 @@ fn enter<J: Js>(js: J, [state, updated, _]: [J::Value; 3]) -> JsResult<J> {
 }
 
 fn next<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     js.call_static(&state, "enter", &[bind_shared(js, "tool-enter-policy", &state, enter)?])
 }
 
 fn finish<J: Js>(js: J, state: &J::Value, failed: bool, value: J::Value) -> JsResult<J> {
-    js.prefer_named_properties();
     let owner = js.get_object_static(state, "owner")?;
     let effect = js.get_object_static(state, "effect")?;
     let verdict = if failed {

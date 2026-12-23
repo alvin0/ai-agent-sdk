@@ -40,7 +40,7 @@ fn stamp<J: Js>(js: J, publication: &J::Value) -> JsResult<J> {
 fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> JsResult<J> {
     let read = |k| js.get_object_static(state, k);
     let [cap, publication] = js.read_slots(state, ["capabilities", "publication"])?;
-    let observation = js.opt_get(&publication, "observation")?;
+    let observation = js.opt_get_static(&publication, "observation")?;
     let args = js.get_object_static(params, "args")?;
     let facts = descriptor_facts(js, state, &args)?;
     let (generation, error) = source(js, &cap, name.clone())?;
@@ -55,9 +55,9 @@ fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -
         ("facts", js.number(f64::from(facts))),
         ("value", value),
     ])?;
-    js.define(&input, "arguments", &arguments)?;
-    let retain = js.opt_get(&js.get_object_static(params, "options")?, "retain")?;
-    js.define(&input, "retain", &js.boolean(js.equal(&retain, &js.boolean(true))))?;
+    js.extend(&input, &[("arguments", arguments.clone())])?;
+    let retain = js.opt_get_static(&js.get_object_static(params, "options")?, "retain")?;
+    js.extend(&input, &[("retain", js.boolean(js.equal(&retain, &js.boolean(true))))])?;
     let request = js.invoke(&stringify, &json, &[input])?;
     let clock = stamp(js, &publication)?;
     // The clock and serialization may have changed the live JSON methods.
@@ -83,7 +83,6 @@ fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -
 }
 
 pub(super) fn start<J: Js>(js: J, [state, name, params]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     request(js, &state, &name, &params).or_else(|e| js.call_static(&live(js, "Promise")?, "reject", &[js.caught(e)?]))
 }
 
@@ -150,7 +149,6 @@ pub(super) fn open<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
 }
 
 pub(super) fn result<J: Js>(js: J, [host, packet, helpers]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let cap = js.get_object_static(&helpers, "capabilities")?;
     let read = |k| js.get_object_static(&packet, k);
     let kind = js.text(&read("kind")?).unwrap_or_default();

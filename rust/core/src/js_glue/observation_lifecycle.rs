@@ -87,7 +87,9 @@ fn start<J: Js>(js: J, state: &J::Value, hooks: &J::Value) -> JsResult<J, ()> {
 fn report<J: Js>(js: J, state: &J::Value, error: J::Value) -> JsResult<J> {
     let notify = bind_callback(js, state, move |[state, error, _]| {
         let key = js.text(&js.get(&state, "failure")?).unwrap_or_default();
-        js.opt_call(&js.get(&state, "options")?, &key, &[error])
+        let options = js.get_static(&state, "options")?;
+        let callback = js.opt_get(&options, &key)?;
+        js.opt_invoke(&options, callback, &[error])
     })?;
     let bound = js.bind_private(&notify, &[js.undefined(), error])?;
     if let Err(failure) = borrow(js, &js.get(state, "hooks")?, &js.string("lifecycleFailure"), bound) {

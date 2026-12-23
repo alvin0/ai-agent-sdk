@@ -111,7 +111,7 @@ impl Host {
     pub(super) fn next(
         &mut self,
         mut pending: Pending,
-        (effect, history): (EffectId, &[Message]),
+        (effect, history): (EffectId, &[std::sync::Arc<Message>]),
     ) -> Result<(Publication, Option<Box<Pending>>), WireFault> {
         if pending.effect.is_some() {
             return Err(WireFault::Run(Fault::CompletionOrder));
@@ -238,7 +238,10 @@ impl JsonSession {
             provider: self.config.provider.clone(),
             model: self.config.model.clone(),
         };
-        let result = host.prepare((start, queue), (route, initial, message));
+        let result = host.prepare(
+            (start, queue),
+            (route, initial, message.map(std::sync::Arc::unwrap_or_clone)),
+        );
         self.lifecycle_next(host, result, emit)
     }
 
@@ -375,18 +378,18 @@ impl JsonSession {
         let message = input.map(|message| {
             if delivery.rewritten {
                 crate::run_engine::lifecycle_hooks::prompts::rewritten_prompt(
-                    message,
+                    message.into(),
                     crate::run_engine::trace::message_id(b"agent-sdk lifecycle input\0", start.run_id.as_bytes(), 0),
                 )
             } else {
-                message
+                message.into()
             }
         });
         if let Some(message) = &message {
             host.mark_submitted(message);
         }
         self.lifecycle = Some(host);
-        start.input = message.map(|message| Input::Captured(Box::new(message)));
+        start.input = message.map(Input::Captured);
         start.lifecycle_delivery = Some(delivery);
         self.start_admitted(start, queue, emit)
     }

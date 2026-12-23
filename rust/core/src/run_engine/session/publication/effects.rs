@@ -1,7 +1,7 @@
 use crate::run_engine::{Effect, EffectId, ModelStage};
 use serde::{Serialize, Serializer};
 
-type Prompt<'a> = (SidebandEffect, &'a [crate::model::Message]);
+type Prompt<'a> = (SidebandEffect, &'a [std::sync::Arc<crate::model::Message>]);
 
 pub(super) fn model_messages(effects: &[Effect]) -> Option<Prompt<'_>> {
     let (kind, id, stage, messages) = match effects {

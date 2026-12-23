@@ -25,7 +25,7 @@ pub(super) fn configure<J: Js>(js: J, [definition, options, catalog, hooks]: [J:
         (crate::agent_definition::policy, "sessionCodeMode", &Value::Null),
         |kind, _| config.effect(kind),
     )?;
-    js.record(&[("catalog", config.registry), ("options", config.configured)])
+    js.record_static(&[("catalog", config.registry), ("options", config.configured)])
 }
 
 struct Setup<J: Js> {
@@ -49,21 +49,26 @@ impl<J: Js> Setup<J> {
     fn effect(&mut self, kind: &str) -> JsResult<J, Value> {
         let js = self.js;
         match kind {
-            "ordinary" => self.programs(js.get(&self.options, "experimentalPrograms")?)?,
+            "ordinary" => self.programs(js.get_static(&self.options, "experimentalPrograms")?)?,
             "ensureRegistry" => {
                 if js.nullish(&self.registry) {
-                    self.registry = js.construct(&js.get(&self.hooks, "ToolRegistry")?, &[])?;
+                    self.registry = js.construct(&js.get_static(&self.hooks, "ToolRegistry")?, &[])?;
                 }
             }
             "duplicate" => return self.duplicate(),
-            "toolName" => return crate::js_glue::sync_policy::text(js, js.get(&js.get(&self.code, "tool")?, "name")?),
+            "toolName" => {
+                return crate::js_glue::sync_policy::text(
+                    js,
+                    js.get_static(&js.get_static(&self.code, "tool")?, "name")?,
+                );
+            }
             "programs" => {
-                let grants = js.get(&self.options, "experimentalPrograms")?;
+                let grants = js.get_static(&self.options, "experimentalPrograms")?;
                 let grants = if js.nullish(&grants) { js.array(&[])? } else { grants };
-                self.programs(join(js, grants, js.array(&[js.get(&self.code, "grant")?])?)?)?;
+                self.programs(join(js, grants, js.array(&[js.get_static(&self.code, "grant")?])?)?)?;
             }
             "register" => {
-                js.call(&self.registry, "register", &[js.get(&self.code, "tool")?])?;
+                js.call_static(&self.registry, "register", &[js.get_static(&self.code, "tool")?])?;
             }
             _ => return self.capture(kind),
         }
@@ -89,7 +94,10 @@ impl<J: Js> Setup<J> {
             "validateBase" => {
                 self.hook(
                     "validateNativeAllow",
-                    &[js.get(&self.base, "allow")?, js.get(&self.definition, "nativeTools")?],
+                    &[
+                        js.get_static(&self.base, "allow")?,
+                        js.get_static(&self.definition, "nativeTools")?,
+                    ],
                 )?;
             }
             "resolve" => {
@@ -107,15 +115,18 @@ impl<J: Js> Setup<J> {
 
     fn duplicate(&self) -> JsResult<J, Value> {
         let js = self.js;
-        let name = || js.get(&js.get(&self.code, "tool")?, "name");
-        if js.truthy(&js.call(&self.registry, "has", &[name()?])?) {
+        let name = || js.get_static(&js.get_static(&self.code, "tool")?, "name");
+        if js.truthy(&js.call_static(&self.registry, "has", &[name()?])?) {
             return Ok(Value::Bool(true));
         }
         let code = self.code.clone();
         let (test, owner) = js.scoped_function(move |[tool, _, _]| {
-            Ok(js.boolean(js.equal(&js.get(&tool, "name")?, &js.get(&js.get(&code, "tool")?, "name")?)))
+            Ok(js.boolean(js.equal(
+                &js.get_static(&tool, "name")?,
+                &js.get_static(&js.get_static(&code, "tool")?, "name")?,
+            )))
         })?;
-        let result = js.call(&js.get(&self.definition, "nativeTools")?, "some", &[test]);
+        let result = js.call_static(&js.get_static(&self.definition, "nativeTools")?, "some", &[test]);
         drop(owner);
         Ok(Value::Bool(js.truthy(&result?)))
     }
@@ -126,7 +137,7 @@ impl<J: Js> Setup<J> {
             self.options.clone()
         } else {
             let options = overlay(js, self.options.clone())?;
-            js.set(
+            js.set_static(
                 &options,
                 "experimentalPrograms",
                 &self.hook("captureGrantList", &[grants])?,
@@ -139,14 +150,17 @@ impl<J: Js> Setup<J> {
     fn names(&self) -> JsResult<J> {
         let js = self.js;
         let reflect = js.global_value("Reflect")?;
-        let role = js.call(
+        let role = js.call_static(
             &reflect,
             "get",
-            &[self.options.clone(), js.get(&self.hooks, "codeModeRoleTools")?],
+            &[self.options.clone(), js.get_static(&self.hooks, "codeModeRoleTools")?],
         )?;
         let own = self.hook(
             "toolCatalog",
-            &[js.get(&self.definition, "tools")?, js.get(&self.options, "tools")?],
+            &[
+                js.get_static(&self.definition, "tools")?,
+                js.get_static(&self.options, "tools")?,
+            ],
         )?;
         let names = js.opt_call(&self.catalog, "names", &[])?;
         let names = if js.nullish(&names) { js.array(&[])? } else { names };
@@ -154,13 +168,14 @@ impl<J: Js> Setup<J> {
         if !js.nullish(&own) {
             self.own_defaults(&own, &mut defaults)?;
         }
-        let sources = js.call(
+        let sources = js.call_static(
             &reflect,
             "get",
-            &[self.options.clone(), js.get(&self.hooks, "codeModeSourceIds")?],
+            &[self.options.clone(), js.get_static(&self.hooks, "codeModeSourceIds")?],
         )?;
         if !js.nullish(&sources) {
-            let defaults_from_sources = js.call(&sources, "map", &[js.get(&self.hooks, "defaultSource")?])?;
+            let defaults_from_sources =
+                js.call_static(&sources, "map", &[js.get_static(&self.hooks, "defaultSource")?])?;
             iterable::for_each(js, &defaults_from_sources, |name| {
                 defaults.push(name);
                 Ok(())
@@ -168,18 +183,21 @@ impl<J: Js> Setup<J> {
         }
         let result = js.object()?;
         if js.truthy(&role) {
-            js.set(&result, "role", &role)?;
+            js.set_static(&result, "role", &role)?;
         }
-        js.set(&result, "names", &names)?;
-        js.set(&result, "defaults", &js.array(&defaults)?)?;
+        js.set_static(&result, "names", &names)?;
+        js.set_static(&result, "defaults", &js.array(&defaults)?)?;
         Ok(result)
     }
     fn own_defaults(&self, registry: &J::Value, defaults: &mut Vec<J::Value>) -> JsResult<J, ()> {
         let js = self.js;
-        let names = js.call(registry, "names", &[])?;
+        let names = js.call_static(registry, "names", &[])?;
         iterable::for_each(js, &names, |name| {
             if !js.truthy(&self.hook("isTopLevelControl", from_ref(&name))?)
-                && !js.truthy(&self.hook("isGeneratedControl", &[js.call(registry, "get", from_ref(&name))?])?)
+                && !js.truthy(&self.hook(
+                    "isGeneratedControl",
+                    &[js.call_static(registry, "get", from_ref(&name))?],
+                )?)
             {
                 defaults.push(name);
             }

@@ -55,11 +55,10 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         self.check(&signal)?;
         loop {
-            let list = self.call("pending", &[])?;
-            let wait = self.wait(self.all("allSettled", list.clone())?, signal.clone())?;
+            let list = self.all_pending()?;
+            let wait = self.wait(self.all("allSettled", js.array(&list)?)?, signal.clone())?;
             job.wait_result(Ok(wait)).await?;
-            let changed = self.call("pendingChanges", &[list])?;
-            if js.equal(&changed, &js.number(-1.0)) {
+            if !self.has_new_work(&list)? {
                 return self.empty();
             }
         }
@@ -71,7 +70,7 @@ impl<J: Js> Live<J> {
     }
     async fn do_await_worker(self, mut job: super::Scope<J>, name: J::Value, options: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let wait = self.host("captureWait", &[options])?;
+        let wait = self.host("copyLayers", &[options])?;
         let view = self.lookup(&name)?;
         let id = js.get_static(&view, "member")?;
         let worker = js.get_static(&view, "worker")?;
@@ -191,7 +190,7 @@ impl<J: Js> Live<J> {
         }
         let slot = self.slot(&self.member(&name)?)?;
         if !js.nullish(&slot) {
-            let value = js.get_static(&js.get(&slot, "transport")?, "instructions")?;
+            let value = js.get_static(&js.get_static(&slot, "transport")?, "instructions")?;
             if !js.nullish(&value) {
                 return Ok(value);
             }

@@ -84,7 +84,7 @@ fn interrupted<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
     if js.is_undefined(&value) {
         let timing = js.record_static(&[])?;
         js.spread(&timing, js.get_static(&publication, "timing")?)?;
-        js.define(&timing, "ended", &get("stamp")?)?;
+        js.extend(&timing, &[("ended", get("stamp")?)])?;
         js.set_static(&result, "modelTiming", &timing)?;
     } else {
         let record = get("record")?;
@@ -135,7 +135,7 @@ fn failure_reason<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J
     let code = js.call_static(host, "errorCodeOf", &[reason])?;
     let failure = js.record_static(&[("message", message)])?;
     if !js.is_undefined(&code) {
-        js.define(&failure, "code", &code)?;
+        js.extend(&failure, &[("code", code.clone())])?;
     }
     if js.is_undefined(&get("active")?) {
         seal(js, host, &get("seal")?, failure)

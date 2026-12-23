@@ -4,7 +4,6 @@ import { createMessage, type Message } from '../../message/index.ts'
 import type { TurnOutcome } from '../loop/event-types.ts'
 import type { AgentRunEvent, DeepState, RunAgentOptions } from './run-agent.ts'
 import { invalidateDraftAfterSteering, keptAnswerMessage, restoreKeptAnswer, soleText } from './run-agent-support.ts'
-import { matchesAnswerMarker, stripAnswerMarker } from './support/marker-text.ts'
 import { agentGlue } from './glue.ts'
 export type AnswerEventState = {
   options: RunAgentOptions;
@@ -35,8 +34,6 @@ export type AnswerEventState = {
 const host = {
   createMessage,
   soleText,
-  matches: matchesAnswerMarker,
-  strip: stripAnswerMarker,
   keptMessage: keptAnswerMessage,
   restore: restoreKeptAnswer,
   invalidate: invalidateDraftAfterSteering,

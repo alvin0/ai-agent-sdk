@@ -1,15 +1,8 @@
-//! Bounded, per-environment property names. Node-API 8 cannot root primitive
-//! strings directly. One reference to a private array keeps them alive, and
-//! local handles never escape the callback scope that read them.
-use super::{Js, JsResult, Node, Value, sys};
-use std::{
-    cell::{OnceCell, RefCell},
-    collections::HashMap,
-    ffi::{CString, c_char},
-    ptr,
-    rc::Rc,
-    sync::OnceLock,
-};
+//! Bounded, per-environment property names. From Node-API 10 a reference can
+//! keep a string alive. An older host creates the string for each use.
+use super::{Node, frames::Frames, primordials::Table, sys};
+use ai_agent_sdk_core::js_glue::{KeyMap, NameTable, name_code};
+use std::{cell::RefCell, ffi::c_char, ptr, rc::Rc, sync::OnceLock};
 
 type CreateKey = unsafe extern "C" fn(sys::napi_env, *const c_char, usize, *mut sys::napi_value) -> sys::napi_status;
 
@@ -30,109 +23,106 @@ fn key_creator() -> Option<CreateKey> {
     })
 }
 
-#[derive(Default)]
-pub(super) struct Names {
-    slots: RefCell<HashMap<Box<str>, u32>>,
-    array: OnceCell<Value>,
+/// The host reads this version before it registers the addon. Without it,
+/// version 8 applies, and a reference can't hold a string.
+#[unsafe(no_mangle)]
+pub extern "C" fn node_api_module_get_api_version_v1() -> i32 {
+    if key_creator().is_some() { 10 } else { 8 }
 }
 
-pub(super) struct Local {
-    names: Option<Rc<Names>>,
-    array: Option<sys::napi_value>,
-    hot: [Option<(u32, sys::napi_value)>; 32],
+/// A property name. The address of a name from the source identifies it, so a
+/// lookup doesn't read its text.
+#[derive(Clone, Copy)]
+pub(super) enum Key<'a> {
+    Static(&'static str),
+    Text(&'a str),
+}
+
+// The names of the addon lie together in its image. This one can be in the
+// middle of them.
+static ANCHOR: &str = "AI Agent SDK property names";
+const RANGE: usize = 1 << 25;
+
+impl<'a> Key<'a> {
+    pub(super) const fn text(self) -> &'a str {
+        match self {
+            Self::Static(text) => text,
+            Self::Text(text) => text,
+        }
+    }
+
+    fn code(self) -> Option<u32> {
+        let Self::Static(text) = self else { return None };
+        name_code(text, (ANCHOR.as_ptr() as usize).wrapping_sub(RANGE / 2))
+    }
+}
+
+// The binary limits the static names. A caller can choose the others.
+const MAX_NAMES: usize = 2048;
+const MAX_LENGTH: usize = 48;
+
+#[derive(Clone, Copy)]
+struct Stored(sys::napi_ref);
+
+impl Default for Stored {
+    fn default() -> Self {
+        Self(ptr::null_mut())
+    }
+}
+
+/// The strings that this environment keeps. It frees the references when it ends.
+#[derive(Default)]
+pub(super) struct Names {
+    // A static name that isn't here uses the text table.
+    addresses: NameTable<Stored>,
+    texts: RefCell<KeyMap<Box<str>, Stored>>,
 }
 
 pub(super) enum Lookup {
-    Hit(sys::napi_value),
-    Load(Rc<Names>, Option<sys::napi_value>, Option<u32>),
+    Stored(sys::napi_ref),
+    New(Rc<Table>),
 }
 
-impl Local {
-    pub(super) fn new(names: Option<Rc<Names>>) -> Self {
-        Self {
-            names,
-            array: None,
-            hot: [None; 32],
+impl Frames {
+    /// None if no callback of this environment is active or the name can't be stored.
+    pub(super) fn lookup(&self, env: sys::napi_env, key: Key<'_>) -> Option<Lookup> {
+        let table = self.active(env)?.table.as_ref()?;
+        if let Some(Stored(root)) = table.names.find(key) {
+            return Some(Lookup::Stored(root));
         }
-    }
-
-    pub(super) fn lookup(&self, key: &str) -> Option<Lookup> {
-        let names = self.names.as_ref()?;
-        let slots = names.slots.borrow();
-        let slot = slots.get(key).copied();
-        if let Some(id) = slot {
-            if let Some(Some((tag, value))) = self.hot.get(id as usize % self.hot.len())
-                && *tag == id
-            {
-                return Some(Lookup::Hit(*value));
-            }
-        } else if slots.len() >= 512 {
-            return None;
-        }
-        Some(Lookup::Load(Rc::clone(names), self.array, slot))
-    }
-
-    pub(super) fn remember(&mut self, (array, id, value): (sys::napi_value, u32, sys::napi_value)) {
-        self.array = Some(array);
-        let index = id as usize % self.hot.len();
-        if let Some(entry) = self.hot.get_mut(index) {
-            *entry = Some((id, value));
-        }
+        table.names.accepts(key.text()).then(|| Lookup::New(Rc::clone(table)))
     }
 }
 
 impl Names {
-    pub(super) fn load(
-        &self,
-        js: Node,
-        key: &str,
-        (array, slot): (Option<sys::napi_value>, Option<u32>),
-    ) -> JsResult<Node, (sys::napi_value, u32, sys::napi_value)> {
-        let array = if let Some(raw) = array {
-            raw
-        } else {
-            if self.array.get().is_none() {
-                let _ = self.array.set(js.array(&[])?);
-            }
-            js.raw(
-                self.array
-                    .get()
-                    .ok_or_else(|| js.error("Error", "Missing property bank"))?,
-            )?
-        };
-        if let Some(id) = slot {
-            let value = js.raw_output(|out| unsafe { sys::napi_get_element(js.0, array, id, out) })?;
-            return Ok((array, id, value));
+    fn find(&self, key: Key<'_>) -> Option<Stored> {
+        let code = key.code();
+        if let Some(root) = code.and_then(|code| self.addresses.get(code)) {
+            return Some(root);
         }
-        let value = js.raw_output(|out| unsafe {
-            match key_creator() {
-                Some(create) => create(js.0, key.as_ptr().cast(), key.len(), out),
-                None => sys::napi_create_string_utf8(
-                    js.0,
-                    key.as_ptr().cast(),
-                    isize::try_from(key.len()).unwrap_or_default(),
-                    out,
-                ),
-            }
-        })?;
-        let id = u32::try_from(self.slots.borrow().len()).unwrap_or_default();
-        let index = CString::new(id.to_string()).map_err(|_| js.error("Error", "Invalid property index"))?;
-        // Ordinary element attributes keep the private array on V8's fast
-        // elements path. Define an own property to bypass inherited setters.
-        // No JS code gets the array and a published slot is never replaced.
-        use sys::PropertyAttributes as attr;
-        let field = sys::napi_property_descriptor {
-            utf8name: index.as_ptr(),
-            name: ptr::null_mut(),
-            method: None,
-            getter: None,
-            setter: None,
-            value,
-            attributes: attr::writable | attr::enumerable | attr::configurable,
-            data: ptr::null_mut(),
+        // The same name can occur at more than one address.
+        let root = self.texts.borrow().get(key.text()).copied()?;
+        if let Some(code) = code {
+            self.addresses.insert(code, root);
+        }
+        Some(root)
+    }
+
+    fn accepts(&self, text: &str) -> bool {
+        text.len() <= MAX_LENGTH && self.texts.borrow().len() < MAX_NAMES
+    }
+
+    /// Create the string of a new name and keep it. None if the host can't do that.
+    pub(super) fn store(&self, js: Node, text: &str) -> Option<sys::napi_value> {
+        let create = key_creator()?;
+        let (mut value, mut root) = (ptr::null_mut(), ptr::null_mut());
+        let stored = unsafe {
+            create(js.0, text.as_ptr().cast(), text.len(), &mut value) == sys::Status::napi_ok
+                && sys::napi_create_reference(js.0, value, 1, &mut root) == sys::Status::napi_ok
         };
-        js.check(unsafe { sys::napi_define_properties(js.0, array, 1, &field) })?;
-        self.slots.borrow_mut().insert(key.into(), id);
-        Ok((array, id, value))
+        stored.then(|| {
+            self.texts.borrow_mut().insert(text.into(), Stored(root));
+            value
+        })
     }
 }

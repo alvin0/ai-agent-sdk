@@ -387,7 +387,7 @@ pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Mod
         "../observation/final-report.ts",
     );
     link(module, false, &[Val("projectNativeToolEvent")], "./native-event.ts");
-    link(module, false, &[Val("publicMessage")], "./public-message.ts");
+    link(module, false, &[Val("freezeMessage")], "../../message/index.ts");
     link(
         module,
         false,
@@ -398,7 +398,7 @@ pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Mod
         module,
         "hooks",
         &[
-            core_composition_shapes::HostHook::Link(Hook::Value("publicMessage")),
+            core_composition_shapes::HostHook::Link(Hook::Value("freezeMessage")),
             core_composition_shapes::HostHook::Link(Hook::Value("projectNativeToolEvent")),
             core_composition_shapes::HostHook::GeneratorFunctionPrototype("asyncGeneratorPrototype"),
         ],
@@ -457,7 +457,7 @@ pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Mod
 }
 
 pub(in crate::facades) fn emit_composition_agent_session_results(module: &mut Module) {
-    link(module, false, &[Val("publicMessage")], "./public-message.ts");
+    link(module, false, &[Val("freezeMessage")], "../../message/index.ts");
     link(
         module,
         false,
@@ -520,7 +520,7 @@ pub(in crate::facades) fn emit_composition_agent_session_results(module: &mut Mo
         module,
         "hooks",
         &[
-            "publicMessage",
+            "freezeMessage",
             "AgentRunError",
             "LifecycleHookStop",
             "diagnosticErrorCode",

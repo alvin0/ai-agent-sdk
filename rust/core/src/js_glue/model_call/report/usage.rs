@@ -18,7 +18,7 @@ struct UsageFacts<J: Js> {
 impl<J: Js> Call<J> {
     pub(super) fn summarize(&self, now: f64, attempts: &J::Value, unsettled: bool) -> JsResult<J, Summary<J>> {
         let js = self.js;
-        let no_attempts = self.number(&js.get(attempts, "length")?) == 0.0;
+        let no_attempts = self.number(&js.get_static(attempts, "length")?) == 0.0;
         let usage = self.usage.borrow().clone();
         let validation = match usage {
             Some(usage) if unsettled || !js.is_undefined(&usage) => {
@@ -30,11 +30,12 @@ impl<J: Js> Call<J> {
         let pre_dispatch = if unsettled {
             false
         } else {
-            !js.truthy(&js.get(&self.get("input")?, "routePresent")?) || self.is(&self.dispatch_state()?, "not-sent")
+            !js.truthy(&js.get_static(&self.get("input")?, "routePresent")?)
+                || self.is(&self.dispatch_state()?, "not-sent")
         };
         let aggregate = if !no_attempts || unsettled {
-            let projection = js.function(move |[value, _, _]| js.get(&value, "reported"))?;
-            let rows = js.call(attempts, "map", &[projection])?;
+            let projection = js.function(move |[value, _, _]| js.get_static(&value, "reported"))?;
+            let rows = js.call_static(attempts, "map", &[projection])?;
             self.hook("addUsageCounters", &[rows])?
         } else {
             js.undefined()
@@ -43,7 +44,7 @@ impl<J: Js> Call<J> {
         let by_call = self.reported(&validation, "reported")?;
         let combined = self.hook("mergeUsageLowerBounds", &[by_attempt, by_call])?;
         let overflow = self.overflow(&aggregate)? || self.overflow(&validation)? || self.overflow(&combined)?;
-        let reported = js.get(&combined, "reported")?;
+        let reported = js.get_static(&combined, "reported")?;
         let coverage = if unsettled {
             self.unsettled_coverage(no_attempts, &reported)?
         } else {
@@ -78,7 +79,7 @@ impl<J: Js> Call<J> {
     }
 
     fn overflow(&self, value: &J::Value) -> JsResult<J, bool> {
-        Ok(self.js.truthy(&self.js.opt_get(value, "overflow")?))
+        Ok(self.js.truthy(&self.js.opt_get_static(value, "overflow")?))
     }
 
     fn unsettled_coverage(&self, no_attempts: bool, reported: &J::Value) -> JsResult<J> {
@@ -103,7 +104,7 @@ impl<J: Js> Call<J> {
                 "USAGE_COUNTER_OVERFLOW",
             )?);
         }
-        let declared = js.get(&self.get("accounting")?, "declared")?;
+        let declared = js.get_static(&self.get("accounting")?, "declared")?;
         let mut coverage = self.hook(
             "modelCallCoverage",
             &[
@@ -113,7 +114,9 @@ impl<J: Js> Call<J> {
                 js.boolean(facts.pre_dispatch),
             ],
         )?;
-        if facts.has_attempts && js.truthy(&js.get(&facts.combined, "supplemented")?) && self.is(&coverage, "complete")
+        if facts.has_attempts
+            && js.truthy(&js.get_static(&facts.combined, "supplemented")?)
+            && self.is(&coverage, "complete")
         {
             coverage = js.string("partial");
         }
@@ -138,7 +141,7 @@ impl<J: Js> Call<J> {
         if js.is_undefined(validation) {
             return Ok(false);
         }
-        let invalid = js.get(validation, "invalidFields")?;
-        Ok(self.number(&js.get(&invalid, "length")?) > 0.0 || self.overflow(validation)?)
+        let invalid = js.get_static(validation, "invalidFields")?;
+        Ok(self.number(&js.get_static(&invalid, "length")?) > 0.0 || self.overflow(validation)?)
     }
 }

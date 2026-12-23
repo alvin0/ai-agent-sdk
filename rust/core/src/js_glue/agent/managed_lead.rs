@@ -32,7 +32,7 @@ impl<J: Js> Lead<J> {
         self.js.call(&self.js.get(&self.data, "host")?, name, args)
     }
 
-    fn original(&self, name: &str, context: J::Value) -> JsResult<J> {
+    fn original(&self, name: &'static str, context: J::Value) -> JsResult<J> {
         self.js
             .opt_call(&self.js.get(&self.data, "original")?, name, &[context])
     }

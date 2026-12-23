@@ -42,7 +42,7 @@ pub struct Config {
     pub(in crate::run_engine) approval_broker: bool,
     #[serde(default)]
     pub(in crate::run_engine) tool_policy: Vec<tool_policy::Callback>,
-    pub(in crate::run_engine) history: Vec<Message>,
+    pub(in crate::run_engine) history: Vec<std::sync::Arc<Message>>,
 }
 
 impl Config {

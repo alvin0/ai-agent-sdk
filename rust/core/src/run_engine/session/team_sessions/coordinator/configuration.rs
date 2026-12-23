@@ -7,6 +7,7 @@ use super::{
 use super::{Coordinator, JsonSession, ManagedMembers, TeamRun, decode, encode};
 use crate::run_engine::protocol::ToolRegistration;
 use serde::Deserialize;
+use std::sync::Arc;
 
 mod guards;
 pub(in crate::run_engine::session::team_sessions) use guards::WorkerGuards;
@@ -181,8 +182,8 @@ impl Config {
         template
     }
 
-    pub(super) fn catalog(&self) -> Result<Catalog, WireFault> {
-        Catalog::new(
+    pub(super) fn catalog(&self) -> Result<Arc<Catalog>, WireFault> {
+        Catalog::shared(
             managed_catalog::Options {
                 eager: self.eager_catalog,
                 surface: self.model_tool_surface,
@@ -199,7 +200,7 @@ impl Config {
                 max_batch_items: self.max_batch_items(),
                 progress: self.progress,
             },
-            &self.roles.schema_fields(),
+            self.roles.schema_fields(),
         )
         .map_err(WireFault::Output)
     }
@@ -239,13 +240,16 @@ struct InitialTeam {
     collaboration: Option<super::collaboration::Shared>,
     members: ManagedMembers,
     instructions: String,
-    catalog: Catalog,
+    catalog: Arc<Catalog>,
     timeline: Timeline,
     progress_driver: Driver,
 }
 
 impl Config {
-    fn open_board(&mut self, catalog: &mut Catalog) -> Result<Option<Box<crate::team::forum::Board>>, ManagedFault> {
+    fn open_board(
+        &mut self,
+        catalog: &mut Arc<Catalog>,
+    ) -> Result<Option<Box<crate::team::forum::Board>>, ManagedFault> {
         let forum = self
             .message_board
             .take()
@@ -256,7 +260,7 @@ impl Config {
                 message: message.into(),
             })?;
         if forum.is_some() {
-            catalog.enable_forum();
+            Arc::make_mut(catalog).enable_forum();
         }
         Ok(forum)
     }
@@ -281,7 +285,7 @@ impl Config {
         );
         let mut catalog = self.catalog()?;
         if collaboration.is_some() {
-            catalog.collaborate().map_err(WireFault::Output)?;
+            Arc::make_mut(&mut catalog).collaborate().map_err(WireFault::Output)?;
             let guidance =
                 managed_prompt::collaborative_lead(self.delegation_mode, self.manual_lead, self.model_tool_surface);
             instructions = super::collaboration::instructions(&self.team_id, &self.lead_name, &guidance);
@@ -296,7 +300,7 @@ impl Config {
                 message: message.into(),
             })?;
         if memory.is_some() {
-            catalog.enable_memory();
+            Arc::make_mut(&mut catalog).enable_memory();
         }
         let forum = self.open_board(&mut catalog)?;
         let mut timeline = self.timeline();

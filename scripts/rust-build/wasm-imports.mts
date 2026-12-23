@@ -38,8 +38,14 @@ export function inlineRecordHelpers(stage: string): void {
   for (const name of match[1].split(', ')) {
     if (!helper.includes(`export function ${name}(`)) throw new Error(`Unknown record helper ${name}`)
   }
-  const linked = source.replace(recordImport, () => helper.replace(/^export function /gm, 'function '))
-  if (linked.includes('./snippets/')) throw new Error('Unlinked wasm-bindgen snippet')
+  // Bindgen passes a helper that needs no argument glue straight to the binary,
+  // through a namespace import. The binary keeps the module name as the key.
+  const names = [...helper.matchAll(/^export function (\w+)\(/gm)].map(([, name]) => name)
+  const linked = source
+    .replace(recordImport, () => helper.replace(/^export function /gm, 'function '))
+    .replace(/^import \* as (import\d+) from "([^"]+)"$/m, (whole, space: string, path: string) =>
+      path === match[2] ? `const ${space} = { ${names.join(', ')} }` : whole)
+  if (/\bfrom ['"]\.\/snippets\//.test(linked)) throw new Error('Unlinked wasm-bindgen snippet')
   writeFileSync(file, linked)
   rmSync(resolve(stage, 'snippets'), { recursive: true })
 }

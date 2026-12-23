@@ -50,7 +50,7 @@ impl<J: Js> Routes<J> {
             js.array(&Routes { js, state }.prepare(arg(0), arg(1), (arg(2), arg(3)))?)
         })?;
         let emit = bind_callback(js, &self.state, move |[state, _, _]| Routes { js, state }.emit())?;
-        let host = js.record(&[
+        let host = js.record_static(&[
             ("adapters", self.get("adapters")?),
             ("middleware", middleware),
             ("plugins", self.get("plugins")?),
@@ -154,7 +154,7 @@ impl<J: Js> Routes<J> {
         let js = self.js;
         let listeners = self.get("listeners")?;
         js.call_static(&listeners, "add", std::slice::from_ref(&listener))?;
-        let captures = js.record(&[("listeners", listeners), ("listener", listener)])?;
+        let captures = js.record_static(&[("listeners", listeners), ("listener", listener)])?;
         let released = std::cell::Cell::new(false);
         bind_callback(js, &captures, move |[state, _, _]| {
             if !released.replace(true) {
@@ -163,8 +163,8 @@ impl<J: Js> Routes<J> {
                     "delete",
                     &[js.get_static(&state, "listener")?],
                 )?;
-                js.set(&state, "listeners", &js.undefined())?;
-                js.set(&state, "listener", &js.undefined())?;
+                js.set_static(&state, "listeners", &js.undefined())?;
+                js.set_static(&state, "listener", &js.undefined())?;
             }
             Ok(js.undefined())
         })

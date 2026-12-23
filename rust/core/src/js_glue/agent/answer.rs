@@ -3,7 +3,10 @@ mod messages;
 use super::{Js, JsResult, overlay};
 use crate::{
     agent_mode::answer::{AnswerDirective, AnswerFact, AnswerPhase, answer_directive},
-    js_glue::promise::{Scope, promise},
+    js_glue::{
+        promise::{Scope, promise},
+        text_units::{matches_marker, strip_marker},
+    },
 };
 
 pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: J::Value) -> JsResult<J> {
@@ -58,12 +61,11 @@ impl<J: Js> Answer<J> {
     }
 
     fn marker(&self, text: J::Value, test: u32) -> Outcome<J> {
-        let js = self.js;
-        Ok(js.truthy(&js.call(&self.hooks, "matches", &[text, js.number(f64::from(test))])?))
+        matches_marker(self.js, &text, test)
     }
 
     fn strip(&self, text: J::Value, trim: bool) -> JsResult<J> {
-        self.js.call(&self.hooks, "strip", &[text, self.js.boolean(trim)])
+        strip_marker(self.js, text, trim)
     }
 
     async fn emit(&self, scope: &Scope<J>, event: J::Value) -> JsResult<J> {

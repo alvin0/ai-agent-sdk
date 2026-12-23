@@ -237,7 +237,7 @@ pub(super) fn loop_descriptor_host(module: &mut Module) {
     link(module, false, &[Value("publicToolException"), Value("TOOL_ERROR_CODES"), Value("ToolError")], "../tool/errors.ts");
     let nested = [Value("captureProgramGrants"), Type("NestedToolDescriptor"), Type("ProgramGrant")];
     link(module, false, &nested, "../tool/nested.ts");
-    link(module, false, &[Value("outputSchemaSupported")], "../tool/output-schema.ts");
+    link(module, false, &[Value("outputSchemaSupported")], "../tool/output-schema-tree.ts");
     link(module, false, &[Value("messageOf")], "./tool-call-support.ts");
     loop_glue(module);
     hook_factory(module, &[

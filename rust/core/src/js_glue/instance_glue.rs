@@ -8,12 +8,12 @@ mod staging;
 use super::{Js, JsResult};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let action = js.text(&js.get(args, "0")?).unwrap_or_default();
-    let instance = js.get(args, "1")?;
-    let params = js.elements(&js.get(args, "2")?)?;
-    let extra = js.get(args, "3")?;
+    let action = js.text(&js.get_static(args, "0")?).unwrap_or_default();
+    let instance = js.get_static(args, "1")?;
+    let params = js.elements(&js.get_static(args, "2")?)?;
+    let extra = js.get_static(args, "3")?;
     match action.as_str() {
-        "sessionTracker" => js.call(&extra, "createHookSessionTracker", &[]),
+        "sessionTracker" => js.call_static(&extra, "createHookSessionTracker", &[]),
         "sessionLifecycle" => session_lifecycle(js, &instance, params, &extra),
         "stagingInit" => staging::init(js, &instance, params, &extra),
         "stagingStage" => staging::stage(js, &instance, params, &extra),
@@ -24,8 +24,8 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         method => {
             let field = js.text(&extra).unwrap_or_default();
             if field == "sessionHost" {
-                return js.call(
-                    &js.get(&instance, "host")?,
+                return js.call_static(
+                    &js.get_static(&instance, "host")?,
                     "invoke",
                     &[js.string(method), js.array(&params)?],
                 );
@@ -46,9 +46,13 @@ fn session_lifecycle<J: Js>(js: J, instance: &J::Value, params: Vec<J::Value>, h
         js.set(instance, field, &js.undefined())?;
     }
     let session = params.into_iter().next().unwrap_or_else(|| js.undefined());
-    let host = js.call(hooks, "createHookSessionHost", &[instance.clone(), session])?;
-    js.set(instance, "host", &host)?;
-    js.set(instance, "registry", &js.get(&js.get(instance, "host")?, "registry")?)?;
+    let host = js.call_static(hooks, "createHookSessionHost", &[instance.clone(), session])?;
+    js.set_static(instance, "host", &host)?;
+    js.set_static(
+        instance,
+        "registry",
+        &js.get_static(&js.get_static(instance, "host")?, "registry")?,
+    )?;
     Ok(js.undefined())
 }
 
@@ -57,10 +61,10 @@ fn synthesis_guard<J: Js>(js: J, instance: &J::Value, params: Vec<J::Value>, hoo
     let mut params = params.into_iter();
     let revision = params.next().unwrap_or_else(|| js.undefined());
     let limit = params.next().unwrap_or_else(|| js.undefined());
-    js.set(instance, "guard", &js.undefined())?;
-    js.set(instance, "limit", &limit)?;
-    let guard = js.get(&js.call(hooks, "requireTeamRuntime", &[])?, "TeamSynthesisGuard")?;
-    js.set(instance, "guard", &js.construct(&guard, &[revision, limit])?)?;
+    js.set_static(instance, "guard", &js.undefined())?;
+    js.set_static(instance, "limit", &limit)?;
+    let guard = js.get_static(&js.call_static(hooks, "requireTeamRuntime", &[])?, "TeamSynthesisGuard")?;
+    js.set_static(instance, "guard", &js.construct(&guard, &[revision, limit])?)?;
     Ok(js.undefined())
 }
 
@@ -77,6 +81,6 @@ fn member<J: Js>(js: J, (action, instance): (&str, &J::Value), params: Vec<J::Va
     if action == "property" {
         js.get(&target, &name)
     } else {
-        js.opt_call(&target, &name, &[])
+        js.opt_invoke(&target, js.opt_get(&target, &name)?, &[])
     }
 }

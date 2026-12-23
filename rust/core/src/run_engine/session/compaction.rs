@@ -347,13 +347,14 @@ impl JsonSession {
         }
     }
 
-    fn compaction_memory(&self, id: &str) -> Result<Option<Message>, WireFault> {
+    fn compaction_memory(&self, id: &str) -> Result<Option<std::sync::Arc<Message>>, WireFault> {
         let Some((storage, policy)) = self.memory.as_ref().zip(self.memory_policy) else {
             return Ok(None);
         };
         storage.read(|memory| {
             memory
                 .render_message(format!("{id}:memory"), policy.max_injected_chars)
+                .map(|message| message.map(Into::into))
                 .map_err(WireFault::Run)
         })
     }

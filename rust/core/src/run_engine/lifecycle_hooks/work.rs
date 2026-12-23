@@ -133,7 +133,7 @@ impl AgentRun {
             .registry
             .settle(wave.clone(), reply)
             .map_err(|_| Fault::CompletionKind)?;
-        let rewritten = Admission::rewrite_prompt(Some(&mut row.message), &mut result);
+        let rewritten = Admission::rewrite_prompt(Some(Arc::make_mut(&mut row.message)), &mut result);
         let mut delivery = Delivery::default();
         delivery.conversation_id.clone_from(&run.conversation_id);
         let run_id = run.run_id.clone();

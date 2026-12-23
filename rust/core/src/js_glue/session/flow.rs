@@ -36,14 +36,16 @@ mod linked;
 mod member;
 mod opening;
 mod profiles;
+mod program_catalog;
 mod projection;
+mod share;
+mod skills;
 mod storage;
 mod stream;
 mod tools;
 
 pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    js.variadic(&js.get(args, "0")?, |js, host, args| {
-        js.prefer_named_properties();
+    js.variadic(&js.get_static(args, "0")?, |js, host, args| {
         let [runtime, method, owner, rest @ ..] = args else {
             return Err(js.error("TypeError", "Missing session arguments"));
         };
@@ -62,7 +64,9 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
     let b = arg(1);
     match method.as_str() {
         "finishDrive" => flow.finish_drive(owner, args),
-        "options" | "inputs" | "guards" | "limits" | "retain" | "invocation" => flow.entry(&method, owner, args),
+        "options" | "inputs" | "memberSnapshot" | "limits" | "retain" | "invocation" => {
+            flow.entry(&method, owner, args)
+        }
         "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "reset" | "cancel" | "close" => {
             flow.lease(&method, owner, (a, b))
         }
@@ -74,22 +78,33 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "synthesis" => flow.synthesis(owner, a, b),
         "teamPorts" => super::managed::ports::ports(js, flow.host, owner),
         "teamCatalog" => flow.team_catalog(owner, a),
-        "broker" => flow.broker(&owner),
-        "compaction" => flow.compaction(&owner),
+        "broker" => flow.broker(&owner, &flow.profile(&owner)?),
+        "compaction" => flow.compaction(&owner, &flow.profile(&owner)?),
         "maintenance" => flow.maintenance(&owner),
-        "system" => flow.system(&owner, a, js.is_undefined(&b) || js.truthy(&b)),
+        "system" => flow.system(
+            &owner,
+            &flow.profile(&owner)?,
+            (a, js.is_undefined(&b) || js.truthy(&b)),
+        ),
         "skills" => flow.skills(&owner, &a),
         "select" => flow.select(a, &owner),
-        "hooks" => js.opt_get(&flow.state(&owner)?, "lifecycle"),
+        "hooks" => js.opt_get_static(&flow.state(&owner)?, "lifecycle"),
         "inherit" => inherited_tools(js, &flow.host, &owner),
-        "surface" => flow.surface(&owner, &a, b),
+        "surface" => {
+            let [schemas, count, model] = flow.surface(&owner, &flow.profile(&owner)?, (&a, b))?;
+            js.record_static(&[
+                ("schemas", schemas),
+                ("staticSchemaCount", count),
+                ("modelTools", model),
+            ])
+        }
         "capture" => flow.capture(&owner, a),
         "attach" => flow.attach(&owner, a),
         "restore" => flow.restore(owner, a, b),
         "expose" => flow.expose(owner, a, (b, arg(2))),
         "history" | "memory" | "unanswered" | "inject" => flow.storage(&method, owner, a),
         "compact" | "runtimeCompact" => flow.compact(owner, a, (b, method == "compact")),
-        "runtimeStream" if js.is_undefined(&js.get(&owner, "definition")?) => Ok(js.undefined()),
+        "runtimeStream" if js.is_undefined(&js.get_static(&owner, "definition")?) => Ok(js.undefined()),
         "runtimeStream" | "stream" | "run" => flow.launch(
             owner,
             a,
@@ -106,11 +121,10 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
 
 impl<J: Js> Flow<J> {
     fn bind(&self, state: &J::Value, resume: Transition<J>) -> JsResult<J> {
-        self.js.bind_slots(
-            &self.host,
-            &[self.runtime.clone(), state.clone()],
+        self.js.bind_shared_slots(
+            ("session.flow", resume as usize),
+            (&self.host, &[self.runtime.clone(), state.clone()]),
             move |js, host, args| {
-                js.prefer_named_properties();
                 let [runtime, state, rest @ ..] = args else {
                     return Err(js.error("TypeError", "Missing session callback state"));
                 };
@@ -158,75 +172,82 @@ impl<J: Js> Flow<J> {
     fn fail(&self, key: &str) -> JsResult<J> {
         Err(self.js.throw(self.h("hostError", &[self.diagnostic(key)?])?))
     }
-    fn broker(&self, owner: &J::Value) -> JsResult<J> {
+    // The profile of a session is fixed while one synchronous step runs.
+    // Resolve it once per step and pass it on.
+    fn broker(&self, owner: &J::Value, profile: &J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.truthy(&self.field(owner, "broker")?) {
-            js.get(&js.get(owner, "options")?, "userInput")
+        if self.flag(profile, "broker")? {
+            js.get_static(&js.get_static(owner, "options")?, "userInput")
         } else {
             Ok(js.undefined())
         }
     }
-    fn compaction(&self, owner: &J::Value) -> JsResult<J> {
+    fn compaction(&self, owner: &J::Value, profile: &J::Value) -> JsResult<J> {
         let js = self.js;
-        match js.text(&self.field(owner, "compaction")?).as_deref() {
-            Some("definition") => js.get(&js.get(owner, "definition")?, "compaction"),
+        match js.text(&js.get_static(profile, "compaction")?).as_deref() {
+            Some("definition") => js.get_static(&js.get_static(owner, "definition")?, "compaction"),
             Some("session") => self.h(
                 "resolveCompactionConfig",
-                &[js.get(&js.get(owner, "options")?, "compaction")?],
+                &[js.get_static(&js.get_static(owner, "options")?, "compaction")?],
             ),
             _ => Ok(js.boolean(false)),
         }
     }
     fn maintenance(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
-        if self.is(&self.profile(owner)?, "compaction", "disabled")? {
+        let profile = self.profile(owner)?;
+        if self.is(&profile, "compaction", "disabled")? {
             return Ok(js.undefined());
         }
-        let policy = self.compaction(owner)?;
-        js.record(&[
-            ("auto", js.get(&policy, "auto")?),
-            ("pressureRetries", js.get(&policy, "compactionRetries")?),
-            ("overflowRetries", js.get(&policy, "maxOverflowRetries")?),
+        let policy = self.compaction(owner, &profile)?;
+        js.record_static(&[
+            ("auto", js.get_static(&policy, "auto")?),
+            ("pressureRetries", js.get_static(&policy, "compactionRetries")?),
+            ("overflowRetries", js.get_static(&policy, "maxOverflowRetries")?),
         ])
     }
-    fn system(&self, owner: &J::Value, instructions: J::Value, skills: bool) -> JsResult<J> {
+    fn system(&self, owner: &J::Value, profile: &J::Value, (instructions, skills): (J::Value, bool)) -> JsResult<J> {
         let js = self.js;
-        let profile = self.profile(owner)?;
         let source = if skills {
-            js.get(&js.get(&profile, "system")?, "source")?
+            js.get_static(&js.get_static(profile, "system")?, "source")?
         } else {
-            js.get(&profile, "restrictedSource")?
+            js.get_static(profile, "restrictedSource")?
         };
-        self.render(owner, instructions, &source)
+        self.render(owner, profile, (instructions, &source))
     }
-    fn render(&self, owner: &J::Value, instructions: J::Value, source: &J::Value) -> JsResult<J> {
+    fn render(
+        &self,
+        owner: &J::Value,
+        profile: &J::Value,
+        (instructions, source): (J::Value, &J::Value),
+    ) -> JsResult<J> {
         let js = self.js;
-        let definition = js.get(owner, "definition")?;
+        let definition = js.get_static(owner, "definition")?;
         let owned = js.equal(source, &js.string("owner"));
         let base = if owned {
-            js.call(owner, "systemInstructions", std::slice::from_ref(&instructions))?
+            js.call_static(owner, "systemInstructions", std::slice::from_ref(&instructions))?
         } else {
             let skills = if js.equal(source, &js.string("managed")) {
-                js.get(owner, "skills")?
+                js.get_static(owner, "skills")?
             } else {
                 js.undefined()
             };
             self.h(
                 "sessionSystemInstructions",
-                &[js.record(&[
+                &[js.record_static(&[
                     ("definition", definition.clone()),
                     ("skills", skills),
                     ("team", js.undefined()),
                 ])?],
             )?
         };
-        js.call(
+        js.call_static(
             &self.runtime,
             "composeSessionSystem",
             &[
                 base,
-                self.field(owner, "mode")?,
-                js.get(&definition, "commentary")?,
+                js.get_static(profile, "mode")?,
+                js.get_static(&definition, "commentary")?,
                 if owned { js.undefined() } else { instructions },
             ],
         )
@@ -237,27 +258,27 @@ impl<J: Js> Flow<J> {
     fn instructions(&self, input: &J::Value, extra: J::Value) -> JsResult<J> {
         use crate::run_engine::host_plan::{instruction_base, instruction_sections};
         let js = self.js;
-        let definition = js.get(input, "definition")?;
-        let skills = js.get(input, "skills")?;
-        let team = js.get(input, "team")?;
-        let mut base = js.get(&definition, "instructions")?;
+        let definition = js.get_static(input, "definition")?;
+        let skills = js.get_static(input, "skills")?;
+        let team = js.get_static(input, "team")?;
+        let mut base = js.get_static(&definition, "instructions")?;
         if instruction_base([!js.is_undefined(&skills)]) == "render" {
             base = self.h(
                 "renderSkillCatalog",
                 &[
                     base,
-                    js.call(&skills, "summaries", &[])?,
-                    js.get(&definition, "skillOptions")?,
+                    js.call_static(&skills, "summaries", &[])?,
+                    js.get_static(&definition, "skillOptions")?,
                 ],
             )?;
         }
         match instruction_sections([!js.is_undefined(&team), !js.is_undefined(&extra)]) {
             "team" => {
-                let target = js.get(&team, "team")?;
-                let read = js.get(&target, "instructionsFor")?;
-                let mut name = js.get(&team, "name")?;
+                let target = js.get_static(&team, "team")?;
+                let read = js.get_static(&target, "instructionsFor")?;
+                let mut name = js.get_static(&team, "name")?;
                 if js.nullish(&name) {
-                    name = js.get(&definition, "id")?;
+                    name = js.get_static(&definition, "id")?;
                 }
                 // int32y agent-session-system-instructions.ts:24
                 let value = js
@@ -280,8 +301,8 @@ impl<J: Js> Flow<J> {
 
 pub(super) fn inherited_tools<J: Js>(js: J, host: &J::Value, state: &J::Value) -> JsResult<J> {
     if js.is_undefined(state) {
-        let diagnostics = js.call(host, "sessionDiagnostics", &[])?;
-        return Err(js.throw(js.call(host, "hostError", &[js.get(&diagnostics, "lead")?])?));
+        let diagnostics = js.call_static(host, "sessionDiagnostics", &[])?;
+        return Err(js.throw(js.call_static(host, "hostError", &[js.get_static(&diagnostics, "lead")?])?));
     }
-    js.get(state, "tools")
+    js.get_static(state, "tools")
 }

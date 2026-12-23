@@ -130,7 +130,6 @@ pub(super) fn loop_turn_repeat_recovery(module: &mut Module) {
     ts_link!(module, mixed [[detachedFrozen]] from "../../../primitives/index.ts");
     ts_link!(module, type_only [[ToolDefinition], [ToolExecutionResult]] from "../../tool/definition.ts");
     ts_link!(module, type_only [[ToolCatalog]] from "../../tool/registry.ts");
-    ts_link!(module, mixed [[repeatKey]] from "./repetition.ts");
     ts_link!(module, type_only [[modelRound]] from "./model-round.ts");
     struct Call;
     impl Declaration for Call {
@@ -292,7 +291,7 @@ pub(super) fn loop_turn_repeat_recovery(module: &mut Module) {
     emit_hooks(
         module,
         "hooks",
-        &[Hook::Value("detachedFrozen"), Hook::Value("repeatKey")],
+        &[Hook::Value("detachedFrozen")],
     );
     emit_forward(
         module,

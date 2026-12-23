@@ -12,7 +12,6 @@ import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run
 import { settleTools } from "../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts"
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { AgentSdkError } from "../../../packages/core/src/errors/agent-sdk-error.ts"
-import { concurrency } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import { execute, prepare as prepareEngineCall } from "./tool-engine-entry.ts"
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
 
@@ -206,7 +205,7 @@ it("retains context order and the block identity for mixed addContext calls", as
 it("forwards unparsed program values and reads a parser once with its receiver", () => {
   const value = {}
   expect(toolFlow("authorityParse", tool, value)).toBe(value)
-  expect(concurrency(tool, value)).toBe(false)
+  expect(toolFlow("classify", tool, value)).toBe(false)
   const trace: string[] = []
   const parser = {
     ...tool,
@@ -438,10 +437,11 @@ it("preserves model-facing parser text and the catalog receiver", () => {
 
 it("uses the engine's Reflect.apply TypeError for an unlabeled non-function", () => {
   const options = { call, catalog: { get: () => tool }, position, signal }
+  const input = (context: unknown) => [options, options.catalog, call.toolName, call.rawArguments, context]
   for (const method of [undefined, 42, {}]) {
     const expected = directFailure(() => Reflect.apply(method as () => void, undefined, []))
-    const hooks = { materializeToolArgument: () => ({}), position: method }
-    expect(directFailure(() => toolFlow("prepareEffects", options, hooks))).toBe(expected)
+    const hooks = { materializeToolArgument: () => ({}) }
+    expect(directFailure(() => toolFlow("prepareEffects", input(method), hooks))).toBe(expected)
   }
 })
 
@@ -540,25 +540,17 @@ it("reads a live Reflect.get exactly once per callback during admission", () => 
   expect(keys).toEqual(["execute", "parse", "render", "meta", "isConcurrencySafe", "experimentalProgramContext"])
 })
 
-it("uses the installed TypeError and direct program reply labels", () => {
+it("builds a labeled error with the installed TypeError", () => {
   const original = globalThis.TypeError
-  const parse = JSON.parse
-  const handle = { receive: () => '{"kind":"conclude"}' }
-  let receive: unknown, conclude: unknown, json: unknown
+  let failure: unknown
   try {
     globalThis.TypeError = new Proxy(original, { construct: () => new Error("live constructor") })
-    try { toolFlow("programReply", { receive: 42 }, {}, undefined) } catch (error) { receive = error }
-    try { toolFlow("programReply", handle, {}, 42) } catch (error) { conclude = error }
-    JSON.parse = 42 as never
-    try { toolFlow("programReply", handle, {}, undefined) } catch (error) { json = error }
+    try { toolFlow("prepareEffects", [{}, { get: 42 }, "read", "{}", unexpected], {}) } catch (error) { failure = error }
   } finally {
-    JSON.parse = parse
     globalThis.TypeError = original
   }
-  for (const [error, label] of [[receive, "handle.receive"], [conclude, "concludeTurn"], [json, "JSON.parse"]] as const) {
-    expect(Object.getPrototypeOf(error)).toBe(TypeError.prototype)
-    expect(String(error)).toBe(`TypeError: ${label} is not a function`)
-  }
+  expect(Object.getPrototypeOf(failure)).toBe(TypeError.prototype)
+  expect(String(failure)).toBe("TypeError: catalog.get is not a function")
 })
 
 it("labels a non-callable detached resume and frees its handle", async () => {

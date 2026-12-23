@@ -30,7 +30,6 @@ pub(super) fn open<J: Js>(js: J, attached: bool) -> JsResult<J> {
         ..Cursor::default()
     };
     js.function5(move |[host, op, value, current, timing]| {
-        js.prefer_named_properties();
         let cursor = Pull {
             attached,
             js,
@@ -156,7 +155,7 @@ impl<J: Js> Pull<'_, J> {
         s.waiting.set(true);
         j.write_slot(&self.host, "current", &task)?;
         if s.timed.get() {
-            j.define(&task, "wait", &j.record_static(&[("openedAt", self.now()?)])?)?;
+            j.extend(&task, &[("wait", j.record_static(&[("openedAt", self.now()?)])?)])?;
             j.call_static(&task, "arm", &[])?;
         }
         if s.noted.get() {
@@ -196,10 +195,10 @@ impl<J: Js> Pull<'_, J> {
         self.release(&task)?;
         let result = j.record_static(&[("chunks", j.get_static(&task, "chunks")?), ("eof", j.boolean(eof))])?;
         if let Some(reason) = error {
-            j.define(&result, "error", &reason)?;
+            j.extend(&result, &[("error", reason.clone())])?;
         }
         if !eof && self.state.timed.get() {
-            j.define(&result, "wait", &j.get_static(&task, "wait")?)?;
+            j.extend(&result, &[("wait", j.get_static(&task, "wait")?)])?;
         }
         j.call_static(&task, "resolve", &[result]).map(drop)
     }

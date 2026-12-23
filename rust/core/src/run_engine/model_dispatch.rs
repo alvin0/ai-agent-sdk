@@ -98,7 +98,7 @@ impl AgentRun {
             use serde_json::json;
             messages.insert(
                 0,
-                Message {
+                std::sync::Arc::new(Message {
                     role: "user".into(),
                     content: vec![ContentBlock {
                         kind: "text".into(),
@@ -108,7 +108,7 @@ impl AgentRun {
                         ("id".into(), json!(format!("team-memory:{}", self.steps))),
                         ("source".into(), json!({"kind":"app","producer":"team-memory"})),
                     ]),
-                },
+                }),
             );
         }
         if let Some(retention) = &self.request_images {

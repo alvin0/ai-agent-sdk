@@ -2,21 +2,22 @@ import { expect, it } from 'vitest'
 import { createTextMessage } from '../../../packages/core/src/message/message.ts'
 import { ModelRegistry } from '@alvin0/ai-agent-sdk-core'
 import { History } from '../../../packages/core/src/agent/history/history.ts'
-import { initialHistory } from '../../../packages/core/src/internal/rust-host/initial-history.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
 
 it('distinguishes unsupported first writes from carrier and packet failures', () => {
-  const runtime = requireRustRuntime() as unknown as { RunHistoryHandle: Parameters<typeof initialHistory>[2] }
+  type Factory = { new (packet: string, receipt: object): object; captureFirst?(packet: string): unknown }
+  const runtime = requireRustRuntime() as unknown as { RunHistoryHandle: Factory }
   const factory = runtime.RunHistoryHandle
   const captureFirst = (ctor: typeof factory, packet: string) => requireRustRuntime().coreJsGlue('historyHost', ['captureFirst', ctor, packet])
   expect(captureFirst(factory, '[{},0,0,{}]') == null).toBe(true)
   expect(() => captureFirst(factory, '[')).toThrow()
   const failure = new Error('carrier fault')
-  const history = initialHistory(new History(), {
-    limits: {}, first: 1, afterFirst: 2, surface: 'append', generation: 0,
-  }, class extends factory { static override captureFirst(): never { throw failure } }, () => { throw new Error('unexpected fallback') })
-  expect(() => history.append({ kind: 'user', message: createTextMessage('seed') })).toThrow(failure)
-  expect(history.entries()).toEqual([])
+  runtime.RunHistoryHandle = class extends factory { static override captureFirst(): never { throw failure } }
+  try {
+    const history = new History()
+    expect(() => history.append({ kind: 'user', message: createTextMessage('seed') })).toThrow(failure)
+    expect(history.entries()).toEqual([])
+  } finally { runtime.RunHistoryHandle = factory }
 })
 
 it('does not coerce opaque limits or invoke their serialization hooks', () => {

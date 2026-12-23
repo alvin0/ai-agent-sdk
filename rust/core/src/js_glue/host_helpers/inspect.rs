@@ -45,7 +45,7 @@ pub(in crate::js_glue) fn error_policy<J: Js>(
     }
     let handles = handles(js)?;
     let root = leaf_effect::encode(js, put(js, &handles, value)?)?;
-    let state = js.record(&[("handles", handles), ("sdkError", sdk_error)])?;
+    let state = js.record_static(&[("handles", handles), ("sdkError", sdk_error)])?;
     let result = leaf_effect::leaf(js, &operation, &root, |kind, payload| {
         let result = error_effect(js, &state, kind, leaf_effect::decode(js, &payload)?)?;
         leaf_effect::encode(js, result)
@@ -122,22 +122,22 @@ fn model_failure<J: Js>(js: J, hooks: &J::Value, value: J::Value, sdk_error: J::
 }
 
 fn error_effect<J: Js>(js: J, state: &J::Value, kind: &str, payload: J::Value) -> JsResult<J> {
-    let handles = js.get(state, "handles")?;
+    let handles = js.get_static(state, "handles")?;
     if kind == "own" {
         return own_field(js, &handles, &payload);
     }
     let current = take(js, &handles, &payload)?;
     match kind {
         "isError" | "errorType" => Ok(js.boolean(js.is_instance(&current, &js.global_value("Error")?)?)),
-        "isSdkError" => Ok(js.boolean(js.is_instance(&current, &js.get(state, "sdkError")?)?)),
+        "isSdkError" => Ok(js.boolean(js.is_instance(&current, &js.get_static(state, "sdkError")?)?)),
         "string" => js.global_call("String", &[current]),
         "record" => Ok(js.boolean(object_like(js, &current) && !js.is_array(&current)?)),
         "errorMessage" => {
-            let message = js.get(&current, "message")?;
+            let message = js.get_static(&current, "message")?;
             let text = if js.equal(&message, &js.string("")) {
-                js.get(&current, "name")?
+                js.get_static(&current, "name")?
             } else {
-                js.get(&current, "message")?
+                js.get_static(&current, "message")?
             };
             js.global_call("String", &[text])
         }
@@ -145,18 +145,20 @@ fn error_effect<J: Js>(js: J, state: &J::Value, kind: &str, payload: J::Value) -
             let aggregate = js.global_value("AggregateError")?;
             if !js.is_instance(&current, &aggregate)?
                 || !js
-                    .numeric(&js.get(&js.get(&current, "errors")?, "length")?)
+                    .numeric(&js.get_static(&js.get_static(&current, "errors")?, "length")?)
                     .is_some_and(|length| length > 0.0)
             {
                 return js.array(&[]);
             }
-            js.call(&js.get(&current, "errors")?, "map", &[putter(js, &handles)?])
+            js.call_static(&js.get_static(&current, "errors")?, "map", &[putter(js, &handles)?])
         }
         "errorCause" => {
-            if js.is_undefined(&js.get(&current, "cause")?) || js.type_of(&js.get(&current, "cause")?) == Type::Null {
+            if js.is_undefined(&js.get_static(&current, "cause")?)
+                || js.type_of(&js.get_static(&current, "cause")?) == Type::Null
+            {
                 return Ok(js.null());
             }
-            put(js, &handles, js.get(&current, "cause")?)
+            put(js, &handles, js.get_static(&current, "cause")?)
         }
         "unknownMessage" => unknown_message(js, current),
         _ => Err(js.error("Error", &format!("Unknown Core error effect '{kind}'"))),
@@ -165,12 +167,12 @@ fn error_effect<J: Js>(js: J, state: &J::Value, kind: &str, payload: J::Value) -
 
 /// An own data property: `{ ref }` for objects, `{ value }` for scalars, `{ invalid }` for accessors.
 fn own_field<J: Js>(js: J, handles: &J::Value, payload: &J::Value) -> JsResult<J> {
-    let source = take(js, handles, &js.get(payload, "0")?)?;
-    match own_data(js, &source, js.get(payload, "1")?)? {
-        Data::Invalid => js.record(&[("invalid", js.boolean(true))]),
+    let source = take(js, handles, &js.get_static(payload, "0")?)?;
+    match own_data(js, &source, js.get_static(payload, "1")?)? {
+        Data::Invalid => js.record_static(&[("invalid", js.boolean(true))]),
         Data::Missing => Ok(js.null()),
-        Data::Field(v) if object_like(js, &v) => js.record(&[("ref", put(js, handles, v)?)]),
-        Data::Field(v) => js.record(&[("value", scalar(js, v))]),
+        Data::Field(v) if object_like(js, &v) => js.record_static(&[("ref", put(js, handles, v)?)]),
+        Data::Field(v) => js.record_static(&[("value", scalar(js, v))]),
     }
 }
 
@@ -192,7 +194,7 @@ fn own_data<J: Js>(js: J, source: &J::Value, field: J::Value) -> JsResult<J, Dat
         if !js.has(&descriptor, "value")? {
             return Ok(Data::Invalid);
         }
-        let value = js.get(&descriptor, "value")?;
+        let value = js.get_static(&descriptor, "value")?;
         Ok(if js.is_undefined(&value) {
             Data::Missing
         } else {
@@ -214,9 +216,9 @@ fn unknown_message<J: Js>(js: J, current: J::Value) -> JsResult<J> {
         let descriptor = js.descriptor(&current, &js.string("message"))?;
         if !js.is_undefined(&descriptor)
             && js.has(&descriptor, "value")?
-            && js.type_of(&js.get(&descriptor, "value")?) == Type::String
+            && js.type_of(&js.get_static(&descriptor, "value")?) == Type::String
         {
-            return js.get(&descriptor, "value");
+            return js.get_static(&descriptor, "value");
         }
     }
     js.global_call("String", &[current])
@@ -226,9 +228,9 @@ fn unknown_message<J: Js>(js: J, current: J::Value) -> JsResult<J> {
 fn read<J: Js>(js: J, value: J::Value, key: J::Value, own: bool) -> JsResult<J> {
     let result = if own {
         js.descriptor(&value, &key)
-            .and_then(|descriptor| js.opt_get(&descriptor, "value"))
+            .and_then(|descriptor| js.opt_get_static(&descriptor, "value"))
     } else {
-        js.call(&js.global_value("Reflect")?, "get", &[value, key])
+        js.call_static(&js.global_value("Reflect")?, "get", &[value, key])
     };
     match result {
         Ok(value) => Ok(value),
@@ -255,8 +257,12 @@ fn is_error<J: Js>(js: J, value: &J::Value) -> JsResult<J, bool> {
         if js.is_instance(value, &js.global_value("Error")?)? {
             return Ok(true);
         }
-        let prototype = js.get(&js.global_value("Object")?, "prototype")?;
-        let tag = js.call(&js.get(&prototype, "toString")?, "call", std::slice::from_ref(value))?;
+        let prototype = js.get_static(&js.global_value("Object")?, "prototype")?;
+        let tag = js.call_static(
+            &js.get_static(&prototype, "toString")?,
+            "call",
+            std::slice::from_ref(value),
+        )?;
         Ok(js.equal(&tag, &js.string("[object Error]")))
     })();
     match check {
@@ -271,15 +277,15 @@ fn is_error<J: Js>(js: J, value: &J::Value) -> JsResult<J, bool> {
 /// `observationPolicy('safeErrorFromHost', ...)` with effects that never let a hostile value throw.
 pub(super) fn safe_error<J: Js>(js: J, hooks: &J::Value, value: J::Value, include_stack: &J::Value) -> JsResult<J> {
     let handles = handles(js)?;
-    let input = js.record(&[
+    let input = js.record_static(&[
         ("source", put(js, &handles, value)?),
         ("stack", js.boolean(js.truthy(include_stack))),
     ])?;
-    let state = js.record(&[("handles", handles), ("hooks", hooks.clone())])?;
+    let state = js.record_static(&[("handles", handles), ("hooks", hooks.clone())])?;
     let effect = bind_callback(js, &state, move |[state, kind, data]| {
         safe_effect(js, &state, &js.text(&kind).unwrap_or_default(), data)
     })?;
-    js.call(
+    js.call_static(
         hooks,
         "observationPolicy",
         &[js.string("safeErrorFromHost"), input, effect],
@@ -287,10 +293,10 @@ pub(super) fn safe_error<J: Js>(js: J, hooks: &J::Value, value: J::Value, includ
 }
 
 fn safe_effect<J: Js>(js: J, state: &J::Value, kind: &str, data: J::Value) -> JsResult<J> {
-    let handles = js.get(state, "handles")?;
+    let handles = js.get_static(state, "handles")?;
     if matches!(kind, "own" | "read" | "render") {
-        let source = take(js, &handles, &js.get(&data, "0")?)?;
-        let field = read(js, source, js.get(&data, "1")?, kind == "own")?;
+        let source = take(js, &handles, &js.get_static(&data, "0")?)?;
+        let field = read(js, source, js.get_static(&data, "1")?, kind == "own")?;
         if kind == "render" {
             return render(js, field);
         }
@@ -326,7 +332,7 @@ fn safe_effect<J: Js>(js: J, state: &J::Value, kind: &str, data: J::Value) -> Js
                 js.boolean(false)
             })
         }
-        "diagnosticCode" => js.call(&js.get(state, "hooks")?, "diagnosticErrorCode", &[current]),
+        "diagnosticCode" => js.call_static(&js.get_static(state, "hooks")?, "diagnosticErrorCode", &[current]),
         _ => Err(js.error("Error", &format!("Unknown Core error observation effect '{kind}'"))),
     }
 }

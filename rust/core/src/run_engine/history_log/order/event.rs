@@ -202,7 +202,7 @@ impl Payload {
 
         Ok(match kind {
             Kind::User => User {
-                message: required(self.message, "message")?,
+                message: required(self.message, "message")?.into(),
             },
             Kind::Assistant => Assistant {
                 message: required(self.message, "message")?.into(),
@@ -217,8 +217,8 @@ impl Payload {
             },
             Kind::ToolResult => ToolResult {
                 call_id: required(self.call, "callId")?,
-                message: required(self.message, "message")?,
-                result: required(self.result, "result")?,
+                message: required(self.message, "message")?.into(),
+                result: required(self.result, "result")?.into(),
             },
             _ => return self.finish_compaction(kind),
         })

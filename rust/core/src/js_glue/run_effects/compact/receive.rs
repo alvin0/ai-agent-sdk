@@ -51,7 +51,8 @@ impl<J: Js> Run<J> {
         } else {
             replies
         };
-        self.commit(&[("observations", self.h.call("observationReceipts", &[replies])?)])
+        let receipts = super::super::observation::receipts(j, &j.array(&[j.undefined(), replies])?)?;
+        self.commit(&[("observations", receipts)])
     }
     fn forget(&self, d: &J::Value) -> JsResult<J, ()> {
         let j = self.h.j;
@@ -150,7 +151,10 @@ impl<J: Js> Run<J> {
             ("foreground", self.signal.clone()),
             ("background", background),
             ("completeBackground", complete),
-            ("retain", j.get_static(&h.api, "retain")?),
+            (
+                "retain",
+                j.function(move |_| Err(j.error("Error", "Unexpected compaction hook replacement")))?,
+            ),
         ])?;
         let reply = s
             .wait_result(Ok(h.call("performLifecycleWave", &[callbacks, request])?))

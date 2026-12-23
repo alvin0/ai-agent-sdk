@@ -1,4 +1,5 @@
 use super::{Flow, Js, JsResult};
+use crate::js_glue::run_effects::compact::Compaction;
 
 impl<J: Js> Flow<J> {
     fn failure(&self, owner: &J::Value, entry: &J::Value) -> JsResult<J, Option<J::Value>> {
@@ -6,22 +7,22 @@ impl<J: Js> Flow<J> {
         if js.is_undefined(entry) {
             return Ok(Some(self.session_error(owner)?));
         }
-        let denial = js.get(entry, "denial")?;
+        let denial = js.get_static(entry, "denial")?;
         Ok(js.truthy(&denial).then_some(denial))
     }
     pub(super) fn later(&self, callback: J::Value) -> JsResult<J> {
         let js = self.js;
-        js.call(
-            &js.call(&js.global_value("Promise")?, "resolve", &[])?,
+        js.call_static(
+            &js.call_static(&js.global_value("Promise")?, "resolve", &[])?,
             "then",
             &[callback],
         )
     }
     pub(super) fn scope(&self, entry: &J::Value, controller: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let signal = js.get(&js.get(entry, "invocation")?, "signal")?;
+        let signal = js.get_static(&js.get_static(entry, "invocation")?, "signal")?;
         let scope = self.h("runAbortScope", &[controller.clone(), signal])?;
-        js.set(entry, "scope", &scope)?;
+        js.set_static(entry, "scope", &scope)?;
         Ok(scope)
     }
     pub(super) fn compact(
@@ -46,58 +47,54 @@ impl<J: Js> Flow<J> {
             },
         )?;
         let done = if let Some(error) = self.failure(&owner, &entry)? {
-            js.call(&js.global_value("Promise")?, "reject", &[error])?
+            js.call_static(&js.global_value("Promise")?, "reject", &[error])?
         } else {
-            js.set(&entry, "owner", &owner)?;
-            js.set(&entry, "configuration", &config)?;
-            let state = js.get(&entry, "state")?;
+            js.set_static(&entry, "owner", &owner)?;
+            js.set_static(&entry, "configuration", &config)?;
+            let state = js.get_static(&entry, "state")?;
             let controller = js.new_instance("AbortController", &[])?;
             self.scope(&entry, &controller)?;
-            js.set(&entry, "schemas", &self.project(&js.get(&state, "tools")?)?)?;
+            js.set_static(&entry, "schemas", &self.project(&js.get_static(&state, "tools")?)?)?;
             let pending = self.later(self.bind(&entry, Self::compact_start)?)?;
-            let done = js.call(
+            let done = js.call_static(
                 &pending,
                 "finally",
                 &[self.bind(&entry, |f, d, _| {
-                    f.h("expireReleaseActive", &[f.js.get(d, "state")?])?;
-                    f.js.call(&f.js.get(d, "scope")?, "dispose", &[])
+                    f.h("expireReleaseActive", &[f.js.get_static(d, "state")?])?;
+                    f.js.call_static(&f.js.get_static(d, "scope")?, "dispose", &[])
                 })?],
             )?;
-            js.set(
+            js.set_static(
                 &state,
                 "active",
-                &js.record(&[("controller", controller), ("done", done.clone())])?,
+                &js.record_static(&[("controller", controller), ("done", done.clone())])?,
             )?;
             done
         };
         if !public {
             return Ok(done);
         }
-        js.call(
+        js.call_static(
             &done,
             "then",
             &[js.entry("compactResult", |js, [result, _, _]| {
-                if !js.is_undefined(&js.get(&result, "failure")?) {
-                    return Err(js.throw(js.get(&result, "failure")?));
+                if !js.is_undefined(&js.get_static(&result, "failure")?) {
+                    return Err(js.throw(js.get_static(&result, "failure")?));
                 }
-                js.get(&result, "result")
+                js.get_static(&result, "result")
             })?],
         )
     }
     pub(super) fn discover(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        self.h(
-            "discoverRunSkills",
-            &[
-                js.get(d, "owner")?,
-                js.get(&js.get(d, "scope")?, "signal")?,
-                js.get(&js.get(d, "state")?, "pendingSkills")?,
-            ],
-        )
+        let owner = js.get_static(d, "owner")?;
+        let signal = js.get_static(&js.get_static(d, "scope")?, "signal")?;
+        let pending = js.get_static(&js.get_static(d, "state")?, "pendingSkills")?;
+        self.discover_skills(&owner, [signal, pending])
     }
     pub(super) fn discovered(&self, state: &J::Value) -> JsResult<J> {
         let js = self.js;
-        js.call(
+        js.call_static(
             &js.global_value("Reflect")?,
             "deleteProperty",
             &[state.clone(), js.string("pendingSkills")],
@@ -105,13 +102,13 @@ impl<J: Js> Flow<J> {
     }
     fn compact_start(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        if self.flag(&js.get(&js.get(d, "grant")?, "run")?, "discovery")? {
+        if self.flag(&js.get_static(&js.get_static(d, "grant")?, "run")?, "discovery")? {
             self.h(
                 "follow",
                 &[
                     self.bind(d, Self::discover)?,
                     self.bind(d, |f, d, args| {
-                        f.discovered(&f.js.get(d, "state")?)?;
+                        f.discovered(&f.js.get_static(d, "state")?)?;
                         f.compact_ready(d, args)
                     })?,
                 ],
@@ -122,29 +119,26 @@ impl<J: Js> Flow<J> {
     }
     fn compact_ready(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let owner = js.get(d, "owner")?;
-        let state = js.get(d, "state")?;
-        let engine = js.get(&state, "engine")?;
-        let policy = self.compaction(&owner)?;
-        let options = js.record(&[
-            ("lifecycle", js.get(&state, "lifecycle")?),
-            ("signal", js.get(&js.get(d, "scope")?, "signal")?),
+        let owner = js.get_static(d, "owner")?;
+        let state = js.get_static(d, "state")?;
+        let engine = js.get_static(&state, "engine")?;
+        let policy = self.compaction(&owner, &self.profile(&owner)?)?;
+        let options = js.record_static(&[
+            ("lifecycle", js.get_static(&state, "lifecycle")?),
+            ("signal", js.get_static(&js.get_static(d, "scope")?, "signal")?),
         ])?;
-        let config = js.get(d, "configuration")?;
+        let config = js.get_static(d, "configuration")?;
         if !js.is_undefined(&config) {
-            js.define(&options, "configuration", &config)?;
+            js.extend(&options, &[("configuration", config.clone())])?;
         }
-        self.h(
-            "performRuntimeCompaction",
-            &[
-                owner,
-                engine,
-                js.get(d, "invocation")?,
-                policy,
-                js.get(d, "schemas")?,
-                options,
-            ],
-        )
+        let compaction = Compaction {
+            api: self.host.clone(),
+            owner,
+            engine,
+            invocation: js.get_static(d, "invocation")?,
+            policy,
+        };
+        compaction.manual(js, js.get_static(d, "schemas")?, options)
     }
     pub(super) fn launch(&self, owner: J::Value, input: J::Value, launch: super::Launch<J::Value>) -> JsResult<J> {
         let super::Launch {
@@ -170,25 +164,30 @@ impl<J: Js> Flow<J> {
         )?;
         if let Some(error) = self.failure(&owner, &entry)? {
             return if run {
-                js.call(&js.global_value("Promise")?, "reject", &[error])
+                js.call_static(&js.global_value("Promise")?, "reject", &[error])
             } else {
                 Err(js.throw(error))
             };
         }
-        js.set(&entry, "owner", &owner)?;
-        js.set(&entry, "input", &input)?;
-        js.set(&entry, "configuration", &config)?;
-        js.set(&entry, "instructions", &instructions)?;
+        js.extend(
+            &entry,
+            &[
+                ("owner", owner.clone()),
+                ("input", input),
+                ("configuration", config),
+                ("instructions", instructions),
+            ],
+        )?;
         if !run {
             return self.stream(&entry);
         }
-        let plan = js.get(&js.get(&entry, "grant")?, "run")?;
-        if self.is(&js.get(&plan, "launch")?, "key", "observe")? {
+        let plan = js.get_static(&js.get_static(&entry, "grant")?, "run")?;
+        if self.is(&js.get_static(&plan, "launch")?, "key", "observe")? {
             return self.h(
                 "consumeWithObserver",
                 &[
                     self.stream(&entry)?,
-                    js.get(&js.get(&entry, "invocation")?, "onEvent")?,
+                    js.get_static(&js.get_static(&entry, "invocation")?, "onEvent")?,
                     self.field(&owner, "observerTimeout")?,
                 ],
             );
@@ -200,19 +199,19 @@ impl<J: Js> Flow<J> {
     }
     pub(super) fn track(&self, d: &J::Value, controller: J::Value, running: J::Value) -> JsResult<J> {
         let js = self.js;
-        let scope = js.get(d, "scope")?;
-        let done = if js.is_undefined(&js.get(&js.get(d, "invocation")?, "signal")?) {
+        let scope = js.get_static(d, "scope")?;
+        let done = if js.is_undefined(&js.get_static(&js.get_static(d, "invocation")?, "signal")?) {
             running
         } else {
-            js.call(&running, "finally", &[js.get(&scope, "dispose")?])?
+            js.call_static(&running, "finally", &[js.get_static(&scope, "dispose")?])?
         };
-        js.set(
-            &js.get(d, "state")?,
+        js.set_static(
+            &js.get_static(d, "state")?,
             "active",
-            &js.record(&[("controller", controller), ("done", done.clone())])?,
+            &js.record_static(&[("controller", controller), ("done", done.clone())])?,
         )?;
-        let owner = js.get(d, "owner")?;
-        let signal = js.get(&scope, "signal")?;
+        let owner = js.get_static(d, "owner")?;
+        let signal = js.get_static(&scope, "signal")?;
         let name = self.field(&owner, "notification")?;
         if !js.equal(&name, &js.null()) {
             // The optional notification has always been best effort.
@@ -224,13 +223,13 @@ impl<J: Js> Flow<J> {
     }
     fn notify(&self, owner: &J::Value, name: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.js;
-        let inputs = self.session_inputs(&js.get(owner, "options")?)?;
-        let team = js.get(&inputs, "team")?;
+        let inputs = self.session_inputs(&js.get_static(owner, "options")?)?;
+        let team = js.get_static(&inputs, "team")?;
         if js.nullish(&team) {
             return Ok(js.undefined());
         }
-        let port = js.get(&team, "team")?;
-        let callback = js.get(&port, "observeInvocation")?;
+        let port = js.get_static(&team, "team")?;
+        let callback = js.get_static(&port, "observeInvocation")?;
         if js.nullish(&callback) {
             return Ok(js.undefined());
         }

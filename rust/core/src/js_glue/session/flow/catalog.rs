@@ -15,21 +15,25 @@ impl<J: Js> Flow<J> {
         if js.is_undefined(&catalog) {
             return Ok(source);
         }
-        let state = js.record(&[("catalog", catalog), ("source", source)])?;
+        let state = js.record_static(&[("catalog", catalog), ("source", source)])?;
         self.h("current", &[self.bind(&state, Self::read_catalog)?])
     }
     fn refresh_catalog(&self, catalog: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let encoded = js.invoke(&js.get(catalog, "entries")?, &js.undefined(), &[])?;
-        let prior = js.get(catalog, "current")?;
-        if js.equal(&encoded, &js.opt_get(&prior, "encoded")?) {
+        let encoded = js.invoke(&js.get_static(catalog, "entries")?, &js.undefined(), &[])?;
+        let prior = js.get_static(catalog, "current")?;
+        if js.equal(&encoded, &js.opt_get_static(&prior, "encoded")?) {
             return Ok(prior);
         }
         let view = self.h(
             "refresh",
-            &[encoded, js.get(catalog, "execute")?, js.get(catalog, "progress")?],
+            &[
+                encoded,
+                js.get_static(catalog, "execute")?,
+                js.get_static(catalog, "progress")?,
+            ],
         )?;
-        js.set(catalog, "current", &view)?;
+        js.set_static(catalog, "current", &view)?;
         Ok(view)
     }
     fn read_catalog(&self, state: &J::Value, args: &[J::Value]) -> JsResult<J> {
@@ -37,12 +41,12 @@ impl<J: Js> Flow<J> {
         let [op, tail @ ..] = args else {
             return Err(js.error("TypeError", "Missing catalog operation"));
         };
-        let catalog = js.get(state, "catalog")?;
-        let mut source = js.get(state, "source")?;
-        let allowed = js.get(&catalog, "allowed")?;
+        let catalog = js.get_static(state, "catalog")?;
+        let mut source = js.get_static(state, "source")?;
+        let allowed = js.get_static(&catalog, "allowed")?;
         let operation = js.text(op).unwrap_or_default();
-        let controls = if js.is_undefined(&js.get(&catalog, "entries")?) {
-            js.get(&catalog, "current")?
+        let controls = if js.is_undefined(&js.get_static(&catalog, "entries")?) {
+            js.get_static(&catalog, "current")?
         } else {
             self.refresh_catalog(&catalog)?
         };
@@ -57,9 +61,9 @@ impl<J: Js> Flow<J> {
                 source = request;
             }
             // A source may reenter the live view while choosing its request.
-            let controls = js.get(&catalog, "current")?;
-            let fixed = js.record(&[("current", controls.clone()), ("allowed", allowed.clone())])?;
-            let state = js.record(&[("catalog", fixed), ("source", source.clone())])?;
+            let controls = js.get_static(&catalog, "current")?;
+            let fixed = js.record_static(&[("current", controls.clone()), ("allowed", allowed.clone())])?;
+            let state = js.record_static(&[("catalog", fixed), ("source", source.clone())])?;
             let view = View {
                 source,
                 allowed,
@@ -112,11 +116,12 @@ impl<J: Js> Flow<J> {
             list = self.h("select", &[list, indices])?;
         }
         let controls = if schemas {
-            js.get(&view.controls, "schemas")?
+            js.get_static(&view.controls, "schemas")?
         } else {
-            self.h("keys", &[js.get(&view.controls, "byName")?])?
+            let names = js.call_static(&js.get_static(&view.controls, "byName")?, "keys", &[])?;
+            js.call_static(&js.global_value("Array")?, "from", &[names])?
         };
-        self.h("project", &[list, controls])
+        js.freeze_object(js.call_static(&js.array(&[list, controls])?, "flat", &[])?)
     }
     fn lookup_control(&self, view: View<J::Value>, operation: &str, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
@@ -137,16 +142,17 @@ impl<J: Js> Flow<J> {
         } else {
             js.undefined()
         };
-        let map = js.get(&view.controls, "byName")?;
+        let map = js.get_static(&view.controls, "byName")?;
         match operation {
             "get" if !js.nullish(&found) => Ok(found),
-            "get" => js.call(&map, "get", names),
+            "get" => js.call_static(&map, "get", names),
             "has" => {
-                let control = js.call(&map, "has", names)?;
+                let control = js.call_static(&map, "has", names)?;
                 Ok(js.boolean(js.equal(&found, &js.boolean(true)) || js.truthy(&control)))
             }
             _ => {
-                let concurrent = !js.is_undefined(&js.opt_get(&js.call(&map, "get", names)?, "isConcurrencySafe")?);
+                let concurrent =
+                    !js.is_undefined(&js.opt_get_static(&js.call_static(&map, "get", names)?, "isConcurrencySafe")?);
                 let mode = if concurrent { "parallel" } else { "exclusive" };
                 if js.equal(&found, &js.boolean(true)) {
                     // int32y run-team-catalog.ts:87

@@ -1,7 +1,10 @@
 //! Assign retained prompts a stable inspection identity across a session.
 use crate::{model::Message, run_engine::history_log::human_input};
 use serde_json::Value;
-use std::collections::{BTreeSet, VecDeque};
+use std::{
+    collections::{BTreeSet, VecDeque},
+    sync::Arc,
+};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::run_engine) struct PromptId(String);
@@ -16,7 +19,7 @@ impl PromptId {
 pub(in crate::run_engine) struct StoredPrompt {
     pub(in crate::run_engine) id: PromptId,
     pub(in crate::run_engine) row: usize,
-    pub(in crate::run_engine) message: Message,
+    pub(in crate::run_engine) message: Arc<Message>,
     pub(in crate::run_engine) rewritten: bool,
 }
 
@@ -38,7 +41,7 @@ pub(in crate::run_engine) struct Inspections {
 }
 
 impl Inspections {
-    pub(in crate::run_engine) fn pending(&self, history: &[Message]) -> VecDeque<StoredPrompt> {
+    pub(in crate::run_engine) fn pending(&self, history: &[Arc<Message>]) -> VecDeque<StoredPrompt> {
         history
             .iter()
             .enumerate()
@@ -95,20 +98,21 @@ pub(in crate::run_engine) fn replace_prompt(message: &mut Message, prompt: Strin
     );
 }
 
-pub(in crate::run_engine) fn rewritten_prompt(mut message: Message, id: String) -> Message {
-    message.extra.retain(|key, _| key == "source");
-    message.extra.insert("id".into(), Value::String(id));
+pub(in crate::run_engine) fn rewritten_prompt(mut message: Arc<Message>, id: String) -> Arc<Message> {
+    let extra = &mut Arc::make_mut(&mut message).extra;
+    extra.retain(|key, _| key == "source");
+    extra.insert("id".into(), Value::String(id));
     message
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Inspections, Message, replace_prompt};
+    use super::{Arc, Inspections, Message, replace_prompt};
     use serde_json::json;
 
     #[test]
     fn reordering_retained_prompts_does_not_inspect_them_again() -> Result<(), Box<dyn std::error::Error>> {
-        let text = |id, source| -> Result<Message, serde_json::Error> {
+        let text = |id, source| -> Result<Arc<Message>, serde_json::Error> {
             serde_json::from_value(json!({
                 "role":"user", "id":id, "source":{"kind":source},
                 "content":[{"type":"text","text":id}]
@@ -122,7 +126,7 @@ mod tests {
         let mut prompt = initial.pop_front().ok_or("missing retained message")?;
         assert!(initial.is_empty());
         assert_eq!(prompt.row, 0);
-        replace_prompt(&mut prompt.message, "clean".into());
+        replace_prompt(Arc::make_mut(&mut prompt.message), "clean".into());
         assert!(inspections.checked(&prompt));
         inspections.check_submitted(&second);
         assert!(inspections.pending(&[synthetic, second, prompt.message]).is_empty());

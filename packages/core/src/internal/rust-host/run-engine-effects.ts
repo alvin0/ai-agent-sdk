@@ -17,7 +17,7 @@ import { estimatorPorts, type UsageEstimation, type UsageReceipt } from "./run-u
 import { programState } from "./run-program-host.ts"
 import { captured as immutableTools } from "../../agent/tool/callback-binding.ts"
 import { programToolFacts } from "./run-program-capabilities.ts"
-import { concurrency, parseJson } from "./run-engine-tools.ts"
+import { parseJson } from "./run-engine-tools.ts"
 import { workStamp } from "./run-work-clock.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
 import { live, runStamp } from "./run-engine-model.ts"
@@ -83,6 +83,6 @@ export function runEffects(
   const host = { ...effectPorts(), toolContext: (run: object, call: object) => ({ ...run, ...call }), deleteTools, appendTool, effectView, performWire, defaultTeardownMs, admitLifecycle, prepareSources,
     toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
     deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, programState, immutableTools,
-    programToolFacts, concurrency, parseJson, runPipelineTimer }
+    programToolFacts, parseJson, runPipelineTimer }
   return effectReceipt<Effects>("bindEffects", { registry, request, initialTools, options, host })
 }

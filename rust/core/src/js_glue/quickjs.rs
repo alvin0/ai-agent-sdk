@@ -282,12 +282,12 @@ impl<J: Js> Executor<J> {
         Ok(promise)
     }
 
-    fn observe(&self, kind: &str) {
+    fn observe(&self, kind: &'static str) {
         observe(self.js, &self.options, kind);
     }
 }
 
-fn observe<J: Js>(js: J, options: &J::Value, kind: &str) {
+fn observe<J: Js>(js: J, options: &J::Value, kind: &'static str) {
     let result = js
         .get(options, "observer")
         .and_then(|observer| js.opt_call(&observer, kind, &[]));
@@ -296,7 +296,7 @@ fn observe<J: Js>(js: J, options: &J::Value, kind: &str) {
     }
 }
 
-fn shared_array<J: Js>(js: J, kind: &str, size: f64) -> JsResult<J> {
+fn shared_array<J: Js>(js: J, kind: &'static str, size: f64) -> JsResult<J> {
     let buffer = js.new_instance("SharedArrayBuffer", &[js.number(size)])?;
     js.new_instance(kind, &[buffer])
 }

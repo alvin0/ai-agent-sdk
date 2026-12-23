@@ -1,7 +1,7 @@
 use super::{Js, JsResult, Live};
 impl<J: Js> Live<J> {
     pub(super) fn progress_actions(&self) -> JsResult<J> {
-        self.callbacks(
+        let actions = self.callbacks(
             "progressActions",
             &[
                 ("perform", |s, a| s.perform_progress(s.arg(a, 0))),
@@ -10,7 +10,8 @@ impl<J: Js> Live<J> {
                 ("view", |s, _| s.host("readProgress", &[s.get("engine")?])),
                 ("stop", |s, a| s.resume_progress("stop", &[("reason", s.arg(a, 0))])),
             ],
-        )
+        )?;
+        self.team.describe(actions, "parse:1,execute:1")
     }
     fn configure_progress(&self, kind: &str, args: J::Value) -> JsResult<J> {
         let js = self.team.js;

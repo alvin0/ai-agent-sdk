@@ -15,7 +15,7 @@ pub(super) fn prepare<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let mut ids = Vec::new();
     let string = js.global_value("String")?;
     for call in js.elements(&calls)? {
-        keys.push(js.call(&hooks, "repeatKey", std::slice::from_ref(&call))?);
+        keys.push(super::text_units::repeat_key(js, &call)?);
         ids.push(js.call(&string, "call", &[js.undefined(), js.get_static(&call, "callId")?])?);
     }
     let keys = js.array(&keys)?;

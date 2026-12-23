@@ -1,7 +1,7 @@
 //! One worker invocation. Keep private synchronous values in Rust. Only
 //! reentrant callbacks share the JS cell for lazy data and accepted response.
 use super::{Flow, Js, JsResult, inherited_tools};
-use crate::js_glue::promise::promise;
+use crate::js_glue::{promise::promise, tool_flow::question};
 mod callbacks;
 mod settlement;
 
@@ -60,7 +60,7 @@ impl<J: Js> Flow<J> {
         let [owner, member, catalog] = js.read_slots(prepared, ["agent", "worker", "catalog"])?;
         let definition = js.get_static(&owner, "definition")?;
         let driver = js.get_static(prepared, "driver")?;
-        let policy = js.get(&self.h("queueBindings", &[])?, "memberHost")?;
+        let policy = js.get_static(&self.h("queueBindings", &[])?, "memberHost")?;
         let delivery = js.get(
             &js.get_static(&policy, "delivery")?,
             &js.text(&js.get_static(&driver, "delivery")?).unwrap_or_default(),
@@ -105,7 +105,7 @@ impl<J: Js> Flow<J> {
         } else {
             js.get_static(&w.catalog, "tools")?
         };
-        let scope = js.get(
+        let scope = js.get_static(
             if self.is(&w.driver, "scope", "setup")? {
                 prepared
             } else {
@@ -119,12 +119,14 @@ impl<J: Js> Flow<J> {
         } else {
             js.get_static(&w.policy, "emptyNative")?
         };
-        let broker = self.broker(&w.owner)?;
-        let [all, count, schemas] = self.worker_schemas(w, &callable, &native)?;
-        let [surface, bindings] = js.read_slots(&self.profile(&w.owner)?, ["surface", "bindings"])?;
+        // Replacement options can install a new profile between admission and drive.
+        let profile = self.profile(&w.owner)?;
+        let broker = self.broker(&w.owner, &profile)?;
+        let [all, count, schemas] = self.worker_schemas(w, &profile, (&callable, &native))?;
+        let [surface, bindings] = js.read_slots(&profile, ["surface", "bindings"])?;
         let available = js.call_static(&all, "slice", &[js.number(0.), count])?;
         let config = js.call_labeled(&w.owner, ("callConfig", "owner.callConfig"), &[])?;
-        let system = self.worker_system(&w.owner, &w.transport, &w.driver)?;
+        let system = self.worker_system(&w.owner, &profile, (&w.transport, &w.driver))?;
         let request = self.h(
             "memberRequest",
             &[w.definition.clone(), config, system, schemas.clone(), w.signal.clone()],
@@ -136,7 +138,7 @@ impl<J: Js> Flow<J> {
         } else {
             js.record_static(&[("providerOptions", provider)])?
         };
-        let compaction = self.compaction(&w.owner)?;
+        let compaction = self.compaction(&w.owner, &profile)?;
         Ok(Request {
             tools,
             callable,
@@ -153,16 +155,19 @@ impl<J: Js> Flow<J> {
             compaction,
         })
     }
-    fn worker_schemas(&self, w: &Worker<J::Value>, tools: &J::Value, native: &J::Value) -> JsResult<J, [J::Value; 3]> {
+    fn worker_schemas(
+        &self,
+        w: &Worker<J::Value>,
+        profile: &J::Value,
+        (tools, native): (&J::Value, &J::Value),
+    ) -> JsResult<J, [J::Value; 3]> {
         let js = self.js;
         let native = if js.is_undefined(native) {
             js.get_static(&js.get_static(&w.owner, "definition")?, "nativeTools")?
         } else {
             native.clone()
         };
-        let profile = self.profile(&w.owner)?;
-        let [layout, interactive] = js.read_slots(&profile, ["surface", "interactive"])?;
-        // Replacement options can install a new profile between admission and drive.
+        let [layout, interactive] = js.read_slots(profile, ["surface", "interactive"])?;
         if !js.is_undefined(&w.launch)
             && self.flag(&w.launch, "callableOnly")?
             && js.equal(&js.get_static(&layout, "trailing")?, &js.number(0.))
@@ -176,32 +181,35 @@ impl<J: Js> Flow<J> {
             model.extend(js.elements(&self.h("handles", &[native])?)?);
             return Ok([all, count, js.array(&model)?]);
         }
-        let projected = self.project_surface(layout, interactive, (tools, native))?;
-        js.read_slots(&projected, ["schemas", "staticSchemaCount", "modelTools"])
+        self.project_surface(layout, interactive, (tools, native))
     }
-    fn worker_system(&self, owner: &J::Value, transport: &J::Value, driver: &J::Value) -> JsResult<J> {
+    fn worker_system(
+        &self,
+        owner: &J::Value,
+        profile: &J::Value,
+        (transport, driver): (&J::Value, &J::Value),
+    ) -> JsResult<J> {
         let js = self.js;
         let instructions = js.get_static(transport, "instructions")?;
         let domain = js.get_static(driver, "domain")?;
-        self.system(owner, instructions, js.is_undefined(&domain) || js.truthy(&domain))
+        let skills = js.is_undefined(&domain) || js.truthy(&domain);
+        self.system(owner, profile, (instructions, skills))
     }
     fn worker_run(&self, w: &Worker<J::Value>, r: &Request<J::Value>) -> JsResult<J, Run<J::Value>> {
         let js = self.js;
         let option = |key| js.get_static(&js.get_static(&w.owner, "options")?, key);
-        let programs = self.h(
-            "programConfig",
-            &[
-                option("experimentalPrograms")?,
-                r.native.clone(),
-                js.get_static(&w.definition, "toolChoice")?,
-                js.opt_get_static(&r.scope, "restrictDomain")?,
-            ],
-        )?;
+        let programs = self.program_config([
+            option("experimentalPrograms")?,
+            r.native.clone(),
+            js.get_static(&w.definition, "toolChoice")?,
+            js.opt_get_static(&r.scope, "restrictDomain")?,
+        ])?;
         let enabled = !js.is_undefined(&programs);
         let question = if enabled {
-            self.h(
-                "programQuestion",
-                &[
+            question::tool(
+                js,
+                &self.host,
+                [
                     js.get_static(&w.driver, "interactive")?,
                     r.broker.clone(),
                     js.get_static(&js.get_static(&w.owner, "runtimeLimits")?, "userInputTimeoutMs")?,

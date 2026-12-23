@@ -216,9 +216,9 @@ pub enum RetryDecision {
 pub enum StepDecision {
     Proceed {
         #[serde(default)]
-        prepend: Vec<Message>,
+        prepend: Vec<std::sync::Arc<Message>>,
         #[serde(default)]
-        messages: Option<Vec<Message>>,
+        messages: Option<Vec<std::sync::Arc<Message>>>,
     },
     Reject {
         reason: String,

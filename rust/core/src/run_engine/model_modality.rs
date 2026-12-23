@@ -22,7 +22,7 @@ pub(super) struct StrictInput {
 }
 
 impl StrictInput {
-    fn required(&self, history: &[Message]) -> Option<Self> {
+    fn required(&self, history: &[std::sync::Arc<Message>]) -> Option<Self> {
         if !self.image && !self.document {
             return None;
         }

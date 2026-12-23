@@ -7,7 +7,7 @@ impl<J: Js> Scheduler<J> {
         if self.flag("sealed")? || js.truthy(&self.field("resources", "isClosed")?) {
             return Ok(Some("closed"));
         }
-        if js.truthy(&js.opt_get(&mode.caller, "aborted")?) {
+        if js.truthy(&js.opt_get_static(&mode.caller, "aborted")?) {
             return Ok(Some("aborted"));
         }
         let deadline = self.js_number(&mode.deadline);
@@ -25,12 +25,12 @@ impl<J: Js> Scheduler<J> {
 
     pub(super) fn step_outcome(&self, report: &J::Value, mode: &Flush<J>) -> JsResult<J> {
         let js = self.js;
-        let reports = js.elements(&js.get(report, "batches")?)?;
-        let status = js.text(&js.get(report, "status")?).unwrap_or_default();
-        let paced = self.js_number(&js.get(&mode.failures, "size")?) > 0.0;
+        let reports = js.elements(&js.get_static(report, "batches")?)?;
+        let status = js.text(&js.get_static(report, "status")?).unwrap_or_default();
+        let paced = self.js_number(&js.get_static(&mode.failures, "size")?) > 0.0;
         let complete = !matches!(status.as_str(), "timed-out" | "closed") && !paced && self.step_complete(&reports)?;
         let progressed = self.any_row(&reports, |status| matches!(status, "complete" | "partial"))?;
-        js.record(&[
+        js.record_static(&[
             ("complete", js.boolean(complete)),
             ("paced", js.boolean(paced)),
             ("progressed", js.boolean(progressed)),
@@ -40,7 +40,7 @@ impl<J: Js> Scheduler<J> {
     fn any_row(&self, reports: &[J::Value], test: impl Fn(&str) -> bool) -> JsResult<J, bool> {
         self.match_rows(reports, |row| {
             let js = self.js;
-            let status = js.get(&js.get(row, "delivery")?, "status")?;
+            let status = js.get_static(&js.get_static(row, "delivery")?, "status")?;
             Ok(js.text(&status).is_some_and(|status| test(&status)))
         })
     }
@@ -60,7 +60,7 @@ impl<J: Js> Scheduler<J> {
 
     fn match_batch(&self, report: &J::Value, test: impl Fn(&J::Value) -> JsResult<J, bool>) -> JsResult<J, bool> {
         let js = self.js;
-        for row in js.elements(&js.get(report, "exporters")?)? {
+        for row in js.elements(&js.get_static(report, "exporters")?)? {
             if test(&row)? {
                 return Ok(true);
             }
@@ -70,9 +70,9 @@ impl<J: Js> Scheduler<J> {
 
     fn step_row_complete(&self, row: &J::Value) -> JsResult<J, bool> {
         let js = self.js;
-        let delivery = js.get(row, "delivery")?;
-        Ok(js.truthy(&js.get(&delivery, "complete")?)
-            || js.text(&js.get(&delivery, "status")?).as_deref() == Some("deferred"))
+        let delivery = js.get_static(row, "delivery")?;
+        Ok(js.truthy(&js.get_static(&delivery, "complete")?)
+            || js.text(&js.get_static(&delivery, "status")?).as_deref() == Some("deferred"))
     }
 
     pub(super) fn report(&self, forced: Option<&str>, targets: &[J::Value], reports: Vec<J::Value>) -> JsResult<J> {
@@ -89,7 +89,7 @@ impl<J: Js> Scheduler<J> {
         let status = js.string(forced.unwrap_or_else(|| open_status(complete, required_complete)));
         freeze(
             js,
-            js.record(&[
+            js.record_static(&[
                 ("status", status),
                 ("requiredComplete", js.boolean(required_complete)),
                 ("complete", js.boolean(complete)),
@@ -106,7 +106,7 @@ impl<J: Js> Scheduler<J> {
         let js = self.js;
         let mut indices = Vec::new();
         for (index, exporter) in self.registrations()?.iter().enumerate() {
-            if js.text(&js.get(exporter, "requirement")?).as_deref() == Some("required") {
+            if js.text(&js.get_static(exporter, "requirement")?).as_deref() == Some("required") {
                 indices.push(index);
             }
         }
@@ -127,7 +127,7 @@ impl<J: Js> Scheduler<J> {
                 pending_required += usize::from(!required.is_empty());
                 continue;
             }
-            items += usize::from(self.js_number(&js.get(&pending, "size")?) > 0.0);
+            items += usize::from(self.js_number(&js.get_static(&pending, "size")?) > 0.0);
             pending_required += usize::from(self.any_required(&pending, required)?);
         }
         Ok([items, pending_required])
@@ -136,7 +136,7 @@ impl<J: Js> Scheduler<J> {
     fn any_required(&self, pending: &J::Value, required: &[usize]) -> JsResult<J, bool> {
         let js = self.js;
         for index in required {
-            if js.truthy(&js.call(pending, "has", &[self.index(*index)])?) {
+            if js.truthy(&js.call_static(pending, "has", &[self.index(*index)])?) {
                 return Ok(true);
             }
         }
@@ -146,7 +146,7 @@ impl<J: Js> Scheduler<J> {
     fn all_complete(&self, reports: &[J::Value], targets: &[J::Value]) -> JsResult<J, bool> {
         let js = self.js;
         for report in reports {
-            if !js.truthy(&js.get(report, "complete")?) {
+            if !js.truthy(&js.get_static(report, "complete")?) {
                 return Ok(false);
             }
         }
@@ -164,7 +164,7 @@ impl<J: Js> Scheduler<J> {
         let rank = |value: &J::Value| boundary_rank(js.text(value).as_deref());
         let mut boundary = None;
         for index in required {
-            let next = js.get(&js.get(&registrations, &index.to_string())?, "boundary")?;
+            let next = js.get_static(&js.get(&registrations, &index.to_string())?, "boundary")?;
             boundary = Some(match boundary {
                 Some(prior) if rank(&prior) <= rank(&next) => prior,
                 _ => next,

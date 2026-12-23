@@ -17,7 +17,7 @@ impl<J: Js> Flow<J> {
                 if js.is_undefined(&state) {
                     return Ok(state);
                 }
-                Ok(js.boolean(!js.is_undefined(&js.get(&state, "active")?)))
+                Ok(js.boolean(!js.is_undefined(&js.get_static(&state, "active")?)))
             }
             "retained" => self.retained(&owner, &a),
             "detached" => self.detached(&owner, &a),
@@ -39,7 +39,7 @@ impl<J: Js> Flow<J> {
             f.map("observerRuns", "delete", from_ref(o))?;
             Ok(f.js.undefined())
         })?;
-        let pending = js.call(&result, "finally", &[clear])?;
+        let pending = js.call_static(&result, "finally", &[clear])?;
         self.map("observerRuns", "set", &[owner.clone(), pending.clone()])?;
         Ok(pending)
     }
@@ -47,13 +47,17 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         let mut done = self.map("observerRuns", "get", from_ref(owner))?;
         if js.nullish(&done) {
-            let active = js.opt_get(&self.state(owner)?, "active")?;
-            done = js.opt_get(&active, "done")?;
+            let active = js.opt_get_static(&self.state(owner)?, "active")?;
+            done = js.opt_get_static(&active, "done")?;
         }
-        let aborted = js.equal(&js.opt_get(&signal, "aborted")?, &js.boolean(true));
+        let aborted = js.equal(&js.opt_get_static(&signal, "aborted")?, &js.boolean(true));
         match idle([!js.is_undefined(&done), !js.is_undefined(&signal), aborted]) {
             "inactive" => Ok(js.undefined()),
-            "reject" => js.call(&js.global_value("Promise")?, "reject", &[js.get(&signal, "reason")?]),
+            "reject" => js.call_static(
+                &js.global_value("Promise")?,
+                "reject",
+                &[js.get_static(&signal, "reason")?],
+            ),
             _ => self.h(
                 "waitForHost",
                 &[done, signal, js.undefined(), js.undefined(), js.boolean(true)],
@@ -66,16 +70,16 @@ impl<J: Js> Flow<J> {
         if js.is_undefined(&state) {
             return Ok(state);
         }
-        let active = js.get(&state, "active")?;
-        let closing = js.get(&state, "closing")?;
+        let active = js.get_static(&state, "active")?;
+        let closing = js.get_static(&state, "closing")?;
         let route = release_plan([
             op == "cancel",
             op == "reset",
-            js.equal(&js.get(&state, "sealed")?, &js.boolean(true)),
+            js.equal(&js.get_static(&state, "sealed")?, &js.boolean(true)),
             !js.is_undefined(&closing),
             !js.is_undefined(&active),
         ]);
-        let pair = || js.record(&[("state", state.clone()), ("owner", owner.clone())]);
+        let pair = || js.record_static(&[("state", state.clone()), ("owner", owner.clone())]);
         match route {
             "released" => Ok(js.undefined()),
             "join" => Ok(closing),
@@ -86,7 +90,7 @@ impl<J: Js> Flow<J> {
                 let pending = self.h("end", &[owner.clone(), state, js.string("reset")])?;
                 if js.truthy(&pending) {
                     let seal = self.bind(&ctx, Self::seal)?;
-                    js.call(&pending, "then", &[seal.clone(), seal])?;
+                    js.call_static(&pending, "then", &[seal.clone(), seal])?;
                 } else {
                     self.seal(&ctx, &[])?;
                 }
@@ -98,12 +102,12 @@ impl<J: Js> Flow<J> {
             _ => {
                 let pending = if route == "cancelAndClose" {
                     let drain = self.h("abortAndDrain", &[active, self.lease_error("closing")?])?;
-                    js.call(&drain, "then", &[self.bind(&pair()?, Self::notify_close)?])?
+                    js.call_static(&drain, "then", &[self.bind(&pair()?, Self::notify_close)?])?
                 } else {
                     self.notify_close(&pair()?, &[])?
                 };
                 if js.truthy(&pending) {
-                    js.set(&state, "closing", &pending)?;
+                    js.set_static(&state, "closing", &pending)?;
                 }
                 Ok(pending)
             }
@@ -116,30 +120,34 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         let pending = self.h(
             "end",
-            &[js.get(pair, "owner")?, js.get(pair, "state")?, js.string("close")],
+            &[
+                js.get_static(pair, "owner")?,
+                js.get_static(pair, "state")?,
+                js.string("close"),
+            ],
         )?;
         if js.truthy(&pending) {
-            js.call(&pending, "finally", &[self.bind(pair, Self::seal)?])
+            js.call_static(&pending, "finally", &[self.bind(pair, Self::seal)?])
         } else {
             self.seal(pair, &[])
         }
     }
     fn seal(&self, pair: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let state = js.get(pair, "state")?;
-        js.set(&state, "sealed", &js.boolean(true))?;
-        if js.truthy(&self.field(&js.get(pair, "owner")?, "retained")?) {
-            let history = js.get(&state, "history")?;
+        let state = js.get_static(pair, "state")?;
+        js.set_static(&state, "sealed", &js.boolean(true))?;
+        if js.truthy(&self.field(&js.get_static(pair, "owner")?, "retained")?) {
+            let history = js.get_static(&state, "history")?;
             let images = if js.nullish(&history) {
                 js.undefined()
             } else {
-                js.call(&history, "imageRetentionSnapshot", &[])?
+                js.call_static(&history, "imageRetentionSnapshot", &[])?
             };
-            js.set(&state, "retainedImages", &images)?;
+            js.set_static(&state, "retainedImages", &images)?;
         }
         self.h("storeCheckpoint", from_ref(&state))?;
         self.h("expireFreeSession", from_ref(&state))?;
-        js.opt_call(&js.get(&state, "engine")?, "free", &[])?;
+        js.opt_call(&js.get_static(&state, "engine")?, "free", &[])?;
         Ok(js.undefined())
     }
     fn checkpoint(&self, owner: &J::Value) -> JsResult<J> {
@@ -150,25 +158,25 @@ impl<J: Js> Flow<J> {
         }
         let checkpoint = self.retained(owner, &state)?;
         if js.is_undefined(&checkpoint) {
-            let encoded = js.call(&js.get(&state, "engine")?, "checkpoint", &[])?;
+            let encoded = js.call_static(&js.get_static(&state, "engine")?, "checkpoint", &[])?;
             return self.decode_checkpoint(owner, &state, encoded);
         }
         crate::js_glue::session_hooks::dispatch(js, &js.array(&[js.string("retainedSnapshot"), state, checkpoint])?)
     }
     pub(super) fn retained(&self, owner: &J::Value, state: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let checkpoint = js.get(state, "checkpoint")?;
+        let checkpoint = js.get_static(state, "checkpoint")?;
         if js.type_of(&checkpoint) == crate::js_glue::Type::String {
             let value = self.decode_checkpoint(owner, state, checkpoint)?;
-            js.set(state, "checkpoint", &value)?;
+            js.set_static(state, "checkpoint", &value)?;
         }
-        js.get(state, "checkpoint")
+        js.get_static(state, "checkpoint")
     }
     fn decode_checkpoint(&self, owner: &J::Value, state: &J::Value, encoded: J::Value) -> JsResult<J> {
         let js = self.js;
         let contents = js.parse(encoded)?;
-        let skills = if js.truthy(&js.get(state, "hasSkills")?) {
-            js.get(owner, "skills")?
+        let skills = if js.truthy(&js.get_static(state, "hasSkills")?) {
+            js.get_static(owner, "skills")?
         } else {
             js.undefined()
         };
@@ -177,22 +185,22 @@ impl<J: Js> Flow<J> {
         } else {
             self.h(
                 "sessionActivationSnapshot",
-                &[js.record(&[
+                &[js.record_static(&[
                     ("skillCatalog", skills),
-                    ("pendingSkillActivations", js.get(state, "pendingSkills")?),
+                    ("pendingSkillActivations", js.get_static(state, "pendingSkills")?),
                 ])?],
             )?
         };
-        let snapshot = js.record(&[("activated", js.opt_get(&activated, "length")?)])?;
-        let layout = self.h("sessionBinding", &[js.record(&[("snapshot", snapshot)])?])?;
-        let extra = if js.truthy(&js.get(&layout, "skills")?) {
-            js.record(&[("skills", js.record(&[("activated", activated)])?)])?
+        let snapshot = js.record_static(&[("activated", js.opt_get_static(&activated, "length")?)])?;
+        let layout = self.h("sessionBinding", &[js.record_static(&[("snapshot", snapshot)])?])?;
+        let extra = if js.truthy(&js.get_static(&layout, "skills")?) {
+            js.record_static(&[("skills", js.record_static(&[("activated", activated)])?)])?
         } else {
             js.undefined()
         };
         self.h(
             "project",
-            &[owner.clone(), js.get(&layout, "version")?, contents, extra],
+            &[owner.clone(), js.get_static(&layout, "version")?, contents, extra],
         )
     }
     pub(super) fn detached(&self, owner: &J::Value, state: &J::Value) -> JsResult<J> {
@@ -201,20 +209,20 @@ impl<J: Js> Flow<J> {
         if js.is_undefined(&checkpoint) {
             return Ok(checkpoint);
         }
-        let prior = js.get(state, "closedMemory")?;
+        let prior = js.get_static(state, "closedMemory")?;
         if !js.nullish(&prior) {
             return Ok(prior);
         }
-        let ctor = js.get(&self.host, "AgentMemory")?;
+        let ctor = js.get_static(&self.host, "AgentMemory")?;
         let value = js.invoke(
-            &js.get(&ctor, "fromSnapshot")?,
+            &js.get_static(&ctor, "fromSnapshot")?,
             &ctor,
             &[
-                js.get(&checkpoint, "memory")?,
-                js.get(&js.get(owner, "definition")?, "memory")?,
+                js.get_static(&checkpoint, "memory")?,
+                js.get_static(&js.get_static(owner, "definition")?, "memory")?,
             ],
         )?;
-        js.set(state, "closedMemory", &value)?;
+        js.set_static(state, "closedMemory", &value)?;
         Ok(value)
     }
 }

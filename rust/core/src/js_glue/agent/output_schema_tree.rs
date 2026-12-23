@@ -1,5 +1,13 @@
+use std::fmt::Write as _;
+
 use super::{Js, JsResult};
-use crate::js_glue::Type;
+use crate::{
+    js_glue::{Type, callback::bind_callback},
+    tool_output::{
+        schema::Verdict,
+        schema_tree::{supports, validate},
+    },
+};
 
 const VOCABULARY: &[&str] = &[
     "type",
@@ -49,23 +57,85 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsRes
             js.call(&collection(js, hooks, "captured", "WeakSet")?, "add", &[input])?;
             Ok(js.undefined())
         }
-        Some("schema") => pack_schema(js, input, hooks),
-        Some("data") => {
-            let schema = js.get(args, "2")?;
-            let strings = js.new_instance("Map", &[js.get(&schema, "strings")?])?;
-            let equality = js.truthy(&js.get(&schema, "hostEquality")?);
-            let mut tree = Packed::new(js, hooks, strings, equality);
-            if tree.append(input, 0, Position::Data)? {
-                tree.array()
-            } else {
-                Ok(js.undefined())
-            }
+        Some("check") => Ok(js.string(check(js, input, js.get(args, "2")?, hooks)?)),
+        Some("supported") => {
+            let packed = pack_schema(js, input, hooks)?;
+            Ok(js.boolean(js.truthy(&js.opt_get_static(&packed, "supported")?)))
         }
         _ => Err(js.error("TypeError", "Unknown output schema tree operation")),
     }
 }
 
-fn collection<J: Js>(js: J, hooks: &J::Value, name: &str, kind: &str) -> JsResult<J> {
+/// The verdict for one value: `valid`, `invalid` or `unsupported`.
+fn check<J: Js>(js: J, schema: J::Value, value: J::Value, hooks: &J::Value) -> JsResult<J, &'static str> {
+    let packed = pack_schema(js, schema, hooks)?;
+    if js.is_undefined(&packed) {
+        return Ok("unsupported");
+    }
+    match js.text(&js.get_static(&packed, "terminal")?).as_deref() {
+        Some("valid") => return Ok("valid"),
+        Some("invalid") => return Ok("invalid"),
+        Some(_) => return Ok("unsupported"),
+        None => {}
+    }
+    let strings = js.new_instance("Map", &[js.get_static(&packed, "strings")?])?;
+    let equality = js.truthy(&js.get_static(&packed, "hostEquality")?);
+    let mut data = Packed::new(js, strings, equality);
+    if !data.append(value, 0, Position::Data)? {
+        return Ok("unsupported");
+    }
+    let words = js.text(&js.get_static(&packed, "words")?).unwrap_or_default();
+    Ok(match validate(&decode_words(&words), &data.words) {
+        Verdict::Valid => "valid",
+        Verdict::Invalid => "invalid",
+        Verdict::Unsupported => "unsupported",
+    })
+}
+
+/// A packed schema is cached on the JavaScript side, one 16-digit group per word.
+fn encode_words(words: &[f64]) -> String {
+    let mut text = String::with_capacity(words.len() * 16);
+    for word in words {
+        let _ = write!(text, "{:016x}", word.to_bits());
+    }
+    text
+}
+
+fn decode_words(text: &str) -> Vec<f64> {
+    text.as_bytes()
+        .chunks(16)
+        .filter_map(|group| std::str::from_utf8(group).ok())
+        .filter_map(|group| u64::from_str_radix(group, 16).ok())
+        .map(f64::from_bits)
+        .collect()
+}
+
+/// `JSON.stringify` with sorted object keys, through the live array and object methods.
+fn canonical_json<J: Js>(js: J, value: J::Value) -> JsResult<J> {
+    let value = canonical(js, value)?;
+    js.call_static(&js.global_value("JSON")?, "stringify", &[value])
+}
+
+fn canonical<J: Js>(js: J, value: J::Value) -> JsResult<J> {
+    if js.is_array(&value)? {
+        let nested = js.function(move |[item, _, _]| canonical(js, item))?;
+        return js.call_static(&value, "map", &[nested]);
+    }
+    if js.type_of(&value) != Type::Object {
+        return Ok(value);
+    }
+    let object = js.global_value("Object")?;
+    let keys = js.call_static(&object, "keys", std::slice::from_ref(&value))?;
+    let keys = js.call_static(&keys, "sort", &[])?;
+    let entry = bind_callback(js, &value, move |[value, key, _]| {
+        let item = js.call_static(&js.global_value("Reflect")?, "get", &[value, key.clone()])?;
+        js.array(&[key, canonical(js, item)?])
+    })?;
+    let entries = js.call_static(&keys, "map", &[entry])?;
+    js.call_static(&object, "fromEntries", &[entries])
+}
+
+fn collection<J: Js>(js: J, hooks: &J::Value, name: &str, kind: &'static str) -> JsResult<J> {
     let map = js.get(hooks, name)?;
     if !js.is_undefined(&map) {
         return Ok(map);
@@ -89,13 +159,13 @@ fn pack_schema<J: Js>(js: J, schema: J::Value, hooks: &J::Value) -> JsResult<J> 
     for (index, name) in (1_u32..).zip(VOCABULARY) {
         js.call(&strings, "set", &[js.string(name), js.number(f64::from(index))])?;
     }
-    let mut tree = Packed::new(js, hooks, strings.clone(), equality);
+    let mut tree = Packed::new(js, strings.clone(), equality);
     if !tree.append(schema.clone(), 0, Position::Schema)? {
         return Ok(js.undefined());
     }
     // Decide on the existing capture. A terminal schema must never inspect
     // the instance, including its accessors or proxy traps.
-    let supported = crate::tool_output::schema_tree::supports(&tree.words);
+    let supported = supports(&tree.words);
     let terminal = if !supported {
         js.string("unsupported")
     } else if js.type_of(&schema) == Type::Boolean {
@@ -104,7 +174,7 @@ fn pack_schema<J: Js>(js: J, schema: J::Value, hooks: &J::Value) -> JsResult<J> 
         js.undefined()
     };
     let encoded = js.record(&[
-        ("words", tree.array()?),
+        ("words", js.string(&encode_words(&tree.words))),
         ("supported", js.boolean(supported)),
         ("terminal", terminal),
         ("strings", strings),
@@ -138,9 +208,8 @@ fn host_equality<J: Js>(js: J, hooks: &J::Value) -> JsResult<J, bool> {
     Ok(!js.equal(&js.opt_get(&descriptor, "get")?, &js.get(hooks, "arraySpecies")?))
 }
 
-struct Packed<'a, J: Js> {
+struct Packed<J: Js> {
     js: J,
-    hooks: &'a J::Value,
     strings: J::Value,
     words: Vec<f64>,
     nodes: u32,
@@ -148,23 +217,16 @@ struct Packed<'a, J: Js> {
     uses_equality: bool,
 }
 
-impl<'a, J: Js> Packed<'a, J> {
-    fn new(js: J, hooks: &'a J::Value, strings: J::Value, host_equality: bool) -> Self {
+impl<J: Js> Packed<J> {
+    fn new(js: J, strings: J::Value, host_equality: bool) -> Self {
         Self {
             js,
-            hooks,
             strings,
             words: Vec::new(),
             nodes: 0,
             host_equality,
             uses_equality: false,
         }
-    }
-
-    fn array(&self) -> JsResult<J> {
-        let js = self.js;
-        let words = self.words.iter().map(|word| js.number(*word)).collect::<Vec<_>>();
-        js.call(&js.global_value("Float64Array")?, "from", &[js.array(&words)?])
     }
 
     fn token(&self, value: J::Value) -> JsResult<J, f64> {
@@ -183,7 +245,7 @@ impl<'a, J: Js> Packed<'a, J> {
     }
 
     fn literal(&mut self, value: J::Value, tag: f64) -> JsResult<J, ()> {
-        let canonical = self.js.call(self.hooks, "canonicalJson", &[value])?;
+        let canonical = canonical_json(self.js, value)?;
         let word = self.token(canonical)?;
         self.words.extend([tag, word]);
         Ok(())

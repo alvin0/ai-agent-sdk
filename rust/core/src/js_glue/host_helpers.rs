@@ -15,7 +15,7 @@ mod node_bridge;
 mod program_sections;
 mod registry;
 mod roles;
-mod routes;
+pub(super) mod routes;
 mod shield;
 mod team;
 mod team_arguments;
@@ -25,9 +25,9 @@ mod work_clock;
 use super::{Js, JsResult, Type, callback::bind_callback};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let action = js.text(&js.get(args, "0")?).unwrap_or_default();
-    let inputs = js.get(args, "1")?;
-    let hooks = js.get(args, "2")?;
+    let action = js.text(&js.get_static(args, "0")?).unwrap_or_default();
+    let inputs = js.get_static(args, "1")?;
+    let hooks = js.get_static(args, "2")?;
     let at = |index: &'static str| js.get_static(&inputs, index);
     match action.as_str() {
         "modelError" => inspect::model_error(js, [at("0")?, at("1")?, at("2")?]),
@@ -111,29 +111,31 @@ fn object_like<J: Js>(js: J, value: &J::Value) -> bool {
 
 /// Handles for host values a policy walks: equal values share a handle, except `-0`.
 fn handles<J: Js>(js: J) -> JsResult<J> {
-    js.record(&[("values", js.array(&[])?), ("ids", js.new_instance("Map", &[])?)])
+    js.record_static(&[("values", js.array(&[])?), ("ids", js.new_instance("Map", &[])?)])
 }
 
 fn put<J: Js>(js: J, handles: &J::Value, value: J::Value) -> JsResult<J> {
-    let values = js.get(handles, "values")?;
+    let values = js.get_static(handles, "values")?;
     let negative_zero = js.type_of(&value) == Type::Number
         && js
             .numeric(&value)
             .is_some_and(|number| number == 0.0 && number.is_sign_negative());
     if negative_zero {
-        let length = js.numeric(&js.call(&values, "push", &[value])?).unwrap_or_default();
+        let length = js
+            .numeric(&js.call_static(&values, "push", &[value])?)
+            .unwrap_or_default();
         return Ok(js.number(length - 1.0));
     }
-    let ids = js.get(handles, "ids")?;
-    let id = js.call(&ids, "get", std::slice::from_ref(&value))?;
+    let ids = js.get_static(handles, "ids")?;
+    let id = js.call_static(&ids, "get", std::slice::from_ref(&value))?;
     if !js.is_undefined(&id) {
         return Ok(id);
     }
     let length = js
-        .numeric(&js.call(&values, "push", std::slice::from_ref(&value))?)
+        .numeric(&js.call_static(&values, "push", std::slice::from_ref(&value))?)
         .unwrap_or_default();
     let id = js.number(length - 1.0);
-    js.call(&ids, "set", &[value, id.clone()])?;
+    js.call_static(&ids, "set", &[value, id.clone()])?;
     Ok(id)
 }
 
@@ -141,7 +143,7 @@ fn take<J: Js>(js: J, handles: &J::Value, id: &J::Value) -> JsResult<J> {
     let key = js
         .text(&js.global_call("String", std::slice::from_ref(id))?)
         .unwrap_or_default();
-    js.get(&js.get(handles, "values")?, &key)
+    js.get(&js.get_static(handles, "values")?, &key)
 }
 
 /// `value => put(value)` for `Array.prototype.map`.

@@ -1,4 +1,4 @@
-use super::{Js, JsResult, JsValue, Web, primordials};
+use super::{Js, JsResult, JsValue, Type, Web, primordials};
 
 use std::rc::Rc;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -21,8 +21,80 @@ extern "C" {
         g: &JsValue,
         h: &JsValue,
     ) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = extendRecord)]
+    fn extend_record(
+        target: &JsValue,
+        shape: &JsValue,
+        a: &JsValue,
+        b: &JsValue,
+        c: &JsValue,
+        d: &JsValue,
+        e: &JsValue,
+        f: &JsValue,
+        g: &JsValue,
+        h: &JsValue,
+    ) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_name = spreadInto)]
+    pub(super) fn spread_into(target: &JsValue, source: &JsValue) -> Result<(), JsValue>;
+    #[wasm_bindgen(js_name = shortList)]
+    fn short_list(count: usize, a: &JsValue, b: &JsValue, c: &JsValue, d: &JsValue) -> JsValue;
     #[wasm_bindgen(catch, js_name = cloneWideRecord)]
     fn clone_wide(shape: &JsValue, values: &JsValue) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = bindVariadic)]
+    pub(super) fn bind_variadic(target: &JsValue, data: &JsValue, slots: &JsValue) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = defineOwn)]
+    pub(super) fn define_own(target: &JsValue, key: &JsValue, value: &JsValue) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_name = assignField)]
+    pub(super) fn assign(target: &JsValue, key: &JsValue, value: &JsValue) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_name = optionalField)]
+    pub(super) fn optional(target: &JsValue, key: &JsValue) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_name = kindOf)]
+    fn kind_of(value: &JsValue) -> u32;
+    #[wasm_bindgen(catch, js_name = valueList)]
+    fn value_list(
+        list: &JsValue,
+        count: u32,
+        a: &JsValue,
+        b: &JsValue,
+        c: &JsValue,
+        d: &JsValue,
+        e: &JsValue,
+        f: &JsValue,
+        g: &JsValue,
+        h: &JsValue,
+        i: &JsValue,
+        j: &JsValue,
+        k: &JsValue,
+        l: &JsValue,
+        m: &JsValue,
+        n: &JsValue,
+        o: &JsValue,
+        p: &JsValue,
+    ) -> Result<JsValue, JsValue>;
+}
+
+// One crossing for each group of sixteen values.
+pub(super) fn list(args: &[Value]) -> Result<JsValue, JsValue> {
+    let missing = JsValue::UNDEFINED;
+    if args.len() <= 4 {
+        let mut slots = [&missing; 4];
+        for (slot, value) in slots.iter_mut().zip(args) {
+            *slot = &value.0;
+        }
+        let [a, b, c, d] = slots;
+        return Ok(short_list(args.len(), a, b, c, d));
+    }
+    let mut list = JsValue::UNDEFINED;
+    for group in args.chunks(16) {
+        let count = u32::try_from(group.len()).unwrap_or(16);
+        let mut slots = [&missing; 16];
+        for (slot, value) in slots.iter_mut().zip(group) {
+            *slot = &value.0;
+        }
+        let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = slots;
+        list = value_list(&list, count, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)?;
+    }
+    Ok(list)
 }
 
 struct Shape<K> {
@@ -79,16 +151,37 @@ fn shape<'a, K: From<&'a str> + 'static>(
     Ok(handle)
 }
 
+fn static_shape(fields: &[(&'static str, Value)]) -> Result<Rc<JsValue>, JsValue> {
+    let index = fields
+        .iter()
+        .fold(0usize, |id, (name, _)| id.rotate_left(5) ^ (name.as_ptr() as usize));
+    shape(&STATIC, index ^ (index >> 10), fields, |a, b| std::ptr::eq(*a, b))
+}
+
+/// The first eight values. The record helpers ignore the missing ones.
+fn eight<'a>(fields: &'a [(&str, Value)], missing: &'a JsValue) -> [&'a JsValue; 8] {
+    let mut args = [missing; 8];
+    for (arg, (_, value)) in args.iter_mut().zip(fields) {
+        *arg = &value.0;
+    }
+    args
+}
+
 impl Web {
     pub(super) fn static_literal(self, fields: &[(&'static str, Value)]) -> JsResult<Self> {
         if fields.is_empty() {
             return self.object();
         }
-        let index = fields
-            .iter()
-            .fold(0usize, |id, (name, _)| id.rotate_left(5) ^ (name.as_ptr() as usize));
-        let handle = shape(&STATIC, index ^ (index >> 10), fields, |a, b| std::ptr::eq(*a, b))?;
-        Self::clone_literal(&handle, fields)
+        let shape = static_shape(fields)?;
+        Self::clone_literal(&shape, fields)
+    }
+
+    /// Assign up to eight fields to an SDK-owned record.
+    pub(super) fn extend_literal(target: &Value, fields: &[(&'static str, Value)]) -> JsResult<Self, ()> {
+        let shape = static_shape(fields)?;
+        let missing = JsValue::UNDEFINED;
+        let [a, b, c, d, e, f, g, h] = eight(fields, &missing);
+        extend_record(target, &shape, a, b, c, d, e, f, g, h)
     }
 
     #[cfg(feature = "sdk-runtime")]
@@ -109,11 +202,7 @@ impl Web {
             return clone_wide(handle, &primordials::array(&values)?).map(Into::into);
         }
         let missing = JsValue::UNDEFINED;
-        let mut args = [&missing; 8];
-        for (arg, (_, value)) in args.iter_mut().zip(fields) {
-            *arg = &value.0;
-        }
-        let [a, b, c, d, e, f, g, h] = args;
+        let [a, b, c, d, e, f, g, h] = eight(fields, &missing);
         clone_record(handle, a, b, c, d, e, f, g, h).map(Into::into)
     }
 }
@@ -142,19 +231,31 @@ impl Value {
     }
 }
 use super::{builtin, field};
+pub(super) fn kind(value: &JsValue) -> Type {
+    match kind_of(value) {
+        0 => Type::Undefined,
+        1 => Type::Null,
+        2 => Type::Boolean,
+        3 => Type::Number,
+        4 => Type::String,
+        5 => Type::Object,
+        6 => Type::Function,
+        _ => Type::Other,
+    }
+}
 impl Web {
     pub(super) fn instance_of(self, value: &Value, constructor: &Value) -> JsResult<Self, bool> {
         if !constructor.is_function() {
             let nullish = self.nullish(constructor);
             let error = primordials::bad_constructor(nullish)?;
             if !nullish {
-                primordials::define(&error, &field("code"), &JsValue::from_str("ERR_NAPI_CONS_FUNCTION"))?;
+                define_own(&error, &field("code"), &JsValue::from_str("ERR_NAPI_CONS_FUNCTION"))?;
             }
             return Err(error);
         }
         let symbol = self.get_static(&self.global_value("Symbol")?, "hasInstance")?;
         let mut function = builtin("Reflect", "get", &[constructor, &symbol])?;
-        if function.is_null() || function.is_undefined() {
+        if function.is_null_or_undefined() {
             let prototype = self.get_static(&self.global_value("Function")?, "prototype")?;
             function = builtin("Reflect", "get", &[&prototype, &symbol])?;
         }

@@ -35,11 +35,11 @@ pub(super) fn perform<J: Js>(js: J, [owner, actions, _]: [J::Value; 3]) -> JsRes
 pub(super) fn finish<J: Js>(js: J, [owner, handle, task]: [J::Value; 3]) -> JsResult<J> {
     // Root all values that survive a mailbox wait.
     let state = js.record_static(&[("owner", owner), ("handle", handle), ("task", task)])?;
-    let owner = js.get(&state, "owner")?;
-    let handle = js.get(&state, "handle")?;
-    let task = js.get(&state, "task")?;
+    let owner = js.get_static(&state, "owner")?;
+    let handle = js.get_static(&state, "handle")?;
+    let task = js.get_static(&state, "task")?;
     promise(js, move |scope| async move {
-        let signal = js.get(&task, "signal")?;
+        let signal = js.get_static(&task, "signal")?;
         let aborted = || js.get_static(&signal, "aborted").map(|v| js.truthy(&v));
         let cancel = bind_shared(
             js,
@@ -80,7 +80,7 @@ async fn drive<J: Js>(
     scope: &crate::js_glue::promise::Scope<J>,
     [owner, handle, task, signal]: [J::Value; 4],
 ) -> JsResult<J> {
-    let mut step = js.get(&task, "ticket")?;
+    let mut step = js.get_static(&task, "ticket")?;
     while !js.truthy(&js.get_static(&signal, "aborted")?) {
         wave(js, &owner, &js.get_static(&step, "actions")?)?;
         if js.truthy(&js.get_static(&step, "done")?) {

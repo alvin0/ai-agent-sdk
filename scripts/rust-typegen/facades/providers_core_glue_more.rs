@@ -7,11 +7,7 @@ use super::super::{
     Module, link,
 };
 use super::a2a::{Params, Slot, Surface, forward, glue_class, hooks, surfaces};
-use super::codex_surface::{code_table, comment, verbatim};
-
-#[path = "../../../rust/core/src/history/index_codes.rs"]
-#[allow(dead_code)]
-mod index_codes;
+use super::codex_surface::{comment, verbatim};
 
 const ACTION_PARAMS: &[Slot] = &[Slot::Action, Slot::Params];
 const ACTION_HOOKS_PARAMS: &[Slot] = &[Slot::Action, Slot::Hooks, Slot::Params];
@@ -133,30 +129,11 @@ pub(super) fn tool_result_host(module: &mut Module) {
     ]);
 }
 
-pub(super) fn validation_index(module: &mut Module) {
-    rust_runtime(module);
-    code_table(module, "COMPACTION", index_codes::COMPACTION, false, true);
-    code_table(module, "COMPACTION_STATE", index_codes::COMPACTION_STATE, false, false);
-    code_table(module, "OUTCOME", index_codes::OUTCOME, false, true);
-    code_table(module, "END_FACT", index_codes::END_FACT, false, true);
-    module.line("");
-    verbatim(module, include_str!("providers_core_glue_index.ts.txt"));
-    core_plain("historyValidation", "createHistoryAdmissionIndex", &[], "HistoryAdmissionIndex", "index").emit(module);
-}
-
 pub(super) fn output_schema_tree(module: &mut Module) {
     link(module, false, &[Type("JsonObject"), Type("JsonValue")], "../../primitives/index.ts");
     link(module, false, &[Value("agentGlue")], "../mode/glue.ts");
-    link(module, false, &[Value("canonicalJson")], "./output-schema-facts.ts");
-    verbatim(module, "interface PackedSchema {
-  readonly supported: boolean
-  readonly terminal: 'valid' | 'invalid' | 'unsupported' | undefined
-  readonly words: Float64Array
-  readonly strings: ReadonlyMap<string | undefined, number>
-  readonly hostEquality: boolean
-}");
+    verbatim(module, "export type OutputSchemaVerdict = 'valid' | 'invalid' | 'unsupported'");
     let names = [
-        "canonicalJson",
         "stringify: JSON.stringify",
         "arrayMap: Array.prototype.map",
         "arraySort: Array.prototype.sort",
@@ -166,8 +143,8 @@ pub(super) fn output_schema_tree(module: &mut Module) {
     let tree = |name, params, result, action| agent("outputSchemaTree", name, params, result, action);
     surfaces(module, vec![
         tree("markCapturedOutputSchema", &[("schema", "JsonObject")], "void", "capture"),
-        tree("packSchema", &[("schema", "JsonValue")], "PackedSchema | undefined", "schema"),
-        tree("packValue", &[("value", "JsonValue"), ("schema", "PackedSchema")], "Float64Array | undefined", "data"),
+        tree("checkOutputSchema", &[("schema", "JsonValue"), ("value", "JsonValue")], "OutputSchemaVerdict", "check"),
+        tree("outputSchemaSupported", &[("schema", "JsonValue")], "boolean", "supported"),
     ]);
 }
 
@@ -372,15 +349,12 @@ export interface GrantScope {
 
 pub(super) fn mode_marker(module: &mut Module) {
     link(module, false, &[Value("agentGlue")], "../glue.ts");
-    link(module, false, &[Value("matchesAnswerMarker"), Value("stripAnswerMarker")], "./marker-text.ts");
     link(module, false, &[Value("createMessage"), Type("Message")], "../../../message/index.ts");
     link(module, false, &[Value("canonicalHistoryEntries")], "../../history/history.ts");
     link(module, false, &[Value("indexedTaskChange"), Value("usesRawHistorySnapshots")], "../../history/journal-indexes.ts");
     link(module, false, &[Type("TurnOutcome")], "../../loop/types.ts");
     link(module, false, &[Type("RunAgentOptions"), Type("DeepState")], "../run-agent.ts");
     let names = [
-        "matchesAnswerMarker",
-        "stripAnswerMarker",
         "createMessage",
         "canonicalHistoryEntries",
         "indexedTaskChange",

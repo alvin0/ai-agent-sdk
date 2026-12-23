@@ -9,14 +9,14 @@ impl<J: Js> Session<J> {
         if runtime {
             self.admit("compact")?;
         }
-        js.call(&self.get("lifecycle")?, "assertOpen", &[])?;
+        js.call_static(&self.get("lifecycle")?, "assertOpen", &[])?;
         if !runtime {
             self.admit("compact")?;
         }
         let ledger = self.prepare_compaction(&invocation, runtime)?;
         let result = Rc::new(RefCell::new(js.undefined()));
         let callbacks = self.compaction_callbacks(invocation, ledger, Rc::clone(&result))?;
-        let input = js.record(&[("runtime", js.boolean(runtime))])?;
+        let input = js.record_static(&[("runtime", js.boolean(runtime))])?;
         let pending = self.task("sessionCompactPublic", input, callbacks)?;
         promise(js, |scope| async move {
             scope.wait_result(Ok(pending)).await?;
@@ -40,12 +40,12 @@ impl<J: Js> Session<J> {
                     }
                     "hasHooks" => {
                         return Ok(Value::Bool(
-                            !js.is_undefined(&js.get(&self.get("lifecycle")?, "registry")?),
+                            !js.is_undefined(&js.get_static(&self.get("lifecycle")?, "registry")?),
                         ));
                     }
                     "scope" => {
                         let lifecycle = self.get("lifecycle")?;
-                        let scope = js.call(
+                        let scope = js.call_static(
                             &lifecycle,
                             "createScope",
                             &[
@@ -54,7 +54,7 @@ impl<J: Js> Session<J> {
                                 ledger.clone(),
                             ],
                         )?;
-                        js.set(&lifecycle, "scope", &scope)?;
+                        js.set_static(&lifecycle, "scope", &scope)?;
                     }
                     "bindAccounting" => {
                         self.bind_compaction_accounting(&ledger)?;
@@ -71,7 +71,7 @@ impl<J: Js> Session<J> {
         let js = self.js;
         self.maybe_bind("compactor", "bindCompactionAccounting", ledger.clone())?;
         if !js.is_undefined(&self.get("skillCatalog")?) {
-            let logger = js.opt_get(&js.opt_get(ledger, "modelInvocation")?, "logger")?;
+            let logger = js.opt_get_static(&js.opt_get_static(ledger, "modelInvocation")?, "logger")?;
             self.maybe_bind("skillCatalog", "bindSkillProviderLogger", logger)?;
         }
         Ok(())
@@ -86,7 +86,7 @@ impl<J: Js> Session<J> {
         let js = self.js;
         let session = self.clone();
         let input = invocation.clone();
-        let prepare = js.function(move |_| session.prepare_skills(js.get(&input, "signal")?, js.undefined()))?;
+        let prepare = js.function(move |_| session.prepare_skills(js.get_static(&input, "signal")?, js.undefined()))?;
         let session = self.clone();
         let input = invocation.clone();
         let saved = Rc::clone(&result);
@@ -95,7 +95,7 @@ impl<J: Js> Session<J> {
             let pending = if js.nullish(&compactor) {
                 Ok(js.undefined())
             } else {
-                js.call(&compactor, "compactNow", &[js.get(&input, "signal")?])
+                js.call_static(&compactor, "compactNow", &[js.get_static(&input, "signal")?])
             };
             let saved = Rc::clone(&saved);
             promise(js, |scope| async move {
@@ -106,7 +106,7 @@ impl<J: Js> Session<J> {
         })?;
         let session = self.clone();
         let runtime = js.function(move |_| session.runtime_compaction(&invocation, &ledger, Rc::clone(&result)))?;
-        js.record(&[
+        js.record_static(&[
             ("prepare", prepare),
             ("compact", compact),
             ("compactRuntime", runtime),
@@ -124,15 +124,16 @@ impl<J: Js> Session<J> {
         let session = self.clone();
         let input = invocation.clone();
         let accounting = ledger.clone();
-        let prepare = js.function(move |_| session.prepare_skills(js.get(&input, "signal")?, accounting.clone()))?;
-        let options = js.record(&[
+        let prepare =
+            js.function(move |_| session.prepare_skills(js.get_static(&input, "signal")?, accounting.clone()))?;
+        let options = js.record_static(&[
             ("invocation", invocation.clone()),
             ("accounting", ledger.clone()),
             ("prepare", prepare),
         ])?;
         let compactor = self.get("compactor")?;
         if !js.is_undefined(&compactor) {
-            js.define(&options, "compactor", &compactor)?;
+            js.extend(&options, &[("compactor", compactor.clone())])?;
         }
         let pending = self.hook("runRuntimeCompaction", &[options]);
         promise(js, |scope| async move {

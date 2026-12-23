@@ -14,18 +14,18 @@ import { sessionActivationSnapshot } from "./agent-session-hooks.ts"
 import { waitForHost } from "./run-host-executor.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
-import { hostError, profileStore, sessionDiagnostics } from "./session-bindings.ts"
+import { hostError, sessionDiagnostics } from "./session-bindings.ts"
 import { sessionChannel } from "./run-channels.ts"
 import { type RunCapabilities, sessionTimers, workerTiming, workerTools } from "./run-capabilities.ts"
 import { sessionRequest, toolSchema, sessionTrace, invocationContext, sessionFlags } from "./run-request.ts"
 import { sessionConfig } from "./run-configuration.ts"
 import type { EngineSession } from "./run-ports.ts"
 import { captureResumedSkillActivations } from "./agent-session-skills.ts"
-import { discoverRunSkills } from "./run-skill-discovery.ts"
-import { programQuestion } from "./run-program-question.ts"
-import { programConfig } from "./run-program-capabilities.ts"
+import { prepareSkills } from "./agent-session-skills.ts"
+import { programQuestions } from "./run-user-input-effect.ts"
+import { admitEntry } from "./run-program-capabilities.ts"
 import { programGenerations } from "./run-program-host.ts"
-import { runSpillReader } from "./run-spill-reader.ts"
+import { spillReader } from "./run-spill-reader.ts"
 import { messageOwners, modelRequestLimit, programRequestWidths } from "./run-model-input.ts"
 import { sessionSystemInstructions } from "./agent-session-system-instructions.ts"
 import { ownedMemoryStore } from "./run-memory-store-effect.ts"
@@ -33,7 +33,7 @@ import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration, RuntimeSess
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { isGeneratedControl } from "../../agent/tool/generated-control.ts"
 
-import { programCallbacks, registryTable } from "./run-catalog-capabilities.ts"
+import { registryTable } from "./run-catalog-capabilities.ts"
 import type { AgentDefinition } from "../../agent/define/definition.ts"
 import { validateSessionSnapshot } from "../../agent/define/session/validation.ts"
 import type { AgentSession } from "../../agent/define/session.ts"
@@ -47,21 +47,29 @@ import { observationStart } from "./run-observation-effects.ts"
 import { memberIdentity, runSpanId, runTraceId, turnIdentity } from "./run-entropy.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { agentPolicy } from "./agent-policy.ts"
-import { linkedHistory } from "./run-engine-history.ts"
+import { linkedHistoryHost } from "./run-engine-history.ts"
 import { sharedRunHistory } from "./run-history-handle.ts"
-import { sharedRunMemory } from "./run-memory-handle.ts"
+import { memoryHandles } from "./run-memory-handle.ts"
 import { linkedMemory } from "./run-engine-memory.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"
 import { runEffects, sessionSources } from "./run-engine-effects.ts"
 import { streamDelivery } from "./run-engine-stream.ts"
 import { admissionHost } from "./run-engine.ts"
-import { captureLifecycle } from "./run-lifecycle-wave.ts"
+import { captureLifecycle, performLifecycleWave } from "./run-lifecycle-wave.ts"
 import { driveRunSession, openRunObservation } from "./run-host-executor.ts"
 import { historyPacketMarker } from "./run-engine-history-packet.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { clarificationSchema, selfCheckSchema } from "./run-engine-schema.ts"
-import { performCompaction, performRuntimeCompaction } from "./run-engine-compaction.ts"
-
+import { runStamp } from "./run-model-io.ts"
+import { runModelCursor } from "./run-model-cursor.ts"
+import { applyEffects } from "./run-effect-driver.ts"
+import { estimateUsage } from "./run-usage-estimator.ts"
+import { retainSummaryReplay } from "./encoded-run-history.ts"
+import { LifecycleHookStop } from "./agent-hook-stop.ts"
+import { modelCompactionBudget } from "../../agent/memory/compaction-budget.ts"
+import { snapshotUnsettledModelCall } from "../../runtime/model-call-runtime.ts"
+import { waitForSettlement } from "../../async/index.ts"
+import { ModelError } from "../../errors/model-error.ts"
 
 export type { SessionData } from "./run-ports.ts"
 
@@ -103,17 +111,19 @@ function capabilities() {
     },
     AgentMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
     observerRuns, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
-    ...profileStore(), ...admissionHost(),
+    ...admissionHost(),
     validateSessionSnapshot, captureResumedSkillActivations, captureLifecycle, sessionConfig,
     ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
-    isGeneratedControl, registryTable, runSpillReader, sharedRunHistory, sharedRunMemory, linkedMemory,
-    linkedHistory, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
-    runAbortScope, streamDelivery, consumeWithObserver, discoverRunSkills, performRuntimeCompaction,
+    isGeneratedControl, registryTable, spillReader, sharedRunHistory, memoryHandles, linkedMemory,
+    linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
+    runAbortScope, streamDelivery, consumeWithObserver, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
-    sessionRequest, sessionTrace, invocationContext, sessionFlags, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestion, programConfig,
-    programGenerations, programCallbacks, modelRequestLimit,
+    sessionRequest, sessionTrace, invocationContext, sessionFlags, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestions, admitEntry,
+    programGenerations, modelRequestLimit,
     ownedMemoryStore, sessionSources,
-    observationStart, historyPacketMarker, deepFreeze, performCompaction,
+    observationStart, historyPacketMarker, deepFreeze,
+    runStamp, runModelCursor, applyEffects, estimateUsage, retainSummaryReplay, LifecycleHookStop, performLifecycleWave,
+    modelCompactionBudget, snapshotUnsettledModelCall, waitForSettlement, ModelError,
     memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, checkRunPublication, reportedFailure,
     findTool: (tools: ToolDefinition[], name: string) => tools.find(tool => tool.name === name),
     toolNames: (order: string[], groups: Record<string, ToolDefinition[]>) => order.flatMap(key => groups[key]!).map(tool => tool.name),
@@ -138,6 +148,7 @@ function capabilities() {
       return slots
     },
     messageOwners, get runEffects() { return runEffects }, workerTools, workerTiming, sessionTimers, transport,
+    ignore() {},
     async adopt(call: () => unknown) { return call() },
     async follow(start: () => unknown, resume: () => unknown) { await start(); return resume() },
     queue(attached: object, empty: string) {

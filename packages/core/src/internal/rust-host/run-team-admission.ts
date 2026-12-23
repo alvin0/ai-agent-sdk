@@ -53,8 +53,8 @@ export function openManaged(options: ManagedAgentTeamOptions, delivery: ReturnTy
   const managedOpen = {
     available: available && delivery !== undefined, keys: Object.keys(options), registry: hasRunEngineAdapterLookup(options.registry),
     lead: options.lead && definition(options.lead), worker: options.workerTemplate && definition(options.workerTemplate),
-    leadSession: memberSessionSnapshot({ ...options.leadSessionOptions, registry: options.registry }, runtime),
-    workerSession: memberSessionSnapshot({ registry: options.registry }, runtime),
+    leadSession: memberSessionSnapshot({ ...options.leadSessionOptions, registry: options.registry }),
+    workerSession: memberSessionSnapshot({ registry: options.registry }),
     leadName: options.leadName, shared: shared !== undefined, previous: previous !== undefined,
     customSend: shared?.sendMessage !== (previous ?? prototype).sendMessage,
     customCancel: shared?.cancel !== (previous ?? prototype).cancel,

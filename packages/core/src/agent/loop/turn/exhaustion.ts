@@ -4,7 +4,6 @@ import { agentGlue } from '../../mode/glue.ts'
 import type { ExhaustedBudget } from '../types.ts'
 import type { RoundResult } from './types.ts'
 import type { ToolCallsOutcome } from '../schedule-host.ts'
-import { repeatKey } from './repetition.ts'
 import type { TurnState } from './state.ts'
 import type { prepareDispatch } from './dispatch-preparation.ts'
 import { reportReserve } from './report-budget.ts'
@@ -18,7 +17,6 @@ type Context = Pick<TurnState, 'modelCallReports' | 'bounds' | 'maxTotalTokens' 
 const hooks = {
   agentPolicy,
   reportReserve,
-  repeatKey,
 }
 export function assessExhaustion(c: Context): {
   exhausted: ExhaustedBudget | undefined;

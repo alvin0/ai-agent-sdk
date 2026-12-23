@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn continuation<J: Js>(js: J, result: J::Value) -> JsResult<J> {
-    if js.equal(&js.get(&result, "isError")?, &js.boolean(true))
+    if js.equal(&js.get_static(&result, "isError")?, &js.boolean(true))
         | js.truthy(&js.call_static(
             &live(js, "Object")?,
             "hasOwn",
@@ -22,7 +22,7 @@ fn returned<J: Js>(js: J, value: J::Value) -> JsResult<J> {
 
 fn diagnostic<J: Js>(js: J, [block, _, _]: [J::Value; 3]) -> JsResult<J> {
     if matches(js, &block, "type", "text")? {
-        js.get(&block, "text")
+        js.get_static(&block, "text")
     } else {
         Ok(js.string(label("/callbacks/emptyBlock")))
     }
@@ -36,7 +36,7 @@ fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
     }
     let replace = matches(js, &verdict, "kind", "replace")?;
     let text = |key| {
-        js.call(
+        js.call_static(
             &js.get(&verdict, key)?,
             "map",
             &[js.entry("tool-diagnostic", diagnostic)?],
@@ -45,11 +45,11 @@ fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
     let output = if !replace {
         let message = text("feedback")?;
         let block = js.record_static(&[("kind", js.string("block")), ("messageText", message)])?;
-        optional(js, &block, "code", js.get(&verdict, "code")?)?;
-        js.define(&block, "feedback", &js.get(&verdict, "feedback")?)?;
+        optional(js, &block, "code", js.get_static(&verdict, "code")?)?;
+        js.extend(&block, &[("feedback", js.get_static(&verdict, "feedback")?)])?;
         block
     } else {
-        let message = if js.truthy(&js.get(&js.get_object_static(&state, "input")?, "isError")?) {
+        let message = if js.truthy(&js.get_static(&js.get_object_static(&state, "input")?, "isError")?) {
             text("content")?
         } else {
             js.undefined()
@@ -57,10 +57,10 @@ fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
         let replaced = js.record_static(&[
             ("kind", js.string("replace")),
             ("messageText", message),
-            ("content", js.get(&verdict, "content")?),
+            ("content", js.get_static(&verdict, "content")?),
         ])?;
-        if !js.is_undefined(&js.get(&verdict, "meta")?) {
-            js.define(&replaced, "meta", &js.get(&verdict, "meta")?)?;
+        if !js.is_undefined(&js.get_static(&verdict, "meta")?) {
+            js.extend(&replaced, &[("meta", js.get_static(&verdict, "meta")?)])?;
         }
         replaced
     };
@@ -74,20 +74,20 @@ fn finish<J: Js>(js: J, [state, review, _]: [J::Value; 3]) -> JsResult<J> {
     }
     let call = js.get_object_static(&state, "context")?;
     let fields = js.record_static(&[
-        ("toolCallId", js.get(&call, "callId")?),
-        ("toolName", js.get(&call, "toolName")?),
-        ("args", js.get(&call, "args")?),
-        ("turn", js.get(&call, "turn")?),
-        ("step", js.get(&call, "step")?),
+        ("toolCallId", js.get_static(&call, "callId")?),
+        ("toolName", js.get_static(&call, "toolName")?),
+        ("args", js.get_static(&call, "args")?),
+        ("turn", js.get_static(&call, "turn")?),
+        ("step", js.get_static(&call, "step")?),
         ("result", js.get_object_static(&state, "result")?),
     ])?;
-    let signal = js.get(&call, "signal")?;
-    optional(js, &fields, "parentCallId", js.get(&call, "parentCallId")?)?;
+    let signal = js.get_static(&call, "signal")?;
+    optional(js, &fields, "parentCallId", js.get_static(&call, "parentCallId")?)?;
     let start = js.get_object_static(&state, "startedAt")?;
     let end = if js.is_undefined(&start) {
         js.undefined()
     } else {
-        js.call(&js.global_value("performance")?, "now", &[])?
+        js.call_static(&js.global_value("performance")?, "now", &[])?
     };
     let clock = js.record_static(&[("start", start), ("end", end)])?;
     let payload = js.record_static(&[("fields", fields), ("toolClock", clock)])?;
@@ -96,11 +96,10 @@ fn finish<J: Js>(js: J, [state, review, _]: [J::Value; 3]) -> JsResult<J> {
         &js.undefined(),
         &[wave, payload, signal],
     )?;
-    js.call(&state, "publish", &[review, output])
+    js.call_static(&state, "publish", &[review, output])
 }
 
 pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let indexes = js.elements(&js.get_object_static(&state, "indexes")?)?;
     if indexes.is_empty() {
         if js.is_undefined(&js.get_object_static(&state, "wave")?) {
@@ -116,7 +115,7 @@ pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
         );
     }
     let input = continuation(js, js.get_object_static(&state, "result")?)?;
-    js.set(&state, "input", &input)?;
+    js.set_static(&state, "input", &input)?;
     let context = js.get_object_static(&state, "context")?;
     let policies = js.get_object_static(&state, "policies")?;
     let mut next = js.entry("tool-default-review", |js, _| {
@@ -125,7 +124,7 @@ pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     next = js.call_static(&state, "wrapDefault", &[next])?;
     for index in indexes.into_iter().rev() {
         let policy = at(js, &policies, &index)?;
-        let hook = js.opt_get(&policy, "after")?;
+        let hook = js.opt_get_static(&policy, "after")?;
         if js.is_undefined(&hook) {
             return Err(js.error("Error", missing("after")));
         }
@@ -159,6 +158,6 @@ pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
             ("error", js.number(js.numeric(&length).unwrap_or_default() - 1.)),
         ])
     })?;
-    let pending = js.call(&state, "observe", &[next, accepted, failure])?;
-    js.call(&pending, "then", &[bind_shared(js, "tool-finish", &state, finish)?])
+    let pending = js.call_static(&state, "observe", &[next, accepted, failure])?;
+    js.call_static(&pending, "then", &[bind_shared(js, "tool-finish", &state, finish)?])
 }

@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import * as policies from '../../../packages/core/src/internal/rust-host/agent-policy.ts'
 import { waitDeadline } from '../../../packages/core/src/internal/rust-host/run-team-limits.ts'
 import { agentPolicy } from '../../../packages/core/src/internal/rust-host/agent-policy.ts'
-import { workerGuards, overlayFacts, captureWorkerSetup } from '../../../packages/core/src/internal/rust-host/run-worker-setup.ts'
+import { workerGuards, overlayFacts, captureWorkerSetup } from '../helpers/team-setup-ops.ts'
 import {
   controlScope, memberCallScope, peerScope, workerAdmissionScope, workerCallScope,
 } from '../../../packages/core/src/internal/rust-host/run-team-scopes.ts'
@@ -225,14 +225,14 @@ it('keeps the first queued resolver and rejects the second with its Rust queue e
 
 it('waits for all setup receipts but races only live named wait callbacks in target order', async () => {
   const signal = new AbortController().signal
-  const names = new Map([[2, 'second'], [3, 'third']])
+  const capabilities = new Map([[2, { worker: { name: 'second' } }], [3, { worker: { name: 'third' } }]])
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
   const waits = managedTeamGlue<{
     waitForSetups(ids: number[], signal: AbortSignal): Promise<void>
     publicWaitMember(callback: (name: string) => Promise<void>): (ids: number[], ms: null, signal: AbortSignal) => Promise<void>
   }>("managedFlow", ["waits", { ensureSetup: (id: number) => id === 2 ? pending : Promise.reject(new Error("setup")),
-    pendingFor: () => undefined, nameOf: (id: number) => names.get(id), ignore() {}, steering: undefined }])
+    capabilities, ignore() {}, steering: undefined }])
   const done = vi.fn()
   const setups = waits.waitForSetups([1, 2], signal).then(done)
   const seen: string[] = []

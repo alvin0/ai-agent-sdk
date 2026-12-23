@@ -7,7 +7,7 @@ impl<J: Js> Scheduler<J> {
         let js = self.js;
         let now = self.callback(move |queue, _| queue.platform("monotonicNow"))?;
         self.set("pacing", self.construct("ExporterPacing", std::slice::from_ref(&now))?)?;
-        let host = js.record(&[
+        let host = js.record_static(&[
             (
                 "canDrain",
                 self.callback(move |queue, _| Ok(js.boolean(queue.can_drain()?)))?,
@@ -83,7 +83,7 @@ impl<J: Js> Scheduler<J> {
         let js = self.js;
         let run = self.call("tail", "then", &[work])?;
         let noop = js.function(move |_| Ok(js.undefined()))?;
-        self.set("tail", js.call(&run, "then", &[noop.clone(), noop])?)?;
+        self.set("tail", js.call_static(&run, "then", &[noop.clone(), noop])?)?;
         Ok(run)
     }
 
@@ -94,11 +94,15 @@ impl<J: Js> Scheduler<J> {
         let work = callback_with(js, &data, |js, data, _| {
             let queue = Self {
                 js,
-                state: js.get(&data, "0")?,
+                state: js.get_static(&data, "0")?,
             };
             queue.queue_foreground(-1.0)?;
-            let targets = js.get(&data, "1")?;
-            let mode = Flush::new(js, [js.get(&data, "2")?, js.get(&data, "3")?, js.undefined()], false)?;
+            let targets = js.get_static(&data, "1")?;
+            let mode = Flush::new(
+                js,
+                [js.get_static(&data, "2")?, js.get_static(&data, "3")?, js.undefined()],
+                false,
+            )?;
             promise(
                 js,
                 |scope| async move { queue.flush_once(targets, &mode, &scope).await },
@@ -161,7 +165,7 @@ impl<J: Js> Scheduler<J> {
             if self.js_number(&self.index(targets.len())) >= limit {
                 break;
             }
-            targets.extend(js.elements(&js.get(task, "entries")?)?);
+            targets.extend(js.elements(&js.get_static(task, "entries")?)?);
             included += 1;
         }
         self.set("moreRetained", js.boolean(included < retained.len()))?;
@@ -185,7 +189,7 @@ impl<J: Js> Scheduler<J> {
 
     fn task_has_eligible(&self, task: &J::Value) -> JsResult<J, bool> {
         let js = self.js;
-        for entry in js.elements(&js.get(task, "entries")?)? {
+        for entry in js.elements(&js.get_static(task, "entries")?)? {
             let pending = self.call("pending", "get", &[entry])?;
             if js.nullish(&pending) {
                 continue;

@@ -4,7 +4,7 @@ import { agentPolicy } from '../../internal/rust-host/agent-policy.ts'
 import type { ToolDefinition, ToolExecutionResult } from '../tool/definition.ts'
 import { publicToolException, TOOL_ERROR_CODES, ToolError } from '../tool/errors.ts'
 import { captureProgramGrants, type NestedToolDescriptor, type ProgramGrant } from '../tool/nested.ts'
-import { outputSchemaSupported } from '../tool/output-schema.ts'
+import { outputSchemaSupported } from '../tool/output-schema-tree.ts'
 import { messageOf } from './tool-call-support.ts'
 import { agentGlue } from '../mode/glue.ts'
 const hooks = () => ({ agentPolicy, captureProgramGrants, outputSchemaSupported, ToolError, TOOL_ERROR_CODES, publicToolException, messageOf })

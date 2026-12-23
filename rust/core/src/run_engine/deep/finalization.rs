@@ -12,7 +12,7 @@ pub(super) struct Window {
 
 struct Forced {
     answer: String,
-    message: Option<Message>,
+    message: Option<std::sync::Arc<Message>>,
     /// The journal prefix predates the confirmation prompt.
     first_new_message: usize,
 }
@@ -79,7 +79,10 @@ impl AgentRun {
             .rev()
             .find(|message| message.role == "assistant")
             .cloned();
-        let remembered = message.as_ref().and_then(super::answer::message_id).map(str::to_owned);
+        let remembered = message
+            .as_deref()
+            .and_then(super::answer::message_id)
+            .map(str::to_owned);
         if remembered.is_some() {
             run.gate.keep_draft(self.text.to_string(), run.generation);
             run.draft_id = remembered;
@@ -136,16 +139,16 @@ impl AgentRun {
     fn restore_forced_answer(
         &mut self,
         step: &mut Step,
-        original: Message,
+        original: std::sync::Arc<Message>,
         first_new_message: usize,
     ) -> Result<(), Fault> {
         use crate::run_engine::{Event, HistoryEvent, protocol::HistoryTarget};
         let last_message = self.history.iter().rev().find(|message| message.role == "assistant");
-        if last_message.and_then(super::answer::message_id) == super::answer::message_id(&original) {
+        if last_message.and_then(|row| super::answer::message_id(row)) == super::answer::message_id(&original) {
             return Ok(());
         }
         let source = original.extra.get("source").cloned().ok_or(Fault::InvalidModelOutput)?;
-        let replacement = self.message("assistant", original.content, source);
+        let replacement = self.message("assistant", original.content.clone(), source);
         let mut targets = Vec::new();
         let mut position = None;
         for (index, message) in self.history.iter().enumerate().skip(first_new_message) {
@@ -168,7 +171,6 @@ impl AgentRun {
             step.replacements
                 .push((step.history.len(), HistoryTarget::VisibleSet(targets)));
         }
-        let replacement = std::sync::Arc::new(replacement);
         step.history.push(HistoryEvent::Assistant {
             message: replacement.clone(),
             usage: None,

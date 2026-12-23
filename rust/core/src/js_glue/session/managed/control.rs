@@ -31,21 +31,19 @@ impl<J: Js> Live<J> {
         )?;
         self.put("grants", grants)?;
         let lead = self.get("lead")?;
-        self.host(
-            "attachTeamCatalog",
-            &[
-                lead.clone(),
-                js.get_static(&bound, "catalog")?,
-                js.get_static(&bound, "leadControl")?,
-                self.get("allowed")?,
-                self.get("progress")?,
-            ],
-        )?;
+        let catalog = js.record_static(&[
+            ("entries", js.get_static(&bound, "catalog")?),
+            ("execute", js.get_static(&bound, "leadControl")?),
+            ("allowed", self.get("allowed")?),
+            ("progress", self.get("progress")?),
+        ])?;
+        self.team.map("attached", "set", &[lead.clone(), catalog])?;
         self.put(
             "driveMember",
-            self.host(
-                "bindDrive",
+            js.bind_private(
+                &js.get_static(&self.team.host, "driveManagedMember")?,
                 &[
+                    js.undefined(),
                     lead.clone(),
                     self.field("admission", "observation")?,
                     self.field("grants", "sessionTools")?,
@@ -76,7 +74,7 @@ impl<J: Js> Live<J> {
         ])
     }
     fn parse_board(&self, _: &[J::Value]) -> JsResult<J> {
-        self.team.js.opt_get(&self.get("board")?, "parse")
+        self.team.js.opt_get_static(&self.get("board")?, "parse")
     }
     fn has_slot(&self, a: &[J::Value]) -> JsResult<J> {
         self.method("capabilities", "has", &[self.arg(a, 0)])
@@ -96,10 +94,10 @@ impl<J: Js> Live<J> {
         )?;
         let wake = js.get_static(&bound, "wake")?;
         self.put("wakeLead", wake.clone())?;
-        let sinks = js.record(&[
+        let sinks = js.record_static(&[
             ("cancel", js.get_static(&bound, "cancel")?),
             ("ready", js.get_static(&bound, "ready")?),
-            ("forget", self.get("forget")?),
+            ("forget", self.bind(&[], Self::forget)?),
             ("progress", self.field("progress", "perform")?),
             ("leadInvocation", self.get("leadInvocation")?),
             ("wakeLead", wake),
@@ -128,7 +126,7 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let id = self.arg(a, 0);
         if js.equal(&id, &self.get("leadId")?) {
-            return js.record(&[
+            return js.record_static(&[
                 ("hooks", self.host("sessionHooks", &[self.get("lead")?])?),
                 ("conversationId", self.field("lead", "conversationId")?),
             ]);
@@ -144,9 +142,9 @@ impl<J: Js> Live<J> {
         let hooks = if js.nullish(&prepared) {
             js.undefined()
         } else {
-            js.get_static(&js.get(&prepared, "catalog")?, "lifecycle")?
+            js.get_static(&js.get_static(&prepared, "catalog")?, "lifecycle")?
         };
-        js.record(&[
+        js.record_static(&[
             ("hooks", hooks),
             ("conversationId", conversation),
             ("agentId", agent),
@@ -174,11 +172,15 @@ impl<J: Js> Live<J> {
     }
     async fn do_wait_group(self, job: super::Scope<J>, ids: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let tasks = self.call("pendingGroup", &[ids])?;
-        if js.truthy(&js.call(&tasks, "includes", &[js.undefined()])?) {
-            return self.failure("worker");
+        let mut tasks = Vec::new();
+        for id in js.elements(&ids)? {
+            let pending = self.pending(&id)?;
+            if js.is_undefined(&pending) {
+                return self.failure("worker");
+            }
+            tasks.push(pending);
         }
-        let wait = self.wait(self.all("allSettled", tasks)?, signal.clone())?;
+        let wait = self.wait(self.all("allSettled", js.array(&tasks)?)?, signal.clone())?;
         job.wait_result(Ok(wait)).await?;
         if js.truthy(&self.field("deliveries", "size")?) {
             let wait = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal)?;
@@ -217,7 +219,7 @@ impl<J: Js> Live<J> {
                 signal = self.stopped()?;
             }
             let id = self.sender(&self.arg(a, 0))?;
-            let req = js.record(&[("target", self.arg(a, 1)), ("message", self.arg(a, 2))])?;
+            let req = js.record_static(&[("target", self.arg(a, 1)), ("message", self.arg(a, 2))])?;
             self.control(&[
                 id,
                 self.get("mail")?,
@@ -239,7 +241,7 @@ impl<J: Js> Live<J> {
             ],
         );
         if action == Route::Closed {
-            return js.call(
+            return js.call_static(
                 &js.global_value("Promise")?,
                 "reject",
                 &[js.get_static(&self.stopped()?, "reason")?],
@@ -250,10 +252,10 @@ impl<J: Js> Live<J> {
         self.method("controls", "add", from_ref(&operation))?;
         let cleanup = self.bind(&[operation.clone(), scope], |s, a| {
             s.method("controls", "delete", &[s.arg(a, 0)])?;
-            s.team.js.call(&s.arg(a, 1), "dispose", &[])?;
+            s.team.js.call_static(&s.arg(a, 1), "dispose", &[])?;
             s.empty()
         })?;
-        js.call(&operation, "finally", &[cleanup])
+        js.call_static(&operation, "finally", &[cleanup])
     }
     fn execute_control(&self, a: &[J::Value], action: Route, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -267,7 +269,7 @@ impl<J: Js> Live<J> {
                 let name = if lead {
                     self.get("leadName")?
                 } else {
-                    js.get_static(&js.get(&self.slot(&id)?, "worker")?, "name")?
+                    js.get_static(&js.get_static(&self.slot(&id)?, "worker")?, "name")?
                 };
                 self.method(
                     "board",
@@ -308,7 +310,7 @@ impl<J: Js> Live<J> {
                 job.wait_result(Ok(task)).await
             }
             .await;
-            js.call(&scope, "dispose", &[])?;
+            js.call_static(&scope, "dispose", &[])?;
             result?;
             s.empty()
         })

@@ -2,7 +2,7 @@
 //! payloads detached into bounded JSON or dropped when they cannot be.
 
 use super::super::{Js, JsResult};
-use super::hook;
+use super::{hook, public_message};
 
 /// `{ type, callId, provider, name, status, input?, output? }` for one native tool call.
 pub(super) fn native_tool_event<J: Js>(js: J, hooks: &J::Value, call: J::Value, provider: J::Value) -> JsResult<J> {
@@ -11,7 +11,7 @@ pub(super) fn native_tool_event<J: Js>(js: J, hooks: &J::Value, call: J::Value, 
     let output = if empty {
         js.undefined()
     } else {
-        let content = hook(js, hooks, "publicContent", &[js.get(&call, "content")?])?;
+        let content = public_message::content(js, &js.get(&call, "content")?)?;
         payload(js, hooks, content)?
     };
     let id = js.get(&call, "id")?;

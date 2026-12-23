@@ -11,15 +11,11 @@ export function sessionBinding<T>(snapshot: object | "errors"): T {
   return JSON.parse(requireRustRuntime().sessionHost(JSON.stringify(snapshot))) as T
 }
 
-type Diagnostics = Record<"stopped" | "hookReplacement" | "modelReceipt", string> & Record<"lead" | "team" | "managed" | "compact" | "reset" | "closing" | "continuation" | "logger" | "catalog" | "toolSlot" | "missingReplay" | "width" | "slot" | "number", Diagnostic>
+type Diagnostics = Record<"lead" | "team" | "managed" | "compact" | "reset" | "closing" | "continuation" | "logger" | "catalog" | "toolSlot", Diagnostic>
 let diagnostics: Diagnostics | undefined
 
 export function sessionDiagnostics(): Diagnostics {
   return diagnostics ??= JSON.parse(requireRustRuntime().sessionHost('"errors"')) as Diagnostics
-}
-
-export function summaryTimer(ms: number): { duration: number; message: string } {
-  return JSON.parse(requireRustRuntime().sessionHost(JSON.stringify({ summaryTimer: { ms } })))
 }
 
 export type Diagnostic = { kind: keyof typeof classes; message: string; code?: string }
@@ -85,9 +81,6 @@ const replacements = new WeakMap<AgentSession, Partial<Profile>>()
 export function profileStore() {
   return { replacements, profiles, managedOptions, workerProfiles, sessionBinding, noop: NOOP_OBSERVATION_PORT,
     aroundFlags: (options: AgentSessionOptions) => options.interceptors?.map(policy => policy.around !== undefined) }
-}
-export function captureProfile(definition: Definition, options: AgentSessionOptions): object {
-  return sessionFlow(profileStore, "profileFacts", definition, options)
 }
 export function sessionProfile(owner: AgentSession): Profile {
   return sessionFlow(profileStore, "profile", owner)

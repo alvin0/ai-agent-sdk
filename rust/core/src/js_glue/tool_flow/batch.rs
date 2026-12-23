@@ -6,7 +6,6 @@ fn abort<J: Js>(js: J, scope: &J::Value, reason: J::Value) -> JsResult<J> {
 }
 
 pub(in crate::js_glue) fn drain<J: Js>(js: J, [state, receipt, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let handles = js.get_object_static(&state, "leases")?;
     let scope = js.get_object_static(&handles, "scopeHandle")?;
     let scoped = !js.is_undefined(&scope);
@@ -44,7 +43,6 @@ pub(in crate::js_glue) fn drain<J: Js>(js: J, [state, receipt, _]: [J::Value; 3]
 }
 
 pub(in crate::js_glue) fn dispose<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let scope = js.call_static(&js.get_object_static(&state, "leases")?, "scope", &[])?;
     if !js.is_undefined(&scope) {
         let aborted = js.truthy(&js.get_object_static(&js.get_object_static(&scope, "signal")?, "aborted")?);
@@ -61,7 +59,6 @@ pub(in crate::js_glue) fn dispose<J: Js>(js: J, [state, _, _]: [J::Value; 3]) ->
 }
 
 pub(in crate::js_glue) fn publish<J: Js>(js: J, [s, slot, outcome]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let owner = js.get_object_static(&s, "owner")?;
     let handles = js.get_object_static(&owner, "leases")?;
     let programs = js.get_object_static(&handles, "programs")?;
@@ -95,7 +92,6 @@ pub(in crate::js_glue) fn publish<J: Js>(js: J, [s, slot, outcome]: [J::Value; 3
 }
 
 pub(in crate::js_glue) fn take_slot<J: Js>(js: J, [started, slot, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let key = std::slice::from_ref(&slot);
     let task = js.call_static(&started, "get", key)?;
     if js.is_undefined(&task) {
@@ -106,7 +102,6 @@ pub(in crate::js_glue) fn take_slot<J: Js>(js: J, [started, slot, _]: [J::Value;
 }
 
 pub(in crate::js_glue) fn wave<J: Js>(js: J, [timer, run, state]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let pending = js.call_static(&timer, "read", &[run, js.get_object_static(&state, "hold")?])?;
     if js.is_instance(&pending, &live(js, "Promise")?)? {
         let finish = bind_shared(js, "tool-wave-done", &state, wave_done)?;
@@ -129,7 +124,7 @@ fn wave_done<J: Js>(js: J, [state, reply, _]: [J::Value; 3]) -> JsResult<J> {
         js.call_static(&handles, "forget", &key)?;
     }
     if matches!(action, "expirePolicy" | "expireReview") {
-        return js.record(&[
+        return js.record_static(&[
             ("kind", js.string("toolDeadline")),
             ("id", js.get_object_static(&state, "id")?),
         ]);

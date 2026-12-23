@@ -8,6 +8,7 @@ mod control_wait;
 mod effects;
 mod lifetime;
 mod mail;
+mod members;
 pub(super) mod peers;
 pub(super) mod ports;
 mod progress;
@@ -30,10 +31,9 @@ struct Team<J: Js> {
 }
 
 pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let host = js.get(args, "0")?;
+    let host = js.get_static(args, "0")?;
     let completions = Channel::new(js, js.get_static(&host, "awaitProviderEffect")?)?;
     js.variadic(&host, move |js, host, args| {
-        js.prefer_named_properties();
         let [op, owner, rest @ ..] = args else {
             return Err(js.error("TypeError", "Missing managed team arguments"));
         };
@@ -69,9 +69,9 @@ impl<J: Js> Team<J> {
         let js = self.js;
         let runtime = self.host("requireRustRuntime", &[])?;
         let captured = self.host("captureManaged", std::slice::from_ref(&source))?;
-        let options = js.get(&captured, "options")?;
-        let team = js.opt_get(&options, "team")?;
-        let constructor = js.get(&self.host, "AgentTeam")?;
+        let options = js.get_static(&captured, "options")?;
+        let team = js.opt_get_static(&options, "team")?;
+        let constructor = js.get_static(&self.host, "AgentTeam")?;
         let shared = js.is_instance(&team, &constructor)?;
         let (surface, previous, delivery) = if shared {
             let arg = std::slice::from_ref(&team);
@@ -97,15 +97,19 @@ impl<J: Js> Team<J> {
                 delivery.clone(),
                 surface.clone(),
                 previous.clone(),
-                js.get(&constructor, "prototype")?,
-                js.boolean(!js.is_undefined(&js.get(&runtime, "TeamSessionEngine")?)),
+                js.get_static(&constructor, "prototype")?,
+                js.boolean(!js.is_undefined(&js.get_static(&runtime, "TeamSessionEngine")?)),
             ],
         )?;
         let live = Live {
             team: self.clone(),
-            state: self.host("handles", &[plan, surface.clone(), previous, delivery])?,
+            state: self.open_state(plan, [surface.clone(), previous, delivery])?,
         };
-        let state = live.initialize(owner, source, (&captured, js.get(&runtime, "TeamSessionEngine")?))?;
+        let state = live.initialize(
+            owner,
+            source,
+            (&captured, js.get_static(&runtime, "TeamSessionEngine")?),
+        )?;
         self.map("managed", "set", &[owner.clone(), state])?;
         if shared {
             self.map("reusable", "delete", &[surface])?;
@@ -114,7 +118,7 @@ impl<J: Js> Team<J> {
     }
     fn invalid(&self, reason: &str) -> JsResult<J> {
         let js = self.js;
-        let labels = js.get(&self.host("queueBindings", &[])?, "facade")?;
+        let labels = js.get_static(&self.host("queueBindings", &[])?, "facade")?;
         Err(js.error("TypeError", &js.text(&js.get(&labels, reason)?).unwrap_or_default()))
     }
     fn execute(&self, owner: &J::Value, op: &J::Value, args: &[J::Value]) -> JsResult<J> {
@@ -129,7 +133,7 @@ impl<J: Js> Team<J> {
         if matches!(name.as_str(), "spawn" | "awaitWorker") {
             let live = Live {
                 team: self.clone(),
-                state: js.get(&state, "live")?,
+                state: js.get_static(&state, "live")?,
             };
             let result = if name == "spawn" {
                 live.spawn(args)
@@ -139,7 +143,7 @@ impl<J: Js> Team<J> {
             return result.or_else(|error| js.adopt_result(|| Err(error)));
         }
         if name == "live"
-            || !js.truthy(&js.call(&js.global_value("Object")?, "hasOwn", &[state.clone(), op.clone()])?)
+            || !js.truthy(&js.call_static(&js.global_value("Object")?, "hasOwn", &[state.clone(), op.clone()])?)
         {
             return self.invalid("command");
         }
@@ -196,7 +200,6 @@ impl<J: Js> Live<J> {
         self.team
             .js
             .bind_slots(&self.team.host, handles, move |js, host, args| {
-                js.prefer_named_properties();
                 let [state, rest @ ..] = args else {
                     return Err(js.error("TypeError", "Missing managed callback state"));
                 };
@@ -252,12 +255,6 @@ impl<J: Js> Live<J> {
         }
         self.policy("teamPortFacadeError", js.array(&[js.string("worker"), name.clone()])?)
     }
-    fn slot(&self, id: &J::Value) -> JsResult<J> {
-        self.method("capabilities", "get", from_ref(id))
-    }
-    fn pending(&self, id: &J::Value) -> JsResult<J> {
-        self.call("pendingFor", from_ref(id))
-    }
     fn task<F, Fut>(&self, run: F) -> JsResult<J>
     where
         F: FnOnce(Self, Scope<J>) -> Fut,
@@ -268,7 +265,7 @@ impl<J: Js> Live<J> {
     }
     fn ignore(&self, pending: &J::Value) -> JsResult<J, ()> {
         let js = self.team.js;
-        js.call(pending, "catch", &[self.get("ignore")?])?;
+        js.call_static(pending, "catch", &[self.get("ignore")?])?;
         Ok(())
     }
     fn frozen(&self, v: J::Value) -> JsResult<J> {

@@ -47,19 +47,19 @@ pub(super) fn handle<J: Js>(js: J, host: J::Value, hooks: J::Value) -> JsResult<
         usage: RefCell::default(),
         first_output: Cell::default(),
     });
-    let handle = js.record(&[
+    let handle = js.record_static(&[
         ("runId", call.get("runId")?),
         ("modelCallId", call.get("modelCallId")?),
         ("report", report),
     ])?;
-    let prototype = js.get(&call.hooks, "asyncGeneratorPrototype")?;
+    let prototype = js.get_static(&call.hooks, "asyncGeneratorPrototype")?;
     let available = Cell::new(Some(call));
     let open = js.function(move |_| match available.take() {
         Some(call) => iterator::create(call),
         None => iterator::unavailable(js, prototype.clone()),
     })?;
-    let property = js.record(&[("value", open), ("enumerable", js.boolean(true))])?;
-    js.call(
+    let property = js.record_static(&[("value", open), ("enumerable", js.boolean(true))])?;
+    js.call_static(
         &js.global_value("Object")?,
         "defineProperty",
         &[handle.clone(), async_iterator(js)?, property],
@@ -68,7 +68,7 @@ pub(super) fn handle<J: Js>(js: J, host: J::Value, hooks: J::Value) -> JsResult<
 }
 
 pub(super) fn snapshot<J: Js>(js: J, map: J::Value, iterator: J::Value) -> JsResult<J> {
-    let read = js.call(&map, "get", &[iterator])?;
+    let read = js.call_static(&map, "get", &[iterator])?;
     if js.is_undefined(&read) {
         return Ok(read);
     }
@@ -80,11 +80,11 @@ fn async_iterator<J: Js>(js: J) -> JsResult<J> {
 }
 
 fn timestamp<J: Js>(js: J) -> JsResult<J> {
-    js.call(&js.new_instance("Date", &[])?, "toISOString", &[])
+    js.call_static(&js.new_instance("Date", &[])?, "toISOString", &[])
 }
 
 fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Object")?, "freeze", &[value])
+    js.call_static(&js.global_value("Object")?, "freeze", &[value])
 }
 
 impl<J: Js> Call<J> {
@@ -126,7 +126,7 @@ impl<J: Js> Call<J> {
         let js = self.js;
         freeze(
             js,
-            js.record(&[
+            js.record_static(&[
                 ("type", js.string(kind)),
                 ("message", message),
                 ("code", js.string(code)),
@@ -137,21 +137,23 @@ impl<J: Js> Call<J> {
     fn record_chunk(&self, chunk: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let accounting = self.get("accounting")?;
-        if (self.first_output.get().is_none() || js.truthy(&js.get(&accounting, "awaitingFirstOutput")?))
-            && js.text(&js.get(chunk, "type")?).is_some_and(|kind| call_output(&kind))
+        if (self.first_output.get().is_none() || js.truthy(&js.get_static(&accounting, "awaitingFirstOutput")?))
+            && js
+                .text(&js.get_static(chunk, "type")?)
+                .is_some_and(|kind| call_output(&kind))
         {
             let now = self.now()?;
             if self.first_output.get().is_none() {
                 self.first_output.set(Some(now));
             }
-            js.call(&accounting, "markFirstOutput", &[js.number(now)])?;
+            js.call_static(&accounting, "markFirstOutput", &[js.number(now)])?;
         }
-        if self.is(&js.get(chunk, "type")?, "usage") {
-            self.usage.replace(Some(js.get(chunk, "usage")?));
-            js.call(&accounting, "recordUsage", &[js.get(chunk, "usage")?])?;
+        if self.is(&js.get_static(chunk, "type")?, "usage") {
+            self.usage.replace(Some(js.get_static(chunk, "usage")?));
+            js.call_static(&accounting, "recordUsage", &[js.get_static(chunk, "usage")?])?;
         }
-        if self.is(&js.get(chunk, "type")?, "finish") {
-            let reason = js.get(&js.get(chunk, "reason")?, "kind")?;
+        if self.is(&js.get_static(chunk, "type")?, "finish") {
+            let reason = js.get_static(&js.get_static(chunk, "reason")?, "kind")?;
             self.reason.replace(Some(reason));
             let status = self.hook("finishStatus", std::slice::from_ref(chunk))?;
             self.status.set(if self.is(&status, "aborted") {
@@ -163,7 +165,7 @@ impl<J: Js> Call<J> {
             });
             self.set_error(self.hook(
                 "safeFailureFromFinish",
-                &[chunk.clone(), js.get(&self.get("input")?, "isRetryable")?],
+                &[chunk.clone(), js.get_static(&self.get("input")?, "isRetryable")?],
             )?);
         }
         Ok(())
@@ -171,8 +173,8 @@ impl<J: Js> Call<J> {
 
     fn stream_error(&self, error: J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let signal = js.get(&js.get(&self.get("input")?, "options")?, "signal")?;
-        let aborted = js.equal(&js.opt_get(&signal, "aborted")?, &js.boolean(true));
+        let signal = js.get_static(&js.get_static(&self.get("input")?, "options")?, "signal")?;
+        let aborted = js.equal(&js.opt_get_static(&signal, "aborted")?, &js.boolean(true));
         self.status.set(if aborted { "aborted" } else { "error" });
         self.set_error(self.hook("safeErrorRecord", &[error])?);
         Ok(())
@@ -193,7 +195,7 @@ impl<J: Js> Call<J> {
                 Route::Direct(call) => return Ok(Source::Adapter(Rc::new(call.start(scope).await?))),
             }
         };
-        let method = js.call(
+        let method = js.call_static(
             &js.global_value("Reflect")?,
             "get",
             &[stream.clone(), async_iterator(js)?],
@@ -207,7 +209,7 @@ impl<J: Js> Call<J> {
         if !js.is_undefined(&js.get_static(&input, "registry")?) {
             return Ok(js.string(if self.dispatched.get() { "unknown" } else { "not-sent" }));
         }
-        let state = js.call(&input, "dispatchState", &[])?;
+        let state = js.call_static(&input, "dispatchState", &[])?;
         Ok(js.string(if self.is(&state, "not-sent") {
             "not-sent"
         } else {

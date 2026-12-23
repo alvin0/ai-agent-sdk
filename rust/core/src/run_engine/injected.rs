@@ -2,11 +2,12 @@ use crate::model::Message;
 use crate::run_engine::{AgentRun, Fault, HistoryEvent, Phase, Step};
 use crate::session::{PendingInput, SessionInputAdmission};
 use serde_json::Value;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(in crate::run_engine) struct Queue {
     admission: SessionInputAdmission,
-    entries: Vec<Message>,
+    entries: Vec<Arc<Message>>,
     row_bytes: Vec<u64>,
     bytes: u64,
 }
@@ -14,7 +15,7 @@ pub(in crate::run_engine) struct Queue {
 impl Queue {
     pub(in crate::run_engine) fn append(
         &mut self,
-        message: Message,
+        message: Arc<Message>,
         charged_bytes: u64,
         seq: u64,
     ) -> Result<(), Fault> {
@@ -36,7 +37,7 @@ impl Queue {
         self.bytes
     }
 
-    pub(in crate::run_engine) fn entries(&self) -> &[Message] {
+    pub(in crate::run_engine) fn entries(&self) -> &[Arc<Message>] {
         &self.entries
     }
 
@@ -109,12 +110,12 @@ mod tests {
     use crate::run_engine::{AgentRun, Fault, Step};
     use serde_json::{Value, json};
 
-    fn message(source: Value) -> Message {
-        Message {
+    fn message(source: Value) -> std::sync::Arc<Message> {
+        std::sync::Arc::new(Message {
             role: "user".into(),
             content: Vec::new(),
             extra: ExtraFields::from_iter([("source".into(), source)]),
-        }
+        })
     }
 
     #[test]

@@ -34,36 +34,41 @@ impl<J: Js> Run<J> {
             ],
         )?;
         crate::js_glue::tool_flow::leases::open(j, &leases)?;
-        self.put("leases", &leases)?;
-        self.put("failed", &bind_pair!(self, failed)?)?;
-        self.put("resultWave", &self.bind(Self::result_wave)?)?;
-        self.put("hasEntered", &j.boolean(false))?;
-        self.install_capabilities(&leases)
+        self.install_capabilities(leases)
     }
-    fn install_capabilities(&self, leases: &J::Value) -> JsResult<J, ()> {
+    fn install_capabilities(&self, leases: J::Value) -> JsResult<J, ()> {
         let j = self.js;
-        self.put("remember", &bind_pair!(self, checkpoint)?)?;
-        self.put(
-            "entered",
-            &self.bind(|s, _| {
-                s.put("hasEntered", &s.js.boolean(true))?;
-                Ok(s.js.undefined())
-            })?,
+        let entered = self.bind(|s, _| {
+            s.put("hasEntered", &s.js.boolean(true))?;
+            Ok(s.js.undefined())
+        })?;
+        let [timers, retire, forget] = j.read_slots(&leases, ["timers", "retireTimer", "forget"])?;
+        j.extend(
+            &self.state,
+            &[
+                ("leases", leases),
+                ("failed", bind_pair!(self, failed)?),
+                ("resultWave", self.bind(Self::result_wave)?),
+                ("hasEntered", j.boolean(false)),
+                ("remember", bind_pair!(self, checkpoint)?),
+                ("entered", entered),
+                ("timers", timers),
+                ("retireTimer", retire),
+                ("forget", forget),
+            ],
         )?;
-        let names = ["timers", "retireTimer", "forget"];
-        let values = j.read_slots(leases, names)?;
-        for (key, value) in names.into_iter().zip(values) {
-            self.put(key, &value)?;
-        }
         let capabilities = self.host(
             "effectCapabilities",
             &[
                 self.state.clone(),
-                j.entry("run.issue", |js, [state, _, _]| Run { js, state }.issue_capability())?,
+                j.entry("run.issue", |js, [state, _, _]| Run::new(js, state).issue_capability())?,
             ],
         )?;
-        self.put("issueCapability", &j.get_static(&capabilities, "perform")?)?;
-        self.put("capabilities", &capabilities)
+        let issue = j.get_static(&capabilities, "perform")?;
+        j.extend(
+            &self.state,
+            &[("issueCapability", issue), ("capabilities", capabilities)],
+        )
     }
     pub(super) fn failed(&self, [id, cause, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -84,7 +89,7 @@ impl<J: Js> Run<J> {
         let identity = self.direct("lifecycleIdentity")?;
         if j.nullish(&identity) {
             for k in ["conversationId", "runId"] {
-                j.define(&result, k, &self.direct(k)?)?;
+                j.extend(&result, &[(k, self.direct(k)?)])?;
             }
         } else {
             j.spread(&result, identity)?;
@@ -110,7 +115,7 @@ impl<J: Js> Run<J> {
             j,
             &j.array(&[
                 j.undefined(),
-                self.get("direct")?,
+                self.parent("direct")?,
                 wave,
                 payload,
                 signal,
@@ -155,7 +160,7 @@ impl<J: Js> Run<J> {
     }
     fn approval_binding(&self) -> JsResult<J> {
         let j = self.js;
-        let direct = self.get("direct")?;
+        let direct = self.parent("direct")?;
         if j.is_undefined(&j.opt_get_static(&direct, "approvals")?) {
             return Ok(j.undefined());
         }

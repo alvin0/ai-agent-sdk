@@ -8,7 +8,7 @@ import { defineTool, type ToolDefinition } from '../../packages/core/src/agent/t
 import {
   nestedToolPort, NESTED_TOOL_ERROR_CODES, type NestedToolPort, type NestedToolResult,
 } from '../../packages/core/src/agent/tool/nested.ts'
-import { checkOutputSchema, outputSchemaSupported } from '../../packages/core/src/agent/tool/output-schema.ts'
+import { checkOutputSchema, outputSchemaSupported } from '../../packages/core/src/agent/tool/output-schema-tree.ts'
 import { ToolRegistry } from '../../packages/core/src/agent/tool/registry.ts'
 import { createSpanId, createTraceId } from '../../packages/core/src/agent/trace/trace.ts'
 import { detachedFrozen, ToolCallId } from '../../packages/core/src/primitives/index.ts'

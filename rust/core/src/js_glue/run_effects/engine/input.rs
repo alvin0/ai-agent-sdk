@@ -45,7 +45,7 @@ impl<J: Js> Run<J> {
             prefix = j.number(0.0);
         }
         let [owners, projections, packets] =
-            j.read_slots(&self.get("host")?, ["messageOwners", "projections", "sourcePackets"])?;
+            j.read_slots(&self.parent("host")?, ["messageOwners", "projections", "sourcePackets"])?;
         let mut owner = j.call_static(&owners, "get", std::slice::from_ref(base))?;
         if j.nullish(&owner) {
             owner = base.clone();
@@ -89,7 +89,7 @@ impl<J: Js> Run<J> {
     }
     fn encoder(&self) -> JsResult<J> {
         let j = self.js;
-        let cache = self.get("host")?;
+        let cache = self.parent("host")?;
         let constructor = j.global_value("TextEncoder")?;
         if !j.equal(&j.get_static(&cache, "encoderHost")?, &constructor) {
             let encoder = j.construct(&constructor, &[])?;

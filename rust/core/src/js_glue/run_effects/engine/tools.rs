@@ -122,7 +122,7 @@ impl<J: Js> Run<J> {
         if j.nullish(&control) {
             return Ok(j.undefined());
         }
-        j.invoke(&control, &self.get("direct")?, &[name()?])
+        j.invoke(&control, &self.parent("direct")?, &[name()?])
     }
     pub(super) fn prepare(&self, effect: &J::Value) -> JsResult<J> {
         let j = self.js;
@@ -214,15 +214,16 @@ impl<J: Js> Run<J> {
                 return Ok(j.boolean(false));
             }
         }
-        let args = || -> JsResult<J, _> { Ok([j.get_static(tool, "tool")?, j.get_static(tool, "args")?]) };
+        let args = j.read_slots(tool, ["tool", "args"])?;
         let mode = self.get("catalogMode")?;
         if !j.nullish(&mode) {
-            let value = j.invoke(&mode, &j.undefined(), &args()?)?;
+            let value = j.invoke(&mode, &j.undefined(), &args)?;
             if !j.nullish(&value) {
                 return Ok(value);
             }
         }
-        self.host("concurrency", &args()?)
+        let [tool, args] = args;
+        crate::js_glue::tool_flow::classify(j, [tool, args, j.undefined()])
     }
     fn exclusive(&self, effect: &J::Value, slot: J::Value, (tool, context): (J::Value, &J::Value)) -> JsResult<J> {
         let j = self.js;
@@ -266,7 +267,7 @@ impl<J: Js> Run<J> {
         self.tool_wave(
             effect,
             op.bind(|s, _| {
-                s.js.call_static(&s.get("port")?, "perform", &[s.field("effect", "actions")?])
+                s.js.call_static(&s.parent("port")?, "perform", &[s.field("effect", "actions")?])
             })?,
             (
                 op.bind(|s, [receipts, ..]| {

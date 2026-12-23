@@ -36,7 +36,8 @@ const policies = new Map([
   ['ai-agent-sdk-native', {
     directory: 'native',
     // Reuse napi-sys's loader for the optional Node-API 10 property-key symbol on ABI 8.
-    dependencies: new Map([[core, null], ['libloading', null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
+    // mimalloc serves the addon's own allocations. Most of them are small and end with the call.
+    dependencies: new Map([[core, null], ['libloading', null], ['mimalloc', null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
   }],
   [wasm, {
     directory: 'wasm',

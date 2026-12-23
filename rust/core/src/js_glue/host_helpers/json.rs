@@ -75,7 +75,7 @@ pub(super) fn snapshot<J: Js>(js: J, [value, limits, bound]: [J::Value; 3], obje
         number: js.global_value("Number")?,
     };
     let snapshot = state.clone_value(value, 0.0)?;
-    let text = js.call(&js.global_value("JSON")?, "stringify", std::slice::from_ref(&snapshot))?;
+    let text = js.call_static(&js.global_value("JSON")?, "stringify", std::slice::from_ref(&snapshot))?;
     let bytes = js
         .utf8_bytes(&text)
         .ok_or_else(|| js.error("TypeError", "Invalid encoded JSON byte length"))?;
@@ -293,10 +293,7 @@ pub(super) fn schema<J: Js>(js: J, [input, limits, definition]: [J::Value; 3], h
 fn publish<J: Js>(js: J, snapshot: Result<J::Value, J::Value>, definition: J::Value, hooks: J::Value) -> JsResult<J> {
     use crate::tool::definition::{admit_tool, schema_facts};
 
-    let invalid = || {
-        js.call_static(&definition, "invalid", &[])
-            .map_or_else(|error| error, |value| js.throw(value))
-    };
+    let invalid = || super::definition::invalid(js, &definition, None);
     // Unpack the twelve nibbles in reverse capture order into the existing
     // four-descriptors-per-word schema receipt.
     let packed = js.numeric(&js.get_static(&definition, "facts")?).ok_or_else(invalid)?;

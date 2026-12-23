@@ -22,6 +22,7 @@ use super::{
 use crate::model::{ContentBlock, ExtraFields, Message, UsageCounters};
 pub(super) use round::Round;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 pub(super) struct AssistantDraft {
     pub(super) assembly: Assembly,
@@ -127,7 +128,7 @@ impl AgentRun {
         self.emit_assistant(step, message);
     }
 
-    pub(super) fn record_assistant(&mut self, step: &mut Step, draft: AssistantDraft) -> std::sync::Arc<Message> {
+    pub(super) fn record_assistant(&mut self, step: &mut Step, draft: AssistantDraft) -> Arc<Message> {
         let AssistantDraft {
             assembly: Assembly { blocks, replay, .. },
             usage,
@@ -149,8 +150,7 @@ impl AgentRun {
         };
         let message = self.message("assistant", blocks, source);
         // Keep one immutable body for the journal, public event and terminal response.
-        let message = std::sync::Arc::new(message);
-        self.history.push_assistant(&message);
+        self.history.push(message.clone());
         step.history.push(HistoryEvent::Assistant {
             message: message.clone(),
             usage: usage.map(Box::new),
@@ -160,7 +160,7 @@ impl AgentRun {
         message
     }
 
-    pub(super) fn emit_assistant(&mut self, step: &mut Step, message: std::sync::Arc<Message>) {
+    pub(super) fn emit_assistant(&mut self, step: &mut Step, message: Arc<Message>) {
         if self.config.emit_events {
             let content = super::assistant_events::render(&message, &self.recent_tool_results);
             step.events.push(Event::AssistantMessage { message });
@@ -202,6 +202,7 @@ impl AgentRun {
         }
         self.context_touch(&call, result.is_error);
         let additional_context = result.additional_context.clone();
+        let result = Arc::new(result);
         let block = ContentBlock {
             kind: "tool-result".into(),
             fields: ExtraFields::from_iter([
@@ -215,7 +216,7 @@ impl AgentRun {
             self.recent_tool_results.push(call.call_id.clone());
             step.events.push(Event::ToolResult {
                 call: call.clone(),
-                result: Box::new(result.clone()),
+                result: result.clone(),
                 dispatched: (!admitted).then_some(false),
                 declined: declined.then_some(true),
             });
@@ -223,7 +224,7 @@ impl AgentRun {
         step.history.push(HistoryEvent::ToolResult {
             call_id: call.call_id,
             message: message.clone(),
-            result: Box::new(result),
+            result,
         });
         self.history.push(message);
         if !additional_context.is_empty() {
@@ -280,17 +281,17 @@ impl AgentRun {
         }
     }
 
-    pub(super) fn message(&mut self, role: &str, content: Vec<ContentBlock>, source: Value) -> Message {
+    pub(super) fn message(&mut self, role: &str, content: Vec<ContentBlock>, source: Value) -> Arc<Message> {
         let sequence = self.message_sequence;
         // A run's u32 effect space and bounded journal stop admission before the message space is exhausted.
         self.message_sequence = sequence.saturating_add(1);
         let seed = self.message_seed.as_deref().unwrap_or(&self.config.trace_id);
         let id = super::trace::message_id(b"agent-sdk run message\0", seed.as_bytes(), sequence);
-        Message {
+        Arc::new(Message {
             role: role.into(),
             content,
             extra: ExtraFields::from_iter([("id".into(), json!(id)), ("source".into(), source)]),
-        }
+        })
     }
 }
 
@@ -302,7 +303,7 @@ fn emit_ends(
     step: &mut Step,
     (indexes, blocks): (&[u32], &[ContentBlock]),
     incomplete: bool,
-    message: Option<&std::sync::Arc<Message>>,
+    message: Option<&Arc<Message>>,
 ) {
     for (position, (&index, block)) in indexes.iter().zip(blocks).enumerate() {
         if block.kind != "text" {

@@ -82,39 +82,35 @@ impl<J: Js> Run<J> {
             scope = Self::next_scope(j, scope, &reply)?;
             Ok(())
         })?;
-        let input = j.record_static(&[
+        let mut input = vec![
             ("replies", replies),
             ("stamp", stamp),
             ("background", j.call_static(&effects, "takeBackground", &[])?),
-        ])?;
+        ];
         if scope != "retain" {
-            j.define(
-                &input,
+            input.push((
                 "providerSequence",
-                &j.call_static(&effects, "takeObservationReceipt", &[])?,
-            )?;
+                j.call_static(&effects, "takeObservationReceipt", &[])?,
+            ));
         }
         if scope == "model" {
             for key in ["modelReport", "modelTiming", "accountingStop"] {
-                j.define(&input, key, &j.get_static(&effects, key)?)?;
+                input.push((key, j.get_static(&effects, key)?));
             }
         }
-        j.record_static(&[("kind", j.string("resume")), ("input", input)])
+        j.record_static(&[("kind", j.string("resume")), ("input", j.record_static(&input)?)])
     }
     fn publication_abort(&self, [metadata, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let effects = self.get("effects")?;
         let input = j.record_static(&[("stamp", self.get("stamp")?)])?;
         j.spread(&input, metadata)?;
-        j.define(
-            &input,
-            "providerSequence",
-            &j.call_static(&effects, "takeObservationReceipt", &[])?,
-        )?;
+        let sequence = j.call_static(&effects, "takeObservationReceipt", &[])?;
+        j.extend(&input, &[("providerSequence", sequence)])?;
         let mark = j.get_static(&effects, "markModelDispatchAbort")?;
         let work = j.get_static(&self.field("publication", "step")?, "effects")?;
         if j.truthy(&j.invoke(&mark, &effects, &[work])?) {
-            j.define(&input, "beforeModelDispatch", &j.boolean(true))?;
+            j.extend(&input, &[("beforeModelDispatch", j.boolean(true))])?;
         }
         j.record_static(&[("kind", j.string("abort")), ("input", input)])
     }

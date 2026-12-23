@@ -102,7 +102,6 @@ impl<J: Js> Drive<J> {
         }
     }
     fn reaction(js: J, [frame, rejected, value]: [J::Value; 3]) -> JsResult<J> {
-        js.prefer_named_properties();
         let drive = Self { js, frame };
         let code = js.numeric(&drive.get("stage")?);
         let stage = STAGES

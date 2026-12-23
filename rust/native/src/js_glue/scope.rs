@@ -1,4 +1,7 @@
-use super::{JsError, Node, Value};
+use super::{
+    JsError, Node, Value, frames,
+    property::{Key, Lookup},
+};
 use ai_agent_sdk_core::js_glue::{JsResult, Type};
 use napi::{
     JsValue,
@@ -6,9 +9,9 @@ use napi::{
     sys,
 };
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, OnceCell},
     ptr,
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
 pub(super) struct Root {
@@ -30,6 +33,33 @@ enum Handle {
 }
 
 impl Root {
+    pub(super) const fn new(env: Node, raw: sys::napi_value, kind: Option<Type>) -> Self {
+        Self {
+            family: Cell::new(None),
+            env,
+            handle: Cell::new(Handle::Local(raw)),
+            kind: Cell::new(kind),
+            copied: OnceCell::new(),
+            borrowed: Cell::new(None),
+        }
+    }
+
+    /// Start a new value in a cell that `clear` has emptied.
+    pub(super) fn reuse(&mut self, env: Node, raw: sys::napi_value, kind: Option<Type>) {
+        self.env = env;
+        self.handle.set(Handle::Local(raw));
+        self.kind.set(kind);
+        self.borrowed.set(None);
+    }
+
+    /// Empty a cell that no one else holds. False if it owns a reference,
+    /// which only its destructor deletes.
+    pub(super) fn clear(&mut self) -> bool {
+        self.family.set(None);
+        self.copied.take();
+        !matches!(self.handle.get(), Handle::Reference { .. })
+    }
+
     // A callback may pass a value straight through, e.g. as an argument to
     // another callback. Inspect its type only if Rust needs it or it escapes.
     pub(super) fn kind(&self) -> Type {
@@ -52,6 +82,14 @@ impl Root {
         };
         self.kind.set(Some(kind));
         kind
+    }
+
+    /// False only when both types are already known and differ.
+    pub(super) fn may_match(&self, other: &Self) -> bool {
+        match (self.kind.get(), other.kind.get()) {
+            (Some(left), Some(right)) => left == right,
+            _ => true,
+        }
     }
 
     // Node's primitive readers are non-coercing. Successful extraction
@@ -115,7 +153,7 @@ impl Root {
         Some(self.copied.get_or_init(|| copy))
     }
 
-    fn promote(&self) -> JsResult<Node, ()> {
+    pub(super) fn promote(&self) -> JsResult<Node, ()> {
         self.borrowed.set(None);
         if let Handle::Local(raw) = self.handle.get() {
             self.handle.set(if self.copied().is_some() {
@@ -137,19 +175,6 @@ impl Drop for Root {
     }
 }
 
-// Primitive registers are valid only in the N-API scope that created
-// them. A nested JS callback receives its own bank even on the same env.
-struct Locals {
-    keys: super::property::Local,
-    env: sys::napi_env,
-    roots: Vec<Weak<Root>>,
-    constants: [Option<sys::napi_value>; 4],
-}
-
-thread_local! {
-    static FRAMES: RefCell<Vec<Locals>> = const { RefCell::new(Vec::new()) };
-}
-
 /// One JavaScript-to-Rust callback. Values created inside it are scope-local
 /// until the frame ends, when every value Rust still holds becomes a reference.
 pub(super) struct Frame {
@@ -157,14 +182,8 @@ pub(super) struct Frame {
 }
 impl Frame {
     fn close(&mut self) {
-        if !std::mem::replace(&mut self.open, false) {
-            return;
-        }
-        let locals = FRAMES
-            .with_borrow_mut(Vec::pop)
-            .unwrap_or_else(|| std::process::abort());
-        for root in locals.roots.iter().filter_map(Weak::upgrade) {
-            root.promote().unwrap_or_else(|_| std::process::abort());
+        if std::mem::replace(&mut self.open, false) {
+            frames::close();
         }
     }
 }
@@ -176,51 +195,24 @@ impl Drop for Frame {
 impl Node {
     pub(super) fn enter(env: sys::napi_env) -> (Self, Frame) {
         let node = Self(env);
-        let (names, drain) = node.callback_state();
-        FRAMES.with(|frames| {
-            frames.borrow_mut().push(Locals {
-                env,
-                keys: super::property::Local::new(names),
-                roots: Vec::new(),
-                constants: [None; 4],
-            })
-        });
+        let table = node.table();
+        let drain = table.as_ref().is_some_and(|table| table.has_abandoned());
+        frames::open(env, table);
         if drain {
             node.drain_abandoned();
         }
         (node, Frame { open: true })
     }
 
-    pub(super) fn use_named_properties(self) {
-        FRAMES.with_borrow_mut(|frames| {
-            if let Some(frame) = frames.last_mut().filter(|frame| frame.env == self.0) {
-                frame.keys = super::property::Local::new(None);
-            }
-        });
-    }
-    pub(super) fn cached_key(self, key: &str) -> JsResult<Self, Option<sys::napi_value>> {
-        use super::property::Lookup;
-        if key.len() > 48 || key.as_bytes().contains(&0) {
-            return Ok(None);
+    /// The engine's own string for a private name, or None if it isn't stored.
+    pub(super) fn cached_key(self, key: Key<'_>) -> JsResult<Self, Option<sys::napi_value>> {
+        match frames::lookup(self.0, key) {
+            None => Ok(None),
+            Some(Lookup::Stored(root)) => self
+                .raw_output(|out| unsafe { sys::napi_get_reference_value(self.0, root, out) })
+                .map(Some),
+            Some(Lookup::New(table)) => Ok(table.names.store(self, key.text())),
         }
-        let lookup = FRAMES.with_borrow(|frames| {
-            frames
-                .last()
-                .filter(|frame| frame.env == self.0)
-                .and_then(|frame| frame.keys.lookup(key))
-        });
-        let (names, array, slot) = match lookup {
-            None => return Ok(None),
-            Some(Lookup::Hit(value)) => return Ok(Some(value)),
-            Some(Lookup::Load(names, array, slot)) => (names, array, slot),
-        };
-        let entry = names.load(self, key, (array, slot))?;
-        FRAMES.with_borrow_mut(|frames| {
-            if let Some(frame) = frames.last_mut().filter(|frame| frame.env == self.0) {
-                frame.keys.remember(entry);
-            }
-        });
-        Ok(Some(entry.2))
     }
 
     fn reference(self, value: sys::napi_value, kind: Type) -> JsResult<Self, Handle> {
@@ -242,51 +234,25 @@ impl Node {
         self.local(value.raw(), None)
     }
 
-    fn track(root: &Rc<Root>) -> bool {
-        FRAMES.with_borrow_mut(|frames| {
-            if let Some(frame) = frames.last_mut() {
-                frame.roots.push(Rc::downgrade(root));
-                true
-            } else {
-                false
-            }
-        })
-    }
-
     pub(super) fn local(self, raw: sys::napi_value, kind: Option<Type>) -> JsResult<Self> {
-        let root = Rc::new(Root {
-            family: Cell::new(None),
-            env: self,
-            handle: Cell::new(Handle::Local(raw)),
-            kind: Cell::new(kind),
-            copied: OnceCell::new(),
-            borrowed: Cell::new(None),
-        });
-        if !Self::track(&root) {
+        let root = if let Some(root) = frames::root(self, raw, kind) {
+            root
+        } else {
+            let root = Rc::new(Root::new(self, raw, kind));
             root.promote()?;
-        }
+            root
+        };
         Ok(Value::Root(root))
     }
 
     fn constant<const I: usize>(self, value: impl ToNapiValue) -> JsResult<Self, sys::napi_value> {
-        let prior = FRAMES.with_borrow(|frames| {
-            frames
-                .last()
-                .filter(|frame| frame.env == self.0)
-                .and_then(|frame| frame.constants.get(I).copied().flatten())
-        });
-        if let Some(raw) = prior {
+        if let Some(raw) = frames::with(self.0, |locals| locals.constants.get(I).copied().flatten()) {
             return Ok(raw);
         }
         let raw = self.primitive(value)?;
-        FRAMES.with_borrow_mut(|frames| {
-            if let Some(slot) = frames
-                .last_mut()
-                .filter(|frame| frame.env == self.0)
-                .and_then(|frame| frame.constants.get_mut(I))
-            {
-                *slot = Some(raw);
-            }
+        frames::with(self.0, |locals| {
+            *locals.constants.get_mut(I)? = Some(raw);
+            Some(())
         });
         Ok(raw)
     }
@@ -323,7 +289,7 @@ impl Node {
                     self.check(unsafe { sys::napi_get_element(self.0, raw, 0, &mut unboxed) })?;
                     raw = unboxed;
                 }
-                if Self::track(root) {
+                if frames::track(root) {
                     root.borrowed.set(Some(raw));
                 }
                 Ok(raw)

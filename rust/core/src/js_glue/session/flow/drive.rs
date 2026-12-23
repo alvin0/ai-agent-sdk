@@ -1,252 +1,344 @@
+//! Prepare a run in one synchronous step. Rust holds each value until the
+//! step ends. The retained JS frame gets only what a later callback reads.
 use super::{Flow, Js, JsResult, Transition};
+use crate::js_glue::tool_flow::question;
 
-// Private handles for one synchronous preparation. Nothing here survives
-// the call. Only callback-visible data belongs on the retained JS object.
+// Nothing here survives the call.
 pub(super) struct Setup<V> {
     pub(super) owner: V,
     pub(super) state: V,
     pub(super) definition: V,
     pub(super) options: V,
     pub(super) inputs: V,
+    pub(super) team: V,
+    pub(super) tools: V,
     pub(super) profile: V,
     pub(super) run: V,
     pub(super) invocation: V,
     pub(super) grant: V,
-    context: V,
-    config: V,
+    pub(super) context: V,
+    pub(super) config: V,
+    pub(super) instructions: V,
+    pub(super) input: V,
+    pub(super) run_id: V,
+    pub(super) stream: V,
+    pub(super) schemas: V,
+    pub(super) model_tools: V,
+    scope: V,
+    count: V,
+    trace: V,
+    source: V,
 }
 
 pub(super) struct Model<V> {
     pub(super) request: V,
     pub(super) format: V,
     pub(super) forced: V,
+    overlay: V,
 }
 pub(super) struct Extras<V> {
     pub(super) binding: V,
     pub(super) observation: V,
     pub(super) programs: V,
     prepare: V,
+    compaction: V,
+    question: V,
+    source: V,
+}
+pub(super) struct Identity<V> {
+    pub(super) trace: V,
+    pub(super) report: V,
+    pub(super) parent: V,
+    pub(super) first: V,
 }
 
 pub(super) struct Prepared<V> {
     pub(super) setup: Setup<V>,
     pub(super) model: Model<V>,
     pub(super) extras: Extras<V>,
+    pub(super) ids: Identity<V>,
+}
+
+// The arguments of one engine drive.
+pub(super) struct Ready<V> {
+    pub(super) command: V,
+    pub(super) effects: V,
+    pub(super) publish: V,
 }
 
 impl<J: Js> Flow<J> {
-    fn identity(&self, run: &J::Value, trace: J::Value, stream: &J::Value) -> JsResult<J> {
+    fn identity(&self, setup: &Setup<J::Value>) -> JsResult<J, Identity<J::Value>> {
         let js = self.js;
-        match js.text(&js.get(run, "identity")?).as_deref() {
-            Some("delivery") => Ok(stream.clone()),
-            Some("session") => js.record(&[
-                ("traceId", trace),
-                ("reportTraceId", self.h("runTraceId", &[])?),
-                ("parentSpanId", self.h("runSpanId", &[])?),
-                ("firstModel", js.undefined()),
-            ]),
-            _ => self.h("driveIdentity", &[]),
-        }
+        let source = match js.text(&js.get_static(&setup.run, "identity")?).as_deref() {
+            Some("session") => {
+                return Ok(Identity {
+                    trace: setup.trace.clone(),
+                    report: self.h("runTraceId", &[])?,
+                    parent: self.h("runSpanId", &[])?,
+                    first: js.undefined(),
+                });
+            }
+            Some("delivery") => setup.stream.clone(),
+            _ => self.h("driveIdentity", &[])?,
+        };
+        let [trace, report, parent, first] =
+            js.read_slots(&source, ["traceId", "reportTraceId", "parentSpanId", "firstModel"])?;
+        Ok(Identity {
+            trace,
+            report,
+            parent,
+            first,
+        })
     }
-    pub(super) fn prepare(&self, d: &J::Value) -> JsResult<J, ()> {
+    fn setup(&self, d: &J::Value) -> JsResult<J, Setup<J::Value>> {
         let js = self.js;
-        let owner = js.get(d, "owner")?;
-        let state = js.get(d, "state")?;
-        let [definition, options, inputs, tools, profile] = self.drive_inputs(d, &owner, &state)?;
-        let supplied = js.get(&inputs, "traceId")?;
-        let selected = self.select(js.get(&state, "toolSlots")?, &tools)?;
-        let surface = self.surface(&owner, &selected, js.undefined())?;
-        let managed = js.get(&state, "managedConfiguration")?;
-        let source = js.get(if js.nullish(&managed) { &options } else { &managed }, "tools")?;
-        let config = js.get(d, "configuration")?;
-        let memory = self.h("ownedMemoryStore", std::slice::from_ref(&config))?;
-        let context = js.get(&profile, "bindings")?;
-        let grant = js.get(d, "grant")?;
-        let run = js.get(&grant, "run")?;
-        let invocation = js.get(d, "invocation")?;
-        js.set(d, "context", &context)?;
-        js.set(d, "run", &run)?;
-        js.call(&js.global_value("Object")?, "assign", &[d.clone(), surface])?;
-        let setup = Setup {
+        let [owner, state, config, grant, invocation] =
+            js.read_slots(d, ["owner", "state", "configuration", "grant", "invocation"])?;
+        let [scope, instructions, input, run_id, stream] =
+            js.read_slots(d, ["scope", "instructions", "input", "runId", "stream"])?;
+        let [definition, options] = js.read_slots(&owner, ["definition", "options"])?;
+        let inputs = self.session_inputs(&options)?;
+        let team = js.get_static(&inputs, "team")?;
+        let tools = js.get_static(&state, "tools")?;
+        let profile = self.profile(&owner)?;
+        let trace = js.get_static(&inputs, "traceId")?;
+        let selected = self.select(js.get_static(&state, "toolSlots")?, &tools)?;
+        let [schemas, count, model_tools] = self.surface(&owner, &profile, (&selected, js.undefined()))?;
+        let managed = js.get_static(&state, "managedConfiguration")?;
+        let source = js.get_static(if js.nullish(&managed) { &options } else { &managed }, "tools")?;
+        let context = js.get_static(&profile, "bindings")?;
+        let run = js.get_static(&grant, "run")?;
+        Ok(Setup {
             owner,
             state,
             definition,
             options,
             inputs,
+            team,
+            tools,
             profile,
             run,
             invocation,
             grant,
             context,
             config,
-        };
-        let model = self.request(d, &setup)?;
-        let stream = js.get(d, "stream")?;
-        let ids = self.identity(&setup.run, supplied, &stream)?;
-        let invocation_context = self.h("invocationContext", &[setup.definition.clone(), setup.owner.clone()])?;
-        js.set(d, "ids", &ids)?;
-        let extras = self.program(d, &setup, (source, &memory))?;
-        let frame = Prepared { setup, model, extras };
-        let slots = self.slots(d, &frame, memory)?;
-        let effects = self.effects(&frame, &slots, (invocation_context, ids, tools))?;
-        js.set(d, "effects", &effects)?;
-        js.set(d, "command", &self.command(d, &frame, &slots)?)
+            instructions,
+            input,
+            run_id,
+            stream,
+            schemas,
+            model_tools,
+            scope,
+            count,
+            trace,
+            source,
+        })
     }
-    fn request(&self, d: &J::Value, setup: &Setup<J::Value>) -> JsResult<J, Model<J::Value>> {
+    pub(super) fn prepare(&self, d: &J::Value) -> JsResult<J, Ready<J::Value>> {
+        let setup = self.setup(d)?;
+        let memory = self.h("ownedMemoryStore", std::slice::from_ref(&setup.config))?;
+        let model = self.request(&setup)?;
+        let ids = self.identity(&setup)?;
+        let context = self.h("invocationContext", &[setup.definition.clone(), setup.owner.clone()])?;
+        let extras = self.program(&setup, &memory)?;
+        let frame = Prepared {
+            setup,
+            model,
+            extras,
+            ids,
+        };
+        self.retain(d, &frame)?;
+        let slots = self.slots(d, &frame, &memory)?;
+        let effects = self.effects(&frame, &slots, context)?;
+        self.js.set_static(d, "effects", &effects)?;
+        Ok(Ready {
+            command: self.command(&frame, &effects, &slots)?,
+            publish: self.publisher(d, &frame)?,
+            effects,
+        })
+    }
+    fn retain(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J, ()> {
         let js = self.js;
-        let owner = &setup.owner;
-        let state = &setup.state;
-        let invocation = &setup.invocation;
-        let definition = &setup.definition;
-        let team = js.get(d, "team")?;
-        let instructions = js.get(d, "instructions")?;
-        let profile = &setup.profile;
-        let run = &setup.run;
-        let context = &setup.context;
-        let signal = js.get(&js.get(d, "scope")?, "signal")?;
-        let overlay = if self.is(context, "instructions", "team")? {
-            js.opt_get(&team, "instructions")?
+        let Prepared {
+            setup, model, extras, ..
+        } = frame;
+        let mut fields = vec![
+            ("definition", setup.definition.clone()),
+            ("inputs", setup.inputs.clone()),
+            ("tools", setup.tools.clone()),
+            ("profile", setup.profile.clone()),
+            ("context", setup.context.clone()),
+            ("schemas", setup.schemas.clone()),
+            ("staticSchemaCount", setup.count.clone()),
+            ("modelTools", setup.model_tools.clone()),
+            ("overlay", model.overlay.clone()),
+            ("forced", model.forced.clone()),
+            ("request", model.request.clone()),
+            ("compaction", extras.compaction.clone()),
+        ];
+        if !js.is_undefined(&extras.programs) {
+            fields.extend([
+                ("programSource", extras.source.clone()),
+                ("question", extras.question.clone()),
+                ("runtimeTools", js.array(&[])?),
+            ]);
+        }
+        if !js.is_undefined(&extras.prepare) {
+            fields.push(("prepare", extras.prepare.clone()));
+        }
+        js.extend(d, &fields)
+    }
+    fn request(&self, setup: &Setup<J::Value>) -> JsResult<J, Model<J::Value>> {
+        let js = self.js;
+        let Setup {
+            owner,
+            state,
+            profile,
+            run,
+            invocation,
+            definition,
+            ..
+        } = setup;
+        let signal = js.get_static(&setup.scope, "signal")?;
+        let overlay = if self.is(&setup.context, "instructions", "team")? {
+            js.opt_get_static(&setup.team, "instructions")?
         } else {
-            instructions
+            setup.instructions.clone()
         };
         let refresh = self.flag(run, "refresh")?;
         let system = if refresh {
-            self.system(owner, overlay.clone(), true)?
+            self.system(owner, profile, (overlay.clone(), true))?
         } else {
-            js.get(state, "system")?
+            js.get_static(state, "system")?
         };
         let forced = if refresh && self.is(profile, "refresh", "forced")? {
             self.forced(system.clone())?
         } else {
-            js.get(state, "forcedSystem")?
+            js.get_static(state, "forcedSystem")?
         };
-        let format = js.get(
-            if self.is(run, "format", "invocation")? {
-                invocation
-            } else {
-                definition
-            },
-            "outputFormat",
-        )?;
+        let own_format = self.is(run, "format", "invocation")?;
+        let format = js.get_static(if own_format { invocation } else { definition }, "outputFormat")?;
         let request = self.h(
             "sessionRequest",
             &[
                 definition.clone(),
                 invocation.clone(),
-                js.call(owner, "callConfig", std::slice::from_ref(invocation))?,
+                js.call_static(owner, "callConfig", std::slice::from_ref(invocation))?,
                 system,
-                js.get(d, "modelTools")?,
+                setup.model_tools.clone(),
                 format.clone(),
                 signal,
             ],
         )?;
-        js.set(d, "overlay", &overlay)?;
-        js.set(d, "forced", &forced)?;
-        js.set(d, "request", &request)?;
         Ok(Model {
             request,
             format,
             forced,
+            overlay,
         })
     }
-    fn program(
-        &self,
-        d: &J::Value,
-        setup: &Setup<J::Value>,
-        (source, memory): (J::Value, &J::Value),
-    ) -> JsResult<J, Extras<J::Value>> {
+    fn program(&self, setup: &Setup<J::Value>, memory: &J::Value) -> JsResult<J, Extras<J::Value>> {
         let js = self.js;
-        let owner = &setup.owner;
-        let definition = &setup.definition;
-        let options = &setup.options;
-        let profile = &setup.profile;
-        let run = &setup.run;
-        let context = &setup.context;
-        let config = setup.config.clone();
-        let compaction = self.compaction(owner)?;
+        let Setup {
+            owner,
+            definition,
+            options,
+            profile,
+            ..
+        } = setup;
+        let compaction = self.compaction(owner, profile)?;
         let observation = if self.flag(profile, "observed")? {
-            js.get(options, "observation")?
+            js.get_static(options, "observation")?
         } else {
             js.undefined()
         };
-        let prepare = js.opt_get(&config, "prepareTools")?;
-        let programs = self.h(
-            "programConfig",
-            &[
-                js.get(options, "experimentalPrograms")?,
-                js.get(definition, "nativeTools")?,
-                js.get(definition, "toolChoice")?,
-            ],
-        )?;
+        let prepare = js.opt_get_static(&setup.config, "prepareTools")?;
+        let programs = self.program_config([
+            js.get_static(options, "experimentalPrograms")?,
+            js.get_static(definition, "nativeTools")?,
+            js.get_static(definition, "toolChoice")?,
+            js.undefined(),
+        ])?;
         let question = self.question(setup, &programs)?;
-        let program_source = if self.is(context, "programSource", "static")? {
+        let source = if self.is(&setup.context, "programSource", "static")? {
             js.undefined()
         } else {
-            source
+            setup.source.clone()
         };
-        let binding = if self.is(run, "memory", "bind")? {
-            js.record(&[
-                ("config", js.get(memory, "descriptor")?),
-                ("agentId", js.get(definition, "id")?),
-                ("conversationId", js.get(owner, "conversationId")?),
+        let binding = if self.is(&setup.run, "memory", "bind")? {
+            js.record_static(&[
+                ("config", js.get_static(memory, "descriptor")?),
+                ("agentId", js.get_static(definition, "id")?),
+                ("conversationId", js.get_static(owner, "conversationId")?),
             ])?
         } else {
             js.undefined()
         };
-        if !js.is_undefined(&programs) {
-            js.set(d, "programSource", &program_source)?;
-            js.set(d, "question", &question)?;
-            js.set(d, "runtimeTools", &js.array(&[])?)?;
-        }
-        if !js.is_undefined(&prepare) {
-            js.set(d, "prepare", &prepare)?;
-        }
-        js.set(d, "memoryBinding", &binding)?;
-        js.set(d, "compaction", &compaction)?;
-        js.set(d, "observation", &observation)?;
         Ok(Extras {
             binding,
             observation,
             programs,
             prepare,
+            compaction,
+            question,
+            source,
         })
     }
     fn question(&self, setup: &Setup<J::Value>, programs: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let owner = &setup.owner;
-        let profile = &setup.profile;
-        let inputs = &setup.inputs;
-        let question = if js.is_undefined(programs) {
-            js.undefined()
-        } else {
-            self.h(
-                "programQuestion",
-                &[
-                    js.get(profile, "interactive")?,
-                    self.broker(owner)?,
-                    js.get(inputs, "userInputTimeoutMs")?,
-                ],
-            )?
-        };
-        Ok(question)
+        if js.is_undefined(programs) {
+            return Ok(js.undefined());
+        }
+        question::tool(
+            js,
+            &self.host,
+            [
+                js.get_static(&setup.profile, "interactive")?,
+                self.broker(&setup.owner, &setup.profile)?,
+                js.get_static(&setup.inputs, "userInputTimeoutMs")?,
+            ],
+        )
     }
-    fn capability(&self, d: &J::Value, enabled: bool, callback: Transition<J>) -> JsResult<J> {
+    pub(super) fn capability(&self, d: &J::Value, enabled: bool, callback: Transition<J>) -> JsResult<J> {
         if enabled {
             self.bind(d, callback)
         } else {
             Ok(self.js.undefined())
         }
     }
-    fn slots(&self, d: &J::Value, frame: &Prepared<J::Value>, memory: J::Value) -> JsResult<J> {
-        let setup = &frame.setup;
+    fn program_host(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J> {
         let js = self.js;
-        let owner = &setup.owner;
-        let state = &setup.state;
-        let profile = &setup.profile;
-        let run = &setup.run;
-        let programs = !js.is_undefined(&frame.extras.programs);
-        let slots = js.record(&[
-            ("trailingSchemas", js.get(&setup.context, "trailingSchemas")?),
+        if js.is_undefined(&frame.extras.programs) {
+            return Ok(js.undefined());
+        }
+        js.record_static(&[
+            ("question", frame.extras.question.clone()),
+            ("binding", js.get_static(&frame.setup.state, "engine")?),
+            ("generation", self.h("programGenerations", &[])?),
+            ("source", self.bind(d, Self::source)?),
+        ])
+    }
+    fn slots(&self, d: &J::Value, frame: &Prepared<J::Value>, memory: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let Prepared {
+            setup,
+            model,
+            extras,
+            ids,
+        } = frame;
+        let Setup {
+            owner,
+            state,
+            definition,
+            options,
+            profile,
+            run,
+            ..
+        } = setup;
+        let programs = !js.is_undefined(&extras.programs);
+        let sources = !js.is_undefined(&extras.prepare);
+        let slots = js.record_static(&[
+            ("trailingSchemas", js.get_static(&setup.context, "trailingSchemas")?),
             (
                 "managedControl",
                 self.capability(d, self.flag(run, "managed")?, Self::control)?,
@@ -255,35 +347,28 @@ impl<J: Js> Flow<J> {
                 "takeDetachedAround",
                 self.capability(d, self.flag(profile, "around")?, Self::around)?,
             ),
-            ("lifecycle", js.get(state, "lifecycle")?),
-            (
-                "programHost",
-                if programs {
-                    js.record(&[
-                        ("question", js.get(d, "question")?),
-                        ("binding", js.get(state, "engine")?),
-                        ("generation", self.h("programGenerations", &[])?),
-                        ("source", self.bind(d, Self::source)?),
-                    ])?
-                } else {
-                    js.undefined()
-                },
-            ),
+            ("lifecycle", js.get_static(state, "lifecycle")?),
+            ("programHost", self.program_host(d, frame)?),
             ("captureRequestCatalog", self.capability(d, programs, Self::catalog)?),
-            ("memoryStore", js.opt_get(&memory, "store")?),
+            ("memoryStore", js.opt_get_static(memory, "store")?),
             (
                 "discoverSkills",
                 self.capability(d, self.flag(run, "discovery")?, Self::skills_start)?,
             ),
-            (
-                "prepareToolSources",
-                self.capability(d, !js.is_undefined(&frame.extras.prepare), Self::tool_sources)?,
-            ),
+            ("prepareToolSources", self.capability(d, sources, Self::tool_sources)?),
+            ("runId", setup.run_id.clone()),
+            ("traceId", ids.report.clone()),
+            ("parentSpanId", ids.parent.clone()),
+            ("conversationId", js.get_static(owner, "conversationId")?),
+            ("agentId", js.get_static(definition, "id")?),
+            ("forcedSystem", model.forced.clone()),
+            ("hooks", js.get_static(options, "hooks")?),
+            ("policies", js.get_static(options, "interceptors")?),
         ])?;
-        self.identify(d, &slots, frame)?;
-        let broker = self.broker(owner)?;
-        let maintain = self.capability(d, !self.is(profile, "compaction", "disabled")?, Self::maintain)?;
-        self.context((d, &slots), frame, (broker, maintain))?;
+        for name in ["workerTools", "workerTiming"] {
+            self.h(name, &[owner.clone(), slots.clone()])?;
+        }
+        self.context(d, frame, &slots)?;
         Ok(slots)
     }
 }

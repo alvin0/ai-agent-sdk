@@ -28,14 +28,16 @@ fn prune(event: &mut HistoryEvent, keep: usize, totals: &mut Counts) -> Result<(
     let mut limit = u32::try_from(keep).map_err(|_| WireFault::Run(Fault::InvalidConfig))?;
     if let HistoryEvent::ToolResult { result, .. } = event {
         let extra = result.additional_context.iter().map(images).sum::<usize>();
-        let counts = project_blocks(result.additional_context.iter_mut().rev(), limit).map_err(WireFault::Run)?;
+        let blocks = &mut std::sync::Arc::make_mut(result).additional_context;
+        let counts = project_blocks(blocks.iter_mut().rev(), limit).map_err(WireFault::Run)?;
         totals.images = totals.images.saturating_add(counts.images);
         totals.saved = totals.saved.saturating_add(counts.saved);
         limit = limit.saturating_sub(u32::try_from(extra).map_err(|_| WireFault::Run(Fault::InvalidConfig))?);
     }
     let message = match event {
-        HistoryEvent::Assistant { message, .. } => std::sync::Arc::make_mut(message),
-        HistoryEvent::User { message } | HistoryEvent::ToolResult { message, .. } => message,
+        HistoryEvent::Assistant { message, .. }
+        | HistoryEvent::User { message }
+        | HistoryEvent::ToolResult { message, .. } => message,
         _ => return Err(WireFault::Run(Fault::InvalidHistorySnapshot)),
     };
     let counts = project_images(std::slice::from_mut(message), limit).map_err(WireFault::Run)?;
@@ -44,7 +46,8 @@ fn prune(event: &mut HistoryEvent, keep: usize, totals: &mut Counts) -> Result<(
         let copies = result.content.iter().map(images).sum::<usize>();
         let kept =
             u32::try_from(copies.saturating_sub(counts.images)).map_err(|_| WireFault::Run(Fault::InvalidConfig))?;
-        let duplicate = project_blocks(result.content.iter_mut().rev(), kept).map_err(WireFault::Run)?;
+        let blocks = &mut std::sync::Arc::make_mut(result).content;
+        let duplicate = project_blocks(blocks.iter_mut().rev(), kept).map_err(WireFault::Run)?;
         totals.saved = totals.saved.saturating_add(duplicate.saved);
     }
     totals.images = totals.images.saturating_add(counts.images);
@@ -72,7 +75,10 @@ impl HistoryLog {
         })
     }
 
-    pub(in crate::run_engine) fn prune_projection(&self, messages: &mut [Message]) -> Result<(), Fault> {
+    pub(in crate::run_engine) fn prune_projection(
+        &self,
+        messages: &mut [std::sync::Arc<Message>],
+    ) -> Result<(), Fault> {
         if let Some(state) = self.retention.as_ref() {
             project_images(messages, state.latest)?;
         }

@@ -1,11 +1,19 @@
-use super::{Js, JsResult, Node, Type, Value, ptr, sys};
-use napi::{JsValue, bindgen_prelude::ToNapiValue};
+use super::{Js, JsResult, Node, Type, Value, property::Key, ptr, sys};
+use napi::bindgen_prelude::ToNapiValue;
 
-use std::ffi::CStr;
-
-fn named_key<'a>(key: &str, buffer: &'a mut [u8; 64]) -> Option<&'a CStr> {
-    buffer.get_mut(..key.len())?.copy_from_slice(key.as_bytes());
-    CStr::from_bytes_with_nul(buffer.get(..=key.len())?).ok()
+/// An ordinary data field for `napi_define_properties`.
+pub(super) fn data_field(name: sys::napi_value, value: sys::napi_value) -> sys::napi_property_descriptor {
+    use sys::PropertyAttributes as attr;
+    sys::napi_property_descriptor {
+        utf8name: ptr::null(),
+        name,
+        method: None,
+        getter: None,
+        setter: None,
+        value,
+        attributes: attr::writable | attr::enumerable | attr::configurable,
+        data: ptr::null_mut(),
+    }
 }
 
 impl Node {
@@ -18,7 +26,7 @@ impl Node {
         self,
         target: &Value,
         raw: sys::napi_value,
-        key: &str,
+        key: Key<'_>,
     ) -> JsResult<Self, sys::napi_value> {
         self.property_receiver(target, raw)
             .and_then(|object| self.property(object, key))
@@ -27,11 +35,32 @@ impl Node {
                     && let Some(diagnostic) = self.diagnostic(None)
                 {
                     return self
-                        .invoke(&diagnostic, &Value::Undefined, &[target.clone(), self.string(key)])
+                        .invoke(
+                            &diagnostic,
+                            &Value::Undefined,
+                            &[target.clone(), self.string(key.text())],
+                        )
                         .and_then(|value| self.raw(&value));
                 }
                 Err(error)
             })
+    }
+
+    pub(super) fn read(self, target: &Value, key: Key<'_>) -> JsResult<Self> {
+        if let Some(value) = self.method(target, key.text()) {
+            return Ok(value);
+        }
+        self.local(self.read_member(target, self.raw(target)?, key)?, None)
+    }
+
+    pub(super) fn call_member(self, target: &Value, key: Key<'_>, args: &[Value]) -> JsResult<Self> {
+        if let Some(method) = self.method(target, key.text()) {
+            return self.invoke(&method, target, args);
+        }
+        // The current callback's handle scope already owns the temporary method.
+        let receiver = self.raw(target)?;
+        let method = self.read_member(target, receiver, key)?;
+        self.invoke_raw(method, receiver, args)
     }
 
     fn property_receiver(self, target: &Value, raw: sys::napi_value) -> JsResult<Self, sys::napi_value> {
@@ -83,6 +112,9 @@ impl Node {
                 return root.kind() == Type::Boolean
                     && matches!(root.copied(), Some(Value::Boolean(v)) if v == expected);
             }
+            // Two live handles need one engine comparison. Probing both types
+            // first costs more than it can save.
+            (Value::Root(left), Value::Root(right)) if left.may_match(right) => {}
             _ if self.type_of(left) != self.type_of(right) => return false,
             _ => {}
         }
@@ -188,108 +220,94 @@ impl Node {
         Ok(std::str::from_utf8(bytes).ok().map(|text| self.string(text)))
     }
 
-    pub(super) fn has_property(self, target: sys::napi_value, key: &str) -> JsResult<Self, bool> {
+    pub(super) fn has_property(self, target: sys::napi_value, key: Key<'_>) -> JsResult<Self, bool> {
         let mut present = false;
-        if let Some(key) = named_key(key, &mut [0; 64]) {
-            self.check(unsafe { sys::napi_has_named_property(self.0, target, key.as_ptr(), &mut present) })?;
-        } else {
-            let key = self.env().create_string(key)?.value().value;
-            self.check(unsafe { sys::napi_has_property(self.0, target, key, &mut present) })?;
-        }
+        let key = self.key(key)?;
+        self.check(unsafe { sys::napi_has_property(self.0, target, key, &mut present) })?;
         Ok(present)
     }
 
-    // Only for new records. The descriptor array and its NUL-terminated
-    // names stay on the stack until Node has consumed the entire batch.
+    /// A property name for one Node-API call in the active callback.
+    pub(super) fn key(self, key: Key<'_>) -> JsResult<Self, sys::napi_value> {
+        match self.cached_key(key)? {
+            Some(key) => Ok(key),
+            None => self.primitive(key.text()),
+        }
+    }
+
+    // Only for SDK-owned records. The descriptor array stays on the stack
+    // until Node has consumed the entire batch.
     #[inline(never)]
-    pub(super) fn define_fields<const CAPACITY: usize>(
+    pub(super) fn define_fields<'a, const CAPACITY: usize>(
         self,
         object: sys::napi_value,
-        fields: &[(&str, Value)],
+        fields: &[(&'a str, Value)],
+        name: fn(&'a str) -> Key<'a>,
     ) -> JsResult<Self, ()> {
-        use sys::PropertyAttributes as attr;
         if fields.len() > CAPACITY {
             return Err(self.error("RangeError", "Property descriptor capacity exceeded"));
         }
-        let mut names = [[0; 64]; CAPACITY];
-        let mut properties = [sys::napi_property_descriptor {
-            utf8name: ptr::null(),
-            name: ptr::null_mut(),
-            method: None,
-            getter: None,
-            setter: None,
-            value: ptr::null_mut(),
-            attributes: attr::writable | attr::enumerable | attr::configurable,
-            data: ptr::null_mut(),
-        }; CAPACITY];
-        for (((key, value), buffer), property) in fields.iter().zip(&mut names).zip(&mut properties) {
-            if let Some(key) = self.cached_key(key)? {
-                property.name = key;
-            } else if let Some(name) = named_key(key, buffer) {
-                property.utf8name = name.as_ptr();
-            } else {
-                property.name = self.primitive(*key)?;
-            }
+        let mut properties = [data_field(ptr::null_mut(), ptr::null_mut()); CAPACITY];
+        for ((key, value), property) in fields.iter().zip(&mut properties) {
+            property.name = self.key(name(key))?;
             property.value = self.raw(value)?;
         }
         self.check(unsafe { sys::napi_define_properties(self.0, object, fields.len(), properties.as_ptr()) })?;
         Ok(())
     }
 
-    pub(super) fn make_record(self, fields: &[(&str, Value)]) -> JsResult<Self> {
+    pub(super) fn make_record<'a>(self, fields: &[(&'a str, Value)], name: fn(&'a str) -> Key<'a>) -> JsResult<Self> {
         let object = self.raw_output(|result| unsafe { sys::napi_create_object(self.0, result) })?;
-        for chunk in fields.chunks(24) {
-            match chunk.len() {
-                1..=6 => self.define_fields::<6>(object, chunk)?,
-                7..=12 => self.define_fields::<12>(object, chunk)?,
-                _ => self.define_fields::<24>(object, chunk)?,
-            }
-        }
+        self.define_all(object, fields, name)?;
         self.local(object, Some(Type::Object))
     }
 
+    pub(super) fn define_all<'a>(
+        self,
+        object: sys::napi_value,
+        fields: &[(&'a str, Value)],
+        name: fn(&'a str) -> Key<'a>,
+    ) -> JsResult<Self, ()> {
+        for chunk in fields.chunks(24) {
+            match chunk.len() {
+                1..=6 => self.define_fields::<6>(object, chunk, name)?,
+                7..=12 => self.define_fields::<12>(object, chunk, name)?,
+                _ => self.define_fields::<24>(object, chunk, name)?,
+            }
+        }
+        Ok(())
+    }
+
     // Preserve member diagnostics and stop at the first throwing key.
-    pub(super) fn named_slots<const N: usize>(self, target: &Value, keys: [&str; N]) -> JsResult<Self, [Value; N]> {
+    pub(super) fn named_slots<const N: usize>(
+        self,
+        target: &Value,
+        keys: [&'static str; N],
+    ) -> JsResult<Self, [Value; N]> {
         let object = self.raw(target)?;
         let mut values = std::array::from_fn(|_| Value::Undefined);
         for (slot, key) in values.iter_mut().zip(keys) {
-            *slot = self.local(self.read_member(target, object, key)?, None)?;
+            *slot = self.local(self.read_member(target, object, Key::Static(key))?, None)?;
         }
         Ok(values)
     }
 
-    pub(super) fn write_named_slot(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
-        let (receiver, value) = (self.raw(target)?, self.raw(value)?);
-        if let Some(key) = named_key(key, &mut [0; 64]) {
-            return self.check(unsafe { sys::napi_set_named_property(self.0, receiver, key.as_ptr(), value) });
-        }
-        self.set_property(receiver, key, value)
-    }
-
-    pub(super) fn set_property(self, target: sys::napi_value, key: &str, value: sys::napi_value) -> JsResult<Self, ()> {
-        if let Some(key) = self.cached_key(key)? {
-            return self.check(unsafe { sys::napi_set_property(self.0, target, key, value) });
-        }
-        if let Some(key) = named_key(key, &mut [0; 64]) {
-            return self.check(unsafe { sys::napi_set_named_property(self.0, target, key.as_ptr(), value) });
-        }
-        let key = self.env().create_string(key)?.value().value;
+    pub(super) fn set_property(
+        self,
+        target: sys::napi_value,
+        key: Key<'_>,
+        value: sys::napi_value,
+    ) -> JsResult<Self, ()> {
+        let key = self.key(key)?;
         self.check(unsafe { sys::napi_set_property(self.0, target, key, value) })
     }
 
-    pub(super) fn property(self, target: sys::napi_value, key: &str) -> JsResult<Self, sys::napi_value> {
-        if let [digit @ b'0'..=b'9'] = key.as_bytes() {
+    pub(super) fn property(self, target: sys::napi_value, key: Key<'_>) -> JsResult<Self, sys::napi_value> {
+        if let [digit @ b'0'..=b'9'] = key.text().as_bytes() {
             let index = u32::from(digit - b'0');
             return self.raw_output(|result| unsafe { sys::napi_get_element(self.0, target, index, result) });
         }
-        if let Some(key) = self.cached_key(key)? {
-            return self.raw_output(|result| unsafe { sys::napi_get_property(self.0, target, key, result) });
-        }
-        if let Some(key) = named_key(key, &mut [0; 64]) {
-            return self
-                .raw_output(|result| unsafe { sys::napi_get_named_property(self.0, target, key.as_ptr(), result) });
-        }
-        let key = self.env().create_string(key)?.value().value;
+        let key = self.key(key)?;
         self.raw_output(|result| unsafe { sys::napi_get_property(self.0, target, key, result) })
     }
 

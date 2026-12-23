@@ -1,8 +1,12 @@
 import { prepareDispatch } from '../../../../packages/core/src/agent/loop/turn/dispatch-preparation.ts'
-import { repeatKey } from '../../../../packages/core/src/agent/loop/turn/repetition.ts'
 import { resolveBounds } from '../../../../packages/core/src/agent/loop/turn/config.ts'
 import { ToolCallId } from '../../../../packages/core/src/primitives/brand.ts'
 import type { RoundResult, RunTurnOptions } from '../../../../packages/core/src/agent/loop/turn/types.ts'
+import { requireRustRuntime } from '../../../../packages/core/src/internal/rust-runtime/index.ts'
+import { utf16Units } from '../../../../packages/core/src/primitives/utf16.ts'
+
+const repeatKey = (call: RoundResult['calls'][number]) =>
+  `${call.toolName}:${requireRustRuntime().toolArgumentFingerprint(utf16Units(call.rawArguments.trim()))}`
 
 export const dispatchSeed = 0x7d22a4a5
 

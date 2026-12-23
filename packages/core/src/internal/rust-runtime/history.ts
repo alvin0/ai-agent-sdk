@@ -43,8 +43,6 @@ export interface HistoryBindings {
   validateHistoryToolFields?(phase: number, flags: number, value: number): number;
   validateHistoryPruneFields?(original: number, seq: number, before: number, after: number): number;
   validateHistoryEndFields?(threshold: number, nonCompactable: number, backoff: number, cooldown: number): number;
-  projectHistoryReplay?(words: Float64Array): Uint32Array;
-  projectHistoryReplayText?(words: string): string;
   projectHistoryIndexes(entryCount: number, codes: Uint32Array): Uint32Array;
   projectHistoryIndexesText?(entryCount: number, codes: string): Uint32Array;
   planHistoryToolPairing(words: Uint32Array): Uint32Array;

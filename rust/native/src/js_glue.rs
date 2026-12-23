@@ -9,6 +9,8 @@ pub mod bindings;
 mod bytes;
 #[cfg(any(feature = "companion-a2a", feature = "companion-mcp", feature = "companion-sandbox"))]
 pub mod companion;
+mod copy;
+mod frames;
 mod node;
 mod primordials;
 mod property;
@@ -16,13 +18,14 @@ mod raw;
 mod scope;
 mod task;
 
-use ai_agent_sdk_core::js_glue::{Entry, Js, JsResult, Type};
+use ai_agent_sdk_core::js_glue::{Js, JsResult, SharedKey, Type};
 pub(super) use bytes::{inspect_f64_packet, push_sse_chunk};
 use napi::{
     JsValue,
     bindgen_prelude::{Error, Uint8ArraySlice, Unknown},
     sys,
 };
+use property::Key;
 use scope::Root;
 use std::{ptr, rc::Rc};
 pub(super) use task::{advance_task, advance_task_one, iterate_owned_task, run_owned_task};
@@ -55,10 +58,6 @@ impl Js for Node {
     type Callback = ();
     type Value = Value;
     type Error = JsError;
-
-    fn prefer_named_properties(self) {
-        self.use_named_properties();
-    }
 
     fn global(self) -> JsResult<Self> {
         self.root(self.env().get_global()?.to_unknown())
@@ -119,8 +118,7 @@ impl Js for Node {
     }
 
     fn own_bytes(self, bytes: Vec<u8>) -> JsResult<Self> {
-        use napi::bindgen_prelude::{ToNapiValue, Uint8Array};
-        self.root(Uint8Array::from(bytes).into_unknown(&self.env())?)
+        self.give_bytes(bytes)
     }
 
     fn copy_bytes(self, value: &Value) -> JsResult<Self, Vec<u8>> {
@@ -136,39 +134,32 @@ impl Js for Node {
         self.diagnostic(install)
     }
 
-    fn get_object_static(self, target: &Value, key: &'static str) -> JsResult<Self> {
-        if let Some(value) = self.method(target, key) {
-            return Ok(value);
-        }
-        self.local(self.read_member(target, self.raw(target)?, key)?, None)
+    fn get_static(self, target: &Value, key: &'static str) -> JsResult<Self> {
+        self.read(target, Key::Static(key))
+    }
+    fn set_static(self, target: &Value, key: &'static str, value: &Value) -> JsResult<Self, ()> {
+        self.set_property(self.raw(target)?, Key::Static(key), self.raw(value)?)
+    }
+    fn call_static(self, target: &Value, key: &'static str, args: &[Value]) -> JsResult<Self> {
+        self.call_member(target, Key::Static(key), args)
+    }
+    fn record_static(self, fields: &[(&'static str, Value)]) -> JsResult<Self> {
+        self.make_record(fields, Key::Static)
     }
 
     fn read_slots<const N: usize>(self, object: &Value, keys: [&'static str; N]) -> JsResult<Self, [Value; N]> {
         self.named_slots(object, keys)
     }
-    fn write_slot(self, target: &Value, key: &'static str, value: &Value) -> JsResult<Self, ()> {
-        self.write_named_slot(target, key, value)
-    }
     fn get(self, target: &Value, key: &str) -> JsResult<Self> {
-        if let Some(value) = self.method(target, key) {
-            return Ok(value);
-        }
-        let value = self.read_member(target, self.raw(target)?, key)?;
-        self.root(unsafe { Unknown::from_raw_unchecked(self.0, value) })
+        self.read(target, Key::Text(key))
     }
 
     fn call(self, target: &Value, key: &str, args: &[Value]) -> JsResult<Self> {
-        if let Some(method) = self.method(target, key) {
-            return self.invoke(&method, target, args);
-        }
-        // The current callback's handle scope already owns the temporary method.
-        let receiver = self.raw(target)?;
-        let method = self.read_member(target, receiver, key)?;
-        self.invoke_raw(method, receiver, args)
+        self.call_member(target, Key::Text(key), args)
     }
 
-    fn entry(self, name: &'static str, callback: Entry<Self>) -> JsResult<Self> {
-        self.cached_entry(name, callback)
+    fn shared(self, key: SharedKey, build: impl FnOnce() -> JsResult<Self>) -> JsResult<Self> {
+        self.shared_function(key, build)
     }
     fn pending(self) -> JsResult<Self, Option<ai_agent_sdk_core::js_glue::Pending<Value>>> {
         self.deferred().map(Some)
@@ -186,37 +177,37 @@ impl Js for Node {
         self.utf8_size(value)
     }
 
-    fn global_value(self, key: &str) -> JsResult<Self> {
+    fn global_value(self, key: &'static str) -> JsResult<Self> {
         if let Some(value) = self.builtin(key) {
             return Ok(value);
         }
         let global = self.raw_output(|result| unsafe { sys::napi_get_global(self.0, result) })?;
-        let value = self.property(global, key)?;
+        let value = self.property(global, Key::Static(key))?;
         self.root(unsafe { Unknown::from_raw_unchecked(self.0, value) })
     }
 
-    fn global_call(self, key: &str, args: &[Value]) -> JsResult<Self> {
+    fn global_call(self, key: &'static str, args: &[Value]) -> JsResult<Self> {
         if let Some(function) = self.builtin(key) {
             return self.invoke(&function, &self.global()?, args);
         }
         let global = self.raw_output(|result| unsafe { sys::napi_get_global(self.0, result) })?;
-        self.invoke_raw(self.property(global, key)?, global, args)
+        self.invoke_raw(self.property(global, Key::Static(key))?, global, args)
     }
 
     fn owns_slot(self, target: &Value, key: &'static str) -> JsResult<Self, bool> {
         let mut present = false;
         let target = self.raw(target)?;
-        let key = self.env().create_string(key)?.value().value;
+        let key = self.key(Key::Static(key))?;
         self.check(unsafe { sys::napi_has_own_property(self.0, target, key, &mut present) })?;
         Ok(present)
     }
 
     fn has(self, target: &Value, key: &str) -> JsResult<Self, bool> {
-        self.has_property(self.raw(target)?, key)
+        self.has_property(self.raw(target)?, Key::Text(key))
     }
 
     fn set(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
-        self.set_property(self.raw(target)?, key, self.raw(value)?)
+        self.set_property(self.raw(target)?, Key::Text(key), self.raw(value)?)
     }
 
     fn define(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
@@ -232,6 +223,7 @@ impl Js for Node {
                 ("writable", self.boolean(true)),
                 ("configurable", self.boolean(true)),
             ],
+            Key::Static,
         )?;
         self.call_static(
             &object,
@@ -242,7 +234,15 @@ impl Js for Node {
     }
 
     fn record(self, fields: &[(&str, Value)]) -> JsResult<Self> {
-        self.make_record(fields)
+        self.make_record(fields, Key::Text)
+    }
+
+    fn extend(self, target: &Value, fields: &[(&'static str, Value)]) -> JsResult<Self, ()> {
+        self.define_all(self.raw(target)?, fields, Key::Static)
+    }
+
+    fn spread(self, target: &Value, source: Value) -> JsResult<Self, ()> {
+        self.copy_fields(target, source)
     }
 
     fn bind_private(self, function: &Value, args: &[Value]) -> JsResult<Self> {
@@ -282,13 +282,14 @@ impl Js for Node {
     fn weak_callback(self, value: &Value) -> JsResult<Self, ai_agent_sdk_core::js_glue::WeakCallback<Self>> {
         self.weak_function(value)
     }
-    fn bind_slots(
-        self,
-        data: &Value,
-        slots: &[Value],
-        callback: impl Fn(Self, Value, &[Value]) -> JsResult<Self> + 'static,
-    ) -> JsResult<Self> {
-        self.variadic_entry(data, slots, callback)
+    fn variadic_target(self, callback: impl Fn(Self, Value, &[Value]) -> JsResult<Self> + 'static) -> JsResult<Self> {
+        self.variadic_function(callback)
+    }
+    fn bind_variadic(self, target: &Value, data: &Value, slots: &[Value]) -> JsResult<Self> {
+        let mut args = Vec::with_capacity(2 + slots.len());
+        args.extend([Value::Undefined, data.clone()]);
+        args.extend_from_slice(slots);
+        self.bind_private(target, &args)
     }
     fn scoped_function(self, callback: impl Fn([Value; 3]) -> JsResult<Self> + 'static) -> JsResult<Self, (Value, ())> {
         Ok((self.function(callback)?, ()))

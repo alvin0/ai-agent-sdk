@@ -19,7 +19,7 @@ struct Batch {
 }
 
 fn identifier(input: &Value, field: &str) -> Option<String> {
-    crate::leaf::identifier::random_draw(input.get(field)?.as_str()?, false, 1)
+    crate::leaf::identifier::random_draw(input.get(field)?.as_str()?, "hex", 1)
 }
 
 impl LocalSpans {

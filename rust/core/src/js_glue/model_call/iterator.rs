@@ -227,7 +227,7 @@ impl<J: Js> Iterator<J> {
 }
 
 fn item<J: Js>(js: J, value: J::Value, done: bool) -> JsResult<J> {
-    js.record(&[("value", value), ("done", js.boolean(done))])
+    js.record_static(&[("value", value), ("done", js.boolean(done))])
 }
 
 async fn terminal<J: Js>(js: J, scope: &Scope<J>, action: Action, value: J::Value) -> JsResult<J> {

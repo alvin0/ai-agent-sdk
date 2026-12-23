@@ -48,7 +48,10 @@ impl HistoryLog {
         self.append_rows(writes, (false, None), Origin::Host(orders))
     }
 
-    pub(in crate::run_engine) fn restore(&mut self, restored: Restored) -> Result<Vec<Message>, WireFault> {
+    pub(in crate::run_engine) fn restore(
+        &mut self,
+        restored: Restored,
+    ) -> Result<Vec<std::sync::Arc<Message>>, WireFault> {
         self.restore_entries(restored)?;
         Ok(self.messages().cloned().collect())
     }
@@ -69,7 +72,7 @@ impl HistoryLog {
             staged.push(entry.write);
             orders.push(shapes.intern(entry.shape));
         }
-        validate(staged.iter().filter_map(|row| row.event.message()))?;
+        validate(staged.iter().filter_map(|row| row.event.message().map(AsRef::as_ref)))?;
         self.append_rows(staged, (false, None), Origin::Host(orders))?;
         Ok(())
     }

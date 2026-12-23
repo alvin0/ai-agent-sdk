@@ -1,4 +1,4 @@
-use super::{Answer, AnswerDirective, AnswerFact, AnswerPhase, Js, JsResult, Outcome, Scope, overlay};
+use super::{Answer, AnswerDirective, AnswerFact, AnswerPhase, Js, JsResult, Outcome, Scope, overlay, strip_marker};
 
 impl<J: Js> Answer<J> {
     pub(super) async fn marker_message(&self, scope: &Scope<J>, event: &J::Value) -> Outcome<J> {
@@ -143,12 +143,11 @@ impl<J: Js> Answer<J> {
     async fn sanitize(&self, scope: &Scope<J>, event: &J::Value, message: &J::Value) -> Outcome<J> {
         let js = self.js;
         let source = js.get(message, "source")?;
-        let hooks = self.hooks.clone();
         let map = js.function(move |[block, _, _]| {
             if !js.equal(&js.get(&block, "type")?, &js.string("text")) {
                 return Ok(block);
             }
-            let text = js.call(&hooks, "strip", &[js.get(&block, "text")?])?;
+            let text = strip_marker(js, js.get(&block, "text")?, false)?;
             overlay(js, block, &[("text", text)])
         })?;
         let content = js.call(&js.get(message, "content")?, "map", &[map])?;

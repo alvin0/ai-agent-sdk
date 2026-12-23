@@ -3,7 +3,7 @@ use crate::{
     history::storage,
     io::bridge::policy::{self, Effect, Fault},
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub fn task(operation: &str, input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
     let input = crate::js_json_utf16::encode(input);
@@ -136,16 +136,9 @@ fn extended(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Val
         "historyTextBatch" => crate::history::content::text_batch(input),
         "historyPrune" => crate::history::storage::prune(input, host),
         "historyPairing" => crate::history::pairing::normalize(host),
-        "historyProject" => history_project(input),
         operation if operation.starts_with("team") => crate::team::dispatch(operation, input, host),
         _ => crate::agent_definition::policy(operation, input, host),
     }
-}
-
-fn history_project(input: &Value) -> Result<Value, Fault> {
-    let rows: Vec<crate::history::replay::ReplayRow> =
-        serde_json::from_value(input.clone()).map_err(|error| Fault::new("TypeError", error.to_string()))?;
-    Ok(json!(crate::history::replay::project(&rows)))
 }
 
 pub fn binding(

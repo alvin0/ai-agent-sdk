@@ -58,7 +58,12 @@ impl RequestTrace<'_> {
             system: self.system.map(clip),
             tools: self.tools.to_vec(),
             earlier_messages_omitted: (dropped != 0).then_some(dropped),
-            messages: self.messages.projected().skip(dropped).map(preview).collect(),
+            messages: self
+                .messages
+                .projected()
+                .skip(dropped)
+                .map(|row| preview(row))
+                .collect(),
             tool_choice: self.tool_choice.cloned(),
         }
     }

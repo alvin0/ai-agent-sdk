@@ -31,7 +31,6 @@ enum Request {
     Profile(Box<Profile>),
     Open(Box<Opening>),
     HistoryFailure { serialized: bool },
-    SummaryTimer { ms: u64 },
 
     Release(Release),
     Snapshot(Snapshot),
@@ -124,7 +123,6 @@ impl Request {
                     json!({"kind":"TypeError","message":"history value must be JSON-serializable"})
                 }
             }
-            Self::SummaryTimer { ms } => json!({"duration":ms,"message":format!("Compaction summary exceeded {ms}ms")}),
 
             Self::Release(input) => input.resolve(),
 
@@ -178,10 +176,6 @@ impl Availability {
 fn errors() -> Value {
     let error = |message: &str| json!({"kind":"Error","message":message});
     json!({
-        "missingReplay": error("Missing Rust history replay binding"),
-        "width":{"kind":"RangeError","message":"Invalid history projection width"},
-        "slot":{"kind":"RangeError","message":"Invalid history projection slot"},
-        "number":{"kind":"TypeError","message":"invalid type: null, expected f64"},
         "catalog": error("Expected a captured tool catalog"),
         "toolSlot": error("Unknown configured tool capability"),
         "lead": error("Missing managed lead capabilities"),
@@ -192,9 +186,6 @@ fn errors() -> Value {
         "closing": error("Agent session closed"),
         "continuation": error("Missing detached tool continuation binding"),
         "logger": error("runtime tool source logger is unavailable"),
-        "stopped": "Compaction stopped",
-        "hookReplacement": "Unexpected compaction hook replacement",
-        "modelReceipt": "Missing compaction model receipt",
     })
 }
 
@@ -254,15 +245,5 @@ mod tests {
             json!(deferred.resolve()),
             json!({"placeholder":"","source":"owner","external":true,"forced":false})
         );
-    }
-
-    #[test]
-    fn summary_timeout_uses_the_admitted_duration() -> Result<(), WireFault> {
-        let actual: Value = decode(&Request::SummaryTimer { ms: 17 }.packet()?)?;
-        assert_eq!(
-            actual,
-            json!({"duration":17, "message":"Compaction summary exceeded 17ms"})
-        );
-        Ok(())
     }
 }

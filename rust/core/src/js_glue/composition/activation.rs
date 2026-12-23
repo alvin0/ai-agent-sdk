@@ -115,7 +115,7 @@ impl<J: Js> Activation<J> {
         callback_with(self.js, &self.state, move |js, state, args| f(Self { js, state }, args))
     }
 
-    fn phase(&self, method: &str) -> JsResult<J> {
+    fn phase(&self, method: &'static str) -> JsResult<J> {
         self.js.opt_call(&self.get("phase")?, method, &[])
     }
 

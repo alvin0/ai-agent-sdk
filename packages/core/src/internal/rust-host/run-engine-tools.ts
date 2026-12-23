@@ -1,6 +1,5 @@
 import { toolFlow } from "./tool-host-contract.ts"
-import type { BodyReceipt, ToolFault } from "./run-protocol.ts"
-import type { BodyValue } from "./run-tool-around.ts"
+import type { ToolFault } from "./run-protocol.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
 import { bindNestedToolPort } from "../../agent/tool/nested.ts"
 import type { ToolCallRequest } from "../../agent/tool/pipeline-contract.ts"
@@ -34,10 +33,6 @@ import { reflection } from "../../primitives/json-check.ts"
 
 export function parseJson(text: string): unknown { return JSON.parse(text) }
 
-export function concurrency(tool: ToolDefinition, args: unknown): boolean {
-  return toolFlow("classify", tool, args)
-}
-
 type BodyState = { additionalContext: ContentBlock[]; concludesTurn: boolean }
 export const executionHost = {
   reflection, ToolError, toolPolicy,
@@ -64,8 +59,4 @@ export const executionHost = {
 /** Both the parent and nested host retain thrown values by identity. */
 export function toolFaultSink(errors: unknown[]) {
   return (cause: unknown): ToolFault => toolFlow("fault", errors, cause, safeErrorRecord(cause))
-}
-
-export function aroundOutcome(receipt: BodyReceipt): BodyValue {
-  return toolFlow("outcome", receipt)
 }

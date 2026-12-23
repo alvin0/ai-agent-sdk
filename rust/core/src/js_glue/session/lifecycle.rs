@@ -31,8 +31,8 @@ impl<J: Js> Session<J> {
                 settle(js, &deferred.resolve, &deferred.reject, result);
                 Ok(deferred.promise)
             }
-            "observeLifecycle" => self.observe(js.get(args, "0")?),
-            "notifyLifecycle" => js.opt_call(&self.get("options")?, "onEvent", &[js.get(args, "0")?]),
+            "observeLifecycle" => self.observe(js.get_static(args, "0")?),
+            "notifyLifecycle" => js.opt_call(&self.get("options")?, "onEvent", &[js.get_static(args, "0")?]),
             "clearPendingSkills" => {
                 self.set("pendingSkillActivations", &freeze(js, js.array(&[])?)?)?;
                 Ok(js.undefined())
@@ -51,7 +51,7 @@ impl<J: Js> Session<J> {
         match name {
             "compact" | "compactForRuntime" => {
                 let runtime = name == "compactForRuntime";
-                let invocation = js.get(args, "0")?;
+                let invocation = js.get_static(args, "0")?;
                 let invocation = if runtime {
                     invocation
                 } else {
@@ -59,7 +59,7 @@ impl<J: Js> Session<J> {
                 };
                 self.compact(invocation, runtime)
             }
-            "prepareSkills" => self.prepare_skills(js.get(args, "0")?, js.get(args, "1")?),
+            "prepareSkills" => self.prepare_skills(js.get_static(args, "0")?, js.get_static(args, "1")?),
             _ => Err(js.error("Error", "Unknown async session operation")),
         }
     }
@@ -78,40 +78,40 @@ impl<J: Js> Session<J> {
     fn quiet(&self, pending: J::Value) -> JsResult<J> {
         let js = self.js;
         let ignore = js.function(move |_| Ok(js.undefined()))?;
-        js.call(&pending, "catch", &[ignore])?;
+        js.call_static(&pending, "catch", &[ignore])?;
         Ok(js.undefined())
     }
 
     fn observe(&self, event: J::Value) -> JsResult<J> {
         let js = self.js;
-        let pending = js.call(&js.global_value("Promise")?, "resolve", &[])?;
-        let observed = js.call(&pending, "then", &[self.bind("notifyLifecycle", &[event])?])?;
+        let pending = js.call_static(&js.global_value("Promise")?, "resolve", &[])?;
+        let observed = js.call_static(&pending, "then", &[self.bind("notifyLifecycle", &[event])?])?;
         self.quiet(observed)
     }
 
     fn signal(&self, invocation: Option<&J::Value>) -> JsResult<J> {
         let js = self.js;
         if let Some(invocation) = invocation {
-            let signal = js.get(invocation, "signal")?;
+            let signal = js.get_static(invocation, "signal")?;
             if !js.nullish(&signal) {
                 return Ok(signal);
             }
         }
-        js.get(&js.new_instance("AbortController", &[])?, "signal")
+        js.get_static(&js.new_instance("AbortController", &[])?, "signal")
     }
 
     fn end_lifecycle(&self, kind: &str) -> JsResult<J> {
         let js = self.js;
         let lifecycle = self.get("lifecycle")?;
-        if js.is_undefined(&js.get(&lifecycle, "registry")?) {
-            return js.call(&lifecycle, "end", &[js.string(kind), js.undefined()]);
+        if js.is_undefined(&js.get_static(&lifecycle, "registry")?) {
+            return js.call_static(&lifecycle, "end", &[js.string(kind), js.undefined()]);
         }
-        let scope = js.call(
+        let scope = js.call_static(
             &lifecycle,
             "createScope",
             &[self.signal(None)?, self.bind("observeLifecycle", &[])?],
         )?;
-        js.call(&lifecycle, "end", &[js.string(kind), scope])
+        js.call_static(&lifecycle, "end", &[js.string(kind), scope])
     }
 
     fn reset(&self) -> JsResult<J> {
@@ -125,11 +125,11 @@ impl<J: Js> Session<J> {
         match step {
             "active" => return Ok(Value::Bool(js.truthy(&self.get("active")?))),
             "assertOpen" => {
-                js.call(&self.get("lifecycle")?, "assertOpen", &[])?;
+                js.call_static(&self.get("lifecycle")?, "assertOpen", &[])?;
             }
             "hasRegistry" => {
                 return Ok(Value::Bool(
-                    !js.is_undefined(&js.get(&self.get("lifecycle")?, "registry")?),
+                    !js.is_undefined(&js.get_static(&self.get("lifecycle")?, "registry")?),
                 ));
             }
             "end" => {
@@ -142,7 +142,7 @@ impl<J: Js> Session<J> {
             )?,
             "imageRetention" => {
                 if !js.is_undefined(&self.option("imageRetention")?) {
-                    js.call(
+                    js.call_static(
                         &self.get("currentHistory")?,
                         "configureImageRetention",
                         &[self.option("imageRetention")?],
@@ -151,10 +151,10 @@ impl<J: Js> Session<J> {
             }
             "memory" => {
                 let definition = self.get("definition")?;
-                let seed = js.get(&js.get(&definition, "memory")?, "seed")?;
+                let seed = js.get_static(&js.get_static(&definition, "memory")?, "seed")?;
                 self.set(
                     "currentMemory",
-                    &self.construct("AgentMemory", &[seed, js.get(&definition, "memory")?])?,
+                    &self.construct("AgentMemory", &[seed, js.get_static(&definition, "memory")?])?,
                 )?;
             }
             "input" => {
@@ -164,11 +164,11 @@ impl<J: Js> Session<J> {
                 self.set("pendingSkillActivations", &freeze(js, js.array(&[])?)?)?;
                 let catalog = self.get("skillCatalog")?;
                 if !js.nullish(&catalog) {
-                    js.call(&catalog, "clearActivations", &[])?;
+                    js.call_static(&catalog, "clearActivations", &[])?;
                 }
             }
             "compactor" => {
-                js.call(&self.state, "configureCompactor", &[])?;
+                js.call_static(&self.state, "configureCompactor", &[])?;
             }
             _ => return Err(js.error("Error", "Unknown session reset effect")),
         }
@@ -197,7 +197,7 @@ impl<J: Js> Session<J> {
                 "round" => {
                     self.release_if_open("inputState", "releaseRound")?;
                 }
-                "scope" => js.set(&self.get("lifecycle")?, "scope", &js.undefined())?,
+                "scope" => js.set_static(&self.get("lifecycle")?, "scope", &js.undefined())?,
                 "active" => {
                     self.set("active", &js.boolean(false))?;
                     self.put("activeAdditionalInstructions", &js.undefined())?;
@@ -231,14 +231,14 @@ impl<J: Js> Session<J> {
                 js.string(name),
                 input,
                 callbacks,
-                js.record(&[("opaqueErrors", js.boolean(true))])?,
+                js.record_static(&[("opaqueErrors", js.boolean(true))])?,
             ],
         )
     }
 
     fn prepare_skills(&self, signal: J::Value, accounting: J::Value) -> JsResult<J> {
         let js = self.js;
-        let control = js.record(&[
+        let control = js.record_static(&[
             ("skillLookup", self.bind("skillLookup", &[])?),
             ("clearPending", self.bind("clearPendingSkills", &[])?),
             ("signal", signal),
@@ -257,8 +257,8 @@ impl<J: Js> Session<J> {
         promise(js, |scope| async move {
             scope.wait_result(pending).await?;
             let lifecycle = session.get("lifecycle")?;
-            if !js.is_undefined(&js.get(&lifecycle, "scope")?) {
-                scope.wait_result(js.call(&lifecycle, "skills", &[])).await?;
+            if !js.is_undefined(&js.get_static(&lifecycle, "scope")?) {
+                scope.wait_result(js.call_static(&lifecycle, "skills", &[])).await?;
             }
             Ok(js.undefined())
         })
@@ -267,15 +267,15 @@ impl<J: Js> Session<J> {
     pub(super) fn dispatch_compaction(&self, name: &str) -> JsResult<J> {
         let js = self.js;
         match name {
-            "activeConfig" => js.call(&self.state, "callConfig", &[self.get("activeInvocation")?]),
+            "activeConfig" => js.call_static(&self.state, "callConfig", &[self.get("activeInvocation")?]),
             "compactionHistory" => self.get("currentHistory"),
-            "compactionSystem" => js.call(
+            "compactionSystem" => js.call_static(
                 &self.state,
                 "systemInstructions",
                 &[self.get("activeAdditionalInstructions")?],
             ),
             "compactionMemory" => self.get("currentMemory"),
-            "compactionLifecycle" => js.get(&self.get("lifecycle")?, "scope"),
+            "compactionLifecycle" => js.get_static(&self.get("lifecycle")?, "scope"),
             "compactionTools" => self.compaction_tools(),
             "configureCompactor" => self.configure_compactor(),
             "createLedger" => self.ledger(),
@@ -286,14 +286,14 @@ impl<J: Js> Session<J> {
     fn ledger(&self) -> JsResult<J> {
         let js = self.js;
         let runtime = self.runtime()?;
-        let config = js.record(&[
+        let config = js.record_static(&[
             ("definition", self.get("definition")?),
             ("options", self.get("options")?),
             ("runtimeLimits", self.get("runtimeLimits")?),
             ("conversationId", self.get("currentConversationId")?),
         ])?;
         if !js.is_undefined(&runtime) {
-            js.define(&config, "runtime", &runtime)?;
+            js.extend(&config, &[("runtime", runtime.clone())])?;
         }
         self.hook("createSessionLedger", &[config])
     }
@@ -311,7 +311,7 @@ impl<J: Js> Session<J> {
     #[cfg_attr(target_arch = "wasm32", inline(never))]
     fn install_compactor(&self, configured: J::Value) -> JsResult<J> {
         let js = self.js;
-        let config = js.record(&[
+        let config = js.record_static(&[
             ("options", self.get("options")?),
             ("definition", self.get("definition")?),
             ("lifecycle", self.bind("compactionLifecycle", &[])?),
@@ -330,9 +330,9 @@ impl<J: Js> Session<J> {
 
     fn compaction_tools(&self) -> JsResult<J> {
         let js = self.js;
-        let input = js.record(&[
-            ("mode", js.get(&self.get("definition")?, "mode")?),
-            ("tools", js.call(&self.owner()?, "effectiveCatalog", &[])?),
+        let input = js.record_static(&[
+            ("mode", js.get_static(&self.get("definition")?, "mode")?),
+            ("tools", js.call_static(&self.owner()?, "effectiveCatalog", &[])?),
             ("history", self.get("history")?),
             ("broker", self.option("userInput")?),
             ("spillStore", self.spill_store()?),
@@ -342,9 +342,9 @@ impl<J: Js> Session<J> {
         let schemas = if js.nullish(&visible) {
             js.array(&[])?
         } else {
-            js.call(&visible, "schemas", &[])?
+            js.call_static(&visible, "schemas", &[])?
         };
-        let tools = js.get(&self.get("definition")?, "nativeTools")?;
-        js.call(&schemas, "concat", &[tools])
+        let tools = js.get_static(&self.get("definition")?, "nativeTools")?;
+        js.call_static(&schemas, "concat", &[tools])
     }
 }

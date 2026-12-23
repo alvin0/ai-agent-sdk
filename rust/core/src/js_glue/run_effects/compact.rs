@@ -31,13 +31,24 @@ impl<J: Js> Host<J> {
         self.j.get_static(&self.owner, "options")
     }
     fn send(&self, op: &'static str, key: J::Value, value: J::Value) -> JsResult<J> {
-        self.call(
-            op,
-            &[
-                self.engine.clone(),
-                self.j.record_static(&[("key", key), ("value", value)])?,
-            ],
-        )
+        let j = self.j;
+        let packet = j.stringify(j.record_static(&[("key", key), ("value", value)])?)?;
+        j.parse(j.call_static(&self.engine, op, &[packet])?)
+    }
+    /// Own the fields of one caller record before the first await.
+    fn copy(&self, input: J::Value) -> JsResult<J> {
+        let copy = self.j.object()?;
+        self.j.spread(&copy, input)?;
+        Ok(copy)
+    }
+    fn expire(&self, lifetime: J::Value, ms: &J::Value) -> JsResult<J> {
+        let j = self.j;
+        let ms = j.numeric(ms).unwrap_or(f64::NAN);
+        let abort = j.function(move |_| {
+            let reason = j.new_instance("Error", &[j.string(&format!("Compaction summary exceeded {ms}ms"))])?;
+            j.call_static(&lifetime, "abort", &[reason])
+        })?;
+        j.timer(ms, &abort)
     }
     fn error(&self, k: &'static str, args: &[J::Value]) -> JsResult<J> {
         let j = self.j;
@@ -50,20 +61,37 @@ impl<J: Js> Host<J> {
     }
 }
 
-pub(super) fn start<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
-    let [api, owner, engine, invocation, policy, input, delivery, manual] =
-        j.read_slots(args, ["1", "2", "3", "4", "5", "6", "7", "8"])?;
-    let h = Host {
-        j,
-        api,
-        owner,
-        engine,
-        invocation,
-    };
-    if j.truthy(&manual) {
-        promise(j, move |s| async move { h.manual(&s, [policy, input, delivery]).await })
-    } else {
-        h.run(policy, input, delivery)
+/// One session's compaction, called by the session flow with its own host table.
+pub(in crate::js_glue) struct Compaction<J: Js> {
+    pub api: J::Value,
+    pub owner: J::Value,
+    pub engine: J::Value,
+    pub invocation: J::Value,
+    pub policy: J::Value,
+}
+impl<J: Js> Compaction<J> {
+    fn host(self, j: J) -> (Host<J>, J::Value) {
+        let host = Host {
+            j,
+            api: self.api,
+            owner: self.owner,
+            engine: self.engine,
+            invocation: self.invocation,
+        };
+        (host, self.policy)
+    }
+    /// Compact inside a run, under its signal and lifecycle.
+    pub fn maintain(self, j: J, parent: J::Value, delivery: J::Value) -> JsResult<J> {
+        let (host, policy) = self.host(j);
+        host.run(policy, parent, delivery)
+    }
+    /// Compact on request and return the terminal report with the outcome.
+    pub fn manual(self, j: J, tools: J::Value, context: J::Value) -> JsResult<J> {
+        let (host, policy) = self.host(j);
+        promise(
+            j,
+            move |s| async move { host.manual(&s, [policy, tools, context]).await },
+        )
     }
 }
 
@@ -89,7 +117,7 @@ impl<J: Js> Host<J> {
             if !j.truthy(&j.call_static(&self.engine, "canCompact", &[])?) {
                 return Ok(j.null());
             }
-            let policy = self.call("copy", &[input])?;
+            let policy = self.copy(input)?;
             let registry = j.get_static(&self.options()?, "registry")?;
             let lifetime = j.construct(&j.get_static(&j.global()?, "AbortController")?, &[])?;
             let scope = self.call("runAbortScope", &[lifetime.clone(), parent])?;
@@ -98,7 +126,7 @@ impl<J: Js> Host<J> {
             let timeout = if j.is_undefined(&ms) {
                 ms
             } else {
-                self.call("timer", &[lifetime.clone(), self.call("summaryTimer", &[ms])?])?
+                self.expire(lifetime.clone(), &ms)?
             };
             let id = self.call("runTraceId", &[])?;
             let effects = j.get_static(&delivery, "effects")?;
@@ -128,7 +156,7 @@ impl<J: Js> Host<J> {
                 report: Rc::new(RefCell::new(j.undefined())),
             };
             let result = run.attempt(&s).await;
-            run.h.call("clear", &[timeout])?;
+            j.clear_timer(timeout)?;
             j.call_static(&scope, "dispose", &[])?;
             result
         })
@@ -141,7 +169,7 @@ impl<J: Js> Run<J> {
         let mut packet = vec![("id", self.id.clone()), ("stamp", self.h.stamp()?)];
         packet.extend_from_slice(fields);
         let value = j.record_static(&packet)?;
-        self.h.send("submit", self.key.clone(), value)
+        self.h.send("commitCompaction", self.key.clone(), value)
     }
     fn finish(&self) -> JsResult<J> {
         let j = self.h.j;
@@ -264,7 +292,7 @@ impl<J: Js> Run<J> {
         ])?;
         let limits = j.record_static(&[("budget", budget), ("output", output), ("contextWindow", window)])?;
         let selection = h.send(
-            "select",
+            "selectCompaction",
             self.key.clone(),
             j.array(&[head, self.policy.clone(), limits])?,
         )?;

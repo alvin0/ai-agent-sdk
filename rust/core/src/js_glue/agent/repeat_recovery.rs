@@ -1,5 +1,5 @@
 use super::{Js, JsResult, overlay};
-use crate::js_glue::callback::bind_callback;
+use crate::js_glue::{callback::bind_callback, text_units::repeat_key};
 
 pub(super) fn create<J: Js>(js: J, context: J::Value, hooks: J::Value) -> JsResult<J> {
     let state = js.record(&[("context", context), ("hooks", hooks)])?;
@@ -13,7 +13,7 @@ fn recover<J: Js>(js: J, state: &J::Value, call: &J::Value) -> JsResult<J> {
     if !js.truthy(&js.call(&js.get(&ctx, "individuallyRepeatedCallIds")?, "has", &[call_id])?) {
         return Ok(js.undefined());
     }
-    let key = js.call(&hooks, "repeatKey", std::slice::from_ref(call))?;
+    let key = repeat_key(js, call)?;
     let last = js.get(&ctx, "lastRepeat")?;
     if !js.equal(&js.opt_get(&last, "key")?, &key)
         || !js.equal(&js.get(&js.get(&ctx, "lastRepeat")?, "succeeded")?, &js.boolean(true))

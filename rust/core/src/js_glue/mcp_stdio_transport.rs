@@ -67,11 +67,11 @@ fn install<J: Js>(js: J, owner: J::Value, (inner, logger): (J::Value, J::Value),
     Ok(state)
 }
 
-fn forward<J: Js>(js: J, state: &J::Value, method: &str, args: &[J::Value]) -> JsResult<J> {
+fn forward<J: Js>(js: J, state: &J::Value, method: &'static str, args: &[J::Value]) -> JsResult<J> {
     call_sync(js, method, || js.opt_call(&js.get(state, "owner")?, method, args))
 }
 
-fn inner<J: Js>(js: J, state: &J::Value, (method, optional): (&str, bool), args: &[J::Value]) -> JsResult<J> {
+fn inner<J: Js>(js: J, state: &J::Value, (method, optional): (&'static str, bool), args: &[J::Value]) -> JsResult<J> {
     call_sync(js, method, || {
         let inner = js.get(state, "inner")?;
         if optional {

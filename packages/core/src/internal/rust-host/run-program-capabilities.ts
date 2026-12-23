@@ -39,7 +39,6 @@ export function captureGrantList(experimentalPrograms: unknown): readonly Experi
 export function captureProgramGrants(input: unknown): ReadonlyMap<string, ProgramGrant> {
   return new Map(captureGrantList(input).map(({ tool, ...grant }) => [tool, Object.freeze(grant)]))
 }
-export { programConfig } from "./program-config.ts"
 
 export type ProgramFacts = Pick<ToolDefinition, "name" | "description" | "parameters"> & {
   source: string | undefined; generated: boolean; generation: number; context: boolean; outputSchema: ToolDefinition["experimentalOutputSchema"]

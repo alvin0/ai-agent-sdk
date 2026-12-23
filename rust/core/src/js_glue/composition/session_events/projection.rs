@@ -1,7 +1,10 @@
 use super::{Context, Js, JsResult};
 use crate::{
     composition::tool_result_status,
-    js_glue::composition::session_config::{hook, set_defined},
+    js_glue::{
+        composition::session_config::{hook, set_defined},
+        composition_helpers::public_message,
+    },
 };
 
 impl<J: Js> Context<J> {
@@ -20,13 +23,13 @@ impl<J: Js> Context<J> {
                 ("type", js.string("assistant-message")),
                 (
                     "message",
-                    hook(js, &self.hooks, "publicMessage", &[js.get_static(event, "message")?])?,
+                    public_message::message(js, &self.hooks, &js.get_static(event, "message")?)?,
                 ),
             ])?,
             "assistant-replacement" => {
                 let record = js.object()?;
                 js.spread(&record, event.clone())?;
-                let message = hook(js, &self.hooks, "publicMessage", &[js.get_static(event, "message")?])?;
+                let message = public_message::message(js, &self.hooks, &js.get_static(event, "message")?)?;
                 js.set(&record, "message", &message)?;
                 record
             }

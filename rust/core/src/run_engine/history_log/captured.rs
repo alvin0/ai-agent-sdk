@@ -184,7 +184,9 @@ impl Text {
             extra,
         };
         Pending {
-            event: HistoryEvent::User { message },
+            event: HistoryEvent::User {
+                message: message.into(),
+            },
             bytes: self.bytes,
         }
     }

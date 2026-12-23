@@ -100,13 +100,13 @@ impl<J: Js> Live<J> {
     fn claim_wait(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let member = self.arg(args, 0);
-        let aborted = js.get(&self.arg(args, 2), "aborted")?;
+        let aborted = js.get_static(&self.arg(args, 2), "aborted")?;
         let pending = self.field("queue", "pending")?;
         let waiter = js.call_static(&pending, "get", from_ref(&member))?;
         let kind = if js.nullish(&waiter) {
             js.undefined()
         } else {
-            js.get_static(&js.get(&waiter, "command")?, "kind")?
+            js.get_static(&js.get_static(&waiter, "command")?, "kind")?
         };
         let action = self.policy(
             "teamParked",
@@ -279,8 +279,8 @@ impl<J: Js> Live<J> {
     fn finish_dispose_port(&self, _: &[J::Value]) -> JsResult<J> {
         let packet = self.host("finishDispose", &[self.get("engine")?])?;
         let pair = self.host("split", &[packet])?;
-        self.install_lease(self.team.js.get(&pair, "0")?)?;
-        self.team.js.get(&pair, "1")
+        self.install_lease(self.team.js.get_static(&pair, "0")?)?;
+        self.team.js.get_static(&pair, "1")
     }
     fn admit_batch(&self, args: &[J::Value]) -> JsResult<J> {
         self.access_port()?;

@@ -1,5 +1,5 @@
 use super::session_config::{hook, set_defined};
-use crate::js_glue::{Js, JsResult, Type, promise::promise, session::freeze};
+use crate::js_glue::{Js, JsResult, Type, composition_helpers::public_message, promise::promise, session::freeze};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.get(args, "0")?;
@@ -116,7 +116,7 @@ fn publish<J: Js>(js: J, hooks: &J::Value, (response, report): (J::Value, J::Val
         js.define(
             &result,
             "message",
-            &hook(js, hooks, "publicMessage", &[js.get(&response, "message")?])?,
+            &public_message::message(js, hooks, &js.get(&response, "message")?)?,
         )?;
     }
     js.define(&result, "usage", &js.get(&report, "usage")?)?;

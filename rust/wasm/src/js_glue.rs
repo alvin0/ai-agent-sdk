@@ -1,20 +1,15 @@
+mod exports;
 mod primordials;
 use primordials::builtin;
-#[cfg(feature = "sdk-runtime")]
 mod property;
 mod record;
+use ai_agent_sdk_core::js_glue::{EntryCache, Js, JsResult, SharedKey, Type};
 #[cfg(feature = "sdk-runtime")]
-use property::field;
-use record::Value;
-#[cfg(not(feature = "sdk-runtime"))]
-fn field(key: &str) -> JsValue {
-    JsValue::from_str(key)
-}
-use ai_agent_sdk_core::js_glue::{Entry, EntryCache, Js, JsResult, Type};
-#[cfg(feature = "sdk-runtime")]
-use ai_agent_sdk_core::js_glue::{agent_bridge, core_glue, provider_bridge, run_owned_task, run_task, sdk_bridge};
+pub(super) use exports::{iterate_owned_rust_task, run_owned_rust_task};
 use js_sys::{Array, Object, Uint8Array};
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use property::{field, static_field};
+use record::Value;
+use std::cell::RefCell;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
 // Use fixed-arity intrinsics to avoid argument arrays and observable .call reads.
@@ -36,7 +31,6 @@ extern "C" {
 thread_local! {
     static DIAGNOSTIC: RefCell<Option<Value>> = const { RefCell::new(None) };
     static ENTRIES: EntryCache<Value> = EntryCache::default();
-    static PROPERTY_KEYS: RefCell<HashMap<&'static str, Rc<JsValue>>> = RefCell::new(HashMap::new());
 }
 
 #[derive(Clone, Copy)]
@@ -59,21 +53,6 @@ pub(super) fn decode_task_completion_header(
 
 type Callback = dyn Fn(JsValue, JsValue, JsValue) -> Result<JsValue, JsValue>;
 
-impl Web {
-    fn property_key(key: &'static str) -> Rc<JsValue> {
-        PROPERTY_KEYS
-            .with_borrow_mut(|keys| Rc::clone(keys.entry(key).or_insert_with(|| Rc::new(JsValue::from_str(key)))))
-    }
-
-    fn set_property(self, target: &JsValue, key: &JsValue, value: &JsValue) -> JsResult<Self, ()> {
-        if primordials::set(target, key, value)? {
-            Ok(())
-        } else {
-            Err(self.error("TypeError", "Cannot set JavaScript property"))
-        }
-    }
-}
-
 impl Js for Web {
     const CALLBACK_TASKS_ONLY: bool = cfg!(all(feature = "companion-mcp", not(feature = "sdk-runtime")));
     type Value = Value;
@@ -89,11 +68,30 @@ impl Js for Web {
     fn global(self) -> JsResult<Self> {
         Ok(JsValue::from(js_sys::global()).into())
     }
-    fn entry(self, name: &'static str, callback: Entry<Self>) -> JsResult<Self> {
-        ENTRIES.with(|entries| entries.get(self, name, callback))
+    fn shared(self, key: SharedKey, build: impl FnOnce() -> JsResult<Self>) -> JsResult<Self> {
+        ENTRIES.with(|entries| entries.get::<Self>(key, build))
     }
-    fn global_value(self, key: &str) -> JsResult<Self> {
-        primordials::global(key).map_or_else(|| self.get(&self.global()?, key), Ok)
+    fn variadic_target(self, callback: impl Fn(Self, Value, &[Value]) -> JsResult<Self> + 'static) -> JsResult<Self> {
+        self.function(move |[data, slots, args]| {
+            let mut values = if slots.is_undefined() {
+                Vec::new()
+            } else {
+                self.elements(&slots)?
+            };
+            values.extend(self.elements(&args)?);
+            callback(self, data, &values)
+        })
+    }
+    fn bind_variadic(self, target: &Value, data: &Value, slots: &[Value]) -> JsResult<Self> {
+        let slots = if slots.is_empty() {
+            self.undefined()
+        } else {
+            self.array(slots)?
+        };
+        record::bind_variadic(target, data, &slots).map(Into::into)
+    }
+    fn global_value(self, key: &'static str) -> JsResult<Self> {
+        primordials::global(key).map_or_else(|| self.get_static(&self.global()?, key), Ok)
     }
     fn packet_json(self, key: &'static str, value: Value) -> JsResult<Self> {
         builtin("JSON", key, &[&value]).map(Into::into)
@@ -104,7 +102,7 @@ impl Js for Web {
             if asynchronous { "asyncIterator" } else { "iterator" },
         )
     }
-    fn global_call(self, key: &str, args: &[Value]) -> JsResult<Self> {
+    fn global_call(self, key: &'static str, args: &[Value]) -> JsResult<Self> {
         let global = self.global()?;
         self.invoke(&self.global_value(key)?, &global, args)
     }
@@ -185,7 +183,21 @@ impl Js for Web {
         if let [digit @ b'0'..=b'9'] = key.as_bytes() {
             return target.read_index(u32::from(digit - b'0')).map(Into::into);
         }
-        target.read_key(&Self::property_key(key)).map(Into::into)
+        target.read_key(static_field(key)).map(Into::into)
+    }
+
+    fn opt_get(self, target: &Value, key: &str) -> JsResult<Self> {
+        match target.member(key) {
+            Some(value) => Ok(value),
+            None => record::optional(target, &field(key)).map(Into::into),
+        }
+    }
+
+    fn opt_get_static(self, target: &Value, key: &'static str) -> JsResult<Self> {
+        match target.member(key) {
+            Some(value) => Ok(value),
+            None => record::optional(target, static_field(key)).map(Into::into),
+        }
     }
 
     fn call_static(self, target: &Value, key: &'static str, args: &[Value]) -> JsResult<Self> {
@@ -202,11 +214,11 @@ impl Js for Web {
     }
 
     fn nullish(self, value: &Value) -> bool {
-        value.is_undefined() || value.is_null()
+        value.is_null_or_undefined()
     }
 
     fn owns_slot(self, target: &Value, key: &'static str) -> JsResult<Self, bool> {
-        Ok(builtin("Object", "hasOwn", &[target, &Self::property_key(key)])?.is_truthy())
+        Ok(builtin("Object", "hasOwn", &[target, static_field(key)])?.is_truthy())
     }
 
     fn has(self, target: &Value, key: &str) -> JsResult<Self, bool> {
@@ -214,15 +226,28 @@ impl Js for Web {
     }
 
     fn set(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
-        self.set_property(target, &field(key), value)
+        record::assign(target, &field(key), value)
     }
 
     fn set_static(self, target: &Value, key: &'static str, value: &Value) -> JsResult<Self, ()> {
-        self.set_property(target, &Self::property_key(key), value)
+        record::assign(target, static_field(key), value)
     }
 
     fn define(self, target: &Value, key: &str, value: &Value) -> JsResult<Self, ()> {
-        primordials::define(target, &field(key), value)
+        record::define_own(target, &field(key), value)
+    }
+    fn extend(self, target: &Value, fields: &[(&'static str, Value)]) -> JsResult<Self, ()> {
+        if let [(key, value)] = fields {
+            return record::define_own(target, static_field(key), value);
+        }
+        if matches!(fields.len(), 1..=8) {
+            return Self::extend_literal(target, fields);
+        }
+        let fields = self.record_static(fields)?;
+        builtin("Object", "assign", &[target, &fields]).map(drop)
+    }
+    fn spread(self, target: &Value, source: Value) -> JsResult<Self, ()> {
+        record::spread_into(target, &source)
     }
     #[cfg(feature = "sdk-runtime")]
     fn record(self, fields: &[(&str, Value)]) -> JsResult<Self> {
@@ -274,23 +299,7 @@ impl Js for Web {
     }
 
     fn type_of(self, value: &Value) -> Type {
-        if value.is_undefined() {
-            Type::Undefined
-        } else if value.is_null() {
-            Type::Null
-        } else if value.is_object() {
-            Type::Object
-        } else if value.is_function() {
-            Type::Function
-        } else if value.as_bool().is_some() {
-            Type::Boolean
-        } else if value.as_f64().is_some() {
-            Type::Number
-        } else if value.is_string() {
-            Type::String
-        } else {
-            Type::Other
-        }
+        record::kind(value)
     }
 
     fn is_instance(self, value: &Value, constructor: &Value) -> JsResult<Self, bool> {
@@ -326,74 +335,4 @@ impl Js for Web {
     fn caught(self, error: JsValue) -> JsResult<Self> {
         Ok(error.into())
     }
-}
-
-#[cfg(feature = "sdk-runtime")]
-#[wasm_bindgen(js_name = runJsRustTask, unchecked_return_type = "Promise<unknown>")]
-pub fn run_js_rust_task(args: JsValue) -> Result<JsValue, JsValue> {
-    run_task(Web, args.into()).map(Value::raw)
-}
-
-#[cfg(feature = "sdk-runtime")]
-pub(super) fn run_owned_rust_task(
-    args: JsValue,
-    task: ai_agent_sdk_core::io::bridge::BridgeTask,
-) -> Result<JsValue, JsValue> {
-    run_owned_task(Web, args.into(), task).map(Value::raw)
-}
-
-#[cfg(feature = "sdk-runtime")]
-pub(super) fn iterate_owned_rust_task(
-    args: JsValue,
-    task: ai_agent_sdk_core::io::bridge::BridgeTask,
-) -> Result<JsValue, JsValue> {
-    ai_agent_sdk_core::js_glue::iterate_owned_task(Web, &args.into(), task).map(Value::raw)
-}
-
-#[cfg(feature = "sdk-runtime")]
-#[wasm_bindgen(js_name = providerHttpJsBridge)]
-pub fn provider_http_js_bridge(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    provider_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
-}
-
-#[cfg(feature = "sdk-runtime")]
-#[wasm_bindgen(js_name = agentJsBridge)]
-pub fn agent_js_bridge(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    agent_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
-}
-
-#[cfg(feature = "sdk-runtime")]
-#[wasm_bindgen(js_name = coreJsGlue)]
-pub fn core_js_glue(method: &str, args: JsValue) -> Result<JsValue, JsValue> {
-    core_glue(Web, method, args.into()).map(Value::raw)
-}
-
-#[cfg(feature = "sdk-runtime")]
-#[wasm_bindgen(js_name = sdkJsGlue)]
-pub fn sdk_js_glue(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    sdk_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
-}
-
-#[cfg(feature = "companion-mcp")]
-#[wasm_bindgen(js_name = mcpJsBridge)]
-pub fn mcp_js_bridge(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    ai_agent_sdk_core::js_glue::mcp_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
-}
-
-#[cfg(feature = "companion-a2a")]
-#[wasm_bindgen(js_name = a2aExecutorJs)]
-pub fn a2a_executor_js(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    ai_agent_sdk_core::js_glue::a2a_executor_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
-}
-
-#[cfg(feature = "companion-a2a")]
-#[wasm_bindgen(js_name = a2aLinkJs)]
-pub fn a2a_link_js(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    ai_agent_sdk_core::js_glue::a2a_link_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
-}
-
-#[cfg(feature = "companion-sandbox")]
-#[wasm_bindgen(js_name = sandboxJsBridge)]
-pub fn sandbox_js_bridge(method: &str, args: JsValue, hooks: JsValue) -> Result<JsValue, JsValue> {
-    ai_agent_sdk_core::js_glue::sandbox_bridge(Web, method, args.into(), hooks.into()).map(Value::raw)
 }

@@ -1,16 +1,15 @@
-import { hostError, sessionDiagnostics } from './session-bindings.ts'
-import { previousNodes, rememberNodes } from './history-freeze.ts'
-import { appendSurface, messageKinds } from './history-window.ts'
 import { serializedBytes } from '../../agent/history/config.ts'
-import type { HistoryEntry } from '../../agent/history/types.ts'
-
-import { utf16StringFromWords } from '../../primitives/utf16.ts'
-import { requireRustRuntime } from '../rust-runtime/index.ts'
 import type { HistorySurfaceNode } from '../../agent/history/project.ts'
+import type { HistoryEntry } from '../../agent/history/types.ts'
 import type { Message } from '../../message/index.ts'
+import { requireAgentRuntime } from './agent-policy.ts'
+import { previousNodes, rememberNodes } from './history-freeze.ts'
+import { appendSurface, assistantKind, messageKinds } from './history-window.ts'
 
 const { getPrototypeOf, hasOwn, prototype } = Object
 const { isArray } = Array
+const { isFinite } = Number
+const [user, assistant, result] = messageKinds
 export const historyTextReader = { getPrototypeOf, hasOwn, isArray, readTextFields, readWindow }
 
 /** Measure a snapshot in chunks. Rust checks each chunk against the limits. */
@@ -29,7 +28,7 @@ export function readHistorySizes(entries: readonly HistoryEntry[], chunk: number
 
 /** Whether a large batch holds only detached appends without an assistant row. */
 export function onlyAppends(rows: readonly HistoryEntry[], hostClones: WeakSet<object>): boolean {
-  for (const row of rows) if (hostClones.has(row) || row.surfaceOp !== appendSurface || row.event.kind === assistant) return false
+  for (const row of rows) if (hostClones.has(row) || row.surfaceOp !== appendSurface || row.event.kind === assistantKind) return false
   return true
 }
 
@@ -102,109 +101,52 @@ export function cloneAndMeasureHistoryCandidate(entry: HistoryEntry, detach: typ
   return [detached, serializedBytes(detached)] as const
 }
 
-export function readHistoryMessages(entries: readonly HistoryEntry[], messageKinds: readonly string[]): Message[] {
-  const messages: Message[] = []
-  for (const { event } of entries) {
-    if (!messageKinds.includes(event.kind)) continue
-    const message = (event as { message?: Message }).message
-    if (message !== undefined) messages.push(message)
-  }
-  return messages
-}
-
-const finite = Number.isFinite
-export { messageKinds }
-const [user, assistant, result] = messageKinds
-
+/** Read live rows once, in property order. Stop at the first number Rust will
+ * refuse, so that no later property or row is observed. The numbers cross as
+ * bytes in one call, because a history can have thousands of rows. Leading
+ * messages in plain order cross as a count. */
 export function replayHistory(entries: readonly HistoryEntry[], surface: false): readonly Message[]
 export function replayHistory(entries: readonly HistoryEntry[], surface: true): readonly HistorySurfaceNode[]
-export function replayHistory(entries: readonly HistoryEntry[], surface: boolean): readonly (Message | HistorySurfaceNode)[] {
-  // Replay rows carry a sequence, message flag, and operation. Replacements
-  // add range bounds, then an optional sequence list with explicit termination.
-  const words: number[] = []
-  // Encode repeated [ordinal, 1, 0] triples as [first, 1, 3, count].
-  // Rust accepts literal and counted rows in the same stream.
-  let run = 0
-  let sequences: number[] | undefined
-  // Reserve pointer slots once for sized inputs. The iterator still determines
-  // the row count, including for arrays with a custom iterator.
-  const messages = new Array<Message | undefined>(Array.isArray(entries) ? Math.min(entries.length, 65536) : 0)
-  let ordinal = 0
+export function replayHistory(entries: readonly HistoryEntry[], surface: boolean): readonly unknown[] {
+  const words: number[] = [], sequences: number[] = [], messages: (Message | undefined)[] = []
+  let prefix = 0
+  const put = (value: number) => {
+    const valid = isFinite(value)
+    words.push(valid ? value : NaN)
+    return valid
+  }
   for (const entry of entries) {
     const op = entry.surfaceOp
     const event = entry.event
     const kind = event.kind
-    const message = kind === user || kind === assistant || kind === result
-      ? event.message : undefined
-    const seq = replayNumber(entry.seq)
-    messages[ordinal++] = message
+    const message = kind === user || kind === assistant || kind === result ? event.message : undefined
+    const seq = entry.seq
+    sequences.push(seq)
+    messages.push(message)
     const append = op === undefined || op === appendSurface
-    if (seq === ordinal && append && message !== undefined) {
-      if (++run === 256) {
-        words.push(ordinal - 255, 1, 3, run)
-        run = 0
-      }
-      continue
-    }
-    if (run) words.push(ordinal - run, 1, 3, run)
-    run = 0
-    if (seq !== ordinal) (sequences ??= [])[ordinal - 1] = seq
-    words.push(seq, Number(message !== undefined))
-    if (append) {
-      words.push(0)
-      continue
-    }
+    if (append && message !== undefined && words.length === 0 && seq === prefix + 1) { prefix++; continue }
+    if (!put(seq)) break
+    words.push(message === undefined ? 0 : 1)
+    if (append) { words.push(0); continue }
     const { from, to, targets } = op
-    words.push(targets === undefined ? 1 : 2, replayNumber(from), replayNumber(to))
-    if (targets !== undefined) {
-      const selected = targets.filter(value => value !== undefined)
-      for (let i = 0; i < selected.length; i++) words.push(1, replayNumber(selected[i]))
-      words.push(0)
-    }
+    words.push(targets === undefined ? 1 : 2)
+    if (!put(from) || !put(to)) break
+    if (targets === undefined) continue
+    const selected = targets.filter(value => value !== undefined)
+    let index = 0
+    while (index < selected.length && words.push(1) && put(selected[index]!)) index++
+    if (index < selected.length) break
+    words.push(0)
   }
-  if (run) words.push(ordinal - run + 1, 1, 3, run)
-  const runtime = requireRustRuntime()
-  const indexes = runtime.projectHistoryReplayText
-    ? runtime.projectHistoryReplayText(replayPacket(words))
-    : runtime.projectHistoryReplay?.(new Float64Array(words))
-  if (indexes === undefined) throw hostError(sessionDiagnostics().missingReplay)
-  // Native replies carry a one- or two-unit width. WASM returns u32s.
-  const text = typeof indexes === 'string'
-  const width = text ? indexes.charCodeAt(0) : 1
-  if (width !== 1 && width !== 2) throw hostError(sessionDiagnostics().width)
-  const length = text ? (indexes.length - 1) / width : indexes.length
+  const reply = requireAgentRuntime().coreJsGlue('historyHost', ['replay', new Uint8Array(new Float64Array(words).buffer), prefix]) as Uint8Array
   const prior = surface ? previousNodes(entries) : undefined
-  const output = new Array<Message | HistorySurfaceNode>(length)
-  let cursor = 1
-  for (let offset = 0; offset < length; offset++) {
-    const index = text ? indexes.charCodeAt(cursor++) + (width === 2 ? indexes.charCodeAt(cursor++) * 65536 : 0) : indexes[offset]!
-    const message = messages[index]
-    if (message === undefined) throw hostError(sessionDiagnostics().slot)
-    if (!surface) { output[offset] = message; continue }
-    const seq = sequences?.[index] ?? index + 1
-    const node = prior && offset < prior.length ? prior[offset] : undefined
-    output[offset] = node?.message === message && Object.is(node.seq, seq) ? node : Object.freeze({ seq, message })
+  const visible: unknown[] = []
+  for (const index of new Uint32Array(reply.buffer, reply.byteOffset, reply.byteLength / 4)) {
+    const seq = sequences[index], message = messages[index]
+    if (!surface) { visible.push(message); continue }
+    const node = prior?.[visible.length]
+    visible.push(node && node.message === message && Object.is(node.seq, seq) ? node : Object.freeze({ seq, message }))
   }
-  if (surface && !prior) rememberNodes(entries, output as HistorySurfaceNode[])
-  return Object.freeze(output)
-}
-
-// A full f64 packet always has 4n UTF-16 units. Short integral packets
-// use one unit per word and a suffix outside that length class.
-function replayPacket(words: number[]): string {
-  if (words.length <= 16382 && words.every(smallWord)) {
-    if (words.length % 4 === 3) words.push(0, 65534)
-    else words.push(65535)
-    return String.fromCharCode(...words)
-  }
-  return utf16StringFromWords(new Uint16Array(new Float64Array(words).buffer))
-}
-
-function smallWord(word: number): boolean {
-  return Number.isInteger(word) && word >= 0 && word <= 65535
-}
-
-function replayNumber(value: unknown): number {
-  if (typeof value === 'number' && finite(value)) return value
-  throw hostError(sessionDiagnostics().number)
+  if (surface && !prior) rememberNodes(entries, visible as HistorySurfaceNode[])
+  return Object.freeze(visible)
 }

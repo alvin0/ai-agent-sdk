@@ -36,7 +36,7 @@ function hydrate(rows: Descriptor[], execute: InvokeControl, progress?: Progress
   }))
 }
 
-const attached = new WeakMap<AgentSession, object>()
+export const attached = new WeakMap<AgentSession, object>()
 type Call = <T>(operation: string, ...args: unknown[]) => T
 function methods(call: Call) {
   return {
@@ -58,17 +58,9 @@ function catalogHost() {
     },
     current: (call: Call) => ({ ...methods(call), experimentalForRequest(signal: AbortSignal) { return call("request", signal) } }),
     snapshot: (call: Call, names: string[], schemas: ToolSchema[]) => ({ ...methods(call), names: () => names, schemas: () => schemas }),
-    keys: (map: Map<string, unknown>) => [...map.keys()],
     schemaNames: (rows: ToolSchema[]) => rows.map(value => value.name),
     select: (values: unknown[], indices: number[]) => indices.map(i => values[i]),
-    project: (application: unknown[], controls: unknown[]) => Object.freeze([application, controls].flat()),
   }
-}
-
-export function attachTeamCatalog(
-  owner: AgentSession, entries: () => string, execute: InvokeControl, allowed?: readonly string[], progress?: ProgressControl,
-): void {
-  attached.set(owner, { entries, execute, allowed, progress })
 }
 
 export function managedSessionCatalog(owner: AgentSession, application: ToolCatalog | undefined): ToolCatalog | undefined {

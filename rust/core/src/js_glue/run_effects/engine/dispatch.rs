@@ -37,7 +37,7 @@ impl<J: Js> Run<J> {
         let bits = route(
             j,
             [
-                !j.is_undefined(&self.get("direct")?),
+                !j.is_undefined(&self.parent("direct")?),
                 j.truthy(&adapter),
                 port.as_deref() == Some("adapterOrTransport"),
             ],

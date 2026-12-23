@@ -156,7 +156,7 @@ impl<J: Js> Run<J> {
         let j = self.js;
         // int32y run-engine-effects.ts:230
         let captured = j.opt_call_labeled(
-            &self.get("direct")?,
+            &self.parent("direct")?,
             ("captureRequestCatalog", "direct?.captureRequestCatalog"),
             &[self.get("runSignal")?],
         )?;

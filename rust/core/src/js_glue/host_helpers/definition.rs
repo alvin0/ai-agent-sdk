@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Type, json};
+use crate::tool::{definition::INVALID_TOOL_MESSAGE, limits::INVALID_TOOL};
 
 fn descriptor<J: Js>(js: J, source: &J::Value, key: &str) -> JsResult<J> {
     // tool-admission.ts scalar and tool-definition-checks.ts own
@@ -9,21 +10,43 @@ fn descriptor<J: Js>(js: J, source: &J::Value, key: &str) -> JsResult<J> {
     )
 }
 
-fn invalid<J: Js>(js: J, hooks: &J::Value) -> J::Error {
-    js.call_static(hooks, "invalid", &[])
-        .map_or_else(|e| e, |v| js.throw(v))
+/// The public error for a rejected definition, with a host failure as its cause.
+pub(super) fn invalid<J: Js>(js: J, hooks: &J::Value, cause: Option<J::Value>) -> J::Error {
+    let build = || {
+        let mut args = vec![js.string(INVALID_TOOL_MESSAGE), js.string(INVALID_TOOL)];
+        if let Some(cause) = cause {
+            args.push(js.record_static(&[("cause", cause)])?);
+        }
+        js.construct(&js.get_object_static(hooks, "AgentSdkError")?, &args)
+    };
+    build().map_or_else(|error| error, |value| js.throw(value))
 }
 
+/// Capture one definition. A failure that is not already the public error becomes its cause.
 pub(super) fn admit<J: Js>(js: J, source: J::Value, reflection: J::Value, hooks: J::Value) -> JsResult<J> {
-    let captured = js.get_object_static(&hooks, "captured")?;
+    let error = match capture(js, source, reflection, &hooks) {
+        Ok(tool) => return Ok(tool),
+        Err(error) => js.caught(error)?,
+    };
+    let public = js.is_instance(&error, &js.get_object_static(&hooks, "AgentSdkError")?)?
+        && js.equal(&js.get_static(&error, "code")?, &js.string(INVALID_TOOL));
+    Err(if public {
+        js.throw(error)
+    } else {
+        invalid(js, &hooks, Some(error))
+    })
+}
+
+fn capture<J: Js>(js: J, source: J::Value, reflection: J::Value, hooks: &J::Value) -> JsResult<J> {
+    let captured = js.get_object_static(hooks, "captured")?;
     let arg = std::slice::from_ref(&source);
     if js.truthy(&js.call_static(&captured, "has", arg)?)
-        && js.truthy(&js.call_static(&hooks, "isGeneratedControl", arg)?)
+        && js.truthy(&js.call_static(hooks, "isGeneratedControl", arg)?)
     {
         return Ok(source);
     }
     if !matches!(js.type_of(&source), Type::Object | Type::Function) {
-        return Err(invalid(js, &hooks));
+        return Err(invalid(js, hooks, None));
     }
     let own = |key| {
         let desc = descriptor(js, &source, key)?;
@@ -31,14 +54,14 @@ pub(super) fn admit<J: Js>(js: J, source: J::Value, reflection: J::Value, hooks:
             return Ok(js.undefined());
         }
         if js.is_undefined(&desc) || !js.has(&desc, "value")? {
-            return Err(invalid(js, &hooks));
+            return Err(invalid(js, hooks, None));
         }
         js.get_object_static(&desc, "value")
     };
     let name = own("name")?;
     let description = own("description")?;
     if js.type_of(&name) != Type::String || js.type_of(&description) != Type::String {
-        return Err(invalid(js, &hooks));
+        return Err(invalid(js, hooks, None));
     }
     let parameters = own("parameters")?;
     let output = own("experimentalOutputSchema")?;
@@ -48,14 +71,14 @@ pub(super) fn admit<J: Js>(js: J, source: J::Value, reflection: J::Value, hooks:
         ("outputSchema", output),
         ("captured", captured),
     ])?;
-    behavior(js, &source, &hooks, &definition)?;
+    behavior(js, &source, hooks, &definition)?;
     js.write_slot(
         &definition,
         "control",
-        &js.call_static(&hooks, "isGeneratedControl", arg)?,
+        &js.call_static(hooks, "isGeneratedControl", arg)?,
     )?;
-    for key in ["invalid", "markControl", "markCapturedOutputSchema"] {
-        js.write_slot(&definition, key, &js.get_object_static(&hooks, key)?)?;
+    for key in ["AgentSdkError", "markControl", "markCapturedOutputSchema"] {
+        js.write_slot(&definition, key, &js.get_object_static(hooks, key)?)?;
     }
     json::schema(js, [parameters, js.undefined(), definition], reflection)
 }

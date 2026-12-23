@@ -17,7 +17,7 @@ impl<J: Js> Flow<J> {
     pub(super) fn synthesis(&self, engine: J::Value, lead: J::Value, sinks: J::Value) -> JsResult<J> {
         let state = self
             .js
-            .record(&[("engine", engine), ("lead", lead), ("sinks", sinks)])?;
+            .record_static(&[("engine", engine), ("lead", lead), ("sinks", sinks)])?;
         self.h("methods", &[self.bind(&state, Self::join_action)?])
     }
     fn join_action(&self, state: &J::Value, a: &[J::Value]) -> JsResult<J> {
@@ -26,21 +26,21 @@ impl<J: Js> Flow<J> {
             return Err(js.error("TypeError", "Expected join operation"));
         };
         if js.equal(kind, &js.string("pending")) {
-            return js.get(state, "active");
+            return js.get_static(state, "active");
         }
         let join = Join {
             js,
             host: self.host.clone(),
             state: state.clone(),
-            engine: js.get(state, "engine")?,
-            lead: js.get(state, "lead")?,
-            sinks: js.get(state, "sinks")?,
+            engine: js.get_static(state, "engine")?,
+            lead: js.get_static(state, "lead")?,
+            sinks: js.get_static(state, "sinks")?,
         };
         let first = arg.first().cloned().unwrap_or_else(|| js.undefined());
         let open = || self.h("open", &[join.engine.clone(), join.lead.clone(), kind.clone()]);
         if js.equal(kind, &js.string("observe")) {
             if self.flag(&open()?, "retain")? {
-                js.set(state, "interim", &first)?;
+                js.set_static(state, "interim", &first)?;
             }
             return Ok(js.undefined());
         }
@@ -51,10 +51,10 @@ impl<J: Js> Flow<J> {
             }
             let ticket = open()?;
             if self.is(&ticket, "kind", "busy")? {
-                return Err(js.throw(js.new_instance("Error", &[js.get(&ticket, "message")?])?));
+                return Err(js.throw(js.new_instance("Error", &[js.get_static(&ticket, "message")?])?));
             }
             if self.is(&ticket, "kind", "join")? {
-                return js.call(&join.sinks, "join", &[js.get(state, "active")?, first]);
+                return js.call_static(&join.sinks, "join", &[js.get_static(state, "active")?, first]);
             }
             let input = if quiet {
                 Input::Quiet(first)
@@ -63,20 +63,20 @@ impl<J: Js> Flow<J> {
             };
             let driver = join.clone();
             let pending = promise(js, move |job| driver.run(job, ticket, input))?;
-            js.set(state, "active", &pending)?;
-            let pair = js.record(&[("state", state.clone()), ("pending", pending.clone())])?;
+            js.set_static(state, "active", &pending)?;
+            let pair = js.record_static(&[("state", state.clone()), ("pending", pending.clone())])?;
             let release = self.bind(&pair, Self::release_join)?;
-            js.call(&pending, "then", &[release.clone(), release])?;
+            js.call_static(&pending, "then", &[release.clone(), release])?;
             Ok(pending)
         };
         start().or_else(|e| js.adopt_result(|| Err(e)))
     }
     fn release_join(&self, pair: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let state = js.get(pair, "state")?;
-        if js.equal(&js.get(&state, "active")?, &js.get(pair, "pending")?) {
-            js.set(&state, "active", &js.undefined())?;
-            js.set(&state, "interim", &js.undefined())?;
+        let state = js.get_static(pair, "state")?;
+        if js.equal(&js.get_static(&state, "active")?, &js.get_static(pair, "pending")?) {
+            js.set_static(&state, "active", &js.undefined())?;
+            js.set_static(&state, "interim", &js.undefined())?;
         }
         Ok(js.undefined())
     }
@@ -102,7 +102,7 @@ impl<J: Js> Join<J> {
         if self.js.is_undefined(&signal) {
             Ok(signal)
         } else {
-            self.js.record(&[("signal", signal)])
+            self.js.record_static(&[("signal", signal)])
         }
     }
     fn cancel_reason(&self, cancel: &J::Value, error: J::Value, failure: Option<J::Value>) -> J::Value {
@@ -123,7 +123,7 @@ impl<J: Js> Join<J> {
                 ),
                 Input::Quiet(signal) => {
                     let opt = self.quiet_options(signal)?;
-                    (js.undefined(), js.call(&self.sinks, "leadInvocation", &[opt])?)
+                    (js.undefined(), js.call_static(&self.sinks, "leadInvocation", &[opt])?)
                 }
             };
             let driver = self.clone();
@@ -148,7 +148,7 @@ impl<J: Js> Join<J> {
         let js = self.js;
         let join = self.clone();
         promise(js, move |job| async move {
-            let id = js.get(&ticket, "invocation")?;
+            let id = js.get_static(&ticket, "invocation")?;
             let closing = join.host(
                 "endJoin",
                 &[
@@ -157,19 +157,25 @@ impl<J: Js> Join<J> {
                     id.clone(),
                     js.boolean(timeout),
                     js.boolean(failure.is_some()),
-                    js.get(&ticket, "synthesis")?,
+                    js.get_static(&ticket, "synthesis")?,
                 ],
             )?;
-            let message = js.get(&closing, "error")?;
+            let message = js.get_static(&closing, "error")?;
             let error = if js.is_undefined(&message) {
                 js.undefined()
             } else {
-                js.new_instance("Error", &[message, js.record(&[("cause", js.get(&ticket, "cause")?)])?])?
+                js.new_instance(
+                    "Error",
+                    &[
+                        message,
+                        js.record_static(&[("cause", js.get_static(&ticket, "cause")?)])?,
+                    ],
+                )?
             };
-            let cancel = js.get(&closing, "cancel")?;
+            let cancel = js.get_static(&closing, "cancel")?;
             if js.truthy(&cancel) {
                 let reason = join.cancel_reason(&cancel, error.clone(), failure);
-                let pending = js.call(&join.sinks, "cancel", &[js.get(&closing, "members")?, reason])?;
+                let pending = js.call_static(&join.sinks, "cancel", &[js.get_static(&closing, "members")?, reason])?;
                 job.wait_result(Ok(pending)).await?;
                 join.host("confirmJoin", &[join.engine.clone(), join.sinks.clone(), id])?;
             }
@@ -183,7 +189,7 @@ impl<J: Js> Join<J> {
 impl<J: Js> Join<J> {
     async fn drive(self, job: Scope<J>, ticket: J::Value, (mut latest, options): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.js;
-        let signal = js.opt_get(&options, "signal")?;
+        let signal = js.opt_get_static(&options, "signal")?;
         let mut deadline = js.undefined();
         let mut wake = js.undefined();
         loop {
@@ -193,26 +199,26 @@ impl<J: Js> Join<J> {
                 &[
                     self.engine.clone(),
                     self.sinks.clone(),
-                    js.get(&ticket, "invocation")?,
+                    js.get_static(&ticket, "invocation")?,
                     wake,
-                    js.get(&self.lead, "isRunning")?,
+                    js.get_static(&self.lead, "isRunning")?,
                 ],
             )?;
-            let step = js.get(&update, "step")?;
-            let action = js.get(&step, "action")?;
-            match js.text(&js.opt_get(&action, "op")?).as_deref() {
+            let step = js.get_static(&update, "step")?;
+            let action = js.get_static(&step, "action")?;
+            match js.text(&js.opt_get_static(&action, "op")?).as_deref() {
                 Some("finish") => return Ok(latest),
                 Some("throw") => {
-                    return Err(js.throw(js.new_instance("Error", &[js.get(&step, "message")?])?));
+                    return Err(js.throw(js.new_instance("Error", &[js.get_static(&step, "message")?])?));
                 }
                 Some("callUser") => (),
                 _ => {
-                    return Err(js.throw(js.new_instance("TypeError", &[js.get(&ticket, "invalid")?])?));
+                    return Err(js.throw(js.new_instance("TypeError", &[js.get_static(&ticket, "invalid")?])?));
                 }
             }
-            let timeout = js.get(&step, "timeoutMs")?;
+            let timeout = js.get_static(&step, "timeoutMs")?;
             let timer = self.timer(&mut deadline, timeout)?;
-            if js.truthy(&js.get(&step, "signal")?) {
+            if js.truthy(&js.get_static(&step, "signal")?) {
                 self.append_signal(&action, &signal, &timer)?;
             }
             let value = async {
@@ -221,7 +227,7 @@ impl<J: Js> Join<J> {
             }
             .await;
             match value {
-                Ok(v) if js.truthy(&js.get(&step, "save")?) => latest = v,
+                Ok(v) if js.truthy(&js.get_static(&step, "save")?) => latest = v,
                 Ok(_) => (),
                 Err(e) => {
                     let reason = js.caught(e)?;
@@ -229,7 +235,7 @@ impl<J: Js> Join<J> {
                     job.wait_result(Ok(expiry)).await?;
                 }
             }
-            wake = js.get(&step, "ticket")?;
+            wake = js.get_static(&step, "ticket")?;
         }
     }
     fn timer(&self, deadline: &mut J::Value, timeout: J::Value) -> JsResult<J> {
@@ -238,25 +244,25 @@ impl<J: Js> Join<J> {
             return Ok(js.undefined());
         }
         if js.nullish(deadline) {
-            *deadline = js.call(&js.global_value("AbortSignal")?, "timeout", &[timeout])?;
+            *deadline = js.call_static(&js.global_value("AbortSignal")?, "timeout", &[timeout])?;
         }
         Ok(deadline.clone())
     }
     fn issue(&self, action: &J::Value, options: &J::Value, signal: &J::Value) -> JsResult<J> {
         let js = self.js;
-        match js.text(&js.get(action, "key")?).as_deref() {
+        match js.text(&js.get_static(action, "key")?).as_deref() {
             Some("take") => {
-                let value = js.get(&self.state, "interim")?;
-                js.set(&self.state, "interim", &js.undefined())?;
+                let value = js.get_static(&self.state, "interim")?;
+                js.set_static(&self.state, "interim", &js.undefined())?;
                 Ok(value)
             }
-            Some("idle") => js.call(&self.lead, "whenIdle", from_ref(signal)),
-            Some("wake") => js.call(&self.lead, "runPending", from_ref(options)),
+            Some("idle") => js.call_static(&self.lead, "whenIdle", from_ref(signal)),
+            Some("wake") => js.call_static(&self.lead, "runPending", from_ref(options)),
             Some("wait") => {
-                let args = js.get(action, "args")?;
-                let members = js.get(&args, "0")?;
-                let active = js.get(&args, "1")?;
-                js.call(&self.sinks, "wait", &[members, active])
+                let args = js.get_static(action, "args")?;
+                let members = js.get_static(&args, "0")?;
+                let active = js.get_static(&args, "1")?;
+                js.call_static(&self.sinks, "wait", &[members, active])
             }
             _ => Err(js.error("TypeError", "Invalid join capability")),
         }
@@ -264,7 +270,7 @@ impl<J: Js> Join<J> {
     fn append_signal(&self, action: &J::Value, signal: &J::Value, timer: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let active = if js.truthy(signal) && js.truthy(timer) {
-            js.call(
+            js.call_static(
                 &js.global_value("AbortSignal")?,
                 "any",
                 &[js.array(&[signal.clone(), timer.clone()])?],
@@ -274,7 +280,7 @@ impl<J: Js> Join<J> {
         } else {
             timer.clone()
         };
-        js.call(&js.get(action, "args")?, "push", &[active])?;
+        js.call_static(&js.get_static(action, "args")?, "push", &[active])?;
         Ok(())
     }
     fn rejected(
@@ -284,12 +290,13 @@ impl<J: Js> Join<J> {
         reason: J::Value,
     ) -> JsResult<J> {
         let js = self.js;
-        if js.truthy(&js.get(step, "caller")?) {
+        if js.truthy(&js.get_static(step, "caller")?) {
             self.check(signal)?;
         }
-        let expired = js.truthy(&js.opt_get(timer, "aborted")?) && js.equal(&reason, &js.get(timer, "reason")?);
+        let expired =
+            js.truthy(&js.opt_get_static(timer, "aborted")?) && js.equal(&reason, &js.get_static(timer, "reason")?);
         let reply = js.get(step, if expired { "deadline" } else { "rejected" })?;
-        let key = js.get(&reply, "key")?;
+        let key = js.get_static(&reply, "key")?;
         if js.equal(&key, &js.string("expire")) {
             return self.finish(ticket.clone(), Some(reason), true);
         }
@@ -299,8 +306,8 @@ impl<J: Js> Join<J> {
             } else {
                 js.invoke(&js.global_value("String")?, &js.undefined(), from_ref(&reason))?
             };
-            js.set(ticket, "synthesis", &message)?;
-            js.set(ticket, "cause", &reason)?;
+            js.set_static(ticket, "synthesis", &message)?;
+            js.set_static(ticket, "cause", &reason)?;
         }
         Err(js.throw(reason))
     }

@@ -171,17 +171,17 @@ impl<J: Js> Initializer<J> {
             "sessionCodeMode",
             &[self.definition.clone(), self.options.clone(), self.catalog.clone()],
         )?;
-        self.catalog = js.get(&configured, "catalog")?;
-        js.get(&configured, "options")
+        self.catalog = js.get_static(&configured, "catalog")?;
+        js.get_static(&configured, "options")
     }
 
     #[cfg_attr(target_arch = "wasm32", inline(never))]
     fn attach(&self) -> JsResult<J, ()> {
         let session = &self.session;
         let js = session.js;
-        let team = js.get(&self.option("team")?, "team")?;
+        let team = js.get_static(&self.option("team")?, "team")?;
         let options = session.hook("teamAttachmentOptions", std::slice::from_ref(&self.options))?;
-        js.call(&team, "attach", &[self.owner.clone(), options])?;
+        js.call_static(&team, "attach", &[self.owner.clone(), options])?;
         Ok(())
     }
 
@@ -191,7 +191,7 @@ impl<J: Js> Initializer<J> {
 
     fn bind(&self) -> JsResult<J, ()> {
         let session = &self.session;
-        let options = session.js.record(&[
+        let options = session.js.record_static(&[
             ("compact", session.bind("compactForRuntime", &[])?),
             ("onConfigure", session.bind("configureCompactor", &[])?),
         ])?;
@@ -209,11 +209,8 @@ impl<J: Js> Initializer<J> {
 }
 
 pub(super) fn resume<J: Js>(js: J, hooks: &J::Value, args: &J::Value) -> JsResult<J> {
-    let create = js.get(args, "0")?;
-    let definition = js.get(args, "1")?;
-    let options = js.get(args, "2")?;
-    let restore = js.get(args, "3")?;
-    let snapshot = js.get(&options, "snapshot")?;
+    let [create, definition, options, restore] = js.read_slots(args, ["0", "1", "2", "3"])?;
+    let snapshot = js.get_static(&options, "snapshot")?;
     let runtime = js.object()?;
     js.copy_except(&runtime, &options, &["snapshot"])?;
     let mut conversation = js.undefined();
@@ -223,42 +220,45 @@ pub(super) fn resume<J: Js>(js: J, hooks: &J::Value, args: &J::Value) -> JsResul
     policy(js, "sessionResume", &Value::Null, |step, _| {
         match step {
             "validate" => {
-                let validate = js.get(hooks, "validateSessionSnapshot")?;
+                let validate = js.get_static(hooks, "validateSessionSnapshot")?;
                 js.invoke(
                     &validate,
                     &js.undefined(),
                     &[
                         snapshot.clone(),
-                        js.get(&definition, "id")?,
-                        js.get(&js.get(&definition, "skillOptions")?, "maxSkills")?,
+                        js.get_static(&definition, "id")?,
+                        js.get_static(&js.get_static(&definition, "skillOptions")?, "maxSkills")?,
                     ],
                 )?;
             }
-            "conversation" => conversation = js.get(&snapshot, "conversationId")?,
+            "conversation" => conversation = js.get_static(&snapshot, "conversationId")?,
             "history" => {
-                history = js.call(
-                    &js.get(hooks, "History")?,
+                history = js.call_static(
+                    &js.get_static(hooks, "History")?,
                     "fromSnapshot",
                     &[
-                        js.get(&snapshot, "history")?,
-                        js.get(&runtime, "historyLimits")?,
-                        js.get(&runtime, "imageRetention")?,
+                        js.get_static(&snapshot, "history")?,
+                        js.get_static(&runtime, "historyLimits")?,
+                        js.get_static(&runtime, "imageRetention")?,
                     ],
                 )?
             }
             "memory" => {
-                memory = js.call(
-                    &js.get(hooks, "AgentMemory")?,
+                memory = js.call_static(
+                    &js.get_static(hooks, "AgentMemory")?,
                     "fromSnapshot",
-                    &[js.get(&snapshot, "memory")?, js.get(&definition, "memory")?],
+                    &[
+                        js.get_static(&snapshot, "memory")?,
+                        js.get_static(&definition, "memory")?,
+                    ],
                 )?
             }
             "create" => {
                 let input = js.object()?;
                 js.spread(&input, runtime.clone())?;
-                js.set(&input, "conversationId", &conversation)?;
-                js.set(&input, "history", &history)?;
-                js.set(&input, "memory", &memory)?;
+                js.set_static(&input, "conversationId", &conversation)?;
+                js.set_static(&input, "history", &history)?;
+                js.set_static(&input, "memory", &memory)?;
                 session = js.invoke(&create, &js.undefined(), &[input])?;
             }
             "activations" => {
@@ -279,7 +279,7 @@ impl<J: Js> Session<J> {
         if !self.js.is_undefined(&input) {
             return Ok(input);
         }
-        let options = self.js.record(&[
+        let options = self.js.record_static(&[
             ("history", self.bind("compactionHistory", &[])?),
             ("historyLimits", self.bind("historyLimits", &[])?),
             ("isRunning", self.bind("running", &[])?),

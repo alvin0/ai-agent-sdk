@@ -9,9 +9,9 @@ impl<J: Js> Records<J> {
 
     pub(super) fn restore(&self, snapshot: J::Value) -> JsResult<J> {
         let js = self.js;
-        let state = js.record(&[("snapshot", snapshot)])?;
+        let state = js.record_static(&[("snapshot", snapshot)])?;
         if let Err(error) = self.transaction("memoryRestore", state.clone()) {
-            let iterator = js.get(&state, "iterator")?;
+            let iterator = js.get_static(&state, "iterator")?;
             if !js.is_undefined(&iterator) {
                 close_iterator(js, &iterator);
             }
@@ -27,39 +27,43 @@ impl<J: Js> Records<J> {
             records.change_effect(&state, (operation, &js.text(&kind).unwrap_or_default()), payload)
         })?;
         self.api("agentPolicy", &[js.string(operation), self.get("limits")?, callback])?;
-        js.get(&state, "item")
+        js.get_static(&state, "item")
     }
 
     fn change_effect(&self, state: &J::Value, (operation, kind): (&str, &str), payload: J::Value) -> JsResult<J> {
         let js = self.js;
-        let source = || js.get(state, "source");
+        let source = || js.get_static(state, "source");
         match kind {
             "next" => self.next(state),
             "revision" => self.get("revision"),
             "lookup" => self.lookup(payload, operation == "memoryRewriteObjective"),
             "nextId" => self.capacity(Operation::NextId, &[]),
             "selectedId" => {
-                let id = js.get(&source()?, "id")?;
+                let id = js.get_static(&source()?, "id")?;
                 Ok(if js.nullish(&id) || js.type_of(&id) == Type::String {
                     id
                 } else {
                     js.boolean(false)
                 })
             }
-            "trimContent" => js.call(&js.get(&source()?, "content")?, "trim", &[]),
+            "trimContent" => js.call_static(&js.get_static(&source()?, "content")?, "trim", &[]),
             "capacity" => self.capacity(Operation::Check, &js.elements(&payload)?),
             "restoreCapacity" => self.capacity(
                 Operation::Restore,
-                &[js.number(-1.0), js.get(&payload, "0")?, js.get(&payload, "1")?],
+                &[
+                    js.number(-1.0),
+                    js.get_static(&payload, "0")?,
+                    js.get_static(&payload, "1")?,
+                ],
             ),
             "readSelectedKind" => {
-                let value = js.get(&source()?, "kind")?;
-                js.set(state, "selectedKind", &value)?;
+                let value = js.get_static(&source()?, "kind")?;
+                js.set_static(state, "selectedKind", &value)?;
                 Ok(string_or_null(js, value))
             }
-            "selectedKindDisplay" => js.global_call("String", &[js.get(state, "selectedKind")?]),
+            "selectedKindDisplay" => js.global_call("String", &[js.get_static(state, "selectedKind")?]),
             "createdAt" | "updatedAt" => Ok(string_or_null(js, js.get(&source()?, kind)?)),
-            "now" => js.call(&js.new_instance("Date", &[])?, "toISOString", &[]),
+            "now" => js.call_static(&js.new_instance("Date", &[])?, "toISOString", &[]),
             "canonicalDate" => canonical_date(js, payload),
             "freeze" => self.freeze_item(state, &payload),
             "commit" => {
@@ -77,19 +81,19 @@ impl<J: Js> Records<J> {
     fn other(&self, state: &J::Value, name: &str) -> JsResult<J> {
         let js = self.js;
         match name {
-            "length" => js.get(&js.get(&js.get(state, "snapshot")?, "items")?, "length"),
+            "length" => js.get_static(&js.get_static(&js.get_static(state, "snapshot")?, "items")?, "length"),
             "marker" => Ok(js.boolean(js.equal(
-                &js.get(&js.get(state, "snapshot")?, "explicitOriginalObjective")?,
+                &js.get_static(&js.get_static(state, "snapshot")?, "explicitOriginalObjective")?,
                 &js.boolean(true),
             ))),
             "kinds" => {
-                let kind = js.function(move |[item, _, _]| js.get(&item, "kind"))?;
-                js.call(&self.items()?, "map", &[kind])
+                let kind = js.function(move |[item, _, _]| js.get_static(&item, "kind"))?;
+                js.call_static(&self.items()?, "map", &[kind])
             }
             "wasExplicit" => self.get("explicit"),
-            "objectiveText" => self.objective(js.get(state, "message")?),
+            "objectiveText" => self.objective(js.get_static(state, "message")?),
             "nextOriginal" => self.next_original(state),
-            _ => seed_field(js, &js.get(state, "source")?, name),
+            _ => seed_field(js, &js.get_static(state, "source")?, name),
         }
     }
 
@@ -99,62 +103,62 @@ impl<J: Js> Records<J> {
         if js.is_undefined(&row) {
             return Ok(js.null());
         }
-        let result = js.record(&[
-            ("kind", js.get(&row, "kind")?),
-            ("width", js.get(&js.get(&row, "content")?, "length")?),
-            ("createdAt", js.get(&row, "createdAt")?),
+        let result = js.record_static(&[
+            ("kind", js.get_static(&row, "kind")?),
+            ("width", js.get_static(&js.get_static(&row, "content")?, "length")?),
+            ("createdAt", js.get_static(&row, "createdAt")?),
         ])?;
         if include_content {
-            js.define(&result, "content", &js.get(&row, "content")?)?;
+            js.define(&result, "content", &js.get_static(&row, "content")?)?;
         }
         Ok(result)
     }
 
     fn next(&self, state: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let mut iterator = js.get(state, "iterator")?;
+        let mut iterator = js.get_static(state, "iterator")?;
         if js.nullish(&iterator) {
-            iterator = sync_iterator(js, &js.get(&js.get(state, "snapshot")?, "items")?)?;
-            js.set(state, "iterator", &iterator)?;
+            iterator = sync_iterator(js, &js.get_static(&js.get_static(state, "snapshot")?, "items")?)?;
+            js.set_static(state, "iterator", &iterator)?;
         }
-        let item = js.call(&iterator, "next", &[])?;
-        if js.truthy(&js.get(&item, "done")?) {
+        let item = js.call_static(&iterator, "next", &[])?;
+        if js.truthy(&js.get_static(&item, "done")?) {
             return Ok(js.boolean(false));
         }
-        let value = js.get(&item, "value")?;
+        let value = js.get_static(&item, "value")?;
         if js.equal(&value, &js.null()) {
             return Ok(js.boolean(false));
         }
-        js.set(state, "source", &value)?;
+        js.set_static(state, "source", &value)?;
         Ok(js.boolean(true))
     }
 
     fn freeze_item(&self, state: &J::Value, row: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let item = js.record(&[
-            ("id", js.get(row, "id")?),
-            ("kind", js.get(state, "selectedKind")?),
-            ("content", js.get(row, "content")?),
-            ("createdAt", js.get(row, "createdAt")?),
-            ("updatedAt", js.get(row, "updatedAt")?),
+        let item = js.record_static(&[
+            ("id", js.get_static(row, "id")?),
+            ("kind", js.get_static(state, "selectedKind")?),
+            ("content", js.get_static(row, "content")?),
+            ("createdAt", js.get_static(row, "createdAt")?),
+            ("updatedAt", js.get_static(row, "updatedAt")?),
         ])?;
         store(js, state, "item", freeze(js, item)?)
     }
 
     fn publish(&self, state: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let item = js.get(state, "item")?;
-        self.map("set", &[js.get(&item, "id")?, item])?;
+        let item = js.get_static(state, "item")?;
+        self.map("set", &[js.get_static(&item, "id")?, item])?;
         Ok(js.undefined())
     }
 }
 
 fn canonical_date<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    let parsed = js.call(&js.global_value("Date")?, "parse", &[value])?;
+    let parsed = js.call_static(&js.global_value("Date")?, "parse", &[value])?;
     if js.numeric(&parsed).is_some_and(f64::is_finite) {
         match js
             .new_instance("Date", &[parsed])
-            .and_then(|date| js.call(&date, "toISOString", &[]))
+            .and_then(|date| js.call_static(&date, "toISOString", &[]))
         {
             Ok(result) => return Ok(result),
             Err(error) => {

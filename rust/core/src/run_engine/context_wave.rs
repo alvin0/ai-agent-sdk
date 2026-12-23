@@ -40,7 +40,7 @@ impl Catalog {
         Ok(Self(registrations.into()))
     }
 
-    pub(super) fn open(&self, history: &[Message]) -> Option<ContextWave> {
+    pub(super) fn open(&self, history: &[Arc<Message>]) -> Option<ContextWave> {
         let retired = retired_programs::find(history, &self.0);
         if self.0.is_empty() && retired.is_empty() {
             return None;
@@ -117,7 +117,7 @@ fn section_message(message: &Message) -> Option<(&str, &str, &str)> {
     Some((name, id, block.fields.get("text")?.as_str()?))
 }
 
-fn scan(history: &[Message]) -> BTreeMap<String, Node> {
+fn scan(history: &[Arc<Message>]) -> BTreeMap<String, Node> {
     history
         .iter()
         .filter_map(|message| {
@@ -155,7 +155,7 @@ impl ContextWave {
         self.next = 0;
     }
 
-    pub(super) fn refresh(&mut self, history: &[Message]) {
+    pub(super) fn refresh(&mut self, history: &[Arc<Message>]) {
         let mut current = scan(history);
         for (name, node) in &mut current {
             if let Some(prior) = self.nodes.remove(name).filter(|prior| prior.id == node.id) {
@@ -338,7 +338,7 @@ impl AgentRun {
     }
 
     fn commit_context(&mut self, step: &mut Step, write: Write) {
-        let message = Message {
+        let message = Arc::new(Message {
             role: "user".into(),
             content: vec![ContentBlock {
                 kind: "text".into(),
@@ -348,7 +348,7 @@ impl AgentRun {
                 ("id".into(), Value::String(write.id)),
                 ("source".into(), json!({"kind": "app", "producer": write.producer})),
             ]),
-        };
+        });
         if let Some(prior) = write.prior
             && let Some(position) = self
                 .history

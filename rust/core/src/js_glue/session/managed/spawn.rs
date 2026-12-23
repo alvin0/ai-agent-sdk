@@ -100,7 +100,7 @@ impl<J: Js> Live<J> {
     }
     async fn mark_hold(&self, job: &Scope<J>, (id, worker): (&J::Value, &J::Value), hold: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let until = self.call("hold", from_ref(id))?;
+        let until = self.hold(id)?;
         let done = self.bind(from_ref(id), |s, a| s.release(&s.arg(a, 0)))?;
         let pending = self.pending(id)?;
         if !js.nullish(&pending) {
@@ -115,7 +115,7 @@ impl<J: Js> Live<J> {
         };
         if let Err(error) = mark() {
             let cause = js.caught(error)?;
-            if js.truthy(&js.get_static(&js.get(&hold, "args")?, "0")?) {
+            if js.truthy(&js.get_static(&js.get_static(&hold, "args")?, "0")?) {
                 self.release(id)?;
             }
             let close = self.close_worker(&[js.get_static(worker, "name")?, cause.clone()])?;

@@ -170,8 +170,8 @@ impl AgentRun {
     }
 }
 
-fn app_messages(messages: Value) -> Option<Vec<Message>> {
-    let messages: Vec<Message> = serde_json::from_value(messages).ok()?;
+fn app_messages(messages: Value) -> Option<Vec<std::sync::Arc<Message>>> {
+    let messages: Vec<std::sync::Arc<Message>> = serde_json::from_value(messages).ok()?;
     messages
         .into_iter()
         .map(|message| {

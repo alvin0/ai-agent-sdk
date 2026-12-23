@@ -70,7 +70,7 @@ fn message<J: Js>(js: J, error: J::Value) -> J::Value {
     contain(js, result, js.string("<unrenderable value>"))
 }
 
-fn code<J: Js>(js: J, error: J::Value, fallback: J::Value) -> JsResult<J> {
+pub(super) fn code<J: Js>(js: J, error: J::Value, fallback: J::Value) -> JsResult<J> {
     if !matches!(js.type_of(&error), Type::Object | Type::Function) {
         return Ok(js.undefined());
     }

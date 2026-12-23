@@ -94,7 +94,10 @@ fn project_committed_images(
     }
 }
 
-fn replace_projected_images(history: &mut [crate::model::Message], projected: &crate::model::Message) {
+fn replace_projected_images(
+    history: &mut [std::sync::Arc<crate::model::Message>],
+    projected: &std::sync::Arc<crate::model::Message>,
+) {
     if let Some(id) = message_id(projected)
         && let Some(message) = history.iter_mut().rev().find(|message| message_id(message) == Some(id))
     {
@@ -176,7 +179,7 @@ fn index_visible_targets(
                 .filter_map(|node| message_id(node.message).map(|id| (id.to_owned(), (node.seq, None))));
             let mut ids = current.collect::<BTreeMap<_, _>>();
             for (index, event) in entries.iter().enumerate() {
-                if let Some(id) = event.message().and_then(message_id) {
+                if let Some(id) = event.message().and_then(|message| message_id(message)) {
                     ids.insert(id.to_owned(), (log.pending_sequence(index)?, Some(index)));
                 }
             }

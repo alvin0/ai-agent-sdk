@@ -2,21 +2,14 @@
 
 import type { JsonObject, JsonValue } from '../../primitives/index.ts'
 import { agentGlue } from '../mode/glue.ts'
-import { canonicalJson } from './output-schema-facts.ts'
-interface PackedSchema {
-  readonly supported: boolean
-  readonly terminal: 'valid' | 'invalid' | 'unsupported' | undefined
-  readonly words: Float64Array
-  readonly strings: ReadonlyMap<string | undefined, number>
-  readonly hostEquality: boolean
-}
-const hooks = { canonicalJson, stringify: JSON.stringify, arrayMap: Array.prototype.map, arraySort: Array.prototype.sort, arraySpecies: Object.getOwnPropertyDescriptor(Array, Symbol.species)?.get }
+export type OutputSchemaVerdict = 'valid' | 'invalid' | 'unsupported'
+const hooks = { stringify: JSON.stringify, arrayMap: Array.prototype.map, arraySort: Array.prototype.sort, arraySpecies: Object.getOwnPropertyDescriptor(Array, Symbol.species)?.get }
 export function markCapturedOutputSchema(schema: JsonObject): void {
   agentGlue('outputSchemaTree', ['capture', schema], hooks)
 }
-export function packSchema(schema: JsonValue): PackedSchema | undefined {
-  return agentGlue('outputSchemaTree', ['schema', schema], hooks) as PackedSchema | undefined
+export function checkOutputSchema(schema: JsonValue, value: JsonValue): OutputSchemaVerdict {
+  return agentGlue('outputSchemaTree', ['check', schema, value], hooks) as OutputSchemaVerdict
 }
-export function packValue(value: JsonValue, schema: PackedSchema): Float64Array | undefined {
-  return agentGlue('outputSchemaTree', ['data', value, schema], hooks) as Float64Array | undefined
+export function outputSchemaSupported(schema: JsonValue): boolean {
+  return agentGlue('outputSchemaTree', ['supported', schema], hooks) as boolean
 }

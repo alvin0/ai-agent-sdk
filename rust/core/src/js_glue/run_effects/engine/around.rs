@@ -1,5 +1,6 @@
 //! Around continuations and live per-tool clock ownership.
 use super::{Args, Js, JsResult, Run};
+use crate::js_glue::tool_flow::outcome;
 impl<J: Js> Run<J> {
     pub(super) fn close_around(&self) -> JsResult<J> {
         let j = self.js;
@@ -44,7 +45,7 @@ impl<J: Js> Run<J> {
             return Ok(j.undefined());
         }
         let work = self.get("around")?;
-        let direct = self.get("direct")?;
+        let direct = self.parent("direct")?;
         let take = self.direct("takeDetachedAround")?;
         let handle = if j.nullish(&take) {
             j.undefined()
@@ -143,11 +144,10 @@ impl<J: Js> Run<J> {
             ("deadline", deadline),
         ])?;
         let result = launch.measured(&slot, &tool, Self::around_launch)?;
-        let next = self.field("host", "aroundOutcome")?;
         if j.is_instance(&result, &j.global_value("Promise")?)? {
-            j.call_static(&result, "then", &[next])
+            j.call_static(&result, "then", &[j.entry("tool-outcome", outcome)?])
         } else {
-            j.invoke(&next, &j.undefined(), &[result])
+            outcome(j, [result, j.undefined(), j.undefined()])
         }
     }
     fn around_launch(&self, _: Args<J>) -> JsResult<J> {

@@ -82,48 +82,7 @@ pub(super) fn history_normalize(module: &mut Module) {
     );
 }
 
-pub(super) fn history_validation_events(module: &mut Module) {
-    ts_link!(module, mixed [[requireRustRuntime]] from "../../internal/rust-runtime/index.ts");
-    ts_link!(module, type_only [[HistoryEvent]] from "./types.ts");
-    ts_link!(module, type_only [[HistoryMetadataValidator]] from "./event-metadata.ts");
-    ts_link!(module, type_only [[SnapshotValidationState]] from "./validation-primitives.ts");
-    ts_link!(module, mixed [[usesNativeHistoryClone]] from "./journal-indexes.ts");
-    emit_forward(
-        module,
-        Forward {
-            name: "validateHistoryEvent",
-            docs: &[],
-            signature: Signature {
-                params: vec![
-                    Parameter::required("event", named("HistoryEvent")),
-                    Parameter::required("seq", named("number")),
-                    Parameter::required("state", named("SnapshotValidationState")),
-                    Parameter::required("_metadata", named("HistoryMetadataValidator")),
-                ],
-                generic: vec![],
-                result: named("void"),
-            },
-            exported: true,
-            asynchronous: false,
-            endpoint: Endpoint::Runtime("requireRustRuntime", "coreJsGlue"),
-            construct: false,
-            arguments: &[
-                Slot::Label("historyValidation"),
-                Slot::Packet(&[
-                    Slot::Label("event"),
-                    Slot::Value("event"),
-                    Slot::Value("seq"),
-                    Slot::Value("state"),
-                    Slot::Capture("usesNativeHistoryClone", &[]),
-                ]),
-            ],
-            result: ResultMode::Ignore,
-        },
-    );
-}
-
 pub(super) fn history_validation_primitives(module: &mut Module) {
-    ts_link!(module, type_only [[HistoryAdmissionIndex]] from "./validation-index.ts");
     struct ContentValidationState;
     impl Declaration for ContentValidationState {
         fn declaration() -> Item {
@@ -160,33 +119,4 @@ pub(super) fn history_validation_primitives(module: &mut Module) {
         }
     }
     module.item::<ContentValidationState>();
-    struct SnapshotValidationState;
-    impl Declaration for SnapshotValidationState {
-        fn declaration() -> Item {
-            Item::Interface {
-                exported: true,
-                name: "SnapshotValidationState",
-                docs: &[],
-                generic: vec![],
-                bases: vec![named("ContentValidationState")],
-                members: vec![
-                    Member {
-                        name: "toolCallEventIds",
-                        optional: false,
-                        format: MemberFormat::Readonly,
-                        ty: applied("Set", vec![named("string")]),
-                        docs: &[],
-                    },
-                    Member {
-                        name: "index",
-                        optional: false,
-                        format: MemberFormat::Readonly,
-                        ty: named("HistoryAdmissionIndex"),
-                        docs: &[],
-                    },
-                ],
-            }
-        }
-    }
-    module.item::<SnapshotValidationState>();
 }

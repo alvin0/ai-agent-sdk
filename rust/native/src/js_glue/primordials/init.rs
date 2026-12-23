@@ -1,8 +1,8 @@
 use super::super::JsError;
-use super::{Js, JsResult, Node, TABLES, Table, Value};
+use super::{Js, JsResult, KeyMap, Node, TABLES, Table, Value};
 use napi::{Env, Result};
 use napi_derive::napi;
-use std::{collections::HashMap, rc::Rc};
+use std::rc::Rc;
 
 #[napi(module_exports)]
 fn capture(env: Env) -> Result<()> {
@@ -61,7 +61,7 @@ impl Node {
             if self.is_undefined(&value) {
                 continue;
             }
-            let mut members = HashMap::new();
+            let mut members = KeyMap::default();
             for name in names {
                 members.insert(*name, self.get(&value, name)?);
             }

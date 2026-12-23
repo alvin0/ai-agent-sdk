@@ -235,7 +235,7 @@ impl<J: Js> Collector<J> {
     fn provider_error(
         &self,
         source: &J::Value,
-        (class, suffix): (&str, &str),
+        (class, suffix): (&'static str, &str),
         limit: Option<J::Value>,
     ) -> JsResult<J, ()> {
         let js = self.js;

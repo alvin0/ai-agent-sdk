@@ -1,4 +1,4 @@
-use super::{Js, JsResult, Live, Scope, from_ref};
+use super::{Js, JsResult, Live, Scope};
 use crate::js_glue::promise::adopt;
 
 impl<J: Js> Live<J> {
@@ -91,37 +91,53 @@ impl<J: Js> Live<J> {
         )
     }
     fn wait_setups(&self, a: &[J::Value]) -> JsResult<J> {
+        let js = self.team.js;
         let mode = self.host("setupWait", &[])?;
-        let items = self.host("mapTargets", &[self.arg(a, 0), self.get("ensureSetup")?])?;
-        self.wait(self.join_targets(mode, items)?, self.arg(a, 1))
+        let mut items = Vec::new();
+        for id in js.elements(&self.arg(a, 0))? {
+            items.push(self.call("ensureSetup", &[id])?);
+        }
+        self.wait(self.join_targets(mode, js.array(&items)?)?, self.arg(a, 1))
     }
     fn control_handles(&self, callback: Option<J::Value>, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         adopt(js, || {
-            let read = self.get(if callback.is_some() { "nameOf" } else { "pendingFor" })?;
-            let handles = self.host("mapTargets", &[self.arg(a, 0), read])?;
+            let read = if callback.is_some() {
+                Self::name_of
+            } else {
+                Self::pending
+            };
+            let mut handles = Vec::new();
+            for id in js.elements(&self.arg(a, 0))? {
+                handles.push(read(self, &id)?);
+            }
             let timing = self.arg(a, 1);
             let signal = self.arg(a, 2);
-            self.task(move |s, job| s.wait_selected(job, callback, [handles, timing, signal]))
+            self.task(move |s, job| s.wait_selected(job, callback, (handles, timing, signal)))
         })
     }
     async fn wait_selected(
         self,
         job: Scope<J>,
         callback: Option<J::Value>,
-        [handles, timing, signal]: [J::Value; 3],
+        (handles, timing, signal): (Vec<J::Value>, J::Value, J::Value),
     ) -> JsResult<J> {
         let js = self.team.js;
         let s = self;
-        let flags = s.host("liveTargets", from_ref(&handles))?;
+        let live: Vec<_> = handles
+            .iter()
+            .map(|handle| js.boolean(!js.is_undefined(handle)))
+            .collect();
         let plan = s.policy(
             "teamPortControlWait",
-            js.array(&[js.boolean(!js.equal(&timing, &js.null())), flags])?,
+            js.array(&[js.boolean(!js.equal(&timing, &js.null())), js.array(&live)?])?,
         )?;
         let mut items = Vec::new();
         for index in js.elements(&js.get_static(&plan, "indices")?)? {
-            let handle = js
-                .indexed(&handles, crate::js_glue::executor_codec::effect_id(js, &index)?)?
+            let index = crate::js_glue::executor_codec::effect_id(js, &index)?;
+            let handle = usize::try_from(index)
+                .ok()
+                .and_then(|index| handles.get(index).cloned())
                 .unwrap_or_else(|| js.undefined());
             items.push(if let Some(call) = &callback {
                 js.invoke(call, &js.undefined(), &[handle, signal.clone()])

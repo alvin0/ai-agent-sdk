@@ -10,15 +10,15 @@ struct Admission<'a, V> {
 impl<J: Js> Flow<J> {
     pub(super) fn foreign(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let entries = js.get(&js.get(owner, "currentHistory")?, "entries")?;
-        Ok(js.boolean(!js.equal(&entries, &js.get(&self.host, "canonicalHistoryEntries")?)))
+        let entries = js.get_static(&js.get_static(owner, "currentHistory")?, "entries")?;
+        Ok(js.boolean(!js.equal(&entries, &js.get_static(&self.host, "canonicalHistoryEntries")?)))
     }
     pub(super) fn session_error(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let denial = js.record(&[("closed", self.map("closed", "has", std::slice::from_ref(owner))?)])?;
+        let denial = js.record_static(&[("closed", self.map("closed", "has", std::slice::from_ref(owner))?)])?;
         self.h(
             "hostError",
-            &[self.h("sessionBinding", &[js.record(&[("denial", denial)])?])?],
+            &[self.h("sessionBinding", &[js.record_static(&[("denial", denial)])?])?],
         )
     }
     pub(super) fn opening(
@@ -28,9 +28,9 @@ impl<J: Js> Flow<J> {
         team: J::Value,
     ) -> JsResult<J> {
         let js = self.js;
-        let options = js.get(owner, "options")?;
+        let options = js.get_static(owner, "options")?;
         let present = |key| -> JsResult<J> { Ok(js.boolean(!js.is_undefined(&js.get(&options, key)?))) };
-        let facts = js.record(&[
+        let facts = js.record_static(&[
             ("history", present("history")?),
             ("memory", present("memory")?),
             (
@@ -45,12 +45,15 @@ impl<J: Js> Flow<J> {
             ("memoryIdentity", js.boolean(memory)),
             (
                 "memoryInstance",
-                js.boolean(js.is_instance(&js.get(&options, "memory")?, &js.get(&self.host, "AgentMemory")?)?),
+                js.boolean(js.is_instance(
+                    &js.get_static(&options, "memory")?,
+                    &js.get_static(&self.host, "AgentMemory")?,
+                )?),
             ),
             ("retention", present("imageRetention")?),
             ("restored", js.boolean(restored)),
         ])?;
-        js.record(&[
+        js.record_static(&[
             ("profile", self.capture_profile(owner)?),
             ("attachment", facts),
             ("team", team),
@@ -64,9 +67,9 @@ impl<J: Js> Flow<J> {
     ) -> JsResult<J> {
         let js = self.js;
         let state = self.state(owner)?;
-        let mut options = js.opt_get(&state, "managedConfiguration")?;
+        let mut options = js.opt_get_static(&state, "managedConfiguration")?;
         if js.nullish(&options) {
-            options = js.get(owner, "options")?;
+            options = js.get_static(owner, "options")?;
         }
         let inputs = self.session_inputs(&options)?;
         let data = Admission {
@@ -102,10 +105,17 @@ impl<J: Js> Flow<J> {
         let state = &data.state;
         let options = &data.options;
         let exists = js.truthy(state);
-        let shared = js.equal(&js.get(owner, "currentHistory")?, &js.get(options, "history")?);
-        let instance = js.is_instance(&js.get(options, "memory")?, &js.get(&self.host, "AgentMemory")?)?;
-        let identity = !exists && instance && js.equal(&js.get(options, "memory")?, &js.get(owner, "memory")?);
-        let definition = js.get(owner, "definition")?;
+        let shared = js.equal(
+            &js.get_static(owner, "currentHistory")?,
+            &js.get_static(options, "history")?,
+        );
+        let instance = js.is_instance(
+            &js.get_static(options, "memory")?,
+            &js.get_static(&self.host, "AgentMemory")?,
+        )?;
+        let identity =
+            !exists && instance && js.equal(&js.get_static(options, "memory")?, &js.get_static(owner, "memory")?);
+        let definition = js.get_static(owner, "definition")?;
         if exists {
             let lease = self.existing_lease(data, operation, (shared, instance, identity))?;
             return Ok((definition, lease));
@@ -126,12 +136,12 @@ impl<J: Js> Flow<J> {
         let op = operation.op;
         let present = |v, key| -> JsResult<J> { Ok(js.boolean(!js.is_undefined(&js.opt_get(v, key)?))) };
         let yes = |v, key| -> JsResult<J> { Ok(js.boolean(js.equal(&js.opt_get(v, key)?, &js.boolean(true)))) };
-        js.record(&[
+        js.record_static(&[
             ("closed", self.map("closed", "has", std::slice::from_ref(owner))?),
             ("foreign", self.foreign(owner)?),
             ("existing", js.boolean(true)),
-            ("sealed", js.get(state, "sealed")?),
-            ("running", js.get(owner, "isRunning")?),
+            ("sealed", js.get_static(state, "sealed")?),
+            ("running", js.get_static(owner, "isRunning")?),
             ("trace", present(&data.inputs, "traceId")?),
             ("open", js.undefined()),
             ("memoryInstance", js.boolean(instance)),
@@ -141,7 +151,7 @@ impl<J: Js> Flow<J> {
             ("stream", js.boolean(op == "stream")),
             ("compact", js.boolean(op == "compact")),
             ("inject", js.boolean(op == "inject")),
-            ("team", js.get(state, "team")?),
+            ("team", js.get_static(state, "team")?),
             ("active", present(state, "active")?),
             (
                 "observer",
@@ -155,8 +165,8 @@ impl<J: Js> Flow<J> {
             ("tracking", present(state, "tracking")?),
             ("oneShot", yes(config, "oneShot")?),
             ("pending", present(state, "pendingSkills")?),
-            ("skills", js.get(state, "hasSkills")?),
-            ("lifecycle", js.boolean(js.truthy(&js.get(state, "lifecycle")?))),
+            ("skills", js.get_static(state, "hasSkills")?),
+            ("lifecycle", js.boolean(js.truthy(&js.get_static(state, "lifecycle")?))),
         ])
     }
     fn new_lease(
@@ -171,12 +181,12 @@ impl<J: Js> Flow<J> {
         let op = operation.op;
         let config = operation.config;
         let present = |v, key| -> JsResult<J> { Ok(js.boolean(!js.is_undefined(&js.opt_get(v, key)?))) };
-        let lease = js.record(&[
+        let lease = js.record_static(&[
             ("closed", self.map("closed", "has", std::slice::from_ref(owner))?),
             ("foreign", self.foreign(owner)?),
             ("existing", js.boolean(false)),
             ("sealed", js.undefined()),
-            ("running", js.get(owner, "isRunning")?),
+            ("running", js.get_static(owner, "isRunning")?),
             ("trace", present(inputs, "traceId")?),
             ("open", self.opening(owner, (shared, identity, false), js.undefined())?),
             ("memoryInstance", js.boolean(instance)),
@@ -208,7 +218,7 @@ impl<J: Js> Flow<J> {
         let instructions = operation.instructions;
         let present = |v, key| -> JsResult<J> { Ok(js.boolean(!js.is_undefined(&js.opt_get(v, key)?))) };
         let yes = |v, key| -> JsResult<J> { Ok(js.boolean(js.equal(&js.opt_get(v, key)?, &js.boolean(true)))) };
-        js.record(&[
+        js.record_static(&[
             ("overlay", js.boolean(!js.is_undefined(instructions))),
             ("storage", present(config, "ownedMemoryStore")?),
             ("bound", js.boolean(false)),
@@ -228,20 +238,17 @@ impl<J: Js> Flow<J> {
         if !js.truthy(&entry) {
             return Ok(js.undefined());
         }
-        let grant = js.get(&entry, "grant")?;
+        let grant = js.get_static(&entry, "grant")?;
         if self.flag(&grant, "busy")? {
             let diag = if self.is(&grant, "busy", "compact")? {
                 self.diagnostic("compact")?
             } else {
                 self.field(owner, "busy")?
             };
-            return js.record(&[("denial", self.h("hostError", &[diag])?)]);
+            return js.record_static(&[("denial", self.h("hostError", &[diag])?)]);
         }
         let memory = if self.flag(&grant, "memory")? {
-            let handle = self.h(
-                "sharedRunMemory",
-                &[js.get(&options, "memory")?, js.get(&self.runtime, "RunMemoryHandle")?],
-            )?;
+            let handle = self.shared_memory(&js.get_static(&options, "memory")?)?;
             if !js.truthy(&handle) {
                 return Ok(js.undefined());
             }
@@ -253,8 +260,8 @@ impl<J: Js> Flow<J> {
             let handle = self.h(
                 "sharedRunHistory",
                 &[
-                    js.get(owner, "currentHistory")?,
-                    js.get(&self.runtime, "RunHistoryHandle")?,
+                    js.get_static(owner, "currentHistory")?,
+                    js.get_static(&self.runtime, "RunHistoryHandle")?,
                 ],
             )?;
             if !js.truthy(&handle) {
@@ -270,19 +277,19 @@ impl<J: Js> Flow<J> {
             self.direct(owner, &grant, (history, memory))?
         };
         self.retain_entry(state.clone(), &[options, js.string(op), grant])?;
-        js.set(&entry, "state", &state)?;
+        js.set_static(&entry, "state", &state)?;
         Ok(entry)
     }
     fn direct(&self, owner: &J::Value, grant: &J::Value, (history, memory): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.js;
-        let direct = js.record(&[
-            ("engine", js.get(&self.runtime, "AgentSessionEngine")?),
+        let direct = js.record_static(&[
+            ("engine", js.get_static(&self.runtime, "AgentSessionEngine")?),
             ("history", history),
             ("memory", memory),
         ])?;
         self.begin(
             owner,
-            js.get(grant, "open")?,
+            js.get_static(grant, "open")?,
             Open {
                 direct: Some(direct),
                 admit: js.undefined(),

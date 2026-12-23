@@ -88,7 +88,11 @@ impl Limit {
             .all(|bytes| (1..=MAX_SAFE_INTEGER).contains(&bytes))
     }
 
-    pub(super) fn check(&self, stage: ModelStage, messages: &[Message]) -> Result<Option<ModelFailure>, Fault> {
+    pub(super) fn check(
+        &self,
+        stage: ModelStage,
+        messages: &[std::sync::Arc<Message>],
+    ) -> Result<Option<ModelFailure>, Fault> {
         let fixed = match stage {
             ModelStage::Standard => self.standard,
             ModelStage::Process => self.process,
@@ -148,7 +152,7 @@ mod tests {
             {"role": "user", "content": [{"type": "text", "text": "🧪"}]},
             {"role": "assistant", "content": [{"type": "text", "text": "Checked."}]},
         ]);
-        let input: Vec<Message> = serde_json::from_value(objects)?;
+        let input: Vec<std::sync::Arc<Message>> = serde_json::from_value(objects)?;
         let width = super::wire::encode(&input)?.len();
         for skipped in [0, 1] {
             let bytes = u64::try_from(width + 50 - 2 - skipped)?;
@@ -170,7 +174,7 @@ mod tests {
     fn admission_tracks_prompt_changes_and_pinned_projections() -> Result<(), Box<dyn std::error::Error>> {
         use crate::run_engine::Messages;
         let row = |text| {
-            serde_json::from_value::<Message>(json!({
+            serde_json::from_value::<std::sync::Arc<Message>>(json!({
                 "role":"user", "content":[{"type":"text", "text":text}]
             }))
         };

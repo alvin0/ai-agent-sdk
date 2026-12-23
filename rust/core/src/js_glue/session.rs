@@ -1,4 +1,5 @@
 pub(super) mod binding;
+pub(super) mod call;
 mod compactor;
 mod construction;
 pub(super) mod flow;
@@ -16,11 +17,11 @@ use serde_json::Value;
 pub(super) fn factory<J: Js>(js: J, hooks: J::Value) -> JsResult<J> {
     // The host owns the live receiver and its forwarding accessors. Install
     // the Rust operation methods once, without a proxy trap per field.
-    let prototype = js.get(&hooks, "sessionPrototype")?;
+    let prototype = js.get_static(&hooks, "sessionPrototype")?;
     methods(js, &prototype, &hooks)?;
 
     let resume = js.function(move |[args, _, _]| construction::resume(js, &hooks, &args))?;
-    js.record(&[("prototype", prototype), ("resume", resume)])
+    js.record_static(&[("prototype", prototype), ("resume", resume)])
 }
 
 const SESSION: &[&str] = &[
@@ -87,7 +88,7 @@ fn method<J: Js>(js: J, callback: impl Fn(J::Value, J::Value) -> JsResult<J> + '
     // A proxy's apply trap exposes the receiver and arguments. Binding the resulting
     // methods in JS keeps session/object cycles visible to the platform collector.
     let apply = js.function(move |[_, receiver, args]| callback(receiver, args))?;
-    let trap = js.record(&[("apply", apply)])?;
+    let trap = js.record_static(&[("apply", apply)])?;
     js.new_instance("Proxy", &[js.global_value("Object")?, trap])
 }
 
@@ -101,7 +102,7 @@ pub(super) fn property<J: Js>(
     if kind == "value" {
         js.define(&descriptor, "writable", &js.boolean(true))?;
     }
-    js.call(
+    js.call_static(
         &js.global_value("Object")?,
         "defineProperty",
         &[target.clone(), js.string(name), descriptor],
@@ -131,7 +132,7 @@ pub(super) fn bound<J: Js>(js: J, receiver: &J::Value, key: &str, args: &[J::Val
     let function = js.get(receiver, key)?;
     let mut parameters = vec![receiver.clone()];
     parameters.extend_from_slice(args);
-    js.call(&function, "bind", &parameters)
+    js.call_static(&function, "bind", &parameters)
 }
 
 pub(super) fn policy<J: Js>(
@@ -220,7 +221,7 @@ impl<J: Js> Session<J> {
     }
 
     fn spill_store(&self) -> JsResult<J> {
-        let runtime = self.js.opt_get(&self.runtime()?, "spillStore")?;
+        let runtime = self.js.opt_get_static(&self.runtime()?, "spillStore")?;
         if self.js.nullish(&runtime) {
             self.option("spillStore")
         } else {
@@ -247,13 +248,13 @@ impl<J: Js> Session<J> {
             "restore" => self.restore(&arg("0")?),
             "snapshot" => self.snapshot(),
             "inject" => {
-                js.call(&self.get("lifecycle")?, "assertOpen", &[])?;
-                js.call(&self.input_state()?, "inject", &[arg("0")?])
+                js.call_static(&self.get("lifecycle")?, "assertOpen", &[])?;
+                js.call_static(&self.input_state()?, "inject", &[arg("0")?])
             }
             "observeRoundBoundary" => js.call(&self.input_state()?, name, &[arg("0")?]),
             "drainInjections" | "hasUnansweredInput" | "lastOutcome" => js.call(&self.input_state()?, name, &[]),
             "whenIdle" => js.call(&self.idle_state()?, name, &[arg("0")?]),
-            "stream" => js.call(
+            "stream" => js.call_static(
                 &self.state,
                 "openHandle",
                 &[arg("0")?, self.default_options(arg("1")?)?],
@@ -274,11 +275,12 @@ impl<J: Js> Session<J> {
     }
 
     fn open_pending(&self, options: J::Value) -> JsResult<J> {
-        self.js.call(&self.state, "openHandle", &[self.js.undefined(), options])
+        self.js
+            .call_static(&self.state, "openHandle", &[self.js.undefined(), options])
     }
 
     fn system_instructions(&self, additional: J::Value) -> JsResult<J> {
-        let input = self.js.record(&[
+        let input = self.js.record_static(&[
             ("definition", self.get("definition")?),
             ("skills", self.get("skillCatalog")?),
             ("team", self.option("team")?),
@@ -289,8 +291,8 @@ impl<J: Js> Session<J> {
     #[cfg_attr(target_arch = "wasm32", inline(never))]
     fn restore(&self, options: &J::Value) -> JsResult<J> {
         let js = self.js;
-        js.set(&self.get("lifecycle")?, "source", &js.string("resume"))?;
-        let skills = js.get(&js.get(options, "snapshot")?, "skills")?;
+        js.set_static(&self.get("lifecycle")?, "source", &js.string("resume"))?;
+        let skills = js.get_static(&js.get_static(options, "snapshot")?, "skills")?;
         let activated = self.hook("captureResumedSkillActivations", &[skills, self.get("skillCatalog")?])?;
         self.set("pendingSkillActivations", &activated)?;
         Ok(js.undefined())
@@ -310,7 +312,7 @@ impl<J: Js> Session<J> {
             match step {
                 "hasCatalog" => return Ok(Value::Bool(!js.is_undefined(&catalog))),
                 "hasFilter" => {
-                    let filter = js.opt_get(&js.opt_get(&team, "team")?, "filterCatalog")?;
+                    let filter = js.opt_get_static(&js.opt_get_static(&team, "team")?, "filterCatalog")?;
                     return Ok(Value::Bool(!js.is_undefined(&filter)));
                 }
                 "filterCatalog" => {
@@ -325,11 +327,11 @@ impl<J: Js> Session<J> {
 
     fn filter_catalog(&self, team: &J::Value, catalog: J::Value) -> JsResult<J> {
         let js = self.js;
-        let owner = js.get(team, "team")?;
-        let callback = js.get(&owner, "filterCatalog")?;
-        let name = js.get(team, "name")?;
+        let owner = js.get_static(team, "team")?;
+        let callback = js.get_static(&owner, "filterCatalog")?;
+        let name = js.get_static(team, "name")?;
         let name = if js.nullish(&name) {
-            js.get(&self.get("definition")?, "id")?
+            js.get_static(&self.get("definition")?, "id")?
         } else {
             name
         };

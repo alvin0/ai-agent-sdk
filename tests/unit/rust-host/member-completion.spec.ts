@@ -5,11 +5,10 @@ import { fixture } from '../helpers/team-batch-fixture.ts'
 
 function drive(delivery: 'direct' | 'observed', run: () => Promise<unknown>) {
   const { team } = fixture({ leadSessionOptions: { compaction: false } })
-  return driveManagedMember(team.lead, {
+  return driveManagedMember(team.lead, { maxEvents: 8, maxBytes: 4096, timeoutMs: 1000 }, () => [], () => {}, {
     agent: team.lead, worker: { name: 'audit', agentId: 'audit', conversationId: 'audit' },
     catalog: { tools: [] }, driver: { delivery, domain: true },
-  } as never, { drive: run, instructions: 'Review.' } as never, new AbortController().signal,
-  { maxEvents: 8, maxBytes: 4096, timeoutMs: 1000 }, () => [], () => {})
+  } as never, { drive: run, instructions: 'Review.' } as never, new AbortController().signal)
 }
 
 it('accepts private settlement only when no response is observable', async () => {

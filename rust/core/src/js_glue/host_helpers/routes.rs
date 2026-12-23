@@ -17,6 +17,7 @@ pub(super) fn store<J: Js>(js: J, runtime: J::Value, retry: J::Value, state: J::
     )?;
     js.record_static(&[
         ("retry", retry),
+        ("routes", state.clone()),
         ("get", bind_shared(js, "route-get", &state, get)?),
         ("has", bind_shared(js, "route-has", &state, has)?),
         ("set", bind_shared(js, "route-set", &state, set)?),
@@ -58,9 +59,14 @@ fn lookup<J: Js>(js: J, state: &J::Value, route: &J::Value) -> JsResult<J> {
 }
 
 fn get<J: Js>(js: J, [state, route, _]: [J::Value; 3]) -> JsResult<J> {
-    let map = js.get_object_static(&state, "registrations")?;
+    registered(js, &state, &route)
+}
+
+/// The registration of a route, read from its store state without a callback.
+pub(in crate::js_glue) fn registered<J: Js>(js: J, state: &J::Value, route: &J::Value) -> JsResult<J> {
+    let map = js.get_object_static(state, "registrations")?;
     let method = js.get_object_static(&map, "get")?;
-    js.invoke(&method, &map, &[lookup(js, &state, &route)?])
+    js.invoke(&method, &map, &[lookup(js, state, route)?])
 }
 
 fn has<J: Js>(js: J, [state, route, _]: [J::Value; 3]) -> JsResult<J> {

@@ -39,7 +39,7 @@ impl AgentRun {
             return Ok(false);
         };
         if prompt == Prompt::HaveDraft {
-            run.draft_id = self.history.last().and_then(message_id).map(str::to_owned);
+            run.draft_id = self.history.last().and_then(|row| message_id(row)).map(str::to_owned);
         }
         let instruction = run.gate.prompt(prompt);
         let prompt = self.message(
@@ -108,7 +108,6 @@ impl AgentRun {
         } else {
             self.history.push(replacement.clone());
         }
-        let replacement = std::sync::Arc::new(replacement);
         step.history.push(HistoryEvent::Assistant {
             message: replacement.clone(),
             usage: None,
@@ -127,7 +126,7 @@ impl AgentRun {
         Ok(())
     }
 
-    fn marker_answer_message(&mut self, raw: Vec<ContentBlock>) -> Message {
+    fn marker_answer_message(&mut self, raw: Vec<ContentBlock>) -> std::sync::Arc<Message> {
         let mut content: Vec<_> = raw.into_iter().filter(|block| block.kind == "reasoning").collect();
         content.push(ContentBlock {
             kind: "text".into(),

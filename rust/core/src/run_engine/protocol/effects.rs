@@ -184,7 +184,7 @@ pub enum Effect {
         turn: u32,
         step: u32,
         work_step: u32,
-        messages: Vec<Message>,
+        messages: Vec<std::sync::Arc<Message>>,
     },
     RequestError {
         id: EffectId,

@@ -48,7 +48,7 @@ impl<J: Js> Run<J> {
         self.live_method("Object", "freeze")?(items)
     }
     fn memory_read(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
-        let encoded = self.js.call_static(&self.get("port")?, key, args)?;
+        let encoded = self.js.call_static(&self.parent("port")?, key, args)?;
         self.host("parseFrozen", &[encoded])
     }
     fn memory_snapshot(&self) -> JsResult<J> {
@@ -76,7 +76,7 @@ impl<J: Js> Run<J> {
         let detached = self.call("closed", &[])?;
         let args = std::slice::from_ref(&id);
         let removed = if j.is_undefined(&detached) {
-            j.call_static(&self.get("port")?, "memoryForget", args)?
+            j.call_static(&self.parent("port")?, "memoryForget", args)?
         } else {
             // int32y run-engine-memory.ts:41
             j.call_labeled(&detached, ("forget", "detached.forget"), args)?
@@ -95,11 +95,11 @@ impl<J: Js> Run<J> {
     }
     fn memory_write(&self, key: &'static str, fields: &[(&'static str, J::Value)]) -> JsResult<J> {
         let j = self.js;
-        let port = self.get("port")?;
+        let port = self.parent("port")?;
         let method = j.get_static(&port, key)?;
         let stringify = self.live_method("JSON", "stringify")?;
         let payload = j.record_static(fields)?;
-        j.define(&payload, "stamp", &self.host("runStamp", &[])?)?;
+        j.extend(&payload, &[("stamp", self.host("runStamp", &[])?)])?;
         j.invoke(&method, &port, &[stringify(payload)?])
     }
     fn memory_store(&self, [seed, ..]: Args<J>) -> JsResult<J> {

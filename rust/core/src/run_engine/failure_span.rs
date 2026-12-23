@@ -46,7 +46,7 @@ impl HostFailure {
         let diagnostic = self.diagnostic.as_ref()?;
         Some(Event::ToolResult {
             call: call.clone(),
-            result: Box::new(ToolResult {
+            result: std::sync::Arc::new(ToolResult {
                 is_error: true,
                 error: Some(ToolFailure {
                     code: diagnostic.code.clone().unwrap_or_else(|| "TOOL_FAILED".into()),

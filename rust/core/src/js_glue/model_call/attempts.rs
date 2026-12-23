@@ -10,7 +10,7 @@ type AttemptCallback<J> = fn(&Attempts<J>, <J as Js>::Value, <J as Js>::Value) -
 
 pub(in crate::js_glue) fn create<J: Js>(js: J, host: J::Value, hooks: J::Value) -> JsResult<J> {
     let lifecycle = Shared::default();
-    let state = js.record(&[("declared", js.boolean(false))])?;
+    let state = js.record_static(&[("declared", js.boolean(false))])?;
     let start = start_callback(js, Rc::clone(&lifecycle))?;
     let callbacks = |ledger: Shared, method: AttemptCallback<J>| {
         js.function5(move |[state, host, hooks, a, b]| {
@@ -55,13 +55,13 @@ pub(in crate::js_glue) fn create<J: Js>(js: J, host: J::Value, hooks: J::Value) 
         js.set(&state, key, &bound)?;
     }
     let getter = js.function(move |_| Ok(js.boolean(lifecycle.borrow().awaiting())))?;
-    js.call(
+    js.call_static(
         &js.global_value("Object")?,
         "defineProperty",
         &[
             state.clone(),
             js.string("awaitingFirstOutput"),
-            js.record(&[("get", getter)])?,
+            js.record_static(&[("get", getter)])?,
         ],
     )?;
     Ok(state)
@@ -167,7 +167,7 @@ impl<J: Js> Attempts<J> {
                 js.get_static(&span, "correlation")?,
             ],
         )?;
-        js.call(&self.host, "capture", &[event])
+        js.call_static(&self.host, "capture", &[event])
     }
 
     async fn start(&self, start: Start<J>, scope: &promise::Scope<J>) -> JsResult<J> {
@@ -194,9 +194,9 @@ impl<J: Js> Attempts<J> {
         if js.equal(&self.host("mode")?, &js.string("audit")) {
             self.checkpoint(scope, (event, signal), &span).await?;
         } else {
-            js.call(&self.host, "capture", &[event])?;
+            js.call_static(&self.host, "capture", &[event])?;
         }
-        let row = js.record(&[
+        let row = js.record_static(&[
             ("attemptInput", input),
             ("attemptNumber", number.clone()),
             ("attemptId", id.clone()),
@@ -209,10 +209,10 @@ impl<J: Js> Attempts<J> {
         self.ledger.borrow_mut().admit(ordinal, started);
         freeze(
             js,
-            js.record(&[
+            js.record_static(&[
                 ("attemptId", id),
                 ("attemptNumber", number),
-                ("traceparent", js.get(&span, "traceparent")?),
+                ("traceparent", js.get_static(&span, "traceparent")?),
                 ("end", end),
             ])?,
         )
@@ -221,13 +221,13 @@ impl<J: Js> Attempts<J> {
     fn open_span(&self, id: &J::Value, started: &J::Value) -> JsResult<J> {
         let js = self.js;
         let port = self.host("port")?;
-        let input = js.record(&[
+        let input = js.record_static(&[
             ("name", js.string("sdk.provider.attempt")),
             ("runId", self.host("runId")?),
-            ("parent", js.get(&self.host("span")?, "correlation")?),
+            ("parent", js.get_static(&self.host("span")?, "correlation")?),
             (
                 "correlation",
-                js.record(&[("modelCallId", self.host("modelCallId")?), ("attemptId", id.clone())])?,
+                js.record_static(&[("modelCallId", self.host("modelCallId")?), ("attemptId", id.clone())])?,
             ),
             ("startedAt", started.clone()),
             ("monotonicMs", self.scope("monotonicMs")?),

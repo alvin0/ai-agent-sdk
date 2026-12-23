@@ -191,6 +191,7 @@ mod testkit_embedding;
 mod testkit_embedding_suite;
 mod testkit_generation;
 mod testkit_report;
+mod text_units;
 mod tool_admission;
 mod tool_flow;
 mod tool_pairing;
@@ -205,7 +206,9 @@ mod weak_slots;
 #[cfg(feature = "companion-a2a")]
 pub use a2a_executor::{a2a_executor_bridge, a2a_link_bridge};
 pub use agent::agent_bridge;
-pub use binding::{Entry, EntryCache, Js, JsResult, Pending, Type, WeakCallback};
+pub use binding::{
+    Entry, EntryCache, Js, JsResult, KeyMap, NameTable, Pending, SharedKey, Type, WeakCallback, name_code,
+};
 pub use core_dispatch::core_glue;
 pub use executor::{run_owned_task, run_task};
 pub use executor_codec::{decode_task_completion_header, decode_task_completions};

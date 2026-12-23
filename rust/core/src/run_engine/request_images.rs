@@ -40,7 +40,7 @@ impl Retention {
         })
     }
 
-    pub(super) fn project(&self, messages: &mut [Message]) -> Result<(), Fault> {
+    pub(super) fn project(&self, messages: &mut [Arc<Message>]) -> Result<(), Fault> {
         let counts = project_images(messages, self.latest)?;
         let mut totals = self.totals.lock().map_err(|_| Fault::CompletionOrder)?;
         totals.images = totals.images.saturating_add(counts.images);
@@ -67,14 +67,21 @@ impl Retention {
     }
 }
 
-pub(super) fn project_images(messages: &mut [Message], latest: u32) -> Result<Counts, Fault> {
-    project_blocks(
-        messages
-            .iter_mut()
-            .rev()
-            .flat_map(|message| message.content.iter_mut().rev()),
-        latest,
-    )
+/// Only a row that loses an image gets its own copy.
+pub(super) fn project_images(messages: &mut [Arc<Message>], latest: u32) -> Result<Counts, Fault> {
+    let mut totals = Counts::default();
+    let mut keep = latest;
+    for message in messages.iter_mut().rev() {
+        let held =
+            u32::try_from(message.content.iter().map(images).sum::<usize>()).map_err(|_| Fault::InvalidConfig)?;
+        if held > keep {
+            let counts = project_blocks(Arc::make_mut(message).content.iter_mut().rev(), keep)?;
+            totals.images = totals.images.saturating_add(counts.images);
+            totals.saved = totals.saved.saturating_add(counts.saved);
+        }
+        keep = keep.saturating_sub(held);
+    }
+    Ok(totals)
 }
 
 pub(super) fn project_blocks<'a>(
@@ -203,7 +210,7 @@ mod tests {
         for keep in 0..=6 {
             let policy = Retention::new(keep)?;
             for round in 1..=3 {
-                let mut messages = [row.clone()];
+                let mut messages = [Arc::new(row.clone())];
                 policy.project(&mut messages)?;
                 let [projected] = messages;
                 let pruned = 4_usize.saturating_sub(usize::try_from(keep)?);

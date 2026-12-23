@@ -1,7 +1,10 @@
 use super::{Js, JsResult, overlay};
 use crate::{
     agent_mode::{DeepModeDecision, Fact, deep_mode_decision},
-    js_glue::promise::{Scope, promise},
+    js_glue::{
+        promise::{Scope, promise},
+        text_units::{MARKER_EXACT, matches_marker},
+    },
     mode,
 };
 use serde_json::json;
@@ -127,11 +130,7 @@ impl<J: Js> EndHook<J> {
                 &js.string("completed"),
             ),
             Fact::CanContinue => return Ok(as_fact(js, &js.get(context, "canContinue")?)),
-            Fact::MarkerText => {
-                let exact = js.get(&js.get(&self.hooks, "MarkerTest")?, "exact")?;
-                let text = js.get(&outcome()?, "text")?;
-                js.truthy(&js.call(&self.hooks, "matchesAnswerMarker", &[text, exact])?)
-            }
+            Fact::MarkerText => matches_marker(js, &js.get(&outcome()?, "text")?, MARKER_EXACT)?,
             Fact::HasText => !js.equal(&js.call(&js.get(&outcome()?, "text")?, "trim", &[])?, &js.string("")),
             _ => return self.state_fact(fact),
         };

@@ -66,8 +66,14 @@ pub fn defaults(host: &mut PolicyEffect<'_>) -> PolicyResult {
     Ok(Value::Null)
 }
 
+/// A route skips the registry stream only while its adapter inherits these.
+#[cfg(feature = "js-glue")]
+pub(crate) const INHERITED: [&str; 4] = ["prepareCall", "resolveModel", "providerInfo", "providerRetryPolicy"];
+#[cfg(feature = "js-glue")]
+pub(crate) const PACKET_MARKER: &str = "@alvin0/ai-agent-sdk/provider-http-history-packet";
+
 /// A single admission captures limits and the availability of live host
-/// resources. Identity comparisons use selectors from this receipt.
+/// resources. A direct lookup is possible only without observation or defaults.
 pub fn admission(packet: &str) -> String {
     static DEFAULTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     if packet == r#"[["undefined"],["undefined"],"undefined","undefined","undefined",false]"# {
@@ -105,11 +111,7 @@ fn admission_packet(packet: &str) -> String {
         };
         Ok(json!({"maxCatalogModels":models,"maxCatalogBytes":bytes,"retry":retry,
         "resource":absent(&identity).then(||json!({"sdkName":"ai-agent-sdk","runtime":"unknown"})),
-        "defaults":mode,"dispatch":(observation=="undefined"&&defaults=="undefined").then(||json!({
-            "middleware":0,"absent":["pluginId"],
-            "methods":["prepareCall","resolveModel","providerInfo","providerRetryPolicy"],
-            "marker":"@alvin0/ai-agent-sdk/provider-http-history-packet"
-        }))}))
+        "defaults":mode,"dispatch":observation=="undefined"&&defaults=="undefined"}))
     };
     result()
         .unwrap_or_else(|error| json!({"error":{"kind":error.get("name"),"message":error.get("message")}}))

@@ -4,7 +4,7 @@ use std::slice::from_ref;
 impl<J: Js> Flow<J> {
     fn profile_limits(&self, options: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let limit = |key| js.opt_get_static(&js.get(options, "runtimeLimits")?, key);
+        let limit = |key| js.opt_get_static(&js.get_static(options, "runtimeLimits")?, key);
         js.record_static(&[
             ("parallel", limit("maxParallelToolCalls")?),
             ("finalize", limit("finalizeSteps")?),
@@ -19,7 +19,7 @@ impl<J: Js> Flow<J> {
             ("overflow", limit("toolResultOverflow")?),
             (
                 "persist",
-                js.opt_get_static(&js.get(options, "imageRetention")?, "persist")?,
+                js.opt_get_static(&js.get_static(options, "imageRetention")?, "persist")?,
             ),
         ])
     }
@@ -39,7 +39,7 @@ impl<J: Js> Flow<J> {
             tools.clone()
         };
         let present = |v: &J::Value| js.boolean(!js.is_undefined(v));
-        let length = |k| js.get(&field(k)?, "length");
+        let length = |k| js.get_static(&field(k)?, "length");
         js.record_static(&[
             ("registryArray", js.boolean(js.is_array(&registry)?)),
             ("trace", present(&js.opt_get_static(&option("trace")?, "traceId")?)),

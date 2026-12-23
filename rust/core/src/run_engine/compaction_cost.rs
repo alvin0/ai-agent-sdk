@@ -17,7 +17,7 @@ pub(super) enum Fault {
 
 pub(super) fn measure(
     system: Option<&str>,
-    messages: &[&Message],
+    messages: &[&std::sync::Arc<Message>],
     schemas: &[crate::model::ToolDefinition],
 ) -> Result<Vec<f64>, Fault> {
     let mut words = vec![
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn matches_the_wire_estimator_for_nested_results_and_utf16() -> Result<(), Box<dyn std::error::Error>> {
-        let message: Message = serde_json::from_value(json!({
+        let message: std::sync::Arc<Message> = serde_json::from_value(json!({
             "role":"user",
             "content":[{"type":"tool-result","content":[{"type":"text","text":"abc😀"}]}]
         }))?;

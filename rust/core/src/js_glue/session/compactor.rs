@@ -22,22 +22,33 @@ pub(super) fn resolve<J: Js>(session: &super::Session<J>) -> JsResult<J> {
 }
 
 pub(super) fn create<J: Js>(js: J, hooks: &J::Value, input: J::Value, configured: J::Value) -> JsResult<J> {
-    let pinned_state = js.record(&[("hooks", hooks.clone()), ("input", input.clone())])?;
+    let pinned_state = js.record_static(&[("hooks", hooks.clone()), ("input", input.clone())])?;
     let pinned = bind_callback(js, &pinned_state, move |[state, _, _]| {
-        let input = js.get(&state, "input")?;
-        let memory = js.call(&input, "memory", &[])?;
-        let limit = js.get(&js.get(&js.get(&input, "definition")?, "memory")?, "maxInjectedChars")?;
-        hook(js, &js.get(&state, "hooks")?, "renderRuntimeMemory", &[memory, limit])
+        let input = js.get_static(&state, "input")?;
+        let memory = js.call_static(&input, "memory", &[])?;
+        let limit = js.get_static(
+            &js.get_static(&js.get_static(&input, "definition")?, "memory")?,
+            "maxInjectedChars",
+        )?;
+        hook(
+            js,
+            &js.get_static(&state, "hooks")?,
+            "renderRuntimeMemory",
+            &[memory, limit],
+        )
     })?;
-    let options = js.record(&[
-        ("registry", js.get(&js.get(&input, "options")?, "registry")?),
-        ("config", js.get(&input, "config")?),
-        ("history", js.get(&input, "history")?),
-        ("system", js.get(&input, "system")?),
+    let options = js.record_static(&[
+        (
+            "registry",
+            js.get_static(&js.get_static(&input, "options")?, "registry")?,
+        ),
+        ("config", js.get_static(&input, "config")?),
+        ("history", js.get_static(&input, "history")?),
+        ("system", js.get_static(&input, "system")?),
         ("pinnedMessages", pinned),
-        ("tools", js.get(&input, "tools")?),
+        ("tools", js.get_static(&input, "tools")?),
         ("policy", configured),
-        ("lifecycle", js.get(&input, "lifecycle")?),
+        ("lifecycle", js.get_static(&input, "lifecycle")?),
     ])?;
-    js.construct(&js.get(hooks, "ContextCompactor")?, &[options])
+    js.construct(&js.get_static(hooks, "ContextCompactor")?, &[options])
 }

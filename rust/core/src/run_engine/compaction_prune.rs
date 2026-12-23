@@ -34,8 +34,9 @@ pub(super) fn prune(
         return Err(Fault::InvalidHistorySnapshot);
     };
     let mut message = message.clone();
-    rewrite(&mut message, windows)?;
-    message.extra.insert(
+    let body = std::sync::Arc::make_mut(&mut message);
+    rewrite(body, windows)?;
+    body.extra.insert(
         "id".into(),
         Value::String(format!("{compaction_id}:pruned:{}", sequence.value())),
     );

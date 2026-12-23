@@ -13,7 +13,8 @@ pub type Entry<J> = fn(J, [<J as Js>::Value; 3]) -> JsResult<J>;
 type Member = (&'static str, &'static str);
 
 mod cache;
-pub use cache::{EntryCache, Type};
+mod copy;
+pub use cache::{EntryCache, KeyMap, NameTable, SharedKey, Type, name_code};
 pub trait Js: Copy + 'static {
     /// Standalone companions drive JS-backed tasks with Call and Sleep only.
     /// Exclude the Core provider, retry and HTTP implementations from those modules.
@@ -22,9 +23,6 @@ pub trait Js: Copy + 'static {
     type Error: 'static;
     type Callback: 'static;
 
-    /// Prefer direct key arguments for wide, single-pass projections.
-    /// Only affects this callback scope, never nested calls into the addon.
-    fn prefer_named_properties(self) {}
     fn member_diagnostic(self, install: Option<Self::Value>) -> Option<Self::Value>;
     fn call_labeled(self, target: &Self::Value, (key, label): Member, args: &[Self::Value]) -> JsResult<Self> {
         let method = self.get_static(target, key)?;
@@ -71,6 +69,8 @@ pub trait Js: Copy + 'static {
     fn copy_effect_bytes(self, value: &Self::Value) -> JsResult<Self, Vec<u8>> {
         self.copy_bytes(value)
     }
+    /// Read a name that Rust computed or a caller chose. Use the static form for
+    /// a name from the source: its address identifies it without a text lookup.
     fn get(self, target: &Self::Value, key: &str) -> JsResult<Self>;
     fn get_static(self, target: &Self::Value, key: &'static str) -> JsResult<Self> {
         self.get(target, key)
@@ -123,25 +123,26 @@ pub trait Js: Copy + 'static {
         slots: &[Self::Value],
         callback: impl Fn(Self, Self::Value, &[Self::Value]) -> JsResult<Self> + 'static,
     ) -> JsResult<Self> {
-        let js = self;
-        // Bind the state in JavaScript so a callback can be collected even if
-        // that state refers to the proxy. Share one Rust closure between the
-        // target and the apply trap. The ordinary call path enters Rust once.
-        let deliver = js.function5(move |[data, trap, first, _, args]| {
-            let supplied = if js.truthy(&trap) { args } else { first };
-            callback(js, data, &js.elements(&supplied)?)
-        })?;
-        let bind = |trap| js.bind_private(&deliver, &[js.undefined(), data.clone(), js.boolean(trap)]);
-        let target = bind(false)?;
-        let apply = bind(true)?;
-        let callable = js.new_instance("Proxy", &[target, js.record(&[("apply", apply)])?])?;
-        if slots.is_empty() {
-            return Ok(callable);
-        }
-        let mut args = vec![js.undefined()];
-        args.extend_from_slice(slots);
-        js.bind_private(&callable, &args)
+        self.bind_variadic(&self.variadic_target(callback)?, data, slots)
     }
+    /// Reuse the target of a noncapturing callback. The key names it.
+    fn bind_shared_slots(
+        self,
+        key: SharedKey,
+        (data, slots): (&Self::Value, &[Self::Value]),
+        callback: impl Fn(Self, Self::Value, &[Self::Value]) -> JsResult<Self> + 'static,
+    ) -> JsResult<Self> {
+        let target = self.shared(key, || self.variadic_target(callback))?;
+        self.bind_variadic(&target, data, slots)
+    }
+    /// A target takes the data, the bound slots and all call arguments.
+    fn variadic_target(
+        self,
+        callback: impl Fn(Self, Self::Value, &[Self::Value]) -> JsResult<Self> + 'static,
+    ) -> JsResult<Self>;
+    /// The engine owns the bound state, so it can collect a callback together
+    /// with a state that refers to it.
+    fn bind_variadic(self, target: &Self::Value, data: &Self::Value, slots: &[Self::Value]) -> JsResult<Self>;
 
     fn scoped_function(
         self,
@@ -166,7 +167,13 @@ pub trait Js: Copy + 'static {
         self.call(target, key, args)
     }
 
-    fn entry(self, name: &'static str, callback: Entry<Self>) -> JsResult<Self>;
+    /// Keep one function for each key. The builder must not capture any state
+    /// of the current call.
+    fn shared(self, key: SharedKey, build: impl FnOnce() -> JsResult<Self>) -> JsResult<Self>;
+    fn entry(self, name: &'static str, callback: Entry<Self>) -> JsResult<Self> {
+        let build = || self.function(move |args| callback(self, args));
+        self.shared((name, callback as usize), build)
+    }
 
     fn pending(self) -> JsResult<Self, Option<Pending<Self::Value>>> {
         Ok(None)
@@ -199,15 +206,15 @@ pub trait Js: Copy + 'static {
         self.invoke(&function, target, args)
     }
 
-    fn global_value(self, key: &str) -> JsResult<Self> {
-        self.get(&self.global()?, key)
+    fn global_value(self, key: &'static str) -> JsResult<Self> {
+        self.get_static(&self.global()?, key)
     }
 
-    fn global_call(self, key: &str, args: &[Self::Value]) -> JsResult<Self> {
-        self.call(&self.global()?, key, args)
+    fn global_call(self, key: &'static str, args: &[Self::Value]) -> JsResult<Self> {
+        self.call_static(&self.global()?, key, args)
     }
 
-    fn new_instance(self, key: &str, args: &[Self::Value]) -> JsResult<Self> {
+    fn new_instance(self, key: &'static str, args: &[Self::Value]) -> JsResult<Self> {
         self.construct(&self.global_value(key)?, args)
     }
 
@@ -222,6 +229,10 @@ pub trait Js: Copy + 'static {
     fn record_static(self, fields: &[(&'static str, Self::Value)]) -> JsResult<Self> {
         self.record(fields)
     }
+
+    /// Add own data fields to an SDK-owned record in one host operation.
+    /// Use define for an object that a caller can freeze or replace.
+    fn extend(self, target: &Self::Value, fields: &[(&'static str, Self::Value)]) -> JsResult<Self, ()>;
 
     fn copy_defined(self, target: &Self::Value, source: &Self::Value, keys: &[&str]) -> JsResult<Self, ()> {
         for key in keys {
@@ -288,8 +299,11 @@ pub trait Js: Copy + 'static {
         }
     }
 
-    fn opt_call(self, target: &Self::Value, key: &str, args: &[Self::Value]) -> JsResult<Self> {
-        let function = self.opt_get(target, key)?;
+    fn opt_call(self, target: &Self::Value, key: &'static str, args: &[Self::Value]) -> JsResult<Self> {
+        self.opt_invoke(target, self.opt_get_static(target, key)?, args)
+    }
+
+    fn opt_invoke(self, target: &Self::Value, function: Self::Value, args: &[Self::Value]) -> JsResult<Self> {
         if self.nullish(&function) {
             Ok(self.undefined())
         } else {
@@ -297,8 +311,13 @@ pub trait Js: Copy + 'static {
         }
     }
 
+    /// Create an error whose class name Rust or a policy result supplies.
+    fn named_error(self, class: &str, message: Self::Value) -> JsResult<Self> {
+        self.construct(&self.get(&self.global()?, class)?, &[message])
+    }
+
     fn error(self, class: &str, message: &str) -> Self::Error {
-        match self.new_instance(class, &[self.string(message)]) {
+        match self.named_error(class, self.string(message)) {
             Ok(value) => self.throw(value),
             Err(error) => error,
         }
@@ -345,45 +364,14 @@ pub trait Js: Copy + 'static {
         self.invoke(&any, &owner, &[self.array(signals)?])
     }
 
+    /// Copy the enumerable own fields of a source, as an object spread does.
     fn spread(self, target: &Self::Value, source: Self::Value) -> JsResult<Self, ()> {
-        if self.nullish(&source) {
-            return Ok(());
-        }
-        // Targets are SDK-owned records. Let the host enumerate and read the source
-        // in one operation, preserving symbols and defining "__proto__" as data.
-        let object = self.global_value("Object")?;
-        let copy = self.call(&object, "create", &[self.null()])?;
-        self.call(&object, "assign", &[copy.clone(), source])?;
-        let descriptors = self.call(&object, "getOwnPropertyDescriptors", &[copy])?;
-        self.call(&object, "defineProperties", &[target.clone(), descriptors])?;
-        Ok(())
+        copy::spread(self, target, source)
     }
 
+    /// Copy like `spread`, but do not read the named keys.
     fn copy_except(self, target: &Self::Value, source: &Self::Value, keys: &[&str]) -> JsResult<Self, ()> {
-        if self.nullish(source) {
-            return Ok(());
-        }
-        let object = self.global_value("Object")?;
-        let source = self.invoke(&object, &self.undefined(), std::slice::from_ref(source))?;
-        let reflect = self.global_value("Reflect")?;
-        let names = self.call(&reflect, "ownKeys", std::slice::from_ref(&source))?;
-        for name in self.elements(&names)? {
-            if self.text(&name).is_some_and(|key| keys.contains(&key.as_str())) {
-                continue;
-            }
-            let desc = self.call(&object, "getOwnPropertyDescriptor", &[source.clone(), name.clone()])?;
-            if self.truthy(&self.opt_get(&desc, "enumerable")?) {
-                let value = self.call(&reflect, "get", &[source.clone(), name.clone()])?;
-                let property = self.record(&[
-                    ("value", value),
-                    ("writable", self.boolean(true)),
-                    ("enumerable", self.boolean(true)),
-                    ("configurable", self.boolean(true)),
-                ])?;
-                self.call(&object, "defineProperty", &[target.clone(), name, property])?;
-            }
-        }
-        Ok(())
+        copy::except(self, target, source, keys)
     }
 
     fn elements(self, array: &Self::Value) -> JsResult<Self, Vec<Self::Value>> {

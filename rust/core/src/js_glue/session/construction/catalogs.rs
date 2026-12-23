@@ -12,14 +12,14 @@ impl<J: Js> Initializer<J> {
         policy(js, "sessionSkills", &Value::Null, |effect, keys| match effect {
             "sourceCount" => {
                 let has_sources = js
-                    .numeric(&js.get(&sources, "length")?)
+                    .numeric(&js.get_static(&sources, "length")?)
                     .is_some_and(|count| count > 0.0);
                 Ok(json!(u32::from(has_sources)))
             }
             "allowedCount" => {
-                let ids = js.get(&self.definition, "skillIds")?;
+                let ids = js.get_static(&self.definition, "skillIds")?;
                 let count = js
-                    .numeric(&js.opt_get(&ids, "length")?)
+                    .numeric(&js.opt_get_static(&ids, "length")?)
                     .map(|value| u32::from(value > 0.0));
                 Ok(json!(count))
             }
@@ -47,11 +47,11 @@ impl<J: Js> Initializer<J> {
             match effect {
                 "skillTools" => skill_tools = self.skill_tools()?,
                 "teamAccess" => {
-                    let mode = js.opt_get(&self.option("team")?, "tools")?;
+                    let mode = js.opt_get_static(&self.option("team")?, "tools")?;
                     return Ok(json!(js.text(&mode)));
                 }
                 "teamEnabled" => {
-                    let mode = js.opt_get(&self.option("team")?, "tools")?;
+                    let mode = js.opt_get_static(&self.option("team")?, "tools")?;
                     return Ok(json!(!js.equal(&mode, &js.boolean(false))));
                 }
                 "teamTools" => team_tools = self.team_tools(access.as_str().unwrap_or_default())?,
@@ -59,7 +59,7 @@ impl<J: Js> Initializer<J> {
                     catalog = session.hook(
                         "createSessionToolCatalog",
                         &[
-                            js.get(&self.definition, "tools")?,
+                            js.get_static(&self.definition, "tools")?,
                             self.option("tools")?,
                             skill_tools.clone(),
                             team_tools.clone(),
@@ -80,7 +80,7 @@ impl<J: Js> Initializer<J> {
         if js.is_undefined(&skills) {
             return js.array(&[]);
         }
-        let options = js.get(&self.definition, "skillOptions")?;
+        let options = js.get_static(&self.definition, "skillOptions")?;
         session.hook(
             "createSkillTools",
             &[skills, options, session.bind("skillLookup", &[])?],
@@ -93,11 +93,11 @@ impl<J: Js> Initializer<J> {
         if js.nullish(&team) {
             return js.array(&[]);
         }
-        let receiver = js.get(&team, "team")?;
-        let method = js.get(&receiver, "toolsFor")?;
-        let name = js.get(&self.option("team")?, "name")?;
+        let receiver = js.get_static(&team, "team")?;
+        let method = js.get_static(&receiver, "toolsFor")?;
+        let name = js.get_static(&self.option("team")?, "name")?;
         let name = if js.nullish(&name) {
-            js.get(&self.definition, "id")?
+            js.get_static(&self.definition, "id")?
         } else {
             name
         };

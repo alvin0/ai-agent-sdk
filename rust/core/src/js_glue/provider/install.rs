@@ -219,8 +219,8 @@ fn rehydrate<J: Js>(js: J, (hooks, custom): (&J::Value, &J::Value), fault: J::Va
     let name = js.text(&js.get_static(&fault, "type")?).unwrap_or_default();
     let message = js.get_static(&fault, "message")?;
     match name.as_str() {
-        "TypeError" | "RangeError" => js.new_instance(&name, &[message]),
-        "SyntaxError" if endpoint => js.new_instance(&name, &[message]),
+        "TypeError" | "RangeError" => js.named_error(&name, message),
+        "SyntaxError" if endpoint => js.named_error(&name, message),
         "TimeoutError" => js.new_instance("DOMException", &[message, js.string(&name)]),
         "AgentSdkError" | "ModelError" => {
             js.construct(&js.get(hooks, &name)?, &[message, js.get_static(&fault, "code")?])

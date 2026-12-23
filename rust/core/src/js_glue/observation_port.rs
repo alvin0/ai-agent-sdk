@@ -324,7 +324,7 @@ pub(super) fn identifier<J: Js>(js: J, effects: &J::Value, bytes: u8) -> JsResul
         let row = js.invoke(&draw, &js.undefined(), std::slice::from_ref(&size))?;
         let Some(id) = js
             .text(&row)
-            .and_then(|text| crate::leaf::identifier::random_draw(&text, false, attempt))
+            .and_then(|text| crate::leaf::identifier::random_draw(&text, "hex", attempt))
         else {
             break;
         };

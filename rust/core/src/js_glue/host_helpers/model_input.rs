@@ -5,21 +5,21 @@ use super::super::{Js, JsResult, callback::bind_callback};
 
 /// `projectCallInput(withConfig, model)`.
 pub(super) fn project<J: Js>(js: J, hooks: &J::Value, config: J::Value, model: J::Value) -> JsResult<J> {
-    let mut effective = js.get(&config, "inputModalities")?;
+    let mut effective = js.get_static(&config, "inputModalities")?;
     if js.nullish(&effective) {
-        effective = js.get(&model, "inputModalities")?;
+        effective = js.get_static(&model, "inputModalities")?;
     }
     let bits = crate::model_limits::model_input_plan(|fact| input_fact(js, &config, &effective, fact))? as u32;
     if bits >= 4 {
         let plan = js.number(f64::from(bits));
-        let id = bind_callback(js, &model, move |[model, _, _]| js.get(&model, "id"))?;
+        let id = bind_callback(js, &model, move |[model, _, _]| js.get_static(&model, "id"))?;
         let rehydrate = bind_callback(js, hooks, move |[hooks, fault, _]| {
             js.construct(
-                &js.get(&hooks, "ModelError")?,
-                &[js.get(&fault, "message")?, js.get(&fault, "code")?],
+                &js.get_static(&hooks, "ModelError")?,
+                &[js.get_static(&fault, "message")?, js.get_static(&fault, "code")?],
             )
         })?;
-        js.call(
+        js.call_static(
             hooks,
             "modelRuntimePolicy",
             &[js.string("modelInputError"), plan, id, rehydrate],
@@ -41,8 +41,8 @@ pub(super) fn project<J: Js>(js: J, hooks: &J::Value, config: J::Value, model: J
 fn with_messages<J: Js>(js: J, hooks: &J::Value, source: &J::Value, project: &str) -> JsResult<J> {
     let copy = js.object()?;
     js.spread(&copy, source.clone())?;
-    let messages = js.call(hooks, project, &[js.get(source, "messages")?])?;
-    js.set(&copy, "messages", &messages)?;
+    let messages = js.call(hooks, project, &[js.get_static(source, "messages")?])?;
+    js.set_static(&copy, "messages", &messages)?;
     Ok(copy)
 }
 

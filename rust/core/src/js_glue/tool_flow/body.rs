@@ -1,10 +1,9 @@
 use super::prepare::Prepared;
 use super::*;
 
-pub(super) fn classify<J: Js>(js: J, [tool, args, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
+pub(in crate::js_glue) fn classify<J: Js>(js: J, [tool, args, _]: [J::Value; 3]) -> JsResult<J> {
     let classify = || {
-        let f = js.get(&tool, "isConcurrencySafe")?;
+        let f = js.get_static(&tool, "isConcurrencySafe")?;
         if js.is_undefined(&f) {
             return Ok(js.boolean(flag("/callbacks/unclassified")));
         }
@@ -14,7 +13,7 @@ pub(super) fn classify<J: Js>(js: J, [tool, args, _]: [J::Value; 3]) -> JsResult
     Ok(js.boolean(classify().is_ok_and(|v| js.equal(&v, &js.boolean(true)))))
 }
 
-pub(super) fn outcome<J: Js>(js: J, [receipt, _, _]: [J::Value; 3]) -> JsResult<J> {
+pub(in crate::js_glue) fn outcome<J: Js>(js: J, [receipt, _, _]: [J::Value; 3]) -> JsResult<J> {
     let kind = js.get_object_static(&receipt, "kind")?;
     if js.equal(&kind, &js.string("result")) {
         js.record_static(&[
@@ -128,13 +127,12 @@ pub(super) fn run<J: Js>(
     host: J::Value,
     [turn, step, signal, expired, run, caller]: [J::Value; 6],
 ) -> JsResult<J> {
-    js.prefer_named_properties();
     let [call, tool, args] = match prepared {
         Prepared::Ready(fields) => fields,
         Prepared::Object(prepared) if js.has(&prepared, "error")? => {
             let output = js.object()?;
             js.spread(&output, prepared)?;
-            js.set(&output, "admitted", &js.boolean(flag("/callbacks/admittedFailure")))?;
+            js.set_static(&output, "admitted", &js.boolean(flag("/callbacks/admittedFailure")))?;
             return Ok(output);
         }
         Prepared::Object(prepared) => js.read_slots(&prepared, ["call", "tool", "args"])?,
@@ -149,16 +147,16 @@ pub(super) fn run<J: Js>(
     let state = js.call_static(&host, "state", &[js.boolean(false)])?;
     // Only suspended or failed calls need a heap frame visible to a later entry.
     let retain = || -> JsResult<J, ()> {
-        for (key, v) in [
-            ("host", &host),
-            ("tool", &tool),
-            ("args", &args),
-            ("signal", &signal),
-            ("expired", &expired),
-        ] {
-            js.write_slot(&state, key, v)?;
-        }
-        Ok(())
+        js.extend(
+            &state,
+            &[
+                ("host", host.clone()),
+                ("tool", tool.clone()),
+                ("args", args.clone()),
+                ("signal", signal.clone()),
+                ("expired", expired.clone()),
+            ],
+        )
     };
     let launch = || -> JsResult<J, (J::Value, bool)> {
         let value = js.call_static(

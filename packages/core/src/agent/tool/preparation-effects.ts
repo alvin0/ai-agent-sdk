@@ -4,12 +4,22 @@ import { parseRawArguments } from './pipeline-support.ts'
 import { publicToolException } from './errors.ts'
 import { toolFlow } from '../../internal/rust-host/tool-host-contract.ts'
 
+type Failure = { isError: boolean } & Record<'code' | 'type' | 'display' | 'prefix' | 'detail' | 'suffix', string>
 const hooks = {
   materializeToolArgument, parseRawArguments, publicToolException,
-  position: (value: object) => ({ ...value }),
-  concat: (prefix: string, detail: string, suffix: string) => prefix + detail + suffix,
+  failure({ isError, code, type, display, prefix, detail, suffix }: Failure) {
+    const message = prefix + detail + suffix
+    return { isError, error: { message, code }, content: [{ type, text: display + message }] }
+  },
 }
 
 export function prepareToolEffects(options: DispatchToolCallOptions): PreparedToolCall {
-  return toolFlow('prepareEffects', options, hooks)
+  const { catalog, call, position, signal, parentCallId, logger } = options
+  const { toolName, callId, rawArguments } = call
+  const context = (tool: unknown, args: unknown) => ({
+    ...position, callId, toolName, tool, rawArguments, args, signal,
+    ...(parentCallId === undefined ? undefined : { parentCallId }),
+    ...(logger === undefined ? undefined : { logger }),
+  })
+  return toolFlow('prepareEffects', [options, catalog, toolName, rawArguments, context], hooks)
 }

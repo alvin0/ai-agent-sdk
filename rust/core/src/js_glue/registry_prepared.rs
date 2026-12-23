@@ -5,11 +5,11 @@ use std::cell::Cell;
 const INVALID: &str = "INVALID_PREPARED_CALL";
 
 pub(super) fn prepare<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let host = js.get(args, "3")?;
-    let hooks = js.get(args, "4")?;
-    let invocation = js.get(args, "2")?;
-    let signal = js.get(args, "1")?;
-    let config = js.get(args, "0")?;
+    let host = js.get_static(args, "3")?;
+    let hooks = js.get_static(args, "4")?;
+    let invocation = js.get_static(args, "2")?;
+    let signal = js.get_static(args, "1")?;
+    let config = js.get_static(args, "0")?;
     promise::promise(js, move |scope| async move {
         Prepared { js, host, hooks }
             .resolve([config, signal, invocation], &scope)
@@ -26,12 +26,12 @@ struct Prepared<J: Js> {
 impl<J: Js> Prepared<J> {
     async fn resolve(&self, [config, signal, invocation]: [J::Value; 3], scope: &promise::Scope<J>) -> JsResult<J> {
         let js = self.js;
-        let registration = js.call(&self.host, "registration", &[js.get(&config, "provider")?])?;
-        let adapter = js.get(&registration, "adapter")?;
-        let prepare = js.get(&adapter, "prepareCall")?;
+        let registration = js.call_static(&self.host, "registration", &[js.get_static(&config, "provider")?])?;
+        let adapter = js.get_static(&registration, "adapter")?;
+        let prepare = js.get_static(&adapter, "prepareCall")?;
         let args = [
-            js.get(&config, "provider")?,
-            js.get(&config, "model")?,
+            js.get_static(&config, "provider")?,
+            js.get_static(&config, "model")?,
             signal,
             invocation.clone(),
         ];
@@ -44,31 +44,31 @@ impl<J: Js> Prepared<J> {
         let model = self.metadata(&config, &registration, &prepared)?;
         let resolved = self.hook(
             "resolveCallWithModelInfo",
-            &[config.clone(), model.clone(), js.get(&self.host, "defaults")?],
+            &[config.clone(), model.clone(), js.get_static(&self.host, "defaults")?],
         )?;
-        let frozen_config = self.clone_frozen(js.get(&resolved, "config")?)?;
-        let context = js.get(&resolved, "context")?;
+        let frozen_config = self.clone_frozen(js.get_static(&resolved, "config")?)?;
+        let context = js.get_static(&resolved, "context")?;
         let context = if js.is_undefined(&context) {
             context
         } else {
-            self.clone_frozen(js.get(&resolved, "context")?)?
+            self.clone_frozen(js.get_static(&resolved, "context")?)?
         };
         let adapter_defaults = self.adapter_defaults(&config, &frozen_config)?;
         let model_copy = self.clone_frozen(model.clone())?;
-        let published = js.record(&[
+        let published = js.record_static(&[
             ("config", frozen_config.clone()),
             ("model", model_copy),
-            ("retryPolicy", js.get(&registration, "retryPolicy")?),
+            ("retryPolicy", js.get_static(&registration, "retryPolicy")?),
             ("adapterDefaults", adapter_defaults),
         ])?;
         if !js.is_undefined(&context) {
             js.define(&published, "context", &context)?;
         }
-        if !js.is_undefined(&js.get(&resolved, "inputModalities")?) {
-            let copy = array_copy(js, js.get(&resolved, "inputModalities")?)?;
+        if !js.is_undefined(&js.get_static(&resolved, "inputModalities")?) {
+            let copy = array_copy(js, js.get_static(&resolved, "inputModalities")?)?;
             js.define(&published, "inputModalities", &freeze(js, copy)?)?;
         }
-        let bound = js.record(&[
+        let bound = js.record_static(&[
             ("registration", registration),
             ("config", frozen_config),
             ("modelInfo", model),
@@ -83,12 +83,12 @@ impl<J: Js> Prepared<J> {
 
     fn metadata(&self, config: &J::Value, registration: &J::Value, prepared: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let provider = js.get(&js.get(registration, "provider")?, "id")?;
-        let id = js.get(config, "model")?;
-        let info = js.get(prepared, "model")?;
-        let options = js.record(&[
-            ("maxBytes", js.get(&self.host, "maxCatalogBytes")?),
-            ("defaults", js.get(&self.host, "defaults")?),
+        let provider = js.get_static(&js.get_static(registration, "provider")?, "id")?;
+        let id = js.get_static(config, "model")?;
+        let info = js.get_static(prepared, "model")?;
+        let options = js.record_static(&[
+            ("maxBytes", js.get_static(&self.host, "maxCatalogBytes")?),
+            ("defaults", js.get_static(&self.host, "defaults")?),
         ])?;
         self.hook("normalizeResolvedModelInfo", &[provider, id, info, options])
     }
@@ -96,8 +96,10 @@ impl<J: Js> Prepared<J> {
     fn adapter_defaults(&self, config: &J::Value, resolved: &J::Value) -> JsResult<J> {
         let js = self.js;
         let defaults = js.object()?;
-        if js.is_undefined(&js.get(config, "maxTokens")?) && !js.is_undefined(&js.get(resolved, "maxTokens")?) {
-            js.set(&defaults, "maxTokens", &js.boolean(true))?;
+        if js.is_undefined(&js.get_static(config, "maxTokens")?)
+            && !js.is_undefined(&js.get_static(resolved, "maxTokens")?)
+        {
+            js.set_static(&defaults, "maxTokens", &js.boolean(true))?;
         }
         self.hook("deepFreeze", &[defaults])
     }
@@ -112,11 +114,11 @@ impl<J: Js> Prepared<J> {
         let stream = js.function(move |[bound, options, context]| {
             let prepared = Self {
                 js,
-                host: js.get(&bound, "host")?,
-                hooks: js.get(&bound, "hooks")?,
+                host: js.get_static(&bound, "host")?,
+                hooks: js.get_static(&bound, "hooks")?,
             };
             let context = if js.is_undefined(&context) {
-                js.get(&bound, "invocation")?
+                js.get_static(&bound, "invocation")?
             } else {
                 context
             };
@@ -127,7 +129,7 @@ impl<J: Js> Prepared<J> {
 
     fn stream(&self, bound: &J::Value, [options, context]: [J::Value; 2], dispatched: &Cell<bool>) -> JsResult<J> {
         let js = self.js;
-        let config = js.get(bound, "config")?;
+        let config = js.get_static(bound, "config")?;
         let rejection = decide(4, |fact| {
             if fact == 0 {
                 return Ok(u32::from(dispatched.get()));
@@ -140,15 +142,15 @@ impl<J: Js> Prepared<J> {
         }
         dispatched.set(true);
         let dispatch =
-            js.function(move |[prepared, request, active]| js.call(&prepared, "stream", &[request, active]))?;
-        let dispatch = js.bind_private(&dispatch, &[js.undefined(), js.get(bound, "prepared")?])?;
-        let plan = js.record(&[
-            ("registration", js.get(bound, "registration")?),
+            js.function(move |[prepared, request, active]| js.call_static(&prepared, "stream", &[request, active]))?;
+        let dispatch = js.bind_private(&dispatch, &[js.undefined(), js.get_static(bound, "prepared")?])?;
+        let plan = js.record_static(&[
+            ("registration", js.get_static(bound, "registration")?),
             ("config", config),
-            ("modelInfo", js.get(bound, "modelInfo")?),
+            ("modelInfo", js.get_static(bound, "modelInfo")?),
             ("dispatch", dispatch),
         ])?;
-        js.call(&self.host, "dispatch", &[options, context, plan])
+        js.call_static(&self.host, "dispatch", &[options, context, plan])
     }
 
     fn rejected(&self, rejection: u32) -> JsResult<J, J::Error> {
@@ -158,7 +160,7 @@ impl<J: Js> Prepared<J> {
         } else {
             "prepared call config changed before adapter dispatch"
         };
-        let constructor = js.get(&self.hooks, "ModelError")?;
+        let constructor = js.get_static(&self.hooks, "ModelError")?;
         Ok(js.throw(js.construct(&constructor, &[js.string(message), js.string(INVALID)])?))
     }
 
@@ -169,5 +171,5 @@ impl<J: Js> Prepared<J> {
 }
 
 fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Object")?, "freeze", &[value])
+    js.call_static(&js.global_value("Object")?, "freeze", &[value])
 }

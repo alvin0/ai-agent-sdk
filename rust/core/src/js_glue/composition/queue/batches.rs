@@ -58,7 +58,7 @@ impl<J: Js> Flush<J> {
     }
 
     fn contains(&self, js: J, index: &J::Value) -> JsResult<J, bool> {
-        Ok(js.truthy(&js.call(&self.failures, "has", std::slice::from_ref(index))?))
+        Ok(js.truthy(&js.call_static(&self.failures, "has", std::slice::from_ref(index))?))
     }
 }
 
@@ -84,7 +84,7 @@ impl<J: Js> Scheduler<J> {
             )?;
             let position = js.text(&position).unwrap_or_default();
             let exporter = js.get(&self.get("registrations")?, &position)?;
-            js.text(&js.opt_get(&exporter, "requirement")?).as_deref() == Some("best-effort")
+            js.text(&js.opt_get_static(&exporter, "requirement")?).as_deref() == Some("best-effort")
         } else {
             false
         };
@@ -129,8 +129,8 @@ impl<J: Js> Scheduler<J> {
 
     fn task_contains(&self, task: &J::Value, targets: &J::Value) -> JsResult<J, bool> {
         let js = self.js;
-        for entry in js.elements(&js.get(task, "entries")?)? {
-            if js.truthy(&js.call(targets, "has", &[entry])?) {
+        for entry in js.elements(&js.get_static(task, "entries")?)? {
+            if js.truthy(&js.call_static(targets, "has", &[entry])?) {
                 return Ok(true);
             }
         }
@@ -146,13 +146,13 @@ impl<J: Js> Scheduler<J> {
         let store = self.get("store")?;
         let source = js.array(&entries)?;
         let mut cursor = 0.0;
-        let length = self.js_number(&js.get(&source, "length")?);
+        let length = self.js_number(&js.get_static(&source, "length")?);
         while cursor < length {
             let selected = self.hook(
                 "selectBatch",
                 &[source.clone(), js.number(cursor), empty_bytes.clone(), store.clone()],
             )?;
-            cursor += self.js_number(&js.get(&selected, "length")?);
+            cursor += self.js_number(&js.get_static(&selected, "length")?);
             self.create_task(selected)?;
         }
         Ok(())
@@ -162,7 +162,7 @@ impl<J: Js> Scheduler<J> {
         let js = self.js;
         let entries = js.elements(&selected)?;
         let batch_input = self.batch_items(&entries)?;
-        let limits = js.record(&[
+        let limits = js.record_static(&[
             ("content", self.field("store", "content")?),
             ("maxItems", self.field("store", "maxBatchEvents")?),
             ("maxBytes", self.field("store", "maxBatchBytes")?),
@@ -183,7 +183,7 @@ impl<J: Js> Scheduler<J> {
         let selected = freeze(js, selected)?;
         let task = freeze(
             js,
-            js.record(&[("entries", selected.clone()), ("checkpoint", checkpoint)])?,
+            js.record_static(&[("entries", selected.clone()), ("checkpoint", checkpoint)])?,
         )?;
         for entry in entries {
             self.call("assigned", "add", std::slice::from_ref(&entry))?;
@@ -200,13 +200,13 @@ impl<J: Js> Scheduler<J> {
         let mut events = Vec::new();
         let mut records = Vec::new();
         for entry in entries {
-            match js.text(&js.get(entry, "kind")?).as_deref() {
-                Some("event") => events.push(js.get(entry, "item")?),
-                Some("run-record") => records.push(js.get(entry, "item")?),
+            match js.text(&js.get_static(entry, "kind")?).as_deref() {
+                Some("event") => events.push(js.get_static(entry, "item")?),
+                Some("run-record") => records.push(js.get_static(entry, "item")?),
                 _ => {}
             }
         }
-        js.record(&[("events", js.array(&events)?), ("records", js.array(&records)?)])
+        js.record_static(&[("events", js.array(&events)?), ("records", js.array(&records)?)])
     }
 
     pub(super) async fn run_tasks(
@@ -237,8 +237,8 @@ impl<J: Js> Scheduler<J> {
             if self.should_yield(mode)? {
                 break;
             }
-            let checkpoint = js.get(task, "checkpoint")?;
-            let report = js.call(
+            let checkpoint = js.get_static(task, "checkpoint")?;
+            let report = js.call_static(
                 &checkpoint,
                 "run",
                 &[mode.deadline.clone(), mode.caller.clone(), defer.clone()],
@@ -270,29 +270,29 @@ impl<J: Js> Scheduler<J> {
         callback_with(js, &data, |js, data, args| {
             let queue = Self {
                 js,
-                state: js.get(&data, "0")?,
+                state: js.get_static(&data, "0")?,
             };
             let index = queue.arg(args, 0);
-            let counter = js.call(&js.get(&data, "1")?, "has", std::slice::from_ref(&index))?;
+            let counter = js.call_static(&js.get_static(&data, "1")?, "has", std::slice::from_ref(&index))?;
             let defer = queue.pacing_flag("paused", &index)?
                 || js.truthy(&counter)
-                || queue.js_number(&queue.platform("monotonicNow")?) >= queue.js_number(&js.get(&data, "2")?);
+                || queue.js_number(&queue.platform("monotonicNow")?) >= queue.js_number(&js.get_static(&data, "2")?);
             Ok(js.boolean(defer))
         })
     }
 
     fn apply(&self, task: &J::Value, report: &J::Value, mode: &Flush<J>) -> JsResult<J, ()> {
         let js = self.js;
-        let entries = js.get(task, "entries")?;
-        for row in js.elements(&js.get(report, "exporters")?)? {
+        let entries = js.get_static(task, "entries")?;
+        for row in js.elements(&js.get_static(report, "exporters")?)? {
             self.apply_row(&entries, &row, mode)?;
         }
         let settled = self.settled(&entries)?;
-        if js.truthy(&js.get(report, "complete")?) {
+        if js.truthy(&js.get_static(report, "complete")?) {
             self.delivered(&settled)?;
         }
         self.call("store", "remove", &[js.array(&settled)?])?;
-        if js.equal(&self.index(settled.len()), &js.get(&entries, "length")?) {
+        if js.equal(&self.index(settled.len()), &js.get_static(&entries, "length")?) {
             self.call("tasks", "delete", std::slice::from_ref(task))?;
         }
         Ok(())
@@ -301,8 +301,8 @@ impl<J: Js> Scheduler<J> {
     fn apply_row(&self, entries: &J::Value, row: &J::Value, mode: &Flush<J>) -> JsResult<J, ()> {
         let js = self.js;
         let terminal = self.settle_failure(row, mode)?;
-        let delivery = js.get(row, "delivery")?;
-        let index = js.get(row, "exporterIndex")?;
+        let delivery = js.get_static(row, "delivery")?;
+        let index = js.get_static(row, "exporterIndex")?;
         for entry in super::acks::acknowledged(js, entries, &delivery, terminal)? {
             self.ack(entry, index.clone(), terminal)?;
         }
@@ -323,7 +323,7 @@ impl<J: Js> Scheduler<J> {
         let mut settled = Vec::new();
         for entry in js.elements(entries)? {
             let pending = self.call("pending", "get", std::slice::from_ref(&entry))?;
-            if self.js_number(&js.opt_get(&pending, "size")?) == 0.0 {
+            if self.js_number(&js.opt_get_static(&pending, "size")?) == 0.0 {
                 settled.push(entry);
             }
         }
@@ -341,7 +341,7 @@ impl<J: Js> Scheduler<J> {
         if self.js_number(&self.field("registrations", "length")?) > 0.0 && !entries.is_empty() {
             self.counter("exported", self.index(entries.len()))?;
             let now = js.new_instance("Date", &[self.platform("wallNow")?])?;
-            self.set("lastExportAt", js.call(&now, "toISOString", &[])?)?;
+            self.set("lastExportAt", js.call_static(&now, "toISOString", &[])?)?;
         }
         Ok(())
     }
@@ -349,10 +349,10 @@ impl<J: Js> Scheduler<J> {
     fn settle_failure(&self, row: &J::Value, mode: &Flush<J>) -> JsResult<J, bool> {
         let js = self.js;
         let status = js
-            .text(&js.get(&js.get(row, "delivery")?, "status")?)
+            .text(&js.get_static(&js.get_static(row, "delivery")?, "status")?)
             .unwrap_or_default();
-        let requirement = js.text(&js.get(row, "requirement")?).unwrap_or_default();
-        let index = js.get(row, "exporterIndex")?;
+        let requirement = js.text(&js.get_static(row, "requirement")?).unwrap_or_default();
+        let index = js.get_static(row, "exporterIndex")?;
         let tentative = mode.background && self.pacing_flag("tentative", &index)?;
         let action = Policy::settle(&status, requirement == "best-effort", mode.background, tentative);
         if action & 1 != 0 {
@@ -363,7 +363,7 @@ impl<J: Js> Scheduler<J> {
             return Ok(deferred && self.exporter_action(&index, true)? & 2 != 0);
         }
         if action & 2 != 0 {
-            js.call(&mode.failures, "add", &[index])?;
+            js.call_static(&mode.failures, "add", &[index])?;
         }
         if action & 4 != 0 {
             self.counter("exporterFailures", js.number(1.0))?;

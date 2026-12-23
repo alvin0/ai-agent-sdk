@@ -164,7 +164,6 @@ impl Active {
             json!({"kind":"app","producer":"terminal-recovery"}),
         );
         self.run.history.push(message.clone());
-        let message = std::sync::Arc::new(message);
         terminal.history.push(HistoryEvent::Assistant {
             message: message.clone(),
             usage: None,

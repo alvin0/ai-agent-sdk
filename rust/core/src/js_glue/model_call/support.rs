@@ -7,11 +7,11 @@ use crate::{
 use std::cell::Cell;
 
 pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let name = js.text(&js.get(args, "0")?).unwrap_or_default();
-    let args_list = js.get(args, "1")?;
+    let name = js.text(&js.get_static(args, "0")?).unwrap_or_default();
+    let args_list = js.get_static(args, "1")?;
     let support = Support {
         js,
-        hooks: js.get(args, "2")?,
+        hooks: js.get_static(args, "2")?,
     };
     let arg = |key| js.get(&args_list, key);
     match name.as_str() {
@@ -52,55 +52,55 @@ impl<J: Js> Support<J> {
         let js = self.js;
         let clock = js.global_value("performance")?;
         if !js.nullish(&clock) {
-            let now = js.call(&clock, "now", &[])?;
+            let now = js.call_static(&clock, "now", &[])?;
             if !js.nullish(&now) {
                 return Ok(now);
             }
         }
-        js.call(&js.global_value("Date")?, "now", &[])
+        js.call_static(&js.global_value("Date")?, "now", &[])
     }
 
     fn scope(&self, args: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let cache = js.get(args, "0")?;
-        let key = js.get(args, "1")?;
-        let id = js.get(args, "2")?;
-        let supplied = js.get(args, "3")?;
+        let cache = js.get_static(args, "0")?;
+        let key = js.get_static(args, "1")?;
+        let id = js.get_static(args, "2")?;
+        let supplied = js.get_static(args, "3")?;
         if !js.is_undefined(&supplied) {
             return Ok(supplied);
         }
         if js.is_undefined(&id) {
             return self.hook("createObservationRunScope", &[]);
         }
-        let mut runs = js.call(&cache, "get", std::slice::from_ref(&key))?;
+        let mut runs = js.call_static(&cache, "get", std::slice::from_ref(&key))?;
         if !js.truthy(&runs) {
             runs = js.new_instance("Map", &[])?;
-            js.call(&cache, "set", &[key, runs.clone()])?;
+            js.call_static(&cache, "set", &[key, runs.clone()])?;
         }
-        let scope = js.call(&runs, "get", std::slice::from_ref(&id))?;
+        let scope = js.call_static(&runs, "get", std::slice::from_ref(&id))?;
         if js.truthy(&scope) {
             return Ok(scope);
         }
         let scope = self.hook("createObservationRunScope", &[])?;
-        js.call(&runs, "set", &[id, scope.clone()])?;
+        js.call_static(&runs, "set", &[id, scope.clone()])?;
         Ok(scope)
     }
 
     pub(super) fn failure(&self, chunk: &J::Value, retry: J::Value) -> JsResult<J> {
         let js = self.js;
-        let kind = |reason| js.get(&js.get(chunk, "reason")?, reason);
+        let kind = |reason| js.get(&js.get_static(chunk, "reason")?, reason);
         if !self.is(&kind("kind")?, "error") && !self.is(&kind("kind")?, "aborted") {
             return Ok(js.undefined());
         }
         let failure = kind("failure")?;
-        let record = js.record(&[
+        let record = js.record_static(&[
             ("type", js.string("ModelError")),
-            ("message", js.get(&failure, "message")?),
-            ("code", js.get(&failure, "code")?),
+            ("message", js.get_static(&failure, "message")?),
+            ("code", js.get_static(&failure, "code")?),
         ])?;
         if !js.is_undefined(&retry) {
-            let retried = js.invoke(&retry, &js.undefined(), &[js.get(&failure, "code")?])?;
-            js.define(&record, "retryable", &retried)?;
+            let retried = js.invoke(&retry, &js.undefined(), &[js.get_static(&failure, "code")?])?;
+            js.extend(&record, &[("retryable", retried.clone())])?;
         }
         self.copy_if_defined(&record, &failure, "status")?;
         freeze(js, record)
@@ -117,29 +117,29 @@ impl<J: Js> Support<J> {
 
     pub(super) fn delivery(&self, port: &J::Value, mode: &J::Value, tracker: &J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.equal(port, &js.get(&self.hooks, "NOOP_OBSERVATION_PORT")?) {
+        if js.equal(port, &js.get_static(&self.hooks, "NOOP_OBSERVATION_PORT")?) {
             return self.hook("disabledDeliverySummary", &[]);
         }
-        let reached = js.get(tracker, "reached")?;
+        let reached = js.get_static(tracker, "reached")?;
         let plan = delivery_plan(
             Boundary::from_rank(f64::from(rank(js, &reached))),
             self.is(mode, "operational"),
-            js.numeric(&js.get(tracker, "rejected")?).unwrap_or(f64::NAN),
-            js.numeric(&js.get(tracker, "pending")?).unwrap_or(f64::NAN),
+            js.numeric(&js.get_static(tracker, "rejected")?).unwrap_or(f64::NAN),
+            js.numeric(&js.get_static(tracker, "pending")?).unwrap_or(f64::NAN),
         );
         let required = js.string(match plan.required {
             Boundary::None => "none",
             Boundary::LocalDurable => "local-durable",
             Boundary::RemoteAcknowledged => "remote-acknowledged",
         });
-        let delivery = js.record(&[
+        let delivery = js.record_static(&[
             ("mode", mode.clone()),
             ("requiredBoundary", required),
             ("reachedBoundary", reached),
             ("complete", js.boolean(plan.complete)),
-            ("acceptedCritical", js.get(tracker, "accepted")?),
-            ("rejectedCritical", js.get(tracker, "rejected")?),
-            ("pendingCritical", js.get(tracker, "pending")?),
+            ("acceptedCritical", js.get_static(tracker, "accepted")?),
+            ("rejectedCritical", js.get_static(tracker, "rejected")?),
+            ("pendingCritical", js.get_static(tracker, "pending")?),
         ])?;
         self.copy_if_defined(&delivery, tracker, "lastFailure")?;
         self.hook("deepFreeze", &[delivery])
@@ -148,26 +148,26 @@ impl<J: Js> Support<J> {
     fn parent(&self, value: &J::Value) -> JsResult<J> {
         let js = self.js;
         if !js.truthy(value)
-            || !js.truthy(&self.hook("isTraceId", &[js.get(value, "traceId")?])?)
-            || !js.truthy(&self.hook("isSpanId", &[js.get(value, "spanId")?])?)
-            || js.type_of(&js.get(value, "runId")?) != crate::js_glue::Type::String
-            || !js.truthy(&js.get(&js.get(value, "runId")?, "length")?)
+            || !js.truthy(&self.hook("isTraceId", &[js.get_static(value, "traceId")?])?)
+            || !js.truthy(&self.hook("isSpanId", &[js.get_static(value, "spanId")?])?)
+            || js.type_of(&js.get_static(value, "runId")?) != crate::js_glue::Type::String
+            || !js.truthy(&js.get_static(&js.get_static(value, "runId")?, "length")?)
         {
             return Ok(js.undefined());
         }
-        let parent = js.record(&[
-            ("traceId", js.get(value, "traceId")?),
-            ("spanId", js.get(value, "spanId")?),
+        let parent = js.record_static(&[
+            ("traceId", js.get_static(value, "traceId")?),
+            ("spanId", js.get_static(value, "spanId")?),
         ])?;
-        let parent_id = if js.equal(&js.get(value, "parentSpanId")?, &js.null())
-            || js.truthy(&self.hook("isSpanId", &[js.get(value, "parentSpanId")?])?)
+        let parent_id = if js.equal(&js.get_static(value, "parentSpanId")?, &js.null())
+            || js.truthy(&self.hook("isSpanId", &[js.get_static(value, "parentSpanId")?])?)
         {
-            js.get(value, "parentSpanId")?
+            js.get_static(value, "parentSpanId")?
         } else {
             js.null()
         };
-        js.define(&parent, "parentSpanId", &parent_id)?;
-        js.define(&parent, "runId", &js.get(value, "runId")?)?;
+        js.extend(&parent, &[("parentSpanId", parent_id.clone())])?;
+        js.extend(&parent, &[("runId", js.get_static(value, "runId")?)])?;
         for key in [
             "conversationId",
             "turnId",
@@ -203,7 +203,7 @@ impl<J: Js> Support<J> {
             Ok(None) => {
                 let failure = freeze(
                     js,
-                    js.record(&[
+                    js.record_static(&[
                         ("type", js.string("ObservationSpanError")),
                         (
                             "message",
@@ -212,10 +212,10 @@ impl<J: Js> Support<J> {
                         ("code", js.string("OTEL_PROVIDER_UNCONFIGURED")),
                     ])?,
                 )?;
-                js.set(&tracker, "lastFailure", &failure)?;
+                js.set_static(&tracker, "lastFailure", &failure)?;
             }
             Err(error) => {
-                js.set(
+                js.set_static(
                     &tracker,
                     "lastFailure",
                     &self.hook("safeErrorRecord", &[js.caught(error)?])?,
@@ -240,9 +240,9 @@ impl<J: Js> Support<J> {
             Some(value) => super::super::leaf_effect::decode(js, value),
             None => Ok(js.undefined()),
         };
-        let expected = js.get(input, "correlation")?;
-        if !js.equal(&field("runId")?, &js.get(input, "runId")?)
-            || !js.equal(&field("modelCallId")?, &js.opt_get(&expected, "modelCallId")?)
+        let expected = js.get_static(input, "correlation")?;
+        if !js.equal(&field("runId")?, &js.get_static(input, "runId")?)
+            || !js.equal(&field("modelCallId")?, &js.opt_get_static(&expected, "modelCallId")?)
         {
             return Ok(None);
         }
@@ -257,7 +257,7 @@ impl<J: Js> Support<J> {
                 && let Err(error) = js.invoke(&end, &receiver, &[a, b, c])
             {
                 let failure = support.hook("safeErrorRecord", &[js.caught(error)?])?;
-                js.set(&tracker, "lastFailure", &failure)?;
+                js.set_static(&tracker, "lastFailure", &failure)?;
             }
             Ok(js.undefined())
         })?;

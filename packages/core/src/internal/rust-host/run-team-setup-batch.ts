@@ -8,8 +8,6 @@ type Bindings = {
   facade: { detached: string }
   missing: Record<"cancel" | "setup", string>
   catalog: { block: "text"; emptyResult: null }
-  absentHooks: object
-  hookShapes: Record<"scalar" | "array" | "nullish", "single" | "many" | "empty">; emptyHooks: never[]
   member: QueueBinding; setup: QueueBinding
   firstGeneration: number
 }

@@ -1,4 +1,4 @@
-use super::{Js, JsResult, encode, from_ref, worker_policy};
+use super::{Js, JsResult, encode, from_ref, hooks, worker_policy};
 
 struct Inputs<V> {
     lead: V,
@@ -17,12 +17,17 @@ pub(in crate::js_glue::session) fn capture<J: Js>(
     [options, host, receiver, helpers]: [J::Value; 4],
 ) -> JsResult<J> {
     let i = inputs(js, &options, &host, &helpers)?;
-    let plan = source(js, &helpers, &i)?;
+    let plan = source(js, &i)?;
     let guards = js.get_static(&plan, "guards")?;
     let compute = if js.truthy(&guards) {
         js.variadic(&plan, |js, binding, _| js.get_static(&binding, "guards"))?
     } else {
-        js.call(&helpers, "workerGuards", &[i.options, i.hooks.clone()])?
+        let shared = js.record_static(&[("lead", i.options), ("common", i.hooks.clone())])?;
+        js.variadic(&shared, |js, shared, args| {
+            let [lead, common] = js.read_slots(&shared, ["lead", "common"])?;
+            let worker = args.first().cloned().unwrap_or_else(|| js.undefined());
+            hooks::guards(js, [lead, common, worker])
+        })?
     };
     let fields = js.record_static(&[
         ("host", host),
@@ -37,22 +42,21 @@ pub(in crate::js_glue::session) fn capture<J: Js>(
         ("lifecycleHooks", i.hooks),
         ("registry", i.registry),
         ("leadInstructions", js.get_static(&i.lead, "instructions")?),
-        ("workerInstructions", js.opt_get(&i.template, "instructions")?),
+        ("workerInstructions", js.opt_get_static(&i.template, "instructions")?),
     ])?;
-    js.call(&helpers, "copyLayers", &[plan, fields])
+    js.call_static(&helpers, "copyLayers", &[plan, fields])
 }
-fn source<J: Js>(js: J, h: &J::Value, i: &Inputs<J::Value>) -> JsResult<J> {
+fn source<J: Js>(js: J, i: &Inputs<J::Value>) -> JsResult<J> {
     let present = |v| js.boolean(!js.is_undefined(v));
     let overlay = if js.is_undefined(&i.options_factory) {
         overlay_facts(
             js,
-            h,
             [
                 js.string("template"),
                 i.inherit.clone(),
                 i.lead.clone(),
                 i.base.clone(),
-                js.record(&[("definition", i.definition.clone())])?,
+                js.record_static(&[("definition", i.definition.clone())])?,
                 js.undefined(),
                 js.undefined(),
             ],
@@ -60,41 +64,43 @@ fn source<J: Js>(js: J, h: &J::Value, i: &Inputs<J::Value>) -> JsResult<J> {
     } else {
         js.undefined()
     };
-    let facts = js.record(&[
+    let facts = js.record_static(&[
         ("staticOverlay", overlay),
         ("optionsFactory", present(&i.options_factory)),
         ("factory", present(&i.factory)),
         ("template", present(&i.template)),
         ("leadOptions", present(&i.options)),
         ("common", present(&i.hooks)),
-        ("inherit", js.call(h, "captureLimit", from_ref(&i.inherit))?),
+        ("inherit", hooks::limit(js, i.inherit.clone())?),
         ("same", js.boolean(js.equal(&i.definition, &i.lead))),
         (
             "frozen",
-            js.call(&js.global_value("Object")?, "isFrozen", from_ref(&i.lead))?,
+            js.call_static(&js.global_value("Object")?, "isFrozen", from_ref(&i.lead))?,
         ),
         ("code", present(&js.get_static(&i.lead, "experimentalCodeMode")?)),
-        ("skills", js.opt_get(&js.get_static(&i.lead, "skills")?, "length")?),
+        (
+            "skills",
+            js.opt_get_static(&js.get_static(&i.lead, "skills")?, "length")?,
+        ),
     ])?;
     worker_policy(js, "teamPortWorkerSource", &encode(js, facts)?)
 }
 pub(in crate::js_glue::session) fn overlay_facts<J: Js>(
     js: J,
-    h: &J::Value,
     [source, inherit, definition, config, template, entries, overlay]: [J::Value; 7],
 ) -> JsResult<J> {
     let compaction = if js.nullish(&template) {
         js.undefined()
     } else {
-        js.get_static(&js.get(&template, "definition")?, "compaction")?
+        js.get_static(&js.get_static(&template, "definition")?, "compaction")?
     };
-    js.record(&[
+    js.record_static(&[
         ("source", source),
         ("overlay", overlay),
-        ("inherit", js.call(h, "captureLimit", &[inherit])?),
+        ("inherit", hooks::limit(js, inherit)?),
         (
             "keys",
-            js.call(&js.global_value("Reflect")?, "ownKeys", from_ref(&config))?,
+            js.call_static(&js.global_value("Reflect")?, "ownKeys", from_ref(&config))?,
         ),
         (
             "compactionMatches",
@@ -103,11 +109,11 @@ pub(in crate::js_glue::session) fn overlay_facts<J: Js>(
         ("tools", js.boolean(!js.is_undefined(&js.get_static(&config, "tools")?))),
         (
             "frozen",
-            js.call(&js.global_value("Object")?, "isFrozen", from_ref(&definition))?,
+            js.call_static(&js.global_value("Object")?, "isFrozen", from_ref(&definition))?,
         ),
         (
             "ownId",
-            js.call(
+            js.call_static(
                 &js.global_value("Object")?,
                 "hasOwn",
                 &[definition.clone(), js.string("id")],
@@ -115,17 +121,29 @@ pub(in crate::js_glue::session) fn overlay_facts<J: Js>(
         ),
         (
             "toolCount",
-            js.opt_get(&js.get_static(&definition, "tools")?, "length")?,
+            js.opt_get_static(&js.get_static(&definition, "tools")?, "length")?,
         ),
         (
             "overrides",
             if js.nullish(&entries) {
                 js.undefined()
             } else {
-                js.call(h, "overrides", &[entries, compaction])?
+                overrides(js, &entries, &compaction)?
             },
         ),
     ])
+}
+
+/// For each option the factory returned: its name, whether it has a value, and
+/// whether it repeats the compaction of the template.
+fn overrides<J: Js>(js: J, entries: &J::Value, compaction: &J::Value) -> JsResult<J> {
+    let mut facts = Vec::new();
+    for entry in js.elements(entries)? {
+        let [key, value] = js.read_slots(&entry, ["0", "1"])?;
+        let given = js.boolean(!js.is_undefined(&value));
+        facts.push(js.array(&[key, given, js.boolean(js.equal(&value, compaction))])?);
+    }
+    js.array(&facts)
 }
 
 impl<J: Js> super::Setup<J> {
@@ -146,14 +164,24 @@ impl<J: Js> super::Setup<J> {
     }
     fn drive_facts(&self, agent: &J::Value) -> JsResult<J> {
         let js = self.live.team.js;
-        self.live.host(
-            "driveFacts",
-            &[
-                agent.clone(),
-                js.boolean(!js.is_undefined(&self.timeout)),
-                js.boolean(!js.is_undefined(&self.live.get("reportWorker")?)),
-            ],
-        )
+        let [definition, options] = js.read_slots(agent, ["definition", "options"])?;
+        let [output, skills, mode, native, instructions] = js.read_slots(
+            &definition,
+            ["outputFormat", "skills", "mode", "nativeTools", "instructions"],
+        )?;
+        let [extra, observation] = js.read_slots(&options, ["skills", "observation"])?;
+        let noop = js.get_static(&self.live.team.host, "NOOP_OBSERVATION_PORT")?;
+        js.record_static(&[
+            ("format", js.opt_get_static(&output, "type")?),
+            ("skills", js.get_static(&skills, "length")?),
+            ("extra", js.opt_get_static(&extra, "length")?),
+            ("mode", mode),
+            ("native", js.get_static(&native, "length")?),
+            ("instructions", js.get_static(&instructions, "length")?),
+            ("noop", js.boolean(js.equal(&observation, &noop))),
+            ("timeout", js.boolean(!js.is_undefined(&self.timeout))),
+            ("visitor", js.boolean(!js.is_undefined(&self.live.get("reportWorker")?))),
+        ])
     }
     pub(super) fn finish(
         &self,
@@ -205,7 +233,7 @@ fn inputs<J: Js>(js: J, options: &J::Value, host: &J::Value, helpers: &J::Value)
         ],
     )?;
     let definition = js.get_static(host, "definition")?;
-    let base = js.call(helpers, "copyLayers", &[worker])?;
+    let base = js.call_static(helpers, "copyLayers", &[worker])?;
     Ok(Inputs {
         lead,
         template,

@@ -40,24 +40,21 @@ impl<J: Js> Run<J> {
                 bind_pair!(self, mark_abort)?,
             ],
         )?;
-        j.define(
-            &data,
-            "interruptedModel",
-            &self.bind(|s, [stamp, ..]| {
-                s.interrupt([
-                    stamp,
-                    s.option("modelTeardownMs", s.field("host", "defaultTeardownMs")?)?,
-                    s.js.undefined(),
-                    s.js.undefined(),
-                ])
-            })?,
-        )?;
-        j.define(&data, "close", &bind_pair!(self, close_ports)?)?;
+        let interrupted = self.bind(|s, [stamp, ..]| {
+            s.interrupt([
+                stamp,
+                s.option("modelTeardownMs", s.field("host", "defaultTeardownMs")?)?,
+                s.js.undefined(),
+                s.js.undefined(),
+            ])
+        })?;
+        let close = bind_pair!(self, close_ports)?;
+        j.extend(&data, &[("interruptedModel", interrupted), ("close", close)])?;
         Ok(data)
     }
     fn model_host(&self) -> JsResult<J> {
         let j = self.js;
-        let direct = self.get("direct")?;
+        let direct = self.parent("direct")?;
         if j.is_undefined(&direct) {
             return Ok(j.undefined());
         }
@@ -100,7 +97,7 @@ impl<J: Js> Run<J> {
             j,
             &j.array(&[
                 j.undefined(),
-                self.get("direct")?,
+                self.parent("direct")?,
                 self.state.clone(),
                 input,
                 self.get("runSignal")?,
@@ -256,7 +253,7 @@ impl<J: Js> Run<J> {
             ]),
             Some("resolveContext") => self.resolve_section(effect, self.get("runSignal")?),
             Some("terminalRecovery" | "validateOutput") => {
-                hooks::immediate(j, &j.array(&[j.undefined(), effect.clone(), self.get("direct")?])?)
+                hooks::immediate(j, &j.array(&[j.undefined(), effect.clone(), self.parent("direct")?])?)
             }
             Some("prepareTool") => self.prepare(effect),
             Some("toolPolicy") => self.policy_wave(effect),
@@ -303,7 +300,7 @@ impl<J: Js> Run<J> {
                 "admitLifecycle",
                 &[
                     effect.clone(),
-                    self.get("direct")?,
+                    self.parent("direct")?,
                     signal,
                     context,
                     self.get("failed")?,
@@ -322,7 +319,7 @@ impl<J: Js> Run<J> {
                 "prepareSources",
                 &[
                     effect.clone(),
-                    self.get("direct")?,
+                    self.parent("direct")?,
                     self.get("initialTools")?,
                     self.bind(|s, [v, ..]| {
                         s.put("tools", &v)?;

@@ -2,17 +2,12 @@ use super::{Js, JsResult, Live, from_ref};
 impl<J: Js> Live<J> {
     pub(super) fn lead_options(&self, options: &J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let lead = js.get(options, "leadSessionOptions")?;
-        let hooks = self.host(
-            "memberHooks",
-            &[
-                self.plan("hooks")?,
-                js.get(options, "lifecycleHooks")?,
-                js.opt_get(&lead, "lifecycleHooks")?,
-            ],
-        )?;
-        let registry = js.record(&[("registry", js.get(options, "registry")?)])?;
-        let sources = js.record(&[("options", lead), ("hooks", hooks), ("registry", registry)])?;
+        let lead = js.get_static(options, "leadSessionOptions")?;
+        let common = js.get_static(options, "lifecycleHooks")?;
+        let local = js.opt_get_static(&lead, "lifecycleHooks")?;
+        let hooks = super::setup::hooks::member_hooks(js, &self.plan("hooks")?, [common, local])?;
+        let registry = js.record_static(&[("registry", js.get_static(options, "registry")?)])?;
+        let sources = js.record_static(&[("options", lead), ("hooks", hooks), ("registry", registry)])?;
         self.host("leadLayers", &[self.plan("leadLayers")?, sources])
     }
     fn collaboration_config(&self, options: &J::Value, lead: &J::Value) -> JsResult<J> {
@@ -20,12 +15,12 @@ impl<J: Js> Live<J> {
         if !self.flag("collaboration")? {
             return self.empty();
         }
-        let shared = self.host("copyLayers", &[js.get(options, "collaboration")?])?;
-        let timers = js.record(&[
-            ("workerTimeoutMs", js.get(options, "workerTimeoutMs")?),
+        let shared = self.host("copyLayers", &[js.get_static(options, "collaboration")?])?;
+        let timers = js.record_static(&[
+            ("workerTimeoutMs", js.get_static(options, "workerTimeoutMs")?),
             (
                 "leadHookTimeoutMs",
-                js.opt_get(&js.opt_get(lead, "runtimeLimits")?, "hookTimeoutMs")?,
+                js.opt_get_static(&js.opt_get_static(lead, "runtimeLimits")?, "hookTimeoutMs")?,
             ),
         ])?;
         self.host("copyLayers", &[shared, timers])
@@ -33,7 +28,7 @@ impl<J: Js> Live<J> {
     pub(super) fn configuration(&self, config: J::Value) -> JsResult<J> {
         let js = self.team.js;
         let options = self.get("options")?;
-        let lead = js.get(&options, "leadSessionOptions")?;
+        let lead = js.get_static(&options, "leadSessionOptions")?;
         let header = js.record_static(&[
             ("liveSettlement", js.boolean(true)),
             ("delivery", self.field("delivery", "delivery")?),
@@ -41,8 +36,8 @@ impl<J: Js> Live<J> {
             ("identitySeed", self.host("runTraceId", &[])?),
             ("openedAt", self.get("opened")?),
             ("leadConversationId", self.field("lead", "conversationId")?),
-            ("leadOnlyTools", js.get(&options, "leadOnlyTools")?),
-            ("leadDescription", js.get(&options, "leadDescription")?),
+            ("leadOnlyTools", js.get_static(&options, "leadOnlyTools")?),
+            ("leadDescription", js.get_static(&options, "leadDescription")?),
             ("collaboration", self.collaboration_config(&options, &lead)?),
             (
                 "customDelivery",
@@ -61,12 +56,12 @@ impl<J: Js> Live<J> {
             js.invoke(
                 &self.field("setup", "guards")?,
                 &js.undefined(),
-                &[js.get(&options, "workerSessionOptions")?],
+                &[js.get_static(&options, "workerSessionOptions")?],
             )?
         } else {
             js.undefined()
         };
-        let worker = js.record(&[
+        let worker = js.record_static(&[
             ("lead", config),
             ("workerUsesLeadTools", inherit),
             ("missingWorkerGuards", guards),
@@ -79,16 +74,16 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let tools = self.plan("workerTools")?;
         js.record_static(&[
-            ("roles", js.get(options, "roles")?),
-            ("delegationMode", js.get(options, "delegationMode")?),
-            ("requireWorkerText", js.get(options, "requireWorkerText")?),
-            ("defaultSpawnContext", js.get(options, "defaultSpawnContext")?),
+            ("roles", js.get_static(options, "roles")?),
+            ("delegationMode", js.get_static(options, "delegationMode")?),
+            ("requireWorkerText", js.get_static(options, "requireWorkerText")?),
+            ("defaultSpawnContext", js.get_static(options, "defaultSpawnContext")?),
             ("workerTools", if js.nullish(&tools) { js.undefined() } else { tools }),
-            ("modelToolSurface", js.get(options, "modelToolSurface")?),
+            ("modelToolSurface", js.get_static(options, "modelToolSurface")?),
             (
                 "progressLimits",
                 if self.flag("progress")? {
-                    js.get(options, "progressUpdates")?
+                    js.get_static(options, "progressUpdates")?
                 } else {
                     js.undefined()
                 },
@@ -97,7 +92,7 @@ impl<J: Js> Live<J> {
                 "observeProgress",
                 js.boolean(!js.equal(&self.field("observers", "size")?, &js.number(0.))),
             ),
-            ("writeScopePolicy", js.get(options, "writeScopePolicy")?),
+            ("writeScopePolicy", js.get_static(options, "writeScopePolicy")?),
         ])
     }
 }

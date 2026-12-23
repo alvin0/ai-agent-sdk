@@ -185,7 +185,11 @@ impl<J: Js> Live<J> {
             ("instructionsFor", js.get_static(&bound, "instructionsFor")?),
             ("cancel", js.get_static(&bound, "cancel")?),
         ])?;
-        self.host("publicMethods", &[actions])
+        self.team.describe(
+            actions,
+            "dispose:1,members:0,snapshot:0,messages:0,subscribe:1,sendMessage:1,whenIdle:2,followup:4,\
+             markPending:2,wake:1,beginWait:2,recordOutcome:0,detach:1,instructionsFor:1,cancel:2",
+        )
     }
     fn expose(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -213,7 +217,7 @@ impl<J: Js> Live<J> {
                 ("whenMembersIdle", self.bind(&[], Self::members_idle)?),
                 ("whenQuiet", self.field("synthesis", "whenQuiet")?),
             ])?;
-            self.host("collaborationMethods", &[methods])?
+            self.team.describe(methods, "send:3,whenMembersIdle:1")?
         };
         let fields = js.record_static(&[
             ("team", self.get("surface")?),
@@ -226,7 +230,7 @@ impl<J: Js> Live<J> {
     pub(super) fn dispatch(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let event = self.arg(args, 0);
-        for listener in js.elements(&self.call("observerSnapshot", &[])?)? {
+        for listener in self.spread(&self.get("observers")?)? {
             if let Err(error) = js.invoke(&listener, &js.undefined(), from_ref(&event)) {
                 self.call("ignore", &[js.caught(error)?])?;
             }

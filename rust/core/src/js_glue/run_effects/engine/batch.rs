@@ -22,7 +22,7 @@ impl<J: Js> Run<J> {
     fn catch_tool(&self, id: J::Value) -> JsResult<J> {
         let j = self.js;
         let fail = j.entry("run.batch_failure", |js, [state, id, cause]| {
-            Run { js, state }.failed([id, cause, js.undefined(), js.undefined()])
+            Run::new(js, state).failed([id, cause, js.undefined(), js.undefined()])
         })?;
         j.bind_private(&fail, &[j.undefined(), self.state.clone(), id])
     }

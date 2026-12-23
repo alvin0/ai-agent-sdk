@@ -4,13 +4,24 @@ import { AgentTeam } from '../../packages/core/src/agent/team/team.ts'
 import { ModelRegistry } from '../../packages/core/src/runtime/registry.ts'
 import { captureManaged, openManaged } from '../../packages/core/src/internal/rust-host/run-team-admission.ts'
 import { teamObservers } from '../../packages/core/src/internal/rust-host/run-team-observers.ts'
-import { attachTeamCatalog, managedSessionCatalog } from '../../packages/core/src/internal/rust-host/run-team-catalog.ts'
-import { memberHooks, workerGuards, overlayFacts } from '../../packages/core/src/internal/rust-host/run-worker-setup.ts'
+import { managedSessionCatalog } from '../../packages/core/src/internal/rust-host/run-team-catalog.ts'
+import { attachTeamCatalog, workerGuards, overlayFacts } from './helpers/team-setup-ops.ts'
+import { fixture } from './helpers/team-batch-fixture.ts'
 import { progressView, rejectedSpawnView, terminalView } from '../../packages/core/src/internal/rust-host/run-team-views.ts'
 
-it('retains hook identities and captures invocation and team observers once', async () => {
+it('joins the common hooks before the lead hooks and keeps their identities', () => {
+  const run = [vi.fn(), vi.fn(), vi.fn()] as const
+  const [common, first, second] = run.map(handler => ({ SessionStart: [{ handler }] }))
+  const { team } = fixture({ lifecycleHooks: common, leadSessionOptions: { compaction: false, lifecycleHooks: [first, second] } } as never)
+  // A session keeps its own copy of the lists, with the caller's functions.
+  const hooks = team.lead.options.lifecycleHooks as unknown as readonly NonNullable<typeof common>[]
+  expect(hooks.map(source => source.SessionStart[0]?.handler)).toEqual(run)
+  expect(fixture({ leadSessionOptions: { compaction: false } }).team.lead.options.lifecycleHooks).toBeUndefined()
+})
+
+it('captures invocation and team observers once', async () => {
   const log: string[] = []
-  const common = {}, local = {}
+  const common = {}
   const raw = {
     registry: new ModelRegistry(), lead: { id: 'lead', mode: 'basic' },
     get lifecycleHooks() { log.push('hooks'); return common },
@@ -19,9 +30,6 @@ it('retains hook identities and captures invocation and team observers once', as
   const { options } = captureManaged(raw as never)
   const delivery = { agentObserver(name: string) { log.push(name) } }
   const binding = openManaged(options, delivery, undefined, undefined, AgentTeam.prototype, true)
-  const hooks = memberHooks(binding.hooks, common, [local]) as { lifecycleHooks: object[] }
-  expect(hooks.lifecycleHooks[0]).toBe(common)
-  expect(hooks.lifecycleHooks[1]).toBe(local)
   const { reportWorker, leadInvocation } = teamObservers(delivery, options, binding.observers)
   const caller = { get onEvent() {
     log.push('invocation')

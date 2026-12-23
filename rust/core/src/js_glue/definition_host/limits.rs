@@ -26,7 +26,7 @@ impl<J: Js> Definition<J> {
         Ok(js.boolean(!js.equal(&js.get(&trimmed, "length")?, &js.number(0.0))))
     }
 
-    fn original(&self, constructor: &str, key: &str, expected: &str) -> JsResult<J, bool> {
+    fn original(&self, constructor: &'static str, key: &str, expected: &str) -> JsResult<J, bool> {
         let js = self.js;
         let proto = js.get(&js.global_value(constructor)?, "prototype")?;
         let descriptor = js.call(

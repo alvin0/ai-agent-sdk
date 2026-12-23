@@ -98,14 +98,14 @@ impl<J: Js> Host<J> {
         let policy = if j.equal(&input, &j.boolean(false)) {
             input
         } else {
-            self.call("copy", &[input])?
+            self.copy(input)?
         };
         let setting = j.record_static(&[
             ("id", m.id.clone()),
             ("stamp", m.started.clone()),
             ("setting", policy.clone()),
         ])?;
-        let enabled = j.get_static(&self.send("submit", j.object()?, setting)?, "value")?;
+        let enabled = j.get_static(&self.send("commitCompaction", j.object()?, setting)?, "value")?;
         if !j.truthy(&enabled) {
             return Ok(j.null());
         }
@@ -141,7 +141,8 @@ impl<J: Js> Host<J> {
             }
         };
         let stamp = self.stamp()?;
-        let code = self.call("errorCodeOf", std::slice::from_ref(&failure))?;
+        let diagnostic = j.get_static(&self.api, "diagnosticErrorCode")?;
+        let code = crate::js_glue::diagnostic_error::code(j, failure.clone(), diagnostic)?;
         let observation = if j.is_undefined(&m.observation) {
             j.undefined()
         } else {
@@ -162,7 +163,7 @@ impl<J: Js> Host<J> {
             ("modelReport", m.report.borrow().clone()),
             ("terminal", terminal),
         ])?;
-        let packet = j.get_static(&self.send("submit", j.object()?, value)?, "value")?;
+        let packet = j.get_static(&self.send("commitCompaction", j.object()?, value)?, "value")?;
         if j.truthy(&j.get_static(&packet, "failure")?) {
             failure = self.call("hostError", &[j.get_static(&packet, "failure")?])?;
         }

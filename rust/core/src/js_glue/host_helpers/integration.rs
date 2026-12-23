@@ -41,11 +41,11 @@ fn leaf<J: Js>(js: J, hooks: &J::Value, args: &[J::Value]) -> JsResult<J> {
         })?;
         return leaf_effect::decode(js, &reply);
     }
-    js.invoke(&js.get(hooks, "leafPolicy")?, &js.undefined(), args)
+    js.invoke(&js.get_static(hooks, "leafPolicy")?, &js.undefined(), args)
 }
 
 fn freeze<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Object")?, "freeze", &[value])
+    js.call_static(&js.global_value("Object")?, "freeze", &[value])
 }
 
 use super::super::leaf_effect;
@@ -193,9 +193,9 @@ pub(in crate::js_glue) fn error_code<J: Js>(
             return Ok(js.undefined());
         }
         let key = args.get(1).cloned().unwrap_or_else(|| js.undefined());
-        let item = js.call(&js.global_value("Object")?, "getOwnPropertyDescriptor", &[error, key])?;
+        let item = js.call_static(&js.global_value("Object")?, "getOwnPropertyDescriptor", &[error, key])?;
         if js.truthy(&item) && js.has(&item, "value")? {
-            let value = js.get(&item, "value")?;
+            let value = js.get_static(&item, "value")?;
             if js.type_of(&value) == Type::String {
                 return Ok(value);
             }
@@ -205,7 +205,11 @@ pub(in crate::js_glue) fn error_code<J: Js>(
     leaf(
         js,
         hooks,
-        &[js.string("integrationCode"), js.record(&[("profile", profile)])?, read],
+        &[
+            js.string("integrationCode"),
+            js.record_static(&[("profile", profile)])?,
+            read,
+        ],
     )
 }
 
@@ -215,7 +219,7 @@ pub(in crate::js_glue) fn child<J: Js>(js: J, hooks: &J::Value, logger: J::Value
     if js.nullish(&logger) {
         return Ok(js.undefined());
     }
-    match js.call(&logger, "child", &[js.record(&[("integrationScope", scope)])?]) {
+    match js.call_static(&logger, "child", &[js.record_static(&[("integrationScope", scope)])?]) {
         Ok(child) => Ok(child),
         Err(error) => {
             js.caught(error)?;

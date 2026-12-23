@@ -31,21 +31,27 @@ impl<J: Js> Attempts<J> {
         let reports = self.reported()?;
         for entry in self.active() {
             let row = self.state(&format!("row{}", entry.number))?;
-            let span = js.get(&row, "attemptSpan")?;
-            let report = js.record(&[
-                ("attemptId", js.get(&row, "attemptId")?),
-                ("attemptNumber", js.get(&row, "attemptNumber")?),
-                ("spanId", js.get(&js.get(&span, "correlation")?, "spanId")?),
-                ("startedAt", js.get(&row, "attemptStartedAt")?),
+            let span = js.get_static(&row, "attemptSpan")?;
+            let report = js.record_static(&[
+                ("attemptId", js.get_static(&row, "attemptId")?),
+                ("attemptNumber", js.get_static(&row, "attemptNumber")?),
+                (
+                    "spanId",
+                    js.get_static(&js.get_static(&span, "correlation")?, "spanId")?,
+                ),
+                ("startedAt", js.get_static(&row, "attemptStartedAt")?),
                 ("endedAt", ended.clone()),
                 ("durationMs", js.number(self.duration(entry, now))),
                 ("status", js.string("unknown")),
                 ("dispatchState", js.string("unknown")),
                 ("coverage", js.string("missing")),
                 ("reported", js.object()?),
-                ("origin", js.get(&js.get(&row, "attemptInput")?, "origin")?),
+                (
+                    "origin",
+                    js.get_static(&js.get_static(&row, "attemptInput")?, "origin")?,
+                ),
             ])?;
-            js.call(&reports, "push", &[self.with_stream_usage(entry.number, report)?])?;
+            js.call_static(&reports, "push", &[self.with_stream_usage(entry.number, report)?])?;
         }
         Ok(reports)
     }
@@ -56,11 +62,11 @@ impl<J: Js> Attempts<J> {
             return Ok(report);
         }
         let usage = self.state(&format!("usage{number}"))?;
-        let invalid = self.number_at(&js.get(&usage, "invalidFields")?, "length")? > 0.0
-            || js.truthy(&js.get(&usage, "overflow")?);
+        let invalid = self.number_at(&js.get_static(&usage, "invalidFields")?, "length")? > 0.0
+            || js.truthy(&js.get_static(&usage, "overflow")?);
         let merged = js.object()?;
-        js.spread(&merged, js.get(&usage, "reported")?)?;
-        js.spread(&merged, js.get(&report, "reported")?)?;
+        js.spread(&merged, js.get_static(&usage, "reported")?)?;
+        js.spread(&merged, js.get_static(&report, "reported")?)?;
         let validated = self.hook("validateUsageCounters", &[merged, js.boolean(!invalid)])?;
         let error = self.hook("invalidAttemptUsage", &[usage])?;
         let error = if js.nullish(&error) {
@@ -70,20 +76,20 @@ impl<J: Js> Attempts<J> {
         };
         let result = js.object()?;
         js.spread(&result, report.clone())?;
-        let reported = js.get(&validated, "reported")?;
+        let reported = js.get_static(&validated, "reported")?;
         let coverage = self.hook(
             "supplementedCoverage",
             &[
-                js.get(&report, "coverage")?,
+                js.get_static(&report, "coverage")?,
                 js.boolean(!js.is_undefined(&error)),
                 reported.clone(),
             ],
         )?;
-        js.set(&result, "reported", &reported)?;
-        js.set(&result, "coverage", &coverage)?;
+        js.set_static(&result, "reported", &reported)?;
+        js.set_static(&result, "coverage", &coverage)?;
         if !js.is_undefined(&error) {
-            let existing = js.get(&report, "error")?;
-            js.set(&result, "error", if js.nullish(&existing) { &error } else { &existing })?;
+            let existing = js.get_static(&report, "error")?;
+            js.set_static(&result, "error", if js.nullish(&existing) { &error } else { &existing })?;
         }
         Ok(result)
     }
@@ -102,10 +108,10 @@ impl<J: Js> Attempts<J> {
         let ended = timestamp(js)?;
         let now = self.hook("nowMonotonic", &[])?;
         let [coverage, reported, invalid] = super::super::counters::close(js, input)?;
-        let error = js.get(input, "error")?;
+        let error = js.get_static(input, "error")?;
         let terminal = Terminal::<J> {
             input,
-            span: js.get(row, "attemptSpan")?,
+            span: js.get_static(row, "attemptSpan")?,
             ended,
             entry,
             duration: self.duration(entry, &now),
@@ -113,11 +119,11 @@ impl<J: Js> Attempts<J> {
             coverage,
             error: if js.nullish(&error) { invalid } else { error },
         };
-        js.call(
+        js.call_static(
             &terminal.span,
             "end",
             &[
-                js.get(input, "status")?,
+                js.get_static(input, "status")?,
                 terminal.ended.clone(),
                 self.scope("monotonicMs")?,
             ],
@@ -157,12 +163,16 @@ impl<J: Js> Attempts<J> {
     fn capture_end(&self, row: &J::Value, end: &Terminal<J>) -> JsResult<J, ()> {
         let js = self.js;
         let (input, span) = (end.input, &end.span);
-        let correlation = if js.is_undefined(&js.get(input, "providerRequestId")?) {
-            js.get(span, "correlation")?
+        let correlation = if js.is_undefined(&js.get_static(input, "providerRequestId")?) {
+            js.get_static(span, "correlation")?
         } else {
             let correlation = js.object()?;
-            js.spread(&correlation, js.get(span, "correlation")?)?;
-            js.set(&correlation, "providerRequestId", &js.get(input, "providerRequestId")?)?;
+            js.spread(&correlation, js.get_static(span, "correlation")?)?;
+            js.set_static(
+                &correlation,
+                "providerRequestId",
+                &js.get_static(input, "providerRequestId")?,
+            )?;
             self.hook("deepFreeze", &[correlation])?
         };
         let event = self.hook(

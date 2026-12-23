@@ -6,16 +6,16 @@ use crate::{
     model::Message,
 };
 use serde_json::Value;
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 pub(super) struct InitialProjection(Vec<String>);
 
 impl InitialProjection {
-    fn capture(messages: &[Message]) -> Result<Self, Fault> {
+    fn capture(messages: &[Arc<Message>]) -> Result<Self, Fault> {
         Ok(Self(ids(messages)?.into_iter().map(str::to_owned).collect()))
     }
 
-    fn reconcile(&self, current: &[Message], proposed: &[Message]) -> Result<Vec<Message>, Fault> {
+    fn reconcile(&self, current: &[Arc<Message>], proposed: &[Arc<Message>]) -> Result<Vec<Arc<Message>>, Fault> {
         let original: HashSet<_> = self.0.iter().map(String::as_str).collect();
         let current_ids = ids(current)?;
         let proposed_ids = ids(proposed)?;
@@ -48,7 +48,7 @@ impl InitialProjection {
     }
 }
 
-fn ids(messages: &[Message]) -> Result<Vec<&str>, Fault> {
+fn ids(messages: &[Arc<Message>]) -> Result<Vec<&str>, Fault> {
     messages
         .iter()
         .map(|item| {
@@ -156,7 +156,7 @@ impl AgentRun {
         self.history.append(&mut self.lifecycle_context);
     }
 
-    fn project_model_messages(&self, mut prepend: Vec<Message>) -> Result<Vec<Message>, Fault> {
+    fn project_model_messages(&self, mut prepend: Vec<Arc<Message>>) -> Result<Vec<Arc<Message>>, Fault> {
         prepend.splice(..0, self.memory_prompt.iter().cloned());
         if self.history_needs_pairing {
             let visible = self.history.iter().collect::<Vec<_>>();
@@ -193,7 +193,9 @@ impl AgentRun {
                 self.config.trace_id.as_bytes(),
                 u64::from(self.steps),
             );
-            prompt.extra.insert("id".into(), serde_json::Value::String(id));
+            Arc::make_mut(prompt)
+                .extra
+                .insert("id".into(), serde_json::Value::String(id));
         }
         self.resolve_context(step, true)
     }

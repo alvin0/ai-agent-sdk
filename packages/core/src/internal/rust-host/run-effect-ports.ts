@@ -8,7 +8,7 @@ import { releaseEffects, finishDetached, settleTools } from "./run-effect-lifeti
 import { runToolAround } from "./run-tool-around.ts"
 import { performLifecycleWave } from "./run-lifecycle-wave.ts"
 import { runObservationEffects } from "./run-observation-effects.ts"
-import { aroundOutcome, toolFaultSink } from "./run-engine-tools.ts"
+import { toolFaultSink } from "./run-engine-tools.ts"
 import { runWorkClock } from "./run-work-clock.ts"
 import { toolPolicyPort } from "./run-tool-policy.ts"
 import { modelPorts, type ModelOptions } from "./run-engine-model.ts"
@@ -18,5 +18,5 @@ export type EffectOptions = ModelOptions<RunCapabilities>
 export function effectPorts() {
   return { ...modelPorts(), toolHandles, programHandles, effectCapabilities, joinHost,
     createApprovalRequest, releaseEffects, runAbortScope, settleTools, finishDetached,
-    runToolAround, performLifecycleWave, runObservationEffects, aroundOutcome, toolFaultSink, runWorkClock, toolPolicyPort }
+    runToolAround, performLifecycleWave, runObservationEffects, toolFaultSink, runWorkClock, toolPolicyPort }
 }

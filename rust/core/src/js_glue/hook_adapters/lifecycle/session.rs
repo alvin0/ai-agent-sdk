@@ -10,18 +10,18 @@ pub(super) struct Session<J: Js> {
 
 pub(super) fn create<J: Js>(hooks: Hooks<J>, owner: J::Value, session: J::Value) -> JsResult<J> {
     let js = hooks.js;
-    js.set(&owner, "source", &js.string("startup"))?;
+    js.set_static(&owner, "source", &js.string("startup"))?;
     let inbox = hooks.api("lifecycleInbox", &[])?;
     let reference = js.new_instance("WeakRef", std::slice::from_ref(&session))?;
-    let config = js.get(&js.get(&session, "options")?, "lifecycleHooks")?;
+    let config = js.get_static(&js.get_static(&session, "options")?, "lifecycleHooks")?;
     let registry = if js.is_undefined(&config) {
         js.undefined()
     } else {
-        let registry = js.construct(&js.get(&hooks.api, "LifecycleRegistry")?, &[config])?;
+        let registry = js.construct(&js.get_static(&hooks.api, "LifecycleRegistry")?, &[config])?;
         hooks.map("owners", "set", &[session, owner.clone()])?;
         registry
     };
-    let state = js.record(&[
+    let state = js.record_static(&[
         ("inbox", inbox),
         ("owner", owner),
         ("reference", reference),
@@ -38,7 +38,7 @@ pub(super) fn create<J: Js>(hooks: Hooks<J>, owner: J::Value, session: J::Value)
         let args = std::array::from_fn(|_| values.next().unwrap_or_else(|| js.undefined()));
         Session { hooks, state }.call(&name, args)
     })?;
-    js.record(&[("registry", registry), ("invoke", invoke)])
+    js.record_static(&[("registry", registry), ("invoke", invoke)])
 }
 
 impl<J: Js> Session<J> {
@@ -70,11 +70,11 @@ impl<J: Js> Session<J> {
     }
 
     pub(super) fn deref(&self) -> JsResult<J> {
-        self.hooks.js.call(&self.get("reference")?, "deref", &[])
+        self.hooks.js.call_static(&self.get("reference")?, "deref", &[])
     }
 
     pub(super) fn scope(&self) -> JsResult<J> {
-        self.hooks.js.get(&self.get("owner")?, "scope")
+        self.hooks.js.get_static(&self.get("owner")?, "scope")
     }
 
     fn assert_open(&self) -> JsResult<J> {
@@ -97,17 +97,17 @@ impl<J: Js> Session<J> {
             let step = js.text(&step).unwrap_or_default();
             Ok(match step.as_str() {
                 "available" => js.boolean(!js.is_undefined(&host.get("registry")?) && !js.is_undefined(&session)),
-                "role" => js.opt_get(&js.get(&js.get(&session, "options")?, "team")?, "role")?,
+                "role" => js.opt_get_static(&js.get_static(&js.get_static(&session, "options")?, "team")?, "role")?,
                 _ => {
                     let identity = identity(js, &session, &accounting, js.truthy(&peer))?;
                     let options = host.scope_options(emit.clone(), &accounting)?;
                     let scope = host.construct_scope(identity, signal.clone(), options)?;
-                    js.set(&output, "scope", &scope)?;
+                    js.set_static(&output, "scope", &scope)?;
                     js.null()
                 }
             })
         })?;
-        js.get(&holder, "scope")
+        js.get_static(&holder, "scope")
     }
 
     fn scope_options(&self, emit: J::Value, accounting: &J::Value) -> JsResult<J> {
@@ -115,9 +115,9 @@ impl<J: Js> Session<J> {
         let logger = if js.nullish(accounting) {
             js.undefined()
         } else {
-            js.get(&js.get(accounting, "modelInvocation")?, "logger")?
+            js.get_static(&js.get_static(accounting, "modelInvocation")?, "logger")?
         };
-        let output = js.record(&[("emit", emitter(js, emit)?), ("inbox", self.get("inbox")?)])?;
+        let output = js.record_static(&[("emit", emitter(js, emit)?), ("inbox", self.get("inbox")?)])?;
         if !js.is_undefined(accounting) {
             js.define(&output, "accounting", accounting)?;
         }
@@ -130,7 +130,7 @@ impl<J: Js> Session<J> {
     pub(super) fn construct_scope(&self, identity: J::Value, signal: J::Value, options: J::Value) -> JsResult<J> {
         let js = self.hooks.js;
         js.construct(
-            &js.get(&self.hooks.api, "LifecycleScope")?,
+            &js.get_static(&self.hooks.api, "LifecycleScope")?,
             &[self.get("registry")?, identity, signal, options],
         )
     }
@@ -160,15 +160,19 @@ impl<J: Js> Session<J> {
                     "available" => inspect_available(js, &scope, &session),
                     "inspect" => hooks.api(
                         "inspectPendingPrompts",
-                        &[scope.clone(), js.get(&session, "history")?, js.get(&scope, "signal")?],
+                        &[
+                            scope.clone(),
+                            js.get_static(&session, "history")?,
+                            js.get_static(&scope, "signal")?,
+                        ],
                     ),
                     _ => hooks.api(
                         "captureResumedObjective",
                         &[
-                            js.get(&session, "memory")?,
-                            js.get(&session, "history")?,
-                            js.get(
-                                &js.get(&js.get(&session, "definition")?, "memory")?,
+                            js.get_static(&session, "memory")?,
+                            js.get_static(&session, "history")?,
+                            js.get_static(
+                                &js.get_static(&js.get_static(&session, "definition")?, "memory")?,
                                 "autoCaptureObjective",
                             )?,
                         ],
@@ -189,13 +193,20 @@ pub(super) fn emitter<J: Js>(js: J, emit: J::Value) -> JsResult<J> {
 }
 
 fn identity<J: Js>(js: J, session: &J::Value, accounting: &J::Value, peer: bool) -> JsResult<J> {
-    let result = js.record(&[("conversationId", js.get(session, "conversationId")?)])?;
+    let result = js.record_static(&[("conversationId", js.get_static(session, "conversationId")?)])?;
     if !js.is_undefined(accounting) {
-        js.define(&result, "runId", &js.get(accounting, "runId")?)?;
+        js.define(&result, "runId", &js.get_static(accounting, "runId")?)?;
     }
     if peer {
-        js.define(&result, "agentId", &js.get(&js.get(session, "definition")?, "id")?)?;
-        let kind = js.opt_get(&js.get(&js.get(session, "options")?, "team")?, "agentType")?;
+        js.define(
+            &result,
+            "agentId",
+            &js.get_static(&js.get_static(session, "definition")?, "id")?,
+        )?;
+        let kind = js.opt_get_static(
+            &js.get_static(&js.get_static(session, "options")?, "team")?,
+            "agentType",
+        )?;
         js.define(
             &result,
             "agentType",
@@ -209,7 +220,7 @@ fn inspect_available<J: Js>(js: J, scope: &J::Value, session: &J::Value) -> JsRe
     if js.is_undefined(scope) || js.is_undefined(session) {
         return Ok(js.boolean(false));
     }
-    let registry = js.get(scope, "registry")?;
-    let rows = js.call(&registry, "registrations", &[js.string("UserPromptSubmit")])?;
-    Ok(js.boolean(!js.equal(&js.get(&rows, "length")?, &js.number(0.0))))
+    let registry = js.get_static(scope, "registry")?;
+    let rows = js.call_static(&registry, "registrations", &[js.string("UserPromptSubmit")])?;
+    Ok(js.boolean(!js.equal(&js.get_static(&rows, "length")?, &js.number(0.0))))
 }

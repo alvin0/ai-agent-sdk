@@ -72,8 +72,6 @@ pub(super) fn queues() -> Value {
                 "observed":{"trace":true,"empty":{"op":"throw","key":"observed"}}
             }
         },
-        "hookShapes":{"scalar":"single","array":"many","nullish":"empty"}, "emptyHooks":[],
-        "absentHooks":{},
         "catalog":{"order":["application","controls"],"empty":[],"block":"text","emptyResult":null,
             "requestSources":["request","application"]},
         "absentDelivery":{}

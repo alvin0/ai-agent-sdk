@@ -4,7 +4,7 @@ import { agentGlue } from '../../mode/glue.ts'
 import { createUserMessage } from '../../../message/index.ts'
 import type { RunTurnOptions } from './types.ts'
 import type { modelRound } from './model-round.ts'
-import type { ToolSuffixCycle } from './repetition.ts'
+type ToolSuffixCycle = { readonly period: number; readonly repetitions: number }
 const hooks = {
   createUserMessage,
 }

@@ -2,27 +2,33 @@
 //! private functions made here) carry a family. User objects are never
 //! recognized by shape or by comparing a user handle to a builtin.
 use super::{Js, JsResult, Node, Type, Value, sys};
+use ai_agent_sdk_core::js_glue::KeyMap;
 use napi::{JsValue, bindgen_prelude::Unknown};
 use std::{
     cell::RefCell,
-    collections::HashMap,
     rc::{Rc, Weak},
 };
 
 #[derive(Default)]
-struct Table {
+pub(super) struct Table {
     diagnostic: RefCell<Option<Value>>,
-    names: Rc<super::property::Names>,
+    pub(super) names: super::property::Names,
     entries: ai_agent_sdk_core::js_glue::EntryCache<Value>,
-    globals: HashMap<&'static str, Value>,
-    members: HashMap<&'static str, HashMap<&'static str, Value>>,
+    globals: KeyMap<&'static str, Value>,
+    members: KeyMap<&'static str, KeyMap<&'static str, Value>>,
     abandoned: RefCell<Vec<sys::napi_deferred>>,
+}
+
+impl Table {
+    pub(super) fn has_abandoned(&self) -> bool {
+        !self.abandoned.borrow().is_empty()
+    }
 }
 
 thread_local! {
     // One weak lookup per isolate, no ownership past env teardown. Multiple
     // isolates can share a thread when using an embedded Node environment.
-    static TABLES: RefCell<HashMap<sys::napi_env, Weak<Table>>> = RefCell::default();
+    static TABLES: RefCell<KeyMap<sys::napi_env, Weak<Table>>> = RefCell::default();
 }
 
 // napi-derive registers module initializers only for loaded addons.
@@ -37,22 +43,20 @@ impl Node {
         }
     }
 
-    fn table(self) -> Option<Rc<Table>> {
-        TABLES.with_borrow(|tables| tables.get(&self.0).and_then(Weak::upgrade))
+    pub(super) fn table(self) -> Option<Rc<Table>> {
+        super::frames::with(self.0, |locals| locals.table.clone())
+            .or_else(|| TABLES.with_borrow(|tables| tables.get(&self.0).and_then(Weak::upgrade)))
     }
 
-    pub(super) fn callback_state(self) -> (Option<Rc<super::property::Names>>, bool) {
-        let Some(table) = self.table() else {
-            return (None, false);
-        };
-        (Some(Rc::clone(&table.names)), !table.abandoned.borrow().is_empty())
-    }
-
-    pub(super) fn cached_entry(self, name: &'static str, entry: super::Entry<Self>) -> JsResult<Self> {
+    pub(super) fn shared_function(
+        self,
+        key: super::SharedKey,
+        build: impl FnOnce() -> JsResult<Self>,
+    ) -> JsResult<Self> {
         let table = self
             .table()
             .ok_or_else(|| self.error("Error", "Missing JS intrinsics"))?;
-        table.entries.get(self, name, entry)
+        table.entries.get::<Self>(key, build)
     }
 
     pub(super) fn builtin(self, key: &str) -> Option<Value> {
@@ -84,10 +88,8 @@ impl Node {
     // Node supplies the complete argument slice. A single bound owner keeps
     // the owner -> method -> owner edge visible to V8, without an apply proxy
     // or a second closure. No napi_ref from a Rust closure back to its owner.
-    pub(super) fn variadic_entry(
+    pub(super) fn variadic_function(
         self,
-        data: &Value,
-        slots: &[Value],
         callback: impl Fn(Self, Value, &[Value]) -> JsResult<Self> + 'static,
     ) -> JsResult<Self> {
         let env = self.env();
@@ -102,11 +104,7 @@ impl Node {
             };
             self.return_to_js(frame, invoke())
         })?;
-        let target = self.make_callback(function.to_unknown().raw())?;
-        let mut args = Vec::with_capacity(2 + slots.len());
-        args.extend([Value::Undefined, data.clone()]);
-        args.extend_from_slice(slots);
-        self.bind_private(&target, &args)
+        self.make_callback(function.to_unknown().raw())
     }
 
     pub(super) fn make_callback(self, raw: sys::napi_value) -> JsResult<Self> {

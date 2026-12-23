@@ -151,7 +151,7 @@ pub enum Event {
     },
     ToolResult {
         call: ToolCall,
-        result: Box<ToolResult>,
+        result: std::sync::Arc<ToolResult>,
         #[serde(skip_serializing_if = "Option::is_none")]
         dispatched: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -206,7 +206,7 @@ pub enum TextPhase {
 )]
 pub enum HistoryEvent {
     User {
-        message: Message,
+        message: std::sync::Arc<Message>,
     },
     Assistant {
         message: std::sync::Arc<Message>,
@@ -261,8 +261,8 @@ pub enum HistoryEvent {
     },
     ToolResult {
         call_id: String,
-        message: Message,
-        result: Box<ToolResult>,
+        message: std::sync::Arc<Message>,
+        result: std::sync::Arc<ToolResult>,
     },
 }
 

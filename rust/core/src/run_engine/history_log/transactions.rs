@@ -3,11 +3,12 @@ use super::Operation;
 use super::{Fault, HistoryEvent, HistoryLog, Pending, Row, WireFault, Write, surface_store::Transaction};
 use crate::model::Message;
 use serde::Serialize;
+use std::sync::Arc;
 
 #[derive(Serialize)]
 pub(in crate::run_engine) struct EntryView<'a> {
     pub(in crate::run_engine) seq: super::super::history_surface::Sequence,
-    pub(in crate::run_engine) message: &'a Message,
+    pub(in crate::run_engine) message: &'a Arc<Message>,
 }
 
 pub(in crate::run_engine) struct ReservedInputs<'a> {
@@ -285,7 +286,7 @@ impl HistoryLog {
         self.entries.rows().get(index).map(|row| &row.event)
     }
 
-    pub(in crate::run_engine) fn messages(&self) -> impl DoubleEndedIterator<Item = &Message> {
+    pub(in crate::run_engine) fn messages(&self) -> impl DoubleEndedIterator<Item = &Arc<Message>> {
         self.surface().map(|entry| entry.message)
     }
 
@@ -309,7 +310,7 @@ fn projects(event: &HistoryEvent) -> bool {
 }
 
 impl HistoryEvent {
-    pub(in crate::run_engine) fn message(&self) -> Option<&Message> {
+    pub(in crate::run_engine) fn message(&self) -> Option<&Arc<Message>> {
         match self {
             Self::Assistant { message, .. } => Some(message),
             Self::User { message } | Self::ToolResult { message, .. } => Some(message),

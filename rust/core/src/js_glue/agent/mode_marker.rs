@@ -1,5 +1,9 @@
 use super::{Js, JsResult, overlay};
-use crate::{io::bridge::policy::Fault, mode};
+use crate::{
+    io::bridge::policy::Fault,
+    js_glue::text_units::{MARKER_CONTAINS, MARKER_NONEMPTY_PREFIX, MARKER_PREFIX, matches_marker, strip_marker},
+    mode,
+};
 use serde_json::{Value, json};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -8,7 +12,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsRes
     let run = Marker { js, hooks };
     match js.text(&js.get(args, "0")?).as_deref() {
         Some("soleText") => sole_text(js, &first),
-        Some("prefix") => run.marker(first, 0.0),
+        Some("prefix") => Ok(js.boolean(matches_marker(js, &first, MARKER_PREFIX)?)),
         Some("fallback") => run.fallback(&first),
         Some("exact") => {
             let resolved = js.get(&second, "resolvedMarkerAnswer")?;
@@ -66,11 +70,6 @@ struct Marker<'a, J: Js> {
 }
 
 impl<J: Js> Marker<'_, J> {
-    fn marker(&self, value: J::Value, test: f64) -> JsResult<J> {
-        self.js
-            .call(self.hooks, "matchesAnswerMarker", &[value, self.js.number(test)])
-    }
-
     fn plan(&self, operation: &str, mut effect: impl FnMut(&str) -> JsResult<J, Value>) -> JsResult<J, Value> {
         let mut error = None;
         let result = mode::dispatch(operation, &Value::Null, &mut |kind, _| {
@@ -124,11 +123,7 @@ impl<J: Js> Marker<'_, J> {
             _ => self.fact(state, key),
         })?;
         let text = match action.as_str() {
-            Some("strip") => js.call(
-                self.hooks,
-                "stripAnswerMarker",
-                &[js.get(&outcome, "text")?, js.boolean(true)],
-            )?,
+            Some("strip") => strip_marker(js, js.get(&outcome, "text")?, true)?,
             Some("draft") => self.draft(state)?,
             Some("resolved") => resolved,
             Some("empty") => js.string(""),
@@ -184,7 +179,7 @@ impl<J: Js> Marker<'_, J> {
         })?;
         let parts = js.call(&blocks, "flatMap", &[visible])?;
         let text = js.call(&parts, "join", &[js.string("")])?;
-        if js.truthy(&self.marker(text.clone(), 2.0)?) || (cut && js.truthy(&self.marker(text, 4.0)?)) {
+        if matches_marker(js, &text, MARKER_CONTAINS)? || (cut && matches_marker(js, &text, MARKER_NONEMPTY_PREFIX)?) {
             let event = js.record(&[("kind", js.string("assistant")), ("message", replacement)])?;
             let replace = js.record(&[
                 ("op", js.string("replace")),

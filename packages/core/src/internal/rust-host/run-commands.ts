@@ -46,7 +46,7 @@ export interface SessionStart {
   ownedSignal?: true | undefined
   captureRequestCatalog?: true | undefined
   resolveProgramContexts?: true | undefined
-  programs?: ReturnType<typeof import('./run-program-capabilities.ts').programConfig>
+  programs?: ReturnType<typeof import('./run-program-capabilities.ts').admitEntry>["plan"]["programs"]
   strictInput?: { image?: boolean; document?: boolean } | undefined
   structuredOutput?: true | undefined
   nativeTools?: true | undefined

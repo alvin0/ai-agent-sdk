@@ -12,13 +12,13 @@ pub(super) enum Input {
     Text(String),
     Message(Box<Message>),
     #[serde(skip_deserializing)]
-    Captured(Box<Message>),
+    Captured(std::sync::Arc<Message>),
 }
 
 impl Input {
-    pub(super) fn into_message(self, run_id: &str) -> Result<Message, Fault> {
+    pub(super) fn into_message(self, run_id: &str) -> Result<std::sync::Arc<Message>, Fault> {
         match self {
-            Self::Text(text) => Ok(input_message(text, run_id)),
+            Self::Text(text) => Ok(input_message(text, run_id).into()),
             Self::Message(message) if message.role == "user" => {
                 let value = serde_json::to_value(&message).map_err(|_| Fault::InvalidInputMessage)?;
                 validate_message(&value, "agent input", &mut |_, _| Ok(())).map_err(|failure| {
@@ -26,9 +26,9 @@ impl Input {
                         message: failure.message,
                     }
                 })?;
-                Ok(*message)
+                Ok(message.into())
             }
-            Self::Captured(message) => Ok(*message),
+            Self::Captured(message) => Ok(message),
             Self::Message(_) => Err(Fault::InvalidInputMessage),
         }
     }

@@ -20,8 +20,9 @@ impl std::fmt::Display for ReplayError {
 
 impl std::error::Error for ReplayError {}
 
-pub fn project_words(words: impl IntoIterator<Item = f64>) -> Result<Vec<u32>, ReplayError> {
-    let (prefix, rows) = decode(words)?;
+/// Project `prefix` plain messages numbered from one, then the encoded rows.
+pub fn project_words(prefix: u32, words: impl IntoIterator<Item = f64>) -> Result<Vec<u32>, ReplayError> {
+    let (prefix, rows) = decode(prefix, words)?;
     let positions = if prefix == 0 {
         super::project(&rows)
     } else if rows.is_empty() {
@@ -46,41 +47,14 @@ pub fn project_words(words: impl IntoIterator<Item = f64>) -> Result<Vec<u32>, R
         .collect()
 }
 
-fn decode(words: impl IntoIterator<Item = f64>) -> Result<(usize, Vec<ReplayRow>), ReplayError> {
-    let mut prefix = 0usize;
+fn decode(prefix: u32, words: impl IntoIterator<Item = f64>) -> Result<(usize, Vec<ReplayRow>), ReplayError> {
+    let mut prefix = usize::try_from(prefix).map_err(|_| ReplayError::IndexOverflow)?;
     let mut input = words.into_iter();
     let mut rows = Vec::new();
     while let Some(seq) = input.next() {
         let seq = number(Some(seq))?;
         let message = flag(input.next())?;
         let replacement = match input.next() {
-            Some(3.0) if message => {
-                let count = number(input.next())?;
-                let offset = prefix.checked_add(rows.len()).ok_or(ReplayError::IndexOverflow)?;
-                let start = u32::try_from(offset).map_err(|_| ReplayError::IndexOverflow)?;
-                if seq != f64::from(start) + 1.0 || !(1.0..=256.0).contains(&count) || count.fract() != 0.0 {
-                    return Err(ReplayError::InvalidMetadata);
-                }
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "checked integral run of at most 256 messages"
-                )]
-                let length = count as u16;
-                if rows.is_empty() {
-                    prefix = prefix
-                        .checked_add(usize::from(length))
-                        .ok_or(ReplayError::IndexOverflow)?;
-                } else {
-                    rows.extend((0..length).map(|i| ReplayRow {
-                        seq: seq + f64::from(i),
-                        message: true,
-                        replacement: None,
-                    }));
-                }
-                continue;
-            }
-            // Flat captures do not classify or compress entries on the host.
             // Keep a consecutive prefix implicit until the first exceptional row.
             Some(0.0)
                 if message
@@ -105,8 +79,8 @@ fn decode(words: impl IntoIterator<Item = f64>) -> Result<(usize, Vec<ReplayRow>
 }
 
 fn replacement(input: &mut impl Iterator<Item = f64>, exact: bool) -> Result<Replacement, ReplayError> {
-    let from = input.next();
-    let to = input.next();
+    let from = number(input.next())?;
+    let to = number(input.next())?;
     let targets = if exact {
         let mut targets = Vec::new();
         while flag(input.next())? {
@@ -116,11 +90,7 @@ fn replacement(input: &mut impl Iterator<Item = f64>, exact: bool) -> Result<Rep
     } else {
         None
     };
-    Ok(Replacement {
-        from: number(from)?,
-        to: number(to)?,
-        targets,
-    })
+    Ok(Replacement { from, to, targets })
 }
 
 fn flag(input: Option<f64>) -> Result<bool, ReplayError> {
@@ -148,53 +118,44 @@ mod tests {
     fn validates_capture_discriminants_bounds_and_target_termination() {
         for words in [
             &[1.0, 2.0, 0.0][..],
-            &[1.0, 1.0, 3.0],
+            &[1.0, 1.0, 3.0, 1.0],
             &[1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0],
         ] {
-            assert_eq!(decode(words.iter().copied()).err(), Some(ReplayError::InvalidMetadata));
+            assert_eq!(
+                decode(0, words.iter().copied()).err(),
+                Some(ReplayError::InvalidMetadata)
+            );
         }
-        assert_eq!(decode([0.0]).err(), Some(ReplayError::InvalidMetadata));
-        assert_eq!(decode([f64::NAN, 1.0, 0.0]).err(), Some(ReplayError::InvalidNumber));
+        assert_eq!(decode(0, [0.0]).err(), Some(ReplayError::InvalidMetadata));
+        assert_eq!(decode(0, [f64::NAN, 1.0, 0.0]).err(), Some(ReplayError::InvalidNumber));
         assert_eq!(
-            decode([1.0, 1.0, 1.0, 1.0, f64::INFINITY]).err(),
+            decode(0, [1.0, 1.0, 1.0, 1.0, f64::INFINITY]).err(),
             Some(ReplayError::InvalidNumber)
         );
         assert_eq!(
-            decode([1.0, 1.0, 0.0, 7.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.0]).map(|(prefix, rows)| prefix + rows.len()),
+            decode(0, [1.0, 1.0, 0.0, 7.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+                .map(|(prefix, rows)| prefix + rows.len()),
             Ok(2)
         );
     }
 }
 
 #[cfg(test)]
-mod compressed {
-    use super::*;
-    #[test]
-    fn prefix_slot_cannot_be_removed_again_after_replacement() {
-        for len in 1..=256_u32 {
-            let n = f64::from(len);
-            let mut packet = vec![1.0, 1.0, 3.0, n];
-            packet.extend([n + 1.0, 1.0, 1.0, 1.0, n]);
-            packet.extend([n + 2.0, 1.0, 1.0, 1.0, n]);
-            assert_eq!(project_words(packet.clone()), Ok(vec![len, len + 1]));
-            packet.extend([n + 3.0, 1.0, 1.0, n + 1.0, n + 1.0]);
-            assert_eq!(project_words(packet), Ok(vec![len + 2, len + 1]));
-        }
-    }
+mod prefix {
+    use super::project_words;
 
     #[test]
-    fn runs_match_individual_rows_including_replacement() {
-        for len in 1..=256_u32 {
-            let mut packed = vec![1.0, 1.0, 3.0, f64::from(len)];
-            let mut full: Vec<_> = (1..=len).flat_map(|seq| [f64::from(seq), 1.0, 0.0]).collect();
-            let replace = [f64::from(len + 1), 1.0, 1.0, 1.0, f64::from(len / 2)];
-            packed.extend(replace);
-            full.extend(replace);
-            assert_eq!(project_words(packed), project_words(full));
+    fn prefix_slot_cannot_be_removed_again_after_replacement() {
+        for len in [1_u32, 2, 255, 256, 257] {
+            let n = f64::from(len);
+            let mut packet: Vec<_> = (1..=len).flat_map(|seq| [f64::from(seq), 1.0, 0.0]).collect();
+            packet.extend([n + 1.0, 1.0, 1.0, 1.0, n]);
+            packet.extend([n + 2.0, 1.0, 1.0, 1.0, n]);
+            assert_eq!(project_words(0, packet.clone()), Ok(vec![len, len + 1]));
+            packet.extend([n + 3.0, 1.0, 1.0, n + 1.0, n + 1.0]);
+            let counted = packet.iter().copied().skip(len as usize * 3);
+            assert_eq!(project_words(len, counted), Ok(vec![len + 2, len + 1]));
+            assert_eq!(project_words(0, packet), Ok(vec![len + 2, len + 1]));
         }
-        for invalid in [-1.0, 0.0, 1.5, 257.0, f64::INFINITY] {
-            assert!(project_words([1.0, 1.0, 3.0, invalid]).is_err());
-        }
-        assert!(project_words([2.0, 1.0, 3.0, 1.0]).is_err());
     }
 }

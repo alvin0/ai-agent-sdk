@@ -108,6 +108,6 @@ pub fn admit_programs(packet: String) -> String {
 }
 
 #[wasm_bindgen(js_name = randomDraw)]
-pub fn random_draw(draw: String, uuid: bool, attempt: u32) -> Option<String> {
-    ai_agent_sdk_core::leaf::identifier::random_draw(&draw, uuid, attempt)
+pub fn random_draw(draw: &str, layout: &str, attempt: u32) -> Option<String> {
+    ai_agent_sdk_core::leaf::identifier::random_draw(draw, layout, attempt)
 }

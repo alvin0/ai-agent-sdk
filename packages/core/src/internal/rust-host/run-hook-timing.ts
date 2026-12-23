@@ -17,18 +17,9 @@ export function hookTiming(options: Options) {
   return toolFlow<{ timeoutMs: number | undefined; teardownMs: number | undefined } | undefined>("hookTiming", options)
 }
 
-export async function invokeTimedHook<T>(
+const host = { timedScope, settlesWithin, hookTeardown, hookExpired, StreamAbortError }
+export function invokeTimedHook<T>(
   parent: AbortSignal, timing: HookTiming, invoke: (signal: AbortSignal) => T | PromiseLike<T>,
 ): Promise<T> {
-  const timeoutReason = new DOMException("The operation was aborted due to timeout", "TimeoutError")
-  const deadline = timedScope(parent, timing.timeoutMs, timeoutReason)
-  try {
-    const cancellation = deadline.cancellation(() => "cancelled" as const)
-    const result = Promise.allSettled([invoke(deadline.signal)] as const)
-    const reply = await Promise.race([cancellation, result])
-    const state = { deadline, timing, parent, hookTeardown, hookExpired, StreamAbortError }
-    const step = toolFlow<{ done: true; value: T } | { done: false; timeout: number }>("hookResult", state, reply)
-    if (step.done) return step.value
-    return toolFlow("hookExpired", state, await settlesWithin(result, step.timeout))
-  } finally { deadline.close() }
+  return toolFlow("timedHook", host, [parent, timing, invoke])
 }

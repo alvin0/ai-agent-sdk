@@ -1,3 +1,8 @@
+// The addon makes thousands of short-lived small allocations per agent step. The
+// host's malloc, slow on musl above all, would otherwise be a visible share.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[cfg(feature = "companion-a2a")]
 pub mod a2a;
 pub mod agent_mode;
@@ -87,7 +92,7 @@ fn binding_error(error: impl std::fmt::Display) -> Error {
 #[napi(js_name = "nativeSdkAbi")]
 pub fn native_sdk_abi(package: String) -> u32 {
     match package.as_str() {
-        "core" => 981,
+        "core" => 982,
         "protocol-responses" if cfg!(feature = "wire-responses") => 4,
         "protocol-openai-chat-completions" if cfg!(feature = "wire-openai-chat-completions") => 5,
         "protocol-anthropic-messages" if cfg!(feature = "wire-anthropic-messages") => 3,

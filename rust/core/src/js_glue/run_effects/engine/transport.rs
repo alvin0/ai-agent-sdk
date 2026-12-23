@@ -20,10 +20,10 @@ impl<J: Js> Run<J> {
         j.set_static(timing, "transport", &receipt)?;
         let trace = j.opt_get_static(&j.get_static(&context, "correlation")?, "traceId")?;
         let [defaults, max_catalog] = j.read_slots(&state, ["defaults", "maxCatalogBytes"])?;
-        let attempt = Run {
-            js: j,
-            state: j.record_static(&[
-                ("host", self.get("host")?),
+        let attempt = Run::new(
+            j,
+            j.record_static(&[
+                ("host", self.parent("host")?),
                 ("store", store),
                 ("registration", registration),
                 ("runtime", runtime),
@@ -32,7 +32,7 @@ impl<J: Js> Run<J> {
                 ("timing", timing.clone()),
                 ("trace", trace),
             ])?,
-        };
+        );
         let callbacks = attempt.attempt_context(context)?;
         let request = j.record_static(&[
             ("options", options),

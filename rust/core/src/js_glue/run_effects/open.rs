@@ -1,6 +1,7 @@
 //! The turn snapshot is captured eagerly. Only the first pull can acquire
 //! live capabilities. No user references escape to the portable grant graph.
 use super::{Js, JsResult, Type};
+use crate::js_glue::tool_flow::spill::with_reader;
 mod bind;
 mod delivery;
 
@@ -65,7 +66,6 @@ impl<J: Js> Open<J> {
             && js.is_instance(&owner, &js.get_static(&self.ports, "History")?)?
             // int32y run-history-handle.ts:30
             && js.is_undefined(&js.call_labeled(&owner, ("imageRetentionPolicy", "owner.imageRetentionPolicy"), &[])?)
-            && !js.is_undefined(&self.call("retainedHistoryLimits", std::slice::from_ref(&owner))?)
         {
             let handle = self.call("sharedRunHistory", &[owner, history])?;
             if js.truthy(&handle) {
@@ -95,7 +95,7 @@ impl<J: Js> Open<J> {
             js.record_static(&[("conversationId", js.opt_get_static(&trace, "conversationId")?)])?,
         )?;
         let tools = if inline {
-            self.call("runSpillReader", &[catalog.catalog.clone(), self.option("spillStore")?])?
+            with_reader(js, &self.ports, catalog.catalog.clone(), self.option("spillStore")?)?
         } else {
             catalog.catalog.clone()
         };
@@ -172,6 +172,26 @@ impl<J: Js> Open<J> {
         super::engine::channel(js, &self.resources, &self.ports, &self.options)
     }
 }
+/// Capture the options now. A failure waits for the first pull of the events.
+pub(super) fn port<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let [input, purpose, host] = js.read_slots(args, ["1", "2", "3"])?;
+    let capture = || {
+        let turn = js.call_static(&host, "captureTurn", &[input, purpose])?;
+        let [value, packet] = js.read_slots(&turn, ["value", "packet"])?;
+        let tools = js.get_static(&value, "tools")?;
+        let pinned = js.call_static(&host, "pinTurnCatalog", &[tools])?;
+        js.array(&[js.string("openTurn"), packet, value, pinned, host.clone()])
+    };
+    match capture() {
+        Ok(turn) => js.variadic(&turn, |js, turn, args| {
+            let [emit, sink] = [0, 1].map(|index| args.get(index).cloned().unwrap_or_else(|| js.undefined()));
+            js.extend(&js.get_static(&turn, "4")?, &[("emit", emit), ("sink", sink)])?;
+            start(js, &turn)
+        }),
+        Err(error) => js.variadic(&js.caught(error)?, |js, error, _| Err(js.throw(error))),
+    }
+}
+
 pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let at = |k| js.get_static(args, k);
     let action = js.parse(js.string(&crate::tool::grant::host_admission(

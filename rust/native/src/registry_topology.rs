@@ -116,8 +116,8 @@ pub fn admit_programs(packet: String) -> String {
 }
 
 #[napi]
-pub fn random_draw(draw: String, uuid: bool, attempt: u32) -> Option<String> {
-    ai_agent_sdk_core::leaf::identifier::random_draw(&draw, uuid, attempt)
+pub fn random_draw(draw: String, layout: String, attempt: u32) -> Option<String> {
+    ai_agent_sdk_core::leaf::identifier::random_draw(&draw, &layout, attempt)
 }
 
 fn route_token<T>(env: Env, token: Option<T>, message: &str) -> Result<Option<T>> {

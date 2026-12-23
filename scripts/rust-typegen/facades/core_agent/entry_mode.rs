@@ -9,7 +9,6 @@ pub(super) fn mode_run_agent_answer(module: &mut Module) {
     ts_link!(module, mixed [
         [invalidateDraftAfterSteering], [keptAnswerMessage], [restoreKeptAnswer], [soleText]
     ] from "./run-agent-support.ts");
-    ts_link!(module, mixed [[matchesAnswerMarker], [stripAnswerMarker]] from "./support/marker-text.ts");
     ts_link!(module, mixed [[agentGlue]] from "./glue.ts");
     struct AnswerEventState;
     impl Declaration for AnswerEventState {
@@ -206,8 +205,6 @@ pub(super) fn mode_run_agent_answer(module: &mut Module) {
         &[
             Hook::Value("createMessage"),
             Hook::Value("soleText"),
-            Hook::Alias("matches", "matchesAnswerMarker"),
-            Hook::Alias("strip", "stripAnswerMarker"),
             Hook::Alias("keptMessage", "keptAnswerMessage"),
             Hook::Alias("restore", "restoreKeptAnswer"),
             Hook::Alias("invalidate", "invalidateDraftAfterSteering"),

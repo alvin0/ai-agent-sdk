@@ -106,7 +106,7 @@ export function rememberNodes(entries: readonly HistoryEntry[], nodes: Nodes) {
 
 // Each call visits every object of one row. Keep these loops in JS: an
 // 8,192-block message would otherwise cross into Rust for every property.
-export const graphHooks = { capturePlain, captureGraph, published, freeze,
+export const graphHooks = { capturePlain, captureGraph, freeze,
   freezeAll(objects: object[]) { for (const object of objects) Object.freeze(object) },
   snapshot: (rows: HistoryEntry[]) => Object.freeze([...rows]),
 }

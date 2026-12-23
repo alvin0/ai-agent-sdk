@@ -9,9 +9,16 @@ const HIGH_START: u16 = 0xd800;
 const LOW_START: u16 = 0xdc00;
 const LOW_END: u16 = 0xdfff;
 
+/// Most text holds no private-use character. Its lead byte settles that with
+/// one byte scan, before a full search.
+fn marked(text: &str) -> bool {
+    text.as_bytes().contains(&0xee) && text.contains(MARKER)
+}
+
 pub(crate) fn encode(input: &str) -> Cow<'_, str> {
     // Only unicode escapes and the reserved marker can require rewriting.
-    if !input.contains(MARKER) && !input.contains("\\u") {
+    let escaped = input.as_bytes().contains(&b'\\') && input.contains("\\u");
+    if !escaped && !marked(input) {
         return Cow::Borrowed(input);
     }
     let mut input = input;
@@ -90,7 +97,7 @@ fn decode_impl(output: String, join_surrogates: bool, preserve_markers: bool) ->
     } else {
         "\u{e000}"
     };
-    if !output.contains(MARKER) {
+    if !marked(&output) {
         return output;
     }
     let mut decoded = String::with_capacity(output.len());

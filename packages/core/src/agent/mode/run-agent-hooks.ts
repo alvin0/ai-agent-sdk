@@ -3,13 +3,12 @@
 import { createUserMessage } from '../../message/index.ts'
 import { agentGlue } from './glue.ts'
 import { keptAnswerOutcome } from './run-agent-support.ts'
-import { MarkerTest, matchesAnswerMarker } from './support/marker-text.ts'
 import type { TurnHooks } from '../loop/types.ts'
 import type { DeepState, RunAgentOptions } from './run-agent.ts'
 
 export { UNVERIFIED_ANSWER_LIMIT } from './run-agent-contract.ts'
 
-const hooks = () => ({ createUserMessage, keptOutcome: keptAnswerOutcome, matchesAnswerMarker, MarkerTest })
+const hooks = () => ({ createUserMessage, keptOutcome: keptAnswerOutcome })
 export function appendOrphanMarkerPrompt(history: RunAgentOptions['history']): void {
   agentGlue('orphanPrompt', [history], hooks())
 }

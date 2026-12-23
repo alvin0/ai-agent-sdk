@@ -4,9 +4,9 @@ import type { AgentRunHandle as LegacyRunHandle } from '../../agent/session-cont
 import { requireCompositionRuntime } from '../../internal/rust-host/composition.ts'
 import type { RuntimeRunReport } from '../observation/final-report.ts'
 import { projectNativeToolEvent } from './native-event.ts'
-import { publicMessage } from './public-message.ts'
+import { freezeMessage } from '../../message/index.ts'
 import type { RuntimeAgentResponse, RuntimeAgentRunHandle } from './types.ts'
-const hooks = { publicMessage, projectNativeToolEvent, asyncGeneratorPrototype: Object.getPrototypeOf((async function* () {}).prototype) }
+const hooks = { freezeMessage, projectNativeToolEvent, asyncGeneratorPrototype: Object.getPrototypeOf((async function* () {}).prototype) }
 export function runtimeHandle(source: LegacyRunHandle & {
   readonly traceId: string;
   abort(reason?: unknown): void;

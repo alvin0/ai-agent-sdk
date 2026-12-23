@@ -16,23 +16,19 @@ pub(super) fn message<J: Js>(js: J, cause: J::Value) -> JsResult<J> {
 }
 
 fn failure<J: Js>(js: J, hooks: &J::Value, key: &str, detail: J::Value) -> JsResult<J> {
+    // One call builds the public failure. The detail can hold a lone surrogate,
+    // so the host joins the texts that are chosen here.
     let part = |field: &str| js.string(label(&format!("/preparation/{key}/{field}")));
-    let text = js.call_static(hooks, "concat", &[part("prefix"), detail, part("suffix")])?;
-    let display = js.call_static(
-        hooks,
-        "concat",
-        &[js.string(label("/preparation/display")), text.clone(), js.string("")],
-    )?;
-    let error = js.record_static(&[("message", text), ("code", part("code"))])?;
-    let block = js.record_static(&[
-        ("type", js.string(label("/preparation/contentType"))),
-        ("text", display),
-    ])?;
-    js.record_static(&[
+    let texts = js.record_static(&[
         ("isError", js.boolean(flag("/preparation/isError"))),
-        ("error", error),
-        ("content", js.array(&[block])?),
-    ])
+        ("code", part("code")),
+        ("type", js.string(label("/preparation/contentType"))),
+        ("display", js.string(label("/preparation/display"))),
+        ("prefix", part("prefix")),
+        ("detail", detail),
+        ("suffix", part("suffix")),
+    ])?;
+    js.call_static(hooks, "failure", &[texts])
 }
 
 fn blocked<J: Js>(js: J, [context, policy, _]: [J::Value; 3]) -> JsResult<J> {
@@ -46,8 +42,7 @@ fn blocked<J: Js>(js: J, [context, policy, _]: [J::Value; 3]) -> JsResult<J> {
     })
 }
 
-fn classify<J: Js>(js: J, options: &J::Value, tool: &J::Value, context: &J::Value) -> JsResult<J> {
-    let args = js.get_static(context, "args")?;
+fn classify<J: Js>(js: J, options: &J::Value, tool: &J::Value, [context, args]: [&J::Value; 2]) -> JsResult<J> {
     let policies = js.get_static(options, "interceptors")?;
     if !js.nullish(&policies)
         && js.truthy(&js.call_static(
@@ -62,7 +57,11 @@ fn classify<J: Js>(js: J, options: &J::Value, tool: &J::Value, context: &J::Valu
         return Ok(js.string(label("/preparation/unclassified")));
     }
     // int32y preparation-effects.ts:35
-    let mode = match js.call_labeled(tool, ("isConcurrencySafe", "tool.isConcurrencySafe"), &[args]) {
+    let mode = match js.call_labeled(
+        tool,
+        ("isConcurrencySafe", "tool.isConcurrencySafe"),
+        std::slice::from_ref(args),
+    ) {
         Ok(v) if js.equal(&v, &js.boolean(true)) => "parallel",
         Ok(_) => "exclusive",
         Err(error) => {
@@ -109,39 +108,17 @@ fn arguments<J: Js>(
     }
 }
 
-pub(super) fn effects<J: Js>(js: J, [options, hooks, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
-    let read = |key| js.get_static(&options, key);
-    let catalog = read("catalog")?;
-    let request = read("call")?;
-    let position = read("position")?;
-    let signal = read("signal")?;
-    let parent = read("parentCallId")?;
-    let logger = read("logger")?;
-    let name = js.get_static(&request, "toolName")?;
-    let id = js.get_static(&request, "callId")?;
-    let raw = js.get_static(&request, "rawArguments")?;
+pub(super) fn effects<J: Js>(js: J, [request, hooks, _]: [J::Value; 3]) -> JsResult<J> {
+    let [options, catalog, name, raw, build] = js.read_slots(&request, ["0", "1", "2", "3", "4"])?;
     // int32y preparation-effects.ts:44
     let tool = js.call_labeled(&catalog, ("get", "catalog.get"), std::slice::from_ref(&name))?;
     let result = if js.is_undefined(&tool) {
-        Err(failure(js, &hooks, "missing", name.clone())?)
+        Err(failure(js, &hooks, "missing", name)?)
     } else {
-        arguments(js, &hooks, (&options, &tool), raw.clone())?
+        arguments(js, &hooks, (&options, &tool), raw)?
     };
-    let context = js.call_static(&hooks, "position", &[position])?;
     let args = result.as_ref().ok().cloned().unwrap_or_else(|| js.undefined());
-    for (key, value) in [
-        ("callId", id),
-        ("toolName", name),
-        ("tool", tool.clone()),
-        ("rawArguments", raw),
-        ("args", args),
-        ("signal", signal),
-    ] {
-        js.set_static(&context, key, &value)?;
-    }
-    optional(js, &context, "parentCallId", parent)?;
-    optional(js, &context, "logger", logger)?;
+    let context = js.invoke(&build, &js.undefined(), &[tool.clone(), args.clone()])?;
     if let Err(error) = result {
         return js.record_static(&[
             ("options", options),
@@ -150,7 +127,7 @@ pub(super) fn effects<J: Js>(js: J, [options, hooks, _]: [J::Value; 3]) -> JsRes
             ("mode", js.string(label("/preparation/blocked"))),
         ]);
     }
-    let mode = classify(js, &options, &tool, &context)?;
+    let mode = classify(js, &options, &tool, [&context, &args])?;
     js.record_static(&[("options", options), ("context", context), ("mode", mode)])
 }
 
@@ -167,7 +144,6 @@ pub(in crate::js_glue) fn call<J: Js>(js: J, input: [J::Value; 3]) -> JsResult<J
 }
 
 pub(super) fn prepare<J: Js>(js: J, [request, tool, parse_json]: [J::Value; 3]) -> JsResult<J, Prepared<J::Value>> {
-    js.prefer_named_properties();
     let reject = |key, detail| {
         js.record_static(&[("error", js.record_static(&[(key, detail)])?)])
             .map(Prepared::Object)
@@ -246,7 +222,7 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
     if !cancel {
         // int32y tool-arguments.ts:48
         match js.opt_call_labeled(&get("tool")?, ("meta", "tool.meta"), &[js.undefined(), get("args")?]) {
-            Ok(meta) => js.define(&result, "meta", &meta)?,
+            Ok(meta) => js.extend(&result, &[("meta", meta.clone())])?,
             Err(error) => {
                 js.caught(error)?;
             }

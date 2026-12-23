@@ -9,7 +9,7 @@ impl<J: Js> Live<J> {
         let shared = live.get("shared")?;
         let object = js.global_value("Object")?;
         let surface = if js.nullish(&shared) {
-            let proto = js.get_static(&js.get(&live.team.host, "AgentTeam")?, "prototype")?;
+            let proto = js.get_static(&js.get_static(&live.team.host, "AgentTeam")?, "prototype")?;
             let instance = js.call_static(&object, "create", &[proto])?;
             js.call_static(&object, "assign", &[instance, actions.clone()])?
         } else {
@@ -27,7 +27,7 @@ impl<J: Js> Live<J> {
         }
         if js.equal(&lease, &js.string("create")) {
             let limit = js.record_static(&[("value", js.get_static(&binding, "limit")?)])?;
-            js.call(
+            js.call_static(
                 &object,
                 "defineProperty",
                 &[surface.clone(), js.string("messageByteLimit"), limit],
@@ -153,7 +153,7 @@ impl<J: Js> Live<J> {
                 ],
             )?;
         }
-        self.call("forget", std::slice::from_ref(&member))?;
+        self.forget(std::slice::from_ref(&member))?;
         self.method("team", "remove", &[member])?;
         Ok(js.undefined())
     }
@@ -188,7 +188,11 @@ impl<J: Js> super::Team<J> {
                 break;
             }
             let pair = js.get_static(&row, "value")?;
-            js.call_static(actions, "attach", &[js.get(&pair, "0")?, js.get(&pair, "1")?])?;
+            js.call_static(
+                actions,
+                "attach",
+                &[js.get_static(&pair, "0")?, js.get_static(&pair, "1")?],
+            )?;
         }
         Ok(())
     }

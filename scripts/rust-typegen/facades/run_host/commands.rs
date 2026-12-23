@@ -57,7 +57,7 @@ const RECORDS: &[(&str, Fields)] = &[
             ("resolveProgramContexts?", "true | undefined"),
             (
                 "programs?",
-                "ReturnType<typeof import('./run-program-capabilities.ts').programConfig>",
+                "ReturnType<typeof import('./run-program-capabilities.ts').admitEntry>[\"plan\"][\"programs\"]",
             ),
             ("strictInput?", "{ image?: boolean; document?: boolean } | undefined"),
             ("structuredOutput?", "true | undefined"),

@@ -206,12 +206,11 @@ export function captureModelTarget(value: unknown, allowRouteOnly: true): RouteT
 }
 
 pub(super) fn native_event(module: &mut Module) {
-    link(module, false, &[Value("publicContent")], "./public-message.ts");
     link(module, false, &[Type("NativeToolCallBlock")], "../../message/content.ts");
     link(module, false, &[Type("JsonValue")], "../../primitives/index.ts");
     link(module, false, &[Value("cloneJsonValue")], "../common/json-data.ts");
     link(module, false, &[Value("requireCompositionRuntime")], "../../internal/rust-host/composition.ts");
-    hook_factory(module, &["publicContent", "cloneJsonValue"]);
+    hook_factory(module, &["cloneJsonValue"]);
     verbatim(module, "export interface ProjectedNativeToolEvent {
   readonly type: 'assistant-native-tool'
   readonly callId: string

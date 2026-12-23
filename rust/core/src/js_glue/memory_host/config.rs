@@ -82,7 +82,7 @@ pub(super) fn resolve<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
     )?;
     let auto = js.opt_get_static(input, "autoCaptureObjective")?;
     let auto = if js.nullish(&auto) { js.boolean(true) } else { auto };
-    let result = js.record(&[("autoCaptureObjective", auto), ("maxInjectedChars", injected)])?;
+    let result = js.record_static(&[("autoCaptureObjective", auto), ("maxInjectedChars", injected)])?;
     js.spread(&result, limits)?;
     js.define(&result, "seed", &freeze(js, js.array(&seed)?)?)?;
     freeze(js, result)
@@ -91,7 +91,7 @@ pub(super) fn resolve<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
 fn capture<J: Js>(js: J, current: &J::Value) -> JsResult<J> {
     let item = js.object()?;
     if !js.is_undefined(&js.get_static(current, "id")?) {
-        js.set(&item, "id", &js.get_static(current, "id")?)?;
+        js.set_static(&item, "id", &js.get_static(current, "id")?)?;
     }
     for key in ["kind", "content"] {
         js.set(&item, key, &js.get_static(current, key)?)?;

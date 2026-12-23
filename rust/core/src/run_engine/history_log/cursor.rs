@@ -1,6 +1,7 @@
 //! Identify the journal changes since a turn last borrowed a shared history.
 use super::HistoryLog;
 use crate::model::Message;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(in crate::run_engine) struct Cursor {
@@ -10,9 +11,9 @@ pub(in crate::run_engine) struct Cursor {
 
 pub(in crate::run_engine) enum Transcript<'a> {
     Current,
-    Appended(Vec<&'a Message>),
+    Appended(Vec<&'a Arc<Message>>),
     Replaced {
-        messages: Vec<&'a Message>,
+        messages: Vec<&'a Arc<Message>>,
         task_changed: bool,
     },
 }
@@ -72,7 +73,9 @@ mod tests {
             }],
             extra: ExtraFields::from_iter([("id".into(), json!(id)), ("source".into(), json!({"kind": "user"}))]),
         };
-        HistoryEvent::User { message }
+        HistoryEvent::User {
+            message: message.into(),
+        }
     }
 
     #[test]

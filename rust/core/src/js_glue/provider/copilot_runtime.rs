@@ -134,7 +134,7 @@ fn rehydrate<J: Js>(js: J, hooks: &J::Value, fault: J::Value, resolver: J::Value
                 &[message, js.get_static(&fault, "code")?, details],
             )
         }
-        "TypeError" | "RangeError" => js.new_instance(&kind, &[message]),
+        "TypeError" | "RangeError" => js.named_error(&kind, message),
         "TimeoutError" => js.new_instance("DOMException", &[message, js.string(&kind)]),
         "CopilotTokenExchangeError" => {
             let detail = js.call_static(hooks, "credentialFailure", &[message, cause])?;

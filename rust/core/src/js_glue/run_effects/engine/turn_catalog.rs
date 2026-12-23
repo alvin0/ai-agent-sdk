@@ -3,6 +3,7 @@
 use super::{Args, Js, JsResult, Run};
 use crate::js_glue::callback::member;
 use crate::js_glue::iterable;
+use crate::js_glue::tool_flow::classify;
 impl<J: Js> Run<J> {
     fn custom_catalog(&self, source: &J::Value) -> JsResult<J, bool> {
         let j = self.js;
@@ -15,7 +16,7 @@ impl<J: Js> Run<J> {
                 return Ok(true);
             }
         }
-        let host = self.get("host")?;
+        let host = self.parent("host")?;
         let prototype = j.get_static(&j.get_static(&host, "ToolRegistry")?, "prototype")?;
         for (key, original) in keys.into_iter().zip(j.read_slots(&host, keys)?) {
             if !j.equal(&j.get_static(&prototype, key)?, &original) {
@@ -70,7 +71,7 @@ impl<J: Js> Run<J> {
             ("byName", names),
             ("forcedSystem", forced),
         ])?;
-        Self { js: j, state }.program_widths()
+        Self::new(j, state).program_widths()
     }
     fn request_limit(&self, request: J::Value) -> JsResult<J> {
         let j = self.js;
@@ -83,7 +84,7 @@ impl<J: Js> Run<J> {
             ("bytes", bytes),
             ("forcedSystem", forced),
         ])?;
-        Self { js: j, state }.measure_request(&request)
+        Self::new(j, state).measure_request(&request)
     }
     pub(super) fn catalog_host(&self) -> JsResult<J> {
         let j = self.js;
@@ -159,7 +160,7 @@ impl<J: Js> Run<J> {
                 let result = j.record_static(&[
                     ("tools", tools),
                     ("schemas", schemas),
-                    ("mode", self.field("host", "concurrency")?),
+                    ("mode", j.entry("tool-classify", classify)?),
                     ("allSchemas", all),
                 ])?;
                 j.spread(&result, widths)?;
@@ -197,18 +198,75 @@ impl<J: Js> Run<J> {
                     "schemas",
                     member(j, &array, "from")?(&[values()?, self.field("host", "toolSchema")?])?,
                 ),
-                ("mode", self.field("host", "concurrency")?),
+                ("mode", j.entry("tool-classify", classify)?),
             ]);
         }
         let dynamic = self.get("dynamic")?;
         if !j.is_undefined(&dynamic) {
-            return self.host("captureCatalogCapabilities", &[dynamic, signal]);
+            return self.capture_custom(dynamic, signal);
         }
         j.record_static(&[
             ("tools", j.array(&[])?),
             ("schemas", j.array(&[])?),
             ("mode", j.entry("exclusiveMode", |j, _| Ok(j.string("exclusive")))?),
         ])
+    }
+    /// Read what an application catalog offers for this request. It may answer
+    /// with a pinned catalog of its own.
+    fn capture_custom(&self, source: J::Value, signal: J::Value) -> JsResult<J> {
+        let j = self.js;
+        let pin = j.opt_call_labeled(
+            &source,
+            ("experimentalForRequest", "source.experimentalForRequest"),
+            &[signal],
+        )?;
+        let catalog = if j.nullish(&pin) { source } else { pin };
+        let mut tools = vec![];
+        iterable::for_each(j, &j.call_labeled(&catalog, ("names", "catalog.names"), &[])?, |name| {
+            let tool = j.call_labeled(&catalog, ("get", "catalog.get"), &[name])?;
+            if !j.is_undefined(&tool) {
+                tools.push(tool);
+            }
+            Ok(())
+        })?;
+        let schemas = j.call_labeled(&catalog, ("schemas", "catalog.schemas"), &[])?;
+        let state = j.record_static(&[("host", self.parent("host")?), ("catalog", catalog)])?;
+        let mode = bind_pair!(Self::new(j, state), custom_mode)?;
+        j.record_static(&[("tools", j.array(&tools)?), ("schemas", schemas), ("mode", mode)])
+    }
+    /// The built-in registry dispatches to the current callback, even after a
+    /// replacement during parsing. Custom modes keep their own receiver.
+    fn custom_mode(&self, [tool, args, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let catalog = self.get("catalog")?;
+        let method = j.get_static(&catalog, "executionMode")?;
+        if j.equal(&method, &self.field("host", "executionMode")?)
+            && let Some(current) = self.registered_tool(&catalog, &tool)?
+        {
+            return classify(j, [current, args, j.undefined()]);
+        }
+        let call = j.get_static(&method, "call")?;
+        let name = j.get_static(&tool, "name")?;
+        j.invoke(&call, &method, &[catalog, name, args])
+            .or_else(|error| j.member_failure(&call, "method.call", error))
+    }
+    fn registered_tool(&self, catalog: &J::Value, tool: &J::Value) -> JsResult<J, Option<J::Value>> {
+        let j = self.js;
+        let table = j.call_static(
+            &self.field("host", "catalogIdentities")?,
+            "get",
+            std::slice::from_ref(catalog),
+        )?;
+        if !j.is_instance(&table, &j.global_value("Map")?)? {
+            return Ok(None);
+        }
+        let current = j.call_static(&table, "get", &[j.get_static(tool, "name")?])?;
+        if j.is_undefined(&current) {
+            return Ok(None);
+        }
+        let captured = self.field("host", "captured")?;
+        let known = j.truthy(&j.call_static(&captured, "has", std::slice::from_ref(&current))?);
+        Ok(known.then_some(current))
     }
     fn merge_schemas(&self, schemas: &J::Value, program: bool, pinned: bool) -> JsResult<J> {
         let j = self.js;

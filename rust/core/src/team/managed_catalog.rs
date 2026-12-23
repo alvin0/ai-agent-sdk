@@ -1,6 +1,7 @@
 //! Tool descriptors retained by the team and projected for the current member.
 mod compatibility;
 mod forum;
+mod recent;
 use super::surface_model::{batch::batch_metadata, result_page, tools};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -97,7 +98,7 @@ impl Tool {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Schema {
     name: String,
@@ -126,7 +127,7 @@ impl Schema {
     }
 }
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Surface {
     #[default]
@@ -134,13 +135,13 @@ pub(crate) enum Surface {
     Legacy,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct WaitLimits {
     pub(crate) minimum: u32,
     pub(crate) timeout: Option<u32>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Options {
     pub(crate) eager: bool,
     pub(crate) surface: Surface,
@@ -152,6 +153,7 @@ pub(crate) struct Options {
     pub(crate) max_batch_items: u16,
 }
 
+#[derive(Clone)]
 pub(crate) struct Catalog {
     progressive: bool,
     surface: Surface,
@@ -172,7 +174,7 @@ pub(crate) enum Access {
 }
 
 impl Catalog {
-    pub(crate) fn new(options: Options, roles: &Value) -> Result<Self, serde_json::Error> {
+    fn new(options: Options, roles: &Value) -> Result<Self, serde_json::Error> {
         let compatibility = matches!(options.surface, Surface::Legacy);
         let progressive = !options.eager && !compatibility && (options.allow_spawn || options.allow_batch);
         let mut lead = Vec::new();

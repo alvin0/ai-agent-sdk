@@ -12,12 +12,12 @@ const STAGES: [&str; 6] = ["rewritesArguments", "permission", "denied", "before"
 /// Each interceptor's `name` and its defined stages, wrapped.
 pub(super) fn shield<J: Js>(js: J, hooks: &J::Value, interceptors: &J::Value) -> JsResult<J> {
     let wrap = bind_callback(js, hooks, move |[hooks, interceptor, _]| {
-        let shielded = js.record(&[("name", js.get(&interceptor, "name")?)])?;
+        let shielded = js.record_static(&[("name", js.get_static(&interceptor, "name")?)])?;
         for stage in STAGES {
             if js.is_undefined(&js.get(&interceptor, stage)?) {
                 continue;
             }
-            let state = js.record(&[
+            let state = js.record_static(&[
                 ("hooks", hooks.clone()),
                 ("interceptor", interceptor.clone()),
                 ("stage", js.string(stage)),
@@ -27,17 +27,17 @@ pub(super) fn shield<J: Js>(js: J, hooks: &J::Value, interceptors: &J::Value) ->
         }
         Ok(shielded)
     })?;
-    js.call(interceptors, "map", &[wrap])
+    js.call_static(interceptors, "map", &[wrap])
 }
 
 fn is_control<J: Js>(js: J, state: &J::Value, call: &J::Value) -> JsResult<J, bool> {
-    let name = js.get(call, "toolName")?;
-    Ok(js.truthy(&js.call(&js.get(state, "hooks")?, "isModeControl", &[name])?))
+    let name = js.get_static(call, "toolName")?;
+    Ok(js.truthy(&js.call_static(&js.get_static(state, "hooks")?, "isModeControl", &[name])?))
 }
 
 fn staged<J: Js>(js: J, state: &J::Value, args: &[J::Value]) -> JsResult<J> {
-    let stage = js.text(&js.get(state, "stage")?).unwrap_or_default();
-    let interceptor = js.get(state, "interceptor")?;
+    let stage = js.text(&js.get_static(state, "stage")?).unwrap_or_default();
+    let interceptor = js.get_static(state, "interceptor")?;
     let arg = |index: usize| args.get(index).cloned().unwrap_or_else(|| js.undefined());
     let call = arg(0);
     match stage.as_str() {
@@ -45,13 +45,13 @@ fn staged<J: Js>(js: J, state: &J::Value, args: &[J::Value]) -> JsResult<J> {
             if is_control(js, state, &call)? {
                 return Ok(js.boolean(false));
             }
-            js.call(&interceptor, "rewritesArguments", &[call])
+            js.call_static(&interceptor, "rewritesArguments", &[call])
         }
         "permission" => adopt(js, || {
             if is_control(js, state, &call)? {
                 return js.object();
             }
-            js.call(&interceptor, "permission", &[call.clone(), arg(1)])
+            js.call_static(&interceptor, "permission", &[call.clone(), arg(1)])
         }),
         "denied" => {
             let state = state.clone();
@@ -59,7 +59,7 @@ fn staged<J: Js>(js: J, state: &J::Value, args: &[J::Value]) -> JsResult<J> {
             promise(js, move |scope| async move {
                 if !is_control(js, &state, &call)? {
                     scope
-                        .wait_result(js.call(&interceptor, "denied", &[call, reason, by]))
+                        .wait_result(js.call_static(&interceptor, "denied", &[call, reason, by]))
                         .await?;
                 }
                 Ok(js.undefined())

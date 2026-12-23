@@ -70,7 +70,7 @@ pub(super) fn loop_turn_tool_warnings(module: &mut Module) {
     ts_link!(module, mixed [[createUserMessage]] from "../../../message/index.ts");
     ts_link!(module, type_only [[RunTurnOptions]] from "./types.ts");
     ts_link!(module, type_only [[modelRound]] from "./model-round.ts");
-    ts_link!(module, type_only [[ToolSuffixCycle]] from "./repetition.ts");
+    module.line("type ToolSuffixCycle = { readonly period: number; readonly repetitions: number }");
     hooks(module, TableForm::Record, &["createUserMessage"]);
     let dropped = Type::Indexed(Box::new(round_result()), Box::new(literal("droppedDuplicateCalls")));
     forward(

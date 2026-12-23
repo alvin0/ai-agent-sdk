@@ -80,7 +80,7 @@ impl<J: Js> Hooks<J> {
                 js.string(name),
                 input,
                 methods,
-                js.record(&[("opaqueErrors", js.boolean(true))])?,
+                js.record_static(&[("opaqueErrors", js.boolean(true))])?,
             ],
         );
         promise(js, |scope| async move {
@@ -96,7 +96,7 @@ impl<J: Js> Hooks<J> {
 
     fn signal(&self, signal: J::Value) -> JsResult<J> {
         if self.js.is_undefined(&signal) {
-            self.js.get(&self.scope, "signal")
+            self.js.get_static(&self.scope, "signal")
         } else {
             Ok(signal)
         }
@@ -144,7 +144,7 @@ impl<J: Js> Hooks<J> {
         invoke: impl Fn(Self, J::Value, [J::Value; 3]) -> JsResult<J> + 'static,
     ) -> JsResult<J> {
         let js = self.js;
-        let data = js.record(&[
+        let data = js.record_static(&[
             ("api", self.api.clone()),
             ("scope", self.scope.clone()),
             ("state", state.clone()),
@@ -155,10 +155,10 @@ impl<J: Js> Hooks<J> {
             invoke(
                 Self {
                     js,
-                    api: js.get(&data, "api")?,
-                    scope: js.get(&data, "scope")?,
+                    api: js.get_static(&data, "api")?,
+                    scope: js.get_static(&data, "scope")?,
                 },
-                js.get(&data, "state")?,
+                js.get_static(&data, "state")?,
                 args,
             )
         })?;
@@ -171,26 +171,26 @@ fn is<J: Js>(js: J, value: &J::Value, name: &str, text: &str) -> JsResult<J, boo
 }
 
 fn at<J: Js>(js: J, value: &J::Value, index: &J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Reflect")?, "get", &[value.clone(), index.clone()])
+    js.call_static(&js.global_value("Reflect")?, "get", &[value.clone(), index.clone()])
 }
 
 fn decision<J: Js>(js: J, output: &J::Value) -> JsResult<J> {
     if js.is_undefined(output) {
         return Ok(js.null());
     }
-    js.record(&[
-        ("decision", js.get(output, "decision")?),
-        ("reason", js.get(output, "reason")?),
+    js.record_static(&[
+        ("decision", js.get_static(output, "decision")?),
+        ("reason", js.get_static(output, "reason")?),
     ])
 }
 
 fn text<J: Js>(js: J, message: &J::Value) -> JsResult<J> {
-    let blocks = js.get(message, "content")?;
+    let blocks = js.get_static(message, "content")?;
     let mut parts = Vec::new();
     for block in js.elements(&blocks)? {
         if is(js, &block, "type", "text")? {
-            parts.push(js.get(&block, "text")?);
+            parts.push(js.get_static(&block, "text")?);
         }
     }
-    js.call(&js.array(&parts)?, "join", &[js.string("\n")])
+    js.call_static(&js.array(&parts)?, "join", &[js.string("\n")])
 }

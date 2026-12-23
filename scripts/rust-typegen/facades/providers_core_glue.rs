@@ -167,56 +167,6 @@ pub(super) fn catalog_entries(module: &mut Module) {
     ]);
 }
 
-pub(super) fn history_validation(module: &mut Module) {
-    rust_runtime(module);
-    let types = [Type("SurfaceOp"), Type("HistoryEvent"), Type("HistoryEntry"), Type("ResolvedHistoryLimits")];
-    link(module, false, &types, "./types.ts");
-    link(module, false, &[Type("HistoryAdmissionIndex")], "./validation-index.ts");
-    link(module, false, &[Type("SnapshotValidationState")], "./validation-primitives.ts");
-    link(module, false, &[Value("serializedBytes")], "./config.ts");
-    let batch = [
-        Value("cloneAndMeasureHistoryCandidate"),
-        Value("historyTextReader"),
-        Value("measureHistoryCandidate"),
-        Value("readHistorySizes"),
-    ];
-    link(module, false, &batch, "../../internal/rust-host/history-batch.ts");
-    link(module, false, &[Value("historyJournalHooks"), Value("usesNativeHistoryClone")], "./journal-indexes.ts");
-    verbatim(module, "export { validateHistoryEvent } from './validation-events.ts'
-const candidateHooks = { serializedBytes, historyJournalHooks, measureHistoryCandidate, cloneAndMeasureHistoryCandidate }");
-    let run = |name, params, result, action| {
-        Surface::new(name, params, result, action)
-            .bridge("requireRustRuntime", "coreJsGlue")
-            .operation("historyValidation")
-            .layout(ACTION_PARAMS, None)
-    };
-    let entries = ("entries", "readonly HistoryEntry[]");
-    let limits = ("limits", "ResolvedHistoryLimits");
-    let entry = ("entry", "HistoryEntry");
-    let state = ("state", "SnapshotValidationState");
-    let candidate = &[("seq", "number"), ("event", "HistoryEvent"), ("surfaceOp", "SurfaceOp"), limits];
-    let surface = &[
-        ("op", "SurfaceOp"),
-        ("nextSeq", "number"),
-        ("visible?", "HistoryAdmissionIndex"),
-        ("replacementCarriesMessage = true", "boolean"),
-    ];
-    let clone = "{ readonly entry: HistoryEntry; readonly bytes: number }";
-    surfaces(module, vec![
-        run("snapshotEntries", &[("value", "unknown"), ("maxEntries", "number")], "readonly HistoryEntry[]", "snapshot"),
-        run("assertEntriesWithinLimits", &[entries, limits], "number", "limits").extra(&["readHistorySizes"]),
-        run("cloneHistoryCandidate", candidate, clone, "candidate").extra(&["candidateHooks"]),
-        run("emptyValidationState", &[], "SnapshotValidationState", "empty"),
-        run("cloneValidationState", &[state], "SnapshotValidationState", "clone"),
-        run("validateEntries", &[entries], "SnapshotValidationState", "entries")
-            .extra(&["usesNativeHistoryClone()", "historyTextReader"]),
-        run("admitHistoryEntry", &[entry, state], "void", "admit").extra(&["usesNativeHistoryClone()"]),
-        run("updateVisibleMessages", &[entry, ("visible", "HistoryAdmissionIndex")], "void", "visible"),
-        run("messageOfHistoryEvent", &[("event", "HistoryEvent")], "boolean", "hasMessage"),
-        run("validateSurfaceOp", surface, "void", "surface"),
-    ]);
-}
-
 pub(super) fn accounting_usage(module: &mut Module) {
     let observation = [Value("addUsageCounters"), Type("ModelCallReport"), Type("SafeErrorRecord"), Type("UsageCounters")];
     link(module, false, &observation, "../../observation/index.ts");

@@ -1610,7 +1610,7 @@ pub(super) fn project(module: &mut Module) {
         module,
         &[],
         &[(
-            &["messageKinds", "readHistoryMessages", "replayHistory"],
+            &["replayHistory"],
             "../../internal/rust-host/history-batch.ts",
         )],
         &[
@@ -1632,8 +1632,8 @@ pub(super) fn project(module: &mut Module) {
     module.line("export function isStoredHistorySurface(surface: readonly HistorySurfaceNode[]): boolean {");
     module.line("  return capturedSurfaces.has(surface)");
     module.line("}");
-    module.line("export function projectStoredMessages(entries: readonly HistoryEntry[], hasReplacement: boolean): readonly Message[] {");
-    module.line("  const messages = hasReplacement ? replayHistory(entries, false) : Object.freeze(readHistoryMessages(entries, messageKinds))");
+    module.line("export function projectStoredMessages(entries: readonly HistoryEntry[], _hasReplacement: boolean): readonly Message[] {");
+    module.line("  const messages = replayHistory(entries, false)");
     module.line("  capturedMessages.add(messages)");
     module.line("  return messages");
     module.line("}");
@@ -2222,7 +2222,6 @@ pub(super) fn run_agent_hooks(module: &mut Module) {
             (&["createUserMessage"], "../../message/index.ts"),
             (&["agentGlue"], "./glue.ts"),
             (&["keptAnswerOutcome"], "./run-agent-support.ts"),
-            (&["MarkerTest", "matchesAnswerMarker"], "./support/marker-text.ts"),
         ],
         &[
             (&["TurnHooks"], "../loop/types.ts"),
@@ -2242,8 +2241,6 @@ pub(super) fn run_agent_hooks(module: &mut Module) {
         &[
             "createUserMessage",
             "keptOutcome: keptAnswerOutcome",
-            "matchesAnswerMarker",
-            "MarkerTest",
         ],
     );
     const HISTORY: (&str, &str) = ("history", "RunAgentOptions['history']");
@@ -3339,7 +3336,6 @@ pub(super) fn dispatch_preparation(module: &mut Module) {
         module,
         &[],
         &[
-            (&["repeatKey"], "./repetition.ts"),
             (&["createRepeatRecovery"], "./repeat-recovery.ts"),
             (&["turnBudgetTokens"], "./report-budget.ts"),
             (&["agentPolicy"], "../../../internal/rust-host/agent-policy.ts"),
@@ -3369,7 +3365,7 @@ pub(super) fn dispatch_preparation(module: &mut Module) {
     }
     hook_factory(
         module,
-        &["repeatKey", "createRepeatRecovery", "turnBudgetTokens", "agentPolicy"],
+        &["createRepeatRecovery", "turnBudgetTokens", "agentPolicy"],
     );
     for line in [
         "export function prepareDispatch(ctx: Context, round: RoundResult): PreparedDispatch {",
@@ -3412,7 +3408,7 @@ pub(super) fn integration_evidence(module: &mut Module) {
 }
 
 pub(super) fn platform_adapter(module: &mut Module) {
-    link(module, false, &[Value("readClock"), Value("randomIdentifier")], "../internal/rust-host/platform-effects.ts");
+    link(module, false, &[Value("readClock"), Value("randomDraw")], "../internal/rust-host/platform-effects.ts");
     header(
         module,
         &[],
@@ -3446,8 +3442,8 @@ pub(super) fn platform_adapter(module: &mut Module) {
         "  requireRustRuntime().coreJsGlue('platformAdapter', [action, input, hooks]) as T",
         "",
         "/** Advanced standalone entrypoints share ID generation without allocating a runtime. */",
-        "export function systemRandomHex(bytes: number): string { return bytes === 8 || bytes === 16 ? randomIdentifier(bytes, false) : platform('randomHex', bytes) }",
-        "export function systemRandomId(): string { return randomIdentifier(16, true) }",
+        "export function systemRandomHex(bytes: number): string { return bytes === 8 || bytes === 16 ? randomDraw(bytes, 'hex') : platform('randomHex', bytes) }",
+        "export function systemRandomId(): string { return randomDraw(16, 'uuid') }",
         "export function systemMonotonicNow(): number { return readClock() }",
         "",
         "/** Validate and capture the Universal baseline without constructing resources or reading plugins. */",

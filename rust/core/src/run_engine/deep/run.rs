@@ -85,9 +85,9 @@ pub(in crate::run_engine) fn changes_objective(message: &crate::model::Message) 
 impl AgentRun {
     pub(in crate::run_engine) fn reconcile_objective<'a>(
         &mut self,
-        messages: impl IntoIterator<Item = &'a crate::model::Message>,
+        messages: impl IntoIterator<Item = &'a std::sync::Arc<crate::model::Message>>,
     ) -> Result<(), Fault> {
-        if messages.into_iter().any(changes_objective) {
+        if messages.into_iter().any(|message| changes_objective(message)) {
             self.note_pending_objective()?;
         }
         Ok(())

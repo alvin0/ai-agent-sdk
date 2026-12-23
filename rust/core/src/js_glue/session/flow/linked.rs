@@ -12,9 +12,9 @@ impl<J: Js> Flow<J> {
             return Err(js.error("TypeError", "Missing memory operation"));
         };
         let op = js.text(key).unwrap_or_default();
-        let closed = js.invoke(&js.get(state, "closed")?, &js.undefined(), &[])?;
+        let closed = js.invoke(&js.get_static(state, "closed")?, &js.undefined(), &[])?;
         let linked = js.is_undefined(&closed);
-        let port = if linked { js.get(state, "port")? } else { closed };
+        let port = if linked { js.get_static(state, "port")? } else { closed };
         let args = if op == "items" { &[][..] } else { tail };
         let value = if linked {
             self.memory_port(&port, &op, args)?
@@ -30,19 +30,19 @@ impl<J: Js> Flow<J> {
         };
         match op.as_str() {
             "items" => {
-                let pair = js.array(&[js.get(&value, "items")?, js.get(state, "published")?])?;
+                let pair = js.array(&[js.get_static(&value, "items")?, js.get_static(state, "published")?])?;
                 let items = crate::js_glue::session_memory::published(js, &pair)?;
                 self.h("republish", &[state.clone(), items])
             }
             "forget" if js.truthy(&value) => {
-                js.call(&js.get(state, "published")?, "delete", args)?;
+                js.call_static(&js.get_static(state, "published")?, "delete", args)?;
                 Ok(value)
             }
             "store" | "capture" if !js.nullish(&value) => {
-                js.call(
-                    &js.get(state, "published")?,
+                js.call_static(
+                    &js.get_static(state, "published")?,
                     "set",
-                    &[js.get(&value, "id")?, value.clone()],
+                    &[js.get_static(&value, "id")?, value.clone()],
                 )?;
                 Ok(value)
             }

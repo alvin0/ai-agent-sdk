@@ -1,33 +1,36 @@
 use super::{Flow, Js, JsResult};
+use crate::js_glue::tool_flow::spill::with_reader;
 
 impl<J: Js> Flow<J> {
     pub(super) fn registered(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let extra = js.get(&js.get(owner, "options")?, "tools")?;
+        let extra = js.get_static(&js.get_static(owner, "options")?, "tools")?;
         let source = self.field(owner, "catalog")?;
         let tools = if js.equal(&source, &js.string("effective")) {
-            let catalog = js.call(owner, "effectiveCatalog", &[])?;
+            let catalog = js.call_static(owner, "effectiveCatalog", &[])?;
             let table = self.h("registryTable", std::slice::from_ref(&catalog))?;
             if js.truthy(&catalog) && !js.truthy(&table) {
                 return self.fail("catalog");
             }
             if js.truthy(&table) {
-                js.call(&js.global_value("Array")?, "from", &[js.call(&table, "values", &[])?])?
+                js.call_static(
+                    &js.global_value("Array")?,
+                    "from",
+                    &[js.call_static(&table, "values", &[])?],
+                )?
             } else {
                 js.array(&[])?
             }
         } else {
-            let tools = js.get(&js.get(owner, "definition")?, "tools")?;
+            let tools = js.get_static(&js.get_static(owner, "definition")?, "tools")?;
             if js.equal(&source, &js.string("extended")) {
-                js.call(&tools, "concat", &[extra])?
+                js.call_static(&tools, "concat", &[extra])?
             } else {
                 tools
             }
         };
-        self.h(
-            "runSpillReader",
-            &[tools, js.get(&js.get(owner, "options")?, "spillStore")?],
-        )
+        let store = js.get_static(&js.get_static(owner, "options")?, "spillStore")?;
+        with_reader(js, &self.host, tools, store)
     }
     pub(super) fn skills(&self, owner: &J::Value, tools: &J::Value) -> JsResult<J> {
         let js = self.js;
@@ -38,7 +41,7 @@ impl<J: Js> Flow<J> {
         for tool in js.elements(tools)? {
             names.push(
                 if js.truthy(&self.h("isGeneratedControl", std::slice::from_ref(&tool))?) {
-                    js.get(&tool, "name")?
+                    js.get_static(&tool, "name")?
                 } else {
                     js.null()
                 },
@@ -53,7 +56,7 @@ impl<J: Js> Flow<J> {
         }
         let mut selected = Vec::new();
         for key in js.elements(&slots)? {
-            let tool = js.call(&js.global_value("Reflect")?, "get", &[tools.clone(), key])?;
+            let tool = js.call_static(&js.global_value("Reflect")?, "get", &[tools.clone(), key])?;
             if !js.truthy(&tool) {
                 return self.fail("toolSlot");
             }
@@ -64,41 +67,45 @@ impl<J: Js> Flow<J> {
     pub(super) fn capture(&self, owner: &J::Value, restored: J::Value) -> JsResult<J> {
         let js = self.js;
         let tools = self.registered(owner)?;
-        let inputs = self.session_inputs(&js.get(owner, "options")?)?;
-        let hooks = js.get(&inputs, "lifecycleHooks")?;
+        let inputs = self.session_inputs(&js.get_static(owner, "options")?)?;
+        let hooks = js.get_static(&inputs, "lifecycleHooks")?;
         let lifecycle = if js.is_undefined(&hooks) {
             js.undefined()
         } else {
             self.h("captureLifecycle", &[hooks])?
         };
-        let options = js.record(&[("lifecycle", lifecycle.clone())])?;
+        let options = js.record_static(&[("lifecycle", lifecycle.clone())])?;
         js.spread(&options, restored)?;
         let config = self.h(
             "sessionConfig",
             &[
                 owner.clone(),
                 tools.clone(),
-                js.get(&self.host, "ownedSessionBroker")?,
-                js.get(&self.host, "maintenanceConfig")?,
-                js.get(&self.host, "managedSkills")?,
+                js.get_static(&self.host, "ownedSessionBroker")?,
+                js.get_static(&self.host, "maintenanceConfig")?,
+                js.get_static(&self.host, "managedSkills")?,
                 options,
             ],
         )?;
-        js.record(&[("tools", tools), ("lifecycle", lifecycle), ("configuration", config)])
+        js.record_static(&[("tools", tools), ("lifecycle", lifecycle), ("configuration", config)])
     }
     pub(super) fn project(&self, tools: &J::Value) -> JsResult<J> {
-        self.js.call(tools, "map", &[self.js.get(&self.host, "toolSchema")?])
+        self.js
+            .call_static(tools, "map", &[self.js.get_static(&self.host, "toolSchema")?])
     }
-    pub(super) fn surface(&self, owner: &J::Value, tools: &J::Value, native: J::Value) -> JsResult<J> {
+    pub(super) fn surface(
+        &self,
+        owner: &J::Value,
+        profile: &J::Value,
+        (tools, native): (&J::Value, J::Value),
+    ) -> JsResult<J, [J::Value; 3]> {
         let js = self.js;
         let native = if js.is_undefined(&native) {
-            js.get(&js.get(owner, "definition")?, "nativeTools")?
+            js.get_static(&js.get_static(owner, "definition")?, "nativeTools")?
         } else {
             native
         };
-        let profile = self.profile(owner)?;
-        let surface = js.get(&profile, "surface")?;
-        let interactive = js.get(&profile, "interactive")?;
+        let [surface, interactive] = js.read_slots(profile, ["surface", "interactive"])?;
         self.project_surface(surface, interactive, (tools, native))
     }
 }

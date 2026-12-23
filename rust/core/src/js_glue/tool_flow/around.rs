@@ -5,7 +5,6 @@ fn interrupted<J: Js>(js: J, work: &J::Value) -> JsResult<J, bool> {
 }
 
 pub(super) fn dispatch<J: Js>(js: J, [owner, action, work]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     if interrupted(js, &work)? {
         return Ok(js.undefined());
     }
@@ -14,7 +13,7 @@ pub(super) fn dispatch<J: Js>(js: J, [owner, action, work]: [J::Value; 3]) -> Js
     match kind.as_str() {
         "invoke" => {
             let callback = at(js, &js.get_object_static(&owner, "policies")?, &get("policy")?)?;
-            let hook = js.opt_get(&callback, "around")?;
+            let hook = js.opt_get_static(&callback, "around")?;
             if js.is_undefined(&hook) {
                 return Err(js.error("Error", missing("around")));
             }
@@ -85,7 +84,6 @@ pub(super) fn reserve<J: Js>(js: J, [request, _, _]: [J::Value; 3]) -> JsResult<
 }
 
 pub(super) fn post<J: Js>(js: J, [owner, row, work]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     if interrupted(js, &work)? {
         return Ok(js.undefined());
     }
@@ -209,7 +207,6 @@ fn expired<J: Js>(js: J, state: &J::Value, failure: Option<J::Value>) -> JsResul
 }
 
 pub(super) fn watch<J: Js>(js: J, [owner, state, timer]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let work = js.record_static(&[
         ("root", js.get_static(&state, "root")?),
         ("pending", js.new_instance("Set", &[])?),

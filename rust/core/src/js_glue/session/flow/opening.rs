@@ -8,14 +8,14 @@ pub(super) struct Open<V> {
 impl<J: Js> Flow<J> {
     pub(super) fn attach(&self, owner: &J::Value, admit: J::Value) -> JsResult<J> {
         let js = self.js;
-        let definition = js.get(owner, "definition")?;
-        let options = js.get(owner, "options")?;
-        let team = js.record(&[
+        let definition = js.get_static(owner, "definition")?;
+        let options = js.get_static(owner, "options")?;
+        let team = js.record_static(&[
             ("owner", self.map("states", "has", std::slice::from_ref(owner))?),
-            ("running", js.get(owner, "isRunning")?),
+            ("running", js.get_static(owner, "isRunning")?),
             ("supported", js.boolean(true)),
         ])?;
-        let facts = js.record(&[
+        let facts = js.record_static(&[
             ("open", self.opening(owner, (false, false, false), team)?),
             ("existing", js.boolean(false)),
             ("closed", self.map("closed", "has", std::slice::from_ref(owner))?),
@@ -32,14 +32,14 @@ impl<J: Js> Flow<J> {
         }
         let state = self.begin(
             owner,
-            js.get(&js.get(&entry, "grant")?, "open")?,
+            js.get_static(&js.get_static(&entry, "grant")?, "open")?,
             Open {
                 direct: None,
                 admit,
                 resumed: js.undefined(),
             },
         )?;
-        js.set(&state, "team", &js.boolean(true))?;
+        js.set_static(&state, "team", &js.boolean(true))?;
         Ok(js.undefined())
     }
     pub(super) fn restore(&self, definition: J::Value, options: J::Value, create: J::Value) -> JsResult<J> {
@@ -58,31 +58,32 @@ impl<J: Js> Flow<J> {
         if !js.truthy(&entry) {
             return Ok(js.undefined());
         }
-        let snapshot = js.get(&options, "snapshot")?;
+        let snapshot = js.get_static(&options, "snapshot")?;
         let config = js.object()?;
         js.copy_except(&config, &options, &["snapshot"])?;
         self.h(
             "validateSessionSnapshot",
             &[
                 snapshot.clone(),
-                js.get(&definition, "id")?,
-                js.get(&js.get(&definition, "skillOptions")?, "maxSkills")?,
+                js.get_static(&definition, "id")?,
+                js.get_static(&js.get_static(&definition, "skillOptions")?, "maxSkills")?,
             ],
         )?;
-        js.set(&config, "conversationId", &js.get(&snapshot, "conversationId")?)?;
+        js.set_static(&config, "conversationId", &js.get_static(&snapshot, "conversationId")?)?;
         let owner = js.invoke(&create, &js.undefined(), &[config])?;
-        let skills = js.get(&snapshot, "skills")?;
-        let pending = if !js.nullish(&skills) && js.truthy(&js.get(&js.get(&skills, "activated")?, "length")?) {
-            self.h(
-                "captureResumedSkillActivations",
-                &[js.get(&snapshot, "skills")?, js.get(&owner, "skills")?],
-            )?
-        } else {
-            js.undefined()
-        };
-        let direct = js.record(&[("engine", js.get(&self.runtime, "AgentSessionEngine")?)])?;
+        let skills = js.get_static(&snapshot, "skills")?;
+        let pending =
+            if !js.nullish(&skills) && js.truthy(&js.get_static(&js.get_static(&skills, "activated")?, "length")?) {
+                self.h(
+                    "captureResumedSkillActivations",
+                    &[js.get_static(&snapshot, "skills")?, js.get_static(&owner, "skills")?],
+                )?
+            } else {
+                js.undefined()
+            };
+        let direct = js.record_static(&[("engine", js.get_static(&self.runtime, "AgentSessionEngine")?)])?;
         let open = self.opening(&owner, (false, false, true), js.undefined())?;
-        let receipt = self.h("sessionBinding", &[js.record(&[("open", open)])?])?;
+        let receipt = self.h("sessionBinding", &[js.record_static(&[("open", open)])?])?;
         let state = self.begin(
             &owner,
             receipt,
@@ -93,7 +94,7 @@ impl<J: Js> Flow<J> {
             },
         )?;
         if !js.is_undefined(&pending) {
-            js.set(&state, "pendingSkills", &pending)?;
+            js.set_static(&state, "pendingSkills", &pending)?;
         }
         Ok(owner)
     }
@@ -109,27 +110,35 @@ impl<J: Js> Flow<J> {
         if !js.truthy(&grant) || !js.truthy(&state) {
             return self.fail("managed");
         }
-        let original = js.get(&owner, "options")?;
-        js.set(&state, "managedConfiguration", &original)?;
+        let original = js.get_static(&owner, "options")?;
+        js.set_static(&state, "managedConfiguration", &original)?;
         let object = js.global_value("Object")?;
-        let descriptors = js.call(&object, "getOwnPropertyDescriptors", &[original])?;
-        let desc = |v| js.record(&[("value", v), ("enumerable", js.boolean(true))]);
-        js.set(&descriptors, "tools", &desc(js.call(&owner, "effectiveCatalog", &[])?)?)?;
-        let exposed = js.record(&[
+        let descriptors = js.call_static(&object, "getOwnPropertyDescriptors", &[original])?;
+        let desc = |v| js.record_static(&[("value", v), ("enumerable", js.boolean(true))]);
+        js.set_static(
+            &descriptors,
+            "tools",
+            &desc(js.call_static(&owner, "effectiveCatalog", &[])?)?,
+        )?;
+        let exposed = js.record_static(&[
             ("team", team),
             ("name", name),
-            ("role", js.get(&grant, "role")?),
-            ("tools", js.get(&grant, "tools")?),
+            ("role", js.get_static(&grant, "role")?),
+            ("tools", js.get_static(&grant, "tools")?),
             ("instructions", instructions),
         ])?;
-        js.set(&descriptors, "team", &desc(js.freeze_object(exposed)?)?)?;
-        let options = js.freeze_object(js.call(&object, "defineProperties", &[js.object()?, descriptors])?)?;
-        js.call(
+        js.set_static(&descriptors, "team", &desc(js.freeze_object(exposed)?)?)?;
+        let options = js.freeze_object(js.call_static(&object, "defineProperties", &[js.object()?, descriptors])?)?;
+        js.call_static(
             &object,
             "defineProperty",
-            &[owner.clone(), js.string("options"), js.record(&[("value", options)])?],
+            &[
+                owner.clone(),
+                js.string("options"),
+                js.record_static(&[("value", options)])?,
+            ],
         )?;
-        self.replace_profile(&owner, js.get(&state, "managedConfiguration")?)?;
+        self.replace_profile(&owner, js.get_static(&state, "managedConfiguration")?)?;
         Ok(js.undefined())
     }
 }
@@ -139,21 +148,21 @@ impl<J: Js> Flow<J> {
         let Open { direct, admit, resumed } = open;
         let js = self.js;
         self.install_profile(owner, &opened)?;
-        let team = js.get(&opened, "team")?;
+        let team = js.get_static(&opened, "team")?;
         if js.truthy(&team) && !self.flag(&team, "admit")? {
             return self.fail("team");
         }
 
-        let attachment = js.get(&opened, "attachment")?;
+        let attachment = js.get_static(&opened, "attachment")?;
         let exposed = if self.is(&attachment, "memory", "defer")? {
             js.undefined()
         } else {
-            js.get(owner, "memory")?
+            js.get_static(owner, "memory")?
         };
-        let history = js.get(owner, "currentHistory")?;
+        let history = js.get_static(owner, "currentHistory")?;
         let restore = |source, key, v| {
             if self.is(&attachment, source, "owner")? {
-                js.call(v, "snapshot", &[])
+                js.call_static(v, "snapshot", &[])
             } else {
                 js.opt_get(&resumed, key)
             }
@@ -162,7 +171,7 @@ impl<J: Js> Flow<J> {
         let memory = restore("memorySource", "memory", &exposed)?;
         let captured = self.capture(
             owner,
-            js.record(&[
+            js.record_static(&[
                 (
                     "resumed",
                     if js.is_undefined(&resumed) {
@@ -175,7 +184,7 @@ impl<J: Js> Flow<J> {
                 ("history", saved),
             ])?,
         )?;
-        let config = js.get(&captured, "configuration")?;
+        let config = js.get_static(&captured, "configuration")?;
         let transport = if let Some(binding) = direct {
             self.make_transport(binding, config)?
         } else {
@@ -187,11 +196,11 @@ impl<J: Js> Flow<J> {
     }
     fn install(&self, owner: &J::Value, opened: &J::Value, (transport, captured): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.js;
-        let profile = js.get(opened, "profile")?;
-        let team = js.get(opened, "team")?;
+        let profile = js.get_static(opened, "profile")?;
+        let team = js.get_static(opened, "team")?;
         let spec = js.get(
             &profile,
-            if js.is_undefined(&js.get(&transport, "instructions")?) {
+            if js.is_undefined(&js.get_static(&transport, "instructions")?) {
                 "system"
             } else {
                 "supplied"
@@ -199,30 +208,37 @@ impl<J: Js> Flow<J> {
         )?;
         let external = self.flag(&spec, "external")?;
         let system = if external {
-            js.get(&spec, "placeholder")?
+            js.get_static(&spec, "placeholder")?
         } else {
-            self.render(owner, js.get(&transport, "instructions")?, &js.get(&spec, "source")?)?
+            self.render(
+                owner,
+                &profile,
+                (
+                    js.get_static(&transport, "instructions")?,
+                    &js.get_static(&spec, "source")?,
+                ),
+            )?
         };
-        let state = js.record(&[
-            ("engine", js.get(&transport, "engine")?),
-            ("drive", js.get(&transport, "drive")?),
+        let state = js.record_static(&[
+            ("engine", js.get_static(&transport, "engine")?),
+            ("drive", js.get_static(&transport, "drive")?),
         ])?;
         if self.flag(&transport, "openObserved")? {
-            js.set(&state, "openObserved", &js.get(&transport, "openObserved")?)?;
+            js.set_static(&state, "openObserved", &js.get_static(&transport, "openObserved")?)?;
         }
-        js.set(&state, "system", &system)?;
-        js.set(&state, "tools", &js.get(&captured, "tools")?)?;
-        js.set(&state, "toolSlots", &js.get(&transport, "toolSlots")?)?;
-        js.set(&state, "lifecycle", &js.get(&captured, "lifecycle")?)?;
-        js.set(&state, "hasSkills", &js.get(&profile, "skills")?)?;
+        js.set_static(&state, "system", &system)?;
+        js.set_static(&state, "tools", &js.get_static(&captured, "tools")?)?;
+        js.set_static(&state, "toolSlots", &js.get_static(&transport, "toolSlots")?)?;
+        js.set_static(&state, "lifecycle", &js.get_static(&captured, "lifecycle")?)?;
+        js.set_static(&state, "hasSkills", &js.get_static(&profile, "skills")?)?;
         if external {
-            js.set(&state, "externalTeamInstructions", &js.boolean(true))?;
+            js.set_static(&state, "externalTeamInstructions", &js.boolean(true))?;
         }
         if js.truthy(&team) {
             self.map("teamGrants", "set", &[state.clone(), team])?;
         }
         if self.flag(&spec, "forced")? {
-            js.set(&state, "forcedSystem", &self.forced(system)?)?;
+            js.set_static(&state, "forcedSystem", &self.forced(system)?)?;
         }
         self.map("states", "set", &[owner.clone(), state.clone()])?;
         Ok(state)
@@ -234,17 +250,17 @@ impl<J: Js> Flow<J> {
         (attachment, history, exposed): (J::Value, J::Value, J::Value),
     ) -> JsResult<J, ()> {
         let js = self.js;
-        match js.text(&js.get(&attachment, "history")?).as_deref() {
-            Some("shared") => js.set(state, "history", &history)?,
-            Some("mirror") => js.set(state, "history", &self.history(owner, state, &history)?)?,
+        match js.text(&js.get_static(&attachment, "history")?).as_deref() {
+            Some("shared") => js.set_static(state, "history", &history)?,
+            Some("mirror") => js.set_static(state, "history", &self.history(owner, state, &history)?)?,
             _ => {}
         }
-        match js.text(&js.get(&attachment, "memory")?).as_deref() {
+        match js.text(&js.get_static(&attachment, "memory")?).as_deref() {
             Some("share") => {
-                js.set(state, "memory", &exposed)?;
-                js.set(state, "sharedMemory", &js.boolean(true))?;
+                js.set_static(state, "memory", &exposed)?;
+                js.set_static(state, "sharedMemory", &js.boolean(true))?;
             }
-            Some("mirror") => js.set(state, "memory", &self.memory(owner, state, &exposed)?)?,
+            Some("mirror") => js.set_static(state, "memory", &self.memory(owner, state, &exposed)?)?,
             _ => {}
         }
         Ok(())
@@ -255,13 +271,13 @@ impl<J: Js> Flow<J> {
             "agentPolicy",
             &[
                 js.string("turnContentSystem"),
-                js.record(&[("system", system), ("forced", js.boolean(true))])?,
+                js.record_static(&[("system", system), ("forced", js.boolean(true))])?,
             ],
         )
     }
     fn make_transport(&self, binding: J::Value, config: J::Value) -> JsResult<J> {
         let js = self.js;
-        let engine = js.construct(&js.get(&binding, "engine")?, &[js.stringify(config)?])?;
+        let engine = js.construct(&js.get_static(&binding, "engine")?, &[js.stringify(config)?])?;
         for (slot, method) in [("history", "attachHistory"), ("memory", "attachMemory")] {
             let value = js.get(&binding, slot)?;
             if js.truthy(&value) {

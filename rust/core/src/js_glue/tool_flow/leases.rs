@@ -4,7 +4,6 @@ use super::{Js, JsResult, batch, bind_shared};
 use crate::js_glue::iterable;
 
 pub(in crate::js_glue) fn open<J: Js>(js: J, state: &J::Value) -> JsResult<J, ()> {
-    js.prefer_named_properties();
     js.write_slot(state, "retireTimer", &bind_shared(js, "lease-retire", state, retire)?)?;
     js.write_slot(state, "forget", &bind_shared(js, "lease-forget", state, forget)?)
 }
@@ -21,16 +20,19 @@ fn signal<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
     let mut scope = js.get_object_static(state, "scopeHandle")?;
     if js.is_undefined(&scope) {
         let controller = js.construct(&js.get_object_static(&js.global()?, "AbortController")?, &[])?;
-        scope = js.record_static(&[("controller", controller.clone())])?;
-        js.spread(
-            &scope,
-            js.call_static(
-                state,
-                "runAbortScope",
-                &[controller, js.get_object_static(state, "signal")?],
-            )?,
+        let scoped = js.call_static(
+            state,
+            "runAbortScope",
+            &[controller.clone(), js.get_object_static(state, "signal")?],
         )?;
+        let [signal, dispose] = js.read_slots(&scoped, ["signal", "dispose"])?;
+        scope = js.record_static(&[
+            ("controller", controller),
+            ("signal", signal.clone()),
+            ("dispose", dispose),
+        ])?;
         js.write_slot(state, "scopeHandle", &scope)?;
+        return Ok(signal);
     }
     js.get_object_static(&scope, "signal")
 }

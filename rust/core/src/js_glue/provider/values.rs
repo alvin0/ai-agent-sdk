@@ -37,7 +37,7 @@ pub(super) fn rehydrate<J: Js>(js: J, hooks: &J::Value, fault: Fault) -> JsResul
     match class {
         "AgentSdkError" | "ModelError" => js.construct(&js.get(hooks, class)?, &[message, js.string(code)]),
         "TimeoutError" => js.new_instance("DOMException", &[message, js.string(class)]),
-        _ => js.new_instance(class, &[message]),
+        _ => js.named_error(class, message),
     }
 }
 

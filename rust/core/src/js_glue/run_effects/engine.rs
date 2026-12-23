@@ -3,6 +3,7 @@
 //! No callback captures a native strong reference to the state it serves.
 use super::{Js, JsResult};
 use crate::run_engine::host_plan::{EffectProfile, effect_entry, model_entry};
+use std::cell::OnceCell;
 // Private callbacks with up to two arguments share one carrier function
 // per method. Only the JS bind retains this run, so abandoned cycles stay
 // collectable. Wider callbacks still use function5.
@@ -11,8 +12,7 @@ macro_rules! bind_pair {
         let run = &$run;
         let js = run.js;
         let entry = js.entry(concat!("run.", stringify!($method)), |js, [state, a, b]| {
-            js.prefer_named_properties();
-            let run = Run { js, state };
+            let run = Run::new(js, state);
             run.$method([a, b, js.undefined(), js.undefined()])
         })?;
         js.bind_private(&entry, &[js.undefined(), run.state.clone()])
@@ -43,7 +43,7 @@ mod transport;
 mod turn;
 mod turn_catalog;
 pub(super) fn turn_catalog<J: Js>(js: J, state: J::Value) -> JsResult<J> {
-    Run { js, state }.catalog_host()
+    Run::new(js, state).catalog_host()
 }
 pub(super) use turn::channel;
 
@@ -52,9 +52,36 @@ type Method<J> = fn(&Run<J>, Args<J>) -> JsResult<J>;
 struct Run<J: Js> {
     js: J,
     state: J::Value,
+    fixed: [OnceCell<J::Value>; 3],
 }
 
 impl<J: Js> Run<J> {
+    fn new(js: J, state: J::Value) -> Self {
+        Self {
+            js,
+            state,
+            fixed: std::array::from_fn(|_| OnceCell::new()),
+        }
+    }
+    // These private slots are set once, before the first read. Hold them for
+    // this activation only. Drop the run before any wait.
+    fn parent(&self, key: &'static str) -> JsResult<J> {
+        let index = match key {
+            "host" => 0,
+            "direct" => 1,
+            "port" => 2,
+            _ => return self.get(key),
+        };
+        let slot = self.fixed.get(index);
+        if let Some(value) = slot.and_then(OnceCell::get) {
+            return Ok(value.clone());
+        }
+        let value = self.get(key)?;
+        if let Some(slot) = slot {
+            let _ = slot.set(value.clone());
+        }
+        Ok(value)
+    }
     // The caller may instrument these globals after the carriers load.
     fn live_method(&self, owner: &'static str, key: &'static str) -> JsResult<J, impl FnOnce(J::Value) -> JsResult<J>> {
         let j = self.js;
@@ -75,12 +102,11 @@ impl<J: Js> Run<J> {
         Ok(v)
     }
     fn field(&self, parent: &'static str, key: &'static str) -> JsResult<J> {
-        let target = self.get(parent)?;
-        let [value] = self.js.read_slots(&target, [key])?;
+        let [value] = self.js.read_slots(&self.parent(parent)?, [key])?;
         Ok(value)
     }
     fn opt(&self, parent: &'static str, key: &'static str) -> JsResult<J> {
-        self.js.opt_get_static(&self.get(parent)?, key)
+        self.js.opt_get_static(&self.parent(parent)?, key)
     }
     fn direct(&self, key: &'static str) -> JsResult<J> {
         self.opt("direct", key)
@@ -101,14 +127,12 @@ impl<J: Js> Run<J> {
         for (k, v) in fields {
             j.write_slot(&state, k, v)?;
         }
-        Ok(Self { js: j, state })
+        Ok(Self::new(j, state))
     }
     fn bind(&self, method: Method<J>) -> JsResult<J> {
         let js = self.js;
-        let f = js.function5(move |[state, a, b, c, d]| {
-            js.prefer_named_properties();
-            method(&Self { js, state }, [a, b, c, d])
-        })?;
+        let build = || js.function5(move |[state, a, b, c, d]| method(&Self::new(js, state), [a, b, c, d]));
+        let f = js.shared(("run.method", method as usize), build)?;
         js.bind_private(&f, &[js.undefined(), self.state.clone()])
     }
     fn copy(&self, source: J::Value, fields: &[(&'static str, J::Value)]) -> JsResult<J> {
@@ -139,24 +163,29 @@ impl<J: Js> Run<J> {
         self.option("toolTeardownMs", self.field("host", "defaultTeardownMs")?)
     }
     fn initialize(&self) -> JsResult<J, ()> {
-        let values = self.js.read_slots(&self.get("options")?, ["0", "1", "2", "3"])?;
-        for (key, value) in ["context", "record", "direct", "first"].into_iter().zip(values) {
-            self.put(key, &value)?;
-        }
-        Ok(())
+        let [context, record, direct, first] = self.js.read_slots(&self.get("options")?, ["0", "1", "2", "3"])?;
+        self.js.extend(
+            &self.state,
+            &[
+                ("context", context),
+                ("record", record),
+                ("direct", direct),
+                ("first", first),
+            ],
+        )
     }
     fn setup(&self) -> JsResult<J> {
         let j = self.js;
-        {
-            let signal = self.field("request", "signal")?;
-            if j.is_undefined(&signal) {
-                return Err(j.error("Error", "Run effects require a cancellation signal"));
-            }
-            self.put("runSignal", &signal)?;
-            self.put("tools", &self.get("initialTools")?)?;
+        let signal = self.field("request", "signal")?;
+        if j.is_undefined(&signal) {
+            return Err(j.error("Error", "Run effects require a cancellation signal"));
         }
-        self.put("signal", &self.field("request", "signal")?)?;
-        let direct = self.get("direct")?;
+        let tools = self.get("initialTools")?;
+        j.extend(
+            &self.state,
+            &[("runSignal", signal.clone()), ("tools", tools), ("signal", signal)],
+        )?;
+        let direct = self.parent("direct")?;
         let [observation, logger, exact, publish, work] = if j.nullish(&direct) {
             std::array::from_fn(|_| j.undefined())
         } else {
@@ -175,8 +204,13 @@ impl<J: Js> Run<J> {
             j.truthy(&work),
         ];
         let plan = admission(&flags);
-        self.put("pullBatch", &j.number(f64::from(plan.batch)))?;
-        self.put("pullProgress", &progress(j, &plan))?;
+        j.extend(
+            &self.state,
+            &[
+                ("pullBatch", j.number(f64::from(plan.batch))),
+                ("pullProgress", progress(j, &plan)),
+            ],
+        )?;
         self.setup_ports(&plan)?;
         self.effects()
     }
@@ -223,12 +257,11 @@ fn sources<J: Js>(j: J, slots: &J::Value, args: &J::Value) -> JsResult<J> {
     ])
 }
 pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
-    js.prefer_named_properties();
     if key == Some("cursor") {
         return cursor::open(js, false);
     }
     let state = js.get_static(args, "1")?;
-    let run = Run { js, state };
+    let run = Run::new(js, state);
     match key {
         Some(op @ ("injectTurn" | "hasTurnInput" | "snapshotTurnInput")) => run.followup(op),
         Some("sessionConfig") => run.session_config(),

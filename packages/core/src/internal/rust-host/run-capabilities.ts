@@ -6,7 +6,7 @@ import type { MemoryStore } from '../../agent/memory/persistence-types.ts'
 import type { SdkLogger } from '../../logging/types.ts'
 import type { ContextSection, ContextSectionScope } from '../../agent/context/types.ts'
 import type { ApprovalBroker } from '../../agent/tool/approval.ts'
-import type { TurnHooks } from '../../agent/loop/event-types.ts'
+import type { CompactionTrigger, TurnHooks } from '../../agent/loop/event-types.ts'
 import type { ToolInterceptor } from '../../agent/tool/pipeline-contract.ts'
 import type { UserInputBroker } from '../../agent/mode/user-input.ts'
 import type { SpillStore } from '../../agent/tool/output-budget/types.ts'
@@ -15,16 +15,22 @@ import type { ToolErrorModelInput } from '../../agent/tool/errors.ts'
 import type { DetachedAroundHandle } from './run-tool-around.ts'
 import type { AdmissionCallbacks } from './run-lifecycle-admission.ts'
 import type { GenerateOptions } from '../../contract/index.ts'
-import type { CompactionEffects, CompactionTrigger } from './run-engine-compaction.ts'
 import type { UsagePolicy } from '../../agent/accounting/report.ts'
 import type { ObservationPort } from '../../observation/index.ts'
+import type { ModelInvocationContext } from '../../observation/report.ts'
+import type { ProviderScope, SequenceReceipt, runObservationEffects } from './run-observation-effects.ts'
 import type { CorrelationContext, SpanId, TraceId } from '../../observation/context.ts'
 import type { ProgramsHost } from './run-program-host.ts'
-import type { captureCatalogCapabilities } from './run-catalog-capabilities.ts'
 import type { AgentSession } from '../../agent/define/session.ts'
 type RequestWidth = { requestLimit?: ReturnType<typeof modelRequestLimit> }
-type CatalogSnapshot = RequestWidth & { programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth']; allSchemas: NonNullable<GenerateOptions['tools']> }
+type CatalogSnapshot = RequestWidth & { tools: readonly ToolDefinition[]; schemas: NonNullable<GenerateOptions['tools']>; mode: (tool: ToolDefinition, args: unknown) => 'parallel' | 'exclusive' | boolean; programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth']; allSchemas: NonNullable<GenerateOptions['tools']> }
 export type SkillDiscovery = { requestLimit: ReturnType<typeof modelRequestLimit>; forcedSystem?: string | undefined }
+interface CompactionEffects {
+  context(): ModelInvocationContext | undefined
+  observer: ReturnType<typeof runObservationEffects> | undefined
+  openScope(scope: ProviderScope): void
+  finishScope(): SequenceReceipt | undefined
+}
 export interface ModelCapabilities {
   runId: string
   traceId: TraceId
@@ -49,7 +55,7 @@ export interface RunCapabilities extends ModelCapabilities {
   memoryStore?: (Pick<MemoryStore, 'load' | 'commit'>) | undefined
   inlineStream?: (boolean) | undefined
   programHost?: (ProgramsHost) | undefined
-  captureRequestCatalog?: ((signal: AbortSignal) => ReturnType<typeof captureCatalogCapabilities> & CatalogSnapshot) | undefined
+  captureRequestCatalog?: ((signal: AbortSignal) => CatalogSnapshot) | undefined
   discoverSkills?: (() => Promise<SkillDiscovery>) | undefined
   prepareToolSources?: ((logger: SdkLogger | undefined) => ToolSourceRunSnapshot & RequestWidth) | undefined
   contextSections?: (readonly ContextSection[]) | undefined

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { projectCallable } from '../../../packages/core/src/internal/rust-host/run-engine-session.ts'
-import { captureProfile } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
+import { profileStore } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
+import { sessionFlow } from '../../../packages/core/src/internal/rust-host/session-flow.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
 
 function session(host: object) {
@@ -104,8 +105,7 @@ it('re-reads each runtime limit in order and stops on the original throwing gett
   const definition = { skills: [], get mode() { reads.push('mode'); return 'basic' } }
   let caught: unknown
   try {
-    captureProfile(definition as unknown as Parameters<typeof captureProfile>[0],
-      options as unknown as Parameters<typeof captureProfile>[1])
+    sessionFlow(profileStore, 'profileFacts', definition, options)
   } catch (error) { caught = error }
   expect(caught).toBe(failure)
   expect(reads).toEqual(['tools', 'team', 'mode', 'limits', 'maxParallelToolCalls',

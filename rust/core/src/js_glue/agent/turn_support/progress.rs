@@ -1,7 +1,7 @@
 //! Tool progress bookkeeping and the turn's exhaustion assessment.
 
 use super::{Js, JsResult, argument, optional, string, user_note};
-use crate::js_glue::callback::callback_with;
+use crate::js_glue::{callback::callback_with, text_units::repeat_key};
 
 /// Record one round's tool results through the `turnToolProgress` policy.
 pub(super) fn record<J: Js>(js: J, [ctx, calls, results, keys]: [J::Value; 4], hooks: J::Value) -> JsResult<J> {
@@ -236,13 +236,12 @@ fn recovered<J: Js>(js: J, state: &J::Value, call: &J::Value) -> JsResult<J, boo
 }
 
 fn eligible_recovery<J: Js>(js: J, state: &J::Value) -> JsResult<J, bool> {
-    let hooks = js.get(state, "hooks")?;
     let replan = js.get(state, "replan")?;
     for call in js.elements(&js.get(&js.get(state, "round")?, "calls")?)? {
         if !recovered(js, state, &call)? {
             return Ok(false);
         }
-        let key = js.call(&hooks, "repeatKey", &[call])?;
+        let key = repeat_key(js, &call)?;
         if js.truthy(&js.call(&replan, "has", &[key])?) {
             return Ok(false);
         }
@@ -263,11 +262,10 @@ fn repeated_recovered<J: Js>(js: J, state: &J::Value, c: &J::Value) -> JsResult<
 }
 
 fn replan<J: Js>(js: J, state: &J::Value, fresh: bool) -> JsResult<J, ()> {
-    let hooks = js.get(state, "hooks")?;
     let keys = js.get(state, "replan")?;
     for call in js.elements(&js.get(&js.get(state, "round")?, "calls")?)? {
         if !fresh || recovered(js, state, &call)? {
-            let key = js.call(&hooks, "repeatKey", &[call])?;
+            let key = repeat_key(js, &call)?;
             js.call(&keys, "add", &[key])?;
         }
     }

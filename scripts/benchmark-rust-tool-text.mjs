@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { installRustRuntime } from '../packages/core/src/internal/rust-runtime/index.ts'
-import { jsonTextFingerprint } from '../packages/core/src/agent/loop/turn/repetition.ts'
+import { installRustRuntime, requireRustRuntime } from '../packages/core/src/internal/rust-runtime/index.ts'
+import { utf16Units } from '../packages/core/src/primitives/utf16.ts'
 import { truncateMiddleToTokens } from '../packages/core/src/agent/tool/output-budget/token-budget.ts'
 
 const workloads = [
@@ -12,6 +12,11 @@ const workloads = [
 ]
 const backends = ['typescript', 'native', 'wasm']
 const operations = ['truncate', 'fingerprint']
+
+function jsonTextFingerprint(text) {
+  const runtime = requireRustRuntime()
+  return runtime.toolArgumentFingerprintText?.(text) ?? runtime.toolArgumentFingerprint(utf16Units(text))
+}
 
 async function selectBackend(backend) {
   if (backend === 'typescript') return

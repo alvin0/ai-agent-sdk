@@ -100,7 +100,6 @@
             "history/index.ts" => entry_history::history_index,
             "history/normalize-metadata.ts" => entry_history::history_normalize_metadata,
             "history/normalize.ts" => entry_history::history_normalize,
-            "history/validation-events.ts" => entry_history::history_validation_events,
             "history/validation-primitives.ts" => entry_history::history_validation_primitives,
             "hooks/types.ts" => hook_contract::emit,
             "hooks/adapters.ts" => entry_hooks::hooks_adapters,

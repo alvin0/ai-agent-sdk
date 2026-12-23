@@ -30,7 +30,9 @@ pub(super) fn execute<J: Js>(js: J, operation: &str, get: impl Fn(&'static str) 
         "supplementedCoverage" => counter.supplemented(get("0")?, js.truthy(&get("1")?), &get("2")?),
         "invalidAttemptUsage" => {
             let row = get("0")?;
-            if counter.has_items(&js.get(&row, "invalidFields")?)? || js.truthy(&js.get(&row, "overflow")?) {
+            if counter.has_items(&js.get_static(&row, "invalidFields")?)?
+                || js.truthy(&js.get_static(&row, "overflow")?)
+            {
                 counter.validation_error(&row, true)
             } else {
                 Ok(js.undefined())
@@ -56,12 +58,12 @@ impl<J: Js> Counters<J> {
     fn has_items(&self, value: &J::Value) -> JsResult<J, bool> {
         Ok(self
             .js
-            .numeric(&self.js.get(value, "length")?)
+            .numeric(&self.js.get_static(value, "length")?)
             .is_some_and(|length| length > 0.0))
     }
 
     fn keys_present(&self, row: J::Value) -> JsResult<J, bool> {
-        let keys = self.js.call(&self.js.global_value("Object")?, "keys", &[row])?;
+        let keys = self.js.call_static(&self.js.global_value("Object")?, "keys", &[row])?;
         self.has_items(&keys)
     }
 
@@ -85,7 +87,7 @@ impl<J: Js> Counters<J> {
             .zip(call_slots)
             .flat_map(|(left, right)| [left, right]);
         for ((input, key), slot) in read_order.zip(slots) {
-            if js.truthy(&js.call(&object, "hasOwn", &[input.clone(), js.string(key)])?) {
+            if js.truthy(&js.call_static(&object, "hasOwn", &[input.clone(), js.string(key)])?) {
                 let value = js.get(input, key)?;
                 *slot = self.as_counter(value)?;
             }
@@ -102,7 +104,7 @@ impl<J: Js> Counters<J> {
             .map_err(|_| js.error("Error", "Invalid merged counters"))?;
         let result = js.object()?;
         js.spread(&result, super::super::usage::validation(js, row)?)?;
-        js.set(&result, "supplemented", &js.boolean(supplemented))?;
+        js.set_static(&result, "supplemented", &js.boolean(supplemented))?;
         Ok(result)
     }
 
@@ -112,16 +114,16 @@ impl<J: Js> Counters<J> {
             return Ok(number);
         }
         let coercion = js.new_instance("Float64Array", &[js.array(&[value])?])?;
-        Ok(js.numeric(&js.get(&coercion, "0")?).unwrap_or(f64::NAN))
+        Ok(js.numeric(&js.get_static(&coercion, "0")?).unwrap_or(f64::NAN))
     }
 
     fn attempt_coverage(&self, input: &J::Value, validated: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let not_sent = self.is(&js.get(input, "dispatchState")?, "not-sent");
+        let not_sent = self.is(&js.get_static(input, "dispatchState")?, "not-sent");
         let complete = !not_sent
-            && js.truthy(&js.get(validated, "complete")?)
-            && !js.equal(&js.get(input, "usageFinal")?, &js.boolean(false));
-        let counters = !not_sent && !complete && self.keys_present(js.get(validated, "reported")?)?;
+            && js.truthy(&js.get_static(validated, "complete")?)
+            && !js.equal(&js.get_static(input, "usageFinal")?, &js.boolean(false));
+        let counters = !not_sent && !complete && self.keys_present(js.get_static(validated, "reported")?)?;
         Ok(self.code(terminal_attempt_coverage(not_sent, complete, counters) as u32))
     }
 
@@ -137,7 +139,7 @@ impl<J: Js> Counters<J> {
 
     fn validation_error(&self, validated: &J::Value, attempt: bool) -> JsResult<J> {
         let js = self.js;
-        let (message, code) = if js.truthy(&js.get(validated, "overflow")?) {
+        let (message, code) = if js.truthy(&js.get_static(validated, "overflow")?) {
             let message = if attempt {
                 "provider attempt usage counters overflowed safe integer validation"
             } else {
@@ -150,8 +152,8 @@ impl<J: Js> Counters<J> {
             } else {
                 "provider usage"
             };
-            let fields = js.call(&js.get(validated, "invalidFields")?, "join", &[js.string(", ")])?;
-            let message = js.call(
+            let fields = js.call_static(&js.get_static(validated, "invalidFields")?, "join", &[js.string(", ")])?;
+            let message = js.call_static(
                 &js.string(prefix),
                 "concat",
                 &[js.string(" contained invalid fields: "), fields],
@@ -160,7 +162,7 @@ impl<J: Js> Counters<J> {
         };
         freeze(
             js,
-            js.record(&[
+            js.record_static(&[
                 ("type", js.string("UsageValidationError")),
                 ("message", message),
                 ("code", js.string(code)),
@@ -191,7 +193,7 @@ impl<J: Js> Counters<J> {
         if js.is_undefined(validation) {
             return Ok(0);
         }
-        Ok(1 + u32::from(js.truthy(&js.get(validation, "complete")?)))
+        Ok(1 + u32::from(js.truthy(&js.get_static(validation, "complete")?)))
     }
 
     fn billed(&self, attempts: J::Value, coverage: &J::Value) -> JsResult<J> {
@@ -207,7 +209,7 @@ impl<J: Js> Counters<J> {
     fn finish(&self, chunk: &J::Value) -> JsResult<J> {
         let js = self.js;
         let number = policy::decide(7, |fact| {
-            let kind = js.get(&js.get(chunk, "reason")?, "kind")?;
+            let kind = js.get_static(&js.get_static(chunk, "reason")?, "kind")?;
             Ok::<_, J::Error>(u32::from(self.is(&kind, if fact == 0 { "aborted" } else { "error" })))
         })?;
         Ok(js.string(match number {
@@ -222,13 +224,13 @@ impl<J: Js> Counters<J> {
 // ordinary reports. Only error reporting needs field lists and overflow flags.
 pub(super) fn close<J: Js>(js: J, input: &J::Value) -> JsResult<J, [J::Value; 3]> {
     use crate::js_glue::usage;
-    let source = js.get(input, "reported")?;
+    let source = js.get_static(input, "reported")?;
     let validated = crate::accounting::validate_usage_counters(&usage::row(js, &source)?, true);
     let [_, _, _, _, _, _, bad, relationships, flags] = validated;
     let counters = Counters { js };
-    let not_sent = counters.is(&js.get(input, "dispatchState")?, "not-sent");
+    let not_sent = counters.is(&js.get_static(input, "dispatchState")?, "not-sent");
     let complete =
-        !not_sent && usage::has_flag(flags, 1.0) && !js.equal(&js.get(input, "usageFinal")?, &js.boolean(false));
+        !not_sent && usage::has_flag(flags, 1.0) && !js.equal(&js.get_static(input, "usageFinal")?, &js.boolean(false));
     let present = validated[..6].iter().any(|&n| n != usage::MISSING);
     let coverage =
         counters.code(terminal_attempt_coverage(not_sent, complete, !not_sent && !complete && present) as u32);
@@ -241,5 +243,5 @@ pub(super) fn close<J: Js>(js: J, input: &J::Value) -> JsResult<J, [J::Value; 3]
     }
     let detail = usage::validation(js, &validated)?;
     let error = execute(js, "invalidAttemptUsage", |_| Ok(detail.clone()))?;
-    Ok([coverage, js.get(&detail, "reported")?, error])
+    Ok([coverage, js.get_static(&detail, "reported")?, error])
 }

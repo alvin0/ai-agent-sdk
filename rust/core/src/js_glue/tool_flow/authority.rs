@@ -15,7 +15,6 @@ fn allocate<J: Js>(js: J, state: &J::Value, label: &str) -> JsResult<J> {
 }
 
 pub(super) fn generation<J: Js>(js: J, [state, tool, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let ids = js.get_object_static(&state, "ids")?;
     let key = js.call_static(&ids, "get", std::slice::from_ref(&tool))?;
     if !js.is_undefined(&key) {
@@ -27,7 +26,6 @@ pub(super) fn generation<J: Js>(js: J, [state, tool, _]: [J::Value; 3]) -> JsRes
 }
 
 pub(super) fn source<J: Js>(js: J, [state, name, _]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let index = js.call_static(
         &js.get_object_static(&state, "byName")?,
         "get",
@@ -51,7 +49,6 @@ pub(super) fn source<J: Js>(js: J, [state, name, _]: [J::Value; 3]) -> JsResult<
 }
 
 pub(super) fn plain<J: Js>(js: J, [state, name, index]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let tool = at(js, &js.get_object_static(&state, "tools")?, &index)?;
     let ok = !js.is_undefined(&tool)
         && js.truthy(&js.call_static(
@@ -136,7 +133,6 @@ pub(super) fn prepare<J: Js>(js: J, [state, index, call]: [J::Value; 3]) -> JsRe
 }
 
 pub(super) fn plain_body<J: Js>(js: J, [state, index, parameters]: [J::Value; 3]) -> JsResult<J> {
-    js.prefer_named_properties();
     let call = js.get_object_static(&parameters, "call")?;
     let tool = at(js, &js.get_object_static(&state, "tools")?, &index)?;
     if js.is_undefined(&tool) {
@@ -214,11 +210,10 @@ fn body<J: Js>(js: J, state: &J::Value, tool: J::Value, deadline: J::Value) -> J
 
 pub(super) fn around<J: Js>(js: J, [state, id, deadline]: [J::Value; 3]) -> JsResult<J> {
     let result = execute(js, [state.clone(), id, deadline])?;
-    let map = js.get_object_static(&state, "aroundOutcome")?;
     if js.is_instance(&result, &live(js, "Promise")?)? {
-        return js.call_static(&result, "then", &[map]);
+        return js.call_static(&result, "then", &[js.entry("tool-outcome", body::outcome)?]);
     }
-    js.invoke(&map, &js.undefined(), &[result])
+    body::outcome(js, [result, js.undefined(), js.undefined()])
 }
 
 pub(super) fn approval<J: Js>(js: J, [state, call, reason]: [J::Value; 3]) -> JsResult<J> {

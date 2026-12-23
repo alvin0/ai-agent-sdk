@@ -37,14 +37,14 @@ fn dispatch<J: Js>(js: J, api: J::Value, args: &[J::Value]) -> JsResult<J> {
 
 fn sources<J: Js>(js: J, value: J::Value) -> JsResult<J> {
     if js.is_array(&value)? {
-        js.call(&js.global_value("Array")?, "from", &[value])
+        js.call_static(&js.global_value("Array")?, "from", &[value])
     } else {
         js.array(&[value])
     }
 }
 
 fn inbox<J: Js>(js: J) -> JsResult<J> {
-    js.record(&[
+    js.record_static(&[
         ("pending", js.array(&[])?),
         ("context", js.array(&[])?),
         ("controller", js.new_instance("AbortController", &[])?),
@@ -52,29 +52,29 @@ fn inbox<J: Js>(js: J) -> JsResult<J> {
 }
 
 fn discard<J: Js>(js: J, inbox: &J::Value) -> JsResult<J> {
-    js.call(&js.get(inbox, "controller")?, "abort", &[])?;
+    js.call_static(&js.get_static(inbox, "controller")?, "abort", &[])?;
     for key in ["pending", "context"] {
-        js.set(&js.get(inbox, key)?, "length", &js.number(0.0))?;
+        js.set_static(&js.get(inbox, key)?, "length", &js.number(0.0))?;
     }
     Ok(js.undefined())
 }
 
 fn context<J: Js>(hooks: &Hooks<J>, text: J::Value) -> JsResult<J> {
     let js = hooks.js;
-    let source = js.record(&[("kind", js.string("app")), ("producer", js.string("lifecycle-hooks"))])?;
-    let block = js.record(&[("type", js.string("text")), ("text", text)])?;
+    let source = js.record_static(&[("kind", js.string("app")), ("producer", js.string("lifecycle-hooks"))])?;
+    let block = js.record_static(&[("type", js.string("text")), ("text", text)])?;
     hooks.api(
         "createUserMessage",
-        &[js.record(&[("source", source), ("content", js.array(&[block])?)])?],
+        &[js.record_static(&[("source", source), ("content", js.array(&[block])?)])?],
     )
 }
 
 impl<J: Js> Driver<J> {
     fn create(hooks: Hooks<J>, [registrations, identity, signal, options]: [J::Value; 4]) -> JsResult<J> {
         let js = hooks.js;
-        let candidate = js.get(&options, "inbox")?;
+        let candidate = js.get_static(&options, "inbox")?;
         let inbox = if js.nullish(&candidate) { inbox(js)? } else { candidate };
-        let state = js.record(&[
+        let state = js.record_static(&[
             ("registrations", registrations),
             ("identity", identity),
             ("signal", signal),
@@ -84,7 +84,7 @@ impl<J: Js> Driver<J> {
             ("workerStarted", js.boolean(false)),
         ])?;
         let facade = js.object()?;
-        let bound = js.record(&[("state", state), ("api", hooks.api)])?;
+        let bound = js.record_static(&[("state", state), ("api", hooks.api)])?;
         for name in [
             "setPosition",
             "stopReason",
@@ -97,22 +97,22 @@ impl<J: Js> Driver<J> {
             let method = callback_with(js, &bound, move |js, bound, args| {
                 let hooks = Hooks {
                     js,
-                    api: js.get(&bound, "api")?,
+                    api: js.get_static(&bound, "api")?,
                     scope: js.undefined(),
                 };
                 Self {
                     hooks,
-                    state: js.get(&bound, "state")?,
+                    state: js.get_static(&bound, "state")?,
                 }
                 .method(name, args)
             })?;
             if matches!(name, "stopReason" | "workerStarted") {
-                let desc = js.record(&[
+                let desc = js.record_static(&[
                     ("get", method),
                     ("enumerable", js.boolean(true)),
                     ("configurable", js.boolean(true)),
                 ])?;
-                js.call(
+                js.call_static(
                     &js.global_value("Object")?,
                     "defineProperty",
                     &[facade.clone(), js.string(name), desc],
@@ -129,13 +129,17 @@ impl<J: Js> Driver<J> {
         let arg = |index| args.get(index).cloned().unwrap_or_else(|| js.undefined());
         match name {
             "setPosition" => {
-                js.set(&self.state, "position", &arg(0))?;
+                js.set_static(&self.state, "position", &arg(0))?;
                 Ok(js.undefined())
             }
             "stopReason" | "workerStarted" => self.get(name),
             "discard" => discard(js, &self.get("inbox")?),
             "fire" => self.fire([arg(0), arg(1), arg(2), arg(3)]),
-            "notify" => self.publish(arg(0), &js.record(&[("systemMessage", arg(1))])?, self.get("position")?),
+            "notify" => self.publish(
+                arg(0),
+                &js.record_static(&[("systemMessage", arg(1))])?,
+                self.get("position")?,
+            ),
             "flush" => self.flush(),
             _ => Err(js.error("TypeError", "Unknown hook scope method")),
         }
@@ -151,11 +155,11 @@ impl<J: Js> Driver<J> {
 
     fn start(&self, name: J::Value) -> JsResult<J> {
         let js = self.hooks.js;
-        let data = js.record(&[("name", name)])?;
+        let data = js.record_static(&[("name", name)])?;
         js.opt_call(
-            &js.get(&self.get("options")?, "accounting")?,
+            &js.get_static(&self.get("options")?, "accounting")?,
             "startOperation",
-            &[js.string("hook"), js.record(&[("data", data)])?],
+            &[js.string("hook"), js.record_static(&[("data", data)])?],
         )
     }
 
@@ -163,9 +167,9 @@ impl<J: Js> Driver<J> {
         let js = self.hooks.js;
         if !js.is_undefined(&operation) {
             js.opt_call(
-                &js.get(&self.get("options")?, "accounting")?,
+                &js.get_static(&self.get("options")?, "accounting")?,
                 "endOperation",
-                &[operation, status, js.record(&[("error", error)])?],
+                &[operation, status, js.record_static(&[("error", error)])?],
             )?;
         }
         Ok(js.undefined())
@@ -173,11 +177,11 @@ impl<J: Js> Driver<J> {
 
     fn log(&self, name: J::Value, error: J::Value) -> JsResult<J> {
         let js = self.hooks.js;
-        let logger = js.get(&self.get("options")?, "logger")?;
+        let logger = js.get_static(&self.get("options")?, "logger")?;
         if !js.nullish(&logger) {
-            let output = js.record(&[("name", name)])?;
+            let output = js.record_static(&[("name", name)])?;
             js.spread(&output, values::error_info(&self.hooks, error)?)?;
-            js.call(&logger, "warn", &[js.string("Lifecycle hook failed"), output])?;
+            js.call_static(&logger, "warn", &[js.string("Lifecycle hook failed"), output])?;
         }
         Ok(js.undefined())
     }
@@ -187,21 +191,21 @@ impl<J: Js> Driver<J> {
         let driver = self.clone();
         let output = output.clone();
         promise(js, |job| async move {
-            let extra = js.get(&output, "additionalContext")?;
+            let extra = js.get_static(&output, "additionalContext")?;
             if js.truthy(&extra) {
-                js.call(
+                js.call_static(
                     &driver.inbox("context")?,
                     "push",
-                    &[js.get(&output, "additionalContext")?],
+                    &[js.get_static(&output, "additionalContext")?],
                 )?;
             }
-            if js.truthy(&js.get(&output, "systemMessage")?) {
+            if js.truthy(&js.get_static(&output, "systemMessage")?) {
                 let message = overlay(js, driver.get("identity")?, &[])?;
                 js.spread(&message, at)?;
-                js.set(&message, "type", &js.string("hook-system-message"))?;
-                js.set(&message, "hookEventName", &event)?;
-                js.set(&message, "message", &js.get(&output, "systemMessage")?)?;
-                job.wait_result(js.call(&driver.get("options")?, "emit", &[message]))
+                js.set_static(&message, "type", &js.string("hook-system-message"))?;
+                js.set_static(&message, "hookEventName", &event)?;
+                js.set_static(&message, "message", &js.get_static(&output, "systemMessage")?)?;
+                job.wait_result(js.call_static(&driver.get("options")?, "emit", &[message]))
                     .await?;
             }
             Ok(js.undefined())
@@ -231,29 +235,29 @@ impl<J: Js> Driver<J> {
 
     fn flush_effect(&self, state: &J::Value, name: &str, raw: J::Value) -> JsResult<J> {
         let js = self.hooks.js;
-        let entry = js.get(state, "entry")?;
+        let entry = js.get_static(state, "entry")?;
         match name {
             "takeSettled" => self.take_settled(state, raw),
             "record" => {
-                let failure = js.opt_get(&js.get(&entry, "result")?, "failure")?;
-                let status = js.opt_get(&failure, "status")?;
+                let failure = js.opt_get_static(&js.get_static(&entry, "result")?, "failure")?;
+                let status = js.opt_get_static(&failure, "status")?;
                 let status = if js.nullish(&status) {
                     js.string("success")
                 } else {
                     status
                 };
                 self.end(
-                    self.start(js.get(&entry, "name")?)?,
+                    self.start(js.get_static(&entry, "name")?)?,
                     status,
-                    js.opt_get(&failure, "error")?,
+                    js.opt_get_static(&failure, "error")?,
                 )
             }
             "publish" => self.publish(
-                js.get(&entry, "event")?,
-                &js.get(&js.get(&entry, "result")?, "output")?,
-                js.get(&entry, "position")?,
+                js.get_static(&entry, "event")?,
+                &js.get_static(&js.get_static(&entry, "result")?, "output")?,
+                js.get_static(&entry, "position")?,
             ),
-            _ => js.call(&self.inbox("context")?, "splice", &[js.number(0.0)]),
+            _ => js.call_static(&self.inbox("context")?, "splice", &[js.number(0.0)]),
         }
     }
 
@@ -264,12 +268,12 @@ impl<J: Js> Driver<J> {
         if js.is_undefined(&candidate) {
             return Ok(js.null());
         }
-        let result = js.get(&candidate, "result")?;
+        let result = js.get_static(&candidate, "result")?;
         if js.is_undefined(&result) {
             return Ok(js.string("waiting"));
         }
-        js.call(&pending, "splice", &[index, js.number(1.0)])?;
-        js.set(state, "entry", &candidate)?;
+        js.call_static(&pending, "splice", &[index, js.number(1.0)])?;
+        js.set_static(state, "entry", &candidate)?;
         Ok(js.string(if js.nullish(&result) { "dropped" } else { "ready" }))
     }
 }

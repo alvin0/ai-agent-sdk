@@ -1,4 +1,5 @@
 use super::{Flow, Js, JsResult};
+use crate::js_glue::Type;
 use std::slice::from_ref;
 
 impl<J: Js> Flow<J> {
@@ -6,18 +7,18 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         match op {
             "inputs" => self.save_view(input, js.undefined()),
-            "guards" => {
-                let packet = self.snapshot(input, "guards")?;
-                let result = js.call(&self.runtime, "admitSessionEntry", &[js.get(&packet, "packet")?])?;
-                Ok(js.boolean(js.equal(&result, &js.string("true"))))
+            "memberSnapshot" => {
+                let purpose = self.bind(&js.undefined(), Self::member_purpose)?;
+                let packet = self.capture_entry(input, purpose, js.undefined())?;
+                js.parse(js.get_static(&packet, "packet")?)
             }
             "limits" => {
                 let packet = self.snapshot(input, "options")?;
-                let empty = js.get(&self.admission(&packet)?, "emptyLimits")?;
+                let empty = js.get_static(&self.admission(&packet)?, "emptyLimits")?;
                 if js.truthy(&empty) {
                     js.freeze_object(empty)
                 } else {
-                    js.get(&js.get(&packet, "value")?, "runtimeLimits")
+                    js.get_static(&js.get_static(&packet, "value")?, "runtimeLimits")
                 }
             }
             "options" => self.options_entry(input),
@@ -34,20 +35,88 @@ impl<J: Js> Flow<J> {
         }
     }
     fn save_view(&self, options: J::Value, supported: J::Value) -> JsResult<J> {
-        let view = self.h("sessionView", &[options.clone(), supported])?;
+        let js = self.js;
+        // Keep the captured identities with the options, also for data that is
+        // read after a promise turn. Replacing the options changes the key.
+        let [registry, trace, hooks, team, limits] = js.read_slots(
+            &options,
+            ["registry", "trace", "lifecycleHooks", "team", "runtimeLimits"],
+        )?;
+        let view = js.record_static(&[
+            ("supported", supported),
+            ("registry", registry),
+            ("traceId", js.opt_get_static(&trace, "traceId")?),
+            ("lifecycleHooks", hooks),
+            ("team", team),
+            (
+                "maxModelRequestBytes",
+                js.opt_get_static(&limits, "maxModelRequestBytes")?,
+            ),
+            ("userInputTimeoutMs", js.opt_get_static(&limits, "userInputTimeoutMs")?),
+        ])?;
         self.map("admitted", "set", &[options, view.clone()])?;
         Ok(view)
     }
     fn snapshot(&self, input: J::Value, purpose: &str) -> JsResult<J> {
-        self.h("admissionSnapshot", &[input, self.js.string(purpose)])
+        self.capture_entry(input, self.js.string(purpose), self.js.undefined())
+    }
+    /// Read the caller's options once. A purpose is a fact, or a callback that
+    /// gets the captured view.
+    fn capture_entry(&self, input: J::Value, purpose: J::Value, keys: J::Value) -> JsResult<J> {
+        let layout = self.js.get_static(&self.host, "entryLayout")?;
+        self.h("entrySnapshot", &[input, purpose, layout, keys])
+    }
+    fn worker_purpose(&self, worker: &J::Value, args: &[J::Value]) -> JsResult<J> {
+        let options = args.first().cloned().unwrap_or_else(|| self.js.undefined());
+        self.js
+            .record_static(&[("worker", self.profile_facts(worker, &options)?)])
+    }
+    fn member_purpose(&self, _: &J::Value, args: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let options = args.first().cloned().unwrap_or_else(|| js.undefined());
+        let member = js.object()?;
+        let dynamic = self.dynamic_team(&options)?;
+        self.member_capabilities(&member, &options, dynamic)?;
+        js.record_static(&[("member", member)])
+    }
+    /// A team whose controls depend on the request needs a new catalog for each one.
+    fn dynamic_team(&self, options: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let team = js.get_static(options, "team")?;
+        if js.nullish(&team) {
+            return Ok(js.boolean(false));
+        }
+        let filter = js.get_static(&js.get_static(&team, "team")?, "filterCatalog")?;
+        Ok(js.boolean(!js.is_undefined(&filter)))
+    }
+    fn member_capabilities(&self, target: &J::Value, options: &J::Value, dynamic: J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let factory = js.opt_get_static(&js.get_static(options, "imageRetention")?, "placeholder")?;
+        let [deep, input] = js.read_slots(&self.runtime, ["deepToolSchema", "userInputToolSchema"])?;
+        let broker = js.get_static(options, "userInput")?;
+        let callable = |value| js.boolean(js.type_of(value) == Type::Function);
+        let custom = !js.is_undefined(&factory);
+        let standard = custom && js.equal(&factory, &self.h("imagePlaceholderHandle", &[])?);
+        js.extend(
+            target,
+            &[
+                ("deep", callable(&deep)),
+                ("input", callable(&input)),
+                ("broker", js.boolean(!js.is_undefined(&broker))),
+                ("dynamic", dynamic),
+                ("placeholder", js.boolean(custom)),
+                ("standard", js.boolean(standard)),
+            ],
+        )
     }
     fn admission(&self, packet: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let plan = js.parse(js.call(&self.runtime, "admitSessionEntry", &[js.get(packet, "packet")?])?)?;
-        let fault = js.opt_get(&plan, "error")?;
+        let plan =
+            js.parse(js.call_static(&self.runtime, "admitSessionEntry", &[js.get_static(packet, "packet")?])?)?;
+        let fault = js.opt_get_static(&plan, "error")?;
         if js.truthy(&fault) {
-            let ctor = js.text(&js.get(&fault, "name")?).unwrap_or_default();
-            return Err(js.throw(js.new_instance(&ctor, &[js.get(&fault, "message")?])?));
+            let ctor = js.text(&js.get_static(&fault, "name")?).unwrap_or_default();
+            return Err(js.throw(js.named_error(&ctor, js.get_static(&fault, "message")?)?));
         }
         Ok(plan)
     }
@@ -55,18 +124,22 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         let worker = self.map("constructingWorkers", "get", from_ref(&input))?;
         let packet = if js.truthy(&worker) {
-            self.h("workerSnapshot", &[input, worker])?
+            let purpose = self.bind(&worker, Self::worker_purpose)?;
+            self.capture_entry(input, purpose, js.undefined())?
         } else {
             self.snapshot(input, "options")?
         };
         let plan = self.admission(&packet)?;
-        let mut options = js.get(&packet, "value")?;
+        let mut options = js.get_static(&packet, "value")?;
         if self.flag(&plan, "normalize")? {
             let patch = self.option_patch(&plan, &options)?;
-            options = self.h("normalized", &[options, patch])?;
+            let normalized = js.object()?;
+            js.spread(&normalized, options)?;
+            js.spread(&normalized, patch)?;
+            options = js.freeze_object(normalized)?;
         }
-        self.save_view(options.clone(), js.get(&plan, "supported")?)?;
-        let profile = js.get(&plan, "profile")?;
+        self.save_view(options.clone(), js.get_static(&plan, "supported")?)?;
+        let profile = js.get_static(&plan, "profile")?;
         if js.truthy(&profile) {
             self.map("workerProfiles", "set", &[options.clone(), profile])?;
         }
@@ -79,8 +152,8 @@ impl<J: Js> Flow<J> {
         };
         if self.flag(grant, "reusable")? {
             let prior = self.map("permits", "get", from_ref(&session))?;
-            if !js.equal(&js.opt_get(&prior, "grant")?, grant) {
-                let permit = js.record(&[
+            if !js.equal(&js.opt_get_static(&prior, "grant")?, grant) {
+                let permit = js.record_static(&[
                     ("options", options.clone()),
                     ("method", method.clone()),
                     ("grant", grant.clone()),
@@ -100,62 +173,76 @@ impl<J: Js> Flow<J> {
         }
         let permit = self.map("permits", "get", from_ref(session))?;
         if !js.truthy(&permit)
-            || !js.equal(&js.get(&permit, "options")?, options)
-            || !js.equal(&js.get(&permit, "method")?, method)
+            || !js.equal(&js.get_static(&permit, "options")?, options)
+            || !js.equal(&js.get_static(&permit, "method")?, method)
             || !js.truthy(lease)
         {
             return Ok(js.undefined());
         }
-        let grant = js.get(&permit, "grant")?;
-        let facts = js.get(&grant, "reusable")?;
-        let pairs = self.h("leaseFacts", &[lease.clone(), keys.clone(), dynamic.clone(), facts])?;
+        let grant = js.get_static(&permit, "grant")?;
+        let facts = js.get_static(&grant, "reusable")?;
+        let live = js.record_static(&[
+            ("sealed", js.boolean(js.truthy(&js.get_static(lease, "sealed")?))),
+            ("keys", js.get_static(keys, "length")?),
+            ("dynamic", dynamic.clone()),
+        ])?;
+        let pairs = self.h("leasePairs", &[lease.clone(), live, facts])?;
         for [actual, expected] in js.elements(&pairs)?.as_chunks::<2>().0 {
             if !js.equal(actual, expected) {
                 return Ok(js.undefined());
             }
         }
-        js.record(&[("grant", grant), ("invocation", js.freeze_object(js.object()?)?)])
+        js.record_static(&[("grant", grant), ("invocation", js.freeze_object(js.object()?)?)])
     }
     pub(super) fn invocation_entry(&self, definition: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let [options, input, runtime, rest @ ..] = args else {
+        let [options, input, _, rest @ ..] = args else {
             return Err(js.error("TypeError", "Missing invocation"));
         };
-        let dynamic = self.h("dynamic", from_ref(options))?;
-        let keys = js.call(&js.global_value("Reflect")?, "ownKeys", from_ref(input))?;
+        let dynamic = self.dynamic_team(options)?;
+        let keys = js.call_static(&js.global_value("Reflect")?, "ownKeys", from_ref(input))?;
         let prior = self.reusable(args, &keys, &dynamic)?;
         if !js.is_undefined(&prior) {
             return Ok(prior);
         }
         let lease = rest.first().cloned().unwrap_or_else(|| js.undefined());
-        let programs = !js.is_undefined(&js.get(options, "experimentalPrograms")?);
+        let programs = !js.is_undefined(&js.get_static(options, "experimentalPrograms")?);
         let view = self.map("admitted", "get", from_ref(options))?;
-        let mut supported = js.opt_get(&view, "supported")?;
+        let mut supported = js.opt_get_static(&view, "supported")?;
         if js.nullish(&supported) {
-            supported = js.get(
+            supported = js.get_static(
                 &self.admission(&self.snapshot(options.clone(), "support")?)?,
                 "supported",
             )?;
         }
-        let packet = self.h(
-            "invocationSnapshot",
+        let [mode, output] = js.read_slots(&definition, ["mode", "outputFormat"])?;
+        let format = js.opt_get_static(&output, "type")?;
+        let facts = js.object()?;
+        js.spread(&facts, lease)?;
+        js.extend(
+            &facts,
             &[
-                input.clone(),
-                keys,
-                lease,
-                js.boolean(programs),
-                supported,
-                definition,
-                options.clone(),
-                runtime.clone(),
-                dynamic,
+                ("programs", js.boolean(programs)),
+                ("supported", supported),
+                ("mode", mode),
+                (
+                    "format",
+                    if js.type_of(&format) == Type::String {
+                        format
+                    } else {
+                        js.undefined()
+                    },
+                ),
             ],
         )?;
+        self.member_capabilities(&facts, options, dynamic)?;
+        let purpose = js.record_static(&[("invocation", facts)])?;
+        let packet = self.capture_entry(input.clone(), purpose, keys)?;
         let grant = self.admission(&packet)?;
         if !js.truthy(&grant) {
             return Ok(js.undefined());
         }
-        js.record(&[("grant", grant), ("invocation", js.get(&packet, "value")?)])
+        js.record_static(&[("grant", grant), ("invocation", js.get_static(&packet, "value")?)])
     }
 }
 

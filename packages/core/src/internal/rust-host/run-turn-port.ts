@@ -1,5 +1,4 @@
 import { History } from "../../agent/history/history.ts"
-import { retainedHistoryLimits } from "./history-host.ts"
 import { getRustRuntime } from "../rust-runtime/index.ts"
 import { pullBatches } from "./host-executor.ts"
 import { defaultTeardownMs } from "./run-settlement.ts"
@@ -14,10 +13,10 @@ import { contextRegistrations } from "./run-context-section.ts"
 import { turnHooks } from "./run-hook-facts.ts"
 import { toolPolicyRegistrations, toolRegistrations } from "./run-registrations.ts"
 import { hookTiming } from "./run-hook-timing.ts"
-import { programQuestion } from "./run-program-question.ts"
+import { programQuestions } from "./run-user-input-effect.ts"
 import { captureLifecycle } from "./run-lifecycle-wave.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
-import { runSpillReader } from "./run-spill-reader.ts"
+import { spillReader } from "./run-spill-reader.ts"
 import { workStamp } from "./run-work-clock.ts"
 import type { AgentEvent } from "../../agent/loop/types.ts"
 import type { RunTurnOptions } from "../../agent/loop/turn/types.ts"
@@ -37,34 +36,28 @@ import { programGenerations } from "./run-program-host.ts"
 
 type Emit<T> = (batch: readonly T[]) => Promise<boolean>
 
-function directPort<T>(input: RunTurnOptions | RunAgentOptions, purpose: "Turn" | "Agent") {
-  try {
-    const { value, packet } = captureTurn(input, purpose)
-    const pinned = pinTurnCatalog(value.tools)
-    return (emit: Emit<T>, sink?: boolean) => effectReceipt<Promise<void>>("openTurn", packet, value, pinned, {
-      emit, sink, executeHost, advanceRunSession, endLifecycleEffect, runStamp, defaultTeardownMs, StreamAbortError, deepFreeze, freezePacket,
-      getRustRuntime, History, retainedHistoryLimits, sharedRunHistory, callerHistorySnapshot, snapshotHooks, captureLifecycle, runSpillReader,
-      runAbortScope, toolSchema, selfCheckSchema, clarificationSchema, turnRequest, toolRegistrations,
-      contextRegistrations, hookTiming, turnHooks, toolPolicyRegistrations, turnIdentity, runSpanId, runTraceId,
-      workStamp, ...catalogPorts, turnFlags, turnTrace, turnAccounting, programQuestion, programGenerations, runEffects,
-      constant: (logger: unknown) => () => logger,
-      turnChannel, openTurnInput, decodeRunPublication,
-    })
-  } catch (error) {
-    return () => { throw error }
-  }
+function turnPort<T>(input: RunTurnOptions | RunAgentOptions, purpose: "Turn" | "Agent") {
+  return effectReceipt<(emit: Emit<T>, sink?: boolean) => Promise<void>>("turnPort", input, purpose, {
+    captureTurn, pinTurnCatalog, executeHost, advanceRunSession, endLifecycleEffect, runStamp, defaultTeardownMs, StreamAbortError, deepFreeze, freezePacket,
+    getRustRuntime, History, sharedRunHistory, callerHistorySnapshot, snapshotHooks, captureLifecycle, spillReader,
+    runAbortScope, toolSchema, selfCheckSchema, clarificationSchema, turnRequest, toolRegistrations,
+    contextRegistrations, hookTiming, turnHooks, toolPolicyRegistrations, turnIdentity, runSpanId, runTraceId,
+    workStamp, ...catalogPorts, turnFlags, turnTrace, turnAccounting, programQuestions, programGenerations, runEffects,
+    constant: (logger: unknown) => () => logger,
+    turnChannel, openTurnInput, decodeRunPublication,
+  })
 }
 
 export function runInlineAgentHost(options: RunAgentOptions): AsyncIterable<AgentRunEvent> {
-  return pullBatches<AgentRunEvent>(directPort<AgentRunEvent>(options, "Agent"))
+  return pullBatches<AgentRunEvent>(turnPort<AgentRunEvent>(options, "Agent"))
 }
 
 export function runTurnHost(options: RunTurnOptions): AsyncIterable<AgentEvent> {
-  return pullBatches<AgentEvent>(directPort<AgentEvent>(options, "Turn"))
+  return pullBatches<AgentEvent>(turnPort<AgentEvent>(options, "Turn"))
 }
 
 export async function deliverTurnHost(options: RunTurnOptions, receive: (event: AgentEvent) => Promise<void>) {
-  return directPort<AgentEvent>(options, "Turn")(async batch => {
+  return turnPort<AgentEvent>(options, "Turn")(async batch => {
     for (const event of batch) await receive(event)
     return true
   }, true)

@@ -4,6 +4,7 @@ use super::{Js, JsResult, Live, Scope, from_ref};
 use crate::js_glue::sync_policy::{decode, default_fault, encode};
 use serde_json::{Value, json};
 pub(in crate::js_glue::session) mod capture;
+pub(super) mod hooks;
 mod session;
 
 struct Setup<J: Js> {
@@ -138,9 +139,8 @@ impl<J: Js> Setup<J> {
                 .prepared
                 .as_ref()
                 .ok_or_else(|| js.throw(failure.clone().unwrap_or_else(|| js.undefined())))?;
-            return self
-                .live
-                .host("preparedWorker", &[p.agent.clone(), p.catalog.clone(), result]);
+            let worker = js.record_static(&[("agent", p.agent.clone()), ("catalog", p.catalog.clone())])?;
+            return self.live.host("copyLayers", &[worker, result]);
         }
         settlement_error(
             js,
@@ -223,16 +223,16 @@ impl<J: Js> Setup<J> {
             js.call_static(&js.global_value("Object")?, "entries", from_ref(&overlay))?
         };
         let choice = if js.nullish(&projection) {
-            let facts = self.live.host(
-                "overlayFacts",
-                &[
+            let facts = capture::overlay_facts(
+                js,
+                [
                     source,
                     self.get("inheritLeadTools")?,
                     agent.clone(),
                     self.get("base")?,
                     self.get("host")?,
                     entries.clone(),
-                    self.live.host("overlayType", &[overlay])?,
+                    js.string(hooks::tag(js, &overlay)?),
                 ],
             )?;
             worker_policy(js, "teamPortWorkerOverlay", &encode(js, facts)?)?
@@ -249,10 +249,9 @@ impl<J: Js> Setup<J> {
             let tools = self.live.inherited_tools(&agent)?;
             let catalog = js.record_static(&[("tools", tools), ("lifecycle", js.undefined())])?;
             self.prepared = Some(Prepared { agent, catalog });
-            return self.live.host(
-                "templateOutcome",
-                &[template, js.get_static(&js.get_static(cmd, "request")?, "name")?],
-            );
+            let name = js.get_static(&js.get_static(cmd, "request")?, "name")?;
+            let identity = js.record_static(&[("agentId", name)])?;
+            return self.live.host("copyLayers", &[template, identity]);
         }
         self.configure(cmd, &choice, inputs)
     }
@@ -279,26 +278,4 @@ fn settlement_error<J: Js>(
 fn worker_policy<J: Js>(js: J, operation: &str, facts: &Value) -> JsResult<J> {
     let plan = crate::team::host_ports::dispatch(operation, facts).map_err(|fault| default_fault(js, fault))?;
     decode(js, plan)
-}
-
-pub(in crate::js_glue::session) fn guards<J: Js>(js: J, [lead, common, worker, capture]: [J::Value; 4]) -> JsResult<J> {
-    // User hook iterators run before either guard lookup. Delay the final map
-    // until both comparisons, including when Array.prototype.map is overridden.
-    let hooks = js.invoke(&capture, &js.undefined(), &[common, worker.clone(), lead.clone()])?;
-    let interceptors = js.get_static(&lead, "interceptors")?;
-    let approvals = js.get_static(&lead, "approvals")?;
-    let facts = js.record_static(&[
-        ("interceptors", js.opt_get_static(&interceptors, "length")?),
-        (
-            "sameInterceptors",
-            js.boolean(js.equal(&interceptors, &js.opt_get_static(&worker, "interceptors")?)),
-        ),
-        ("approvals", js.boolean(!js.is_undefined(&approvals))),
-        (
-            "sameApprovals",
-            js.boolean(js.equal(&approvals, &js.opt_get_static(&worker, "approvals")?)),
-        ),
-        ("hooks", js.invoke(&hooks, &js.undefined(), &[])?),
-    ])?;
-    worker_policy(js, "teamPortWorkerGuards", &encode(js, facts)?)
 }

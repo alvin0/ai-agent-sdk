@@ -324,7 +324,7 @@ impl AgentRun {
         step.history.push(HistoryEvent::User { message });
     }
 
-    fn advice(&mut self, producer: &str, text: &str) -> crate::model::Message {
+    fn advice(&mut self, producer: &str, text: &str) -> std::sync::Arc<crate::model::Message> {
         if matches!(
             producer,
             "tool-loop-token-guard" | "tool-loop-step-guard" | "tool-loop-budget-guard"

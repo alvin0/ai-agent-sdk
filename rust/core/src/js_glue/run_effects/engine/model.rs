@@ -5,11 +5,11 @@ use crate::js_glue::promise::{Scope, promise};
 impl<J: Js> Run<J> {
     pub(super) fn model(&self, own_context: bool) -> JsResult<J> {
         let j = self.js;
-        if own_context && !j.is_undefined(&self.get("direct")?) {
+        if own_context && !j.is_undefined(&self.parent("direct")?) {
             let ctx = self.host("copy", &[self.get("context")?])?;
             j.set_static(&ctx, "agentId", &self.direct("agentId")?)?;
             let [run, trace, parent, conversation, session] = j.read_slots(
-                &self.get("direct")?,
+                &self.parent("direct")?,
                 ["runId", "traceId", "parentSpanId", "conversationId", "conversationId"],
             )?;
             let correlation = j.record_static(&[
@@ -101,7 +101,10 @@ impl<J: Js> Run<J> {
     }
     fn outcome(&self, key: &str, facts: J::Value) -> JsResult<J> {
         let j = self.js;
-        super::super::model::outcome(j, &j.array(&[j.undefined(), j.string(key), facts, self.get("host")?])?)
+        super::super::model::outcome(
+            j,
+            &j.array(&[j.undefined(), j.string(key), facts, self.parent("host")?])?,
+        )
     }
     fn close_failure(&self, [id, message, timeout, _]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -231,7 +234,7 @@ impl<J: Js> Run<J> {
         let js = self.js;
         let state = self.state.clone();
         promise(js, move |scope| async move {
-            let (pull, frame) = Self { js, state }.begin_pull(ms)?;
+            let (pull, frame) = Self::new(js, state).begin_pull(ms)?;
             let (frame, reply) = scope.wait_bound(pull, frame).await?;
             Self::complete_pull(js, &scope, (frame, reply), id).await
         })
@@ -251,7 +254,7 @@ impl<J: Js> Run<J> {
     async fn complete_pull(j: J, scope: &Scope<J>, (frame, reply): (J::Value, J::Value), id: J::Value) -> JsResult<J> {
         let [state, active, publication, timing] = j.read_slots(&frame, ["0", "1", "2", "3"])?;
         drop(frame);
-        let run = Self { js: j, state };
+        let run = Self::new(j, state);
         let [chunks, eof, error, wait] = j.read_slots(&reply, ["chunks", "eof", "error", "wait"])?;
         drop(reply);
         if !j.equal(&run.get("stream")?, &active) {
@@ -284,7 +287,7 @@ impl<J: Js> Run<J> {
                 j.get_static(&j.get_static(&timing, "started")?, "monotonicMs")?,
             )])?;
             j.spread(&row, wait)?;
-            j.define(&out, "wait", &row)?;
+            j.extend(&out, &[("wait", row.clone())])?;
         }
         Ok(out)
     }
@@ -299,7 +302,7 @@ impl<J: Js> Run<J> {
         } else {
             (self.state, publication, j.undefined())
         };
-        let run = Self { js: j, state };
+        let run = Self::new(j, state);
         let pending = run.finish(&publication, report, j.undefined())?;
         drop(publication);
         if j.truthy(&pending) {

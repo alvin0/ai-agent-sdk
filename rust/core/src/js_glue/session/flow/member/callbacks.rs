@@ -1,10 +1,11 @@
 use super::{Flow, Js, JsResult, promise};
+use crate::js_glue::run_effects::compact::Compaction;
 use std::slice::from_ref;
 
 impl<J: Js> Flow<J> {
     pub(super) fn worker_event(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let name = js.get_static(&js.get(cell, "member")?, "name")?;
+        let name = js.get_static(&js.get_static(cell, "member")?, "name")?;
         let event = js.get_static(cell, "event")?;
         js.invoke(
             &event,
@@ -15,7 +16,7 @@ impl<J: Js> Flow<J> {
     }
     pub(super) fn worker_control(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let name = js.get_static(&js.get(cell, "member")?, "name")?;
+        let name = js.get_static(&js.get_static(cell, "member")?, "name")?;
         let tools = js.invoke(&js.get_static(cell, "controls")?, &js.undefined(), &[name])?;
         self.h(
             "findTool",
@@ -29,12 +30,12 @@ impl<J: Js> Flow<J> {
             return Ok(data);
         }
         let data = js.call_labeled(&js.get_static(cell, "transport")?, ("data", "transport.data"), &[])?;
-        js.set(cell, "data", &data)?;
+        js.set_static(cell, "data", &data)?;
         Ok(data)
     }
     pub(super) fn worker_program(&self, cell: &J::Value) -> JsResult<J> {
         let js = self.js;
-        js.record(&[
+        js.record_static(&[
             ("question", js.get_static(cell, "question")?),
             ("binding", self.worker_data(cell)?),
             ("generation", self.h("programGenerations", &[])?),
@@ -70,19 +71,19 @@ impl<J: Js> Flow<J> {
                 "callable", "tools", "schemas", "owner", "question", "surface", "request",
             ],
         )?;
-        let base = js.record(&[
+        let base = js.record_static(&[
             ("tools", self.h("snapshot", from_ref(&tools))?),
             ("schemas", schemas),
             ("allSchemas", all.clone()),
             ("mode", self.bind(c, Self::worker_mode)?),
         ])?;
-        let limit = js.get_static(&js.get(&owner, "runtimeLimits")?, "maxModelRequestBytes")?;
+        let limit = js.get_static(&js.get_static(&owner, "runtimeLimits")?, "maxModelRequestBytes")?;
         let questions = if js.is_undefined(&question) {
             js.array(&[])?
         } else {
             js.array(&[question])?
         };
-        let groups = js.record(&[("chosen", tools), ("question", questions)])?;
+        let groups = js.record_static(&[("chosen", tools), ("question", questions)])?;
         let names = self.h("toolNames", &[js.get_static(&surface, "question")?, groups])?;
         let widths = self.h("programRequestWidths", &[limit, request, all, names, js.undefined()])?;
         self.h("combine", &[base, widths])
@@ -98,10 +99,14 @@ impl<J: Js> Flow<J> {
         promise(js, move |job| async move {
             let [owner, signal, transport, driver, request] =
                 js.read_slots(&c, ["owner", "signal", "transport", "driver", "request"])?;
-            job.wait_result(Ok(flow.h("discoverRunSkills", &[owner.clone(), signal])?))
+            job.wait_result(Ok(flow.discover_skills(&owner, [signal, js.undefined()])?))
                 .await?;
-            js.set(&request, "system", &flow.worker_system(&owner, &transport, &driver)?)?;
-            js.record(&[("requestLimit", js.undefined())])
+            js.set_static(
+                &request,
+                "system",
+                &flow.worker_system(&owner, &flow.profile(&owner)?, (&transport, &driver))?,
+            )?;
+            js.record_static(&[("requestLimit", js.undefined())])
         })
     }
     pub(super) fn maintain_worker(&self, c: &J::Value, args: &[J::Value]) -> JsResult<J> {
@@ -110,15 +115,19 @@ impl<J: Js> Flow<J> {
             js.read_slots(c, ["owner", "compaction", "signal", "tools", "transport"])?;
         let data = self.worker_data(c)?;
         let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| js.undefined());
-        let params = js.record(&[
+        let params = js.record_static(&[
             ("trigger", arg(0)),
             ("tools", tools),
             ("additionalInstructions", js.get_static(&transport, "instructions")?),
             ("effects", arg(1)),
         ])?;
-        self.h(
-            "performCompaction",
-            &[owner, data, js.object()?, compaction, signal, params],
-        )
+        let compaction = Compaction {
+            api: self.host.clone(),
+            owner,
+            engine: data,
+            invocation: js.object()?,
+            policy: compaction,
+        };
+        compaction.maintain(js, signal, params)
     }
 }

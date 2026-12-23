@@ -83,7 +83,7 @@ fn keys<J: Js>(js: J, this: &J::Value, method: &str) -> JsResult<J, Vec<J::Value
 }
 
 /// `this.base?.[method]() ?? []`.
-fn base_items<J: Js>(js: J, this: &J::Value, method: &str) -> JsResult<J, Vec<J::Value>> {
+fn base_items<J: Js>(js: J, this: &J::Value, method: &'static str) -> JsResult<J, Vec<J::Value>> {
     let items = js.opt_call(&js.get(this, "base")?, method, &[])?;
     if js.nullish(&items) {
         Ok(Vec::new())

@@ -108,7 +108,7 @@ impl<'a> Snapshot<'a> {
                 Operation::Replace(replacement) => replacement.singleton_target().filter(|target| *target < sequence),
                 Operation::Append(_) => None,
             };
-            row.event.message()
+            row.event.message().map(AsRef::as_ref)
         })
     }
 
@@ -312,14 +312,14 @@ mod tests {
 
     fn user(id: &str, content: &str) -> HistoryEvent {
         HistoryEvent::User {
-            message: Message {
+            message: std::sync::Arc::new(Message {
                 role: "user".into(),
                 content: vec![ContentBlock {
                     kind: "text".into(),
                     fields: ExtraFields::from_iter([("text".into(), json!(content))]),
                 }],
                 extra: ExtraFields::from_iter([("id".into(), json!(id)), ("source".into(), json!({ "kind": "user" }))]),
-            },
+            }),
         }
     }
 

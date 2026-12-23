@@ -2,6 +2,30 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## int54 — steps 2 and 3 of the plan (2026-12-23)
+
+```
+Base: dad667fd (int53)   Head: be1781f0
+Handwritten core TS: 6451 → 5733 (-718)   Files deleted: 10   Files added: 0
+Debt (primary): 1984 → 537 (-1447)
+Allowlist added: 32 files (reviewed separately)   Allowlist removed: none
+```
+
+- **Where the debt went:** 718 lines left TypeScript. The other 729 are the net effect of the allowlist review: 32 files that, after the conversion, only define public classes, supply JS callbacks, read caller objects once or forward to one Rust call. The reason for each file is in `scripts/measure-core-debt.mjs`.
+- **Step 3 (Rust decides):** answer markers, repeat keys, output schema, public messages, tool admission errors, replay and entropy, session compaction, linked histories, session option facts, call configuration, skill lookup, hook deadlines, program questions and grants, single tool dispatch, turn port, spill reader and shared memory.
+- **Step 2 (speed):** Node-API string references for property names (the addon now declares Node-API 10 and falls back on older hosts), one table for static names, grouped reads and writes, replay rows as bytes, one-call object spread, small byte results copied instead of lent, shared team catalogs, mimalloc in the native addon, fat LTO.
+- **Dependency:** serde moves from 1.0.229 to 1.0.230. crates.io withdrew 1.0.229 on or before 2026-12-23, so `cargo deny` failed in the first run of this gate. The exact pin would also have stopped new Cargo users from resolving the SDK. The source difference only removes support code for old compilers.
+- **Costs:** a release build takes longer (fat LTO), and the native addon has one new dependency (mimalloc).
+- **Crossings:** the raw count for agent-3x4 rose (native 9,340 → about 10,400), because a named read is now two cheap calls instead of one expensive call. Time fell by a quarter. Time is the deciding criterion, so rule 3 is recorded as not met on the count.
+- **Reviews:** two change-focused reviews. Not changed, with the reason:
+  - Rust signatures changed: no crate has been released yet.
+  - New surface nodes for each call, no `length` read, and own properties in the tool context: same as the original TypeScript.
+  - `length` of Symbol-keyed prepare callbacks: internal protocol between SDK packages.
+- **Generated files with logic** (not counted as debt): run-receipts.ts, embedding/item-scan.ts, primitives/graph-flags.ts. Step 4 reports them.
+- **Smoke (quiet, median of 3, vs int32y, native / WASM):** agent-3x4 1.40× / 1.41×, team-3 1.42× / 1.40×; every other workload ≤1.44×. With warm-up (7 rounds): agent-3x4 1.37× / 1.46×, team-3 1.38× / 1.49×. Against int53, agent-3x4 takes 0.73× / 0.88× and team-3 0.78× / 0.85×; history-128 is slower (1.64× / 1.87×). Table in [STATUS.md](STATUS.md).
+- **Gate int54:** all 19 release steps 0 (fmt, clippy, wasm-clippy, artifacts, workspace, cli, tsc, boundaries, generated, api, wire-bindings, companion-bindings, suite-native, suite-wasm, suite-default, test-edge, test-node, cargo-tests, deny); packed 28/28; live gpt-6-luna 64 passed, 3 skipped (document-input).
+- **Codex tokens so far:** arch 52.3M, wire 23.3M, runtime 14.5M, plus two review runs. The reviewer wrote the code of this integration.
+
 ## int53 — int33h and the history/stream fix (2026-12-23)
 
 ```

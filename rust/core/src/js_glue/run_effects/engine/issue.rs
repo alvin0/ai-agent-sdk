@@ -15,15 +15,12 @@ impl<J: Js> Run<J> {
     }
     fn receipt(&self, kind: &str, fields: &[(&'static str, J::Value)]) -> JsResult<J> {
         let j = self.js;
-        let value = j.record_static(&[("kind", j.string(kind)), ("id", self.get("id")?)])?;
-        for (key, field) in fields {
-            j.define(&value, key, field)?;
-        }
-        Ok(value)
+        let mut value = vec![("kind", j.string(kind)), ("id", self.get("id")?)];
+        value.extend_from_slice(fields);
+        j.record_static(&value)
     }
     pub(super) fn issue_capability(&self) -> JsResult<J> {
         let j = self.js;
-        j.prefer_named_properties();
         let kind = j.text(&self.argument("kind")?).unwrap_or_default();
         match kind.as_str() {
             "checkpointModel" | "checkpointTool" => self.checkpoint_issue(kind == "checkpointModel"),
@@ -108,7 +105,7 @@ impl<J: Js> Run<J> {
                 j,
                 &j.array(&[j.undefined(), self.port("checkpoint")?, self.argument("request")?])?,
             )?;
-            j.set_static(&self.get("port")?, "checkpoint", &j.undefined())?;
+            j.set_static(&self.parent("port")?, "checkpoint", &j.undefined())?;
             Some(value)
         } else {
             None
@@ -227,16 +224,21 @@ impl<J: Js> Run<J> {
     fn turn_issue(&self) -> JsResult<J> {
         let j = self.js;
         let host = self.host("events", &[])?;
-        for key in ["effect", "context", "snapshot"] {
-            j.define(&host, key, &self.get(key)?)?;
-        }
-        for key in ["direct", "signal"] {
-            j.define(&host, key, &self.port(key)?)?;
-        }
-        j.define(&host, "logger", &self.port("loggerContext")?)?;
-        j.define(&host, "invoke", &bind_pair!(self, invoke_hook)?)?;
-        j.define(&host, "entered", &self.field("handles", "entered")?)?;
-        j.define(&host, "deepFreeze", &self.field("host", "deepFreeze")?)?;
+        let [effect, context, snapshot] = j.read_slots(&self.state, ["effect", "context", "snapshot"])?;
+        j.extend(
+            &host,
+            &[
+                ("effect", effect),
+                ("context", context),
+                ("snapshot", snapshot),
+                ("direct", self.port("direct")?),
+                ("signal", self.port("signal")?),
+                ("logger", self.port("loggerContext")?),
+                ("invoke", bind_pair!(self, invoke_hook)?),
+                ("entered", self.field("handles", "entered")?),
+                ("deepFreeze", self.field("host", "deepFreeze")?),
+            ],
+        )?;
         let task = hooks::start(j, &j.array(&[j.undefined(), host])?)?;
         self.put("complete", &j.get_static(&task, "complete")?)?;
         j.get_static(&task, "pending")
@@ -257,7 +259,7 @@ impl<J: Js> Run<J> {
     fn after_batch_done(&self, [hook, ..]: Args<J>) -> JsResult<J> {
         let out = self.receipt("hookComplete", &[])?;
         if !self.js.is_undefined(&hook) {
-            self.js.define(&out, "hook", &hook)?;
+            self.js.extend(&out, &[("hook", hook.clone())])?;
         }
         Ok(out)
     }
@@ -324,7 +326,7 @@ impl<J: Js> Run<J> {
     fn model_saved(&self, _: Args<J>) -> JsResult<J> {
         let j = self.js;
         j.set_static(
-            &self.get("port")?,
+            &self.parent("port")?,
             "checkpoint",
             &j.record_static(&[("id", self.get("id")?), ("input", self.get("input")?)])?,
         )?;

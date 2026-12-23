@@ -13,6 +13,7 @@ mod model;
 mod native_event;
 mod plugin;
 mod preflight;
+pub(super) mod public_message;
 mod startup;
 mod team_options;
 

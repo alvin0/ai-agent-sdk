@@ -14,20 +14,20 @@ impl<J: Js> History<J> {
         }
         let drop_pruned = persists(js, &policy)?;
         let counts = if js.nullish(&counts) {
-            let map = js.function(move |[entry, _, _]| js.get(&entry, "event"))?;
-            self.count_events(js.call(&self.get("log")?, "map", &[map])?)?
+            let map = js.function(move |[entry, _, _]| js.get_static(&entry, "event"))?;
+            self.count_events(js.call_static(&self.get("log")?, "map", &[map])?)?
         } else {
             counts
         };
         self.add_images(&js.number(1.0), &counts, drop_pruned)?;
         if drop_pruned {
             let retained = self.retained();
-            let count = (retained - number(js, &js.get(&policy, "keepLatest")?)).max(0.0);
+            let count = (retained - number(js, &js.get_static(&policy, "keepLatest")?)).max(0.0);
             let plan = self.plan_stored(js.number(count), policy)?;
-            self.commit_updates(&js.get(&plan, "updates")?)?;
-            let delta = number(js, &js.get(&plan, "storedByteDelta")?);
-            let pruned = effect_id(js, &js.get(&plan, "prunedImages")?)?;
-            let bytes = number(js, &js.get(&plan, "bytesSaved")?);
+            self.commit_updates(&js.get_static(&plan, "updates")?)?;
+            let delta = number(js, &js.get_static(&plan, "storedByteDelta")?);
+            let pruned = effect_id(js, &js.get_static(&plan, "prunedImages")?)?;
+            let bytes = number(js, &js.get_static(&plan, "bytesSaved")?);
             let mut journal = self.journal.borrow_mut();
             journal.subtract_bytes(delta);
             journal.remove_images(pruned);
@@ -51,9 +51,9 @@ impl<J: Js> History<J> {
         ] = self.journal.borrow().image_metrics().map(|value| js.number(value));
         freeze(
             js,
-            js.record(&[
-                ("keepLatest", js.get(&policy, "keepLatest")?),
-                ("persist", js.get(&policy, "persist")?),
+            js.record_static(&[
+                ("keepLatest", js.get_static(&policy, "keepLatest")?),
+                ("persist", js.get_static(&policy, "persist")?),
                 ("imagesRetained", retained),
                 ("imagesPruned", request_images.clone()),
                 ("bytesSaved", request_bytes.clone()),
@@ -74,15 +74,15 @@ impl<J: Js> History<J> {
 
     pub(super) fn retain_metrics(&self, persisted: bool, metrics: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let images = number(js, &js.get(metrics, "imagesPruned")?);
-        let bytes = number(js, &js.get(metrics, "bytesSaved")?);
+        let images = number(js, &js.get_static(metrics, "imagesPruned")?);
+        let bytes = number(js, &js.get_static(metrics, "bytesSaved")?);
         self.journal.borrow_mut().retain_metrics(persisted, images, bytes);
         Ok(())
     }
 
     fn count_events(&self, events: J::Value) -> JsResult<J> {
         let js = self.js;
-        js.call(&events, "map", &[js.get(&self.api, "countImages")?])
+        js.call_static(&events, "map", &[js.get_static(&self.api, "countImages")?])
     }
 
     fn retained(&self) -> f64 {
@@ -95,7 +95,7 @@ impl<J: Js> History<J> {
         let policy = self.get("retention")?;
         let events = self.api("readHistoryEvents", std::slice::from_ref(writes))?;
         if !persists(js, &policy)? {
-            let result = js.record(&[("events", events), ("updates", js.array(&[])?)])?;
+            let result = js.record_static(&[("events", events), ("updates", js.array(&[])?)])?;
             for key in [
                 "bytesSaved",
                 "storedByteDelta",
@@ -124,7 +124,7 @@ impl<J: Js> History<J> {
         let update = bind_callback(js, &events, move |[events, index, event]| {
             if !js.is_undefined(&event) {
                 let reflect = js.global_value("Reflect")?;
-                js.call(&reflect, "set", &[events.clone(), index.clone(), event])?;
+                js.call_static(&reflect, "set", &[events.clone(), index.clone(), event])?;
             }
             get_at(js, &events, index)
         })?;
@@ -133,8 +133,8 @@ impl<J: Js> History<J> {
             &[counts, js.number(new), js.boolean(false), policy, update],
         )?;
 
-        js.set(&stored, "newImagesPruned", &js.get(&metrics, "imagesPruned")?)?;
-        js.set(&stored, "newBytesSaved", &js.get(&metrics, "bytesSaved")?)?;
+        js.set_static(&stored, "newImagesPruned", &js.get_static(&metrics, "imagesPruned")?)?;
+        js.set_static(&stored, "newBytesSaved", &js.get_static(&metrics, "bytesSaved")?)?;
         Ok(stored)
     }
 
@@ -181,11 +181,11 @@ impl<J: Js> History<J> {
         }
         let log = self.get("log")?;
         for update in updates {
-            let seq = number(js, &js.get(&update, "seq")?);
-            js.call(
+            let seq = number(js, &js.get_static(&update, "seq")?);
+            js.call_static(
                 &js.global_value("Reflect")?,
                 "set",
-                &[log.clone(), js.number(seq - 1.0), js.get(&update, "entry")?],
+                &[log.clone(), js.number(seq - 1.0), js.get_static(&update, "entry")?],
             )?;
         }
         Ok(js.undefined())
@@ -199,15 +199,17 @@ impl<J: Js> History<J> {
         }
         let drop = persists(js, &retention)?;
         if drop {
-            let pruned = effect_id(js, &js.get(plan, "prunedImages")?)?;
+            let pruned = effect_id(js, &js.get_static(plan, "prunedImages")?)?;
             self.journal.borrow_mut().remove_images(pruned);
         }
-        let seq = js.get(&js.get(rows, "0")?, "seq")?;
+        let seq = js.get_static(&js.get_static(rows, "0")?, "seq")?;
         let counts = self.count_events(self.api("readHistoryEvents", std::slice::from_ref(rows))?)?;
         self.add_images(&seq, &counts, drop)?;
         if drop {
-            let images = number(js, &js.get(plan, "prunedImages")?) + number(js, &js.get(plan, "newImagesPruned")?);
-            let bytes = number(js, &js.get(plan, "bytesSaved")?) + number(js, &js.get(plan, "newBytesSaved")?);
+            let images = number(js, &js.get_static(plan, "prunedImages")?)
+                + number(js, &js.get_static(plan, "newImagesPruned")?);
+            let bytes =
+                number(js, &js.get_static(plan, "bytesSaved")?) + number(js, &js.get_static(plan, "newBytesSaved")?);
             self.journal.borrow_mut().retain_metrics(true, images, bytes);
         }
         Ok(js.undefined())
@@ -215,5 +217,5 @@ impl<J: Js> History<J> {
 }
 
 fn persists<J: Js>(js: J, policy: &J::Value) -> JsResult<J, bool> {
-    Ok(js.equal(&js.opt_get(policy, "persist")?, &js.string("drop-pruned")))
+    Ok(js.equal(&js.opt_get_static(policy, "persist")?, &js.string("drop-pruned")))
 }

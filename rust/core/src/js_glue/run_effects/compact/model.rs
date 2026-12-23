@@ -1,4 +1,8 @@
 use super::{Cell, Js, JsResult, Rc, Run, Scope};
+use crate::js_glue::Type;
+
+/// Chunks read from the summary model before they are committed.
+const BATCH_SIZE: f64 = 32.;
 
 #[derive(Clone)]
 pub(super) struct Stream<J: Js> {
@@ -34,7 +38,7 @@ impl<J: Js> Run<J> {
         let [provider, model, effort] = j.read_slots(&route, ["provider", "model", "reasoningEffort"])?;
         let mut fields = vec![("provider", provider), ("model", model)];
         if !j.is_undefined(&effort) {
-            fields.push(("reasoningEffort", h.call("ReasoningEffortId", &[effort])?));
+            fields.push(("reasoningEffort", effort));
         }
         fields.push(("maxTokens", j.get_static(&request, "maxTokens")?));
         let call = j.record_static(&fields)?;
@@ -45,16 +49,16 @@ impl<J: Js> Run<J> {
                 &[call, self.signal.clone(), context.clone()],
             )?))
             .await?;
-        let options = h.call("copy", &[j.get_static(&request, "request")?])?;
+        let options = h.copy(j.get_static(&request, "request")?)?;
         if j.truthy(&j.get_static(&request, "includeTools")?) {
-            j.define(&options, "tools", &tools)?;
+            j.extend(&options, &[("tools", tools.clone())])?;
         }
-        j.define(&options, "toolChoice", &j.get_static(&request, "toolChoice")?)?;
-        let envelope = |messages| {
-            h.call(
-                "envelope",
-                &[j.get_static(&prepared, "config")?, messages, options.clone()],
-            )
+        j.extend(&options, &[("toolChoice", j.get_static(&request, "toolChoice")?)])?;
+        let envelope = |messages: J::Value| -> JsResult<J> {
+            let envelope = h.copy(j.get_static(&prepared, "config")?)?;
+            j.extend(&envelope, &[("messages", messages.clone())])?;
+            j.spread(&envelope, options.clone())?;
+            Ok(envelope)
         };
         let start = self.commit(&[("prepared", j.record_static(&[("envelope", envelope(j.array(&[])?)?)])?)])?;
         if self.is(&start, "op", "finish")? {
@@ -63,10 +67,10 @@ impl<J: Js> Run<J> {
         }
         let messages = h.call("deepFreeze", &[j.get_static(&request, "messages")?])?;
         let summary = envelope(messages.clone())?;
-        j.define(&summary, "signal", &self.signal)?;
+        j.extend(&summary, &[("signal", self.signal.clone())])?;
         h.call("retainSummaryReplay", &[summary.clone(), messages])?;
         let handle = j.call_static(&prepared, "stream", &[summary.clone(), context])?;
-        let iterator = h.call("iterator", std::slice::from_ref(&handle))?;
+        let iterator = iterate(j, &handle)?;
         let cursor = h.call("runModelCursor", std::slice::from_ref(&iterator))?;
         let stream = Stream {
             run: self.clone(),
@@ -105,7 +109,14 @@ impl<J: Js> Run<J> {
         self.selected.set(next.as_deref() == Some("close"));
         match next.as_deref() {
             Some("complete") => self.checkpoint(s, result).await,
-            Some("reject" | "close") => Err(j.throw(self.h.call("failure", &[j.get_static(&result, "failure")?])?)),
+            Some("reject" | "close") => {
+                let [message, code] = j.read_slots(&j.get_static(&result, "failure")?, ["message", "code"])?;
+                let error = j.new_instance("Error", &[message])?;
+                if !j.is_undefined(&code) {
+                    j.set_static(&error, "code", &code)?;
+                }
+                Err(j.throw(error))
+            }
             _ => Ok(j.null()),
         }
     }
@@ -125,19 +136,27 @@ impl<J: Js> Stream<J> {
         let value = self.run.h.j.get_static(&self.handle, "report")?;
         self.record(s.wait_result(Ok(value)).await?)
     }
+    /// Read one batch. An abort settles the read without waiting for the model.
+    fn batch(&self) -> JsResult<J> {
+        let h = &self.run.h;
+        let j = h.j;
+        let cursor = self.cursor.clone();
+        let read = j.function(move |[limit, _, _]| {
+            let ignore = j.function(move |_| Ok(j.undefined()))?;
+            j.call_static(&cursor, "pull", &[limit, j.boolean(false), ignore])
+        })?;
+        let first = j.function(move |[batches, _, _]| j.opt_get_static(&batches, "0"))?;
+        let limits = j.array(&[j.number(BATCH_SIZE)])?;
+        h.call("applyEffects", &[self.run.signal.clone(), limits, read, first])
+    }
     pub(super) async fn pull(&self, s: &Scope<J>) -> JsResult<J> {
         let r = &self.run;
         let h = &r.h;
         let j = h.j;
-        let batch = s
-            .wait_result(Ok(h.call("pull", &[r.signal.clone(), self.cursor.clone()])?))
-            .await?;
+        let batch = s.wait_result(Ok(self.batch()?)).await?;
         j.call_static(&r.signal, "throwIfAborted", &[])?;
         if !j.truthy(&batch) {
-            return h.error(
-                "Error",
-                &[j.get_static(&h.call("sessionDiagnostics", &[])?, "modelReceipt")?],
-            );
+            return Err(j.error("Error", "Missing compaction model receipt"));
         }
         if j.truthy(&j.get_static(&self.route, "collect")?) && j.truthy(&j.get_static(&batch, "eof")?) {
             self.collect(s).await?;
@@ -185,9 +204,8 @@ impl<J: Js> Stream<J> {
         let h = &r.h;
         let j = h.j;
         let abort = j.get_static(&r.lifetime, "abort")?;
-        let class = j.get_static(&j.global()?, "Error")?;
-        let message = j.get_static(&h.call("sessionDiagnostics", &[])?, "stopped")?;
-        j.invoke(&abort, &r.lifetime, &[j.construct(&class, &[message])?])?;
+        let stopped = j.new_instance("Error", &[j.string("Compaction stopped")])?;
+        j.invoke(&abort, &r.lifetime, &[stopped])?;
         let close = j.get_static(&self.cursor, "close")?;
         j.invoke(&close, &self.cursor, &[j.get_static(&r.signal, "reason")?])?;
         let cleanup = j.opt_call_labeled(&self.iterator, ("return", "iterator.return"), &[])?;
@@ -211,4 +229,22 @@ impl<J: Js> Stream<J> {
         }
         Ok(())
     }
+}
+
+/// `handle[Symbol.asyncIterator]()`, with the engine's errors for a bad handle.
+fn iterate<J: Js>(j: J, handle: &J::Value) -> JsResult<J> {
+    let kind = match j.type_of(handle) {
+        Type::Undefined => "undefined",
+        Type::Null => "null",
+        _ => {
+            let source = j.global_call("Object", std::slice::from_ref(handle))?;
+            let key = [source, j.iterator_key(true)?, handle.clone()];
+            let open = j.call_static(&j.global_value("Reflect")?, "get", &key)?;
+            return j
+                .invoke(&open, handle, &[])
+                .or_else(|error| j.member_failure(&open, "handle[Symbol.asyncIterator]", error));
+        }
+    };
+    let message = format!("Cannot read properties of {kind} (reading 'Symbol(Symbol.asyncIterator)')");
+    Err(j.error("TypeError", &message))
 }

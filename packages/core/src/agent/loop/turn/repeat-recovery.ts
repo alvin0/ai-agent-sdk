@@ -4,7 +4,6 @@ import { agentGlue } from '../../mode/glue.ts'
 import { detachedFrozen } from '../../../primitives/index.ts'
 import type { ToolDefinition, ToolExecutionResult } from '../../tool/definition.ts'
 import type { ToolCatalog } from '../../tool/registry.ts'
-import { repeatKey } from './repetition.ts'
 import type { modelRound } from './model-round.ts'
 type Call = Awaited<ReturnType<typeof modelRound>>['calls'][number]
 
@@ -32,7 +31,6 @@ type RecoveryContext = {
 
 const hooks = {
   detachedFrozen,
-  repeatKey,
 }
 export function createRepeatRecovery(ctx: RecoveryContext): (call: Call) => ToolExecutionResult | undefined {
   return agentGlue('repeatRecovery', [ctx], hooks)

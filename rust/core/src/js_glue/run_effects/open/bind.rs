@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Open, Type};
+use crate::js_glue::tool_flow::question;
 
 impl<J: Js> Open<J> {
     fn detached(&self, engine: J::Value) -> JsResult<J> {
@@ -106,7 +107,7 @@ impl<J: Js> Open<J> {
             } else {
                 js.undefined()
             };
-            let question = self.call("programQuestion", &[self.flag("interactive")?, broker.clone(), timeout])?;
+            let question = question::tool(js, &self.ports, [self.flag("interactive")?, broker.clone(), timeout])?;
             set(
                 "programHost",
                 js.record_static(&[

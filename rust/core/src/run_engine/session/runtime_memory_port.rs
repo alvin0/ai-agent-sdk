@@ -13,7 +13,7 @@ use crate::{
 use serde_json::{Value, json};
 
 pub(super) struct Admission {
-    pub(super) message: Option<Message>,
+    pub(super) message: Option<std::sync::Arc<Message>>,
     pub(super) prepares_sources: bool,
     pub(super) tools_disabled: bool,
 }

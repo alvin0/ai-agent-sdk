@@ -109,3 +109,20 @@ Now 568 lines, about 177 left.
 | rh/agent-hook-stop.ts | 4 | Error class. |
 | internal/rust-runtime/member-error.ts | 4 | Produces the engine TypeError for a missing member. |
 | primitives/freeze.ts | 4 | Single Rust call. |
+
+## Corrections (2026-12-23)
+
+- **managed-config.ts:** its two constants are public. They stay.
+- **argument-input.ts, item-cursor.ts, token-estimator-host.ts, history-freeze.ts, history-batch.ts, tool-admission.ts, model-error.ts:** after conversion they only read caller objects once, freeze results or call a caller function. They are candidates for the separate allowlist review.
+- **run-turn-port.ts:** a candidate only after its direct-port error timing moves to Rust.
+- **run-engine.ts and run-engine-tools.ts:** step 2 owns them. `validRunGuards` is used only by tests; delete it together with its "guards" operation.
+- **Generated files with logic:** run-receipts.ts, embedding/item-scan.ts and primitives/graph-flags.ts are generated, so the debt count does not include them. Step 4 must report them.
+- With every candidate approved, the estimate is about 490 lines (target ≤571).
+
+## Allowlist review (2026-12-23)
+
+The reviewer read each file after the conversion and approved it separately from the conversion commits. The reasons are in `scripts/measure-core-debt.mjs`.
+
+- **Approved:** the 32 files listed at the end of the allowlist. They define public classes, forward to one Rust call, supply JS callbacks, or read caller objects once.
+- **Not approved, still debt:** run-managed-team.ts, run-team-catalog.ts, run-worker-setup.ts, run-engine.ts, run-engine-tools.ts, history-host.ts, run-history-handle.ts, run-engine-history.ts, run-turn-input.ts, run-engine-observer.ts, run-delivery-policy.ts, run-descriptor.ts and the smaller files. They still build SDK records or choose a path.
+- **Loops that stay in JS:** history-freeze.ts, history-batch.ts and run-engine-history.ts visit every row or property. In Rust each visit would cost a crossing.

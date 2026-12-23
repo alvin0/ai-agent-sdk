@@ -11,7 +11,7 @@ pub(super) struct Tombstone {
     description: String,
 }
 
-pub(super) fn find(history: &[Message], catalog: &[Registration]) -> Vec<Tombstone> {
+pub(super) fn find(history: &[std::sync::Arc<Message>], catalog: &[Registration]) -> Vec<Tombstone> {
     history
         .iter()
         .filter_map(|message| {

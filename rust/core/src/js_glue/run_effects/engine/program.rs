@@ -21,7 +21,7 @@ impl<J: Js> Run<J> {
         let tools = self.get("tools")?;
         let position = self.host("copy", &[self.get("logContext")?])?;
         for k in ["turn", "step"] {
-            j.define(&position, k, &j.get_static(effect, k)?)?;
+            j.extend(&position, &[(k, j.get_static(effect, k)?)])?;
         }
         let child = self.child(&[
             ("slot", slot.clone()),
@@ -89,7 +89,7 @@ impl<J: Js> Run<J> {
         let js = self.js;
         let state = self.state.clone();
         promise(js, move |scope| async move {
-            let run = Self { js, state };
+            let run = Self::new(js, state);
             let message = run.field("host", "messageOf")?;
             let Some(pending) = run.begin_checkpoint(call, signal)? else {
                 return Ok(js.undefined());

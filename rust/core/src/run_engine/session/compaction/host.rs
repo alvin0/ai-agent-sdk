@@ -55,7 +55,11 @@ enum Item<'a> {
 }
 
 impl SummaryRequest {
-    pub(super) fn new(selected: &[&Message], request: &Request, instructions: String) -> Result<Self, WireFault> {
+    pub(super) fn new(
+        selected: &[&std::sync::Arc<Message>],
+        request: &Request,
+        instructions: String,
+    ) -> Result<Self, WireFault> {
         let normalized = history_pairing::normalize(selected).map_err(|_| invalid_plan())?;
         let mut replay = Replay::new(request.max_summary_input_chars, request.max_summary_request_chars);
         let mut items = Vec::with_capacity(normalized.len() + 1);
