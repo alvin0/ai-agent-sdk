@@ -36,6 +36,48 @@ describe('lossless JSON validation', () => {
     expect(isJsonValue(cycle)).toBe(false)
   })
 
+  it('reads each slot of a proxy once and in depth-first order', () => {
+    const reads: string[] = []
+    const spy = <T extends object>(name: string, target: T): T => new Proxy(target, {
+      ownKeys(owner) { reads.push(name + ' keys'); return Reflect.ownKeys(owner) },
+      getPrototypeOf(owner) { reads.push(name + ' prototype'); return Reflect.getPrototypeOf(owner) },
+      getOwnPropertyDescriptor(owner, key) {
+        reads.push(name + '.' + String(key))
+        return Reflect.getOwnPropertyDescriptor(owner, key)
+      },
+      get(_, key) { throw new Error('Unexpected read of ' + String(key)) },
+    })
+    const list = spy('list', [spy('item', { x: 1 })])
+    expect(isJsonValue(spy('root', { list, text: 'a', last: spy('last', { y: null }) }))).toBe(true)
+    expect(reads).toEqual([
+      'root prototype', 'root keys', 'root.list', 'root.text', 'root.last',
+      'list keys', 'list.length', 'list.0', 'item prototype', 'item keys', 'item.x',
+      'last prototype', 'last keys', 'last.y',
+    ])
+  })
+
+  it('keeps its verdicts after an application replaces built-in methods', () => {
+    const { includes } = Array.prototype
+    const { isFinite } = Number
+    const { has } = Set.prototype
+    const invalid = [{ bad: undefined }, { x: Number.NaN }]
+    const valid = { list: [{ x: 1 }] }
+    let verdicts: boolean[]
+    try {
+      Object.defineProperty(Array.prototype, 0, { configurable: true, set() {} })
+      Array.prototype.includes = () => true
+      Number.isFinite = () => true
+      Set.prototype.has = () => true
+      verdicts = [isJsonValue(invalid[0]), isJsonValue(invalid[1]), isJsonValue(valid)]
+    } finally {
+      Reflect.deleteProperty(Array.prototype, 0)
+      Array.prototype.includes = includes
+      Number.isFinite = isFinite
+      Set.prototype.has = has
+    }
+    expect(verdicts).toEqual([false, false, true])
+  })
+
   it('accepts deeply nested JSON and rejects a cycle at the same depth', () => {
     let deep: unknown = { value: 1 }
     for (let depth = 0; depth < 10000; depth++) deep = [deep]

@@ -33,7 +33,8 @@ function compare(round, group) {
         assert(row.entries > 0)
         assert.equal(row.encodes, ref.rows[i].encodes)
         assert.equal(row.dispatches, ref.rows[i].dispatches)
-        if (row.name === 'P23') assert.deepEqual([row.encodes, row.dispatches, row.admissions], [201, 416, 416])
+        // Rust captures the exchange once for each generation. A retry reuses that capture.
+        if (row.name === 'P23') assert.deepEqual([row.encodes, row.dispatches, row.admissions], [201, 416, 201])
       }
     }
   }

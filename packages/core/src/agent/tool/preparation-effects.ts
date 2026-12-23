@@ -2,7 +2,7 @@ import type { DispatchToolCallOptions, PreparedToolCall } from './pipeline-contr
 import { materializeToolArgument } from './argument-input.ts'
 import { parseRawArguments } from './pipeline-support.ts'
 import { publicToolException } from './errors.ts'
-import { toolFlow } from '../../internal/rust-host/tool-host-contract.ts'
+import { toolEntries } from '../../internal/rust-host/tool-host-contract.ts'
 
 type Failure = { isError: boolean } & Record<'code' | 'type' | 'display' | 'prefix' | 'detail' | 'suffix', string>
 const hooks = {
@@ -21,5 +21,5 @@ export function prepareToolEffects(options: DispatchToolCallOptions): PreparedTo
     ...(parentCallId === undefined ? undefined : { parentCallId }),
     ...(logger === undefined ? undefined : { logger }),
   })
-  return toolFlow('prepareEffects', [options, catalog, toolName, rawArguments, context], hooks)
+  return toolEntries().prepareEffects(options, [catalog, toolName], rawArguments, context, hooks) as PreparedToolCall
 }

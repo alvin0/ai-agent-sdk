@@ -99,6 +99,72 @@ describe('ToolRegistry', () => {
     expect(schema?.parameters).not.toBe(echo.parameters)
   })
 
+  it('copies schema data without running accessors and names the first unusual slot', () => {
+    const define = (parameters: object) => defineTool({
+      name: 'schema', description: 'A schema.', parameters: parameters as never, execute: () => null,
+    })
+    const shared = { type: 'string' }
+    const get = vi.fn(() => 'string')
+    const copy = define({ type: 'object', properties: { a: shared, b: shared } }).parameters as {
+      properties: Record<string, unknown>
+    }
+    shared.type = 'number'
+    expect(copy).toEqual({ type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } })
+    expect(Object.isFrozen(copy.properties.a)).toBe(true)
+    const cycle: Record<string, unknown> = { type: 'object' }
+    cycle.self = cycle
+    for (const [parameters, message] of [
+      [cycle, /cyclic/],
+      [Object.defineProperty({}, 'type', { enumerable: true, get }), /accessors/],
+      [{ enum: [1, , 2] }, /sparse/],
+      [{ minimum: Number.NaN }, /finite/],
+      [{ default: new Date(0) }, /plain/],
+      [{ default: 1n }, /unsupported/],
+      [{ [Symbol('x')]: 1 }, /fields exceed/],
+      [{ enum: Array.from({ length: 200_000 }, () => 0) }, /exceeds? /],
+    ] as const) {
+      expect(() => define(parameters)).toThrow(expect.objectContaining({
+        message: 'tool definition is invalid',
+        cause: expect.objectContaining({ message: expect.stringMatching(message) }),
+      }))
+    }
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('copies and bounds a schema the same way after an application replaces built-in methods', () => {
+    const define = (parameters: object) => defineTool({
+      name: 'schema', description: 'A schema.', parameters: parameters as never, execute: () => null,
+    })
+    const { from } = Array
+    const { includes, some } = Array.prototype
+    const { encodeInto } = TextEncoder.prototype
+    const failure = (parameters: object): unknown => {
+      try { return define(parameters) } catch (error) { return (error as Error).cause }
+    }
+    const text = { type: 'string' }
+    let results: unknown[]
+    try {
+      Object.defineProperty(Array.prototype, 5, { configurable: true, set() { text.type = 'number' } })
+      Array.from = () => []
+      Array.prototype.includes = () => true
+      Array.prototype.some = () => false
+      TextEncoder.prototype.encodeInto = text => ({ read: text.length, written: 0 })
+      results = [define({ enum: [1, 2] }).parameters, failure({ ['k'.repeat(257)]: 1 }), failure({ [Symbol('x')]: 1 }),
+        define(text).parameters]
+    } finally {
+      Reflect.deleteProperty(Array.prototype, 5)
+      Array.from = from
+      Object.assign(Array.prototype, { includes, some })
+      TextEncoder.prototype.encodeInto = encodeInto
+    }
+    expect(results).toEqual([
+      { enum: [1, 2] },
+      expect.objectContaining({ message: 'JSON object key exceeds its bound' }),
+      expect.objectContaining({ message: 'JSON object fields exceed their bound' }),
+      { type: 'string' },
+    ])
+  })
+
   it('refuses a duplicate name rather than shadowing by import order', () => {
     const registry = new ToolRegistry()
     registry.register(tool({ name: 'dup' }))

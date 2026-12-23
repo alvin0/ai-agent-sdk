@@ -46,6 +46,7 @@ The engine must produce error text itself, in dot form (`port.capture is not a f
   - binding loading.
 
   A branch on SDK meaning inside it is a defect.
+- **One-pass readers.** When Rust would need a crossing for each property of a caller's object, an allowlisted module may read the object in one JS pass (`primitives/json-check.ts`, `agent/tool/schema-snapshot.ts`). The pass collects facts. Rust supplies the limits and the facts that end the pass, and turns the result into the verdict or the error. The pass keeps its state in own data and uses built-ins captured at load. `internal/rust-host/history-freeze.ts` is older than this rule: it collects facts in the same way, but with live built-ins, like the published TypeScript.
 - **Allowlist changes are a separate step.** A conversion slice never edits the allowlist. To add a file, the lane submits an allowlist request with each file's reason and the lines that prove it is plumbing only. The reviewer audits that request on its own and applies it, or rejects it.
 - No decision tables. Typegen constant-table rewrites of TS conditions (`routes.k[Number(x)] === "label"`) are banned. A decision has moved only when Rust computes it at runtime. Never hide logic in generated JS, templates or interpreters, and never use `eval` or `Function`.
 

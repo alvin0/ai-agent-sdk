@@ -49,10 +49,32 @@ export function shortList(count, a, b, c, d) {
   }
 }
 
-// Up to sixteen values per call. A rest parameter creates own elements even
-// with inherited index setters. Define keeps that rule for the later groups.
-export function valueList(list, count, ...values) {
-  values.length = count
+// Setting the length of a rest array is a slow path in V8.
+function groupOf(count, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p) {
+  switch (count) {
+    case 1: return [a]
+    case 2: return [a, b]
+    case 3: return [a, b, c]
+    case 4: return [a, b, c, d]
+    case 5: return [a, b, c, d, e]
+    case 6: return [a, b, c, d, e, f]
+    case 7: return [a, b, c, d, e, f, g]
+    case 8: return [a, b, c, d, e, f, g, h]
+    case 9: return [a, b, c, d, e, f, g, h, i]
+    case 10: return [a, b, c, d, e, f, g, h, i, j]
+    case 11: return [a, b, c, d, e, f, g, h, i, j, k]
+    case 12: return [a, b, c, d, e, f, g, h, i, j, k, l]
+    case 13: return [a, b, c, d, e, f, g, h, i, j, k, l, m]
+    case 14: return [a, b, c, d, e, f, g, h, i, j, k, l, m, n]
+    case 15: return [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o]
+    default: return [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+  }
+}
+
+// Up to sixteen values per call. A literal creates own elements even with
+// inherited index setters. Define keeps that rule for the later groups.
+export function valueList(list, count, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p) {
+  const values = groupOf(count, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)
   if (list === undefined) return values
   const descriptor = { __proto__: null, value: undefined, enumerable: true, writable: true, configurable: true }
   for (let i = 0; i < count; ++i) {
@@ -72,9 +94,27 @@ export function defineOwn(target, key, value) {
   defineTemplateField(target, key, { __proto__: null, value, enumerable: true, writable: true, configurable: true })
 }
 
-export function cloneWideRecord({ keys, template }, values) {
-  const result = { ...template }
-  for (let i = 0; i < keys.length; ++i) result[keys[i]] = values[i]
+function assignEight(result, { keys }, start, a, b, c, d, e, f, g, h) {
+  const count = keys.length - start
+  if (count > 0) result[keys[start]] = a
+  if (count > 1) result[keys[start + 1]] = b
+  if (count > 2) result[keys[start + 2]] = c
+  if (count > 3) result[keys[start + 3]] = d
+  if (count > 4) result[keys[start + 4]] = e
+  if (count > 5) result[keys[start + 5]] = f
+  if (count > 6) result[keys[start + 6]] = g
+  if (count > 7) result[keys[start + 7]] = h
+}
+
+// Nine to sixteen fields in one crossing, without an array of values.
+export function cloneWideRecord(shape, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p) {
+  return extendWideRecord({ ...shape.template }, shape, 0, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)
+}
+
+// A record of more than sixteen fields takes one crossing for each later group.
+export function extendWideRecord(result, shape, start, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p) {
+  assignEight(result, shape, start, a, b, c, d, e, f, g, h)
+  assignEight(result, shape, start + 8, i, j, k, l, m, n, o, p)
   return result
 }
 

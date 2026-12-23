@@ -6,11 +6,11 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 
 | | |
 |---|---|
-| Last committed integration | int54 = steps 2 and 3 of the plan, on top of int53 `dad667fd` |
-| Next | step 4: full benchmark against the original TypeScript and int32y, documentation, clean-up |
-| Debt (primary) | **537** (int53: 1,984). Target: ≤571, reached |
-| Handwritten core TS (secondary) | 5,733 (int53: 6,451; int32y: 11,976) |
-| Core ABI | 982 |
+| Last committed integration | int55 = step 4 fixes, on top of int54 `c43fc33a` |
+| Next | final benchmark on this build, then clean-up |
+| Debt (primary) | **537** (int54: 537; int53: 1,984). Target: ≤571, reached |
+| Handwritten core TS (secondary) | 5,921 (int54: 5,733; int53: 6,451; int32y: 11,976) |
+| Core ABI | 983 |
 
 ## Plan: one lane, in sequence
 
@@ -20,38 +20,35 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 | 1 | Close int33h: opt-1c, the abandoned-run retention fix (runtime-10a), 20 s timeouts for tests that only fail under load, quiet smoke, full gate, local commit | done: gate int53 |
 | 2 | Speed up the agent/team loop, at most 2 days | done: gate int54 |
 | 3 | Convert the remaining debt until debt ≤571 ([classification](slices/step3-classification.md)) | done: gate int54, one gate for steps 2 and 3 |
-| 4 | Final benchmarks, documentation, clean-up | |
+| 4 | Final benchmarks, documentation, clean-up | code done: gate int55. Benchmark and clean-up in progress |
 
-## Quiet smoke of int54 (2026-12-23)
+## Quiet smoke of int55 (2026-12-23)
 
-Median of 3 gate loops on a quiet machine. "Steady" runs 40 rounds. "With warm-up" runs 7 rounds, so about half of its samples are taken while V8 still compiles the code; int53 was measured that way.
+Median of 3 gate loops on a quiet machine, against int32y. "Steady" runs 40 rounds. "With warm-up" runs 7 rounds, so about half of its samples are taken while V8 still compiles the code.
 
-| Workload | Native steady | WASM steady | Native with warm-up | WASM with warm-up | Native vs int53 | WASM vs int53 |
+| Workload | Native steady | WASM steady | Native with warm-up | WASM with warm-up | Native vs int54 | WASM vs int54 |
 |---|---:|---:|---:|---:|---:|---:|
-| agent-3x4 | 1.40× | 1.41× | 1.37× | 1.46× | 0.73× | 0.88× |
-| team-3 | 1.42× | 1.40× | 1.38× | 1.49× | 0.78× | 0.85× |
-| program-4 | 1.33× | 1.36× | 1.31× | 1.37× | 0.80× | 0.93× |
-| tool-dispatch | 0.77× | 0.85× | 0.77× | 0.86× | 0.77× | 0.86× |
-| history-128 | 1.44× | 1.41× | 1.36× | 1.63× | 1.64× | 1.87× |
-| embedMany | 0.77× | 0.82× | 0.76× | 0.91× | 0.81× | 0.89× |
-| append-128 | 0.78× | 0.95× | 0.84× | 0.93× | 0.68× | 0.80× |
-| batch-2048 | 0.94× | 0.96× | 0.94× | 0.96× | 0.99× | 1.00× |
-| stream-2000 | 1.40× | 1.25× | 1.41× | 1.18× | 0.81× | 0.91× |
+| agent-3x4 | 1.39× | 1.44× | 1.36× | 1.70× | 0.99× | 0.99× |
+| team-3 | 1.43× | 1.39× | 1.44× | 1.50× | 1.00× | 1.01× |
+| program-4 | 1.32× | 1.33× | 1.34× | 1.43× | 0.99× | 1.00× |
+| tool-dispatch | 0.76× | 0.83× | 0.78× | 0.82× | 1.02× | 0.98× |
+| history-128 | 1.38× | 1.42× | 1.26× | 1.71× | 0.95× | 1.06× |
+| embedMany | 0.79× | 0.83× | 0.79× | 0.87× | 1.00× | 1.02× |
+| append-128 | 0.77× | 0.96× | 0.81× | 0.94× | 0.99× | 1.01× |
+| batch-2048 | 0.94× | 0.97× | 0.92× | 0.94× | 0.99× | 0.99× |
+| stream-2000 | 1.40× | 1.25× | 1.42× | 1.20× | 1.00× | 1.00× |
 
 - **Acceptance** (agent-3x4 and team-3 ≤1.5× int32y, others ≤2.0×) is checked on the steady numbers.
-- **Warm-up:** agent-3x4 on WASM is slower at the start of a process. Single 7-round runs reached 1.66× here, and a separate measurement of the first 36 runs gave 1.6–1.8×. After that it is 1.4×. More of the loop is WASM code than in int32y, and V8 has to compile it.
-- **history-128** is slower than int53 (1.64× native, 1.87× WASM, about 10 µs per call) but still faster than the 2.0× limit against int32y. See Decisions.
-- **Outside the smoke set (native vs int32y):** schema-16 2.3× (tool arguments that fail validation; V8 captures a longer stack for the user's error) and turns-24 2.0×. Step 4 reports the full set.
+- **Warm-up:** agent-3x4 on WASM is slower at the start of a process (1.70× here). After that it is 1.4×. More of the loop is WASM code than in int32y, and V8 has to compile it.
+- **All other workloads:** the full benchmark of this build follows as final-benchmark.md.
 
-## Gate int54 (2026-12-23)
+## Gate int55 (2026-12-23)
 
 | Part | Result |
 |---|---|
 | Release steps | 19/19: fmt, clippy, wasm-clippy, artifacts, workspace, cli, tsc, boundaries, generated, api, wire and companion bindings, native, WASM and default suites, edge, node, cargo tests, deny |
 | Packed | 28/28 |
 | Live (gpt-6-luna, text-embedding-3-small) | 64 passed, 3 skipped (document-input needs a PDF fixture) |
-
-- **First run:** 18/19 release steps. `cargo deny` failed because crates.io withdrew serde 1.0.229, which the SDK pinned exactly. The pin is now 1.0.230, and the release, packed and live parts were all run again on the final tree.
 
 ## Held work
 
@@ -63,6 +60,9 @@ Median of 3 gate loops on a quiet machine. "Steady" runs 40 rounds. "With warm-u
 
 ## Decisions
 
+- 2026-12-23: a one-pass reader of caller data in an allowlisted module is accepted when Rust supplies the limits and the facts that end the pass, and turns the facts into the verdict or the error. The rule is in WORKFLOW.md § D2. Without it, bounded JSON, tool schemas and large MCP catalogs take 2.3–5.7× int32y.
+- 2026-12-23: the first try of gate int55 was stopped after 5 minutes, because an independent review of the step 4 code found real differences. The gate above ran on the corrected code.
+- 2026-12-23: `concurrent` (100 cold agents at once) on WASM is close to the limit: 1.92× as the median of 21 runs, with single runs between 1.85× and 2.10×.
 - 2026-12-23: steps 2 and 3 were integrated as one candidate with one gate and one commit (int54).
 - 2026-12-23: the reviewer accepted history-128 at 1.64× (native) and 1.87× (WASM) of int53. It is above the 1.15× limit against the previous integration, but only by microseconds per call, and it stays within 2.0× int32y.
 - 2026-12-23: the raw crossing count of agent-3x4 rose (native 9,340 → about 10,400), because one expensive named read became two cheap calls. Its time fell by a quarter. The crossing rule is therefore recorded as not met on the count, and time decided.

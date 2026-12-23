@@ -39,7 +39,47 @@ extern "C" {
     #[wasm_bindgen(js_name = shortList)]
     fn short_list(count: usize, a: &JsValue, b: &JsValue, c: &JsValue, d: &JsValue) -> JsValue;
     #[wasm_bindgen(catch, js_name = cloneWideRecord)]
-    fn clone_wide(shape: &JsValue, values: &JsValue) -> Result<JsValue, JsValue>;
+    fn clone_wide(
+        shape: &JsValue,
+        a: &JsValue,
+        b: &JsValue,
+        c: &JsValue,
+        d: &JsValue,
+        e: &JsValue,
+        f: &JsValue,
+        g: &JsValue,
+        h: &JsValue,
+        i: &JsValue,
+        j: &JsValue,
+        k: &JsValue,
+        l: &JsValue,
+        m: &JsValue,
+        n: &JsValue,
+        o: &JsValue,
+        p: &JsValue,
+    ) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = extendWideRecord)]
+    fn extend_wide(
+        target: &JsValue,
+        shape: &JsValue,
+        start: u32,
+        a: &JsValue,
+        b: &JsValue,
+        c: &JsValue,
+        d: &JsValue,
+        e: &JsValue,
+        f: &JsValue,
+        g: &JsValue,
+        h: &JsValue,
+        i: &JsValue,
+        j: &JsValue,
+        k: &JsValue,
+        l: &JsValue,
+        m: &JsValue,
+        n: &JsValue,
+        o: &JsValue,
+        p: &JsValue,
+    ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch, js_name = bindVariadic)]
     pub(super) fn bind_variadic(target: &JsValue, data: &JsValue, slots: &JsValue) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch, js_name = defineOwn)]
@@ -158,9 +198,9 @@ fn static_shape(fields: &[(&'static str, Value)]) -> Result<Rc<JsValue>, JsValue
     shape(&STATIC, index ^ (index >> 10), fields, |a, b| std::ptr::eq(*a, b))
 }
 
-/// The first eight values. The record helpers ignore the missing ones.
-fn eight<'a>(fields: &'a [(&str, Value)], missing: &'a JsValue) -> [&'a JsValue; 8] {
-    let mut args = [missing; 8];
+/// The first `N` values. The record helpers ignore the missing ones.
+fn slots<'a, const N: usize>(fields: &'a [(&str, Value)], missing: &'a JsValue) -> [&'a JsValue; N] {
+    let mut args = [missing; N];
     for (arg, (_, value)) in args.iter_mut().zip(fields) {
         *arg = &value.0;
     }
@@ -180,7 +220,7 @@ impl Web {
     pub(super) fn extend_literal(target: &Value, fields: &[(&'static str, Value)]) -> JsResult<Self, ()> {
         let shape = static_shape(fields)?;
         let missing = JsValue::UNDEFINED;
-        let [a, b, c, d, e, f, g, h] = eight(fields, &missing);
+        let [a, b, c, d, e, f, g, h] = slots(fields, &missing);
         extend_record(target, &shape, a, b, c, d, e, f, g, h)
     }
 
@@ -197,13 +237,21 @@ impl Web {
     }
 
     fn clone_literal(handle: &JsValue, fields: &[(&str, Value)]) -> JsResult<Self> {
-        if fields.len() > 8 {
-            let values: Vec<_> = fields.iter().map(|(_, v)| v.clone()).collect();
-            return clone_wide(handle, &primordials::array(&values)?).map(Into::into);
-        }
         let missing = JsValue::UNDEFINED;
-        let [a, b, c, d, e, f, g, h] = eight(fields, &missing);
-        clone_record(handle, a, b, c, d, e, f, g, h).map(Into::into)
+        if fields.len() <= 8 {
+            let [a, b, c, d, e, f, g, h] = slots(fields, &missing);
+            return clone_record(handle, a, b, c, d, e, f, g, h).map(Into::into);
+        }
+        let (first, rest) = fields.split_at(fields.len().min(16));
+        let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = slots(first, &missing);
+        let mut record = clone_wide(handle, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)?;
+        let mut start = 16;
+        for group in rest.chunks(16) {
+            let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = slots(group, &missing);
+            record = extend_wide(&record, handle, start, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)?;
+            start += 16;
+        }
+        Ok(record.into())
     }
 }
 

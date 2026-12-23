@@ -3,7 +3,11 @@ use super::*;
 pub(super) fn message<J: Js>(js: J, cause: J::Value) -> JsResult<J> {
     if js.is_instance(&cause, &live(js, "Error")?)? {
         let text = js.get_static(&cause, "message")?;
-        if js.numeric(&js.get_static(&text, "length")?).is_some_and(|n| n > 0.) {
+        let units = match js.string_units(&text) {
+            None => js.numeric(&js.get_static(&text, "length")?),
+            units => units,
+        };
+        if units.is_some_and(|n| n > 0.) {
             return js.get_static(&cause, "message");
         }
     }
@@ -15,18 +19,34 @@ pub(super) fn message<J: Js>(js: J, cause: J::Value) -> JsResult<J> {
     })
 }
 
-fn failure<J: Js>(js: J, hooks: &J::Value, key: &str, detail: J::Value) -> JsResult<J> {
+const MISSING: [&str; 3] = [
+    "/preparation/missing/code",
+    "/preparation/missing/prefix",
+    "/preparation/missing/suffix",
+];
+const MALFORMED: [&str; 3] = [
+    "/preparation/malformed/code",
+    "/preparation/malformed/prefix",
+    "/preparation/malformed/suffix",
+];
+const INVALID: [&str; 3] = [
+    "/preparation/invalid/code",
+    "/preparation/invalid/prefix",
+    "/preparation/invalid/suffix",
+];
+
+fn failure<J: Js>(js: J, hooks: &J::Value, texts: [&str; 3], detail: J::Value) -> JsResult<J> {
     // One call builds the public failure. The detail can hold a lone surrogate,
     // so the host joins the texts that are chosen here.
-    let part = |field: &str| js.string(label(&format!("/preparation/{key}/{field}")));
+    let [code, prefix, suffix] = texts.map(|path| js.string(label(path)));
     let texts = js.record_static(&[
         ("isError", js.boolean(flag("/preparation/isError"))),
-        ("code", part("code")),
+        ("code", code),
         ("type", js.string(label("/preparation/contentType"))),
         ("display", js.string(label("/preparation/display"))),
-        ("prefix", part("prefix")),
+        ("prefix", prefix),
         ("detail", detail),
-        ("suffix", part("suffix")),
+        ("suffix", suffix),
     ])?;
     js.call_static(hooks, "failure", &[texts])
 }
@@ -82,12 +102,7 @@ fn arguments<J: Js>(
     if js.is_undefined(&value) {
         let parsed = js.call_static(hooks, "parseRawArguments", &[raw])?;
         if !js.truthy(&js.get_static(&parsed, "ok")?) {
-            return Ok(Err(failure(
-                js,
-                hooks,
-                "malformed",
-                js.get_static(&parsed, "message")?,
-            )?));
+            return Ok(Err(failure(js, hooks, MALFORMED, js.get_static(&parsed, "message")?)?));
         }
         value = js.get_static(&parsed, "value")?;
     }
@@ -103,17 +118,17 @@ fn arguments<J: Js>(
             if js.truthy(&public) {
                 cause = js.call_static(hooks, "publicToolException", &[cause, public])?
             }
-            Ok(Err(failure(js, hooks, "invalid", message(js, cause)?)?))
+            Ok(Err(failure(js, hooks, INVALID, message(js, cause)?)?))
         }
     }
 }
 
-pub(super) fn effects<J: Js>(js: J, [request, hooks, _]: [J::Value; 3]) -> JsResult<J> {
-    let [options, catalog, name, raw, build] = js.read_slots(&request, ["0", "1", "2", "3", "4"])?;
+pub(super) fn effects<J: Js>(js: J, [options, lookup, raw, build, hooks]: [J::Value; 5]) -> JsResult<J> {
+    let [catalog, name] = js.read_slots(&lookup, ["0", "1"])?;
     // int32y preparation-effects.ts:44
     let tool = js.call_labeled(&catalog, ("get", "catalog.get"), std::slice::from_ref(&name))?;
     let result = if js.is_undefined(&tool) {
-        Err(failure(js, &hooks, "missing", name)?)
+        Err(failure(js, &hooks, MISSING, name)?)
     } else {
         arguments(js, &hooks, (&options, &tool), raw)?
     };

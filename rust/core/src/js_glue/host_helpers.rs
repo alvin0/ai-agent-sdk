@@ -16,6 +16,7 @@ mod program_sections;
 mod registry;
 mod roles;
 pub(super) mod routes;
+mod schema;
 mod shield;
 mod team;
 mod team_arguments;
@@ -36,7 +37,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "safeError" => inspect::safe_error(js, &hooks, at("0")?, &at("1")?),
         "routeStore" => routes::store(js, at("0")?, at("1")?, hooks),
         "admitTool" => definition::admit(js, at("0")?, at("1")?, hooks),
-        "toolSchema" => json::schema(js, [at("0")?, at("1")?, at("2")?], hooks),
+        "toolSchema" => schema::capture(js, [at("0")?, at("1")?], None, &hooks),
         "jsonValue" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], false),
         "jsonObject" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], true),
         "validateErrorFacts" => facts::validate(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?, at("4")?]),

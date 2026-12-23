@@ -17,20 +17,43 @@ mod program;
 pub(super) mod question;
 mod setup;
 
-use std::sync::LazyLock;
+use std::{collections::HashMap, sync::LazyLock};
 
 static CONTRACT: LazyLock<serde_json::Value> = LazyLock::new(crate::tool::host::contract);
 
+// Every tool call reads several of these. One lookup by full path replaces a
+// JSON pointer walk, which allocates for each segment.
+static LABELS: LazyLock<HashMap<String, serde_json::Value>> = LazyLock::new(|| {
+    let mut rows = HashMap::new();
+    flatten(String::new(), &CONTRACT, &mut rows);
+    rows
+});
+
+fn flatten(path: String, value: &serde_json::Value, rows: &mut HashMap<String, serde_json::Value>) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            for (key, field) in fields {
+                flatten(format!("{path}/{key}"), field, rows);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                flatten(format!("{path}/{index}"), item, rows);
+            }
+        }
+        leaf => {
+            rows.insert(path, leaf.clone());
+        }
+    }
+}
+
 fn label(path: &str) -> &'static str {
-    CONTRACT
-        .pointer(path)
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
+    LABELS.get(path).and_then(serde_json::Value::as_str).unwrap_or_default()
 }
 
 fn flag(path: &str) -> bool {
-    CONTRACT
-        .pointer(path)
+    LABELS
+        .get(path)
         .and_then(serde_json::Value::as_bool)
         .unwrap_or_default()
 }
@@ -75,7 +98,10 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
         ("timedHook", js.entry("timed-hook", hook_time::timed)?),
         ("dispatchCapture", js.entry("dispatch-capture", setup::capture)?),
         ("defaults", js.entry("registry-defaults-capture", setup::defaults)?),
-        ("prepareEffects", js.entry("prepare-effects", prepare::effects)?),
+        (
+            "prepareEffects",
+            js.function5(move |input| prepare::effects(js, input))?,
+        ),
         ("prepareCall", js.entry("prepare-call", prepare::call)?),
         ("fault", js.entry("tool-fault", body::fault)?),
         ("singlePrepare", js.entry("single-prepare", single::prepare)?),

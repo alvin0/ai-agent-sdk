@@ -10,7 +10,7 @@ import { beforeInvocation } from "./tool-engine-entry.ts"
 import { toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
 import { settleTools } from "../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts"
-import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
+import { toolEntries, toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { AgentSdkError } from "../../../packages/core/src/errors/agent-sdk-error.ts"
 import { execute, prepare as prepareEngineCall } from "./tool-engine-entry.ts"
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
@@ -437,11 +437,11 @@ it("preserves model-facing parser text and the catalog receiver", () => {
 
 it("uses the engine's Reflect.apply TypeError for an unlabeled non-function", () => {
   const options = { call, catalog: { get: () => tool }, position, signal }
-  const input = (context: unknown) => [options, options.catalog, call.toolName, call.rawArguments, context]
+  const lookup = [options.catalog, call.toolName]
   for (const method of [undefined, 42, {}]) {
     const expected = directFailure(() => Reflect.apply(method as () => void, undefined, []))
     const hooks = { materializeToolArgument: () => ({}) }
-    expect(directFailure(() => toolFlow("prepareEffects", input(method), hooks))).toBe(expected)
+    expect(directFailure(() => toolEntries().prepareEffects(options, lookup, call.rawArguments, method, hooks))).toBe(expected)
   }
 })
 
@@ -545,7 +545,7 @@ it("builds a labeled error with the installed TypeError", () => {
   let failure: unknown
   try {
     globalThis.TypeError = new Proxy(original, { construct: () => new Error("live constructor") })
-    try { toolFlow("prepareEffects", [{}, { get: 42 }, "read", "{}", unexpected], {}) } catch (error) { failure = error }
+    try { toolEntries().prepareEffects({}, [{ get: 42 }, "read"], "{}", unexpected, {}) } catch (error) { failure = error }
   } finally {
     globalThis.TypeError = original
   }

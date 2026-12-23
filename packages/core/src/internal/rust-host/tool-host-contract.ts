@@ -9,12 +9,16 @@ type Entries = Record<"policySetup" | "policyClose" | "leaseStore" | "leaseCapab
   | "request" | "deny" | "perform" | "broker" | "permission", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()
 
-export function toolFlow<T>(method: keyof Entries, a?: unknown, b?: unknown, c?: unknown): T {
+export function toolEntries(): Entries {
   const runtime = requireToolRuntime()
   let entries = live.get(runtime)
   if (!entries) {
     entries = runtime.coreJsGlue("toolFlow", []) as Entries
     live.set(runtime, entries)
   }
-  return entries[method](a, b, c) as T
+  return entries
+}
+
+export function toolFlow<T>(method: keyof Entries, a?: unknown, b?: unknown, c?: unknown): T {
+  return toolEntries()[method](a, b, c) as T
 }

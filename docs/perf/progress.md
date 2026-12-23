@@ -2,6 +2,30 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## int55 — step 4, workloads above the limit (2026-12-23)
+
+```
+Base: c43fc33a (int54)   Head: 5be13d9a
+Handwritten core TS: 5733 → 5921 (+188)   Files deleted: 0   Files added: 0
+Debt (primary): 537 → 537 (0)
+Allowlist added: none   Allowlist removed: none
+```
+
+- **Why:** the full step 4 benchmark on int54 found three groups above 2.0× int32y that the smoke set does not contain: bounded JSON (up to 5.7×), schema-16 on native (2.1×) and the MCP catalog with 160 tools (2.3×).
+- **Cause:** one Node-API or WASM call for each property of a caller's object. The objects are JSON values, tool schemas and tool arguments.
+- **Fix:** `primitives/json-check.ts` and `agent/tool/schema-snapshot.ts` now read all own descriptors in one JS pass and give the facts to Rust. Rust sets the limits, names the facts that end the pass, decides and builds every error. Tool preparation makes fewer calls, and WASM passes records of up to 16 fields without an array.
+- **Core TS grew by 188 lines**, almost all in those two files. Both were already on the allowlist. The reviewer read them again for D2 and updated the reason of each file; the allowlist itself did not change.
+- **Compatibility checks:** 200,000 random JSON graphs (proxies, getters, cycles, foreign prototypes, deep paths) and 20,000 random tool definitions gave the same results and the same read order as int32y. Two new specs describe the read order; they also pass on int32y.
+- **Independent review (Codex, read only):** 15 possible behavior differences against int54 and a list of branches for D2.
+  - Fixed: the two passes keep their state in own linked entries and use built-ins captured at load, so an application that replaces `Array.from` or `Number.isFinite` can't change a verdict; the live lookup of `Reflect.get` between two callbacks; the error for a catalog whose `get` isn't a function, with its original test; the conditions that end a pass now come from Rust.
+  - Kept, because they equal the published TypeScript: numeric conversion of schema limits, the check order for a revoked function proxy in a schema, and no intermediate object or discarded error while a tool is defined.
+  - Fixed after a second read: the limits of a schema are call arguments, not elements of an array; a scalar descriptor reads its value before the membership check, as before.
+  - Kept: the ancestor list of a generic JSON snapshot is Rust data, so a replaced `Set.prototype.delete` no longer runs for it.
+- **Core ABI** 983, because Rust calls new host functions.
+- **Smoke (quiet, median of 3, vs int32y, native / WASM):** agent-3x4 1.39× / 1.44×, team-3 1.43× / 1.39×; every other workload ≤1.42×. With warm-up: agent-3x4 1.36× / 1.70×, team-3 1.44× / 1.50×. Against int54 everything is within 0.95–1.06×.
+- **Gate int55:** all 19 release steps 0; packed 28/28; live gpt-6-luna 64 passed, 3 skipped (document-input).
+- **Codex tokens:** two read-only reviews, 151,510 together. The reviewer wrote the code.
+
 ## int54 — steps 2 and 3 of the plan (2026-12-23)
 
 ```
