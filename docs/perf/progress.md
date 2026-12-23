@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Step 4 closed — final benchmark and clean-up (2026-12-24)
+
+- **Build:** int55 `f15bfe9e`. No code change after the gate.
+- **Result:** the goal is met. Debt 537. agent-3x4 1.39× / 1.44× and team-3 1.43× / 1.39× int32y (native / WASM). Numbers against TS and int32y: [final-benchmark.md](final-benchmark.md).
+- **No margin:** five rows are at 1.9–2.0× int32y. They are listed with their spread under "What is left".
+- **Soak:** 1 hour, 100,000 turns per backend, no growth of the heap or of WASM memory.
+- **Repeated on a quiet machine:** the first repeats of the borderline rows ran next to the soak and are not used.
+
 ## int55 — step 4, workloads above the limit (2026-12-23)
 
 ```

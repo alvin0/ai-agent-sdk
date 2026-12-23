@@ -6,8 +6,8 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 
 | | |
 |---|---|
-| Last committed integration | int55 = step 4 fixes, on top of int54 `c43fc33a` |
-| Next | final benchmark on this build, then clean-up |
+| Last committed integration | int55 `f15bfe9e` |
+| Next | nothing planned. The four steps are done. [What is left](final-benchmark.md#what-is-left) lists the open points |
 | Debt (primary) | **537** (int54: 537; int53: 1,984). Target: ≤571, reached |
 | Handwritten core TS (secondary) | 5,921 (int54: 5,733; int53: 6,451; int32y: 11,976) |
 | Core ABI | 983 |
@@ -20,7 +20,7 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 | 1 | Close int33h: opt-1c, the abandoned-run retention fix (runtime-10a), 20 s timeouts for tests that only fail under load, quiet smoke, full gate, local commit | done: gate int53 |
 | 2 | Speed up the agent/team loop, at most 2 days | done: gate int54 |
 | 3 | Convert the remaining debt until debt ≤571 ([classification](slices/step3-classification.md)) | done: gate int54, one gate for steps 2 and 3 |
-| 4 | Final benchmarks, documentation, clean-up | code done: gate int55. Benchmark and clean-up in progress |
+| 4 | Final benchmarks, documentation, clean-up | done: gate int55, [final benchmark](final-benchmark.md), clean-up |
 
 ## Quiet smoke of int55 (2026-12-23)
 
@@ -40,7 +40,7 @@ Median of 3 gate loops on a quiet machine, against int32y. "Steady" runs 40 roun
 
 - **Acceptance** (agent-3x4 and team-3 ≤1.5× int32y, others ≤2.0×) is checked on the steady numbers.
 - **Warm-up:** agent-3x4 on WASM is slower at the start of a process (1.70× here). After that it is 1.4×. More of the loop is WASM code than in int32y, and V8 has to compile it.
-- **All other workloads:** the full benchmark of this build follows as final-benchmark.md.
+- **All other workloads:** [final-benchmark.md](final-benchmark.md).
 
 ## Gate int55 (2026-12-23)
 
@@ -62,7 +62,7 @@ Median of 3 gate loops on a quiet machine, against int32y. "Steady" runs 40 roun
 
 - 2026-12-23: a one-pass reader of caller data in an allowlisted module is accepted when Rust supplies the limits and the facts that end the pass, and turns the facts into the verdict or the error. The rule is in WORKFLOW.md § D2. Without it, bounded JSON, tool schemas and large MCP catalogs take 2.3–5.7× int32y.
 - 2026-12-23: the first try of gate int55 was stopped after 5 minutes, because an independent review of the step 4 code found real differences. The gate above ran on the corrected code.
-- 2026-12-23: `concurrent` (100 cold agents at once) on WASM is close to the limit: 1.92× as the median of 21 runs, with single runs between 1.85× and 2.10×.
+- 2026-12-24: the reviewer accepted five rows without a margin against the 2.0× limit: 1,000 sessions opened at once (WASM 2.00×), 100 concurrent agents (WASM 1.86–1.98×), schema-16 on native (1.92×, or 2.01–2.02× in a second script), compaction on native (1.98×) and turns-24 on native (1.90–1.94×). Where a series of runs is above 2.0×, the excess is below 3%, and a fix would need another full gate.
 - 2026-12-23: steps 2 and 3 were integrated as one candidate with one gate and one commit (int54).
 - 2026-12-23: the reviewer accepted history-128 at 1.64× (native) and 1.87× (WASM) of int53. It is above the 1.15× limit against the previous integration, but only by microseconds per call, and it stays within 2.0× int32y.
 - 2026-12-23: the raw crossing count of agent-3x4 rose (native 9,340 → about 10,400), because one expensive named read became two cheap calls. Its time fell by a quarter. The crossing rule is therefore recorded as not met on the count, and time decided.
