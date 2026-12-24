@@ -1,11 +1,14 @@
-use super::{Js, JsResult, promise::Deferred};
+use super::{Js, JsResult, number_or, promise::Deferred};
 use crate::accounting::{event_buffer::EventBuffer, is_safe_integer};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 pub(super) fn open<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     create(
         js,
-        [js.get_static(args, "0")?, js.get_static(args, "1")?],
+        [
+            number_or(js, js.get_static(args, "0")?, 100_000.0),
+            number_or(js, js.get_static(args, "1")?, 16.0 * 1024.0 * 1024.0),
+        ],
         js.get_static(args, "2")?,
     )
 }

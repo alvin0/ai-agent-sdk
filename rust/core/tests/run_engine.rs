@@ -308,7 +308,7 @@ fn session_abort_decodes_fractional_clock_samples() -> Result<(), Box<dyn std::e
 }
 
 #[test]
-fn fatal_parallel_result_preserves_the_earlier_committed_result() -> Result<(), Box<dyn std::error::Error>> {
+fn fatal_parallel_result_still_records_every_result_of_the_batch() -> Result<(), Box<dyn std::error::Error>> {
     let config = serde_json::from_value(json!({
         "provider":"offline", "model":"gpt-6-luna", "traceId":"trace", "turn":1,
         "maxParallel":2,"tools":["lookup"],"history":[],"useToolScheduler":true,
@@ -336,7 +336,7 @@ fn fatal_parallel_result_preserves_the_earlier_committed_result() -> Result<(), 
             "kind":"toolsSettled",
             "results":[
                 {"slot":0,"outcome":{"kind":"result","result":{"value":"committed"}}},
-                {"slot":1,"outcome":{"kind":"fault","error":7}}
+                {"slot":1,"outcome":{"kind":"fault","error":7,"disposition":"fatal"}}
             ]
         }),
     ] {
@@ -351,7 +351,7 @@ fn fatal_parallel_result_preserves_the_earlier_committed_result() -> Result<(), 
     }
     assert_eq!(
         step.history.iter().filter_map(result_call_id).collect::<Vec<_>>(),
-        [json!("first")]
+        [json!("first"), json!("second")]
     );
     assert_eq!(
         serde_json::to_value(step.done)?.get("reason"),

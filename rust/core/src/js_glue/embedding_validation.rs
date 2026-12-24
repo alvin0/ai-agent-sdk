@@ -80,15 +80,12 @@ impl<J: Js> Request<J> {
                 }
             }
             "itemCount" => encode(js, js.get(&request("items")?, "length")?),
-            "scanEmptyInput" => encode(js, js.call(&self.hooks, "scanEmptyInput", &[request("items")?])?),
-            "scanOversizeInput" => encode(
-                js,
-                js.call(
-                    &self.hooks,
-                    "scanOversizeInput",
-                    &[request("items")?, self.prepared.clone(), self.limit.clone()],
-                )?,
-            ),
+            // An item without text has length 0.
+            "scanEmptyInput" => self.scan(request("items")?, js.undefined(), |length| length == 0.0),
+            "scanOversizeInput" => {
+                let limit = js.numeric(&self.limit).unwrap_or(f64::NAN);
+                self.scan(request("items")?, self.prepared.clone(), move |tokens| tokens > limit)
+            }
             "dimensions" => {
                 self.dimensions = request("dimensions")?;
                 Ok(option(js, &self.dimensions))
@@ -124,6 +121,14 @@ impl<J: Js> Request<J> {
             ),
             _ => Err(js.error("Error", "Unknown Core embedding validation effect")),
         }
+    }
+
+    /// The host reads the text length or the token estimate of each item.
+    /// Its answer lists the index of every item this rule rejects.
+    fn scan(&self, items: J::Value, prepared: J::Value, rejects: impl Fn(f64) -> bool + 'static) -> JsResult<J, Value> {
+        let js = self.js;
+        let rejects = js.function(move |[fact, _, _]| Ok(js.boolean(js.numeric(&fact).is_some_and(&rejects))))?;
+        encode(js, js.call(&self.hooks, "scanItems", &[items, rejects, prepared])?)
     }
 
     fn capability(&mut self, kind: Option<u64>) -> JsResult<J, Value> {

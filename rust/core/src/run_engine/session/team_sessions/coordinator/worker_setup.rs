@@ -244,6 +244,9 @@ impl JsonTeamSessions {
         if let Some(attempt) = step.attempt() {
             self.0.setup_finished(member, attempt, &stamp)?;
         }
+        if matches!(step, ResultStep::Failed { .. }) {
+            self.0.discard_failed_setup(member, &stamp)?;
+        }
         Ok((step, ready))
     }
 
@@ -335,6 +338,7 @@ impl JsonTeamSessions {
                 reason: Reason::Error {
                     failure: ModelFailure::local("TEAM_WORKER_SETUP_FAILED", message.clone()),
                 },
+                error: None,
                 text: String::new(),
                 completed: false,
                 yielded: false,

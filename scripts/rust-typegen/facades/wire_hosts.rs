@@ -2,7 +2,6 @@
 use super::{Module, Registry, constants_shape, quote};
 
 mod flags;
-mod items;
 mod media;
 mod options;
 mod settings;
@@ -26,7 +25,6 @@ pub(super) const OUTPUTS: Registry = &[
     ),
     ("packages/code-mode-quickjs/src/worker-sync.mjs", workers::blocking),
     ("packages/code-mode-quickjs/src/worker-async.mjs", workers::queued),
-    ("packages/core/src/embedding/item-scan.ts", items::scans),
     ("packages/provider-http/src/transport/http-race.ts", signals::http),
     ("packages/a2a/src/internal/race.ts", signals::a2a),
     ("packages/observability-node/src/journal/config.ts", settings::journal),

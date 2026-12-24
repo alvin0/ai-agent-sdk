@@ -125,7 +125,7 @@ impl<J: Js> Flow<J> {
                 rows,
                 offset: 0.0,
                 policy,
-                successor: Successor::Session { current, make },
+                successor: Some(Successor { current, make }),
             },
         )
     }

@@ -1,5 +1,6 @@
 //! Attach nested program tools to their parent tool span.
-use super::{Action, Data, Fault, Name, Observation, PendingCapture, Stamp, Status, Wave, fields, json};
+use super::{Action, Fault, Name, Observation, PendingCapture, Stamp, Wave, fields, json, tool_data};
+use crate::run_engine::program::Ending;
 
 impl Wave {
     pub(in crate::run_engine) fn open_program_child(
@@ -27,12 +28,16 @@ impl Wave {
     pub(in crate::run_engine) fn close_program_child(
         &mut self,
         observer: &mut Observation,
-        (id, status): (&str, Status),
+        (id, ending): (&str, &Ending),
         stamp: &Stamp,
     ) -> Result<Vec<Action>, Fault> {
         let mut actions = Vec::new();
         if let Some(span) = self.tools.remove(id) {
-            observer.close_batch(vec![(span, status, Data::new(), false)], stamp, &mut actions)?;
+            observer.close_batch(
+                vec![(span, ending.status, tool_data(ending.failure.as_ref()), false)],
+                stamp,
+                &mut actions,
+            )?;
         }
         Ok(actions)
     }

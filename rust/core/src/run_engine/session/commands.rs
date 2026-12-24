@@ -14,6 +14,7 @@ pub(super) struct Route {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Start {
     pub(super) model_host: Option<ModelHost>,
+    #[serde(default, deserialize_with = "super::input::present")]
     pub(super) input: Option<Input>,
     pub(super) lifecycle: Option<super::lifecycle::Identity>,
     #[serde(skip)]
@@ -112,6 +113,22 @@ pub(super) struct AbortStep {
     pub(super) sealed: bool,
     #[serde(default)]
     pub(super) before_model_dispatch: bool,
+    pub(super) host_failure: Option<HostError>,
+    pub(super) tail: Option<engine::turn::StreamTail>,
+}
+
+/// An exception that stopped the exchange between the host and the engine.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct HostError {
+    error: u32,
+    diagnostic: Option<engine::FailureDiagnostic>,
+}
+
+impl HostError {
+    pub(super) fn ends_run(self) -> engine::failure_span::HostFailure {
+        engine::thrown::Thrown::retained(self.error, self.diagnostic).ends_run(None)
+    }
 }
 
 /// Facts captured when the caller registers this run's host capabilities.
@@ -124,6 +141,11 @@ pub(super) struct ModelHost {
     pub(super) report: bool,
     pub(super) policy: bool,
     pub(super) observer: bool,
+    /// The output limit or an input policy needs the checks of the call path.
+    pub(super) checked: bool,
+    /// The registry must change the request before the adapter gets it.
+    #[serde(skip)]
+    pub(super) projected: bool,
 }
 
 /// Session hosts advertise available callbacks. Direct turns and explicit

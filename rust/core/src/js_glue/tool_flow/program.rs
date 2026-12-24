@@ -82,12 +82,47 @@ fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -
     js.call_static(state, "startChild", &[name.clone(), request, clock])
 }
 
+fn admit<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> JsResult<J> {
+    let cap = js.get_object_static(state, "capabilities")?;
+    let refusal = match attachment::stopped(js, &cap)? {
+        Some(closed) => closed.refusal(),
+        None if js.truthy(&js.get_object_static(state, "calling")?) => crate::run_engine::program::CALL_IN_FLIGHT,
+        None => {
+            let reply = request(js, state, name, params)?;
+            // A child can end inside this call. The program has its reply only
+            // when the promise settles, and until then it may not call again.
+            js.set_static(state, "calling", &js.boolean(true))?;
+            let settled = js.get_object_static(state, "settled")?;
+            js.call_static(&reply, "then", &[settled.clone(), settled])?;
+            return Ok(reply);
+        }
+    };
+    js.call_static(&live(js, "Promise")?, "resolve", &[refused(js, refusal)?])
+}
+
+fn settled<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
+    js.set_static(&state, "calling", &js.boolean(false))?;
+    Ok(js.undefined())
+}
+
+fn refused<J: Js>(js: J, (code, message): (&str, &str)) -> JsResult<J> {
+    js.record_static(&[
+        ("ok", js.boolean(false)),
+        ("code", js.string(code)),
+        ("message", js.string(message)),
+    ])
+}
+
 pub(super) fn start<J: Js>(js: J, [state, name, params]: [J::Value; 3]) -> JsResult<J> {
-    request(js, &state, &name, &params).or_else(|e| js.call_static(&live(js, "Promise")?, "reject", &[js.caught(e)?]))
+    admit(js, &state, &name, &params).or_else(|e| js.call_static(&live(js, "Promise")?, "reject", &[js.caught(e)?]))
 }
 
 pub(super) fn load<J: Js>(js: J, [state, handle, _]: [J::Value; 3]) -> JsResult<J> {
     let cap = js.get_object_static(&state, "capabilities")?;
+    if attachment::stopped(js, &cap)?.is_some() {
+        let answer = refused(js, crate::run_engine::program::NOTHING_RETAINED)?;
+        return js.call_static(&state, "freezePacket", &[answer]);
+    }
     let retained = js.get_object_static(&cap, "retained")?;
     let name = js.call_static(&retained, "get", std::slice::from_ref(&handle))?;
     let (source, error) = source(js, &cap, name)?;
@@ -111,6 +146,9 @@ pub(super) fn load<J: Js>(js: J, [state, handle, _]: [J::Value; 3]) -> JsResult<
 }
 
 pub(super) fn release<J: Js>(js: J, [state, handle, _]: [J::Value; 3]) -> JsResult<J> {
+    if attachment::stopped(js, &js.get_object_static(&state, "capabilities")?)?.is_some() {
+        return Ok(js.boolean(false));
+    }
     let binding = js.get_object_static(&state, "binding")?;
     let released = js.call_static(
         &binding,
@@ -139,6 +177,8 @@ pub(super) fn open<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     let cap = js.get_object_static(&state, "capabilities")?;
     let observe = bind_shared(js, "program-wait", &state, wait)?;
     js.set_static(&state, "observeWait", &observe)?;
+    js.set_static(&state, "calling", &js.boolean(false))?;
+    js.set_static(&state, "settled", &bind_shared(js, "program-settled", &state, settled)?)?;
     js.set_static(
         &state,
         "generation",
@@ -178,19 +218,8 @@ pub(super) fn result<J: Js>(js: J, [host, packet, helpers]: [J::Value; 3]) -> Js
             )
         }
         "toolFailed" => {
-            let failure = js.call_static(&cap, "error", &[read("error")?])?;
-            let code = js.call_static(&helpers, "errorCodeOf", std::slice::from_ref(&failure))?;
-            let code = if js.nullish(&code) {
-                js.string(label("/childError"))
-            } else {
-                code
-            };
-            let message = js.call_static(&helpers, "messageOf", &[failure])?;
-            js.call_static(
-                &live(js, "Object")?,
-                "freeze",
-                &[js.record_static(&[("ok", js.boolean(false)), ("code", code), ("message", message)])?],
-            )
+            let answer = js.call_static(&cap, "childFailure", &[read("error")?])?;
+            js.call_static(&live(js, "Object")?, "freeze", &[answer])
         }
         _ => Err(js.throw(js.call_static(&cap, "error", &[read("error")?])?)),
     }

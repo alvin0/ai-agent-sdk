@@ -228,7 +228,10 @@ fn prepare_wait(
         }
         Err(error) => return Ok(LocalResult::complete(invalid(error.message()))),
     };
-    let receipts = if compatibility {
+    let compatibility = compatibility
+        .then(|| managed.wait_compatibility(&targets, (stamp, budget)))
+        .transpose()?;
+    let receipts = if compatibility.is_some() {
         None
     } else {
         Some(team.model_wait_receipts(&targets)?)
@@ -239,10 +242,7 @@ fn prepare_wait(
         targets,
         expires_at: budget.map(|ms| stamp.monotonic_ms + ms),
         batch: None,
-        compatibility: compatibility.then_some(waits::Compatibility {
-            opened_at: stamp.monotonic_ms,
-            timeout_ms: budget,
-        }),
+        compatibility,
     };
     Ok(LocalResult::Park(request))
 }

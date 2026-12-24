@@ -10,13 +10,20 @@ use super::constants::{
     MAX_TIMER_MS,
 };
 
+/// How long a stream source gets to close when the caller states no limit.
+const STREAM_TEARDOWN_MS: u32 = 30_000;
+
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
         "idleTimer" => idle(input, host),
         "idleEnabled" => Ok(json!(positive(read_number(input)))),
         "idleTeardown" => {
-            if positive(read_number(input)) {
-                return Ok(Value::Null);
+            if input.get(0) == Some(&Value::Bool(true)) {
+                return Ok(json!(STREAM_TEARDOWN_MS));
+            }
+            let limit = read_number(input.get(1).unwrap_or(&Value::Null));
+            if positive(limit) {
+                return Ok(json!(limit));
             }
             Err(Fault::new(
                 "RangeError",

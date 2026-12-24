@@ -275,7 +275,7 @@ impl AgentRun {
         }
     }
 
-    pub(super) fn resolve_context(&mut self, step: &mut Step, maintain: bool) -> Result<(), Fault> {
+    pub(super) fn resolve_context(&mut self, step: &mut Step) -> Result<(), Fault> {
         if let Some(context) = &mut self.context {
             context.restart();
             let mut retired = std::mem::take(&mut context.retired);
@@ -288,14 +288,14 @@ impl AgentRun {
                 self.commit_context(step, write);
             }
         }
-        self.dispatch_next_context(step, maintain)
+        self.dispatch_next_context(step)
     }
 
-    fn dispatch_next_context(&mut self, step: &mut Step, maintain: bool) -> Result<(), Fault> {
+    fn dispatch_next_context(&mut self, step: &mut Step) -> Result<(), Fault> {
         if let Some(wave) = &mut self.context
             && let Some(request) = wave.request(self.steps)?
         {
-            self.phase = Phase::Context { maintain };
+            self.phase = Phase::Context;
             step.effects.push(Effect::ResolveContext {
                 id: self.next_id()?,
                 request,
@@ -303,7 +303,7 @@ impl AgentRun {
             return Ok(());
         }
         if self.resolve_program_contexts {
-            self.phase = Phase::ProgramContextCatalog { maintain };
+            self.phase = Phase::ProgramContextCatalog;
             step.effects.push(Effect::CaptureModelCatalog {
                 id: self.next_id()?,
                 context_only: true,
@@ -311,11 +311,11 @@ impl AgentRun {
             });
             return Ok(());
         }
-        self.after_context(step, maintain)
+        self.after_context(step)
     }
 
-    fn after_context(&mut self, step: &mut Step, maintain: bool) -> Result<(), Fault> {
-        if maintain && self.maintain_pressure(step)? {
+    fn after_context(&mut self, step: &mut Step) -> Result<(), Fault> {
+        if self.maintain_pressure(step)? {
             return Ok(());
         }
         self.begin_work_step(step)
@@ -325,7 +325,6 @@ impl AgentRun {
         &mut self,
         step: &mut Step,
         (effect, reply): (super::EffectId, Reply),
-        maintain: bool,
     ) -> Result<(), Fault> {
         let trace = &self.config.trace_id;
         let wave = self.context.as_mut().ok_or(Fault::CompletionKind)?;
@@ -334,7 +333,7 @@ impl AgentRun {
         })? {
             self.commit_context(step, write);
         }
-        self.dispatch_next_context(step, maintain)
+        self.dispatch_next_context(step)
     }
 
     fn commit_context(&mut self, step: &mut Step, write: Write) {

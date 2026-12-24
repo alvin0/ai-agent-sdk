@@ -111,9 +111,7 @@ impl AgentRun {
                 }),
             );
         }
-        if let Some(retention) = &self.request_images {
-            retention.project(&mut messages)?;
-        }
+        self.request_images.project(&mut messages)?;
         let failed = self
             .request_limit
             .as_ref()

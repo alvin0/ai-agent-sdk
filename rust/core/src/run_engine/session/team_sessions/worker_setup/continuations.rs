@@ -221,7 +221,10 @@ impl TeamRun {
         stamp: &Stamp,
     ) -> Result<(), ManagedFault> {
         let owner = Caller::Managed(member, effect);
-        if let Some((pending, _)) = self.preparing.cancel(owner) {
+        if let Some((pending, plan)) = self.preparing.cancel(owner) {
+            if let Continuation::Join { batch, .. } = &plan.continuation {
+                self.join_workers(&batch.targets(), false);
+            }
             let captured = self.preparing.captures().release(owner);
             self.release_wait_reports(member, captured);
             self.close_unstarted_setups(pending, stamp)?;

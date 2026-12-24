@@ -10,6 +10,7 @@ import type { observationReceipts, ObservationAction, ObservationStart, Provider
 import type { CorrelationContext, SpanId, TraceId } from '../../observation/context.ts'
 import type { Completion, Effect, HookContext, runEffects } from './run-engine-effects.ts'
 import type { RunFailure } from './run-session-response.ts'
+import type { ToolFault } from './run-protocol.ts'
 export type RunEffects = ReturnType<typeof runEffects>
 export type TerminalPublication = Publication & { response: AgentResponse }
 export interface Publication extends HookContext {
@@ -17,7 +18,7 @@ export interface Publication extends HookContext {
   retireToolTimers?: number[]
   detachedAround?: DetachedAroundTicket
   admissionFailure?: { report: AgentResponse['report']; code: 'LIFECYCLE_HOOK_STOP' | 'LIFECYCLE_MODEL_SWITCH_DENIED'; message: string }
-  step: { effects: Effect[]; plan?: 'commit' | 'cleanup' | 'adapter' | 'adapterOrTransport' }
+  step: { effects: Effect[]; plan?: 'commit' | 'cleanup' | 'adapter' | 'transport' | 'adapterOrTransport' }
   toolSourceSnapshots?: AgentResponse['report']['toolSourceSnapshots']
   observationOpening?: true
   observationTraceId?: TraceId
@@ -77,6 +78,8 @@ export interface SessionAbort {
   teardownExpired?: true
   beforeModelDispatch?: true
   sealed?: true
+  hostFailure?: Omit<ToolFault, 'kind'>
+  tail?: { unread: unknown[]; late?: unknown; ended?: true }
   stamp: ReturnType<RunEffects['stamp']>
   providerSequence?: SequenceReceipt | undefined
   modelTiming?: RunEffects['modelTiming']

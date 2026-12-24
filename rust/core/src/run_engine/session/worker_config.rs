@@ -6,6 +6,7 @@ impl SessionConfig {
             mode: self.mode,
             provider: self.provider.clone(),
             model: self.model.clone(),
+            project_inputs: self.project_inputs,
             max_parallel: self.max_parallel,
             max_turns: self.max_turns,
             guard_limits: self.guard_limits,
@@ -35,6 +36,7 @@ impl SessionConfig {
             model_limits: self.model_limits,
             approval_broker: self.approval_broker,
             usage_policy: self.usage_policy,
+            ledger_limits: self.ledger_limits,
             tool_policy: self.tool_policy.clone(),
             memory: self.memory.clone(),
             automatic_compaction: self.automatic_compaction,
@@ -42,8 +44,7 @@ impl SessionConfig {
             restored_history: None,
             initialized_at: Some(initialized_at),
             history_limits: self.history_limits.clone(),
-            keep_latest_images: self.keep_latest_images,
-            drop_pruned_images: self.drop_pruned_images,
+            images: self.images.clone(),
         }
     }
 }

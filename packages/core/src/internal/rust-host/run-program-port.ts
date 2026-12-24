@@ -3,7 +3,6 @@ import type { ChildCapabilities } from "./run-child.ts"
 import type { ProgramBinding } from "./run-ports.ts"
 import { toolFlow } from "./tool-host-contract.ts"
 import { reflection } from "../../primitives/json-check.ts"
-import { errorCodeOf, messageOf } from "../../errors/thrown-value.ts"
 import type {
   NestedToolDescriptor, NestedToolPort,
 } from "../../agent/tool/nested.ts"
@@ -23,6 +22,8 @@ export interface ProgramPublication {
 export type { ProgramBinding } from "./run-ports.ts"
 
 export interface ProgramCapabilities extends ChildCapabilities {
+  /** The live state of the attachment. The port reads why it is closed. */
+  readonly state: { ended: boolean | undefined; execution: AbortSignal }
   wait(waiting: boolean): void
   observe(notify: (waiting: boolean) => void): void
   plainArguments(name: string, tool: number): boolean
@@ -30,6 +31,7 @@ export interface ProgramCapabilities extends ChildCapabilities {
   sourceGeneration(name: string): Generation | undefined
   error(id: number): unknown
   rememberError(error: unknown): number
+  childFailure(id: number): { ok: false; code: string; message: string }
   retained: Map<string, string>
 }
 
@@ -44,7 +46,6 @@ export function runProgramPort(
   const state = {
     binding, id, capabilities, publication, freezePacket, reflection,
     parse, stringify, active: 0,
-    errorCodeOf, messageOf,
     plain: (request: string) => request.slice(0, -1) + ',"plainArguments":true}',
     startChild(name: string, request: string, clock?: string) {
       return deliverChild(state, name, JSON.parse(binding.startProgramChild(id, request, clock)))

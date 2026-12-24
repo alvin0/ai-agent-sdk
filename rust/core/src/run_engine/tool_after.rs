@@ -1,7 +1,8 @@
 //! Publish tool results in model order with one user callback chain per result.
 use super::tool_result::spill::{Overflow, Record, Request};
 use super::{
-    Fault, SlotId, ToolCall, ToolResult, authorization::PolicyId, tool_batch::HostValueId, tool_post::Decision,
+    Fault, SlotId, ToolCall, ToolResult, authorization::PolicyId, thrown::Thrown, tool_batch::HostValueId,
+    tool_post::Decision,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -10,7 +11,7 @@ use std::collections::VecDeque;
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Review {
     Return { value: Decision },
-    Throw { error: u32 },
+    Throw(Thrown),
 }
 
 pub(super) struct ResultRow {
@@ -19,6 +20,8 @@ pub(super) struct ResultRow {
     pub(super) budget_declined: bool,
     pub(super) result: ToolResult,
     pub(super) capability: Option<(SlotId, HostValueId)>,
+    /// The error that ends the run unless the review replaces the result.
+    pub(super) unshared: Option<Box<Thrown>>,
 }
 
 pub(super) struct PostBatch {
@@ -38,7 +41,7 @@ pub(super) enum Next {
         policies: Vec<PolicyId>,
         result: Box<ToolResult>,
     },
-    Failed(u32),
+    Failed(Box<ResultRow>, Thrown),
     Done,
 }
 
@@ -82,6 +85,14 @@ impl PostBatch {
             policies: self.policies.clone(),
             result,
         })
+    }
+
+    /// Give each result that still waits for its review the same outcome.
+    pub(super) fn replace_pending(&mut self, result: &ToolResult) {
+        for row in &mut self.pending {
+            row.result = result.clone();
+            row.capability = None;
+        }
     }
 
     pub(super) fn store_rendering(&mut self, row: Box<ResultRow>) {
@@ -131,8 +142,13 @@ impl PostBatch {
     pub(super) fn resume(&mut self, slot: SlotId, review: Review) -> Result<Next, Fault> {
         let mut row = self.take_review_row(slot)?;
         match review {
-            Review::Return { value } => row.result = value.apply(row.result),
-            Review::Throw { error } => return Ok(Next::Failed(error)),
+            Review::Return { value } => {
+                if let (Decision::Accept, Some(thrown)) = (&value, row.unshared.take()) {
+                    return Ok(Next::Failed(Box::new(row), *thrown));
+                }
+                row.result = value.apply(row.result)?;
+            }
+            Review::Throw(thrown) => return Ok(Next::Failed(Box::new(row), thrown)),
         }
         Ok(Next::Publish(Box::new(row)))
     }

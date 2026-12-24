@@ -1,16 +1,20 @@
 mod completion_id;
 mod config;
+mod decisions;
 mod effects;
 mod fault;
 pub(super) mod host;
+pub(super) mod loose;
 pub(in crate::run_engine) mod maintenance;
 mod model_failure;
 mod outcome;
 mod pending;
 mod publications;
+pub(super) mod supplied;
 
 pub use config::Config;
 pub(super) use config::{HookConfig, ToolRegistration};
+pub use decisions::{RetryDecision, StepDecision};
 pub use effects::{Effect, Launch, ReviewPlan};
 pub use fault::Fault;
 pub use maintenance::Maintenance;
@@ -22,8 +26,8 @@ pub(super) use pending::Pending;
 pub(super) use publications::HistoryTarget;
 
 pub use publications::{
-    AssistantContent, CompactionBackoff, CompactionStatus, CompactionTrigger, ContentTiming, Event, HistoryEvent,
-    ModelEnd, ReasoningKind, Step, TextPhase, ToolResult,
+    AssistantContent, CallEnd, CompactionBackoff, CompactionStatus, CompactionTrigger, ContentTiming, Event,
+    HistoryEvent, ModelEnd, ReasoningKind, Step, TextPhase, ToolResult,
 };
 
 use super::{
@@ -31,7 +35,7 @@ use super::{
     tool_batch::{HostValueId, Mode, SlotId},
     tool_policy,
 };
-use crate::model::{ContentBlock, Message, StreamChunk};
+use crate::model::{ContentBlock, StreamChunk};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -176,6 +180,7 @@ pub enum Completion {
     },
     RetryDecision {
         id: EffectId,
+        #[serde(default)]
         decision: RetryDecision,
         #[serde(default)]
         events: Vec<Maintenance>,
@@ -205,27 +210,6 @@ pub enum Completion {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum RetryDecision {
-    Fail,
-    Retry,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-pub enum StepDecision {
-    Proceed {
-        #[serde(default)]
-        prepend: Vec<std::sync::Arc<Message>>,
-        #[serde(default)]
-        messages: Option<Vec<std::sync::Arc<Message>>>,
-    },
-    Reject {
-        reason: String,
-    },
-}
-
-#[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ToolPreparation {
     Ready {
@@ -250,13 +234,29 @@ pub struct ToolSettlement {
 pub(super) enum ToolSettlementOutcome {
     TimedOut,
     PipelineTimedOut,
-    Result {
-        result: Box<ToolOutcome>,
-    },
-    Fault {
-        error: u32,
-        diagnostic: Option<super::FailureDiagnostic>,
-    },
+    Result { result: Box<ToolOutcome> },
+    Fault(super::thrown::Thrown),
+}
+
+impl ToolSettlementOutcome {
+    /// Nothing can replace this result any more.
+    pub(super) fn unreviewed(self) -> Self {
+        match self {
+            Self::Result { mut result } => match result.unshared.take() {
+                Some(thrown) => Self::Fault(*thrown),
+                None => Self::Result { result },
+            },
+            outcome => outcome,
+        }
+    }
+}
+
+impl From<ToolOutcome> for ToolSettlementOutcome {
+    fn from(result: ToolOutcome) -> Self {
+        Self::Result {
+            result: Box::new(result),
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -273,7 +273,7 @@ pub struct ToolOutcome {
     pub(super) uncaptured_tool: Option<String>,
     #[serde(default)]
     pub(super) content: Option<Vec<ContentBlock>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     pub(super) meta: Option<Value>,
     #[serde(default)]
     pub(super) render_error: Option<String>,
@@ -285,6 +285,8 @@ pub struct ToolOutcome {
     pub(super) additional_context: Vec<ContentBlock>,
     #[serde(default)]
     pub(super) concludes_turn: bool,
+    /// Why no history can hold this result. A review can still replace it.
+    pub(super) unshared: Option<Box<super::thrown::Thrown>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

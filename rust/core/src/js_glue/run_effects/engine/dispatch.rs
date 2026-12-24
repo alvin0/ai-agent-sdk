@@ -39,7 +39,7 @@ impl<J: Js> Run<J> {
             [
                 !j.is_undefined(&self.parent("direct")?),
                 j.truthy(&adapter),
-                port.as_deref() == Some("adapterOrTransport"),
+                matches!(port.as_deref(), Some("transport" | "adapterOrTransport")),
             ],
             &self.get("context")?,
         )?;
@@ -129,12 +129,7 @@ impl<J: Js> Run<J> {
             )?,
         )
     }
-    fn direct_stream(
-        &self,
-        opening: &Opening<J::Value>,
-        timing: &J::Value,
-        (adapter, transport): (J::Value, J::Value),
-    ) -> JsResult<J, ()> {
+    fn transport_context(&self, timing: &J::Value) -> JsResult<J> {
         let j = self.js;
         let context = self.get("context")?;
         let ctx = self.host("copy", std::slice::from_ref(&context))?;
@@ -144,11 +139,22 @@ impl<J: Js> Run<J> {
             j.set_static(&correlation, k, &j.get_static(timing, k)?)?;
         }
         j.set_static(&ctx, "correlation", &correlation)?;
+        Ok(ctx)
+    }
+    fn direct_stream(
+        &self,
+        opening: &Opening<J::Value>,
+        timing: &J::Value,
+        (adapter, transport): (J::Value, J::Value),
+    ) -> JsResult<J, ()> {
+        let j = self.js;
         let source = if j.truthy(&adapter) {
             // int32y run-engine-model.ts:170
-            j.call_labeled(&adapter, ("stream", "adapter.stream"), &[opening.call.clone(), ctx])?
+            let context = self.direct_context(timing)?;
+            j.call_labeled(&adapter, ("stream", "adapter.stream"), &[opening.call.clone(), context])?
         } else {
-            self.stream_transport(&transport, opening.call.clone(), (ctx, timing))?
+            let context = self.transport_context(timing)?;
+            self.stream_transport(&transport, opening.call.clone(), (context, timing))?
         };
         self.attach(
             opening,

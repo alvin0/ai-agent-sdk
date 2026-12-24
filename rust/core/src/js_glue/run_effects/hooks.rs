@@ -1,5 +1,5 @@
 use super::{Js, JsResult, Type};
-use crate::js_glue::callback::bind_callback;
+use crate::js_glue::{callback::bind_callback, hook_decision};
 
 pub(super) fn immediate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let effect = js.get_static(args, "1")?;
@@ -89,11 +89,7 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     }
     let pending = js.invoke(&h("invoke")?, &js.undefined(), &params)?;
     let complete = bind_callback(js, &host, move |[host, value, _]| {
-        let decision = if receipt != "retryDecision" && js.nullish(&value) {
-            js.null()
-        } else {
-            value
-        };
+        let decision = terms(js, &host, receipt, &value)?;
         let id = js.get_static(&js.get_static(&host, "effect")?, "id")?;
         let mut fields = vec![("kind", js.string(receipt)), ("id", id), ("decision", decision)];
         if !terminal {
@@ -102,6 +98,31 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         js.record_static(&fields)
     })?;
     js.record_static(&[("pending", pending), ("complete", complete)])
+}
+
+/// Read the parts of a hook answer that can still change the run.
+fn terms<J: Js>(js: J, host: &J::Value, receipt: &str, value: &J::Value) -> JsResult<J> {
+    if receipt == "retryDecision" {
+        // Only the string itself asks for a retry. JSON can turn an object into it.
+        let retry = js.equal(value, &js.string("retry"));
+        return Ok(js.string(if retry { "retry" } else { "fail" }));
+    }
+    if js.nullish(value) {
+        return Ok(js.null());
+    }
+    if receipt == "stepDecision" {
+        return hook_decision::step(js, value);
+    }
+    if js.truthy(&js.get_static(&js.get_static(host, "signal")?, "aborted")?) {
+        return Ok(js.null());
+    }
+    let extends = js.truthy(&js.get_static(&js.get_static(host, "effect")?, "canContinue")?);
+    let words = if extends {
+        hook_decision::TERMINAL
+    } else {
+        hook_decision::FINAL
+    };
+    hook_decision::read(js, value, words)
 }
 
 fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {

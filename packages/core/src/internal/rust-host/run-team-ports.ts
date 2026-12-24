@@ -5,12 +5,13 @@ import type { LeadJoinCapabilities } from './run-lead-synthesis.ts'
 import type { AgentTeamEvent, SendAgentMessageRequest, SendAgentMessageResult } from '../../agent/team/types.ts'
 import type { ManagedAgentSpawnRequest } from '../../agent/team/managed-types.ts'
 import type { Command, Update, ToolScope, Admission, LocalAdmission, SetupCompletion, WorkerSetupRequest, WorkerSetupResult, CallerMail, LinkedStart, LocalWakes, JoinPublication, JoinSettlement, Wake, PeerReceipt, PeerPublication, ProgressCommand, ProgressReply, ProgressAction } from './run-team-wire.ts'
-import { joinPublication, closingPublication, closedPublication } from './run-team-publication.ts'
+import { joinPublication, settlementPublication } from './run-team-publication.ts'
+import { encodeCommands, type Refuse } from './run-channels.ts'
 import { runStamp } from './run-engine-model.ts'
 import { bindSetupReceipts } from './run-team-setup-batch.ts'
 type Stamp = ReturnType<typeof runStamp>
-export function applyTeam(engine: TeamEngine, commands: Command[]) {
-  return JSON.parse(engine.apply(JSON.stringify(commands))) as Update
+export function applyTeam(engine: TeamEngine, commands: Command[], refuse: Refuse) {
+  return JSON.parse(engine.apply(encodeCommands(commands, refuse))) as Update
 }
 export function configureManaged(engine: TeamEngine, configuration: unknown) {
   return JSON.parse(engine.configureManaged(JSON.stringify(configuration))) as { setup: boolean; instructions: string; allowed?: string[]; toolScope?: ToolScope }
@@ -49,12 +50,12 @@ export function advanceJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, inv
 }
 export function endJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number, timeout: boolean, failed: boolean, synthesis: string | undefined) {
   const update = JSON.parse(engine.endLeadJoin(JSON.stringify({ kind: { settled: { timeout, failed } }, synthesis, invocation, stamp: runStamp() }))) as JoinSettlement
-  closingPublication(update, sinks)
+  settlementPublication(update, sinks)
   return update
 }
 export function confirmJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number) {
   const update = JSON.parse(engine.endLeadJoin(JSON.stringify({ kind: 'closed', invocation }))) as JoinSettlement
-  closedPublication(update, sinks)
+  settlementPublication(update, sinks)
   return update
 }
 export function finishPeerWake(engine: LinkedTeamEngine, wake: Wake) {

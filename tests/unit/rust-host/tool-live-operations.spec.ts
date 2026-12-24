@@ -4,6 +4,7 @@ import type { ToolCallContext, ToolInterceptor } from "../../../packages/core/sr
 import type { Epoch } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
 import { beforeInvocation } from "./tool-engine-entry.ts"
 import { toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
+import { toolFaultSink } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
 import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
 
@@ -11,8 +12,10 @@ beforeEach(sourceDiagnostics)
 
 const context = { args: {}, signal: new AbortController().signal } as ToolCallContext
 function unexpected(): never { throw new Error("unexpected capability") }
-const cap = { context: () => context, replace: unexpected, getError: unexpected, error: unexpected }
-const effect = { kind: "invoke" as const, policy: 0, epoch: 1 as Epoch, invocation: 1, args: 0, review: false }
+const cap = { context: () => context, replace: unexpected, getError: unexpected, fault: unexpected }
+const effect = {
+  kind: "invoke" as const, policy: 0, epoch: 1 as Epoch, invocation: 1, args: 0, review: false, decides: true,
+}
 
 it("looks up Promise.resolve before the around callback and adopts its result once", async () => {
   const trace: string[] = []
@@ -50,7 +53,10 @@ it("reads live Object.assign and Object.hasOwn without swallowing a getter throw
     try {
       Object.defineProperty(Object, key, { configurable: true, get() { throw error } })
       if (key === "assign") beforeInvocation(policy, cap, effect)
-      else reviewEffects([0], { value: 0, content: [], isError: false }, context, [policy], [], undefined, unexpected)
+      else {
+        const result = { value: 0, content: [], isError: false as const }
+        reviewEffects([0], result, context, [policy], unexpected, undefined, unexpected)
+      }
     } catch (cause) {
       thrown = cause
     } finally {
@@ -85,7 +91,7 @@ it("reads around.call once before context and reports the original non-callable 
     ...cap, execute: unexpected, context() { trace.push("context"); return context },
     fault(cause) {
       fault = cause
-      return { error: 0, diagnostic: { type: "TypeError", message: "bad hook" } }
+      return toolFaultSink([])(cause)
     },
   })
   await port.perform([{ kind: "invoke", policy: 0, invocation: 1, slot: 0, args: 0 }])
@@ -107,7 +113,7 @@ it("preserves next and defaultReview names, arities and prototypes", async () =>
   await toolPolicyPort([policy], cap).perform([effect])
   const port = runToolAround([policy], { ...cap, execute: unexpected, fault: unexpected })
   await port.perform([{ kind: "invoke", policy: 0, invocation: 1, slot: 0, args: 0 }])
-  await reviewEffects([0, 1], result, context, [policy, policy], [], undefined, unexpected)
+  await reviewEffects([0, 1], result, context, [policy, policy], unexpected, undefined, unexpected)
   expect(shapes).toEqual([["next", 0, false], ["next", 0, true], ["", 0, false], ["defaultReview", 0, false]])
 })
 
@@ -135,9 +141,10 @@ it("keeps the packet id, epoch and invocation paired when before reenters synchr
     { kind: "resolve", epoch: effect.epoch, request: 0, verdict: { kind: "decision", value } },
   ] })
   expect(second).toBeInstanceOf(Promise)
+  // Only the words that change a call reach the engine.
   expect(await second).toStrictEqual({
     kind: "toolPolicy", id: 8,
-    receipts: [{ kind: "return", epoch: effect.epoch, invocation: 1, verdict: { kind: "decision", value } }],
+    receipts: [{ kind: "return", epoch: effect.epoch, invocation: 1, verdict: { kind: "decision", value: {} } }],
   })
 })
 

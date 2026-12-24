@@ -7,7 +7,7 @@ import type { EmbeddingPurpose } from './purpose.ts'
 import type { EmbeddingBatchRequest, EmbeddingItem, EmbeddingTruncation } from './request.ts'
 import type { EmbeddingBatchResult } from './result.ts'
 import { validateResult } from './result-transport.ts'
-import { scanEmptyInput, scanOversizeInput } from './item-scan.ts'
+import { scanItems } from './item-cursor.ts'
 /**
  * One `Logical_Call` as it stands just before the first dispatch.
  *
@@ -42,7 +42,7 @@ export interface PreDispatchRequest {
   readonly truncationSupport?: EmbeddingCapability<boolean>;
 }
 
-const hooks = { EmbeddingError, scanEmptyInput, scanOversizeInput }
+const hooks = { EmbeddingError, scanItems }
 /**
  * Validates one `Logical_Call` against the SAME `PreparedEmbeddingCall` that will
  * dispatch it, BEFORE any `Physical_Batch` goes out.

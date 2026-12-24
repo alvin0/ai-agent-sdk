@@ -12,7 +12,7 @@ export type Drive = (host: object, event: string | undefined, value: unknown, cu
 export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: (chunk: StreamChunk) => void,
   send = effectReceipt<Drive>("cursor"), timing?: object) {
   const host = {
-    buffered: undefined, interrupted: undefined, current: undefined as Task | undefined,
+    buffered: undefined, interrupted: undefined, current: undefined as Task | undefined, unread: [], late: undefined,
     next() {
       const failed = (reason: unknown) => drive("error", { reason })
       const read = (value: IteratorResult<StreamChunk>) => host.current?.direct ? host.current.take(value) : drive(undefined, value)
@@ -58,5 +58,5 @@ export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: (
       drive("pull", task)
     })
   }
-  return { pull, close(reason: unknown) { drive("close", { reason }) } }
+  return { pull, host, close(reason: unknown) { drive("close", { reason }) } }
 }

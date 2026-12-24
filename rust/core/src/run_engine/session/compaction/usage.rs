@@ -91,6 +91,15 @@ impl JsonSession {
         )
     }
 
+    /// The run's ledger counts a summary too. One that exceeds a cap fails the
+    /// compaction, and the run goes on without it.
+    fn summary_refusal(&mut self, report: Option<&ModelRecord>) -> Option<String> {
+        let active = self.active.as_mut()?;
+        report?;
+        active.run.ledger.finish_model(active.model_calls.len(), report);
+        active.run.ledger.take_refusal()
+    }
+
     fn finish_summary_usage(&mut self, report: Option<ModelRecord>, stamp: &Stamp) -> Result<String, WireFault> {
         if let Some(active) = &mut self.active
             && let Some(report) = &report
@@ -102,6 +111,11 @@ impl JsonSession {
         if self.active.is_none() {
             let estimated = report.filter(|record| record.estimated.is_some()).map(Box::new);
             return self.complete_summary(stamp, estimated);
+        }
+        if let Some(refusal) = self.summary_refusal(report.as_ref()) {
+            let work = self.compaction.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+            let failure = crate::run_engine::ModelFailure::local("LEDGER_LIMIT_EXCEEDED", refusal);
+            return self.summary_failed(work.attempt, stamp, failure);
         }
         self.record_summary_call(report);
         self.complete_summary(stamp, None)

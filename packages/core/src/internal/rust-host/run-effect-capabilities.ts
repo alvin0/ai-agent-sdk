@@ -5,7 +5,6 @@ import type { HookContext } from "./run-engine-effects.ts"
 import type { Completion, Effect, Control } from "./run-protocol.ts"
 import { invokeTimedHook } from "./run-hook-timing.ts"
 import { modelInput } from "./run-model-input.ts"
-import { defaultTeardownMs } from "./run-settlement.ts"
 import { runUserInputEffect } from "./run-user-input-effect.ts"
 import { ModelError } from "../../errors/model-error.ts"
 import { ToolError } from "../../agent/tool/errors.ts"
@@ -13,7 +12,7 @@ import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
 
 type Task = { immediate: boolean; complete: ((value: unknown) => Completion) | undefined; reject: ((error: unknown) => Completion) | undefined }
-const host = { invokeTimedHook, modelInput, defaultTeardownMs, runUserInputEffect, ModelError, ToolError, deepFreeze, messageOf,
+const host = { invokeTimedHook, modelInput, runUserInputEffect, ModelError, ToolError, deepFreeze, messageOf,
   events() {
     const events: AgentMaintenanceEvent[] = []
     return { events, async emit(event: AgentMaintenanceEvent) { events.push(event) } }

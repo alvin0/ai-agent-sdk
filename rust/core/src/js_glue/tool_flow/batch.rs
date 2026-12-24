@@ -17,7 +17,10 @@ pub(in crate::js_glue) fn drain<J: Js>(js: J, [state, receipt, _]: [J::Value; 3]
         js.get_object_static(&handles, "signal")?
     };
     let aborted = scoped && js.truthy(&js.get_object_static(&signal, "aborted")?);
-    let fault = !js.is_undefined(&receipt) && matches(js, &receipt, "kind", label("/callbacks/fault"))?;
+    // An ordinary failure is a result. Only a fatal one stops the siblings.
+    let fault = !js.is_undefined(&receipt)
+        && matches(js, &receipt, "kind", label("/callbacks/fault"))?
+        && reply::fatal(js, &receipt)?;
     let action = if js.is_undefined(&receipt) {
         cleanup([pending, scoped, aborted])
     } else {

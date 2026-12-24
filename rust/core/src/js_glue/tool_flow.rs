@@ -77,6 +77,8 @@ mod body;
 mod policy;
 mod prepare;
 pub(super) use prepare::call as prepare_call;
+mod reply;
+pub(super) use reply::{ending, fatal, thrown};
 mod review;
 mod server;
 mod single;
@@ -103,7 +105,7 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
             js.function5(move |input| prepare::effects(js, input))?,
         ),
         ("prepareCall", js.entry("prepare-call", prepare::call)?),
-        ("fault", js.entry("tool-fault", body::fault)?),
+        ("fault", js.entry("tool-fault", reply::fault)?),
         ("singlePrepare", js.entry("single-prepare", single::prepare)?),
     ] {
         js.set_static(&api, name, &entry)?;
@@ -199,9 +201,6 @@ fn optional<J: Js>(js: J, target: &J::Value, key: &str, value: J::Value) -> JsRe
 }
 fn send<J: Js>(js: J, owner: &J::Value, value: J::Value) -> JsResult<J> {
     js.call_static(&js.get_static(owner, "mailbox")?, "post", &[value])
-}
-fn error_id<J: Js>(js: J, owner: &J::Value, cause: J::Value) -> JsResult<J> {
-    js.call_static(&js.get_static(owner, "cap")?, "error", &[cause])
 }
 fn reject<J: Js>(js: J, owner: &J::Value, pending: &J::Value, reply: &J::Value) -> JsResult<J> {
     let cause = js.call_static(

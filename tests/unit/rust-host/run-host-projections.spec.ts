@@ -17,11 +17,11 @@ it('keeps the distinct session and direct-turn request read orders and omission 
   const session = sessionRequest(
     options as unknown as Parameters<typeof sessionRequest>[0],
     options as unknown as Parameters<typeof sessionRequest>[1],
-    {} as Parameters<typeof sessionRequest>[2], '', [], undefined, signal,
+    {} as Parameters<typeof sessionRequest>[2], undefined, undefined, undefined, signal,
   )
   expect(reads.splice(0)).toEqual(['toolChoice', 'toolChoice', 'imagePolicy', 'imagePolicy', 'documentPolicy'])
   expect(Object.keys(session)).toEqual(['toolChoice', 'imagePolicy', 'signal'])
-  const turn = turnRequest(options as unknown as Parameters<typeof turnRequest>[0], '', [], signal)
+  const turn = turnRequest(options as unknown as Parameters<typeof turnRequest>[0], '', undefined, signal)
   expect(reads).toEqual(['config', 'toolChoice', 'toolChoice', 'outputFormat', 'outputFormat', 'imagePolicy', 'imagePolicy', 'documentPolicy'])
   expect(Object.keys(turn)).toEqual(['system', 'toolChoice', 'outputFormat', 'imagePolicy', 'signal'])
   expect(turn.outputFormat).toBe(options.outputFormat)

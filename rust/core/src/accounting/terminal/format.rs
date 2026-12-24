@@ -38,6 +38,14 @@ pub(crate) fn terminal_errors(
         .ok_or(InvalidDeliveryData)
 }
 
+/// The public form of a provider error. Its own text stays out of reports.
+pub(crate) fn safe_record_error(error: &Value) -> Value {
+    let safe = |error: &Value| Projection(Json).safe_error(&Some(error.clone())).ok().flatten();
+    safe(error)
+        .or_else(|| safe(&serde_json::json!({ "code": error.get("code") })))
+        .unwrap_or_default()
+}
+
 pub(super) fn bounded(text: &str, max: usize) -> bool {
     fn whitespace(c: char) -> bool {
         matches!(c, '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'

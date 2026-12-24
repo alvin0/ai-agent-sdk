@@ -2,18 +2,25 @@ use super::admission::{AdmissionState, Limits};
 use crate::{
     model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk, UsageCounters},
     run_engine::{
-        Event, Fault, ModelStage, ReasoningKind, Step, TextPhase, ToolCall,
+        CallEnd, Event, Fault, ModelStage, ReasoningKind, Step, TextPhase, ToolCall,
         model_assembly::Blocks,
+        report::transport::Tally,
         usage::{Usage, UsageEvidence},
     },
 };
 use serde_json::Value;
 
+/// What the host knows of a call's usage besides its stream.
+pub(super) enum Accounted {
+    Report(Box<UsageCounters>, bool),
+    Attempts(Tally),
+}
+
 #[derive(Default)]
 pub(in crate::run_engine) struct Round {
     pub(super) blocks: Blocks,
     pub(super) usage: Option<UsageCounters>,
-    pub(super) accounted_usage: Option<(UsageCounters, bool)>,
+    pub(super) accounted_usage: Option<Accounted>,
     pub(super) finish: Option<FinishReason>,
     pub(super) replay: Option<Value>,
     pub(super) admission: AdmissionState,
@@ -37,11 +44,29 @@ impl Round {
         self
     }
 
-    pub(super) fn record_usage_evidence(&self, usage: &mut Usage) -> UsageEvidence {
-        if let Some((reported, authoritative)) = &self.accounted_usage {
-            usage.record(Some(reported), *authoritative)
-        } else {
-            usage.add(self.usage.as_ref())
+    /// The engine has closed the stream that it refused.
+    pub(super) fn call_end(&self) -> CallEnd {
+        let finish = self.finish.as_ref().map(|reason| reason.kind.clone());
+        match (self.admission.failure(), &finish) {
+            (Some(_), _) => CallEnd::Closed { finish, failure: None },
+            (None, Some(_)) => CallEnd::Finished,
+            (None, None) => CallEnd::Silent,
+        }
+    }
+
+    pub(super) fn record_usage_evidence(&mut self, usage: &mut Usage) -> UsageEvidence {
+        let stream = self.usage.as_ref();
+        match &mut self.accounted_usage {
+            Some(Accounted::Report(reported, exact)) => usage.record(Some(reported), *exact),
+            Some(Accounted::Attempts(tally)) => match tally.settle(stream) {
+                Some(totals) => {
+                    usage.record(Some(&totals.reported), totals.exact);
+                    // The record of the call adds its attempts itself.
+                    Usage::default().add(stream)
+                }
+                None => usage.add(stream),
+            },
+            None => usage.add(stream),
         }
     }
 

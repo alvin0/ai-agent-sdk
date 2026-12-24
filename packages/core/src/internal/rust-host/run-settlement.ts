@@ -3,11 +3,6 @@
 import { ModelError } from '../../errors/model-error.ts'
 import { ToolError } from '../../agent/tool/errors.ts'
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
-export const defaultTeardownMs = 30000
-export const defaultRunObserverMs = 30000
-export const defaultTeamObserverMs = 1000
-export const defaultStreamEvents = 100000
-export const defaultStreamBytes = 16777216
 export const memberDeadline = (name: string, ms: number) =>
   new AgentSdkError(`A2A member '${name}' did not cancel within ${ms}ms`, 'TEAM_CANCELLATION_TIMEOUT')
 export const teamDeadline = (name: string, ms: number) =>

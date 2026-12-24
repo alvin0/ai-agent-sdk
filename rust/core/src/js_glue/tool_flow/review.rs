@@ -21,7 +21,7 @@ fn returned<J: Js>(js: J, value: J::Value) -> JsResult<J> {
 }
 
 fn diagnostic<J: Js>(js: J, [block, _, _]: [J::Value; 3]) -> JsResult<J> {
-    if matches(js, &block, "type", "text")? {
+    if js.equal(&reply::field(js, &block, "type")?, &js.string("text")) {
         js.get_static(&block, "text")
     } else {
         Ok(js.string(label("/callbacks/emptyBlock")))
@@ -31,37 +31,47 @@ fn diagnostic<J: Js>(js: J, [block, _, _]: [J::Value; 3]) -> JsResult<J> {
 // Preserve the two independent reads of feedback/content, including the
 // intervening map and code getter. The second read is the public value.
 fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
-    if matches(js, &verdict, "kind", "accept")? {
+    let kind = reply::field(js, &verdict, "kind")?;
+    if js.equal(&kind, &js.string("accept")) {
         return returned(js, named(js, label("/reviewDefault/kind"))?);
     }
+    // Every other word blocks the result.
     let replace = matches(js, &verdict, "kind", "replace")?;
-    let text = |key| {
-        js.call_static(
-            &js.get(&verdict, key)?,
-            "map",
-            &[js.entry("tool-diagnostic", diagnostic)?],
-        )
+    let text = |key, label| {
+        let blocks = reply::field(js, &verdict, key)?;
+        if js.nullish(&blocks) {
+            reply::field(js, &blocks, "map")?;
+        }
+        js.call_labeled(&blocks, ("map", label), &[js.entry("tool-diagnostic", diagnostic)?])
     };
+    let host = js.get_object_static(&state, "host")?;
     let output = if !replace {
-        let message = text("feedback")?;
+        let message = text("feedback", "verdict.feedback.map")?;
         let block = js.record_static(&[("kind", js.string("block")), ("messageText", message)])?;
         optional(js, &block, "code", js.get_static(&verdict, "code")?)?;
-        js.extend(&block, &[("feedback", js.get_static(&verdict, "feedback")?)])?;
+        let feedback = js.get_static(&verdict, "feedback")?;
+        let feedback = reply::authored(js, &host, &js.undefined(), Some(feedback))?;
+        js.extend(&block, &[("feedback", feedback)])?;
         block
     } else {
         let message = if js.truthy(&js.get_static(&js.get_object_static(&state, "input")?, "isError")?) {
-            text("content")?
+            text("content", "verdict.content.map")?
         } else {
             js.undefined()
         };
+        let content = reply::field(js, &verdict, "content")?;
         let replaced = js.record_static(&[
             ("kind", js.string("replace")),
             ("messageText", message),
-            ("content", js.get_static(&verdict, "content")?),
+            ("content", content.clone()),
         ])?;
-        if !js.is_undefined(&js.get_static(&verdict, "meta")?) {
-            js.extend(&replaced, &[("meta", js.get_static(&verdict, "meta")?)])?;
+        let mut meta = js.get_static(&verdict, "meta")?;
+        if !js.is_undefined(&meta) {
+            meta = js.get_static(&verdict, "meta")?;
+            js.extend(&replaced, &[("meta", meta.clone())])?;
         }
+        let content = reply::authored(js, &host, &meta, Some(content))?;
+        js.write_slot(&replaced, "content", &content)?;
         replaced
     };
     returned(js, output)
@@ -151,12 +161,7 @@ pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     }
     let accepted = bind_shared(js, "tool-accept", &state, accept)?;
     let failure = bind_shared(js, "tool-review-error", &state, |js, [s, cause, _]| {
-        let errors = js.get_object_static(&s, "errors")?;
-        let length = js.call_static(&errors, "push", &[cause])?;
-        js.record_static(&[
-            ("kind", js.string("throw")),
-            ("error", js.number(js.numeric(&length).unwrap_or_default() - 1.)),
-        ])
+        reply::relabel(js, &reply::hook_fault(js, &s, cause)?, "throw")
     })?;
     let pending = js.call_static(&state, "observe", &[next, accepted, failure])?;
     js.call_static(&pending, "then", &[bind_shared(js, "tool-finish", &state, finish)?])

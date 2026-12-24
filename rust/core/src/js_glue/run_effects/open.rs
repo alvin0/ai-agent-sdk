@@ -64,8 +64,6 @@ impl<J: Js> Open<J> {
             && js.type_of(&js.opt_get_static(&prototype, "startTurn")?) == Type::Function
             && (!programs || js.type_of(&js.get_static(&prototype, "startProgramChild")?) == Type::Function)
             && js.is_instance(&owner, &js.get_static(&self.ports, "History")?)?
-            // int32y run-history-handle.ts:30
-            && js.is_undefined(&js.call_labeled(&owner, ("imageRetentionPolicy", "owner.imageRetentionPolicy"), &[])?)
         {
             let handle = self.call("sharedRunHistory", &[owner, history])?;
             if js.truthy(&handle) {

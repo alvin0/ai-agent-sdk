@@ -1,5 +1,5 @@
 //! Classify callback completion only after the host reports both cancellation sources.
-use super::ResultKind;
+use super::Outcome;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -8,9 +8,6 @@ use serde_json::Value;
 pub(super) enum CallbackReceipt {
     Returned {
         output: Value,
-    },
-    Failed {
-        message: String,
     },
     Observed {
         #[serde(rename = "timedOut")]
@@ -23,20 +20,28 @@ pub(super) enum CallbackReceipt {
     },
 }
 
-impl From<CallbackReceipt> for ResultKind {
+impl From<CallbackReceipt> for Outcome {
     fn from(value: CallbackReceipt) -> Self {
         match value {
-            CallbackReceipt::Returned { output } => Self::Returned { output },
-            CallbackReceipt::Failed { message } => Self::Failed { message },
+            CallbackReceipt::Returned { output } => Self {
+                label: None,
+                output: Ok(output),
+            },
             CallbackReceipt::Observed {
                 timed_out: false,
                 aborted: false,
                 returned: true,
                 threw: false,
                 output: Some(output),
-                ..
-            } => Self::Returned { output },
-            CallbackReceipt::Observed { label, .. } => Self::Threw { label },
+                label,
+            } => Self {
+                label,
+                output: Ok(output),
+            },
+            CallbackReceipt::Observed { label, .. } => Self {
+                label,
+                output: Err("the hook gave no output".into()),
+            },
         }
     }
 }

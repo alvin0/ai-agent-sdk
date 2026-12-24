@@ -34,7 +34,7 @@ export interface SandboxDependencyReport {
  * @param platform - platform identifier; defaults to the running one.
  * @param probeTimeoutMs - per-candidate probe timeout.
  */
-export function checkSandboxDependencies(workspaceRoot: string, platform: string = process.platform, probeTimeoutMs: number = 5000): SandboxDependencyReport {
+export function checkSandboxDependencies(workspaceRoot: string, platform: string = process.platform, probeTimeoutMs?: number): SandboxDependencyReport {
   return sandboxGlue('checkSandboxDependencies', [workspaceRoot, platform, probeTimeoutMs], { probeRunner })
 }
 /**

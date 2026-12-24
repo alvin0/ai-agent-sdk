@@ -1,9 +1,30 @@
 //! Turn and session entry points share one Rust journal for each public History.
-use super::linked::{Link, Successor, link};
+use super::linked::{Link, link};
 use super::{Js, JsResult, initial, number};
+use crate::js_glue::image_retention_options::engine_images;
+
+/// The journal continues the counts of the History that it now serves.
+fn carried<J: Js>(js: J, [api, owner, policy]: [&J::Value; 3]) -> JsResult<J> {
+    if js.is_undefined(policy) {
+        return Ok(js.undefined());
+    }
+    let images = engine_images(js, policy, &js.call_static(api, "imagePlaceholderHandle", &[])?)?;
+    let report = js.call_static(owner, "imageRetentionSnapshot", &[])?;
+    for (kind, count, bytes) in [
+        ("requested", "requestImagesPruned", "requestBytesSaved"),
+        ("persisted", "persistedImagesPruned", "persistedBytesSaved"),
+    ] {
+        let counts = [
+            ("images", js.get_static(&report, count)?),
+            ("saved", js.get_static(&report, bytes)?),
+        ];
+        js.set_static(&images, kind, &js.record_static(&counts)?)?;
+    }
+    Ok(images)
+}
 
 /// Return the shared journal, or nothing when the application changed the
-/// state methods, storage or retention of its History.
+/// state methods or storage of its History.
 pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J> {
     let [owner, constructor] = js.read_slots(args, ["2", "3"])?;
     let histories = js.get_static(api, "histories")?;
@@ -16,12 +37,12 @@ pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J
         return Ok(port);
     }
     if !js.truthy(&js.call_static(api, "ownsHistoryState", std::slice::from_ref(&owner))?)
-        || !js.is_undefined(&js.call_static(&owner, "imageRetentionPolicy", &[])?)
         || !js.truthy(&js.opt_get_static(&js.descriptor(&owner, &js.string("host"))?, "writable")?)
     {
         return Ok(js.undefined());
     }
     let limits = js.get_static(&record, "limits")?;
+    let policy = js.call_static(&owner, "imageRetentionPolicy", &[])?;
     let initial = initial::take(js, &record)?;
     let (journal, entries, offset) = if js.is_undefined(&initial) {
         let entries = js.call_static(&owner, "entries", &[])?;
@@ -29,7 +50,9 @@ pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J
         if !js.truthy(&js.call_static(api, "isLossless", std::slice::from_ref(&restored))?) {
             return Ok(js.undefined());
         }
-        let packet = js.stringify(js.record_static(&[("limits", limits.clone()), ("restored", restored)])?)?;
+        let images = carried(js, [api, &owner, &policy])?;
+        let packet = js.record_static(&[("limits", limits), ("images", images), ("restored", restored)])?;
+        let packet = js.stringify(packet)?;
         let journal = js.construct(&constructor, &[packet])?;
         // Keep the generation a caller has already seen.
         let seen = number(js, &js.call_static(&owner, "generation", &[])?);
@@ -48,8 +71,8 @@ pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J
             owner,
             rows: entries,
             offset,
-            policy: js.undefined(),
-            successor: Successor::Copy { limits },
+            policy,
+            successor: None,
         },
     )?;
     js.set_static(&record, "port", &journal)?;

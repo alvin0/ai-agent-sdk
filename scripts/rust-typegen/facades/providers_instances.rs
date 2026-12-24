@@ -322,7 +322,7 @@ pub(super) fn managed_lead(module: &mut Module) {
     let guard = |name, result, action, extra| instance(name, &[], result, action, "'guard'").extra(extra);
     comment(module, &["Bound empty synthesis retries; actual worker progress restores the budget."], 0);
     declared_class(module, "ManagedSynthesisGuard", &["private readonly guard: TeamSynthesisGuard", "readonly limit: number"], vec![
-        instance("constructor", &[("revision", "number"), ("limit = 3", "number")], "void", "synthesisGuard", "hooks()").constructor(),
+        instance("constructor", &[("revision", "number"), ("limit?", "number")], "void", "synthesisGuard", "hooks()").constructor(),
         guard("used", "number", "property", &["'used'"]).getter(),
         guard("exhausted", "boolean", "property", &["'exhausted'"]).getter(),
         instance("observe", &[("revision", "number"), ("outstanding", "number")], "void", "observe", "'guard'"),

@@ -1,7 +1,7 @@
 //! One worker invocation. Keep private synchronous values in Rust. Only
 //! reentrant callbacks share the JS cell for lazy data and accepted response.
 use super::{Flow, Js, JsResult, inherited_tools};
-use crate::js_glue::{promise::promise, tool_flow::question};
+use crate::js_glue::{promise::promise, request_facts, tool_flow::question};
 mod callbacks;
 mod settlement;
 
@@ -129,7 +129,13 @@ impl<J: Js> Flow<J> {
         let system = self.worker_system(&w.owner, &profile, (&w.transport, &w.driver))?;
         let request = self.h(
             "memberRequest",
-            &[w.definition.clone(), config, system, schemas.clone(), w.signal.clone()],
+            &[
+                w.definition.clone(),
+                config,
+                system,
+                request_facts::tools(js, &schemas)?,
+                w.signal.clone(),
+            ],
         )?;
         let ids = self.h("memberIdentity", &[])?;
         let provider = js.get_static(&w.definition, "providerOptions")?;
@@ -300,9 +306,7 @@ impl<J: Js> Flow<J> {
             ("managedControl", self.bind(cell, Self::worker_control)?),
             ("lifecycle", js.get_static(&w.catalog, "lifecycle")?),
         ];
-        for (key, value) in fields {
-            js.write_slot(&slots, key, &value)?;
-        }
+        js.extend(&slots, &fields)?;
         self.finish_slots((w, r), cell, slots)
     }
     fn finish_slots(
@@ -317,10 +321,8 @@ impl<J: Js> Flow<J> {
         } else {
             self.bind(cell, Self::maintain_worker)?
         };
-        self.h(
-            "workerOptions",
-            &[w.owner.clone(), slots, r.broker.clone(), w.member.clone(), maintain],
-        )
+        js.extend(&slots, &request_facts::owner_slots(js, &w.owner)?)?;
+        self.h("workerOptions", &[slots, r.broker.clone(), w.member.clone(), maintain])
     }
     fn worker_cell(&self, w: &Worker<J::Value>, r: &Request<J::Value>, question: Option<J::Value>) -> JsResult<J> {
         let js = self.js;

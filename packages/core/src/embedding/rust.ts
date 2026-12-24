@@ -9,8 +9,7 @@ export function requireEmbeddingRuntime(): RustRuntime {
   }
   return runtime
 }
-export function sameEmbeddingSpace(actual: unknown, expected: string): boolean {
-  if (typeof actual !== 'string') return false
+export function sameEmbeddingSpace(actual: string, expected: string): boolean {
   const runtime = requireEmbeddingRuntime()
   if (runtime.embeddingSpaceMatchesText !== undefined) return runtime.embeddingSpaceMatchesText(actual, expected)
   return runtime.embeddingSpaceMatches!(utf16Units(actual), utf16Units(expected))

@@ -55,23 +55,33 @@ impl Coordinator {
             .is_some_and(|status| matches!(status, Status::Pending | Status::Running))
     }
 
+    pub(in crate::run_engine::session::team_sessions) fn wait_compatibility(
+        &self,
+        targets: &[MemberId],
+        (stamp, timeout_ms): (&super::Stamp, Option<f64>),
+    ) -> Result<super::super::waits::Compatibility, ManagedFault> {
+        let names = targets
+            .iter()
+            .map(|&target| self.member_name(target).map(str::to_owned))
+            .collect::<Result<_, _>>()?;
+        Ok(super::super::waits::Compatibility {
+            names,
+            opened_at: stamp.monotonic_ms,
+            timeout_ms,
+        })
+    }
+
+    /// The targets of a wait that are still in the team.
     pub(in crate::run_engine::session::team_sessions) fn wait_members(
         &self,
         targets: &[MemberId],
-    ) -> Result<(Vec<&str>, Vec<super::super::super::managed_members::MemberView<'_>>), ManagedFault> {
-        let mut names = Vec::with_capacity(targets.len());
+    ) -> Result<Vec<super::super::super::managed_members::MemberView<'_>>, ManagedFault> {
         let mut agents = Vec::with_capacity(targets.len());
         for &target in targets {
-            let worker = self
-                .members
-                .worker(worker_id(target)?)
-                .ok_or(super::RosterFault::UnknownWorker)?;
-            names.push(self.member_name(target)?);
-            if let Some(view) = worker.member_view(false) {
-                agents.push(view);
-            }
+            let worker = self.members.worker(worker_id(target)?);
+            agents.extend(worker.and_then(|worker| worker.member_view(false)));
         }
-        Ok((names, agents))
+        Ok(agents)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn captured_report(
@@ -115,10 +125,10 @@ impl Coordinator {
         budget: f64,
     ) -> Result<Option<serde_json::Value>, ManagedFault> {
         let worker = worker_id(target)?;
-        let settlement = self
-            .members
-            .settlement_id(worker)
-            .ok_or(super::RosterFault::UnknownWorker)?;
+        // A worker that left the team during the wait has no report.
+        let Some(settlement) = self.members.settlement_id(worker) else {
+            return Ok(None);
+        };
         if caller == MemberId::LEAD && self.lead_received.contains(settlement) {
             return Ok(None);
         }

@@ -1,5 +1,5 @@
 use super::{
-    Binding::Value, Body, DefaultValue, Function, Module, Parameter, Registry, Signature, applied, link, named,
+    Binding::Value, Body, Function, Module, Parameter, Registry, Signature, applied, link, named,
 };
 use crate::render::{Generic, Type};
 
@@ -43,7 +43,7 @@ fn idle_timeout(module: &mut Module) {
                 Parameter::required("iterable", applied("AsyncIterable", vec![named("T")])),
                 Parameter::required("timeoutMs", named("number")),
                 Parameter::required("onTimeout", Type::Callback(vec![], Box::new(named("Error")))),
-                Parameter::defaulted("teardownTimeoutMs", named("number"), DefaultValue::Integer(30_000)),
+                Parameter::optional("teardownTimeoutMs", named("number")),
             ],
             result: applied("AsyncGenerator", vec![named("T")]),
         },
@@ -59,8 +59,6 @@ fn idle_timeout(module: &mut Module) {
             pull_effect: "next",
             close_effect: "close",
             timeout_effect: "timeout",
-            timeout_fault: "streamTimeout",
-            close_error: "stream source ignored cancellation for more than ",
         }),
     }
     .emit(module);

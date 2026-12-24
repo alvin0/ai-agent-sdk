@@ -298,6 +298,9 @@ pub(super) fn emit(m: &mut Module) {
             _ => "",
         };
         m.line(&format!("export interface {name}{base} {{"));
+        if let Some(columns) = super::team_publication::columns(name) {
+            m.line(&format!("  order: ({columns})[]"));
+        }
         for (key, ty) in *fields {
             m.line(&format!("  {key}: {ty}"));
         }

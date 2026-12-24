@@ -46,12 +46,12 @@ export function openManaged(options: ManagedAgentTeamOptions, delivery: ReturnTy
   shared: AgentTeam | undefined, previous: Pick<AgentTeam, "sendMessage" | "cancel"> | undefined,
   prototype: AgentTeam, available: boolean) {
   const runtime = requireRustRuntime()
-  const definition = (value: AgentDefinition) => ({ id: value.id, mode: value.mode, format: value.outputFormat?.type })
+  const definition = (value: AgentDefinition) => ({ id: value.id, mode: value.mode })
   // Keep non-numeric inputs distinct from missing numbers without coercing
   // bigint or invoking a user object's toJSON/valueOf during admission.
   const numberFact = (value: unknown) => value === undefined || typeof value === "number" ? value : { type: typeof value }
   const managedOpen = {
-    available: available && delivery !== undefined, keys: Object.keys(options), registry: hasRunEngineAdapterLookup(options.registry),
+    available: available && delivery !== undefined, registry: hasRunEngineAdapterLookup(options.registry),
     lead: options.lead && definition(options.lead), worker: options.workerTemplate && definition(options.workerTemplate),
     leadSession: memberSessionSnapshot({ ...options.leadSessionOptions, registry: options.registry }),
     workerSession: memberSessionSnapshot({ registry: options.registry }),
@@ -66,7 +66,7 @@ export function openManaged(options: ManagedAgentTeamOptions, delivery: ReturnTy
     progressDisabled: options.progressUpdates === false, auto: options.autoLeadCoordination,
     disclosure: options.progressiveToolDisclosure, cancel: options.allowModelWorkerCancellation,
     closeTimeoutMs: numberFact(options.closeTimeoutMs), maxQueued: numberFact(options.maxQueued), depth: numberFact(options.depth),
-    maxDepth: numberFact(options.maxDepth), spawnTimeoutMs: numberFact(options.spawnTimeoutMs),
+    maxDepth: numberFact(options.maxDepth),
   }
   const binding = JSON.parse(runtime.admitSessionEntry(JSON.stringify({
     purpose: { managedOpen }, nodes: [[null, null, {}]],

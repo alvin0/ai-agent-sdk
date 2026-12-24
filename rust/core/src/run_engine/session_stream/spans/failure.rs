@@ -15,6 +15,16 @@ impl Spans {
         }
     }
 
+    /// A program can end while its nested call is open. That call ends first.
+    pub(super) fn end_children<'a>(&mut self, call: &str, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) {
+        let Some(owner) = self.tools.get(call).cloned() else {
+            return;
+        };
+        for (_, trace) in self.tools.extract_if(.., |_, trace| trace.is_child_of(&owner)) {
+            Self::end_active((trace, false), facts, output);
+        }
+    }
+
     fn end_active<'a>((trace, failed): (SpanRef, bool), facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) {
         let error = failed.then(|| host_diagnostic(facts)).flatten();
         output.push(Frame::Span(Span::SpanEnd {

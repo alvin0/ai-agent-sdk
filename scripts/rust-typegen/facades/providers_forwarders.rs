@@ -1179,7 +1179,7 @@ pub(super) fn memory(module: &mut Module) {
                 "rewrite",
             )
             .doc("@internal Keep a pending prompt's automatically captured objective in sync with its rewrite."),
-            via("render", &[("maxChars = 12_000", "number")], "string", "render")
+            via("render", &[("maxChars?", "number")], "string", "render")
                 .doc("Render bounded pinned context, ordered by importance rather than insertion accident."),
         ],
     );

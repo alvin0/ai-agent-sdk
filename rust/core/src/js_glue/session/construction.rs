@@ -34,7 +34,7 @@ pub(super) fn initialize<J: Js>(session: Session<J>, definition: J::Value, optio
     };
     // normalizeSessionOptions has already admitted and frozen supplied limits.
     let limits = init.option("runtimeLimits")?;
-    let limits = if js.is_undefined(&limits) {
+    let limits = if js.nullish(&limits) {
         super::freeze(js, js.record(&[])?)?
     } else {
         limits

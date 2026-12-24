@@ -26,8 +26,9 @@ pub(super) struct Request {
     pub(super) receipts: Option<Receipts>,
 }
 
-#[derive(Clone, Copy)]
 pub(super) struct Compatibility {
+    /// The names of the targets. A worker can leave the team during the wait.
+    pub(super) names: Vec<String>,
     pub(super) opened_at: f64,
     pub(super) timeout_ms: Option<f64>,
 }

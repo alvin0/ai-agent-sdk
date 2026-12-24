@@ -103,16 +103,7 @@ impl<J: Js> Run<J> {
                             )
                         })?,
                     ),
-                    (
-                        "fault",
-                        self.bind(|s, [cause, ..]| {
-                            let v = s.call("fault", &[cause])?;
-                            s.js.record_static(&[
-                                ("error", s.js.get_static(&v, "error")?),
-                                ("diagnostic", s.js.get_static(&v, "diagnostic")?),
-                            ])
-                        })?,
-                    ),
+                    ("fault", self.get("fault")?),
                     ("getError", self.bind(Self::error_at)?),
                     ("execute", calls.bind(Self::execute_around)?),
                 ])?,

@@ -54,10 +54,16 @@ it("matches the permission result reads in 65bdc1d ToolAuthorization.approve", a
     const port = toolPolicyPort([{ permission: async () => answer } as unknown as ToolInterceptor], {
       context: () => ({} as ToolCallContext),
       replace() { trace.push("replace"); return 5 },
-      error(cause) { throw cause }, getError() { throw new Error("unexpected error") },
+      fault(cause) { throw cause }, getError() { throw new Error("unexpected error") },
     })
     const reply = await port.perform([{ kind: "permission", args: 0, policy: 0 }])
     expect(reply).toMatchObject([{ kind: "permission" }])
+    // The decision counts after the review of replaced arguments.
+    if (decision === "allow") {
+      expect(reply).toMatchObject([{ answer: { updatedArgs: 5, deferred: true } }])
+      expect(await port.perform([{ kind: "confirmPermission" }]))
+        .toMatchObject([{ kind: "permission", answer: { decision: "allow" } }])
+    }
     expect(trace).toEqual(decision === "deny" ? ["decision", "reason", "by"]
       : decision === "abort" ? ["decision", "decision", "reason"]
       : ["decision", "decision", "updatedArgs", ...(decision ? ["updatedArgs", "replace"] : []), "decision"])
@@ -65,6 +71,7 @@ it("matches the permission result reads in 65bdc1d ToolAuthorization.approve", a
 })
 
 import { vi } from "vitest"
+import { toolFaultSink } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import * as decisions from "../../../packages/core/src/internal/rust-host/tool-interceptor-decisions.ts"
 import { programState } from "../../../packages/core/src/internal/rust-host/run-program-host.ts"
 import { programToolFacts } from "../../../packages/core/src/internal/rust-host/run-program-capabilities.ts"
@@ -78,12 +85,12 @@ it("posts the original error when materializing the broker answer throws", async
   const port = toolPolicyPort([], {
     context: () => ({} as ToolCallContext), replace: () => 0,
     approve: () => ({ request: {} as never, pending: Promise.resolve("allow" as const) }),
-    error: cause => errors.push(cause) - 1, getError: id => errors[id],
+    fault: toolFaultSink(errors), getError: id => errors[id],
   })
   try {
     expect(await port.perform([{ kind: "broker", args: 0 }])).toMatchObject([{ kind: "brokerStarted" }])
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(await port.perform([{ kind: "awaitBroker" }])).toEqual([{ kind: "failure", error: 0 }])
+    expect(await port.perform([{ kind: "awaitBroker" }])).toMatchObject([{ kind: "failure", error: 0, failure: { code: "TOOL_FAILED", message: "bad answer" } }])
     expect(errors[0]).toBe(error)
   } finally { spy.mockRestore() }
 })
@@ -154,6 +161,7 @@ it("keeps the generation lookup after a failed load until Rust confirms release"
     loadProgramResult: () => JSON.stringify(retry ? { ok: true, value: 1 } : { ok: false, code: "unavailable" }),
     releaseProgramResult: () => true,
   } as unknown as Parameters<typeof runProgramPort>[0], { id: 0 as never, descriptors: [] }, {
+    state: { ended: undefined, execution: new AbortController().signal },
     retained, observe() {}, sourceGeneration(name: string) { lookups.push(name); return { tool: 1, generation: 2 } },
   } as unknown as Parameters<typeof runProgramPort>[2])
   expect(port.load("h").ok).toBe(false)

@@ -4,7 +4,8 @@ import { memberRequest, memberTrace } from "./run-request.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
 import { openWorkerObservation } from "./run-worker-observation.ts"
 import { freezePacket } from "./freeze-packet.ts"
-import { checkRunPublication, reportedFailure } from "./run-session-response.ts"
+import { AgentRunError } from "../../agent/accounting/error.ts"
+import { AgentSdkError } from "../../errors/agent-sdk-error.ts"
 import type { AgentCompactionConfig } from "../../agent/memory/compaction-config.ts"
 import { expireReleaseActive, type SessionTransport } from "./run-leases.ts"
 export type { SessionTransport } from "./run-leases.ts"
@@ -16,8 +17,8 @@ import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 import { hostError, sessionDiagnostics } from "./session-bindings.ts"
 import { sessionChannel } from "./run-channels.ts"
-import { type RunCapabilities, sessionTimers, workerTiming, workerTools } from "./run-capabilities.ts"
-import { sessionRequest, toolSchema, sessionTrace, invocationContext, sessionFlags } from "./run-request.ts"
+import type { RunCapabilities } from "./run-capabilities.ts"
+import { sessionRequest, toolSchema, sessionTrace, invocationContext } from "./run-request.ts"
 import { sessionConfig } from "./run-configuration.ts"
 import type { EngineSession } from "./run-ports.ts"
 import { captureResumedSkillActivations } from "./agent-session-skills.ts"
@@ -118,13 +119,13 @@ function capabilities() {
     linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
     runAbortScope, streamDelivery, consumeWithObserver, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
-    sessionRequest, sessionTrace, invocationContext, sessionFlags, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestions, admitEntry,
+    sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestions, admitEntry,
     programGenerations, modelRequestLimit,
     ownedMemoryStore, sessionSources,
     observationStart, historyPacketMarker, deepFreeze,
     runStamp, runModelCursor, applyEffects, estimateUsage, retainSummaryReplay, LifecycleHookStop, performLifecycleWave,
     modelCompactionBudget, snapshotUnsettledModelCall, waitForSettlement, ModelError,
-    memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, checkRunPublication, reportedFailure,
+    memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, AgentSdkError, AgentRunError,
     findTool: (tools: ToolDefinition[], name: string) => tools.find(tool => tool.name === name),
     toolNames: (order: string[], groups: Record<string, ToolDefinition[]>) => order.flatMap(key => groups[key]!).map(tool => tool.name),
     snapshot: (tools: ToolDefinition[]) => [...tools],
@@ -137,17 +138,14 @@ function capabilities() {
         discoverSkills: undefined, programHost: undefined, captureRequestCatalog: undefined, trailingSchemas: undefined,
         managedControl: undefined, lifecycle: undefined }
     },
-    workerOptions(owner: AgentSession, slots: RunCapabilities, broker: RunCapabilities["userInput"],
+    workerOptions(slots: RunCapabilities, broker: RunCapabilities["userInput"],
       member: Pick<RunCapabilities, "agentId" | "conversationId">, maintain: RunCapabilities["maintain"]) {
-      workerTiming(owner, slots)
       slots.userInput = broker
-      workerTools(owner, slots)
       slots.contextScope = { agentId: member.agentId, conversationId: member.conversationId }
       slots.maintain = maintain
-      sessionTimers(owner, slots)
       return slots
     },
-    messageOwners, get runEffects() { return runEffects }, workerTools, workerTiming, sessionTimers, transport,
+    messageOwners, get runEffects() { return runEffects }, transport,
     ignore() {},
     async adopt(call: () => unknown) { return call() },
     async follow(start: () => unknown, resume: () => unknown) { await start(); return resume() },

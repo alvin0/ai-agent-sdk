@@ -10,7 +10,7 @@ import { workerGuards, overlayFacts, captureWorkerSetup } from '../helpers/team-
 import {
   controlScope, memberCallScope, peerScope, workerAdmissionScope, workerCallScope,
 } from '../../../packages/core/src/internal/rust-host/run-team-scopes.ts'
-import { sessionPublication, wakePublication } from '../../../packages/core/src/internal/rust-host/run-team-publication.ts'
+import { sessionPublication } from '../../../packages/core/src/internal/rust-host/run-team-publication.ts'
 import { bindSetupReceipts, checkAddresses, memberQueue, queueBindings } from '../../../packages/core/src/internal/rust-host/run-team-setup-batch.ts'
 import { teamObservers } from '../../../packages/core/src/internal/rust-host/run-team-observers.ts'
 import type { Update } from '../../../packages/core/src/internal/rust-host/run-team-wire.ts'
@@ -92,23 +92,20 @@ it('honors the reentrant drain mode for member commands and the microtask break 
   }
 })
 
-it('delivers admissions before responses, then wakes before ready and preserves mail order', () => {
+it('delivers the columns of an update in the order that Rust wrote', () => {
   const order: string[] = []
   const mark = (key: string) => () => { order.push(key) }
   const packet = {
     admissions: [{}], timeline: [], progress: [], members: [[1, {}]], woken: [[2, {}]], removed: [3],
     redirects: [{}], ready: [5], mail: [{}], cancelSetups: [6], prepareSetups: [7], activations: [{}], wakeLead: true,
+    order: ['ready', 'admissions', 'members', 'progress', 'timeline', 'wake', 'redirects', 'woken'],
   } as unknown as Update
   sessionPublication(packet, {
     admit: mark('admit'), timeline: mark('timeline'), progress: mark('progress'), ready: mark('ready'),
     redirect: mark('redirect'), resume: mark('resume'),
-    wake: row => wakePublication(row, {
-      deliver: mark('mail'), cancel: mark('cancel'), prepare: mark('prepare'), forget: mark('forget'),
-      activate: mark('activate'), wakeLead: mark('lead'),
-    }),
+    wake: mark('wake'),
   }, mark('reply'))
-  expect(order).toEqual(['admit', 'timeline', 'progress', 'reply', 'resume', 'redirect',
-    'mail', 'cancel', 'prepare', 'forget', 'activate', 'lead', 'ready'])
+  expect(order).toEqual(['ready', 'admit', 'reply', 'progress', 'timeline', 'wake', 'redirect', 'resume'])
 })
 
 it('retains abort reason identity and releases every owned subscription', () => {

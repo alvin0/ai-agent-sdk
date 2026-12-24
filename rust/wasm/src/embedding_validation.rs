@@ -35,11 +35,6 @@ pub fn embedding_invalid_value(values: &[f64]) -> Option<u32> {
     validation::first_invalid_value(values)
 }
 
-#[wasm_bindgen(js_name = embeddingMatchingPositions)]
-pub fn embedding_matching_positions(values: &[f64], expected: f64) -> Box<[u32]> {
-    validation::matching_positions(values, expected).into_boxed_slice()
-}
-
 #[wasm_bindgen(js_name = embeddingWidthMismatch)]
 pub fn embedding_width_mismatch(widths: &[f64], expected: f64) -> Option<u32> {
     validation::first_width_mismatch(widths, expected)

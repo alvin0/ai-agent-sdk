@@ -14,7 +14,9 @@ impl<J: Js> Run<J> {
         let runtime = self.host("requireRustRuntime", &[])?;
         let receipt = j.record_static(&[
             ("attempts", j.array(&[])?),
+            ("open", j.array(&[])?),
             ("dispatched", j.boolean(false)),
+            ("declared", j.boolean(false)),
             ("retry", j.get_static(&registration, "retryPolicy")?),
         ])?;
         j.set_static(timing, "transport", &receipt)?;
@@ -33,7 +35,8 @@ impl<J: Js> Run<J> {
                 ("trace", trace),
             ])?,
         );
-        let callbacks = attempt.attempt_context(context)?;
+        let callbacks = self.host("copy", &[context])?;
+        attempt.attempt_ports(&callbacks)?;
         let request = j.record_static(&[
             ("options", options),
             ("defaults", defaults),
@@ -54,18 +57,52 @@ impl<J: Js> Run<J> {
         j.write_slot(&self.get("receipt")?, "dispatched", &j.boolean(true))?;
         Ok(j.undefined())
     }
-    fn attempt_context(&self, context: J::Value) -> JsResult<J> {
+    fn attempt_ports(&self, target: &J::Value) -> JsResult<J, ()> {
         let j = self.js;
-        let out = self.host("copy", &[context])?;
-        for key in ["declareProviderAttemptAccounting", "recordProviderRetry"] {
-            let callback = j.function(move |_| Ok(j.undefined()))?;
-            signature(j, &callback, key, 0)?;
-            j.set_static(&out, key, &callback)?;
+        let retry = j.function(move |_| Ok(j.undefined()))?;
+        for (key, callback, arity) in [
+            ("declareProviderAttemptAccounting", self.bind(Self::declared)?, 0),
+            ("recordProviderRetry", retry, 0),
+            ("startProviderAttempt", self.bind(Self::begin_attempt)?, 1),
+        ] {
+            signature(j, &callback, key, arity)?;
+            j.set_static(target, key, &callback)?;
         }
-        let start = self.bind(Self::begin_attempt)?;
-        signature(j, &start, "startProviderAttempt", 1)?;
-        j.set_static(&out, "startProviderAttempt", &start)?;
-        Ok(out)
+        Ok(())
+    }
+    fn declared(&self, _: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        j.write_slot(&self.get("receipt")?, "declared", &j.boolean(true))?;
+        Ok(j.undefined())
+    }
+    /// The context of a direct adapter call. Few adapters record their own
+    /// attempts, so the receipt opens when the adapter first reads a port.
+    pub(super) fn direct_context(&self, timing: &J::Value) -> JsResult<J> {
+        let j = self.js;
+        let open = j.entry("adapter-attempts", |j, [timing, trace, host]| {
+            let receipt = j.record_static(&[
+                ("attempts", j.array(&[])?),
+                ("open", j.array(&[])?),
+                ("dispatched", j.boolean(true)),
+                ("declared", j.boolean(false)),
+            ])?;
+            j.set_static(&timing, "transport", &receipt)?;
+            let ports = j.object()?;
+            let state = j.record_static(&[
+                ("runtime", j.call_static(&host, "requireRustRuntime", &[])?),
+                ("host", host),
+                ("receipt", receipt),
+                ("ordinal", j.number(0.0)),
+                ("timing", timing),
+                ("trace", trace),
+            ])?;
+            Run::new(j, state).attempt_ports(&ports)?;
+            Ok(ports)
+        })?;
+        self.host(
+            "adapterContext",
+            &[self.get("context")?, self.direct("parentSpanId")?, timing.clone(), open],
+        )
     }
     fn begin_attempt(&self, [input, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -84,8 +121,17 @@ impl<J: Js> Run<J> {
         let started = self.host("runStamp", &[])?;
         let span = self.host("runSpanId", &[])?;
         let id = self.host("runTraceId", &[])?;
+        let open = j.record_static(&[
+            ("origin", origin.clone()),
+            ("attemptNumber", number.clone()),
+            ("attemptId", id.clone()),
+            ("spanId", span.clone()),
+            ("started", started.clone()),
+        ])?;
+        let open = j.call_static(&self.field("receipt", "open")?, "push", &[open])?;
         let end = self
             .child(&[
+                ("open", open),
                 ("origin", origin),
                 ("attemptNumber", number.clone()),
                 ("attemptId", id.clone()),
@@ -143,6 +189,8 @@ impl<J: Js> Run<J> {
         let row = j.call_static(&self.get("runtime")?, "transportAttempt", &[packet])?;
         let report = self.host("deepFreeze", &[parse(row)?])?;
         self.put("report", &report)?;
+        let place = j.numeric(&self.get("open")?).unwrap_or(1.0) - 1.0;
+        j.set(&self.field("receipt", "open")?, &place.to_string(), &j.null())?;
         j.call_static(
             &self.field("receipt", "attempts")?,
             "push",

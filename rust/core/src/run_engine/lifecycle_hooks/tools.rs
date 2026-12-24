@@ -10,7 +10,7 @@ use crate::run_engine::{
     AgentRun, Fault, Step,
     authorization::{Answer, Before, Permission, Source},
     tool_batch::HostValueId,
-    tool_policy::{Effect, Fault as PolicyFault},
+    tool_policy::{Effect, Fault as PolicyFault, Notice},
 };
 use std::sync::Arc;
 
@@ -19,6 +19,7 @@ pub(in crate::run_engine) struct Hooks {
     before: Option<Wave>,
     permission: Option<Wave>,
     denied: Option<Wave>,
+    approval: Option<(Wave, Notice)>,
     pending: Option<Pending>,
     delivery: Option<Delivery>,
     ask: Option<Option<String>>,
@@ -30,9 +31,13 @@ enum Pending {
 }
 
 pub(in crate::run_engine) enum Intent {
-    Before { review: bool },
+    Before {
+        review: bool,
+    },
     Permission,
     Denied(Effect),
+    /// The child asks its broker after this notice.
+    Approval(Effect),
 }
 
 struct Choice {
@@ -50,7 +55,8 @@ pub(in crate::run_engine) enum Next {
     },
     Deny(Before),
     Permission(Permission),
-    Denied(Effect),
+    /// The effect that waited for the hook.
+    Resume(Effect),
     Stop(String),
 }
 
@@ -74,10 +80,39 @@ impl Registry {
             before,
             permission,
             denied,
+            approval: None,
             pending: None,
             delivery: None,
             ask: None,
         }))
+    }
+
+    /// The hooks of a nested call. The run cannot stop between two of its own
+    /// steps to announce an approval, so the policy of the child does it.
+    pub(in crate::run_engine) fn child_hooks(self: &Arc<Self>, name: &str) -> Option<Box<Hooks>> {
+        let kind = "approval-pending";
+        let hooks = self.tool_hooks(name);
+        let Some(wave) = self.wave(Event::Notification, Some(kind)) else {
+            return hooks;
+        };
+        let notice = Notice {
+            notification_type: kind,
+            message: format!("Awaiting approval for {name}"),
+        };
+        let mut hooks = hooks.unwrap_or_else(|| {
+            Box::new(Hooks {
+                registry: Arc::clone(self),
+                before: None,
+                permission: None,
+                denied: None,
+                approval: None,
+                pending: None,
+                delivery: None,
+                ask: None,
+            })
+        });
+        hooks.approval = Some((wave, notice));
+        Some(hooks)
     }
 }
 
@@ -90,6 +125,10 @@ impl Hooks {
         (self.permission.is_some(), self.denied.is_some())
     }
 
+    pub(in crate::run_engine) fn asks(&self) -> bool {
+        self.ask.is_some()
+    }
+
     pub(in crate::run_engine) fn waiting(&self) -> bool {
         self.pending.is_some()
     }
@@ -100,14 +139,20 @@ impl Hooks {
         args: HostValueId,
         (reason, by): (Option<String>, Option<Source>),
     ) -> Option<Effect> {
-        let wave = match &intent {
-            Intent::Before { .. } => self.before.as_ref(),
-            Intent::Permission => self.permission.as_ref(),
-            Intent::Denied(_) => self.denied.as_ref(),
-        }?
-        .clone();
+        let (wave, notice) = match &intent {
+            Intent::Before { .. } => (self.before.clone()?, None),
+            Intent::Permission => (self.permission.clone()?, None),
+            Intent::Denied(_) => (self.denied.clone()?, None),
+            Intent::Approval(_) => self.approval.clone().map(|(wave, notice)| (wave, Some(notice)))?,
+        };
         self.pending = Some(Pending::Wave(wave.clone(), intent));
-        Some(Effect::Hook { args, wave, reason, by })
+        Some(Effect::Hook {
+            args,
+            wave,
+            reason,
+            by,
+            notice,
+        })
     }
 
     pub(in crate::run_engine) fn settle(&mut self, reply: Reply) -> Result<Next, PolicyFault> {
@@ -135,7 +180,10 @@ impl Hooks {
             reason,
         };
         if let Some(handle) = replacement
-            && !matches!(choice.intent, Intent::Before { review: true } | Intent::Denied(_))
+            && !matches!(
+                choice.intent,
+                Intent::Before { review: true } | Intent::Denied(_) | Intent::Approval(_)
+            )
             && !matches!(decision, Some(Decision::Deny | Decision::Abort))
         {
             self.pending = Some(Pending::Parse(choice));
@@ -186,15 +234,16 @@ impl Hooks {
                     reason,
                     by,
                     updated_args: replacement,
+                    deferred: false,
                 })
             }
-            Intent::Denied(effect) => Next::Denied(effect),
+            Intent::Denied(effect) | Intent::Approval(effect) => Next::Resume(effect),
         })
     }
 
     pub(in crate::run_engine) fn combine(&mut self, inner: Before) -> Before {
         match (self.ask.take(), inner) {
-            (Some(reason), Before::Allow) => Before::Ask { reason },
+            (Some(reason), Before::Allow) => Before::Ask { reason, kept: false },
             (_, decision) => decision,
         }
     }

@@ -7,7 +7,6 @@ pub(crate) fn contract() -> Value {
         "preparation": super::preparation::packet(),
         "reviewDefault": {"kind":"accept"},
         "payloadRaw": ["PreToolUse"],
-        "childError": "TOOL_FAILED",
         "classifierFailure": false,
         "callbacks": {
             "unclassified": false,

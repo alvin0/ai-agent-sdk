@@ -16,7 +16,7 @@ export interface MemoryRecords {
   snapshot(): AgentMemorySnapshot;
   capture(message: UserMessage): AgentMemoryItem | undefined;
   rewrite(originals: readonly UserMessage[], rewritten: UserMessage): void;
-  render(maxChars: number): string;
+  render(maxChars?: number): string;
 }
 
 export function createMemoryRecords(limits: MemoryLimits): MemoryRecords {

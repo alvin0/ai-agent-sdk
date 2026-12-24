@@ -35,7 +35,7 @@ const OPERATIONS: &[Operation] = &[
     ),
     Operation(
         "authorize",
-        &[("actions", "PolicyEffect[]"), ("approval?", "ApprovalRequest")],
+        &[("actions", "PolicyEffect[]"), ("waits?", "true")],
         Wait::Approval,
         &Reply("authorized", Shape::Value("replies"), "PolicyReceipt[]"),
     ),
@@ -102,7 +102,6 @@ pub(super) fn emit(m: &mut Module) {
         (&["AroundEffect", "AroundReceipt"][..], "./run-tool-around.ts"),
         (&["ToolDeadline"][..], "./run-tool-deadline.ts"),
         (&["PolicyEffect", "PolicyReceipt"][..], "./run-tool-policy.ts"),
-        (&["ApprovalRequest"][..], "../../agent/tool/approval.ts"),
         (&["ToolPreparation"][..], "./run-engine-tools.ts"),
         (&["Reviewed"][..], "./run-tool-after.ts"),
         (&["Wave"][..], "./run-lifecycle-wave.ts"),
@@ -163,8 +162,8 @@ pub(super) fn emit(m: &mut Module) {
         if !matches!(wait, Wait::Sync) {
             m.line("      if (value instanceof Promise) {");
             let source = if matches!(wait, Wait::Approval) {
-                assert!(inputs.iter().any(|(key, _)| *key == "approval?"));
-                m.line("        const tracked = effect.approval !== undefined");
+                assert!(inputs.iter().any(|(key, _)| *key == "waits?"));
+                m.line("        const tracked = effect.waits !== undefined");
                 m.line("        if (tracked) observe(true)");
                 m.line("        const result = tracked ? value.finally(() => observe(false)) : value");
                 "result"

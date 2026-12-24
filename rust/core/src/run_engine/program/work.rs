@@ -1,4 +1,12 @@
 //! Own one exclusive program activation and the child work it can admit.
+mod approval;
+mod call;
+mod ending;
+pub(in crate::run_engine) use approval::Approval;
+pub(super) use call::Call;
+pub(in crate::run_engine) use call::argument_text;
+pub(in crate::run_engine) use ending::Ending;
+
 use super::{
     child::{Child, Completion, Config, Effect, Result as ChildResult, Ticket},
     port::{Admit, ChildId, Port, Stop},
@@ -6,54 +14,17 @@ use super::{
     retained::{Definition, Store},
 };
 use crate::{
-    run_engine::{Fault, SlotId, ToolCall, ToolId, ToolResult, wire::WireFault},
+    run_engine::{
+        Fault, SlotId, ToolCall, ToolId, ToolResult,
+        protocol::ToolFailure,
+        report::{Status, ToolCap},
+        thrown::Thrown,
+        wire::WireFault,
+    },
     tool_output::schema_tree::captured::Schema,
 };
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::Arc};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Call<'a> {
-    name: String,
-    generation: Option<Definition>,
-    authority_error: Option<u32>,
-    #[serde(borrow)]
-    arguments: Arguments<'a>,
-    #[serde(default)]
-    plain_arguments: bool,
-    #[serde(default)]
-    retain: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Arguments<'a> {
-    kind: ArgumentKind,
-    #[serde(default)]
-    facts: u32,
-    #[serde(borrow)]
-    value: Option<&'a serde_json::value::RawValue>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum ArgumentKind {
-    Json,
-    Invalid,
-}
-
-impl<'a> Arguments<'a> {
-    fn valid(self) -> Option<&'a serde_json::value::RawValue> {
-        if matches!(self.kind, ArgumentKind::Invalid) || crate::js_json::graph::json_graph(0, self.facts, 0) != 1 {
-            return None;
-        }
-        let value = self.value?;
-        let raw = value.get();
-        // A number expands to at most 32 bytes in ECMAScript spelling.
-        (raw.len() <= 65_536 / 32 || crate::run_engine::wire::encoded_bytes(raw) <= 65_536).then_some(value)
-    }
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -86,13 +57,16 @@ pub(super) struct Parent {
     pub(super) slot: SlotId,
     pub(super) call: String,
     pub(super) max_result_bytes: Option<u64>,
+    pub(super) calls: ToolCap,
 }
 
 pub(in crate::run_engine) struct Summary {
+    /// The calls that the ledger of the run counts.
+    pub(in crate::run_engine) started: u32,
     pub(in crate::run_engine) dispatched: u32,
     pub(in crate::run_engine) charged: u32,
     pub(in crate::run_engine) conclusion: Option<String>,
-    pub(in crate::run_engine) fatal: Option<u32>,
+    pub(in crate::run_engine) fatal: Option<Thrown>,
 }
 
 pub(super) struct Work {
@@ -105,8 +79,9 @@ pub(super) struct Work {
     dispatched: u32,
     charged: u32,
     conclusion: Option<String>,
-    fatal: Option<u32>,
-    observed_status: crate::run_engine::report::Status,
+    fatal: Option<Thrown>,
+    ending: Ending,
+    pub(super) approval: approval::Wait,
 }
 
 impl Work {
@@ -128,7 +103,8 @@ impl Work {
             charged: 0,
             conclusion: None,
             fatal: None,
-            observed_status: crate::run_engine::report::Status::Error,
+            ending: Ending::failed(None),
+            approval: approval::Wait::default(),
         })
     }
 
@@ -186,7 +162,8 @@ impl Work {
             request,
             granted.config.clone(),
         );
-        self.observed_status = crate::run_engine::report::Status::Error;
+        self.ending = Ending::failed(None);
+        self.approval = approval::Wait::default();
         self.active = Some(Active {
             child,
             definition,
@@ -226,6 +203,7 @@ impl Work {
         if active.child.identity() != reply.child || !active.child.accepts(reply.ticket, &reply.completion) {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
+        self.approval.receive(&reply.completion);
         if let Some(error) = reply.authority_error {
             self.authority_failed(error);
             return crate::run_engine::wire::encode(&Publication::Fatal { error });
@@ -234,18 +212,19 @@ impl Work {
             let name = active.child.call.tool_name.clone();
             self.active.take();
             self.port.settled(reply.child).map_err(port_fault)?;
-            return refusal(self.port.stop(Stop::StaleDuring(name)));
+            return self.refuse(Stop::StaleDuring(name));
         }
         if matches!(reply.completion, Completion::Prepared { .. }) && !active.budget_exempt && self.remaining == Some(0)
         {
             self.active.take();
             self.port.settled(reply.child).map_err(port_fault)?;
-            return refusal(self.port.stop(Stop::Budget));
+            return self.refuse(Stop::Budget);
         }
         let mut step = active
             .child
             .resume(reply.ticket, reply.completion)
             .map_err(WireFault::Run)?;
+        self.approval.issue(step.effect.as_mut());
         let dispatch = match &step.effect {
             Some(Effect::Execute { .. }) => true,
             Some(Effect::Around { actions, .. }) => actions
@@ -283,19 +262,24 @@ impl Work {
             schema,
             ..
         } = self.active.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let ToolCall {
-            tool_name: name,
-            call_id,
-            ..
-        } = child.call;
+        let (name, call_id) = (child.call.tool_name, child.call.call_id);
+        // The call that exceeds the cap still runs, but the run ends there.
+        if self.parent.calls.refuses(self.sequence) {
+            return self.refuse(Stop::Ledger);
+        }
         let publication = match output {
             ChildResult::Completed { result } => {
                 let result = result
                     .bound_retention(self.parent.max_result_bytes)
                     .map_err(WireFault::Run)?;
-                if !result.is_error {
-                    self.observed_status = crate::run_engine::report::Status::Success;
-                }
+                self.ending = Ending {
+                    status: if result.is_error {
+                        Status::Error
+                    } else {
+                        Status::Success
+                    },
+                    failure: result.error.clone(),
+                };
                 self.record_conclusion(&name, &result);
                 let retention = retain.then(|| {
                     (
@@ -318,12 +302,14 @@ impl Work {
                     result,
                 }
             }
-            ChildResult::Fatal { error } => {
+            ChildResult::Fatal(thrown) => {
                 self.port.stop(Stop::Fatal);
-                self.fatal = Some(error);
+                self.ending = Ending::failed(Some(thrown.failure()));
+                let error = thrown.error;
+                self.fatal = Some(thrown);
                 Publication::ToolFailed { error }
             }
-            ChildResult::Withdrawn { .. } => return refusal(self.port.stop(Stop::Cancelled)),
+            ChildResult::Stopped { message } => return self.stopped(message),
         };
         crate::run_engine::wire::encode(&publication)
     }
@@ -334,8 +320,8 @@ impl Work {
         }
     }
 
-    pub(super) const fn observed_status(&self) -> crate::run_engine::report::Status {
-        self.observed_status
+    pub(super) const fn ending(&self) -> &Ending {
+        &self.ending
     }
 
     pub(super) fn active_trace(&self) -> Option<(&str, &str, &str)> {
@@ -345,12 +331,16 @@ impl Work {
 
     pub(super) fn authority_failed(&mut self, error: u32) {
         self.port.stop(Stop::Authority);
-        self.fatal.get_or_insert(error);
+        self.fatal.get_or_insert_with(|| Thrown::retained(error, None));
     }
 
-    pub(super) fn finish(mut self) -> Summary {
-        self.port.stop(Stop::Closed);
+    pub(super) const fn is_stopped(&self) -> bool {
+        self.port.is_stopped()
+    }
+
+    pub(super) fn finish(self) -> Summary {
         Summary {
+            started: self.sequence,
             dispatched: self.dispatched,
             charged: self.charged,
             conclusion: self.conclusion,

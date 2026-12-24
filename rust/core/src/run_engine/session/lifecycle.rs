@@ -216,6 +216,9 @@ impl JsonSession {
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
         self.check_admission()?;
+        if !start.admit_message() {
+            return self.start_admitted(start, queue, emit);
+        }
         self.commit_waiting()?;
         let message = start
             .input

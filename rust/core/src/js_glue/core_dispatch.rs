@@ -124,6 +124,7 @@ fn control_name<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
     match method {
         "runEffects" => super::run_effects::dispatch(js, args),
+        "replyPacket" => super::reply_packet::encode(js, args),
         "runEventBuffer" => event_buffer::open(js, args),
         "streamConsumer" => event_buffer::consumer(js, args),
         "streamClosing" => event_buffer::closing(js, args),

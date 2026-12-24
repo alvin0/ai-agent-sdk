@@ -3,6 +3,7 @@ use super::{Args, Js, JsResult, Run};
 impl<J: Js> Run<J> {
     pub(super) fn setup_ports(&self, plan: &super::EffectProfile) -> JsResult<J, ()> {
         let j = self.js;
+        self.bind_methods()?;
         if plan.measure {
             self.put("work", &self.host("runWorkClock", &[])?)?;
         }
@@ -14,44 +15,27 @@ impl<J: Js> Run<J> {
                 &self.host("runObservationEffects", &[self.direct("observation")?])?,
             )?;
         }
-        let model = self.model(plan.own_context)?;
-        self.put("model", &model)?;
+        self.model(plan.own_context)?;
+        self.put("model", &self.state)?;
         self.setup_logger(plan.bind_logger)?;
-        let fault = self.host("toolFaultSink", &[errors])?;
-        self.put("fault", &fault)?;
-        let leases = self.host(
-            "toolHandles",
-            &[
-                self.get("signal")?,
-                if j.is_undefined(&self.direct("programHost")?) {
-                    j.undefined()
-                } else {
-                    self.field("host", "programHandles")?
-                },
-                fault,
-                self.state.clone(),
-                self.bind(|s, _| s.teardown())?,
-            ],
-        )?;
+        self.put("fault", &self.host("toolFaultSink", &[errors])?)?;
+        let programs = if j.is_undefined(&self.direct("programHost")?) {
+            j.undefined()
+        } else {
+            self.field("host", "programHandles")?
+        };
+        let leases = self.host("toolHandles", &[self.state.clone(), programs])?;
         crate::js_glue::tool_flow::leases::open(j, &leases)?;
         self.install_capabilities(leases)
     }
     fn install_capabilities(&self, leases: J::Value) -> JsResult<J, ()> {
         let j = self.js;
-        let entered = self.bind(|s, _| {
-            s.put("hasEntered", &s.js.boolean(true))?;
-            Ok(s.js.undefined())
-        })?;
         let [timers, retire, forget] = j.read_slots(&leases, ["timers", "retireTimer", "forget"])?;
         j.extend(
             &self.state,
             &[
                 ("leases", leases),
-                ("failed", bind_pair!(self, failed)?),
-                ("resultWave", self.bind(Self::result_wave)?),
                 ("hasEntered", j.boolean(false)),
-                ("remember", bind_pair!(self, checkpoint)?),
-                ("entered", entered),
                 ("timers", timers),
                 ("retireTimer", retire),
                 ("forget", forget),
@@ -70,15 +54,16 @@ impl<J: Js> Run<J> {
             &[("issueCapability", issue), ("capabilities", capabilities)],
         )
     }
+    pub(super) fn entered(&self, _: Args<J>) -> JsResult<J> {
+        self.put("hasEntered", &self.js.boolean(true))?;
+        Ok(self.js.undefined())
+    }
     pub(super) fn failed(&self, [id, cause, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
-        let fault = self.call("fault", &[cause])?;
-        j.record_static(&[
-            ("kind", j.string("failure")),
-            ("id", id),
-            ("error", j.get_static(&fault, "error")?),
-            ("diagnostic", j.get_static(&fault, "diagnostic")?),
-        ])
+        let host = self.field("leases", "executionHost")?;
+        let failure = crate::js_glue::tool_flow::ending(j, [self.get("errors")?, cause, host])?;
+        j.extend(&failure, &[("kind", j.string("failure")), ("id", id)])?;
+        Ok(failure)
     }
     fn policy_lifecycle(&self) -> JsResult<J> {
         let j = self.js;
@@ -96,14 +81,14 @@ impl<J: Js> Run<J> {
         }
         Ok(result)
     }
-    fn checkpoint(&self, [id, snapshot, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn checkpoint(&self, [id, snapshot, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         if j.truthy(&self.field("leases", "programs")?) {
             j.set_static(&self.lease("capability", &[id])?, "checkpoint", &snapshot)?;
         }
         Ok(j.undefined())
     }
-    fn result_wave(&self, [wave, payload, signal, _]: Args<J>) -> JsResult<J> {
+    pub(super) fn result_wave(&self, [wave, payload, signal, _]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let handle = std::cell::Cell::new(0.0);
         let next = j.function(move |_| {
@@ -131,20 +116,21 @@ impl<J: Js> Run<J> {
                 self.get("capabilities")?,
                 self.get("leases")?,
                 self.get("model")?,
-                bind_pair!(self, drain_tools)?,
-                bind_pair!(self, dispose_tools)?,
+                self.get("drainTools")?,
+                self.get("disposeTools")?,
                 self.opt("policy", "port")?,
-                self.bind(|s, _| {
-                    let reason = s.field("signal", "reason")?;
-                    if s.js.nullish(&reason) {
-                        s.js.call_static(&s.get("errors")?, "at", &[s.js.number(-1.0)])
-                    } else {
-                        Ok(reason)
-                    }
-                })?,
-                self.bind(|s, _| s.close_around())?,
+                self.get("closeReason")?,
+                self.get("closeAround")?,
             ],
         )
+    }
+    pub(super) fn close_reason(&self, _: Args<J>) -> JsResult<J> {
+        let reason = self.field("signal", "reason")?;
+        if self.js.nullish(&reason) {
+            self.js.call_static(&self.get("errors")?, "at", &[self.js.number(-1.0)])
+        } else {
+            Ok(reason)
+        }
     }
     pub(super) fn close_policy(&self) -> JsResult<J, ()> {
         let j = self.js;
@@ -211,13 +197,7 @@ impl<J: Js> Run<J> {
                 self.bind(|s, [id, ..]| s.js.get_static(&s.lease("capability", &[id])?, "context"))?,
             ),
             ("replace", bind_pair!(self, replace)?),
-            (
-                "error",
-                self.bind(|s, [e, ..]| {
-                    let index = s.js.call_static(&s.get("errors")?, "push", &[e])?;
-                    Ok(s.js.number(s.js.numeric(&index).unwrap_or_default() - 1.0))
-                })?,
-            ),
+            ("fault", self.get("fault")?),
             ("getError", bind_pair!(self, error_at)?),
         ])?;
         let timer = j.call_static(&self.field("leases", "timers")?, "has", std::slice::from_ref(&slot))?;

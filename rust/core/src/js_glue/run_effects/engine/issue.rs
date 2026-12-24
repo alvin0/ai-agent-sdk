@@ -1,6 +1,6 @@
 //! Issue a capability synchronously. The JS task owns the one await boundary
 //! and invokes the selected continuation, including for synchronous failures.
-use super::super::{capabilities, hooks};
+use super::super::{TEARDOWN_MS, capabilities, hooks};
 use super::{Args, Js, JsResult, Run};
 
 impl<J: Js> Run<J> {
@@ -78,11 +78,7 @@ impl<J: Js> Run<J> {
         let method = j.get_static(&model, "closeForFailure")?;
         let message = self.argument("abortMessage")?;
         let ms = self.source("modelTeardownMs")?;
-        let timeout = if j.nullish(&ms) {
-            self.field("host", "defaultTeardownMs")?
-        } else {
-            ms
-        };
+        let timeout = if j.nullish(&ms) { j.number(TEARDOWN_MS) } else { ms };
         j.invoke(&method, &model, &[self.get("id")?, message, timeout])
             .or_else(|e| j.member_failure(&method, "model.closeForFailure", e))
     }
@@ -159,7 +155,15 @@ impl<J: Js> Run<J> {
             ],
         )
     }
-    fn user_done(&self, [answer, ..]: Args<J>) -> JsResult<J> {
+    fn user_done(&self, [mut answer, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        if j.text(&j.get_static(&answer, "kind")?).as_deref() == Some("failed") {
+            // The engine decides whether the thrown value ends the run.
+            let [kind, id, cause] = j.read_slots(&answer, ["kind", "requestId", "cause"])?;
+            let fault = j.invoke(&self.field("handles", "fault")?, &j.undefined(), &[cause])?;
+            let thrown = crate::js_glue::tool_flow::thrown(j, &fault)?;
+            answer = j.record_static(&[("kind", kind), ("requestId", id), ("thrown", thrown)])?;
+        }
         self.receipt("userInputSettled", &[("answer", answer)])
     }
     fn maintain_issue(&self) -> JsResult<J> {

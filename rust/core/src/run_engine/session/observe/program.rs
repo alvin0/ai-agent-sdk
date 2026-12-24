@@ -3,8 +3,8 @@ use super::{Run, observation_fault};
 use crate::run_engine::{
     EffectId, Fault,
     observation::{Action, SpanHandle, wave::Replies},
-    report::Status,
     session::Stamp,
+    session_stream::ProgramTrace,
     wire::{WireFault, decode, encode},
 };
 use serde::{Deserialize, Serialize};
@@ -39,31 +39,26 @@ struct Receipt {
 }
 
 impl Run {
-    pub(in crate::run_engine::session) fn program_start(
+    pub(in crate::run_engine::session) fn program_changed(
         &mut self,
         id: EffectId,
-        child: (&str, &str, &str),
+        changes: &[ProgramTrace<'_>],
         (stamp, output): (&Stamp, String),
     ) -> Result<String, WireFault> {
         self.ensure_program_ready()?;
-        let observations = self
-            .wave
-            .open_program_child(&mut self.observer, child, stamp)
-            .map_err(observation_fault)?;
-        self.park_program(id, output, observations)
-    }
-
-    pub(in crate::run_engine::session) fn program_end(
-        &mut self,
-        id: EffectId,
-        child: (&str, Status),
-        (stamp, output): (&Stamp, String),
-    ) -> Result<String, WireFault> {
-        self.ensure_program_ready()?;
-        let observations = self
-            .wave
-            .close_program_child(&mut self.observer, child, stamp)
-            .map_err(observation_fault)?;
+        let (wave, observer) = (&mut self.wave, &mut self.observer);
+        let mut observations = Vec::new();
+        for change in changes {
+            let actions = match *change {
+                ProgramTrace::Open(child, _) => wave.open_program_child(observer, child, stamp),
+                ProgramTrace::Close(child) => wave.close_program_child(observer, child, stamp),
+                ProgramTrace::Asked(request) => {
+                    wave.open_program_approval(observer, request.observation_identity(), stamp)
+                }
+                ProgramTrace::Answered(status) => wave.close_program_approval(observer, status, stamp),
+            };
+            observations.append(&mut actions.map_err(observation_fault)?);
+        }
         self.park_program(id, output, observations)
     }
 

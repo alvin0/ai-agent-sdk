@@ -1,14 +1,13 @@
 import { History } from "../../agent/history/history.ts"
 import { getRustRuntime } from "../rust-runtime/index.ts"
 import { pullBatches } from "./host-executor.ts"
-import { defaultTeardownMs } from "./run-settlement.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
 import { freezePacket } from "./freeze-packet.ts"
 import { turnChannel } from "./run-channels.ts"
 import { runSpanId, runTraceId, turnIdentity } from "./run-entropy.ts"
 import { catalogPorts, pinTurnCatalog } from "./run-turn-policy.ts"
-import { turnRequest, toolSchema, turnTrace, turnFlags } from "./run-request.ts"
+import { turnRequest, toolSchema, turnTrace } from "./run-request.ts"
 import { contextRegistrations } from "./run-context-section.ts"
 import { turnHooks } from "./run-hook-facts.ts"
 import { toolPolicyRegistrations, toolRegistrations } from "./run-registrations.ts"
@@ -38,11 +37,11 @@ type Emit<T> = (batch: readonly T[]) => Promise<boolean>
 
 function turnPort<T>(input: RunTurnOptions | RunAgentOptions, purpose: "Turn" | "Agent") {
   return effectReceipt<(emit: Emit<T>, sink?: boolean) => Promise<void>>("turnPort", input, purpose, {
-    captureTurn, pinTurnCatalog, executeHost, advanceRunSession, endLifecycleEffect, runStamp, defaultTeardownMs, StreamAbortError, deepFreeze, freezePacket,
+    captureTurn, pinTurnCatalog, executeHost, advanceRunSession, endLifecycleEffect, runStamp, StreamAbortError, deepFreeze, freezePacket,
     getRustRuntime, History, sharedRunHistory, callerHistorySnapshot, snapshotHooks, captureLifecycle, spillReader,
     runAbortScope, toolSchema, selfCheckSchema, clarificationSchema, turnRequest, toolRegistrations,
     contextRegistrations, hookTiming, turnHooks, toolPolicyRegistrations, turnIdentity, runSpanId, runTraceId,
-    workStamp, ...catalogPorts, turnFlags, turnTrace, turnAccounting, programQuestions, programGenerations, runEffects,
+    workStamp, ...catalogPorts, turnTrace, turnAccounting, programQuestions, programGenerations, runEffects,
     constant: (logger: unknown) => () => logger,
     turnChannel, openTurnInput, decodeRunPublication,
   })

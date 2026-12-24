@@ -1,5 +1,6 @@
 use super::drive::{Prepared, Setup};
 use super::{Flow, Js, JsResult};
+use crate::js_glue::request_facts;
 
 impl<J: Js> Flow<J> {
     fn lifecycle(&self, setup: &Setup<J::Value>) -> JsResult<J> {
@@ -95,15 +96,10 @@ impl<J: Js> Flow<J> {
         if js.truthy(&strict) {
             js.set_static(&command, "strictInput", &strict)?;
         }
-        let flags = self.h(
-            "sessionFlags",
-            &[
-                definition.clone(),
-                frame.setup.invocation.clone(),
-                frame.model.format.clone(),
-            ],
-        )?;
-        js.call_static(&js.global_value("Object")?, "assign", &[command.clone(), flags])?;
+        let structured = request_facts::structured(js, &frame.model.format)?;
+        js.extend(&command, &[("structuredOutput", structured)])?;
+        let flags = request_facts::tool_flags(js, [definition, &frame.setup.invocation])?;
+        js.extend(&command, &flags)?;
         let observation = frame.extras.observation.clone();
         let start = if js.is_undefined(&observation) {
             js.undefined()

@@ -1,11 +1,13 @@
 //! Project the serde-tagged continuation families directly from the portable
-//! Rust declarations. Only flat named fields and unit variants are accepted.
+//! Rust declarations. Only flat named fields, unit variants and a thrown value
+//! are accepted.
 //! Unknown syntax and unknown wire types are generation errors.
 use super::{Module, quote};
 use std::collections::BTreeSet;
 const POLICY: &str = include_str!("../../../../rust/core/src/run_engine/tool_policy.rs");
 const AROUND: &str = include_str!("../../../../rust/core/src/run_engine/tool_around_wave.rs");
 const AUTH: &str = include_str!("../../../../rust/core/src/run_engine/authorization.rs");
+const THROWN: &str = "(Thrown)";
 
 fn tag(name: &str) -> String {
     assert!(
@@ -14,7 +16,7 @@ fn tag(name: &str) -> String {
     );
     quote(&format!("{}{}", name[..1].to_lowercase(), &name[1..]))
 }
-fn cases<'a>(src: &'a str, ty: &str) -> Vec<(&'a str, Option<&'a str>)> {
+fn cases(src: &str, ty: &str) -> Vec<(String, Option<String>)> {
     let (before, tail) = src
         .split_once(&format!("enum {ty} {{"))
         .unwrap_or_else(|| panic!("missing {ty}"));
@@ -24,10 +26,19 @@ fn cases<'a>(src: &'a str, ty: &str) -> Vec<(&'a str, Option<&'a str>)> {
         simple || attrs.contains("rename_all = \"camelCase\""),
         "missing casing contract for {ty}"
     );
-    let mut text = tail.split_once("\n}").unwrap().0.trim();
+    // Comments and attributes do not change the names and types on the wire.
+    let body: String = tail
+        .split_once("\n}")
+        .unwrap()
+        .0
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//") && !line.trim_start().starts_with("#["))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut text = body.trim();
     let mut result = Vec::new();
     while !text.is_empty() {
-        let pos = text.find([',', '{']).unwrap();
+        let pos = text.find([',', '{', '(']).unwrap();
         let name = text[..pos].trim();
         if simple {
             assert!(!name[1..].contains(|c: char| c.is_ascii_uppercase()));
@@ -37,11 +48,14 @@ fn cases<'a>(src: &'a str, ty: &str) -> Vec<(&'a str, Option<&'a str>)> {
             let (inside, rest) = body.split_once('}').unwrap();
             text = rest;
             Some(inside)
+        } else if let Some(rest) = text.strip_prefix(THROWN) {
+            text = rest;
+            Some(THROWN)
         } else {
             None
         };
         text = text.strip_prefix(',').unwrap().trim_start();
-        result.push((name, fields));
+        result.push((name.to_owned(), fields.map(str::to_owned)));
     }
     assert!(!result.is_empty());
     result
@@ -51,7 +65,7 @@ fn labels(name: &str) -> String {
         .into_iter()
         .map(|(variant, body)| {
             assert!(body.is_none());
-            tag(variant)
+            tag(&variant)
         })
         .collect::<Vec<_>>()
         .join(" | ")
@@ -61,25 +75,27 @@ fn field(key: &str, ty: &str) -> String {
     assert!(!key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric()));
     let (suffix, host) = match ty {
         "u32" | "SlotId" | "HostValueId" | "InvocationId" | "ContinuationId" | "PolicyId" => ("", "number"),
-        "String" => ("", "string"),
+        "String" | "&'static str" => ("", "string"),
         "bool" => ("", "boolean"),
         "Epoch" | "Verdict" | "Value" | "Permission" | "Source" | "BrokerAnswer" => ("", ty),
-        "Box<ToolResult>" => ("", "ToolExecutionResult"),
+        "Supplied" => ("", "ToolExecutionResult"),
         "Box<ToolOutcome>" => ("", "ToolReply"),
         "Box<ApprovalRequest>" => ("", "ApprovalRequest"),
         "BodyOutcome" => ("", "BodyValue"),
-        "Before" => ("", "PreToolDecision"),
+        // The host sends only the fields that it read from the live decision.
+        "Before" => ("", "Partial<PreToolDecision>"),
         "dispatch::Reply" => ("", "Accepted"),
         "dispatch::Wave" => ("", "Wave"),
         "Vec<PolicyId>" => ("", "number[]"),
         "Option<Source>" => ("?", "Source | null"),
         "Option<String>" => ("?", "string | null"),
-        "Option<FailedPipeline>" => ("?", "Failure"),
+        "Thrown" => ("", "Failure"),
+        "Option<bool>" => ("?", "boolean"),
+        "Option<u32>" => ("?", "number"),
+        "Option<Thrown>" => ("?", "Failure"),
+        "Option<Notice>" => ("?", "{ notificationType: string; message: string }"),
         "Option<HostValueId>" if key == "updated" => ("?", "number"),
         "Option<HostValueId>" => ("", "number | null"),
-        // Host-originated failures always include diagnostics, even though the
-        // shared Rust decoder also supports other senders without them.
-        "Option<super::FailureDiagnostic>" => ("", "FailureDiagnostic"),
         _ => panic!("unsupported continuation field {key}: {ty}"),
     };
     format!("{key}{suffix}: {host}")
@@ -89,11 +105,15 @@ fn tagged(m: &mut Module, src: &str, ty: &str, output: &str, internal: &[&str]) 
     let mut omitted = BTreeSet::new();
     m.line(&format!("export type {output} ="));
     for (name, fields) in cases(src, ty) {
-        if internal.contains(&name) {
+        if internal.contains(&name.as_str()) {
             omitted.insert(name);
             continue;
         }
-        let mut values = vec![format!("kind: {}", tag(name))];
+        if fields.as_deref() == Some(THROWN) {
+            m.line(&format!("  | ({{ kind: {} }} & Failure)", tag(&name)));
+            continue;
+        }
+        let mut values = vec![format!("kind: {}", tag(&name))];
         for pair in fields
             .unwrap_or_default()
             .split(',')
@@ -121,10 +141,12 @@ pub(super) fn emit(m: &mut Module) {
         "../../agent/tool/definition.ts",
     );
     m.import("import type", &["ToolReply"], "./run-engine-tools.ts");
-    m.import("import type", &["FailureDiagnostic"], "./run-protocol.ts");
+    m.import("import type", &["ToolFault"], "./run-protocol.ts");
     m.line("export type Epoch = number & { readonly epoch: unique symbol }");
-    m.line("export type Failure = { error: number; diagnostic: FailureDiagnostic }");
-    m.line("type Permission = Omit<Awaited<ReturnType<NonNullable<ToolInterceptor['permission']>>>, 'updatedArgs'> & { updatedArgs?: number }");
+    // The host always reports a diagnostic, although the decoder also accepts
+    // a sender without one.
+    m.line("export type Failure = Omit<ToolFault, 'kind'>");
+    m.line("type Permission = Omit<Awaited<ReturnType<NonNullable<ToolInterceptor['permission']>>>, 'updatedArgs'> & { updatedArgs?: number; deferred?: true }");
     m.line(&format!("type Source = {}", labels("Source")));
     // The Rust decoder classifies unrecognized broker strings.
     m.line("type BrokerAnswer = string");

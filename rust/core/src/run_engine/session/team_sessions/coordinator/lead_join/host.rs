@@ -1,6 +1,6 @@
 //! Keep the pending wake through interim and idle drains. Only a completed
 //! synthesis consumes a wake and makes the next one eligible.
-use super::{Advance, Coordinator, Fault, JsonSession, ManagedFault, Publication, Step, WireFault, encode};
+use super::{Advance, Coordinator, Fault, JsonSession, ManagedFault, Publication, Step, WireFault, encode, present};
 use crate::run_engine::host_executor::{HostAction, HostOperation, WireAction};
 type Terminal = WireAction<&'static str, [(); 0]>;
 const EMPTY: [(); 0] = [];
@@ -50,7 +50,8 @@ impl Join<'_> {
     fn issue(&mut self, advance: &Advance) -> Result<HostAction<String, String, ManagedFault>, ManagedFault> {
         let step = match self.decide(advance)? {
             Decision::Drain(step) => {
-                let packet = encode(&json!({"step":step}))?;
+                // This step changes no other state, so the host delivers nothing.
+                let packet = encode(&json!({"step":step,"order":EMPTY}))?;
                 return Ok(
                     if step.pointer("/action/op").and_then(Value::as_str) == Some("finish") {
                         HostAction::Finish(packet)
@@ -96,7 +97,13 @@ impl Join<'_> {
             Step::Finished | Step::Exhausted { .. } => json!({"action":Terminal::Finish{value:()}}),
         };
         let terminal = step.pointer("/action/op").and_then(Value::as_str) != Some("callUser");
-        let packet = encode(&Publication { step, timeline, event })?;
+        let order = present([("timeline", timeline.is_some()), ("event", event.is_some())]);
+        let packet = encode(&Publication {
+            order,
+            step,
+            timeline,
+            event,
+        })?;
         Ok(if terminal {
             HostAction::Finish(packet)
         } else {

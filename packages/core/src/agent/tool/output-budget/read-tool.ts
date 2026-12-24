@@ -22,6 +22,6 @@ interface ReadSpillArgs {
  * @param defaultLimit - Characters one read returns when none is asked for.
  * @returns The tool definition.
  */
-export function readSpillTool(store: SpillStore, defaultLimit: number = 8_000): ToolDefinition<ReadSpillArgs> {
+export function readSpillTool(store: SpillStore, defaultLimit?: number): ToolDefinition<ReadSpillArgs> {
   return agentGlue('readSpillTool', [store, defaultLimit], { defineTool, SPILL_TOOL_NAME }) as ToolDefinition<ReadSpillArgs>
 }

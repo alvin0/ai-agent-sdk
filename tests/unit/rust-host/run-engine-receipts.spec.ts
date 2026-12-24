@@ -1,48 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { deliveryReceipt, spanCorrelation, storeCommit, storeLoad, usageCounters } from "../../../packages/core/src/internal/rust-host/run-receipts.ts"
 import { memberIdentity, turnIdentity } from "../../../packages/core/src/internal/rust-host/run-entropy.ts"
-
-it("reads correlation and delivery properties once, including the fields after an invalid value", () => {
-  const reads: PropertyKey[] = []
-  const value = new Proxy({}, { get(_target, key) { reads.push(key) } })
-  expect(() => spanCorrelation(value)).toThrow(TypeError)
-  expect(reads).toEqual([
-    "traceId", "spanId", "parentSpanId", "runId", "conversationId", "sessionId", "turnId", "modelCallId",
-    "attemptId", "toolCallId", "providerRequestId",
-  ])
-  reads.length = 0
-  expect(deliveryReceipt(value)).toEqual({ eventId: null, status: null, durable: null, boundary: null, reason: undefined })
-  expect(reads).toEqual(["eventId", "status", "durable", "boundary", "reason"])
-})
-
-it("stops at the first invalid usage counter and keeps absent counters absent", () => {
-  const later = vi.fn()
-  const input = Object.defineProperty({ inputTokens: 2, outputTokens: Infinity }, "totalTokens", { get: later })
-  expect(() => usageCounters(input)).toThrow(TypeError)
-  expect(later).not.toHaveBeenCalled()
-  expect(Reflect.ownKeys(usageCounters({ totalTokens: 2 }))).toEqual(["totalTokens"])
-})
-
-it("bounds store rows before reading indices and rejects accessors without invoking them", () => {
-  const get = vi.fn()
-  expect(() => storeCommit(Object.defineProperty({}, "revision", { get }))).toThrow(TypeError)
-  const item = { id: "id", kind: "note", content: "body", createdAt: "start", updatedAt: "end" }
-  const result = { revision: "1", snapshot: { version: 1, items: [item] } }
-  expect(storeLoad(result, 1)).toEqual(result)
-  const read = vi.fn()
-  result.snapshot.items = new Proxy([item], {
-    getOwnPropertyDescriptor(target, key) {
-      read(key)
-      return Reflect.getOwnPropertyDescriptor(target, key)
-    },
-  })
-  expect(() => storeLoad(result, 0)).toThrow(TypeError)
-  expect(read.mock.calls).toEqual([["length"]])
-  Object.defineProperty(item, "content", { get })
-  expect(() => storeLoad(result, 1)).toThrow(TypeError)
-  expect(get).not.toHaveBeenCalled()
-  expect(() => storeCommit({ revision: "1", [Symbol()]: 1 })).toThrow(TypeError)
-})
 
 it.each([64, 80])("retries the entire %i-byte identity if either span is zero", size => {
   let attempts = 0

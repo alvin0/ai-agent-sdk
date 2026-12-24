@@ -1,6 +1,7 @@
 //! Ordered authorization and argument revision. The host retains parsed tool values.
-use super::tool_batch::HostValueId;
-use serde::{Deserialize, Serialize};
+use super::{protocol::loose, tool_batch::HostValueId};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde_json::Value;
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -15,12 +16,64 @@ pub enum Source {
     Approver,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Before {
     Allow,
-    Deny { reason: String, by: Option<Source> },
-    Ask { reason: Option<String> },
+    Deny {
+        reason: String,
+        by: Option<Source>,
+    },
+    /// The host can keep the answer of a callback. A getter can give each reader
+    /// another reason, so each reader asks the host again.
+    Ask {
+        reason: Option<String>,
+        kept: bool,
+    },
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct BeforeFields {
+    kind: Value,
+    reason: Value,
+    by: Value,
+    kept: Value,
+}
+
+/// Only the exact words `deny` and `ask` hold a call back.
+impl<'de> Deserialize<'de> for Before {
+    fn deserialize<D: Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        let fields: BeforeFields = loose::fields(decoder)?;
+        let reason = || match &fields.reason {
+            Value::Null => Ok(None),
+            Value::String(text) => Ok(Some(text.clone())),
+            _ => Err(D::Error::custom("the reason of a tool decision must be a string")),
+        };
+        Ok(match fields.kind.as_str() {
+            Some("deny") => {
+                let by = serde_json::from_value(fields.by.clone()).ok();
+                Self::Deny {
+                    reason: reason()?.unwrap_or_else(|| denied_by(by.unwrap_or(Source::Interceptor)).into()),
+                    by,
+                }
+            }
+            Some("ask") => Self::Ask {
+                reason: reason()?,
+                kept: fields.kept == Value::Bool(true),
+            },
+            _ => Self::Allow,
+        })
+    }
+}
+
+/// The reason of a denial that states none.
+fn denied_by(source: Source) -> &'static str {
+    if source == Source::Hook {
+        "permission denied by hook"
+    } else {
+        "permission denied"
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -42,6 +95,9 @@ pub struct Permission {
     pub(super) reason: Option<String>,
     pub(super) by: Option<Source>,
     pub(super) updated_args: Option<HostValueId>,
+    /// The host keeps the answer until the new arguments passed their review.
+    #[serde(default)]
+    pub(super) deferred: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -70,6 +126,10 @@ pub(super) enum Effect {
         args: HostValueId,
         reason: Option<String>,
     },
+    /// Ask the host if the answer that replaced the arguments allows the call.
+    Confirm,
+    /// Ask the host for the reason that it keeps.
+    Reason,
     Broker {
         args: HostValueId,
         reason: Option<String>,
@@ -95,7 +155,10 @@ enum State {
     Ready,
     Before,
     Permission,
-    Review(Answer),
+    /// The answer that replaced the arguments, unless the host still has it.
+    Review(Option<Answer>),
+    Confirm,
+    Reason,
     Broker,
     Notice(String),
     Finished,
@@ -112,6 +175,7 @@ pub(super) struct Authorization {
     args: HostValueId,
     policies: VecDeque<PolicyId>,
     reason: Option<String>,
+    kept: bool,
     broker: bool,
     notify_denial: bool,
     hook_permission: bool,
@@ -131,6 +195,7 @@ impl Authorization {
             args,
             policies: policies.into(),
             reason: None,
+            kept: false,
             broker,
             notify_denial,
             hook_permission: false,
@@ -166,32 +231,32 @@ impl Authorization {
             (State::Before | State::Review(_), Before::Deny { reason, by }) => {
                 Ok(self.deny(reason, by.unwrap_or(Source::Interceptor)))
             }
-            (State::Before, Before::Ask { reason }) => {
+            (State::Before, Before::Ask { reason, kept }) => {
                 self.reason = reason;
+                self.kept = kept;
                 Ok(self.next_permission())
             }
             (State::Before, Before::Allow) => Ok(self.allow()),
-            (State::Review(answer), Before::Allow | Before::Ask { .. }) => {
+            (State::Review(Some(answer)), Before::Allow | Before::Ask { .. }) => {
                 self.allowed = *answer == Answer::Allow;
                 Ok(self.next_permission())
+            }
+            (State::Review(None), Before::Allow | Before::Ask { .. }) => {
+                self.state = State::Confirm;
+                Ok(Effect::Confirm)
             }
             _ => Err(Fault::UnexpectedCompletion),
         }
     }
 
     pub(super) fn permission(&mut self, reply: Permission) -> Result<Effect, Fault> {
-        if !matches!(self.state, State::Permission) {
+        if !matches!(self.state, State::Permission | State::Confirm) {
             return Err(Fault::UnexpectedCompletion);
         }
         match reply.decision {
             Answer::Deny => {
                 let source = reply.by.unwrap_or(Source::Interceptor);
-                let fallback = if source == Source::Hook {
-                    "permission denied by hook"
-                } else {
-                    "permission denied"
-                };
-                return Ok(self.deny(reply.reason.unwrap_or_else(|| fallback.to_owned()), source));
+                return Ok(self.deny(reply.reason.unwrap_or_else(|| denied_by(source).to_owned()), source));
             }
             Answer::Abort => {
                 self.state = State::Finished;
@@ -202,7 +267,7 @@ impl Authorization {
         }
         if let Some(args) = reply.updated_args {
             self.args = args;
-            self.state = State::Review(reply.decision);
+            self.state = State::Review((!reply.deferred).then_some(reply.decision));
             self.allowed = false;
             return Ok(Effect::Before { args, revision: true });
         }
@@ -210,16 +275,23 @@ impl Authorization {
         Ok(self.next_permission())
     }
 
-    pub(super) fn broker(&mut self, answer: BrokerAnswer) -> Result<Effect, Fault> {
+    /// No approver is configured. The host read the reason that it keeps.
+    pub(super) fn explained(&mut self, reason: Option<String>) -> Result<Effect, Fault> {
+        if !matches!(self.state, State::Reason) {
+            return Err(Fault::UnexpectedCompletion);
+        }
+        Ok(self.unapproved(reason))
+    }
+
+    pub(super) fn broker(&mut self, answer: BrokerAnswer, reason: Option<String>) -> Result<Effect, Fault> {
         if !matches!(self.state, State::Broker) {
             return Err(Fault::UnexpectedCompletion);
         }
         Ok(match answer {
             BrokerAnswer::Allow => self.allow(),
             BrokerAnswer::Deny => {
-                let reason = self
-                    .reason
-                    .clone()
+                let reason = reason
+                    .or_else(|| self.reason.clone())
                     .unwrap_or_else(|| format!("the call to \"{}\" was not approved", self.name));
                 self.deny(reason, Source::Approver)
             }
@@ -277,10 +349,16 @@ impl Authorization {
                 reason: self.reason.clone(),
             };
         }
-        let reason = self
-            .reason
-            .clone()
-            .unwrap_or_else(|| "this tool requires approval, and no approver is configured".to_owned());
+        if self.kept {
+            self.state = State::Reason;
+            return Effect::Reason;
+        }
+        let reason = self.reason.take();
+        self.unapproved(reason)
+    }
+
+    fn unapproved(&mut self, reason: Option<String>) -> Effect {
+        let reason = reason.unwrap_or_else(|| "this tool requires approval, and no approver is configured".to_owned());
         self.deny(reason, Source::Approver)
     }
 
@@ -305,67 +383,4 @@ impl Authorization {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Answer, Authorization, Before, BrokerAnswer, Effect, Fault, Permission, PolicyId, Source};
-    use crate::run_engine::tool_batch::HostValueId;
-
-    fn args(id: u32) -> Result<HostValueId, Fault> {
-        serde_json::from_value(serde_json::json!(id)).map_err(|_| Fault::UnexpectedCompletion)
-    }
-
-    fn permission(decision: Answer, updated_args: Option<HostValueId>) -> Permission {
-        Permission {
-            decision,
-            updated_args,
-            reason: None,
-            by: None,
-        }
-    }
-
-    fn request_with_prior_approval(original: HostValueId) -> Result<Authorization, Fault> {
-        let mut call = Authorization::new("lookup".into(), original, vec![PolicyId(0), PolicyId(1)], (true, true));
-        assert!(matches!(call.start()?, Effect::Before { revision: false, .. }));
-        assert!(matches!(
-            call.before(Before::Ask { reason: None })?,
-            Effect::Permission {
-                policy: PolicyId(0),
-                ..
-            }
-        ));
-        assert!(matches!(
-            call.permission(permission(Answer::Allow, None))?,
-            Effect::Permission {
-                policy: PolicyId(1),
-                ..
-            }
-        ));
-        Ok(call)
-    }
-
-    #[test]
-    fn revisions_revoke_an_earlier_approval_and_are_reviewed_before_broker() -> Result<(), Fault> {
-        let mut call = request_with_prior_approval(args(1)?)?;
-        let candidate = args(2)?;
-        assert!(matches!(
-            call.permission(permission(Answer::Abstain, Some(candidate)))?,
-            Effect::Before {
-                revision: true,
-                args: revised
-            } if revised == candidate
-        ));
-        assert!(matches!(
-            call.before(Before::Allow)?,
-            Effect::Broker { args: revised, .. } if revised == candidate
-        ));
-        assert!(matches!(
-            call.broker(BrokerAnswer::Deny)?,
-            Effect::NotifyDenied {
-                by: Source::Approver,
-                ..
-            }
-        ));
-        assert!(matches!(call.notified()?, Effect::Declined { .. }));
-        assert!(matches!(call.notified(), Err(Fault::UnexpectedCompletion)));
-        Ok(())
-    }
-}
+mod tests;

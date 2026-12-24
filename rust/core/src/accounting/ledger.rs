@@ -16,7 +16,7 @@ fn positive(value: &Value, name: &str) -> Result<f64, Fault> {
         .ok_or_else(|| Fault::new("RangeError", format!("{name} must be a positive safe integer")))
 }
 
-fn limits(host: &mut Effect<'_>) -> Result<Value, Fault> {
+pub(crate) fn limits(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut output = serde_json::Map::new();
     for name in LIMITS {
         let value = host(name, Value::Null)?;

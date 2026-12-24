@@ -22,6 +22,7 @@ mod history_pairing;
 mod history_surface;
 pub mod host_executor;
 pub mod host_plan;
+pub mod image_text;
 mod injected;
 mod lifecycle_hooks;
 mod loop_guard;
@@ -35,7 +36,7 @@ mod model_modality;
 mod model_output;
 mod model_request_limit;
 mod observation;
-mod program;
+pub(crate) mod program;
 mod protocol;
 mod report;
 pub mod team_decisions;
@@ -55,6 +56,7 @@ mod session_stream;
 mod terminal_gate;
 mod terminal_packet;
 mod text;
+mod thrown;
 mod token_budget;
 mod tool_after;
 mod tool_around_wave;
@@ -80,8 +82,8 @@ pub use deep::{clarification::tool_schema as user_input_tool_schema, question::P
 pub use event_queue::RunEvents;
 pub use failure_span::Diagnostic as FailureDiagnostic;
 pub use protocol::{
-    BatchCall, CompactionBackoff, CompactionStatus, CompactionTrigger, Completion, Config, Effect, EffectId, Event,
-    Fault, HistoryEvent, ModelEnd, Outcome, ReasoningKind, Step, StepDecision, TextPhase, ToolCall, ToolId,
+    BatchCall, CallEnd, CompactionBackoff, CompactionStatus, CompactionTrigger, Completion, Config, Effect, EffectId,
+    Event, Fault, HistoryEvent, ModelEnd, Outcome, ReasoningKind, Step, StepDecision, TextPhase, ToolCall, ToolId,
     ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
 };
 use protocol::{ModelFailure, Pending, Reason};
@@ -94,15 +96,15 @@ pub use wire::{JsonRun, WireFault};
 enum Phase {
     Ready,
     ModelInput(model_modality::StrictInput),
-    Context { maintain: bool },
+    Context,
     BeforeStep(request_projection::InitialProjection),
     InspectPrompt(Box<lifecycle_hooks::work::Pending>),
     LifecycleStop(Box<lifecycle_hooks::stop::Pending>),
     Notifying(Box<lifecycle_hooks::notice::Pending>),
     ModelCheckpoint(model_dispatch::Admission),
     CaptureCatalog(Messages),
-    ProgramContextCatalog { maintain: bool },
-    ProgramContexts { maintain: bool, names: Vec<String> },
+    ProgramContextCatalog,
+    ProgramContexts { names: Vec<String> },
     Maintaining(model_maintenance::Continuation),
     Model(Box<Round>),
     ValidateOutput(Box<turn::PreparedReply>),
@@ -141,12 +143,15 @@ pub struct AgentRun {
     tool_calls: u32,
     tool_operations: report::OperationTally,
     hook_operations: report::OperationTally,
+    ledger: report::Ledger,
     model_stage: ModelStage,
+    /// The stage of each request that is part of the work.
+    work_stage: ModelStage,
     budget: step_budget::State,
     loop_guard: loop_guard::Guard,
     work_clock: Option<work_clock::Clock>,
     request_limit: Option<model_request_limit::Limit>,
-    request_images: Option<request_images::Retention>,
+    request_images: request_images::Requests,
     validate_output: bool,
     maintenance: Option<maintenance_rounds::Maintenance>,
     maintenance_receipt: Option<maintenance_rounds::Receipt>,
@@ -169,23 +174,16 @@ pub struct AgentRun {
 }
 
 impl AgentRun {
-    pub fn new(mut config: Config) -> Result<Self, Fault> {
-        let tools = std::mem::take(&mut config.tools);
-        let catalog = Self::catalog(tools, (config.mode, config.user_input.is_some()))?;
-        Self::with_catalog(config, catalog)
-    }
-
     fn with_catalog(mut config: Config, tool_catalog: ToolCatalog) -> Result<Self, Fault> {
         if !config.valid() {
             return Err(Fault::InvalidConfig);
         }
-        let history = std::mem::take(&mut config.history);
         let budget = step_budget::State::new(config.max_tool_calls);
         let model_stage = ModelStage::new(config.structured_output, !tool_catalog.is_empty());
         Ok(Self {
             deep: deep::Run::for_mode(config.mode),
+            history: std::mem::take(&mut config.history).into(),
             config,
-            history: history.into(),
             undisclosed_team_controls: false,
             context: None,
             team_memory: None,
@@ -209,12 +207,14 @@ impl AgentRun {
             tool_calls: 0,
             tool_operations: report::OperationTally::default(),
             hook_operations: report::OperationTally::default(),
+            ledger: report::Ledger::default(),
             model_stage,
+            work_stage: model_stage,
             budget,
             loop_guard: loop_guard::Guard::new(loop_guard::Limits::default()),
             work_clock: None,
             request_limit: None,
-            request_images: None,
+            request_images: request_images::Requests::default(),
             validate_output: false,
             maintenance: None,
             maintenance_receipt: None,
@@ -261,15 +261,14 @@ impl AgentRun {
                 diagnostic,
                 call_id,
                 ..
-            } => Some(failure_span::HostFailure {
-                error: *error,
-                diagnostic: diagnostic.clone(),
-                tool: call_id.as_ref().map(|id| self.failed_tool(id)),
-            }),
+            } => Some((thrown::Thrown::retained(*error, diagnostic.clone()), call_id)),
             _ => None,
         }) {
             self.record_hook(report::Status::Error);
-            self.fail_host(&mut step, failure);
+            match failure {
+                (thrown, Some(id)) => self.fail_tool(&mut step, id, thrown)?,
+                (thrown, None) => self.fail_host(&mut step, thrown.ends_run(None)),
+            }
             return Ok(step);
         }
         let hook_status = match completions.as_slice() {
@@ -296,11 +295,9 @@ impl AgentRun {
             (Phase::ModelInput(_), Completion::ModelInputResolved { model, modalities, .. }) => {
                 self.model_input_resolved(step, model, modalities)
             }
-            (Phase::Context { maintain }, Completion::ContextResolved { id, reply }) => {
-                self.accept_context(step, (id, reply), *maintain)
-            }
-            (Phase::ProgramContextCatalog { maintain }, Completion::ModelCatalogCaptured { id, snapshot }) => {
-                self.context_catalog(step, (id, snapshot), *maintain)
+            (Phase::Context, Completion::ContextResolved { id, reply }) => self.accept_context(step, (id, reply)),
+            (Phase::ProgramContextCatalog, Completion::ModelCatalogCaptured { id, snapshot }) => {
+                self.context_catalog(step, (id, snapshot))
             }
             (Phase::ProgramContexts { .. }, Completion::ProgramContextsResolved { replies, .. }) => {
                 self.program_contexts(step, replies)

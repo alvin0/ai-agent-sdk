@@ -1,6 +1,6 @@
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { openEffects } from "./effect-fixture.ts"
-import * as policy from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
+import type * as policy from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { expect, it, vi } from "vitest"
 import { ModelRegistry } from "../../../packages/core/src/runtime/registry.ts"
 import { History } from "../../../packages/core/src/agent/history/history.ts"
@@ -116,8 +116,10 @@ it("treats callable tool output as a synchronous result without invoking then", 
 })
 
 it("reads a replacement parser twice and calls the second with its receiver", async () => {
-  const policyPort = vi.spyOn(policy, "toolPolicyPort")
   const { effects, state: ports } = openEffects(new ModelRegistry(), undefined, undefined, { workTime: true } as never)
+  // All runs share one table of host functions, so watch the table.
+  const { host } = ports as unknown as { host: Pick<typeof policy, "toolPolicyPort"> }
+  const policyPort = vi.spyOn(host, "toolPolicyPort")
   const log: string[] = []
   const tool = {
     get parse() {
@@ -129,7 +131,7 @@ it("reads a replacement parser twice and calls the second with its receiver", as
   try {
     const id = toolFlow<number>("leaseStore", ports.leases, { tool: { tool }, context: {}, slot: 0 })
     const reply = await effects.perform({ kind: "toolPolicy", slot: 0, id: 1,
-      actions: [{ kind: "invalidApproval", message: "denied", code: "INVALID_APPROVAL" }] } as never)
+      actions: [{ kind: "fatal", message: "denied", code: "INVALID_APPROVAL" }] } as never)
     expect(reply.kind).toBe("toolPolicy")
     const replacement = policyPort.mock.calls[0]![1].replace(id, 42)
     expect(toolFlow<{tool:{args:unknown}}>("leaseCapability", ports.leases, replacement).tool.args).toEqual([42])

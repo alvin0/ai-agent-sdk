@@ -1,7 +1,7 @@
 //! Live run driver. JS owns references to the run and to in-flight operations.
 //! Bound functions retain their receiver through JS so cycles stay traceable.
 //! No callback captures a native strong reference to the state it serves.
-use super::{Js, JsResult};
+use super::{Js, JsResult, TEARDOWN_MS};
 use crate::run_engine::host_plan::{EffectProfile, effect_entry, model_entry};
 use std::cell::OnceCell;
 // Private callbacks with up to two arguments share one carrier function
@@ -33,6 +33,7 @@ mod launch;
 mod lifetime;
 mod logger;
 mod memory;
+mod methods;
 mod model;
 mod ports;
 mod program;
@@ -160,7 +161,7 @@ impl<J: Js> Run<J> {
         self.option("policies", self.js.array(&[])?)
     }
     fn teardown(&self) -> JsResult<J> {
-        self.option("toolTeardownMs", self.field("host", "defaultTeardownMs")?)
+        self.option("toolTeardownMs", self.js.number(TEARDOWN_MS))
     }
     fn initialize(&self) -> JsResult<J, ()> {
         let [context, record, direct, first] = self.js.read_slots(&self.get("options")?, ["0", "1", "2", "3"])?;

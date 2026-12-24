@@ -121,6 +121,7 @@ impl AgentRun {
             return self.finish_work_time(step);
         }
         self.step_budget_notice(step);
+        self.model_stage = self.work_stage;
         self.next_request(step, true)
     }
 
@@ -158,7 +159,7 @@ impl AgentRun {
         self.model_stage = ModelStage::ForcedFinal;
         self.project_injected(step);
         self.steps = self.steps.checked_add(1).ok_or(Fault::IdExhausted)?;
-        self.resolve_context(step, false)
+        self.resolve_context(step)
     }
 
     pub(super) fn decline_tool_budget(&mut self, exempt: bool) -> Option<ToolOutcome> {

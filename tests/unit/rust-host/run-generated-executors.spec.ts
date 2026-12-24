@@ -26,7 +26,7 @@ it('preserves callback receivers, synchronous entry and the ordered public conte
   expect(entered).toHaveBeenCalledOnce()
   expect(received[0]).toMatchObject({ phase: 'forced-final', finalizing: true, signal })
   expect(Object.isFrozen(snapshot)).toBe(true)
-  expect(await start).toEqual({ kind: 'stepDecision', id: 2, events: [], decision: { kind: 'proceed' } })
+  expect(await start).toEqual({ kind: 'stepDecision', id: 2, events: [], decision: {} })
   const retry = host.perform({ kind: 'requestError', id: 3, step: 1, turn: 1, retries: 0, consecutiveFailures: 1, failure: {} as never },
     { snapshot })
   expect(Object.keys(received[1] as object)).toEqual(['turn','step','consecutiveFailures','retries','failure','snapshot','signal','emit'])
@@ -86,7 +86,7 @@ it('captures turn hooks once while session and factory paths retain their separa
   expect(reads).toEqual(['afterToolBatch','beforeStep','beforeCompletion','onTerminalRecovery','onTurnEnd','checkpoint','onRequestError'])
   let captures = 0
   const invalid = { maxRetainedWorkers: 0, get workerFactory() { captures++; return undefined } }
-  expect(() => captureManaged(invalid as unknown as Parameters<typeof captureManaged>[0])).toThrow('Invalid managed team configuration')
+  expect(() => captureManaged(invalid as unknown as Parameters<typeof captureManaged>[0])).toThrow('maxRetainedWorkers must be a positive')
   expect(captures).toBe(1)
 })
 

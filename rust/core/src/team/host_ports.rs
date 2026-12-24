@@ -15,9 +15,6 @@ pub(crate) use worker::{hook_layers, ready_settlement};
 pub(crate) fn validate_depth(f: &Value) -> Result<Value, Fault> {
     super::prompt::depth(f)
 }
-pub(crate) fn validate_spawn(value: &Value) -> Result<Value, Fault> {
-    super::validation::validate(&json!({"kind":"positive","label":"spawnTimeoutMs","value":value}))
-}
 
 fn decode<'a, T: Deserialize<'a>>(input: &'a Value) -> Result<T, Fault> {
     T::deserialize(input).map_err(|_| Fault::new("TypeError", "Invalid team host receipt"))
@@ -186,28 +183,29 @@ mod tests {
 
     #[test]
     fn session_delivery_limits_and_absent_values() -> Result<(), Fault> {
-        for (key, value, valid) in [
-            ("maxMessages", 4_294_967_295_u64, true),
-            ("maxMembers", 4_294_967_296, false),
-            ("observerTimeoutMs", 2_147_483_647, true),
-            ("operationTimeoutMs", 2_147_483_648, false),
-            ("waitTimeoutMs", 0, false),
+        for (key, value, error) in [
+            ("maxMessages", 9_007_199_254_740_991_u64, None),
+            ("maxMembers", 0, Some("maxMembers must be a positive integer")),
+            ("observerTimeoutMs", 2_147_483_647, None),
+            (
+                "operationTimeoutMs",
+                2_147_483_648,
+                Some("Timeout must be a bounded integer number of milliseconds"),
+            ),
         ] {
             let result = dispatch(
                 "teamPortDelivery",
-                &json!({
-                    "plain":true,"entries":[[key,"number",value]]
-                }),
-            )?;
-            assert_eq!(!result.is_null(), valid);
+                &json!({"plain":true,"entries":[[key,"number",value]]}),
+            );
+            assert_eq!(result.err().map(|fault| fault.message).as_deref(), error);
         }
-        let result = dispatch(
-            "teamPortDelivery",
-            &json!({
-                "plain":true,"entries":[["unknown","undefined",null]]
-            }),
-        )?;
-        assert!(result.is_null());
+        let entries = json!([
+            ["unknown", "number", 1],
+            ["maxMembers", "null", null],
+            ["maxMessages", "number", 9]
+        ]);
+        let result = dispatch("teamPortDelivery", &json!({"plain":true,"entries":entries}))?;
+        assert_eq!(result.get("delivery"), Some(&json!(["maxMessages"])));
         Ok(())
     }
 

@@ -113,6 +113,9 @@ impl StreamDelivery {
             .spans
             .try_borrow_mut()
             .map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        if outcome.is_some_and(|outcome| refused(&outcome.turn.facts.reason, opening)) {
+            return self.queue.publish(&output, true, self.batch_mode());
+        }
         if opening {
             if self.surface != Surface::Turn {
                 output.push(Frame::Lifecycle(Marker::AgentStart {
@@ -125,6 +128,10 @@ impl StreamDelivery {
         spans.maintenance(events.0, facts.at, &mut output)?;
         spans.events(events.1, facts, &mut output)?;
         if let Some(outcome) = outcome {
+            if let Some(failure) = over_ledger(&outcome.turn.facts.reason) {
+                spans.refuse_chat(failure, facts, &mut output);
+                return self.queue.publish(&output, true, self.batch_mode());
+            }
             spans.root_end(facts, outcome.turn.facts, &mut output);
             if matches!(outcome.turn.facts.reason, super::Reason::HostFailure { .. }) {
                 return self.queue.publish(&output, true, self.batch_mode());
@@ -149,5 +156,19 @@ impl StreamDelivery {
             Surface::Agent => BatchMode::Buffered,
             Surface::AgentInline | Surface::Turn => BatchMode::Inline,
         }
+    }
+}
+
+/// A run that never began has no events.
+fn refused(reason: &super::Reason, opening: bool) -> bool {
+    matches!(reason, super::Reason::Error { failure } if failure.code == "INVALID_RUN_INPUT")
+        || (opening && over_ledger(reason).is_some())
+}
+
+/// The events of a run stop where its ledger refuses more work.
+fn over_ledger(reason: &super::Reason) -> Option<&super::ModelFailure> {
+    match reason {
+        super::Reason::Error { failure } => Some(failure).filter(|it| it.code == super::ModelFailure::OVER_LEDGER),
+        _ => None,
     }
 }

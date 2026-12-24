@@ -2,7 +2,7 @@
 //! Admission measures the same stage projection that the adapter receives.
 use super::{Js, JsResult, Run};
 use crate::js_glue::callback::member;
-use crate::js_glue::iterable;
+use crate::{agent_loop::content, js_glue::iterable};
 
 impl<J: Js> Run<J> {
     pub(super) fn model_input(&self) -> JsResult<J> {
@@ -75,10 +75,9 @@ impl<J: Js> Run<J> {
             Some("forcedFinal") => {
                 let mut system = self.get("forcedSystem")?;
                 if j.nullish(&system) {
-                    system = j.get_static(&input, "system")?;
-                }
-                if j.nullish(&system) {
-                    system = j.string("");
+                    // A session without a turn or tool limit has no prepared text.
+                    let plain = j.text(&j.get_static(&input, "system")?).unwrap_or_default();
+                    system = j.string(&content::forced(&plain));
                 }
                 j.set_static(&input, "system", &system)?;
                 j.set_static(&input, "toolChoice", &j.string("none"))?;

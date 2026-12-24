@@ -5,13 +5,16 @@ use crate::run_engine::{
     authorization::PolicyId,
     lifecycle_hooks::dispatch::{Reply as HookReply, Wave as HookWave},
     protocol::{ToolFailure, ToolPreparation, ToolSettlementOutcome},
+    thrown::Thrown,
     tool_after::Review,
     tool_around_wave::{Action, Reply, Root, Value, Wave},
     tool_batch::HostValueId,
     tool_deadline::ToolDeadline,
     tool_policy::{ApprovalRequest, Callback, Effect as PolicyEffect, Receipt as PolicyReceipt},
     tool_policy_driver::{ToolPolicy, Transition},
+    tool_post::Decision,
 };
+use std::ops::ControlFlow;
 mod protocol;
 pub(super) use protocol::{Completion, Effect, Result, Step, Ticket};
 
@@ -60,6 +63,17 @@ pub(super) struct Child {
     config: Config,
     after: Vec<PolicyId>,
     around: Vec<PolicyId>,
+    /// Why the program cannot read the result. A review can still replace it.
+    unshared: Option<Box<Thrown>>,
+}
+
+/// A person answers an announced approval. The clock of the program stops until then.
+fn authorize(actions: Vec<PolicyEffect>, approval: Option<Box<ApprovalRequest>>) -> Effect<'static> {
+    Effect::Authorize {
+        waits: approval.is_some(),
+        actions,
+        approval,
+    }
 }
 
 impl Child {
@@ -86,6 +100,7 @@ impl Child {
             config,
             after,
             around,
+            unshared: None,
         }
     }
 
@@ -153,17 +168,15 @@ impl Child {
             (Phase::Reviewing(result, wave), Completion::Reviewed { review, hook }) => {
                 let review = match (&self.config.lifecycle, wave, hook, review) {
                     (Some(registry), Some(wave), Some(reply), Review::Return { value }) => {
-                        registry.child_review(wave, reply, value)?
+                        match registry.child_review(wave, reply, value)? {
+                            ControlFlow::Continue(review) => review,
+                            ControlFlow::Break(message) => return Ok(self.finish(Result::Stopped { message })),
+                        }
                     }
-                    (_, _, None, review @ Review::Throw { .. }) | (_, None, None, review) => review,
+                    (_, _, None, review @ Review::Throw(_)) | (_, None, None, review) => review,
                     _ => return Err(Fault::CompletionKind),
                 };
-                Ok(self.finish(match review {
-                    Review::Return { value } => Result::Completed {
-                        result: Box::new(value.apply(*result)),
-                    },
-                    Review::Throw { error } => Result::Fatal { error },
-                }))
+                self.reviewed(*result, review)
             }
             _ => Err(Fault::CompletionKind),
         }
@@ -178,7 +191,7 @@ impl Child {
             .config
             .lifecycle
             .as_ref()
-            .and_then(|registry| registry.tool_hooks(&self.call.tool_name));
+            .and_then(|registry| registry.child_hooks(&self.call.tool_name));
         if self.config.callbacks.is_empty() && !self.config.broker && hooks.is_none() {
             return self.allowed(args);
         }
@@ -202,26 +215,24 @@ impl Child {
         match transition {
             Transition::AnnounceApproval(request) => {
                 self.phase = Phase::Authorizing(policy);
-                Ok(self.effect(Effect::Authorize {
-                    actions: vec![PolicyEffect::AwaitBroker],
-                    approval: Some(request),
-                }))
+                Ok(self.effect(authorize(vec![PolicyEffect::AwaitBroker], Some(request))))
             }
             Transition::Wait(actions) => {
                 self.phase = Phase::Authorizing(policy);
-                Ok(self.effect(Effect::Authorize {
-                    actions,
-                    approval: None,
-                }))
+                Ok(self.effect(authorize(actions, None)))
             }
             Transition::Allowed(args) => self.allowed(args),
             Transition::Declined { code, message } => self.failed(ToolFailure {
                 code: code.into(),
                 message,
             }),
-            Transition::LifecycleStopped(message) => Ok(self.finish(Result::Withdrawn { message })),
-            Transition::Withdrawn(message) => Ok(self.finish(Result::Withdrawn { message })),
-            Transition::Failed(error) => Ok(self.finish(Result::Fatal { error })),
+            Transition::LifecycleStopped(message) => Ok(self.finish(Result::Stopped { message })),
+            Transition::Withdrawn(message) => {
+                let actions = vec![policy.withdraw(message)];
+                self.phase = Phase::Authorizing(policy);
+                Ok(self.effect(authorize(actions, None)))
+            }
+            Transition::Failed(thrown) => self.threw(thrown),
         }
     }
 
@@ -255,7 +266,7 @@ impl Child {
         mut wave: Box<Wave>,
         receipts: Vec<Reply>,
     ) -> std::result::Result<Step<'_>, Fault> {
-        let actions = wave.resume(receipts)?;
+        let actions = wave.resume(receipts.into_iter().map(Reply::nested).collect())?;
         if !wave.finished() {
             self.phase = Phase::Around { args, wave };
             return Ok(self.effect(Effect::Around {
@@ -266,8 +277,8 @@ impl Child {
         let roots = wave.take_roots()?;
         let [(_, root)]: [(_, Root); 1] = roots.try_into().map_err(|_| Fault::CompletionCount)?;
         match root {
-            Root::Value(Value::Returned { result }) => self.review_result(args, result),
-            Root::Value(Value::Threw { error, .. }) => Ok(self.finish(Result::Fatal { error })),
+            Root::Value(Value::Returned { result }) => self.review_result(args, result.accept()?),
+            Root::Value(Value::Threw(thrown)) => self.threw(thrown),
             Root::PipelineTimedOut => self.failed(ToolDeadline::pipeline_error()),
         }
     }
@@ -277,13 +288,15 @@ impl Child {
         args: Option<HostValueId>,
         outcome: ToolSettlementOutcome,
     ) -> std::result::Result<Step<'_>, Fault> {
-        let result = match outcome {
+        let outcome = if args.is_some() { outcome } else { outcome.unreviewed() };
+        let mut result = match outcome {
             ToolSettlementOutcome::Result { result } => *result,
             ToolSettlementOutcome::TimedOut => self.config.timeout.ok_or(Fault::CompletionKind)?.result(),
             ToolSettlementOutcome::PipelineTimedOut => ToolDeadline::pipeline_outcome(true),
-            ToolSettlementOutcome::Fault { error, .. } => return Ok(self.finish(Result::Fatal { error })),
+            ToolSettlementOutcome::Fault(thrown) => return self.threw(thrown),
         };
-        let result = Box::new(result.project(self.config.legacy_errors)?);
+        self.unshared = result.unshared.take();
+        let result = Box::new(result.project_nested(self.config.legacy_errors)?);
         match args {
             Some(id) => self.review_result(id, result),
             None => Ok(self.finish(Result::Completed { result })),
@@ -297,7 +310,10 @@ impl Child {
             .as_ref()
             .and_then(|registry| registry.child_result_wave(&self.call.tool_name, result.is_error));
         if self.after.is_empty() && hook.is_none() {
-            return Ok(self.finish(Result::Completed { result }));
+            return match self.unshared.take() {
+                Some(thrown) => self.threw(*thrown),
+                None => Ok(self.finish(Result::Completed { result })),
+            };
         }
         self.phase = Phase::Reviewing(result, hook.clone());
         let Phase::Reviewing(result, _) = &self.phase else {
@@ -309,6 +325,28 @@ impl Child {
             callbacks: &self.after,
             result,
         }))
+    }
+
+    fn reviewed(&mut self, result: ToolResult, review: Review) -> std::result::Result<Step<'_>, Fault> {
+        match (review, self.unshared.take()) {
+            (Review::Throw(thrown), _) => self.threw(thrown),
+            (
+                Review::Return {
+                    value: Decision::Accept,
+                },
+                Some(thrown),
+            ) => self.threw(*thrown),
+            (Review::Return { value }, _) => Ok(self.finish(Result::Completed {
+                result: Box::new(value.apply_nested(result)),
+            })),
+        }
+    }
+
+    fn threw(&mut self, thrown: Thrown) -> std::result::Result<Step<'_>, Fault> {
+        if thrown.answers_program() {
+            return self.failed(thrown.failure());
+        }
+        Ok(self.finish(Result::Fatal(thrown.into_fatal())))
     }
 
     fn failed(&mut self, error: ToolFailure) -> std::result::Result<Step<'_>, Fault> {

@@ -64,9 +64,10 @@ impl ProgramQuestion {
             Ok(Settlement::Aborted) => Completion::Conclude {
                 value: json!({"aborted": true}),
             },
-            Ok(Settlement::Failed { message }) | Err(AnswerFault::InvalidAnswer { message, .. }) => {
-                Completion::Failed { message }
-            }
+            Ok(Settlement::Failed(thrown)) => Completion::Failed {
+                message: thrown.failure().message,
+            },
+            Err(AnswerFault::InvalidAnswer { message, .. }) => Completion::Failed { message },
             Err(AnswerFault::WrongRequest) => return Err(WireFault::Run(Fault::CompletionOrder)),
         };
         let result = encode(&reply)?;

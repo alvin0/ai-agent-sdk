@@ -3,11 +3,12 @@ mod admission;
 mod codec;
 mod publication;
 pub(super) mod settlement;
+pub(super) mod update;
 
 use super::wait_tools::WaitEnd;
 use super::{
     JsonSession, JsonTeamSessions, ManagedFault, MemberId,
-    failure::append_failure,
+    failure::{append_failure, refuse},
     local_loop::{WaitOutcome, resolve_local},
     waits::Request,
     worker_setup::continuations::Released,
@@ -33,12 +34,13 @@ impl JsonTeamSessions {
     ) -> Result<String, ManagedFault> {
         let value = serde_json::to_string(value).map_err(WireFault::Output)?;
         let mut output = format!("{{\"value\":{value},\"members\":[]");
-        self.write_wait_wakes(&mut output, &mut ready)?;
-        self.write_update(&mut output, ready)?;
+        let woken = self.write_wait_wakes(&mut output, &mut ready)?;
+        self.write_update(&mut output, &ready, [false, woken])?;
         Ok(crate::js_json_utf16::decode_with(output, true))
     }
 
-    fn write_wait_wakes(&mut self, output: &mut String, ready: &mut Vec<MemberId>) -> Result<(), ManagedFault> {
+    /// Write the replies of the calls that stopped waiting. Tell if there are any.
+    fn write_wait_wakes(&mut self, output: &mut String, ready: &mut Vec<MemberId>) -> Result<bool, ManagedFault> {
         let mut first = true;
         loop {
             ready.extend(self.0.activate_model_inputs()?);
@@ -62,68 +64,7 @@ impl JsonTeamSessions {
         if !first {
             output.push(']');
         }
-        Ok(())
-    }
-
-    fn write_update(&mut self, output: &mut String, ready: Vec<MemberId>) -> Result<(), ManagedFault> {
-        output.push_str(r#","ready":"#);
-        output.push_str(&serde_json::to_string(&ready).map_err(WireFault::Output)?);
-        if !self.0.admissions.is_empty() {
-            let admissions = std::mem::take(&mut self.0.admissions);
-            output.push_str(r#","admissions":"#);
-            output.push_str(&serde_json::to_string(&admissions).map_err(WireFault::Output)?);
-        }
-        if !self.0.activations.is_empty() {
-            let actions = std::mem::take(&mut self.0.activations);
-            output.push_str(r#","activations":"#);
-            output.push_str(&serde_json::to_string(&actions).map_err(WireFault::Output)?);
-        }
-        if !self.0.redirects.is_empty() {
-            let redirects = std::mem::take(&mut self.0.redirects);
-            output.push_str(r#","redirects":"#);
-            output.push_str(&serde_json::to_string(&redirects).map_err(WireFault::Output)?);
-        }
-        if !self.0.prepare_setups.is_empty() {
-            let setups = std::mem::take(&mut self.0.prepare_setups);
-            output.push_str(r#","prepareSetups":"#);
-            output.push_str(&serde_json::to_string(&setups).map_err(WireFault::Output)?);
-        }
-        if !self.0.setup_cancels.is_empty() {
-            let cancelled = std::mem::take(&mut self.0.setup_cancels);
-            output.push_str(r#","cancelSetups":"#);
-            output.push_str(&serde_json::to_string(&cancelled).map_err(WireFault::Output)?);
-        }
-        if !self.0.removed.is_empty() {
-            let removed = std::mem::take(&mut self.0.removed);
-            output.push_str(r#","removed":"#);
-            output.push_str(&serde_json::to_string(&removed).map_err(WireFault::Output)?);
-        }
-        let wake = std::mem::take(&mut self.0.wake_lead);
-        if let Some(managed) = &mut self.0.managed
-            && let Some(progress) = managed.take_progress()?
-        {
-            output.push_str(r#","progress":"#);
-            output.push_str(progress.get());
-        }
-        if let Some(managed) = &mut self.0.managed
-            && let Some(events) = managed.take_timeline()?
-        {
-            output.push_str(r#","timeline":"#);
-            output.push_str(events.get());
-        }
-        let mail = match &mut self.0.managed {
-            Some(owner) => owner.publish_mail(output)?,
-            None => false,
-        };
-        if wake {
-            output.push_str(if mail {
-                r#","wakeAfterMail":true"#
-            } else {
-                r#","wakeLead":true"#
-            });
-        }
-        output.push('}');
-        Ok(())
+        Ok(!first)
     }
 
     fn apply_command(
@@ -154,6 +95,11 @@ impl JsonTeamSessions {
             .sessions
             .remove(&member)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        if let Command::Refused { fault, .. } = command {
+            let refused = refuse(output, (member, &mut session), fault);
+            self.0.sessions.insert(member, session);
+            return Ok(refused.map(|()| Vec::new())?);
+        }
         let publication = self.apply_member(command, &mut session, output);
         self.0.sessions.insert(member, session);
         let mut terminal = publication?;
@@ -219,7 +165,7 @@ impl JsonTeamSessions {
         }
         if let Command::Abort { input, .. } = &command {
             if let Some(wait) = self.0.waits.cancel(member) {
-                self.0.release_wait_reports(member, wait.receipts);
+                self.0.abandon_wait(member, wait);
             }
             if let Some(active) = &session.active
                 && let [crate::run_engine::protocol::Pending::ExecuteTool(id, _)] = active.run.pending.as_slice()
@@ -246,7 +192,7 @@ impl JsonTeamSessions {
         let (step, stamp) = match command.apply(session, queue) {
             Ok(result) => result,
             Err(error) => {
-                append_failure(output, member, error)?;
+                refuse(output, (member, session), error)?;
                 return Ok(None);
             }
         };

@@ -16,15 +16,41 @@ use serde_json::{Value, json};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct Transport {
     pub(in crate::run_engine) attempts: Vec<AttemptRecord>,
+    /// One place per attempt, empty once the adapter has ended it.
+    #[serde(default)]
+    open: Vec<Option<OpenAttempt>>,
     dispatched: bool,
-    retry: Retry,
+    /// The adapter reports its own attempts. Without one, it sent nothing.
+    #[serde(default)]
+    declared: bool,
+    #[serde(default)]
+    pub(in crate::run_engine) retry: Retry,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "mode", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum Retry {
+pub(in crate::run_engine) enum Retry {
     Normal { retryable_codes: Vec<String> },
     Always,
+}
+
+impl Retry {
+    pub(in crate::run_engine) fn covers(&self, code: &str) -> bool {
+        match self {
+            Self::Normal { retryable_codes } => retryable_codes.iter().any(|known| known == code),
+            Self::Always => true,
+        }
+    }
+}
+
+/// An adapter that keeps the default methods has the default policy.
+impl Default for Retry {
+    fn default() -> Self {
+        let codes = crate::runtime::config::DEFAULT_CODES;
+        Self::Normal {
+            retryable_codes: codes.iter().map(|code| (*code).into()).collect(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -32,6 +58,16 @@ enum Retry {
 struct Moment {
     at: String,
     monotonic_ms: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OpenAttempt {
+    attempt_id: String,
+    span_id: String,
+    attempt_number: u32,
+    origin: String,
+    started: Moment,
 }
 
 #[derive(Deserialize)]
@@ -105,78 +141,178 @@ pub fn transport_attempt(packet: &str) -> serde_json::Result<String> {
     Ok(js_json_utf16::decode_with(serde_json::to_string(&row)?, true))
 }
 
-impl Transport {
-    pub(in crate::run_engine) fn apply(
-        self,
-        record: &mut ModelRecord,
-        failure: Option<&crate::run_engine::ModelFailure>,
-    ) {
-        if let Some(failure) = failure {
-            let retryable = match &self.retry {
-                Retry::Normal { retryable_codes } => retryable_codes.contains(&failure.code),
-                Retry::Always => true,
-            };
-            let mut error = failure.span_error();
-            if let Some(fields) = error.as_object_mut() {
-                fields.insert("retryable".into(), Value::Bool(retryable));
-            }
-            record.extra.insert("error".into(), error);
+impl OpenAttempt {
+    /// End the attempt together with its call.
+    fn close(self, record: &ModelRecord, (started_ms, ended_ms): (f64, f64), sent: bool) -> AttemptRecord {
+        let duration_ms = (ended_ms - self.started.monotonic_ms).max(0.);
+        let first = record.first_output_ms.map(|delay| started_ms + delay);
+        let first = first.map(|first| call_first_output_ms(self.started.monotonic_ms, first, duration_ms));
+        let aborted = record.status == Status::Aborted;
+        let extra = [
+            ("origin", Some(json!(self.origin))),
+            ("firstOutputMs", first.map(|first| json!(first))),
+            ("error", record.extra.get("error").cloned()),
+        ];
+        AttemptRecord {
+            attempt_id: self.attempt_id,
+            span_id: self.span_id,
+            attempt_number: self.attempt_number,
+            status: if aborted { Status::Aborted } else { Status::Unknown },
+            started_at: self.started.at,
+            ended_at: record.ended_at.clone(),
+            duration_ms,
+            dispatch_state: if sent {
+                DispatchState::Unknown
+            } else {
+                DispatchState::NotSent
+            },
+            coverage: Coverage::Missing,
+            reported: UsageCounters::default(),
+            extra: extra
+                .into_iter()
+                .filter_map(|(key, item)| item.map(|item| (key.to_owned(), item)))
+                .collect(),
         }
+    }
+}
+
+impl Transport {
+    /// Add the attempts to the record. They end with their call at the latest.
+    pub(in crate::run_engine) fn apply(mut self, record: &mut ModelRecord, clock: (f64, f64), stuck: bool) {
+        let mut tally = self.tally();
+        for attempt in std::mem::take(&mut self.open).into_iter().flatten() {
+            let mut row = attempt.close(record, clock, self.dispatched);
+            if stuck {
+                row.extra.retain(|key, _| key == "origin");
+            }
+            self.attempts.push(row);
+        }
+        let state = self.attempts.last().map(|row| row.dispatch_state);
+        self.attempts.sort_by_key(|row| row.attempt_number);
         if let Some(delay) = record.first_output_ms {
             record.first_output_ms = Some(call_first_output_ms(0., delay, record.duration_ms));
         }
-        self.rollup(record);
-        if failure.is_none() {
-            record.extra.remove("error");
-            if record.coverage == Coverage::Missing {
-                record.extra.insert(
-                    "error".into(),
-                    json!({
-                        "type":"UsageMissingError","code":"USAGE_MISSING",
-                        "message":"model call may have been dispatched but no provider usage was reported"
-                    }),
-                );
+        let totals = tally.settle(Some(&record.reported));
+        for row in &mut self.attempts {
+            if let Some(own) = tally.credited(row.attempt_number) {
+                row.reported = projected(own.counters);
+                row.coverage = own.coverage;
             }
+        }
+        let unsent = (!self.dispatched).then_some(DispatchState::NotSent);
+        record.dispatch_state = state.or(unsent).or(record.dispatch_state);
+        record.attempts = self.attempts;
+        if let Some(totals) = totals {
+            record.possibly_billed_attempts_without_usage = totals.missing;
+            record.reported = totals.reported;
+            record.coverage = totals.coverage;
+            record.authoritative = totals.exact && !stuck;
         }
     }
 
-    fn rollup(self, record: &mut ModelRecord) {
-        record.attempts = self.attempts;
-        if record.attempts.is_empty() {
-            if !self.dispatched {
-                record.dispatch_state = Some(DispatchState::NotSent);
-                record.coverage = Coverage::NotApplicable;
-                record.possibly_billed_attempts_without_usage = 0;
-            }
-            return;
-        }
-        record.dispatch_state = record.attempts.last().map(|row| row.dispatch_state);
-        let mut missing = 0;
-        let mut applicable = false;
-        let mut complete = true;
-        for row in &record.attempts {
-            applicable |= row.coverage != Coverage::NotApplicable;
-            complete &= matches!(row.coverage, Coverage::Complete | Coverage::NotApplicable);
-            missing += u64::from(row.coverage == Coverage::Missing);
-        }
-        record.possibly_billed_attempts_without_usage = missing;
-        let Ok(total) = sum_usage_counters(record.attempts.iter().map(|r| validate(&r.reported).counters)) else {
-            record.coverage = Coverage::Partial;
-            record.authoritative = false;
-            return;
+    pub(in crate::run_engine) fn tally(&self) -> Tally {
+        let ended = self.attempts.iter().map(|row| Row {
+            number: row.attempt_number,
+            counters: validate(&row.reported).counters,
+            coverage: row.coverage,
+        });
+        let mut open = self.open.iter().flatten().map(|row| row.attempt_number);
+        let credited = match (open.next(), open.next()) {
+            (None, _) => self.attempts.iter().map(|row| row.attempt_number).max(),
+            (only, None) => only,
+            _ => None,
         };
-        let merged = total.counters.lower_bound(validate(&record.reported).counters);
-        complete &= !total.overflow && merged == total.counters;
-        record.reported = projected(merged);
-        record.coverage = if !applicable {
+        let open = self.open.iter().flatten().map(|row| Row {
+            number: row.attempt_number,
+            counters: Counters::default(),
+            coverage: Coverage::Missing,
+        });
+        let rows: Vec<_> = ended.chain(open).collect();
+        Tally {
+            recorded: !rows.is_empty() || self.declared || !self.dispatched,
+            rows,
+            credited,
+        }
+    }
+}
+
+struct Row {
+    number: u32,
+    counters: Counters,
+    coverage: Coverage,
+}
+
+/// The usage that the attempts of one call add up to.
+pub(in crate::run_engine) struct Tally {
+    rows: Vec<Row>,
+    recorded: bool,
+    /// The attempt that the usage in the stream belongs to: the open one, or
+    /// the last one. Two open attempts leave no answer.
+    credited: Option<u32>,
+}
+
+pub(in crate::run_engine) struct Totals {
+    pub(in crate::run_engine) reported: UsageCounters,
+    pub(in crate::run_engine) exact: bool,
+    coverage: Coverage,
+    missing: u64,
+}
+
+impl Tally {
+    fn credited(&self, number: u32) -> Option<&Row> {
+        self.rows
+            .iter()
+            .find(|row| row.number == number && self.credited == Some(number))
+    }
+
+    /// The totals, unless the adapter keeps no record of its attempts. The
+    /// counters that an attempt reports itself come before those in the stream.
+    pub(in crate::run_engine) fn settle(&mut self, usage: Option<&UsageCounters>) -> Option<Totals> {
+        if !self.recorded {
+            return None;
+        }
+        let stream = usage.map(validate).unwrap_or_default().counters;
+        let credited = self.credited;
+        if let Some(row) = self.rows.iter_mut().find(|row| credited == Some(row.number))
+            && stream != Counters::default()
+        {
+            row.counters = row.counters.completed_by(stream);
+            if row.coverage == Coverage::Missing {
+                row.coverage = Coverage::Partial;
+            }
+        }
+        Some(self.totals(stream))
+    }
+
+    fn totals(&self, stream: Counters) -> Totals {
+        let all = |test: fn(Coverage) -> bool| self.rows.iter().all(|row| test(row.coverage));
+        let missing = self.rows.iter().filter(|row| row.coverage == Coverage::Missing).count();
+        let missing = u64::try_from(missing).unwrap_or(u64::MAX);
+        let Ok(total) = sum_usage_counters(self.rows.iter().map(|row| row.counters)) else {
+            return Totals {
+                reported: projected(stream),
+                coverage: Coverage::Partial,
+                missing,
+                exact: false,
+            };
+        };
+        let merged = total.counters.lower_bound(stream);
+        let coverage = if all(|coverage| coverage == Coverage::NotApplicable) {
             Coverage::NotApplicable
-        } else if complete {
-            Coverage::Complete
-        } else if merged == Counters::default() {
+        } else if all(|coverage| matches!(coverage, Coverage::Missing | Coverage::NotApplicable)) {
             Coverage::Missing
+        } else if merged == total.counters
+            && all(|coverage| matches!(coverage, Coverage::Complete | Coverage::NotApplicable))
+        {
+            Coverage::Complete
         } else {
             Coverage::Partial
         };
-        record.authoritative = complete;
+        Totals {
+            reported: projected(merged),
+            exact: !total.overflow && matches!(coverage, Coverage::Complete | Coverage::NotApplicable),
+            coverage,
+            missing,
+        }
     }
 }

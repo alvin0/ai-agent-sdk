@@ -1,16 +1,30 @@
 //! Team mailbox and wait admission limits.
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+
+/// A limit that a team never reaches is as good as the greatest one.
+pub(super) fn saturated<'de, D: Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+    u64::deserialize(input).map(|limit| u32::try_from(limit).unwrap_or(u32::MAX))
+}
+
+fn saturated_option<'de, D: Deserializer<'de>>(input: D) -> Result<Option<u32>, D::Error> {
+    saturated(input).map(Some)
+}
 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct DeliveryLimits {
     pub(super) wait_timeout_ms: Option<u32>,
     pub(super) min_wait_timeout_ms: u32,
+    #[serde(deserialize_with = "saturated")]
     pub(super) max_messages: u32,
+    #[serde(deserialize_with = "saturated_option")]
     pub(super) max_members: Option<u32>,
+    #[serde(deserialize_with = "saturated")]
     pub(super) max_metadata_bytes: u32,
+    #[serde(deserialize_with = "saturated")]
     pub(super) max_linked_result_bytes: u32,
     pub(super) operation_timeout_ms: Option<u32>,
+    #[serde(deserialize_with = "saturated")]
     pub(super) max_mailbox_bytes: u32,
     pub(super) mailbox_overflow: Overflow,
 }

@@ -13,7 +13,7 @@ const RECORDS: &[(&str, Fields)] = &[
             ),
             (
                 "step",
-                "{ effects: Effect[]; plan?: 'commit' | 'cleanup' | 'adapter' | 'adapterOrTransport' }",
+                "{ effects: Effect[]; plan?: 'commit' | 'cleanup' | 'adapter' | 'transport' | 'adapterOrTransport' }",
             ),
             ("toolSourceSnapshots?", "AgentResponse['report']['toolSourceSnapshots']"),
             ("observationOpening?", "true"),
@@ -96,6 +96,8 @@ const RECORDS: &[(&str, Fields)] = &[
             ("teardownExpired?", "true"),
             ("beforeModelDispatch?", "true"),
             ("sealed?", "true"),
+            ("hostFailure?", "Omit<ToolFault, 'kind'>"),
+            ("tail?", "{ unread: unknown[]; late?: unknown; ended?: true }"),
         ],
     ),
 ];
@@ -140,6 +142,7 @@ fn imports(m: &mut Module) {
         "./run-engine-effects.ts",
     );
     m.import("import type", &["RunFailure"], "./run-session-response.ts");
+    m.import("import type", &["ToolFault"], "./run-protocol.ts");
 }
 
 pub(super) fn emit(m: &mut Module) {
@@ -235,7 +238,7 @@ impl Channel {
                 };
                 let (fields, args) = if command == "resume" {
                     ("stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta",
-                     format!("0, id, JSON.stringify([first, rest, stamp.at, stamp.monotonicMs, stamp.work, meta, {waiting}])"))
+                     format!("0, id, encodeReplies([first, rest, stamp.at, stamp.monotonicMs, stamp.work, meta, {waiting}])"))
                 } else {
                     ("stamp, ...meta", "1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta])".into())
                 };
@@ -265,6 +268,17 @@ pub(super) fn channels(m: &mut Module) {
     );
     m.import("import", &["decodeRunPublication"], "./run-engine-history-packet.ts");
     m.import("import", &["awaitingBatch"], "./run-engine-stream.ts");
+    m.import("import", &["requireRustRuntime"], "../rust-runtime/index.ts");
+    m.line("/** Takes a command of a batch that cannot be encoded because user code threw. */");
+    m.line("export type Refuse = (member: number, error: unknown) => void");
+    m.line("/** Encode replies with values from user code. Rust drops the parts that JSON refuses. */");
+    m.line("export function encodeReplies(replies: unknown, refuse?: Refuse): string {");
+    m.line("  try { return JSON.stringify(replies) } catch { return requireRustRuntime().coreJsGlue('replyPacket', [replies, refuse]) as string }");
+    m.line("}");
+    m.line("/** Encode each command on its own. User code in one command cannot change another one. */");
+    m.line("export function encodeCommands(commands: readonly unknown[], refuse: Refuse): string {");
+    m.line("  return `[${commands.map(command => encodeReplies(command, refuse)).filter(Boolean).join()}]`");
+    m.line("}");
     for channel in [Channel::Session, Channel::Turn, Channel::Team] {
         m.line(&format!("export function {}: SessionRunPort {{", channel.signature()));
         m.line("  return {");

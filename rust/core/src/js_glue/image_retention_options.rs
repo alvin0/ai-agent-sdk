@@ -2,7 +2,10 @@
 //! captured. The facade's registries hold the caches; the default placeholder is created once.
 
 use super::{Js, JsResult, Type, callback::callback_with};
-use crate::history::image_constants::{DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST};
+use crate::{
+    history::image_constants::{DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST},
+    run_engine::image_text,
+};
 
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
@@ -117,6 +120,58 @@ fn validate<J: Js>(js: J, input: &J::Value) -> JsResult<J, ()> {
         return Err(js.error("TypeError", "imageRetention.placeholder must be a function"));
     }
     Ok(())
+}
+
+/// The retention that the engine applies. An application's own placeholder
+/// callback stays with the engine that gets its number.
+pub(super) fn engine_images<J: Js>(js: J, policy: &J::Value, standard: &J::Value) -> JsResult<J> {
+    let [keep, persist, factory] = js.read_slots(policy, ["keepLatest", "persist", "placeholder"])?;
+    let placeholder = if js.type_of(&factory) != Type::Function || js.equal(&factory, standard) {
+        js.undefined()
+    } else {
+        js.number(f64::from(image_text::register(renderer(js, policy)?)))
+    };
+    js.record_static(&[
+        ("keepLatest", keep),
+        ("dropPruned", js.boolean(js.equal(&persist, &js.string("drop-pruned")))),
+        ("placeholder", placeholder),
+    ])
+}
+
+/// The History or the session that configures a policy keeps it. The engine
+/// does not: a callback that can reach its History would keep both forever.
+fn renderer<J: Js>(js: J, policy: &J::Value) -> JsResult<J, impl Fn(&str) -> Option<String> + 'static> {
+    let weak = js.type_of(&js.global_value("WeakRef")?) == Type::Function;
+    let held = if weak {
+        js.new_instance("WeakRef", std::slice::from_ref(policy))?
+    } else {
+        policy.clone()
+    };
+    Ok(move |info: &str| {
+        js.nested(|| {
+            let policy = if weak {
+                js.call_static(&held, "deref", &[]).ok()?
+            } else {
+                held.clone()
+            };
+            render(js, &policy, info)
+        })
+    })
+}
+
+/// A callback that throws or returns something else gives no text.
+fn render<J: Js>(js: J, policy: &J::Value, info: &str) -> Option<String> {
+    let factory = js.opt_get_static(policy, "placeholder").ok()?;
+    let info = js.freeze_object(js.parse(js.string(info)).ok()?).ok()?;
+    let answer = js.invoke(&factory, policy, &[info]).ok()?;
+    if js.type_of(&answer) == Type::String {
+        return js.text(&answer);
+    }
+    let kind = js.opt_get_static(&answer, "type").ok()?;
+    if !js.equal(&kind, &js.string("text")) {
+        return None;
+    }
+    js.text(&js.get_static(&answer, "text").ok()?)
 }
 
 /// One shared default factory, so equal options resolve to the same placeholder identity.

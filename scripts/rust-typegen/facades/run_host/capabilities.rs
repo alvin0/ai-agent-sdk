@@ -1,5 +1,4 @@
-//! The live table never crosses the binding. Descriptors below define the
-//! callable slots, ordered option reads and provider-facing view together.
+//! Types of the live slots of one run. Rust fills them.
 use super::Module;
 
 type Fields = &'static [(&'static str, &'static str)];
@@ -91,61 +90,6 @@ const IMPORTS: &[(&str, &[&str])] = &[
         &["CorrelationContext", "SpanId", "TraceId"],
     ),
     ("./run-program-host.ts", &["ProgramsHost"]),
-    ("../../agent/define/session.ts", &["AgentSession"]),
-];
-
-// A field can be captured before the next host effect only if the source
-// surface exposes it there. Worker, turn and session orders differ.
-enum Read {
-    Copy,
-    Callable,
-    Number,
-    Either(&'static str),
-}
-use Read::*;
-type Capture = (&'static str, &'static str, Read);
-const STREAM: Capture = (
-    "exactStreamLimit",
-    "maxModelStreamEvents",
-    Either("maxModelResponseBytes"),
-);
-const REPORT: Capture = ("requiresReport", "maxTotalTokens", Number);
-const MODEL_TIMEOUT: Capture = ("modelTeardownMs", "teardownTimeoutMs", Copy);
-const TOOL_TIMEOUT: Capture = ("toolTeardownMs", "toolTeardownTimeoutMs", Copy);
-const TABLES: &[(&str, &str, &str, &[Capture])] = &[
-    (
-        "sessionTimers",
-        "owner: AgentSession",
-        "owner.runtimeLimits",
-        &[TOOL_TIMEOUT, MODEL_TIMEOUT, STREAM],
-    ),
-    (
-        "workerTiming",
-        "owner: AgentSession",
-        "owner.runtimeLimits",
-        &[("workTime", "maxTurnDurationMs", Number), REPORT],
-    ),
-    (
-        "workerTools",
-        "owner: AgentSession",
-        "owner.options",
-        &[
-            ("approvals", "approvals", Copy),
-            ("spillStore", "spillStore", Copy),
-            ("usagePolicy", "usagePolicy", Copy),
-            ("renderToolError", "toolErrorRendering", Callable),
-        ],
-    ),
-    (
-        "sessionHooksAndTools",
-        "owner: AgentSession",
-        "owner.options",
-        &[
-            ("policies", "interceptors", Copy),
-            ("approvals", "approvals", Copy),
-            ("hooks", "hooks", Copy),
-        ],
-    ),
 ];
 
 pub(super) fn emit(m: &mut Module) {
@@ -177,21 +121,6 @@ pub(super) fn emit(m: &mut Module) {
         }
         for (key, ty) in fields {
             m.line(&format!("  {key}?: ({ty}) | undefined"));
-        }
-        m.line("}");
-    }
-    for (name, args, source, fields) in TABLES {
-        m.line(&format!("export function {name}({args}, slots: RunCapabilities) {{"));
-        for (key, property, read) in *fields {
-            assert!(MODEL.iter().chain(OPTIONAL).any(|(field, _)| field == key));
-            let v = format!("{source}.{property}");
-            let value = match read {
-                Copy => v,
-                Callable => format!("typeof {v} === 'function' ? {v} : undefined"),
-                Number => format!("typeof {v} === 'number'"),
-                Either(other) => format!("{v} !== undefined || {source}.{other} !== undefined"),
-            };
-            m.line(&format!("  slots.{key} = {value}"));
         }
         m.line("}");
     }

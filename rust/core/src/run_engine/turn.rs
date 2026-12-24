@@ -6,6 +6,7 @@ mod model_reply;
 mod model_timers;
 mod round;
 mod summary;
+mod tail;
 mod usage_guard;
 mod validation;
 
@@ -16,13 +17,15 @@ pub(super) use model_reply::PreparedReply;
 
 use super::model_assembly::{Assembly, FinishMode};
 use super::{
-    AgentRun, Completion, Effect, Event, Fault, HistoryEvent, ModelEnd, ModelStage, Pending, Phase, Reason, Step,
-    TextPhase, ToolCall,
+    AgentRun, CallEnd, Completion, Effect, Event, Fault, HistoryEvent, ModelEnd, ModelStage, Pending, Phase, Reason,
+    Step, TextPhase, ToolCall,
 };
 use crate::model::{ContentBlock, ExtraFields, Message, UsageCounters};
+use round::Accounted;
 pub(super) use round::Round;
 use serde_json::{Value, json};
 use std::sync::Arc;
+pub(super) use tail::StreamTail;
 
 pub(super) struct AssistantDraft {
     pub(super) assembly: Assembly,
@@ -32,9 +35,21 @@ pub(super) struct AssistantDraft {
 }
 
 impl AgentRun {
-    pub(super) fn retain_provider_accounting(&mut self, report: Option<&super::report::ModelRecord>) {
-        if let (Phase::Model(round), Some(report)) = (&mut self.phase, report) {
-            round.accounted_usage = Some((report.reported.clone(), report.authoritative));
+    pub(super) fn retain_provider_accounting(
+        &mut self,
+        report: Option<&super::report::ModelRecord>,
+        transport: Option<&super::report::transport::Transport>,
+    ) {
+        let Phase::Model(round) = &mut self.phase else {
+            return;
+        };
+        if let Some(report) = report {
+            round.accounted_usage = Some(Accounted::Report(
+                Box::new(report.reported.clone()),
+                report.authoritative,
+            ));
+        } else if let Some(transport) = transport {
+            round.accounted_usage = Some(Accounted::Attempts(transport.tally()));
         }
     }
 
@@ -53,14 +68,15 @@ impl AgentRun {
         let Phase::Model(round) = &mut self.phase else {
             return Ok(());
         };
-        let round = *std::mem::take(round);
+        let mut round = *std::mem::take(round);
         if model_started {
             let evidence = round.record_usage_evidence(&mut self.usage);
             step.model = Some(ModelEnd {
                 finish: "aborted".into(),
-                authoritative: false,
+                authoritative: evidence.authoritative,
                 usage: round.usage.is_some().then(|| Box::new(evidence.reported)),
                 failure: None,
+                call: CallEnd::CLOSED,
             });
         }
         let Round { blocks, usage, .. } = round;
@@ -191,6 +207,9 @@ impl AgentRun {
         call: ToolCall,
         (result, (admitted, declined)): (super::ToolResult, (bool, bool)),
     ) -> Result<(), Fault> {
+        if let Some(error) = &result.error {
+            error.check_text()?;
+        }
         if admitted {
             let status = match &result.error {
                 Some(error) if error.code == "TOOL_ABORTED" => super::report::Status::Aborted,
@@ -261,6 +280,9 @@ impl AgentRun {
             return self.next_model(step);
         }
         for call in admitted {
+            if !self.ledger.start_tools(1) {
+                return Ok(());
+            }
             announce_tool(step, &call, self.config.emit_events);
             step.effects.push(Effect::Execute {
                 id: self.next_id()?,

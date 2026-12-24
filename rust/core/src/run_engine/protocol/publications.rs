@@ -24,6 +24,9 @@ pub struct Step {
     pub(in crate::run_engine) marker_reply: bool,
     #[serde(skip)]
     pub(in crate::run_engine) implicit_before_step: bool,
+    /// The output is still to be validated. Its span ends with the reply.
+    #[serde(skip)]
+    pub(in crate::run_engine) unvalidated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelEnd>,
     #[serde(rename = "modelWaitMs", skip_serializing_if = "Option::is_none")]
@@ -47,13 +50,38 @@ pub(in crate::run_engine) enum HistoryTarget {
     StepRow(usize),
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ModelEnd {
     pub(in crate::run_engine) finish: String,
     pub(in crate::run_engine) authoritative: bool,
     pub(in crate::run_engine) usage: Option<Box<UsageCounters>>,
     #[serde(skip)]
     pub(in crate::run_engine) failure: Option<ModelFailure>,
+    #[serde(skip)]
+    pub(in crate::run_engine) call: CallEnd,
+}
+
+/// How the stream of a model call ended.
+#[derive(Clone, Debug)]
+pub enum CallEnd {
+    /// The last chunk was a finish chunk.
+    Finished,
+    /// The stream ended without a finish chunk.
+    Silent,
+    /// The engine closed the stream, perhaps after a finish chunk.
+    Closed {
+        finish: Option<String>,
+        failure: Option<ModelFailure>,
+    },
+    /// The stream did not end within the time for its teardown.
+    Stuck,
+}
+
+impl CallEnd {
+    pub(in crate::run_engine) const CLOSED: Self = Self::Closed {
+        finish: None,
+        failure: None,
+    };
 }
 
 #[derive(Debug, Serialize)]

@@ -1,5 +1,5 @@
 //! Project the checked decision of a post-tool interceptor.
-use super::{ToolResult, protocol::ToolFailure};
+use super::{Fault, ToolResult, protocol::ToolFailure};
 use crate::model::ContentBlock;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,7 +28,15 @@ pub enum Decision {
 }
 
 impl Decision {
-    pub(super) fn apply(self, executed: ToolResult) -> ToolResult {
+    pub(super) fn apply(self, executed: ToolResult) -> Result<ToolResult, Fault> {
+        match self {
+            Self::Accept => Ok(executed),
+            decision => decision.apply_nested(executed).checked(),
+        }
+    }
+
+    /// The result of a nested call stays outside the history.
+    pub(super) fn apply_nested(self, executed: ToolResult) -> ToolResult {
         match self {
             Self::Accept => executed,
             Self::Replace {
@@ -109,7 +117,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn post_tool_decisions_never_promote_a_failed_execution() -> serde_json::Result<()> {
+    fn post_tool_decisions_never_promote_a_failed_execution() -> Result<(), Box<dyn std::error::Error>> {
         let original: ToolResult = serde_json::from_value(json!({
             "isError": true, "error": {"code": "TOOL_FAILED", "message": "tool returned an error"},
             "content": [{"type":"text","text":"original"}]
@@ -118,7 +126,7 @@ mod tests {
             "kind":"replace","content":[{"type":"text","text":"safe feedback"}],
             "meta":{"source":"policy"}
         }))?;
-        let result = decision.apply(original);
+        let result = decision.apply(original)?;
         assert_eq!(
             serde_json::to_value(result)?,
             json!({

@@ -1,7 +1,11 @@
 import type { SessionDelivery } from "./run-leases.ts"
-import type { Publication, RunEffects, SessionReceipt, SessionRunPort, SessionStart, TerminalPublication } from "./run-commands.ts"
+import type {
+  Publication, RunEffects, SessionReceipt, SessionRunPort, SessionStart, TerminalPublication,
+} from "./run-commands.ts"
 import { submitSession } from "./run-session-receipts.ts"
 import { nextSessionCommand } from "./run-publication.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
+import { executionHost } from "./run-engine-tools.ts"
 
 type Work<T> = T | Promise<T>
 
@@ -41,28 +45,37 @@ export function advanceRunSession(
   return submitSession(session, nextSessionCommand(publication, effects))
 }
 
+/** The reader has received the delivery: the run ends, or its next work starts. */
+function admitted(packet: Publication, host: SessionDelivery): TerminalPublication | undefined {
+  if (terminal(packet)) {
+    if (packet.detachedAround !== undefined) host.effects.publishDetached(packet.detachedAround)
+    return packet
+  }
+  host.pending = "deliveryAbort" in packet
+    ? host.session.abort({ stamp: host.effects.stamp(), ...packet.deliveryAbort as object })
+    : advanceRunSession(host.session, packet, host.effects)
+  return undefined
+}
+
 export async function deliverSession(host: SessionDelivery): Promise<TerminalPublication> {
   for (;;) {
-    const packet: Publication = host.pending instanceof Promise ? await host.pending : host.pending
-    if ("eventAdmission" in packet) {
-      // Only a delivery at the configured bound needs a reader receipt.
-      await host.publish(packet)
-      if (terminal(packet)) {
-        if (packet.detachedAround !== undefined) host.effects.publishDetached(packet.detachedAround)
-        return packet
+    try {
+      const packet: Publication = host.pending instanceof Promise ? await host.pending : host.pending
+      if ("eventAdmission" in packet) {
+        // Only a delivery at the configured bound needs a reader receipt.
+        await host.publish(packet)
+        const ended = admitted(packet, host)
+        if (ended) return ended
+        continue
       }
-      if ("deliveryAbort" in packet) {
-        const receipt = { stamp: host.effects.stamp(), ...packet.deliveryAbort as object }
-        host.pending = host.session.abort(receipt)
-      } else {
-        host.pending = advanceRunSession(host.session, packet, host.effects)
-      }
-      continue
+      const output = performPublication(packet, host.effects, host.publish)
+      if (output === undefined) throw new Error("Standalone session unexpectedly parked")
+      if ("response" in output) return output
+      host.pending = submitSession(host.session, output)
+    } catch (error) {
+      // An exchange that breaks midway leaves the engine with an open run.
+      host.pending = effectReceipt("recoverSession", host, error, executionHost)
     }
-    const output = performPublication(packet, host.effects, host.publish)
-    if (output === undefined) throw new Error("Standalone session unexpectedly parked")
-    if ("response" in output) return output
-    host.pending = submitSession(host.session, output)
   }
 }
 

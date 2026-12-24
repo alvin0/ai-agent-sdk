@@ -24,11 +24,11 @@ afterEach(() => { vi.restoreAllMocks() })
 function joinLead(step: object, wait = vi.fn(), end = vi.fn()) {
   const engine = {
     advanceLeadJoin(input: string) {
-      return JSON.stringify(JSON.parse(input).open ? { kind: 'start', invocation: 1, invalid: 'Unknown lead join step' } : { step })
+      return JSON.stringify(JSON.parse(input).open ? { kind: 'start', invocation: 1, invalid: 'Unknown lead join step' } : { order: [], step })
     },
     endLeadJoin(input: string) {
       if (JSON.parse(input).kind.settled.timeout) end()
-      return JSON.stringify({ members: [] })
+      return JSON.stringify({ order: [], members: [] })
     },
   }
   return leadSynthesis(engine as never, {} as never, { wait } as never).run(async () => ({} as never), undefined)

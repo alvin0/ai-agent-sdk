@@ -197,7 +197,7 @@ impl<'a, H: Host> Session<'a, H> {
         if self.request.json {
             return decode::json_response(self, endpoint, response, signal).await;
         }
-        decode::stream(self, response, signal, emit).await?;
+        decode::stream(self, (&endpoint, response), signal, emit).await?;
         Ok(Value::Null)
     }
 

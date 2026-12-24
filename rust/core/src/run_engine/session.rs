@@ -20,6 +20,7 @@ mod managed_queue;
 mod managed_request;
 mod memory_port;
 mod memory_storage;
+mod model_call;
 pub use memory_storage::JsonMemory;
 mod observe;
 mod program_port;
@@ -80,6 +81,8 @@ struct Active {
     pending_tool_sources: Option<Box<source_catalog::Pending>>,
     pending_recovery: Option<Box<recovery_gate::Waiting>>,
     recovered: bool,
+    /// Why the engine refused the last reply of the host.
+    refused: Option<String>,
     caller_abort: Option<String>,
     sealed: bool,
     host_error: Option<super::FailureDiagnostic>,
@@ -100,7 +103,6 @@ struct Active {
 
 pub struct JsonSession {
     config: SessionConfig,
-    request_images: Option<super::request_images::Retention>,
     tool_catalog: ToolCatalog,
     lifecycle: Option<Box<lifecycle::Host>>,
     lifecycle_pending: Option<Box<lifecycle::Pending>>,
@@ -134,9 +136,7 @@ impl JsonSession {
         config: &mut SessionConfig,
     ) -> Result<(HistoryLog, Vec<std::sync::Arc<crate::model::Message>>), WireFault> {
         let mut log = HistoryLog::new(std::mem::take(&mut config.history_limits)).map_err(WireFault::Run)?;
-        if config.drop_pruned_images {
-            log.persist_images(config.keep_latest_images.ok_or(WireFault::Run(Fault::InvalidConfig))?)?;
-        }
+        log.configure_images(config.images.clone())?;
         let restored = config.restored_history.take();
         let history = restored.map(|rows| log.restore(rows)).transpose()?.unwrap_or_default();
         Ok((log, history))
@@ -178,7 +178,6 @@ impl JsonSession {
             .automatic_compaction
             .map(super::maintenance_rounds::Maintenance::new);
         Ok(Self {
-            request_images: super::request_images::Retention::capture(config.keep_latest_images)?,
             config,
             maintenance,
             tool_catalog,
@@ -236,7 +235,7 @@ impl JsonSession {
         queue: Option<RunEvents>,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
-        let (step, stamp) = self.start_run_step(input, queue)?;
+        let (step, stamp) = self.open_run(input, queue)?;
         self.observed_publish(step, (stamp, true, super::event_queue::Delivery::default()), emit)
     }
 
@@ -279,6 +278,7 @@ impl JsonSession {
             model_calls: Vec::new(),
             pending_tool_sources,
             pending_recovery: None,
+            refused: None,
             recovered: false,
             tool_source_snapshots: Vec::new(),
             publish_source_snapshots: false,
@@ -312,10 +312,10 @@ impl JsonSession {
         (stamp, run_id): (&Stamp, &str),
     ) -> Result<(), WireFault> {
         if structured_output && (native_tools || tools_disabled) {
-            run.model_stage = super::ModelStage::new(true, !tools_disabled);
+            run.start_stage(!tools_disabled);
         }
         run.tool_surface = if tools_disabled {
-            super::ToolSurface::Disabled
+            super::ToolSurface::Disabled { native: native_tools }
         } else {
             super::ToolSurface::Catalog { native: native_tools }
         };

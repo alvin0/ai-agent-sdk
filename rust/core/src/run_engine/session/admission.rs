@@ -2,11 +2,14 @@ use super::{
     AgentRun, Fault, JsonSession, Route, RunEvents, Start, StreamDelivery, TraceDetails, WireFault, commands,
     runtime_memory_port, source_catalog,
 };
-use crate::{model::Message, run_engine::Step};
+use crate::{
+    model::Message,
+    run_engine::{Step, report::Ledger},
+};
 
 impl JsonSession {
-    pub fn admits_mode([deep, interactive, basic]: [bool; 3], [user_input, deep_tools, structured]: [bool; 3]) -> bool {
-        basic || (deep_tools && !structured && (deep || (interactive && user_input)))
+    pub fn admits_mode([deep, interactive, basic]: [bool; 3], [user_input, deep_tools]: [bool; 2]) -> bool {
+        basic || (deep_tools && (deep || (interactive && user_input)))
     }
 
     /// The session supplies a rendered skill catalog or its plain instructions.
@@ -96,6 +99,17 @@ impl JsonSession {
             .map_err(WireFault::Run)
     }
 
+    /// The replay state of another provider stays out of a run's requests.
+    fn replays_elsewhere(&self, provider: &str) -> bool {
+        self.history.iter().any(|message| {
+            message.role == "assistant"
+                && message.extra.get("source").is_some_and(|source| {
+                    source.get("replayState").is_some()
+                        && source.get("provider").and_then(serde_json::Value::as_str) != Some(provider)
+                })
+        })
+    }
+
     pub(super) fn prepare_started_run(
         &mut self,
         input: &mut Start,
@@ -117,6 +131,10 @@ impl JsonSession {
             ),
             (&input.stamp, &input.run_id),
         )?;
+        run.ledger = Ledger::new(self.config.ledger_limits);
+        if let Some(host) = &mut input.model_host {
+            host.projected = self.config.project_inputs || self.replays_elsewhere(&run.config.provider);
+        }
         run.programs = input
             .programs
             .take()
@@ -130,7 +148,7 @@ impl JsonSession {
         run.owned_signal = input.owned_signal;
         run.resolve_program_contexts = input.resolve_program_contexts;
         run.request_limit = input.request_limit.take();
-        run.request_images.clone_from(&self.request_images);
+        run.request_images = self.log.image_requests(self.config.images.as_ref())?;
         run.strict_input = std::mem::take(&mut input.strict_input);
         run.maintenance = self.maintenance.take();
         Ok(run)
@@ -275,13 +293,10 @@ mod admission_tests {
 
     #[test]
     fn mode_access_requires_available_capabilities() {
-        for cases in 0..8 {
-            let capabilities = [cases & 1 != 0, cases & 2 != 0, cases & 4 != 0];
+        for cases in 0..4 {
+            let capabilities = [cases & 1 != 0, cases & 2 != 0];
             assert!(JsonSession::admits_mode([false, false, true], capabilities));
-            assert_eq!(
-                JsonSession::admits_mode([true, false, false], capabilities),
-                matches!(cases, 2 | 3)
-            );
+            assert_eq!(JsonSession::admits_mode([true, false, false], capabilities), cases >= 2);
             assert_eq!(JsonSession::admits_mode([false, true, false], capabilities), cases == 3);
             assert!(!JsonSession::admits_mode([false, false, false], capabilities));
         }

@@ -1,9 +1,9 @@
 use super::{Data, Outcome, Status};
-use crate::run_engine::ToolResult;
+use crate::run_engine::{ToolResult, protocol::ToolFailure};
 use serde_json::{Map, Value, json};
 
-pub(super) fn tool_data(result: &ToolResult) -> Data {
-    result.error.as_ref().map_or_else(Map::new, |error| {
+pub(super) fn tool_data(error: Option<&ToolFailure>) -> Data {
+    error.map_or_else(Map::new, |error| {
         Map::from_iter([(
             "error".into(),
             json!({ "type": "ToolError", "code": error.code, "message": error.message }),

@@ -47,7 +47,7 @@ export function entrySnapshot<T extends object>(input: T, purpose: unknown, layo
         }
         fields[name] = [child.id]
         retained = child.brand < 0 ? child.view : value
-      } else if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      } else if (value === null || typeof value === 'string' || Number.isFinite(value) || typeof value === 'boolean') {
         fields[name] = value
       } else fields[name] = value === undefined ? [null] : {}
       Object.defineProperty(view, key, { value: retained, enumerable: true })

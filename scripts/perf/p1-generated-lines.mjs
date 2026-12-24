@@ -43,6 +43,6 @@ for (const name of [...generated].sort()) {
   if (name.startsWith(host)) totals.generatedHost += lines
   totals.generated += lines
   if (file.startsWith('run-team-')) totals.team += lines
-  if (file === 'run-entry.ts' || file === 'run-team-plan.ts') totals.tablesAndTrees += lines
+  if (file === 'run-team-plan.ts') totals.tablesAndTrees += lines
 }
 console.log(JSON.stringify({ totals, modules }, null, 2))

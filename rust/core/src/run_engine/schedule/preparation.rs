@@ -48,7 +48,8 @@ impl AgentRun {
                     ToolOutcome {
                         error: Some(error),
                         ..ToolOutcome::default()
-                    },
+                    }
+                    .into(),
                 );
                 Preparation::Declined
             }

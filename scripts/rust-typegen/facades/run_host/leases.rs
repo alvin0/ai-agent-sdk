@@ -1,10 +1,11 @@
 //! Capabilities are typed views over live host resources. Their lifetimes are
 //! declared by the portable executor, separately from their JS representation.
-use super::{
-    Fields, Module,
-    entry::plan::steps::LEASE_ENDS,
-};
+use super::{Fields, Module};
 use std::collections::BTreeSet;
+use steps::LEASE_ENDS;
+#[path = "../../../../rust/core/src/run_engine/host_steps.rs"]
+#[allow(dead_code)] // The other step plans run in the installed runtime.
+mod steps;
 
 const SESSION: Fields = &[
     (

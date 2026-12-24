@@ -63,6 +63,11 @@ impl Js for Node {
         self.root(self.env().get_global()?.to_unknown())
     }
 
+    fn nested<T>(self, work: impl FnOnce() -> T) -> T {
+        let (_, _frame) = Self::enter(self.0);
+        work()
+    }
+
     fn undefined(self) -> Value {
         Value::Undefined
     }

@@ -25,17 +25,19 @@ export type ToolReply = {
   error?: ToolFailure
   facts?: number
   uncapturedTool?: string
+  unshared?: Omit<ToolFault, "kind">
 }
 
 import { ToolError } from "../../agent/tool/errors.ts"
 import { toolPolicy } from "../../agent/tool/rust-tool.ts"
 import { reflection } from "../../primitives/json-check.ts"
+import { detachedFrozen } from "../../primitives/snapshot.ts"
 
 export function parseJson(text: string): unknown { return JSON.parse(text) }
 
 type BodyState = { additionalContext: ContentBlock[]; concludesTurn: boolean }
 export const executionHost = {
-  reflection, ToolError, toolPolicy,
+  reflection, ToolError, toolPolicy, detachedFrozen, safeErrorRecord,
   isolate: (signal: AbortSignal) => AbortSignal.any([signal]),
   state(concludesTurn: boolean): BodyState { return { additionalContext: [], concludesTurn } },
   result({ additionalContext, concludesTurn }: BodyState, facts: number, value: unknown, renderedValue: boolean) {
@@ -56,7 +58,10 @@ export const executionHost = {
   },
 }
 
+/** A program reads a nested result. The history never holds it, so Rust checks less of it. */
+export const nestedHost = { ...executionHost, nested: true }
+
 /** Both the parent and nested host retain thrown values by identity. */
 export function toolFaultSink(errors: unknown[]) {
-  return (cause: unknown): ToolFault => toolFlow("fault", errors, cause, safeErrorRecord(cause))
+  return (cause: unknown): ToolFault => toolFlow("fault", errors, cause, executionHost)
 }

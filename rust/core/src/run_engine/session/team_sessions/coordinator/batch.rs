@@ -24,6 +24,28 @@ impl TeamRun {
             .register(members, retained)
     }
 
+    /// A call waits for these workers until it returns, stops or fails.
+    pub(in crate::run_engine::session::team_sessions) fn join_workers(&mut self, members: &[MemberId], waiting: bool) {
+        if let Some(owner) = &mut self.managed {
+            if waiting {
+                owner.push_batches.join(members.iter().copied());
+            } else {
+                owner.push_batches.leave(members);
+            }
+        }
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn abandon_wait(
+        &mut self,
+        sender: MemberId,
+        wait: super::super::waits::Request,
+    ) {
+        if wait.batch.is_some() {
+            self.join_workers(&wait.targets, false);
+        }
+        self.release_wait_reports(sender, wait.receipts);
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn spawn_batch_from_model(
         &mut self,
         lead: &JsonSession,
@@ -137,6 +159,9 @@ impl super::Coordinator {
         &self,
         member: MemberId,
     ) -> Result<(Status, bool), ManagedFault> {
+        if self.push_batches.forgot_failure(member) {
+            return Ok((Status::Failed, false));
+        }
         let worker = super::worker_id(member)?;
         let status = self.members.status(worker).unwrap_or(Status::Closed);
         Ok((status, status == Status::Completed && self.members.batch_usable(worker)))

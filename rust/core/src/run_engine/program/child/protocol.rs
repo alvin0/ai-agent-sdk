@@ -33,8 +33,11 @@ pub(in crate::run_engine::program) enum Effect<'a> {
     },
     Authorize {
         actions: Vec<PolicyEffect>,
-        #[serde(skip_serializing_if = "Option::is_none")]
+        /// The run publishes this request before the host asks its broker.
+        #[serde(skip)]
         approval: Option<Box<ApprovalRequest>>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        waits: bool,
     },
     Checkpoint {
         args: HostValueId,
@@ -78,9 +81,14 @@ pub(in crate::run_engine::program) enum Completion {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(in crate::run_engine::program) enum Result {
-    Completed { result: Box<ToolResult> },
-    Fatal { error: u32 },
-    Withdrawn { message: String },
+    Completed {
+        result: Box<ToolResult>,
+    },
+    Fatal(crate::run_engine::thrown::Thrown),
+    /// A lifecycle hook stopped the run.
+    Stopped {
+        message: String,
+    },
 }
 
 #[derive(Serialize)]

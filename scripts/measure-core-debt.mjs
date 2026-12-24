@@ -320,7 +320,8 @@ const entries = [
   ["internal/rust-host/run-turn-port.ts",
     "List the host capabilities of a turn and adapt its callback to a public async iterable. Rust captures and opens the turn."],
   ["embedding/item-cursor.ts",
-    "Read each caller value once, before its done flag, through the caller's iterator."],
+    "Read each caller value once through the caller's iterator and collect its text length or token estimate. "
+    + "Rust judges each fact. The observable index getter runs only for an item that Rust rejects."],
   ["agent/tool/argument-input.ts",
     "Detect replaced JS intrinsics before the engine's own JSON parser is used. Rust parses otherwise."],
   ["agent/memory/token-estimator-host.ts",

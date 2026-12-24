@@ -7,7 +7,10 @@ fn resolve<J: Js>(js: J, owner: J::Value, values: &[J::Value]) -> JsResult<J> {
     if matches(js, verdict, "kind", "failure")? {
         return reject(js, &owner, &pending, verdict);
     }
-    let value = if matches(js, verdict, "kind", "decision")? {
+    let value = if matches(js, verdict, "kind", "returned")? {
+        let handle = js.get_static(verdict, "handle")?;
+        at(js, &js.get_static(&owner, "verdicts")?, &handle)?
+    } else if matches(js, verdict, "kind", "decision")? {
         js.get_static(verdict, "value")?
     } else {
         before::invalid(js)?
@@ -15,47 +18,56 @@ fn resolve<J: Js>(js: J, owner: J::Value, values: &[J::Value]) -> JsResult<J> {
     js.call_static(&pending, "resolve", &[value])
 }
 
-fn hook<J: Js>(js: J, owner: J::Value, values: &[J::Value]) -> JsResult<J> {
-    let [wave, args, reason, by] = values else {
-        return Err(js.error("TypeError", "hook"));
-    };
+fn tool_facts<J: Js>(js: J, fields: &J::Value, call: &J::Value) -> JsResult<J, ()> {
+    for (field, fact) in [("toolCallId", "callId"), ("toolName", "toolName"), ("args", "args")] {
+        js.extend(fields, &[(field, js.get_static(call, fact)?)])?;
+    }
+    optional(js, fields, "parentCallId", js.get_static(call, "parentCallId")?)
+}
+
+fn hook<J: Js>(js: J, owner: J::Value, action: &J::Value) -> JsResult<J> {
+    let read = |key| js.get_object_static(action, key);
+    let (wave, args) = (read("wave")?, read("args")?);
     let cap = js.get_static(&owner, "cap")?;
     let host = js.get_static(&cap, "lifecycle")?;
     if js.is_undefined(&host) {
         return Err(js.error("Error", missing("hook")));
     }
-    let call = js.call_static(&cap, "context", std::slice::from_ref(args))?;
-    let run = js.get_static(&host, "runId")?;
-    let conversation = js.get_static(&host, "conversationId")?;
-    let id = js.get_static(&call, "callId")?;
-    let name = js.get_static(&call, "toolName")?;
-    let parent = js.get_static(&call, "parentCallId")?;
-    let turn = js.get_static(&call, "turn")?;
-    let step = js.get_static(&call, "step")?;
-    let input = js.get_static(&call, "args")?;
-    let raw = js.get_static(&call, "rawArguments")?;
+    let call = js.call_static(&cap, "context", std::slice::from_ref(&args))?;
     let fields = js.record_static(&[
-        ("toolCallId", id),
-        ("toolName", name),
-        ("args", input),
-        ("turn", turn),
-        ("step", step),
+        ("turn", js.get_static(&call, "turn")?),
+        ("step", js.get_static(&call, "step")?),
     ])?;
-    optional(js, &fields, "runId", run)?;
-    optional(js, &fields, "conversationId", conversation)?;
-    optional(js, &fields, "parentCallId", parent)?;
-    if matches(js, wave, "event", label("/payloadRaw/0"))? {
-        js.extend(&fields, &[("rawArguments", raw.clone())])?;
-    }
-    if !js.nullish(reason) {
-        js.extend(&fields, &[("reason", reason.clone())])?;
-    }
-    if !js.nullish(by) {
-        js.extend(&fields, &[("by", by.clone())])?;
+    optional(js, &fields, "runId", js.get_static(&host, "runId")?)?;
+    optional(js, &fields, "conversationId", js.get_static(&host, "conversationId")?)?;
+    let notice = read("notice")?;
+    if js.nullish(&notice) {
+        tool_facts(js, &fields, &call)?;
+        let event = js.text(&js.get_static(&wave, "event")?).unwrap_or_default();
+        if event == label("/payloadRaw/0") {
+            js.extend(&fields, &[("rawArguments", js.get_static(&call, "rawArguments")?)])?;
+        }
+        for name in ["reason", "by"] {
+            let value = read(name)?;
+            // A callback can give `null` as its reason. The hook gets it as it is.
+            let live = name == "reason" && event == "PermissionRequest";
+            let value = if live {
+                approval::reason(js, &owner, value)?
+            } else {
+                value
+            };
+            if !js.is_undefined(&value) && (live || !js.nullish(&value)) {
+                js.extend(&fields, &[(name, value)])?;
+            }
+        }
+    } else {
+        for name in ["notificationType", "message"] {
+            js.extend(&fields, &[(name, js.get_static(&notice, name)?)])?;
+        }
     }
     let retained = js.get_static(&owner, "retained")?;
     js.set_static(&retained, "length", &js.number(0.))?;
-    js.set_static(&owner, "hookArgs", args)?;
+    js.set_static(&owner, "hookArgs", &args)?;
     let registration = js.get_static(&host, "registration")?;
     let retain = bind_shared(js, "tool-retain", &retained, |js, [rows, v, _]| {
         let id = js.get_static(&rows, "length")?;
@@ -63,7 +75,7 @@ fn hook<J: Js>(js: J, owner: J::Value, values: &[J::Value]) -> JsResult<J> {
         Ok(id)
     })?;
     let request = js.record_static(&[
-        ("wave", wave.clone()),
+        ("wave", wave),
         ("payload", fields),
         ("foreground", js.get_static(&call, "signal")?),
         ("background", js.get_static(&registration, "signal")?),
@@ -108,7 +120,7 @@ pub(super) fn perform<J: Js>(js: J, [owner, actions, _]: [J::Value; 3]) -> JsRes
                 return Err(js.error("TypeError", &kind));
             }
             if kind == "hook" {
-                return hook(js, owner, &[read("wave")?, read("args")?, read("reason")?, read("by")?]);
+                return hook(js, owner, action);
             }
             return parse(js, [owner, read("handle")?, js.undefined()]);
         }
@@ -125,8 +137,10 @@ pub(super) fn perform<J: Js>(js: J, [owner, actions, _]: [J::Value; 3]) -> JsRes
                 js.call_static(&owner, "track", &[task])
             }
             "broker" => approval::broker(js, [owner.clone(), read("args")?, read("reason")?]),
+            "confirmPermission" => approval::confirm(js, &owner),
+            "explain" => approval::explain(js, &owner),
             "awaitBroker" => approval::wait(js, [owner.clone(), js.undefined(), js.undefined()]),
-            "invalidApproval" => js.call_static(&owner, "fatal", &[read("message")?, read("code")?]),
+            "fatal" => js.call_static(&owner, "fatal", &[read("message")?, read("code")?]),
             _ => Err(js.error("TypeError", &kind)),
         };
         if let Err(error) = launch() {

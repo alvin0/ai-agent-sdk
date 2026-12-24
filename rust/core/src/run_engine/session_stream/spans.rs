@@ -50,6 +50,13 @@ pub(super) enum Status {
 }
 
 #[derive(Serialize)]
+#[serde(untagged)]
+pub(super) enum Input<'a> {
+    Request(Box<Summary>),
+    Arguments(&'a str),
+}
+
+#[derive(Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub(super) enum Span<'a> {
     SpanStart {
@@ -59,7 +66,7 @@ pub(super) enum Span<'a> {
         kind: Kind,
         attributes: Attributes<'a>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        input: Option<Box<Summary>>,
+        input: Option<Input<'a>>,
     },
     SpanEnd {
         trace: SpanRef,
@@ -202,6 +209,9 @@ impl Spans {
     }
 
     fn event<'a>(&mut self, event: &'a Event, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) -> Result<(), WireFault> {
+        if let Event::ToolResult { call, .. } = event {
+            self.end_children(&call.call_id, facts, output);
+        }
         let trace = match event {
             Event::StepStart { turn, step } => self.start_chat((*turn, *step), facts, output)?,
             Event::ToolCall { call } => self.start_tool(call, facts.at, output)?,
@@ -275,7 +285,7 @@ impl Spans {
             kind: Kind::Chat,
             name: format!("chat {}", self.model),
             attributes,
-            input: Some(summary),
+            input: Some(Input::Request(summary)),
         }));
         Ok(trace)
     }
@@ -283,6 +293,8 @@ impl Spans {
     fn request_preview(&self, messages: &crate::run_engine::Messages, stage: ModelStage) -> Box<Summary> {
         let disabled = ToolChoice::Mode("none".into());
         let forced = stage == ModelStage::ForcedFinal;
+        let added = (forced && self.details.forced_system.is_none())
+            .then(|| crate::agent_loop::content::forced(self.details.system.as_deref().unwrap_or_default()));
         let tool_choice = if forced || (stage == ModelStage::Final && !self.details.tools.is_empty()) {
             Some(&disabled)
         } else {
@@ -291,7 +303,7 @@ impl Spans {
         Box::new(
             RequestTrace {
                 system: if forced {
-                    self.details.forced_system.as_deref()
+                    added.as_deref().or(self.details.forced_system.as_deref())
                 } else {
                     self.details.system.as_deref()
                 },
@@ -301,6 +313,19 @@ impl Spans {
             }
             .summary(),
         )
+    }
+
+    /// End the span of a model call that the run may not have.
+    pub(super) fn refuse_chat<'a>(&mut self, failure: &ModelFailure, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) {
+        let Some(trace) = self.chat.take() else { return };
+        output.push(Frame::Span(Span::SpanEnd {
+            trace,
+            at: facts.at,
+            status: Status::Error,
+            usage: None,
+            output: None,
+            error: Some(failure.span_error()),
+        }));
     }
 
     fn end_chat<'a>(&mut self, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) {

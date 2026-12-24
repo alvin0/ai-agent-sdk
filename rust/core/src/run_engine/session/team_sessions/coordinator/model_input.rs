@@ -98,6 +98,14 @@ impl TeamRun {
                 .accept((target, current, available), Task { content, submitted })?;
             return Ok(());
         }
+        // The task of a worker without a session cannot be replaced.
+        if owner.timeline.awaits_admission(target) {
+            let name = owner.member_name(target)?;
+            return Err(ManagedFault::Roster {
+                code: "TEAM_WORKER_NOT_READY",
+                message: format!("unknown worker '{name}'"),
+            });
+        }
         owner.model_inputs.check_replacement(target, current)?;
         if !available {
             owner.redirects.check(target, current).map_err(WireFault::Run)?;
@@ -266,6 +274,7 @@ impl Coordinator {
                 reason: Reason::Error {
                     failure: ModelFailure::local("TEAM_INPUT_DELIVERY_FAILED", error.to_string()),
                 },
+                error: None,
                 text: String::new(),
                 completed: false,
                 yielded: false,

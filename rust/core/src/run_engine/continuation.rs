@@ -105,6 +105,12 @@ impl Chain {
         self.continuations.clear();
     }
 
+    pub(super) fn is_outermost(&self, id: InvocationId) -> bool {
+        self.pending
+            .get(&id)
+            .is_some_and(|invocation| invocation.continuation.is_none())
+    }
+
     pub(super) fn has_pending(&self) -> bool {
         !self.pending.is_empty()
     }

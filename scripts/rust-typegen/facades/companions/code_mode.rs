@@ -167,11 +167,10 @@ pub(super) fn render_types(module: &mut Module) {
     NumericOptionCall {
         name: "renderCodeModeTypes",
         entry: "callCodeMode",
-        operation: "render",
+        operation: "renderTypes",
         value: "descriptors",
         options: "options",
         property: "maxBytes",
-        range_error: "maxBytes must be a nonnegative safe integer",
         signature: Signature::new(
             vec![
                 Parameter::required(

@@ -19,36 +19,55 @@ pub(super) fn message<J: Js>(js: J, cause: J::Value) -> JsResult<J> {
     })
 }
 
-const MISSING: [&str; 3] = [
-    "/preparation/missing/code",
-    "/preparation/missing/prefix",
-    "/preparation/missing/suffix",
-];
-const MALFORMED: [&str; 3] = [
-    "/preparation/malformed/code",
-    "/preparation/malformed/prefix",
-    "/preparation/malformed/suffix",
-];
-const INVALID: [&str; 3] = [
-    "/preparation/invalid/code",
-    "/preparation/invalid/prefix",
-    "/preparation/invalid/suffix",
-];
+#[derive(Clone, Copy)]
+enum Failure {
+    Missing,
+    Malformed,
+    Invalid,
+}
 
-fn failure<J: Js>(js: J, hooks: &J::Value, texts: [&str; 3], detail: J::Value) -> JsResult<J> {
+impl Failure {
+    /// Code, prefix and suffix.
+    const fn paths(self) -> [&'static str; 3] {
+        match self {
+            Self::Missing => [
+                "/preparation/missing/code",
+                "/preparation/missing/prefix",
+                "/preparation/missing/suffix",
+            ],
+            Self::Malformed => [
+                "/preparation/malformed/code",
+                "/preparation/malformed/prefix",
+                "/preparation/malformed/suffix",
+            ],
+            Self::Invalid => [
+                "/preparation/invalid/code",
+                "/preparation/invalid/prefix",
+                "/preparation/invalid/suffix",
+            ],
+        }
+    }
+
+    /// The fixed texts of the failure. All calls share one record of them.
+    fn texts<J: Js>(self, js: J) -> JsResult<J> {
+        js.shared(("prepare.texts", self as usize), || {
+            let [code, prefix, suffix] = self.paths().map(|path| js.string(label(path)));
+            js.record_static(&[
+                ("isError", js.boolean(flag("/preparation/isError"))),
+                ("code", code),
+                ("type", js.string(label("/preparation/contentType"))),
+                ("display", js.string(label("/preparation/display"))),
+                ("prefix", prefix),
+                ("suffix", suffix),
+            ])
+        })
+    }
+}
+
+fn failure<J: Js>(js: J, hooks: &J::Value, kind: Failure, detail: J::Value) -> JsResult<J> {
     // One call builds the public failure. The detail can hold a lone surrogate,
     // so the host joins the texts that are chosen here.
-    let [code, prefix, suffix] = texts.map(|path| js.string(label(path)));
-    let texts = js.record_static(&[
-        ("isError", js.boolean(flag("/preparation/isError"))),
-        ("code", code),
-        ("type", js.string(label("/preparation/contentType"))),
-        ("display", js.string(label("/preparation/display"))),
-        ("prefix", prefix),
-        ("detail", detail),
-        ("suffix", suffix),
-    ])?;
-    js.call_static(hooks, "failure", &[texts])
+    js.call_static(hooks, "failure", &[kind.texts(js)?, detail])
 }
 
 fn blocked<J: Js>(js: J, [context, policy, _]: [J::Value; 3]) -> JsResult<J> {
@@ -96,13 +115,19 @@ fn arguments<J: Js>(
     js: J,
     hooks: &J::Value,
     (options, tool): (&J::Value, &J::Value),
-    raw: J::Value,
+    request: &J::Value,
 ) -> JsResult<J, Result<J::Value, J::Value>> {
-    let mut value = js.call_static(hooks, "materializeToolArgument", std::slice::from_ref(&raw))?;
+    let [mut value] = js.read_slots(request, ["2"])?;
     if js.is_undefined(&value) {
+        let [raw] = js.read_slots(request, ["1"])?;
         let parsed = js.call_static(hooks, "parseRawArguments", &[raw])?;
         if !js.truthy(&js.get_static(&parsed, "ok")?) {
-            return Ok(Err(failure(js, hooks, MALFORMED, js.get_static(&parsed, "message")?)?));
+            return Ok(Err(failure(
+                js,
+                hooks,
+                Failure::Malformed,
+                js.get_static(&parsed, "message")?,
+            )?));
         }
         value = js.get_static(&parsed, "value")?;
     }
@@ -110,27 +135,24 @@ fn arguments<J: Js>(
         return Ok(Ok(value));
     }
     // int32y preparation-effects.ts:60
-    match js.call_labeled(tool, ("parse", "tool.parse"), &[value]) {
-        Ok(args) => Ok(Ok(args)),
-        Err(error) => {
-            let mut cause = js.caught(error)?;
-            let public = js.get_static(options, "publicErrorsOnly")?;
-            if js.truthy(&public) {
-                cause = js.call_static(hooks, "publicToolException", &[cause, public])?
-            }
-            Ok(Err(failure(js, hooks, INVALID, message(js, cause)?)?))
-        }
+    let reply = js.call_static(hooks, "parse", &[tool.clone(), value])?;
+    let [parsed, mut outcome] = js.read_slots(&reply, ["0", "1"])?;
+    if js.truthy(&parsed) {
+        return Ok(Ok(outcome));
     }
+    let public = js.get_static(options, "publicErrorsOnly")?;
+    if js.truthy(&public) {
+        outcome = js.call_static(hooks, "publicToolException", &[outcome, public])?
+    }
+    Ok(Err(failure(js, hooks, Failure::Invalid, message(js, outcome)?)?))
 }
 
-pub(super) fn effects<J: Js>(js: J, [options, lookup, raw, build, hooks]: [J::Value; 5]) -> JsResult<J> {
-    let [catalog, name] = js.read_slots(&lookup, ["0", "1"])?;
-    // int32y preparation-effects.ts:44
-    let tool = js.call_labeled(&catalog, ("get", "catalog.get"), std::slice::from_ref(&name))?;
+pub(super) fn effects<J: Js>(js: J, [options, tool, request, build, hooks]: [J::Value; 5]) -> JsResult<J> {
     let result = if js.is_undefined(&tool) {
-        Err(failure(js, &hooks, MISSING, name)?)
+        let [name] = js.read_slots(&request, ["0"])?;
+        Err(failure(js, &hooks, Failure::Missing, name)?)
     } else {
-        arguments(js, &hooks, (&options, &tool), raw)?
+        arguments(js, &hooks, (&options, &tool), &request)?
     };
     let args = result.as_ref().ok().cloned().unwrap_or_else(|| js.undefined());
     let context = js.invoke(&build, &js.undefined(), &[tool.clone(), args.clone()])?;
@@ -237,7 +259,10 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
     if !cancel {
         // int32y tool-arguments.ts:48
         match js.opt_call_labeled(&get("tool")?, ("meta", "tool.meta"), &[js.undefined(), get("args")?]) {
-            Ok(meta) => js.extend(&result, &[("meta", meta.clone())])?,
+            Ok(meta) => match reply::authored(js, &host, &meta, None) {
+                Ok(_) => js.extend(&result, &[("meta", meta)])?,
+                Err(error) => reply::unshared(js, (&host, &result), meta, error)?,
+            },
             Err(error) => {
                 js.caught(error)?;
             }

@@ -1,6 +1,7 @@
 import type { JsonObject } from '../../primitives/json.ts'
 import type { JsonSnapshotLimits } from '../../primitives/json-snapshot.ts'
-import { descriptor, scalarFacts } from '../../primitives/graph-flags.ts'
+import { descriptor } from '../../primitives/graph-flags.ts'
+import { scalarFacts } from '../../primitives/json-check.ts'
 import { requireToolRuntime } from './rust-tool.ts'
 
 // Captured at load. The pass keeps its path in linked entries, so code that
@@ -65,8 +66,7 @@ class Capture {
     this.count(0, this.most[0]! + 1)
     this.count(1, depth)
     if (typeof input === 'object') return input === null ? input : this.container(input, depth + 1)
-    if (typeof input !== 'number') this.note(scalarFacts(input))
-    else if (input - input !== 0) this.note(descriptor.nonFinite)
+    this.note(scalarFacts(input))
     return input
   }
 

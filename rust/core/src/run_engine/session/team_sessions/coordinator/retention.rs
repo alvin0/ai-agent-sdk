@@ -1,6 +1,25 @@
+use super::super::wait_model_inputs::Retirement;
 use super::{Fault, ManagedFault, MemberId, TeamRun, WireFault, member_id};
 
 impl TeamRun {
+    /// A worker whose setup failed never joined the team. Its name is free for
+    /// the next attempt.
+    pub(super) fn discard_failed_setup(&mut self, member: MemberId, stamp: &super::Stamp) -> Result<(), ManagedFault> {
+        let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        owner.push_batches.setup_failed(member);
+        // Nothing can run the input that the worker got before. A call that waits
+        // for its result must not wait any more.
+        for generation in owner.model_inputs.cancel_queued(member) {
+            self.retire_input_report((member, generation), Retirement::Removed, Some(stamp))?;
+        }
+        let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        owner.members.discard(super::worker_id(member)?)?;
+        self.release_address(member)?;
+        self.forget_cancelled(member);
+        self.removed.push(member);
+        Ok(())
+    }
+
     pub(super) fn reject_delivery(
         &mut self,
         member: MemberId,

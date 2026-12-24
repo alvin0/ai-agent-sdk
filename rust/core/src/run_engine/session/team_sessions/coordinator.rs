@@ -213,10 +213,15 @@ impl TeamRun {
     }
 
     pub(super) fn detach_worker(&mut self, member: MemberId) -> Result<(), ManagedFault> {
-        let worker = worker_id(member)?;
         if let Some(managed) = self.managed.as_mut() {
-            managed.members.remove(worker)?;
-            managed.lead_received.detach(worker);
+            managed.members.remove(worker_id(member)?)?;
+        }
+        self.release_address(member)
+    }
+
+    fn release_address(&mut self, member: MemberId) -> Result<(), ManagedFault> {
+        if let Some(managed) = self.managed.as_mut() {
+            managed.lead_received.detach(worker_id(member)?);
             managed.lead_driven.remove(&member);
             managed.model_inputs.remove(member);
             managed.redirects.remove(member);

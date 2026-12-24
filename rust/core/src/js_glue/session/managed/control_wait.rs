@@ -161,7 +161,9 @@ impl<J: Js> Live<J> {
     ) -> JsResult<J> {
         let js = self.team.js;
         js.call_labeled(&signal, ("throwIfAborted", "signal.throwIfAborted"), &[])?;
-        let scope = self.host("controlWaitScope", &[signal.clone(), timing])?;
+        // A host timer needs a whole number of at least one millisecond.
+        let ms = (js.numeric(&timing).unwrap_or_default() + 0.5).floor().max(1.0);
+        let scope = self.host("controlWaitScope", &[signal.clone(), js.number(ms)])?;
         let deadline = js.get_static(&scope, "deadline")?;
         let result = async {
             let wait = self.wait(pending, js.get_static(&scope, "signal")?)?;

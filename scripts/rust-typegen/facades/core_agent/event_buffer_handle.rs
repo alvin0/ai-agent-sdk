@@ -1,6 +1,6 @@
 use crate::render::literal;
 
-use super::super::{DefaultValue, Module, Parameter, Type, applied, named};
+use super::super::{Module, Parameter, Type, applied, named};
 use super::delegate_shape::{Delegate, DelegatedClass, Factory};
 
 const METHODS: [&str; 5] = ["push", "close", "fail", "stop", "take"];
@@ -25,8 +25,8 @@ pub(super) fn emit(module: &mut Module) {
         ),
         factory: Factory::CoreGlue("runEventBuffer", &["AgentSdkError"]),
         initializer: vec![
-            Parameter::defaulted("maxEvents", named("number"), DefaultValue::Integer(100_000)),
-            Parameter::defaulted("maxBytes", named("number"), DefaultValue::Integer(16 * 1024 * 1024)),
+            Parameter::optional("maxEvents", named("number")),
+            Parameter::optional("maxBytes", named("number")),
         ],
         restore: None,
         delegates: vec![

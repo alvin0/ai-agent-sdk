@@ -73,6 +73,7 @@ pub(super) enum Plan {
     Commit,
     Cleanup,
     Adapter,
+    Transport,
     AdapterOrTransport,
 }
 
@@ -91,12 +92,15 @@ impl Plan {
     }
 
     fn model(host: &super::super::commands::ModelHost) -> Option<Self> {
-        if host.accounting || host.native || host.report || host.policy {
-            None
-        } else if host.observer {
-            Some(Self::Adapter)
-        } else {
-            Some(Self::AdapterOrTransport)
+        if host.accounting || host.native || host.report || host.policy || host.projected {
+            return None;
+        }
+        // The adapter gets a direct call as it is. The transport checks it.
+        match (host.observer, host.checked) {
+            (true, true) => None,
+            (true, false) => Some(Self::Adapter),
+            (false, true) => Some(Self::Transport),
+            (false, false) => Some(Self::AdapterOrTransport),
         }
     }
 }
@@ -107,17 +111,20 @@ mod tests {
 
     #[test]
     fn only_unaccounted_models_may_bypass_the_registry() {
-        for mask in 0_u8..32 {
+        for mask in 0_u8..128 {
             let host = ModelHost {
                 accounting: mask & 1 != 0,
                 native: mask & 2 != 0,
                 report: mask & 4 != 0,
                 policy: mask & 8 != 0,
                 observer: mask & 16 != 0,
+                projected: mask & 32 != 0,
+                checked: mask & 64 != 0,
             };
             let expected = match mask {
                 0 => Some(Plan::AdapterOrTransport),
                 16 => Some(Plan::Adapter),
+                64 => Some(Plan::Transport),
                 _ => None,
             };
             assert_eq!(Plan::model(&host), expected);

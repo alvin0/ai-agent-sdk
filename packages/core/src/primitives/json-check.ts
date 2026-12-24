@@ -1,6 +1,6 @@
 import { requireRustRuntime } from '../internal/rust-runtime/index.ts'
 import type { JsonValue } from './json.ts'
-import { descriptor, scalarFacts } from './graph-flags.ts'
+import { descriptor } from './graph-flags.ts'
 
 // Captured at load. The pass keeps its state in linked entries, so code that
 // changes a built-in prototype later can't alter the facts.
@@ -10,6 +10,18 @@ const { isArray } = Array
 const { apply, ownKeys } = Reflect
 const IdentitySet = Set
 const { add, delete: remove, has } = Set.prototype
+
+/** The fact of a value that JSON can't hold as it is. */
+export function scalarFacts(value: unknown): number {
+  switch (typeof value) {
+    case 'number': return value - value === 0 ? 0 : descriptor.nonFinite
+    case 'undefined': return descriptor.undefined
+    case 'bigint': return descriptor.bigint
+    case 'function': return descriptor.function
+    case 'symbol': return descriptor.symbol
+    default: return 0
+  }
+}
 
 interface Entry {
   readonly owner: object
@@ -60,7 +72,6 @@ class Pass {
   }
 
   private visit(child: unknown): boolean {
-    if (typeof child === 'number') return child - child !== 0 && this.ends(descriptor.nonFinite)
     if (typeof child !== 'object' || child === null) return this.ends(scalarFacts(child))
     if (this.within(child)) return this.ends(descriptor.ancestor)
     // The first sibling leaves first. A proxy can observe the order.

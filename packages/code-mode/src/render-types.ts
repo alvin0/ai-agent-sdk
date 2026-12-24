@@ -9,14 +9,9 @@ type RenderOptions = Pick<CodeModeExecutor, 'callStyle'> & {
 
 /** Render whole TypeScript declarations within a UTF-8 byte budget (default 24 KiB). */
 export function renderCodeModeTypes(descriptors: readonly ExperimentalNestedToolDescriptor[], options: RenderOptions = {}): string {
-  try {
-    return callCodeMode('render', descriptors, { ...options,
-      maxBytes: options.maxBytes == null ? undefined : (Number.isFinite(options.maxBytes) ? options.maxBytes : false),
-    })
-  } catch (error) {
-    if (error instanceof Error && error.message === 'maxBytes must be a nonnegative safe integer') {
-      throw new RangeError(error.message)
-    }
-    throw error
-  }
+  const result = callCodeMode<{ text: string; rangeError?: string }>('renderTypes', descriptors, { ...options,
+    maxBytes: options.maxBytes == null ? undefined : (Number.isFinite(options.maxBytes) ? options.maxBytes : false),
+  })
+  if (result.rangeError !== undefined) throw new RangeError(result.rangeError)
+  return result.text
 }

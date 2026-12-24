@@ -21,7 +21,6 @@ impl<J: Js> Flow<J> {
             ],
         )
     }
-    // The worker options read the first slots, so these fields follow them.
     pub(super) fn context(&self, d: &J::Value, frame: &Prepared<J::Value>, slots: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let Setup {
@@ -57,7 +56,6 @@ impl<J: Js> Flow<J> {
                 ("maintain", self.capability(d, maintained, Self::maintain)?),
             ],
         )?;
-        self.h("sessionTimers", &[owner.clone(), slots.clone()])?;
         Ok(())
     }
     // Snapshot each group separately. A getter in an earlier group can

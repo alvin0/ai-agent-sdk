@@ -1,6 +1,40 @@
 use super::*;
 
-pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsResult<J> {
+/// The reason of the approval. The answer `ask` of a callback is read again for
+/// each reader. An `ask` of a lifecycle hook has the fixed text `stated`.
+pub(super) fn reason<J: Js>(js: J, owner: &J::Value, stated: J::Value) -> JsResult<J> {
+    let asked = js.get_static(owner, "asked")?;
+    if js.is_undefined(&asked) {
+        return Ok(if js.nullish(&stated) { js.undefined() } else { stated });
+    }
+    reply::field(js, &asked, "reason")
+}
+
+/// The text for the model when nobody approved the call.
+fn refusal<J: Js>(js: J, owner: &J::Value, receipt: &J::Value) -> JsResult<J, ()> {
+    let reason = reason(js, owner, js.undefined())?;
+    if !js.nullish(&reason) && js.type_of(&reason) != Type::String {
+        return Err(js.error("TypeError", "the reason of a tool decision must be a string"));
+    }
+    optional(js, receipt, "reason", reason)
+}
+
+/// No approver is configured.
+pub(super) fn explain<J: Js>(js: J, owner: &J::Value) -> JsResult<J> {
+    let receipt = named(js, "explained")?;
+    refusal(js, owner, &receipt)?;
+    send(js, owner, receipt)
+}
+
+fn answered<J: Js>(js: J, [owner, answer, _]: [J::Value; 3]) -> JsResult<J> {
+    let receipt = js.call_static(&owner, "brokerReceipt", std::slice::from_ref(&answer))?;
+    if js.text(&answer).as_deref() == Some("deny") {
+        refusal(js, &owner, &receipt)?;
+    }
+    Ok(receipt)
+}
+
+pub(super) fn broker<J: Js>(js: J, [owner, args, stated]: [J::Value; 3]) -> JsResult<J> {
     let cap = js.get_static(&owner, "cap")?;
     let approve = if js.is_undefined(&js.get_static(&owner, "answer")?) {
         js.get_static(&cap, "approve")?
@@ -13,18 +47,22 @@ pub(super) fn broker<J: Js>(js: J, [owner, args, reason]: [J::Value; 3]) -> JsRe
     // int32y run-tool-policy.ts:91
     let method = js.get_static(&approve, "call")?;
     let call = js.call_static(&cap, "context", &[args])?;
+    let mut shown = reason(js, &owner, stated.clone())?;
+    if !js.is_undefined(&shown) {
+        shown = reason(js, &owner, stated)?;
+    }
     let approval = js
-        .invoke(
-            &method,
-            &approve,
-            &[cap, call, if js.nullish(&reason) { js.undefined() } else { reason }],
-        )
+        .invoke(&method, &approve, &[cap, call, shown])
         .or_else(|e| js.member_failure(&method, "approve.call", e))?;
     let request = js.get_static(&approval, "request")?;
     let pending = promise(js, js.get_static(&approval, "pending")?)?;
-    let mapped = js.call_static(&pending, "then", &[js.get_static(&owner, "brokerReceipt")?])?;
+    let mapped = js.call_static(
+        &pending,
+        "then",
+        &[bind_shared(js, "tool-broker-answer", &owner, answered)?],
+    )?;
     let failure = bind_shared(js, "tool-broker-failure", &owner, |js, [s, error, _]| {
-        js.record_static(&[("kind", js.string("failure")), ("error", error_id(js, &s, error)?)])
+        reply::failure(js, &s, error)
     })?;
     let answer = js.call_static(&mapped, "catch", &[failure])?;
     js.set_static(&owner, "answer", &answer)?;
@@ -63,15 +101,15 @@ pub(super) fn permission<J: Js>(js: J, [owner, args, answer]: [J::Value; 3]) -> 
             let Ok(id) = js.call_static(&js.get_static(&owner, "cap")?, "replace", &[args, replacement]) else {
                 return send(js, &owner, named(js, label("/callbacks/replacementVerdict/kind"))?);
             };
-            updated = Some(id);
+            updated = Some(id).filter(|id| !js.is_undefined(id));
         }
-        if matches(js, &answer, "decision", "allow")? {
+        if let Some(id) = updated {
+            // The review of the new arguments comes first. Then the engine
+            // asks if the answer still allows the call.
+            js.set_static(&owner, "replacing", &answer)?;
+            js.extend(&output, &[("updatedArgs", id), ("deferred", js.boolean(true))])?;
+        } else if matches(js, &answer, "decision", "allow")? {
             js.set_static(&output, "decision", &js.string("allow"))?;
-        }
-        if let Some(id) = updated
-            && !js.is_undefined(&id)
-        {
-            js.set_static(&output, "updatedArgs", &id)?;
         }
     }
     send(
@@ -79,6 +117,18 @@ pub(super) fn permission<J: Js>(js: J, [owner, args, answer]: [J::Value; 3]) -> 
         &owner,
         js.record_static(&[("kind", js.string("permission")), ("answer", output)])?,
     )
+}
+
+/// The new arguments passed their review. Read the decision about the call.
+pub(super) fn confirm<J: Js>(js: J, owner: &J::Value) -> JsResult<J> {
+    let answer = js.get_static(owner, "replacing")?;
+    js.set_static(owner, "replacing", &js.undefined())?;
+    let output = js.object()?;
+    if matches(js, &answer, "decision", "allow")? {
+        js.set_static(&output, "decision", &js.string("allow"))?;
+    }
+    let receipt = js.record_static(&[("kind", js.string("permission")), ("answer", output)])?;
+    send(js, owner, receipt)
 }
 
 pub(super) fn receipt<J: Js>(js: J, [answer, _, _]: [J::Value; 3]) -> JsResult<J> {
@@ -101,13 +151,9 @@ pub(super) fn request<J: Js>(js: J, [owner, effect, _]: [J::Value; 3]) -> JsResu
     }
     let cap = js.get_object_static(&owner, "cap")?;
     let call = js.call_static(&cap, "context", &[js.get_object_static(&effect, "args")?])?;
-    let reason = js.get_object_static(&effect, "reason")?;
+    let reason = reason(js, &owner, js.get_object_static(&effect, "reason")?)?;
     // int32y run-tool-policy.ts:152
-    js.call_labeled(
-        &handler,
-        ("call", "handler.call"),
-        &[policy, call, if js.nullish(&reason) { js.undefined() } else { reason }],
-    )
+    js.call_labeled(&handler, ("call", "handler.call"), &[policy, call, reason])
 }
 
 pub(super) fn denied<J: Js>(js: J, [policy, call, effect]: [J::Value; 3]) -> JsResult<J> {

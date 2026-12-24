@@ -1,9 +1,9 @@
 //! Bind every child command to the parent capability that is still alive.
 use super::{
+    closed::{cancelled, nothing_retained},
     result,
-    result::Publication,
     retained::{Definition, Limits, Store, Unavailable},
-    work::{Call, Reply, Summary, Work},
+    work::{Approval, Call, Ending, Reply, Summary, Work},
 };
 use crate::run_engine::{
     EffectId, Fault, ToolId,
@@ -56,7 +56,7 @@ impl Programs {
 
     pub(super) fn call(&mut self, id: EffectId, packet: &str) -> Result<String, WireFault> {
         let Some(parent) = self.parent(id) else {
-            return closed();
+            return cancelled();
         };
         // Borrow the raw argument subtree until admission has checked its byte budget.
         let packet = crate::js_json_utf16::encode(packet);
@@ -68,7 +68,7 @@ impl Programs {
         let reply: Reply = decode(packet)?;
         let Some(parent) = self.active.as_mut().filter(|parent| parent.id == id) else {
             return Ok((
-                closed()?,
+                cancelled()?,
                 matches!(reply.completion, super::child::Completion::Around { .. }),
             ));
         };
@@ -83,11 +83,13 @@ impl Programs {
             at,
         } = decode(packet)?;
         let Some(parent) = self.parent(id) else {
-            return unavailable("closed");
+            return nothing_retained();
         };
         if let Some(error) = authority_error {
             parent.work.authority_failed(error);
-            return unavailable("closed");
+        }
+        if parent.work.is_stopped() {
+            return nothing_retained();
         }
         let owner = parent.owner;
         match self.results.load(&handle, (owner, source), at) {
@@ -119,13 +121,11 @@ impl Programs {
         Ok(parent.work.finish())
     }
 
-    pub(super) fn observed_status(&self, id: EffectId) -> crate::run_engine::report::Status {
+    pub(super) fn ending(&self, id: EffectId) -> Ending {
         self.active
             .as_ref()
             .filter(|parent| parent.id == id)
-            .map_or(crate::run_engine::report::Status::Error, |parent| {
-                parent.work.observed_status()
-            })
+            .map_or(Ending::failed(None), |parent| parent.work.ending().clone())
     }
 
     pub(super) fn active_trace(&self, id: EffectId) -> Option<(&str, &str, &str)> {
@@ -134,6 +134,11 @@ impl Programs {
             .filter(|parent| parent.id == id)?
             .work
             .active_trace()
+    }
+
+    pub(super) fn take_approval(&mut self, id: EffectId) -> Approval {
+        self.parent(id)
+            .map_or_else(Approval::default, |parent| parent.work.approval.take())
     }
 
     pub(super) fn close(&mut self) {
@@ -146,15 +151,7 @@ impl Programs {
     }
 }
 
-pub(in crate::run_engine) fn closed() -> Result<String, WireFault> {
-    encode(&Publication::Rejected {
-        ok: false,
-        code: crate::agent_loop::program_constants::CLOSED,
-        message: "the program port is closed".into(),
-    })
-}
-
-pub(in crate::run_engine) fn unavailable(status: &str) -> Result<String, WireFault> {
+fn unavailable(status: &str) -> Result<String, WireFault> {
     encode(&result::refused(
         crate::agent_loop::program_constants::RESULT_UNAVAILABLE.into(),
         format!("the retained result is {status}"),

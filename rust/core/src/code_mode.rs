@@ -52,6 +52,11 @@ fn dispatch(operation: &str, args: &[Value], encoded: bool) -> Result<Value, Str
         "sourceFits" => Ok(json!(fits(arg(0), arg(1), encoded))),
         "mcpDescriptionBudget" => Ok(json!(16_384i64 - arg(0).as_i64().unwrap_or_default())),
         "render" => declarations::render(arg(0), arg(1)).map(Value::String),
+        // The host builds the error of the kind this reply names.
+        "renderTypes" => Ok(match declarations::render(arg(0), arg(1)) {
+            Ok(text) => json!({ "text": text }),
+            Err(message) => json!({ "rangeError": message }),
+        }),
         "surface" => Ok(program::surface(arg(0) == "direct")),
         "output" => Ok(output::shape(arg(0), arg(1), arg(2), encoded)),
         "usage" => Ok(output::usage(arg(0), arg(1))),

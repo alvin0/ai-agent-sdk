@@ -96,7 +96,7 @@ impl AgentRun {
                 first_new_message: self.history.len() + 1,
             },
         });
-        self.model_stage = crate::run_engine::ModelStage::Standard;
+        self.model_stage = self.work_stage;
         self.append_advice(step, "deep-mode-self-check", crate::mode::setup::FINALIZE);
         self.continue_confirmation(step)?;
         Ok(true)

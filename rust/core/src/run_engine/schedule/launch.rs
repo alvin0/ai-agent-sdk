@@ -132,7 +132,8 @@ impl AgentRun {
                         message: format!("history checkpoint failed: {message}"),
                     }),
                     ..ToolOutcome::default()
-                },
+                }
+                .into(),
             );
             let next = scheduled.queue.started(slot)?;
             return self.issue_action(step, next);

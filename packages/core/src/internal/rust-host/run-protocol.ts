@@ -9,6 +9,7 @@ import type { ProgramContextRequest } from './run-program-contexts.ts'
 import type { AgentMaintenanceEvent, CompactionTrigger, RequestErrorContext, StepDecision, TurnEndDecision, TurnHooks } from '../../agent/loop/event-types.ts'
 import type { ToolCallRequest } from '../../agent/tool/pipeline-contract.ts'
 import type { UserInputRequest } from '../../agent/mode/user-input.ts'
+import type { ToolErrorDisposition } from '../../agent/tool/errors.ts'
 import type { UserInputReceipt } from './run-user-input-effect.ts'
 import type { ToolExecutionResult } from '../../agent/tool/definition.ts'
 import type { ToolErrorModelInput } from '../../agent/tool/errors.ts'
@@ -89,8 +90,9 @@ export type Completion =
   | { kind: 'toolsSettled'; id: number; results: ToolSettlement[] }
   | { kind: 'tool'; id: number; result: ToolReply }
   | { kind: 'failure'; id: number; error: number; diagnostic: FailureDiagnostic; callId?: string }
-export type FailureDiagnostic = { type: string; message: string; code?: string }
-export type ToolFault = { kind: 'fault'; error: number; diagnostic: FailureDiagnostic }
+export type FailureDiagnostic = { type: string; message: string; code?: string; text?: string }
+type ErrorText = { code: string; message: string }
+export type ToolFault = { kind: 'fault'; error: number; diagnostic: FailureDiagnostic; failure: ErrorText; disposition?: ToolErrorDisposition }
 export type ToolReceipt = { kind: 'result'; result: ToolReply } | ToolFault
 export type BodyReceipt = ToolReceipt | { kind: 'timedOut' }
 export type StartedReceipt = BodyReceipt | { kind: 'pipelineTimedOut' }

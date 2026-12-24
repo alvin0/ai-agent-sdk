@@ -1,19 +1,13 @@
 //! Adapter and publication schemas. Keys are explicit because an absent
 //! optional field and an own undefined field are distinguishable to adapters.
 //! Preserve repeated accessor reads on the two caller surfaces.
-use super::{Module, quote};
+use super::Module;
 
 #[derive(Clone, Copy)]
 enum Read {
     Always,
     Defined,
-    Nonempty,
-    Flag(&'static str),
-    Present,
-    HasItems,
-    RequiredItems,
     Names,
-    Default(&'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -29,22 +23,12 @@ impl Field {
                 .all(|part| part.trim_end_matches('?').chars().all(|c| c.is_ascii_alphanumeric()))
         );
         let expression = match read {
-            Defined | Nonempty => {
-                let check = if matches!(read, Defined) {
-                    " === undefined"
-                } else {
-                    ".length === 0"
-                };
-                m.line(&format!("    ...({source}{check} ? {{}} : {{ {key}: {source} }}),"));
+            Defined => {
+                m.line(&format!("    ...({source} === undefined ? {{}} : {{ {key}: {source} }}),"));
                 return;
             }
             Always => source.to_owned(),
-            Flag(value) => format!("{source} === {} ? true : undefined", quote(value)),
-            Present => format!("{source} === undefined ? undefined : true"),
-            RequiredItems => format!("{source}.length > 0 ? true : undefined"),
-            HasItems => format!("{source}?.length ? true : undefined"),
             Names => format!("{source}.map(tool => tool.name)"),
-            Default(fallback) => format!("{source} ?? {}", quote(fallback)),
         };
         m.line(&format!("    {key}: {expression},"));
     }
@@ -54,7 +38,8 @@ const CHOICE: Field = Field("toolChoice", "options.toolChoice", Defined);
 const FORMAT: Field = Field("outputFormat", "options.outputFormat", Defined);
 const IMAGE: Field = Field("imagePolicy", "options.imagePolicy", Defined);
 const DOCUMENT: Field = Field("documentPolicy", "options.documentPolicy", Defined);
-const TOOLS: Field = Field("tools", "tools", Nonempty);
+// Rust passes undefined for a system text or tool list that a request omits.
+const TOOLS: Field = Field("tools", "tools", Defined);
 const SIGNAL: Field = Field("signal", "signal", Always);
 const FORCED: Field = Field("forcedSystem", "forcedSystem", Always);
 const NAMES: Field = Field("tools", "schemas", Names);
@@ -114,7 +99,7 @@ const SHAPES: &[Shape] = &[
     },
     Shape {
         name: "memberRequest",
-        inputs: "definition: AgentDefinition, config: SessionCallConfig, system: string, tools: ModelToolSchema[], signal: AbortSignal",
+        inputs: "definition: AgentDefinition, config: SessionCallConfig, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal",
         output: "", base: Some("config"),
         fields: &[Field("system","system",Always), TOOLS, Field("toolChoice","definition.toolChoice",Defined),
             Field("outputFormat","definition.outputFormat",Defined), SIGNAL],
@@ -128,11 +113,11 @@ const SHAPES: &[Shape] = &[
     },
     Shape {
         name: "sessionRequest",
-        inputs: "definition: AgentDefinition, options: AgentInvocationOptions, config: SessionCallConfig, system: string, tools: ModelToolSchema[], format: GenerateOptions['outputFormat'], signal: AbortSignal",
+        inputs: "definition: AgentDefinition, options: AgentInvocationOptions, config: SessionCallConfig, system: string | undefined, tools: ModelToolSchema[] | undefined, format: GenerateOptions['outputFormat'], signal: AbortSignal",
         output: "Request",
         base: Some("config"),
         fields: &[
-            Field("system", "system", Nonempty),
+            Field("system", "system", Defined),
             TOOLS,
             Field("toolChoice", "definition.toolChoice", Defined),
             IMAGE,
@@ -143,7 +128,7 @@ const SHAPES: &[Shape] = &[
     },
     Shape {
         name: "turnRequest",
-        inputs: "options: RunTurnOptions, system: string | undefined, tools: ModelToolSchema[], signal: AbortSignal",
+        inputs: "options: RunTurnOptions, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal",
         output: "Request",
         base: Some("options.config"),
         fields: &[
@@ -174,11 +159,11 @@ const SHAPES: &[Shape] = &[
     },
     Shape {
         name: "turnTrace",
-        inputs: "options: RunTurnOptions, system: string | undefined, forcedSystem: string | undefined, schemas: ToolSchema[], surface: Trace['surface']",
+        inputs: "options: RunTurnOptions, system: string | undefined, forcedSystem: string | undefined, schemas: ToolSchema[], surface: Trace['surface'], agent: string",
         output: "Trace",
         base: None,
         fields: &[
-            Field("agentId", "options.trace?.agentId", Default("agent")),
+            Field("agentId", "agent", Always),
             Field("conversationId", "options.trace?.conversationId", Always),
             Field("agentName", "options.trace?.agentName", Always),
             TRACE_PARENT,
@@ -199,29 +184,6 @@ const SHAPES: &[Shape] = &[
             Field("name", "tool.name", Always),
             Field("description", "tool.description", Always),
             Field("parameters", "tool.parameters", Always),
-        ],
-    },
-    Shape {
-        name: "sessionFlags",
-        inputs: "definition: AgentDefinition, invocation: AgentInvocationOptions, format: GenerateOptions['outputFormat']",
-        output: "OutputFlags",
-        base: None,
-        fields: &[
-            Field("structuredOutput", "format?.type", Flag("json_schema")),
-            Field("toolsDisabled", "definition.toolChoice", Flag("none")),
-            Field("nativeTools", "definition.nativeTools", RequiredItems),
-            Field("validateOutput", "invocation.validateOutput", Present),
-        ],
-    },
-    Shape {
-        name: "turnFlags",
-        inputs: "options: RunTurnOptions",
-        output: "ToolFlags",
-        base: None,
-        fields: &[
-            Field("toolsDisabled", "options.toolChoice", Flag("none")),
-            Field("nativeTools", "options.nativeTools", HasItems),
-            Field("validateOutput", "options.validateOutput", Present),
         ],
     },
     Shape {
@@ -279,8 +241,6 @@ pub(super) fn emit(m: &mut Module) {
     m.import("import type", &["SessionStart"], "./run-commands.ts");
     m.line("type Request = Omit<GenerateOptions, 'messages'>");
     m.line("type Trace = NonNullable<SessionStart['traceDetails']>");
-    m.line("type ToolFlags = Pick<SessionStart, 'toolsDisabled' | 'nativeTools' | 'validateOutput'>");
-    m.line("type OutputFlags = ToolFlags & Pick<SessionStart, 'structuredOutput'>");
     for shape in SHAPES {
         let result = if shape.output.is_empty() {
             String::new()

@@ -2,10 +2,11 @@
 //! allows the publisher to reuse already materialized rows and messages.
 use super::JsonSession;
 use crate::run_engine::{
-    Fault,
-    history_log::{Full, HistoryLog},
+    Fault, HistoryEvent,
+    history_log::{Full, HistoryLog, Images, Row},
     history_surface::{Operation, Sequence},
     host_executor::WireAction,
+    request_images::Counts,
     wire::{WireFault, decode, encode},
 };
 use serde::{Deserialize, Serialize};
@@ -15,14 +16,28 @@ use serde::{Deserialize, Serialize};
 struct ViewRequest {
     after: usize,
     surface: bool,
-    #[serde(default)]
-    images: bool,
+    images: Option<ImageRequest>,
+    /// How many image changes the reader has seen. A journal that keeps all
+    /// images has none, and its reader does not ask.
+    pruned: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum ImageRequest {
+    Report,
+    Configure(Option<Images>),
+    Record(Counts),
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct View<'a, T> {
     rows: T,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pruned: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    changed: Vec<&'a Row<HistoryEvent>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     surface: Option<&'a [Sequence]>,
 }
@@ -44,15 +59,7 @@ impl JsonSession {
     }
 
     pub fn history_view(&self, input: &str) -> Result<String, WireFault> {
-        let request: ViewRequest = decode(input)?;
-        if request.images {
-            return self
-                .request_images
-                .as_ref()
-                .ok_or(WireFault::Run(Fault::InvalidConfig))?
-                .snapshot(&self.log);
-        }
-        publish(&self.log, request)
+        publish(&self.log, decode(input)?)
     }
 
     pub fn history_generation(&self) -> u32 {
@@ -94,21 +101,31 @@ pub(super) fn view(
     input: &str,
 ) -> Result<String, WireFault> {
     let request: ViewRequest = decode(input)?;
-    if !request.images
+    if request.images.is_none()
         && let Some(visible) = journal.published_prefix(request.after)
     {
         return encode(&View {
             rows: [(); 0],
+            pruned: request.pruned,
+            changed: Vec::new(),
             surface: request.surface.then_some(visible),
         });
     }
     journal.promote()?;
+    if let Some(ImageRequest::Configure(images)) = request.images {
+        journal.log.configure_images(images)?;
+        return journal.log.image_report();
+    }
     publish(&journal.log, request)
 }
 
 fn publish(log: &HistoryLog, view: ViewRequest) -> Result<String, WireFault> {
-    if view.images {
-        return Err(WireFault::Run(Fault::InvalidConfig));
+    match view.images {
+        None => {}
+        Some(ImageRequest::Report) => return log.image_report(),
+        Some(ImageRequest::Record(counts)) => return log.record_images(counts).map(|()| "null".into()),
+        // Only the owner of a journal sets its policy.
+        Some(ImageRequest::Configure(_)) => return Err(WireFault::Run(Fault::InvalidConfig)),
     }
     let rows = log
         .snapshot()
@@ -117,11 +134,17 @@ fn publish(log: &HistoryLog, view: ViewRequest) -> Result<String, WireFault> {
     let surface = view
         .surface
         .then(|| log.surface().map(|entry| entry.seq).collect::<Vec<_>>());
+    let (pruned, changed) = view
+        .pruned
+        .map(|seen| log.changed_rows(seen))
+        .map_or_else(Default::default, |(total, changed)| (Some(total), changed));
     let output = View {
         rows,
+        pruned,
+        changed,
         surface: surface.as_deref(),
     };
-    if view.after == 0 {
+    if view.after == 0 && pruned.is_none() {
         log.encode_full(Full::View(output.surface))
     } else {
         encode(&output)

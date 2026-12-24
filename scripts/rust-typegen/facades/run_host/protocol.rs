@@ -375,6 +375,7 @@ pub(super) fn imports(m: &mut Module) {
         "../../agent/tool/pipeline-contract.ts",
     );
     m.import("import type", &["UserInputRequest"], "../../agent/mode/user-input.ts");
+    m.import("import type", &["ToolErrorDisposition"], "../../agent/tool/errors.ts");
     m.import("import type", &["UserInputReceipt"], "./run-user-input-effect.ts");
     m.import(
         "import type",

@@ -3,11 +3,7 @@ import { openEffects } from './effect-fixture.ts'
 import * as registryPorts from '../../../packages/core/src/internal/rust-host/run-engine-registry.ts'
 import { teamObservers } from "../../../packages/core/src/internal/rust-host/run-team-observers.ts"
 import { expect, it, vi } from 'vitest'
-import {
-  captureStreamEntry, captureSurfaceEntry, captureTurnEntry,
-} from '../../../packages/core/src/internal/rust-host/run-entry.ts'
 import { sessionProfile } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
-import { ToolRegistry } from '../../../packages/core/src/agent/tool/registry.ts'
 
 import { ModelRegistry } from '../../../packages/core/src/runtime/registry.ts'
 import { AgentTeam } from '../../../packages/core/src/agent/team/team.ts'
@@ -89,24 +85,6 @@ it('pins catalog and budget choices to a session options snapshot', () => {
   expect(profile()).toBe(snapshot)
   owner.options = { ...options }
   expect(profile()).toMatchObject({ catalog: 'effective', refresh: 'forced' })
-})
-
-it('stops capturing options at the first decisive getter', () => {
-  const unexpected = (): never => { throw Error('unexpected property read') }
-  const owner = { definition: { experimentalCodeMode: {} }, get options() { return unexpected() } }
-  expect(captureStreamEntry(true, owner as unknown as Parameters<typeof captureStreamEntry>[1], false, true))
-    .toEqual({ independent: true, seal: false, track: false })
-  // Summary routing now consumes captured data in Rust. The switched-provider
-  // callback contract is covered in compaction-owned.spec.ts.
-  // Model getter short circuits are checked through dispatch for all 32 cases below.
-})
-
-it('distinguishes local catalogs, managed controls, observer order and overridden methods', () => {
-  const options = { tools: Object.create(ToolRegistry.prototype) } as Parameters<typeof captureTurnEntry>[0]
-  expect(captureTurnEntry(options, false, false)).toEqual({ dynamic: false, inlineAgent: false })
-  expect(captureTurnEntry(options, true, true)).toEqual({ dynamic: true, inlineAgent: true })
-  expect(captureSurfaceEntry('deep-human-in-loop', true)).toEqual({ check: true, ask: true, interactive: true })
-  // Logger, observer and batching are checked through the live effect lease below.
 })
 
 it('delivers worker-only and combined observers once and captures the invocation callback', async () => {

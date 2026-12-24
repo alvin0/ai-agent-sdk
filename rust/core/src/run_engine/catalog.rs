@@ -19,11 +19,22 @@ pub(super) type ToolCatalog = Arc<HashMap<String, Registration>>;
 
 pub(super) enum ToolSurface {
     Direct,
-    Catalog { native: bool },
-    Disabled,
+    Catalog {
+        native: bool,
+    },
+    /// The model is asked not to call a tool. A call that it still makes runs.
+    Disabled {
+        native: bool,
+    },
 }
 
 impl AgentRun {
+    pub fn new(mut config: super::Config) -> Result<Self, Fault> {
+        let mode = (config.mode, config.user_input.is_some());
+        let catalog = Self::catalog(std::mem::take(&mut config.tools), mode)?;
+        Self::with_catalog(config, catalog)
+    }
+
     pub(super) fn catalog(
         registrations: Vec<ToolRegistration>,
         (mode, user_input): (super::deep::Mode, bool),

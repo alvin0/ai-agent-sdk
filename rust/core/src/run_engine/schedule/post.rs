@@ -1,9 +1,10 @@
 //! Turn ordered tool receipts into public results and result policy effects.
-use super::{Action, AgentRun, BatchCall, Effect, Fault, Reason, ScheduledTools, SlotId, Step, ToolCall, ToolOutcome};
+use super::{Action, AgentRun, BatchCall, Effect, Fault, ScheduledTools, SlotId, Step, ToolCall, ToolOutcome};
 use crate::run_engine::{
     ToolSettlement,
-    failure_span::{FailedTool, HostFailure},
+    failure_span::HostFailure,
     protocol::ToolSettlementOutcome,
+    thrown::{Thrown, cancelled},
     tool_after::{Next as Post, PostBatch, ResultRow, Review},
     tool_result::spill::Record,
 };
@@ -22,7 +23,7 @@ struct SettledBatch {
 }
 
 impl ScheduledTools {
-    fn consume_settlements(&mut self, results: Vec<ToolSettlement>) -> Result<SettledBatch, Fault> {
+    fn consume_settlements(&mut self, results: Vec<ToolSettlement>, reviews: bool) -> Result<SettledBatch, Fault> {
         if results
             .iter()
             .map(|result| result.slot)
@@ -43,39 +44,31 @@ impl ScheduledTools {
             let call = self.calls.remove(&slot).ok_or(Fault::CompletionOrder)?;
             let result = completed
                 .remove(&slot)
-                .or_else(|| {
-                    self.ready_results
-                        .remove(&slot)
-                        .map(|result| ToolSettlementOutcome::Result {
-                            result: Box::new(result),
-                        })
-                })
+                .or_else(|| self.ready_results.remove(&slot))
                 .ok_or(Fault::CompletionOrder)?;
+            let result = if reviews && self.post_args.contains_key(&slot) {
+                result
+            } else {
+                result.unreviewed()
+            };
             let deadline = self.deadlines.remove(&slot);
-            match result {
-                ToolSettlementOutcome::Result { result } => tools.push(SettledTool {
-                    slot,
-                    call,
-                    result: *result,
-                }),
-                ToolSettlementOutcome::TimedOut => tools.push(SettledTool {
-                    slot,
-                    call,
-                    result: deadline.ok_or(Fault::CompletionKind)?.result(),
-                }),
-                ToolSettlementOutcome::PipelineTimedOut => tools.push(SettledTool {
-                    slot,
-                    call,
-                    result: self.expired_pipeline(slot)?,
-                }),
-                ToolSettlementOutcome::Fault { error, diagnostic } => {
-                    failure.get_or_insert(HostFailure {
-                        error,
-                        diagnostic,
-                        tool: Some(FailedTool::Call(call)),
-                    });
+            let result = match result {
+                _ if failure.is_some() => {
+                    // An earlier call ended the run. Its siblings were told to stop.
+                    self.post_args.remove(&slot);
+                    cancelled()
                 }
-            }
+                ToolSettlementOutcome::Result { result } => *result,
+                ToolSettlementOutcome::TimedOut => deadline.ok_or(Fault::CompletionKind)?.result(),
+                ToolSettlementOutcome::PipelineTimedOut => self.expired_pipeline(slot)?,
+                ToolSettlementOutcome::Fault(thrown) => {
+                    self.post_args.remove(&slot);
+                    let result = thrown.outcome();
+                    failure = thrown.is_fatal().then(|| thrown.ends_run(Some(&call.call_id)));
+                    result
+                }
+            };
+            tools.push(SettledTool { slot, call, result });
         }
         Ok(SettledBatch { action, tools, failure })
     }
@@ -105,7 +98,9 @@ impl AgentRun {
         step: &mut Step,
         mut results: Vec<ToolSettlement>,
     ) -> Result<Option<Action>, Fault> {
-        self.finish_program_tools(&mut results)?;
+        if !self.finish_program_tools(&mut results)? {
+            return Ok(None);
+        }
         let policies = self
             .config
             .tool_policy
@@ -116,7 +111,7 @@ impl AgentRun {
         let review_results = !policies.is_empty() || self.observes_tool_results();
         let needs_publication = self.config.spill_tool_output || self.config.custom_tool_errors;
         let scheduled = self.scheduled()?;
-        let batch = scheduled.consume_settlements(results)?;
+        let batch = scheduled.consume_settlements(results, review_results)?;
         for tool in &batch.tools {
             if review_results && scheduled.post_args.contains_key(&tool.slot) {
                 continue;
@@ -142,6 +137,7 @@ impl AgentRun {
                 budget_declined: result.budget_declined,
                 result: result.project(self.config.legacy_tool_errors)?,
                 capability: None,
+                unshared: None,
             };
             self.publish_checked_tool(step, row)?;
         }
@@ -163,13 +159,14 @@ impl AgentRun {
         let rows = batch
             .tools
             .into_iter()
-            .map(|SettledTool { slot, call, result }| {
+            .map(|SettledTool { slot, call, mut result }| {
                 let args = scheduled.post_args.remove(&slot);
                 let capability = args.map(|args| (slot, args));
                 Ok(ResultRow {
                     call,
                     admitted: result.admitted,
                     budget_declined: result.budget_declined,
+                    unshared: result.unshared.take(),
                     result: result.project(legacy_errors)?,
                     capability,
                 })
@@ -216,15 +213,26 @@ impl AgentRun {
                 });
                 Ok(None)
             }
-            Post::Failed(error) => {
-                self.finish(step, Reason::HostFailure { error });
-                Ok(None)
-            }
+            Post::Failed(row, thrown) => self.fail_review(row, thrown).map(Some),
             Post::Done => {
                 self.finish_post_batch(step)?;
                 Ok(None)
             }
         }
+    }
+
+    /// A review that throws replaces the result it was reading. A fatal error
+    /// also stops the reviews that follow.
+    fn fail_review(&mut self, mut row: Box<ResultRow>, thrown: Thrown) -> Result<Post, Fault> {
+        let legacy_errors = self.config.legacy_tool_errors;
+        row.result = thrown.result(legacy_errors)?;
+        if thrown.is_fatal() {
+            let stopped = cancelled().project(legacy_errors)?;
+            let (post, _, failure) = self.scheduled()?.post.as_mut().ok_or(Fault::CompletionKind)?;
+            post.replace_pending(&stopped);
+            *failure = Some(thrown.ends_run(Some(&row.call.call_id)));
+        }
+        Ok(Post::Publish(row))
     }
 
     fn publish_post_row(&mut self, step: &mut Step, row: Box<ResultRow>, render: bool) -> Result<Option<Post>, Fault> {

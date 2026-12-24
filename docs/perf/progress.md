@@ -2,10 +2,30 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## int57 — logic out of generated TypeScript, callback and option parity (2026-12-25)
+
+```
+Base: f15bfe9e (int55)   Head: int57
+Handwritten core TS: 5921 → 6001 (+80)   Files deleted: 1 (run-descriptor.ts)   Files added: 0
+Debt (primary): 537 → 521 (-16)
+Allowlist added: none   Allowlist removed: none
+```
+
+- **Why:** the step 4 block below says "the goal is met". That was too early. Generated TypeScript files still held SDK decisions, which the plan forbids, and five rows had no margin against the 2.0× limit. This commit contains int56 and int57, because int56 did not pass its gate.
+- **Generated TypeScript:** the decisions in the generated files moved to Rust, among them `run-receipts.ts`, `graph-flags.ts` and `item-scan.ts`. A new gate step, `scripts/check-generated-logic.mjs`, fails when the logic of a generated file changes without a review. 172 of 1,078 generated files have a reviewed entry; the others contain no branch, comparison or default.
+- **Speed:** the calls between Rust and JS fall from 10,966 to 9,277 (native) and from 6,172 to 5,877 (WASM) for agent-3x4, and from 12,247 to 10,502 and from 7,011 to 6,769 for team-3.
+- **Callbacks:** a generator runs 8,418 cases of user callbacks in a session and 1,155 for memory and team workers against the published TypeScript. 12 cases have another outcome. The maintainer accepted them. Native and WASM agree in every case. Method, counts and the list: [callback-parity.md](callback-parity.md).
+- **The first gate of int56 failed** with four real regressions in the output limit, the caps of the ledger and the record of an aborted model call. No callback case had shown them. int57 fixes them, and 5,742 option values, 6,105 option pairs and scripts for each way a model call can end now cover these areas.
+- **Independent reviews (Codex, read only):** 9 to 14. All findings are fixed or listed in callback-parity.md.
+- **Core ABI** 984.
+- **Codex tokens:** reviews 9 to 14 used about 625,000. The reviewer wrote the code.
+- **Found late:** `pnpm lint`, `pnpm test:packages` and three checks of the bindings fail on this branch since the earlier steps. The repository's CI runs them, our gate did not. int58 fixes them and adds them to the gate.
+- **Gate int57:** all 20 release steps 0; packed 28/28; live gpt-6-luna 64 passed, 3 skipped (document-input needs a PDF fixture). No smoke: int58 gets it.
+
 ## Step 4 closed — final benchmark and clean-up (2026-12-24)
 
 - **Build:** int55 `f15bfe9e`. No code change after the gate.
-- **Result:** the goal is met. Debt 537. agent-3x4 1.39× / 1.44× and team-3 1.43× / 1.39× int32y (native / WASM). Numbers against TS and int32y: [final-benchmark.md](final-benchmark.md).
+- **Result:** this block first said that the goal is met. It was not, see int57 above. Debt 537. agent-3x4 1.39× / 1.44× and team-3 1.43× / 1.39× int32y (native / WASM). Numbers against TS and int32y: [final-benchmark.md](final-benchmark.md).
 - **No margin:** five rows are at 1.9–2.0× int32y. They are listed with their spread under "What is left".
 - **Soak:** 1 hour, 100,000 turns per backend, no growth of the heap or of WASM memory.
 - **Repeated on a quiet machine:** the first repeats of the borderline rows ran next to the soak and are not used.

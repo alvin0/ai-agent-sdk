@@ -1,56 +1,34 @@
 //! An issued batch can complete on the caller's stack. Only a hook timer
 //! always schedules a reaction. An issued commit keeps its receipt on abort.
-use super::super::{hooks, resolver};
+use super::super::{TEARDOWN_MS, hooks, resolver};
 use super::{Args, Js, JsResult, Run};
+use crate::model_limits::fits_default_model;
 impl<J: Js> Run<J> {
     pub(super) fn effects(&self) -> JsResult<J> {
         let j = self.js;
         self.put("abortedBeforeModelDispatch", &j.boolean(false))?;
-        let perform = bind_pair!(self, perform)?;
-        j.write_slot(&perform, "wave", &bind_pair!(self, issue_wave)?)?;
-        self.put("perform", &perform)?;
-        let data = self.host(
+        self.host(
             "effectView",
             &[
                 self.state.clone(),
-                self.get("errors")?,
-                self.get("reports")?,
-                perform,
-                self.get("runSignal")?,
-                self.get("observer")?,
-                self.get("bindRunLogger")?,
-                bind_pair!(self, detached)?,
                 self.model_host()?,
                 self.clock_sample()?,
                 super::publication::classifier(j)?,
-                self.field("model", "beginObservationScope")?,
-                self.field("model", "takeObservationReceipt")?,
-                bind_pair!(self, estimate)?,
-                self.bind(Self::resume_effects)?,
-                self.bind(|s, _| {
-                    let owner = s.direct("lifecycle")?;
-                    if s.js.nullish(&owner) {
-                        Ok(s.js.undefined())
-                    } else {
-                        s.js.call_static(&owner, "drain", &[])
-                    }
-                })?,
-                bind_pair!(self, project)?,
-                bind_pair!(self, retire)?,
-                bind_pair!(self, mark_abort)?,
             ],
-        )?;
-        let interrupted = self.bind(|s, [stamp, ..]| {
-            s.interrupt([
-                stamp,
-                s.option("modelTeardownMs", s.field("host", "defaultTeardownMs")?)?,
-                s.js.undefined(),
-                s.js.undefined(),
-            ])
-        })?;
-        let close = bind_pair!(self, close_ports)?;
-        j.extend(&data, &[("interruptedModel", interrupted), ("close", close)])?;
-        Ok(data)
+        )
+    }
+    pub(super) fn background(&self, _: Args<J>) -> JsResult<J> {
+        let owner = self.direct("lifecycle")?;
+        if self.js.nullish(&owner) {
+            Ok(self.js.undefined())
+        } else {
+            self.js.call_static(&owner, "drain", &[])
+        }
+    }
+    pub(super) fn interrupt_model(&self, [stamp, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let timeout = self.option("modelTeardownMs", j.number(TEARDOWN_MS))?;
+        self.interrupt([stamp, timeout, j.undefined(), j.undefined()])
     }
     fn model_host(&self) -> JsResult<J> {
         let j = self.js;
@@ -78,7 +56,22 @@ impl<J: Js> Run<J> {
             ("report", enabled(report)),
             ("policy", present(&policy)),
             ("observer", present(&observer)),
+            ("checked", enabled(j.boolean(self.needs_checks()?))),
         ])
+    }
+    /// An adapter without model metadata can only refuse a call for its output
+    /// limit or for an input policy that isn't one of the two public values.
+    fn needs_checks(&self) -> JsResult<J, bool> {
+        let j = self.js;
+        let [tokens, window, image, document] = j.read_slots(
+            &self.get("request")?,
+            ["maxTokens", "contextWindow", "imagePolicy", "documentPolicy"],
+        )?;
+        let unknown = |policy: &J::Value| {
+            !j.is_undefined(policy) && !matches!(j.text(policy).as_deref(), Some("strict" | "project"))
+        };
+        let refused = !j.nullish(&tokens) && !fits_default_model(j.numeric(&tokens), j.numeric(&window));
+        Ok(refused || unknown(&image) || unknown(&document))
     }
     // Both private clock samplers are receiver-independent. Capture the
     // selected handle, not a trampoline that re-reads the run on every step.
@@ -91,7 +84,7 @@ impl<J: Js> Run<J> {
             j.get_static(&work, "sample")
         }
     }
-    fn estimate(&self, [input, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn estimate(&self, [input, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         hooks::estimate(
             j,
@@ -105,7 +98,7 @@ impl<J: Js> Run<J> {
             ])?,
         )
     }
-    fn mark_abort(&self, [effects, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn mark_abort(&self, [effects, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let flag = j.truthy(&self.get("hasEntered")?)
             && j.truthy(&self.field("runSignal", "aborted")?)
@@ -118,7 +111,7 @@ impl<J: Js> Run<J> {
         self.put("abortedBeforeModelDispatch", &j.boolean(flag))?;
         Ok(j.boolean(flag))
     }
-    fn retire(&self, [slots, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn retire(&self, [slots, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         if !j.is_undefined(&slots) {
             for slot in j.elements(&slots)? {
@@ -132,7 +125,7 @@ impl<J: Js> Run<J> {
         self.lease("forget", &[slot])?;
         Ok(())
     }
-    fn resume_effects(&self, [effects, apply, context, _]: Args<J>) -> JsResult<J> {
+    pub(super) fn resume_effects(&self, [effects, apply, context, _]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let first = j.get_static(&effects, "0")?;
         let plan = j.opt_get_static(&j.opt_get_static(&context, "step")?, "plan")?;
@@ -184,7 +177,7 @@ impl<J: Js> Run<J> {
     }
     // The scheduler owns the wave boundary. Never collect handles for later
     // rows up front: a synchronous callback can replace a catalog entry.
-    fn issue_wave(&self, [effects, context, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn issue_wave(&self, [effects, context, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let len = j.numeric(&j.get_object_static(&effects, "length")?).unwrap_or_default();
         let mut replies = Vec::new();
@@ -201,7 +194,7 @@ impl<J: Js> Run<J> {
         }
         j.array(&replies)
     }
-    fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
         self.issue_row(effect, context, &mut None)
     }
     fn issue_row(

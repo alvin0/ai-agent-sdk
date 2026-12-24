@@ -1,6 +1,10 @@
 use super::{Action, AgentRun, Effect, Fault, SlotId, Step, ToolOutcome, Transition};
 use crate::run_engine::deep::clarification::{self, Answer, PublicResponse, Request, Settlement};
-use crate::run_engine::{Event, protocol::ToolFailure, report::Status};
+use crate::run_engine::{
+    Event,
+    protocol::{ToolFailure, ToolSettlementOutcome},
+    report::Status,
+};
 use serde_json::json;
 
 impl AgentRun {
@@ -15,9 +19,9 @@ impl AgentRun {
         self.finish_local_tool(slot, result).map(Transition::Rust)
     }
 
-    fn finish_local_tool(&mut self, slot: SlotId, result: ToolOutcome) -> Result<Action, Fault> {
+    fn finish_local_tool(&mut self, slot: SlotId, result: impl Into<ToolSettlementOutcome>) -> Result<Action, Fault> {
         let scheduled = self.scheduled()?;
-        scheduled.ready_results.insert(slot, result);
+        scheduled.ready_results.insert(slot, result.into());
         Ok(scheduled.queue.started(slot)?)
     }
 
@@ -81,13 +85,10 @@ impl AgentRun {
                 result.concludes_turn = true;
                 Some(PublicResponse::Abort(clarification::Abort::Abort))
             }
-            Ok(Settlement::Failed { message }) => {
+            Ok(Settlement::Failed(thrown)) => {
                 self.approval_operations.record(Status::Error);
-                result.error = Some(ToolFailure {
-                    code: "TOOL_FAILED".into(),
-                    message,
-                });
-                None
+                let next = self.finish_local_tool(slot, ToolSettlementOutcome::Fault(thrown.of_body()))?;
+                return self.issue_action(step, next);
             }
             Err(clarification::Fault::WrongRequest) => return Err(Fault::CompletionOrder),
             Err(clarification::Fault::InvalidAnswer { response, message }) => {

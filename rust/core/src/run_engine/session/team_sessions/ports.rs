@@ -1,6 +1,6 @@
 //! Keep a session's public views on its team-owned Rust state.
 use super::{JsonTeamSessions, MemberId};
-use crate::run_engine::{Fault, wire::WireFault};
+use crate::run_engine::{Fault, image_text, wire::WireFault};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
@@ -11,6 +11,7 @@ impl SharedTeam {
     where
         E: From<WireFault>,
     {
+        image_text::idle()?;
         let team = self.0.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
         read(&team)
     }
@@ -19,6 +20,7 @@ impl SharedTeam {
     where
         E: From<WireFault>,
     {
+        image_text::idle()?;
         let mut team = self.0.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
         write(&mut team)
     }

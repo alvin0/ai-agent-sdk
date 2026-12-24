@@ -1,7 +1,7 @@
 //! Session configuration follows the public getter and callback order. Keep
 //! repeated owner.options and runtimeLimits reads live across callback calls.
 use super::{Js, JsResult, Run};
-use crate::js_glue::Type;
+use crate::js_glue::{Type, image_retention_options::engine_images, request_facts};
 impl<J: Js> Run<J> {
     pub(super) fn session_config(&self) -> JsResult<J> {
         let j = self.js;
@@ -13,19 +13,22 @@ impl<J: Js> Run<J> {
         let limits = || j.get_static(&owner, "runtimeLimits");
         let limit = |key| j.get_static(&limits()?, key);
 
-        let [provider, model, memory] =
-            j.read_slots(&j.get_static(&owner, "definition")?, ["provider", "model", "memory"])?;
+        let [provider, model, memory, mode, modalities] = j.read_slots(
+            &j.get_static(&owner, "definition")?,
+            ["provider", "model", "memory", "mode", "inputModalities"],
+        )?;
         let mut fields = vec![
             ("provider", provider),
             ("model", model),
-            ("mode", j.get_static(&j.get_static(&owner, "definition")?, "mode")?),
+            ("mode", mode),
+            ("projectInputs", j.boolean(!j.nullish(&modalities))),
             (
                 "lifecycle",
                 j.opt_get_static(&j.get_static(&state, "lifecycle")?, "metadata")?,
             ),
             ("lifecycleResumed", j.get_static(&state, "resumed")?),
             ("maxTurns", exec("maxTurns")?),
-            ("guardLimits", self.host("runGuardLimits", &[limits()?])?),
+            ("guardLimits", request_facts::guards(j, &limits()?)?),
             ("maxTurnDurationMs", exec("maxTurnDurationMs")?),
             ("finalizeSteps", exec("finalizeSteps")?),
             (
@@ -76,6 +79,11 @@ impl<J: Js> Run<J> {
             ),
             ("maxTotalTokens", exec("maxTotalTokens")?),
             (
+                "finalReportReserveTokens",
+                j.get_static(&j.get_static(owner, "runtimeLimits")?, "finalReportReserveTokens")?,
+            ),
+            ("ledgerLimits", option("ledgerLimits")?),
+            (
                 "usagePolicy",
                 if j.is_undefined(&option("usagePolicy")?) {
                     j.undefined()
@@ -106,13 +114,15 @@ impl<J: Js> Run<J> {
             ("memory", memory),
             ("initializedAt", j.get_static(&self.host("runStamp", &[])?, "at")?),
             ("historyLimits", option("historyLimits")?),
-            (
-                "keepLatestImages",
-                j.opt_get_static(&option("imageRetention")?, "keepLatest")?,
-            ),
-            ("dropPrunedImages", exec("dropPrunedImages")?),
+            ("images", self.images(&option("imageRetention")?)?),
             ("modelLimits", Self::model_limits(j, owner, execution)?),
         ])
+    }
+    fn images(&self, policy: &J::Value) -> JsResult<J> {
+        if self.js.nullish(policy) {
+            return Ok(self.js.undefined());
+        }
+        engine_images(self.js, policy, &self.host("imagePlaceholderHandle", &[])?)
     }
     fn model_limits(j: J, owner: &J::Value, execution: &J::Value) -> JsResult<J> {
         let limit = |key| j.get_static(&j.get_static(owner, "runtimeLimits")?, key);

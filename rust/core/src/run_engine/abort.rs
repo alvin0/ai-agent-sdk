@@ -3,7 +3,7 @@ use super::{AgentRun, Fault, Phase, Reason, Step, report};
 
 impl AgentRun {
     pub fn abort(&mut self) -> Result<Step, Fault> {
-        self.abort_started_model(false)
+        self.abort_started_model(Step::default(), false)
     }
 
     pub(super) fn abort_before_model_dispatch(&mut self) -> Result<Step, Fault> {
@@ -16,11 +16,10 @@ impl AgentRun {
         Ok(self.publish(step))
     }
 
-    pub(super) fn abort_started_model(&mut self, model_started: bool) -> Result<Step, Fault> {
+    pub(super) fn abort_started_model(&mut self, mut step: Step, model_started: bool) -> Result<Step, Fault> {
         if matches!(self.phase, Phase::Finished) {
             return Err(Fault::Finished);
         }
-        let mut step = Step::default();
         self.record_hook(report::Status::Aborted);
         self.abort_clarification(&mut step);
         self.abort_tools(&mut step)?;

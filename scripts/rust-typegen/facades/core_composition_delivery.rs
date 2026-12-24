@@ -789,6 +789,25 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
         bind_runtime: false,
         family: "compositionExporterPreflight",
         slots: &[
+            core_composition_shapes::Slot::Text("define"),
+            core_composition_shapes::Slot::Value("definition"),
+            core_composition_shapes::Slot::Value("hooks"),
+        ],
+    }
+    .emit(
+        module,
+        "defineExporter",
+        &[],
+        Signature::new(
+            vec![Parameter::required("definition", named("unknown"))],
+            named("ObservationExporterPlugin"),
+        ),
+    );
+    Call::Packet {
+        loader: "requireCompositionRuntime",
+        bind_runtime: false,
+        family: "compositionExporterPreflight",
+        slots: &[
             core_composition_shapes::Slot::Text("metadata"),
             core_composition_shapes::Slot::Value("source"),
             core_composition_shapes::Slot::Value("hooks"),
@@ -2047,20 +2066,7 @@ pub(in crate::facades) fn emit_composition_delivery_checkpoint_policy(module: &m
 }
 
 pub(in crate::facades) fn emit_composition_exporter_definition(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(module, false, &[Val("objectValue")], "../common/data.ts");
-    link(module, false, &[Val("invalidPreflight")], "../common/errors.ts");
-    link(
-        module,
-        false,
-        &[Val("captureExporter"), Val("exporterMetadata")],
-        "./preflight.ts",
-    );
+    link(module, false, &[Val("defineExporter")], "./preflight.ts");
     link(
         module,
         false,
@@ -2071,9 +2077,10 @@ pub(in crate::facades) fn emit_composition_exporter_definition(module: &mut Modu
         "./types.ts",
     );
     module.module_docs(&["Create a frozen execution view of an exporter definition."]);
-    core_composition_shapes::guarded_author(
+    Call::Forward("defineExporter").emit(
         module,
         "defineObservationExporter",
+        &[],
         Signature::new(
             vec![Parameter::required(
                 "definition",
@@ -2081,8 +2088,5 @@ pub(in crate::facades) fn emit_composition_exporter_definition(module: &mut Modu
             )],
             named("ObservationExporterPlugin"),
         ),
-        "requireCompositionRuntime",
-        ("objectValue", "exporterMetadata", "captureExporter"),
-        "invalidPreflight",
     );
 }

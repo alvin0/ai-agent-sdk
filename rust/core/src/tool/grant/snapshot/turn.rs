@@ -93,7 +93,7 @@ const INLINE: &[&str] = &[
     "lifecycleScope",
 ];
 
-fn positive(value: &Value) -> bool {
+pub(crate) fn positive(value: &Value) -> bool {
     value.as_u64().is_some_and(|v| (1..=9_007_199_254_740_991).contains(&v))
 }
 fn timer(value: &Value) -> bool {
@@ -206,7 +206,7 @@ pub(super) fn admit(input: &Input, root: &Node) -> Result<Value, Fault> {
         .is_some_and(|v| v == "json_schema");
     if !JsonSession::admits_mode(
         [mode == "deep", mode == "deep-human-in-loop", mode == "basic"],
-        [ask, true, structured],
+        [ask, true],
     ) || root.get("lifecycleScope").is_some()
         || root
             .get("lifecycleHooks")

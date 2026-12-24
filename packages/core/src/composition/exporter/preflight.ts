@@ -8,6 +8,9 @@ export interface ExporterIdentityPlan {
   readonly registrations: readonly ExporterRegistrationMetadata[];
 }
 const hooks = { arrayData, capturedMethod, capturedOptionalMethod, objectValue, ownData, AgentRuntimeConstructionError, checkPreflightAbort, invalidPreflight, OBSERVATION_EXPORTER_API_VERSION }
+export function defineExporter(definition: unknown): ObservationExporterPlugin {
+  return requireCompositionRuntime().coreJsGlue('compositionExporterPreflight', ['define', definition, hooks]) as ObservationExporterPlugin
+}
 export function exporterMetadata(source: object): ExporterMetadata {
   return requireCompositionRuntime().coreJsGlue('compositionExporterPreflight', ['metadata', source, hooks, undefined, undefined]) as ExporterMetadata
 }

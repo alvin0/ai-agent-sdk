@@ -3,6 +3,8 @@
 use super::{Fields, Module};
 
 enum Body {
+    /// Commands of members, with values from user code.
+    Replies,
     Value,
     Packet(Fields),
 }
@@ -23,7 +25,7 @@ const CALLS: &[Call] = &[
         "apply",
         "applyTeam",
         &[("commands", "Command[]")],
-        Value,
+        Replies,
         Read("Update"),
     ),
     Call(
@@ -144,7 +146,7 @@ const CALLS: &[Call] = &[
             ("invocation", "invocation"),
             ("stamp", "runStamp()"),
         ]),
-        Join("JoinSettlement", "closing"),
+        Join("JoinSettlement", "settlement"),
     ),
     Call(
         "Join",
@@ -152,7 +154,7 @@ const CALLS: &[Call] = &[
         "confirmJoin",
         &[("invocation", "number")],
         Packet(&[("kind", "'closed'"), ("invocation", "invocation")]),
-        Join("JoinSettlement", "closed"),
+        Join("JoinSettlement", "settlement"),
     ),
     Call(
         "LinkedTeam",
@@ -237,9 +239,10 @@ pub(super) fn emit(m: &mut Module) {
     );
     m.import(
         "import",
-        &["joinPublication", "closingPublication", "closedPublication"],
+        &["joinPublication", "settlementPublication"],
         "./run-team-publication.ts",
     );
+    m.import("import", &["encodeCommands", "type Refuse"], "./run-channels.ts");
     m.import("import", &["runStamp"], "./run-engine-model.ts");
     m.import("import", &["bindSetupReceipts"], "./run-team-setup-batch.ts");
     m.line("type Stamp = ReturnType<typeof runStamp>");
@@ -260,9 +263,14 @@ pub(super) fn emit(m: &mut Module) {
         for (key, ty) in *params {
             signature.push_str(&format!(", {key}: {ty}"));
         }
+        let (encode, refuse) = if matches!(body, Replies) {
+            signature.push_str(", refuse: Refuse");
+            ("encodeCommands", ", refuse")
+        } else {
+            ("JSON.stringify", "")
+        };
         let request = match body {
-
-            Value => params[0].0.to_string(),
+            Replies | Value => params[0].0.to_string(),
             Packet(fields) => {
                 let items = fields
                     .iter()
@@ -280,7 +288,7 @@ pub(super) fn emit(m: &mut Module) {
             }
         };
         m.line(&format!("export function {name}({signature}) {{"));
-        let call = format!("engine.{method}(JSON.stringify({request}))");
+        let call = format!("engine.{method}({encode}({request}{refuse}))");
         match reply {
             Batch(_) => unreachable!(),
             Raw => m.line(&format!("  return {call}")),

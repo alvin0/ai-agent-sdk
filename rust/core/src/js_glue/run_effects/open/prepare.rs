@@ -1,5 +1,5 @@
 use super::{Catalog, Features, Js, JsResult, Open, Request};
-use crate::js_glue::callback::member;
+use crate::js_glue::{callback::member, request_facts};
 impl<J: Js> Open<J> {
     pub(super) fn catalog(&self, pinned: J::Value) -> JsResult<J, Catalog<J::Value>> {
         let js = self.js;
@@ -44,7 +44,7 @@ impl<J: Js> Open<J> {
             &[
                 self.options.clone(),
                 system.clone(),
-                all.clone(),
+                request_facts::tools(js, &all)?,
                 js.get_static(scope, "signal")?,
             ],
         )?;
@@ -166,7 +166,10 @@ impl<J: Js> Open<J> {
             set("structuredOutput", js.boolean(true))?;
         }
         set("requestLimit", js.get_static(catalog_host, "limit")?)?;
-        js.spread(&command, self.call("turnFlags", std::slice::from_ref(&self.options))?)?;
+        js.extend(
+            &command,
+            &request_facts::tool_flags(js, [&self.options, &self.options])?,
+        )?;
 
         Ok(command)
     }
@@ -182,10 +185,16 @@ impl<J: Js> Open<J> {
         } else {
             js.undefined()
         };
+        let trace = js.get_static(&self.options, "trace")?;
+        let agent = js.opt_get_static(&trace, "agentId")?;
+        let agent = if js.nullish(&agent) { js.string("agent") } else { agent };
         js.set_static(
             command,
             "traceDetails",
-            &self.call("turnTrace", &[self.options.clone(), system, forced, schemas, surface])?,
+            &self.call(
+                "turnTrace",
+                &[self.options.clone(), system, forced, schemas, surface, agent],
+            )?,
         )?;
         Ok(())
     }

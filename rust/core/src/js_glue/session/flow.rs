@@ -1,6 +1,6 @@
 //! Session operations. All live values retained between transitions belong to
 //! JS objects bound to the callback, never to a Rust closure or global.
-use crate::js_glue::{Js, JsResult};
+use crate::js_glue::{Js, JsResult, Type};
 
 struct Launch<V> {
     invocation: V,
@@ -28,6 +28,7 @@ mod catalog;
 mod command;
 mod drive;
 mod entry;
+mod failure;
 mod finish;
 mod join;
 mod launch;
@@ -241,13 +242,18 @@ impl<J: Js> Flow<J> {
                 ])?],
             )?
         };
+        let commentary = js.get_static(&definition, "commentary")?;
         js.call_static(
             &self.runtime,
             "composeSessionSystem",
             &[
                 base,
                 js.get_static(profile, "mode")?,
-                js.get_static(&definition, "commentary")?,
+                if js.type_of(&commentary) == Type::String {
+                    commentary
+                } else {
+                    js.string("")
+                },
                 if owned { js.undefined() } else { instructions },
             ],
         )

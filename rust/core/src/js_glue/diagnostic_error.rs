@@ -58,7 +58,7 @@ fn own_data<J: Js>(js: J, value: J::Value, key: J::Value) -> J::Value {
     contain(js, result, js.undefined())
 }
 
-fn message<J: Js>(js: J, error: J::Value) -> J::Value {
+pub(super) fn message<J: Js>(js: J, error: J::Value) -> J::Value {
     let result = callback::call_sync(js, "messageOf", || {
         let source = if js.is_instance(&error, &js.global_value("Error")?)? {
             js.get_static(&error, "message")?

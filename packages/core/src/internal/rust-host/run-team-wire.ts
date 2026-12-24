@@ -52,11 +52,13 @@ export interface JoinStep {
   deadline?: import('./host-executor.ts').WireAction
 }
 export interface JoinPublication {
+  order: ('timeline' | 'event')[]
   step: JoinStep
   event?: TeamTimelineEvent
   timeline?: TeamTimelineEvent[]
 }
 export interface JoinSettlement {
+  order: ('progress' | 'timeline' | 'removed' | 'members' | 'wakeLead')[]
   error?: string
   cancel?: 'wrapped' | 'original'
   members: number[]
@@ -166,6 +168,7 @@ export interface LocalAdmission extends Admission {
   timeline?: AgentTeamEvent[]
 }
 export interface Update extends LocalWakes {
+  order: ('admissions' | 'timeline' | 'progress' | 'members' | 'woken' | 'redirects' | 'wake' | 'ready')[]
   admissions?: HostAdmission[]
   progress?: ProgressAction[]
   timeline?: AgentTeamEvent[]

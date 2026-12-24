@@ -1,9 +1,11 @@
 //! The run owns accounting facts and renders its public terminal record once.
 mod delivery;
+mod ledger;
 mod operations;
 mod projection;
 pub(super) mod transport;
 pub(super) use delivery::{Delivery, DeliveryBoundary, DeliveryMode};
+pub(super) use ledger::{Caps, Ledger, ToolCap};
 pub(super) use operations::{OperationCounts, OperationTally};
 pub(in crate::run_engine) use projection::call_budget;
 use projection::{budget, estimated_totals};
@@ -88,6 +90,18 @@ pub(super) struct AttemptRecord {
     reported: UsageCounters,
     #[serde(flatten)]
     extra: Map<String, Value>,
+}
+
+impl ModelRecord {
+    /// The record as a run reports it. The text of an error stays with the
+    /// call that failed.
+    pub(super) fn reported(mut self) -> Self {
+        let rows = self.attempts.iter_mut().map(|row| &mut row.extra);
+        for error in rows.chain([&mut self.extra]).filter_map(|extra| extra.get_mut("error")) {
+            *error = crate::accounting::terminal::safe_record_error(error);
+        }
+        self
+    }
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -271,9 +285,17 @@ pub(super) fn usage_diagnostics(
         .collect::<Vec<_>>();
     // Match every recorded model error before projecting the terminal reason.
     // Unmatched provider diagnostics would otherwise follow the run failure.
-    errors.extend(calls.iter().filter_map(model_error).map(|code| json!({ "code": code })));
+    // An attempt adds its own error after the one of its call.
+    for call in calls {
+        let rows = call.attempts.iter().map(|row| &row.extra);
+        let found = [&call.extra]
+            .into_iter()
+            .chain(rows)
+            .filter_map(|extra| extra.get("error"));
+        errors.extend(found.map(|error| json!({ "code": error.get("code") })));
+    }
     if let super::Reason::Error { failure } = reason {
-        errors.push(json!({ "code": failure.code }));
+        errors.push(failure.diagnostic());
     }
     if let Some(code) = caller_abort {
         errors.push(json!({ "code": code }));

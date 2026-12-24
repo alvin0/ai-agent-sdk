@@ -148,16 +148,11 @@ impl JsonSession {
         if self.prune_history(&request)? {
             estimate = self.request_estimate(&request)?;
         }
-        let Some(plan) = self.compaction_plan(&request, estimate)? else {
+        let Some(plan) = self.compaction_plan(&request, &estimate)? else {
             return encode(&Option::<SummaryRequest>::None);
         };
         // The plan selects a prefix of this exact surface, including replacements.
-        let memory = self.compaction_memory(&request.id)?;
-        let selected_messages = memory
-            .iter()
-            .chain(self.log.surface().take(plan.shadowed().len()).map(|row| row.message))
-            .collect::<Vec<_>>();
-        let summary_request = SummaryRequest::new(&selected_messages, &request, instructions)?;
+        let summary_request = SummaryRequest::new(&estimate.selected(&plan), &request, instructions)?;
         let request_bytes = summary_request.width();
         let attempt = Attempt {
             id: request.id.clone(),
@@ -329,7 +324,7 @@ impl JsonSession {
             if let Some(observer) = &mut active.observation {
                 observer.merge_maintenance_model(&report);
             }
-            active.model_calls.push(report);
+            active.model_calls.push(report.reported());
         }
     }
 
@@ -366,7 +361,7 @@ impl JsonSession {
         at: &str,
     ) -> Result<Checkpoint, WireFault> {
         let message = checkpoint_message(&id, &summary.summary);
-        let size = compaction_cost::measure(None, &[&message], &[]).map_err(cost_fault)?;
+        let size = compaction_cost::measure(None, std::slice::from_ref(&message), &[]).map_err(cost_fault)?;
         let checkpoint_tokens = size.get(1).copied().ok_or(invalid_plan())?;
         let replacement = Replacement::explicit(plan.shadowed().to_vec()).map_err(|_| invalid_plan())?;
         let checkpoint = plan.commit(id, summary, checkpoint_tokens).map_err(plan_fault)?;

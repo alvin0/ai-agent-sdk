@@ -390,7 +390,7 @@ pub(super) fn span_facts<'a>(step: &'a Step, (at, events): (&'a str, &'a [Event]
     SpanFacts {
         at,
         effects: &step.effects,
-        model: step.model.as_ref(),
+        model: step.model.as_ref().filter(|_| !step.unvalidated),
         assistant,
         marker_reply: step.marker_reply,
         host_failure: step.host_failure.as_ref(),

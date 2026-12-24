@@ -1,5 +1,6 @@
 //! First pull acquires the turn. Only an acknowledgement of the whole
 //! publication advances the engine. A dropped batch takes the abort path.
+use super::super::TEARDOWN_MS;
 use super::{Js, JsResult, Open};
 use crate::js_glue::promise::{Scope, promise};
 
@@ -252,7 +253,7 @@ impl<J: Js> Turn<J> {
         if js.truthy(&js.get_static(&interrupt, "teardownExpired")?) {
             let mut limit = self.host.option("teardownTimeoutMs")?;
             if js.nullish(&limit) {
-                limit = self.port("defaultTeardownMs")?;
+                limit = js.number(TEARDOWN_MS);
             }
             let text = js.call_static(
                 &js.array(&[

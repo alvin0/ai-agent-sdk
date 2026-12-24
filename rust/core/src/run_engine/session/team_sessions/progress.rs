@@ -71,7 +71,7 @@ impl Stop {
 }
 
 #[derive(Clone, Copy, Deserialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+#[serde(default, rename_all = "camelCase")]
 pub(super) struct Limits {
     min_interval_ms: u32,
     max_interval_ms: u32,

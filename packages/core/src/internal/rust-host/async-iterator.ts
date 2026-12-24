@@ -9,7 +9,6 @@ export async function runHostEffect<T>(
   capability: string,
   run: () => PromiseLike<T>,
   effects: ReadonlyMap<string, RustCallback>,
-  rehydrateUnhandledError?: (error: unknown) => unknown,
 ): Promise<T> {
   let result!: T
   const callbacks = new Map(effects)
@@ -18,6 +17,6 @@ export async function runHostEffect<T>(
     return null
   })
   const task = requireRustRuntime().observationTask(operation, JSON.stringify(numberFact(deadline)))
-  await runRustTask(task, createRustHost({ callbacks }), rehydrateUnhandledError === undefined ? {} : { rehydrateUnhandledError })
+  await runRustTask(task, createRustHost({ callbacks }), {})
   return result
 }

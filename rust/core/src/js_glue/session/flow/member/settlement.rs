@@ -1,5 +1,5 @@
 use super::{Flow, Invocation, Js, JsResult, Request, Run, Worker};
-use crate::js_glue::promise::Scope;
+use crate::js_glue::{promise::Scope, session::flow::failure};
 
 impl<J: Js> Flow<J> {
     pub(super) async fn settle_worker(
@@ -170,14 +170,10 @@ impl<J: Js> Flow<J> {
         let response = self.h("freezePacket", &[js.get_static(&result, "response")?])?;
         js.set_static(c, "response", &response)?;
         js.set_static(c, "accepted", &js.boolean(true))?;
-        self.h(
-            "checkRunPublication",
-            &[
-                result,
-                response.clone(),
-                js.get_static(&js.get_static(c, "effects")?, "errors")?,
-            ],
-        )?;
+        if let Some(found) = failure::found(js, &result)? {
+            let errors = js.get_static(&js.get_static(c, "effects")?, "errors")?;
+            return Err(js.throw(failure::error(js, &self.host, [&found, &response, &errors])?));
+        }
         if let Err(e) = js.call_labeled(
             &js.get_static(c, "signal")?,
             ("throwIfAborted", "signal.throwIfAborted"),
@@ -194,6 +190,6 @@ impl<J: Js> Flow<J> {
         }
         let cause = js.caught(e)?;
         let report = js.get_static(&js.get_static(c, "response")?, "report")?;
-        Err(js.throw(self.h("reportedFailure", &[cause, report])?))
+        Err(js.throw(failure::reported(js, &self.host, cause, report)?))
     }
 }

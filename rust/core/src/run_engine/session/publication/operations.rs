@@ -73,12 +73,15 @@ impl Publication<'_> {
     pub(in crate::run_engine::session) fn worker_terminal(
         &self,
     ) -> Option<super::super::managed_members::WorkerTerminal> {
-        self.response.as_ref().map(Response::worker_terminal).or_else(|| {
+        let fault = self.failure.as_ref();
+        let ended = self.response.as_ref();
+        ended.map(|response| response.worker_terminal(fault)).or_else(|| {
             let failure = self.admission_failure.as_ref()?;
             Some(super::super::managed_members::WorkerTerminal {
                 reason: crate::run_engine::Reason::Error {
                     failure: crate::run_engine::ModelFailure::local(failure.code, failure.message.clone()),
                 },
+                error: None,
                 text: String::new(),
                 completed: false,
                 yielded: false,

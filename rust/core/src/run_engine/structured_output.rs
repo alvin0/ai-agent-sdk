@@ -71,8 +71,17 @@ impl ModelStage {
 }
 
 impl AgentRun {
+    /// A run with a structured answer works in one stage and answers in another.
+    /// More work can follow an answer, and then the work stage is back.
+    pub(super) fn start_stage(&mut self, callable_tools: bool) {
+        self.work_stage = ModelStage::new(true, callable_tools);
+        self.model_stage = self.work_stage;
+    }
+
     pub(super) fn finish_structured_process(&mut self, step: &mut Step) -> Result<(), Fault> {
         self.model_stage = ModelStage::Final;
+        // A reminder asks the model to use its tools well. This request has none.
+        self.pending_token_reminder = None;
         let message = self.message(
             "user",
             vec![ContentBlock {

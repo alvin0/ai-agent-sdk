@@ -5,7 +5,7 @@ import { requireRustRuntime } from '../../internal/rust-runtime/index.ts'
 /** Single-consumer, non-blocking producer buffer for public run events. */
 export class RunEventBuffer<T> {
   private readonly state: Pick<RunEventBuffer<T>, 'push' | 'close' | 'fail' | 'stop' | 'take'>
-  constructor(maxEvents: number = 100000, maxBytes: number = 16777216) { this.state = requireRustRuntime().coreJsGlue('runEventBuffer', [maxEvents, maxBytes, AgentSdkError]) as typeof this.state }
+  constructor(maxEvents?: number, maxBytes?: number) { this.state = requireRustRuntime().coreJsGlue('runEventBuffer', [maxEvents, maxBytes, AgentSdkError]) as typeof this.state }
   push(value: T): void { this.state.push(value) }
   close(): void { this.state.close() }
   fail(error: unknown): void { this.state.fail(error) }

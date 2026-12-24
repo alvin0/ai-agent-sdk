@@ -40,7 +40,9 @@ pub(super) fn open<J: Js>(js: J, attached: bool) -> JsResult<J> {
         };
         // Untagged deliveries are successful reads. Avoid decoding a string per chunk.
         if js.is_undefined(&op) {
-            if !state.closed.get() {
+            if state.closed.get() {
+                js.write_slot(&cursor.host, "late", &value)?;
+            } else {
                 cursor.wake("read", value)?;
             }
         } else {
@@ -106,17 +108,13 @@ impl<J: Js> Pull<'_, J> {
             return self.start(value);
         }
         if s.closed.get() {
+            if op == "error" {
+                self.fail_late(value)?;
+            }
             return Ok(());
         }
         match op {
-            "close" => {
-                s.closed.set(true);
-                j.write_slot(&self.host, "interrupted", &value)?;
-                j.write_slot(&self.host, "buffered", &j.undefined())?;
-                if s.waiting.get() {
-                    self.finish(self.current.clone(), true, Some(value))?;
-                }
-            }
+            "close" => return self.close(value),
             "read" | "error" => {
                 return self.wake(op, value);
             }
@@ -135,6 +133,29 @@ impl<J: Js> Pull<'_, J> {
                 return self.finish(value, false, None);
             }
             _ => (),
+        }
+        Ok(())
+    }
+    fn fail_late(&self, error: J::Value) -> JsResult<J, ()> {
+        let late = self.js.record_static(&[("error", error)])?;
+        self.js.write_slot(&self.host, "late", &late)
+    }
+    /// The chunks of an open pull stay with the host for the interruption. The
+    /// iterator still owes the reply to its last read.
+    fn close(&self, reason: J::Value) -> JsResult<J, ()> {
+        let j = self.js;
+        self.state.closed.set(true);
+        j.write_slot(&self.host, "interrupted", &reason)?;
+        let buffered = j.get_static(&self.host, "buffered")?;
+        j.write_slot(&self.host, "buffered", &j.undefined())?;
+        match self.state.read.get() {
+            Read::Value => j.write_slot(&self.host, "late", &buffered)?,
+            Read::Error => self.fail_late(buffered)?,
+            Read::Idle | Read::Pending => (),
+        }
+        if self.state.waiting.get() {
+            j.write_slot(&self.host, "unread", &j.get_static(&self.current, "chunks")?)?;
+            self.finish(self.current.clone(), true, Some(reason))?;
         }
         Ok(())
     }

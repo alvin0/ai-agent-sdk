@@ -7,6 +7,7 @@ impl JsonTeamSessions {
         let protected = crate::js_json_utf16::encode(input);
         let packets = serde_json::from_str(&protected).map_err(WireFault::Input)?;
         let commands = self.decode_commands(packets)?;
+        let replied = !commands.is_empty();
         let staged = self.0.managed.as_ref().is_some_and(|m| m.live_settlement());
         let mut output = String::from("{\"members\":[");
         let mut ready = Vec::new();
@@ -23,8 +24,8 @@ impl JsonTeamSessions {
             ready.extend(self.settle_command(member, Some((outcome, stamp)))?);
             ready.append(&mut self.0.newly_ready);
         }
-        self.write_wait_wakes(&mut output, &mut ready)?;
-        self.write_update(&mut output, ready)?;
+        let woken = self.write_wait_wakes(&mut output, &mut ready)?;
+        self.write_update(&mut output, &ready, [replied, woken])?;
         Ok(crate::js_json_utf16::decode_with(output, true))
     }
 }

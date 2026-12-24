@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 
-const DEFAULT_CODES: &[&str] = &["EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"];
+pub(crate) const DEFAULT_CODES: &[&str] = &["EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"];
 const MAX_TIMER: f64 = 2_147_483_647.0;
 
 pub(super) fn retry(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {

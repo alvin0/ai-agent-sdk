@@ -136,7 +136,7 @@ pub(super) fn emit(m: &mut Module) {
             ));
         }
         if matches!(timer, Wait) {
-            m.line("  const deadline = AbortSignal.timeout(Math.max(1, Math.round(ms)))");
+            m.line("  const deadline = AbortSignal.timeout(ms)");
         }
         if !matches!(timer, Worker) {
             m.line("  const local = new AbortController()");

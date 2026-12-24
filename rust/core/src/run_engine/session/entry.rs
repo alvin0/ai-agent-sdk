@@ -4,11 +4,10 @@ use super::{
     host_access::{Opening, config::Open, leases},
 };
 use crate::{
-    agent_definition::session_options::{admit_limits, known_limit},
+    agent_definition::session_options::admit_limits,
     entry_snapshot::{Node, Snapshot},
     io::bridge::policy::Fault,
     js_json_utf16,
-    tool::grant::snapshot::turn::{HOOKS, LIFECYCLE, valid_guards},
 };
 use serde_json::{Value, json};
 
@@ -16,7 +15,10 @@ use serde::{Deserialize, Serialize};
 
 mod launch;
 mod managed_open;
+mod support;
 use crate::run_engine::host_executor::{HostAction, HostOperation};
+
+use support::{Support, supports};
 
 type Input = Snapshot<Purpose>;
 
@@ -68,11 +70,8 @@ struct Invocation {
     programs: bool,
     broker: bool,
     input: bool,
-    format: Option<String>,
-    supported: bool,
+    supported: Support,
     dynamic: bool,
-    placeholder: bool,
-    standard: bool,
     deep: bool,
 }
 
@@ -111,7 +110,7 @@ struct Strict {
 struct Grant<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     open: Option<Open<'a>>,
-    reusable: Option<Value>,
+    reusable: bool,
     run: RunBinding,
     history: bool,
     memory: bool,
@@ -119,55 +118,6 @@ struct Grant<'a> {
     track: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     strict_input: Option<Strict>,
-}
-
-fn supports(input: &Input, root: &Node) -> bool {
-    let field = |key| input.resolve(root.get(key));
-    let lifecycle = |source: &Node| {
-        source
-            .own_keys()
-            .all(|key| LIFECYCLE.contains(&key) && input.resolve(source.get(key)).is_some_and(|v| v.length().is_some()))
-    };
-    if let Some(u) = field("usagePolicy") {
-        if u.get("onMissing").and_then(Value::as_str) == Some("estimate") {
-            let Some(estimator) = input.resolve(u.get("estimator")) else {
-                return false;
-            };
-            if !estimator.get("estimate").is_some_and(Value::is_object)
-                || !estimator
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .is_some_and(|v| !v.trim().is_empty())
-            {
-                return false;
-            }
-        }
-        if u.get("estimateTimeoutMs")
-            .is_some_and(|v| !v.as_u64().is_some_and(|t| (1..=2_147_483_647).contains(&t)))
-        {
-            return false;
-        }
-    }
-    if let Some(trace) = field("trace") {
-        for (key, size) in [("traceId", 32), ("parentSpanId", 16)] {
-            let valid =
-                |s: &str| s.len() == size && s.bytes().all(|b| b.is_ascii_hexdigit()) && s.bytes().any(|b| b != b'0');
-            if trace.get(key).is_some_and(|v| !v.as_str().is_some_and(valid)) {
-                return false;
-            }
-        }
-    }
-    field("runtimeLimits").is_none_or(|n| n.own_keys().all(known_limit) && valid_guards(n))
-        && field("hooks").is_none_or(|n| n.own_keys().all(|k| HOOKS.contains(&k)))
-        && field("lifecycleHooks").is_none_or(|n| {
-            if n.length().is_some() {
-                n.items().all(|v| input.resolve(v).is_some_and(lifecycle))
-            } else {
-                lifecycle(n)
-            }
-        })
-        && root.get("ledgerLimits").is_none()
-        && (root.get("imageRetention").is_none() || root.get("history").is_none() && root.get("team").is_none())
 }
 
 // Fold the changing facts into the existing admission. The session profile
@@ -196,7 +146,7 @@ fn invocation(f: &Invocation, root: &Node, launch: Option<launch::Launch>) -> Ru
         memory: leases::storage_lease([f.storage, f.bound]),
         tracker: leases::observer([f.tracker, f.tracking]),
         success: Settlement {
-            caller: f.runtime && f.lifecycle,
+            caller: f.lifecycle,
             pending: leases::cleanup_failure([false]),
             published: leases::cleanup_failure([true]),
             aborted: "report",
@@ -206,7 +156,7 @@ fn invocation(f: &Invocation, root: &Node, launch: Option<launch::Launch>) -> Ru
     }
 }
 
-fn admission(supported: bool, f: &Invocation, root: &Node) -> Result<String, Fault> {
+fn admission(permitted: bool, f: &Invocation, root: &Node) -> Result<String, Fault> {
     let launch = match launch::Entry(f).resume(root.get("onEvent").is_some()) {
         HostAction::Throw(()) => {
             let fault = if f.compact { "compact" } else { "busy" };
@@ -216,7 +166,16 @@ fn admission(supported: bool, f: &Invocation, root: &Node) -> Result<String, Fau
         HostAction::Effect(action) => Some(action),
     };
     let mut run = invocation(f, root, launch);
-    if !supported || f.closed || f.foreign || f.sealed || !f.existing && f.running {
+    if f.closed || f.foreign || f.sealed || !f.existing && f.running {
+        return Ok(Value::Null.to_string());
+    }
+    // A run reports an option that breaks a public rule in the way it reports
+    // a busy session: a promise rejects and a stream throws.
+    let supported = match f.supported.check() {
+        Ok(supported) => supported,
+        Err(fault) => return Ok(json!({"busy":{"kind":fault.name,"message":fault.message}}).to_string()),
+    };
+    if !supported || !permitted {
         return Ok(Value::Null.to_string());
     }
     let strict = |key| root.get(key).is_some_and(|v| v == "strict");
@@ -228,7 +187,8 @@ fn admission(supported: bool, f: &Invocation, root: &Node) -> Result<String, Fau
     }
     // A successful open with no one-time attachments can issue the
     // same idle lease as a subsequent empty method call. The host binds
-    // it only after construction succeeds, to the new session identity.
+    // it only after construction succeeds, to the new session identity, and
+    // repeats it only while that session is idle.
     let shared_memory = !f.existing && f.memory_instance && f.memory_identity;
     let reusable = (f.existing || f.open.is_some() && !f.history && !shared_memory && !f.external)
         && !f.runtime
@@ -241,12 +201,7 @@ fn admission(supported: bool, f: &Invocation, root: &Node) -> Result<String, Fau
         && root.own_keys().next().is_none();
     serde_json::to_string(&Grant {
         open,
-        // Match a live host lease against this exact shape. Option and
-        // session identities are capabilities and never enter JSON.
-        reusable: reusable.then(|| {
-            json!({"keys":0,"closed":false,"foreign":false,"sealed":false,
-            "active":false,"observer":false,"runtime":false,"overlay":false,"dynamic":false})
-        }),
+        reusable,
         run,
         history: !f.existing && f.history,
         memory: shared_memory,
@@ -258,17 +213,13 @@ fn admission(supported: bool, f: &Invocation, root: &Node) -> Result<String, Fau
 }
 
 impl Invocation {
-    fn permits(&self, structured: bool) -> bool {
+    fn permits(&self) -> bool {
         let mode = self.mode.as_str();
         let basic = mode == "basic";
         let ask = self.broker && !basic && self.input;
         !self.dynamic
-            && (!self.placeholder || self.standard)
             && (basic || !self.broker || ask)
-            && JsonSession::admits_mode(
-                [mode == "deep", mode == "deep-human-in-loop", basic],
-                [ask, self.deep, structured],
-            )
+            && JsonSession::admits_mode([mode == "deep", mode == "deep-human-in-loop", basic], [ask, self.deep])
     }
 }
 
@@ -281,37 +232,11 @@ fn admit(input: &Input) -> Result<String, Fault> {
     }
     if let Purpose::Member(facts) = &input.purpose {
         // Team preflight has no invocation graph and creates no lease.
-        return Ok(
-            (supports(input, root) && facts.permits(facts.format.as_deref() == Some("json_schema"))).to_string(),
-        );
+        let supported = supports(input, root)? && facts.permits();
+        return Ok(supported.to_string());
     }
     if let Purpose::Invocation(facts) = &input.purpose {
-        let format = root.get("outputFormat").filter(|v| !v.is_null());
-        let structured = if format.is_some() {
-            input
-                .resolve(format)
-                .and_then(|n| n.get("type"))
-                .and_then(Value::as_str)
-                == Some("json_schema")
-        } else {
-            facts.format.as_deref() == Some("json_schema")
-        };
-        let supported = facts.supported
-            && facts.permits(structured)
-            && root.own_keys().all(|k| {
-                matches!(
-                    k,
-                    "signal"
-                        | "model"
-                        | "maxTokens"
-                        | "onEvent"
-                        | "outputFormat"
-                        | "imagePolicy"
-                        | "documentPolicy"
-                        | "validateOutput"
-                )
-            });
-        return admission(supported, facts, root);
+        return admission(facts.permits(), facts, root);
     }
     if matches!(input.purpose, Purpose::ManagedTeam) {
         return super::team_sessions::admit_team(input, root).map(|receipt| receipt.to_string());
@@ -330,7 +255,8 @@ fn admit(input: &Input) -> Result<String, Fault> {
 }
 
 fn option_receipt(input: &Input, root: &Node) -> Result<String, Fault> {
-    let mut result = json!({"supported":supports(input,root),
+    let supported = supports(input, root).map_or_else(|fault| json!(fault), Value::Bool);
+    let mut result = json!({"supported":supported,
         "emptyLimits":root.get("runtimeLimits").is_none_or(Value::is_null).then(||json!({})),
         "normalize":root.get("imageRetention").is_some() || root.get("toolErrorRendering").is_some(),
         "image":root.get("imageRetention").is_some(),"rendering":root.get("toolErrorRendering").is_some()});

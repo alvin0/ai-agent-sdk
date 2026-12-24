@@ -17,7 +17,7 @@ pub(super) enum Fault {
 
 pub(super) fn measure(
     system: Option<&str>,
-    messages: &[&std::sync::Arc<Message>],
+    messages: &[std::sync::Arc<Message>],
     schemas: &[crate::model::ToolDefinition],
 ) -> Result<Vec<f64>, Fault> {
     let mut words = vec![
@@ -115,7 +115,10 @@ mod tests {
             "role":"user",
             "content":[{"type":"tool-result","content":[{"type":"text","text":"abc😀"}]}]
         }))?;
-        assert_eq!(measure(Some("abcd"), &[&message], &[]).ok(), Some(vec![25.0, 16.0]));
+        assert_eq!(
+            measure(Some("abcd"), std::slice::from_ref(&message), &[]).ok(),
+            Some(vec![25.0, 16.0])
+        );
         Ok(())
     }
 }

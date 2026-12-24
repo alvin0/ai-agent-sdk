@@ -6,8 +6,8 @@ mod rows;
 
 use crate::accounting::MAX_SAFE_INTEGER;
 
-pub(crate) use format::terminal_errors;
 pub use format::{InvalidDeliveryData, prepare_terminal};
+pub(crate) use format::{safe_record_error, terminal_errors};
 
 pub const STATUSES: &[&str] = &["success", "error", "aborted", "rejected", "unknown"];
 pub const COUNTERS: &[&str] = &[

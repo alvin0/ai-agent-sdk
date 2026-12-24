@@ -10,6 +10,14 @@ pub(in crate::run_engine) mod spill;
 
 impl ToolOutcome {
     pub(super) fn project(self, legacy_errors: bool) -> Result<ToolResult, Fault> {
+        let authored = self.content.is_some() || self.meta.is_some();
+        let result = self.project_nested(legacy_errors)?;
+        if authored { result.checked() } else { Ok(result) }
+    }
+
+    /// The result of a nested call stays outside the history. The content that
+    /// its tool wrote needs no further check.
+    pub(super) fn project_nested(self, legacy_errors: bool) -> Result<ToolResult, Fault> {
         let Self {
             value,
             additional_context,
@@ -23,6 +31,7 @@ impl ToolOutcome {
             rendered_value,
             admitted: _,
             budget_declined: _,
+            unshared: _,
         } = self;
         let error = match (crate::json_graph(0, facts, 0), uncaptured_tool) {
             (1, None) => error,

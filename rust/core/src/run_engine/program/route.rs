@@ -52,13 +52,18 @@ impl AgentRun {
                 pipeline: self.config.max_tool_duration,
                 remaining,
                 max_result_bytes: self.config.max_tool_result_bytes,
+                calls: self.ledger.tool_cap(),
             },
         )
     }
 
-    pub(in crate::run_engine) fn finish_program_tools(&mut self, results: &mut [ToolSettlement]) -> Result<(), Fault> {
+    /// Settle the programs that ended. The run ends if this returns false.
+    pub(in crate::run_engine) fn finish_program_tools(
+        &mut self,
+        results: &mut [ToolSettlement],
+    ) -> Result<bool, Fault> {
         if self.programs.is_none() {
-            return Ok(());
+            return Ok(true);
         }
         for result in results {
             let counts = self
@@ -67,6 +72,7 @@ impl AgentRun {
                 .ok_or(Fault::CompletionOrder)?
                 .finish(result.slot)?;
             let Some(super::work::Summary {
+                started,
                 dispatched,
                 charged,
                 conclusion,
@@ -75,13 +81,13 @@ impl AgentRun {
             else {
                 continue;
             };
+            if !self.ledger.start_tools(started) {
+                return Ok(false);
+            }
             self.tool_calls = self.tool_calls.checked_add(dispatched).ok_or(Fault::IdExhausted)?;
             self.charge_program_tools(charged)?;
-            if let Some(error) = fatal {
-                result.outcome = ToolSettlementOutcome::Fault {
-                    error,
-                    diagnostic: None,
-                };
+            if let Some(thrown) = fatal {
+                result.outcome = ToolSettlementOutcome::Fault(thrown);
                 continue;
             }
             if let ToolSettlementOutcome::Result { result } = &mut result.outcome
@@ -91,6 +97,6 @@ impl AgentRun {
                 self.tool_conclusion.get_or_insert(name);
             }
         }
-        Ok(())
+        Ok(true)
     }
 }

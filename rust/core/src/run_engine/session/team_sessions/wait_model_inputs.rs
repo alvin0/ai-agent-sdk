@@ -2,6 +2,8 @@
 use super::{
     Generation, ManagedFault, MemberId, TeamRun,
     wait_receipts::{Frame, Receipts},
+    waits::Request,
+    worker_setup::continuations::Released,
 };
 use crate::{
     run_engine::{Fault, session::Stamp, wire::WireFault},
@@ -15,6 +17,24 @@ pub(super) enum Retirement {
 }
 
 impl TeamRun {
+    /// The waits that are not registered: calls of the host, and joins that the
+    /// end of a setup released before they became a wait.
+    fn unregistered_waits(&mut self) -> impl Iterator<Item = (MemberId, &mut Request)> {
+        let controls = self
+            .direct_controls
+            .values_mut()
+            .map(|(caller, request)| (*caller, request));
+        let wakes = self.setup_wakes.iter_mut().map(|(caller, _, wake, _)| (*caller, wake));
+        let direct = self
+            .direct_setup_wakes
+            .iter_mut()
+            .map(|((caller, _), wake)| (*caller, wake));
+        controls.chain(wakes.chain(direct).filter_map(|(caller, wake)| match wake {
+            Released::Join(request) => Some((caller, request)),
+            Released::Complete(_) => None,
+        }))
+    }
+
     pub(super) fn model_wait_receipts(&self, targets: &[MemberId]) -> Result<Receipts, ManagedFault> {
         let owner = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let mut running = Vec::with_capacity(targets.len());
@@ -72,14 +92,14 @@ impl TeamRun {
         } else if !ready.is_empty() {
             return Err(WireFault::Run(Fault::CompletionOrder).into());
         }
-        for (caller, request) in self.direct_controls.values_mut() {
+        for (caller, request) in self.unregistered_waits() {
             if let Some(receipts) = &mut request.receipts {
                 let accepted = receipts.accept(
                     member,
                     generation,
                     evidence.map(|(order, report)| (order, Arc::clone(report))),
                 );
-                claimed |= accepted && evidence.is_some() && *caller == MemberId::LEAD;
+                claimed |= accepted && evidence.is_some() && caller == MemberId::LEAD;
             }
         }
         let Some(report) = report else { return Ok(()) };

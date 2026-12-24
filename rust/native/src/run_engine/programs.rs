@@ -1,6 +1,6 @@
 //! Expose the program work owned by the active agent session.
 mod question;
-use super::{AgentSessionEngine, Result, TeamMemberSession, binding_error};
+use super::{AgentSessionEngine, JsonSession, Result, TeamMemberSession, binding_error};
 use napi_derive::napi;
 #[napi]
 impl AgentSessionEngine {
@@ -11,15 +11,21 @@ impl AgentSessionEngine {
 
     #[napi]
     pub fn start_program_child(&mut self, id: u32, input: String, stamp: Option<String>) -> Result<String> {
-        self.live_mut()?
-            .start_program_child(id, &input, stamp.as_deref())
+        self.0
+            .as_mut()
+            .map_or_else(JsonSession::closed_program_child, |session| {
+                session.start_program_child(id, &input, stamp.as_deref())
+            })
             .map_err(binding_error)
     }
 
     #[napi]
     pub fn resume_program_child(&mut self, id: u32, input: String, stamp: Option<String>) -> Result<String> {
-        self.live_mut()?
-            .resume_program_child(id, &input, stamp.as_deref())
+        self.0
+            .as_mut()
+            .map_or_else(JsonSession::closed_program_child, |session| {
+                session.resume_program_child(id, &input, stamp.as_deref())
+            })
             .map_err(binding_error)
     }
 

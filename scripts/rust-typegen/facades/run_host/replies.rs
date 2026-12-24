@@ -92,7 +92,7 @@ pub(super) fn emit(m: &mut Module) {
                 input: &[("key", "string"), ("maxItems", "number"), ("timeoutMs?", "number")],
                 output: &[(
                     "result",
-                    "({ status: 'loaded' } & ReturnType<typeof storeLoad>) | { status: 'not-found' } | StoreFailure",
+                    "{ status: 'loaded'; revision: string; snapshot: AgentMemorySnapshot } | { status: 'not-found' } | StoreFailure",
                 )],
             },
             Channel {
@@ -109,7 +109,7 @@ pub(super) fn emit(m: &mut Module) {
                 ],
                 output: &[(
                     "result",
-                    "({ status: 'committed' } & ReturnType<typeof storeCommit>) | StoreFailure",
+                    "{ status: 'committed'; revision: string } | StoreFailure",
                 )],
             },
         ],
@@ -169,7 +169,10 @@ pub(super) fn emit(m: &mut Module) {
                 input: &[("event", "ObservationEvent"), ("checkpoint", "boolean")],
                 output: &[
                     ("eventId", "string"),
-                    ("receipt", "ReturnType<typeof deliveryReceipt> | null"),
+                    (
+                        "receipt",
+                        "{ eventId: string | null; status: string | null; durable: boolean | null; boundary: string | null; reason: string | null | undefined } | null",
+                    ),
                 ],
             },
         ],
@@ -190,7 +193,7 @@ pub(super) fn emit(m: &mut Module) {
             ("modelCallId", "string"),
             (
                 "estimate",
-                "{ kind: 'counters'; counters: ReturnType<typeof usageCounters> } | { kind: 'failed' } | { kind: 'cancelled'; message: string; code?: string }",
+                "{ kind: 'counters'; counters: Partial<Record<'inputTokens' | 'outputTokens' | 'totalTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'reasoningTokens', number>> } | { kind: 'failed' } | { kind: 'cancelled'; message: string; code?: string }",
             ),
         ],
     );

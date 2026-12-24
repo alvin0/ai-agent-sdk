@@ -1,5 +1,7 @@
 # Final benchmark: int55 against the original TypeScript and int32y
 
+> **Being replaced (2026-12-25).** These numbers describe int55. int57 changed the build, and int58 measures it again. The text on this page about generated TypeScript and about the goal is out of date: see [STATUS.md](STATUS.md).
+
 Measured on 2026-12-23 and 2026-12-24 on a quiet machine with Node 24.13.0, on the build that passed gate int55. "TS" is the published TypeScript at `65bdc1d`. "int32y" (`223ad99f`) is the reference of the migration goal.
 
 - **vs TS** is TS time divided by the new time. Above 1 is faster.

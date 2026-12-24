@@ -1,6 +1,6 @@
 //! Close each announced or queued tool call before an interrupted turn ends.
-use super::{AgentRun, Fault, Pending, Phase, Step, ToolCall, ToolOutcome, announce_tool};
-use crate::run_engine::protocol::ToolFailure;
+use super::{AgentRun, Fault, Pending, Phase, Step, ToolCall, announce_tool};
+use crate::run_engine::thrown::cancelled;
 
 impl AgentRun {
     pub(in crate::run_engine) fn abort_tools(&mut self, step: &mut Step) -> Result<(), Fault> {
@@ -40,18 +40,12 @@ impl AgentRun {
             announce_tool(step, &call, self.config.emit_events);
             self.cancel_tool(step, call, false)?;
         }
+        self.emit_step_end(step);
         Ok(())
     }
 
     fn cancel_tool(&mut self, step: &mut Step, call: ToolCall, admitted: bool) -> Result<(), Fault> {
-        let result = ToolOutcome {
-            error: Some(ToolFailure {
-                code: "TOOL_ABORTED".into(),
-                message: "the call was cancelled".into(),
-            }),
-            ..ToolOutcome::default()
-        };
-        let result = result.project(self.config.legacy_tool_errors)?;
+        let result = cancelled().project(self.config.legacy_tool_errors)?;
         self.publish_tool_result(step, call, (result, (admitted, false)))
     }
 }

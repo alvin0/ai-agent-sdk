@@ -208,9 +208,12 @@ impl Node {
     pub(super) fn cached_key(self, key: Key<'_>) -> JsResult<Self, Option<sys::napi_value>> {
         match frames::lookup(self.0, key) {
             None => Ok(None),
-            Some(Lookup::Stored(root)) => self
-                .raw_output(|out| unsafe { sys::napi_get_reference_value(self.0, root, out) })
-                .map(Some),
+            Some(Lookup::Live(raw)) => Ok(Some(raw)),
+            Some(Lookup::Stored(index, root)) => {
+                let raw = self.raw_output(|out| unsafe { sys::napi_get_reference_value(self.0, root, out) })?;
+                frames::keep(self.0, index, raw);
+                Ok(Some(raw))
+            }
             Some(Lookup::New(table)) => Ok(table.names.store(self, key.text())),
         }
     }

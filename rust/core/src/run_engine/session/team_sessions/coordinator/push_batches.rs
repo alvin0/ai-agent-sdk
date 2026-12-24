@@ -40,6 +40,9 @@ pub(super) struct PushBatches {
     next: u32,
     batches: BTreeMap<BatchId, Batch>,
     slots: BTreeMap<MemberId, Slot>,
+    /// The workers of the calls that wait for a whole batch, and if their setup
+    /// failed. The team forgets a worker whose setup failed.
+    joined: BTreeMap<MemberId, bool>,
 }
 
 impl State {
@@ -57,6 +60,24 @@ impl State {
 impl PushBatches {
     pub(super) fn contains(&self, member: MemberId) -> bool {
         self.slots.contains_key(&member)
+    }
+
+    pub(super) fn join(&mut self, members: impl IntoIterator<Item = MemberId>) {
+        self.joined.extend(members.into_iter().map(|member| (member, false)));
+    }
+
+    pub(super) fn leave(&mut self, members: &[MemberId]) {
+        self.joined.retain(|member, _| !members.contains(member));
+    }
+
+    pub(super) fn setup_failed(&mut self, member: MemberId) {
+        if let Some(failed) = self.joined.get_mut(&member) {
+            *failed = true;
+        }
+    }
+
+    pub(super) fn forgot_failure(&self, member: MemberId) -> bool {
+        self.joined.get(&member) == Some(&true)
     }
 
     pub(super) fn register(

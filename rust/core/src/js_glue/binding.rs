@@ -1,11 +1,8 @@
 //! JavaScript values and operations supplied by the Native and WASM bindings.
 
 pub type JsResult<J, T = <J as Js>::Value> = Result<T, <J as Js>::Error>;
-
 pub type WeakCallback<J> = std::rc::Rc<dyn Fn() -> JsResult<J, Option<<J as Js>::Value>>>;
-
 pub type Pending<V> = (V, Box<dyn FnOnce(bool, V)>);
-
 // Only noncapturing Rust entry points can be shared. The key is bounded by
 // the statically compiled functions and their private operation names.
 pub type Entry<J> = fn(J, [<J as Js>::Value; 3]) -> JsResult<J>;
@@ -29,13 +26,25 @@ pub trait Js: Copy + 'static {
         self.invoke(&method, target, args)
             .or_else(|e| self.member_failure(&method, label, e))
     }
-    fn opt_call_labeled(self, target: &Self::Value, (key, label): Member, args: &[Self::Value]) -> JsResult<Self> {
+    fn opt_call_labeled(self, target: &Self::Value, member: Member, args: &[Self::Value]) -> JsResult<Self> {
+        Ok(self
+            .call_present(target, member, args)?
+            .unwrap_or_else(|| self.undefined()))
+    }
+    /// Tell a method that is absent from one that returned undefined.
+    fn call_present(
+        self,
+        target: &Self::Value,
+        (key, label): Member,
+        args: &[Self::Value],
+    ) -> JsResult<Self, Option<Self::Value>> {
         let method = self.opt_get_static(target, key)?;
         if self.nullish(&method) {
-            return Ok(self.undefined());
+            return Ok(None);
         }
         self.invoke(&method, target, args)
             .or_else(|e| self.member_failure(&method, label, e))
+            .map(Some)
     }
     fn member_failure(self, method: &Self::Value, label: &str, error: Self::Error) -> JsResult<Self> {
         if self.type_of(method) == Type::Function {
@@ -107,6 +116,10 @@ pub trait Js: Copy + 'static {
     }
     fn bind_private(self, function: &Self::Value, args: &[Self::Value]) -> JsResult<Self>;
     fn invoke(self, function: &Self::Value, receiver: &Self::Value, args: &[Self::Value]) -> JsResult<Self>;
+    /// Run work that an engine starts inside a call from the host. Its values end with it.
+    fn nested<T>(self, work: impl FnOnce() -> T) -> T {
+        work()
+    }
     fn construct(self, function: &Self::Value, args: &[Self::Value]) -> JsResult<Self>;
     fn function(self, callback: impl Fn([Self::Value; 3]) -> JsResult<Self> + 'static) -> JsResult<Self>;
     fn variadic(

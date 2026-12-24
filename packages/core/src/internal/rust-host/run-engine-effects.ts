@@ -1,10 +1,9 @@
 import { performWire } from "./host-executor.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
-import { defaultTeardownMs } from "./run-settlement.ts"
 import { admitLifecycle, prepareSources, type HookContext } from "./run-callbacks.ts"
 import { toolRegistrations } from "./run-registrations.ts"
 import { performMemoryStore } from "./run-memory-store-effect.ts"
-import { effectReceipt } from "./run-effect-binding.ts"
+import { effectReceipt, methodBinder } from "./run-effect-binding.ts"
 import { resolveProgramContexts } from "./run-program-contexts.ts"
 import { completeBatch } from "./run-session-receipts.ts"
 import { applyEffects } from "./run-effect-driver.ts"
@@ -40,8 +39,6 @@ type Effects = ReturnType<typeof effectView> & {
   readonly modelReport: Model["report"]
   readonly accountingStop: Model["accountingStop"]
   readonly modelTiming: Model["timing"]
-  interruptedModel(stamp: ReturnType<typeof runStamp>): ReturnType<Model["interrupted"]>
-  close(): Promise<void>
 }
 
 export function sessionSources(slots: RunCapabilities, tools: readonly ToolDefinition[]) {
@@ -49,21 +46,37 @@ export function sessionSources(slots: RunCapabilities, tools: readonly ToolDefin
 }
 
 type Perform = (effect: Effect, context?: HookContext) => Completion | Promise<Completion>
-type ModelHost = Record<"accounting" | "native" | "report" | "policy" | "observer", true | undefined>
+type ModelHost = Record<"accounting" | "native" | "report" | "policy" | "observer" | "checked", true | undefined>
 type Resume = <T>(effects: readonly Effect[], apply: (completions: Completion[] | undefined) => T | Promise<T>, context?: HookContext) => T | Promise<T>
 
-function effectView(state: Model & { abortedBeforeModelDispatch: boolean; issueCapability: Perform },
-  errors: unknown[], reports: Model["reports"], perform: Perform, signal: AbortSignal, observer: EffectLease["observer"],
-  bindRunLogger: (correlation: CorrelationContext) => void, publishDetached: (ticket: DetachedAroundTicket | undefined) => void,
-  modelHost: ModelHost | undefined, stamp: () => ReturnType<typeof workStamp>, publicationScope: (tags: string) => "retain" | "sequence" | "model",
-  beginObservationScope: Model["beginObservationScope"], takeObservationReceipt: Model["takeObservationReceipt"],
-  estimateUsage: (input: UsageEstimation) => UsageReceipt | Promise<UsageReceipt>, resume: Resume,
-  takeBackground: () => ReturnType<NonNullable<RunCapabilities["lifecycle"]>["drain"]> | undefined,
-  projectProgramTools: (slots: readonly number[]) => void, retireToolTimers: (slots?: readonly number[]) => void,
-  markModelDispatchAbort: (effects: readonly Effect[]) => boolean) {
+interface RunState extends Model, Pick<EffectLease, "observer"> {
+  abortedBeforeModelDispatch: boolean
+  issueCapability: Perform
+  errors: unknown[]
+  runSignal: AbortSignal
+  perform: Perform & { wave?: RunState["performWave"] }
+  performWave: (effects: readonly Effect[], context?: HookContext) => (Completion | Promise<Completion>)[]
+  bindRunLogger: (correlation: CorrelationContext) => void
+  publishDetached: (ticket: DetachedAroundTicket | undefined) => void
+  estimateUsage: (input: UsageEstimation) => UsageReceipt | Promise<UsageReceipt>
+  resume: Resume
+  takeBackground: () => ReturnType<NonNullable<RunCapabilities["lifecycle"]>["drain"]> | undefined
+  projectProgramTools: (slots: readonly number[]) => void
+  retireToolTimers: (slots?: readonly number[]) => void
+  markModelDispatchAbort: (effects: readonly Effect[]) => boolean
+  interruptedModel: (stamp: ReturnType<typeof runStamp>) => ReturnType<Model["interrupted"]>
+  closeRun: () => Promise<void>
+}
+
+function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: () => ReturnType<typeof workStamp>,
+  publicationScope: (tags: string) => "retain" | "sequence" | "model") {
+  const { errors, reports, perform, runSignal: signal, observer, bindRunLogger, publishDetached, beginObservationScope,
+    takeObservationReceipt, estimateUsage, resume, takeBackground, projectProgramTools, retireToolTimers,
+    markModelDispatchAbort, interruptedModel, closeRun: close } = state
+  perform.wave = state.performWave
   const port = { errors, reports, perform, signal, observer, bindRunLogger, publishDetached, modelHost, stamp,
     publicationScope, beginObservationScope, takeObservationReceipt, estimateUsage, resume, takeBackground,
-    projectProgramTools, retireToolTimers, markModelDispatchAbort }
+    projectProgramTools, retireToolTimers, markModelDispatchAbort, interruptedModel, close }
   Object.defineProperties(port, {
     complete: { value: completeBatch },
     issueCapability: live(() => state.issueCapability),
@@ -74,15 +87,22 @@ function effectView(state: Model & { abortedBeforeModelDispatch: boolean; issueC
   return port
 }
 
+// The ports hold no run data, so all runs share them. The first run makes them.
+const openPorts = () => ({
+  ...effectPorts(), methodBinder, effectView, performWire, admitLifecycle, prepareSources,
+  toolContext: (run: object, call: object) => ({ ...run, ...call }),
+  deleteTools(target: { tools?: unknown }) { delete target.tools },
+  appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
+  toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
+  deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, programState, immutableTools,
+  programToolFacts, parseJson, runPipelineTimer,
+})
+let ports: ReturnType<typeof openPorts> | undefined
+
 export function runEffects(
   registry: EffectLease["registry"], request: EffectLease["request"],
   initialTools: readonly ToolDefinition[], ...options: EffectOptions
 ) {
-  const deleteTools = (target: { tools?: unknown }) => { delete target.tools }
-  const appendTool = (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool]
-  const host = { ...effectPorts(), toolContext: (run: object, call: object) => ({ ...run, ...call }), deleteTools, appendTool, effectView, performWire, defaultTeardownMs, admitLifecycle, prepareSources,
-    toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
-    deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, programState, immutableTools,
-    programToolFacts, parseJson, runPipelineTimer }
+  const host = ports ??= openPorts()
   return effectReceipt<Effects>("bindEffects", { registry, request, initialTools, options, host })
 }

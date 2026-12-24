@@ -5,7 +5,6 @@ import type { ToolCallRequest } from '../../agent/tool/pipeline-contract.ts'
 import type { AroundEffect, AroundReceipt } from './run-tool-around.ts'
 import type { ToolDeadline } from './run-tool-deadline.ts'
 import type { PolicyEffect, PolicyReceipt } from './run-tool-policy.ts'
-import type { ApprovalRequest } from '../../agent/tool/approval.ts'
 import type { ToolPreparation } from './run-engine-tools.ts'
 import type { Reviewed } from './run-tool-after.ts'
 import type { Wave } from './run-lifecycle-wave.ts'
@@ -13,7 +12,7 @@ import type { ToolExecutionResult } from '../../agent/tool/definition.ts'
 export type ChildEffect =
   | { kind: 'executePlain'; tool: number; call: Omit<ToolCallRequest, 'rawArguments'> & { args: unknown }; timeout?: ToolDeadline }
   | { kind: 'prepare'; tool: number; call: ToolCallRequest }
-  | { kind: 'authorize'; actions: PolicyEffect[]; approval?: ApprovalRequest }
+  | { kind: 'authorize'; actions: PolicyEffect[]; waits?: true }
   | { kind: 'checkpoint'; args: number; call: ToolCallRequest }
   | { kind: 'execute'; args: number; timeout?: ToolDeadline }
   | { kind: 'around'; actions: AroundEffect[]; timeout?: ToolDeadline }
@@ -28,7 +27,7 @@ type Completion =
 export interface ChildCapabilities {
   executePlain(tool: number, call: Omit<ToolCallRequest, 'rawArguments'> & { args: unknown }, timeout: ToolDeadline | undefined): ToolOutcome | Promise<ToolOutcome>
   prepare(tool: number, call: ToolCallRequest): ToolPreparation
-  authorize(actions: readonly PolicyEffect[], approval: ApprovalRequest | undefined): PolicyReceipt[] | Promise<PolicyReceipt[]>
+  authorize(actions: readonly PolicyEffect[], waits: true | undefined): PolicyReceipt[] | Promise<PolicyReceipt[]>
   checkpoint(args: number, call: ToolCallRequest): string | undefined | Promise<string | undefined>
   execute(args: number, timeout: ToolDeadline | undefined): ToolOutcome | Promise<ToolOutcome>
   around(actions: readonly AroundEffect[], timeout: ToolDeadline | undefined): AroundReceipt[] | Promise<AroundReceipt[]>
@@ -48,9 +47,9 @@ export function performChild(effect: ChildEffect, host: ChildCapabilities, obser
       return { kind: 'prepared', prepared: value }
     }
     case 'authorize': {
-      const value = host.authorize(effect.actions, effect.approval)
+      const value = host.authorize(effect.actions, effect.waits)
       if (value instanceof Promise) {
-        const tracked = effect.approval !== undefined
+        const tracked = effect.waits !== undefined
         if (tracked) observe(true)
         const result = tracked ? value.finally(() => observe(false)) : value
         return result.then((reply): Completion => ({ kind: 'authorized', replies: reply }))

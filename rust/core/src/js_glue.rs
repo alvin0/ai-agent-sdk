@@ -76,6 +76,7 @@ mod history_metadata;
 mod history_validation;
 mod hook_adapters;
 mod hook_command;
+mod hook_decision;
 mod hook_http;
 mod hook_registry;
 mod hook_settings;
@@ -150,7 +151,9 @@ mod quickjs;
 mod registry_plugin;
 mod registry_prepared;
 mod registry_routes;
+mod reply_packet;
 mod report_budget;
+mod request_facts;
 mod resources;
 mod retry_adapter;
 mod retry_policy;
@@ -219,3 +222,12 @@ pub use provider::provider_bridge;
 pub use sandbox::sandbox_bridge;
 pub use sdk_dispatch::sdk_bridge;
 pub use task_iterator::iterate_owned_task;
+
+/// The value, or the number the SDK uses when the caller leaves it out.
+fn number_or<J: Js>(js: J, value: J::Value, fallback: f64) -> J::Value {
+    if js.is_undefined(&value) {
+        js.number(fallback)
+    } else {
+        value
+    }
+}

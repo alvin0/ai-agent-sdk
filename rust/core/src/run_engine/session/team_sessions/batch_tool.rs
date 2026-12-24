@@ -80,8 +80,9 @@ pub(super) fn perform(
         Err(error) => return Err(error),
     };
     let (batch, budget_ms) = prepare_batch(team, members, guidance)?;
-    if matches!(dispatch, Dispatch::Push) {
-        team.register_push(&batch.members, None)?;
+    match dispatch {
+        Dispatch::Push => team.register_push(&batch.members, None)?,
+        Dispatch::Join => team.join_workers(&batch.targets(), true),
     }
     let ready = team.initially_ready_for(&batch);
     if !ready.is_empty() {
@@ -214,6 +215,9 @@ impl TeamRun {
         {
             self.register_push(&batch.members, Some(&rows))?;
         }
+        if join.is_some() {
+            self.join_workers(&batch.targets(), false);
+        }
         let (flags, results) = match join {
             Some((end, receipts)) => (
                 join_flags(end),
@@ -285,6 +289,8 @@ impl Batch {
         for (row, worker) in self.members.iter().zip(&self.workers) {
             let (status, usable) = match captured.and_then(|saved| saved.get(worker.target.as_str())) {
                 Some(report) => batch_report(report),
+                // The team forgets a worker whose setup failed.
+                None if worker.status == "failed" => (Status::Failed, false),
                 None => managed.batch_coverage_status(row.member)?,
             };
             if let Some(rows) = &mut retained {

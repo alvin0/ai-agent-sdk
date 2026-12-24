@@ -51,7 +51,11 @@ export function teamSessionPorts(
   const actions = sessionFlow<Actions>(portHost, "teamPorts", state)
   const { deliver } = state.drives = memberDrives(engine, state, actions.park, persistence)
   function publishBatch(batch: Map<number, Waiter>) {
-    publishUpdate(applyTeam(engine, Array.from(batch.values(), waiter => waiter.command)), batch)
+    const refuse = (member: number, error: unknown) => {
+      batch.get(member)?.reject(error)
+      batch.delete(member)
+    }
+    publishUpdate(applyTeam(engine, Array.from(batch.values(), waiter => waiter.command), refuse), batch)
   }
   const sinks: Omit<UpdateSinks, "reply"> = {
     resume: actions.resume, admit: actions.admitMember, redirect: actions.redirect,

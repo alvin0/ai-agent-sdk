@@ -14,6 +14,8 @@ pub struct ModelFailure {
 }
 
 impl ModelFailure {
+    pub(in crate::run_engine) const OVER_LEDGER: &str = "LEDGER_LIMIT_EXCEEDED";
+
     pub(in crate::run_engine) fn aborted(message: String) -> Self {
         Self::local("ABORTED", message)
     }
@@ -33,8 +35,23 @@ impl ModelFailure {
     pub(in crate::run_engine) fn invalid_continuation() -> Self {
         Self::local(
             "INVALID_TURN_CONTINUATION",
-            "Turn continuation requires app-sourced user messages".into(),
+            crate::agent_loop::run_errors::INVALID_CONTINUATION.into(),
         )
+    }
+
+    /// The host sent a reply that the engine cannot read.
+    pub(in crate::run_engine) fn invalid_reply(message: String) -> Self {
+        Self::local("INVALID_HOST_REPLY", message)
+    }
+
+    /// The value that started the run is no user message.
+    pub(in crate::run_engine) fn refused_input(message: String) -> Self {
+        Self::local("INVALID_RUN_INPUT", message)
+    }
+
+    /// The run needs more than a cap of its ledger allows.
+    pub(in crate::run_engine) fn over_ledger(message: String) -> Self {
+        Self::local(Self::OVER_LEDGER, message)
     }
 
     pub(in crate::run_engine) fn response_limit(dimension: String) -> Self {
@@ -78,12 +95,25 @@ impl ModelFailure {
         fields.into()
     }
 
-    pub(in crate::run_engine) fn report_error(&self) -> serde_json::Value {
+    /// What a report tells about the failure that ended its run.
+    pub(in crate::run_engine) fn diagnostic(&self) -> serde_json::Value {
+        let mut fields = serde_json::Map::from_iter([("code".into(), self.code.clone().into())]);
+        if let Some(status) = self.status {
+            fields.insert("status".into(), status.into());
+        }
+        fields.into()
+    }
+
+    pub(in crate::run_engine) fn report_error(
+        &self,
+        policy: &super::super::report::transport::Retry,
+    ) -> serde_json::Value {
+        let retryable = policy.covers(&self.code);
         let mut fields = serde_json::Map::from_iter([
             ("type".into(), "Error".into()),
             ("message".into(), "Agent operation failed".into()),
             ("code".into(), self.code.clone().into()),
-            ("retryable".into(), false.into()),
+            ("retryable".into(), retryable.into()),
         ]);
         if let Some(status) = self.status {
             fields.insert("status".into(), status.into());

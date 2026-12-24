@@ -1,4 +1,7 @@
 import { agentPolicy } from "./agent-policy.ts"
+import type { SessionAbort } from "./run-commands.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
+import { executionHost } from "./run-engine-tools.ts"
 import type { TeamEngine } from "./run-ports.ts"
 import { performPublication, type Waiting, type MemberPublication, type TerminalPublication, type SessionCommand } from "./run-host-executor.ts"
 import type { SessionData, SessionTransport } from "./run-engine-session.ts"
@@ -48,10 +51,17 @@ export function memberDrives(
       const acquired = events === undefined ? engine.acquireDrive(member) : engine.acquireStreamDrive(member, events)
       if (!acquired) return agentPolicy<never>("teamDriveBusy", null)
       let cleanup: (() => void) | undefined
+      const abort = (input: SessionAbort) => submit({ kind: "abort", input })
+      const host = { effects, failed: undefined, session: { abort } }
+      // The engine ends the run of a broken exchange. A second failure ends the drive.
       const fail = (error: unknown) => {
         cleanup?.()
-        engine.releaseDrive(member)
-        reject(error)
+        try {
+          effectReceipt("recoverSession", host, error, executionHost)
+        } catch (cause) {
+          engine.releaseDrive(member)
+          reject(cause)
+        }
       }
       function submit(command: SessionCommand | Exclude<TeamReceipt, { kind: "redirectReceipt" }>, idle?: Waiter["idle"]) {
         state.enqueue({ command: generation === undefined ? { ...command, member } : { ...command, member, generation }, resolve: receive, reject: fail,

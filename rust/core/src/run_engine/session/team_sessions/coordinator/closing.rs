@@ -1,6 +1,6 @@
 //! Team close reserves all cancellations before any host operation can settle.
 use super::super::controls::{self, LocalResult};
-use super::super::wait_model_inputs::Retirement;
+use super::super::{wait_model_inputs::Retirement, worker_setup::continuations::Attempt};
 use super::{Close, Fault, ManagedFault, MemberId, Stamp, Status, TeamRun, WireFault, encode, member_id, worker_id};
 use crate::run_engine::{EffectId, ToolOutcome};
 use serde_json::json;
@@ -80,6 +80,7 @@ impl TeamRun {
             self.streams.remove(&member);
             self.removed.push(member);
         }
+        self.setup_finished(member, Attempt::Cancelled, stamp)?;
         if cancelled {
             self.flush_lead_notices(Some(stamp))?;
         }
@@ -304,6 +305,7 @@ impl TeamRun {
         self.sessions.remove(&target);
         self.streams.remove(&target);
         self.removed.push(target);
+        self.setup_finished(target, Attempt::Cancelled, stamp)?;
         if cancelled && self.sessions.contains_key(&MemberId::LEAD) {
             self.flush_lead_notices(Some(stamp))?;
         }

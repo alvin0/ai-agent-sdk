@@ -1,6 +1,8 @@
 //! Turn receipts carry a numeric command, the first effect ordinal out
 //! of band. Additional replies retain their own ordinals.
 //! Only data supplied by the host goes through the JSON codec.
+mod refusal;
+
 use super::{AbortStep, JsonSession, ModelTiming, Resume, Stamp, commands::AccountingStop, decode};
 use crate::run_engine::{self as engine, Completion, EffectId, Fault, report::ModelRecord, wire::WireFault};
 use serde::Deserialize;
@@ -45,15 +47,32 @@ struct Cancellation {
     before_model_dispatch: bool,
     #[serde(default)]
     event_buffer_overflow: bool,
+    host_failure: Option<super::commands::HostError>,
+    tail: Option<engine::turn::StreamTail>,
+}
+
+impl super::Active {
+    /// Keep why the engine refused a reply of the host.
+    pub(super) fn refuse(&mut self, fault: &WireFault) {
+        self.refused = Some(refusal::reason(fault));
+    }
 }
 
 impl JsonSession {
+    fn accept_turn(&mut self, id: EffectId, data: &str) -> Result<String, WireFault> {
+        let (receipt, waiting) = self.turn_input(id, data)?;
+        self.accept_resume(receipt, waiting)
+    }
+
     pub fn advance_turn(&mut self, kind: u32, id: u32, data: &str) -> Result<String, WireFault> {
         let data = crate::js_json_utf16::encode(data);
         match kind {
             0 => {
-                let (receipt, waiting) = self.turn_input(EffectId(id), &data)?;
-                self.accept_resume(receipt, waiting)
+                let accepted = self.accept_turn(EffectId(id), &data);
+                if let (Err(fault), Some(active)) = (&accepted, &mut self.active) {
+                    active.refuse(fault);
+                }
+                accepted
             }
             1 if id == 0 => {
                 let (at, monotonic_ms, work, meta): (_, _, _, Cancellation) =
@@ -83,6 +102,8 @@ impl JsonSession {
                     teardown_expired: meta.teardown_expired,
                     sealed: meta.sealed,
                     before_model_dispatch: meta.before_model_dispatch,
+                    host_failure: meta.host_failure,
+                    tail: meta.tail,
                 })
             }
             _ => Err(WireFault::Run(Fault::CompletionKind)),

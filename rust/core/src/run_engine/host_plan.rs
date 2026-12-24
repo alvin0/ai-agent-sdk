@@ -29,16 +29,6 @@ fn pack<const N: usize>(flags: [bool; N]) -> u32 {
         .fold(0, |value, flag| (value << 1) | u32::from(flag))
 }
 
-pub fn stream_entry(bits: u32) -> u32 {
-    let f = StreamEntry::from(bits);
-    pack([f.team || f.programs, f.runtime, f.lifecycle && f.runtime])
-}
-
-pub fn turn_entry(bits: u32) -> u32 {
-    let f = TurnEntry::from(bits);
-    pack([f.has_tools && (f.programs || !f.standard), f.inline])
-}
-
 pub struct EffectProfile {
     pub own_context: bool,
     pub bind_logger: bool,
@@ -58,11 +48,6 @@ pub fn effect_entry(bits: u32) -> EffectProfile {
         measure: f.work,
         observe: f.observer,
     }
-}
-
-pub fn surface_entry(bits: u32) -> u32 {
-    let f = SurfaceEntry::from(bits);
-    pack([!f.basic, f.clarification, f.clarification && f.interactive])
 }
 
 /// Queue validation is a synchronous barrier before depth, spawn timeout
@@ -97,10 +82,6 @@ pub fn instruction_sections([team, overlay]: [bool; 2]) -> &'static str {
     }
 }
 
-pub fn policy_lifetime([policy, hook]: [bool; 2]) -> &'static str {
-    if policy || hook { "keep" } else { "close" }
-}
-
 /// A final model receipt always publishes accounting, even alongside a
 /// failure. Maintenance and failure alone drain the provider sequence once.
 pub fn receipt_scope([model, drain, closed, eof, maintenance, failed]: [bool; 6]) -> &'static str {
@@ -110,14 +91,6 @@ pub fn receipt_scope([model, drain, closed, eof, maintenance, failed]: [bool; 6]
         "sequence"
     } else {
         "retain"
-    }
-}
-
-pub fn delivery([terminal, pull, events, failure]: [bool; 4]) -> &'static str {
-    if terminal || pull && (events || failure) {
-        "publish"
-    } else {
-        "advance"
     }
 }
 

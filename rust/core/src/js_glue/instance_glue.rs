@@ -5,7 +5,7 @@
 mod lifecycle;
 mod staging;
 
-use super::{Js, JsResult};
+use super::{Js, JsResult, number_or};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -60,7 +60,7 @@ fn session_lifecycle<J: Js>(js: J, instance: &J::Value, params: Vec<J::Value>, h
 fn synthesis_guard<J: Js>(js: J, instance: &J::Value, params: Vec<J::Value>, hooks: &J::Value) -> JsResult<J> {
     let mut params = params.into_iter();
     let revision = params.next().unwrap_or_else(|| js.undefined());
-    let limit = params.next().unwrap_or_else(|| js.undefined());
+    let limit = number_or(js, params.next().unwrap_or_else(|| js.undefined()), 3.0);
     js.set_static(instance, "guard", &js.undefined())?;
     js.set_static(instance, "limit", &limit)?;
     let guard = js.get_static(&js.call_static(hooks, "requireTeamRuntime", &[])?, "TeamSynthesisGuard")?;

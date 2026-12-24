@@ -39,9 +39,8 @@ impl TextComparison {
             units_binding,
         } = self;
         module.line(&format!(
-            "export function {function}(actual: unknown, expected: string): boolean {{"
+            "export function {function}(actual: string, expected: string): boolean {{"
         ));
-        module.line("  if (typeof actual !== 'string') return false");
         module.line(&format!("  const runtime = {accessor}()"));
         module.line(&format!(
             "  if (runtime.{text_binding} !== undefined) return runtime.{text_binding}(actual, expected)"

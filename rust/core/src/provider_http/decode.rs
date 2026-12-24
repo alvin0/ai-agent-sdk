@@ -146,22 +146,24 @@ async fn read_json_body(
 
 pub(super) async fn stream<H: Host>(
     session: &mut Session<'_, H>,
-    response: HttpResponse<H::Body>,
+    (endpoint, response): (&Endpoint, HttpResponse<H::Body>),
     signal: &AbortSignal,
     emit: impl AsyncFnMut(Emission, &AbortSignal) -> Result<(), HostError>,
 ) -> Result<(), Value> {
+    let failed = format!("{} request to {} failed", session.request.display_name, endpoint.origin);
     let mut limits = session.request.limits.clone();
     limits.display_name.clone_from(&session.request.display_name);
     let log = session
         .request
         .log_response
         .then(|| ResponseLog::new(&response.headers));
-    let mut events = sse_response(session.host, response, limits, signal).map_err(sse_failure)?;
+    let mut events =
+        sse_response(session.host, response, limits, signal).map_err(|error| sse_failure(error, &failed))?;
     session.response_log = log;
     let mut output = Output::new(session.request.display_name.clone(), signal, emit);
     if let Some(codec) = &session.request.codec {
         let mut translator = codec.translator(&session.request)?;
-        while let Some(frame) = next_event(&mut events, &mut session.response_log).await? {
+        while let Some(frame) = next_event(&mut events, &mut session.response_log, &failed).await? {
             let translated = translator.push(session.host, frame);
             output.push_many(session, translated.chunks).await?;
             if let Some(error) = translated.error {
@@ -178,18 +180,13 @@ pub(super) async fn stream<H: Host>(
             let pending = signal.race(session.host.call("translate", frame, signal));
             let pulled = match race_idle(session, pending, signal).await? {
                 Ok(value) => value,
-                Err(error) => {
-                    return Err(failure::host_failure(
-                        error,
-                        format!("{} stream failed", session.request.display_name),
-                    ));
-                }
+                Err(error) => return Err(failure::host_failure(error, failed)),
             };
             if pulled.get("done").and_then(Value::as_bool) == Some(true) {
                 break;
             }
             frame = if pulled.get("read").and_then(Value::as_bool) == Some(true) {
-                json!({"event": next_event(&mut events, &mut session.response_log).await?})
+                json!({"event": next_event(&mut events, &mut session.response_log, &failed).await?})
             } else if let Some(chunk) = pulled.get("chunk") {
                 output.push(session, chunk.clone()).await?;
                 Value::Null
@@ -218,8 +215,9 @@ async fn race_idle<T>(
 async fn next_event<H: Host>(
     events: &mut SseStream<'_, H>,
     log: &mut Option<ResponseLog>,
+    failed: &str,
 ) -> Result<Option<SseEvent>, Value> {
-    let frame = events.next_event().await.map_err(sse_failure)?;
+    let frame = events.next_event().await.map_err(|error| sse_failure(error, failed))?;
     if let Some(log) = log
         && let Some(frame) = &frame
     {
@@ -228,9 +226,10 @@ async fn next_event<H: Host>(
     Ok(frame)
 }
 
-fn sse_failure(failure: crate::http::SseError) -> Value {
+/// The text of a host error is for the engine alone. It names a retained value.
+fn sse_failure(failure: crate::http::SseError, failed: &str) -> Value {
     if let Some(cause) = failure.host_error {
-        return failure::host_failure(cause, failure.message.into_string());
+        return failure::host_failure(cause, failed.to_owned());
     }
     error(&failure.code, failure.message.into_string())
 }

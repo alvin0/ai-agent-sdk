@@ -18,6 +18,7 @@ use super::{
 };
 use crate::history::HistoryIndex;
 use identifiers::HistoryIdentifiers;
+pub(in crate::run_engine) use images::Images;
 pub(in crate::run_engine) use order::Full;
 pub(super) use queued::{HeldInput, WithQueue};
 pub(super) use restored::Restored;
@@ -33,7 +34,7 @@ const DEFAULT_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct LimitsInput {
     max_entries: Option<u64>,
     max_entry_bytes: Option<u64>,
@@ -74,7 +75,7 @@ pub(super) struct Pending {
 
 pub(super) struct HistoryLog {
     limits: Limits,
-    retention: Option<Box<images::Persisted>>,
+    retention: Option<Box<images::Policy>>,
     entries: SurfaceStore<HistoryEvent>,
     bytes: u64,
     index: HistoryIndex,

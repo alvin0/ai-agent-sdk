@@ -10,10 +10,11 @@ it("reports shipped catalog and parser diagnostics through tool preparation", as
     try { return prepare(42) } catch (cause) { return cause }
   })()
   expect(error).toBeInstanceOf(TypeError)
-  expect(String(error)).toBe("TypeError: catalog.get is not a function")
+  // The published files have short local names, as before the migration.
+  expect(String(error)).toMatch(/^TypeError: \w+\.get is not a function$/)
   const result = prepare(() => ({ name: "read", parameters: {}, description: "Read", execute: () => 1, parse: 42 }))
   const message = result.argumentFailure?.error.message
-  expect(message).toBe("invalid arguments: tool.parse is not a function")
+  expect(message).toMatch(/^invalid arguments: \w+\.parse is not a function$/)
   console.log("catalog.get", String(error), "tool.parse", message)
 })
 
@@ -38,8 +39,13 @@ it("reports the shipped around hook diagnostic through the agent packet", async 
     tools: [agent.defineTool({ name: "read", description: "Read", parameters: {}, execute: () => 1 })],
   }).createSession({ registry, interceptors: [{ name: "bad", around: {} as never }] })
   try {
-    const error = await session.run("Read").catch((cause: unknown) => cause)
-    console.log("hook.call", String(error))
-    expect(String(error)).toBe("AgentRunError: hook.call is not a function")
+    // The call fails, and the model reads the diagnostic in the next step.
+    await session.run("Read")
+    const reply = session.history.messages().flatMap(message => message.content)
+      .find(block => block.type === "tool-result")
+    console.log("hook.call", JSON.stringify(reply?.content))
+    expect(reply).toMatchObject({
+      isError: true, content: [{ type: "text", text: "[TOOL_FAILED] hook.call is not a function" }],
+    })
   } finally { await session.close() }
 })

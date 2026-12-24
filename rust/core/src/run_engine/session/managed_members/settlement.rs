@@ -1,6 +1,7 @@
 //! Install the final result and build the notice from the same outcome.
 use super::{Fault, ManagedMembers, ResultRecord, Status, WorkerId, WorkerTerminal};
 use crate::{
+    agent_loop::run_errors,
     run_engine::{Reason, session::host_member_outcome::Status as OutcomeStatus},
     team::settlement_queue::{Report, Status as ReportStatus},
 };
@@ -37,7 +38,10 @@ impl ManagedMembers {
             return Ok(None);
         }
         let failure = outcome.timeout_ms.map_or_else(
-            || failure_message(&outcome, self.require_worker_text),
+            || {
+                let ended = outcome.error.take();
+                ended.or_else(|| failure_message(&outcome, self.require_worker_text))
+            },
             |ms| Some(crate::team::worker::deadline_message(&ms.to_string())),
         );
         let status = if failure.is_some() {
@@ -99,8 +103,8 @@ fn failure_message(outcome: &WorkerTerminal, require_text: bool) -> Option<Strin
             ));
         }
         Reason::Aborted => "the run was aborted",
-        Reason::EventBufferOverflow => "public run event buffer exceeded its resource limit",
-        Reason::HostFailure { .. } => "the agent run failed",
+        Reason::EventBufferOverflow => run_errors::EVENT_BUFFER_OVERFLOW,
+        Reason::HostFailure { .. } => run_errors::UNKNOWN,
         Reason::Completed | Reason::ConcludedByTool { .. } | Reason::BudgetExhausted { .. }
             if require_text && crate::provider_http::policy::js_trim(&outcome.text).is_empty() =>
         {

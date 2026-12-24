@@ -30,15 +30,54 @@ impl Wave {
         if self.approval.is_some() {
             return Err(Fault::InvalidSpanHandle);
         }
+        let (span, open) = self.approval_wait(observer, (root, &call_id, &tool_name), stamp)?;
+        self.approval = Some(span);
+        actions.push(open);
+        Ok(())
+    }
+
+    fn approval_wait(
+        &mut self,
+        observer: &mut Observation,
+        (root, call_id, tool_name): (SpanHandle, &str, &str),
+        stamp: &Stamp,
+    ) -> Result<(SpanHandle, Action), Fault> {
         let context = fields(json!({ "toolCallId": call_id }));
         let (span, open) = observer.open(Name::UserInput, (Some(root), context), stamp)?;
-        self.approval = Some(span);
         self.awaiting.push(PendingCapture {
             span,
             data: fields(json!({ "action": "approval", "toolName": tool_name })),
         });
-        actions.push(open);
-        Ok(())
+        Ok((span, open))
+    }
+
+    /// A nested call waits under the run, as a call of the model does. The
+    /// program can end during the wait, and then a later child asks again.
+    pub(in crate::run_engine) fn open_program_approval(
+        &mut self,
+        observer: &mut Observation,
+        (call_id, tool_name): (&str, &str),
+        stamp: &Stamp,
+    ) -> Result<Vec<Action>, Fault> {
+        let Some(root) = self.root else {
+            return Ok(Vec::new());
+        };
+        let (span, open) = self.approval_wait(observer, (root, call_id, tool_name), stamp)?;
+        self.program_approval = Some(span);
+        Ok(vec![open])
+    }
+
+    pub(in crate::run_engine) fn close_program_approval(
+        &mut self,
+        observer: &mut Observation,
+        status: Status,
+        stamp: &Stamp,
+    ) -> Result<Vec<Action>, Fault> {
+        let mut actions = Vec::new();
+        if let Some(span) = self.program_approval.take() {
+            observer.close_batch(vec![(span, status, Data::new(), false)], stamp, &mut actions)?;
+        }
+        Ok(actions)
     }
 
     pub(super) fn close_approval(

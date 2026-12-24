@@ -1,13 +1,18 @@
 import type { DispatchToolCallOptions, PreparedToolCall } from './pipeline-contract.ts'
+import type { ToolDefinition } from './definition.ts'
 import { materializeToolArgument } from './argument-input.ts'
 import { parseRawArguments } from './pipeline-support.ts'
 import { publicToolException } from './errors.ts'
 import { toolEntries } from '../../internal/rust-host/tool-host-contract.ts'
 
-type Failure = { isError: boolean } & Record<'code' | 'type' | 'display' | 'prefix' | 'detail' | 'suffix', string>
+type Failure = { isError: boolean } & Record<'code' | 'type' | 'display' | 'prefix' | 'suffix', string>
 const hooks = {
-  materializeToolArgument, parseRawArguments, publicToolException,
-  failure({ isError, code, type, display, prefix, detail, suffix }: Failure) {
+  parseRawArguments, publicToolException,
+  // Catching a throw here costs less than letting it cross into the engine.
+  parse(tool: ToolDefinition, value: unknown): [boolean, unknown] {
+    try { return [true, tool.parse!(value)] } catch (error) { return [false, error] }
+  },
+  failure({ isError, code, type, display, prefix, suffix }: Failure, detail: string) {
     const message = prefix + detail + suffix
     return { isError, error: { message, code }, content: [{ type, text: display + message }] }
   },
@@ -21,5 +26,7 @@ export function prepareToolEffects(options: DispatchToolCallOptions): PreparedTo
     ...(parentCallId === undefined ? undefined : { parentCallId }),
     ...(logger === undefined ? undefined : { logger }),
   })
-  return toolEntries().prepareEffects(options, [catalog, toolName], rawArguments, context, hooks) as PreparedToolCall
+  const tool = catalog.get(toolName)
+  const request = [toolName, rawArguments, materializeToolArgument(rawArguments)]
+  return toolEntries().prepareEffects(options, tool, request, context, hooks) as PreparedToolCall
 }

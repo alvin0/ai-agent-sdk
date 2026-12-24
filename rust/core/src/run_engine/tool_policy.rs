@@ -1,12 +1,15 @@
 //! Rust admission for a prepared tool, including suspendable user continuations.
 mod callback;
 mod lifecycle;
+mod request;
 use super::lifecycle_hooks::{dispatch, tools::Hooks};
 pub(super) use callback::Callback;
+pub use request::ApprovalRequest;
 
 use super::{
     authorization::{self, Authorization, Before, BrokerAnswer, Permission, PolicyId, Source},
     continuation::{self, Chain, ContinuationId, InvocationId, Stage},
+    thrown::Thrown,
     tool_batch::HostValueId,
 };
 use serde::{Deserialize, Serialize};
@@ -18,36 +21,16 @@ pub struct Epoch(u32);
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Verdict {
-    Decision { value: Before },
+    Decision {
+        value: Before,
+    },
+    /// The answer of an inner hook. The host keeps the value and gives it to
+    /// the outer hook, which can replace it. Nothing reads its terms before.
+    Returned {
+        handle: u32,
+    },
     InvalidArguments,
-    Failure { error: u32 },
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ApprovalRequest {
-    approval_request_id: String,
-    provider_call_id: String,
-    run_id: String,
-    conversation_id: String,
-    call_id: String,
-    tool_name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "approval_args")]
-    args: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<String>,
-    turn: u32,
-    step: u32,
-}
-
-impl ApprovalRequest {
-    pub(super) fn observation_identity(&self) -> (&str, &str) {
-        (&self.call_id, &self.tool_name)
-    }
-}
-
-fn approval_args<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<serde_json::Value>, D::Error> {
-    serde_json::Value::deserialize(decoder).map(Some)
+    Failure(Thrown),
 }
 
 #[derive(Deserialize)]
@@ -84,12 +67,23 @@ pub enum Receipt {
     },
     Broker {
         answer: BrokerAnswer,
+        reason: Option<String>,
+    },
+    /// The reason that the host keeps for the approval.
+    Explained {
+        reason: Option<String>,
     },
     Denied,
-    Failure {
-        error: u32,
-    },
+    Failure(Thrown),
     InvalidArguments,
+}
+
+/// The input of a `Notification` hook.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    pub(in crate::run_engine) notification_type: &'static str,
+    pub(in crate::run_engine) message: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -100,6 +94,8 @@ pub enum Effect {
         args: HostValueId,
         reason: Option<String>,
         by: Option<Source>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        notice: Option<Notice>,
     },
     ParseHook {
         handle: u32,
@@ -110,6 +106,14 @@ pub enum Effect {
         policy: PolicyId,
         args: HostValueId,
         review: bool,
+        /// The answer of this hook is the decision of the whole chain.
+        decides: bool,
+        /// A lifecycle hook asked for an approval, so `allow` does not decide.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        asks: Option<bool>,
+        /// A lifecycle hook takes the reason of the approval.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        heard: Option<bool>,
     },
     Resolve {
         epoch: Epoch,
@@ -125,6 +129,8 @@ pub enum Effect {
         args: HostValueId,
         reason: Option<String>,
     },
+    ConfirmPermission,
+    Explain,
     AwaitBroker,
     NotifyDenial {
         policies: Vec<PolicyId>,
@@ -144,14 +150,12 @@ pub enum Effect {
     Withdrawn {
         reason: String,
     },
-    InvalidApproval {
-        code: String,
+    Fatal {
+        code: &'static str,
         message: String,
     },
     InvalidArguments,
-    Failure {
-        error: u32,
-    },
+    Failure(Thrown),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -257,12 +261,13 @@ impl Gate {
     fn decision(&mut self, receipt: Receipt) -> Result<Effect, Fault> {
         let action = match receipt {
             Receipt::Permission { answer } => self.owner.permission(answer)?,
-            Receipt::Broker { answer } => self.owner.broker(answer)?,
+            Receipt::Broker { answer, reason } => self.owner.broker(answer, reason)?,
+            Receipt::Explained { reason } => self.owner.explained(reason)?,
             Receipt::Hook { .. } | Receipt::HookParsed { .. } | Receipt::BrokerStarted { .. } => {
                 return Err(Fault::Authorization(authorization::Fault::UnexpectedCompletion));
             }
             Receipt::Denied => self.owner.notified()?,
-            Receipt::Failure { error } => return Ok(self.finish(Effect::Failure { error })),
+            Receipt::Failure(thrown) => return Ok(self.finish(Effect::Failure(thrown))),
             Receipt::InvalidArguments => return Ok(self.finish(Effect::InvalidArguments)),
             Receipt::Enter { .. } | Receipt::Return { .. } => return Err(Fault::MissingChain),
         };
@@ -292,13 +297,15 @@ impl Gate {
             Next::Before { args, revision } => return self.inspect_before(args, revision),
             Next::HookPermission { args, reason } => return self.inspect_permission(args, reason),
             Next::Permission { policy, args, reason } => Effect::Permission { policy, args, reason },
-            Next::Broker { args, reason } => Effect::Broker { args, reason },
+            Next::Confirm => Effect::ConfirmPermission,
+            Next::Reason => Effect::Explain,
+            Next::Broker { args, reason } => self.inspect_broker(args, reason),
             Next::NotifyDenied { args, reason, by } => self.inspect_denied(args, reason, by),
             Next::Allowed { args } => self.finish(Effect::Dispatch { args }),
             Next::Declined { reason } => self.finish(Effect::Declined { reason }),
             Next::Withdrawn { reason } => self.finish(Effect::Withdrawn { reason }),
-            Next::InvalidApproval => self.finish(Effect::InvalidApproval {
-                code: "INVALID_APPROVAL_DECISION".into(),
+            Next::InvalidApproval => self.finish(Effect::Fatal {
+                code: "INVALID_APPROVAL_DECISION",
                 message: "invalid approval decision".into(),
             }),
         })
@@ -332,6 +339,12 @@ impl Gate {
                 policy: interceptor,
                 args: self.owner.arguments(),
                 review: self.review,
+                decides: self.chain.as_ref().is_some_and(|chain| chain.is_outermost(invocation)),
+                asks: self.hooks.as_ref().and_then(|hooks| hooks.asks().then_some(true)),
+                heard: self
+                    .hooks
+                    .as_ref()
+                    .and_then(|hooks| hooks.permissions().0.then_some(true)),
             }),
             Next::Resolve { request, result } => Ok(Effect::Resolve {
                 epoch: self.epoch,
@@ -359,7 +372,8 @@ impl Gate {
                 self.apply(authorized)
             }
             Verdict::InvalidArguments => Ok(self.finish(Effect::InvalidArguments)),
-            Verdict::Failure { error } => Ok(self.finish(Effect::Failure { error })),
+            Verdict::Failure(thrown) => Ok(self.finish(Effect::Failure(thrown))),
+            Verdict::Returned { .. } => Err(Fault::HookOrder),
         }
     }
 

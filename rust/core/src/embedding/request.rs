@@ -43,19 +43,9 @@ pub fn token_limit_applies(value: f64) -> bool {
     value.is_finite() && value > 0.0
 }
 
-/// Relative positions of estimates beyond an inclusive ceiling. Each host supplies a bounded batch.
-pub fn oversized_estimates(estimates: &[f64], limit: f64) -> Vec<u32> {
-    estimates
-        .iter()
-        .enumerate()
-        .filter(|&(_, &estimate)| estimate > limit)
-        .filter_map(|(position, _)| u32::try_from(position).ok())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{CapabilityDecision, CapabilityFact, oversized_estimates, request_capabilities, token_limit_applies};
+    use super::{CapabilityDecision, CapabilityFact, request_capabilities, token_limit_applies};
     use std::convert::Infallible;
 
     #[test]
@@ -81,10 +71,9 @@ mod tests {
     }
 
     #[test]
-    fn inclusive_ceiling_preserves_nonfinite_estimator_results() {
+    fn only_a_positive_finite_token_limit_applies() {
         assert!(token_limit_applies(5.5));
         assert!(!token_limit_applies(f64::INFINITY));
         assert!(!token_limit_applies(-0.0));
-        assert_eq!(oversized_estimates(&[5.5, 6.0, f64::NAN, f64::INFINITY], 5.5), [1, 3]);
     }
 }

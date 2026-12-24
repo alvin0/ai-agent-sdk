@@ -75,7 +75,7 @@ export function steeringScope(parent: AbortSignal, interrupt: AbortSignal): { si
   } }
 }
 export function controlWaitScope(parent: AbortSignal, ms: number): { signal: AbortSignal; deadline: AbortSignal; dispose(): void } {
-  const deadline = AbortSignal.timeout(Math.max(1, Math.round(ms)))
+  const deadline = AbortSignal.timeout(ms)
   const local = new AbortController()
   const scope = runAbortScope(local, parent)
   const expire = () => local.abort(deadline.reason)

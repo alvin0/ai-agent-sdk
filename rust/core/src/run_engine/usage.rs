@@ -18,16 +18,22 @@ pub(super) struct Usage {
 
 impl Usage {
     pub(super) fn add(&mut self, raw: Option<&UsageCounters>) -> UsageEvidence {
-        self.record(raw, true)
+        let evidence = raw.map_or_else(UsageValidation::default, validate);
+        self.push(evidence.counters, evidence.complete)
     }
 
+    /// A call that sent nothing has an exact report without usage.
     pub(super) fn record(&mut self, raw: Option<&UsageCounters>, authoritative: bool) -> UsageEvidence {
         let evidence = raw.map_or_else(UsageValidation::default, validate);
-        let authoritative = authoritative && evidence.complete;
+        let unsent = evidence.counters == Counters::default();
+        self.push(evidence.counters, authoritative && (evidence.complete || unsent))
+    }
+
+    fn push(&mut self, counters: Counters, authoritative: bool) -> UsageEvidence {
         self.authoritative = Some(self.authoritative.unwrap_or(true) && authoritative);
-        self.calls.push(evidence.counters);
+        self.calls.push(counters);
         UsageEvidence {
-            reported: projected(evidence.counters),
+            reported: projected(counters),
             authoritative,
         }
     }

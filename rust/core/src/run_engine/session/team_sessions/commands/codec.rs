@@ -1,4 +1,5 @@
-//! Decode and validate one command per member before applying the batch.
+//! Decode and validate one command per member before applying the batch. A
+//! reply that Rust cannot read refuses the command of its member alone.
 use super::{JsonSession, JsonTeamSessions, MemberId};
 use crate::run_engine::{
     Fault, RunEvents, Step,
@@ -40,6 +41,7 @@ pub(super) enum Command {
     CloseReceipt { member: MemberId, input: Closed },
     RedirectReceipt { member: MemberId, input: Redirected },
     Stale { member: MemberId },
+    Refused { member: MemberId, fault: WireFault },
 }
 
 #[derive(Deserialize)]
@@ -107,6 +109,7 @@ impl Command {
             | Self::WaitTimer { member, .. }
             | Self::CloseReceipt { member, .. }
             | Self::RedirectReceipt { member, .. }
+            | Self::Refused { member, .. }
             | Self::Stale { member } => *member,
         }
     }
@@ -123,6 +126,7 @@ impl Command {
             | Self::WaitTimer { .. }
             | Self::CloseReceipt { .. }
             | Self::RedirectReceipt { .. }
+            | Self::Refused { .. }
             | Self::Stale { .. } => Ok(()),
             Self::Resume { .. } | Self::Abort { .. } if session.lifecycle_pending.is_some() => Ok(()),
             Self::Resume { input, .. } if input.observation.is_some() => {
@@ -149,9 +153,10 @@ impl Command {
 
     pub(super) fn apply(self, session: &mut JsonSession, queue: Option<RunEvents>) -> Result<(Step, Stamp), WireFault> {
         match self {
-            Self::Start { input, .. } => session.start_run_step(input, queue),
+            Self::Start { input, .. } => session.open_run(input, queue),
             Self::Resume { input, .. } => session.resume_run_step(input),
             Self::Abort { input, .. } => session.abort_run_step(input),
+            Self::Refused { fault, .. } => Err(fault),
             Self::WaitTimer { .. } | Self::CloseReceipt { .. } | Self::RedirectReceipt { .. } | Self::Stale { .. } => {
                 Err(WireFault::Run(Fault::CompletionKind))
             }
@@ -177,9 +182,11 @@ impl JsonTeamSessions {
                 commands.push(Command::Stale { member: packet.member });
                 continue;
             }
-            let session = self.session(packet.member)?;
-            let command = Command::from_packet(packet, session)?;
-            command.check(session).map_err(WireFault::Run)?;
+            let member = packet.member;
+            let session = self.session(member)?;
+            let command = Command::from_packet(packet, session)
+                .and_then(|command| command.check(session).map(|()| command).map_err(WireFault::Run))
+                .unwrap_or_else(|fault| Command::Refused { member, fault });
             if matches!(command, Command::Start { .. })
                 && let Some(managed) = self.0.managed.as_ref()
             {

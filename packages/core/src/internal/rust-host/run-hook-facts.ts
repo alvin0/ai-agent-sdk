@@ -17,8 +17,8 @@ export function turnHooks(options: RunTurnOptions, callerSnapshot: boolean) {
 export function sessionHooks(owner: AgentSession) {
   return {
     afterToolBatch: owner.options.hooks?.afterToolBatch !== undefined,
-    beforeStep: owner.options.hooks?.beforeStep !== undefined,
-    beforeCompletion: owner.options.hooks?.beforeCompletion !== undefined,
+    beforeStep: owner.options.hooks?.beforeStep != null,
+    beforeCompletion: owner.options.hooks?.beforeCompletion != null,
     terminalRecovery: owner.options.hooks?.onTerminalRecovery !== undefined,
     onTurnEnd: owner.options.hooks?.onTurnEnd !== undefined,
     checkpoint: owner.options.hooks?.checkpoint !== undefined,

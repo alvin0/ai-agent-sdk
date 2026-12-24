@@ -1,7 +1,7 @@
 //! Prepare a run in one synchronous step. Rust holds each value until the
 //! step ends. The retained JS frame gets only what a later callback reads.
 use super::{Flow, Js, JsResult, Transition};
-use crate::js_glue::tool_flow::question;
+use crate::js_glue::{request_facts, tool_flow::question};
 
 // Nothing here survives the call.
 pub(super) struct Setup<V> {
@@ -224,8 +224,8 @@ impl<J: Js> Flow<J> {
                 definition.clone(),
                 invocation.clone(),
                 js.call_static(owner, "callConfig", std::slice::from_ref(invocation))?,
-                system,
-                setup.model_tools.clone(),
+                request_facts::system(js, &system),
+                request_facts::tools(js, &setup.model_tools)?,
                 format.clone(),
                 signal,
             ],
@@ -337,7 +337,7 @@ impl<J: Js> Flow<J> {
         } = setup;
         let programs = !js.is_undefined(&extras.programs);
         let sources = !js.is_undefined(&extras.prepare);
-        let slots = js.record_static(&[
+        let mut fields = Vec::from([
             ("trailingSchemas", js.get_static(&setup.context, "trailingSchemas")?),
             (
                 "managedControl",
@@ -364,10 +364,9 @@ impl<J: Js> Flow<J> {
             ("forcedSystem", model.forced.clone()),
             ("hooks", js.get_static(options, "hooks")?),
             ("policies", js.get_static(options, "interceptors")?),
-        ])?;
-        for name in ["workerTools", "workerTiming"] {
-            self.h(name, &[owner.clone(), slots.clone()])?;
-        }
+        ]);
+        fields.extend(request_facts::owner_slots(js, owner)?);
+        let slots = js.record_static(&fields)?;
         self.context(d, frame, &slots)?;
         Ok(slots)
     }

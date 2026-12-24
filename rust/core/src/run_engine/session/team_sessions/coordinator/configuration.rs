@@ -1,5 +1,5 @@
 //! Admission configuration for a managed team.
-use super::delivery::DeliveryLimits;
+use super::delivery::{DeliveryLimits, saturated};
 use super::{
     Catalog, Context, Fault, ManagedFault, MemberId, MemberIdentity, Role, ScopePolicy, SessionConfig, Stamp, Timeline,
     WireFault, managed_catalog, managed_prompt,
@@ -31,7 +31,7 @@ pub(super) struct Config {
     pub(super) opened_at: Option<Stamp>,
     #[serde(default = "default_task_limit")]
     pub(super) max_task_bytes: u64,
-    #[serde(default = "default_workers")]
+    #[serde(default = "default_workers", deserialize_with = "saturated")]
     pub(super) max_workers: u32,
     pub(super) max_queued: Option<u32>,
     max_retained_workers: Option<u64>,
@@ -45,7 +45,7 @@ pub(super) struct Config {
     live_settlement: bool,
     #[serde(default)]
     pub(super) delivery: DeliveryLimits,
-    #[serde(default = "default_message_limit")]
+    #[serde(default = "default_message_limit", deserialize_with = "saturated")]
     pub(super) message_byte_limit: u32,
     #[serde(default)]
     pub(super) require_worker_text: bool,

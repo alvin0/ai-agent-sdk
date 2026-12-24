@@ -21,7 +21,6 @@ import type { ModelInvocationContext } from '../../observation/report.ts'
 import type { ProviderScope, SequenceReceipt, runObservationEffects } from './run-observation-effects.ts'
 import type { CorrelationContext, SpanId, TraceId } from '../../observation/context.ts'
 import type { ProgramsHost } from './run-program-host.ts'
-import type { AgentSession } from '../../agent/define/session.ts'
 type RequestWidth = { requestLimit?: ReturnType<typeof modelRequestLimit> }
 type CatalogSnapshot = RequestWidth & { tools: readonly ToolDefinition[]; schemas: NonNullable<GenerateOptions['tools']>; mode: (tool: ToolDefinition, args: unknown) => 'parallel' | 'exclusive' | boolean; programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth']; allSchemas: NonNullable<GenerateOptions['tools']> }
 export type SkillDiscovery = { requestLimit: ReturnType<typeof modelRequestLimit>; forcedSystem?: string | undefined }
@@ -73,24 +72,4 @@ export interface RunCapabilities extends ModelCapabilities {
   notifyProgramStream?: (() => void) | undefined
   toolTeardownMs?: (number) | undefined
   modelTeardownMs?: (number) | undefined
-}
-export function sessionTimers(owner: AgentSession, slots: RunCapabilities) {
-  slots.toolTeardownMs = owner.runtimeLimits.toolTeardownTimeoutMs
-  slots.modelTeardownMs = owner.runtimeLimits.teardownTimeoutMs
-  slots.exactStreamLimit = owner.runtimeLimits.maxModelStreamEvents !== undefined || owner.runtimeLimits.maxModelResponseBytes !== undefined
-}
-export function workerTiming(owner: AgentSession, slots: RunCapabilities) {
-  slots.workTime = typeof owner.runtimeLimits.maxTurnDurationMs === 'number'
-  slots.requiresReport = typeof owner.runtimeLimits.maxTotalTokens === 'number'
-}
-export function workerTools(owner: AgentSession, slots: RunCapabilities) {
-  slots.approvals = owner.options.approvals
-  slots.spillStore = owner.options.spillStore
-  slots.usagePolicy = owner.options.usagePolicy
-  slots.renderToolError = typeof owner.options.toolErrorRendering === 'function' ? owner.options.toolErrorRendering : undefined
-}
-export function sessionHooksAndTools(owner: AgentSession, slots: RunCapabilities) {
-  slots.policies = owner.options.interceptors
-  slots.approvals = owner.options.approvals
-  slots.hooks = owner.options.hooks
 }

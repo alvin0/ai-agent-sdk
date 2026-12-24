@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Live, from_ref};
+use crate::js_glue::Type;
 impl<J: Js> Live<J> {
     pub(super) fn lead_options(&self, options: &J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -73,17 +74,22 @@ impl<J: Js> Live<J> {
     fn configuration_tail(&self, options: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         let tools = self.plan("workerTools")?;
+        let option = |key| {
+            js.get_static(options, key)
+                .map(|value| if js.nullish(&value) { js.undefined() } else { value })
+        };
+        let limits = option("progressUpdates")?;
         js.record_static(&[
-            ("roles", js.get_static(options, "roles")?),
-            ("delegationMode", js.get_static(options, "delegationMode")?),
-            ("requireWorkerText", js.get_static(options, "requireWorkerText")?),
-            ("defaultSpawnContext", js.get_static(options, "defaultSpawnContext")?),
+            ("roles", option("roles")?),
+            ("delegationMode", option("delegationMode")?),
+            ("requireWorkerText", option("requireWorkerText")?),
+            ("defaultSpawnContext", option("defaultSpawnContext")?),
             ("workerTools", if js.nullish(&tools) { js.undefined() } else { tools }),
             ("modelToolSurface", js.get_static(options, "modelToolSurface")?),
             (
                 "progressLimits",
-                if self.flag("progress")? {
-                    js.get_static(options, "progressUpdates")?
+                if self.flag("progress")? && js.type_of(&limits) == Type::Object {
+                    limits
                 } else {
                     js.undefined()
                 },
@@ -92,7 +98,7 @@ impl<J: Js> Live<J> {
                 "observeProgress",
                 js.boolean(!js.equal(&self.field("observers", "size")?, &js.number(0.))),
             ),
-            ("writeScopePolicy", js.get_static(options, "writeScopePolicy")?),
+            ("writeScopePolicy", option("writeScopePolicy")?),
         ])
     }
 }

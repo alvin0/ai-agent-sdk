@@ -55,6 +55,10 @@ impl SpanRef {
         Arc::make_mut(&mut self.0).parent_span_id = Some(parent.0.span_id.clone());
         self
     }
+
+    pub(super) fn is_child_of(&self, parent: &Self) -> bool {
+        self.0.parent_span_id.as_ref() == Some(&parent.0.span_id)
+    }
 }
 
 pub(super) struct Trace {

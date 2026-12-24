@@ -16,9 +16,12 @@ enum Runtime {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::run_engine) struct Resource {
-    sdk_name: String,
-    sdk_version: String,
-    runtime: Runtime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sdk_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sdk_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime: Option<Runtime>,
     #[serde(skip_serializing_if = "Option::is_none")]
     runtime_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

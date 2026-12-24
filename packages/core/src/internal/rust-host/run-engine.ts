@@ -1,7 +1,7 @@
 import { constructingWorkers, profileStore } from "./session-bindings.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { entrySnapshot } from "./entry-snapshot.ts"
-import { resolveImageRetention, imagePlaceholderHandle } from "../../agent/history/image-retention.ts"
+import { resolveImageRetention } from "../../agent/history/image-retention.ts"
 import { resolveToolErrorRendering } from "../../agent/tool/errors.ts"
 import type { AgentRuntimeLimits, AgentSessionOptions } from "../../agent/session-contract.ts"
 
@@ -24,11 +24,7 @@ const permits = new WeakMap<object, { options: AgentSessionOptions; method: stri
 export function admissionHost(): object {
   return {
     ...profileStore(), admitted, permits, constructingWorkers, entryLayout, entrySnapshot,
-    imagePlaceholderHandle, resolveImageRetention, resolveToolErrorRendering,
-    leasePairs(lease: object, live: object, reusable: object) {
-      const facts = { ...lease, ...live } as Record<string, unknown>
-      return Object.entries(reusable).flatMap(([key, expected]) => [facts[key], expected])
-    },
+    resolveImageRetention, resolveToolErrorRendering,
   }
 }
 export function captureRuntimeLimits(runtimeLimits?: AgentRuntimeLimits): Readonly<AgentRuntimeLimits> {

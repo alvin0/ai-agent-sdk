@@ -1,17 +1,14 @@
 //! Compile host projections at build time. No descriptor table or dynamic
 //! property walker is passed to the JS runtime.
 use super::{Module, Registry, quote};
-mod receipts;
 mod replies;
 mod leases;
 mod capabilities;
 mod catalog;
 mod child;
 mod commands;
-mod entry;
 mod failures;
 mod lifecycle;
-mod lifetimes;
 mod model;
 mod options;
 mod policy;
@@ -21,7 +18,6 @@ mod request;
 mod settlement;
 mod team;
 mod team_wire;
-mod capture_tree;
 mod history_window;
 mod team_scopes;
 mod team_publication;
@@ -40,7 +36,7 @@ fn abort_diagnostics(m: &mut Module) {
 
 pub(super) const OUTPUTS: Registry = &[
     ("packages/core/src/internal/rust-host/abort-diagnostics.ts", abort_diagnostics),
-    ("packages/core/src/internal/rust-host/run-receipts.ts", receipts::emit),
+    ("packages/core/src/internal/rust-host/run-receipts.ts", replies::emit),
     ("packages/core/src/internal/rust-host/run-leases.ts", leases::emit),
     ("packages/core/src/internal/rust-host/run-team-ports.ts", team_ports::emit),
     ("packages/core/src/internal/rust-host/run-team-publication.ts", team_publication::emit),
@@ -49,7 +45,6 @@ pub(super) const OUTPUTS: Registry = &[
     ("packages/core/src/internal/rust-host/run-team-wire.ts", team_wire::emit),
     ("packages/core/src/internal/rust-host/run-channels.ts", commands::channels),
     ("packages/core/src/internal/rust-host/run-capabilities.ts", capabilities::emit),
-    ("packages/core/src/internal/rust-host/run-entry.ts", entry::emit),
     ("packages/core/src/internal/rust-host/run-child.ts", child::emit),
     ("packages/core/src/internal/rust-host/run-interceptors.ts", policy::emit),
     ("packages/core/src/internal/rust-host/run-model-stages.ts", model::emit),
@@ -155,8 +150,9 @@ fn emit_protocol(m: &mut Module) {
     for (name, fields) in RECEIPTS {
         m.line(&format!("  | {}", packet(name, fields)));
     }
-    m.line("export type FailureDiagnostic = { type: string; message: string; code?: string }");
-    m.line("export type ToolFault = { kind: 'fault'; error: number; diagnostic: FailureDiagnostic }");
+    m.line("export type FailureDiagnostic = { type: string; message: string; code?: string; text?: string }");
+    m.line("type ErrorText = { code: string; message: string }");
+    m.line("export type ToolFault = { kind: 'fault'; error: number; diagnostic: FailureDiagnostic; failure: ErrorText; disposition?: ToolErrorDisposition }");
     m.line("export type ToolReceipt = { kind: 'result'; result: ToolReply } | ToolFault");
     m.line("export type BodyReceipt = ToolReceipt | { kind: 'timedOut' }");
     m.line("export type StartedReceipt = BodyReceipt | { kind: 'pipelineTimedOut' }");

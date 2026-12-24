@@ -1,5 +1,5 @@
-//! Team publication order is part of the protocol. Declare fan-out once per
-//! boundary, with typed sinks and no dynamic field or callback lookup.
+//! Typed sinks for the columns of a team packet. Every packet lists the columns
+//! with content in the order in which Rust wants them delivered.
 use super::Module;
 
 #[derive(Clone, Copy)]
@@ -29,39 +29,19 @@ const PUBLICATIONS: &[Publication] = &[
             ("members", Addressed, "reply"),
             ("woken", Addressed, "resume"),
             ("redirects", Each, "redirect"),
-            ("", Entire, "wake"),
+            ("wake", Entire, "wake"),
             ("ready", Each, "ready"),
         ],
     },
     Publication {
-        name: "wake",
-        packet: "LocalWakes",
-        sinks: &[
-            ("mail", Batch, "deliver"),
-            ("cancelSetups", Each, "cancel"),
-            ("prepareSetups", Each, "prepare"),
-            ("removed", Each, "forget"),
-            ("activations", Each, "activate"),
-            ("wakeLead", Flag, "wakeLead"),
-        ],
-    },
-    Publication {
-        name: "closing",
-        packet: "JoinSettlement",
-        sinks: &[
-            ("progress", Batch, "progress"),
-            ("timeline", Each, "publish"),
-            ("wakeLead", Flag, "wakeLead"),
-        ],
-    },
-    Publication {
-        name: "closed",
+        name: "settlement",
         packet: "JoinSettlement",
         sinks: &[
             ("progress", Batch, "progress"),
             ("timeline", Each, "publish"),
             ("removed", Each, "forget"),
             ("members", Each, "ready"),
+            ("wakeLead", Flag, "wakeLead"),
         ],
     },
     Publication {
@@ -70,6 +50,13 @@ const PUBLICATIONS: &[Publication] = &[
         sinks: &[("timeline", Each, "publish"), ("event", Batch, "publish")],
     },
 ];
+
+/// The columns that Rust can name in the `order` of a packet.
+pub(super) fn columns(packet: &str) -> Option<String> {
+    let publication = PUBLICATIONS.iter().find(|publication| publication.packet == packet)?;
+    let names = publication.sinks.iter().map(|(column, ..)| format!("'{column}'"));
+    Some(names.collect::<Vec<_>>().join(" | "))
+}
 
 pub(super) fn emit(m: &mut Module) {
     m.import(
@@ -80,9 +67,8 @@ pub(super) fn emit(m: &mut Module) {
     m.import("import type", &["LeadJoinCapabilities"], "./run-lead-synthesis.ts");
     for Publication { name, packet, sinks } in PUBLICATIONS {
         let session = *name == "session";
-        let sink = if *name == "wake" || session {
-            let ty = format!("{packet}Sinks");
-            m.line(&format!("export interface {ty} {{"));
+        if session {
+            m.line(&format!("export interface {packet}Sinks {{"));
             for (field, kind, method) in *sinks {
                 let column = format!("NonNullable<{packet}['{field}']>");
                 let args = match kind {
@@ -95,33 +81,30 @@ pub(super) fn emit(m: &mut Module) {
                 m.line(&format!("  {method}({args}): void"));
             }
             m.line("}");
-            ty
+        }
+        let sink = if session {
+            "Omit<UpdateSinks, 'reply'>, reply?: UpdateSinks['reply']"
         } else {
-            "LeadJoinCapabilities".to_string()
+            "LeadJoinCapabilities"
         };
-        let reply = if session { ", reply?: UpdateSinks['reply']" } else { "" };
-        let cap = if session { "Omit<UpdateSinks, 'reply'>" } else { &sink };
         m.line(&format!(
-            "export function {name}Publication(packet: {packet}, sinks: {cap}{reply}) {{"
+            "export function {name}Publication(packet: {packet}, sinks: {sink}) {{"
         ));
+        m.line("  for (const column of packet.order) switch (column) {");
         for (field, kind, method) in *sinks {
-            let source = format!("packet.{field}");
-            let call = format!("sinks.{method}");
+            let source = format!("packet.{field}!");
+            let call = if *method == "reply" { "reply!".into() } else { format!("sinks.{method}") };
             let line = match kind {
                 Entire => format!("{call}(packet)"),
-                Flag => format!("if ({source}) {call}()"),
-                Each => format!("if ({source}) for (const value of {source}) {call}(value)"),
-                Batch => {
-                    let more = if session || *name == "wake" { ", packet" } else { "" };
-                    format!("if ({source} !== undefined) {call}({source}{more})")
-                }
-                Addressed if *method == "reply" => {
-                    format!("if (reply) for (const [id, value] of {source}) reply(id, value)")
-                }
-                Addressed => format!("if ({source}) for (const [id, value] of {source}) {call}(id, value)"),
+                Flag => format!("{call}()"),
+                Each => format!("for (const value of {source}) {call}(value)"),
+                Batch if session => format!("{call}({source}, packet)"),
+                Batch => format!("{call}({source})"),
+                Addressed => format!("for (const [id, value] of {source}) {call}(id, value)"),
             };
-            m.line(&format!("  {line}"));
+            m.line(&format!("    case '{field}': {line}; break"));
         }
+        m.line("  }");
         m.line("}");
     }
 }

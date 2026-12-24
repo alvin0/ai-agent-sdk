@@ -38,7 +38,7 @@ pub(super) fn commit_history(log: &mut HistoryLog, active: &mut Active, step: &m
         queue: &active.run.injected,
     });
     let recorded_successes = std::mem::take(&mut step.pending_tool_successes);
-    let persisted = log.persisted_images().1;
+    let persisted = log.persisted_images();
     let added = match append_history(log, entries, &step.replacements, reserved) {
         Ok(added) => added,
         Err(fault) => {
@@ -51,7 +51,7 @@ pub(super) fn commit_history(log: &mut HistoryLog, active: &mut Active, step: &m
         }
     };
     project_committed_images(added, active, step);
-    if log.persisted_images().1 != persisted {
+    if log.persisted_images() != persisted {
         log.prune_projection(&mut active.run.history).map_err(WireFault::Run)?;
     }
     active.committed_messages = active.run.history.len().saturating_sub(waiting);

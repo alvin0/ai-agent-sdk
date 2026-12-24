@@ -17,10 +17,6 @@ impl<J: Js> Flow<J> {
                 js.boolean(!js.is_undefined(&js.get_static(options, "spillStore")?)),
             ),
             ("overflow", limit("toolResultOverflow")?),
-            (
-                "persist",
-                js.opt_get_static(&js.get_static(options, "imageRetention")?, "persist")?,
-            ),
         ])
     }
     pub(super) fn profile_facts(&self, definition: &J::Value, options: &J::Value) -> JsResult<J> {

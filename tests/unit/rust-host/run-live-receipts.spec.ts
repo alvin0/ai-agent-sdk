@@ -104,7 +104,8 @@ it("captures requestId before dispatch and leaves the broker response opaque", a
   const response = traced(log, { value: "answer" })
   const broker = traced(log, { request: async () => response })
   const receipt = await runUserInputEffect(broker as never, traced(log, { requestId: "id" }) as never, undefined, signal)
-  expect(log).toEqual(["requestId", "request", "then"])
+  // One read for the promise of the broker, one for the promise that observes its rejection.
+  expect(log).toEqual(["requestId", "request", "then", "then"])
   expect(receipt.kind === "answered" && receipt.response).toBe(response)
 })
 

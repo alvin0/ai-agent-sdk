@@ -3,10 +3,11 @@ use super::JsonSession;
 use crate::run_engine::{
     Fault, RunEvents,
     history_log::{
-        HistoryLog, LimitsInput, Restored,
+        HistoryLog, Images, LimitsInput, Restored,
         captured::Journal,
         cursor::{Cursor, Transcript},
     },
+    image_text,
     wire::{WireFault, decode},
 };
 use serde::Deserialize;
@@ -20,6 +21,7 @@ pub struct JsonHistory(Arc<Mutex<Journal>>);
 struct Start {
     #[serde(default)]
     limits: LimitsInput,
+    images: Option<Images>,
     restored: Option<Restored>,
 }
 
@@ -34,8 +36,13 @@ impl JsonHistory {
             return Self::capture_first(encoded)?.ok_or(WireFault::Run(Fault::InvalidHistorySnapshot));
         }
         let log = {
-            let Start { limits, restored } = decode(encoded)?;
+            let Start {
+                limits,
+                images,
+                restored,
+            } = decode(encoded)?;
             let mut log = Journal::new(limits).map_err(WireFault::Run)?;
+            log.log.configure_images(images)?;
             if let Some(snapshot) = restored {
                 log.log.restore_entries(snapshot)?;
             }
@@ -91,6 +98,7 @@ impl JsonHistory {
     }
 
     fn journal(&self) -> Result<std::sync::MutexGuard<'_, Journal>, WireFault> {
+        image_text::idle()?;
         self.0.lock().map_err(|_| WireFault::Run(Fault::HostFailure))
     }
 

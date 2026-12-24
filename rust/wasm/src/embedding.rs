@@ -31,11 +31,6 @@ pub fn embedding_positive_integer(value: f64) -> bool {
     embedding::usable_limit(value)
 }
 
-#[wasm_bindgen(js_name = embeddingTokenViolations)]
-pub fn embedding_token_violations(estimates: &[f64], limit: f64) -> Box<[u32]> {
-    request::oversized_estimates(estimates, limit).into_boxed_slice()
-}
-
 #[wasm_bindgen(js_name = embeddingVectorPolicy)]
 pub fn embedding_vector_policy() -> Box<[u8]> {
     Box::new(result::embedding_vector_policy())

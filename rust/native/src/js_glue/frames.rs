@@ -8,8 +8,17 @@ use std::{cell::RefCell, process::abort, rc::Rc};
 // its memory for the rest of the thread.
 const SPARE_ROOTS: usize = 1024;
 
+/// One run of a callback: its place on the stack and a number that no other
+/// run on this thread has. The default is never active.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Activation {
+    depth: usize,
+    serial: u64,
+}
+
 pub(super) struct Locals {
     env: sys::napi_env,
+    serial: u64,
     pub(super) table: Option<Rc<Table>>,
     pub(super) constants: [Option<sys::napi_value>; 4],
     roots: Vec<Rc<Root>>,
@@ -18,6 +27,7 @@ pub(super) struct Locals {
 pub(super) struct Frames {
     stack: Vec<Locals>,
     depth: usize,
+    serial: u64,
     spare: Vec<Rc<Root>>,
 }
 
@@ -26,6 +36,7 @@ thread_local! {
         RefCell::new(Frames {
             stack: Vec::new(),
             depth: 0,
+            serial: 0,
             spare: Vec::new(),
         })
     };
@@ -35,13 +46,17 @@ impl Frames {
     fn open(&mut self, env: sys::napi_env, table: Option<Rc<Table>>) {
         // The handles of the outer callback stay valid until this one returns.
         let constants = self.active(env).map_or_else(Default::default, |outer| outer.constants);
+        self.serial += 1;
+        let serial = self.serial;
         if let Some(locals) = self.stack.get_mut(self.depth) {
             locals.env = env;
+            locals.serial = serial;
             locals.table = table;
             locals.constants = constants;
         } else {
             self.stack.push(Locals {
                 env,
+                serial,
                 table,
                 constants,
                 roots: Vec::new(),
@@ -58,6 +73,24 @@ impl Frames {
         self.stack
             .get(self.depth.checked_sub(1)?)
             .filter(|locals| locals.env == env)
+    }
+
+    pub(super) fn activation(&self) -> Activation {
+        Activation {
+            depth: self.depth,
+            serial: self.serial_at(self.depth),
+        }
+    }
+
+    pub(super) fn runs(&self, activation: Activation) -> bool {
+        activation.serial != 0
+            && activation.depth <= self.depth
+            && self.serial_at(activation.depth) == activation.serial
+    }
+
+    fn serial_at(&self, depth: usize) -> u64 {
+        let locals = depth.checked_sub(1).and_then(|index| self.stack.get(index));
+        locals.map_or(0, |locals| locals.serial)
     }
 
     // The table belongs to the environment. Never keep it past the callback.
@@ -103,6 +136,10 @@ pub(super) fn with<T>(env: sys::napi_env, action: impl FnOnce(&mut Locals) -> Op
 
 pub(super) fn lookup(env: sys::napi_env, key: property::Key<'_>) -> Option<property::Lookup> {
     FRAMES.with_borrow(|frames| frames.lookup(env, key))
+}
+
+pub(super) fn keep(env: sys::napi_env, index: u32, raw: sys::napi_value) {
+    FRAMES.with_borrow(|frames| frames.keep(env, index, raw));
 }
 
 /// Create a value owned by the active callback. None outside a callback.

@@ -223,6 +223,7 @@ fn quiet_coalesces_and_drains_interim_before_idle() -> Result<(), Box<dyn std::e
     for kind in ["take", "idle"] {
         let action: Value = serde_json::from_str(&team.advance_lead_join(&advance)?)?;
         assert_eq!(action.pointer("/step/action/key"), Some(&json!(kind)));
+        assert_eq!(action.get("order"), Some(&json!([])), "{action}");
     }
     Ok(())
 }

@@ -105,6 +105,12 @@ fn deduplicate(input: &Value, fx: &mut Effect<'_>) -> Result<Value, Fault> {
     Ok(json!({ "kept": kept, "dropped": dropped }))
 }
 
+/// The system text of a request that must not use tools any more.
+pub(crate) fn forced(system: &str) -> String {
+    let text = self::system(&json!({"system":system,"forced":true}));
+    text.as_str().unwrap_or_default().to_owned()
+}
+
 pub(crate) fn system(input: &Value) -> Value {
     let mut parts = Vec::new();
     if let Some(system) = input

@@ -1,4 +1,5 @@
 use super::{Js, JsResult, live, receipts};
+use crate::js_glue::Type;
 use crate::js_glue::callback::bind_callback;
 
 fn answer<J: Js>(js: J, state: &J::Value, kind: &str, value: J::Value) -> JsResult<J> {
@@ -12,7 +13,6 @@ fn answer<J: Js>(js: J, state: &J::Value, kind: &str, value: J::Value) -> JsResu
             get("signal")?,
             js.string(kind),
             value,
-            get("messageOf")?,
         ])?,
     )
 }
@@ -27,7 +27,6 @@ pub(super) fn run<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("id", js.get_static(&request, "requestId")?),
         ("parent", parent.clone()),
         ("signal", parent.clone()),
-        ("messageOf", js.get_static(&ports, "messageOf")?),
     ])?;
     if js.truthy(&js.get_static(&parent, "aborted")?) {
         return answer(js, &state, "abort", js.undefined());
@@ -47,8 +46,17 @@ pub(super) fn run<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let dispatch = (|| {
         let abort = js.call_static(&scope, "cancellation", &[settle("abort")?])?;
         let task = live::invoke(js, (&decoder, &at("1")?), "request", &[request, signal])?;
+        // A broker answers with a promise. A bare thenable is an error of the broker.
+        let observe = js.get_static(&task, "catch")?;
+        if js.type_of(&observe) != Type::Function {
+            return Err(js.error("TypeError", "pending.catch is not a function"));
+        }
+        // The promise can reject after the timeout has already won.
+        js.invoke(&observe, &task, &[js.entry("ignore", |js, _| Ok(js.undefined()))?])?;
+        let promise = js.global_value("Promise")?;
+        let task = js.call_static(&promise, "resolve", &[task])?;
         let pending = js.call_static(&task, "then", &[settle("value")?, settle("reject")?])?;
-        js.call_static(&js.global_value("Promise")?, "race", &[js.array(&[abort, pending])?])
+        js.call_static(&promise, "race", &[js.array(&[abort, pending])?])
     })();
     match dispatch {
         Ok(pending) => {

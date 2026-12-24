@@ -1,13 +1,19 @@
 //! Admit pressure before pruning and reuse the estimate when the projection is untouched.
-use super::{CompactionTrigger, JsonSession, Plan, Request, compaction_cost, cost_fault, invalid_plan, plan_fault};
+use super::{
+    CompactionTrigger, JsonSession, Message, Plan, Request, compaction_cost, cost_fault, invalid_plan, plan_fault,
+};
 use crate::{
     memory::{CompactionBudgetInput, resolve_compaction_budget},
     run_engine::{compaction_plan::Row, wire::WireFault},
 };
+use std::sync::Arc;
 
 pub(super) struct Estimate {
     total: f64,
     row_costs: Vec<f64>,
+    /// The task memory, if there is some, and then the surface. These messages
+    /// have the images that the next request has.
+    messages: Vec<Arc<Message>>,
     memory: bool,
 }
 
@@ -15,6 +21,12 @@ impl Estimate {
     pub(super) fn triggered(&self, request: &Request) -> bool {
         request.trigger != CompactionTrigger::Pressure
             || resolve_compaction_budget(self.budget(request)).is_some_and(|[threshold, _]| self.total >= threshold)
+    }
+
+    /// What a summary of this plan reads.
+    pub(super) fn selected(&self, plan: &Plan) -> Vec<&Arc<Message>> {
+        let count = usize::from(self.memory) + plan.shadowed().len();
+        self.messages.iter().take(count).collect()
     }
 
     fn budget(&self, request: &Request) -> CompactionBudgetInput {
@@ -33,28 +45,33 @@ impl Estimate {
 impl JsonSession {
     pub(super) fn request_estimate(&self, request: &Request) -> Result<Estimate, WireFault> {
         let memory = self.compaction_memory(&request.id)?;
-        let messages = memory
+        let mut messages = memory
             .iter()
             .chain(self.log.surface().map(|row| row.message))
+            .cloned()
             .collect::<Vec<_>>();
+        self.log.show_requested_images(&mut messages).map_err(WireFault::Run)?;
         let row_costs =
             compaction_cost::measure(request.system.as_deref(), &messages, &request.tools).map_err(cost_fault)?;
         let total = row_costs.first().copied().ok_or_else(invalid_plan)?;
         Ok(Estimate {
             total,
             row_costs,
+            messages,
             memory: memory.is_some(),
         })
     }
 
-    pub(super) fn compaction_plan(&self, request: &Request, estimate: Estimate) -> Result<Option<Plan>, WireFault> {
+    pub(super) fn compaction_plan(&self, request: &Request, estimate: &Estimate) -> Result<Option<Plan>, WireFault> {
+        let pinned = usize::from(estimate.memory);
+        let costs = estimate.row_costs.iter().skip(1 + pinned);
         let rows = self
             .log
             .surface()
-            .zip(estimate.row_costs.iter().skip(1 + usize::from(estimate.memory)))
-            .map(|(row, &input_tokens)| Row {
+            .zip(estimate.messages.iter().skip(pinned).zip(costs))
+            .map(|(row, (message, &input_tokens))| Row {
                 sequence: row.seq,
-                message: row.message,
+                message,
                 input_tokens,
             })
             .collect::<Vec<_>>();

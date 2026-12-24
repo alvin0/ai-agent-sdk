@@ -2,7 +2,8 @@ import { isProxy } from './plain.ts'
 import { freezePacket } from './freeze-packet.ts'
 import type { HistorySurfaceNode } from '../../agent/history/project.ts'
 import type { HistoryEntry } from '../../agent/history/types.ts'
-import { descriptor, scalarFacts } from '../../primitives/graph-flags.ts'
+import { descriptor } from '../../primitives/graph-flags.ts'
+import { scalarFacts } from '../../primitives/json-check.ts'
 
 /** Only for an intrinsic structured clone after successful JSON encoding.
  * Data properties are enumerable and cycles have already been ruled out.

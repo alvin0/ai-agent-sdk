@@ -30,6 +30,7 @@ pub(in crate::run_engine) struct Wave {
     turn: Option<SpanHandle>,
     turn_admitted: bool,
     approval: Option<SpanHandle>,
+    program_approval: Option<SpanHandle>,
     memory_store: Option<SpanHandle>,
     compaction: Option<SpanHandle>,
     maintenance_hook: Option<SpanHandle>,
@@ -201,7 +202,7 @@ impl Wave {
                 Event::ToolCall { call } => started.push((call.call_id.clone(), call.tool_name.clone())),
                 Event::ToolResult { call, result, .. } => {
                     let status = tool_status(result);
-                    finished.push((call.call_id.clone(), status, tool_data(result)));
+                    finished.push((call.call_id.clone(), status, tool_data(result.error.as_ref())));
                 }
                 _ => {}
             }

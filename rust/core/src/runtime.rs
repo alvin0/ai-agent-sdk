@@ -1,7 +1,7 @@
 //! Model runtime orchestration, driven by application-owned adapters.
 
 mod call;
-mod config;
+pub(crate) mod config;
 pub mod decision_codes;
 mod discover;
 mod input;

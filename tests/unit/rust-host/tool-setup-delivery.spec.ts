@@ -14,10 +14,10 @@ it("captures hook metadata in order without serializing opaque values", () => {
     get matcher() { trace.push("matcher"); return matcher },
     get timeoutMs() { trace.push("timeout"); return 23 },
   }
-  const hooks = toolFlow<Parameters<typeof lifecycleInstance>[0]>("registerHooks", [{ before: [row] }])
+  const hooks = toolFlow<Parameters<typeof lifecycleInstance>[0]>("registerHooks", [{ PreToolUse: [row], unknown: [row] }])
   expect(trace).toEqual(["failure", "async", "matcher", "timeout"])
   expect(hooks.callbacks[0]).toBe(row)
-  expect(JSON.stringify(hooks.metadata)).toBe('[["before","stop",false,{},23]]')
+  expect(JSON.stringify(hooks.metadata)).toBe('[["PreToolUse","stop",false,{},23]]')
   const first = lifecycleInstance(hooks), second = lifecycleInstance(hooks)
   const receipt = {} as never
   first.completeBackground(receipt)

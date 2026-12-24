@@ -2,61 +2,17 @@
 use super::{Fault, Input, Purpose, Value, json, supports};
 use crate::run_engine::{host_plan, team_decisions};
 
-const OPTIONS: &[&str] = &[
-    "registry",
-    "lead",
-    "leadName",
-    "leadOnlyTools",
-    "leadDescription",
-    "maxWorkers",
-    "maxQueued",
-    "maxPendingInputs",
-    "collaboration",
-    "delegationMode",
-    "maxTaskBytes",
-    "maxDependencyReportBytes",
-    "maxSpecialtyBytes",
-    "defaultSpawnContext",
-    "memory",
-    "messageBoard",
-    "requireWorkerText",
-    "autoLeadCoordination",
-    "progressUpdates",
-    "progressiveToolDisclosure",
-    "workerTeamTools",
-    "allowModelWorkerCancellation",
-    "writeScopePolicy",
-    "closeTimeoutMs",
-    "workerTimeoutMs",
-    "observerTimeoutMs",
-    "team",
-    "modelToolSurface",
-    "onWorkerEvent",
-    "lifecycleHooks",
-    "depth",
-    "maxDepth",
-    "leadSessionOptions",
-    "workerTemplate",
-    "workerSessionOptions",
-    "roles",
-    "maxRetainedWorkers",
-    "inheritLeadTools",
-    "workerFactory",
-    "workerSessionOptionsFactory",
-    "spawnTimeoutMs",
-];
-
 fn member(snapshot: &Value, definition: &Value) -> Result<bool, Fault> {
     let mut input: Input = serde_json::from_value(snapshot.clone()).map_err(|_| invalid())?;
     let root = input.root().ok_or_else(invalid)?;
-    if root.get("memory").is_some() || root.get("experimentalPrograms").is_some() || !supports(&input, root) {
+    if root.get("memory").is_some() || root.get("experimentalPrograms").is_some() || !supports(&input, root)? {
         return Ok(false);
     }
     let Purpose::Member(facts) = &mut input.purpose else {
         return Err(invalid());
     };
     facts.mode = definition["mode"].as_str().unwrap_or_default().to_owned();
-    Ok(facts.permits(definition["format"] == "json_schema"))
+    Ok(facts.permits())
 }
 
 fn invalid() -> Fault {
@@ -77,9 +33,6 @@ fn deadlines(f: &Value) -> Result<Value, Fault> {
         ));
     }
     crate::team::host_ports::validate_depth(f)?;
-    if let Some(value) = f.get("spawnTimeoutMs") {
-        crate::team::host_ports::validate_spawn(value)?;
-    }
     Ok(timeout.unwrap_or_else(|| fallback.into()))
 }
 
@@ -88,14 +41,13 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
     let worker = f.get("worker").filter(|v| !v.is_null()).unwrap_or(lead);
     if f["available"] != true
         || f["registry"] != true
-        || !f["keys"]
-            .as_array()
-            .is_some_and(|keys| keys.iter().all(|k| k.as_str().is_some_and(|k| OPTIONS.contains(&k))))
         || !member(&f["leadSession"], lead)?
         || !member(&f["workerSession"], worker)?
     {
         return Err(invalid());
     }
+    let lead_name = f.get("leadName").filter(|v| !v.is_null()).unwrap_or(&lead["id"]);
+    crate::team::option_rules::lead_name(lead_name)?;
     let timeout = deadlines(f)?;
     let surface = team_decisions::reuse_surface([f["shared"] == true, f["previous"] == true]);
     let enabled = f["progressDisabled"] != true;
@@ -103,7 +55,6 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
         "manualLead": f["auto"]==false, "eagerCatalog": f["disclosure"]==false,
         "progress":enabled,"protectedWorkers":f["cancel"]==false,
     });
-    let lead_name = f.get("leadName").filter(|v| !v.is_null()).unwrap_or(&lead["id"]);
     let team_id = f
         .get("sharedId")
         .or_else(|| f.get("deliveryId"))
@@ -113,7 +64,7 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
         "customDelivery": f["shared"]==true && f["customSend"]==true,
         "customCancel": f["shared"]==true && f["customCancel"]==true,
         "teamId":team_id, "allocateId":team_id.is_none(),
-        "limit":f.get("limit").cloned().unwrap_or_else(||65536.into()),
+        "limit":f.get("limit").filter(|v| !v.is_null()).cloned().unwrap_or_else(||65536.into()),
         "observers":{
             "lead":if f["teamObserver"]==true {json!(["team","local"])} else {Value::Null},
             "worker":match (f["teamObserver"]==true,f["workerObserver"]==true) {
@@ -137,7 +88,7 @@ mod tests {
     #[test]
     fn shared_overrides_and_observer_fanout_are_admitted_together() -> Result<(), &'static str> {
         let session = json!({"purpose":{"member":{}},"nodes":[[null,null,{}]]});
-        let mut facts = json!({"keys":[],"available":true,"registry":true,"lead":{"mode":"basic","id":"lead"},
+        let mut facts = json!({"available":true,"registry":true,"lead":{"mode":"basic","id":"lead"},
             "leadSession":session,"workerSession":session,"shared":true,"customSend":false,"customCancel":true,
             "teamObserver":true,"workerObserver":true});
         for enabled in [true, false] {

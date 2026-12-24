@@ -1,5 +1,6 @@
 //! Keep continuation addresses and invocation state reachable from escaped next callbacks.
 use super::*;
+use crate::js_glue::hook_decision;
 
 fn enter<J: Js>(js: J, [state, updated, _]: [J::Value; 3]) -> JsResult<J> {
     let owner = js.get_object_static(&state, "owner")?;
@@ -29,13 +30,51 @@ fn next<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     js.call_static(&state, "enter", &[bind_shared(js, "tool-enter-policy", &state, enter)?])
 }
 
+/// Read the answer that decides the chain as each reader of it does.
+fn decision<J: Js>(js: J, [owner, effect, value]: [&J::Value; 3]) -> JsResult<J> {
+    let [review, asks, heard] = js.read_slots(effect, ["review", "asks", "heard"])?;
+    if js.truthy(&asks) && hook_decision::says(js, value, "allow")? {
+        return js.object();
+    }
+    let words = if js.truthy(&review) {
+        hook_decision::REVIEW
+    } else {
+        hook_decision::TOOL
+    };
+    let (terms, word) = hook_decision::decide(js, value, words)?;
+    if word == Some("ask") {
+        js.set_static(owner, "asked", value)?;
+        js.set_static(&terms, "kept", &js.boolean(true))?;
+        let scope = js.get_static(&js.get_static(owner, "cap")?, "lifecycle")?;
+        if !js.truthy(&heard) && !js.is_undefined(&scope) {
+            // The scope of the lifecycle hooks reads the reason for nobody.
+            reply::field(js, value, "reason")?;
+        }
+    }
+    Ok(terms)
+}
+
+/// An outer hook gets the value itself, untouched. The engine gets the terms
+/// of the answer that decides the chain.
+fn verdict<J: Js>(js: J, [owner, effect, value]: [&J::Value; 3]) -> JsResult<J> {
+    if js.truthy(&js.get_static(effect, "decides")?) {
+        return match decision(js, [owner, effect, value]) {
+            Ok(terms) => js.record_static(&[("kind", js.string("decision")), ("value", terms)]),
+            Err(error) => reply::failure(js, owner, js.caught(error)?),
+        };
+    }
+    let length = js.call_static(&js.get_static(owner, "verdicts")?, "push", std::slice::from_ref(value))?;
+    let handle = js.number(js.numeric(&length).unwrap_or_default() - 1.);
+    js.record_static(&[("kind", js.string("returned")), ("handle", handle)])
+}
+
 fn finish<J: Js>(js: J, state: &J::Value, failed: bool, value: J::Value) -> JsResult<J> {
     let owner = js.get_object_static(state, "owner")?;
     let effect = js.get_object_static(state, "effect")?;
     let verdict = if failed {
-        js.record_static(&[("kind", js.string("failure")), ("error", error_id(js, &owner, value)?)])?
+        reply::failure(js, &owner, value)?
     } else {
-        js.record_static(&[("kind", js.string("decision")), ("value", value)])?
+        verdict(js, [&owner, &effect, &value])?
     };
     let result = js.call_static(state, "finish", &[verdict])?;
     let receipt = js.record_static(&[
@@ -63,8 +102,16 @@ pub(super) fn start<J: Js>(js: J, owner: &J::Value, effect: &J::Value) -> JsResu
     let port = before::before(js, state)?;
     // The invocation port is unique to this call and never exposed to the hook.
     js.set_static(&port, "owner", owner)?;
-    let [epoch, invocation] = js.read_slots(effect, ["epoch", "invocation"])?;
-    let snapshot = js.record_static(&[("epoch", epoch), ("invocation", invocation)])?;
+    let [epoch, invocation, decides] = js.read_slots(effect, ["epoch", "invocation", "decides"])?;
+    let [review, asks, heard] = js.read_slots(effect, ["review", "asks", "heard"])?;
+    let snapshot = js.record_static(&[
+        ("epoch", epoch),
+        ("invocation", invocation),
+        ("decides", decides),
+        ("review", review),
+        ("asks", asks),
+        ("heard", heard),
+    ])?;
     js.set_static(&port, "effect", &snapshot)?;
     let state = &port;
     let launch = || {
@@ -112,7 +159,7 @@ fn register<J: Js>(js: J, [data, resolve, reject]: [J::Value; 3]) -> JsResult<J>
 fn failed<J: Js>(js: J, [owner, error, _]: [J::Value; 3]) -> JsResult<J> {
     let mailbox = js.get_static(&owner, "mailbox")?;
     let post = js.get_static(&mailbox, "post")?;
-    let receipt = js.record_static(&[("kind", js.string("failure")), ("error", error_id(js, &owner, error)?)])?;
+    let receipt = reply::failure(js, &owner, error)?;
     js.invoke(&post, &mailbox, &[receipt])
 }
 
@@ -145,7 +192,9 @@ pub(super) fn setup<J: Js>(js: J, [owner, timed, _]: [J::Value; 3]) -> JsResult<
         ("waiting", js.construct(&js.get_static(&js.global()?, "Map")?, &[])?),
         ("nextRequest", js.number(0.0)),
         ("retained", js.array(&[])?),
+        ("verdicts", js.array(&[])?),
         ("answer", js.undefined()),
+        ("asked", js.undefined()),
         ("hookArgs", js.undefined()),
         ("failed", bind_shared(js, "policy-failed", &owner, failed)?),
         ("track", bind_shared(js, "policy-track", &owner, track)?),

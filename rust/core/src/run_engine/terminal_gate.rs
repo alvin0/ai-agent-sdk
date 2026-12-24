@@ -1,8 +1,8 @@
 //! Turn completion callbacks can add app context while work capacity remains.
 use super::lifecycle_hooks::stop::Consumer;
-use super::{AgentRun, Effect, Fault, HistoryEvent, Phase, Reason, Step};
+use super::{AgentRun, Effect, Fault, HistoryEvent, Phase, Reason, Step, protocol::loose};
 use crate::model::Message;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -12,11 +12,32 @@ pub enum Hook {
     OnTurnEnd,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug)]
 pub enum Decision {
-    Continue { messages: Value },
+    Continue {
+        messages: Value,
+    },
     Yield,
+    /// The hook answered, but with no word that changes the end of the turn.
+    End,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Fields {
+    kind: Value,
+    messages: Value,
+}
+
+impl<'de> Deserialize<'de> for Decision {
+    fn deserialize<D: Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        let Fields { kind, messages } = loose::fields(decoder)?;
+        Ok(match kind.as_str() {
+            Some("continue") => Self::Continue { messages },
+            Some("yield") => Self::Yield,
+            _ => Self::End,
+        })
+    }
 }
 
 pub(super) struct Gate {

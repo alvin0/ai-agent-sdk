@@ -5,28 +5,37 @@ use super::{Module, quote};
 
 struct Hook {
     name: &'static str,
+    /// A session treats null as no hook.
+    nullable: bool,
 }
 
 const STEP: Hook = Hook {
     name: "beforeStep",
+    nullable: true,
 };
 const END: Hook = Hook {
     name: "onTurnEnd",
+    nullable: false,
 };
 const CHECKPOINT: Hook = Hook {
     name: "checkpoint",
+    nullable: false,
 };
 const BATCH: Hook = Hook {
     name: "afterToolBatch",
+    nullable: false,
 };
 const RECOVERY: Hook = Hook {
     name: "onTerminalRecovery",
+    nullable: false,
 };
 const COMPLETION: Hook = Hook {
     name: "beforeCompletion",
+    nullable: true,
 };
 const RETRY: Hook = Hook {
     name: "onRequestError",
+    nullable: false,
 };
 const TURN: &[Hook] = &[STEP, RETRY, CHECKPOINT, BATCH, END, COMPLETION, RECOVERY];
 const SESSION: &[Hook] = &[BATCH, STEP, COMPLETION, RECOVERY, END, CHECKPOINT, RETRY];
@@ -46,13 +55,14 @@ pub(super) fn hooks(m: &mut Module) {
         let snapshot = if external { ", callerSnapshot: boolean" } else { "" };
         m.line(&format!("export function {function}({argument}: {ty}{snapshot}) {{"));
         m.line("  return {");
-        for Hook { name } in hooks {
+        for Hook { name, nullable } in hooks {
             let field = if *name == RECOVERY.name {
                 "terminalRecovery"
             } else {
                 name
             };
-            m.line(&format!("    {field}: {source}.hooks?.{name} !== undefined,"));
+            let absent = if *nullable && !external { "!= null" } else { "!== undefined" };
+            m.line(&format!("    {field}: {source}.hooks?.{name} {absent},"));
             if external && *name == CHECKPOINT.name {
                 m.line("    callerSnapshot,");
             }

@@ -5,16 +5,17 @@ import type { ApprovalRequest } from '../../agent/tool/approval.ts'
 import type { PreToolDecision, ToolInterceptor } from '../../agent/tool/pipeline-contract.ts'
 import type { ToolExecutionResult } from '../../agent/tool/definition.ts'
 import type { ToolReply } from './run-engine-tools.ts'
-import type { FailureDiagnostic } from './run-protocol.ts'
+import type { ToolFault } from './run-protocol.ts'
 export type Epoch = number & { readonly epoch: unique symbol }
-export type Failure = { error: number; diagnostic: FailureDiagnostic }
-type Permission = Omit<Awaited<ReturnType<NonNullable<ToolInterceptor['permission']>>>, 'updatedArgs'> & { updatedArgs?: number }
+export type Failure = Omit<ToolFault, 'kind'>
+type Permission = Omit<Awaited<ReturnType<NonNullable<ToolInterceptor['permission']>>>, 'updatedArgs'> & { updatedArgs?: number; deferred?: true }
 type Source = 'hook' | 'interceptor' | 'approver'
 type BrokerAnswer = string
 export type Verdict =
-  | { kind: 'decision'; value: PreToolDecision }
+  | { kind: 'decision'; value: Partial<PreToolDecision> }
+  | { kind: 'returned'; handle: number }
   | { kind: 'invalidArguments' }
-  | { kind: 'failure'; error: number }
+  | ({ kind: 'failure' } & Failure)
 export type PolicyReceipt =
   | { kind: 'hook'; reply: Accepted }
   | { kind: 'hookParsed'; args: number | null }
@@ -22,23 +23,26 @@ export type PolicyReceipt =
   | { kind: 'return'; epoch: Epoch; invocation: number; verdict: Verdict; updated?: number }
   | { kind: 'permission'; answer: Permission }
   | { kind: 'brokerStarted'; request: ApprovalRequest }
-  | { kind: 'broker'; answer: BrokerAnswer }
+  | { kind: 'broker'; answer: BrokerAnswer; reason?: string | null }
+  | { kind: 'explained'; reason?: string | null }
   | { kind: 'denied' }
-  | { kind: 'failure'; error: number }
+  | ({ kind: 'failure' } & Failure)
   | { kind: 'invalidArguments' }
 export type PolicyEffect =
-  | { kind: 'hook'; wave: Wave; args: number; reason?: string | null; by?: Source | null }
+  | { kind: 'hook'; wave: Wave; args: number; reason?: string | null; by?: Source | null; notice?: { notificationType: string; message: string } }
   | { kind: 'parseHook'; handle: number }
-  | { kind: 'invoke'; epoch: Epoch; invocation: number; policy: number; args: number; review: boolean }
+  | { kind: 'invoke'; epoch: Epoch; invocation: number; policy: number; args: number; review: boolean; decides: boolean; asks?: boolean; heard?: boolean }
   | { kind: 'resolve'; epoch: Epoch; request: number; verdict: Verdict }
   | { kind: 'permission'; policy: number; args: number; reason?: string | null }
   | { kind: 'broker'; args: number; reason?: string | null }
+  | { kind: 'confirmPermission' }
+  | { kind: 'explain' }
   | { kind: 'awaitBroker' }
   | { kind: 'notifyDenial'; policies: number[]; args: number; reason: string; by: Source }
-  | { kind: 'invalidApproval'; code: string; message: string }
+  | { kind: 'fatal'; code: string; message: string }
 export type Value =
   | { kind: 'returned'; result: ToolExecutionResult }
-  | { kind: 'threw'; error: number; diagnostic: FailureDiagnostic }
+  | ({ kind: 'threw' } & Failure)
 export type AroundEffect =
   | { kind: 'invoke'; slot: number; args: number; invocation: number; policy: number }
   | { kind: 'execute'; slot: number; args: number; invocation: number }
@@ -46,7 +50,7 @@ export type AroundEffect =
 export type BodyValue =
   | { kind: 'timedOut' }
   | { kind: 'returned'; result: ToolReply }
-  | { kind: 'threw'; error: number; diagnostic: FailureDiagnostic }
+  | ({ kind: 'threw' } & Failure)
 export type AroundReply =
   | { kind: 'pipelineExpired'; failure?: Failure }
   | { kind: 'next'; invocation: number; request: number }

@@ -8,6 +8,7 @@ import { dispatchToolCall, prepareToolCall, type ToolCallRequest, type ToolInter
 import { snapshotToolSchema } from "../../../packages/core/src/agent/tool/schema-snapshot.ts"
 import { beforeInvocation } from "./tool-engine-entry.ts"
 import { toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
+import { toolFaultSink } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
 import { settleTools } from "../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts"
 import { toolEntries, toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
@@ -47,7 +48,7 @@ it.each([1, "yes"])("classifies and authorizes truthy rewrite replies (%s) with 
   expect(prepared.mode).toBe("exclusive")
   const caps = {
     context: () => ({ ...prepared.context, tool: { ...tool, parse() { trace.push("parse"); throw new Error("late") } } }),
-    replace() { trace.push("replace"); return 4 }, error: unexpected, getError: unexpected,
+    replace() { trace.push("replace"); return 4 }, fault: unexpected, getError: unexpected,
   }
   const effect = { kind: "invoke" as const, args: 0, invocation: 1, epoch: 1 as Epoch, policy: 0, review: false }
   expect(() => beforeInvocation(undefined, caps, effect)).toThrow()
@@ -111,7 +112,7 @@ it.each(["direct", "batch"])("reads post-policy feedback separately for diagnost
     const result = await dispatchToolCall({ call, position, catalog, signal, interceptors: [policy] })
     expect(result).toMatchObject({ error: { message: "diagnostic" }, content: [{ text: "published" }] })
   } else {
-    const result = await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], [], undefined, unexpected)
+    const result = await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], toolFaultSink([]), undefined, unexpected)
     expect(result.review).toMatchObject({ value: { messageText: ["diagnostic"], feedback: [{ text: "published" }] } })
   }
   expect(trace).toEqual(["kind", "kind", "feedback", "code", "feedback"])
@@ -130,7 +131,7 @@ it.each([true, false])("reads only the used replacement fields on a failed=%s re
   }
   const result = failed ? { isError: true as const, content: [], error: { message: "bad", code: "BAD" } }
     : { isError: false as const, content: [], value: { count: 1 } }
-  await reviewEffects([0], result, context, [policy], [], undefined, unexpected)
+  await reviewEffects([0], result, context, [policy], toolFaultSink([]), undefined, unexpected)
   expect(trace).toEqual(["kind", "kind", "content", ...(failed ? ["content"] : []), "meta", "meta"])
   expect(Object.isFrozen(result)).toBe(false)
   if (!result.isError) result.value.count++
@@ -178,9 +179,9 @@ it("accepts with one kind read and keeps a getter throw by identity", async () =
       get unused(): never { return unexpected() },
     }),
   }
-  const review = () => reviewEffects([0], { isError: false, value: undefined, content: [] }, context, [policy], errors, undefined, unexpected)
+  const review = () => reviewEffects([0], { isError: false, value: undefined, content: [] }, context, [policy], toolFaultSink(errors), undefined, unexpected)
   expect((await review()).review).toEqual({ kind: "return", value: { kind: "accept" } })
-  expect((await review()).review).toEqual({ kind: "throw", error: 0 })
+  expect((await review()).review).toMatchObject({ kind: "throw", error: 0, failure: { code: "TOOL_FAILED", message: "verdict" } })
   expect(errors[0]).toBe(cause)
   expect(trace).toEqual(["kind", "kind"])
 })
@@ -292,12 +293,12 @@ it("retains a thrown getter by identity across a synchronous nested after chain"
       return { get kind(): never { trace.push("kind"); throw cause } } as { kind: "accept" }
     } },
   ]
-  const pending = reviewEffects([0, 1], { isError: false, content: [], value: 1 }, context, policies, errors, undefined, unexpected)
+  const pending = reviewEffects([0, 1], { isError: false, content: [], value: 1 }, context, policies, toolFaultSink(errors), undefined, unexpected)
   expect(trace).toEqual(["outer", "inner"])
   await Promise.resolve()
   expect(trace).toEqual(["outer", "inner", "kind"])
   expect(errors[0]).toBe(cause)
-  expect(await pending).toEqual({ review: { kind: "throw", error: 0 } })
+  expect(await pending).toMatchObject({ review: { kind: "throw", error: 0 } })
 })
 
 it("keeps tool input and result accessors ordered and skips metadata on render failure", () => {
@@ -338,7 +339,7 @@ async function permissionError(permission: unknown) {
   const errors: unknown[] = []
   const port = toolPolicyPort([{ permission } as ToolInterceptor], {
     context: () => context, replace: unexpected,
-    error: cause => errors.push(cause) - 1, getError: id => errors[id],
+    fault: toolFaultSink(errors), getError: id => errors[id],
   })
   await port.perform([{ kind: "permission", args: 0, policy: 0 }])
   expect(errors).toHaveLength(1)
@@ -349,7 +350,7 @@ it.each([null, undefined])("preserves member diagnostics for %s hook replies", a
   const reply = value as unknown as { kind: string, decision: string }
   const errors: unknown[] = []
   const policy = { after: async () => value } as unknown as ToolInterceptor
-  await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], errors, undefined, unexpected)
+  await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], toolFaultSink(errors), undefined, unexpected)
   expect(String(errors[0])).toBe(directFailure(() => reply.kind))
   expect(String(await permissionError(async () => value))).toBe(directFailure(() => reply.decision))
 })
@@ -368,7 +369,7 @@ it("preserves non-callable diagnostics without reading the member twice", async 
 
   const policy = { before: unexpected, get rewritesArguments() { return read() } }
   const effect = { kind: "invoke" as const, args: 0, invocation: 1, epoch: 1 as Epoch, policy: 0, review: false }
-  const caps = { context: () => context, replace: unexpected, error: unexpected, getError: unexpected }
+  const caps = { context: () => context, replace: unexpected, fault: unexpected, getError: unexpected }
   reads = 0
   const expected = directFailure(() => policy.rewritesArguments())
   reads = 0
@@ -418,12 +419,12 @@ it.each([false, true])("matches int32y schema error precedence with execute pres
 it("identifies the source expression for each non-callable policy hook", async () => {
   const errors: unknown[] = []
   const policy = { before: {}, after: {} } as unknown as ToolInterceptor
-  await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], errors, undefined, unexpected)
+  await reviewEffects([0], { isError: false, value: 1, content: [] }, context, [policy], toolFaultSink(errors), undefined, unexpected)
   expect(String(errors.shift())).toBe("TypeError: callback.call is not a function")
   const port = toolPolicyPort([policy], {
-    context: () => context, replace: unexpected, error: cause => errors.push(cause) - 1, getError: id => errors[id],
+    context: () => context, replace: unexpected, fault: toolFaultSink(errors), getError: id => errors[id],
   })
-  await port.perform([{ kind: "invoke", args: 0, invocation: 1, epoch: 1 as Epoch, policy: 0, review: false }])
+  await port.perform([{ kind: "invoke", args: 0, invocation: 1, epoch: 1 as Epoch, policy: 0, review: false, decides: true }])
   expect(String(errors[0])).toBe("TypeError: invocationPort.hook.call is not a function")
 })
 
@@ -437,11 +438,10 @@ it("preserves model-facing parser text and the catalog receiver", () => {
 
 it("uses the engine's Reflect.apply TypeError for an unlabeled non-function", () => {
   const options = { call, catalog: { get: () => tool }, position, signal }
-  const lookup = [options.catalog, call.toolName]
+  const request = [call.toolName, call.rawArguments, {}]
   for (const method of [undefined, 42, {}]) {
     const expected = directFailure(() => Reflect.apply(method as () => void, undefined, []))
-    const hooks = { materializeToolArgument: () => ({}) }
-    expect(directFailure(() => toolEntries().prepareEffects(options, lookup, call.rawArguments, method, hooks))).toBe(expected)
+    expect(directFailure(() => toolEntries().prepareEffects(options, tool, request, method, {}))).toBe(expected)
   }
 })
 
@@ -545,12 +545,13 @@ it("builds a labeled error with the installed TypeError", () => {
   let failure: unknown
   try {
     globalThis.TypeError = new Proxy(original, { construct: () => new Error("live constructor") })
-    try { toolEntries().prepareEffects({}, [{ get: 42 }, "read"], "{}", unexpected, {}) } catch (error) { failure = error }
+    const options = { interceptors: [{ rewritesArguments: 42 }] }
+    try { toolEntries().prepareEffects(options, {}, ["read", "{}", {}], () => ({}), {}) } catch (error) { failure = error }
   } finally {
     globalThis.TypeError = original
   }
   expect(Object.getPrototypeOf(failure)).toBe(TypeError.prototype)
-  expect(String(failure)).toBe("TypeError: catalog.get is not a function")
+  expect(String(failure)).toBe("TypeError: policy.rewritesArguments is not a function")
 })
 
 it("labels a non-callable detached resume and frees its handle", async () => {

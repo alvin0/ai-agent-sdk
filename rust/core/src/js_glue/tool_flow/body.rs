@@ -21,11 +21,7 @@ pub(in crate::js_glue) fn outcome<J: Js>(js: J, [receipt, _, _]: [J::Value; 3]) 
             ("result", js.get_object_static(&receipt, "result")?),
         ])
     } else if js.equal(&kind, &js.string(label("/callbacks/fault"))) {
-        js.record_static(&[
-            ("kind", js.string(label("/callbacks/outcome/fault"))),
-            ("error", js.get_object_static(&receipt, "error")?),
-            ("diagnostic", js.get_object_static(&receipt, "diagnostic")?),
-        ])
+        reply::relabel(js, &receipt, label("/callbacks/outcome/fault"))
     } else {
         Ok(receipt)
     }
@@ -37,21 +33,6 @@ pub(super) fn add<J: Js>(js: J, [input, _, _]: [J::Value; 3]) -> JsResult<J> {
     } else {
         Ok(input)
     }
-}
-
-pub(super) fn fault<J: Js>(js: J, [errors, cause, record]: [J::Value; 3]) -> JsResult<J> {
-    let [kind, message, code] = js.read_slots(&record, ["type", "message", "code"])?;
-    // run-engine-tools.ts toolFaultSink
-    let length = js.call_labeled(&errors, ("push", "errors.push"), &[cause])?;
-    let diagnostic = js.record_static(&[("type", kind), ("message", message)])?;
-    if !js.is_undefined(&code) {
-        js.write_slot(&diagnostic, "code", &code)?;
-    }
-    js.record_static(&[
-        ("kind", js.string(label("/callbacks/fault"))),
-        ("error", js.number(js.numeric(&length).unwrap_or_default() - 1.)),
-        ("diagnostic", diagnostic),
-    ])
 }
 
 fn render<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
@@ -87,15 +68,18 @@ fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, 
     )?;
     let pair = [value, args];
     let hooks = || {
-        let content = js.opt_call_labeled(&tool, ("render", "tool.render"), &pair)?;
+        let content = js.call_present(&tool, ("render", "tool.render"), &pair)?;
         let meta = js.opt_call_labeled(&tool, ("meta", "tool.meta"), &pair)?;
         Ok((content, meta))
     };
     match hooks() {
-        Ok((content, meta)) => {
-            js.write_slot(&result, "content", &content)?;
-            js.write_slot(&result, "meta", &meta)?;
-        }
+        Ok((content, meta)) => match reply::authored(js, &host, &meta, content) {
+            Ok(content) => {
+                js.write_slot(&result, "content", &content)?;
+                js.write_slot(&result, "meta", &meta)?;
+            }
+            Err(error) => reply::unshared(js, (&host, &result), meta, error)?,
+        },
         Err(error) => {
             let cause = js.caught(error)?;
             if js.truthy(&omit) {

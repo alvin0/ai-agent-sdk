@@ -76,6 +76,7 @@ impl AgentSessionEngine {
         &mut self,
         operation: impl FnOnce(&mut JsonSession) -> std::result::Result<T, WireFault>,
     ) -> Result<T> {
+        self.live()?;
         let session = self.0.as_mut().ok_or_else(|| binding_error("Closed agent session"))?;
         session.with_history(self.1.as_ref(), operation).map_err(binding_error)
     }
@@ -83,6 +84,7 @@ impl AgentSessionEngine {
         &mut self,
         operation: impl FnOnce(&mut JsonSession) -> std::result::Result<T, WireFault>,
     ) -> Result<T> {
+        self.live()?;
         let session = self.0.as_mut().ok_or_else(|| binding_error("Closed agent session"))?;
         session
             .with_compaction_history(self.1.as_ref(), operation)

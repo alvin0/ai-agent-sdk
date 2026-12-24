@@ -187,6 +187,7 @@ mod tests {
             original,
             WorkerTerminal {
                 reason: Reason::Completed,
+                error: None,
                 text: "a😀éend".into(),
                 completed: true,
                 yielded: false,

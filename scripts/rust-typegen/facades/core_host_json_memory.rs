@@ -164,7 +164,7 @@ impl Schema<15> for () {
                 member(
                     "render",
                     Type::Callback(
-                        vec![argument("maxChars", named("number"), false, false)],
+                        vec![argument("maxChars", named("number"), true, false)],
                         Box::new(named("string")),
                     ),
                     false,

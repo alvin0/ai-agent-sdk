@@ -3,7 +3,7 @@
 use super::{Args, Js, JsResult, Run};
 use crate::js_glue::promise::{Scope, promise};
 impl<J: Js> Run<J> {
-    pub(super) fn model(&self, own_context: bool) -> JsResult<J> {
+    pub(super) fn model(&self, own_context: bool) -> JsResult<J, ()> {
         let j = self.js;
         if own_context && !j.is_undefined(&self.parent("direct")?) {
             let ctx = self.host("copy", &[self.get("context")?])?;
@@ -25,25 +25,12 @@ impl<J: Js> Run<J> {
         }
         let reports = j.array(&[])?;
         self.put("reports", &reports)?;
-        self.put("openedModel", &j.boolean(false))?;
-        // The run already holds the live timing/report slots. Keep the private
-        // model callbacks here too so no second getter facade is needed.
-        for (key, callback) in [
-            ("dispatch", self.bind(Self::dispatch)?),
-            ("pull", self.bind(|s, [id, ms, ..]| s.pull(id, ms))?),
-            ("invocationContextForProvider", self.bind(|s, _| s.provider_context())?),
-            ("beginObservationScope", bind_pair!(self, begin)?),
-            ("takeObservationReceipt", bind_pair!(self, end)?),
-            ("interrupted", bind_pair!(self, interrupt)?),
-            ("closeForFailure", self.bind(Self::close_failure)?),
-            (
-                "close",
-                self.bind(|s, _| s.host("disposeModel", &[s.take("stream")?, s.get("signal")?]))?,
-            ),
-        ] {
-            self.put(key, &callback)?;
-        }
-        Ok(self.state.clone())
+        // The run already holds the live timing/report slots and the model
+        // methods, so no second getter facade is needed.
+        self.put("openedModel", &j.boolean(false))
+    }
+    pub(super) fn close_model(&self, _: Args<J>) -> JsResult<J> {
+        self.host("disposeModel", &[self.take("stream")?, self.get("signal")?])
     }
     pub(super) fn provider_context(&self) -> JsResult<J> {
         let j = self.js;
@@ -67,7 +54,7 @@ impl<J: Js> Run<J> {
         )?;
         Ok(ctx)
     }
-    fn begin(&self, [scope, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn begin(&self, [scope, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         if j.truthy(&self.get("observed")?) {
             return Err(j.error("Error", "An observation sequence is already borrowed"));
@@ -77,7 +64,7 @@ impl<J: Js> Run<J> {
         self.put("observed", &j.record_static(&[("scope", scope), ("lease", lease)])?)?;
         Ok(j.undefined())
     }
-    fn end(&self, _: Args<J>) -> JsResult<J> {
+    pub(super) fn end(&self, _: Args<J>) -> JsResult<J> {
         let j = self.js;
         let observed = self.take("observed")?;
         if j.is_undefined(&observed) {
@@ -106,7 +93,7 @@ impl<J: Js> Run<J> {
             &j.array(&[j.undefined(), j.string(key), facts, self.parent("host")?])?,
         )
     }
-    fn close_failure(&self, [id, message, timeout, _]: Args<J>) -> JsResult<J> {
+    pub(super) fn close_failure(&self, [id, message, timeout, _]: Args<J>) -> JsResult<J> {
         let j = self.js;
         self.outcome(
             "close",

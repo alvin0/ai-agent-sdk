@@ -2,13 +2,14 @@ use super::{Js, JsResult};
 use crate::js_glue::{
     Type,
     callback::bind_callback,
+    number_or,
     promise::{Scope, promise},
 };
 use serde_json::json;
 
 pub(super) fn create<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let store = js.get(args, "0")?;
-    let limit = js.get(args, "1")?;
+    let limit = number_or(js, js.get(args, "1")?, 8_000.0);
     let state = js.record(&[("store", store), ("limit", limit.clone())])?;
     let execute = bind_callback(js, &state, move |[state, input, _]| {
         promise(js, move |scope| read(js, scope, state, input))

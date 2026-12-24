@@ -7,6 +7,15 @@ const NOT_APPLICABLE: u8 = 3;
 const ESTIMATED: u8 = 4;
 
 impl super::UsageCounters {
+    /// The own counters of a report, completed by those of its stream.
+    pub(crate) fn completed_by(self, stream: Self) -> Self {
+        let mut counters = self.values();
+        for (slot, value) in counters.iter_mut().zip(stream.values()) {
+            *slot = slot.or(value);
+        }
+        Self::from_values(counters).validate(true).counters
+    }
+
     pub(crate) fn lower_bound(self, direct: Self) -> Self {
         let mut counters = self.values();
         for (slot, value) in counters.iter_mut().zip(direct.values()) {

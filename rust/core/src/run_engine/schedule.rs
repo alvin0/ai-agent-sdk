@@ -11,7 +11,7 @@ use super::{
     AgentRun, BatchCall, Completion, Effect, Fault, Pending, Phase, Reason, SlotId, Step, ToolCall, ToolOutcome,
     ToolPreparation,
     loop_guard::{Key, Round, Warning},
-    protocol::ToolFailure,
+    protocol::{ToolFailure, ToolSettlementOutcome},
     tool_after::PostBatch,
     tool_batch::{Action, Fault as BatchFault, HostValueId, Mode, Preparation, ToolBatch},
     tool_policy_driver::ToolPolicy,
@@ -23,7 +23,7 @@ pub(super) struct ScheduledTools {
     single: bool,
     queue: ToolBatch,
     calls: BTreeMap<SlotId, ToolCall>,
-    ready_results: BTreeMap<SlotId, ToolOutcome>,
+    ready_results: BTreeMap<SlotId, ToolSettlementOutcome>,
     publishing: Vec<SlotId>,
     deadlines: BTreeMap<SlotId, super::tool_deadline::ToolDeadline>,
     pipeline: std::collections::BTreeSet<SlotId>,
@@ -47,7 +47,7 @@ impl ScheduledTools {
 
     fn decline(&mut self, slot: SlotId, call: ToolCall, result: ToolOutcome) -> Result<Transition, Fault> {
         self.calls.insert(slot, call);
-        self.ready_results.insert(slot, result);
+        self.ready_results.insert(slot, result.into());
         Ok(Transition::Rust(self.queue.prepared(slot, Preparation::Declined)?))
     }
 }
@@ -148,7 +148,7 @@ impl AgentRun {
             ([Pending::ExecuteTool(_, slot)], Completion::Tool { result, .. }) => {
                 let slot = *slot;
                 let scheduled = self.scheduled()?;
-                scheduled.ready_results.insert(slot, *result);
+                scheduled.ready_results.insert(slot, (*result).into());
                 scheduled.queue.started(slot)?
             }
             ([Pending::ContinueAround(_)], Completion::AroundReceived { receipts, .. }) => {
@@ -203,7 +203,8 @@ impl AgentRun {
                     ToolOutcome {
                         error: Some(error),
                         ..ToolOutcome::default()
-                    },
+                    }
+                    .into(),
                 );
                 Preparation::Declined
             }
@@ -215,6 +216,7 @@ impl AgentRun {
     fn issue_action(&mut self, step: &mut Step, mut action: Action) -> Result<(), Fault> {
         loop {
             let transition = match action {
+                Action::Prepare { .. } if !self.ledger.start_tools(1) => return Ok(()),
                 Action::Prepare { slot, call } => self.prepare_action(step, slot, call)?,
                 Action::Start { slot, args } => Transition::Host(self.start_tool(slot, args)?),
                 Action::Execute { slot, tool } => {

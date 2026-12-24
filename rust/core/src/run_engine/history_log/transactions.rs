@@ -192,7 +192,7 @@ impl HistoryLog {
     }
 
     pub(in crate::run_engine) fn commit(&mut self, staged: Vec<Pending>) -> Result<u32, Fault> {
-        if self.retention.is_some() {
+        if self.drops_images() {
             return self
                 .append(staged.into_iter().map(|row| row.event).collect())
                 .map_err(|error| match error {

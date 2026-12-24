@@ -74,11 +74,11 @@ impl AgentRun {
         };
         if self.steps == 1 && self.config.structured_output && self.model_stage != ModelStage::ForcedFinal {
             let callable = match self.tool_surface {
-                ToolSurface::Disabled => false,
+                ToolSurface::Disabled { .. } => false,
                 ToolSurface::Direct => !catalog.is_empty(),
                 ToolSurface::Catalog { native } => native || !catalog.is_empty(),
             };
-            self.model_stage = ModelStage::new(true, callable);
+            self.start_stage(callable);
         }
         self.tool_catalog = catalog;
         self.request_limit = match (snapshot.request_limit, snapshot.program_request_width) {

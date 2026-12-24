@@ -2,6 +2,18 @@ use super::{Flow, Js, JsResult};
 use crate::js_glue::Type;
 use std::slice::from_ref;
 
+/// The parts of an operation that can need more than an old grant.
+pub(super) struct Extras<V> {
+    dynamic: V,
+    keys: V,
+}
+impl<V> Extras<V> {
+    pub(super) fn is_empty<J: Js<Value = V>>(&self, js: J) -> JsResult<J, bool> {
+        let keys = js.numeric(&js.get_static(&self.keys, "length")?);
+        Ok(keys == Some(0.0) && !js.truthy(&self.dynamic))
+    }
+}
+
 impl<J: Js> Flow<J> {
     pub(super) fn entry(&self, op: &str, input: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
@@ -91,12 +103,9 @@ impl<J: Js> Flow<J> {
     }
     fn member_capabilities(&self, target: &J::Value, options: &J::Value, dynamic: J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let factory = js.opt_get_static(&js.get_static(options, "imageRetention")?, "placeholder")?;
         let [deep, input] = js.read_slots(&self.runtime, ["deepToolSchema", "userInputToolSchema"])?;
         let broker = js.get_static(options, "userInput")?;
         let callable = |value| js.boolean(js.type_of(value) == Type::Function);
-        let custom = !js.is_undefined(&factory);
-        let standard = custom && js.equal(&factory, &self.h("imagePlaceholderHandle", &[])?);
         js.extend(
             target,
             &[
@@ -104,8 +113,6 @@ impl<J: Js> Flow<J> {
                 ("input", callable(&input)),
                 ("broker", js.boolean(!js.is_undefined(&broker))),
                 ("dynamic", dynamic),
-                ("placeholder", js.boolean(custom)),
-                ("standard", js.boolean(standard)),
             ],
         )
     }
@@ -163,49 +170,39 @@ impl<J: Js> Flow<J> {
         }
         Ok(js.undefined())
     }
-    fn reusable(&self, args: &[J::Value], keys: &J::Value, dynamic: &J::Value) -> JsResult<J> {
+    /// The last grant of this session, if it is for the same options and method.
+    pub(super) fn permit(&self, session: &J::Value, options: &J::Value, method: &str) -> JsResult<J, Option<J::Value>> {
         let js = self.js;
-        let [options, _, _, lease, session, method] = args else {
-            return Ok(js.undefined());
-        };
-        if !js.truthy(session) {
-            return Ok(js.undefined());
-        }
         let permit = self.map("permits", "get", from_ref(session))?;
-        if !js.truthy(&permit)
-            || !js.equal(&js.get_static(&permit, "options")?, options)
-            || !js.equal(&js.get_static(&permit, "method")?, method)
-            || !js.truthy(lease)
-        {
-            return Ok(js.undefined());
+        if !js.truthy(&permit) {
+            return Ok(None);
         }
-        let grant = js.get_static(&permit, "grant")?;
-        let facts = js.get_static(&grant, "reusable")?;
-        let live = js.record_static(&[
-            ("sealed", js.boolean(js.truthy(&js.get_static(lease, "sealed")?))),
-            ("keys", js.get_static(keys, "length")?),
-            ("dynamic", dynamic.clone()),
-        ])?;
-        let pairs = self.h("leasePairs", &[lease.clone(), live, facts])?;
-        for [actual, expected] in js.elements(&pairs)?.as_chunks::<2>().0 {
-            if !js.equal(actual, expected) {
-                return Ok(js.undefined());
-            }
-        }
-        js.record_static(&[("grant", grant), ("invocation", js.freeze_object(js.object()?)?)])
+        let [owned, last, grant] = js.read_slots(&permit, ["options", "method", "grant"])?;
+        let same = js.equal(&owned, options) && js.text(&last).as_deref() == Some(method);
+        Ok(same.then_some(grant))
+    }
+    pub(super) fn extras(&self, options: &J::Value, input: &J::Value) -> JsResult<J, Extras<J::Value>> {
+        let js = self.js;
+        Ok(Extras {
+            dynamic: self.dynamic_team(options)?,
+            keys: js.call_static(&js.global_value("Reflect")?, "ownKeys", from_ref(input))?,
+        })
     }
     pub(super) fn invocation_entry(&self, definition: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let [options, input, _, rest @ ..] = args else {
             return Err(js.error("TypeError", "Missing invocation"));
         };
-        let dynamic = self.dynamic_team(options)?;
-        let keys = js.call_static(&js.global_value("Reflect")?, "ownKeys", from_ref(input))?;
-        let prior = self.reusable(args, &keys, &dynamic)?;
-        if !js.is_undefined(&prior) {
-            return Ok(prior);
-        }
         let lease = rest.first().cloned().unwrap_or_else(|| js.undefined());
+        self.admit_invocation(definition, [options, input, &lease], self.extras(options, input)?)
+    }
+    pub(super) fn admit_invocation(
+        &self,
+        definition: J::Value,
+        [options, input, lease]: [&J::Value; 3],
+        Extras { dynamic, keys }: Extras<J::Value>,
+    ) -> JsResult<J> {
+        let js = self.js;
         let programs = !js.is_undefined(&js.get_static(options, "experimentalPrograms")?);
         let view = self.map("admitted", "get", from_ref(options))?;
         let mut supported = js.opt_get_static(&view, "supported")?;
@@ -215,24 +212,15 @@ impl<J: Js> Flow<J> {
                 "supported",
             )?;
         }
-        let [mode, output] = js.read_slots(&definition, ["mode", "outputFormat"])?;
-        let format = js.opt_get_static(&output, "type")?;
+        let mode = js.get_static(&definition, "mode")?;
         let facts = js.object()?;
-        js.spread(&facts, lease)?;
+        js.spread(&facts, lease.clone())?;
         js.extend(
             &facts,
             &[
                 ("programs", js.boolean(programs)),
                 ("supported", supported),
                 ("mode", mode),
-                (
-                    "format",
-                    if js.type_of(&format) == Type::String {
-                        format
-                    } else {
-                        js.undefined()
-                    },
-                ),
             ],
         )?;
         self.member_capabilities(&facts, options, dynamic)?;

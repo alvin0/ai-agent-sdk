@@ -28,8 +28,7 @@ impl<J: Js> Run<J> {
                 self.attach_logger(correlation)?;
             }
         }
-        self.put("bindRunLogger", &bind_pair!(self, bind_run_logger)?)?;
-        self.put("loggerContext", &bind_pair!(self, logger_context)?)
+        Ok(())
     }
     fn attach_logger(&self, correlation: J::Value) -> JsResult<J, ()> {
         let j = self.js;
@@ -44,11 +43,11 @@ impl<J: Js> Run<J> {
         }
         Ok(())
     }
-    fn bind_run_logger(&self, [correlation, ..]: Args<J>) -> JsResult<J> {
+    pub(super) fn bind_run_logger(&self, [correlation, ..]: Args<J>) -> JsResult<J> {
         self.attach_logger(correlation)?;
         Ok(self.js.undefined())
     }
-    fn logger_context(&self, _: Args<J>) -> JsResult<J> {
+    pub(super) fn logger_context(&self, _: Args<J>) -> JsResult<J> {
         if self.js.is_undefined(&self.opt("logContext", "logger")?) {
             self.js.object()
         } else {

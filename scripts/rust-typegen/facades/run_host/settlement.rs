@@ -31,15 +31,6 @@ pub(super) fn emit(m: &mut Module) {
     m.import("import", &["ModelError"], "../../errors/model-error.ts");
     m.import("import", &["ToolError"], "../../agent/tool/errors.ts");
     m.import("import", &["AgentSdkError"], "../../errors/agent-sdk-error.ts");
-    for (name, value) in [
-        ("defaultTeardownMs", 30_000),
-        ("defaultRunObserverMs", 30_000),
-        ("defaultTeamObserverMs", 1_000),
-        ("defaultStreamEvents", 100_000),
-        ("defaultStreamBytes", 16_777_216),
-    ] {
-        m.line(&format!("export const {name} = {value}"));
-    }
     for (subject, action, code) in [
         ("member", "cancel", "TEAM_CANCELLATION_TIMEOUT"),
         ("team", "dispose", "TEAM_DISPOSE_TIMEOUT"),

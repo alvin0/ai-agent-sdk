@@ -93,7 +93,7 @@ pub(super) fn doctor(module: &mut Module) {
                     named("string"),
                     DefaultArgument::Member("process", "platform"),
                 ),
-                Parameter::defaulted("probeTimeoutMs", named("number"), DefaultValue::Integer(5_000)),
+                Parameter::optional("probeTimeoutMs", named("number")),
             ],
             result: named("SandboxDependencyReport"),
         },

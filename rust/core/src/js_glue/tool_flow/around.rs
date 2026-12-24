@@ -111,14 +111,23 @@ fn settle<J: Js>(js: J, state: &J::Value, value: J::Value, failed: bool) -> JsRe
     let hook = js.truthy(&hook);
     let fields = || js.read_slots(&action, ["slot", "invocation"]);
     let early = if hook { Some(fields()?) } else { None };
+    let threw = |cause| {
+        let cap = js.get_static(&owner, "cap")?;
+        let fault = if hook {
+            reply::hook_fault(js, &cap, cause)?
+        } else {
+            js.call_static(&cap, "fault", &[cause])?
+        };
+        reply::relabel(js, &fault, "threw")
+    };
     let outcome = if failed {
-        let row = named(js, "threw")?;
-        js.spread(&row, js.call_static(&js.get_static(&owner, "cap")?, "fault", &[value])?)?;
-        row
-    } else if hook {
-        js.record_static(&[("kind", js.string("returned")), ("result", value)])?
-    } else {
+        threw(value)?
+    } else if !hook {
         value
+    } else if let Err(error) = reply::result(js, &js.get_static(&owner, "host")?, &value) {
+        threw(js.caught(error)?)?
+    } else {
+        js.record_static(&[("kind", js.string("returned")), ("result", value)])?
     };
     let [slot, invocation] = match early {
         Some(fields) => fields,
@@ -197,7 +206,7 @@ fn expired<J: Js>(js: J, state: &J::Value, failure: Option<J::Value>) -> JsResul
     let receipt = named(js, "pipelineExpired")?;
     if let Some(error) = failure {
         let fault = js.call_static(&js.get_object_static(&owner, "cap")?, "fault", &[error])?;
-        js.set_static(&receipt, "failure", &fault)?;
+        js.set_static(&receipt, "failure", &reply::thrown(js, &fault)?)?;
     }
     send(
         js,

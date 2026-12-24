@@ -99,7 +99,7 @@ impl Coordinator {
             );
         }
         self.lead_wake_pending = false;
-        self.publish_join_end((targets, &[]), false, error)
+        self.publish_join_end((targets, None), false, error)
     }
 }
 
@@ -134,7 +134,7 @@ impl super::JsonTeamSessions {
             managed.lead_join.active = None;
         }
         let ready = managed.ready(None)?;
-        let output = managed.publish_join_end((ready, &removed), false, None)?;
+        let output = managed.publish_join_end((ready, Some(&removed)), false, None)?;
         for member in removed {
             self.0.forget_cancelled(member);
         }

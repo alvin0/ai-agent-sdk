@@ -1,6 +1,6 @@
 //! Register hooks without serializing opaque callback handles.
 use super::*;
-use crate::js_glue::iterable::for_each;
+use crate::{js_glue::iterable::for_each, tool::grant::snapshot::turn::LIFECYCLE};
 
 fn scalar<J: Js>(js: J, v: J::Value) -> JsResult<J> {
     if js.is_undefined(&v) || matches!(js.type_of(&v), Type::String | Type::Boolean) {
@@ -10,14 +10,26 @@ fn scalar<J: Js>(js: J, v: J::Value) -> JsResult<J> {
     }
 }
 
+/// The registrations of one event. A value that is no list is one registration.
+fn rows<J: Js>(js: J, [event, rows]: [&J::Value; 2]) -> JsResult<J> {
+    let known = js.text(event).is_some_and(|name| LIFECYCLE.contains(&name.as_str()));
+    if !known || js.nullish(rows) {
+        js.array(&[])
+    } else if js.is_array(rows)? {
+        Ok(rows.clone())
+    } else {
+        js.array(std::slice::from_ref(rows))
+    }
+}
+
 pub(super) fn capture<J: Js>(js: J, [sources, _, _]: [J::Value; 3]) -> JsResult<J> {
     let callbacks = js.array(&[])?;
     let metadata = js.array(&[])?;
     for_each(js, &sources, |source| {
         let entries = js.call_static(&live(js, "Object")?, "entries", &[source])?;
         for_each(js, &entries, |entry| {
-            let [event, rows] = js.read_slots(&entry, ["0", "1"])?;
-            for_each(js, &rows, |row| {
+            let [event, listed] = js.read_slots(&entry, ["0", "1"])?;
+            for_each(js, &rows(js, [&event, &listed])?, |row| {
                 require_destructurable(js, &row, "onFailure", "row")?;
                 let [failure, background, matcher, timeout] =
                     js.read_slots(&row, ["onFailure", "async", "matcher", "timeoutMs"])?;

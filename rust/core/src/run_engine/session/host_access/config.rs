@@ -54,7 +54,6 @@ struct RunLimits {
     model: Value,
     spill: bool,
     overflow: Option<String>,
-    persist: Option<String>,
 }
 
 impl RunLimits {
@@ -65,10 +64,6 @@ impl RunLimits {
         result.insert(
             "spillToolOutput".into(),
             Value::Bool(self.spill && self.overflow.as_deref() != Some("truncate")),
-        );
-        result.insert(
-            "dropPrunedImages".into(),
-            Value::Bool(self.persist.as_deref() == Some("drop-pruned")),
         );
         if profile.mode != "basic" {
             result.insert("finalizeSteps".into(), self.finalize.unwrap_or(2).into());

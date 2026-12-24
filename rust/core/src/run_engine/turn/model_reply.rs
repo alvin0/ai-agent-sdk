@@ -25,6 +25,7 @@ pub(in crate::run_engine) struct PreparedReply {
     mode: FinishMode,
     text: Option<Projection>,
     usage: Option<UsageCounters>,
+    end: Option<ModelEnd>,
 }
 
 enum Projection {
@@ -99,6 +100,7 @@ impl AgentRun {
                 .as_ref()
                 .is_none_or(|reason| matches!(reason.kind.as_str(), "stop" | "tool-calls"));
         round.finish_text(step, complete);
+        let call = round.call_end();
         let (finish, failure) = model_finish(round.finish, round.admission.into_failure())?;
         let (mut finish, failure) = if finish.kind == "stop" && round.blocks.has_unfinished_extension() {
             (
@@ -135,6 +137,7 @@ impl AgentRun {
             usage: round.usage.is_some().then(|| Box::new(evidence.reported)),
             authoritative: evidence.authoritative,
             failure: failure.clone(),
+            call,
         });
         let (exact, trimmed, text) = self.answer_projection(&mut assembled, (mode, &finish.kind), calls.is_empty());
         let prepared = PreparedReply {
@@ -147,6 +150,7 @@ impl AgentRun {
             mode,
             text,
             usage: round.usage,
+            end: None,
         };
         self.validate_prepared_reply(step, prepared)
     }
@@ -188,12 +192,14 @@ impl AgentRun {
         (exact, trimmed, text)
     }
 
-    fn validate_prepared_reply(&mut self, step: &mut Step, prepared: PreparedReply) -> Result<(), Fault> {
+    fn validate_prepared_reply(&mut self, step: &mut Step, mut prepared: PreparedReply) -> Result<(), Fault> {
         let policy_open = !self.usage_required && self.token_stop.is_none();
         let validates = policy_open && self.validation_stage().validates(&prepared.finish);
         if validates && self.validate_output {
             let id = self.next_id()?;
             let text = prepared.projected_text().to_owned();
+            step.unvalidated = true;
+            prepared.end.clone_from(&step.model);
             self.phase = Phase::ValidateOutput(Box::new(prepared));
             step.effects.push(Effect::ValidateOutput { id, text });
             return Ok(());
@@ -211,9 +217,10 @@ impl AgentRun {
     }
 
     pub(in crate::run_engine) fn output_validated(&mut self, step: &mut Step, valid: bool) -> Result<(), Fault> {
-        let Phase::ValidateOutput(prepared) = std::mem::replace(&mut self.phase, Phase::Ready) else {
+        let Phase::ValidateOutput(mut prepared) = std::mem::replace(&mut self.phase, Phase::Ready) else {
             return Err(Fault::CompletionKind);
         };
+        step.model = prepared.end.take();
         self.publish_prepared_reply(step, *prepared, valid)
     }
 
@@ -228,20 +235,20 @@ impl AgentRun {
             mode,
             text,
             usage,
+            end: _,
         } = prepared;
         let policy_open = !self.usage_required && self.token_stop.is_none();
         if policy_open && exact {
             self.retries.recovered();
             self.emit_step_end(step);
-            self.publish_deep_marker(
-                step,
-                AssistantDraft {
-                    assembly: assembled,
-                    usage,
-                    interrupted: finish == "aborted",
-                    sanitized: false,
-                },
-            )?;
+            let interrupted = finish == "aborted";
+            let draft = AssistantDraft {
+                assembly: assembled,
+                usage,
+                interrupted,
+                sanitized: false,
+            };
+            self.publish_deep_marker(step, draft)?;
             return self.finish_model(step, &finish, calls);
         }
         if policy_open && let Some(failure) = self.validation_stage().failure(!calls.is_empty(), valid) {
@@ -253,22 +260,18 @@ impl AgentRun {
         }
         let indexes = std::mem::take(&mut assembled.indexes);
         let duplicate_ids = std::mem::take(&mut assembled.duplicate_ids);
+        let interrupted = finish == "aborted";
         let message = (!assembled.blocks.is_empty()).then(|| {
-            self.record_assistant(
-                step,
-                AssistantDraft {
-                    assembly: assembled,
-                    usage,
-                    interrupted: finish == "aborted",
-                    sanitized,
-                },
-            )
+            let draft = AssistantDraft {
+                assembly: assembled,
+                usage,
+                interrupted,
+                sanitized,
+            };
+            self.record_assistant(step, draft)
         });
-        self.project_answer(
-            step,
-            (text, finish == "stop" || sanitized),
-            (&indexes, message.as_ref(), mode),
-        )?;
+        let answer = (text, finish == "stop" || sanitized);
+        self.project_answer(step, answer, (&indexes, message.as_ref(), mode))?;
         self.retries.recovered();
         if calls.is_empty() {
             self.emit_step_end(step);
@@ -306,8 +309,9 @@ impl AgentRun {
         }
         let tool_surface = match self.tool_surface {
             super::super::ToolSurface::Direct => true,
-            super::super::ToolSurface::Catalog { native } => native || !self.tool_catalog.is_empty(),
-            super::super::ToolSurface::Disabled => false,
+            super::super::ToolSurface::Catalog { native } | super::super::ToolSurface::Disabled { native } => {
+                native || !self.tool_catalog.is_empty()
+            }
         };
         match finish {
             "tool-calls" if !tool_surface => {

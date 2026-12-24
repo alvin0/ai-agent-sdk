@@ -14,7 +14,7 @@ import { leafPolicy, numberFact } from '../internal/rust-host/leaf.ts'
  * @param onTimeout - builds the error to throw, so callers keep their own taxonomy.
  * @returns the same values, with an idle bound applied.
  */
-export async function* withIdleTimeout<T>(iterable: AsyncIterable<T>, timeoutMs: number, onTimeout: () => Error, teardownTimeoutMs: number = 30000): AsyncGenerator<T> {
+export async function* withIdleTimeout<T>(iterable: AsyncIterable<T>, timeoutMs: number, onTimeout: () => Error, teardownTimeoutMs?: number): AsyncGenerator<T> {
   if (!leafPolicy('idleEnabled', numberFact(timeoutMs))) {
     yield* iterable
     return
@@ -33,12 +33,11 @@ export async function* withIdleTimeout<T>(iterable: AsyncIterable<T>, timeoutMs:
     }
   } finally {
     if (!exhausted) {
-      leafPolicy('idleTeardown', numberFact(teardownTimeoutMs))
+      const limit = leafPolicy<number>('idleTeardown', [teardownTimeoutMs === undefined, numberFact(teardownTimeoutMs)])
       const close = iterator.return?.bind(iterator)
       if (close !== undefined) {
-        await runHostEffect('streamTeardown', teardownTimeoutMs, 'close', close, new Map(), error =>
-          typeof error === 'object' && error !== null && 'streamTimeout' in error
-            ? new Error('stream source ignored cancellation for more than ' + teardownTimeoutMs + 'ms') : error)
+        await runHostEffect('streamTeardown', limit, 'close', close,
+          new Map([['timeout', message => { throw new Error(String(message)) }]]))
       }
     }
   }

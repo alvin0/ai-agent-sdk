@@ -23,7 +23,7 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
     }
 }
 
-fn usage_policy(host: &mut Effect<'_>) -> Result<Value, Fault> {
+pub(crate) fn usage_policy(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let supplied_mode = host("onMissing", Value::Null)?;
     let mode = if supplied_mode.is_null() {
         "warn"

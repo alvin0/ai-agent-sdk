@@ -1,11 +1,14 @@
 use super::super::host_member_outcome::{HostOutcome, HostReport, Status as OutcomeStatus};
 use super::{ManagedMembers, Reason, SettlementId, Status, Worker, WorkerId, WorkerTerminal};
-use crate::team::settlement_queue::Status as ReportStatus;
+use crate::{agent_loop::run_errors, team::settlement_queue::Status as ReportStatus};
 use serde::Serialize;
 use serde_json::Value;
 
 impl WorkerTerminal {
     pub(in crate::run_engine::session) fn outcome(&self) -> Value {
+        if let Some(error) = &self.error {
+            return serde_json::json!({"kind": "failed", "text": self.text, "message": error});
+        }
         match &self.reason {
             Reason::Error { failure } => serde_json::json!({
                 "kind": "failed", "text": self.text, "message": failure.message
@@ -21,7 +24,7 @@ impl WorkerTerminal {
                     "kind": "failed", "text": self.text, "message": "the model stopped at its configured limit"
                 })
             }
-            _ => serde_json::json!({"kind": "failed", "text": self.text, "message": "the agent run failed"}),
+            _ => serde_json::json!({"kind": "failed", "text": self.text, "message": run_errors::UNKNOWN}),
         }
     }
 }

@@ -1,14 +1,13 @@
-use super::{Active, ModelTiming, Stamp};
+mod fault;
+use super::{Active, Stamp};
 use crate::{
     model::Message,
     run_engine::{
-        ModelEnd, Outcome, Reason,
-        report::{
-            Coverage, Delivery, DispatchState, ModelRecord, OperationCounts, RunReport, Status, UsageReport,
-            usage_diagnostics,
-        },
+        Outcome, Reason,
+        report::{Delivery, OperationCounts, RunReport, Status, UsageReport, usage_diagnostics},
     },
 };
+pub(super) use fault::TerminalFault;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -19,6 +18,9 @@ pub(super) struct Response<'a> {
     pub(super) report: RunReport<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<&'a Message>,
+    /// What a callback threw to end the run.
+    #[serde(skip)]
+    thrown: Option<&'a crate::run_engine::FailureDiagnostic>,
 }
 
 #[derive(Serialize)]
@@ -205,6 +207,7 @@ pub(super) fn response<'a>(active: &'a Active, outcome: &'a Outcome, ended: &'a 
         },
         report,
         message: active.latest_assistant.as_deref(),
+        thrown: active.host_error.as_ref(),
     }
 }
 
@@ -213,11 +216,13 @@ impl Response<'_> {
         super::team_sessions::timeline::Terminal::from_report(&self.report)
     }
 
-    pub(super) fn worker_terminal(&self) -> super::managed_members::WorkerTerminal {
+    /// A run that ends with an error gives no text to its team.
+    pub(super) fn worker_terminal(&self, fault: Option<&TerminalFault<'_>>) -> super::managed_members::WorkerTerminal {
         let outcome = self.outcome.turn.facts;
         super::managed_members::WorkerTerminal {
             reason: outcome.reason.clone(),
-            text: outcome.text.to_string(),
+            error: fault.map(|fault| fault.message(self.thrown)),
+            text: fault.map_or_else(|| outcome.text.to_string(), |_| String::new()),
             completed: self.outcome.completed,
             yielded: outcome.yielded == Some(true),
             timeout_ms: None,
@@ -261,120 +266,5 @@ fn complete(active: &Active, outcome: &Outcome) -> bool {
         | Reason::EventBufferOverflow
         | Reason::HistoryLimit { .. }
         | Reason::HostFailure { .. } => false,
-    }
-}
-
-pub(super) fn model_call(active: &Active, timing: ModelTiming, end: &ModelEnd) -> ModelRecord {
-    let status = match end.finish.as_str() {
-        "error" => Status::Error,
-        "aborted" => Status::Aborted,
-        _ => Status::Success,
-    };
-    let duration_ms = (timing.ended.monotonic_ms - timing.started.monotonic_ms).max(0.0);
-    let error = end.failure.as_ref().map(|failure| failure.report_error()).or_else(|| {
-        (status == Status::Success && !end.authoritative).then(|| {
-            serde_json::json!({
-                "type":"Error","message":"Agent operation failed",
-                "code":crate::accounting::policy::UsageDiagnostic::Missing.code(),
-            })
-        })
-    });
-    let mut record = ModelRecord {
-        run_id: active.run_id.clone(),
-        trace_id: active.report_trace_id.clone(),
-        model_call_id: timing.model_call_id,
-        span_id: timing.span_id,
-        provider: active.run.config.provider.clone(),
-        model: active.run.config.model.clone(),
-        status,
-        started_at: timing.started.at,
-        ended_at: timing.ended.at,
-        duration_ms,
-        first_output_ms: timing.first_output_ms.map(|value| value.clamp(0.0, duration_ms)),
-        finish_reason: Some(end.finish.clone()),
-        dispatch_state: Some(DispatchState::Unknown),
-        coverage: if end.authoritative {
-            Coverage::Complete
-        } else if end.usage.is_some() {
-            Coverage::Partial
-        } else {
-            Coverage::Missing
-        },
-        reported: end.usage.as_deref().cloned().unwrap_or_default(),
-        estimated: None,
-        attempts: Vec::new(),
-        possibly_billed_attempts_without_usage: u64::from(end.usage.is_none()),
-        authoritative: end.authoritative,
-        delivery: Delivery::disabled(),
-        extra: error.into_iter().map(|error| ("error".into(), error)).collect(),
-    };
-    if let Some(transport) = timing.transport {
-        transport.apply(&mut record, end.failure.as_ref());
-    }
-    record
-}
-
-pub(super) fn interrupted_model_call(
-    active: &Active,
-    timing: ModelTiming,
-    end: &ModelEnd,
-    teardown_expired: bool,
-) -> ModelRecord {
-    let mut record = model_call(active, timing, end);
-    record.status = Status::Unknown;
-    record.finish_reason = None;
-    let code = if teardown_expired {
-        "MODEL_TEARDOWN_TIMEOUT"
-    } else {
-        "OPERATION_TERMINAL_MISSING"
-    };
-    record.extra.insert(
-        "error".into(),
-        serde_json::json!({ "type": "Error", "message": "Agent operation failed", "code": code }),
-    );
-    record
-}
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub(super) enum TerminalFault<'a> {
-    HostFailure { error: u32 },
-    HistoryLimit { message: &'a str },
-    EventBufferOverflow,
-    InvalidContinuation,
-    ProgramToolChoice { message: &'a str },
-    LifecycleStopped { message: &'a str },
-    AuditUnavailable,
-    RuntimeAborted,
-    UsageRequired,
-    Memory { code: &'static str, message: &'static str },
-}
-
-impl<'a> TerminalFault<'a> {
-    pub(super) fn from_reason(reason: &'a Reason) -> Option<Self> {
-        match reason {
-            Reason::HostFailure { error } => Some(Self::HostFailure { error: *error }),
-            Reason::HistoryLimit { message } => Some(Self::HistoryLimit { message }),
-            Reason::EventBufferOverflow => Some(Self::EventBufferOverflow),
-            Reason::Error { failure }
-                if failure.code == crate::accounting::policy::UsageDiagnostic::Required.code() =>
-            {
-                Some(Self::UsageRequired)
-            }
-            Reason::Error { failure } if failure.code == "PROGRAM_HIDDEN_CHOICE" => Some(Self::ProgramToolChoice {
-                message: &failure.message,
-            }),
-            Reason::Error { failure } if failure.code == "INVALID_TURN_CONTINUATION" => Some(Self::InvalidContinuation),
-            Reason::Error { failure } if failure.code == "LIFECYCLE_HOOK_STOP" => Some(Self::LifecycleStopped {
-                message: &failure.message,
-            }),
-            Reason::Aborted
-            | Reason::Completed
-            | Reason::ConcludedByTool { .. }
-            | Reason::Error { .. }
-            | Reason::MaxTokens
-            | Reason::UsageUnavailable { .. }
-            | Reason::BudgetExhausted { .. } => None,
-        }
     }
 }

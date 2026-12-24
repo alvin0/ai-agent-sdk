@@ -27,6 +27,17 @@ pub fn default_output(requested: f64, output_ceiling: f64, context_window: f64) 
     }
 }
 
+/// The combined window of a model that declares none. The host exports the
+/// same number as `DEFAULT_CONTEXT_WINDOW`.
+pub const DEFAULT_WINDOW: f64 = 200_000.0;
+
+/// Whether a call has room for its output in the window of a model without
+/// metadata. An explicit window replaces the default one.
+#[must_use]
+pub fn fits_default_model(max_tokens: Option<f64>, window: Option<f64>) -> bool {
+    max_tokens.is_some_and(|tokens| tokens < window.unwrap_or(DEFAULT_WINDOW))
+}
+
 /// Technical and provider-output ceilings are inclusive. An output reservation
 /// must leave at least one token of the combined window available for input.
 #[must_use]

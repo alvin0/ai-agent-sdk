@@ -17,7 +17,7 @@ interface ManagedLeadHost {
 export class ManagedSynthesisGuard {
   declare private readonly guard: TeamSynthesisGuard
   declare readonly limit: number
-  constructor(revision: number, limit: number = 3) {
+  constructor(revision: number, limit?: number) {
     requireRustRuntime().coreJsGlue('instanceGlue', ['synthesisGuard', this, [revision, limit], hooks()])
   }
   get used(): number {

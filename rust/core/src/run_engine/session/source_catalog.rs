@@ -37,7 +37,7 @@ impl Snapshot {
 use super::{JsonSession, Stamp};
 use crate::{
     model::Message,
-    run_engine::{Completion, EffectId, ModelStage, Step, failure_span::HostFailure},
+    run_engine::{Completion, EffectId, Step, thrown::Thrown},
 };
 
 pub(super) struct Pending {
@@ -124,14 +124,8 @@ impl JsonSession {
                 let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
                 active.pending_tool_sources.take();
                 let mut step = Step::default();
-                active.run.fail_host(
-                    &mut step,
-                    HostFailure {
-                        error,
-                        diagnostic,
-                        tool: None,
-                    },
-                );
+                let failure = Thrown::retained(error, diagnostic).ends_run(None);
+                active.run.fail_host(&mut step, failure);
                 Ok(step)
             }
             _ => Err(WireFault::Run(Fault::CompletionKind)),
@@ -151,7 +145,7 @@ impl JsonSession {
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         let received_tools = catalog.len() > active.run.tool_catalog.len();
         if active.run.config.structured_output && received_tools && !pending.tools_disabled {
-            active.run.model_stage = ModelStage::new(true, true);
+            active.run.start_stage(true);
         }
         self.history = std::mem::take(&mut active.run.history);
         active.run.tool_catalog = catalog;

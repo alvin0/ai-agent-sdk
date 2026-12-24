@@ -1,5 +1,5 @@
 use super::opening::Open;
-use super::{Flow, Js, JsResult};
+use super::{Flow, Js, JsResult, Operation};
 
 struct Admission<'a, V> {
     owner: &'a V,
@@ -71,6 +71,15 @@ impl<J: Js> Flow<J> {
         if js.nullish(&options) {
             options = js.get_static(owner, "options")?;
         }
+        let mut extras = None;
+        if let Some(grant) = self.repeatable([owner, &state, &options], &operation)? {
+            let found = self.extras(&options, &invocation)?;
+            if found.is_empty(js)? {
+                let invocation = js.freeze_object(js.object()?)?;
+                return js.record_static(&[("grant", grant), ("invocation", invocation), ("state", state)]);
+            }
+            extras = Some(found);
+        }
         let inputs = self.session_inputs(&options)?;
         let data = Admission {
             owner,
@@ -79,21 +88,37 @@ impl<J: Js> Flow<J> {
             inputs,
         };
         let op = operation.op;
-        let state = &data.state;
         let options = &data.options;
         let (definition, lease) = self.lease_facts(&data, &operation)?;
-        let entry = self.invocation_entry(
-            definition,
-            &[
-                options.clone(),
-                invocation,
-                self.runtime.clone(),
-                lease,
-                state.clone(),
-                js.string(op),
-            ],
-        )?;
+        let extras = match extras {
+            Some(found) => found,
+            None => self.extras(options, &invocation)?,
+        };
+        let entry = self.admit_invocation(definition, [options, &invocation, &lease], extras)?;
         self.admitted(data, op, entry)
+    }
+    /// The last grant of an idle session, unless this operation adds something to it.
+    fn repeatable(
+        &self,
+        [owner, state, options]: [&J::Value; 3],
+        operation: &Operation<'_, J::Value>,
+    ) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        let plain = js.is_undefined(operation.config) && js.is_undefined(operation.instructions);
+        if !plain || !js.truthy(state) {
+            return Ok(None);
+        }
+        let Some(grant) = self.permit(state, options, operation.op)? else {
+            return Ok(None);
+        };
+        let [sealed, active] = js.read_slots(state, ["sealed", "active"])?;
+        let session = std::slice::from_ref(owner);
+        let busy = js.truthy(&sealed)
+            || !js.is_undefined(&active)
+            || js.truthy(&self.map("closed", "has", session)?)
+            || js.truthy(&self.map("observerRuns", "has", session)?)
+            || js.truthy(&self.foreign(owner)?);
+        Ok((!busy).then_some(grant))
     }
     fn lease_facts(
         &self,
@@ -240,10 +265,11 @@ impl<J: Js> Flow<J> {
         }
         let grant = js.get_static(&entry, "grant")?;
         if self.flag(&grant, "busy")? {
-            let diag = if self.is(&grant, "busy", "compact")? {
-                self.diagnostic("compact")?
-            } else {
-                self.field(owner, "busy")?
+            let busy = js.get_static(&grant, "busy")?;
+            let diag = match js.text(&busy).as_deref() {
+                Some("compact") => self.diagnostic("compact")?,
+                Some(_) => self.field(owner, "busy")?,
+                None => busy,
             };
             return js.record_static(&[("denial", self.h("hostError", &[diag])?)]);
         }

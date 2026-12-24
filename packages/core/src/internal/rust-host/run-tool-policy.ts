@@ -9,6 +9,7 @@ import { brokerReceipt } from "./tool-interceptor-decisions.ts"
 import { resumeHost, trackHost } from "./host-executor.ts"
 import { toolFlow } from "./tool-host-contract.ts"
 import type { PolicyEffect, PolicyReceipt } from "./run-interceptors.ts"
+import type { ToolFault } from "./run-protocol.ts"
 export type { PolicyEffect, PolicyReceipt } from "./run-interceptors.ts"
 
 export interface ToolCapabilities {
@@ -16,7 +17,7 @@ export interface ToolCapabilities {
   approve?: ((call: ToolCallContext, reason?: string) => { request: ApprovalRequest; pending: Promise<ApprovalDecision> }) | undefined
   context(id: number): ToolCallContext
   replace(id: number, value: unknown): number
-  error(value: unknown): number
+  fault(value: unknown): ToolFault
   getError(id: number): unknown
 }
 

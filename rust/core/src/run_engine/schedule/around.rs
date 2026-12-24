@@ -56,25 +56,26 @@ impl AgentRun {
             .map(|(slot, reply)| {
                 let outcome = match reply {
                     Root::PipelineTimedOut => ToolSettlementOutcome::PipelineTimedOut,
-                    Root::Value(Value::Returned { result }) => ToolSettlementOutcome::Result {
-                        result: Box::new(ToolOutcome {
-                            admitted: true,
-                            content: Some(result.content),
-                            error: result.error,
-                            value: result.value,
-                            meta: result.meta,
-                            additional_context: result.additional_context,
-                            concludes_turn: result.concludes_turn.unwrap_or(false),
-                            ..ToolOutcome::default()
-                        }),
-                    },
-                    Root::Value(Value::Threw { error, diagnostic }) => {
-                        ToolSettlementOutcome::Fault { error, diagnostic }
+                    Root::Value(Value::Returned { result }) => {
+                        let result = result.accept()?;
+                        ToolSettlementOutcome::Result {
+                            result: Box::new(ToolOutcome {
+                                admitted: true,
+                                content: Some(result.content),
+                                error: result.error,
+                                value: result.value,
+                                meta: result.meta,
+                                additional_context: result.additional_context,
+                                concludes_turn: result.concludes_turn.unwrap_or(false),
+                                ..ToolOutcome::default()
+                            }),
+                        }
                     }
+                    Root::Value(Value::Threw(thrown)) => ToolSettlementOutcome::Fault(thrown),
                 };
-                ToolSettlement { slot, outcome }
+                Ok(ToolSettlement { slot, outcome })
             })
-            .collect();
+            .collect::<Result<_, Fault>>()?;
         if let Some(next) = self.settle_tools(step, results)? {
             self.issue_action(step, next)?;
         }

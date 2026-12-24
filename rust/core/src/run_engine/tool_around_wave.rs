@@ -3,6 +3,8 @@ use super::{
     Fault, SlotId, ToolOutcome, ToolResult,
     authorization::PolicyId,
     continuation::{Chain, ContinuationId, Effect as Next, InvocationId, Stage},
+    protocol::supplied::Supplied,
+    thrown::Thrown,
     tool_batch::HostValueId,
     tool_deadline::ToolDeadline,
 };
@@ -12,13 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Value {
-    Returned {
-        result: Box<ToolResult>,
-    },
-    Threw {
-        error: u32,
-        diagnostic: Option<super::FailureDiagnostic>,
-    },
+    Returned { result: Supplied },
+    Threw(Thrown),
 }
 
 #[derive(Deserialize)]
@@ -28,11 +25,25 @@ pub struct Reply {
     receipt: Receipt,
 }
 
+impl Reply {
+    /// Read the result that a hook of a nested call returned.
+    pub(super) fn nested(mut self) -> Self {
+        if let Receipt::Callback {
+            value: Value::Returned { result },
+            ..
+        } = &mut self.receipt
+        {
+            *result = result.clone().nested();
+        }
+        self
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Receipt {
     PipelineExpired {
-        failure: Option<FailedPipeline>,
+        failure: Option<Thrown>,
     },
     Next {
         invocation: InvocationId,
@@ -49,23 +60,11 @@ enum Receipt {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FailedPipeline {
-    error: u32,
-    diagnostic: Option<super::FailureDiagnostic>,
-}
-
-#[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum BodyOutcome {
     TimedOut,
-    Returned {
-        result: Box<ToolOutcome>,
-    },
-    Threw {
-        error: u32,
-        diagnostic: Option<super::FailureDiagnostic>,
-    },
+    Returned { result: Box<ToolOutcome> },
+    Threw(Thrown),
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -111,6 +110,14 @@ struct Slot {
     pipeline: bool,
     expired: bool,
     root_finished: bool,
+}
+
+impl Value {
+    const fn returned(result: Box<ToolResult>) -> Self {
+        Self::Returned {
+            result: Supplied::Valid(result),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -227,7 +234,7 @@ impl Wave {
 }
 
 impl Slot {
-    fn expire(&mut self, failure: Option<FailedPipeline>) -> Result<(), Fault> {
+    fn expire(&mut self, failure: Option<Thrown>) -> Result<(), Fault> {
         if !self.pipeline || self.root_finished {
             return Err(Fault::CompletionOrder);
         }
@@ -235,12 +242,7 @@ impl Slot {
         self.root_finished = true;
         self.bodies.clear();
         self.chain.abandon();
-        self.result = Some(failure.map_or(Root::PipelineTimedOut, |failure| {
-            Root::Value(Value::Threw {
-                error: failure.error,
-                diagnostic: failure.diagnostic,
-            })
-        }));
+        self.result = Some(failure.map_or(Root::PipelineTimedOut, |thrown| Root::Value(Value::Threw(thrown))));
         Ok(())
     }
 
@@ -252,6 +254,10 @@ impl Slot {
                 if self.bodies.contains(&invocation) {
                     return Err(Fault::CompletionKind);
                 }
+                let value = match value {
+                    Value::Returned { result } => Value::returned(result.accept()?),
+                    Value::Threw(thrown) => Value::Threw(thrown),
+                };
                 self.chain.complete(invocation, value).map_err(continuation_fault)
             }
             Receipt::Body { invocation, outcome } => {
@@ -259,18 +265,17 @@ impl Slot {
                     return Err(Fault::CompletionOrder);
                 }
                 let value = match outcome {
-                    BodyOutcome::Returned { result } => Value::Returned {
-                        result: Box::new(result.project(legacy_errors)?),
+                    BodyOutcome::Returned { mut result } => match result.unshared.take() {
+                        Some(thrown) => Value::Threw(*thrown),
+                        None => Value::returned(Box::new(result.project(legacy_errors)?)),
                     },
-                    BodyOutcome::Threw { error, diagnostic } => Value::Threw { error, diagnostic },
-                    BodyOutcome::TimedOut => Value::Returned {
-                        result: Box::new(
-                            self.deadline
-                                .ok_or(Fault::CompletionKind)?
-                                .result()
-                                .project(legacy_errors)?,
-                        ),
-                    },
+                    BodyOutcome::Threw(thrown) => Value::Threw(thrown),
+                    BodyOutcome::TimedOut => Value::returned(Box::new(
+                        self.deadline
+                            .ok_or(Fault::CompletionKind)?
+                            .result()
+                            .project(legacy_errors)?,
+                    )),
                 };
                 self.chain.complete(invocation, value).map_err(continuation_fault)
             }

@@ -267,7 +267,7 @@ interface ReadSpillArgs {
   readonly limit?: number
   readonly pattern?: string
 }");
-    let params = &[("store", "SpillStore"), ("defaultLimit = 8_000", "number")];
+    let params = &[("store", "SpillStore"), ("defaultLimit?", "number")];
     agent_plain("readSpillTool", "readSpillTool", params, "ToolDefinition<ReadSpillArgs>")
         .layout(&[Slot::Params], Some("{ defineTool, SPILL_TOOL_NAME }"))
         .docs(&["Create the tool that reads back or searches retained spill output."])

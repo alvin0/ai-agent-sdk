@@ -1,5 +1,8 @@
 use super::{Js, JsResult, freeze, freeze_json, text};
-use crate::{js_glue::sync_policy, sandbox::node};
+use crate::{
+    js_glue::{number_or, sync_policy},
+    sandbox::node,
+};
 use std::slice::from_ref;
 
 pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -24,7 +27,7 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: &J::V
 fn diagnose<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let workspace = js.get(args, "0")?;
     let platform = text(js, args, "1")?;
-    let timeout = js.get(args, "2")?;
+    let timeout = number_or(js, js.get(args, "2")?, 5_000.0);
     let report = node::doctor::diagnose(&platform, |candidate| {
         Ok(js.truthy(&js.call(
             hooks,

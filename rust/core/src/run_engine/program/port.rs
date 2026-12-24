@@ -15,10 +15,10 @@ pub(super) enum Fault {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Stop {
-    Closed,
-    Cancelled,
     Fatal,
     Authority,
+    /// The run ends because its ledger allows no more tool calls.
+    Ledger,
     Budget,
     Cap(u16),
     StaleBefore(String),
@@ -28,13 +28,15 @@ pub(super) enum Stop {
 impl Stop {
     fn public_fault(&self) -> (&'static str, String) {
         match self {
-            Self::Closed => ("PROGRAM_CLOSED", "the program has ended".into()),
-            Self::Cancelled => ("PROGRAM_CLOSED", "the program was cancelled".into()),
             Self::Fatal => ("PROGRAM_CLOSED", "an earlier tool call failed fatally".into()),
             Self::Authority => (
                 "PROGRAM_CLOSED",
                 "retained-result authority could not be checked".into(),
             ),
+            Self::Ledger => {
+                let (code, message) = super::Closed::Cancelled.refusal();
+                (code, message.into())
+            }
             Self::Budget => (
                 "PROGRAM_BUDGET_EXHAUSTED",
                 "the turn has spent its tool-call budget".into(),
@@ -97,10 +99,9 @@ impl<Tool: Ord> Port<Tool> {
             return refusal(stop);
         }
         if self.phase != Phase::Idle {
-            return Admit::Refuse {
-                code: "PROGRAM_CALL_IN_FLIGHT",
-                message: "a program may run one tool call at a time".into(),
-            };
+            let (code, message) = super::CALL_IN_FLIGHT;
+            let message = message.into();
+            return Admit::Refuse { code, message };
         }
         self.requests = self.requests.saturating_add(1);
         if self.requests > self.maximum {
@@ -136,6 +137,10 @@ impl<Tool: Ord> Port<Tool> {
         }
         self.phase = Phase::Idle;
         Ok(())
+    }
+
+    pub(super) const fn is_stopped(&self) -> bool {
+        self.stopped.is_some()
     }
 
     pub(super) fn stop(&mut self, reason: Stop) -> Admit {
@@ -182,7 +187,7 @@ mod tests {
             }
         ));
         assert!(matches!(
-            port.stop(Stop::Cancelled),
+            port.stop(Stop::Fatal),
             Admit::Refuse {
                 code: "PROGRAM_CALL_CAP",
                 ..

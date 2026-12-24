@@ -171,7 +171,11 @@ pub(super) fn cache_read<J: Js>(
             if js.type_of(&entry) != Type::Object {
                 return Ok(js.undefined());
             }
-            let same = js.call(&hooks, "sameEmbeddingSpace", &[js.get(&entry, "space")?, space.clone()])?;
+            let stored = js.get(&entry, "space")?;
+            if js.type_of(&stored) != Type::String {
+                return Ok(js.undefined());
+            }
+            let same = js.call(&hooks, "sameEmbeddingSpace", &[stored, space.clone()])?;
             if !js.truthy(&same) {
                 return Ok(js.undefined());
             }

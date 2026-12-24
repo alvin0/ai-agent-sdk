@@ -1,105 +1,110 @@
-//! Project the request copy in reverse chronological order. The journal retains
-//! the original bytes and a session shares only cumulative counts with its runs.
+//! Project the request copy in reverse chronological order. The journal keeps
+//! the cumulative counts, so every session that uses it adds to the same ones.
 use super::{
     Fault,
-    history_log::HistoryLog,
-    wire::{WireFault, encode, history_width},
+    image_text::{Placeholder, Texts},
+    wire::history_width,
 };
 use crate::{
-    history::image_constants::{DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST},
+    history::image_constants::MAX_IMAGE_RETENTION_KEEP_LATEST,
     model::{ContentBlock, Message},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default, Deserialize)]
 pub(super) struct Counts {
     pub(super) images: usize,
     pub(super) saved: usize,
 }
 
-#[derive(Clone)]
-pub(super) struct Retention {
-    latest: u32,
-    totals: Arc<Mutex<Counts>>,
+impl Counts {
+    pub(super) const fn add(&mut self, more: Self) {
+        self.images = self.images.saturating_add(more.images);
+        self.saved = self.saved.saturating_add(more.saved);
+    }
 }
 
-impl Retention {
-    pub(super) fn capture(limit: Option<u32>) -> Result<Option<Self>, WireFault> {
-        limit.map(Self::new).transpose().map_err(WireFault::Run)
-    }
+/// How many of the latest images stay, and the text for the others.
+#[derive(Clone)]
+pub(super) struct Window {
+    pub(super) latest: u32,
+    pub(super) placeholder: Placeholder,
+}
 
-    fn new(latest: u32) -> Result<Self, Fault> {
+impl Window {
+    pub(super) fn new(latest: u32, placeholder: Placeholder) -> Result<Self, Fault> {
         if f64::from(latest) > MAX_IMAGE_RETENTION_KEEP_LATEST {
             return Err(Fault::InvalidConfig);
         }
-        Ok(Self {
-            latest,
-            totals: Arc::default(),
-        })
+        Ok(Self { latest, placeholder })
     }
+}
 
+/// What a run does with the images of its requests.
+#[derive(Clone, Default)]
+pub(super) struct Requests {
+    /// The journal has dropped these images. They are not in a request.
+    pub(super) stored: Option<Window>,
+    pub(super) limit: Option<(Window, Arc<Mutex<Counts>>)>,
+}
+
+impl Requests {
     pub(super) fn project(&self, messages: &mut [Arc<Message>]) -> Result<(), Fault> {
-        let counts = project_images(messages, self.latest)?;
-        let mut totals = self.totals.lock().map_err(|_| Fault::CompletionOrder)?;
-        totals.images = totals.images.saturating_add(counts.images);
-        totals.saved = totals.saved.saturating_add(counts.saved);
+        if let Some(window) = &self.stored {
+            project_images(messages, window)?;
+        }
+        if let Some((window, totals)) = &self.limit {
+            let counts = project_images(messages, window)?;
+            totals.lock().map_err(|_| Fault::CompletionOrder)?.add(counts);
+        }
         Ok(())
-    }
-
-    pub(super) fn snapshot(&self, log: &HistoryLog) -> Result<String, WireFault> {
-        let retained: usize = log
-            .snapshot()
-            .after(0)
-            .unwrap_or_default()
-            .iter()
-            .map(|row| image_count(&row.event))
-            .sum();
-        let totals = self.totals.lock().map_err(|_| WireFault::Run(Fault::CompletionOrder))?;
-        let (persist, pruned, saved) = log.persisted_images();
-        encode(&json!({
-            "keepLatest": self.latest, "persist": persist, "imagesRetained": retained,
-            "imagesPruned": totals.images, "bytesSaved": totals.saved,
-            "requestImagesPruned": totals.images, "requestBytesSaved": totals.saved,
-            "persistedImagesPruned": pruned, "persistedBytesSaved": saved,
-        }))
     }
 }
 
 /// Only a row that loses an image gets its own copy.
-pub(super) fn project_images(messages: &mut [Arc<Message>], latest: u32) -> Result<Counts, Fault> {
+pub(super) fn project_images(messages: &mut [Arc<Message>], window: &Window) -> Result<Counts, Fault> {
+    let latest = usize::try_from(window.latest).map_err(|_| Fault::InvalidConfig)?;
+    let held = |message: &Arc<Message>| message.content.iter().map(images).sum::<usize>();
+    let mut excess = messages.iter().map(held).sum::<usize>().saturating_sub(latest);
     let mut totals = Counts::default();
-    let mut keep = latest;
-    for message in messages.iter_mut().rev() {
-        let held =
-            u32::try_from(message.content.iter().map(images).sum::<usize>()).map_err(|_| Fault::InvalidConfig)?;
-        if held > keep {
-            let counts = project_blocks(Arc::make_mut(message).content.iter_mut().rev(), keep)?;
-            totals.images = totals.images.saturating_add(counts.images);
-            totals.saved = totals.saved.saturating_add(counts.saved);
+    for message in messages {
+        if excess == 0 {
+            break;
         }
-        keep = keep.saturating_sub(held);
+        if held(message) > 0 {
+            let texts = window.placeholder.of(message)?;
+            let counts = prune_blocks(&mut Arc::make_mut(message).content, excess, (&texts, 0))?;
+            texts.follow(message, counts.images)?;
+            excess = excess.saturating_sub(counts.images);
+            totals.add(counts);
+        }
     }
     Ok(totals)
 }
 
-pub(super) fn project_blocks<'a>(
-    blocks: impl Iterator<Item = &'a mut ContentBlock>,
-    latest: u32,
+/// Replace the first images, in the order in which an application reads them.
+/// `before` images of the same message come before these blocks.
+pub(super) fn prune_blocks(
+    blocks: &mut [ContentBlock],
+    excess: usize,
+    (texts, before): (&Texts, usize),
 ) -> Result<Counts, Fault> {
     let mut projection = Projection {
-        keep: latest,
+        excess,
         counts: Counts::default(),
+        texts,
+        before,
     };
     for block in blocks {
         match block.kind.as_str() {
-            "image" if projection.omit(block)? => {
-                block.kind = "text".into();
-                block.fields.clear();
-                block
-                    .fields
-                    .insert("text".into(), DEFAULT_IMAGE_RETENTION_PLACEHOLDER.into());
+            "image" => {
+                if let Some(text) = projection.omit(block)? {
+                    block.kind = "text".into();
+                    block.fields.clear();
+                    block.fields.insert("text".into(), text.into());
+                }
             }
             kind if container(kind) => projection.nested(block.fields.get_mut("content"))?,
             _ => {}
@@ -144,37 +149,42 @@ fn nested_images(content: Option<&Value>) -> usize {
         .sum()
 }
 
-struct Projection {
-    keep: u32,
+struct Projection<'a> {
+    excess: usize,
     counts: Counts,
+    texts: &'a Texts,
+    before: usize,
 }
 
-fn placeholder() -> Value {
-    json!({"type":"text","text":DEFAULT_IMAGE_RETENTION_PLACEHOLDER})
-}
-
-impl Projection {
-    fn omit(&mut self, image: &impl Serialize) -> Result<bool, Fault> {
-        if self.keep > 0 {
-            self.keep -= 1;
-            return Ok(false);
+impl Projection<'_> {
+    /// The text for an image that does not stay.
+    fn omit(&mut self, image: &impl Serialize) -> Result<Option<String>, Fault> {
+        if self.counts.images == self.excess {
+            return Ok(None);
         }
         let (_, before) = history_width(image).map_err(|_| Fault::InvalidConfig)?;
-        let (_, after) = history_width(&placeholder()).map_err(|_| Fault::InvalidConfig)?;
-        self.counts.images += 1;
-        self.counts.saved = self.counts.saved.saturating_add(before.saturating_sub(after));
-        Ok(true)
+        let index = self.before.saturating_add(self.counts.images);
+        let text = self.texts.text(index, image, before)?.into_owned();
+        let (_, after) = history_width(&json!({"type":"text","text":text})).map_err(|_| Fault::InvalidConfig)?;
+        self.counts.add(Counts {
+            images: 1,
+            saved: before.saturating_sub(after),
+        });
+        Ok(Some(text))
     }
 
     fn nested(&mut self, content: Option<&mut Value>) -> Result<(), Fault> {
         let Some(items) = content.and_then(Value::as_array_mut) else {
             return Ok(());
         };
-        for item in items.iter_mut().rev() {
-            match item.get("type").and_then(Value::as_str) {
-                Some("image") if self.omit(item)? => *item = placeholder(),
-                Some(kind) if container(kind) => self.nested(item.get_mut("content"))?,
-                _ => {}
+        for item in items {
+            let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
+            if container(kind) {
+                self.nested(item.get_mut("content"))?;
+            } else if kind == "image"
+                && let Some(text) = self.omit(item)?
+            {
+                *item = json!({"type":"text","text":text});
             }
         }
         Ok(())
@@ -184,6 +194,7 @@ impl Projection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::image_constants::DEFAULT_IMAGE_RETENTION_PLACEHOLDER;
 
     fn check_projection(message: &Message, pruned: usize) -> Result<(), serde_json::Error> {
         let blocks = serde_json::to_value(&message.content)?;
@@ -208,22 +219,24 @@ mod tests {
                 {"type":"native-tool-call", "content":[image, {"type":"text","text":"caption"}]}]}, image]
         }))?;
         for keep in 0..=6 {
-            let policy = Retention::new(keep)?;
+            let totals = Arc::<Mutex<Counts>>::default();
+            let policy = Requests {
+                stored: None,
+                limit: Some((Window::new(keep, Placeholder::default())?, Arc::clone(&totals))),
+            };
+            let text = json!({"type":"text","text":DEFAULT_IMAGE_RETENTION_PLACEHOLDER}).to_string();
             for round in 1..=3 {
                 let mut messages = [Arc::new(row.clone())];
                 policy.project(&mut messages)?;
                 let [projected] = messages;
                 let pruned = 4_usize.saturating_sub(usize::try_from(keep)?);
                 check_projection(&projected, pruned)?;
-                let counts = policy.totals.lock().map_err(|_| "poisoned")?;
+                let counts = totals.lock().map_err(|_| "poisoned")?;
                 assert_eq!(counts.images, round * pruned);
-                assert_eq!(
-                    counts.saved,
-                    round * pruned * (image.to_string().len() - placeholder().to_string().len())
-                );
+                assert_eq!(counts.saved, round * pruned * (image.to_string().len() - text.len()));
             }
         }
-        assert!(Retention::new(100_001).is_err());
+        assert!(Window::new(100_001, Placeholder::default()).is_err());
         Ok(())
     }
 }

@@ -1,4 +1,5 @@
 use super::{Flow, Js, JsResult};
+use crate::js_glue::session::type_error;
 
 pub(super) struct Open<V> {
     pub(super) direct: Option<V>,
@@ -277,7 +278,9 @@ impl<J: Js> Flow<J> {
     }
     fn make_transport(&self, binding: J::Value, config: J::Value) -> JsResult<J> {
         let js = self.js;
-        let engine = js.construct(&js.get_static(&binding, "engine")?, &[js.stringify(config)?])?;
+        let engine = js
+            .construct(&js.get_static(&binding, "engine")?, &[js.stringify(config)?])
+            .map_err(|error| type_error(js, error))?;
         for (slot, method) in [("history", "attachHistory"), ("memory", "attachMemory")] {
             let value = js.get(&binding, slot)?;
             if js.truthy(&value) {

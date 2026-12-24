@@ -54,12 +54,6 @@ const LEADING_LIMITS: [&str; 5] = [
 const OVERFLOW: &str = "toolResultOverflow";
 const EXHAUSTED: &str = "onExhausted";
 
-pub(crate) fn known_limit(key: &str) -> bool {
-    (LEADING_LIMITS.contains(&key) && key != "finalReportReserveTokens")
-        || NUMERIC.contains(&key)
-        || matches!(key, OVERFLOW | EXHAUSTED | "maxSteps" | "maxToolCalls")
-}
-
 pub(crate) fn admit_limits(node: &crate::entry_snapshot::Node) -> Result<Value, Fault> {
     limits(&mut |kind, field| {
         let value = node.get(field.as_str().unwrap_or_default());

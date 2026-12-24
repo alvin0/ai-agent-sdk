@@ -79,17 +79,18 @@ struct HostValue(u32);
 
 #[derive(Debug, Deserialize)]
 #[serde(from = "CallbackReceipt")]
-enum ResultKind {
-    Returned { output: Value },
-    Failed { message: String },
-    Threw { label: Option<String> },
+struct Outcome {
+    /// The id that the application gave to the hook.
+    label: Option<String>,
+    /// The output, or why there is none.
+    output: Result<Value, String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Receipt {
     id: HookId,
-    result: ResultKind,
+    result: Outcome,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -218,12 +219,12 @@ impl Resolution {
         }
     }
 
-    fn record_failure(&mut self, event: Event, item: &Registration, message: String) {
+    fn record_failure(&mut self, event: Event, item: &Registration, (message, reason): (String, String)) {
         if item.on_failure == OnFailure::Block
             && !item.background
             && let Some(decision) = event.failure_decision()
         {
-            self.record_decision(decision, Some(message.clone()));
+            self.record_decision(decision, Some(reason));
         }
         self.errors.push((item.id, message));
     }
@@ -266,33 +267,37 @@ pub(super) fn resolve(
         return Err(Fault::UnknownRegistration);
     }
     let mut outputs = BTreeMap::new();
+    let mut labels = BTreeMap::new();
     for Receipt { id, result } in receipts {
         let item = eligible.get(&id).ok_or(Fault::UnknownRegistration)?;
-        let normalized = match result {
-            ResultKind::Returned { output } => serde_json::from_value::<Output>(output)
-                .map_err(|_| "invalid hook output".to_owned())
-                .and_then(|output| {
-                    output.validate(event, item.background).map_err(str::to_owned)?;
-                    Ok(output)
-                }),
-            ResultKind::Failed { message } => Err(message),
-            ResultKind::Threw { label } => Err(format!("hook {} failed", label.as_deref().unwrap_or(event.name()))),
-        };
+        let normalized = result.output.and_then(|output| {
+            let output = serde_json::from_value::<Output>(output).map_err(|_| "invalid hook output".to_owned())?;
+            output.validate(event, item.background).map_err(str::to_owned)?;
+            Ok(output)
+        });
         if outputs.insert(id, normalized).is_some() {
             return Err(Fault::DuplicateReceipt);
         }
+        labels.extend(result.label.map(|label| (id, label)));
     }
     let conflicts = conflicts(&outputs, &eligible);
     let mut result = Resolution::default();
-    for item in registry.iter().filter(|item| eligible.contains_key(&item.id)) {
+    let hooks = registry.iter().filter(|item| item.event == event).enumerate();
+    for (index, item) in hooks.filter(|(_, item)| eligible.contains_key(&item.id)) {
         let output = outputs.remove(&item.id).ok_or(Fault::MissingReceipt)?;
         match (output, conflicts.get(&item.id)) {
             (_, Some(field)) => {
                 let message = format!("conflicting hook outputs for {}.{field}", event.name());
-                result.record_failure(event, item, message);
+                result.record_failure(event, item, (message.clone(), message));
             }
             (Ok(output), None) => result.record_output(event, item, output),
-            (Err(message), None) => result.record_failure(event, item, message),
+            (Err(message), None) => {
+                // A hook without an id gets its position among the hooks of the event.
+                let label = labels
+                    .remove(&item.id)
+                    .unwrap_or_else(|| format!("{}#{index}", event.name()));
+                result.record_failure(event, item, (message, format!("hook {label} failed")));
+            }
         }
     }
     Ok(result)
@@ -352,36 +357,4 @@ impl Resolution {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Decision, Event, Fault, HookId, Receipt, Registration, resolve};
-
-    #[test]
-    fn completion_order_does_not_change_fail_closed_conflict_resolution() -> Result<(), serde_json::Error> {
-        let registry: Vec<Registration> = serde_json::from_str(
-            r#"[
-            {"id":7,"event":"UserPromptSubmit","onFailure":"block","background":false},
-            {"id":9,"event":"UserPromptSubmit","onFailure":"ignore","background":false}
-        ]"#,
-        )?;
-        let make = |id, prompt| {
-            serde_json::from_value(serde_json::json!({
-                "id": id, "result": { "kind": "returned", "output": { "updatedPrompt": prompt } },
-            }))
-        };
-        for receipts in [
-            vec![make(9, "right")?, make(7, "left")?],
-            vec![make(7, "left")?, make(9, "right")?],
-        ] {
-            let result = resolve(Event::UserPromptSubmit, &registry, &[HookId(7), HookId(9)], receipts);
-            assert!(matches!(result, Ok(result)
-                if result.errors.len() == 2 && result.prompt.is_none()
-                    && matches!(result.decision, Some((Decision::Block, _)))));
-        }
-        let receipts: Vec<Receipt> = vec![make(7, "same")?, make(7, "same")?];
-        assert!(matches!(
-            resolve(Event::UserPromptSubmit, &registry, &[HookId(7), HookId(9)], receipts),
-            Err(Fault::DuplicateReceipt)
-        ));
-        Ok(())
-    }
-}
+mod tests;

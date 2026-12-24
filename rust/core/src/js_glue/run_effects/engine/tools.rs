@@ -103,6 +103,14 @@ impl<J: Js> Run<J> {
                 ("result", j.get_static(&receipt, "result")?),
             ]);
         }
+        if !crate::js_glue::tool_flow::fatal(j, &receipt)? {
+            let result = j.record_static(&[("error", j.get_static(&receipt, "failure")?)])?;
+            return j.record_static(&[
+                ("kind", j.string("tool")),
+                ("id", j.get_object_static(effect, "id")?),
+                ("result", result),
+            ]);
+        }
         j.record_static(&[
             ("kind", j.string("failure")),
             ("id", j.get_object_static(effect, "id")?),
@@ -309,7 +317,7 @@ impl<J: Js> Run<J> {
                         s.get("result")?,
                         s.get("toolContext")?,
                         s.policies()?,
-                        s.get("errors")?,
+                        s.get("fault")?,
                         s.field("effect", "hook")?,
                         s.get("resultWave")?,
                         s.get("start")?,

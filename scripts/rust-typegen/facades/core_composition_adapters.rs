@@ -306,26 +306,6 @@ pub(in crate::facades) fn optional_scalar_policy(
     module.line("}");
 }
 
-pub(in crate::facades) fn guarded_author(
-    module: &mut Module,
-    name: &str,
-    signature: Signature,
-    loader: &str,
-    capture: (&str, &str, &str),
-    invalid: &str,
-) {
-    let input = signature.arguments();
-    let signature = signature.render(module);
-    let (object, metadata, author) = capture;
-    module.line(&format!("export function {name}{signature} {{"));
-    module.line(&format!("  {loader}()"));
-    module.line("  try {");
-    module.line(&format!("    const source = {object}({input})"));
-    module.line(&format!("    return {author}(source, {metadata}(source))"));
-    module.line(&format!("  }} catch {{ throw {invalid}() }}"));
-    module.line("}");
-}
-
 pub(in crate::facades) enum PropertyFact<'a> {
     Present,
     Scalar(&'a str, &'a [&'a str]),

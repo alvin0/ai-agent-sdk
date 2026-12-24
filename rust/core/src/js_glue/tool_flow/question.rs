@@ -33,6 +33,9 @@ fn execute<J: Js>(js: J, state: J::Value, input: &[J::Value]) -> JsResult<J> {
         let (mut question, pending, conclude) = ask(js, &state, (args, context))?;
         drop(state);
         let (conclude, receipt) = job.wait_bound(pending, conclude).await?;
+        if js.text(&js.get_static(&receipt, "kind")?).as_deref() == Some("failed") {
+            return Err(js.throw(js.get_static(&receipt, "cause")?));
+        }
         let packet = js.text(&js.stringify(receipt)?).unwrap_or_default();
         let reply = question
             .receive(&packet)

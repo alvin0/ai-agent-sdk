@@ -48,8 +48,24 @@ export interface ModelPort {
 
 // Preserve enumerable live getters without calling back into Rust for each read.
 export const live = (get: () => unknown) => ({ get, enumerable: true, configurable: true })
+type AttemptPorts = Pick<ModelInvocationContext,
+  "declareProviderAttemptAccounting" | "startProviderAttempt" | "recordProviderRetry">
+
+// The attempt members open on their first read. Most adapters never read them.
+function adapterContext(context: ModelInvocationContext | undefined, parentSpanId: string | undefined,
+  timing: ModelTiming, open: (timing: ModelTiming, traceId: string | undefined, host: object) => AttemptPorts) {
+  const { spanId, modelCallId } = timing
+  const correlation = Object.freeze({ ...context?.correlation, parentSpanId, spanId, modelCallId })
+  let ports: AttemptPorts | undefined
+  const late = (key: keyof AttemptPorts) => live(() => (ports ??= open(timing, correlation.traceId, modelPorts()))[key])
+  return Object.freeze(Object.defineProperties({ ...context, correlation }, {
+    declareProviderAttemptAccounting: late("declareProviderAttemptAccounting"),
+    startProviderAttempt: late("startProviderAttempt"),
+    recordProviderRetry: late("recordProviderRetry"),
+  }))
+}
 export function modelPorts() {
-  return { copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall, errorCodeOf, messageOf, normalizeModelFailure,
+  return { adapterContext, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall, errorCodeOf, messageOf, normalizeModelFailure,
     performWire, waitForHost, streamTeardown, runStamp, modelIdentity, runSpanId, runTraceId,
     transportRegistration, runEngineAdapter, runAbortScope, streamAdapter, deepFreeze, requireRustRuntime, attachModel, disposeModel, observationScope,
     completion: (kind: string, id: number, chunks: unknown[], eof: boolean) => ({ kind, id, chunks, eof }),

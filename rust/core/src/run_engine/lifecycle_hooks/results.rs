@@ -1,6 +1,6 @@
 //! Resolve post-tool waves after the application interceptor and before publication.
 use super::{
-    Decision, Event, HostValue, Resolution, ResultKind,
+    Decision, Event, HostValue, Resolution,
     admission::Delivery,
     dispatch::{Reply, Wave},
 };
@@ -9,7 +9,7 @@ use crate::{
     run_engine::{AgentRun, Fault, ModelFailure, Reason, Step, tool_after::Review, tool_post::Decision as Post},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::ControlFlow};
 
 type Replacements = BTreeMap<HostValue, Vec<ContentBlock>>;
 
@@ -141,7 +141,7 @@ fn review_decision(inner: Post, output: Resolution, mut replacements: Replacemen
 fn validate_replacements(reply: &mut Reply) -> Result<Replacements, Fault> {
     let mut replacements = Replacements::new();
     for receipt in &mut reply.receipts {
-        let ResultKind::Returned { output } = &mut receipt.result else {
+        let Ok(output) = &mut receipt.result.output else {
             continue;
         };
         let Some(input) = output.get_mut("updatedResult").and_then(Value::as_object_mut) else {
@@ -153,9 +153,7 @@ fn validate_replacements(reply: &mut Reply) -> Result<Replacements, Fault> {
         let handle = serde_json::from_value(input.get("handle").ok_or(Fault::CompletionKind)?.clone())
             .map_err(|_| Fault::CompletionKind)?;
         if !crate::history::content::valid_attachment(&blocks) {
-            receipt.result = ResultKind::Failed {
-                message: "invalid hook result attachment".into(),
-            };
+            receipt.result.output = Err("invalid hook result attachment".into());
             continue;
         }
         let content = serde_json::from_value(blocks).map_err(|_| Fault::CompletionKind)?;
@@ -204,7 +202,7 @@ impl Registry {
         wave: Wave,
         mut reply: Reply,
         value: Post,
-    ) -> Result<Review, Fault> {
+    ) -> Result<ControlFlow<String, Review>, Fault> {
         let replacements = validate_replacements(&mut reply)?;
         let mut delivery = Delivery::default();
         delivery.copy_failed = reply.copy_failed;
@@ -220,10 +218,13 @@ impl Registry {
         self.child_deliveries
             .lock()
             .map_err(|_| Fault::HostFailure)?
-            .push((delivery, stop));
-        Ok(Review::Return {
+            .push((delivery, stop.clone()));
+        if let Some(message) = stop {
+            return Ok(ControlFlow::Break(message));
+        }
+        Ok(ControlFlow::Continue(Review::Return {
             value: review_decision(value, decision, replacements)?,
-        })
+        }))
     }
 }
 

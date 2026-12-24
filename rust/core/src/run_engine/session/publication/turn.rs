@@ -19,13 +19,15 @@ impl<'a> Exit<'a> {
         match TerminalFault::from_reason(reason) {
             Some(TerminalFault::ProgramToolChoice { message }) => Self::Reject { message },
             Some(TerminalFault::InvalidContinuation) => Self::TypeError {
-                message: "Turn continuation requires app-sourced user messages",
+                message: crate::agent_loop::run_errors::INVALID_CONTINUATION,
             },
+            Some(TerminalFault::InvalidReply { message }) => Self::TypeError { message },
             Some(TerminalFault::HistoryLimit { message }) => Self::RangeError { message },
             Some(TerminalFault::HostFailure { error }) => Self::Rethrow { error },
             Some(
                 TerminalFault::EventBufferOverflow
                 | TerminalFault::LifecycleStopped { .. }
+                | TerminalFault::LedgerLimit { .. }
                 | TerminalFault::AuditUnavailable
                 | TerminalFault::RuntimeAborted
                 | TerminalFault::UsageRequired

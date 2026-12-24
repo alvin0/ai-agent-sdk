@@ -4,6 +4,7 @@ use super::{
     authorization::BrokerAnswer,
     protocol::{Effect as RunEffect, ToolFailure},
     report::Status,
+    thrown::Thrown,
     tool_batch::{HostValueId, Mode},
     tool_policy::{ApprovalRequest, Callback, Effect, Gate, Receipt},
 };
@@ -29,7 +30,7 @@ pub(super) enum Transition {
     Declined { code: &'static str, message: String },
     LifecycleStopped(String),
     Withdrawn(String),
-    Failed(u32),
+    Failed(Thrown),
 }
 
 impl ToolPolicy {
@@ -89,7 +90,7 @@ impl ToolPolicy {
     fn resume(&mut self, receipt: Receipt) -> Result<Transition, Fault> {
         if self.broker == BrokerStage::MaterializingError {
             return match receipt {
-                Receipt::Failure { error } => Ok(Transition::Failed(error)),
+                Receipt::Failure(thrown) => Ok(Transition::Failed(thrown)),
                 _ => Err(Fault::CompletionOrder),
             };
         }
@@ -108,13 +109,22 @@ impl ToolPolicy {
         }
     }
 
+    /// The turn ends with a tool error that the host has to create.
+    pub(super) fn withdraw(&mut self, message: String) -> Effect {
+        self.broker = BrokerStage::MaterializingError;
+        Effect::Fatal {
+            code: "TOOL_ABORTED",
+            message,
+        }
+    }
+
     fn begin_broker(&mut self, transition: &Transition) {
         if let Transition::Wait(actions) = transition
             && actions.iter().any(|action| matches!(action, Effect::Broker { .. }))
         {
             self.broker = BrokerStage::Starting;
         } else if let Transition::Wait(actions) = transition
-            && matches!(actions.as_slice(), [Effect::InvalidApproval { .. }])
+            && matches!(actions.as_slice(), [Effect::Fatal { .. }])
         {
             self.broker = BrokerStage::MaterializingError;
         }
@@ -130,21 +140,37 @@ fn classify(action: Effect) -> Transition {
         },
         Effect::LifecycleStopped { reason } => Transition::LifecycleStopped(reason),
         Effect::Withdrawn { reason } => Transition::Withdrawn(reason),
-        Effect::Failure { error } => Transition::Failed(error),
+        Effect::Failure(thrown) => Transition::Failed(thrown),
         Effect::InvalidArguments => Transition::Declined {
             code: "INVALID_ARGUMENTS",
             message: "invalid arguments: a policy supplied invalid replacement arguments".into(),
         },
-        Effect::InvalidApproval { .. }
+        Effect::Fatal { .. }
         | Effect::Hook { .. }
         | Effect::ParseHook { .. }
         | Effect::Invoke { .. }
         | Effect::Resolve { .. }
         | Effect::Permission { .. }
+        | Effect::ConfirmPermission
+        | Effect::Explain
         | Effect::Broker { .. }
         | Effect::AwaitBroker
         | Effect::NotifyDenial { .. } => Transition::Wait(vec![action]),
     }
+}
+
+/// How the wait for the broker ended, if one of these receipts ends it. An
+/// answer that is no decision fails the call, not the wait.
+pub(super) fn broker_status(receipts: &[Receipt]) -> Option<Status> {
+    receipts.iter().find_map(|receipt| match receipt {
+        Receipt::Broker {
+            answer: BrokerAnswer::Abort,
+            ..
+        } => Some(Status::Aborted),
+        Receipt::Broker { .. } => Some(Status::Success),
+        Receipt::Failure(_) => Some(Status::Error),
+        _ => None,
+    })
 }
 
 impl AgentRun {
@@ -185,22 +211,7 @@ impl AgentRun {
         slot: SlotId,
         receipts: Vec<Receipt>,
     ) -> Result<(), Fault> {
-        let status = self
-            .approval_pending
-            .then(|| {
-                receipts.iter().find_map(|receipt| match receipt {
-                    Receipt::Broker {
-                        answer: BrokerAnswer::Abort,
-                    } => Some(Status::Aborted),
-                    Receipt::Broker {
-                        answer: BrokerAnswer::Invalid,
-                    } => Some(Status::Error),
-                    Receipt::Broker { .. } => Some(Status::Success),
-                    Receipt::Failure { .. } => Some(Status::Error),
-                    _ => None,
-                })
-            })
-            .flatten();
+        let status = self.approval_pending.then(|| broker_status(&receipts)).flatten();
         let (policy, _) = self.scheduled()?.authorization.as_mut().ok_or(Fault::CompletionKind)?;
         let transition = policy.advance(slot, receipts)?;
         if let Some(delivery) = policy.take_hook_delivery() {
@@ -265,7 +276,7 @@ impl AgentRun {
                     failure: super::ModelFailure::local("LIFECYCLE_HOOK_STOP", message),
                 },
             ),
-            Transition::Failed(error) => self.finish(step, Reason::HostFailure { error }),
+            Transition::Failed(thrown) => self.fail_host(step, thrown.ends_run(None)),
         }
         Ok(())
     }

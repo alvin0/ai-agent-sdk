@@ -10,6 +10,10 @@ pub(super) struct SessionConfig {
     pub(super) mode: engine::deep::Mode,
     pub(super) provider: String,
     pub(super) model: String,
+    /// The definition names the input kinds of its model. Only the registry
+    /// projects a request to them.
+    #[serde(default)]
+    pub(super) project_inputs: bool,
     pub(super) max_parallel: u64,
     pub(super) max_turns: Option<u64>,
     #[serde(default)]
@@ -54,6 +58,7 @@ pub(super) struct SessionConfig {
     #[serde(default)]
     pub(super) approval_broker: bool,
     pub(super) usage_policy: Option<engine::usage_policy::Config>,
+    pub(super) ledger_limits: Option<engine::report::Caps>,
     #[serde(default)]
     pub(super) tool_policy: Vec<engine::tool_policy::Callback>,
     pub(super) memory: Option<MemoryConfig>,
@@ -63,9 +68,7 @@ pub(super) struct SessionConfig {
     pub(super) initialized_at: Option<String>,
     #[serde(default)]
     pub(super) history_limits: HistoryLimits,
-    pub(super) keep_latest_images: Option<u32>,
-    #[serde(default)]
-    pub(super) drop_pruned_images: bool,
+    pub(super) images: Option<engine::history_log::Images>,
 }
 
 fn skill_controls<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<String>, D::Error> {

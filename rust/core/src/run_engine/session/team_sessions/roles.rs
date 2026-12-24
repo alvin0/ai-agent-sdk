@@ -156,6 +156,7 @@ pub(in crate::run_engine::session) fn admit_team<T>(
 ) -> Result<Value, crate::io::bridge::policy::Fault> {
     use crate::io::bridge::policy::Fault;
 
+    crate::team::option_rules::managed(root, input.resolve(root.get("progressUpdates")))?;
     if let Some(rows) = input.resolve(root.get("roles")) {
         let mut names = BTreeSet::new();
         let mut duplicate = false;
@@ -169,19 +170,11 @@ pub(in crate::run_engine::session) fn admit_team<T>(
             return Err(Fault::new("Error", DUPLICATE_ROLE));
         }
     }
-    let positive = |key, max| {
-        root.get(key)
-            .is_none_or(|v| v.as_u64().is_some_and(|n| (1..=max).contains(&n)))
-    };
     let callback = |key| {
         root.get(key)
             .is_none_or(|v| v.get("callable").is_some_and(|c| c == true))
     };
-    if !positive("maxRetainedWorkers", 9_007_199_254_740_991)
-        || !positive("maxPendingInputs", 9_007_199_254_740_991)
-        || !positive("workerTimeoutMs", i32::MAX as u64)
-        || !positive("observerTimeoutMs", i32::MAX as u64)
-        || !callback("workerFactory")
+    if !callback("workerFactory")
         || !callback("workerSessionOptionsFactory")
         || !callback("onWorkerEvent")
         || root

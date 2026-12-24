@@ -14,8 +14,6 @@ import type { ModelInvocationContext } from '../../observation/report.ts'
 import type { SessionStart } from './run-commands.ts'
 type Request = Omit<GenerateOptions, 'messages'>
 type Trace = NonNullable<SessionStart['traceDetails']>
-type ToolFlags = Pick<SessionStart, 'toolsDisabled' | 'nativeTools' | 'validateOutput'>
-type OutputFlags = ToolFlags & Pick<SessionStart, 'structuredOutput'>
 export function peerMetadata(name: string, session: TeamSessionPort, options?: TeamMemberAttachmentOptions) {
   return {
     name: name,
@@ -48,11 +46,11 @@ export function workerLimits(options: ManagedAgentTeamOptions) {
     spawnTimeoutMs: options.spawnTimeoutMs,
   }
 }
-export function memberRequest(definition: AgentDefinition, config: SessionCallConfig, system: string, tools: ModelToolSchema[], signal: AbortSignal) {
+export function memberRequest(definition: AgentDefinition, config: SessionCallConfig, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal) {
   return {
     ...config,
     system: system,
-    ...(tools.length === 0 ? {} : { tools: tools }),
+    ...(tools === undefined ? {} : { tools: tools }),
     ...(definition.toolChoice === undefined ? {} : { toolChoice: definition.toolChoice }),
     ...(definition.outputFormat === undefined ? {} : { outputFormat: definition.outputFormat }),
     signal: signal,
@@ -66,11 +64,11 @@ export function memberTrace(member: { agentId: string; conversationId: string },
     tools: schemas.map(tool => tool.name),
   }
 }
-export function sessionRequest(definition: AgentDefinition, options: AgentInvocationOptions, config: SessionCallConfig, system: string, tools: ModelToolSchema[], format: GenerateOptions['outputFormat'], signal: AbortSignal): Request {
+export function sessionRequest(definition: AgentDefinition, options: AgentInvocationOptions, config: SessionCallConfig, system: string | undefined, tools: ModelToolSchema[] | undefined, format: GenerateOptions['outputFormat'], signal: AbortSignal): Request {
   return {
     ...config,
-    ...(system.length === 0 ? {} : { system: system }),
-    ...(tools.length === 0 ? {} : { tools: tools }),
+    ...(system === undefined ? {} : { system: system }),
+    ...(tools === undefined ? {} : { tools: tools }),
     ...(definition.toolChoice === undefined ? {} : { toolChoice: definition.toolChoice }),
     ...(options.imagePolicy === undefined ? {} : { imagePolicy: options.imagePolicy }),
     ...(options.documentPolicy === undefined ? {} : { documentPolicy: options.documentPolicy }),
@@ -78,11 +76,11 @@ export function sessionRequest(definition: AgentDefinition, options: AgentInvoca
     signal: signal,
   }
 }
-export function turnRequest(options: RunTurnOptions, system: string | undefined, tools: ModelToolSchema[], signal: AbortSignal): Request {
+export function turnRequest(options: RunTurnOptions, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal): Request {
   return {
     ...options.config,
     ...(system === undefined ? {} : { system: system }),
-    ...(tools.length === 0 ? {} : { tools: tools }),
+    ...(tools === undefined ? {} : { tools: tools }),
     ...(options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),
     ...(options.outputFormat === undefined ? {} : { outputFormat: options.outputFormat }),
     ...(options.imagePolicy === undefined ? {} : { imagePolicy: options.imagePolicy }),
@@ -102,9 +100,9 @@ export function sessionTrace(definition: AgentDefinition, owner: AgentSession, r
     tools: schemas.map(tool => tool.name),
   }
 }
-export function turnTrace(options: RunTurnOptions, system: string | undefined, forcedSystem: string | undefined, schemas: ToolSchema[], surface: Trace['surface']): Trace {
+export function turnTrace(options: RunTurnOptions, system: string | undefined, forcedSystem: string | undefined, schemas: ToolSchema[], surface: Trace['surface'], agent: string): Trace {
   return {
-    agentId: options.trace?.agentId ?? 'agent',
+    agentId: agent,
     conversationId: options.trace?.conversationId,
     agentName: options.trace?.agentName,
     parentSpanId: options.trace?.parentSpanId,
@@ -121,21 +119,6 @@ export function toolSchema(tool: ToolDefinition): ToolSchema {
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
-  }
-}
-export function sessionFlags(definition: AgentDefinition, invocation: AgentInvocationOptions, format: GenerateOptions['outputFormat']): OutputFlags {
-  return {
-    structuredOutput: format?.type === 'json_schema' ? true : undefined,
-    toolsDisabled: definition.toolChoice === 'none' ? true : undefined,
-    nativeTools: definition.nativeTools.length > 0 ? true : undefined,
-    validateOutput: invocation.validateOutput === undefined ? undefined : true,
-  }
-}
-export function turnFlags(options: RunTurnOptions): ToolFlags {
-  return {
-    toolsDisabled: options.toolChoice === 'none' ? true : undefined,
-    nativeTools: options.nativeTools?.length ? true : undefined,
-    validateOutput: options.validateOutput === undefined ? undefined : true,
   }
 }
 export function invocationContext(definition: AgentDefinition, owner: AgentSession): ModelInvocationContext {

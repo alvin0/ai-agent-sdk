@@ -41,11 +41,9 @@ impl TeamRun {
         let compatibility = request
             .compatibility
             .map(|settings| {
-                managed.wait_members(&request.targets).and_then(|(names, agents)| {
-                    let names = serde_json::to_value(names).map_err(WireFault::Output)?;
-                    let agents = serde_json::to_value(agents).map_err(WireFault::Output)?;
-                    Ok((settings, names, agents))
-                })
+                let agents =
+                    serde_json::to_value(managed.wait_members(&request.targets)?).map_err(WireFault::Output)?;
+                Ok::<_, ManagedFault>((settings, agents))
             })
             .transpose()?;
         let mut explicit = Vec::new();
@@ -72,7 +70,8 @@ impl TeamRun {
                 results.push(report);
             }
         }
-        if let Some((compatibility, names, agents)) = compatibility {
+        if let Some((compatibility, agents)) = compatibility {
+            let names = compatibility.names;
             let waited = compatibility
                 .timeout_ms
                 .unwrap_or_else(|| (now - compatibility.opened_at).max(0.0));

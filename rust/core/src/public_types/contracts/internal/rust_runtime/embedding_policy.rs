@@ -154,15 +154,11 @@ record! {
             Float64Array>,), bool> => "embeddingVectorIndexes";
         method embedding_invalid_value: JsFn<(Arg<symbols::Values, Float64Array>,),
             EmbeddingPolicyBindingsEmbeddingInvalidValueResultUnion> => "embeddingInvalidValue";
-        method embedding_matching_positions: JsFn<(Arg<symbols::Values, Float64Array>, Arg<symbols::Expected,
-            f64>,), Uint32Array> => "embeddingMatchingPositions";
         method embedding_width_mismatch: JsFn<(Arg<symbols::Widths, Float64Array>, Arg<symbols::Expected,
             f64>,), EmbeddingPolicyBindingsEmbeddingWidthMismatchResultUnion> => "embeddingWidthMismatch";
         method embedding_vector_policy: JsFn<(), ByteArray> => "embeddingVectorPolicy";
         method embedding_vector_number_matches: JsFn<(Arg<symbols::Value, f64>, OptArg<symbols::Expected,
             f64>,), bool> => "embeddingVectorNumberMatches";
-        method embedding_token_violations: JsFn<(Arg<symbols::Estimates, Float64Array>, Arg<symbols::Limit,
-            f64>,), Uint32Array> => "embeddingTokenViolations";
     }
 }
 

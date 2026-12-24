@@ -21,6 +21,8 @@ use std::collections::BTreeMap;
 
 pub(super) struct WorkerTerminal {
     pub(super) reason: Reason,
+    /// The message of the error that the run ended with.
+    pub(super) error: Option<String>,
     pub(super) text: String,
     pub(super) completed: bool,
     pub(super) yielded: bool,
@@ -367,6 +369,12 @@ impl ManagedMembers {
         let worker = self.records.remove(&id).ok_or(Fault::UnknownWorker)?;
         self.archive.keep(id, worker);
         Ok(())
+    }
+
+    /// Forget a worker that never ran. Nobody can ask for its result.
+    pub(super) fn discard(&mut self, id: WorkerId) -> Result<(), Fault> {
+        self.queue.remove_address(id)?;
+        self.records.remove(&id).map(|_| ()).ok_or(Fault::UnknownWorker)
     }
 
     fn worker_mut(&mut self, id: WorkerId) -> Result<&mut Worker, Fault> {

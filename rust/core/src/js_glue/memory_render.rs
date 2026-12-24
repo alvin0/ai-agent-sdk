@@ -1,9 +1,9 @@
-use super::{Js, JsResult, iterable, model_metadata};
-use crate::memory::{MEMORY_RENDER_CLOSING, MEMORY_RENDER_PREAMBLE, MemoryRenderRows};
+use super::{Js, JsResult, iterable, model_metadata, number_or};
+use crate::memory::{MEMORY_RENDER_CLOSING, MEMORY_RENDER_PREAMBLE, MemoryRenderRows, config::DEFAULT_INJECTED};
 
 pub(super) fn render<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let records = js.get_static(args, "0")?;
-    let max = js.get_static(args, "1")?;
+    let max = number_or(js, js.get_static(args, "1")?, f64::from(DEFAULT_INJECTED));
     let integer = js.call_static(&js.global_value("Number")?, "isInteger", std::slice::from_ref(&max))?;
     if !js.truthy(&integer)
         || model_metadata::compare(js, max.clone(), js.number(256.0))? == Some(std::cmp::Ordering::Less)

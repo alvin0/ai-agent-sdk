@@ -57,12 +57,6 @@ pub fn embedding_invalid_value(env: Env, values: Float64ArraySlice<'_>) -> Resul
 }
 
 #[napi]
-pub fn embedding_matching_positions(env: Env, values: Float64ArraySlice<'_>, expected: f64) -> Result<Uint32Array> {
-    let values = prepare_typed_array(&env, &values)?;
-    Ok(Uint32Array::from(validation::matching_positions(&values, expected)))
-}
-
-#[napi]
 pub fn embedding_width_mismatch(env: Env, widths: Float64ArraySlice<'_>, expected: f64) -> Result<Option<u32>> {
     let widths = prepare_typed_array(&env, &widths)?;
     Ok(validation::first_width_mismatch(&widths, expected))

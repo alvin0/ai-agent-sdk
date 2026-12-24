@@ -91,8 +91,7 @@ pub(super) fn wait<J: Js>(js: J, [state, waiting, _]: [J::Value; 3]) -> JsResult
     Ok(js.undefined())
 }
 
-pub(super) fn capture<J: Js>(js: J, [input, host, dispatch]: [J::Value; 3]) -> JsResult<J> {
-    let options = js.call_static(&host, "snapshot", &[input])?;
+pub(super) fn capture<J: Js>(js: J, [options, host, dispatch]: [J::Value; 3]) -> JsResult<J> {
     let policies = js.get_static(&options, "interceptors")?;
     if !js.is_undefined(&policies) {
         // tool-capture.ts:14

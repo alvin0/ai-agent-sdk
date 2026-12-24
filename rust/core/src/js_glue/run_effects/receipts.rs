@@ -10,8 +10,12 @@ pub(super) fn section<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     if js.truthy(&js.get_static(args, "3")?) {
         return kind("unchanged");
     }
-    if js.nullish(&state) {
+    if js.is_undefined(&state) {
         return kind("retract");
+    }
+    if js.type_of(&state) == Type::Null {
+        // Every other value without these fields is an invalid state.
+        return Err(js.error("TypeError", "Cannot read properties of null (reading 'revision')"));
     }
     // Resolver output can be live. Validation, comparison, measurement and
     // publication each have their own read. Only capture errors are recoverable.
@@ -163,7 +167,7 @@ pub(super) fn answer<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     }
     if outcome.as_deref() != Some("value") {
         let row = reply("failed")?;
-        js.set_static(&row, "message", &js.invoke(&at("6")?, &js.undefined(), &[value])?)?;
+        js.set_static(&row, "cause", &value)?;
         return Ok(row);
     }
     if js.equal(&value, &js.string("abort")) {

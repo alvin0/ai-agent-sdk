@@ -2,6 +2,7 @@ mod wait;
 // The queue, pending promises and parked callbacks are GC-owned. All lease
 // transitions share the same state, including reentrant member publications.
 use super::{Js, JsResult, Live, Team, from_ref};
+use crate::js_glue::session::type_error;
 
 pub(in crate::js_glue::session) fn ports<J: Js>(js: J, host: J::Value, state: J::Value) -> JsResult<J> {
     let live = Live {
@@ -216,7 +217,9 @@ impl<J: Js> Live<J> {
     }
     fn configure_port(&self, args: &[J::Value]) -> JsResult<J> {
         self.access_port()?;
-        let setup = self.host("configureManaged", &[self.get("engine")?, self.arg(args, 0)])?;
+        let setup = self
+            .host("configureManaged", &[self.get("engine")?, self.arg(args, 0)])
+            .map_err(|error| type_error(self.team.js, error))?;
         let transport = self.drive_callback("transport", &[self.field("ports", "lead")?])?;
         self.host("withSlots", &[transport, setup])
     }

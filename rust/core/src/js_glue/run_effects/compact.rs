@@ -35,6 +35,19 @@ impl<J: Js> Host<J> {
         let packet = j.stringify(j.record_static(&[("key", key), ("value", value)])?)?;
         j.parse(j.call_static(&self.engine, op, &[packet])?)
     }
+    /// A summary request offers what the next request offers: the native tools
+    /// of the agent follow its own.
+    fn tools(&self, own: J::Value) -> JsResult<J> {
+        let j = self.j;
+        let native = j.get_static(&j.get_static(&self.owner, "definition")?, "nativeTools")?;
+        let native = j.elements(&native)?;
+        if native.is_empty() {
+            return Ok(own);
+        }
+        let mut all = j.elements(&own)?;
+        all.extend(native);
+        j.array(&all)
+    }
     /// Own the fields of one caller record before the first await.
     fn copy(&self, input: J::Value) -> JsResult<J> {
         let copy = self.j.object()?;
@@ -279,7 +292,7 @@ impl<J: Js> Run<J> {
             &h.owner,
             &[j.get_static(&self.delivery, "additionalInstructions")?],
         )?;
-        let tools = j.get_static(&self.delivery, "tools")?;
+        let tools = h.tools(j.get_static(&self.delivery, "tools")?)?;
         j.call_static(&self.signal, "throwIfAborted", &[])?;
         let head = j.record_static(&[
             ("id", self.id.clone()),

@@ -11,14 +11,14 @@ use std::{collections::HashSet, sync::Arc};
 pub(super) struct InitialProjection(Vec<String>);
 
 impl InitialProjection {
-    fn capture(messages: &[Arc<Message>]) -> Result<Self, Fault> {
-        Ok(Self(ids(messages)?.into_iter().map(str::to_owned).collect()))
+    fn capture(messages: &[Arc<Message>]) -> Self {
+        Self(ids(messages).into_iter().map(str::to_owned).collect())
     }
 
     fn reconcile(&self, current: &[Arc<Message>], proposed: &[Arc<Message>]) -> Result<Vec<Arc<Message>>, Fault> {
         let original: HashSet<_> = self.0.iter().map(String::as_str).collect();
-        let current_ids = ids(current)?;
-        let proposed_ids = ids(proposed)?;
+        let current_ids = ids(current);
+        let proposed_ids = ids(proposed);
         let plan = project_slots(&original, &current_ids, &proposed_ids, |slot| {
             let message = proposed.get(slot).ok_or(Fault::CompletionKind)?;
             Ok::<bool, Fault>(
@@ -48,15 +48,11 @@ impl InitialProjection {
     }
 }
 
-fn ids(messages: &[Arc<Message>]) -> Result<Vec<&str>, Fault> {
+/// A proposed message without an id is a new message.
+fn ids(messages: &[Arc<Message>]) -> Vec<&str> {
     messages
         .iter()
-        .map(|item| {
-            item.extra
-                .get("id")
-                .and_then(Value::as_str)
-                .ok_or(Fault::InvalidModelOutput)
-        })
+        .map(|item| item.extra.get("id").and_then(Value::as_str).unwrap_or_default())
         .collect()
 }
 
@@ -71,7 +67,7 @@ impl AgentRun {
         }
         if self.config.hooks.needs_before_step() {
             let messages = self.project_model_messages(vec![])?;
-            self.phase = Phase::BeforeStep(InitialProjection::capture(&messages)?);
+            self.phase = Phase::BeforeStep(InitialProjection::capture(&messages));
             step.effects.push(Effect::BeforeStep {
                 id: self.next_id()?,
                 turn: self.config.turn,
@@ -120,9 +116,11 @@ impl AgentRun {
     ) -> Result<(), Fault> {
         let mut messages = match decision {
             Some(StepDecision::Proceed {
-                mut prepend,
+                prepend,
                 messages: Some(proposed),
             }) => {
+                // The hook replaced the messages, so the memory is not added.
+                let mut prepend = prepend.resolve(false)?;
                 let current = self.project_model_messages(vec![])?;
                 prepend.extend(initial.reconcile(&current, &proposed)?);
                 prepend
@@ -130,7 +128,7 @@ impl AgentRun {
             Some(StepDecision::Proceed {
                 prepend,
                 messages: None,
-            }) => self.project_model_messages(prepend)?,
+            }) => self.project_model_messages(prepend.resolve(self.memory_prompt.is_some())?)?,
             Some(StepDecision::Reject { reason }) => {
                 return self.consider_terminal(
                     step,
@@ -197,6 +195,6 @@ impl AgentRun {
                 .extra
                 .insert("id".into(), serde_json::Value::String(id));
         }
-        self.resolve_context(step, true)
+        self.resolve_context(step)
     }
 }

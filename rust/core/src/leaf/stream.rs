@@ -31,10 +31,13 @@ pub async fn watch(host: &impl Host, operation: &str, input: &Value, signal: &Ab
         Either::Right((timer, _)) => timer,
     };
     timer?;
-    if teardown {
-        return Err(HostError::Callback(json!({ "streamTimeout": true })));
-    }
-    host.call("timeout", Value::Null, signal).await
+    let message = if teardown {
+        let limit = ryu_js::Buffer::new().format(time).to_owned();
+        json!(format!("stream source ignored cancellation for more than {limit}ms"))
+    } else {
+        Value::Null
+    };
+    host.call("timeout", message, signal).await
 }
 
 fn timer_delay(ms: f64) -> u64 {

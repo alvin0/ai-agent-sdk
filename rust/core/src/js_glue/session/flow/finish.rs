@@ -1,7 +1,7 @@
 //! Publication and teardown share one private JS frame. Drive only exists
 //! during a synchronous transition. Neither Rust nor the shared entry keeps
 //! a reference to the frame while the promise is pending.
-use super::{Flow, Js, JsResult};
+use super::{Flow, Js, JsResult, failure};
 
 #[derive(Clone, Copy)]
 #[repr(u8)]
@@ -154,14 +154,10 @@ impl<J: Js> Drive<J> {
         self.put("terminal", &terminal)?;
         let success = self.get("success")?;
         self.put("cleanup", &js.get_static(&success, "published")?)?;
-        self.host(
-            "checkRunPublication",
-            &[
-                result,
-                terminal.clone(),
-                js.get_static(&self.get("effects")?, "errors")?,
-            ],
-        )?;
+        if let Some(found) = failure::found(js, &result)? {
+            let errors = js.get_static(&self.get("effects")?, "errors")?;
+            return Err(js.throw(failure::error(js, &self.get("host")?, [&found, &terminal, &errors])?));
+        }
         js.set_static(&self.get("state")?, "outcome", &js.get_static(&terminal, "outcome")?)?;
         let signal = self.get("signal")?;
         if js.truthy(&js.get_static(&signal, "aborted")?) {
@@ -179,10 +175,11 @@ impl<J: Js> Drive<J> {
             return Err(error);
         }
         let cause = js.caught(error)?;
-        Err(js.throw(self.host(
-            "reportedFailure",
-            &[cause, js.get_static(&self.get("terminal")?, "report")?],
-        )?))
+        self.report(cause, js.get_static(&self.get("terminal")?, "report")?)
+    }
+    fn report(&self, cause: J::Value, report: J::Value) -> JsResult<J> {
+        let error = failure::reported(self.js, &self.get("host")?, cause, report)?;
+        Err(self.js.throw(error))
     }
     fn end(&self, reason: J::Value) -> JsResult<J> {
         self.host("end", &[self.get("owner")?, self.get("state")?, reason])
@@ -218,7 +215,7 @@ impl<J: Js> Drive<J> {
         let brand = js.get_static(&self.get("plan")?, "brand")?;
         if js.truthy(&brand) && js.is_instance(&reason, &brand)? && js.has(&reason, "report")? {
             let report = js.get_static(&reason, "report")?;
-            return Err(js.throw(self.host("reportedFailure", &[reason, report])?));
+            return self.report(reason, report);
         }
         Err(js.throw(reason))
     }

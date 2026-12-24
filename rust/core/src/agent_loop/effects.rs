@@ -54,7 +54,7 @@ async fn continuation<H: Host>(fx: &Effects<'_, H>, input: &Value) -> Result<Val
 }
 
 fn invalid_continuation() -> Value {
-    policy_fault("TypeError", "Turn continuation requires app-sourced user messages")
+    policy_fault("TypeError", super::run_errors::INVALID_CONTINUATION)
 }
 
 async fn prepare_completion<H: Host>(fx: &Effects<'_, H>) -> Result<(), Value> {

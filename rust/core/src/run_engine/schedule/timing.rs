@@ -52,7 +52,7 @@ impl AgentRun {
                 }
                 scheduled
                     .ready_results
-                    .insert(slot, ToolDeadline::pipeline_outcome(false));
+                    .insert(slot, ToolDeadline::pipeline_outcome(false).into());
                 let next = scheduled.queue.started(slot)?;
                 self.issue_action(step, next)
             }

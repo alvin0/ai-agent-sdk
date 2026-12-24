@@ -21,6 +21,7 @@ pub mod request_limits;
 pub use preview::summary as request_summary;
 pub mod retry;
 pub mod round;
+pub(crate) mod run_errors;
 pub mod schedule_policy;
 pub mod slot;
 pub mod stream;

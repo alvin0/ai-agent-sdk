@@ -31,15 +31,6 @@ pub fn first_invalid_value(values: &[f64]) -> Option<u32> {
         .and_then(|position| u32::try_from(position).ok())
 }
 
-pub fn matching_positions(values: &[f64], value: f64) -> Vec<u32> {
-    values
-        .iter()
-        .enumerate()
-        .filter(|&(_, &fact)| fact == value)
-        .filter_map(|(position, _)| u32::try_from(position).ok())
-        .collect()
-}
-
 pub fn first_width_mismatch(widths: &[f64], expected: f64) -> Option<u32> {
     widths
         .iter()
@@ -86,7 +77,7 @@ pub(crate) fn input_issue(tag: u8, index: Option<usize>) -> serde_json::Result<S
 
 #[cfg(test)]
 mod tests {
-    use super::{first_invalid_value, first_width_mismatch, input_fault, matching_positions, valid_vector_indexes};
+    use super::{first_invalid_value, first_width_mismatch, input_fault, valid_vector_indexes};
 
     #[test]
     fn first_bad_input_shape_allocates_one_fault_at_its_original_index() -> serde_json::Result<()> {
@@ -117,6 +108,5 @@ mod tests {
         assert!(!valid_vector_indexes(&[0.0, 1.0], &[0.0, 1.5]));
         assert_eq!(first_invalid_value(&[-0.0, f64::MAX, f64::NAN, f64::INFINITY]), Some(2));
         assert_eq!(first_width_mismatch(&[3.0, 2.0, 4.0], 3.0), Some(1));
-        assert_eq!(matching_positions(&[0.0, 1.0, -0.0, f64::NAN], 0.0), [0, 2]);
     }
 }

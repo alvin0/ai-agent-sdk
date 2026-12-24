@@ -44,6 +44,37 @@ fn replacement_restarts_before_and_rejects_the_previous_epoch() -> Result<(), Bo
     Ok(())
 }
 
+/// The review runs user code that can withdraw the permission. So the host
+/// gives the decision after the review.
+#[test]
+fn a_replacement_asks_for_its_decision_after_the_review() -> Result<(), Box<dyn std::error::Error>> {
+    for (decision, runs) in [(Some("allow"), true), (None, false)] {
+        let callbacks: Vec<Callback> = serde_json::from_value(json!([
+            { "id": 0, "before": true, "permission": true, "denied": false },
+        ]))?;
+        let mut gate = Gate::new("lookup".into(), serde_json::from_value(json!(6))?, callbacks, false);
+        assert!(gate.start().is_ok());
+        let answers = |epoch: u32, kind: &str| {
+            receipt(json!({
+                "kind": "return", "epoch": epoch, "invocation": 0,
+                "verdict": { "kind":"decision", "value": { "kind": kind } },
+            }))
+        };
+        assert!(matches!(gate.resume(answers(1, "ask")?), Ok(Effect::Permission { .. })));
+        let replaces = receipt(json!({"kind": "permission", "answer": { "updatedArgs": 8, "deferred": true }}))?;
+        assert!(matches!(gate.resume(replaces), Ok(Effect::Invoke { review: true, .. })));
+        assert!(matches!(
+            gate.resume(answers(2, "allow")?),
+            Ok(Effect::ConfirmPermission)
+        ));
+        let confirmed = receipt(json!({"kind": "permission", "answer": { "decision": decision.unwrap_or("none") }}))?;
+        let ended = gate.resume(confirmed);
+        assert_eq!(matches!(ended, Ok(Effect::Dispatch { .. })), runs);
+        assert_eq!(matches!(ended, Ok(Effect::Declined { .. })), !runs);
+    }
+    Ok(())
+}
+
 fn hooked_gate() -> Result<Gate, Box<dyn std::error::Error>> {
     use crate::run_engine::lifecycle_hooks::{dispatch::Registry, work::Run};
     let metadata = serde_json::from_value(json!([

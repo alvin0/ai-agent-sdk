@@ -88,32 +88,20 @@ pub(super) fn keys(m: &mut Module) {
     }
 }
 
-/// Ordered host capture. The engine owns defaults and threshold comparisons.
-const GUARDS: &[(&str, &str, bool)] = &[
-    ("consecutiveToolErrorWarningAt", "errorWarning", false),
-    ("repeatToolWarningAt", "repeatWarning", false),
-    ("toolCycleWarningAt", "cycleWarning", false),
-    ("maxToolCycleLength", "maximumCycleLength", false),
-    ("maxConsecutiveToolErrors", "errors", true),
-    ("repeatToolLimit", "repeats", true),
-    ("toolCycleLimit", "cycles", true),
+/// Option names only. The engine owns defaults, "auto" and the comparisons.
+const GUARDS: [&str; 7] = [
+    "consecutiveToolErrorWarningAt",
+    "repeatToolWarningAt",
+    "toolCycleWarningAt",
+    "maxToolCycleLength",
+    "maxConsecutiveToolErrors",
+    "repeatToolLimit",
+    "toolCycleLimit",
 ];
 
 pub(super) fn guards(m: &mut Module) {
-    m.import("import type", &["TurnBounds"], "../../agent/loop/types.ts");
-    let names = GUARDS.iter().map(|(k, ..)| quote(k)).collect::<Vec<_>>().join(", ");
+    let names = GUARDS.map(quote).join(", ");
     m.line(&format!("export const guardOptionNames = [{names}] as const"));
-    m.line("type Options = Partial<Pick<TurnBounds, typeof guardOptionNames[number]>>");
-    m.line("const numeric = (value: number | 'auto' | undefined) => value === 'auto' ? undefined : value");
-    m.line("export function runGuardLimits(options: Options) {");
-    m.line("  return {");
-    for (key, wire, auto) in GUARDS {
-        let value = format!("options.{key}");
-        let value = if *auto { format!("numeric({value})") } else { value };
-        m.line(&format!("    {wire}: {value},"));
-    }
-    m.line("  }");
-    m.line("}");
 }
 
 enum Fact {

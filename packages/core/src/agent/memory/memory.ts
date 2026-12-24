@@ -79,7 +79,7 @@ export class AgentMemory {
     this.records.rewrite(originals, rewritten)
   }
   /** Render bounded pinned context, ordered by importance rather than insertion accident. */
-  render(maxChars: number = 12_000): string {
+  render(maxChars?: number): string {
     return this.records.render(maxChars)
   }
 }

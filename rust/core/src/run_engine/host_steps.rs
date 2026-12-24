@@ -9,15 +9,6 @@ pub enum Capability {
 }
 use Capability::*;
 
-pub fn checkpoint_result([expired, failed, teardown]: [bool; 3]) -> &'static str {
-    match (expired, failed, teardown) {
-        (_, true, true) => "fatal",
-        (_, true, false) => "reject",
-        (true, false, _) => "deadline",
-        _ => "save",
-    }
-}
-
 /// Optional handles expire at the cleanup edge, including on the failure path.
 /// Do not release state needed by detached history, memory or team views here.
 pub const LEASE_ENDS: &[(Capability, &[&str])] = &[

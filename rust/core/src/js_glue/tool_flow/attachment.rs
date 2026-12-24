@@ -1,12 +1,16 @@
 //! One JS-owned state per attachment. Bound callbacks reference the state
 //! through the engine so the entire graph can be collected after shutdown.
 use super::*;
+use crate::run_engine::program::Closed;
 
 pub(in crate::js_glue) fn attach<J: Js>(js: J, [s, attachment, input]: [J::Value; 3]) -> JsResult<J> {
     let get = |k| js.get_static(&s, k);
     let [tools, position, policies, broker, errors] =
         js.read_slots(&input, ["tools", "position", "policies", "broker", "errors"])?;
     let fault = js.call_static(&s, "toolFaultSink", std::slice::from_ref(&errors))?;
+    let execution = js.object()?;
+    js.spread(&execution, get("executionHost")?)?;
+    js.set_static(&execution, "fault", &fault)?;
     let by_name = js.call_static(&s, "index", std::slice::from_ref(&tools))?;
     for (key, value) in [
         ("tools", tools),
@@ -15,12 +19,14 @@ pub(in crate::js_glue) fn attach<J: Js>(js: J, [s, attachment, input]: [J::Value
         ("broker", broker),
         ("errors", errors),
         ("fault", fault),
+        ("executionHost", execution),
         ("byName", by_name),
         ("slots", js.new_instance("Map", &[])?),
         ("next", js.number(0.)),
         ("input", input.clone()),
         ("notify", js.undefined()),
         ("execution", js.undefined()),
+        ("ended", js.undefined()),
         ("policy", js.undefined()),
         ("around", js.undefined()),
         ("context", bind_shared(js, "authority-context", &s, authority::context)?),
@@ -163,7 +169,7 @@ fn authorize<J: Js>(js: J, [s, actions, _]: [J::Value; 3]) -> JsResult<J> {
             ("lifecycle", js.undefined()),
             ("context", get("context")?),
             ("replace", bind_shared(js, "authority-replace", &s, authority::replace)?),
-            ("error", bind_shared(js, "child-remember", &s, remember)?),
+            ("fault", get("fault")?),
             ("getError", bind_shared(js, "child-error", &s, error)?),
             ("approve", js.undefined()),
         ])?;
@@ -193,7 +199,7 @@ fn around<J: Js>(js: J, [s, actions, deadline]: [J::Value; 3]) -> JsResult<J> {
             ("fault", get("fault")?),
             ("getError", bind_shared(js, "child-error", &s, error)?),
         ])?;
-        port = js.call_static(&s, "runToolAround", &[get("policies")?, cap])?;
+        port = js.call_static(&s, "runToolAround", &[get("policies")?, cap, get("executionHost")?])?;
         js.set_static(&s, "around", &port)?;
     }
     js.call_static(&port, "perform", &[actions])
@@ -202,7 +208,7 @@ fn around<J: Js>(js: J, [s, actions, deadline]: [J::Value; 3]) -> JsResult<J> {
 fn review<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
     let [id, callbacks, result, hook] = std::array::from_fn(|i| args.get(i).cloned().unwrap_or_else(|| js.undefined()));
     let context = authority::context(js, [s.clone(), id, js.undefined()])?;
-    let [policies, errors, input] = js.read_slots(&s, ["policies", "errors", "input"])?;
+    let [policies, fault, input, host] = js.read_slots(&s, ["policies", "fault", "input", "executionHost"])?;
     js.call_static(
         &s,
         "reviewEffects",
@@ -211,9 +217,11 @@ fn review<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
             result,
             context,
             policies,
-            errors,
+            fault,
             hook,
             js.get_static(&input, "notifyResult")?,
+            js.undefined(),
+            host,
         ],
     )
 }
@@ -226,7 +234,23 @@ fn close_around<J: Js>(js: J, s: &J::Value, reason: J::Value) -> JsResult<J> {
     js.set_static(s, "around", &js.undefined())?;
     Ok(js.undefined())
 }
+/// Why the port of this program answers no more calls, if it does.
+pub(super) fn stopped<J: Js>(js: J, cap: &J::Value) -> JsResult<J, Option<Closed>> {
+    let [ended, execution] = js.read_slots(&js.get_static(cap, "state")?, ["ended", "execution"])?;
+    let aborted = || js.get_static(&execution, "aborted").map(|value| js.truthy(&value));
+    Ok(if js.is_undefined(&ended) {
+        aborted()?.then_some(Closed::Cancelled)
+    } else if js.truthy(&ended) {
+        Some(Closed::Ended)
+    } else {
+        Some(Closed::Cancelled)
+    })
+}
+
 fn close<J: Js>(js: J, [s, reason, _]: [J::Value; 3]) -> JsResult<J> {
+    let execution = js.get_static(&s, "execution")?;
+    let aborted = js.truthy(&js.opt_get_static(&execution, "aborted")?);
+    js.set_static(&s, "ended", &js.boolean(!aborted))?;
     detach(js, &s, false)?;
     let shutdown = js.get_static(&s, "shutdown")?;
     let abort = js.get_static(&shutdown, "abort")?;
@@ -248,6 +272,7 @@ fn close<J: Js>(js: J, [s, reason, _]: [J::Value; 3]) -> JsResult<J> {
 
 fn capabilities<J: Js>(js: J, s: J::Value, input: J::Value) -> JsResult<J> {
     js.record_static(&[
+        ("state", s.clone()),
         ("wait", js.get_static(&input, "wait")?),
         (
             "observe",
@@ -296,6 +321,10 @@ fn capabilities<J: Js>(js: J, s: J::Value, input: J::Value) -> JsResult<J> {
             bind_shared(js, "authority-source", &s, authority::source)?,
         ),
         ("error", bind_shared(js, "child-error", &s, error)?),
+        (
+            "childFailure",
+            bind_shared(js, "child-failed", &s, reply::child_failure)?,
+        ),
         ("rememberError", bind_shared(js, "child-remember", &s, remember)?),
         ("retained", js.get_static(&input, "retained")?),
     ])

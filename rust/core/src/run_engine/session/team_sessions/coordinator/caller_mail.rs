@@ -188,6 +188,7 @@ fn handoff_error(error: String) -> WorkerTerminal {
                 format!("Dependency handoff failed: {error}"),
             ),
         },
+        error: None,
         text: String::new(),
         completed: false,
         yielded: false,

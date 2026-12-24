@@ -1,9 +1,9 @@
 //! Apply a validated model, tool, or abort receipt to an active run.
-use super::{
-    AbortStep, Active, JsonSession, Resume, Stamp, decode, publication,
-    response::{interrupted_model_call, model_call},
+use super::{AbortStep, Active, JsonSession, Resume, Stamp, decode, model_call::model_call, publication};
+use crate::run_engine::{
+    CallEnd, Completion, Fault, ModelFailure, Reason, Step, event_queue::Delivery, failure_span::HostFailure,
+    report::OperationTally, wire::WireFault,
 };
-use crate::run_engine::{Completion, Fault, ModelFailure, Step, event_queue::Delivery, wire::WireFault};
 
 impl JsonSession {
     pub fn resume(&mut self, input: &str) -> Result<String, WireFault> {
@@ -137,10 +137,13 @@ impl JsonSession {
             let sample = stamp.work.take().ok_or(WireFault::Run(Fault::CompletionKind))?;
             clock.accept(sample).map_err(WireFault::Run)?;
         }
-        let settled_hook = active.observation.as_ref().and_then(|run| run.settled_hook(&replies));
-        if model_report.is_some() {
-            active.run.retain_provider_accounting(model_report.as_ref());
+        let model = model_report.is_some() || model_timing.is_some();
+        if model && let Some(ended) = active.exceeds_caps(model_report.as_ref())? {
+            return Ok((ended, stamp));
         }
+        let settled_hook = active.observation.as_ref().and_then(|run| run.settled_hook(&replies));
+        let transport = model_timing.as_ref().and_then(|timing| timing.transport.as_ref());
+        active.run.retain_provider_accounting(model_report.as_ref(), transport);
         let mut step = active.run.resume(replies).map_err(WireFault::Run)?;
         if let Some(batch) = input.background {
             active.run.accept_background(&mut step, batch).map_err(WireFault::Run)?;
@@ -149,11 +152,12 @@ impl JsonSession {
             run.finish_hook(status);
         }
         match (model_report, model_timing, &step.model) {
-            (Some(report), None, Some(_)) => active.model_calls.push(report),
-            (None, Some(timing), Some(end)) => active.model_calls.push(model_call(active, timing, end)),
+            (Some(report), None, Some(_)) => active.model_calls.push(report.reported()),
+            (None, Some(timing), Some(end)) => active.model_calls.push(model_call(active, timing, end).reported()),
             (None, None, _) => (),
             _ => return Err(WireFault::Run(Fault::CompletionKind)),
         }
+        active.run.settle_caps(&mut step);
         Ok((step, stamp))
     }
 
@@ -178,6 +182,9 @@ impl JsonSession {
     }
 
     pub(super) fn abort_run_step(&mut self, input: AbortStep) -> Result<(Step, Stamp), WireFault> {
+        if let Some(failure) = input.host_failure {
+            return self.fail_run_step(failure.ends_run(), input.stamp);
+        }
         if input.before_model_dispatch {
             return self.abort_initial_dispatch(input);
         }
@@ -190,6 +197,7 @@ impl JsonSession {
             code,
             teardown_expired,
             sealed,
+            tail,
             ..
         } = input;
         let active = self.active.as_ref().ok_or(WireFault::Run(Fault::Finished))?;
@@ -215,23 +223,57 @@ impl JsonSession {
             return Ok((step, stamp));
         }
 
-        active.run.retain_provider_accounting(model_report.as_ref());
-        let mut step = active
-            .run
-            .abort_started_model(model_timing.is_some() || model_report.is_some())
-            .map_err(WireFault::Run)?;
+        let mut step = Step::default();
+        let ended = active.run.read_tail(tail.unwrap_or_default(), &mut step);
+        let ended = ended.map_err(WireFault::Run)?;
+        let ended = if teardown_expired { CallEnd::Stuck } else { ended };
+        let transport = model_timing.as_ref().and_then(|timing| timing.transport.as_ref());
+        active.run.retain_provider_accounting(model_report.as_ref(), transport);
+        let started = model_timing.is_some() || model_report.is_some();
+        let mut step = active.run.abort_started_model(step, started).map_err(WireFault::Run)?;
         if let Some(end) = &mut step.model {
-            if let Some(message) = message {
-                end.failure = Some(ModelFailure::aborted(message));
-            }
             if let Some(report) = model_report {
-                active.model_calls.push(report);
+                active.model_calls.push(report.reported());
             } else if let Some(timing) = model_timing {
-                active
-                    .model_calls
-                    .push(interrupted_model_call(active, timing, end, teardown_expired));
+                end.call = ended;
+                end.authoritative &= !teardown_expired;
+                active.model_calls.push(model_call(active, timing, end).reported());
             }
+            end.failure = message.map(ModelFailure::aborted);
         }
+        Ok((step, stamp))
+    }
+
+    /// The host could not finish an exchange, so no reply will follow. End the
+    /// run in place of the reply. The session stays usable.
+    fn fail_run_step(&mut self, failure: HostFailure, stamp: Stamp) -> Result<(Step, Stamp), WireFault> {
+        self.abort_maintenance(&stamp.at, "Compaction stopped")?;
+        let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
+        active.pending_usage = None;
+        active.pending_tool_sources = None;
+        active.pending_recovery = None;
+        let mut step = Step::default();
+        active.run.history_needs_pairing = true;
+        if let Some(message) = active.refused.take() {
+            let failure = ModelFailure::invalid_reply(message);
+            active.run.finish(&mut step, Reason::Error { failure });
+        } else {
+            active.run.fail_host(&mut step, failure);
+        }
+        step.effects.clear();
+        Ok((step, stamp))
+    }
+
+    /// End a run that has not published its first step.
+    pub(super) fn refuse_run(&mut self, failure: ModelFailure, stamp: Stamp) -> Result<(Step, Stamp), WireFault> {
+        let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
+        active.pending_tool_sources = None;
+        let mut step = Step::default();
+        active.run.finish(&mut step, Reason::Error { failure });
+        active.run.hook_operations = OperationTally::default();
+        active.run.memory_operations = OperationTally::default();
+        step.events.clear();
+        step.effects.clear();
         Ok((step, stamp))
     }
 

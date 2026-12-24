@@ -115,17 +115,16 @@ pub(super) fn exporters<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         signal: js.get(args, "3")?,
     };
     match js.text(&operation).as_deref() {
-        Some("metadata") => {
-            let value = policy(js, "exporterMetadata", &json!(0), |_, payload| {
-                exporter_field(&host, &input, text(&payload, 1))
-            })?;
-            freeze_metadata(js, to_host(js, &value)?)
-        }
-        Some("exporter") => {
-            let sources = js.array(&[input])?;
-            let metadata = js.array(&[js.get(args, "4")?])?;
-            js.get(&capture_exporters(&host, &sources, &metadata)?, "0")
-        }
+        Some("metadata") => exporter_metadata(&host, &input),
+        Some("exporter") => exporter_view(&host, input, js.get(args, "4")?),
+        // Every failure to read a definition is the same construction error.
+        Some("define") => host
+            .object(input)
+            .and_then(|source| {
+                let metadata = exporter_metadata(&host, &source)?;
+                exporter_view(&host, source, metadata)
+            })
+            .map_err(|_| host.invalid()),
         Some("identities") => exporter_identities(&host, input),
         Some("methods") => host.capture(input.clone(), |sources| {
             let registrations = js.get(&input, "registrations")?;
@@ -145,6 +144,20 @@ pub(super) fn exporters<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         }),
         _ => Err(js.error("TypeError", "Unknown exporter preflight operation")),
     }
+}
+
+fn exporter_metadata<J: Js>(host: &Preflight<J>, source: &J::Value) -> JsResult<J> {
+    let js = host.js;
+    let value = policy(js, "exporterMetadata", &json!(0), |_, payload| {
+        exporter_field(host, source, text(&payload, 1))
+    })?;
+    freeze_metadata(js, to_host(js, &value)?)
+}
+
+fn exporter_view<J: Js>(host: &Preflight<J>, source: J::Value, metadata: J::Value) -> JsResult<J> {
+    let js = host.js;
+    let views = capture_exporters(host, &js.array(&[source])?, &js.array(&[metadata])?)?;
+    js.get(&views, "0")
 }
 
 fn exporter_field<J: Js>(host: &Preflight<J>, source: &J::Value, field: &str) -> JsResult<J, Value> {

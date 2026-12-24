@@ -156,6 +156,8 @@ impl JsonSession {
             teardown_expired: false,
             sealed: false,
             before_model_dispatch: false,
+            host_failure: None,
+            tail: None,
         })?;
         partial.events.append(&mut terminal.events);
         terminal.events = partial.events;

@@ -24,13 +24,18 @@ impl JsonSession {
         crate::run_engine::wire::encode(&port)
     }
 
+    /// The answer to a program that still runs after its session closed.
+    pub fn closed_program_child() -> Result<String, WireFault> {
+        program::cancelled()
+    }
+
     pub fn start_program_child(&mut self, id: u32, input: &str, stamp: Option<&str>) -> Result<String, WireFault> {
         let id = EffectId(id);
         let Some(active) = self.active.as_mut() else {
-            return program::closed();
+            return program::cancelled();
         };
         let Some(port) = active.run.programs.as_deref_mut() else {
-            return program::closed();
+            return program::cancelled();
         };
         let Some(stamp) = stamp.filter(|_| active.observation.is_some() || active.stream.is_some()) else {
             return port.begin_child(id, input);
@@ -41,11 +46,9 @@ impl JsonSession {
         let transition = (!child_already_active).then(|| port.active_trace(id)).flatten();
         if let Some((parent, child, name)) = transition {
             let trace = (parent.to_owned(), child.to_owned(), name.to_owned());
-            return active.publish_program_trace(
-                id,
-                ProgramTrace::Open((&trace.0, &trace.1, &trace.2)),
-                (&stamp, packet),
-            );
+            let arguments = active.stream.as_ref().and_then(|_| program::argument_text(input));
+            let open = ProgramTrace::Open((&trace.0, &trace.1, &trace.2), arguments);
+            return active.publish_program(id, &[open], (&stamp, packet));
         }
         Ok(packet)
     }
@@ -53,20 +56,39 @@ impl JsonSession {
     pub fn resume_program_child(&mut self, id: u32, input: &str, stamp: Option<&str>) -> Result<String, WireFault> {
         let id = EffectId(id);
         let Some(active) = self.active.as_mut() else {
-            return program::closed();
+            return program::cancelled();
         };
         let Some(port) = active.run.programs.as_deref_mut() else {
-            return program::closed();
+            return program::cancelled();
         };
-        let Some(stamp) = stamp.filter(|_| active.observation.is_some() || active.stream.is_some()) else {
-            return port.resume_child(id, input).map(release);
-        };
-        let stamp: Stamp = super::decode(stamp)?;
-        let before = port.active_trace(id).map(|(_, child, _)| child.to_owned());
+        let visible = active.observation.is_some() || active.stream.is_some();
+        let stamp: Option<Stamp> = stamp.filter(|_| visible).map(super::decode).transpose()?;
+        let before = stamp
+            .as_ref()
+            .and_then(|_| port.active_trace(id))
+            .map(|(_, child, _)| child.to_owned());
         let (mut packet, retire) = port.resume_child(id, input)?;
-        if let Some(child) = before.filter(|_| port.active_trace(id).is_none()) {
-            let status = port.observed_status(id);
-            packet = active.publish_program_trace(id, ProgramTrace::Close((&child, status)), (&stamp, packet))?;
+        let approval = port.take_approval(id);
+        if let Some(status) = approval.answered {
+            active.run.approval_operations.record(status);
+        }
+        if let Some(stamp) = stamp {
+            let ended = before
+                .filter(|_| port.active_trace(id).is_none())
+                .map(|child| (child, port.ending(id)));
+            let changes: Vec<ProgramTrace<'_>> = [
+                approval.answered.map(ProgramTrace::Answered),
+                ended
+                    .as_ref()
+                    .map(|(child, ending)| ProgramTrace::Close((child, ending))),
+                approval.asked.as_deref().map(ProgramTrace::Asked),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            if !changes.is_empty() {
+                packet = active.publish_program(id, &changes, (&stamp, packet))?;
+            }
         }
         Ok(release((packet, retire)))
     }
@@ -82,7 +104,7 @@ impl JsonSession {
     pub fn load_program_result(&mut self, id: u32, input: &str) -> Result<String, WireFault> {
         match self.program_port() {
             Some(port) => port.load(EffectId(id), input),
-            None => program::unavailable("closed"),
+            None => program::nothing_retained(),
         }
     }
 
@@ -101,29 +123,28 @@ impl JsonSession {
 }
 
 impl Active {
-    fn publish_program_trace(
+    fn publish_program(
         &mut self,
         id: EffectId,
-        transition: ProgramTrace<'_>,
+        changes: &[ProgramTrace<'_>],
         (stamp, output): (&Stamp, String),
     ) -> Result<String, WireFault> {
-        let ready = match self
-            .stream
-            .as_ref()
-            .map(|stream| stream.program_trace(transition, &stamp.at))
-            .transpose()
-        {
-            Ok(ready) => ready == Some(true),
-            Err(WireFault::Run(Fault::EventBufferOverflow)) => {
-                self.maintenance_overflow = true;
-                false
+        let mut ready = false;
+        for change in changes {
+            match self
+                .stream
+                .as_ref()
+                .map(|stream| stream.program_trace(*change, &stamp.at))
+                .transpose()
+            {
+                Ok(published) => ready |= published == Some(true),
+                Err(WireFault::Run(Fault::EventBufferOverflow)) => self.maintenance_overflow = true,
+                Err(fault) => return Err(fault),
             }
-            Err(fault) => return Err(fault),
-        };
-        let output = match (&mut self.observation, transition) {
-            (Some(observer), ProgramTrace::Open(child)) => observer.program_start(id, child, (stamp, output))?,
-            (Some(observer), ProgramTrace::Close(child)) => observer.program_end(id, child, (stamp, output))?,
-            (None, _) => output,
+        }
+        let output = match &mut self.observation {
+            Some(observer) => observer.program_changed(id, changes, (stamp, output))?,
+            None => output,
         };
         if ready {
             // Both the observer and the program port produce complete JSON

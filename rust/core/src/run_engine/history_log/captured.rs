@@ -72,7 +72,7 @@ impl Journal {
     }
 
     pub(in crate::run_engine) fn capture(&mut self, input: &str, facts: u32, arrays: u32) -> Option<u64> {
-        if facts != 0 || self.log.retention.is_some() || !self.log.entries.rows().is_empty() {
+        if facts != 0 || self.log.drops_images() || !self.log.entries.rows().is_empty() {
             return None;
         }
         let bytes = u64::try_from(input.len()).ok()?;

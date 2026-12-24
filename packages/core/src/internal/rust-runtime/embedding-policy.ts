@@ -96,9 +96,7 @@ export interface EmbeddingPolicyBindings {
   embeddingInputFault(values: Uint8Array): string;
   embeddingVectorIndexes(expected: Float64Array, actual: Float64Array): boolean;
   embeddingInvalidValue(values: Float64Array): number | null | undefined;
-  embeddingMatchingPositions(values: Float64Array, expected: number): Uint32Array;
   embeddingWidthMismatch(widths: Float64Array, expected: number): number | null | undefined;
   embeddingVectorPolicy(): Uint8Array;
   embeddingVectorNumberMatches(value: number, expected?: number): boolean;
-  embeddingTokenViolations(estimates: Float64Array, limit: number): Uint32Array;
 }

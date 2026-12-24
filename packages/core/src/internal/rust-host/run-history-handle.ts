@@ -1,4 +1,5 @@
 import { History } from "../../agent/history/history.ts"
+import { imagePlaceholderHandle, resolveImageRetention } from "../../agent/history/image-retention.ts"
 import { historyJournalHooks } from "../../agent/history/journal-indexes.ts"
 import { isLosslessHistoryClone, isLosslessJsonValue } from "../../primitives/json-check.ts"
 import { requireAgentRuntime } from "./agent-policy.ts"
@@ -18,7 +19,7 @@ export function callerHistorySnapshot(owner: History) {
 }
 
 const hooks = {
-  ...linkedHistoryHost, histories,
+  ...linkedHistoryHost, histories, imagePlaceholderHandle, resolveImageRetention,
   ownsHistoryState: (owner: History) =>
     owner instanceof History && stateMethods.every((method, index) => owner[method] === implementations[index]),
   isLossless: (value: object) =>

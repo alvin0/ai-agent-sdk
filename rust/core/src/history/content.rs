@@ -138,6 +138,11 @@ fn detached(value: &Node<'_>, path: &str) -> Validation {
     })
 }
 
+/// Hold a result that user code shaped to the rules of a history entry.
+pub(crate) fn check_tool_result(value: &Value) -> Validation {
+    tool_result(&Node::Inline(Some(value)), "tool-result.result")
+}
+
 pub(crate) fn valid_tool_result(value: &View<'_>) -> bool {
     tool_result(&Node::Borrowed(Some(value)), "result").is_ok()
 }

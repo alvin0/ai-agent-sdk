@@ -53,7 +53,7 @@ it("dispatches a ready wave together and lets a completed team member continue",
   }
 })
 
-it("does not consume a different member's reply when a batch contains an invalid effect id", async () => {
+it("refuses only the member whose reply has an invalid effect id", async () => {
   const binding = requireRustRuntime() as ReturnType<typeof requireRustRuntime> & { TeamSessionEngine: new () => TeamEngine }
   const engine = new binding.TeamSessionEngine()
   const team = teamSessionPorts(engine)
@@ -77,16 +77,14 @@ it("does not consume a different member's reply when a batch contains an invalid
     const [opening, other] = await Promise.all([first.start(start("First")), second.start(start("Second"))])
     const firstId = opening.step.effects[0]!.id
     const secondId = other.step.effects[0]!.id
-    const rejected = await Promise.allSettled([
+    const [accepted, refused] = await Promise.allSettled([
       first.resume(reply(firstId, "First receipt")),
       second.resume(reply(secondId + 1, "Wrong receipt")),
     ])
-    expect(rejected.map(result => result.status)).toEqual(["rejected", "rejected"])
-    const [accepted, next] = await Promise.all([
-      first.resume(reply(firstId, "First receipt")),
-      second.resume(reply(secondId, "Second receipt")),
-    ])
-    expect([accepted.response?.text, next.response?.text]).toEqual(["First receipt", "Second receipt"])
+    expect(accepted).toMatchObject({ status: "fulfilled", value: { response: { text: "First receipt" } } })
+    expect(refused.status).toBe("rejected")
+    const next = await second.resume(reply(secondId, "Second receipt"))
+    expect(next.response?.text).toBe("Second receipt")
   } finally {
     team.free()
   }
@@ -138,11 +136,12 @@ it("routes a retained drive through its own team's current lease", async () => {
       acquireDrive: () => true,
       releaseDrive: vi.fn(),
       clear: vi.fn(),
-      apply: vi.fn(() => JSON.stringify({ members: [[1, { settled: true }]] })),
+      apply: vi.fn(() => JSON.stringify({ order: ["members"], members: [[1, { settled: true }]] })),
     }
     const team = teamSessionPorts(engine as unknown as TeamEngine)
     const { drive } = team.admitWorker({})
-    return { team, engine, start: () => drive({} as never, {} as never, vi.fn()) }
+    const effects = { errors: [], stamp: () => ({}) }
+    return { team, engine, start: () => drive({} as never, effects as never, vi.fn()) }
   }
   const a = fixture()
   const b = fixture()

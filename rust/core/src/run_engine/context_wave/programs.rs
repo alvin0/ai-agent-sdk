@@ -7,21 +7,20 @@ impl AgentRun {
         &mut self,
         step: &mut Step,
         (id, snapshot): (crate::run_engine::EffectId, model_catalog::Snapshot),
-        maintain: bool,
     ) -> Result<(), Fault> {
         if !snapshot.paired {
             if snapshot.catalog_ref.is_some() {
                 return Err(Fault::CompletionKind);
             }
             let tools = snapshot.program_facts.as_deref().ok_or(Fault::InvalidConfig)?;
-            return self.resolve_catalog(step, tools, maintain);
+            return self.resolve_catalog(step, tools);
         }
         if !self.can_pair_catalog() {
             return Err(Fault::CompletionKind);
         }
         // Preserve every effect ordinal and phase transition. The host has
         // already performed the second read, whose facts can be different.
-        self.resolve_catalog(step, &[], maintain)?;
+        self.resolve_catalog(step, &[])?;
         if !matches!(
             step.effects.as_slice(),
             [Effect::CaptureModelCatalog {
@@ -60,12 +59,11 @@ impl AgentRun {
         &mut self,
         step: &mut Step,
         tools: &[crate::run_engine::program::ToolFacts],
-        maintain: bool,
     ) -> Result<(), Fault> {
         let program = self.programs.as_ref().ok_or(Fault::InvalidConfig)?;
         let requests = program.contexts(tools);
         if requests.is_empty() {
-            return self.after_context(step, maintain);
+            return self.after_context(step);
         }
         if tools.is_empty() && self.empty_sections() {
             // Reserve the renderer and retraction IDs without allocating
@@ -74,10 +72,9 @@ impl AgentRun {
             for _ in requests {
                 self.next_id()?;
             }
-            return self.after_context(step, maintain);
+            return self.after_context(step);
         }
         self.phase = Phase::ProgramContexts {
-            maintain,
             names: requests.iter().map(|request| request.name.clone()).collect(),
         };
         // Retractions have no host effect. Reserve the same ID so any
@@ -95,13 +92,13 @@ impl AgentRun {
         step: &mut Step,
         replies: Vec<Reply>,
     ) -> Result<(), Fault> {
-        let Phase::ProgramContexts { names, .. } = &self.phase else {
+        let Phase::ProgramContexts { names } = &self.phase else {
             return Err(Fault::CompletionKind);
         };
         if names.len() != replies.len() {
             return Err(Fault::CompletionCount);
         }
-        let Phase::ProgramContexts { maintain, names } = std::mem::replace(&mut self.phase, Phase::Ready) else {
+        let Phase::ProgramContexts { names } = std::mem::replace(&mut self.phase, Phase::Ready) else {
             return Err(Fault::CompletionKind);
         };
         if self.context.is_none() {
@@ -125,6 +122,6 @@ impl AgentRun {
                 self.commit_context(step, write);
             }
         }
-        self.after_context(step, maintain)
+        self.after_context(step)
     }
 }

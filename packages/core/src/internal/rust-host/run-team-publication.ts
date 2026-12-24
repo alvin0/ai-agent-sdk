@@ -13,43 +13,29 @@ export interface UpdateSinks {
   ready(value: NonNullable<Update['ready']>[number]): void
 }
 export function sessionPublication(packet: Update, sinks: Omit<UpdateSinks, 'reply'>, reply?: UpdateSinks['reply']) {
-  if (packet.admissions) for (const value of packet.admissions) sinks.admit(value)
-  if (packet.timeline !== undefined) sinks.timeline(packet.timeline, packet)
-  if (packet.progress !== undefined) sinks.progress(packet.progress, packet)
-  if (reply) for (const [id, value] of packet.members) reply(id, value)
-  if (packet.woken) for (const [id, value] of packet.woken) sinks.resume(id, value)
-  if (packet.redirects) for (const value of packet.redirects) sinks.redirect(value)
-  sinks.wake(packet)
-  if (packet.ready) for (const value of packet.ready) sinks.ready(value)
+  for (const column of packet.order) switch (column) {
+    case 'admissions': for (const value of packet.admissions!) sinks.admit(value); break
+    case 'timeline': sinks.timeline(packet.timeline!, packet); break
+    case 'progress': sinks.progress(packet.progress!, packet); break
+    case 'members': for (const [id, value] of packet.members!) reply!(id, value); break
+    case 'woken': for (const [id, value] of packet.woken!) sinks.resume(id, value); break
+    case 'redirects': for (const value of packet.redirects!) sinks.redirect(value); break
+    case 'wake': sinks.wake(packet); break
+    case 'ready': for (const value of packet.ready!) sinks.ready(value); break
+  }
 }
-export interface LocalWakesSinks {
-  deliver(value: NonNullable<LocalWakes['mail']>, packet: LocalWakes): void
-  cancel(value: NonNullable<LocalWakes['cancelSetups']>[number]): void
-  prepare(value: NonNullable<LocalWakes['prepareSetups']>[number]): void
-  forget(value: NonNullable<LocalWakes['removed']>[number]): void
-  activate(value: NonNullable<LocalWakes['activations']>[number]): void
-  wakeLead(): void
-}
-export function wakePublication(packet: LocalWakes, sinks: LocalWakesSinks) {
-  if (packet.mail !== undefined) sinks.deliver(packet.mail, packet)
-  if (packet.cancelSetups) for (const value of packet.cancelSetups) sinks.cancel(value)
-  if (packet.prepareSetups) for (const value of packet.prepareSetups) sinks.prepare(value)
-  if (packet.removed) for (const value of packet.removed) sinks.forget(value)
-  if (packet.activations) for (const value of packet.activations) sinks.activate(value)
-  if (packet.wakeLead) sinks.wakeLead()
-}
-export function closingPublication(packet: JoinSettlement, sinks: LeadJoinCapabilities) {
-  if (packet.progress !== undefined) sinks.progress(packet.progress)
-  if (packet.timeline) for (const value of packet.timeline) sinks.publish(value)
-  if (packet.wakeLead) sinks.wakeLead()
-}
-export function closedPublication(packet: JoinSettlement, sinks: LeadJoinCapabilities) {
-  if (packet.progress !== undefined) sinks.progress(packet.progress)
-  if (packet.timeline) for (const value of packet.timeline) sinks.publish(value)
-  if (packet.removed) for (const value of packet.removed) sinks.forget(value)
-  if (packet.members) for (const value of packet.members) sinks.ready(value)
+export function settlementPublication(packet: JoinSettlement, sinks: LeadJoinCapabilities) {
+  for (const column of packet.order) switch (column) {
+    case 'progress': sinks.progress(packet.progress!); break
+    case 'timeline': for (const value of packet.timeline!) sinks.publish(value); break
+    case 'removed': for (const value of packet.removed!) sinks.forget(value); break
+    case 'members': for (const value of packet.members!) sinks.ready(value); break
+    case 'wakeLead': sinks.wakeLead(); break
+  }
 }
 export function joinPublication(packet: JoinPublication, sinks: LeadJoinCapabilities) {
-  if (packet.timeline) for (const value of packet.timeline) sinks.publish(value)
-  if (packet.event !== undefined) sinks.publish(packet.event)
+  for (const column of packet.order) switch (column) {
+    case 'timeline': for (const value of packet.timeline!) sinks.publish(value); break
+    case 'event': sinks.publish(packet.event!); break
+  }
 }

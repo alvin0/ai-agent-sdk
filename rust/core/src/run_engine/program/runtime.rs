@@ -4,7 +4,7 @@ use super::{
     catalog::{AdmissionFault, Catalog, Config, Descriptor, Scope, Visible},
     child,
     retained::Limits,
-    work::{Parent, Summary, Work},
+    work::{Approval, Ending, Parent, Summary, Work},
 };
 use crate::run_engine::model_catalog::CatalogRef;
 use crate::run_engine::{
@@ -108,6 +108,7 @@ impl Runtime {
                 slot,
                 call,
                 max_result_bytes: config.max_result_bytes,
+                calls: config.calls,
             },
         )?;
         self.programs.activate(id, owner, work)?;
@@ -147,12 +148,16 @@ impl Runtime {
         Ok(Some(result))
     }
 
-    pub(in crate::run_engine) fn observed_status(&self, id: EffectId) -> crate::run_engine::report::Status {
-        self.programs.observed_status(id)
+    pub(in crate::run_engine) fn ending(&self, id: EffectId) -> Ending {
+        self.programs.ending(id)
     }
 
     pub(in crate::run_engine) fn active_trace(&self, id: EffectId) -> Option<(&str, &str, &str)> {
         self.programs.active_trace(id)
+    }
+
+    pub(in crate::run_engine) fn take_approval(&mut self, id: EffectId) -> Approval {
+        self.programs.take_approval(id)
     }
 
     pub(in crate::run_engine) fn close(&mut self) {
@@ -170,6 +175,7 @@ pub(in crate::run_engine) struct ActivationLimits<'a> {
     pub(in crate::run_engine) pipeline: Option<PipelineDeadline>,
     pub(in crate::run_engine) remaining: Option<u32>,
     pub(in crate::run_engine) max_result_bytes: Option<u64>,
+    pub(in crate::run_engine) calls: crate::run_engine::report::ToolCap,
 }
 
 fn retention_limits() -> Result<Limits, Fault> {

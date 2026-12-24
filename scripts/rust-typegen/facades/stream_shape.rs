@@ -12,8 +12,6 @@ pub(super) struct Stream {
     pub(super) pull_effect: &'static str,
     pub(super) close_effect: &'static str,
     pub(super) timeout_effect: &'static str,
-    pub(super) timeout_fault: &'static str,
-    pub(super) close_error: &'static str,
 }
 
 impl Stream {
@@ -30,8 +28,6 @@ impl Stream {
             pull_effect,
             close_effect,
             timeout_effect,
-            timeout_fault,
-            close_error,
         } = self;
         module.line(&format!(
             "  if (!leafPolicy({}, numberFact({deadline}))) {{",
@@ -62,23 +58,19 @@ impl Stream {
         module.line("  } finally {");
         module.line("    if (!exhausted) {");
         module.line(&format!(
-            "      leafPolicy({}, numberFact({close_deadline}))",
+            "      const limit = leafPolicy<number>({}, [{close_deadline} === undefined, numberFact({close_deadline})])",
             quote(before_close)
         ));
         module.line("      const close = iterator.return?.bind(iterator)");
         module.line("      if (close !== undefined) {");
         module.line(&format!(
-            "        await runHostEffect({}, {close_deadline}, {}, close, new Map(), error =>",
+            "        await runHostEffect({}, limit, {}, close,",
             quote(close_task),
             quote(close_effect)
         ));
         module.line(&format!(
-            "          typeof error === 'object' && error !== null && {} in error",
-            quote(timeout_fault)
-        ));
-        module.line(&format!(
-            "            ? new Error({} + {close_deadline} + 'ms') : error)",
-            quote(close_error)
+            "          new Map([[{}, message => {{ throw new Error(String(message)) }}]]))",
+            quote(timeout_effect)
         ));
         module.line("      }");
         module.line("    }");

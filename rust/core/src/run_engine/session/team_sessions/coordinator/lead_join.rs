@@ -1,5 +1,6 @@
 use super::super::{
     JsonTeamSessions,
+    commands::update::present,
     progress::Stop,
     synthesis::{Facts, Step, Synthesis, WakeId},
     timeline::WakeReason,
@@ -103,6 +104,7 @@ struct Advance {
 
 #[derive(serde::Serialize)]
 struct Publication<'a> {
+    order: Vec<&'static str>,
     step: serde_json::Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     event: Option<super::super::timeline::BudgetEvent<'a>>,
@@ -140,7 +142,7 @@ impl JsonTeamSessions {
                 managed.lead_join.active = None;
                 managed.finish_progress(stamp, Stop::RunEnded);
                 let wake_lead = std::mem::take(&mut managed.lead_wake_pending) && has_input;
-                managed.publish_join_end((Vec::new(), &[]), wake_lead, error)
+                managed.publish_join_end((Vec::new(), None), wake_lead, error)
             }
             Some((true, stamp)) if active.cancelling.is_empty() => {
                 managed.begin_join_cancel(&mut self.0.setups, stamp, (timeout, error))
@@ -167,14 +169,17 @@ impl JsonTeamSessions {
 }
 
 impl Coordinator {
+    /// The members are the ones to cancel. After the cancellation, which names
+    /// the removed ones, they are the ones that are ready.
     fn publish_join_end(
         &mut self,
-        (members, removed): (Vec<MemberId>, &[MemberId]),
+        (members, removed): (Vec<MemberId>, Option<&[MemberId]>),
         wake_lead: bool,
         error: Option<String>,
     ) -> Result<String, ManagedFault> {
         #[derive(serde::Serialize)]
         struct EndStep<'a> {
+            order: Vec<&'static str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             error: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -192,13 +197,23 @@ impl Coordinator {
         fn slice_empty(members: &[MemberId]) -> bool {
             members.is_empty()
         }
+        let closed = removed.is_some();
+        let removed = removed.unwrap_or_default();
+        let (progress, timeline) = (self.take_progress()?, self.take_timeline()?);
         Ok(encode(&EndStep {
+            order: present([
+                ("progress", progress.is_some()),
+                ("timeline", timeline.is_some()),
+                ("removed", !removed.is_empty()),
+                ("members", closed && !members.is_empty()),
+                ("wakeLead", wake_lead),
+            ]),
             cancel: (!members.is_empty()).then_some(if error.is_some() { "wrapped" } else { "original" }),
             error,
             members,
             removed,
-            progress: self.take_progress()?,
-            timeline: self.take_timeline()?,
+            progress,
+            timeline,
             wake_lead,
         })?)
     }

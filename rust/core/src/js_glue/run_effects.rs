@@ -18,8 +18,12 @@ mod open;
 mod projection;
 mod question;
 mod receipts;
+mod recovery;
 mod resolver;
 mod stream;
+
+/// How long cancelled work gets to settle when the caller states no limit.
+const TEARDOWN_MS: f64 = 30_000.0;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match js.text(&js.get_static(args, "0")?).as_deref() {
@@ -78,6 +82,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("maintain") => Err(js.error("Error", "Missing compaction capability")),
         Some("memory") => memory::complete(js, args),
         Some("performMemory") => memory::perform(js, args),
+        Some("recoverSession") => recovery::recover(js, args),
         key => runtime(js, args, key),
     }
 }

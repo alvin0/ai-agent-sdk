@@ -2,10 +2,7 @@ use crate::{binding_error, typed_array::prepare_typed_array};
 use ai_agent_sdk_core::embedding;
 use ai_agent_sdk_core::embedding::{profile, request, result};
 use napi::Env;
-use napi::bindgen_prelude::{
-    Float64Array, Float64ArraySlice, Function, Result, Uint8Array, Uint16Array, Uint16ArraySlice, Uint32Array,
-    Utf16String,
-};
+use napi::bindgen_prelude::{Float64Array, Function, Result, Uint8Array, Uint16Array, Uint16ArraySlice, Utf16String};
 use napi_derive::napi;
 
 #[napi(ts_args_type = "requested: number | undefined, read: (fact: number) => boolean")]
@@ -21,12 +18,6 @@ pub fn embedding_token_limit(limit: f64) -> bool {
 #[napi(js_name = "embeddingPositiveInteger")]
 pub fn embedding_positive_integer(value: f64) -> bool {
     embedding::usable_limit(value)
-}
-
-#[napi]
-pub fn embedding_token_violations(env: Env, estimates: Float64ArraySlice<'_>, limit: f64) -> Result<Uint32Array> {
-    let estimates = prepare_typed_array(&env, &estimates)?;
-    Ok(Uint32Array::from(request::oversized_estimates(&estimates, limit)))
 }
 
 #[napi]

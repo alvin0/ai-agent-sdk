@@ -67,6 +67,28 @@ fn closed<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
         ),
     ])
 }
+/// What the stream delivered but the engine has not seen. A value without a
+/// JSON form cannot cross, so the engine then does without the tail.
+fn tail<J: Js>(js: J, host: &J::Value, facts: &J::Value, active: &J::Value) -> JsResult<J> {
+    let rest = js.get_static(&js.get_static(active, "cursor")?, "host")?;
+    let [unread, late] = js.read_slots(&rest, ["unread", "late"])?;
+    let tail = js.record_static(&[("unread", unread)])?;
+    if !js.is_undefined(&late) {
+        let error = js.get_static(&late, "error")?;
+        if !js.is_undefined(&error) {
+            let finish = failed_finish(js, host, facts, js.get_static(&error, "reason")?)?;
+            js.set_static(&tail, "late", &finish)?;
+        } else if js.truthy(&js.get_static(&late, "done")?) {
+            js.set_static(&tail, "ended", &js.boolean(true))?;
+        } else {
+            js.set_static(&tail, "late", &js.get_static(&late, "value")?)?;
+        }
+    }
+    Ok(match js.stringify(tail.clone()) {
+        Ok(_) => tail,
+        Err(_) => js.undefined(),
+    })
+}
 fn interrupted<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
     let get = |k| js.get_static(facts, k);
     let active = get("active")?;
@@ -74,6 +96,7 @@ fn interrupted<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
     let rejection = get("rejection")?;
     let mut result = get("failure")?;
     let mut value = get("report")?;
+    let tail = tail(js, host, facts, &active)?;
     if !js.is_undefined(&rejection) {
         value = report(js, host, &active, true)?;
         result = seal(js, host, &get("seal")?, result)?;
@@ -81,6 +104,7 @@ fn interrupted<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
             js.set_static(&result, "teardownExpired", &js.boolean(true))?;
         }
     }
+    js.set_static(&result, "tail", &tail)?;
     if js.is_undefined(&value) {
         let timing = js.record_static(&[])?;
         js.spread(&timing, js.get_static(&publication, "timing")?)?;
@@ -101,20 +125,22 @@ fn interrupted<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
     Ok(result)
 }
 
-fn failure<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
-    let get = |k| js.get_static(facts, k);
-    let failure = js.call_static(host, "normalizeModelFailure", &[get("error")?])?;
-    let aborted = js.truthy(&js.get_static(&get("signal")?, "aborted")?);
+/// The finish chunk that stands for an error of the stream.
+fn failed_finish<J: Js>(js: J, host: &J::Value, facts: &J::Value, error: J::Value) -> JsResult<J> {
+    let failure = js.call_static(host, "normalizeModelFailure", &[error])?;
+    let aborted = js.truthy(&js.get_static(&js.get_static(facts, "signal")?, "aborted")?);
     let reason = js.record_static(&[
         ("kind", js.string(if aborted { "aborted" } else { "error" })),
         ("failure", failure),
     ])?;
+    js.record_static(&[("type", js.string("finish")), ("reason", reason)])
+}
+
+fn failure<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
+    let get = |k| js.get_static(facts, k);
     let chunks = get("chunks")?;
-    js.call_static(
-        &chunks,
-        "push",
-        &[js.record_static(&[("type", js.string("finish")), ("reason", reason)])?],
-    )?;
+    let finish = failed_finish(js, host, facts, get("error")?)?;
+    js.call_static(&chunks, "push", &[finish])?;
     js.record_static(&[
         ("kind", js.string("model")),
         ("id", get("id")?),

@@ -1,5 +1,9 @@
 //! A model tool can suspend on a bounded request addressed by its call ID.
-use crate::{mode::user_input, provider_http::policy::js_trim, run_engine::ToolCall};
+use crate::{
+    mode::user_input,
+    provider_http::policy::js_trim,
+    run_engine::{ToolCall, thrown::Thrown},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -92,7 +96,7 @@ struct Choice {
     description: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "kebab-case",
@@ -100,17 +104,30 @@ struct Choice {
     deny_unknown_fields
 )]
 pub enum Answer {
-    Answered { request_id: RequestId, response: Value },
-    Unanswered { request_id: RequestId },
-    Aborted { request_id: RequestId },
-    Failed { request_id: RequestId, message: String },
+    Answered {
+        request_id: RequestId,
+        /// JSON drops an answer that is undefined.
+        #[serde(default)]
+        response: Value,
+    },
+    Unanswered {
+        request_id: RequestId,
+    },
+    Aborted {
+        request_id: RequestId,
+    },
+    /// The value that the broker threw.
+    Failed {
+        request_id: RequestId,
+        thrown: Thrown,
+    },
 }
 
 pub(in crate::run_engine) enum Settlement {
     Answered { response: Value, result: Value },
     Unanswered { result: Value },
     Aborted,
-    Failed { message: String },
+    Failed(Thrown),
 }
 
 #[derive(Debug)]
@@ -176,7 +193,7 @@ impl Request {
                 }),
             }),
             Answer::Aborted { .. } => Ok(Settlement::Aborted),
-            Answer::Failed { message, .. } => Ok(Settlement::Failed { message }),
+            Answer::Failed { thrown, .. } => Ok(Settlement::Failed(thrown.with_text())),
         }
     }
 }

@@ -8,7 +8,6 @@ pub(super) struct NumericOptionCall {
     pub(super) value: &'static str,
     pub(super) options: &'static str,
     pub(super) property: &'static str,
-    pub(super) range_error: &'static str,
     pub(super) signature: Signature,
     pub(super) comments: Docs,
 }
@@ -22,7 +21,6 @@ impl NumericOptionCall {
             value,
             options,
             property,
-            range_error,
             signature,
             comments,
         } = self;
@@ -30,24 +28,16 @@ impl NumericOptionCall {
         let fact = format!("{options}.{property}");
         module.line(docs(comments, 0).trim_end());
         module.line(&format!("export function {name}{signature} {{"));
-        module.line("  try {");
         module.line(&format!(
-            "    return {entry}({}, {value}, {{ ...{options},",
+            "  const result = {entry}<{{ text: string; rangeError?: string }}>({}, {value}, {{ ...{options},",
             quote(operation)
         ));
         module.line(&format!(
-            "      {property}: {fact} == null ? undefined : (Number.isFinite({fact}) ? {fact} : false),"
+            "    {property}: {fact} == null ? undefined : (Number.isFinite({fact}) ? {fact} : false),"
         ));
-        module.line("    })");
-        module.line("  } catch (error) {");
-        module.line(&format!(
-            "    if (error instanceof Error && error.message === {}) {{",
-            quote(range_error)
-        ));
-        module.line("      throw new RangeError(error.message)");
-        module.line("    }");
-        module.line("    throw error");
-        module.line("  }");
+        module.line("  })");
+        module.line("  if (result.rangeError !== undefined) throw new RangeError(result.rangeError)");
+        module.line("  return result.text");
         module.line("}");
     }
 }
