@@ -96,12 +96,7 @@ fn scalar(
 }
 
 pub(in crate::facades::companions) fn mode(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Value("call"), Value("modeFact")],
-        "./internal/call.ts",
-    );
+    link(module, false, &[Value("call"), Value("modeFact")], "./internal/call.ts");
     module.item::<SandboxMode>();
     module.item::<ConfinedSandboxMode>();
     module.item::<SandboxEnforcement>();

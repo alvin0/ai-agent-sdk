@@ -9,9 +9,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/async/settlement.ts",
         "waitForSettlement",
         "",
-        &[
-            "/** Bounded waiting for cooperative teardown paths. */",
-        ],
+        &["/** Bounded waiting for cooperative teardown paths. */"],
     ),
     (
         "packages/core/src/contract/adapter.ts",
@@ -33,17 +31,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/contract/adapter.ts",
         "PreparedAdapterCall",
         "model",
-        &[
-            "/** Exact model metadata from the SAME generation as {@link stream}. */",
-        ],
+        &["/** Exact model metadata from the SAME generation as {@link stream}. */"],
     ),
     (
         "packages/core/src/contract/adapter.ts",
         "PreparedAdapterCall",
         "stream",
-        &[
-            "/** Dispatch through that generation, without re-reading dynamic connection facts. */",
-        ],
+        &["/** Dispatch through that generation, without re-reading dynamic connection facts. */"],
     ),
     (
         "packages/core/src/contract/adapter.ts",
@@ -105,9 +99,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/contract/adapter.ts",
         "ModelAdapter",
         "modelCatalog",
-        &[
-            "/** Uncached adapter-level catalog; the composition runtime owns refresh policy. */",
-        ],
+        &["/** Uncached adapter-level catalog; the composition runtime owns refresh policy. */"],
     ),
     (
         "packages/core/src/contract/adapter.ts",
@@ -174,17 +166,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/contract/call-config.ts",
         "CallConfig",
         "contextWindow",
-        &[
-            "/** Overrides the model/route/runtime-defaults tiers, same precedence as `maxTokens`. */",
-        ],
+        &["/** Overrides the model/route/runtime-defaults tiers, same precedence as `maxTokens`. */"],
     ),
     (
         "packages/core/src/contract/call-config.ts",
         "CallConfig",
         "inputModalities",
-        &[
-            "/** Overrides the model/route/runtime-defaults tiers, same precedence as `maxTokens`. */",
-        ],
+        &["/** Overrides the model/route/runtime-defaults tiers, same precedence as `maxTokens`. */"],
     ),
     (
         "packages/core/src/contract/call-config.ts",
@@ -220,33 +208,25 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/contract/output-format.ts",
         "TextOutputFormat",
         "",
-        &[
-            "/** Ordinary unconstrained model text. */",
-        ],
+        &["/** Ordinary unconstrained model text. */"],
     ),
     (
         "packages/core/src/contract/output-format.ts",
         "JsonSchemaOutputFormat",
         "",
-        &[
-            "/** JSON text constrained by a caller-owned JSON Schema. */",
-        ],
+        &["/** JSON text constrained by a caller-owned JSON Schema. */"],
     ),
     (
         "packages/core/src/contract/output-format.ts",
         "JsonSchemaOutputFormat",
         "name",
-        &[
-            "/** Stable schema identifier. Required by providers such as OpenAI Responses. */",
-        ],
+        &["/** Stable schema identifier. Required by providers such as OpenAI Responses. */"],
     ),
     (
         "packages/core/src/contract/output-format.ts",
         "JsonSchemaOutputFormat",
         "schema",
-        &[
-            "/** Provider-supported JSON Schema. Provider-specific subsets still apply. */",
-        ],
+        &["/** Provider-supported JSON Schema. Provider-specific subsets still apply. */"],
     ),
     (
         "packages/core/src/contract/retry-policy.ts",
@@ -472,33 +452,25 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/embedding/errors.ts",
         "EmbeddingErrorOptions",
         "limit",
-        &[
-            "/** The limit that was applied, when the failure is a limit violation. */",
-        ],
+        &["/** The limit that was applied, when the failure is a limit violation. */"],
     ),
     (
         "packages/core/src/embedding/errors.ts",
         "EmbeddingErrorOptions",
         "provider",
-        &[
-            "/** Provider id of the route that produced the failure. */",
-        ],
+        &["/** Provider id of the route that produced the failure. */"],
     ),
     (
         "packages/core/src/embedding/errors.ts",
         "EmbeddingErrorOptions",
         "model",
-        &[
-            "/** Model id of the route that produced the failure. */",
-        ],
+        &["/** Model id of the route that produced the failure. */"],
     ),
     (
         "packages/core/src/embedding/errors.ts",
         "EmbeddingErrorOptions",
         "space",
-        &[
-            "/** The embedding space involved, when the failure concerns space compatibility. */",
-        ],
+        &["/** The embedding space involved, when the failure concerns space compatibility. */"],
     ),
     (
         "packages/core/src/embedding/errors.ts",
@@ -691,9 +663,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/embedding/usage.ts",
         "hasEmbeddingUsage",
         "",
-        &[
-            "/** True when the provider reported at least one readable embedding counter. */",
-        ],
+        &["/** True when the provider reported at least one readable embedding counter. */"],
     ),
     (
         "packages/core/src/embedding/usage.ts",
@@ -721,28 +691,22 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/errors/agent-sdk-error.ts",
         "AgentSdkError",
         "code",
-        &[
-            concat!(
-                "/** Stable machine-routable failure class (e.g. `RATE_LIMIT`); route on this,",
-                " never on `message`. */",
-            ),
-        ],
+        &[concat!(
+            "/** Stable machine-routable failure class (e.g. `RATE_LIMIT`); route on this,",
+            " never on `message`. */",
+        )],
     ),
     (
         "packages/core/src/errors/agent-sdk-error.ts",
         "CONTEXT_WINDOW_EXCEEDED_CODE",
         "",
-        &[
-            "/** A request was rejected because it exceeded the model's context window. */",
-        ],
+        &["/** A request was rejected because it exceeded the model's context window. */"],
     ),
     (
         "packages/core/src/errors/agent-sdk-error.ts",
         "QUOTA_EXCEEDED_CODE",
         "",
-        &[
-            "/** The account's quota, balance, or credit is exhausted  Enot a transient rate limit. */",
-        ],
+        &["/** The account's quota, balance, or credit is exhausted  Enot a transient rate limit. */"],
     ),
     (
         "packages/core/src/errors/agent-sdk-error.ts",
@@ -764,9 +728,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/errors/agent-sdk-error.ts",
         "MISSING_CREDENTIAL_CODE",
         "",
-        &[
-            "/** No credential was available anywhere for the request. */",
-        ],
+        &["/** No credential was available anywhere for the request. */"],
     ),
     (
         "packages/core/src/errors/agent-sdk-error.ts",
@@ -868,41 +830,31 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/errors/failure.ts",
         "ModelFailure",
         "message",
-        &[
-            "/** Human-readable provider or transport failure summary. */",
-        ],
+        &["/** Human-readable provider or transport failure summary. */"],
     ),
     (
         "packages/core/src/errors/failure.ts",
         "ModelFailure",
         "code",
-        &[
-            "/** Stable provider-neutral machine-routing code. */",
-        ],
+        &["/** Stable provider-neutral machine-routing code. */"],
     ),
     (
         "packages/core/src/errors/failure.ts",
         "ModelFailure",
         "status",
-        &[
-            "/** HTTP status returned by the provider, when available. */",
-        ],
+        &["/** HTTP status returned by the provider, when available. */"],
     ),
     (
         "packages/core/src/errors/failure.ts",
         "ModelFailure",
         "providerRetryAfterMs",
-        &[
-            "/** Provider-requested delay in milliseconds, when valid and available. */",
-        ],
+        &["/** Provider-requested delay in milliseconds, when valid and available. */"],
     ),
     (
         "packages/core/src/errors/failure.ts",
         "ModelFailure",
         "requestId",
-        &[
-            "/** Opaque provider-issued request identifier, for support escalation. */",
-        ],
+        &["/** Opaque provider-issued request identifier, for support escalation. */"],
     ),
     (
         "packages/core/src/errors/failure.ts",
@@ -920,33 +872,25 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/errors/model-error.ts",
         "ModelErrorOptions",
         "",
-        &[
-            "/** Structured provider facts and cause accepted by {@link ModelError}. */",
-        ],
+        &["/** Structured provider facts and cause accepted by {@link ModelError}. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "ModelErrorOptions",
         "status",
-        &[
-            "/** Valid HTTP status observed at the provider boundary. */",
-        ],
+        &["/** Valid HTTP status observed at the provider boundary. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "ModelErrorOptions",
         "providerRetryAfterMs",
-        &[
-            "/** Positive finite provider-requested delay in milliseconds. */",
-        ],
+        &["/** Positive finite provider-requested delay in milliseconds. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "ModelErrorOptions",
         "requestId",
-        &[
-            "/** Non-empty opaque provider request id. */",
-        ],
+        &["/** Non-empty opaque provider request id. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
@@ -967,9 +911,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/errors/model-error.ts",
         "ModelError",
         "failure",
-        &[
-            "/** Serializable facts retained beside this live Error. */",
-        ],
+        &["/** Serializable facts retained beside this live Error. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
@@ -1002,89 +944,67 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "TIMEOUT",
-        &[
-            "/** The provider stopped producing output for longer than the idle bound. */",
-        ],
+        &["/** The provider stopped producing output for longer than the idle bound. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "TRANSPORT",
-        &[
-            "/** The request never completed at the network layer. */",
-        ],
+        &["/** The request never completed at the network layer. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "TEARDOWN_TIMEOUT",
-        &[
-            "/** An adapter ignored cancellation and may still own live work. */",
-        ],
+        &["/** An adapter ignored cancellation and may still own live work. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "INVALID_REQUEST",
-        &[
-            "/** The provider rejected the request as malformed (400/413). */",
-        ],
+        &["/** The provider rejected the request as malformed (400/413). */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "STREAM_CLOSED",
-        &[
-            "/** The response body ended before its terminating sentinel. */",
-        ],
+        &["/** The response body ended before its terminating sentinel. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "UNSUPPORTED_CONTENT",
-        &[
-            "/** The request carried content the selected model cannot accept. */",
-        ],
+        &["/** The request carried content the selected model cannot accept. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "UNSUPPORTED_OPTION",
-        &[
-            "/** The request set an option this provider has no equivalent for. */",
-        ],
+        &["/** The request set an option this provider has no equivalent for. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "MODEL_ERROR_CODES",
         "UNKNOWN",
-        &[
-            "/** Nothing classified it; treated as non-retryable. */",
-        ],
+        &["/** Nothing classified it; treated as non-retryable. */"],
     ),
     (
         "packages/core/src/errors/model-error.ts",
         "REGISTRY_ERROR_CODES",
         "",
-        &[
-            "/** Registry-level codes, raised before any provider I/O happens. */",
-        ],
+        &["/** Registry-level codes, raised before any provider I/O happens. */"],
     ),
     (
         "packages/core/src/http/api-key.ts",
         "ApiKeyRejection",
         "",
-        &[
-            "/** Why a supplied API key cannot be used. */",
-        ],
+        &["/** Why a supplied API key cannot be used. */"],
     ),
     (
         "packages/core/src/http/api-key.ts",
         "ApiKeyCheck",
         "",
-        &[
-            "/** The verdict on one supplied API key. */",
-        ],
+        &["/** The verdict on one supplied API key. */"],
     ),
     (
         "packages/core/src/http/api-key.ts",
@@ -1143,25 +1063,19 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/http/attribution.ts",
         "AppIdentity",
         "product",
-        &[
-            "/** `User-Agent` product token (lowercase, hyphenated). */",
-        ],
+        &["/** `User-Agent` product token (lowercase, hyphenated). */"],
     ),
     (
         "packages/core/src/http/attribution.ts",
         "AppIdentity",
         "version",
-        &[
-            "/** Product version. */",
-        ],
+        &["/** Product version. */"],
     ),
     (
         "packages/core/src/http/attribution.ts",
         "AppIdentity",
         "url",
-        &[
-            "/** Home URL of the app, used as the `User-Agent` comment. */",
-        ],
+        &["/** Home URL of the app, used as the `User-Agent` comment. */"],
     ),
     (
         "packages/core/src/http/attribution.ts",
@@ -1262,9 +1176,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/message/message.ts",
         "createTextMessage",
         "",
-        &[
-            "/** Convenience shape for the common \"user typed some text\" case. */",
-        ],
+        &["/** Convenience shape for the common \"user typed some text\" case. */"],
     ),
     (
         "packages/core/src/message/message.ts",
@@ -1372,100 +1284,76 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/observability/bus.ts",
         "createObservability",
         "",
-        &[
-            "/** Create one Universal observation bus. Construction validates every durability claim. */",
-        ],
+        &["/** Create one Universal observation bus. Construction validates every durability claim. */"],
     ),
     (
         "packages/core/src/observability/exporters.ts",
         "MemoryObservationExporter",
         "",
-        &[
-            "/** Memory-only exporter for tests and local inspection. It cannot claim durability. */",
-        ],
+        &["/** Memory-only exporter for tests and local inspection. It cannot claim durability. */"],
     ),
     (
         "packages/core/src/observability/exporters.ts",
         "TestObservationExporter",
         "",
-        &[
-            "/** Deterministic programmable exporter used by delivery and fault-injection tests. */",
-        ],
+        &["/** Deterministic programmable exporter used by delivery and fault-injection tests. */"],
     ),
     (
         "packages/core/src/observability/projections.ts",
         "projectTrace",
         "",
-        &[
-            "/** Project one lifecycle event into a backend-neutral trace record. */",
-        ],
+        &["/** Project one lifecycle event into a backend-neutral trace record. */"],
     ),
     (
         "packages/core/src/observability/projections.ts",
         "projectLog",
         "",
-        &[
-            "/** Project `sdk.log` while retaining explicit correlation. */",
-        ],
+        &["/** Project `sdk.log` while retaining explicit correlation. */"],
     ),
     (
         "packages/core/src/observability/projections.ts",
         "projectMetrics",
         "",
-        &[
-            "/** Project bounded-cardinality metrics; IDs, URLs, model IDs, and tool names are excluded. */",
-        ],
+        &["/** Project bounded-cardinality metrics; IDs, URLs, model IDs, and tool names are excluded. */"],
     ),
     (
         "packages/core/src/observation/context.ts",
         "createObservationRunScope",
         "",
-        &[
-            "/** Create an isolated run event scope. The first sequence returned is one. */",
-        ],
+        &["/** Create an isolated run event scope. The first sequence returned is one. */"],
     ),
     (
         "packages/core/src/observation/context.ts",
         "createOperationId",
         "",
-        &[
-            "/** IDs for runs, model calls, attempts, events, and other non-W3C operations. */",
-        ],
+        &["/** IDs for runs, model calls, attempts, events, and other non-W3C operations. */"],
     ),
     (
         "packages/core/src/observation/event.ts",
         "safeErrorRecord",
         "",
-        &[
-            "/** Converts thrown values without retaining bodies, credentials, or stacks by default. */",
-        ],
+        &["/** Converts thrown values without retaining bodies, credentials, or stacks by default. */"],
     ),
     (
         "packages/core/src/observation/port.ts",
         "validateCaptureReceipt",
         "",
-        &[
-            "/** Validate an untrusted observer receipt before using it for delivery claims. */",
-        ],
+        &["/** Validate an untrusted observer receipt before using it for delivery claims. */"],
     ),
     (
         "packages/core/src/observation/port.ts",
         "snapshotObservationSpan",
         "",
-        &[
-            "/** Copy an untrusted backend span so its getters or later mutations cannot affect events. */",
-        ],
+        &["/** Copy an untrusted backend span so its getters or later mutations cannot affect events. */"],
     ),
     (
         "packages/core/src/observation/usage.ts",
         "validateUsageCounters",
         "",
-        &[
-            concat!(
-                "/** Rejects invalid fields individually and derives a total only from valid",
-                " disjoint buckets. */",
-            ),
-        ],
+        &[concat!(
+            "/** Rejects invalid fields individually and derives a total only from valid",
+            " disjoint buckets. */",
+        )],
     ),
     (
         "packages/core/src/primitives/brand.ts",
@@ -1488,9 +1376,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/primitives/brand.ts",
         "Branded",
         "",
-        &[
-            "/** A string carrying a compile-time-only nominal tag `B`. */",
-        ],
+        &["/** A string carrying a compile-time-only nominal tag `B`. */"],
     ),
     (
         "packages/core/src/primitives/brand.ts",
@@ -1519,9 +1405,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/primitives/brand.ts",
         "ProviderRequestId",
         "",
-        &[
-            "/** Provider-issued request identifier, retained only for diagnostics. */",
-        ],
+        &["/** Provider-issued request identifier, retained only for diagnostics. */"],
     ),
     (
         "packages/core/src/primitives/brand.ts",
@@ -1542,17 +1426,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/primitives/json.ts",
         "JsonValue",
         "",
-        &[
-            "/** A value that survives `JSON.parse(JSON.stringify(x))` unchanged. */",
-        ],
+        &["/** A value that survives `JSON.parse(JSON.stringify(x))` unchanged. */"],
     ),
     (
         "packages/core/src/primitives/json.ts",
         "JsonObject",
         "",
-        &[
-            "/** A JSON object, when the top level must not be a primitive or array. */",
-        ],
+        &["/** A JSON object, when the top level must not be a primitive or array. */"],
     ),
     (
         "packages/core/src/primitives/json.ts",
@@ -1590,9 +1470,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/primitives/version.ts",
         "SDK_VERSION",
         "",
-        &[
-            "/** Package version injected as a Web-standard literal; release tooling updates this file. */",
-        ],
+        &["/** Package version injected as a Web-standard literal; release tooling updates this file. */"],
     ),
     (
         "packages/core/src/runtime/registry.ts",
@@ -1625,9 +1503,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/runtime/registry.ts",
         "ModelRegistry",
         "install",
-        &[
-            "/** Install one provider plugin as a single synchronous topology transaction. */",
-        ],
+        &["/** Install one provider plugin as a single synchronous topology transaction. */"],
     ),
     (
         "packages/core/src/runtime/registry.ts",
@@ -1702,9 +1578,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/runtime/registry.ts",
         "ModelRegistry",
         "modelCatalog",
-        &[
-            "/** Resolve and validate one uncached adapter-level catalog generation. */",
-        ],
+        &["/** Resolve and validate one uncached adapter-level catalog generation. */"],
     ),
     (
         "packages/core/src/runtime/registry.ts",
@@ -1724,9 +1598,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/runtime/registry.ts",
         "ModelRegistry",
         "retryPolicy",
-        &[
-            "/** The retry policy captured for one route. */",
-        ],
+        &["/** The retry policy captured for one route. */"],
     ),
     (
         "packages/core/src/runtime/registry.ts",
@@ -1763,36 +1635,28 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/runtime/with-failover.ts",
         "FAILOVER_POLICY",
         "",
-        &[
-            "/** Default member cooldowns. A provider's `retry-after` wins for quota and rate limits. */",
-        ],
+        &["/** Default member cooldowns. A provider's `retry-after` wins for quota and rate limits. */"],
     ),
     (
         "packages/core/src/runtime/with-failover.ts",
         "FAILOVER_POLICY",
         "authCooldownMs",
-        &[
-            concat!(
-                "/** Credentials rejected or unavailable: re-checked after this long (e.g. after",
-                " a re-login). */",
-            ),
-        ],
+        &[concat!(
+            "/** Credentials rejected or unavailable: re-checked after this long (e.g. after",
+            " a re-login). */",
+        )],
     ),
     (
         "packages/core/src/runtime/with-failover.ts",
         "FAILOVER_POLICY",
         "quotaCooldownMs",
-        &[
-            "/** Quota or usage limit exhausted. */",
-        ],
+        &["/** Quota or usage limit exhausted. */"],
     ),
     (
         "packages/core/src/runtime/with-failover.ts",
         "FAILOVER_POLICY",
         "transientCooldownMs",
-        &[
-            "/** Server, network, timeout and anything else. */",
-        ],
+        &["/** Server, network, timeout and anything else. */"],
     ),
     (
         "packages/core/src/stream/assembler.ts",
@@ -1872,17 +1736,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/stream/assembler.ts",
         "BlockAssembler",
         "usage",
-        &[
-            "/** Usage from the `usage` chunk; undefined until one arrives. */",
-        ],
+        &["/** Usage from the `usage` chunk; undefined until one arrives. */"],
     ),
     (
         "packages/core/src/stream/assembler.ts",
         "BlockAssembler",
         "finish",
-        &[
-            "/** Finish reason; `{ kind: 'stop' }` when the stream ended without one. */",
-        ],
+        &["/** Finish reason; `{ kind: 'stop' }` when the stream ended without one. */"],
     ),
     (
         "packages/core/src/stream/assembler.ts",
@@ -1911,9 +1771,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/stream/idle-timer.ts",
         "MAX_TIMER_MS",
         "",
-        &[
-            "/** Longest delay a timer honors; Node and browsers fire a longer one after about 1 ms. */",
-        ],
+        &["/** Longest delay a timer honors; Node and browsers fire a longer one after about 1 ms. */"],
     ),
     (
         "packages/core/src/stream/idle-timer.ts",
@@ -1946,97 +1804,73 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/stream/idle-timer.ts",
         "IdleTimer",
         "arm",
-        &[
-            "/** Start (or restart) the idle span. */",
-        ],
+        &["/** Start (or restart) the idle span. */"],
     ),
     (
         "packages/core/src/stream/idle-timer.ts",
         "IdleTimer",
         "stop",
-        &[
-            "/** Pause: no idle span is measured until the next `arm`. */",
-        ],
+        &["/** Pause: no idle span is measured until the next `arm`. */"],
     ),
     (
         "packages/core/src/stream/text-accumulator.ts",
         "TextAccumulator",
         "",
-        &[
-            "/** Collects streamed text deltas; read the whole text with {@link TextAccumulator.text}. */",
-        ],
+        &["/** Collects streamed text deltas; read the whole text with {@link TextAccumulator.text}. */"],
     ),
     (
         "packages/core/src/stream/text-accumulator.ts",
         "TextAccumulator",
         "constructor",
-        &[
-            "/** @param initial - text the block already carries before any delta. */",
-        ],
+        &["/** @param initial - text the block already carries before any delta. */"],
     ),
     (
         "packages/core/src/stream/text-accumulator.ts",
         "TextAccumulator",
         "append",
-        &[
-            "/** Append one delta. */",
-        ],
+        &["/** Append one delta. */"],
     ),
     (
         "packages/core/src/stream/text-accumulator.ts",
         "TextAccumulator",
         "length",
-        &[
-            "/** Length of the accumulated text, in UTF-16 code units. */",
-        ],
+        &["/** Length of the accumulated text, in UTF-16 code units. */"],
     ),
     (
         "packages/core/src/stream/text-accumulator.ts",
         "TextAccumulator",
         "text",
-        &[
-            "/** The accumulated text. */",
-        ],
+        &["/** The accumulated text. */"],
     ),
     (
         "packages/core/src/agent/accounting/usage.ts",
         "getUsageTotals",
         "",
-        &[
-            "/** Read normalized reported usage without depending on the ledger's other report fields. */",
-        ],
+        &["/** Read normalized reported usage without depending on the ledger's other report fields. */"],
     ),
     (
         "packages/core/src/agent/accounting/usage.ts",
         "summarizeModelCallUsage",
         "",
-        &[
-            "/** Deterministic public projection used by turn outcomes and the canonical ledger. */",
-        ],
+        &["/** Deterministic public projection used by turn outcomes and the canonical ledger. */"],
     ),
     (
         "packages/core/src/agent/accounting/usage.ts",
         "authoritativeTokenUsage",
         "",
-        &[
-            "/** Legacy exact usage exists only when every logical call is authoritative. */",
-        ],
+        &["/** Legacy exact usage exists only when every logical call is authoritative. */"],
     ),
     (
         "packages/core/src/agent/accounting/usage.ts",
         "budgetTokenTotal",
         "",
-        &[
-            "/** Budget projection: reported buckets plus estimates only where reporting is absent. */",
-        ],
+        &["/** Budget projection: reported buckets plus estimates only where reporting is absent. */"],
     ),
     (
         "packages/core/src/agent/context/section.ts",
         "MAX_CONTEXT_SECTION_TEXT_BYTES",
         "",
-        &[
-            "/** Ceiling for one section's rendered text. A section budgets its own content below this. */",
-        ],
+        &["/** Ceiling for one section's rendered text. A section budgets its own content below this. */"],
     ),
     (
         "packages/core/src/agent/context/section.ts",
@@ -2054,76 +1888,58 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/agent/history/history.ts",
         "History",
         "configureImageRetention",
-        &[
-            concat!(
-                "/** Configure session-level image storage retention. Existing entries are pruned",
-                " once on setup. */",
-            ),
-        ],
+        &[concat!(
+            "/** Configure session-level image storage retention. Existing entries are pruned",
+            " once on setup. */",
+        )],
     ),
     (
         "packages/core/src/agent/history/history.ts",
         "History",
         "imageRetentionPolicy",
-        &[
-            "/** The active image retention policy, if any. */",
-        ],
+        &["/** The active image retention policy, if any. */"],
     ),
     (
         "packages/core/src/agent/history/history.ts",
         "History",
         "recordImageRetention",
-        &[
-            "/** Record the most recent model-request projection without retaining request content. */",
-        ],
+        &["/** Record the most recent model-request projection without retaining request content. */"],
     ),
     (
         "packages/core/src/agent/hooks/session.ts",
         "SessionLifecycleTracker",
         "",
-        &[
-            "/** Tracks started lifecycles through their owning sessions. */",
-        ],
+        &["/** Tracks started lifecycles through their owning sessions. */"],
     ),
     (
         "packages/core/src/agent/hooks/session.ts",
         "SessionLifecycle",
         "close",
-        &[
-            "/** End the lifecycle during owner shutdown. */",
-        ],
+        &["/** End the lifecycle during owner shutdown. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
         "TurnEndReason",
         "trigger",
-        &[
-            "/** Exploration stopped at the reporting reserve, before the hard token ceiling. */",
-        ],
+        &["/** Exploration stopped at the reporting reserve, before the hard token ceiling. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
         "AgentEvent",
         "type",
-        &[
-            "/** Provider-emitted reasoning summary/content, never fabricated hidden chain-of-thought. */",
-        ],
+        &["/** Provider-emitted reasoning summary/content, never fabricated hidden chain-of-thought. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
         "AgentEvent",
         "declined",
-        &[
-            "/** The loop refused the call; no tool body ran. Set by the scheduler, never by a tool. */",
-        ],
+        &["/** The loop refused the call; no tool body ran. Set by the scheduler, never by a tool. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
         "AgentEvent",
         "recovered",
-        &[
-            "/** Answered from this turn's earlier identical result; no tool body ran. */",
-        ],
+        &["/** Answered from this turn's earlier identical result; no tool body ran. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
@@ -2140,17 +1956,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/agent/loop/events.ts",
         "StepDecision",
         "messages",
-        &[
-            "/** Model-only projection. Raw history and checkpoint snapshots remain unchanged. */",
-        ],
+        &["/** Model-only projection. Raw history and checkpoint snapshots remain unchanged. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
         "CheckpointContext",
         "parentCallId",
-        &[
-            "/** Set when a program tool made this call; the id of that outer call. */",
-        ],
+        &["/** Set when a program tool made this call; the id of that outer call. */"],
     ),
     (
         "packages/core/src/agent/loop/events.ts",
@@ -2191,180 +2003,136 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/agent/skill/catalog.ts",
         "SkillCatalog",
         "activate",
-        &[
-            "/** Load one selected skill and remember only its small resource manifest. */",
-        ],
+        &["/** Load one selected skill and remember only its small resource manifest. */"],
     ),
     (
         "packages/core/src/agent/skill/catalog.ts",
         "SkillCatalog",
         "activatedSummaries",
-        &[
-            "/** Activated identities in deterministic catalog order, suitable for session persistence. */",
-        ],
+        &["/** Activated identities in deterministic catalog order, suitable for session persistence. */"],
     ),
     (
         "packages/core/src/agent/skill/catalog.ts",
         "SkillCatalog",
         "clearActivations",
-        &[
-            "/** Forget conversation-scoped activation without rebuilding provider configuration. */",
-        ],
+        &["/** Forget conversation-scoped activation without rebuilding provider configuration. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SKILL_ID_PATTERN",
         "",
-        &[
-            "/** Environment-neutral skill definitions and provider contracts. */",
-        ],
+        &["/** Environment-neutral skill definitions and provider contracts. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillInvocationPolicy",
         "modelInvocable",
-        &[
-            "/** Whether the model may discover and load this skill. Defaults to true. */",
-        ],
+        &["/** Whether the model may discover and load this skill. Defaults to true. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillInvocationPolicy",
         "userInvocable",
-        &[
-            "/** Whether a host UI may offer this skill for explicit invocation. Defaults to true. */",
-        ],
+        &["/** Whether a host UI may offer this skill for explicit invocation. Defaults to true. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "id",
-        &[
-            "/** Kebab-case stable identity used by model tools and host UIs. */",
-        ],
+        &["/** Kebab-case stable identity used by model tools and host UIs. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "name",
-        &[
-            "/** Human-readable title; defaults to id. */",
-        ],
+        &["/** Human-readable title; defaults to id. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "description",
-        &[
-            "/** Short routing signal shown before the body is loaded. */",
-        ],
+        &["/** Short routing signal shown before the body is loaded. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "whenToUse",
-        &[
-            "/** Optional extra selection boundary. */",
-        ],
+        &["/** Optional extra selection boundary. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "instructions",
-        &[
-            "/** Instructions loaded only after this skill is selected. */",
-        ],
+        &["/** Instructions loaded only after this skill is selected. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "resources",
-        &[
-            "/** Addressable text resources. Keys are skill-relative POSIX paths. */",
-        ],
+        &["/** Addressable text resources. Keys are skill-relative POSIX paths. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "resourceManifest",
-        &[
-            "/** Lazy resources advertised without embedding their contents. */",
-        ],
+        &["/** Lazy resources advertised without embedding their contents. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "source",
-        &[
-            "/** Origin label useful to catalogs and UIs. Defaults to runtime. */",
-        ],
+        &["/** Origin label useful to catalogs and UIs. Defaults to runtime. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "provider",
-        &[
-            "/** Provider label useful to diagnostics. Defaults to inline. */",
-        ],
+        &["/** Provider label useful to diagnostics. Defaults to inline. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillDefinitionInput",
         "path",
-        &[
-            "/** Absolute or provider-native location when one exists. */",
-        ],
+        &["/** Absolute or provider-native location when one exists. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillCandidate",
         "locator",
-        &[
-            "/** Opaque provider-owned handle returned unchanged to load(). */",
-        ],
+        &["/** Opaque provider-owned handle returned unchanged to load(). */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillProviderListOptions",
         "allowedSkillIds",
-        &[
-            "/** Definition-owned allowlist. Providers may use it to avoid unrelated metadata I/O. */",
-        ],
+        &["/** Definition-owned allowlist. Providers may use it to avoid unrelated metadata I/O. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillProvider",
         "list",
-        &[
-            "/** Discover metadata without loading instruction bodies or resources. */",
-        ],
+        &["/** Discover metadata without loading instruction bodies or resources. */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillProvider",
         "load",
-        &[
-            "/** Load the complete body for a candidate previously returned by list(). */",
-        ],
+        &["/** Load the complete body for a candidate previously returned by list(). */"],
     ),
     (
         "packages/core/src/agent/skill/definition.ts",
         "SkillProvider",
         "readResource",
-        &[
-            "/** Read one advertised resource. Providers should not preload these in load(). */",
-        ],
+        &["/** Read one advertised resource. Providers should not preload these in load(). */"],
     ),
     (
         "packages/core/src/agent/team/collaboration-board.ts",
         "CollaborationTaskBoard",
         "",
-        &[
-            concat!(
-                "/** Team-owned task state. Mutations, dependency checks and revision checks",
-                " share one queue. */",
-            ),
-        ],
+        &[concat!(
+            "/** Team-owned task state. Mutations, dependency checks and revision checks",
+            " share one queue. */",
+        )],
     ),
     (
         "packages/core/src/agent/team/common.ts",
@@ -2390,58 +2158,46 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/agent/team/managed-capabilities.ts",
         "filterToolsByDepth",
         "",
-        &[
-            "/** Apply the same spawn guard to any model-facing control or application tool list. */",
-        ],
+        &["/** Apply the same spawn guard to any model-facing control or application tool list. */"],
     ),
     (
         "packages/core/src/agent/team/managed-collaboration.ts",
         "CollaborationHost",
         "leadHookTimeoutMs",
-        &[
-            "/** The lead's onTurnEnd hook deadline, if any; the join runs inside that hook. */",
-        ],
+        &["/** The lead's onTurnEnd hook deadline, if any; the join runs inside that hook. */"],
     ),
     (
         "packages/core/src/agent/team/managed-collaboration.ts",
         "ManagedTeamCollaboration",
         "",
-        &[
-            concat!(
-                "/** Session-facing adapter; ordinary AgentTeam host APIs and delegation mode",
-                " retain their semantics. */",
-            ),
-        ],
+        &[concat!(
+            "/** Session-facing adapter; ordinary AgentTeam host APIs and delegation mode",
+            " retain their semantics. */",
+        )],
     ),
     (
         "packages/core/src/agent/team/managed-collaboration.ts",
         "ManagedTeamCollaboration",
         "closeMember",
-        &[
-            concat!(
-                "/** Revoke captured tools before closing; address reuse cannot revive an old",
-                " session's board writes. */",
-            ),
-        ],
+        &[concat!(
+            "/** Revoke captured tools before closing; address reuse cannot revive an old",
+            " session's board writes. */",
+        )],
     ),
     (
         "packages/core/src/agent/team/managed-collaboration.ts",
         "ManagedTeamCollaboration",
         "whenMembersIdle",
-        &[
-            "/** Join every commissioned run and every later peer wake, with a stable activity check. */",
-        ],
+        &["/** Join every commissioned run and every later peer wake, with a stable activity check. */"],
     ),
     (
         "packages/core/src/agent/team/managed-collaboration.ts",
         "ManagedTeamCollaboration",
         "runLead",
-        &[
-            concat!(
-                "/** Cancellation may happen before the lead reaches any turn-end hook (for",
-                " example during spawn). */",
-            ),
-        ],
+        &[concat!(
+            "/** Cancellation may happen before the lead reaches any turn-end hook (for",
+            " example during spawn). */",
+        )],
     ),
     (
         "packages/core/src/agent/team/managed-history.ts",
@@ -2475,124 +2231,94 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/agent/tool/pipeline.ts",
         "ToolInterceptor",
         "rewritesArguments",
-        &[
-            concat!(
-                "/** Identify calls whose arguments this policy can rewrite. Permission callbacks",
-                " default to exclusive dispatch. */",
-            ),
-        ],
+        &[concat!(
+            "/** Identify calls whose arguments this policy can rewrite. Permission callbacks",
+            " default to exclusive dispatch. */",
+        )],
     ),
     (
         "packages/core/src/agent/tool/pipeline.ts",
         "DispatchToolCallOptions",
         "onApprovalSettled",
-        &[
-            "/** Called exactly once after an approval wait settles or fails. */",
-        ],
+        &["/** Called exactly once after an approval wait settles or fails. */"],
     ),
     (
         "packages/core/src/agent/tool/pipeline.ts",
         "dispatchAuthorizedToolCall",
         "",
-        &[
-            "/** Body/around stage; this is the only stage the scheduler overlaps. */",
-        ],
+        &["/** Body/around stage; this is the only stage the scheduler overlaps. */"],
     ),
     (
         "packages/core/src/agent/tool/pipeline.ts",
         "dispatchToolCall",
         "",
-        &[
-            "/** Compatibility facade for callers that do not need scheduling. */",
-        ],
+        &["/** Compatibility facade for callers that do not need scheduling. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "",
-        &[
-            "/** Read-only view of a set of tools. */",
-        ],
+        &["/** Read-only view of a set of tools. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "experimentalForRequest",
-        &[
-            "/** Pin schemas and dispatch to one generation for a single request. */",
-        ],
+        &["/** Pin schemas and dispatch to one generation for a single request. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "get",
-        &[
-            "/** Look up a tool, or `undefined` when it is absent from this view. */",
-        ],
+        &["/** Look up a tool, or `undefined` when it is absent from this view. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "has",
-        &[
-            "/** Whether this view exposes a tool by that name. */",
-        ],
+        &["/** Whether this view exposes a tool by that name. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "names",
-        &[
-            "/** Every exposed name, in registration order. */",
-        ],
+        &["/** Every exposed name, in registration order. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "schemas",
-        &[
-            "/** The schemas to send the model — internals stripped. */",
-        ],
+        &["/** The schemas to send the model — internals stripped. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolCatalog",
         "executionMode",
-        &[
-            "/** How a call to this tool may be scheduled. Fail-closed for unknown names. */",
-        ],
+        &["/** How a call to this tool may be scheduled. Fail-closed for unknown names. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolFilter",
         "",
-        &[
-            "/** Which tools a view exposes. */",
-        ],
+        &["/** Which tools a view exposes. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolFilter",
         "allow",
-        &[
-            "/** Expose only these. Omit to start from everything. */",
-        ],
+        &["/** Expose only these. Omit to start from everything. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolFilter",
         "deny",
-        &[
-            "/** Remove these, applied after `allow`. */",
-        ],
+        &["/** Remove these, applied after `allow`. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
         "ToolRegistry",
         "",
-        &[
-            "/** Holds the tools an agent may call. */",
-        ],
+        &["/** Holds the tools an agent may call. */"],
     ),
     (
         "packages/core/src/agent/tool/registry.ts",
@@ -2645,12 +2371,10 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/composition/embedding/definition.ts",
         "defineEmbeddingProviderPlugin",
         "",
-        &[
-            concat!(
-                "/** Create an inert embedding plugin wrapper; setup and cleanup stay deferred to",
-                " activation. */",
-            ),
-        ],
+        &[concat!(
+            "/** Create an inert embedding plugin wrapper; setup and cleanup stay deferred to",
+            " activation. */",
+        )],
     ),
     (
         "packages/core/src/composition/embedding/plugin-types.ts",
@@ -2668,9 +2392,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/composition/exporter/definition.ts",
         "defineObservationExporter",
         "",
-        &[
-            "/** A new frozen execution view, not a resource acquisition or mutation of the caller. */",
-        ],
+        &["/** A new frozen execution view, not a resource acquisition or mutation of the caller. */"],
     ),
     (
         "packages/core/src/composition/lifecycle/types.ts",
@@ -2687,9 +2409,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/core/src/composition/tool-source/definition.ts",
         "defineToolSource",
         "",
-        &[
-            "/** Side-effect-free author helper; the caller's source remains mutable and borrowed. */",
-        ],
+        &["/** Side-effect-free author helper; the caller's source remains mutable and borrowed. */"],
     ),
     (
         "packages/core/src/agent/loop/turn/terminal-answer.ts",
@@ -2803,23 +2523,19 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/decision-adapter/src/validation.ts",
         "validateDecisionResult",
         "",
-        &[
-            concat!(
-                "/** Detached authoritative output; native providers can opt into bounded",
-                " hundredth rounding. */",
-            ),
-        ],
+        &[concat!(
+            "/** Detached authoritative output; native providers can opt into bounded",
+            " hundredth rounding. */",
+        )],
     ),
     (
         "packages/decision-adapter/src/async.ts",
         "abortable",
         "",
-        &[
-            concat!(
-                "/** Settles promptly even if an extension ignores cancellation; observes its",
-                " late rejection. */",
-            ),
-        ],
+        &[concat!(
+            "/** Settles promptly even if an extension ignores cancellation; observes its",
+            " late rejection. */",
+        )],
     ),
     (
         "packages/mcp/src/client/connection.ts",
@@ -2850,17 +2566,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/mcp/src/client/connection.ts",
         "McpClientConnection",
         "connect",
-        &[
-            "/** Connect, negotiate capabilities, and publish the first tool snapshot. */",
-        ],
+        &["/** Connect, negotiate capabilities, and publish the first tool snapshot. */"],
     ),
     (
         "packages/mcp/src/client/connection.ts",
         "McpClientConnection",
         "refreshTools",
-        &[
-            "/** Force a fresh tools/list and atomically replace the published snapshot. */",
-        ],
+        &["/** Force a fresh tools/list and atomically replace the published snapshot. */"],
     ),
     (
         "packages/mcp/src/client/connection.ts",
@@ -2877,9 +2589,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/mcp/src/client/connection.ts",
         "McpClientConnection",
         "close",
-        &[
-            "/** Stop reconnecting, close the live generation, and unregister its tools. */",
-        ],
+        &["/** Stop reconnecting, close the live generation, and unregister its tools. */"],
     ),
     (
         "packages/protocol-anthropic-messages/src/serialize-types.ts",
@@ -2897,9 +2607,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-anthropic-messages/src/protocol.ts",
         "ANTHROPIC_MESSAGES_PROTOCOL_ID",
         "",
-        &[
-            "/** Protocol id, usable as a stable string in configuration. */",
-        ],
+        &["/** Protocol id, usable as a stable string in configuration. */"],
     ),
     (
         "packages/protocol-anthropic-messages/src/protocol.ts",
@@ -2933,9 +2641,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-anthropic-messages/src/protocol.ts",
         "anthropicMessagesProtocol",
         "",
-        &[
-            "/** The Anthropic Messages wire protocol. */",
-        ],
+        &["/** The Anthropic Messages wire protocol. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/wire.ts",
@@ -3031,17 +2737,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ParsedChatCompletionsError",
         "",
-        &[
-            "/** An error body reduced to the two things the mapping needs. */",
-        ],
+        &["/** An error body reduced to the two things the mapping needs. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ParsedChatCompletionsError",
         "detail",
-        &[
-            "/** Provider `code`/`type`/`message` joined, as input to the wording classifiers. */",
-        ],
+        &["/** Provider `code`/`type`/`message` joined, as input to the wording classifiers. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
@@ -3072,41 +2774,31 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ChatCompletionsHttpFailure",
         "",
-        &[
-            "/** Everything known about a non-2xx Chat Completions response. */",
-        ],
+        &["/** Everything known about a non-2xx Chat Completions response. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ChatCompletionsHttpFailure",
         "body",
-        &[
-            "/** The response body as text; empty when it could not be read. */",
-        ],
+        &["/** The response body as text; empty when it could not be read. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ChatCompletionsHttpFailure",
         "headers",
-        &[
-            "/** Response headers, read for `retry-after` and the request id. */",
-        ],
+        &["/** Response headers, read for `retry-after` and the request id. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ChatCompletionsHttpFailure",
         "displayName",
-        &[
-            "/** Name used in the fallback message, e.g. the provider display name. */",
-        ],
+        &["/** Name used in the fallback message, e.g. the provider display name. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
         "ChatCompletionsHttpFailure",
         "url",
-        &[
-            "/** Request URL; its origin is included in the fallback message for diagnosis. */",
-        ],
+        &["/** Request URL; its origin is included in the fallback message for diagnosis. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/errors.ts",
@@ -3174,9 +2866,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-openai-chat-completions/src/protocol.ts",
         "OPENAI_CHAT_COMPLETIONS_PROTOCOL_ID",
         "",
-        &[
-            "/** Protocol id, usable as a stable string in configuration. */",
-        ],
+        &["/** Protocol id, usable as a stable string in configuration. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/protocol.ts",
@@ -3193,9 +2883,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-openai-chat-completions/src/protocol.ts",
         "openAiChatCompletionsProtocol",
         "",
-        &[
-            "/** The OpenAI Chat Completions wire protocol, with default options. */",
-        ],
+        &["/** The OpenAI Chat Completions wire protocol, with default options. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/serialize.ts",
@@ -3214,65 +2902,49 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/protocol-openai-chat-completions/src/translate.ts",
         "jsonAnswerFromReasoning",
         "",
-        &[
-            "/** The reasoning text when it is, in full, a JSON object or array. */",
-        ],
+        &["/** The reasoning text when it is, in full, a JSON object or array. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/translate.ts",
         "ChatCompletionsTranslateOptions",
         "jsonOutput",
-        &[
-            "/** The request asked for JSON output (`outputFormat: json_schema`). */",
-        ],
+        &["/** The request asked for JSON output (`outputFormat: json_schema`). */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/translate.ts",
         "ChatCompletionsTranslateOptions",
         "thinkTags",
-        &[
-            "/** Read a leading `<think>…</think>` in `content` as reasoning. Defaults to true. */",
-        ],
+        &["/** Read a leading `<think>…</think>` in `content` as reasoning. Defaults to true. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/translate.ts",
         "ChatCompletionsTranslateOptions",
         "model",
-        &[
-            "/** Upstream model id, recorded on reasoning blocks for replay decisions. */",
-        ],
+        &["/** Upstream model id, recorded on reasoning blocks for replay decisions. */"],
     ),
     (
         "packages/protocol-openai-chat-completions/src/translate.ts",
         "translateChatCompletionsStream",
         "",
-        &[
-            "/** Translate a single choice while draining trailing usage after its terminal finish. */",
-        ],
+        &["/** Translate a single choice while draining trailing usage after its terminal finish. */"],
     ),
     (
         "packages/protocol-responses/src/protocol.ts",
         "OPENAI_RESPONSES_PROTOCOL_ID",
         "",
-        &[
-            "/** Protocol id, usable as a stable string in configuration. */",
-        ],
+        &["/** Protocol id, usable as a stable string in configuration. */"],
     ),
     (
         "packages/protocol-responses/src/protocol.ts",
         "openAiResponsesProtocol",
         "",
-        &[
-            "/** The OpenAI Responses wire protocol. */",
-        ],
+        &["/** The OpenAI Responses wire protocol. */"],
     ),
     (
         "packages/provider-anthropic/src/adapter.ts",
         "ANTHROPIC_BASE_URL",
         "",
-        &[
-            "/** The Anthropic API base. */",
-        ],
+        &["/** The Anthropic API base. */"],
     ),
     (
         "packages/provider-anthropic/src/adapter.ts",
@@ -3290,20 +2962,16 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-anthropic/src/adapter.ts",
         "AnthropicPluginOptions",
         "routes",
-        &[
-            "/** Registry routes installed by the plugin. Defaults to `['anthropic']`. */",
-        ],
+        &["/** Registry routes installed by the plugin. Defaults to `['anthropic']`. */"],
     ),
     (
         "packages/provider-codex/src/oauth-types.ts",
         "GetCodexTokensOptions",
         "requireVersionedRefresh",
-        &[
-            concat!(
-                "/** Require an atomic credential commit before rotating a grant. Fresh legacy",
-                " credentials can still be read. */",
-            ),
-        ],
+        &[concat!(
+            "/** Require an atomic credential commit before rotating a grant. Fresh legacy",
+            " credentials can still be read. */",
+        )],
     ),
     (
         "packages/provider-codex/src/oauth-device.ts",
@@ -3414,9 +3082,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-copilot/src/dual-protocol.ts",
         "COPILOT_DUAL_PROTOCOL_ID",
         "",
-        &[
-            "/** Protocol id the HTTP layer reports for every Copilot request. */",
-        ],
+        &["/** Protocol id the HTTP layer reports for every Copilot request. */"],
     ),
     (
         "packages/provider-copilot/src/dual-protocol.ts",
@@ -3556,9 +3222,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-copilot/src/adapter-types.ts",
         "CopilotLegacyProviderOptions",
         "authStore",
-        &[
-            "/** Where the credentials live: the read/write variant. */",
-        ],
+        &["/** Where the credentials live: the read/write variant. */"],
     ),
     (
         "packages/provider-copilot/src/adapter.ts",
@@ -3629,17 +3293,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-gemini/src/adapter.ts",
         "GEMINI_BASE_URL",
         "",
-        &[
-            "/** Google Gemini API v1beta base. The protocol appends only `/interactions`. */",
-        ],
+        &["/** Google Gemini API v1beta base. The protocol appends only `/interactions`. */"],
     ),
     (
         "packages/provider-gemini/src/embedding.ts",
         "GEMINI_EMBEDDING_BASE_URL",
         "",
-        &[
-            "/** Google Generative Language API v1beta base; the adapter appends the model path. */",
-        ],
+        &["/** Google Generative Language API v1beta base; the adapter appends the model path. */"],
     ),
     (
         "packages/provider-gemini/src/embedding.ts",
@@ -3731,9 +3391,7 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-http/src/transport/http.ts",
         "redactHeaders",
         "",
-        &[
-            "/** Replace credential-bearing header values, by provenance and by name shape. */",
-        ],
+        &["/** Replace credential-bearing header values, by provenance and by name shape. */"],
     ),
     (
         "packages/provider-http/src/base/http-adapter.ts",
@@ -3800,25 +3458,19 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-http/src/transport/errors.ts",
         "ParsedErrorBody",
         "",
-        &[
-            "/** A provider error body reduced to the two things this SDK needs. */",
-        ],
+        &["/** A provider error body reduced to the two things this SDK needs. */"],
     ),
     (
         "packages/provider-http/src/transport/errors.ts",
         "ParsedErrorBody",
         "message",
-        &[
-            "/** Best human-readable message found, or `undefined` to fall back to the status. */",
-        ],
+        &["/** Best human-readable message found, or `undefined` to fall back to the status. */"],
     ),
     (
         "packages/provider-http/src/transport/errors.ts",
         "ParsedErrorBody",
         "detail",
-        &[
-            "/** Provider `code`/`type`/`message` joined, for the wording classifiers. */",
-        ],
+        &["/** Provider `code`/`type`/`message` joined, for the wording classifiers. */"],
     ),
     (
         "packages/provider-http/src/transport/errors.ts",
@@ -3899,34 +3551,28 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-http/src/configurable/runtime-provider.ts",
         "createRuntimeHttpProvider",
         "",
-        &[
-            concat!(
-                "/** Create the versioned HTTP extension adapter without performing credential or",
-                " network I/O. */",
-            ),
-        ],
+        &[concat!(
+            "/** Create the versioned HTTP extension adapter without performing credential or",
+            " network I/O. */",
+        )],
     ),
     (
         "packages/provider-http/src/transport/credential-refresh.ts",
         "withCredentialRefresh",
         "",
-        &[
-            concat!(
-                "/** Serialize token rotation per login grant while allowing each waiter to",
-                " cancel independently. */",
-            ),
-        ],
+        &[concat!(
+            "/** Serialize token rotation per login grant while allowing each waiter to",
+            " cancel independently. */",
+        )],
     ),
     (
         "packages/provider-http/src/transport/credential-refresh.ts",
         "credentialLoginId",
         "",
-        &[
-            concat!(
-                "/** Bind legacy files to their original grant on first rotation, without storing",
-                " the old refresh token. */",
-            ),
-        ],
+        &[concat!(
+            "/** Bind legacy files to their original grant on first rotation, without storing",
+            " the old refresh token. */",
+        )],
     ),
     (
         "packages/provider-http/src/common/body-merge.ts",
@@ -4005,17 +3651,13 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/provider-http/src/transport/json.ts",
         "isJsonMediaType",
         "",
-        &[
-            "/** True when a `content-type` value names one of {@link JSON_MEDIA_TYPES}. */",
-        ],
+        &["/** True when a `content-type` value names one of {@link JSON_MEDIA_TYPES}. */"],
     ),
     (
         "packages/provider-openai/src/decisions/decode.ts",
         "OPENAI_DECISION_REFUSED",
         "",
-        &[
-            "/** A provider refusal is non-retryable and never becomes a fabricated decision answer. */",
-        ],
+        &["/** A provider refusal is non-retryable and never becomes a fabricated decision answer. */"],
     ),
     (
         "packages/provider-openai/src/embedding.ts",
@@ -4048,25 +3690,19 @@ pub(super) const FACADE_DOCS: &[FacadeDoc] = &[
         "packages/sandbox/src/mode.ts",
         "isSandboxMode",
         "",
-        &[
-            "/** Whether an arbitrary value is one of the known modes. */",
-        ],
+        &["/** Whether an arbitrary value is one of the known modes. */"],
     ),
     (
         "packages/testkit/src/provider/report.ts",
         "ProviderConformanceError",
         "",
-        &[
-            "/** Failure containing the complete support-safe result of a conformance run. */",
-        ],
+        &["/** Failure containing the complete support-safe result of a conformance run. */"],
     ),
     (
         "packages/testkit/src/provider/report.ts",
         "ResolvedConformanceTimeouts",
         "",
-        &[
-            "/** Timeouts every case is run under, after defaults are applied. */",
-        ],
+        &["/** Timeouts every case is run under, after defaults are applied. */"],
     ),
     (
         "packages/testkit/src/provider/embedding/runner.ts",

@@ -1,7 +1,7 @@
 //! Session glue facades: every body is one `agentGlue('sessionSupport', ...)` forward.
 
-use super::shape::{FunctionKind, Invoke, Packet, constant_hooks, forward};
 use super::super::{Binding, Generic, Module, Parameter, Signature, Type, applied, field, link, named};
+use super::shape::{FunctionKind, Invoke, Packet, constant_hooks, forward};
 use crate::render::{Argument, Declaration, Item};
 
 const GLUE: Invoke = Invoke::Local("agentGlue");
@@ -13,7 +13,12 @@ fn retained_types(module: &mut Module, names: &[&str], path: &str) {
 }
 
 fn glue_link(module: &mut Module) {
-    link(module, false, &[Binding::Value("agentGlue")], "../../agent/mode/glue.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("agentGlue")],
+        "../../agent/mode/glue.ts",
+    );
 }
 
 /// `agentGlue('sessionSupport', [operation, ...args], hooks())`.
@@ -71,8 +76,18 @@ impl Declaration for Deferred {
 pub(super) fn rust_host_agent_session_common(module: &mut Module) {
     glue_link(module);
     link(module, false, &[Binding::Value("agentPolicy")], "./agent-policy.ts");
-    link(module, false, &[Binding::Value("systemRandomId")], "../../platform/adapter.ts");
-    link(module, false, &[Binding::Type("ToolDefinition")], "../../agent/tool/definition.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("systemRandomId")],
+        "../../platform/adapter.ts",
+    );
+    link(
+        module,
+        false,
+        &[Binding::Type("ToolDefinition")],
+        "../../agent/tool/definition.ts",
+    );
     link(
         module,
         false,
@@ -125,7 +140,10 @@ pub(super) fn rust_host_agent_session_common(module: &mut Module) {
     session(
         module,
         ("userMessage", FunctionKind::Sync),
-        Signature::new(vec![Parameter::required("input", named("AgentInput"))], named("UserMessage")),
+        Signature::new(
+            vec![Parameter::required("input", named("AgentInput"))],
+            named("UserMessage"),
+        ),
         &[Packet::Operation("userMessage"), Packet::Argument("input")],
     );
     session(
@@ -141,7 +159,12 @@ pub(super) fn rust_host_agent_session_common(module: &mut Module) {
         constraint: None,
         default: None,
     }];
-    session(module, ("deferred", FunctionKind::Sync), deferred, &[Packet::Operation("deferred")]);
+    session(
+        module,
+        ("deferred", FunctionKind::Sync),
+        deferred,
+        &[Packet::Operation("deferred")],
+    );
     let additional = Type::Union(vec![named("ToolCatalog"), readonly_tools(), named("undefined")]);
     session(
         module,
@@ -202,13 +225,21 @@ impl Declaration for DriverAlias {
             input("signal", named("AbortSignal")),
             input("emit", named("Emitter")),
         ];
-        alias("Driver", Type::Callback(inputs, Box::new(applied("Promise", vec![named("void")]))))
+        alias(
+            "Driver",
+            Type::Callback(inputs, Box::new(applied("Promise", vec![named("void")]))),
+        )
     }
 }
 
 pub(super) fn rust_host_agent_hook_run(module: &mut Module) {
     glue_link(module);
-    link(module, false, &[Binding::Value("agentDefinitionTask")], "./agent-definition-task.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("agentDefinitionTask")],
+        "./agent-definition-task.ts",
+    );
     link(module, false, &[Binding::Value("agentPolicy")], "./agent-policy.ts");
     link(
         module,
@@ -226,7 +257,12 @@ pub(super) fn rust_host_agent_hook_run(module: &mut Module) {
         ],
         "./agent-hook-registry.ts",
     );
-    link(module, false, &[Binding::Value("finishWorkerLifecycle")], "../../agent/hooks/adapters.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("finishWorkerLifecycle")],
+        "../../agent/hooks/adapters.ts",
+    );
     link(
         module,
         false,
@@ -286,7 +322,12 @@ pub(super) fn rust_host_agent_session_compaction(module: &mut Module) {
         ],
         "./agent-session-runtime-compaction.ts",
     );
-    link(module, false, &[Binding::Value("agentDefinitionTask")], "./agent-definition-task.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("agentDefinitionTask")],
+        "./agent-definition-task.ts",
+    );
     constant_hooks(
         module,
         "hooks",

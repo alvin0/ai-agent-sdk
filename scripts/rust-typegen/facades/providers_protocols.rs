@@ -166,7 +166,12 @@ fn imports(module: &mut Module, protocol: &Protocol, model_types: bool) {
             "@alvin0/ai-agent-sdk-core/provider",
         );
     }
-    link(module, false, &[Value(protocol.serialize), Value(protocol.body)], "./serialize.ts");
+    link(
+        module,
+        false,
+        &[Value(protocol.serialize), Value(protocol.body)],
+        "./serialize.ts",
+    );
     link(module, false, &[Value(protocol.translate)], "./translate.ts");
     if matches!(protocol.metadata, Metadata::Binding { .. }) {
         link(

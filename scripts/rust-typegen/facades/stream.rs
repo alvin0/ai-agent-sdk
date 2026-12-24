@@ -1,6 +1,4 @@
-use super::{
-    Binding::Value, Body, Function, Module, Parameter, Registry, Signature, applied, link, named,
-};
+use super::{Binding::Value, Body, Function, Module, Parameter, Registry, Signature, applied, link, named};
 use crate::render::{Generic, Type};
 
 pub(super) const OUTPUTS: Registry = &[("packages/core/src/stream/idle-timeout.ts", idle_timeout)];

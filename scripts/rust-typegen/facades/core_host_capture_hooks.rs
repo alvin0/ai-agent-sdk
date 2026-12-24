@@ -1,7 +1,12 @@
 use super::*;
 
 pub(super) fn rust_host_agent_definition(module: &mut Module) {
-    link(module, false, &[Binding::Value("definitionInput")], "./definition-input.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("definitionInput")],
+        "./definition-input.ts",
+    );
     link(module, false, &[Binding::Value("materialize")], "./plain.ts");
     link(
         module,

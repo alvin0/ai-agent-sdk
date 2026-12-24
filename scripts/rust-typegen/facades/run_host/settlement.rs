@@ -35,8 +35,13 @@ pub(super) fn emit(m: &mut Module) {
         ("member", "cancel", "TEAM_CANCELLATION_TIMEOUT"),
         ("team", "dispose", "TEAM_DISPOSE_TIMEOUT"),
     ] {
-        m.line(&format!("export const {subject}Deadline = (name: string, ms: number) =>"));
-        m.line(&format!("  new AgentSdkError(`A2A {subject} '${{name}}' did not {action} within ${{ms}}ms`, {})", quote(code)));
+        m.line(&format!(
+            "export const {subject}Deadline = (name: string, ms: number) =>"
+        ));
+        m.line(&format!(
+            "  new AgentSdkError(`A2A {subject} '${{name}}' did not {action} within ${{ms}}ms`, {})",
+            quote(code)
+        ));
     }
     for &(method, resource, clock) in DEADLINES {
         let subject = match resource {

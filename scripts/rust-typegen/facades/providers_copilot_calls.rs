@@ -37,7 +37,13 @@ pub(super) fn refs(signature: &Signature) -> Vec<Arg> {
 }
 
 /// `requireCopilotRuntime().glue(operation, [params...], hooks) as Result`.
-pub(super) fn bridged(module: &mut Module, (name, docs): (&'static str, Docs), signature: Signature, operation: &'static str, hooks: &'static str) {
+pub(super) fn bridged(
+    module: &mut Module,
+    (name, docs): (&'static str, Docs),
+    signature: Signature,
+    operation: &'static str,
+    hooks: &'static str,
+) {
     let args = refs(&signature);
     Call {
         name,
@@ -52,7 +58,13 @@ pub(super) fn bridged(module: &mut Module, (name, docs): (&'static str, Docs), s
 }
 
 /// `requireCopilotRuntime().glue('copilotSurface', [action, [params...]], hooks) as Result`.
-pub(super) fn surface(module: &mut Module, (name, docs): (&'static str, Docs), signature: Signature, action: &'static str, hooks: &'static str) {
+pub(super) fn surface(
+    module: &mut Module,
+    (name, docs): (&'static str, Docs),
+    signature: Signature,
+    action: &'static str,
+    hooks: &'static str,
+) {
     let args = refs(&signature);
     Call {
         name,
@@ -74,7 +86,19 @@ pub(super) fn editor_headers(module: &mut Module) {
     emit_hooks(module, "hooks", &[Hook::Value("copilotPolicy")]);
     surface(
         module,
-        ("resolveCopilotEditorHeaders", &["Resolve each editor header from the override first and the exported default", "second.", "", "Per field rather than per object: an override of one header leaves the other at", "its default instead of dropping it, because a dropped editor header is an HTTP", "400 (Requirement 2.4).", "@param headers - the caller's overrides, when they set any.", "@returns both header values, neither of them empty."]),
+        (
+            "resolveCopilotEditorHeaders",
+            &[
+                "Resolve each editor header from the override first and the exported default",
+                "second.",
+                "",
+                "Per field rather than per object: an override of one header leaves the other at",
+                "its default instead of dropping it, because a dropped editor header is an HTTP",
+                "400 (Requirement 2.4).",
+                "@param headers - the caller's overrides, when they set any.",
+                "@returns both header values, neither of them empty.",
+            ],
+        ),
         Signature::new(
             vec![Parameter::required("headers", optional("CopilotEditorHeaders"))],
             named("ResolvedCopilotEditorHeaders"),
@@ -93,7 +117,13 @@ fn local_glue(module: &mut Module, name: &str, operation: &str) {
 }
 
 /// `return local(action, [params...])`, with no cast: the local forwarder is generic.
-fn local(module: &mut Module, (name, docs): (&'static str, Docs), signature: Signature, (target, action): (&'static str, &'static str), asynchronous: bool) {
+fn local(
+    module: &mut Module,
+    (name, docs): (&'static str, Docs),
+    signature: Signature,
+    (target, action): (&'static str, &'static str),
+    asynchronous: bool,
+) {
     let args = refs(&signature);
     let call = Call {
         name,
@@ -116,15 +146,29 @@ fn http_options() -> Parameter {
 }
 
 pub(super) fn common_http(module: &mut Module) {
-    link(module, false, &[Value("copilotPolicy"), Value("requireCopilotRuntime")], "../runtime.ts");
     link(
         module,
         false,
-        &[Value("AgentSdkError"), Value("MODEL_ERROR_CODES"), Value("waitForSettlement")],
+        &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
+        "../runtime.ts",
+    );
+    link(
+        module,
+        false,
+        &[
+            Value("AgentSdkError"),
+            Value("MODEL_ERROR_CODES"),
+            Value("waitForSettlement"),
+        ],
         "@alvin0/ai-agent-sdk-core",
     );
     link(module, false, &[Type("CopilotHttpOperation")], "./no-follow.ts");
-    link(module, false, &[Value("copilotFetchTask"), Value("readResponseThroughBridge")], "./bridge-http.ts");
+    link(
+        module,
+        false,
+        &[Value("copilotFetchTask"), Value("readResponseThroughBridge")],
+        "./bridge-http.ts",
+    );
     super::copilot_types::http_constants(module);
     crate::companions::provider_copilot::common_http::emit_0(module);
     emit_hooks(
@@ -143,10 +187,16 @@ pub(super) fn common_http(module: &mut Module) {
     );
     module.line("export { hooks as httpHooks }");
     local_glue(module, "http", "copilotHttp");
-    let insecure = applied("Pick", vec![named("CopilotHttpOptions"), literal("allowInsecureIssuer")]);
+    let insecure = applied(
+        "Pick",
+        vec![named("CopilotHttpOptions"), literal("allowInsecureIssuer")],
+    );
     local(
         module,
-        ("issuerOf", &["Validate and pin an origin before any credentials can be attached to a request."]),
+        (
+            "issuerOf",
+            &["Validate and pin an origin before any credentials can be attached to a request."],
+        ),
         Signature::new(
             vec![
                 Parameter::required("field", named("CopilotOriginField")),
@@ -174,7 +224,10 @@ pub(super) fn common_http(module: &mut Module) {
     );
     local(
         module,
-        ("copilotFetch", &["Dispatch a request using the origin pin, no-follow policy, and deadline."]),
+        (
+            "copilotFetch",
+            &["Dispatch a request using the origin pin, no-follow policy, and deadline."],
+        ),
         Signature::new(
             vec![Parameter::required("request", named("CopilotRequest")), http_options()],
             promise(named("Response")),
@@ -184,7 +237,10 @@ pub(super) fn common_http(module: &mut Module) {
     );
     local(
         module,
-        ("readCopilotResponseText", &["Read a body within the configured byte and chunk limits."]),
+        (
+            "readCopilotResponseText",
+            &["Read a body within the configured byte and chunk limits."],
+        ),
         Signature::new(
             vec![Parameter::required("response", named("Response")), http_options()],
             promise(named("string")),
@@ -256,7 +312,11 @@ fn packed(module: &mut Module, name: &'static str, signature: Signature, operati
         docs: &[],
         signature,
         target: RUNTIME,
-        args: vec![Arg::Text(operation), Arg::Array(vec![Arg::Array(args)]), Arg::Ref("copilotContext()")],
+        args: vec![
+            Arg::Text(operation),
+            Arg::Array(vec![Arg::Array(args)]),
+            Arg::Ref("copilotContext()"),
+        ],
         cast: true,
         returns: true,
     }
@@ -267,10 +327,19 @@ pub(super) fn bridge_http(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("copilotContext"), Value("requireCopilotRuntime"), Type("runCopilotTask")],
+        &[
+            Value("copilotContext"),
+            Value("requireCopilotRuntime"),
+            Type("runCopilotTask"),
+        ],
         "../runtime.ts",
     );
-    link(module, false, &[Type("CopilotHttpOptions"), Type("CopilotRequest")], "./http.ts");
+    link(
+        module,
+        false,
+        &[Type("CopilotHttpOptions"), Type("CopilotRequest")],
+        "./http.ts",
+    );
     let mut task = Signature::new(
         vec![
             Parameter::required("request", named("CopilotRequest")),
@@ -317,7 +386,11 @@ pub(super) fn bridge_http(module: &mut Module) {
             vec![
                 Parameter::required("response", named("Response")),
                 Parameter::defaulted("options", named("CopilotHttpOptions"), DefaultValue::EmptyObject),
-                Parameter::defaulted("mode", union(vec![literal("read"), literal("readError")]), DefaultValue::Text("read")),
+                Parameter::defaulted(
+                    "mode",
+                    union(vec![literal("read"), literal("readError")]),
+                    DefaultValue::Text("read"),
+                ),
             ],
             promise(named("string")),
         ),
@@ -326,8 +399,18 @@ pub(super) fn bridge_http(module: &mut Module) {
 }
 
 pub(super) fn dual_protocol(module: &mut Module) {
-    link(module, false, &[Type("ChatCompletionsDialect")], "@alvin0/ai-agent-sdk-protocol-openai-chat-completions");
-    link(module, false, &[Type("ResponsesDialect")], "@alvin0/ai-agent-sdk-protocol-responses");
+    link(
+        module,
+        false,
+        &[Type("ChatCompletionsDialect")],
+        "@alvin0/ai-agent-sdk-protocol-openai-chat-completions",
+    );
+    link(
+        module,
+        false,
+        &[Type("ResponsesDialect")],
+        "@alvin0/ai-agent-sdk-protocol-responses",
+    );
     link(
         module,
         false,
@@ -340,7 +423,12 @@ pub(super) fn dual_protocol(module: &mut Module) {
         ],
         "@alvin0/ai-agent-sdk-provider-http",
     );
-    link(module, false, &[Type("CopilotEndpointDecision"), Type("CopilotEndpointRouter")], "./router.ts");
+    link(
+        module,
+        false,
+        &[Type("CopilotEndpointDecision"), Type("CopilotEndpointRouter")],
+        "./router.ts",
+    );
     link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
     super::copilot_types::dual_protocol_id(module);
     crate::companions::provider_copilot::dual_protocol::emit_0(module);
@@ -413,7 +501,12 @@ pub(super) fn exported_hooks(module: &mut Module, name: &str, hooks: &[Hook]) {
 }
 
 pub(super) fn token_cache(module: &mut Module) {
-    link(module, false, &[Value("observeCredentialOperation")], "@alvin0/ai-agent-sdk-provider-http");
+    link(
+        module,
+        false,
+        &[Value("observeCredentialOperation")],
+        "@alvin0/ai-agent-sdk-provider-http",
+    );
     link(module, false, &[Value("COPILOT_TOKEN_EXCHANGE_MARGIN_MS")], "./auth.ts");
     link(
         module,
@@ -423,8 +516,22 @@ pub(super) fn token_cache(module: &mut Module) {
     );
     link(module, false, &[Value("exchangeHooks")], "./exchange-operation.ts");
     link(module, false, &[Value("COPILOT_PROVIDER_ID")], "./exchange-types.ts");
-    link(module, false, &[Type("CopilotTokenCache"), Type("CopilotTokenCacheOptions")], "./exchange-types.ts");
-    link(module, false, &[Value("requireCopilotRuntime"), Value("runCopilotTask"), Value("copilotPolicy")], "./runtime.ts");
+    link(
+        module,
+        false,
+        &[Type("CopilotTokenCache"), Type("CopilotTokenCacheOptions")],
+        "./exchange-types.ts",
+    );
+    link(
+        module,
+        false,
+        &[
+            Value("requireCopilotRuntime"),
+            Value("runCopilotTask"),
+            Value("copilotPolicy"),
+        ],
+        "./runtime.ts",
+    );
     exported_hooks(
         module,
         "copilotTokenCacheHooks",
@@ -441,9 +548,16 @@ pub(super) fn token_cache(module: &mut Module) {
     );
     bridged(
         module,
-        ("createCopilotTokenCache", &["Share pending exchanges for the same credential. Each caller can cancel its own wait."]),
+        (
+            "createCopilotTokenCache",
+            &["Share pending exchanges for the same credential. Each caller can cancel its own wait."],
+        ),
         Signature::new(
-            vec![Parameter::defaulted("options", named("CopilotTokenCacheOptions"), DefaultValue::EmptyObject)],
+            vec![Parameter::defaulted(
+                "options",
+                named("CopilotTokenCacheOptions"),
+                DefaultValue::EmptyObject,
+            )],
             named("CopilotTokenCache"),
         ),
         "copilotTokenCache",
@@ -469,17 +583,32 @@ pub(super) fn store_capture(module: &mut Module) {
         &[Value("AgentSdkError"), Value("CREDENTIAL_CAPABILITY_API_VERSION")],
         "@alvin0/ai-agent-sdk-core/provider",
     );
-    link(module, false, &[Type("CopilotAuthStore"), Type("CopilotCredentialStore")], "./store-types.ts");
+    link(
+        module,
+        false,
+        &[Type("CopilotAuthStore"), Type("CopilotCredentialStore")],
+        "./store-types.ts",
+    );
     module.item::<super::copilot_types::CapturedStore>();
     exported_hooks(
         module,
         "copilotStoreHooks",
-        &[Hook::Value("AgentSdkError"), Hook::Value("CREDENTIAL_CAPABILITY_API_VERSION"), Hook::Alias("plainData", "() => requireCopilotRuntime().plainData")],
+        &[
+            Hook::Value("AgentSdkError"),
+            Hook::Value("CREDENTIAL_CAPABILITY_API_VERSION"),
+            Hook::Alias("plainData", "() => requireCopilotRuntime().plainData"),
+        ],
     );
     bridged(
         module,
-        ("captureCopilotStore", &["Capture store identity and methods without invoking accessors or doing storage I/O."]),
-        Signature::new(vec![Parameter::required("value", named("unknown"))], named("CapturedCopilotStore")),
+        (
+            "captureCopilotStore",
+            &["Capture store identity and methods without invoking accessors or doing storage I/O."],
+        ),
+        Signature::new(
+            vec![Parameter::required("value", named("unknown"))],
+            named("CapturedCopilotStore"),
+        ),
         "copilotStore",
         "copilotStoreHooks",
     );
@@ -489,16 +618,46 @@ pub(super) fn catalog_options(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("copilotPolicy"), Value("encodeNumber"), Value("projectCopilotOptions"), Value("requireCopilotRuntime")],
+        &[
+            Value("copilotPolicy"),
+            Value("encodeNumber"),
+            Value("projectCopilotOptions"),
+            Value("requireCopilotRuntime"),
+        ],
         "./runtime.ts",
     );
-    link(module, false, &[Type("CopilotCatalogLimits"), Type("CopilotCatalogOptions")], "./catalog-types.ts");
-    super::super::hooks(module, "hooks", &["copilotPolicy", "encodeNumber", "projectCopilotOptions"]);
+    link(
+        module,
+        false,
+        &[Type("CopilotCatalogLimits"), Type("CopilotCatalogOptions")],
+        "./catalog-types.ts",
+    );
+    super::super::hooks(
+        module,
+        "hooks",
+        &["copilotPolicy", "encodeNumber", "projectCopilotOptions"],
+    );
     surface(
         module,
-        ("resolveCopilotCatalogLimits", &["Resolve the per-read bounds, rejecting a value that cannot bound anything.", "", "Validation happens here rather than at the read, so a `0` or a `NaN` in the", "configuration is a construction-time error instead of a silently disabled limit", "discovered under load (Requirement 8.2).", "@param options - the caller's catalog options.", "@returns the four resolved bounds plus the insecure-HTTP opt-in.", "@throws RangeError when a configured bound is not a positive safe integer."]),
+        (
+            "resolveCopilotCatalogLimits",
+            &[
+                "Resolve the per-read bounds, rejecting a value that cannot bound anything.",
+                "",
+                "Validation happens here rather than at the read, so a `0` or a `NaN` in the",
+                "configuration is a construction-time error instead of a silently disabled limit",
+                "discovered under load (Requirement 8.2).",
+                "@param options - the caller's catalog options.",
+                "@returns the four resolved bounds plus the insecure-HTTP opt-in.",
+                "@throws RangeError when a configured bound is not a positive safe integer.",
+            ],
+        ),
         Signature::new(
-            vec![Parameter::defaulted("options", named("CopilotCatalogOptions"), DefaultValue::EmptyObject)],
+            vec![Parameter::defaulted(
+                "options",
+                named("CopilotCatalogOptions"),
+                DefaultValue::EmptyObject,
+            )],
             named("CopilotCatalogLimits"),
         ),
         "catalogLimits",
@@ -506,9 +665,24 @@ pub(super) fn catalog_options(module: &mut Module) {
     );
     surface(
         module,
-        ("copilotCatalogCacheOptions", &["Forward the three cache-policy options, and only the ones that were set.", "", "A conditional spread rather than defaults: `provider-http` owns catalog caching,", "and a default written here would override the runtime's own without anyone", "asking for it (Requirement 8.7).", "@param options - the caller's catalog options.", "@returns an object carrying only the cache options the caller supplied."]),
+        (
+            "copilotCatalogCacheOptions",
+            &[
+                "Forward the three cache-policy options, and only the ones that were set.",
+                "",
+                "A conditional spread rather than defaults: `provider-http` owns catalog caching,",
+                "and a default written here would override the runtime's own without anyone",
+                "asking for it (Requirement 8.7).",
+                "@param options - the caller's catalog options.",
+                "@returns an object carrying only the cache options the caller supplied.",
+            ],
+        ),
         Signature::new(
-            vec![Parameter::defaulted("options", named("CopilotCatalogOptions"), DefaultValue::EmptyObject)],
+            vec![Parameter::defaulted(
+                "options",
+                named("CopilotCatalogOptions"),
+                DefaultValue::EmptyObject,
+            )],
             Ty::Object(vec![
                 super::super::field("catalogTtlMs", named("number"), true, true, &[]),
                 super::super::field("catalogStaleTtlMs", named("number"), true, true, &[]),
@@ -521,7 +695,16 @@ pub(super) fn catalog_options(module: &mut Module) {
 }
 
 pub(super) fn exchange_response(module: &mut Module) {
-    link(module, false, &[Value("copilotPolicy"), Value("rehydrate"), Value("requireCopilotRuntime")], "./runtime.ts");
+    link(
+        module,
+        false,
+        &[
+            Value("copilotPolicy"),
+            Value("rehydrate"),
+            Value("requireCopilotRuntime"),
+        ],
+        "./runtime.ts",
+    );
     link(module, false, &[Type("CopilotApiToken")], "./exchange-types.ts");
     super::super::hooks(module, "hooks", &["copilotPolicy", "rehydrate"]);
     surface(
@@ -543,7 +726,11 @@ pub(super) fn oauth_errors(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("CopilotDeviceLoginError"), Value("credentialFailure"), Type("CopilotDeviceLoginReason")],
+        &[
+            Value("CopilotDeviceLoginError"),
+            Value("credentialFailure"),
+            Type("CopilotDeviceLoginReason"),
+        ],
         "./errors.ts",
     );
     link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
@@ -568,7 +755,11 @@ pub(super) fn oauth_errors(module: &mut Module) {
             docs: &[],
             signature,
             target: RUNTIME,
-            args: vec![Arg::Text("copilotSurface"), Arg::Array(vec![Arg::Text(action), Arg::Array(args)]), factory()],
+            args: vec![
+                Arg::Text("copilotSurface"),
+                Arg::Array(vec![Arg::Text(action), Arg::Array(args)]),
+                factory(),
+            ],
             cast: true,
             returns: true,
         }

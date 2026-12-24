@@ -1,7 +1,5 @@
 use super::runtime::sdk_glue;
-use super::shapes::{
-    Argument, Capability, Dispatch, Forward, Hooks, Packet, Parameter, ResultShape, Signature, hooks,
-};
+use super::shapes::{Argument, Capability, Dispatch, Forward, Hooks, Packet, Parameter, ResultShape, Signature, hooks};
 use crate::facades::{
     Binding::{Type, Value},
     DefaultValue, Docs, Module, applied, export_string, field, link, named,
@@ -49,7 +47,10 @@ fn core(module: &mut Module) {
 
 fn bridge(module: &mut Module, capabilities: &[&'static str]) {
     sdk_glue(module, PACKAGE, false, false);
-    let fields = capabilities.iter().map(|name| Capability::Binding(name)).collect::<Vec<_>>();
+    let fields = capabilities
+        .iter()
+        .map(|name| Capability::Binding(name))
+        .collect::<Vec<_>>();
     hooks(module, "hooks", &fields);
 }
 
@@ -63,7 +64,12 @@ const TOOL_HOOKS: [&str; 6] = [
 ];
 
 fn tool_runtime(module: &mut Module) {
-    link(module, false, &[Value("callCodeMode"), Value("runCodeMode")], "./runtime.ts");
+    link(
+        module,
+        false,
+        &[Value("callCodeMode"), Value("runCodeMode")],
+        "./runtime.ts",
+    );
     link(module, false, &[Value("renderCodeModeTypes")], "./render-types.ts");
 }
 
@@ -97,8 +103,20 @@ impl Declaration for ToolOptions {
                 ),
                 field("description", named("string"), true, true, &[]),
                 field("types", TsType::Literal("false".into()), true, true, &[]),
-                field("limits", applied("Partial", vec![named("CodeModeLimits")]), true, true, &[]),
-                field("prelude", named("string"), true, true, &["Host-supplied code run before the model's code."]),
+                field(
+                    "limits",
+                    applied("Partial", vec![named("CodeModeLimits")]),
+                    true,
+                    true,
+                    &[],
+                ),
+                field(
+                    "prelude",
+                    named("string"),
+                    true,
+                    true,
+                    &["Host-supplied code run before the model's code."],
+                ),
             ],
         }
     }
@@ -118,7 +136,12 @@ pub(super) fn tool(module: &mut Module) {
         AGENT,
     );
     tool_runtime(module);
-    link(module, false, &[Type("CodeModeExecutor"), Type("CodeModeLimits")], "./types.ts");
+    link(
+        module,
+        false,
+        &[Type("CodeModeExecutor"), Type("CodeModeLimits")],
+        "./types.ts",
+    );
     export_string(module, "DEFAULT_CODE_MODE_TOOL_NAME", "run_code");
     module.item::<ToolOptions>();
     bridge(module, &TOOL_HOOKS);
@@ -230,12 +253,21 @@ pub(super) fn output(module: &mut Module) {
                 Parameter::required("port", named("CodeModeBridge")),
                 Parameter::required(
                     "catalog",
-                    TsType::Array(Box::new(object(vec![field("name", named("string"), true, false, &[])])), true),
+                    TsType::Array(
+                        Box::new(object(vec![field("name", named("string"), true, false, &[])])),
+                        true,
+                    ),
                 ),
             ],
             object(vec![
                 field("bridge", named("CodeModeBridge"), false, false, &[]),
-                field("counts", applied("Map", vec![named("UsageKey"), named("Count")]), false, false, &[]),
+                field(
+                    "counts",
+                    applied("Map", vec![named("UsageKey"), named("Count")]),
+                    false,
+                    false,
+                    &[],
+                ),
             ]),
         ),
         ("codeModeCountedBridge", vec![]),
@@ -252,7 +284,11 @@ pub(super) fn provider(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("defineTool"), Value("experimentalNestedToolPort"), Value("ToolError")],
+        &[
+            Value("defineTool"),
+            Value("experimentalNestedToolPort"),
+            Value("ToolError"),
+        ],
         AGENT,
     );
     tool_runtime(module);
@@ -260,9 +296,15 @@ pub(super) fn provider(module: &mut Module) {
     bridge(module, &TOOL_HOOKS);
     forward(
         module,
-        ("codeMode", &["Supply shared executor infrastructure to a runtime or a single agent."]),
+        (
+            "codeMode",
+            &["Supply shared executor infrastructure to a runtime or a single agent."],
+        ),
         Signature::new(
-            vec![Parameter::required("options", picked(&["executor", "limits", "prelude", "types"]))],
+            vec![Parameter::required(
+                "options",
+                picked(&["executor", "limits", "prelude", "types"]),
+            )],
             named("ExperimentalCodeModeProvider"),
         ),
         ("codeModeProvider", vec![]),
@@ -300,7 +342,12 @@ pub(super) fn mcp(module: &mut Module) {
         ],
         TOOLS,
     );
-    link(module, false, &[Value("defineTool"), Value("experimentalNestedToolPort")], AGENT);
+    link(
+        module,
+        false,
+        &[Value("defineTool"), Value("experimentalNestedToolPort")],
+        AGENT,
+    );
     tool_runtime(module);
     link(module, false, &[Type("CodeModeToolOptions")], "./tool.ts");
     module.item::<McpOptions>();

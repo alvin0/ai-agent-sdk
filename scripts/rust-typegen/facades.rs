@@ -5,12 +5,11 @@ use crate::render::{Docs, Generic, Module, Type, docs, quote};
 mod abstract_shape;
 mod barrels;
 mod class_shapes;
+mod clock_effect;
 mod companions;
 mod constants_shape;
 mod core_barrel;
 mod core_host;
-mod clock_effect;
-mod run_host;
 mod decision_shape;
 mod embedding;
 mod endpoint_shape;
@@ -20,6 +19,7 @@ mod openai;
 mod openai_handles;
 mod provider_bridge;
 mod providers;
+mod run_host;
 mod runtime_shape;
 mod sandbox_node;
 mod stream;
@@ -42,7 +42,11 @@ pub(super) fn write(directory: &Path, start: usize, manifest: &mut String) -> io
     let outputs = [
         barrels::OUTPUTS,
         include!("facades/core_agent.rs"),
-        { #[path = "facades/core_leaf.rs"] mod core_leaf; core_leaf::OUTPUTS },
+        {
+            #[path = "facades/core_leaf.rs"]
+            mod core_leaf;
+            core_leaf::OUTPUTS
+        },
         include!("facades/core_composition.rs"),
         core_host::OUTPUTS,
         run_host::OUTPUTS,
@@ -67,7 +71,10 @@ pub(super) fn write(directory: &Path, start: usize, manifest: &mut String) -> io
                 "runtime facade syntax exceptions are forbidden",
             ));
         }
-        std::fs::write(directory.join(index.to_string()), doc_overlay::apply(path, module.finish()))?;
+        std::fs::write(
+            directory.join(index.to_string()),
+            doc_overlay::apply(path, module.finish()),
+        )?;
         manifest.push_str(&format!("facade {path}\n"));
         emitted += 1;
     }
@@ -163,7 +170,11 @@ impl Signature {
                     Some(DefaultValue::Text(value)) => format!(" = {}", quote(value)),
                     Some(DefaultValue::Ref(name)) => format!(" = {name}"),
                 };
-                let annotation = if ty.is_empty() { String::new() } else { format!(": {ty}") };
+                let annotation = if ty.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {ty}")
+                };
                 format!("{rest}{}{optional}{annotation}{default}", parameter.name)
             })
             .collect::<Vec<_>>()
@@ -306,7 +317,9 @@ impl Function {
                 let fallback = if fresh_empty { " ?? Object.freeze([])" } else { "" };
                 format!("return {table}[{args}]{fallback}")
             }
-            Body::Snapshot {entry,operation} => format!("return {entry}({}, [captureOptions({args})], hooks)", quote(operation)),
+            Body::Snapshot { entry, operation } => {
+                format!("return {entry}({}, [captureOptions({args})], hooks)", quote(operation))
+            }
             Body::DirectOperation { entry, operation } => format!("return {entry}({}, {args})", quote(operation)),
             Body::AsyncGlue {
                 entry,

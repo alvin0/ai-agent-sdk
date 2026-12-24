@@ -9,12 +9,24 @@ pub(super) enum Clock {
 
 pub(super) fn emit(module: &mut Module, clock: Clock) {
     let (signature, source, reason, optional) = match clock {
-        Clock::Host => ("export function waitForTimer(ms: number, signal: AbortSignal, unref: boolean)", "globalThis.", "signal.reason", ""),
-        Clock::Device => ("export function sleep(ms: number, signal: AbortSignal | undefined, timer: CopilotTimer)", "timer.", "deviceAborted()", "?"),
+        Clock::Host => (
+            "export function waitForTimer(ms: number, signal: AbortSignal, unref: boolean)",
+            "globalThis.",
+            "signal.reason",
+            "",
+        ),
+        Clock::Device => (
+            "export function sleep(ms: number, signal: AbortSignal | undefined, timer: CopilotTimer)",
+            "timer.",
+            "deviceAborted()",
+            "?",
+        ),
     };
     module.line(&format!("{signature}: Promise<void> {{"));
     if matches!(clock, Clock::Device) {
-        module.line(&format!("  if (signal?.aborted === true) return Promise.reject({reason})"));
+        module.line(&format!(
+            "  if (signal?.aborted === true) return Promise.reject({reason})"
+        ));
     }
     module.line("  return new Promise<void>((resolve, reject) => {");
     module.line("    const abort = () => {");

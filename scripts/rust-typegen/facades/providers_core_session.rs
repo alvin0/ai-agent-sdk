@@ -197,8 +197,18 @@ pub(super) fn agent_session(module: &mut Module) {
   initialize(definition: AgentSession['definition'], options: AgentSessionOptions): void; restore(options: AgentResumeSessionOptions): void
 }
 type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessionOptions) => AgentSession, AgentSession['definition'], AgentResumeSessionOptions, (session: AgentSession) => void]): AgentSession }");
-    link(module, false, &[Value("createSessionReceiver")], "./session-receiver.ts");
-    link(module, false, &[Value("installHandleMethods")], "./bind-handle-methods.ts");
+    link(
+        module,
+        false,
+        &[Value("createSessionReceiver")],
+        "./session-receiver.ts",
+    );
+    link(
+        module,
+        false,
+        &[Value("installHandleMethods")],
+        "./bind-handle-methods.ts",
+    );
     session_projections(module);
     hooks(
         module,
@@ -259,19 +269,29 @@ export const resumeAgentSession = (...args: Parameters<Factory['resume']>[0]) =>
 // the receiver must observe later replacements, including a reset.
 fn session_projections(module: &mut Module) {
     let owner = [
-        ("lifecycle", "lifecycle"), ("definition", "definition"), ("options", "options"),
-        ("runtimeLimits", "runtimeLimits"), ("currentHistory", "currentHistory"),
+        ("lifecycle", "lifecycle"),
+        ("definition", "definition"),
+        ("options", "options"),
+        ("runtimeLimits", "runtimeLimits"),
+        ("currentHistory", "currentHistory"),
         ("currentConversationId", "currentConversationId"),
-        ("activeAdditionalInstructions", "activeAdditionalInstructions"), ("history", "currentHistory"),
+        ("activeAdditionalInstructions", "activeAdditionalInstructions"),
+        ("history", "currentHistory"),
     ];
-    let local = [("memory", "currentMemory"), ("skills", "skillCatalog"), ("isRunning", "active")];
+    let local = [
+        ("memory", "currentMemory"),
+        ("skills", "skillCatalog"),
+        ("isRunning", "active"),
+    ];
     module.line("const sessionPrototype = Object.defineProperties({}, {");
     for (source, ty, fields) in [
         ("this.owner", "{ owner: AgentSession }", owner.as_slice()),
         ("this", "Record<string, unknown>", local.as_slice()),
     ] {
         for (name, field) in fields {
-            module.line(&format!("  {name}: {{ configurable: true, get(this: {ty}) {{ return {source}.{field} }} }},"));
+            module.line(&format!(
+                "  {name}: {{ configurable: true, get(this: {ty}) {{ return {source}.{field} }} }},"
+            ));
         }
     }
     module.line("})");

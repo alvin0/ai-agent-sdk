@@ -13,9 +13,19 @@ impl Schema<27> for () {
             generic: vec![],
             bases: vec![],
             members: vec![
-                member("catalogPacket", Type::Callback(vec![
-                    argument("operation", named("string"),false,false),argument("input",named("string"),false,false),
-                ], Box::new(named("string"))),false, MemberFormat::Method, &[]),
+                member(
+                    "catalogPacket",
+                    Type::Callback(
+                        vec![
+                            argument("operation", named("string"), false, false),
+                            argument("input", named("string"), false, false),
+                        ],
+                        Box::new(named("string")),
+                    ),
+                    false,
+                    MemberFormat::Method,
+                    &[],
+                ),
                 member(
                     "modelDefaultOutput",
                     Type::Callback(
@@ -208,29 +218,38 @@ impl Schema<29> for () {
                 ),
                 member(
                     "composeSessionSystem",
-                    Type::Callback(vec![
-                        argument("base", named("string"), false, false),
-                        argument("mode", named("string"), false, false),
-                        argument("commentary", named("string"), false, false),
-                        argument("overlay", named("string"), true, false),
-                    ], Box::new(named("string"))),
-                    false, MemberFormat::Method, &[],
+                    Type::Callback(
+                        vec![
+                            argument("base", named("string"), false, false),
+                            argument("mode", named("string"), false, false),
+                            argument("commentary", named("string"), false, false),
+                            argument("overlay", named("string"), true, false),
+                        ],
+                        Box::new(named("string")),
+                    ),
+                    false,
+                    MemberFormat::Method,
+                    &[],
                 ),
                 member(
                     "admitSessionEntry",
                     Type::Callback(
-                        vec![argument("packet",named("string"),false,false)],
+                        vec![argument("packet", named("string"), false, false)],
                         Box::new(named("string")),
                     ),
-                    false, MemberFormat::Method, &[],
+                    false,
+                    MemberFormat::Method,
+                    &[],
                 ),
                 member(
                     "sessionHost",
                     Type::Callback(
-                        vec![argument("packet",named("string"),false,false)],
+                        vec![argument("packet", named("string"), false, false)],
                         Box::new(named("string")),
                     ),
-                    false, MemberFormat::Method, &[],
+                    false,
+                    MemberFormat::Method,
+                    &[],
                 ),
                 member(
                     "admitRunGuards",

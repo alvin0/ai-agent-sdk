@@ -21,11 +21,7 @@ impl Module {
     }
 
     pub fn import(&mut self, head: &str, names: &[&str], path: &str) {
-        self.line(&format!(
-            "{head} {{ {} }} from {}",
-            names.join(", "),
-            quote(path)
-        ));
+        self.line(&format!("{head} {{ {} }} from {}", names.join(", "), quote(path)));
     }
 
     pub fn link(&mut self, head: &str, names: &[&str], path: Option<&str>) {

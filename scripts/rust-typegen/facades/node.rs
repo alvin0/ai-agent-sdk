@@ -21,9 +21,9 @@ mod auth_http2_pool;
 mod auth_loopback;
 mod auth_stores;
 mod barrels;
-mod code_mode_surface;
 #[path = "node_classes.rs"]
 mod classes;
+mod code_mode_surface;
 mod hook_command;
 mod hook_protocol;
 mod hook_surface;

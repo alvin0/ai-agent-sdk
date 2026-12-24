@@ -31,8 +31,17 @@ impl Declaration for McpServerBridge {
             generic: vec![],
             bases: vec![],
             members: vec![
-                method("frame", vec![arg("packet",named("string")),arg("limit",named("number")),arg("output",named("boolean"))], named("string"),false),
-                method("project", vec![arg("packet",named("string"))], named("string"),false),
+                method(
+                    "frame",
+                    vec![
+                        arg("packet", named("string")),
+                        arg("limit", named("number")),
+                        arg("output", named("boolean")),
+                    ],
+                    named("string"),
+                    false,
+                ),
+                method("project", vec![arg("packet", named("string"))], named("string"), false),
                 method("jsonDescriptorFacts", vec![input()], named("number"), true),
                 method(
                     "glue",

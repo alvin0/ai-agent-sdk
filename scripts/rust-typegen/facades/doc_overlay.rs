@@ -4,9 +4,27 @@
 mod public_docs;
 
 const PREFIXES: [&str; 5] = ["export ", "declare ", "default ", "abstract ", "async "];
-const KINDS: [&str; 8] = ["class ", "interface ", "function* ", "function ", "const ", "let ", "type ", "enum "];
+const KINDS: [&str; 8] = [
+    "class ",
+    "interface ",
+    "function* ",
+    "function ",
+    "const ",
+    "let ",
+    "type ",
+    "enum ",
+];
 const MODIFIERS: [&str; 11] = [
-    "readonly ", "abstract ", "static ", "protected ", "private ", "public ", "override ", "async ", "get ", "set ",
+    "readonly ",
+    "abstract ",
+    "static ",
+    "protected ",
+    "private ",
+    "public ",
+    "override ",
+    "async ",
+    "get ",
+    "set ",
     "declare ",
 ];
 
@@ -20,7 +38,11 @@ pub(super) fn apply(path: &str, text: String) -> String {
         let Some(start) = lines.iter().position(|line| declares(line, top)) else {
             continue;
         };
-        let target = if member.is_empty() { Some(start) } else { member_line(&lines, start, member) };
+        let target = if member.is_empty() {
+            Some(start)
+        } else {
+            member_line(&lines, start, member)
+        };
         let Some(target) = target else {
             continue;
         };
@@ -49,7 +71,9 @@ fn strip<'a>(mut text: &'a str, prefixes: &[&str]) -> &'a str {
 }
 
 fn named(text: &str, name: &str, follow: &str) -> bool {
-    text.strip_prefix(name).and_then(|rest| rest.chars().next()).is_some_and(|next| follow.contains(next))
+    text.strip_prefix(name)
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|next| follow.contains(next))
 }
 
 /// A top-level declaration of `name`, exported or not.
@@ -58,7 +82,10 @@ fn declares(line: &str, name: &str) -> bool {
         return false;
     }
     let rest = strip(line, &PREFIXES);
-    KINDS.iter().filter_map(|kind| rest.strip_prefix(kind)).any(|rest| named(rest, name, " <=({:;"))
+    KINDS
+        .iter()
+        .filter_map(|kind| rest.strip_prefix(kind))
+        .any(|rest| named(rest, name, " <=({:;"))
 }
 
 /// The first line of `member` directly inside the block opened by the declaration at `start`.

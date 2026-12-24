@@ -58,7 +58,12 @@ fn hooks(module: &mut Module, names: &[&str]) {
 }
 
 fn runtime(module: &mut Module) {
-    link(module, false, &[Value("requireSandboxRuntime")], "./internal/rust-runtime/index.ts");
+    link(
+        module,
+        false,
+        &[Value("requireSandboxRuntime")],
+        "./internal/rust-runtime/index.ts",
+    );
 }
 
 fn entries() -> TsType {
@@ -67,54 +72,100 @@ fn entries() -> TsType {
 
 pub(in crate::facades::companions) fn approval(module: &mut Module) {
     link(module, false, &[Type("FileSystemEntry")], "./entries.ts");
-    link(module, false, &[Value("approvals"), Value("call")], "./internal/call.ts");
+    link(
+        module,
+        false,
+        &[Value("approvals"), Value("call")],
+        "./internal/call.ts",
+    );
     runtime(module);
     link(module, false, &[Type("SandboxMode")], "./mode.ts");
     link(module, false, &[Type("NetworkMode")], "./network.ts");
-    declaration!(module, Alias {
-        exported: true,
-        name: "SandboxApprovalScope",
-        docs: &["How long a minted approval remains usable."],
-        generic: vec![],
-        ty: TsType::Union(vec![literal("single-call"), literal("session")]),
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "SandboxApprovalGrant",
-        docs: &["What an approval permits, beyond what the session already allows."],
-        generic: vec![],
-        bases: vec![],
-        members: vec![
-            field("scope", named("SandboxApprovalScope"), true, true, &[
-                "Whether the approval survives the call it was minted for.",
-                "",
-                "`single-call` — the default — is consumed the first time a policy is",
-                "resolved with it, so a grant given for one operation cannot be replayed",
-                "for the next. A person approving \"read this file\" approved one read.",
-            ]),
-            field("expiresAt", named("number"), true, true, &[
-                "Wall-clock deadline in epoch milliseconds, after which it is refused.",
-            ]),
-            field("mode", named("SandboxMode"), true, true, &["Mode the approval raises this call to."]),
-            field("entries", entries(), true, true, &["Entries the approval may add, including widening ones."]),
-            field("network", named("NetworkMode"), true, true, &["Network reach the approval raises this call to."]),
-            field("justification", named("string"), true, true, &[
-                "Free-text reason, carried for audit; never interpreted.",
-            ]),
-        ],
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "SandboxApproval",
-        docs: &[
-            "An approval token. Structurally it is just its grant, but only a value minted",
-            "by {@link approveSandboxEscalation} is accepted — a look-alike object, however",
-            "carefully shaped, is refused.",
-        ],
-        generic: vec![],
-        bases: vec![named("SandboxApprovalGrant")],
-        members: vec![field("approved", TsType::Literal("true".to_owned()), true, false, &[])],
-    });
+    declaration!(
+        module,
+        Alias {
+            exported: true,
+            name: "SandboxApprovalScope",
+            docs: &["How long a minted approval remains usable."],
+            generic: vec![],
+            ty: TsType::Union(vec![literal("single-call"), literal("session")]),
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "SandboxApprovalGrant",
+            docs: &["What an approval permits, beyond what the session already allows."],
+            generic: vec![],
+            bases: vec![],
+            members: vec![
+                field(
+                    "scope",
+                    named("SandboxApprovalScope"),
+                    true,
+                    true,
+                    &[
+                        "Whether the approval survives the call it was minted for.",
+                        "",
+                        "`single-call` — the default — is consumed the first time a policy is",
+                        "resolved with it, so a grant given for one operation cannot be replayed",
+                        "for the next. A person approving \"read this file\" approved one read.",
+                    ]
+                ),
+                field(
+                    "expiresAt",
+                    named("number"),
+                    true,
+                    true,
+                    &["Wall-clock deadline in epoch milliseconds, after which it is refused.",]
+                ),
+                field(
+                    "mode",
+                    named("SandboxMode"),
+                    true,
+                    true,
+                    &["Mode the approval raises this call to."]
+                ),
+                field(
+                    "entries",
+                    entries(),
+                    true,
+                    true,
+                    &["Entries the approval may add, including widening ones."]
+                ),
+                field(
+                    "network",
+                    named("NetworkMode"),
+                    true,
+                    true,
+                    &["Network reach the approval raises this call to."]
+                ),
+                field(
+                    "justification",
+                    named("string"),
+                    true,
+                    true,
+                    &["Free-text reason, carried for audit; never interpreted.",]
+                ),
+            ],
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "SandboxApproval",
+            docs: &[
+                "An approval token. Structurally it is just its grant, but only a value minted",
+                "by {@link approveSandboxEscalation} is accepted — a look-alike object, however",
+                "carefully shaped, is refused.",
+            ],
+            generic: vec![],
+            bases: vec![named("SandboxApprovalGrant")],
+            members: vec![field("approved", TsType::Literal("true".to_owned()), true, false, &[])],
+        }
+    );
     hooks(module, &["approvals", "call"]);
     bridge(
         module,
@@ -124,7 +175,10 @@ pub(in crate::facades::companions) fn approval(module: &mut Module) {
             "escalation; the SDK cannot tell an approved grant from a requested one, which",
             "is precisely why this call has to be the place the distinction is made.",
         ],
-        Signature::new(vec![Parameter::required("grant", named("SandboxApprovalGrant"))], named("SandboxApproval")),
+        Signature::new(
+            vec![Parameter::required("grant", named("SandboxApprovalGrant"))],
+            named("SandboxApproval"),
+        ),
         "approveEscalation",
         named("SandboxApproval"),
     );
@@ -141,7 +195,10 @@ pub(in crate::facades::companions) fn approval(module: &mut Module) {
         module,
         "isSandboxApprovalSpent",
         &["Whether a minted approval has already been used up."],
-        Signature::new(vec![Parameter::required("approval", named("SandboxApproval"))], named("boolean")),
+        Signature::new(
+            vec![Parameter::required("approval", named("SandboxApproval"))],
+            named("boolean"),
+        ),
         "approvalSpent",
         named("boolean"),
     );
@@ -172,7 +229,12 @@ pub(in crate::facades::companions) fn fence(module: &mut Module) {
     link(module, false, &[Value("normalizePath")], "./path.ts");
     link(module, false, &[Type("SandboxPolicy")], "./policy.ts");
     link(module, false, &[Type("FsFence"), Type("PathResolver")], "./provider.ts");
-    link(module, false, &[Value("grantLayers"), Type("WritableRootOptions")], "./roots.ts");
+    link(
+        module,
+        false,
+        &[Value("grantLayers"), Type("WritableRootOptions")],
+        "./roots.ts",
+    );
     hooks(module, &["call", "grantLayers", "normalizePath", "SandboxDeniedError"]);
     bridge(
         module,
@@ -197,37 +259,64 @@ pub(in crate::facades::companions) fn fence(module: &mut Module) {
 }
 
 pub(in crate::facades::companions) fn policy(module: &mut Module) {
-    link(module, false, &[Type("SandboxApproval"), Value("requireSandboxApproval")], "./approval.ts");
-    link(module, false, &[Type("FileSystemAccess"), Type("FileSystemEntry")], "./entries.ts");
     link(
         module,
         false,
-        &[Value("call"), Value("modeFact"), Value("modeInput"), Value("freeze"), Value("policyEntries"), Value("compiledChoice"), Value("withRestrictions")],
+        &[Type("SandboxApproval"), Value("requireSandboxApproval")],
+        "./approval.ts",
+    );
+    link(
+        module,
+        false,
+        &[Type("FileSystemAccess"), Type("FileSystemEntry")],
+        "./entries.ts",
+    );
+    link(
+        module,
+        false,
+        &[
+            Value("call"),
+            Value("modeFact"),
+            Value("modeInput"),
+            Value("freeze"),
+            Value("policyEntries"),
+            Value("compiledChoice"),
+            Value("withRestrictions"),
+        ],
         "./internal/call.ts",
     );
     runtime(module);
     link(
         module,
         false,
-        &[Value("isConfinedMode"), Type("ConfinedSandboxMode"), Type("SandboxMode")],
+        &[
+            Value("isConfinedMode"),
+            Type("ConfinedSandboxMode"),
+            Type("SandboxMode"),
+        ],
         "./mode.ts",
     );
     link(module, false, &[Type("NetworkMode")], "./network.ts");
     crate::companions::sandbox::policy::emit_0(module);
     hooks(module, &["call", "isConfinedMode", "modeFact"]);
-    module.line(docs(&[
-            "Resolve the complete policy for one capability call.",
-            "",
-            "Authority only ever decreases across untrusted inputs: the deployment default",
-            "and the session's mode set a ceiling, a request may narrow beneath it, and a",
-            "minted approval is the single path that raises it. A session cwd is its",
-            "`workspace-write` boundary; the configured root is the fallback for agentless",
-            "calls and sessions without a cwd.",
-            "@param request - the calling session's untrusted ask, plus any approval.",
-            "@param defaults - deployment mode, workspace root, and standing carve-outs.",
-            "@throws SandboxPolicyError when a request tries to widen without an approval.",
-        ],
-        0).trim_end());
+    module.line(
+        docs(
+            &[
+                "Resolve the complete policy for one capability call.",
+                "",
+                "Authority only ever decreases across untrusted inputs: the deployment default",
+                "and the session's mode set a ceiling, a request may narrow beneath it, and a",
+                "minted approval is the single path that raises it. A session cwd is its",
+                "`workspace-write` boundary; the configured root is the fallback for agentless",
+                "calls and sessions without a cwd.",
+                "@param request - the calling session's untrusted ask, plus any approval.",
+                "@param defaults - deployment mode, workspace root, and standing carve-outs.",
+                "@throws SandboxPolicyError when a request tries to widen without an approval.",
+            ],
+            0,
+        )
+        .trim_end(),
+    );
     module.line("export function resolveSandboxPolicy(request: SandboxPolicyRequest, defaults: SandboxPolicyDefaults): SandboxExecutionPolicy {");
     module.line("  const token = request.approval");
     module.line("  const approval = token === undefined ? undefined : requireSandboxApproval(token)");
@@ -237,16 +326,21 @@ pub(in crate::facades::companions) fn policy(module: &mut Module) {
     module.line("  const cwd = request.cwd");
     module.line("  const entries = request.entries");
     module.line("  const input = { sessionMode, mode, cwd, entries: policyEntries(entries),");
-    module.line("    network: network == null ? modeInput(request.network) : undefined, sessionId: request.sessionId }");
+    module
+        .line("    network: network == null ? modeInput(request.network) : undefined, sessionId: request.sessionId }");
     module.line("  const config = { mode: sessionMode == null ? modeInput(defaults.mode) : undefined, workspaceRoot: defaults.workspaceRoot,");
     module.line("    entries: policyEntries(defaults.entries), baseline: defaults.baseline,");
     module.line("    network: network == null ? modeInput(defaults.network) : undefined }");
-    module.line("  const prepared = approval === undefined && compiledChoice<SandboxExecutionPolicy>(defaults, input, config)");
+    module.line(
+        "  const prepared = approval === undefined && compiledChoice<SandboxExecutionPolicy>(defaults, input, config)",
+    );
     module.line("  if (prepared) return prepared");
     module.line("  if (!approval && entries && input.sessionId === undefined && !config.entries) {");
     module.line("    return withRestrictions<SandboxExecutionPolicy>(entries, input, config)");
     module.line("  }");
-    module.line("  const grants = approval === undefined ? [] : [{ mode: approval.mode, network, entries: approval.entries }]");
+    module.line(
+        "  const grants = approval === undefined ? [] : [{ mode: approval.mode, network, entries: approval.entries }]",
+    );
     module.line("  return freeze(call<SandboxExecutionPolicy>('resolveSandboxPolicy', input, config, ...grants))");
     module.line("}");
     bridge(

@@ -24,36 +24,101 @@ fn glue(module: &mut Module) {
 
 pub(super) fn idle_state(module: &mut Module) {
     glue(module);
-    let member = |name, params, result, action| helper(name, params, result, action).layout(ACTION_THIS_PARAMS, Some("{}")).method();
-    let fields = ["private readonly waiters: Set<() => void>", "private readonly isRunning: () => boolean"];
-    declared_class(module, "SessionIdleState", &fields, vec![
-        member("constructor", &[("isRunning", "() => boolean")], "void", "session.idle.init").constructor(),
-        member("whenIdle", &[("signal?", "AbortSignal")], "Promise<void>", "session.idle.when"),
-        member("release", &[], "void", "session.idle.release"),
-    ]);
+    let member = |name, params, result, action| {
+        helper(name, params, result, action)
+            .layout(ACTION_THIS_PARAMS, Some("{}"))
+            .method()
+    };
+    let fields = [
+        "private readonly waiters: Set<() => void>",
+        "private readonly isRunning: () => boolean",
+    ];
+    declared_class(
+        module,
+        "SessionIdleState",
+        &fields,
+        vec![
+            member(
+                "constructor",
+                &[("isRunning", "() => boolean")],
+                "void",
+                "session.idle.init",
+            )
+            .constructor(),
+            member(
+                "whenIdle",
+                &[("signal?", "AbortSignal")],
+                "Promise<void>",
+                "session.idle.when",
+            ),
+            member("release", &[], "void", "session.idle.release"),
+        ],
+    );
 }
 
 pub(super) fn accounting(module: &mut Module) {
-    link(module, false, &[Type("AgentDefinition")], "../../agent/define/definition.ts");
-    link(module, false, &[Type("AgentRuntimeLimits"), Type("AgentSessionOptions")], "../../agent/session-contract.ts");
-    link(module, false, &[Type("RuntimeSessionConfiguration")], "./agent-session-runtime-binding.ts");
+    link(
+        module,
+        false,
+        &[Type("AgentDefinition")],
+        "../../agent/define/definition.ts",
+    );
+    link(
+        module,
+        false,
+        &[Type("AgentRuntimeLimits"), Type("AgentSessionOptions")],
+        "../../agent/session-contract.ts",
+    );
+    link(
+        module,
+        false,
+        &[Type("RuntimeSessionConfiguration")],
+        "./agent-session-runtime-binding.ts",
+    );
     link(module, false, &[Value("RunLedger")], "../../agent/accounting/ledger.ts");
     glue(module);
     hook_factory(module, &["RunLedger"]);
-    verbatim(module, "export interface SessionLedgerInput {
+    verbatim(
+        module,
+        "export interface SessionLedgerInput {
   readonly definition: AgentDefinition
   readonly options: AgentSessionOptions
   readonly runtimeLimits: Readonly<AgentRuntimeLimits>
   readonly conversationId: string
   readonly runtime?: RuntimeSessionConfiguration
-}");
-    surfaces(module, vec![helper("createSessionLedger", &[("input", "SessionLedgerInput")], "RunLedger", "session.ledger")]);
+}",
+    );
+    surfaces(
+        module,
+        vec![helper(
+            "createSessionLedger",
+            &[("input", "SessionLedgerInput")],
+            "RunLedger",
+            "session.ledger",
+        )],
+    );
 }
 
 pub(super) fn lease(module: &mut Module) {
-    link(module, false, &[Value("getPersistentRustRuntime"), Type("RuntimeLeaseState")], "../rust-runtime/index.ts");
-    link(module, false, &[Value("agentPolicy"), Value("requireAgentRuntime")], "./agent-policy.ts");
+    link(
+        module,
+        false,
+        &[Value("getPersistentRustRuntime"), Type("RuntimeLeaseState")],
+        "../rust-runtime/index.ts",
+    );
+    link(
+        module,
+        false,
+        &[Value("agentPolicy"), Value("requireAgentRuntime")],
+        "./agent-policy.ts",
+    );
     glue(module);
-    hook_factory(module, &["agentPolicy", "requireAgentRuntime", "getPersistentRustRuntime"]);
-    surfaces(module, vec![helper("createSessionLease", &[], "RuntimeLeaseState", "session.lease")]);
+    hook_factory(
+        module,
+        &["agentPolicy", "requireAgentRuntime", "getPersistentRustRuntime"],
+    );
+    surfaces(
+        module,
+        vec![helper("createSessionLease", &[], "RuntimeLeaseState", "session.lease")],
+    );
 }

@@ -107,18 +107,12 @@ impl<Name: Symbol, Bound: Constraint, A: Params, R: Ts> Ts for GenericFn<Name, B
             constraint: Bound::bound(),
             default: None,
         };
-        Type::Syntax(Syntax::GenericCallback(
-            vec![param],
-            A::arguments(),
-            Box::new(R::ts()),
-        ))
+        Type::Syntax(Syntax::GenericCallback(vec![param], A::arguments(), Box::new(R::ts())))
     }
 }
 
 pub struct Mapped<Name, Source, Value, const READONLY: bool>(PhantomData<(Name, Source, Value)>);
-impl<Name: Symbol, Source: Ts, Value: Ts, const READONLY: bool> Ts
-    for Mapped<Name, Source, Value, READONLY>
-{
+impl<Name: Symbol, Source: Ts, Value: Ts, const READONLY: bool> Ts for Mapped<Name, Source, Value, READONLY> {
     fn ts() -> Type {
         let access = if READONLY {
             MappedAccess::Readonly

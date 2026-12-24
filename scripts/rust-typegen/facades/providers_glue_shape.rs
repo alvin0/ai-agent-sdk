@@ -26,22 +26,26 @@ impl CachedGlue {
         module.line("  glue(method: string, args: unknown[], hooks: object): unknown");
         module.line("}");
         module.line("let binding: Glue | undefined");
-        module.line(&format!("export function {name}(packageName = {}): Glue {{", quote(package)));
+        module.line(&format!(
+            "export function {name}(packageName = {}): Glue {{",
+            quote(package)
+        ));
         module.line("  if (binding) return binding");
         module.line(&format!("  const key = Symbol.for({})", quote(symbol)));
         module.line(&format!(
             "  const bridge = ({owner} as unknown as Record<symbol, Bridge | undefined>)[key]"
         ));
         module.line("  if (typeof bridge?.glue !== 'function') {");
-        module.line(
-            "    throw new ModelError(`The ${packageName} package requires the core Rust runtime`, 'TRANSPORT')",
-        );
+        module
+            .line("    throw new ModelError(`The ${packageName} package requires the core Rust runtime`, 'TRANSPORT')");
         module.line("  }");
         module.line(&format!(
             "  return binding = bridge.glue({}, [bridge], {hooks}) as Glue",
             quote(factory)
         ));
         module.line("}");
-        module.line(&format!("export const glue: Glue = (method, ...args) => {name}()(method, ...args)"));
+        module.line(&format!(
+            "export const glue: Glue = (method, ...args) => {name}()(method, ...args)"
+        ));
     }
 }

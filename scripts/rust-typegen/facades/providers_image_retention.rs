@@ -32,39 +32,93 @@ fn public_types(module: &mut Module) {
     crate::contracts::agent::history::image_retention::emit(&mut schema);
     module.counts.escapes += schema.counts.escapes;
     module.counts.members += schema.counts.members;
-    for line in schema.finish().lines().filter(|line| *line != "// @generated section boundary") {
+    for line in schema
+        .finish()
+        .lines()
+        .filter(|line| *line != "// @generated section boundary")
+    {
         module.line(line);
     }
 }
 
 pub(super) fn host(module: &mut Module) {
     link(module, false, &[Type("Message")], "../../message/index.ts");
-    link(module, false, &[Value("requireRustRuntime")], "../../internal/rust-runtime/index.ts");
-    link(module, false, &[Value("historyImages")], "../../internal/rust-host/history-images.ts");
-    module.line(&format!("export const MAX_IMAGE_RETENTION_KEEP_LATEST = {}", constants::MAX_IMAGE_RETENTION_KEEP_LATEST));
-    module.line(&format!("export const MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS = {}", constants::MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS));
-    module.line(&format!("export const DEFAULT_IMAGE_RETENTION_PLACEHOLDER = '{}'", constants::DEFAULT_IMAGE_RETENTION_PLACEHOLDER));
+    link(
+        module,
+        false,
+        &[Value("requireRustRuntime")],
+        "../../internal/rust-runtime/index.ts",
+    );
+    link(
+        module,
+        false,
+        &[Value("historyImages")],
+        "../../internal/rust-host/history-images.ts",
+    );
+    module.line(&format!(
+        "export const MAX_IMAGE_RETENTION_KEEP_LATEST = {}",
+        constants::MAX_IMAGE_RETENTION_KEEP_LATEST
+    ));
+    module.line(&format!(
+        "export const MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS = {}",
+        constants::MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS
+    ));
+    module.line(&format!(
+        "export const DEFAULT_IMAGE_RETENTION_PLACEHOLDER = '{}'",
+        constants::DEFAULT_IMAGE_RETENTION_PLACEHOLDER
+    ));
     public_types(module);
-    comment(module, &["Placeholder projections per resolved policy, shared by request and persisted pruning."], 0);
-    module.line("export const imageProjectionCaches = new WeakMap<ResolvedImageRetentionOptions, WeakMap<object, unknown>>()");
+    comment(
+        module,
+        &["Placeholder projections per resolved policy, shared by request and persisted pruning."],
+        0,
+    );
+    module.line(
+        "export const imageProjectionCaches = new WeakMap<ResolvedImageRetentionOptions, WeakMap<object, unknown>>()",
+    );
     module.line("const registries = {");
     module.line("  resolved: new WeakMap<object, ResolvedImageRetentionOptions>(),");
     module.line("  runs: new WeakMap<object, ResolvedImageRetentionOptions | undefined>(),");
     module.line("}");
     module.line("export function imagePlaceholderHandle() {");
-    module.line("  return (registries as { defaultPlaceholder?: ImageRetentionPlaceholderFactory }).defaultPlaceholder");
+    module
+        .line("  return (registries as { defaultPlaceholder?: ImageRetentionPlaceholderFactory }).defaultPlaceholder");
     module.line("}");
     let input = ("input", "ImageRetentionOptions | undefined");
     let resolved = "ResolvedImageRetentionOptions | undefined";
     let projection = "{ readonly messages: readonly Message[]; readonly metrics: ImageRetentionMetrics; \
                       readonly serializedBytesDelta: number }";
-    surfaces(module, vec![
-        options("resolveImageRetention", &[input], resolved, "resolve"),
-        options("captureRunImageRetention", &[("runOptions", "object"), input], "void", "capture")
+    surfaces(
+        module,
+        vec![
+            options("resolveImageRetention", &[input], resolved, "resolve"),
+            options(
+                "captureRunImageRetention",
+                &[("runOptions", "object"), input],
+                "void",
+                "capture",
+            )
             .docs(&["Bind one captured retention policy to a model run so rounds reuse its resolution."]),
-        options("imageRetentionForRun", &[("runOptions", "object"), ("fallback", "ImageRetentionOptions | undefined")], resolved, "forRun")
+            options(
+                "imageRetentionForRun",
+                &[
+                    ("runOptions", "object"),
+                    ("fallback", "ImageRetentionOptions | undefined"),
+                ],
+                resolved,
+                "forRun",
+            )
             .docs(&["Resolve only for unsnapshotted internal callers; normal runs use the captured entry."]),
-        images("countImages", &[("value", "unknown")], "number", "count"),
-        images("retainLatestImagesInMessages", &[("messages", "readonly Message[]"), ("policy", "ResolvedImageRetentionOptions")], projection, "messages"),
-    ]);
+            images("countImages", &[("value", "unknown")], "number", "count"),
+            images(
+                "retainLatestImagesInMessages",
+                &[
+                    ("messages", "readonly Message[]"),
+                    ("policy", "ResolvedImageRetentionOptions"),
+                ],
+                projection,
+                "messages",
+            ),
+        ],
+    );
 }

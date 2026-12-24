@@ -13,7 +13,13 @@ pub(super) fn emit(m: &mut Module) {
     m.line(&format!("export const packetHeaderBytes = {HEADER_BYTES}"));
     m.line(&format!("export const eventHeaderBytes = {EVENT_BYTES}"));
     reader(m, "header", HEADER, [Number, Number, Number], 0);
-    reader(m, "carry", CARRY, [Bytes { flag: RESUME }, Bytes { flag: 0 }], CARRY_BYTES);
+    reader(
+        m,
+        "carry",
+        CARRY,
+        [Bytes { flag: RESUME }, Bytes { flag: 0 }],
+        CARRY_BYTES,
+    );
     m.line(&format!("export const absentEventName = {MISSING_NAME}"));
     for (column, field) in EVENT.iter().enumerate().skip(1) {
         m.line(&format!("export const {field}LengthOffset = {}", column * WORD));
@@ -27,7 +33,9 @@ fn reader<const N: usize>(m: &mut Module, name: &str, names: [&str; N], fields: 
     let input = if spans { "payload: Uint8Array" } else { "view: DataView" };
     m.line(&format!("export function {name}({input}) {{"));
     if spans {
-        m.line(&format!("  const view = new DataView(payload.buffer, payload.byteOffset, {start})"));
+        m.line(&format!(
+            "  const view = new DataView(payload.buffer, payload.byteOffset, {start})"
+        ));
         m.line(&format!("  let offset = {start}"));
     }
     let mut outputs = Vec::new();
@@ -41,7 +49,11 @@ fn reader<const N: usize>(m: &mut Module, name: &str, names: [&str; N], fields: 
                     m.line(&format!("  const {field}Flag = {read} >= {flag}"));
                     outputs.push(format!("{field}Flag"));
                 }
-                let len = if flag == 0 { read } else { format!("({read} & {})", flag - 1) };
+                let len = if flag == 0 {
+                    read
+                } else {
+                    format!("({read} & {})", flag - 1)
+                };
                 if flag == 0 {
                     m.line(&format!("  const {field}Length = {len}"));
                     m.line(&format!("  const {field} = {field}Length ? payload.subarray(offset, offset += {field}Length) : undefined"));
@@ -51,7 +63,9 @@ fn reader<const N: usize>(m: &mut Module, name: &str, names: [&str; N], fields: 
             }
         }
     }
-    if spans { outputs.push("rest: payload.subarray(offset)".into()); }
+    if spans {
+        outputs.push("rest: payload.subarray(offset)".into());
+    }
     m.line(&format!("  return {{ {} }}", outputs.join(", ")));
     m.line("}");
 }

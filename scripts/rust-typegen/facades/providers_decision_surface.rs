@@ -64,73 +64,93 @@ pub(super) fn gates(module: &mut Module) {
     link(
         module,
         false,
-        &[Type("BooleanAnswer"), Type("ChoiceAnswer"), Type("DecisionProbabilitySource")],
+        &[
+            Type("BooleanAnswer"),
+            Type("ChoiceAnswer"),
+            Type("DecisionProbabilitySource"),
+        ],
         "./types.ts",
     );
     link(module, false, &[Value("glue")], "./bridge.ts");
-    declaration!(module, Alias {
-        exported: true,
-        name: "DecisionGateResult",
-        docs: &[],
-        generic: vec![Generic { name: "T", constraint: None, default: None }],
-        ty: Ty::Union(vec![
-            Ty::Object(vec![status("accepted"), readonly("value", named("T"), false, &[])]),
-            Ty::Object(vec![
-                status("abstained"),
-                readonly(
-                    "reason",
-                    Ty::Union(vec![
-                        literal("missing-evidence"),
-                        literal("untrusted-evidence"),
-                        literal("below-threshold"),
-                    ]),
-                    false,
-                    &[],
-                ),
+    declaration!(
+        module,
+        Alias {
+            exported: true,
+            name: "DecisionGateResult",
+            docs: &[],
+            generic: vec![Generic {
+                name: "T",
+                constraint: None,
+                default: None
+            }],
+            ty: Ty::Union(vec![
+                Ty::Object(vec![status("accepted"), readonly("value", named("T"), false, &[])]),
+                Ty::Object(vec![
+                    status("abstained"),
+                    readonly(
+                        "reason",
+                        Ty::Union(vec![
+                            literal("missing-evidence"),
+                            literal("untrusted-evidence"),
+                            literal("below-threshold"),
+                        ]),
+                        false,
+                        &[],
+                    ),
+                ]),
             ]),
-        ]),
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "DecisionEvidencePolicy",
-        docs: &[],
-        generic: vec![],
-        bases: vec![],
-        members: vec![readonly(
-            "allowedSources",
-            Ty::Array(Box::new(named("DecisionProbabilitySource")), true),
-            true,
-            &["Defaults to native provider evidence only. No source implies abstention."],
-        )],
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "ChoiceGatePolicy",
-        docs: &[],
-        generic: vec![],
-        bases: vec![named("DecisionEvidencePolicy")],
-        members: vec![
-            readonly("minConfidence", named("number"), true, &[]),
-            readonly("minProbability", named("number"), true, &[]),
-            readonly(
-                "minMargin",
-                named("number"),
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "DecisionEvidencePolicy",
+            docs: &[],
+            generic: vec![],
+            bases: vec![],
+            members: vec![readonly(
+                "allowedSources",
+                Ty::Array(Box::new(named("DecisionProbabilitySource")), true),
                 true,
-                &["Selected probability minus the largest competing probability."],
-            ),
-        ],
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "BooleanGatePolicy",
-        docs: &[],
-        generic: vec![],
-        bases: vec![named("DecisionEvidencePolicy")],
-        members: vec![
-            readonly("falseMax", named("number"), false, &[]),
-            readonly("trueMin", named("number"), false, &[]),
-        ],
-    });
+                &["Defaults to native provider evidence only. No source implies abstention."],
+            )],
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "ChoiceGatePolicy",
+            docs: &[],
+            generic: vec![],
+            bases: vec![named("DecisionEvidencePolicy")],
+            members: vec![
+                readonly("minConfidence", named("number"), true, &[]),
+                readonly("minProbability", named("number"), true, &[]),
+                readonly(
+                    "minMargin",
+                    named("number"),
+                    true,
+                    &["Selected probability minus the largest competing probability."],
+                ),
+            ],
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "BooleanGatePolicy",
+            docs: &[],
+            generic: vec![],
+            bases: vec![named("DecisionEvidencePolicy")],
+            members: vec![
+                readonly("falseMax", named("number"), false, &[]),
+                readonly("trueMin", named("number"), false, &[]),
+            ],
+        }
+    );
     forward(
         module,
         "gateChoice",
@@ -143,7 +163,12 @@ pub(super) fn gates(module: &mut Module) {
             ],
             result: applied("DecisionGateResult", vec![named("O")]),
         },
-        vec![Arg::Text("gate"), Arg::Text("choice"), Arg::Ref("answer"), Arg::Ref("policy")],
+        vec![
+            Arg::Text("gate"),
+            Arg::Text("choice"),
+            Arg::Ref("answer"),
+            Arg::Ref("policy"),
+        ],
     );
     forward(
         module,
@@ -156,7 +181,12 @@ pub(super) fn gates(module: &mut Module) {
             ],
             applied("DecisionGateResult", vec![named("boolean")]),
         ),
-        vec![Arg::Text("gate"), Arg::Text("boolean"), Arg::Ref("answer"), Arg::Ref("policy")],
+        vec![
+            Arg::Text("gate"),
+            Arg::Text("boolean"),
+            Arg::Ref("answer"),
+            Arg::Ref("policy"),
+        ],
     );
 }
 
@@ -170,55 +200,69 @@ pub(super) fn plugin(module: &mut Module) {
         None,
         super::super::constants_shape::Value::Number(1).narrow(),
     );
-    declaration!(module, Interface {
-        exported: true,
-        name: "DecisionRegistrationHandle",
-        docs: &[],
-        generic: vec![],
-        bases: vec![],
-        members: vec![method("dispose", vec![], named("void"), &[])],
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "DecisionProviderRegistrar",
-        docs: &[],
-        generic: vec![],
-        bases: vec![],
-        members: vec![method(
-            "registerAdapter",
-            vec![
-                argument("routes", Ty::Array(Box::new(named("string")), true), false),
-                argument("adapter", named("DecisionAdapter"), false),
-            ],
-            named("DecisionRegistrationHandle"),
-            &[],
-        )],
-    });
-    declaration!(module, Interface {
-        exported: true,
-        name: "DecisionProviderPlugin",
-        docs: &[],
-        generic: vec![],
-        bases: vec![],
-        members: vec![
-            readonly("kind", literal("decision-provider-plugin"), false, &[]),
-            readonly("apiVersion", Ty::Query("DECISION_PROVIDER_PLUGIN_API_VERSION"), false, &[]),
-            readonly("id", named("string"), false, &[]),
-            readonly("routes", Ty::Array(Box::new(named("string")), true), false, &[]),
-            readonly(
-                "setup",
-                Ty::Callback(
-                    vec![argument("registrar", named("DecisionProviderRegistrar"), false)],
-                    Box::new(Ty::Union(vec![
-                        named("void"),
-                        Ty::Callback(vec![], Box::new(named("void"))),
-                    ])),
-                ),
-                false,
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "DecisionRegistrationHandle",
+            docs: &[],
+            generic: vec![],
+            bases: vec![],
+            members: vec![method("dispose", vec![], named("void"), &[])],
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "DecisionProviderRegistrar",
+            docs: &[],
+            generic: vec![],
+            bases: vec![],
+            members: vec![method(
+                "registerAdapter",
+                vec![
+                    argument("routes", Ty::Array(Box::new(named("string")), true), false),
+                    argument("adapter", named("DecisionAdapter"), false),
+                ],
+                named("DecisionRegistrationHandle"),
                 &[],
-            ),
-        ],
-    });
+            )],
+        }
+    );
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "DecisionProviderPlugin",
+            docs: &[],
+            generic: vec![],
+            bases: vec![],
+            members: vec![
+                readonly("kind", literal("decision-provider-plugin"), false, &[]),
+                readonly(
+                    "apiVersion",
+                    Ty::Query("DECISION_PROVIDER_PLUGIN_API_VERSION"),
+                    false,
+                    &[]
+                ),
+                readonly("id", named("string"), false, &[]),
+                readonly("routes", Ty::Array(Box::new(named("string")), true), false, &[]),
+                readonly(
+                    "setup",
+                    Ty::Callback(
+                        vec![argument("registrar", named("DecisionProviderRegistrar"), false)],
+                        Box::new(Ty::Union(vec![
+                            named("void"),
+                            Ty::Callback(vec![], Box::new(named("void"))),
+                        ])),
+                    ),
+                    false,
+                    &[],
+                ),
+            ],
+        }
+    );
     forward(
         module,
         "defineDecisionProviderPlugin",
@@ -285,40 +329,57 @@ pub(super) fn validation(module: &mut Module) {
             ],
             result: applied("DecisionResult", vec![named("Q")]),
         },
-        vec![Arg::Text("validateResult"), Arg::Ref("value"), Arg::Ref("questions"), Arg::Ref("options")],
+        vec![
+            Arg::Text("validateResult"),
+            Arg::Ref("value"),
+            Arg::Ref("questions"),
+            Arg::Ref("options"),
+        ],
     );
 }
 
 pub(super) fn adapter(module: &mut Module) {
     use super::super::abstract_shape::{self, Argument as Slot, Method, MethodBody};
-    link(module, false, &[Type("ModelInvocationContext"), Type("ResolvedRetryPolicy")], PROVIDER);
     link(
         module,
         false,
-        &[Type("DecisionModelInfo"), Type("DecisionRequest"), Type("DecisionResult")],
+        &[Type("ModelInvocationContext"), Type("ResolvedRetryPolicy")],
+        PROVIDER,
+    );
+    link(
+        module,
+        false,
+        &[
+            Type("DecisionModelInfo"),
+            Type("DecisionRequest"),
+            Type("DecisionResult"),
+        ],
         "./types.ts",
     );
     link(module, false, &[Value("glue"), Value("requireGlue")], "./bridge.ts");
     let context = || Parameter::optional("context", named("ModelInvocationContext"));
-    declaration!(module, Interface {
-        exported: true,
-        name: "PreparedDecisionCall",
-        docs: &[],
-        generic: vec![],
-        bases: vec![],
-        members: vec![
-            readonly("model", named("DecisionModelInfo"), false, &[]),
-            method(
-                "evaluate",
-                vec![
-                    argument("request", named("DecisionRequest"), false),
-                    argument("context", named("ModelInvocationContext"), true),
-                ],
-                promise(named("DecisionResult")),
-                &[],
-            ),
-        ],
-    });
+    declaration!(
+        module,
+        Interface {
+            exported: true,
+            name: "PreparedDecisionCall",
+            docs: &[],
+            generic: vec![],
+            bases: vec![],
+            members: vec![
+                readonly("model", named("DecisionModelInfo"), false, &[]),
+                method(
+                    "evaluate",
+                    vec![
+                        argument("request", named("DecisionRequest"), false),
+                        argument("context", named("ModelInvocationContext"), true),
+                    ],
+                    promise(named("DecisionResult")),
+                    &[],
+                ),
+            ],
+        }
+    );
     let glue = |operation, args| MethodBody::Glue {
         entry: "glue",
         operation,

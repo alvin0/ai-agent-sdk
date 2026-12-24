@@ -28,10 +28,7 @@ const OPTIONAL: Fields = &[
     ("memoryStore", "Pick<MemoryStore, 'load' | 'commit'>"),
     ("inlineStream", "boolean"),
     ("programHost", "ProgramsHost"),
-    (
-        "captureRequestCatalog",
-        "(signal: AbortSignal) => CatalogSnapshot",
-    ),
+    ("captureRequestCatalog", "(signal: AbortSignal) => CatalogSnapshot"),
     ("discoverSkills", "() => Promise<SkillDiscovery>"),
     (
         "prepareToolSources",
@@ -66,10 +63,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
         &["ContextSection", "ContextSectionScope"],
     ),
     ("../../agent/tool/approval.ts", &["ApprovalBroker"]),
-    (
-        "../../agent/loop/event-types.ts",
-        &["CompactionTrigger", "TurnHooks"],
-    ),
+    ("../../agent/loop/event-types.ts", &["CompactionTrigger", "TurnHooks"]),
     ("../../agent/tool/pipeline-contract.ts", &["ToolInterceptor"]),
     ("../../agent/mode/user-input.ts", &["UserInputBroker"]),
     ("../../agent/tool/output-budget/types.ts", &["SpillStore"]),

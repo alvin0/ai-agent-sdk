@@ -68,7 +68,10 @@ const CALLS: &[Call] = &[
         "Team",
         "beginWorkerSetups",
         "reserveSetups",
-        &[("inputs", "{ member: number; stamp: Stamp; source: WorkerSetupRequest['select']['key']; lead: string; worker: string | undefined }")],
+        &[(
+            "inputs",
+            "{ member: number; stamp: Stamp; source: WorkerSetupRequest['select']['key']; lead: string; worker: string | undefined }",
+        )],
         Value,
         Batch("WorkerSetupRequest"),
     ),
@@ -84,12 +87,11 @@ const CALLS: &[Call] = &[
         "Team",
         "beginDispose",
         "beginDispose",
-        &[(
-            "host",
-            "{ workerLifecycle?: boolean; supplied: boolean }",
-        )],
+        &[("host", "{ workerLifecycle?: boolean; supplied: boolean }")],
         Packet(&[("...", "runStamp()"), ("host", "host")]),
-        Read("Update & { value: { reason: string | null; stopProgress: boolean; endMembers: boolean; propagate: 'transport' } }"),
+        Read(
+            "Update & { value: { reason: string | null; stopProgress: boolean; endMembers: boolean; propagate: 'transport' } }",
+        ),
     ),
     Call(
         "Team",
@@ -129,9 +131,15 @@ const CALLS: &[Call] = &[
         "Join",
         "advanceLeadJoin",
         "advanceJoin",
-        &[("invocation", "number"), ("wake", "number | undefined"), ("running","boolean")],
+        &[
+            ("invocation", "number"),
+            ("wake", "number | undefined"),
+            ("running", "boolean"),
+        ],
         Packet(&[
-            ("invocation", "invocation"), ("wake", "wake"), ("running","running"),
+            ("invocation", "invocation"),
+            ("wake", "wake"),
+            ("running", "running"),
             ("stamp", "runStamp()"),
         ]),
         Join("JoinPublication", "join"),
@@ -140,9 +148,15 @@ const CALLS: &[Call] = &[
         "Join",
         "endLeadJoin",
         "endJoin",
-        &[("invocation", "number"), ("timeout", "boolean"), ("failed", "boolean"), ("synthesis","string | undefined")],
+        &[
+            ("invocation", "number"),
+            ("timeout", "boolean"),
+            ("failed", "boolean"),
+            ("synthesis", "string | undefined"),
+        ],
         Packet(&[
-            ("kind", "{ settled: { timeout, failed } }"), ("synthesis","synthesis"),
+            ("kind", "{ settled: { timeout, failed } }"),
+            ("synthesis", "synthesis"),
             ("invocation", "invocation"),
             ("stamp", "runStamp()"),
         ]),
@@ -174,7 +188,12 @@ const CALLS: &[Call] = &[
             ("receipt", "PeerReceipt"),
             ("started", "boolean"),
         ],
-        Packet(&[("id","id"),("peer","peer"),("...", "receipt"), ("started","started")]),
+        Packet(&[
+            ("id", "id"),
+            ("peer", "peer"),
+            ("...", "receipt"),
+            ("started", "started"),
+        ]),
         Read("PeerPublication | null"),
     ),
     Call(
@@ -253,7 +272,9 @@ pub(super) fn emit(m: &mut Module) {
             m.line(&format!(
                 "export function {name}({signature}, publish: <T>(packet: string) => T) {{"
             ));
-            m.line(&format!("  return bindSetupReceipts<{ty}, {output}>(inputs => publish(engine.{method}(JSON.stringify(inputs))))"));
+            m.line(&format!(
+                "  return bindSetupReceipts<{ty}, {output}>(inputs => publish(engine.{method}(JSON.stringify(inputs))))"
+            ));
             m.line("}");
             continue;
         }

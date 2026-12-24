@@ -107,10 +107,7 @@ pub(super) fn emit(m: &mut Module) {
                     ),
                     ("timeoutMs?", "number"),
                 ],
-                output: &[(
-                    "result",
-                    "{ status: 'committed'; revision: string } | StoreFailure",
-                )],
+                output: &[("result", "{ status: 'committed'; revision: string } | StoreFailure")],
             },
         ],
         &[],

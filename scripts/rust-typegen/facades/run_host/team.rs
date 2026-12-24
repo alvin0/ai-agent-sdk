@@ -39,7 +39,9 @@ const METHODS: &[Method] = &[
         "workerAt",
         &[("address", "string")],
         Input::Plain,
-        Output::Decode("{ member: number; worker: ManagedAgentWorker; active: boolean; lease: 'snapshot' | 'wait' } | null"),
+        Output::Decode(
+            "{ member: number; worker: ManagedAgentWorker; active: boolean; lease: 'snapshot' | 'wait' } | null",
+        ),
     ),
     Method("workers", &[], Input::Plain, Output::Plain),
     Method("beginCloseWorker", MEMBER, Input::Plain, Output::Plain),

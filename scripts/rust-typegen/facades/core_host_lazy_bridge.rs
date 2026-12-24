@@ -40,9 +40,19 @@ pub(super) fn decision(module: &mut Module) {
 }
 
 pub(super) fn provider_http(module: &mut Module) {
-    link(module, false, &[Binding::Value("runCoreCapabilityAsync")], "../../platform/capability-operation.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("runCoreCapabilityAsync")],
+        "../../platform/capability-operation.ts",
+    );
     link(module, false, &[Binding::Value("plainData")], "./plain.ts");
-    link(module, false, &[Binding::Value("captureCatalogModel")], "./catalog-window.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("captureCatalogModel")],
+        "./catalog-window.ts",
+    );
     link(
         module,
         false,
@@ -58,10 +68,7 @@ pub(super) fn provider_http(module: &mut Module) {
     link(
         module,
         false,
-        &[
-            Binding::Value("createRustHost"),
-            Binding::Value("runRustTask"),
-        ],
+        &[Binding::Value("createRustHost"), Binding::Value("runRustTask")],
         "./index.ts",
     );
     link(module, false, &[Binding::Value("RedirectError")], "./host.ts");

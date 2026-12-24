@@ -61,7 +61,11 @@ impl Parameter {
             .as_ref()
             .filter(|_| wrapper)
             .map_or_else(String::new, |value| format!(" = {value}"));
-        let annotation = if ty.is_empty() { String::new() } else { format!(": {ty}") };
+        let annotation = if ty.is_empty() {
+            String::new()
+        } else {
+            format!(": {ty}")
+        };
         format!("{rest}{}{optional}{annotation}{default}", self.name)
     }
 }

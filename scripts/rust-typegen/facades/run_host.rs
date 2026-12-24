@@ -1,27 +1,27 @@
 //! Compile host projections at build time. No descriptor table or dynamic
 //! property walker is passed to the JS runtime.
 use super::{Module, Registry, quote};
-mod replies;
-mod leases;
 mod capabilities;
 mod catalog;
 mod child;
 mod commands;
 mod failures;
+mod history_window;
+mod leases;
 mod lifecycle;
 mod model;
 mod options;
 mod policy;
 mod ports;
 mod protocol;
+mod replies;
 mod request;
 mod settlement;
 mod team;
-mod team_wire;
-mod history_window;
-mod team_scopes;
-mod team_publication;
 mod team_ports;
+mod team_publication;
+mod team_scopes;
+mod team_wire;
 
 // Available to direct module imports before either carrier is installed.
 fn abort_diagnostics(m: &mut Module) {
@@ -35,16 +35,37 @@ fn abort_diagnostics(m: &mut Module) {
 }
 
 pub(super) const OUTPUTS: Registry = &[
-    ("packages/core/src/internal/rust-host/abort-diagnostics.ts", abort_diagnostics),
+    (
+        "packages/core/src/internal/rust-host/abort-diagnostics.ts",
+        abort_diagnostics,
+    ),
     ("packages/core/src/internal/rust-host/run-receipts.ts", replies::emit),
     ("packages/core/src/internal/rust-host/run-leases.ts", leases::emit),
-    ("packages/core/src/internal/rust-host/run-team-ports.ts", team_ports::emit),
-    ("packages/core/src/internal/rust-host/run-team-publication.ts", team_publication::emit),
-    ("packages/core/src/internal/rust-host/run-team-scopes.ts", team_scopes::emit),
-    ("packages/core/src/internal/rust-host/history-window.ts", history_window::emit),
+    (
+        "packages/core/src/internal/rust-host/run-team-ports.ts",
+        team_ports::emit,
+    ),
+    (
+        "packages/core/src/internal/rust-host/run-team-publication.ts",
+        team_publication::emit,
+    ),
+    (
+        "packages/core/src/internal/rust-host/run-team-scopes.ts",
+        team_scopes::emit,
+    ),
+    (
+        "packages/core/src/internal/rust-host/history-window.ts",
+        history_window::emit,
+    ),
     ("packages/core/src/internal/rust-host/run-team-wire.ts", team_wire::emit),
-    ("packages/core/src/internal/rust-host/run-channels.ts", commands::channels),
-    ("packages/core/src/internal/rust-host/run-capabilities.ts", capabilities::emit),
+    (
+        "packages/core/src/internal/rust-host/run-channels.ts",
+        commands::channels,
+    ),
+    (
+        "packages/core/src/internal/rust-host/run-capabilities.ts",
+        capabilities::emit,
+    ),
     ("packages/core/src/internal/rust-host/run-child.ts", child::emit),
     ("packages/core/src/internal/rust-host/run-interceptors.ts", policy::emit),
     ("packages/core/src/internal/rust-host/run-model-stages.ts", model::emit),
@@ -81,8 +102,13 @@ pub(super) const OUTPUTS: Registry = &[
     ),
 ];
 
-struct Field { source: &'static str, ty: &'static str }
-fn field(source: &'static str, ty: &'static str) -> Field {Field{source,ty}}
+struct Field {
+    source: &'static str,
+    ty: &'static str,
+}
+fn field(source: &'static str, ty: &'static str) -> Field {
+    Field { source, ty }
+}
 
 struct Variant {
     tags: Vec<&'static str>,
@@ -96,7 +122,6 @@ impl Variant {
         fields.extend(self.fields.iter().map(|f| format!("{}: {}", f.source, f.ty)));
         format!("{{ {} }}", fields.join("; "))
     }
-
 }
 
 type Fields = &'static [(&'static str, &'static str)];

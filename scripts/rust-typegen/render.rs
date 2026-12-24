@@ -202,11 +202,7 @@ impl Type {
                 format!("{prefix}{}[]", ty.render(counts, depth, precedence))
             }
             Self::Union(types) | Self::Intersection(types) => {
-                let separator = if matches!(self, Self::Union(_)) {
-                    " | "
-                } else {
-                    " & "
-                };
+                let separator = if matches!(self, Self::Union(_)) { " | " } else { " & " };
                 let mut output = String::new();
                 for (index, ty) in types.iter().enumerate() {
                     let ty = ty.render(counts, depth, precedence);
@@ -255,20 +251,11 @@ impl Type {
                 (*text).to_owned()
             }
         };
-        if precedence < parent {
-            format!("({text})")
-        } else {
-            text
-        }
+        if precedence < parent { format!("({text})") } else { text }
     }
 }
 
-pub(crate) fn render_members(
-    members: &[Member],
-    counts: &mut Counts,
-    depth: usize,
-    declare_fields: bool,
-) -> String {
+pub(crate) fn render_members(members: &[Member], counts: &mut Counts, depth: usize, declare_fields: bool) -> String {
     let indent = indentation(depth);
     let mut output = String::new();
     for member in members {
@@ -313,12 +300,7 @@ pub(crate) fn render_members(
     output
 }
 
-fn signature(
-    exported: bool,
-    name: &str,
-    generic: Vec<Generic>,
-    counts: &mut Counts,
-) -> (String, String) {
+fn signature(exported: bool, name: &str, generic: Vec<Generic>, counts: &mut Counts) -> (String, String) {
     let prefix = if exported { "export " } else { "" };
     let tail = syntax::generics(&generic, counts, 0);
     (prefix.to_owned(), format!("{name}{tail}"))

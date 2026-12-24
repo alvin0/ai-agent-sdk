@@ -59,10 +59,18 @@ pub(super) fn http_adapter(module: &mut Module) {
     module.line("class HttpMethods implements AdapterMethods {");
     module.line("  private readonly handle: { invoke: RustTaskBindings['providerHttpJsBridge']; owner: unknown[] }");
     module.line("  constructor(handle: HttpMethods['handle']) { this.handle = handle }");
-    for (name, op) in [("list", "httpAdapterList"), ("resolve", "httpAdapterResolve"), ("prepare", "httpAdapterPrepare"), ("stream", "httpAdapterStream")] {
+    for (name, op) in [
+        ("list", "httpAdapterList"),
+        ("resolve", "httpAdapterResolve"),
+        ("prepare", "httpAdapterPrepare"),
+        ("stream", "httpAdapterStream"),
+    ] {
         let ty = format!("AdapterMethods[{}]", quote(name));
         module.line(&format!("  {name}(...args: Parameters<{ty}>): ReturnType<{ty}> {{"));
-        module.line(&format!("    return this.handle.invoke({}, this.handle.owner, args) as ReturnType<{ty}>", quote(op)));
+        module.line(&format!(
+            "    return this.handle.invoke({}, this.handle.owner, args) as ReturnType<{ty}>",
+            quote(op)
+        ));
         module.line("  }");
     }
     module.line("}");

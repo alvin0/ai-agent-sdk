@@ -55,7 +55,11 @@ fn emit(m: &mut Module, image: &Image) {
         "type Source = {{ readonly kind: unknown; {} }}",
         keys.join("; ")
     ));
-    let detail = if image.detail { "; readonly detail?: unknown" } else { "" };
+    let detail = if image.detail {
+        "; readonly detail?: unknown"
+    } else {
+        ""
+    };
     m.line(&format!(
         "export function captureImage(block: {{ readonly source: Source{detail} }}{parameter}) {{"
     ));

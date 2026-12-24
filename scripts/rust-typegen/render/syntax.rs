@@ -104,9 +104,7 @@ pub(super) fn generics(params: &[Generic], counts: &mut Counts, depth: usize) ->
 pub(super) fn method(ty: &Type, counts: &mut Counts, depth: usize) -> Option<String> {
     let (params, args, result) = match ty {
         Type::Callback(args, result) => ([].as_slice(), args, result),
-        Type::Syntax(Syntax::GenericCallback(params, args, result)) => {
-            (params.as_slice(), args, result)
-        }
+        Type::Syntax(Syntax::GenericCallback(params, args, result)) => (params.as_slice(), args, result),
         _ => return None,
     };
     Some(format!(

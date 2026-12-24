@@ -21,14 +21,7 @@ pub(super) fn bridge(module: &mut Module) {
         &[Value("ModelAdapter"), Value("ModelError")],
         "@alvin0/ai-agent-sdk-core",
     );
-    link(
-        module,
-        false,
-        &[
-            Value("cancelResponseBody"),
-        ],
-        "./http.ts",
-    );
+    link(module, false, &[Value("cancelResponseBody")], "./http.ts");
     link(
         module,
         false,
@@ -50,10 +43,7 @@ pub(super) fn bridge(module: &mut Module) {
     iterator_hooks(
         module,
         "hooks",
-        &[
-            ("ModelError", "ModelError"),
-            ("cancelBody", "cancelResponseBody"),
-        ],
+        &[("ModelError", "ModelError"), ("cancelBody", "cancelResponseBody")],
         "asyncGenerator",
     );
     module.line("export { hooks as bridgeHooks }");

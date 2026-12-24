@@ -185,7 +185,9 @@ pub(super) fn host_effects(module: &mut Module) {
         ("sleep", "ms, signal", "waitForTimer, ms, [signal, unref]"),
         ("fetch", "request, signal", "data, request, signal"),
     ] {
-        module.line(&format!("    {operation}: ({params}) => bridge('{operation}', {slots}),"));
+        module.line(&format!(
+            "    {operation}: ({params}) => bridge('{operation}', {slots}),"
+        ));
     }
     module.line("    call(name, payload, signal) {");
     module.line("      const callback = options.callbacks?.get(name)");

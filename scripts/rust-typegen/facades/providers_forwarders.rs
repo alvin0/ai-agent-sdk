@@ -853,8 +853,13 @@ pub(super) fn nested(module: &mut Module) {
         "host",
         &["isModeControl", "captureAllow", "grantConstraints", "inheritedHidden"],
     );
-    surfaces(module, vec![grant("programSectionId", &[("tool", "string")], "string", "section")]);
-    module.line("export { captureGrantList, captureProgramGrants } from '../../internal/rust-host/run-program-capabilities.ts'");
+    surfaces(
+        module,
+        vec![grant("programSectionId", &[("tool", "string")], "string", "section")],
+    );
+    module.line(
+        "export { captureGrantList, captureProgramGrants } from '../../internal/rust-host/run-program-capabilities.ts'",
+    );
     place(module, &parts, &[3]);
     code_strings(
         module,
@@ -1359,7 +1364,12 @@ pub(super) fn session(module: &mut Module) {
     delegate(
         module,
         "this.host",
-        &[via("combinedHooks", &[accounting], "TurnHooks | undefined", "combinedHooks")],
+        &[via(
+            "combinedHooks",
+            &[accounting],
+            "TurnHooks | undefined",
+            "combinedHooks",
+        )],
     );
     module.line("  callConfig(invocation?: AgentInvocationOptions) {");
     module.line("    return sessionCallConfig(this.definition, runtimeSessionConfiguration(this), invocation)");
@@ -1609,10 +1619,7 @@ pub(super) fn project(module: &mut Module) {
     header(
         module,
         &[],
-        &[(
-            &["replayHistory"],
-            "../../internal/rust-host/history-batch.ts",
-        )],
+        &[(&["replayHistory"], "../../internal/rust-host/history-batch.ts")],
         &[
             (&["Message"], "../../message/index.ts"),
             (&["HistoryEntry"], "./history.ts"),
@@ -2236,13 +2243,7 @@ pub(super) fn run_agent_hooks(module: &mut Module) {
         "./run-agent-contract.ts",
     );
     module.line("");
-    hook_factory(
-        module,
-        &[
-            "createUserMessage",
-            "keptOutcome: keptAnswerOutcome",
-        ],
-    );
+    hook_factory(module, &["createUserMessage", "keptOutcome: keptAnswerOutcome"]);
     const HISTORY: (&str, &str) = ("history", "RunAgentOptions['history']");
     surfaces(
         module,
@@ -3363,10 +3364,7 @@ pub(super) fn dispatch_preparation(module: &mut Module) {
     ] {
         module.line(line);
     }
-    hook_factory(
-        module,
-        &["createRepeatRecovery", "turnBudgetTokens", "agentPolicy"],
-    );
+    hook_factory(module, &["createRepeatRecovery", "turnBudgetTokens", "agentPolicy"]);
     for line in [
         "export function prepareDispatch(ctx: Context, round: RoundResult): PreparedDispatch {",
         "  return requireRustRuntime().coreJsGlue('prepareDispatch', [ctx, round, hooks()]) as PreparedDispatch",
@@ -3408,7 +3406,12 @@ pub(super) fn integration_evidence(module: &mut Module) {
 }
 
 pub(super) fn platform_adapter(module: &mut Module) {
-    link(module, false, &[Value("readClock"), Value("randomDraw")], "../internal/rust-host/platform-effects.ts");
+    link(
+        module,
+        false,
+        &[Value("readClock"), Value("randomDraw")],
+        "../internal/rust-host/platform-effects.ts",
+    );
     header(
         module,
         &[],

@@ -93,7 +93,11 @@ pub(super) fn emit(m: &mut Module) {
         m.line("  for (const column of packet.order) switch (column) {");
         for (field, kind, method) in *sinks {
             let source = format!("packet.{field}!");
-            let call = if *method == "reply" { "reply!".into() } else { format!("sinks.{method}") };
+            let call = if *method == "reply" {
+                "reply!".into()
+            } else {
+                format!("sinks.{method}")
+            };
             let line = match kind {
                 Entire => format!("{call}(packet)"),
                 Flag => format!("{call}()"),

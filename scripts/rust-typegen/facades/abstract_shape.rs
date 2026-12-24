@@ -11,7 +11,9 @@ pub(super) enum Argument {
 pub(super) enum MethodBody {
     Abstract,
     Undefined,
-    ResolvedEmptyList { require: &'static str },
+    ResolvedEmptyList {
+        require: &'static str,
+    },
     Forward(&'static str),
     Glue {
         entry: &'static str,

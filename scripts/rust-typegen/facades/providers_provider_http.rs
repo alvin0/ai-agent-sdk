@@ -85,8 +85,18 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
     );
     link(module, false, &[Value("snapshotWireBody")], "../common/wire-body.ts");
     link(module, false, &[Value("createHttpProvider")], "./http-provider.ts");
-    link(module, false, &[Value("installRuntime"), Value("snapshotConfiguration")], "./installed.ts");
-    link(module, false, &[Value("configuredMethods")], "../protocol/codec-marker.ts");
+    link(
+        module,
+        false,
+        &[Value("installRuntime"), Value("snapshotConfiguration")],
+        "./installed.ts",
+    );
+    link(
+        module,
+        false,
+        &[Value("configuredMethods")],
+        "../protocol/codec-marker.ts",
+    );
     link(
         module,
         false,
@@ -107,8 +117,14 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
             Hook::Alias("credentialVersion", "CREDENTIAL_CAPABILITY_API_VERSION"),
             Hook::Value("configuredMethods"),
             Hook::Value("requireProviderHttpRuntime"),
-            Hook::Alias("installedSnapshot", "(options: Parameters<typeof installRuntime>[0]) => installRuntime(options, snapshotConfiguration)"),
-            Hook::Alias("createHttpProvider", "(options: Parameters<typeof installRuntime>[0]) => installRuntime(options, createHttpProvider)"),
+            Hook::Alias(
+                "installedSnapshot",
+                "(options: Parameters<typeof installRuntime>[0]) => installRuntime(options, snapshotConfiguration)",
+            ),
+            Hook::Alias(
+                "createHttpProvider",
+                "(options: Parameters<typeof installRuntime>[0]) => installRuntime(options, createHttpProvider)",
+            ),
             Hook::Value("defineWireProtocol"),
             Hook::Value("isDefinedProtocol"),
             Hook::Alias("plainData", "() => requireProviderHttpRuntime().plainData"),
@@ -151,10 +167,20 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
 }
 
 pub(super) fn observation_operations(module: &mut Module) {
-    link(module,false,&[Type("ModelInvocationContext")],"@alvin0/ai-agent-sdk-core");
-    link(module,false,&[Value("captureOperation")],"./capture.ts");
-    link(module,false,&[Value("requireProviderHttpRuntime")],"../transport/bridge.ts");
-    emit_hooks(module,"hooks",&[Hook::Value("captureOperation")]);
+    link(
+        module,
+        false,
+        &[Type("ModelInvocationContext")],
+        "@alvin0/ai-agent-sdk-core",
+    );
+    link(module, false, &[Value("captureOperation")], "./capture.ts");
+    link(
+        module,
+        false,
+        &[Value("requireProviderHttpRuntime")],
+        "../transport/bridge.ts",
+    );
+    emit_hooks(module, "hooks", &[Hook::Value("captureOperation")]);
     Call {
         name: "observeCredentialOperation",
         docs: &[],

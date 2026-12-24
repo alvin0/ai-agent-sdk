@@ -50,7 +50,10 @@ const RECORDS: &[(&str, Fields)] = &[
                 "memoryBinding?",
                 "{ config: MemoryStoreDescriptor; agentId: string; conversationId: string } | undefined",
             ),
-            ("sessionSources?", "{ skills: boolean; runtime: boolean; contexts: boolean } | undefined"),
+            (
+                "sessionSources?",
+                "{ skills: boolean; runtime: boolean; contexts: boolean } | undefined",
+            ),
             ("prepareToolSources?", "true | undefined"),
             ("ownedSignal?", "true | undefined"),
             ("captureRequestCatalog?", "true | undefined"),
@@ -237,12 +240,21 @@ impl Channel {
                     _ => ("receive(() => ", "false"),
                 };
                 let (fields, args) = if command == "resume" {
-                    ("stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta",
-                     format!("0, id, encodeReplies([first, rest, stamp.at, stamp.monotonicMs, stamp.work, meta, {waiting}])"))
+                    (
+                        "stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta",
+                        format!(
+                            "0, id, encodeReplies([first, rest, stamp.at, stamp.monotonicMs, stamp.work, meta, {waiting}])"
+                        ),
+                    )
                 } else {
-                    ("stamp, ...meta", "1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta])".into())
+                    (
+                        "stamp, ...meta",
+                        "1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta])".into(),
+                    )
                 };
-                m.line(&format!("    {command}: ({{ {fields} }}) => {receive}engine.resumeTurn({args})),"));
+                m.line(&format!(
+                    "    {command}: ({{ {fields} }}) => {receive}engine.resumeTurn({args})),"
+                ));
                 return;
             }
         };
@@ -258,12 +270,7 @@ pub(super) fn channels(m: &mut Module) {
     );
     m.import(
         "import type",
-        &[
-            "EngineSession",
-            "TurnEngine",
-            "TeamEngine",
-            "RunEventsHandle",
-        ],
+        &["EngineSession", "TurnEngine", "TeamEngine", "RunEventsHandle"],
         "./run-ports.ts",
     );
     m.import("import", &["decodeRunPublication"], "./run-engine-history-packet.ts");

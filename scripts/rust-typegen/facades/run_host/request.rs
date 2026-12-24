@@ -24,7 +24,9 @@ impl Field {
         );
         let expression = match read {
             Defined => {
-                m.line(&format!("    ...({source} === undefined ? {{}} : {{ {key}: {source} }}),"));
+                m.line(&format!(
+                    "    ...({source} === undefined ? {{}} : {{ {key}: {source} }}),"
+                ));
                 return;
             }
             Always => source.to_owned(),
@@ -100,16 +102,27 @@ const SHAPES: &[Shape] = &[
     Shape {
         name: "memberRequest",
         inputs: "definition: AgentDefinition, config: SessionCallConfig, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal",
-        output: "", base: Some("config"),
-        fields: &[Field("system","system",Always), TOOLS, Field("toolChoice","definition.toolChoice",Defined),
-            Field("outputFormat","definition.outputFormat",Defined), SIGNAL],
+        output: "",
+        base: Some("config"),
+        fields: &[
+            Field("system", "system", Always),
+            TOOLS,
+            Field("toolChoice", "definition.toolChoice", Defined),
+            Field("outputFormat", "definition.outputFormat", Defined),
+            SIGNAL,
+        ],
     },
     Shape {
         name: "memberTrace",
         inputs: "member: { agentId: string; conversationId: string }, request: Request, schemas: ModelToolSchema[]",
-        output: "Trace", base: None,
-        fields: &[Field("agentId","member.agentId",Always), Field("conversationId","member.conversationId",Always),
-            Field("system","request.system",Always), NAMES],
+        output: "Trace",
+        base: None,
+        fields: &[
+            Field("agentId", "member.agentId", Always),
+            Field("conversationId", "member.conversationId", Always),
+            Field("system", "request.system", Always),
+            NAMES,
+        ],
     },
     Shape {
         name: "sessionRequest",

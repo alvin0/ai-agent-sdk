@@ -37,8 +37,18 @@ const CASES: &[(&str, &[(&str, Fields)])] = &[
             (
                 "ready",
                 &[
-                    ("agentId", "string"), ("useLeadTools", "boolean"), ("worker", WORKER),
-                    ("toolScope?", "ToolScope"), ("driver", "{ structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }"), ("settlement", "{ action: { op: 'callUser'; key: 'ready'; args: [] }; release: false }"),
+                    ("agentId", "string"),
+                    ("useLeadTools", "boolean"),
+                    ("worker", WORKER),
+                    ("toolScope?", "ToolScope"),
+                    (
+                        "driver",
+                        "{ structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }",
+                    ),
+                    (
+                        "settlement",
+                        "{ action: { op: 'callUser'; key: 'ready'; args: [] }; release: false }",
+                    ),
                 ],
             ),
             ("failed", &[("message", "string"), ("expired?", "true")]),
@@ -92,11 +102,23 @@ const CASES: &[(&str, &[(&str, Fields)])] = &[
 ];
 
 const RECORDS: &[(&str, Fields)] = &[
-    ("JoinStep",&[
-      ("action", "import('./host-executor.ts').WireAction<'take' | 'idle' | 'wait' | 'wake' | 'error', unknown[]>"),
-      ("signal?","boolean"),("save?","boolean"),("ticket?","number"),("timeoutMs?","number"),
-      ("message?","string"), ("caller?","true"),("rejected?","import('./host-executor.ts').WireAction"),("deadline?","import('./host-executor.ts').WireAction"),
-    ]),
+    (
+        "JoinStep",
+        &[
+            (
+                "action",
+                "import('./host-executor.ts').WireAction<'take' | 'idle' | 'wait' | 'wake' | 'error', unknown[]>",
+            ),
+            ("signal?", "boolean"),
+            ("save?", "boolean"),
+            ("ticket?", "number"),
+            ("timeoutMs?", "number"),
+            ("message?", "string"),
+            ("caller?", "true"),
+            ("rejected?", "import('./host-executor.ts').WireAction"),
+            ("deadline?", "import('./host-executor.ts').WireAction"),
+        ],
+    ),
     (
         "JoinPublication",
         &[
@@ -107,7 +129,9 @@ const RECORDS: &[(&str, Fields)] = &[
     ),
     (
         "JoinSettlement",
-        &[("error?", "string"), ("cancel?", "'wrapped' | 'original'"),
+        &[
+            ("error?", "string"),
+            ("cancel?", "'wrapped' | 'original'"),
             ("members", "number[]"),
             ("removed?", "number[]"),
             ("progress?", "ProgressAction[]"),
@@ -133,7 +157,8 @@ const RECORDS: &[(&str, Fields)] = &[
             ("member", "number"),
             ("id", "number"),
             ("stamp", STAMP),
-            ("outcome", "WorkerSetupReceipt"), ("drive?", "object | undefined"),
+            ("outcome", "WorkerSetupReceipt"),
+            ("drive?", "object | undefined"),
         ],
     ),
     (
@@ -143,7 +168,10 @@ const RECORDS: &[(&str, Fields)] = &[
             ("request", "ResolvedManagedAgentSpawnRequest"),
             ("timeoutMs?", "number"),
             ("definition?", "{ id: string; name: string; instructions: string }"),
-            ("select", "{ op: 'callUser'; key: 'template' | 'factory' | 'worker' | 'lead'; args: [] }"),
+            (
+                "select",
+                "{ op: 'callUser'; key: 'template' | 'factory' | 'worker' | 'lead'; args: [] }",
+            ),
         ],
     ),
     (
@@ -228,7 +256,10 @@ const RECORDS: &[(&str, Fields)] = &[
         "LocalAdmission",
         &[
             ("delivery?", RECEIPT),
-            ("launch", "{ registration: 'immediate' | 'afterDelivery'; hold?: { op: 'callUser'; key: 'close'; args: [boolean] }; setup: boolean }"),
+            (
+                "launch",
+                "{ registration: 'immediate' | 'afterDelivery'; hold?: { op: 'callUser'; key: 'close'; args: [boolean] }; setup: boolean }",
+            ),
             ("worker", WORKER),
             ("removed?", "number[]"),
             ("toolScope?", "ToolScope | undefined"),

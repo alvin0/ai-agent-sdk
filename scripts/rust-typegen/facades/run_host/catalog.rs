@@ -61,7 +61,11 @@ pub(super) fn hooks(m: &mut Module) {
             } else {
                 name
             };
-            let absent = if *nullable && !external { "!= null" } else { "!== undefined" };
+            let absent = if *nullable && !external {
+                "!= null"
+            } else {
+                "!== undefined"
+            };
             m.line(&format!("    {field}: {source}.hooks?.{name} {absent},"));
             if external && *name == CHECKPOINT.name {
                 m.line("    callerSnapshot,");

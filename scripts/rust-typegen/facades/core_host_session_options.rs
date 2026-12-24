@@ -7,15 +7,33 @@ pub(super) fn rust_host_agent_session_options(module: &mut Module) {
         &[Binding::Value("resolveSessionCall")],
         "./run-session-call-config.ts",
     );
-    link(module,true,&[Binding::Value("captureRuntimeLimits"),Binding::Value("captureSessionOptions")],"./run-engine.ts");
-    link(module,false,&[Binding::Type("AgentSessionSnapshot")],"../../agent/session-contract.ts");
+    link(
+        module,
+        true,
+        &[
+            Binding::Value("captureRuntimeLimits"),
+            Binding::Value("captureSessionOptions"),
+        ],
+        "./run-engine.ts",
+    );
+    link(
+        module,
+        false,
+        &[Binding::Type("AgentSessionSnapshot")],
+        "../../agent/session-contract.ts",
+    );
     link(
         module,
         false,
         &[Binding::Value("captureSkillReference")],
         "../../agent/skill/provider/snapshot.ts",
     );
-    link(module,false,&[Binding::Value("requireRustRuntime")],"../rust-runtime/index.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("requireRustRuntime")],
+        "../rust-runtime/index.ts",
+    );
     forward(
         module,
         "checkSessionSnapshot",

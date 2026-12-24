@@ -37,15 +37,30 @@ impl Declaration for HttpOptions {
             generic: vec![],
             bases: vec![named("HookTransportOptions")],
             members: vec![
-                field("url", TsType::Union(vec![named("string"), named("URL")]), true, false, &[]),
+                field(
+                    "url",
+                    TsType::Union(vec![named("string"), named("URL")]),
+                    true,
+                    false,
+                    &[],
+                ),
                 field(
                     "headers",
-                    applied("Readonly", vec![applied("Record", vec![named("string"), named("string")])]),
+                    applied(
+                        "Readonly",
+                        vec![applied("Record", vec![named("string"), named("string")])],
+                    ),
                     true,
                     true,
                     &[],
                 ),
-                field("allowedEnvVars", TsType::Array(Box::new(named("string")), true), true, true, &[]),
+                field(
+                    "allowedEnvVars",
+                    TsType::Array(Box::new(named("string")), true),
+                    true,
+                    true,
+                    &[],
+                ),
                 field("fetch", TsType::Query("globalThis.fetch"), true, true, &[]),
                 field(
                     "maxOutputBytes",
@@ -119,7 +134,13 @@ impl Declaration for SettingsOptions {
             generic: vec![],
             bases: vec![],
             members: vec![
-                field("files", TsType::Array(Box::new(named("string")), true), true, false, &[]),
+                field(
+                    "files",
+                    TsType::Array(Box::new(named("string")), true),
+                    true,
+                    false,
+                    &[],
+                ),
                 field("projectDir", named("string"), true, true, &[]),
                 Member {
                     name: "onDiagnostic",

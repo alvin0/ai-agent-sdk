@@ -183,8 +183,15 @@ impl Serializer {
         // Keep the packet projection ahead of both the history and cold paths.
         let fields: &[&str] = match *method {
             "responsesSerialize" => &[
-                "messages", "system", "model", "tools", "toolChoice", "reasoningEffort",
-                "outputFormat", "temperature", "topP",
+                "messages",
+                "system",
+                "model",
+                "tools",
+                "toolChoice",
+                "reasoningEffort",
+                "outputFormat",
+                "temperature",
+                "topP",
             ],
             _ => &[],
         };

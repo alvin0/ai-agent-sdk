@@ -1,7 +1,12 @@
 use super::*;
 
 pub(super) fn rust_host_memory_records(module: &mut Module) {
-    link(module,false,&[Binding::Value("bindHandleMethods")],"./bind-handle-methods.ts");
+    link(
+        module,
+        false,
+        &[Binding::Value("bindHandleMethods")],
+        "./bind-handle-methods.ts",
+    );
     link(module, false, &[Binding::Value("agentPolicy")], "./agent-policy.ts");
     link(
         module,
@@ -55,7 +60,7 @@ pub(super) fn rust_host_memory_records(module: &mut Module) {
             Packet::Argument("limits"),
             Packet::Hooks(&[
                 ("agentPolicy", Packet::Argument("agentPolicy")),
-                ("bindHandleMethods",Packet::Argument("bindHandleMethods")),
+                ("bindHandleMethods", Packet::Argument("bindHandleMethods")),
                 ("memoryConfigPolicy", Packet::Argument("memoryConfigPolicy")),
                 ("renderMemory", Packet::Argument("renderMemory")),
             ]),

@@ -237,13 +237,7 @@ impl Schema<2> for () {
             name: "HookSessionHost",
             docs: &[],
             generic: vec![],
-            ty: Type::Apply(
-                "Pick",
-                vec![
-                    named("SessionLifecycle"),
-                    literal("registry"),
-                ],
-            ),
+            ty: Type::Apply("Pick", vec![named("SessionLifecycle"), literal("registry")]),
         }
     }
 }

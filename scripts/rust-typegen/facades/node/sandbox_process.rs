@@ -44,7 +44,11 @@ fn readonly_numbers() -> TsType {
 }
 
 fn host_platform() -> Parameter {
-    default_parameter("platform", named("string"), DefaultArgument::Member("process", "platform"))
+    default_parameter(
+        "platform",
+        named("string"),
+        DefaultArgument::Member("process", "platform"),
+    )
 }
 
 pub(super) fn resolver(module: &mut Module) {
@@ -56,23 +60,32 @@ pub(super) fn resolver(module: &mut Module) {
         "node:fs/promises",
     );
     link(module, false, &[Value("homedir"), Value("tmpdir")], "node:os");
-    link(module, false, &[Value("basename"), Value("dirname"), Value("join")], "node:path");
+    link(
+        module,
+        false,
+        &[Value("basename"), Value("dirname"), Value("join")],
+        "node:path",
+    );
     link(module, false, &[Type("PathResolver")], SANDBOX);
     link(module, false, &[Value("normalizePath")], SANDBOX);
     link(module, false, &[Value("sandboxGlue")], "../bridge.ts");
-    hooks(module, "facts", &[
-        Capability::Binding("realpath"),
-        Capability::Binding("lstat"),
-        Capability::Binding("readlink"),
-        Capability::Binding("stat"),
-        Capability::Binding("homedir"),
-        Capability::Binding("tmpdir"),
-        Capability::Binding("basename"),
-        Capability::Binding("dirname"),
-        Capability::Binding("join"),
-        Capability::Binding("normalizePath"),
-        Capability::Binding("process"),
-    ]);
+    hooks(
+        module,
+        "facts",
+        &[
+            Capability::Binding("realpath"),
+            Capability::Binding("lstat"),
+            Capability::Binding("readlink"),
+            Capability::Binding("stat"),
+            Capability::Binding("homedir"),
+            Capability::Binding("tmpdir"),
+            Capability::Binding("basename"),
+            Capability::Binding("dirname"),
+            Capability::Binding("join"),
+            Capability::Binding("normalizePath"),
+            Capability::Binding("process"),
+        ],
+    );
     forward(
         module,
         "nodePathResolver",
@@ -126,7 +139,10 @@ pub(super) fn resolver(module: &mut Module) {
                     "Readonly",
                     vec![applied(
                         "Record",
-                        vec![named("string"), TsType::Union(vec![named("string"), named("undefined")])],
+                        vec![
+                            named("string"),
+                            TsType::Union(vec![named("string"), named("undefined")]),
+                        ],
                     )],
                 ),
                 DefaultArgument::Member("process", "env"),
@@ -227,7 +243,12 @@ pub(super) fn terminate(module: &mut Module) {
         "the whole namespace down — which is exactly why the platforms need different",
         "handling rather than the same hopeful `child.kill()`.",
     ]);
-    link(module, false, &[Value("spawnSync"), Type("ChildProcess")], "node:child_process");
+    link(
+        module,
+        false,
+        &[Value("spawnSync"), Type("ChildProcess")],
+        "node:child_process",
+    );
     link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
     module.item::<TerminateOptions>();
     module.item::<TerminateResult>();
@@ -285,7 +306,12 @@ pub(super) fn supervise(module: &mut Module) {
         "It is still the difference between a fork storm that ends in a second and one",
         "that takes the host down.",
     ]);
-    link(module, false, &[Value("spawnSync"), Type("ChildProcess")], "node:child_process");
+    link(
+        module,
+        false,
+        &[Value("spawnSync"), Type("ChildProcess")],
+        "node:child_process",
+    );
     link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
     link(
         module,
