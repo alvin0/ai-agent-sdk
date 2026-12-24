@@ -5,7 +5,7 @@ import { isNativeToolSchema } from '@alvin0/ai-agent-sdk-core'
 import type { ModelModality, ModelReasoningInfo, ResolvedModelInfo } from '@alvin0/ai-agent-sdk-core'
 import type { NativeToolName } from '@alvin0/ai-agent-sdk-core'
 import type { HttpTransportConnection } from '../transport/connection.ts'
-import { policy } from '../common/policy.ts'
+import { policy } from '../transport/policy.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import type { SseEvent } from '../stream/sse.ts'
 const hooks = () => ({ policy, isNativeToolSchema })

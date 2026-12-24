@@ -5,9 +5,11 @@ import { deliverPublication } from "./run-delivery-policy.ts"
 import { deliverSession } from "./run-session-delivery.ts"
 import { nextSessionCommand } from "./run-publication.ts"
 export { nextSessionCommand }
-export { advanceRunSession, driveRunSession, performPublication, type Waiting, type MemberPublication } from "./run-session-delivery.ts"
+export { advanceRunSession, driveRunSession, performPublication, type Waiting,
+  type MemberPublication } from "./run-session-delivery.ts"
 import type { Publication, RunEffects, SessionRunPort, SessionStart, TerminalPublication } from "./run-commands.ts"
-export type { Publication, RunEffects, SessionAbort, SessionCommand, SessionResume, SessionRunPort, SessionStart, TerminalPublication } from "./run-commands.ts"
+export type { Publication, RunEffects, SessionAbort, SessionCommand, SessionResume, SessionRunPort, SessionStart,
+  TerminalPublication } from "./run-commands.ts"
 
 
 // A pull pauses BEFORE the next host batch. The caller can abandon the
@@ -27,6 +29,7 @@ async function deliverRun(host: never) {
 }
 
 /** Open the run observation synchronously before exposing the public stream handle. */
-export function openRunObservation(session: SessionRunPort, input: SessionStart, effects: RunEffects): [SessionStart["reportTraceId"], Publication] {
+export function openRunObservation(session: SessionRunPort, input: SessionStart, effects: RunEffects): [
+  SessionStart["reportTraceId"], Publication] {
   return effectReceipt("openObservation", session, input, effects, nextSessionCommand)
 }

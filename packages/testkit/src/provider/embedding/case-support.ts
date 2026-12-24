@@ -2,7 +2,7 @@
 
 import { createAgentRuntime, type AgentRuntime } from '@alvin0/ai-agent-sdk-core'
 import type { EmbeddingModelOptions, EmbeddingPurpose, EmbeddingSpaceId } from '@alvin0/ai-agent-sdk-core/embedding'
-import { requireRuntime } from '../../rust-runtime.ts'
+import { requireRuntime } from '../../internal/rust-runtime.ts'
 import { PROVIDER_CONFORMANCE_DEFAULTS } from '../config.ts'
 import { callFixture, ConformanceAssertionError, ConformanceTimeoutError, within, type ResolvedConformanceTimeouts } from '../report.ts'
 import { MAPPING_CODES, VECTOR_CODES, type CheckContext } from './check-context.ts'

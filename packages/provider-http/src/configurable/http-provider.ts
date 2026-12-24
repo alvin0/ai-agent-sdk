@@ -2,7 +2,7 @@
 
 import { resolveRetryPolicy, type ModelCatalogOptions, type ModelCatalogSnapshot, type ModelInfo, type ModelInvocationContext, type ResolvedModelInfo, type ResolvedRetryPolicy } from '@alvin0/ai-agent-sdk-core'
 import { HttpModelAdapter, type HttpConnection, type ProviderRequest, type ProviderRequestLogRecord, type ProviderResponseLogRecord } from '../base/http-adapter.ts'
-import { adapterCodec, adapterErrorCode, configuredMethods, marker } from '../protocol/codec-marker.ts'
+import { adapterCodec, adapterErrorCode, configuredMethods, marker } from '../transport/codec-marker.ts'
 import { markRequestLogUnread } from '../base/request-log.ts'
 import { markResponseLogUnread } from '../base/response-log.ts'
 import { catalogModelInfo, resolvedCatalogModelInfo } from '../base/transport.ts'

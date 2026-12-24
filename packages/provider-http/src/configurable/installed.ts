@@ -1,5 +1,5 @@
 import { AgentSdkError, attributionHeaders } from '@alvin0/ai-agent-sdk-core'
-import { captureHeaderLayer, DEFAULT_TRANSPORT_HEADERS } from '../common/header-layers.ts'
+import { captureHeaderLayer, DEFAULT_TRANSPORT_HEADERS } from '../transport/header-layers.ts'
 import { observeCredentialOperation } from '../observation/operations.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import { markCapturedConnection } from '../transport/connection.ts'
@@ -26,12 +26,10 @@ export function installRuntime<T>(options: Options, create: (options: Options) =
   try { return create(options) } finally { projections.delete(options) }
 }
 
-export function snapshotConfiguration(options: Options): Options {
-  if (!projections.has(options)) return snapshot(options)
-  const { auth, models, baseUrl, baseHeaders = DEFAULT_TRANSPORT_HEADERS } = options
-  if (!Array.isArray(models) || Array.isArray(auth) || !('kind' in auth) || auth.kind !== 'dynamic' ||
-    typeof baseUrl !== 'string' || options.headers !== undefined || options.query !== undefined ||
-    options.body !== undefined || 'toJSON' in Object.prototype || 'toJSON' in Array.prototype) return snapshot(options)
+const customJson = () => 'toJSON' in Object.prototype || 'toJSON' in Array.prototype
+
+/** The numbers and flags of a record that Rust can check as one packet. */
+function plainFields(options: Options, baseUrl: string) {
   const fields = {
     baseUrl, maxCatalogModels: options.maxCatalogModels, maxCatalogBytes: options.maxCatalogBytes,
     catalogTtlMs: options.catalogTtlMs, catalogStaleTtlMs: options.catalogStaleTtlMs,
@@ -43,17 +41,35 @@ export function snapshotConfiguration(options: Options): Options {
     requestLoggerTimeoutMs: options.requestLoggerTimeoutMs, defaultMaxTokens: options.defaultMaxTokens,
     defaultContextWindow: options.defaultContextWindow,
   }
-  for (const value of Object.values(fields)) {
-    if (value !== undefined && value !== baseUrl && typeof value !== 'boolean' &&
-      (!Number.isFinite(value) || Object.is(value, -0))) return snapshot(options)
-  }
+  const exact = (value: unknown) => value === undefined || value === baseUrl || typeof value === 'boolean'
+    || (Number.isFinite(value) && !Object.is(value, -0))
+  return Object.values(fields).every(exact) ? fields : undefined
+}
+
+const staticLayers = (options: Options) => options.headers !== undefined || options.query !== undefined
+  || options.body !== undefined
+
+/** The fields of a projected record that a plan needs. Each one is read once. */
+function projected(options: Options) {
+  const { auth, models, baseUrl, baseHeaders = DEFAULT_TRANSPORT_HEADERS } = options
+  if (!Array.isArray(models) || Array.isArray(auth) || !('kind' in auth) || auth.kind !== 'dynamic') return
+  if (typeof baseUrl !== 'string' || staticLayers(options) || customJson()) return
+  return { scheme: auth, models: models as readonly unknown[], baseUrl, baseHeaders }
+}
+
+export function snapshotConfiguration(options: Options): Options {
+  const source = projections.has(options) ? projected(options) : undefined
+  const fields = source && plainFields(options, source.baseUrl)
+  if (!fields) return snapshot(options)
+  const { scheme, models, baseHeaders } = source
   const packet = JSON.stringify({ fields, length: models.length, bytes: encoder.encode(JSON.stringify(models)).length,
     transport: Object.keys(baseHeaders) })
   const plan = requireProviderHttpRuntime().glue('configuredPlan', [packet], {}) as [string, Admit] | undefined
   if (!plan) return snapshot(options)
   const [settings, admit] = plan
-  const captured = Object.freeze({ ...options, ...JSON.parse(settings) as Partial<Options>, auth: Object.freeze([auth]) })
-  plans.set(captured, { admit, transport: Object.values(baseHeaders), scheme: auth })
+  const captured = Object.freeze({ ...options, ...JSON.parse(settings) as Partial<Options>,
+    auth: Object.freeze([scheme]) })
+  plans.set(captured, { admit, transport: Object.values(baseHeaders), scheme })
   return captured
 }
 
@@ -63,41 +79,58 @@ function checked(reply: string) {
   throw new AgentSdkError(message, code)
 }
 
-// The two admissions bracket the credential effect. The public reply stays
-// local to this invocation. No header value is serialized or retained in Rust.
-export async function configuredConnection(...args: Parameters<typeof connect>): Promise<HttpConnection> {
-  const [host, provider, { context, signal, model }] = args
-  const options = host.options
-  const plan = plans.get(options)
-  if (!plan || 'toJSON' in Object.prototype || 'toJSON' in Array.prototype) return connect(...args)
-  const deadline = AbortSignal.timeout(positiveFinite(options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, 'requestTimeoutMs'))
-  const bounded = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
-  const entry = model === undefined ? undefined : options.models?.find(candidate => candidate.id === model)
-  const values = [...plan.transport]
+type Connect = Parameters<typeof connect>
+
+/** Collect the public header layers in order. Only their names go to Rust. */
+function publicLayers(host: Connect[0], options: Options, { context, model }: Pick<Connect[2], 'context' | 'model'>,
+  values: string[]): [string, number][] {
   const names: [string, number][] = []
-  function add(layer: Layer) {
+  const add = (layer: Layer) => {
     for (const name of Object.keys(layer)) names.push([name, values.push(layer[name]!) - 1])
   }
+  const capture = (layer: 'wire-protocol' | 'endpoint', headers: Layer | null | undefined) => {
+    if (headers != null) add(captureHeaderLayer({ layer, headers }).headers)
+  }
+  const entry = model === undefined ? undefined : options.models?.find(candidate => candidate.id === model)
   add(attributionHeaders())
-  const protocol = options.protocol.protocolHeaders?.(host.dialect)
-  if (protocol != null) add(captureHeaderLayer({ layer: 'wire-protocol', headers: protocol }).headers)
-  if (entry?.headers != null) add(captureHeaderLayer({ layer: 'endpoint', headers: entry.headers }).headers)
-  const agent = context?.providerOptions?.headers
-  if (agent != null) add(captureHeaderLayer({ layer: 'endpoint', headers: agent }).headers)
-  const prior = checked(plan.admit(JSON.stringify(names)))
-  const pending = observeCredentialOperation(context, provider, 'resolve', async () =>
-    await plan.scheme.resolve(bounded, context, provider))
-  const auth = await raceWithSignal(pending, bounded)
-  const credentials = []
+  capture('wire-protocol', options.protocol.protocolHeaders?.(host.dialect))
+  if (entry?.headers != null) capture('endpoint', entry.headers)
+  capture('endpoint', context?.providerOptions?.headers)
+  return names
+}
+
+function credentialRows(auth: Layer, values: string[]) {
+  const rows = []
   for (const [key, value] of Object.entries(auth)) {
     if (key === '__proto__') continue
     const length = typeof value === 'string' && !/[\r\n\0]/.test(value) ? value.length : null
-    credentials.push([key.toLowerCase(), values.push(value) - 1, length])
+    rows.push([key.toLowerCase(), values.push(value) - 1, length])
   }
+  return rows
+}
+
+// The two admissions bracket the credential effect. The public reply stays
+// local to this invocation. No header value is serialized or retained in Rust.
+export async function configuredConnection(...args: Connect): Promise<HttpConnection> {
+  const [host, provider, { context, signal, model }] = args
+  const options = host.options
+  const plan = plans.get(options)
+  if (!plan || customJson()) return connect(...args)
+  const deadline = AbortSignal.timeout(positiveFinite(options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    'requestTimeoutMs'))
+  const bounded = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+  const values = [...plan.transport]
+  const prior = checked(plan.admit(JSON.stringify(publicLayers(host, options, { context, model }, values))))
+  const pending = observeCredentialOperation(context, provider, 'resolve', async () =>
+    await plan.scheme.resolve(bounded, context, provider))
+  const credentials = credentialRows(await raceWithSignal(pending, bounded), values)
   const reply = checked(plan.admit(JSON.stringify(credentials), prior))
-  const [bounds, slots, sensitive] = JSON.parse(reply) as [Pick<HttpConnection, 'baseUrl' | 'streamIdleTimeoutMs'>, Record<string, number>, string[]]
+  const [bounds, slots, sensitive] = JSON.parse(reply) as [Pick<HttpConnection, 'baseUrl' | 'streamIdleTimeoutMs'>,
+    Record<string, number>, string[]]
   const headers = Object.create(null) as Record<string, string>
   for (const key of Object.keys(slots)) headers[key] = values[slots[key]!]!
-  return markCapturedConnection({ ...bounds, headers: Object.freeze(headers), sensitiveHeaderNames: Object.freeze(sensitive),
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }), retryPolicy: host.retry, models: options.models! })
+  return markCapturedConnection({
+    ...bounds, headers: Object.freeze(headers), sensitiveHeaderNames: Object.freeze(sensitive),
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }), retryPolicy: host.retry, models: options.models!,
+  })
 }

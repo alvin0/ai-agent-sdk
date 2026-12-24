@@ -3,7 +3,8 @@
 
 import type { ModelRegistry } from '../../runtime/index.ts'
 import type { DefinedAgent } from '../define/definition.ts'
-import type { AgentInput, AgentInvocationOptions, AgentResponse, AgentSession, AgentSessionOptions } from '../define/session.ts'
+import type { AgentInput, AgentInvocationOptions, AgentResponse, AgentSession,
+  AgentSessionOptions } from '../define/session.ts'
 // END @generated public types
 import { composeTeam } from '../../internal/rust-host/team-composition.ts'
 // BEGIN @generated public types
@@ -52,4 +53,6 @@ export class DefinedAgentTeam {
   /** Detached list of locally composed session addresses. */
   sessionNames(): readonly string[] { return Object.freeze([...this.binding.sessions.keys()]) }
 }
-export function createDefinedAgentTeam(options: DefinedAgentTeamOptions): DefinedAgentTeam { return new DefinedAgentTeam(options) }
+export function createDefinedAgentTeam(options: DefinedAgentTeamOptions): DefinedAgentTeam {
+  return new DefinedAgentTeam(options)
+}

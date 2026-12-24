@@ -4,7 +4,7 @@ import { grantLayers } from '@alvin0/ai-agent-sdk-sandbox'
 import type { NetworkEnforcement, NetworkMode, RunnerFailureRule, SandboxPolicy, WritableRootOptions } from '@alvin0/ai-agent-sdk-sandbox'
 import { readdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { sandboxGlue } from '../bridge.ts'
+import { sandboxGlue } from '../internal/bridge.ts'
 import { isDirectory, nodePathResolver } from '../fs/resolver.ts'
 export const BWRAP_PROGRAM: 'bwrap' = sandboxGlue('bwrapProgram')
 export type BwrapVariant = 'full' | 'restricted'

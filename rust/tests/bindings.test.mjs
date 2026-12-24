@@ -336,8 +336,6 @@ function checkEmbeddingRequest(binding) {
   assert.throws(() => binding.embeddingRequestCapabilities(undefined, () => { throw failure }), e => e === failure)
   assert.equal(binding.embeddingTokenLimit(5.5), true)
   assert.equal(binding.embeddingTokenLimit(Infinity), false)
-  const estimates = Float64Array.of(5.5, 6, NaN, Infinity)
-  assert.deepEqual(binding.embeddingTokenViolations(estimates, 5.5), Uint32Array.of(1, 3))
 }
 
 function checkLifecycle({ RuntimeLifecycle, RuntimeLeaseState }) {

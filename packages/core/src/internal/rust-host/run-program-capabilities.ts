@@ -2,7 +2,8 @@ import { toolFlow } from "./tool-host-contract.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { isGeneratedControl } from "../../agent/tool/generated-control.ts"
 import type { ProgramGrant, ExperimentalProgramGrant } from "../../agent/tool/nested.ts"
-import { grantConstraints, inheritedHidden, inheritedScope, sourceOfTool, usesDefaultProgramSource } from "../../agent/tool/program-grant.ts"
+import { grantConstraints, inheritedHidden, inheritedScope, sourceOfTool,
+  usesDefaultProgramSource } from "../../agent/tool/program-grant.ts"
 import { entrySnapshot } from "./entry-snapshot.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 
@@ -11,7 +12,8 @@ import { captureInterceptor } from "./tool-capture.ts"
 const layout = {
   tagFunctions: true,
   elementCapture: new Map([["interceptors", captureInterceptor]]),
-  opaque: new Set(["registry", "tools", "history", "approvals", "logger", "accounting", "spillStore", "signal", "userInput"]),
+  opaque: new Set(["registry", "tools", "history", "approvals", "logger", "accounting", "spillStore", "signal",
+    "userInput"]),
   shallow: new Set(["interceptors"]),
   receivers: new Set(["hooks", "contextSections"]),
   descriptors: new Set<PropertyKey>(["allow", grantConstraints, inheritedHidden]),
@@ -24,7 +26,8 @@ interface Admission {
   system?: string
   forcedSystem?: string
 }
-export function captureTurn(input: import("../../agent/loop/turn/types.ts").RunTurnOptions | import("../../agent/mode/run-agent.ts").RunAgentOptions, purpose: "Turn" | "Agent") {
+export function captureTurn(input: import("../../agent/loop/turn/types.ts").RunTurnOptions | import(
+  "../../agent/mode/run-agent.ts").RunAgentOptions, purpose: "Turn" | "Agent") {
   return entrySnapshot(input, purpose, layout)
 }
 export function admitEntry<T extends object>(input: T, purpose: "Turn" | "Agent" | "Grants" | "Programs") {
@@ -34,14 +37,16 @@ export function admitEntry<T extends object>(input: T, purpose: "Turn" | "Agent"
 }
 
 export function captureGrantList(experimentalPrograms: unknown): readonly ExperimentalProgramGrant[] {
-  return admitEntry({ experimentalPrograms }, "Grants").value.experimentalPrograms as readonly ExperimentalProgramGrant[]
+  return admitEntry({ experimentalPrograms }, "Grants").value.experimentalPrograms as readonly ExperimentalProgramGrant[
+    ]
 }
 export function captureProgramGrants(input: unknown): ReadonlyMap<string, ProgramGrant> {
   return new Map(captureGrantList(input).map(({ tool, ...grant }) => [tool, Object.freeze(grant)]))
 }
 
 export type ProgramFacts = Pick<ToolDefinition, "name" | "description" | "parameters"> & {
-  source: string | undefined; generated: boolean; generation: number; context: boolean; outputSchema: ToolDefinition["experimentalOutputSchema"]
+  source: string | undefined; generated: boolean; generation: number; context: boolean;
+    outputSchema: ToolDefinition["experimentalOutputSchema"]
 }
 export function programToolFacts(tools: readonly ToolDefinition[], generation: (tool: ToolDefinition) => number,
   rows: WeakMap<ToolDefinition, ProgramFacts>) {

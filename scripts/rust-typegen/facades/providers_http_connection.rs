@@ -47,12 +47,7 @@ pub(super) fn connection(module: &mut Module) {
         &[Value("attributionHeaders"), Type("ResolvedRetryPolicy")],
         "@alvin0/ai-agent-sdk-core",
     );
-    link(
-        module,
-        false,
-        &[Value("mergeHeaderLayers")],
-        "../common/header-layers.ts",
-    );
+    link(module, false, &[Value("mergeHeaderLayers")], "./header-layers.ts");
     import_runtime(module, "./bridge.ts");
     module.line("const hooks: object = { attributionHeaders, mergeHeaderLayers }");
     module.line("export { hooks as transportHooks }");

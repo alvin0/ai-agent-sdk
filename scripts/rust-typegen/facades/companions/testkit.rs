@@ -82,7 +82,7 @@ pub(super) fn generation_runner(module: &mut Module) {
         &[Value("createAgentRuntime")],
         "@alvin0/ai-agent-sdk-core",
     );
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
     link(module, false, &[Value("PROVIDER_CONFORMANCE_DEFAULTS")], "./config.ts");
     link(
         module,

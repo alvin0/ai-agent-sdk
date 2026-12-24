@@ -24,17 +24,21 @@ function ownerGroup(sourceRoot: string, path: string): string {
 }
 
 /** Builds a first-level ownership graph and includes `import type`/`export type` edges. */
-export function analyzeSourceOwnershipGraph(sourceRoot: string): SourceGraphResult {
+export function analyzeSourceOwnershipGraph(
+  sourceRoot: string, bindingGroups: readonly string[] = [],
+): SourceGraphResult {
   const root = resolve(sourceRoot)
   const graph = new Map<string, Set<string>>()
   for (const file of listCodeFiles(root)) {
     const from = ownerGroup(root, file)
+    if (bindingGroups.includes(from)) continue
     if (!graph.has(from)) graph.set(from, new Set())
     for (const imported of importsInFile(file)) {
       if (!imported.specifier.startsWith('.')) continue
       const target = resolveSourceTarget(file, imported.specifier)
       if (!target || !isWithin(target, root)) continue
       const to = ownerGroup(root, target)
+      if (bindingGroups.includes(to)) continue
       if (!graph.has(to)) graph.set(to, new Set())
       if (from !== to) graph.get(from)?.add(to)
     }

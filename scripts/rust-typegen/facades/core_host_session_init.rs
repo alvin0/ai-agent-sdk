@@ -72,7 +72,7 @@ pub(super) fn rust_host_agent_session_init(module: &mut Module) {
         module,
         false,
         &[Binding::Type("AgentSessionOptions")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

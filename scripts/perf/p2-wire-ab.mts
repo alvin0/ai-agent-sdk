@@ -463,7 +463,7 @@ async function requestPhases(backend: Exclude<Backend, 'ts'>, size = 'stress') {
   const wire = await dist<typeof import('../../packages/protocol-openai-chat-completions/src/internal/rust-runtime.ts')>(
     backend, chatPackage, 'internal/rust-runtime/index.js')
   const { slotPacket } = await import(
-    '../../packages/protocol-openai-chat-completions/src/internal/packet.ts')
+    '../../packages/protocol-openai-chat-completions/src/packet.ts')
   const serialize = wire.requireWireRuntime().chatSerialize
   const project = wire.requireWireRuntime().chatProject
   assert(project)
@@ -982,7 +982,7 @@ if (!import.meta.main) {
   const request = requestInput(core, turns, tools)
   let input = JSON.stringify({ options: request.options, maxTokens: request.maxTokens })
   if (process.argv[4] === 'slots') {
-    const { slotPacket } = await import('../../packages/protocol-openai-chat-completions/src/internal/packet.ts')
+    const { slotPacket } = await import('../../packages/protocol-openai-chat-completions/src/packet.ts')
     const addon = createRequire(import.meta.url)(resolve(workspace, 'rust/npm', nativePlatform().suffix, 'sdk.node')) as
       import('../../packages/protocol-openai-chat-completions/src/internal/rust-runtime.ts').WireRuntime
     const Plan = addon.ChatSlotPlan

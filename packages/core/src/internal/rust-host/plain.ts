@@ -4,7 +4,9 @@ import { deepFreeze } from '../../primitives/freeze.ts'
 /** A lossless JSON snapshot for plain acyclic input. Undefined array slots
  * encode as null. Actual null in an array, holes and undefined object fields
  * take the live path. Never inspect an object without a proxy detector. */
-type Builtins = { process?: { getBuiltinModule?(name: string): { types?: { isProxy(value: unknown): boolean } } } }
+type Builtins = Partial<Record<'process', {
+  getBuiltinModule?(name: string): { types?: { isProxy(value: unknown): boolean } }
+}>>
 function proxyDetector() {
   // Some Edge runtimes expose a process shim that throws on Node API access.
   if ('EdgeRuntime' in globalThis) return undefined
@@ -13,42 +15,74 @@ function proxyDetector() {
 }
 export const isProxy = proxyDetector()
 
+type Walk = { seen: Set<object>; nested?: string | null | undefined }
+const refused = Symbol()
+
+function plainScalar(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0)
+  return typeof value === 'string' || typeof value === 'boolean'
+}
+
+function plainPrototype(value: object, array: boolean, flat: boolean): boolean {
+  if (array && flat) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  if (prototype !== (array ? Array.prototype : Object.prototype) && !(flat && prototype === null)) return false
+  return !('toJSON' in value)
+}
+
+function ownItem(value: object, key: string | symbol, index?: string): unknown {
+  if (typeof key !== 'string' || (index !== undefined && key !== index)) return refused
+  const field = Object.getOwnPropertyDescriptor(value, key)
+  return field?.enumerable && 'value' in field ? field.value : refused
+}
+
+const readable = (value: object) => !!isProxy && !isProxy(value)
+
 // A flat record can contain null or undefined scalar slots and one declared
 // subrecord. JSON snapshots require a stricter, lossless representation.
-function plain(value: unknown, depth: number, seen: Set<object>, nested?: string | null): boolean {
+function plain(value: unknown, depth: number, walk: Walk): boolean {
+  const { seen, nested } = walk
   if (nested !== undefined && value == null) return true
-  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0)
-  if (typeof value !== 'object') return typeof value === 'string' || typeof value === 'boolean'
-  if (!value || !isProxy || isProxy(value) || seen.has(value) || depth > 32) return false
+  if (typeof value !== 'object') return plainScalar(value)
+  if (!value || !readable(value) || seen.has(value) || depth > 32) return false
   seen.add(value)
   const array = Array.isArray(value)
-  if (array && nested !== undefined) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  if (proto !== (array ? Array.prototype : Object.prototype) && !(nested !== undefined && proto === null)) return false
-  if ('toJSON' in value) return false
+  return plainPrototype(value, array, nested !== undefined)
+    && (array ? plainArray(value, depth, walk) : plainFields(value, depth, walk))
+}
+
+function plainArray(value: readonly unknown[], depth: number, walk: Walk): boolean {
   const keys = Reflect.ownKeys(value)
-  if (array && keys.length !== value.length + 1) return false
+  if (keys.length !== value.length + 1) return false
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]!
-    if (array && key === 'length') continue
-    if (typeof key !== 'string' || (array && key !== String(i))) return false
-    const field = Object.getOwnPropertyDescriptor(value, key)
-    if (!field?.enumerable || !('value' in field)) return false
-    const item: unknown = field.value
-    if (nested !== undefined && item !== null && typeof item === 'object' && (depth || key !== nested)) return false
-    if (!(array && item === undefined) && !plain(item, depth + 1, seen, nested)) return false
+    if (key === 'length') continue
+    const item = ownItem(value, key, String(i))
+    if (item !== undefined && (item === refused || !plain(item, depth + 1, walk))) return false
+  }
+  return true
+}
+
+function plainFields(value: object, depth: number, walk: Walk): boolean {
+  const { nested } = walk
+  for (const key of Reflect.ownKeys(value)) {
+    const item = ownItem(value, key)
+    const opens = item !== null && typeof item === 'object'
+    if (item === refused || (nested !== undefined && opens && (depth || key !== nested))) return false
+    if (!plain(item, depth + 1, walk)) return false
   }
   return true
 }
 
 export function flatRecord(value: object, nested: string): boolean {
-  return plain(value, 0, new Set(), nested)
+  return plain(value, 0, { seen: new Set(), nested })
 }
 
 // A named projection permits nullable scalars and omitted undefined fields.
 // Fall back if a missing field might instead be supplied by the prototype.
 export function snapshotPlain(value: unknown, fields?: string[]): string | undefined {
-  return plain(value, 0, new Set(), fields ? null : undefined) && !fields?.some(key => key in Object.prototype)
+  const walk = { seen: new Set<object>(), nested: fields ? null : undefined }
+  return plain(value, 0, walk) && !fields?.some(key => key in Object.prototype)
     ? JSON.stringify(value, fields) : undefined
 }
 

@@ -13,7 +13,8 @@ const [user, assistant, result] = messageKinds
 export const historyTextReader = { getPrototypeOf, hasOwn, isArray, readTextFields, readWindow }
 
 /** Measure a snapshot in chunks. Rust checks each chunk against the limits. */
-export function readHistorySizes(entries: readonly HistoryEntry[], chunk: number, check: (sizes: Uint8Array) => void): void {
+export function readHistorySizes(entries: readonly HistoryEntry[], chunk: number,
+  check: (sizes: Uint8Array) => void): void {
   const sizes = new Float64Array(chunk)
   let count = 0
   const flush = () => { check(new Uint8Array(sizes.buffer, 0, count * 8)); count = 0 }
@@ -28,7 +29,8 @@ export function readHistorySizes(entries: readonly HistoryEntry[], chunk: number
 
 /** Whether a large batch holds only detached appends without an assistant row. */
 export function onlyAppends(rows: readonly HistoryEntry[], hostClones: WeakSet<object>): boolean {
-  for (const row of rows) if (hostClones.has(row) || row.surfaceOp !== appendSurface || row.event.kind === assistantKind) return false
+  for (const row of rows) if (hostClones.has(row) || row.surfaceOp !== appendSurface
+    || row.event.kind === assistantKind) return false
   return true
 }
 
@@ -40,58 +42,79 @@ function plain(value: unknown, ...keys: string[]): value is Record<string, unkno
   return true
 }
 
+const single = (content: unknown) => isArray(content) && hasOwn(content, '0') && content.length === 1
+
+function textBlock(block: unknown): boolean {
+  return plain(block, 'type', 'text') && block['type'] === 'text' && typeof block['text'] === 'string'
+    && !('phase' in block) && !('annotations' in block)
+}
+
+const userSource = (source: unknown) => plain(source, 'kind') && source['kind'] === 'user'
+const userText = (message: Record<string, unknown>) => single(message['content']) && userSource(message['source'])
+  && textBlock((message['content'] as readonly unknown[])[0])
+
 function readTextFields(entry: HistoryEntry) {
   if (!plain(entry, 'event', 'surfaceOp', 'seq') || entry.surfaceOp !== 'append') return
   const event = entry.event
   if (!plain(event, 'kind', 'message') || event.kind !== 'user') return
   const message = (entry.event as typeof event).message
-  if (!plain(message, 'id', 'role', 'content', 'source') || typeof message.id !== 'string' || typeof message.role !== 'string') return
-  const content = message.content
-  if (!isArray(content) || !hasOwn(content, '0') || content.length !== 1) return
-  const source = message.source
-  if (!plain(source, 'kind') || source.kind !== 'user') return
-  const block = message.content[0]
-  if (!plain(block, 'type', 'text') || block.type !== 'text' || typeof block.text !== 'string' || 'phase' in block || 'annotations' in block) return
+  if (!plain(message, 'id', 'role', 'content', 'source') || typeof message.id !== 'string'
+    || typeof message.role !== 'string') return
+  if (!userText(message)) return
   return [entry.seq, message.id, message.role] as const
 }
 
 type Write = Pick<HistoryEntry, 'event'> & Partial<Pick<HistoryEntry, 'surfaceOp'>>
 type AppendWindow = [writes: readonly Write[], events: readonly HistoryEntry['event'][], base: number,
-  target: HistoryEntry[], limit: number, hooks: typeof import('../../agent/history/journal-indexes.ts').historyJournalHooks]
+  target: HistoryEntry[], limit: number,
+  hooks: typeof import('../../agent/history/journal-indexes.ts').historyJournalHooks]
+
+type Reply = { candidate?: HistoryEntry; size?: number; detach?: typeof structuredClone; failure?: unknown }
+
+type Row = { entry: HistoryEntry; size: number }
+
+/** Copy and measure a candidate into `row`. False when Rust has to look at it. */
+function detachCandidate([writes, events, , , limit, hooks]: AppendWindow, index: number, seq: number, row: Row,
+  reply: Reply): boolean {
+  const write = writes[index]!
+  ;[row.entry, row.size] = measureHistoryCandidate(seq, events[index] ?? write.event, write.surfaceOp ?? appendSurface)
+  if (row.size > limit) { reply.size = row.size; return false }
+  const detach = globalThis.structuredClone
+  if (detach !== hooks.cloneForIndexing) { reply.candidate = row.entry; reply.detach = detach; return false }
+  ;[row.entry, row.size] = cloneAndMeasureHistoryCandidate(row.entry, detach)
+  if (row.size <= limit && Object.freeze === hooks.freezeEntries) return true
+  reply.candidate = row.entry
+  reply.size = row.size
+  return false
+}
 
 // Copy, measure and freeze one window of text rows in a single crossing. Stop
 // at the first exceptional row and hand that exact candidate back to Rust,
 // which validates the packet before any ID is published.
-function readWindow(start: number, end: number, base: number, ids: Set<string>, source: readonly HistoryEntry[], append?: AppendWindow) {
+function readWindow(start: number, end: number, base: number, ids: Set<string>, source: readonly HistoryEntry[],
+  append?: AppendWindow) {
   const rows: [number, string, string, boolean, number][] = []
-  const reply: { candidate?: HistoryEntry; size?: number; detach?: typeof structuredClone; failure?: unknown } = {}
+  const reply: Reply = {}
+  const row = { size: 0 } as Row
   try {
     for (let i = start; i < end; i++) {
       const seq = base + i + 1
-      let entry = source?.[i]!, size = 0
-      if (append) {
-        const [writes, events, , , limit, hooks] = append
-        const write = writes[i]!
-        ;[entry, size] = measureHistoryCandidate(seq, events[i] ?? write.event, write.surfaceOp ?? appendSurface)
-        if (size > limit) { reply.size = size; break }
-        const detach = globalThis.structuredClone
-        if (detach !== hooks.cloneForIndexing) { reply.candidate = entry; reply.detach = detach; break }
-        ;[entry, size] = cloneAndMeasureHistoryCandidate(entry, detach)
-        if (size > limit || Object.freeze !== hooks.freezeEntries) { reply.candidate = entry; reply.size = size; break }
-      }
-      const fields = readTextFields(entry)
+      row.entry = source?.[i]!
+      if (append && !detachCandidate(append, i, seq, row, reply)) break
+      const fields = readTextFields(row.entry)
       if (!fields || fields[0] !== seq) {
-        if (append) { reply.candidate = entry; reply.size = size }
+        if (append) { reply.candidate = row.entry; reply.size = row.size }
         break
       }
-      rows.push([seq, fields[1], fields[2], ids.has(fields[1]), size])
-      if (append) append[3].push(append[5].freezeClonedGraph(entry))
+      rows.push([seq, fields[1], fields[2], ids.has(fields[1]), row.size])
+      if (append) append[3].push(append[5].freezeClonedGraph(row.entry))
     }
   } catch (error) { reply.failure = error }
   return { ...reply, packet: JSON.stringify(rows), publish() { for (const row of rows) ids.add(row[1]) } }
 }
 
-export function measureHistoryCandidate(seq: number, event: HistoryEntry['event'], surfaceOp: HistoryEntry['surfaceOp']) {
+export function measureHistoryCandidate(seq: number, event: HistoryEntry['event'],
+  surfaceOp: HistoryEntry['surfaceOp']) {
   const entry = { seq, event, surfaceOp }
   return [entry, serializedBytes(entry)] as const
 }
@@ -101,52 +124,85 @@ export function cloneAndMeasureHistoryCandidate(entry: HistoryEntry, detach: typ
   return [detached, serializedBytes(detached)] as const
 }
 
+type Operation = Exclude<HistoryEntry['surfaceOp'], undefined | typeof appendSurface>
+type Words = { values: number[]; put(value: number): boolean }
+
+function numberWords(): Words {
+  const values: number[] = []
+  return { values, put(value) {
+    const valid = isFinite(value)
+    values.push(valid ? value : NaN)
+    return valid
+  } }
+}
+
+function putOperation({ from, to, targets }: Operation, { values, put }: Words): boolean {
+  values.push(targets === undefined ? 1 : 2)
+  if (!put(from) || !put(to)) return false
+  if (targets === undefined) return true
+  const selected = targets.filter(value => value !== undefined)
+  for (let index = 0; index < selected.length; index++) {
+    values.push(1)
+    if (!put(selected[index]!)) return false
+  }
+  values.push(0)
+  return true
+}
+
+function messageOf(event: HistoryEntry['event']): Message | undefined {
+  const kind = event.kind
+  return kind === user || kind === assistant || kind === result ? event.message : undefined
+}
+
+const appends = (op: HistoryEntry['surfaceOp']): op is Exclude<HistoryEntry['surfaceOp'], Operation> =>
+  op === undefined || op === appendSurface
+
 /** Read live rows once, in property order. Stop at the first number Rust will
  * refuse, so that no later property or row is observed. The numbers cross as
  * bytes in one call, because a history can have thousands of rows. Leading
  * messages in plain order cross as a count. */
-export function replayHistory(entries: readonly HistoryEntry[], surface: false): readonly Message[]
-export function replayHistory(entries: readonly HistoryEntry[], surface: true): readonly HistorySurfaceNode[]
-export function replayHistory(entries: readonly HistoryEntry[], surface: boolean): readonly unknown[] {
-  const words: number[] = [], sequences: number[] = [], messages: (Message | undefined)[] = []
+function readRows(entries: readonly HistoryEntry[]) {
+  const words = numberWords(), sequences: number[] = [], messages: (Message | undefined)[] = []
   let prefix = 0
-  const put = (value: number) => {
-    const valid = isFinite(value)
-    words.push(valid ? value : NaN)
-    return valid
-  }
   for (const entry of entries) {
     const op = entry.surfaceOp
-    const event = entry.event
-    const kind = event.kind
-    const message = kind === user || kind === assistant || kind === result ? event.message : undefined
+    const message = messageOf(entry.event)
     const seq = entry.seq
     sequences.push(seq)
     messages.push(message)
-    const append = op === undefined || op === appendSurface
-    if (append && message !== undefined && words.length === 0 && seq === prefix + 1) { prefix++; continue }
-    if (!put(seq)) break
-    words.push(message === undefined ? 0 : 1)
-    if (append) { words.push(0); continue }
-    const { from, to, targets } = op
-    words.push(targets === undefined ? 1 : 2)
-    if (!put(from) || !put(to)) break
-    if (targets === undefined) continue
-    const selected = targets.filter(value => value !== undefined)
-    let index = 0
-    while (index < selected.length && words.push(1) && put(selected[index]!)) index++
-    if (index < selected.length) break
-    words.push(0)
+    const append = appends(op)
+    if (append && message !== undefined && seq === prefix + 1 && words.values.length === 0) { prefix++; continue }
+    if (!words.put(seq)) break
+    words.values.push(message === undefined ? 0 : 1)
+    if (append) words.values.push(0)
+    else if (!putOperation(op, words)) break
   }
-  const reply = requireAgentRuntime().coreJsGlue('historyHost', ['replay', new Uint8Array(new Float64Array(words).buffer), prefix]) as Uint8Array
-  const prior = surface ? previousNodes(entries) : undefined
-  const visible: unknown[] = []
-  for (const index of new Uint32Array(reply.buffer, reply.byteOffset, reply.byteLength / 4)) {
-    const seq = sequences[index], message = messages[index]
-    if (!surface) { visible.push(message); continue }
-    const node = prior?.[visible.length]
-    visible.push(node && node.message === message && Object.is(node.seq, seq) ? node : Object.freeze({ seq, message }))
+  return { values: words.values, sequences, messages, prefix }
+}
+
+export function replayHistory(entries: readonly HistoryEntry[], surface: false): readonly Message[]
+export function replayHistory(entries: readonly HistoryEntry[], surface: true): readonly HistorySurfaceNode[]
+export function replayHistory(entries: readonly HistoryEntry[], surface: boolean): readonly unknown[] {
+  const { values, sequences, messages, prefix } = readRows(entries)
+  const reply = requireAgentRuntime().coreJsGlue('historyHost',
+    ['replay', new Uint8Array(new Float64Array(values).buffer), prefix]) as Uint8Array
+  const visible = new Uint32Array(reply.buffer, reply.byteOffset, reply.byteLength / 4)
+  if (surface) return surfaceNodes(entries, visible, sequences, messages)
+  const shown: unknown[] = []
+  for (const index of visible) shown.push(messages[index])
+  return Object.freeze(shown)
+}
+
+/** An unchanged row keeps its node from the last projection. */
+function surfaceNodes(entries: readonly HistoryEntry[], visible: Uint32Array, sequences: readonly number[],
+  messages: readonly (Message | undefined)[]): readonly HistorySurfaceNode[] {
+  const prior = previousNodes(entries)
+  const nodes: HistorySurfaceNode[] = []
+  for (const index of visible) {
+    const seq = sequences[index], message = messages[index], node = prior?.[nodes.length]
+    const same = node && node.message === message && Object.is(node.seq, seq)
+    nodes.push(same ? node : Object.freeze({ seq, message }) as HistorySurfaceNode)
   }
-  if (surface && !prior) rememberNodes(entries, visible as HistorySurfaceNode[])
-  return Object.freeze(visible)
+  if (!prior) rememberNodes(entries, nodes)
+  return Object.freeze(nodes)
 }

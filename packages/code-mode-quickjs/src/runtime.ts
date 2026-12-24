@@ -8,7 +8,8 @@ import type { QuickJsCodeExecutorOptions } from './index.ts'
 type NodeBridge = (name: string) => { glue?: (operation: string, args: unknown[], effects: object) => unknown }
 
 export function executeQuickJs(options: QuickJsCodeExecutorOptions): CodeModeExecutor {
-  const bridge = Reflect.get(ModelAdapter, Symbol.for('@alvin0/ai-agent-sdk/node-package-bridge')) as NodeBridge | undefined
+  const bridge = Reflect.get(ModelAdapter, Symbol.for('@alvin0/ai-agent-sdk/node-package-bridge')) as NodeBridge
+    | undefined
   const glue = bridge?.('code-mode-quickjs').glue
   if (!glue) throw new Error('@alvin0/ai-agent-sdk-code-mode-quickjs requires a Rust runtime')
   return glue('quickJsExecutor', [options], {

@@ -7,7 +7,8 @@ import type { ToolFault } from "./run-protocol.ts"
 import type { Failure } from "./run-interceptors.ts"
 import { executionHost } from "./run-engine-tools.ts"
 
-export type Review = { kind: "return"; value: PostToolDecision & { messageText?: string[] | undefined } } | { kind: "throw" } & Failure
+export type Review = { kind: "return"; value: PostToolDecision & { messageText?: string[] | undefined } }
+  | { kind: "throw" } & Failure
 
 export type NotifyResult = (wave: Wave, payload: Payload, signal: AbortSignal) => Accepted | Promise<Accepted>
 export type Reviewed = { review: Review; hook?: Accepted }

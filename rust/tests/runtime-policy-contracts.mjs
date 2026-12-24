@@ -26,20 +26,15 @@ export function checkNativeTypedArrays(native) {
 
 function checkTraceIndex({ TraceIndex }) {
   const index = new TraceIndex()
-  const empty = new Uint16Array()
-  const parent = Uint16Array.of(0xd800)
-  const child = Uint16Array.of(0xfffd)
   try {
-    assert.equal(index.open(parent, empty), 0)
-    assert.equal(index.open(child, parent), 1)
-    assert.equal(index.open(parent, parent), 3)
-    assert.equal(index.latest(parent), 3)
-    assert.equal(index.latest(child), 2)
-    assert.equal(index.latest(Uint16Array.of(0xdc00)), 0)
-    if (index.openText !== undefined) {
-      assert.equal(index.openText('\udc00', '\ud800'), 3)
-      assert.equal(index.latestText('\udc00'), 4)
-    }
+    assert.equal(index.open(0, undefined, true), 0)
+    assert.equal(index.open(1, 0, false), 1)
+    assert.equal(index.open(0, 0, false), 3)
+    assert.equal(index.latest(0), 3)
+    assert.equal(index.latest(1), 2)
+    assert.equal(index.latest(undefined), 0)
+    assert.equal(index.open(2, 0, false), 3)
+    assert.equal(index.latest(2), 4)
   } finally {
     index.free?.()
   }
@@ -402,6 +397,6 @@ export function registerRuntimePolicyContracts(name, binding) {
   test(`${name} classifies observation key privacy and public header facts`, () => checkObservationKeys(binding))
   test(`${name} plans compaction cuts and JSON argument substitutions`, () => checkCompactionWindows(binding))
   test(`${name} retains the requested history suffix and validates tool pairing`, () => checkCompactionPrefix(binding))
-  test(`${name} links repeated and distinct UTF-16 trace IDs`, () => checkTraceIndex(binding))
+  test(`${name} links repeated and distinct trace handles`, () => checkTraceIndex(binding))
   test(`${name} preserves skill activation precedence and signed revision values`, () => checkSkillActivation(binding))
 }

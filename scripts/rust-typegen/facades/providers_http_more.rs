@@ -12,7 +12,7 @@ use crate::render::Type as Ty;
 
 pub(super) fn failure(module: &mut Module) {
     link(module, false, &[Value("ModelError")], "@alvin0/ai-agent-sdk-core");
-    link(module, false, &[Value("policy")], "./policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(
         module,
         false,
@@ -68,7 +68,7 @@ pub(super) fn wire_body(module: &mut Module) {
 }
 
 pub(super) fn context_policy(module: &mut Module) {
-    module.line("import { policy as providerPolicy } from '../common/policy.ts'");
+    module.line("import { policy as providerPolicy } from '../transport/policy.ts'");
     link(
         module,
         false,
@@ -136,7 +136,7 @@ export interface ModelContextPolicy {
 pub(super) fn configuration_snapshot(module: &mut Module) {
     link(module, false, &[Type("HttpProviderOptions")], "./http-options.ts");
     link(module, false, &[Value("boundedCatalog")], "./configuration-support.ts");
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(
         module,
         false,
@@ -153,7 +153,7 @@ pub(super) fn configuration_snapshot(module: &mut Module) {
 }
 
 pub(super) fn body_merge(module: &mut Module) {
-    link(module, false, &[Value("policy")], "./policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(
         module,
         false,
@@ -172,12 +172,7 @@ pub(super) fn body_merge(module: &mut Module) {
 }
 
 pub(super) fn policy(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Value("requireProviderHttpRuntime")],
-        "../transport/bridge.ts",
-    );
+    link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
     module.line("type Effect = (input: any) => unknown");
     module.line(
         "export function policy<T>(operation: string, input: unknown, effects: Record<string, Effect> = {}): T {",
@@ -306,7 +301,7 @@ pub(super) fn http_types(module: &mut Module) {
         &[Type("HttpTransportConnection")],
         "../transport/connection.ts",
     );
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(
         module,
         false,
@@ -359,7 +354,7 @@ pub(super) fn field_fallback(module: &mut Module) {
         &[Value("requireProviderHttpRuntime")],
         "../transport/bridge.ts",
     );
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     let core = [
         Value("ModelAdapter"),
         Type("GenerateOptions"),
@@ -544,7 +539,7 @@ fn http_adapter_links(module: &mut Module) {
             Value("adapterErrorCode"),
             Value("configuredMethods"),
         ],
-        "../protocol/codec-marker.ts",
+        "../transport/codec-marker.ts",
     );
     link(module, false, &[Value("TranslateBridge")], "./translate-bridge.ts");
     link(module, false, &[Value("httpErrorCode")], "./http-errors.ts");
@@ -555,7 +550,7 @@ fn http_adapter_links(module: &mut Module) {
         Value("resolvedCatalogModelInfo"),
     ];
     link(module, false, &transport, "./transport.ts");
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(module, false, &[Type("SseEvent")], "../stream/sse.ts");
     link(module, false, &[Type("ProviderProtocolChunk")], "../stream/types.ts");
     link(module, true, &[Value("redactHeaders")], "./transport.ts");

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { chmod, lstat, mkdir, open, realpath, rename, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 import { NODE_OBSERVATION_ERROR_CODES, NodeObservationError } from './errors.ts'
 const hooks = { requireRuntime, resolve, join, basename, dirname, mkdir, realpath, lstat, chmod, randomUUID, open, constants, unlink, rename, NODE_OBSERVATION_ERROR_CODES, NodeObservationError }
 export function filesystemTask(operation: string, input: unknown, value?: unknown): Promise<{ result: unknown; handle: FileHandle | undefined }> {

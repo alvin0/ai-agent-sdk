@@ -11,12 +11,12 @@ use super::copilot_calls::{optional, promise};
 use crate::render::Type as Ty;
 
 pub(super) fn standalone(module: &mut Module) {
-    link(module, false, &[Value("getCodexTokens")], "../oauth.ts");
+    link(module, false, &[Value("getCodexTokens")], "./oauth.ts");
     link(
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime"), Value("task")],
-        "../runtime.ts",
+        "./common/runtime.ts",
     );
     verbatim(
         module,
@@ -102,7 +102,7 @@ pub(super) fn auth(module: &mut Module) {
         module,
         false,
         &[Value("codexGlue"), Value("policy"), Value("requireCodexRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     let stores = [
         Type("CodexAuthFile"),
@@ -286,7 +286,7 @@ pub(super) fn catalog(module: &mut Module) {
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime"), Value("task")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     hook_factory(module, &["policy", "task", "rejectCodexRedirect", "readResponse"]);
     let strings = Ty::Union(vec![named("readonly string[]"), named("undefined")]);
@@ -386,9 +386,9 @@ pub(super) fn image_tool(module: &mut Module) {
     );
     link(module, false, &[Value("generateCodexImage")], "./image.ts");
     link(module, false, &[Value("CodexImageError")], "./image-response.ts");
-    link(module, false, &[Value("CodexRefreshError")], "./oauth-errors.ts");
+    link(module, false, &[Value("CodexRefreshError")], "./common/oauth-errors.ts");
     link(module, false, &[Type("CodexImageOptions")], "./image-types.ts");
-    link(module, false, &[Value("requireCodexRuntime")], "./runtime.ts");
+    link(module, false, &[Value("requireCodexRuntime")], "./common/runtime.ts");
     module.line("interface ImageArgs { prompt: string }");
     hook_factory(
         module,
@@ -429,7 +429,7 @@ pub(super) fn oauth_store(module: &mut Module) {
         module,
         false,
         &[Value("effect"), Value("requireCodexRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     verbatim(
         module,
@@ -498,7 +498,7 @@ pub(super) fn response_media(module: &mut Module) {
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime")],
-        "../runtime.ts",
+        "./runtime.ts",
     );
     verbatim(
         module,
@@ -532,7 +532,7 @@ pub(super) fn oauth_browser(module: &mut Module) {
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime"), Value("task")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
@@ -639,7 +639,7 @@ pub(super) fn usage_parse(module: &mut Module) {
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     hook_factory(module, &["policy"]);
     let observed = || Parameter::defaulted("observedAt", Ty::Defaulted, DefaultValue::Ref("new Date()"));

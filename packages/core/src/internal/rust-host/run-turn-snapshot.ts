@@ -8,7 +8,8 @@ export function snapshotHooks(hooks: TurnHooks | undefined, snapshot: () => Hist
     ...hooks,
     beforeStep(context) {
       const captured = snapshot()
-      return effectReceipt<ReturnType<NonNullable<TurnHooks["beforeStep"]>>>("beforeStep", hooks, { ...context, snapshot: captured })
+      return effectReceipt<ReturnType<NonNullable<TurnHooks["beforeStep"]>>>("beforeStep", hooks,
+        { ...context, snapshot: captured })
     },
     checkpoint(context) {
       const captured = snapshot()

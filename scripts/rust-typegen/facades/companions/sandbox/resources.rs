@@ -126,7 +126,7 @@ impl Declaration for ResourceBreach {
 }
 
 pub(in crate::facades::companions) fn emit(module: &mut Module) {
-    link(module, false, &[Value("call")], "./internal/call.ts");
+    link(module, false, &[Value("call")], "./call.ts");
     link(
         module,
         false,

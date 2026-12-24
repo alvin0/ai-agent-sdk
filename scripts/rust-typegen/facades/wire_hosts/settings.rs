@@ -52,7 +52,7 @@ pub(super) fn provider(m: &mut Module) {
     );
 }
 pub(super) fn embedding(m: &mut Module) {
-    m.import("import", &["requireRuntime"], "../../rust-runtime.ts");
+    m.import("import", &["requireRuntime"], "../../internal/rust-runtime.ts");
     m.line("/** The sentinel in each input makes trace privacy testable by substring. */");
     emit(
         m,

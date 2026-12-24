@@ -10,8 +10,10 @@ import type { AgentSession } from '../../agent/define/session.ts'
 import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import type { CapturedState, ownedSessionBroker, maintenanceConfig, managedSkills } from './run-engine-session.ts'
 export function sessionConfig(owner: AgentSession, tools: readonly ToolDefinition[],
-  broker: typeof ownedSessionBroker, maintenance: typeof maintenanceConfig, skills: typeof managedSkills, state?: CapturedState) {
-  return effectReceipt<Pick<ReturnType<typeof sessionProfile>["execution"], "maxTurns">>("sessionConfig", { owner, tools, state, host: {
+  broker: typeof ownedSessionBroker, maintenance: typeof maintenanceConfig, skills: typeof managedSkills,
+  state?: CapturedState) {
+  return effectReceipt<Pick<ReturnType<typeof sessionProfile>["execution"],
+    "maxTurns">>("sessionConfig", { owner, tools, state, host: {
     sessionProfile, broker, maintenance, skills, runStamp, toolRegistrations,
     toolPolicyRegistrations, sessionHooks, hookTiming, contextRegistrations, imagePlaceholderHandle,
   } })

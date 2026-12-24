@@ -1,6 +1,7 @@
 import { performWire } from "./host-executor.ts"
 import type { ObservationStart, ObservationAction, ObservationReply } from "./run-receipts.ts"
-export type { ObservationStart, SequenceReceipt, ProviderScope, ObservationAction, ObservationReply } from "./run-receipts.ts"
+export type { ObservationStart, SequenceReceipt, ProviderScope, ObservationAction,
+  ObservationReply } from "./run-receipts.ts"
 import type { ObservationPort, ObservationResource, ObservationSpan } from "../../observation/index.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
 import { SDK_VERSION, deepFreeze } from "../../primitives/index.ts"

@@ -72,7 +72,7 @@ pub(super) fn doctor(module: &mut Module) {
         "@alvin0/ai-agent-sdk-sandbox",
     );
     link(module, false, &[Value("probeRunner"), Type("RunnerId")], "./select.ts");
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     module.item::<SandboxDependencyReport>();
     Forward {
         name: "checkSandboxDependencies",
@@ -188,7 +188,12 @@ impl Declaration for ConfinedEnvOptions {
 }
 
 pub(super) fn env(module: &mut Module) {
-    link(module, false, &[Value("policy"), Value("sandboxGlue")], "./bridge.ts");
+    link(
+        module,
+        false,
+        &[Value("policy"), Value("sandboxGlue")],
+        "./internal/bridge.ts",
+    );
     module.module_docs(&[
         "Environment markers, and the environment a confined execution should get.",
         "",

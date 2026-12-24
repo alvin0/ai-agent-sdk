@@ -9,7 +9,7 @@ publish_exports! {
 publish_exports! {
     emit_1 named [
         [RefreshFailureKind],
-    ] from "./oauth-errors.ts"
+    ] from "./common/oauth-errors.ts"
 }
 
 publish_exports! {

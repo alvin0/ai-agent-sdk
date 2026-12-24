@@ -30,16 +30,19 @@ export function workerResult(packet: string) {
   const result = JSON.parse(packet) as ManagedAgentWorkerResult | null
   return result === null ? undefined : freezePacket(result)
 }
-export function timelineView(packet: string, rejection: ClosedAdmission | undefined, opened: Stamp, stamp: Stamp): TeamSnapshot {
+export function timelineView(packet: string, rejection: ClosedAdmission | undefined, opened: Stamp,
+  stamp: Stamp): TeamSnapshot {
   const timeline = JSON.parse(packet) as TeamSnapshot
   const view = agentPolicy<{ sequence: number; elapsedMs: number }>("teamPortFacadeTimeline", {
     clock: [opened.monotonicMs, stamp.monotonicMs, timeline.sequence], next: rejection?.sequence,
   })
   return freezePacket({ ...timeline, sequence: view.sequence, occurredAt: stamp.at, elapsedMs: view.elapsedMs })
 }
-export function rejectedSpawnView(row: ClosedAdmission, request: { name?: string | undefined }, opened: Stamp, stamp: Stamp) {
+export function rejectedSpawnView(row: ClosedAdmission, request: { name?: string | undefined }, opened: Stamp,
+  stamp: Stamp) {
   const name = request?.name
-  const { member, elapsedMs, next } = agentPolicy<{ member: string; elapsedMs: number; next: number }>("teamPortFacadeTimeline", {
+  const { member, elapsedMs, next } = agentPolicy<{ member: string; elapsedMs: number;
+    next: number }>("teamPortFacadeTimeline", {
     clock: [opened.monotonicMs, stamp.monotonicMs, row.sequence], reject: true,
     name: typeof name === "string" ? name : { type: typeof name },
   })

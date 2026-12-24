@@ -1,4 +1,5 @@
-import { estimateTokens as defaultEstimate, estimateTokensFromBytes, type ResolvedEmbeddingBatchLimits } from '../../embedding/limits.ts'
+import { estimateTokens as defaultEstimate, estimateTokensFromBytes,
+  type ResolvedEmbeddingBatchLimits } from '../../embedding/limits.ts'
 import type { EmbeddingItem } from '../../embedding/request.ts'
 import { requireEmbeddingRuntime } from '../../embedding/rust.ts'
 import { compositionPolicy, scalar } from '../../internal/rust-host/composition.ts'
@@ -17,7 +18,8 @@ type Planner = {
   resume(item: EmbeddingItem): void
   finish(): EmbeddingBatchPlan | undefined
 }
-export function* planBatches(items: Iterable<EmbeddingItem>, limits: ResolvedEmbeddingBatchLimits): Generator<EmbeddingBatchPlan> {
+export function* planBatches(items: Iterable<EmbeddingItem>,
+  limits: ResolvedEmbeddingBatchLimits): Generator<EmbeddingBatchPlan> {
   const bounds = compositionPolicy<[number, number, number]>('embeddingPlannerBounds', null,
     key => scalar(limits[key as 'maxItems']))
   const estimate = limits.estimateTokens

@@ -13,7 +13,8 @@ import { runAbortScope } from '../../internal/rust-host/run-abort-scope.ts'
 type Dispatch = (options: DispatchToolCallOptions) => Promise<ToolExecutionResult>
 const { stringify } = JSON
 const host = {
-  ToolRegistry, materializeToolArgument, captured, captureInterceptor, stringify, ToolError, executionHost, runAbortScope, settleSingleTool,
+  ToolRegistry, materializeToolArgument, captured, captureInterceptor, stringify, ToolError, executionHost,
+  runAbortScope, settleSingleTool,
 }
 
 // Rust captures a configuration once and chooses between a direct call and the

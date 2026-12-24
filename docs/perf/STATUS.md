@@ -6,10 +6,10 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 
 | | |
 |---|---|
-| Last committed integration | int57 (contains int56, which did not pass its gate) |
-| Next | int58: the checks of the repository's own CI, then a full gate and the benchmark on the final build |
-| Debt (primary) | **521** (int55: 537; int53: 1,984). Target: ≤571, reached |
-| Handwritten core TS (secondary) | 6,001 (int55: 5,921; int53: 6,451; int32y: 11,976) |
+| Last committed integration | int58 |
+| Next | the benchmark on the final build ([final-benchmark.md](final-benchmark.md)), then the end of step 4 |
+| Debt (primary) | **545** (int57: 521; int55: 537; int53: 1,984). Target: ≤571, reached |
+| Handwritten core TS (secondary) | 6,360 (int57: 6,001; int55: 5,921; int53: 6,451; int32y: 11,976). int58 only splits long functions and lines for the lint rules |
 | Core ABI | 984 |
 
 ## Plan: one lane, in sequence
@@ -20,41 +20,40 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 | 1 | Close int33h: opt-1c, the abandoned-run retention fix (runtime-10a), 20 s timeouts for tests that only fail under load, quiet smoke, full gate, local commit | done: gate int53 |
 | 2 | Speed up the agent/team loop, at most 2 days | done: gate int54 |
 | 3 | Convert the remaining debt until debt ≤571 ([classification](slices/step3-classification.md)) | done: gate int54, one gate for steps 2 and 3 |
-| 4 | Final benchmarks, documentation, clean-up | reopened on 2026-12-24. int55 closed it too early: generated TypeScript still held decisions, and some rows reached the 2.0× limit. int57 moves the decisions, int58 closes the step |
+| 4 | Final benchmarks, documentation, clean-up | reopened on 2026-12-24. int55 closed it too early: generated TypeScript still held decisions, and some rows reached the 2.0× limit. int57 moved the decisions, int58 makes the CI checks pass. Open: the benchmark on the final build |
 
-## Quiet smoke of int55 (2026-12-23)
-
-int57 has no smoke of its own. int58 makes the same calls between Rust and JS and gets the full smoke. Quick timings of the int56 candidate gave 1.26× / 1.44× for agent-3x4 and 1.34× / 1.51× for team-3 (native / WASM). team-3 on WASM is therefore too close to its 1.5× limit to call, and int58 decides it.
+## Quiet smoke of int58 (2026-12-25)
 
 Median of 3 gate loops on a quiet machine, against int32y. "Steady" runs 40 rounds. "With warm-up" runs 7 rounds, so about half of its samples are taken while V8 still compiles the code.
 
-| Workload | Native steady | WASM steady | Native with warm-up | WASM with warm-up | Native vs int54 | WASM vs int54 |
+| Workload | Native steady | WASM steady | Native with warm-up | WASM with warm-up | Native vs int55 | WASM vs int55 |
 |---|---:|---:|---:|---:|---:|---:|
-| agent-3x4 | 1.39× | 1.44× | 1.36× | 1.70× | 0.99× | 0.99× |
-| team-3 | 1.43× | 1.39× | 1.44× | 1.50× | 1.00× | 1.01× |
-| program-4 | 1.32× | 1.33× | 1.34× | 1.43× | 0.99× | 1.00× |
-| tool-dispatch | 0.76× | 0.83× | 0.78× | 0.82× | 1.02× | 0.98× |
-| history-128 | 1.38× | 1.42× | 1.26× | 1.71× | 0.95× | 1.06× |
-| embedMany | 0.79× | 0.83× | 0.79× | 0.87× | 1.00× | 1.02× |
-| append-128 | 0.77× | 0.96× | 0.81× | 0.94× | 0.99× | 1.01× |
-| batch-2048 | 0.94× | 0.97× | 0.92× | 0.94× | 0.99× | 0.99× |
-| stream-2000 | 1.40× | 1.25× | 1.42× | 1.20× | 1.00× | 1.00× |
+| agent-3x4 | 1.38× | 1.43× | 1.40× | 1.58× | 1.00× | 0.98× |
+| agent-8x12 | 1.39× | 1.33× | 1.29× | 1.31× | 1.00× | 0.98× |
+| team-3 | 1.44× | 1.42× | 1.50× | 1.44× | 1.02× | 1.03× |
+| program-4 | 1.39× | 1.35× | 1.36× | 1.30× | 1.03× | 1.05× |
+| tool-dispatch | 0.76× | 0.80× | 0.79× | 0.79× | 0.98× | 1.01× |
+| history-128 | 1.46× | 1.53× | 1.91× | 1.41× | 1.07× | 1.10× |
+| embedMany | 0.78× | 0.81× | 0.78× | 0.88× | 1.01× | 1.00× |
+| append-128 | 0.81× | 0.96× | 0.82× | 0.96× | 0.99× | 1.01× |
+| batch-2048 | 0.92× | 0.98× | 0.90× | 0.97× | 1.00× | 0.99× |
+| stream-2000 | 1.43× | 1.24× | 1.40× | 1.23× | 1.02× | 0.99× |
 
 - **Acceptance** (agent-3x4 and team-3 ≤1.5× int32y, others ≤2.0×) is checked on the steady numbers.
-- **Warm-up:** agent-3x4 on WASM is slower at the start of a process (1.70× here). After that it is 1.4×. More of the loop is WASM code than in int32y, and V8 has to compile it.
+- **Warm-up:** agent-3x4 on WASM is slower at the start of a process (1.58× here). After that it is 1.4×. More of the loop is WASM code than in int32y, and V8 has to compile it.
+- **agent-8x12** is new in this set. The other rows have no long run, so they did not show that int57 sent the whole history again in each step.
 - **All other workloads:** [final-benchmark.md](final-benchmark.md).
 
-## Gate int57 (2026-12-25)
+## Gate int58 (2026-12-25)
 
 | Part | Result |
 |---|---|
-| Release steps | 20/20: fmt, clippy, wasm-clippy, artifacts, workspace, cli, tsc, boundaries, generated, generated-logic, api, wire and companion bindings, native, WASM and default suites (8,299 tests each), edge, node, cargo tests (964), deny |
+| Checks of the repository's CI | 28/28: lint, type checks of every package, import graph, boundaries, docs, supply chain, bindings, package tests, Clippy for each WASM feature |
+| Release steps | 20/20: fmt, clippy, wasm-clippy, artifacts, workspace, cli, tsc, boundaries, generated, generated-logic, api, wire and companion bindings, native, WASM and default suites (8,299 tests each), edge, node, cargo tests (965), deny |
 | Packed | 28/28 |
-| Live (gpt-6-luna, text-embedding-3-small) | 64 passed, 3 skipped (document-input needs a PDF fixture) |
+| Live (gpt-6-luna, text-embedding-3-small) | 63 passed, 1 failed, 3 skipped (document-input needs a PDF fixture). The failed test needs the model to write a marker, and the model did not write it. As the rules ask, the file ran 3 more times: 36 of 36 each time |
 
-The first gate of int56 (2026-12-24) was stopped. It showed four real regressions, which int57 fixes: see [progress.md](progress.md).
-
-**Not part of this gate:** `pnpm lint`, `pnpm test:packages`, the binding contracts in `rust/tests` and the format check of the type generator. The repository's CI runs them, and they fail on this commit and on the integrations before it. int58 fixes them and adds them to the gate.
+A first start of this gate stopped in the CI checks: two type errors that only the type check of a single package shows. Both are fixed, and the gate above ran from the start on the fixed code.
 
 ## Held work
 
@@ -66,6 +65,7 @@ The first gate of int56 (2026-12-24) was stopped. It showed four real regression
 
 ## Decisions
 
+- 2026-12-25: the reviewer changed five check rules together with int58. They are listed with their reasons in [progress.md](progress.md). None of them hides a decision in TypeScript, and the debt allowlist did not change.
 - 2026-12-24: the maintainer accepted the 12 callback cases with another outcome (11 of a session, 1 of a team worker) as known differences and asked to run gate int56 without a fix for them. They are listed in [callback-parity.md](callback-parity.md#another-outcome). The decision covers only these 12. It reached the reviewer through a second Claude session of the maintainer.
 - 2026-12-24: the reviewer writes code until 75% of its 5-hour quota is used (before: 50%).
 - 2026-12-23: a one-pass reader of caller data in an allowlisted module is accepted when Rust supplies the limits and the facts that end the pass, and turns the facts into the verdict or the error. The rule is in WORKFLOW.md § D2. Without it, bounded JSON, tool schemas and large MCP catalogs take 2.3–5.7× int32y.

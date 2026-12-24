@@ -42,12 +42,14 @@ type Effects = ReturnType<typeof effectView> & {
 }
 
 export function sessionSources(slots: RunCapabilities, tools: readonly ToolDefinition[]) {
-  return effectReceipt<{ skills: boolean; runtime: boolean; contexts: boolean } | undefined>("sessionSources", slots, tools)
+  return effectReceipt<{ skills: boolean; runtime: boolean; contexts: boolean } | undefined>("sessionSources", slots,
+    tools)
 }
 
 type Perform = (effect: Effect, context?: HookContext) => Completion | Promise<Completion>
 type ModelHost = Record<"accounting" | "native" | "report" | "policy" | "observer" | "checked", true | undefined>
-type Resume = <T>(effects: readonly Effect[], apply: (completions: Completion[] | undefined) => T | Promise<T>, context?: HookContext) => T | Promise<T>
+type Resume = <T>(effects: readonly Effect[], apply: (completions: Completion[] | undefined) => T | Promise<T>,
+  context?: HookContext) => T | Promise<T>
 
 interface RunState extends Model, Pick<EffectLease, "observer"> {
   abortedBeforeModelDispatch: boolean

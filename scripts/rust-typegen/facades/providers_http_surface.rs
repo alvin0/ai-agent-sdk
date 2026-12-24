@@ -203,7 +203,7 @@ pub(super) fn stream_config(module: &mut Module) {
 pub(super) fn limits(module: &mut Module) {
     link(module, false, &[Value("ModelError")], "@alvin0/ai-agent-sdk-core");
     link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "./policy.ts");
     link(
         module,
         false,
@@ -316,8 +316,8 @@ pub(super) fn connection(module: &mut Module) {
         "../base/http-adapter.ts",
     );
     let layers = [Value("DEFAULT_TRANSPORT_HEADERS")];
-    link(module, false, &layers, "../common/header-layers.ts");
-    module.line("import { operation as run } from '../common/operation.ts'");
+    link(module, false, &layers, "../transport/header-layers.ts");
+    module.line("import { operation as run } from '../transport/operation.ts'");
     link(
         module,
         false,
@@ -453,7 +453,7 @@ pub(super) fn transport(module: &mut Module) {
         "@alvin0/ai-agent-sdk-core",
     );
     link(module, false, &[Type("ProviderCatalogModel")], "./http-adapter.ts");
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(
         module,
         false,
@@ -596,7 +596,12 @@ export { hooks as catalogHooks }"##,
 }
 
 pub(super) fn endpoint_headers(module: &mut Module) {
-    link(module, false, &[Value("mergeHeaderLayers")], "./header-layers.ts");
+    link(
+        module,
+        false,
+        &[Value("mergeHeaderLayers")],
+        "../transport/header-layers.ts",
+    );
     link(
         module,
         false,
@@ -658,12 +663,7 @@ pub(super) fn header_layers(module: &mut Module) {
         &[Value("AgentSdkError")],
         "@alvin0/ai-agent-sdk-core/provider",
     );
-    link(
-        module,
-        false,
-        &[Value("requireProviderHttpRuntime")],
-        "../transport/bridge.ts",
-    );
+    link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
     verbatim(
         module,
         r##"export type HeaderLayer = 'transport' | 'sdk-attribution' | 'wire-protocol' | 'endpoint' | 'auth'"##,
@@ -742,7 +742,7 @@ pub(super) fn header_layers(module: &mut Module) {
 }
 
 pub(super) fn configuration_support(module: &mut Module) {
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(module, false, &[Value("detachedFrozen")], "@alvin0/ai-agent-sdk-core");
     link(
         module,
@@ -775,7 +775,7 @@ pub(super) fn configuration_support(module: &mut Module) {
 }
 
 pub(super) fn credential_refresh(module: &mut Module) {
-    link(module, false, &[Value("operation")], "../common/operation.ts");
+    link(module, false, &[Value("operation")], "./operation.ts");
     link(module, false, &[Value("raceWithSignal")], "./http.ts");
     link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
     module.line("const tails = new Map<string, Promise<unknown>>()");
@@ -815,12 +815,7 @@ pub(super) fn credential_refresh(module: &mut Module) {
 }
 
 pub(super) fn codec_marker(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Value("requireProviderHttpRuntime")],
-        "../transport/bridge.ts",
-    );
+    link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
     module.line("export const configuredMethods: object = Object.create(null)");
     module.line("export const marker = Symbol.for('@alvin0/ai-agent-sdk/provider-http-codec')");
     hook_factory(module, &["marker"]);
@@ -870,7 +865,7 @@ pub(super) fn http_provider(module: &mut Module) {
             Value("configuredMethods"),
             Value("marker"),
         ],
-        "../protocol/codec-marker.ts",
+        "../transport/codec-marker.ts",
     );
     link(
         module,
@@ -1135,7 +1130,7 @@ pub(super) fn errors(module: &mut Module) {
         &[Value("ProviderRequestId")],
         "@alvin0/ai-agent-sdk-core",
     );
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "./policy.ts");
     link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
     hook_factory(module, &["policy", "ProviderRequestId"]);
     let signature = Signature::new(
@@ -1336,7 +1331,7 @@ pub(super) fn transport_stream(module: &mut Module) {
 }
 
 pub(super) fn json(module: &mut Module) {
-    link(module, false, &[Value("policy")], "../common/policy.ts");
+    link(module, false, &[Value("policy")], "./policy.ts");
     link(module, false, &[Value("jsonBridge")], "./bridge.ts");
     link(
         module,
@@ -1393,7 +1388,7 @@ pub(super) fn operation(module: &mut Module) {
         module,
         false,
         &[Value("requireProviderHttpRuntime"), Type("Callback")],
-        "../transport/bridge.ts",
+        "./bridge.ts",
     );
     hook_factory(module, &["requireProviderHttpRuntime"]);
     let mut signature = Signature::new(
@@ -1411,7 +1406,7 @@ pub(super) fn operation(module: &mut Module) {
 }
 
 pub(super) fn request_path(module: &mut Module) {
-    link(module, false, &[Value("policy")], "./policy.ts");
+    link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(
         module,
         false,

@@ -15,7 +15,7 @@ publish! {
         type_only [[ExperimentalProgramGrant]]
             from "../../agent/tool/nested.ts";
         type_only [[AgentInput]]
-            from "../../agent/session-contract.ts";
+            from "../../agent/define/session-contract.ts";
         type_only [[Message]]
             from "../../message/index.ts";
         type_only [[AgentRunEvent]]
@@ -25,7 +25,7 @@ publish! {
         type_only [[AgentCompactionOptions]]
             from "../../agent/memory/compaction-config.ts";
         type_only [[AgentSessionSnapshot]]
-            from "../../agent/session-contract.ts";
+            from "../../agent/define/session-contract.ts";
         type_only [[ImageRetentionSnapshot]]
             from "../../agent/history/image-retention.ts";
         type_only [[ApprovalBroker], [ApprovalRequest]]
@@ -61,7 +61,7 @@ publish! {
         type_only [[RuntimeSkillSource]]
             from "../skill-provider/types.ts";
         type_only [[AgentRuntimeLimits], [AgentRunEventBufferLimits]]
-            from "../../agent/session-contract.ts";
+            from "../../agent/define/session-contract.ts";
         type_only [[HistoryLimits]]
             from "../../agent/history/types.ts";
         type_only [[RunLedgerLimits]]

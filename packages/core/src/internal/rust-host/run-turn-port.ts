@@ -37,7 +37,8 @@ type Emit<T> = (batch: readonly T[]) => Promise<boolean>
 
 function turnPort<T>(input: RunTurnOptions | RunAgentOptions, purpose: "Turn" | "Agent") {
   return effectReceipt<(emit: Emit<T>, sink?: boolean) => Promise<void>>("turnPort", input, purpose, {
-    captureTurn, pinTurnCatalog, executeHost, advanceRunSession, endLifecycleEffect, runStamp, StreamAbortError, deepFreeze, freezePacket,
+    captureTurn, pinTurnCatalog, executeHost, advanceRunSession, endLifecycleEffect, runStamp, StreamAbortError,
+    deepFreeze, freezePacket,
     getRustRuntime, History, sharedRunHistory, callerHistorySnapshot, snapshotHooks, captureLifecycle, spillReader,
     runAbortScope, toolSchema, selfCheckSchema, clarificationSchema, turnRequest, toolRegistrations,
     contextRegistrations, hookTiming, turnHooks, toolPolicyRegistrations, turnIdentity, runSpanId, runTraceId,

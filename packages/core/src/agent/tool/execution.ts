@@ -35,7 +35,8 @@ export interface ToolExecutionBackend {
 // END @generated public types
 export const localToolExecutionBackend: ToolExecutionBackend = Object.freeze({
   id: 'local',
-  capabilities: Object.freeze({ cancellation: 'cooperative', filesystem: 'host', network: 'host', cleanup: 'best-effort' }),
+  capabilities: Object.freeze({ cancellation: 'cooperative', filesystem: 'host', network: 'host',
+    cleanup: 'best-effort' }),
   execute: (_request: ToolExecutionRequest, local: () => Promise<ToolExecutionResult>) => local(),
 })
 

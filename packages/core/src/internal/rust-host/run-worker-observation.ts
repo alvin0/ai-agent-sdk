@@ -1,5 +1,5 @@
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
-import type { AgentResponse } from "../../agent/session-contract.ts"
+import type { AgentResponse } from "../../agent/define/session-contract.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"

@@ -6,7 +6,7 @@ import type { CopilotAuthFile } from './common/store-types.ts'
 import { DEFAULT_COPILOT_TIMER } from './oauth-types.ts'
 import type { CopilotTimer, CopilotOAuthOptions, CopilotStoreSnapshot } from './oauth-types.ts'
 import { deviceAborted } from './oauth-errors.ts'
-import { requireCopilotRuntime } from './runtime.ts'
+import { requireCopilotRuntime } from './common/runtime.ts'
 const hooks = () => ({ DEFAULT_COPILOT_TIMER })
 export function sleep(ms: number, signal: AbortSignal | undefined, timer: CopilotTimer): Promise<void> {
   if (signal?.aborted === true) return Promise.reject(deviceAborted())

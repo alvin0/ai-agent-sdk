@@ -2,7 +2,7 @@
 
 import type { SupportSafeError } from '@alvin0/ai-agent-sdk-core/agent'
 import type { SdkLogger } from '@alvin0/ai-agent-sdk-core/observability'
-import { bridge } from './bridge.ts'
+import { bridge } from '../internal/bridge.ts'
 import type { ObservedStdioTransport } from './observed-transport.ts'
 export interface McpNodeServerCloseReport {
   readonly state: 'closed'

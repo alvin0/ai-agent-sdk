@@ -21,7 +21,9 @@ interface Translation {
   readonly chunks: ProtocolStreamChunk[]
   readonly terminal: boolean
 }
-async function* translate(events: AsyncIterable<ProtocolSseEvent>, displayName: string, options: AnthropicTranslateOptions | Pick<ProtocolRequest['options'], 'outputFormat'>):
+async function* translate(events: AsyncIterable<ProtocolSseEvent>, displayName: string, options: AnthropicTranslateOptions | {
+  readonly outputFormat: ProtocolRequest['options']['outputFormat'] | undefined;
+}):
   AsyncGenerator<ProtocolStreamChunk> {
   const runtime = requireWireRuntime()
   const translator = new runtime.AnthropicTranslator(displayName, encode(options))

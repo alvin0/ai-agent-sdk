@@ -230,15 +230,18 @@ function checkDelivery(binding) {
 function checkDeliveryScheduler(binding) {
   const policies = binding.deliverySchedulerPolicies()
   assert(policies instanceof Uint8Array)
-  assert.equal(policies.length, 76)
-  assert.equal(policies[15], 3)
-  assert.equal(policies[13], 0)
-  assert.equal(policies[17], 2)
-  assert.equal(policies[19], 1)
-  assert.equal(policies[20 + 2 * 8 + 1], 14)
-  assert.equal(policies[20 + 2 * 8 + 3], 22)
-  assert.equal(policies[20 + 2 * 8 + 7], 2)
-  assert.equal(policies[20 + 6 * 8 + 3], 32)
+  const { exporter, retry, settlement } = JSON.parse(new TextDecoder().decode(policies))
+  assert.equal(exporter.length, 16)
+  assert.equal(exporter[15], 3)
+  assert.equal(exporter[13], 0)
+  assert.equal(retry.length, 4)
+  assert.equal(retry[1], 2)
+  assert.equal(retry[3], 1)
+  assert(Object.values(settlement).every(row => row.length === 8))
+  assert.equal(settlement.failed[1], 14)
+  assert.equal(settlement.failed[3], 22)
+  assert.equal(settlement.failed[7], 2)
+  assert.equal(settlement.deferred[3], 32)
 }
 
 function checkEmbeddingLimiter({ EmbeddingLimiter }) {

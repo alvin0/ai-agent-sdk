@@ -32,7 +32,7 @@ pub(super) fn agent_session(module: &mut Module) {
             Type("AgentResumeSessionOptions"),
             Type("AgentRunHandle"),
         ],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

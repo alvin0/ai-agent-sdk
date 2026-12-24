@@ -6,7 +6,7 @@ import { COPILOT_DEFAULT_REQUEST_TIMEOUT_MS, httpHooks } from './common/http.ts'
 import { exchangeHooks } from './exchange-operation.ts'
 import { COPILOT_PROVIDER_ID } from './exchange-types.ts'
 import type { CopilotTokenCache, CopilotTokenCacheOptions } from './exchange-types.ts'
-import { requireCopilotRuntime, runCopilotTask, copilotPolicy } from './runtime.ts'
+import { requireCopilotRuntime, runCopilotTask, copilotPolicy } from './common/runtime.ts'
 export const copilotTokenCacheHooks: object = { provider: COPILOT_PROVIDER_ID, margin: COPILOT_TOKEN_EXCHANGE_MARGIN_MS, timeout: COPILOT_DEFAULT_REQUEST_TIMEOUT_MS, copilotPolicy, httpHooks, runCopilotTask, observeCredentialOperation, exchangeHooks }
 /**
  * Build a token cache over one set of exchange settings.

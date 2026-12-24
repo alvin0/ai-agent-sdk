@@ -4,7 +4,7 @@ import { type SdkLogger } from '@alvin0/ai-agent-sdk-core/provider'
 import { observeCredentialOperation } from '@alvin0/ai-agent-sdk-provider-http'
 import { requireTokens, shouldRefresh, type CodexAuthStore, type CodexCredentialStore } from './auth.ts'
 import { refreshCodexTokens, refreshCodexTokensWithOperation } from './oauth.ts'
-import { codexGlue, policy } from './runtime.ts'
+import { codexGlue, policy } from './common/runtime.ts'
 import type { CodexAdapterOptions, CodexRevisionedAdapterOptions } from './adapter-types.ts'
 import type { ModelInvocationContext } from '@alvin0/ai-agent-sdk-core/provider'
 interface RuntimeAuthContext { provider: string; signal: AbortSignal; context?: ModelInvocationContext }

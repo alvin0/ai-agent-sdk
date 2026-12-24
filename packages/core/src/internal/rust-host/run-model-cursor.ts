@@ -15,7 +15,8 @@ export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: (
     buffered: undefined, interrupted: undefined, current: undefined as Task | undefined, unread: [], late: undefined,
     next() {
       const failed = (reason: unknown) => drive("error", { reason })
-      const read = (value: IteratorResult<StreamChunk>) => host.current?.direct ? host.current.take(value) : drive(undefined, value)
+      const read = (value: IteratorResult<StreamChunk>) => host.current?.direct ? host.current.take(value)
+        : drive(undefined, value)
       try { void Promise.resolve(iterator.next()).then(read, failed) }
       catch (reason) { queueMicrotask(() => failed(reason)) }
     },

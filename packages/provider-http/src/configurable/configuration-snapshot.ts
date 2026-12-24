@@ -2,7 +2,7 @@
 
 import type { HttpProviderOptions } from './http-options.ts'
 import { boundedCatalog } from './configuration-support.ts'
-import { policy } from '../common/policy.ts'
+import { policy } from '../transport/policy.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 const hooks = () => ({ policy, boundedCatalog })
 export function snapshotConfiguration<Dialect extends object>(options: HttpProviderOptions<Dialect>): HttpProviderOptions<Dialect> {

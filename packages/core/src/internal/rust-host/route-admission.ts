@@ -16,9 +16,11 @@ function providerInfo(read: ModelAdapter['providerInfo'], adapter: ModelAdapter,
 }
 
 export function routeState(adapters: RegistryAdapterStore | undefined, hooks: object) {
-  return requireRustRuntime().coreJsGlue('registryRoutes', ['create', adapters, { ...hooks, routeValues, retryPolicy, providerInfo }])
+  return requireRustRuntime().coreJsGlue('registryRoutes',
+    ['create', adapters, { ...hooks, routeValues, retryPolicy, providerInfo }])
 }
 
 export function registerRoutes(providers: readonly string[], adapter: ModelAdapter, state: unknown) {
-  return requireRustRuntime().coreJsGlue('registryRoutes', ['register', state, providers, adapter]) as AdapterRegistrationHandle
+  return requireRustRuntime().coreJsGlue('registryRoutes',
+    ['register', state, providers, adapter]) as AdapterRegistrationHandle
 }

@@ -12,7 +12,8 @@ export function historyPacketMarker(registry: ModelRegistry, provider: string): 
   const adapter = registeredRunEngineAdapter(registry, provider)
   if (adapter === undefined) return undefined
   const prototype = Object.getPrototypeOf(adapter) as object | null
-  const marker: unknown = prototype === null ? undefined : Object.getOwnPropertyDescriptor(prototype, adapterMarker)?.value
+  const marker: unknown = prototype === null ? undefined : Object.getOwnPropertyDescriptor(
+    prototype, adapterMarker)?.value
   return typeof marker === "boolean" ? marker : undefined
 }
 

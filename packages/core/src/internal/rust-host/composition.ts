@@ -5,7 +5,8 @@ import { policyInput, runRustPolicy, type PolicyFault } from './policy.ts'
 
 export function requireCompositionRuntime() {
   const runtime = getRustRuntime()
-  if (!runtime?.compositionPolicy || !runtime.compositionTask || !runtime.CompositionQueue || !runtime.CompositionAttempt) {
+  if (!runtime?.compositionPolicy || !runtime.compositionTask || !runtime.CompositionQueue
+    || !runtime.CompositionAttempt) {
     throw new Error('The @alvin0/ai-agent-sdk-core package requires the Rust runtime for composition')
   }
   return runtime
@@ -38,10 +39,12 @@ export function compositionTask<T>(operation: string, input: unknown, name: stri
 export function scalar(value: unknown): unknown {
   if (value == null || typeof value === 'string' || typeof value === 'boolean') return value
   if (typeof value === 'number' && Number.isFinite(value)) return value
-  return typeof value === 'number' || typeof value === 'bigint' ? { type: typeof value, value: String(value) } : { type: typeof value }
+  return typeof value === 'number' || typeof value === 'bigint' ? { type: typeof value, value: String(value) }
+    : { type: typeof value }
 }
 
-export function compositionSteps<T>(operation: string, effects: Readonly<Record<string, (input: never) => unknown>>, facts: unknown = null): Promise<T> {
+export function compositionSteps<T>(operation: string, effects: Readonly<Record<string, (input: never) => unknown>>,
+  facts: unknown = null): Promise<T> {
   return compositionTask(operation, facts, 'composition', payload => {
     const [kind, input] = payload as [string, never]
     const callback = Object.hasOwn(effects, kind) ? effects[kind] : undefined

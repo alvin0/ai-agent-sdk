@@ -14,6 +14,12 @@ function keys(layout: string) {
 let scratch = new Float64Array(32)
 let bytes = new Uint8Array(scratch.buffer)
 const kinds = { object: 4, number: 5, string: 8, function: 9, bigint: 10, symbol: 10 }
+function kindOf(value: unknown): number {
+  if (value === undefined) return 0
+  if (value === null) return 1
+  return typeof value === 'boolean' ? 2 + Number(value) : kinds[typeof value as keyof typeof kinds]
+}
+
 function encode(registers: unknown[], failed?: Set<number>) {
   const count = registers.length
   if (count * 9 > bytes.length) {
@@ -23,9 +29,7 @@ function encode(registers: unknown[], failed?: Set<number>) {
   for (let i = 0; i < count; i++) {
     const value = registers[i]
     scratch[i] = typeof value === 'number' ? value : 0
-    bytes[8 * count + i] = failed?.has(i) ? 7 : value === undefined ? 0 : value === null ? 1 :
-      typeof value === 'boolean' ? 2 + Number(value) :
-      kinds[typeof value as keyof typeof kinds]
+    bytes[8 * count + i] = failed?.has(i) ? 7 : kindOf(value)
   }
   // Only the immutable layout is interned. References live in this reply
   // until Rust has taken the requested handles and copied the scalar page.

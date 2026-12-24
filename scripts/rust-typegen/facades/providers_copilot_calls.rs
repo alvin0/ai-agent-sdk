@@ -150,7 +150,7 @@ pub(super) fn common_http(module: &mut Module) {
         module,
         false,
         &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
-        "../runtime.ts",
+        "./runtime.ts",
     );
     link(
         module,
@@ -332,7 +332,7 @@ pub(super) fn bridge_http(module: &mut Module) {
             Value("requireCopilotRuntime"),
             Type("runCopilotTask"),
         ],
-        "../runtime.ts",
+        "./runtime.ts",
     );
     link(
         module,
@@ -429,7 +429,7 @@ pub(super) fn dual_protocol(module: &mut Module) {
         &[Type("CopilotEndpointDecision"), Type("CopilotEndpointRouter")],
         "./router.ts",
     );
-    link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
+    link(module, false, &[Value("requireCopilotRuntime")], "./common/runtime.ts");
     super::copilot_types::dual_protocol_id(module);
     crate::companions::provider_copilot::dual_protocol::emit_0(module);
     super::copilot_types::default_dialect(module);
@@ -530,7 +530,7 @@ pub(super) fn token_cache(module: &mut Module) {
             Value("runCopilotTask"),
             Value("copilotPolicy"),
         ],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     exported_hooks(
         module,
@@ -576,7 +576,7 @@ pub(super) fn token_cache(module: &mut Module) {
 }
 
 pub(super) fn store_capture(module: &mut Module) {
-    link(module, false, &[Value("requireCopilotRuntime")], "../runtime.ts");
+    link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
     link(
         module,
         false,
@@ -624,7 +624,7 @@ pub(super) fn catalog_options(module: &mut Module) {
             Value("projectCopilotOptions"),
             Value("requireCopilotRuntime"),
         ],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
@@ -703,7 +703,7 @@ pub(super) fn exchange_response(module: &mut Module) {
             Value("rehydrate"),
             Value("requireCopilotRuntime"),
         ],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(module, false, &[Type("CopilotApiToken")], "./exchange-types.ts");
     super::super::hooks(module, "hooks", &["copilotPolicy", "rehydrate"]);
@@ -731,9 +731,9 @@ pub(super) fn oauth_errors(module: &mut Module) {
             Value("credentialFailure"),
             Type("CopilotDeviceLoginReason"),
         ],
-        "./errors.ts",
+        "./common/errors.ts",
     );
-    link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
+    link(module, false, &[Value("requireCopilotRuntime")], "./common/runtime.ts");
     module.line("const hooks = () => ({ CopilotDeviceLoginError, credentialFailure })");
     let factory = || Arg::Ref("hooks()");
     for (name, action, params) in [
@@ -770,7 +770,7 @@ pub(super) fn oauth_errors(module: &mut Module) {
 pub(super) fn oauth_http(module: &mut Module) {
     link(module, false, &[Type("CopilotOAuthOptions")], "./oauth-types.ts");
     link(module, false, &[Value("deviceFailure")], "./oauth-errors.ts");
-    link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
+    link(module, false, &[Value("requireCopilotRuntime")], "./common/runtime.ts");
     super::super::hooks(module, "hooks", &["deviceFailure"]);
     surface(
         module,

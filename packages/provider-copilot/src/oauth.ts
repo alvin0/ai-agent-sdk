@@ -59,7 +59,7 @@ export type {
 } from './oauth-types.ts'
 import { verificationUrlOf } from './oauth-http.ts'
 import { copilotHttpTask } from './common/bridge-http.ts'
-import { copilotEffect, requireCopilotRuntime } from './runtime.ts'
+import { copilotEffect, requireCopilotRuntime } from './common/runtime.ts'
 import { timerOf, readStore, commitStore } from './oauth-support.ts'
 import { pollForCopilotToken } from './oauth-poll.ts'
 function dispatch<T>(method: string, args: unknown[], hooks: object): T {

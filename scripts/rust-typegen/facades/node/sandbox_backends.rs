@@ -34,7 +34,7 @@ pub(super) fn sandbox_node_backends_bwrap(module: &mut Module) {
     );
     link(module, false, &[Value("readdir")], "node:fs/promises");
     link(module, false, &[Value("dirname")], "node:path");
-    link(module, false, &[Value("sandboxGlue")], "../bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "../internal/bridge.ts");
     link(
         module,
         false,
@@ -188,7 +188,7 @@ pub(super) fn sandbox_node_backends_seatbelt(module: &mut Module) {
         "@alvin0/ai-agent-sdk-sandbox",
     );
     link(module, false, &[Value("spawnSync")], "node:child_process");
-    link(module, false, &[Value("sandboxGlue")], "../bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "../internal/bridge.ts");
     link(module, false, &[Value("nodePathResolver")], "../fs/resolver.ts");
     module.module_docs(&["Program name; ships with macOS."]);
     runtime_constant(

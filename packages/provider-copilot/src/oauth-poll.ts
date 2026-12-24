@@ -5,7 +5,7 @@ import { copilotHttpTask } from './common/bridge-http.ts'
 import { DEFAULT_COPILOT_OAUTH_ISSUER, COPILOT_OAUTH_CLIENT_ID, DEVICE_TOKEN_PATH } from './oauth-types.ts'
 import type { CopilotOAuthOptions, CopilotDeviceCode, CopilotLoginProgress, CopilotAccessToken } from './oauth-types.ts'
 import { timerOf, notify, sleep } from './oauth-support.ts'
-import { requireCopilotRuntime } from './runtime.ts'
+import { requireCopilotRuntime } from './common/runtime.ts'
 const hooks = () => ({ copilotUrl, issuerOf, copilotHttpTask, DEFAULT_COPILOT_OAUTH_ISSUER, COPILOT_OAUTH_CLIENT_ID, DEVICE_TOKEN_PATH, timerOf, notify, sleep })
 export async function pollForCopilotToken(code: CopilotDeviceCode, options: CopilotOAuthOptions, progress: CopilotLoginProgress): Promise<CopilotAccessToken> {
   return requireCopilotRuntime().glue('copilotSurface', ['pollToken', [code, options, progress]], hooks()) as Promise<CopilotAccessToken>

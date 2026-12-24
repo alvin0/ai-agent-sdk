@@ -4,7 +4,8 @@ import type { AgentInvocationOptions } from '../../agent/define/session.ts'
 import type { teamDeliveryConfig } from './run-team-delivery-config.ts'
 import type { ManagedBinding } from './run-team-admission.ts'
 import { settleSessionObserver } from './agent-session-observer.ts'
-export function teamObservers(delivery: NonNullable<ReturnType<typeof teamDeliveryConfig>>, options: ManagedAgentTeamOptions, plan: ManagedBinding["observers"]) {
+export function teamObservers(delivery: NonNullable<ReturnType<typeof teamDeliveryConfig>>,
+  options: ManagedAgentTeamOptions, plan: ManagedBinding["observers"]) {
   const team = delivery.agentObserver
   const worker = options.onWorkerEvent
   const { timeout, lead } = plan

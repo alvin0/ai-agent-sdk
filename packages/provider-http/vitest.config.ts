@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['../../tests/vitest-rust-runtime.ts'],
     include: [
       '../../tests/unit/http-errors.spec.ts',
       '../../tests/unit/http-provider.spec.ts',

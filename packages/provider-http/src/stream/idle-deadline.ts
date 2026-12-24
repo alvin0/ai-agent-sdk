@@ -1,5 +1,5 @@
 import { ModelError } from '@alvin0/ai-agent-sdk-core'
-import { operation } from '../common/operation.ts'
+import { operation } from '../transport/operation.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 
 export interface StreamIdleDeadline {

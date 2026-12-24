@@ -3,7 +3,7 @@
 import { readResponse } from './catalog.ts'
 import { rejectCodexRedirect } from './common/no-follow.ts'
 import { DEFAULT_CODEX_ISSUER, CODEX_CLIENT_ID, type CodexOAuthOptions } from './oauth-types.ts'
-import { codexGlue, policy, task } from './runtime.ts'
+import { codexGlue, policy, task } from './common/runtime.ts'
 const hooks = {
   policy,
   task,

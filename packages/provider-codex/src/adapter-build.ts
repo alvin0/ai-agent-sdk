@@ -7,7 +7,7 @@ import type { CodexAdapterOptions, CodexRevisionedAdapterOptions } from './adapt
 import { adapterOptions, adapterPlan } from './adapter-options.ts'
 import { legacyAuth, runtimeAuth } from './adapter-auth.ts'
 import { discoverCodexModels } from './catalog.ts'
-import { codexGlue } from './runtime.ts'
+import { codexGlue } from './common/runtime.ts'
 const hooks = { createHttpProvider, createModelContextPolicy, createRuntimeHttpProvider, openAiResponsesProtocol,
   adapterOptions, adapterPlan, legacyAuth, runtimeAuth, discoverCodexModels }
 export function legacyCodexAdapter(options: CodexAdapterOptions, captured = captureCodexStore(options.authStore)): HttpModelAdapter {

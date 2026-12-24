@@ -16,7 +16,7 @@
 
 import { readdir, lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { sandboxGlue } from './bridge.ts'
+import { sandboxGlue } from './internal/bridge.ts'
 /** What a scan found, and whether it finished. */
 export interface AliasScan {
   /** Files inside the granted roots whose inode carries another name. */

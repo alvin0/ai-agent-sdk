@@ -13,31 +13,38 @@ interface DeliveryPort {
 
 const end = (): Item => ({ done: true } as Item)
 
-export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<AgentRunEvent, unknown> {
-  let batch: AgentRunEvent[] = []
-  let index = 0
-  port.observeBuffer?.(() => batch.length - index)
-  let opened = false
-  let closed = false
-  let pending: Promise<unknown> | undefined
-
+/** Run one operation at a time, in the order of the calls. */
+function serialWork() {
+  const queue = { pending: undefined as Promise<unknown> | undefined, schedule }
   function track(operation: Work): Promise<Item> {
     if (!(operation instanceof Promise)) return Promise.resolve(operation)
-    pending = operation
-    const release = () => { if (pending === operation) pending = undefined }
+    queue.pending = operation
+    const release = () => { if (queue.pending === operation) queue.pending = undefined }
     void operation.then(release, release)
     return operation
   }
-
   function schedule(operation: () => Work): Promise<Item> {
-    if (pending !== undefined) return track(pending.then(operation, operation))
+    if (queue.pending !== undefined) return track(queue.pending.then(operation, operation))
     try {
       return track(operation())
     } catch (error) {
       return Promise.reject(error)
     }
   }
+  return queue
+}
 
+/** The events of a port, batch by batch. */
+function eventReader(port: DeliveryPort) {
+  const reader = { buffered, next, close }
+  let batch: AgentRunEvent[] = []
+  let index = 0
+  let opened = false
+  let closed = false
+  port.observeBuffer?.(() => batch.length - index)
+  function buffered(): AgentRunEvent | undefined {
+    return index < batch.length ? batch[index++]! : undefined
+  }
   function next(): Work {
     if (closed) return end()
     opened = true
@@ -56,23 +63,28 @@ export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<Agen
     index = 0
     return next()
   }
-
   function close(): Promise<void> | undefined {
     if (closed) return undefined
     closed = true
     batch = []
     return opened ? port.stop() : undefined
   }
+  return reader
+}
+
+export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<AgentRunEvent, unknown> {
+  const reader = eventReader(port)
+  const work = serialWork()
 
   function fail(error: unknown): never | Promise<never> {
-    const cleanup = close()
+    const cleanup = reader.close()
     if (cleanup !== undefined) return cleanup.then(() => { throw error })
     throw error
   }
 
   function pull(): Work {
     try {
-      const item = next()
+      const item = reader.next()
       return item instanceof Promise ? item.catch(fail) : item
     } catch (error) {
       return fail(error)
@@ -84,19 +96,17 @@ export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<Agen
     next() {
       // Buffered events need no scheduling closure. Never overtake a
       // pending read, return or throw, even after a batch becomes visible.
-      if (pending === undefined && index < batch.length) {
-        return Promise.resolve({ done: false, value: batch[index++]! })
-      }
-      return schedule(pull)
+      const value = work.pending === undefined ? reader.buffered() : undefined
+      return value === undefined ? work.schedule(pull) : Promise.resolve({ done: false, value })
     },
     return(value?: unknown) {
-      return schedule(() => {
+      return work.schedule(() => {
         const item: Item = { done: true, value }
-        const cleanup = close()
+        const cleanup = reader.close()
         return cleanup === undefined ? item : cleanup.then(() => item)
       })
     },
-    throw(error?: unknown) { return schedule(() => fail(error)) },
+    throw(error?: unknown) { return work.schedule(() => fail(error)) },
   }
   return iterator
 }

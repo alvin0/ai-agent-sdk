@@ -6,11 +6,13 @@ import { queueBindings } from "./run-team-setup-batch.ts"
 import { peerMetadata } from './run-request.ts'
 import { deepFreeze } from '../../primitives/index.ts'
 export const detachedPeer = () => new Error(queueBindings().facade.detached)
-export type Peer = { id: number; name: string; signal: AbortController; active: Set<Promise<void>>; tail?: Promise<void> } & (
+export type Peer = { id: number; name: string; signal: AbortController; active: Set<Promise<void>>;
+  tail?: Promise<void> } & (
   | { kind: 'linked'; send: LinkAgentOptions['transport']['send'] }
   | { kind: 'attached'; session: TeamSessionPort }
 )
-export function peerBindings(engine: LinkedTeamEngine, publish: (event: AgentTeamEvent) => void, retire: (peer: Peer, ids: number[]) => void, closing: () => boolean) {
+export function peerBindings(engine: LinkedTeamEngine, publish: (event: AgentTeamEvent) => void,
+  retire: (peer: Peer, ids: number[]) => void, closing: () => boolean) {
   const links = new Map<number, Peer>()
   const capabilities = new Map<string, Peer>()
   function release(peer: Peer, running: boolean) {
@@ -23,7 +25,9 @@ export function peerBindings(engine: LinkedTeamEngine, publish: (event: AgentTea
     const send = transport?.send
     agentPolicy("teamPortFacadePeer", { operation: "link", closing: closing(), send: typeof send === "function" })
     const bound = send.bind(transport)
-    const [id, member] = JSON.parse(engine.linkPeer(JSON.stringify({ metadata: { name, agentId: transport.agentId, description }, transport: { protocol: transport.protocol } }))) as [number, AgentTeamMember]
+    const [id, member] = JSON.parse(
+      engine.linkPeer(JSON.stringify({ metadata: { name, agentId: transport.agentId, description },
+        transport: { protocol: transport.protocol } }))) as [number, AgentTeamMember]
     const peer: Peer = { kind: 'linked', id, name, send: bound, signal: new AbortController(), active: new Set() }
     links.set(id, peer)
     capabilities.set(name, peer)
@@ -36,8 +40,11 @@ export function peerBindings(engine: LinkedTeamEngine, publish: (event: AgentTea
       operation: "attach", closing: closing(), name: options?.name, id: session.definition.id,
       role: options?.role, tools: options?.tools,
     })
-    const input = { conversationId: session.conversationId, instructions: options?.instructions, lead, running: session.isRunning, tools }
-    const [id, member] = JSON.parse(engine.attachPeer(JSON.stringify({ metadata: peerMetadata(name, session, options), session: input }))) as [number, AgentTeamMember]
+    const input = { conversationId: session.conversationId, instructions: options?.instructions, lead,
+      running: session.isRunning, tools }
+    const [id, member] = JSON.parse(
+      engine.attachPeer(JSON.stringify({ metadata: peerMetadata(name, session, options), session: input }))) as [number,
+      AgentTeamMember]
     const peer: Peer = { kind: 'attached', id, name, session, signal: new AbortController(), active: new Set() }
     links.set(id, peer)
     capabilities.set(name, peer)

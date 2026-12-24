@@ -8,18 +8,23 @@ import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import type { ToolCatalog } from "../../agent/tool/registry.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 
-export type SharedStoreTool = "boardChannels" | "boardPost" | "boardAppend" | "boardSubscribe" | "boardList" | "boardRead" | "memoryRead" | "memoryNote"
-export type TeamControlKind = SharedStoreTool | "taskCreate" | "taskList" | "taskUpdate" | "spawn" | "spawnBatch" | "close" | "send" | "list" | "message" | "followup" | "wait" | "result" | "progress"
-type Descriptor = { schema: ToolSchema; tool: TeamControlKind; budgetExempt?: true; concurrent?: true; handler: "progress" | "control" }
+export type SharedStoreTool = "boardChannels" | "boardPost" | "boardAppend" | "boardSubscribe" | "boardList"
+  | "boardRead" | "memoryRead" | "memoryNote"
+export type TeamControlKind = SharedStoreTool | "taskCreate" | "taskList" | "taskUpdate" | "spawn" | "spawnBatch"
+  | "close" | "send" | "list" | "message" | "followup" | "wait" | "result" | "progress"
+type Descriptor = { schema: ToolSchema; tool: TeamControlKind; budgetExempt?: true; concurrent?: true;
+  handler: "progress" | "control" }
 type InvokeControl = (tool: TeamControlKind, args: unknown, signal: AbortSignal) => Promise<JsonValue>
 
 type ProgressControl = { parse(args: unknown): unknown; execute(args: unknown): JsonValue }
 
-export function decodeTeamControls(encoded: string, execute: InvokeControl, progress?: ProgressControl, parse?: (tool: TeamControlKind, raw: unknown) => unknown): readonly ToolDefinition[] {
+export function decodeTeamControls(encoded: string, execute: InvokeControl, progress?: ProgressControl,
+  parse?: (tool: TeamControlKind, raw: unknown) => unknown): readonly ToolDefinition[] {
   return hydrate(JSON.parse(encoded) as Descriptor[], execute, progress, parse)
 }
 
-function hydrate(rows: Descriptor[], execute: InvokeControl, progress?: ProgressControl, parse?: (tool: TeamControlKind, raw: unknown) => unknown) {
+function hydrate(rows: Descriptor[], execute: InvokeControl, progress?: ProgressControl,
+  parse?: (tool: TeamControlKind, raw: unknown) => unknown) {
   const { block, emptyResult } = queueBindings().catalog
   return deepFreeze(rows.map(({ tool, budgetExempt, concurrent, handler, schema }): ToolDefinition => {
     const control: Required<Pick<ToolDefinition, "parse" | "execute">> = {
@@ -56,13 +61,17 @@ function catalogHost() {
       const byName = new Map(hydrate(rows, execute, progress).map(definition => [definition.name, definition]))
       return { encoded, byName, schemas: deepFreeze(rows.map(({ schema }) => schema)) }
     },
-    current: (call: Call) => ({ ...methods(call), experimentalForRequest(signal: AbortSignal) { return call("request", signal) } }),
-    snapshot: (call: Call, names: string[], schemas: ToolSchema[]) => ({ ...methods(call), names: () => names, schemas: () => schemas }),
+    current: (call: Call) => ({ ...methods(call), experimentalForRequest(signal: AbortSignal) {
+      return call("request", signal)
+    } }),
+    snapshot: (call: Call, names: string[], schemas: ToolSchema[]) =>
+      ({ ...methods(call), names: () => names, schemas: () => schemas }),
     schemaNames: (rows: ToolSchema[]) => rows.map(value => value.name),
     select: (values: unknown[], indices: number[]) => indices.map(i => values[i]),
   }
 }
 
-export function managedSessionCatalog(owner: AgentSession, application: ToolCatalog | undefined): ToolCatalog | undefined {
+export function managedSessionCatalog(owner: AgentSession, application: ToolCatalog | undefined): ToolCatalog
+  | undefined {
   return sessionFlow(catalogHost, "teamCatalog", owner, application)
 }

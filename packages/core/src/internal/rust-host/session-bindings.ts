@@ -1,6 +1,6 @@
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import type { AgentSession } from "../../agent/define/session.ts"
-import type { AgentSessionOptions } from "../../agent/session-contract.ts"
+import type { AgentSessionOptions } from "../../agent/define/session-contract.ts"
 import { NOOP_OBSERVATION_PORT } from "../../observation/index.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
@@ -11,7 +11,8 @@ export function sessionBinding<T>(snapshot: object | "errors"): T {
   return JSON.parse(requireRustRuntime().sessionHost(JSON.stringify(snapshot))) as T
 }
 
-type Diagnostics = Record<"lead" | "team" | "managed" | "compact" | "reset" | "closing" | "continuation" | "logger" | "catalog" | "toolSlot", Diagnostic>
+type Diagnostics = Record<"lead" | "team" | "managed" | "compact" | "reset" | "closing" | "continuation" | "logger"
+  | "catalog" | "toolSlot", Diagnostic>
 let diagnostics: Diagnostics | undefined
 
 export function sessionDiagnostics(): Diagnostics {

@@ -30,7 +30,7 @@
 
 import { AgentSdkError, waitForSettlement } from '@alvin0/ai-agent-sdk-core'
 import { COPILOT_ERROR_CODES } from './error-codes.ts'
-import { copilotPolicy, requireCopilotRuntime } from '../runtime.ts'
+import { copilotPolicy, requireCopilotRuntime } from './runtime.ts'
 /**
  * The Copilot HTTP call sites, named so an error says which one refused the hop.
  *

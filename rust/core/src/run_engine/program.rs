@@ -13,7 +13,9 @@ mod runtime;
 mod work;
 
 pub(in crate::run_engine) use catalog::{AdmissionFault, Config};
-pub(crate) use closed::{CALL_IN_FLIGHT, Closed, NOTHING_RETAINED};
+#[cfg(feature = "js-glue")]
+pub(crate) use closed::NOTHING_RETAINED;
+pub(crate) use closed::{CALL_IN_FLIGHT, Closed};
 pub(in crate::run_engine) use closed::{cancelled, nothing_retained};
 pub(in crate::run_engine) use exposure::ToolFacts;
 pub(in crate::run_engine) use runtime::{Attachment, Runtime};

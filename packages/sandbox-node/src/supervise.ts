@@ -16,7 +16,7 @@
  */
 
 import { spawnSync, type ChildProcess } from 'node:child_process'
-import { sandboxGlue } from './bridge.ts'
+import { sandboxGlue } from './internal/bridge.ts'
 import { breachedLimit, hasResourceLimits, type ResourceBreach, type ResourceEnforcement, type ResourceLimits, type ResourceUsage } from '@alvin0/ai-agent-sdk-sandbox'
 
 /** How an execution is supervised. */

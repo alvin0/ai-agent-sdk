@@ -2,8 +2,8 @@
 
 import { AgentSdkError, ModelError, APP_IDENTITY, type ModelInvocationContext, type ResolvedRetryPolicy } from '@alvin0/ai-agent-sdk-core'
 import { DEFAULT_REQUEST_TIMEOUT_MS, type HttpConnection } from '../base/http-adapter.ts'
-import { DEFAULT_TRANSPORT_HEADERS } from '../common/header-layers.ts'
-import { operation as run } from '../common/operation.ts'
+import { DEFAULT_TRANSPORT_HEADERS } from '../transport/header-layers.ts'
+import { operation as run } from '../transport/operation.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import { transportHooks } from '../transport/connection.ts'
 import { observeCredentialOperation } from '../observation/operations.ts'

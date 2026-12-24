@@ -61,6 +61,6 @@ export type { InteractiveUserInputBroker, InteractiveUserInputBrokerOptions, Use
 export { defineToolFromSchema, type RuntimeSchema } from './agent/tool/schema.ts'
 export { createToolExecutionInterceptor, localToolExecutionBackend, type ToolExecutionBackend, type ToolExecutionCapabilities, type ToolExecutionRequest, type ToolExecutionStore, type ToolOperation, type ToolOperationClaim } from './agent/tool/execution.ts'
 export { withApprovalPersistence, type ApprovalStateStore } from './agent/tool/approval.ts'
-export type { AgentInput } from './agent/session-contract.ts'
+export type { AgentInput } from './agent/define/session-contract.ts'
 export { CONTEXT_SECTION_ID_PATTERN, CONTEXT_SECTION_INVALID, MAX_CONTEXT_SECTION_TEXT_BYTES, defineContextSection } from './agent/context/index.ts'
 export type { ContextSection, ContextSectionResolveInput, ContextSectionScope, ContextSectionState, ContextToolTouch } from './agent/context/index.ts'

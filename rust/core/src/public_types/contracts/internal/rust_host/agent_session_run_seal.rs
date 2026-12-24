@@ -37,7 +37,7 @@ publish_schema! {
         link(type_only [[RunReport], [ToolSourceRunReference]] from "../../agent/accounting/delivery-types.ts");
         section();
         link(type_only [[AgentRunEvent]] from "../../agent/mode/run-agent.ts");
-        link(type_only [[AgentResponse]] from "../../agent/session-contract.ts");
+        link(type_only [[AgentResponse]] from "../../agent/define/session-contract.ts");
         link(type_only [[Deferred]] from "./agent-session-common.ts");
         link(type_only [[RuntimeLeaseState]] from "../rust-runtime/index.ts");
         item(RuntimeRunSealInput);

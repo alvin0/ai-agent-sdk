@@ -174,7 +174,7 @@ pub(super) fn chat_serialize(module: &mut Module) {
         &[Type("ChatCompletionsDialect"), Type("WireRequest")],
         "./wire.ts",
     );
-    link(module, false, &[Value("slotPacket")], "./internal/packet.ts");
+    link(module, false, &[Value("slotPacket")], "./packet.ts");
     module.line("export function serializeChatCompletionsBody(request: ProtocolRequest, dialect: ChatCompletionsDialect): string {");
     module.line("  const packet = slotPacket(request, dialect, requireWireRuntime(), true)");
     module.line("  if (packet !== undefined) return packet");
@@ -221,6 +221,15 @@ fn serializer_imports(module: &mut Module, encoding: &JsonEncoding, wire: &[supe
     link(module, false, wire, "./wire.ts");
 }
 
+/// The one request field that the translator needs. It can hold `undefined`.
+fn output_format() -> crate::render::Type {
+    use crate::render::{Type as Shape, literal};
+    let options = Shape::Indexed(Box::new(named("ProtocolRequest")), Box::new(literal("options")));
+    let format = Shape::Indexed(Box::new(options), Box::new(literal("outputFormat")));
+    let value = Shape::Union(vec![format, named("undefined")]);
+    Shape::Object(vec![super::super::field("outputFormat", value, true, false, &[])])
+}
+
 pub(super) fn anthropic_translate(module: &mut Module) {
     sse_imports(module, &translate_types(), JsonEncoding::Bytes);
     struct Options;
@@ -256,19 +265,7 @@ pub(super) fn anthropic_translate(module: &mut Module) {
         public: false,
         parameter: Some(Parameter::required(
             "options",
-            crate::render::Type::Union(vec![
-                named("AnthropicTranslateOptions"),
-                applied(
-                    "Pick",
-                    vec![
-                        crate::render::Type::Indexed(
-                            Box::new(named("ProtocolRequest")),
-                            Box::new(crate::render::literal("options")),
-                        ),
-                        crate::render::literal("outputFormat"),
-                    ],
-                ),
-            ]),
+            crate::render::Type::Union(vec![named("AnthropicTranslateOptions"), output_format()]),
         )),
         controls: Controls::Direct("options"),
     }

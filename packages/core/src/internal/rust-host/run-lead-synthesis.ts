@@ -43,6 +43,7 @@ function joinHost() {
   }
 }
 
-export function leadSynthesis(engine: JoinEngine, lead: AgentSession, capabilities: LeadJoinCapabilities): ReturnType<ReturnType<typeof joinHost>["methods"]> {
+export function leadSynthesis(engine: JoinEngine, lead: AgentSession,
+  capabilities: LeadJoinCapabilities): ReturnType<ReturnType<typeof joinHost>["methods"]> {
   return sessionFlow(joinHost, "synthesis", engine, lead, capabilities)
 }

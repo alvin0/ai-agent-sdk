@@ -3,7 +3,7 @@
 import type { ObservationEvent } from '@alvin0/ai-agent-sdk-core'
 import type { ObservationExportItem } from '@alvin0/ai-agent-sdk-core/observability'
 import { NODE_OBSERVATION_ERROR_CODES, NodeObservationError } from '../common/errors.ts'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 
 export type RuntimeFrameKind = 'event' | 'run-terminal-record'
 

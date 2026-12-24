@@ -94,7 +94,7 @@ pub(super) fn spawn(module: &mut Module) {
     ]);
     link(module, false, &[Type("ConfinedArgv")], "@alvin0/ai-agent-sdk-sandbox");
     link(module, false, &[Type("ConfinedEnvOptions")], "./env.ts");
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     module.item::<SandboxSpawnOptions>();
     module.item::<SandboxSpawnInput>();
     Forward {

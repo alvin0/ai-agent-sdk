@@ -3,7 +3,7 @@
 import type { DetachedAroundTicket } from './run-tool-around.ts'
 import type { MemoryStoreDescriptor } from './run-memory-store-effect.ts'
 import type { AgentRunEvent } from '../../agent/mode/run-agent.ts'
-import type { AgentInput, AgentResponse } from '../../agent/session-contract.ts'
+import type { AgentInput, AgentResponse } from '../../agent/define/session-contract.ts'
 import type { ToolChoice } from '../../contract/index.ts'
 import type { UsageEstimation, UsageReceipt } from './run-usage-estimator.ts'
 import type { observationReceipts, ObservationAction, ObservationStart, ProviderScope, SequenceReceipt } from './run-observation-effects.ts'

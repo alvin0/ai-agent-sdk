@@ -32,7 +32,8 @@ export function entropySource(kept?: Uint8Array<ArrayBuffer>): (bytes?: number) 
 }
 
 /** An empty receipt requests another draw. Rust bounds retries and lays out IDs. */
-export function randomDraw(bytes: number, layout: 'hex' | 'uuid' | 'raw' | 'model' | 'turn' | 'member', kept?: Uint8Array<ArrayBuffer>): string {
+export function randomDraw(bytes: number, layout: 'hex' | 'uuid' | 'raw' | 'model' | 'turn' | 'member',
+  kept?: Uint8Array<ArrayBuffer>): string {
   const runtime = requireRustRuntime() as ReturnType<typeof requireRustRuntime> & {
     randomDraw(draw: string, layout: string, attempt: number): string | null | undefined
   }

@@ -33,7 +33,8 @@ type Interruption = Omit<import("./run-commands.ts").SessionAbort, "stamp" | "pr
 export interface ModelPort {
   readonly openedModel: boolean
   interrupted(stamp: ReturnType<typeof runStamp>, timeout: number): Interruption | Promise<Interruption>
-  dispatch(id: number, input: GenerateOptions, waitMs?: number, plan?: string): ModelCompletion | Promise<ModelCompletion>
+  dispatch(id: number, input: GenerateOptions, waitMs?: number, plan?: string): ModelCompletion
+    | Promise<ModelCompletion>
   pull(id: number, waitMs?: number): Promise<ModelCompletion>
   reports: ModelCallReport[]
   invocationContextForProvider(): ModelInvocationContext | undefined
@@ -65,11 +66,14 @@ function adapterContext(context: ModelInvocationContext | undefined, parentSpanI
   }))
 }
 export function modelPorts() {
-  return { adapterContext, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall, errorCodeOf, messageOf, normalizeModelFailure,
+  return { adapterContext, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall,
+    errorCodeOf, messageOf, normalizeModelFailure,
     performWire, waitForHost, streamTeardown, runStamp, modelIdentity, runSpanId, runTraceId,
-    transportRegistration, runEngineAdapter, runAbortScope, streamAdapter, deepFreeze, requireRustRuntime, attachModel, disposeModel, observationScope,
+    transportRegistration, runEngineAdapter, runAbortScope, streamAdapter, deepFreeze, requireRustRuntime, attachModel,
+    disposeModel, observationScope,
     completion: (kind: string, id: number, chunks: unknown[], eof: boolean) => ({ kind, id, chunks, eof }),
-    registryStream: (kind: string, handle: object, request: object, timing: object) => ({ kind, handle, request, timing }),
+    registryStream: (kind: string, handle: object, request: object, timing: object) =>
+      ({ kind, handle, request, timing }),
     returnStream: (active: OpenStream) => active.iterator.return?.(),
     deferReturn: (active: OpenStream) => Promise.resolve().then(() => active.iterator.return?.()),
   }

@@ -1,7 +1,7 @@
 import { agentPolicy } from "./agent-policy.ts"
 import { renderSkillCatalog, type SkillCatalog } from "../../agent/skill/index.ts"
 import type { AgentDefinition } from "../../agent/define/definition.ts"
-import type { AgentSessionOptions } from "../../agent/session-contract.ts"
+import type { AgentSessionOptions } from "../../agent/define/session-contract.ts"
 import { sessionFlow } from "./session-flow.ts"
 
 interface SessionInstructionInput {

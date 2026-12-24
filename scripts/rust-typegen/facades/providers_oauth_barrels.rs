@@ -319,7 +319,7 @@ pub(super) fn provider_copilot_index(module: &mut Module) {
             Type("CopilotErrorCode"),
             Type("CopilotTokenExchangeFailureKind"),
         ],
-        "./errors.ts",
+        "./common/errors.ts",
     );
     link(
         module,

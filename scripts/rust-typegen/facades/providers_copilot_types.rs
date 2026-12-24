@@ -254,7 +254,7 @@ pub(super) fn identity(module: &mut Module) {
         module,
         "import",
         &["copilotPolicy", "requireCopilotRuntime"],
-        "../runtime.ts",
+        "./runtime.ts",
     );
     module.line(docs(IDENTITY_DOCS, 0).trim_end());
     constant(

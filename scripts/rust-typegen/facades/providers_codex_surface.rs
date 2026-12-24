@@ -176,7 +176,7 @@ pub(super) fn no_follow(module: &mut Module) {
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime")],
-        "../runtime.ts",
+        "./runtime.ts",
     );
     link(
         module,
@@ -259,7 +259,7 @@ pub(super) fn adapter_build(module: &mut Module) {
         "./adapter-auth.ts",
     );
     link(module, false, &[Value("discoverCodexModels")], "./catalog.ts");
-    link(module, false, &[Value("codexGlue")], "./runtime.ts");
+    link(module, false, &[Value("codexGlue")], "./common/runtime.ts");
     for line in BUILD_HOOKS {
         module.line(line);
     }
@@ -297,7 +297,7 @@ pub(super) fn adapter_build(module: &mut Module) {
 
 pub(super) fn oauth_errors(module: &mut Module) {
     link(module, false, &[Value("AgentSdkError")], "@alvin0/ai-agent-sdk-core");
-    link(module, false, &[Type("CodexTokens")], "./auth.ts");
+    link(module, false, &[Type("CodexTokens")], "./store-types.ts");
     link(
         module,
         false,
@@ -452,13 +452,13 @@ fn standalone_links(module: &mut Module) {
         module,
         false,
         &[Value("policy"), Value("requireCodexRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
         false,
         &[Value("runStandalone"), Value("standaloneLimits")],
-        "./common/standalone.ts",
+        "./standalone.ts",
     );
 }
 
@@ -642,7 +642,12 @@ pub(super) fn adapter_auth(module: &mut Module) {
         &[Value("refreshCodexTokens"), Value("refreshCodexTokensWithOperation")],
         "./oauth.ts",
     );
-    link(module, false, &[Value("codexGlue"), Value("policy")], "./runtime.ts");
+    link(
+        module,
+        false,
+        &[Value("codexGlue"), Value("policy")],
+        "./common/runtime.ts",
+    );
     link(
         module,
         false,

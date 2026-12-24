@@ -6,7 +6,7 @@ import { journalFailure } from './errors.ts'
 import { captureRuntimeJournalOptions } from './runtime-options.ts'
 import { RuntimeJsonlJournal, recoverRuntimeJournal, type RuntimeJournalRecoveryResult } from './runtime-store.ts'
 import type { JsonlObservationJournalOptions } from './types.ts'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 const hooks = { captureRuntimeJournalOptions, journalFailure, RuntimeJsonlJournal, defineObservationExporter, ensureRuntimeRoot, recoverRuntimeJournal }
 export type { RuntimeJournalRecoveryResult } from './runtime-store.ts'
 export type { RuntimeJournalRecord as RuntimeJournalRecoveryRecord } from './runtime-frame.ts'

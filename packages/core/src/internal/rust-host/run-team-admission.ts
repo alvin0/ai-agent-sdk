@@ -11,7 +11,8 @@ import { requireRustRuntime } from "../rust-runtime/index.ts"
 const layout = {
   tagFunctions: true,
   opaque: new Set(["lead", "workerTemplate", "team", "registry", "memory", "messageBoard", "lifecycleHooks"]),
-  shallow: new Set(["workerSessionOptions", "leadSessionOptions", "progressUpdates", "collaboration", "tools", "leadOnlyTools"]),
+  shallow: new Set(["workerSessionOptions", "leadSessionOptions", "progressUpdates", "collaboration", "tools",
+    "leadOnlyTools"]),
   receivers: new Set<string>(), descriptors: new Set<PropertyKey>(), symbols: [], brands: [],
 }
 
@@ -32,7 +33,8 @@ export function captureManaged(source: ManagedAgentTeamOptions) {
 }
 
 export type ManagedBinding = {
-  closeTimeoutMs: number; leadName: string; teamId: string | null; allocateId: boolean; surface: "create" | "rebind" | "install"
+  closeTimeoutMs: number; leadName: string; teamId: string | null; allocateId: boolean;
+    surface: "create" | "rebind" | "install"
   customDelivery: boolean; customCancel: boolean; limit: number; lead: number
   delivery: "quiet"; followup: "wakeup"; emptyView: string; emptyCatalog: string
   store: boolean; memory: boolean; collaboration: boolean; progress: boolean; mail: "message" | "send"
@@ -42,31 +44,45 @@ export type ManagedBinding = {
   error?: TeamFault
 }
 
-export function openManaged(options: ManagedAgentTeamOptions, delivery: ReturnType<typeof teamDeliveryConfig>,
-  shared: AgentTeam | undefined, previous: Pick<AgentTeam, "sendMessage" | "cancel"> | undefined,
-  prototype: AgentTeam, available: boolean) {
+type Delivery = ReturnType<typeof teamDeliveryConfig>
+type Previous = Pick<AgentTeam, "sendMessage" | "cancel">
+
+const definition = (value: AgentDefinition) => ({ id: value.id, mode: value.mode })
+
+// Keep non-numeric inputs distinct from missing numbers without coercing
+// bigint or invoking a user object's toJSON/valueOf during admission.
+const numberFact = (value: unknown) => value === undefined || typeof value === "number" ? value
+  : { type: typeof value }
+
+function sharedFacts(shared: AgentTeam | undefined, previous: Previous | undefined, prototype: AgentTeam) {
+  const known = previous ?? prototype
+  return { shared: shared !== undefined, previous: previous !== undefined,
+    customSend: shared?.sendMessage !== known.sendMessage, customCancel: shared?.cancel !== known.cancel,
+    sharedId: shared?.id }
+}
+
+const deliveryFacts = (delivery: Delivery) => ({ deliveryId: delivery?.id, limit: delivery?.messageByteLimit })
+const observerFacts = (delivery: Delivery) => ({ observerMs: delivery?.observerTimeoutMs,
+  teamObserver: delivery?.agentObserver !== undefined })
+
+export function openManaged(options: ManagedAgentTeamOptions, delivery: Delivery,
+  shared: AgentTeam | undefined, previous: Previous | undefined, prototype: AgentTeam, available: boolean) {
   const runtime = requireRustRuntime()
-  const definition = (value: AgentDefinition) => ({ id: value.id, mode: value.mode })
-  // Keep non-numeric inputs distinct from missing numbers without coercing
-  // bigint or invoking a user object's toJSON/valueOf during admission.
-  const numberFact = (value: unknown) => value === undefined || typeof value === "number" ? value : { type: typeof value }
   const managedOpen = {
     available: available && delivery !== undefined, registry: hasRunEngineAdapterLookup(options.registry),
-    lead: options.lead && definition(options.lead), worker: options.workerTemplate && definition(options.workerTemplate),
+    lead: options.lead && definition(options.lead),
+    worker: options.workerTemplate && definition(options.workerTemplate),
     leadSession: memberSessionSnapshot({ ...options.leadSessionOptions, registry: options.registry }),
     workerSession: memberSessionSnapshot({ registry: options.registry }),
-    leadName: options.leadName, shared: shared !== undefined, previous: previous !== undefined,
-    customSend: shared?.sendMessage !== (previous ?? prototype).sendMessage,
-    customCancel: shared?.cancel !== (previous ?? prototype).cancel,
-    sharedId: shared?.id, deliveryId: delivery?.id, limit: delivery?.messageByteLimit,
-    commonHooks: options.lifecycleHooks !== undefined,
-    observerMs: delivery?.observerTimeoutMs, teamObserver: delivery?.agentObserver !== undefined,
-    workerObserver: options.onWorkerEvent !== undefined, memory: options.memory !== undefined, board: options.messageBoard !== undefined,
-    collaboration: Boolean(options.collaboration), surface: options.modelToolSurface, workerTools: options.workerTeamTools,
+    leadName: options.leadName, ...sharedFacts(shared, previous, prototype), ...deliveryFacts(delivery),
+    commonHooks: options.lifecycleHooks !== undefined, ...observerFacts(delivery),
+    workerObserver: options.onWorkerEvent !== undefined, memory: options.memory !== undefined,
+    board: options.messageBoard !== undefined, collaboration: Boolean(options.collaboration),
+    surface: options.modelToolSurface, workerTools: options.workerTeamTools,
     progressDisabled: options.progressUpdates === false, auto: options.autoLeadCoordination,
     disclosure: options.progressiveToolDisclosure, cancel: options.allowModelWorkerCancellation,
-    closeTimeoutMs: numberFact(options.closeTimeoutMs), maxQueued: numberFact(options.maxQueued), depth: numberFact(options.depth),
-    maxDepth: numberFact(options.maxDepth),
+    closeTimeoutMs: numberFact(options.closeTimeoutMs), maxQueued: numberFact(options.maxQueued),
+    depth: numberFact(options.depth), maxDepth: numberFact(options.maxDepth),
   }
   const binding = JSON.parse(runtime.admitSessionEntry(JSON.stringify({
     purpose: { managedOpen }, nodes: [[null, null, {}]],

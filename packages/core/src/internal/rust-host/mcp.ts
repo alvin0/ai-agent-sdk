@@ -5,10 +5,12 @@ import { runRustTask } from './executor.ts'
 
 export const MCP_SERVER_BRIDGE = Symbol.for('@alvin0/ai-agent-sdk/mcp-server-bridge')
 
-function expose(runtime: NonNullable<ReturnType<typeof getRustRuntime>>, glue: unknown, frame: unknown, project: unknown) {
+function expose(runtime: NonNullable<ReturnType<typeof getRustRuntime>>, glue: unknown, frame: unknown,
+  project: unknown) {
   type Tasks = { dispatch: unknown; run: unknown }
   let tasks: Tasks | undefined
-  const load = () => tasks ??= runtime.coreJsGlue('hostHelpers', ['mcpServerBridge', [runtime], { createRustHost, runRustTask }]) as Tasks
+  const load = () => tasks ??= runtime.coreJsGlue('hostHelpers',
+    ['mcpServerBridge', [runtime], { createRustHost, runRustTask }]) as Tasks
   return { glue, frame, project, jsonDescriptorFacts,
     get dispatch() { return load().dispatch },
     get run() { return load().run },

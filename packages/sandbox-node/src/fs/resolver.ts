@@ -7,7 +7,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { PathResolver } from '@alvin0/ai-agent-sdk-sandbox'
 import { normalizePath } from '@alvin0/ai-agent-sdk-sandbox'
-import { sandboxGlue } from '../bridge.ts'
+import { sandboxGlue } from '../internal/bridge.ts'
 const facts = { realpath, lstat, readlink, stat, homedir, tmpdir, basename, dirname, join, normalizePath, process }
 /** A resolver backed by the real filesystem. */
 export function nodePathResolver(): PathResolver {

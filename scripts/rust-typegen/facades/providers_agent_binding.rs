@@ -27,7 +27,7 @@ pub(super) fn session_binding(module: &mut Module) {
         module,
         false,
         &[Type("AgentTeamMemberOptions")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

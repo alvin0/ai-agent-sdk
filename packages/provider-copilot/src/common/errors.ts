@@ -25,9 +25,9 @@
  */
 
 import { AgentSdkError, MODEL_ERROR_CODES, ModelError, safeErrorRecord, type SafeErrorRecord } from '@alvin0/ai-agent-sdk-core'
-import { COPILOT_ERROR_CODES, type CopilotErrorCode } from './common/error-codes.ts'
+import { COPILOT_ERROR_CODES, type CopilotErrorCode } from './error-codes.ts'
 import { requireCopilotRuntime } from './runtime.ts'
-export { COPILOT_ERROR_CODES, type CopilotErrorCode } from './common/error-codes.ts'
+export { COPILOT_ERROR_CODES, type CopilotErrorCode } from './error-codes.ts'
 const hooks = () => ({ ModelError, safeErrorRecord, MODEL_ERROR_CODES, COPILOT_ERROR_CODES })
 type SuperArgs = [message: string, code: string, options?: ErrorOptions]
 function superArgs(action: string, failure: CopilotCredentialFailure, detail: string): SuperArgs {

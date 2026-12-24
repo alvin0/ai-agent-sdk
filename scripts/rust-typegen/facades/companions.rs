@@ -51,7 +51,7 @@ pub(super) const OUTPUTS: Registry = &[
     ),
     ("packages/testkit/src/provider/report.ts", testkit_report::emit),
     ("packages/testkit/src/provider/runner.ts", testkit::generation_runner),
-    ("packages/testkit/src/rust-runtime.ts", testkit_runtime::emit),
+    ("packages/testkit/src/internal/rust-runtime.ts", testkit_runtime::emit),
     (
         "packages/testkit/src/provider/embedding/types.ts",
         testkit_types::embedding,

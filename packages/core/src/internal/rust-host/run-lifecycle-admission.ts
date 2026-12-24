@@ -10,7 +10,8 @@ export type AdmissionCallbacks = ReturnType<typeof captureLifecycle>
 
 export function performLifecycleAdmission(
   registration: AdmissionCallbacks,
-  effect: { agentId?: string; agentType?: string; request: LifecycleAdmission; runId?: string; conversationId: string; turn?: number; step?: number },
+  effect: { agentId?: string; agentType?: string; request: LifecycleAdmission; runId?: string; conversationId: string;
+    turn?: number; step?: number },
   signal: AbortSignal,
   override?: { conversationId: string | undefined },
   awaitForegroundTeardown?: boolean,
@@ -28,5 +29,6 @@ export function endLifecycleEffect(
   engine: EndPort, registration: AdmissionCallbacks, reason: "close" | "reset" | "error",
   conversationId?: string, publish?: (event: HookMessageEvent) => void, runId?: string,
 ): Promise<void> | undefined {
-  return effectReceipt("endLifecycle", { engine, registration, reason, conversationId, publish, runId, host: { performLifecycleAdmission } })
+  return effectReceipt("endLifecycle", { engine, registration, reason, conversationId, publish, runId,
+    host: { performLifecycleAdmission } })
 }

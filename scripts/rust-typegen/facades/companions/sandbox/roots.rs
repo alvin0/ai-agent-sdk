@@ -14,7 +14,7 @@ pub(in crate::facades::companions) fn emit(module: &mut Module) {
         &[Type("FileSystemAccess"), Type("FileSystemEntry")],
         "./entries.ts",
     );
-    link(module, false, &[Value("call"), Value("freeze")], "./internal/call.ts");
+    link(module, false, &[Value("call"), Value("freeze")], "./call.ts");
     link(module, false, &[Type("SandboxPolicy")], "./policy.ts");
     root_types(module);
     forward(

@@ -27,6 +27,8 @@ const hooks = {
 }
 
 /** Rust decides whether a caller's History can share its journal with a run. */
-export function sharedRunHistory(owner: History, create: new (config: string) => SessionHistoryPort): SessionHistoryPort | undefined {
-  return requireAgentRuntime().coreJsGlue("historyHost", ["share", hooks, owner, create]) as SessionHistoryPort | undefined
+export function sharedRunHistory(owner: History, create: new (config: string) =>
+  SessionHistoryPort): SessionHistoryPort | undefined {
+  return requireAgentRuntime().coreJsGlue("historyHost", ["share", hooks, owner, create]) as SessionHistoryPort
+    | undefined
 }

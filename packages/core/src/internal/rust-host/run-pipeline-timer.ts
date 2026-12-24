@@ -13,7 +13,8 @@ export function runPipelineTimer(
   body?: { pipeline?: true },
 ) {
   const state = { milliseconds, parent, toolName, teardownMs, body, executionTeardown, bodyTeardown,
-    activeTimer, deferred, runAbortScope, timer: undefined as ReturnType<typeof activeTimer> | undefined, disarm, race, finishTimeout, fire: () => toolFlow("timerFire", state) }
+    activeTimer, deferred, runAbortScope, timer: undefined as ReturnType<typeof activeTimer> | undefined, disarm, race,
+    finishTimeout, fire: () => toolFlow("timerFire", state) }
   function disarm() { state.timer!.dispose() }
   const { signal, timer } = toolFlow<{ signal: AbortSignal; timer: ReturnType<typeof activeTimer> }>("timerOpen", state)
   async function race(pending: Promise<unknown>, hold: unknown, wake: Promise<unknown>) {
@@ -25,10 +26,12 @@ export function runPipelineTimer(
   }
   return {
     signal, wait: timer.wait, expired: () => toolFlow<boolean>("timerCheck", state),
-    read<T>(invoke: (signal: AbortSignal) => T | Promise<T>, hold?: (reason: unknown) => Promise<unknown> | undefined): Result<T> | Promise<Result<T>> {
+    read<T>(invoke: (signal: AbortSignal) => T | Promise<T>,
+      hold?: (reason: unknown) => Promise<unknown> | undefined): Result<T> | Promise<Result<T>> {
       return toolFlow("timerRead", state, invoke, hold)
     },
-    watch(stop: (reason: Error) => Promise<unknown> | undefined, settled: () => void, failed: (error: unknown) => void) {
+    watch(stop: (reason: Error) => Promise<unknown> | undefined, settled: () => void,
+      failed: (error: unknown) => void) {
       const expire = () => toolFlow<void>("timerWatch", state, { stop, settled, failed })
       toolFlow("timerArm", signal, expire)
       return () => signal.removeEventListener("abort", expire)

@@ -10,7 +10,7 @@ pub(super) fn device(module: &mut Module) {
         module,
         false,
         &[Value("codexGlue"), Value("policy"), Value("task")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
@@ -153,13 +153,13 @@ pub(super) fn refresh(module: &mut Module) {
         module,
         false,
         &[Value("CodexRefreshError"), Value("requireRefreshTokens")],
-        "./oauth-errors.ts",
+        "./common/oauth-errors.ts",
     );
     link(
         module,
         false,
         &[Value("codexGlue"), Value("policy"), Value("task")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     Call {
         name: "refreshCodexTokensWithOperation",

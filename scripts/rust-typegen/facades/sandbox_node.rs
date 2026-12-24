@@ -58,7 +58,7 @@ fn open(module: &mut Module) {
         "@alvin0/ai-agent-sdk-sandbox",
     );
     link(module, false, &[Value("nodePathResolver")], "./fs/resolver.ts");
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     module.item::<OpenOptions>();
     hooks(
         module,

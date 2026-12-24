@@ -51,7 +51,7 @@ const PILOT_OUTPUTS: &[(&str, Output)] = &[
         Output::Module(content::emit_content),
     ),
     (
-        "packages/core/src/agent/session-contract.ts",
+        "packages/core/src/agent/define/session-contract.ts",
         Output::Module(session::emit_session),
     ),
     (

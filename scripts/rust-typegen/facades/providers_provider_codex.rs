@@ -5,7 +5,7 @@ use crate::render::{Declaration, Item};
 use crate::render::{Type as Ty, literal};
 
 pub(super) fn common_store_capture(module: &mut Module) {
-    link(module, false, &[Value("codexGlue"), Value("policy")], "../runtime.ts");
+    link(module, false, &[Value("codexGlue"), Value("policy")], "./runtime.ts");
     link(
         module,
         false,

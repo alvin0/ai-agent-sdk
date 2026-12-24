@@ -34,15 +34,18 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
     cache: storage == null ? storage : { scope: storage.scope, store: storage.store },
   }
   const defaults = effectReceipt<{ provider: string; model: string }>(
-    'embedding', 'defaults', options, resolveEmbeddingConcurrency, embeddingConfigurationError, embeddingFault, resolveEmbeddingCache,
+    'embedding', 'defaults', options, resolveEmbeddingConcurrency, embeddingConfigurationError, embeddingFault,
+    resolveEmbeddingCache,
   )
   type Ports = { spaceId?: EmbeddingSpaceId; signal?: AbortSignal }
   const capabilities = {
     ...defaults, dimensions, batchLimits: options.batchLimits, options, dependencies, retryPolicy,
-    captureEmbeddingItems, embeddingState, get beginEmbeddingCallObservation() { return beginEmbeddingCallObservation }, usageWarning,
+    captureEmbeddingItems, embeddingState, get beginEmbeddingCallObservation() { return beginEmbeddingCallObservation },
+    usageWarning,
     batchCallback: (embed: PreparedEmbeddingCall['embedBatch'], receiver: PreparedEmbeddingCall) =>
       (...args: Parameters<typeof embed>) => Reflect.apply(embed, receiver, args),
-    prepareEmbeddingCall: (...args: Parameters<typeof adapter.prepareEmbeddingCall>) => callUser(adapter.prepareEmbeddingCall, adapter, ...args),
+    prepareEmbeddingCall: (...args: Parameters<typeof adapter.prepareEmbeddingCall>) => callUser(
+      adapter.prepareEmbeddingCall, adapter, ...args),
     embeddingRetryDispatcher, estimateTokens, validatePreDispatch, validateBatchResult,
     truncationWarnings, embeddingCacheKey, readEmbeddingCacheEntry, writeEmbeddingCacheEntry, normalizeModelFailure,
     scratch, encoder, compositionPolicy, embeddingFault,
@@ -51,12 +54,14 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
         ports.signal = lease.signal
         const host = createRustHost()
         const task = requireEmbeddingRuntime().embeddingCall!('{"operation":"embed","lease":true}', host.sync)
-        const taskOptions: RunRustTaskOptions & { awaitProviderEffect: typeof awaitProviderEffect; ports: typeof ports; performWire: typeof performWire } = {
+        const taskOptions: RunRustTaskOptions & { awaitProviderEffect: typeof awaitProviderEffect; ports: typeof ports;
+          performWire: typeof performWire } = {
           awaitProviderEffect, ports, performWire,
           signal: lease.signal,
           settleAfterAbort: true,
           rehydrateEmbeddingError(value) {
-            return effectReceipt('embedding', 'error', { fault: value, provider: defaults.provider, model: defaults.model, spaceId: ports.spaceId, EmbeddingError })
+            return effectReceipt('embedding', 'error', { fault: value, provider: defaults.provider,
+              model: defaults.model, spaceId: ports.spaceId, EmbeddingError })
           },
         }
         const outcome = await runRustTask(task, host, taskOptions)
@@ -73,7 +78,8 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
     },
     async embedMany(input: EmbedManyInput) {
       const { purpose, values, signal, expectedSpace } = input
-      return effectReceipt<EmbeddingManyResult>('embedding', 'execute', { ...capabilities, purpose }, performWire, signal, false, expectedSpace, values)
+      return effectReceipt<EmbeddingManyResult>('embedding', 'execute', { ...capabilities, purpose }, performWire,
+        signal, false, expectedSpace, values)
     },
   })
 }

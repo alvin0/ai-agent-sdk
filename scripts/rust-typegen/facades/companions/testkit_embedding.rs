@@ -7,7 +7,12 @@ use crate::facades::{
 use crate::render::Type as TsType;
 
 pub(super) fn runner(module: &mut Module) {
-    link(module, false, &[Value("requireRuntime")], "../../rust-runtime.ts");
+    link(
+        module,
+        false,
+        &[Value("requireRuntime")],
+        "../../internal/rust-runtime.ts",
+    );
     link(
         module,
         false,

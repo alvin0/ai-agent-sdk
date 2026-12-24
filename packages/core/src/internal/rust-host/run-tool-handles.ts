@@ -14,8 +14,10 @@ export function toolHandles(
   programs: typeof programHandles | undefined,
 ) {
   const { signal, fault, teardown } = run
-  return { signal, fault, get logContext() { return run.logContext }, teardown, parseJson, executionHost: { ...executionHost, fault }, runAbortScope, runToolDeadline, requireRustRuntime,
-    retireTimer: undefined, forget: undefined, prepared: new Map(), book: undefined, scopeHandle: undefined, started: new Map(), programs: programs?.(),
+  return { signal, fault, get logContext() { return run.logContext }, teardown, parseJson,
+    executionHost: { ...executionHost, fault }, runAbortScope, runToolDeadline, requireRustRuntime,
+    retireTimer: undefined, forget: undefined, prepared: new Map(), book: undefined, scopeHandle: undefined,
+    started: new Map(), programs: programs?.(),
     timers: new Map(), inFlightTools: new Set(), scope() { return this.scopeHandle },
     release() { toolFlow("leaseRelease", this) },
     missing: (live: boolean) => effectReceipt("missingArgument", live) }

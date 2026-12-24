@@ -19,7 +19,7 @@
 
 import type { ComposableRuntimeProviderPlugin } from '@alvin0/ai-agent-sdk-core/provider'
 import type { EmbeddingPurpose, EmbeddingSpaceId, ResolvedEmbeddingBatchLimits } from '@alvin0/ai-agent-sdk-core/embedding'
-import { requireRuntime } from '../../rust-runtime.ts'
+import { requireRuntime } from '../../internal/rust-runtime.ts'
 import type { ProviderConformanceCheckId, ProviderConformanceScenario } from '../types.ts'
 
 /** The twelve embedding scenarios, derived from {@link ProviderConformanceScenario}. */

@@ -5,7 +5,7 @@ import { open, type FileHandle } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { SandboxDeniedError, type FsFence, type PathResolver } from '@alvin0/ai-agent-sdk-sandbox'
 import { nodePathResolver } from './fs/resolver.ts'
-import { sandboxGlue } from './bridge.ts'
+import { sandboxGlue } from './internal/bridge.ts'
 /** How a confined write should be opened. */
 export interface ConfinedOpenOptions {
   /** Truncate an existing file rather than appending. Default `true`. */

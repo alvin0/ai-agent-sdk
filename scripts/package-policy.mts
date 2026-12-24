@@ -7,13 +7,22 @@ export interface PackageRule {
   readonly runtime: RuntimeKind
   readonly workspaceDependencies: readonly string[]
   readonly externalRuntimeDependencies: readonly string[]
+  /**
+   * Source groups that only bind the package to its Rust runtime. Each feature
+   * calls into this layer and the layer names the types of each feature, so it
+   * has no place of its own in the ownership order. The other groups still need
+   * an order without a cycle.
+   */
+  readonly bindingGroups?: readonly string[]
 }
 
 const scoped = (name: string): string => `@alvin0/ai-agent-sdk-${name}`
 
 /** Normative package graph from docs/monorepo-implementation-design.md. */
 export const PACKAGE_RULES: Readonly<Record<string, PackageRule>> = {
-  [scoped('core')]: { runtime: 'universal', workspaceDependencies: [], externalRuntimeDependencies: [] },
+  [scoped('core')]: {
+    runtime: 'universal', workspaceDependencies: [], externalRuntimeDependencies: [], bindingGroups: ['internal'],
+  },
   [scoped('decision-adapter')]: { runtime: 'universal', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [] },
   [scoped('provider-typesafe')]: { runtime: 'universal', workspaceDependencies: [scoped('core'), scoped('decision-adapter')], externalRuntimeDependencies: [] },
   [scoped('testkit')]: { runtime: 'universal', workspaceDependencies: [scoped('core')], externalRuntimeDependencies: [] },

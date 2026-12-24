@@ -54,7 +54,7 @@ for (const pkg of packages) {
 
   for (const sourceRoot of pkg.sourceRoot ? [pkg.sourceRoot] : []) {
     if (pkg.root !== workspaceRoot) {
-      const sourceGraph = analyzeSourceOwnershipGraph(sourceRoot)
+      const sourceGraph = analyzeSourceOwnershipGraph(sourceRoot, PACKAGE_RULES[pkg.manifest.name]?.bindingGroups)
       for (const cycle of sourceGraph.cycles) errors.push(`${pkg.manifest.name}: source ownership cycle (includes type-only edges): ${cycle}`)
     }
     for (const file of listCodeFiles(sourceRoot)) {

@@ -3,7 +3,7 @@
 import { freezeMessage } from '../../message/index.ts'
 import { AgentRunError } from '../../agent/accounting/error.ts'
 import { LifecycleHookStop } from '../../internal/rust-host/agent-hook-registry.ts'
-import type { AgentRunHandle as LegacyRunHandle } from '../../agent/session-contract.ts'
+import type { AgentRunHandle as LegacyRunHandle } from '../../agent/define/session-contract.ts'
 import { diagnosticErrorCode, ownErrorField } from '../../errors/diagnostic-code.ts'
 import type { JsonValue } from '../../primitives/index.ts'
 import type { RunReport } from '../exporter/delivery-types.ts'

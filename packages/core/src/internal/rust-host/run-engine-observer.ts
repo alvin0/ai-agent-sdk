@@ -1,6 +1,6 @@
 import { settlesWithin } from "./run-host-executor.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
-import type { AgentResponse, AgentRunHandle } from "../../agent/session-contract.ts"
+import type { AgentResponse, AgentRunHandle } from "../../agent/define/session-contract.ts"
 
 export async function consumeWithObserver(
   run: AgentRunHandle,

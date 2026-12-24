@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
+    setupFiles: ['../../tests/vitest-rust-runtime.ts'],
     include: [
       '../../tests/unit/composition/**/*.spec.ts',
       '../../tests/unit/agent-definition.spec.ts',

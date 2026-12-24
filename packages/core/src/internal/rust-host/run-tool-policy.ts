@@ -14,7 +14,8 @@ export type { PolicyEffect, PolicyReceipt } from "./run-interceptors.ts"
 
 export interface ToolCapabilities {
   lifecycle?: { registration: AdmissionCallbacks; runId?: string; conversationId: string | undefined } | undefined
-  approve?: ((call: ToolCallContext, reason?: string) => { request: ApprovalRequest; pending: Promise<ApprovalDecision> }) | undefined
+  approve?: ((call: ToolCallContext, reason?: string) => { request: ApprovalRequest;
+    pending: Promise<ApprovalDecision> }) | undefined
   context(id: number): ToolCallContext
   replace(id: number, value: unknown): number
   fault(value: unknown): ToolFault
@@ -25,7 +26,8 @@ export function beforeState(callback: ToolInterceptor | undefined, cap: ToolCapa
   { args, review }: { args: number; review: boolean }) {
   return { callback, cap, current: args, review, finished: false, malformed: false, updated: undefined, call: undefined,
     wrap: (replace: (value: unknown) => void) => ({ replaceArgs(value: unknown) { replace(value) } }).replaceArgs,
-    plain: (hook: unknown, input: ToolCallContext) => ({ hook, input, enter: (next: (id?: number) => unknown) => next(undefined),
+    plain: (hook: unknown, input: ToolCallContext) =>
+      ({ hook, input, enter: (next: (id?: number) => unknown) => next(undefined),
       finish: (verdict: unknown) => ({ verdict }) }),
   }
 }

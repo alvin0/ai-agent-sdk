@@ -2,7 +2,7 @@
 
 import type { ModelInfo, ResolvedModelInfo } from '@alvin0/ai-agent-sdk-core'
 import type { ProviderCatalogModel } from './http-adapter.ts'
-import { policy } from '../common/policy.ts'
+import { policy } from '../transport/policy.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 /** Shared HTTP primitives live in the transport; re-exported for existing callers. */
 export { abortError, cancelResponseBody, endpointUrl, raceWithSignal, redactHeaders, safeProviderFailure, withAbortSignal } from '../transport/http.ts'

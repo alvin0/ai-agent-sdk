@@ -2,7 +2,7 @@
 
 import { journalFailure } from './errors.ts'
 import type { SegmentState } from './types.ts'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 const hooks = { journalFailure }
 export function appendJournalLine(segment: SegmentState, line: string, invalidateWriter: (error: Error) => void): Promise<void> {
   return requireRuntime().glue('nodeObservation', ['appendLine', [segment, line, invalidateWriter]], hooks) as Promise<void>

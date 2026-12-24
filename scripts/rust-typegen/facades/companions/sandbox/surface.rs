@@ -72,12 +72,7 @@ fn entries() -> TsType {
 
 pub(in crate::facades::companions) fn approval(module: &mut Module) {
     link(module, false, &[Type("FileSystemEntry")], "./entries.ts");
-    link(
-        module,
-        false,
-        &[Value("approvals"), Value("call")],
-        "./internal/call.ts",
-    );
+    link(module, false, &[Value("approvals"), Value("call")], "./call.ts");
     runtime(module);
     link(module, false, &[Type("SandboxMode")], "./mode.ts");
     link(module, false, &[Type("NetworkMode")], "./network.ts");
@@ -224,7 +219,7 @@ pub(in crate::facades::companions) fn approval(module: &mut Module) {
 
 pub(in crate::facades::companions) fn fence(module: &mut Module) {
     link(module, false, &[Value("SandboxDeniedError")], "./errors.ts");
-    link(module, false, &[Value("call")], "./internal/call.ts");
+    link(module, false, &[Value("call")], "./call.ts");
     runtime(module);
     link(module, false, &[Value("normalizePath")], "./path.ts");
     link(module, false, &[Type("SandboxPolicy")], "./policy.ts");
@@ -283,7 +278,7 @@ pub(in crate::facades::companions) fn policy(module: &mut Module) {
             Value("compiledChoice"),
             Value("withRestrictions"),
         ],
-        "./internal/call.ts",
+        "./call.ts",
     );
     runtime(module);
     link(

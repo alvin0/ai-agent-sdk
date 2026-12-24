@@ -5,7 +5,7 @@ import { type CredentialOperationOptions, type SdkLogger } from '@alvin0/ai-agen
 import { requireGitHubToken, type CopilotCredentialSnapshot } from './auth.ts'
 import { type CapturedCopilotStore } from './common/store-capture.ts'
 import type { CopilotAuthFile } from './common/store-types.ts'
-import { copilotPolicy, requireCopilotRuntime } from './runtime.ts'
+import { copilotPolicy, requireCopilotRuntime } from './common/runtime.ts'
 /** Never-aborting logger sink for a resolve that arrives without a context. */
 export const NULL_LOGGER: SdkLogger = Object.freeze({
   child: () => NULL_LOGGER,

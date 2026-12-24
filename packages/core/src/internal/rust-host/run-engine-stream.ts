@@ -5,7 +5,7 @@ import { AgentRunError } from "../../agent/accounting/error.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import type { ToolSourceRunReference } from "../../agent/tool/source-types.ts"
-import type { AgentResponse } from "../../agent/session-contract.ts"
+import type { AgentResponse } from "../../agent/define/session-contract.ts"
 import type { RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
 import { runEventIterator } from "./run-event-iterator.ts"
@@ -23,12 +23,14 @@ export function awaitingBatch(events: RunEventsHandle): boolean {
 }
 
 export function streamDelivery(
-  events: RunEventsHandle, controller: AbortController, sealing?: AbortController, waitsForSources?: boolean, waitsForEnd?: boolean,
+  events: RunEventsHandle, controller: AbortController, sealing?: AbortController, waitsForSources?: boolean,
+  waitsForEnd?: boolean,
 ) {
   const state = queue<object>({ events, controller, sealing, readers, waitsForEnd, deferred, windows,
     handle, iterate, unavailable, AgentRunError, diagnosticErrorCode }, "open", waitsForSources)
   return {
-    notify: (batch?: AgentRunEvent[], packet?: Publication) => queue<void | Promise<void>>(state, "notify", batch, packet),
+    notify: (batch?: AgentRunEvent[], packet?: Publication) => queue<void | Promise<void>>(state, "notify", batch,
+      packet),
     expose: (runId: string, traceId: string, result: Promise<AgentResponse>) =>
       queue<RuntimeSessionRunHandle>(state, "expose", runId, traceId, result),
     sourceSnapshots: (references: readonly ToolSourceRunReference[]) => queue<void>(state, "sources", references),

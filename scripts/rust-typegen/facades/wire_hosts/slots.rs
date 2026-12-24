@@ -10,7 +10,7 @@ enum Target {
 }
 
 pub(super) fn outputs(m: &mut Module) {
-    m.import("import type", &["WireRequest"], "../wire.ts");
+    m.import("import type", &["WireRequest"], "./wire.ts");
     m.line("type Envelope = { prefix: string; suffix: string }");
     for target in [Target::Object, Target::Body] {
         render(m, target);

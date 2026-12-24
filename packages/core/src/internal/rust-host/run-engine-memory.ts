@@ -8,5 +8,6 @@ export type { SessionMemoryPort } from "./run-ports.ts"
 
 export function linkedMemory(port: SessionMemoryPort, closed: () => AgentMemory | undefined,
   memory?: AgentMemory, initialItems?: readonly AgentMemoryItem[]): AgentMemory {
-  return effectReceipt("linkedMemory", { port, closed, memory, initialItems, host: { AgentMemory, parseFrozen, runStamp } })
+  return effectReceipt("linkedMemory",
+    { port, closed, memory, initialItems, host: { AgentMemory, parseFrozen, runStamp } })
 }

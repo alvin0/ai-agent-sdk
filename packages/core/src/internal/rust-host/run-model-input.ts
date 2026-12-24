@@ -13,14 +13,15 @@ export const inputHost = { messageOwners, projections: new WeakMap<object, Messa
   encodedSize: (encoder: TextEncoder, input: object) => encoder.encode(JSON.stringify(input)).byteLength,
 }
 type Base = Omit<GenerateOptions, "messages">
-type Limit = { bytes: number; standard: number; process: number; finalAnswer: number; forcedFinal: number }
+type Limit = Record<'bytes' | 'standard' | 'process' | 'finalAnswer' | 'forcedFinal', number>
 type Width = { count: number; bytes: number }
 type Sizes = { requestLimit?: Limit; programRequestWidth?: { withOneTool: Limit; bySlot: Width[]; fixed: Width } }
 
 export function modelInput(base: Base,
   request: { messages: Message[]; prefix?: number; head?: Message[]; stage?: ModelStage | undefined },
   tools?: GenerateOptions["tools"], forcedSystem?: string, trailingSchemas?: number) {
-  return effectReceipt<GenerateOptions>("modelInput", { host: inputHost, base, request, tools, forcedSystem, trailingSchemas })
+  return effectReceipt<GenerateOptions>("modelInput", { host: inputHost, base, request, tools, forcedSystem,
+    trailingSchemas })
 }
 export function modelRequestLimit(bytes: number | undefined, base: Base, forcedSystem?: string) {
   return effectReceipt<Limit | undefined>("requestLimit", { host: inputHost, bytes, base, forcedSystem })

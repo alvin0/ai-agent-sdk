@@ -1,4 +1,4 @@
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import type { JsonValue, ObservationContentPolicy } from '@alvin0/ai-agent-sdk-core/observability'

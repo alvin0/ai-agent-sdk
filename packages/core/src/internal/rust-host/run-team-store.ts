@@ -25,18 +25,21 @@ function capture(options: ManagedTeamMemoryOptions | ManagedMessageBoardOptions)
 }
 
 /** Forward the store selected by Rust. Never hold the coordinator lock across a host promise. */
-export function storePort(engine: TeamEngine, options?: ManagedTeamMemoryOptions, messageBoard?: ManagedMessageBoardOptions) {
+export function storePort(engine: TeamEngine, options?: ManagedTeamMemoryOptions,
+  messageBoard?: ManagedMessageBoardOptions) {
   const memory = options === undefined ? undefined : capture(options)
   const board = messageBoard === undefined ? undefined : capture(messageBoard)
   const config = { memory: memory?.config, messageBoard: board?.config }
   const step = (command: unknown) => JSON.parse(engine.teamMemory(JSON.stringify(command))) as Step
   let tail = Promise.resolve()
-  function execute(command: Omit<MemoryCall, "arguments"> & { arguments: string | undefined } | { action: "open" | "snapshot" }, signal: AbortSignal) {
+  function execute(command: Omit<MemoryCall,
+    "arguments"> & { arguments: string | undefined } | { action: "open" | "snapshot" }, signal: AbortSignal) {
     const pending = tail.then(async () => {
       signal.throwIfAborted()
       let next = step(command)
       while ("request" in next) {
-        const receipt = await performMemoryStore(next.request, (next.board ? board : memory)!.store!, signal, CLOSED_RUNTIME_LOGGER)
+        const receipt = await performMemoryStore(next.request, (next.board ? board : memory)!.store!, signal,
+          CLOSED_RUNTIME_LOGGER)
         next = step({ action: "receipt", board: next.board, id: receipt.id, result: receipt.result })
       }
       return next.result
@@ -62,7 +65,8 @@ export function storePort(engine: TeamEngine, options?: ManagedTeamMemoryOptions
     },
   }
   function invoke(member: number, tool: MemoryCall["tool"], args: unknown, signal: AbortSignal) {
-    return execute({ action: "tool", member, tool, arguments: args == null ? undefined : JSON.stringify(args), at: runStamp().at }, signal).then(unwrap)
+    return execute({ action: "tool", member, tool, arguments: args == null ? undefined : JSON.stringify(args),
+      at: runStamp().at }, signal).then(unwrap)
   }
   return { config, persistence, open, invoke, execute, unwrap }
 }

@@ -3,7 +3,7 @@
 import type { RunAccountingPort } from '../../agent/accounting/contracts.ts'
 import type { LegacyRunReport } from '../../agent/accounting/report.ts'
 import type { CompactionResult, ContextCompactor } from '../../agent/memory/compaction.ts'
-import type { AgentInvocationOptions } from '../../agent/session-contract.ts'
+import type { AgentInvocationOptions } from '../../agent/define/session-contract.ts'
 export interface RuntimeCompactionInput {
   readonly compactor?: ContextCompactor;
   readonly invocation: AgentInvocationOptions;

@@ -4,7 +4,7 @@ import { deepFreeze } from '@alvin0/ai-agent-sdk-core'
 import { chmod, lstat, readFile, readdir, rename, truncate } from 'node:fs/promises'
 import { join } from 'node:path'
 import { NODE_OBSERVATION_ERROR_CODES, NodeObservationError } from '../common/errors.ts'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 import { JOURNAL_LIMITS } from './config.ts'
 import { parseRuntimeJournalLine, type RuntimeJournalRecord } from './runtime-frame.ts'
 export interface RuntimeJournalRecoveryResult {

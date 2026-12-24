@@ -16,7 +16,8 @@ import type { SessionTransport } from "./run-engine-session.ts"
 import type { RunEventsHandle } from "./run-engine-stream.ts"
 import { teamControlEffects, type ControlStep } from "./run-team-grants.ts"
 import type { WorkerSetupEngine } from "./run-worker-setup.ts"
-import { applyTeam, configureManaged, admitLocal, admitSession, beginDispose, finishDispose, reserveSetups, completeSetups } from "./run-team-ports.ts"
+import { applyTeam, configureManaged, admitLocal, admitSession, beginDispose, finishDispose, reserveSetups,
+  completeSetups } from "./run-team-ports.ts"
 import { memberQueue } from "./run-team-setup-batch.ts"
 import { runStamp } from "./run-engine-effects.ts"
 
@@ -46,7 +47,8 @@ export function teamSessionPorts(
   const ports = queueBindings()
   const queue = memberQueue<Waiter>(publishBatch, ports.member)
   const state = { engine, notify, ports, queue, persistence, methods: undefined as unknown as SessionMethods,
-    add: (waiter: Waiter) => queue.add(waiter.command.member, waiter), enqueue: undefined as unknown as (waiter: Waiter) => void, cancelMember, admit, publishUpdate,
+    add: (waiter: Waiter) => queue.add(waiter.command.member, waiter), enqueue: undefined as unknown as (
+      waiter: Waiter) => void, cancelMember, admit, publishUpdate,
     drives: undefined as ReturnType<typeof memberDrives> | undefined }
   const actions = sessionFlow<Actions>(portHost, "teamPorts", state)
   const { deliver } = state.drives = memberDrives(engine, state, actions.park, persistence)
@@ -73,7 +75,9 @@ export function teamSessionPorts(
   const executeControl = teamControlEffects(engine, publishExternal<ControlStep>, cancelMember, notify?.awaitSetup)
   const beginSetup = reserveSetups(engine, publishExternal)
   const workerSetup: WorkerSetupEngine = {
-    beginWorkerSetup(member, stamp, source, lead, worker) { return beginSetup({ member, stamp, source, lead, worker }) },
+    beginWorkerSetup(member, stamp, source, lead, worker) {
+      return beginSetup({ member, stamp, source, lead, worker })
+    },
     finishWorkerSetup: completeSetups(engine, publishExternal),
   }
   return { ...teamCommands(engine, publishExternal), workerSetup, ...state.methods, executeControl }
@@ -82,7 +86,8 @@ export function teamSessionPorts(
 type SessionMethods = {
   interruptLeadWait(): void
   configure(configuration: unknown): SessionTransport & ReturnType<typeof configureManaged>
-  spawnLocal(request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal, intercept?: boolean): LocalAdmission & MemberEffectTransport
+  spawnLocal(request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal,
+    intercept?: boolean): LocalAdmission & MemberEffectTransport
   admitWorker(input: unknown): Admission & SessionTransport
   beginDispose(supplied: boolean): { plan: ReturnType<typeof beginDispose>["value"]; publish(): void }
   finishDispose(): string
@@ -99,10 +104,12 @@ type Actions = Pick<UpdateSinks, "resume" | "redirect"> & {
 function portHost() {
   return {
     ...callbackHost(), nextSessionCommand, stopTimer: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
-    timer: (run: () => void, delay: number) => setTimeout(run, Math.ceil(delay)), agentPolicy, hostError, configureManaged, admitLocal, admitSession, beginDispose, finishDispose, runStamp,
+    timer: (run: () => void, delay: number) => setTimeout(run, Math.ceil(delay)), agentPolicy, hostError,
+    configureManaged, admitLocal, admitSession, beginDispose, finishDispose, runStamp,
     merge: (a: object, b: object) => ({ ...a, ...b }),
     withSlots: (a: object, b: ReturnType<typeof configureManaged>) => ({ ...a, ...b, toolSlots: b.toolScope?.slots }),
-    channel: (engine: TeamEngine, member: number, send: (command: Command, resolve: (publication: Publication) => void, reject: Waiter["reject"]) => void, events?: RunEventsHandle) =>
+    channel: (engine: TeamEngine, member: number, send: (command: Command, resolve: (publication: Publication) => void,
+      reject: Waiter["reject"]) => void, events?: RunEventsHandle) =>
       teamChannel(engine, member, command => new Promise((resolve, reject) => send(command, resolve, reject)), events),
     split(packet: string) {
       const boundary = packet.lastIndexOf("\n")

@@ -7,7 +7,7 @@ import { preRetentionLimits } from '../../agent/history/image-retention-storage.
 import { isManagedTeamNotice } from '../../agent/history/input-work.ts'
 import { bindModelRequestBoundary, bindQueuedInput } from '../../agent/loop/turn/model-request-boundary.ts'
 import type { AgentRunEvent, AgentRunOutcome } from '../../agent/mode/run-agent.ts'
-import type { AgentInput, AgentSessionOptions } from '../../agent/session-contract.ts'
+import type { AgentInput, AgentSessionOptions } from '../../agent/define/session-contract.ts'
 import { userMessage } from './agent-session-common.ts'
 import { hasOutstandingInput } from './agent-session-outstanding-input.ts'
 import { injectOwnedTurn, hasOwnedTurnInput, snapshotOwnedTurnInput } from './run-turn-input.ts'

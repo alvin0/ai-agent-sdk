@@ -41,7 +41,12 @@ pub(super) fn case_support(module: &mut Module) {
         Type("EmbeddingSpaceId"),
     ];
     link(module, false, &embedding, "@alvin0/ai-agent-sdk-core/embedding");
-    link(module, false, &[Value("requireRuntime")], "../../rust-runtime.ts");
+    link(
+        module,
+        false,
+        &[Value("requireRuntime")],
+        "../../internal/rust-runtime.ts",
+    );
     link(module, false, &[Value("PROVIDER_CONFORMANCE_DEFAULTS")], "../config.ts");
     let report = [
         Value("callFixture"),

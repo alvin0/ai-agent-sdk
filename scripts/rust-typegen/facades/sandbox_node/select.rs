@@ -16,7 +16,12 @@ pub(super) fn emit(module: &mut Module) {
         &[Type("RunnerFailureRule"), Type("SandboxEnforcement")],
         "@alvin0/ai-agent-sdk-sandbox",
     );
-    link(module, false, &[Value("policy"), Value("sandboxGlue")], "./bridge.ts");
+    link(
+        module,
+        false,
+        &[Value("policy"), Value("sandboxGlue")],
+        "./internal/bridge.ts",
+    );
     link(
         module,
         false,

@@ -9,57 +9,57 @@ publish! {
     emit_session
     imports [
         type_only [[ExperimentalCodeModeScope]]
-            from "./tool/code-mode.ts";
+            from "../tool/code-mode.ts";
         type_only [[ExperimentalProgramGrant]]
-            from "./tool/nested.ts";
+            from "../tool/nested.ts";
         type_only [[ApprovalBroker]]
-            from "./tool/approval.ts";
+            from "../tool/approval.ts";
         type_only [[ToolDefinition]]
-            from "./tool/definition.ts";
+            from "../tool/definition.ts";
         type_only [[ToolInterceptor]]
-            from "./tool/pipeline-contract.ts";
+            from "../tool/pipeline-contract.ts";
         type_only [[SpillStore], [ToolOutputOverflowPolicy]]
-            from "./tool/output-budget.ts";
+            from "../tool/output-budget.ts";
         type_only [[ContextSection]]
-            from "./context/types.ts";
+            from "../context/types.ts";
         mixed [[type ToolCatalog]]
-            from "./tool/registry.ts";
+            from "../tool/registry.ts";
         mixed [[History], [type HistoryLimits], [type HistorySnapshot]]
-            from "./history/history.ts";
+            from "../history/history.ts";
         type_only [[TurnHooks]]
-            from "./loop/types.ts";
+            from "../loop/types.ts";
         mixed [[type AgentCompactionOptions]]
-            from "./memory/compaction-config.ts";
+            from "../memory/compaction-config.ts";
         mixed [[AgentMemory], [type AgentMemorySnapshot]]
-            from "./memory/memory.ts";
+            from "../memory/memory.ts";
         mixed [[type AgentRunEvent], [type AgentRunOutcome]]
-            from "./mode/run-agent.ts";
+            from "../mode/run-agent.ts";
         type_only [[UserInputBroker]]
-            from "./mode/user-input.ts";
+            from "../mode/user-input.ts";
         type_only [[Message], [UserMessage]]
-            from "../message/index.ts";
+            from "../../message/index.ts";
         type_only [[ModelRegistry]]
-            from "../runtime/index.ts";
+            from "../../runtime/index.ts";
         type_only [[ObservationPort], [ObservationResource]]
-            from "../observation/index.ts";
+            from "../../observation/index.ts";
         type_only [[SpanId], [TraceId]]
-            from "./trace/trace.ts";
+            from "../trace/trace.ts";
         type_only [[RunLedgerLimits], [UsagePolicy]]
-            from "./accounting/report.ts";
+            from "../accounting/report.ts";
         type_only [[RunReport]]
-            from "./accounting/delivery-types.ts";
+            from "../accounting/delivery-types.ts";
         type_only [[ImageRetentionOptions]]
-            from "./history/image-retention.ts";
+            from "../history/image-retention.ts";
         type_only [[ToolErrorRendering]]
-            from "./tool/errors.ts";
+            from "../tool/errors.ts";
         type_only [[SkillDiagnosticObserver]]
-            from "./skill/catalog-diagnostics.ts";
+            from "../skill/catalog-diagnostics.ts";
         mixed [[type SkillResourceBase], [type SkillSource]]
-            from "./skill/index.ts";
+            from "../skill/index.ts";
         type_only [[AgentSession]]
-            from "./define/session.ts";
+            from "./session.ts";
         type_only [[JsonValue]]
-            from "../primitives/index.ts";
+            from "../../primitives/index.ts";
     ]
     items [
         AgentInput,

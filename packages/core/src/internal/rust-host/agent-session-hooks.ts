@@ -7,7 +7,7 @@ import type { TurnHooks } from '../../agent/loop/types.ts'
 import { bindCompactionAccounting } from '../../agent/memory/accounting-binding.ts'
 import { renderRuntimeMemory } from '../../agent/define/session/runtime-memory.ts'
 import type { RunAccountingPort } from '../../agent/accounting/contracts.ts'
-import type { AgentSessionActivatedSkillSnapshot } from '../../agent/session-contract.ts'
+import type { AgentSessionActivatedSkillSnapshot } from '../../agent/define/session-contract.ts'
 import type { SkillLookupOptions } from '../../agent/skill/index.ts'
 import { requireAgentRuntime } from './agent-policy.ts'
 const hooks = { agentDefinitionTask, bindStepProjectionSources, normalizeToolPairing, bindCompactionAccounting, renderRuntimeMemory }

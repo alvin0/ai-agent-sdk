@@ -366,7 +366,7 @@ pub(super) fn request_logger(module: &mut Module) {
         module,
         &[],
         &[
-            (&["requireRuntime"], "../rust-runtime.ts"),
+            (&["requireRuntime"], "../internal/rust-runtime.ts"),
             (&["randomBytes"], "node:crypto"),
             (&["join", "resolve"], "node:path"),
             (&["ensureSafeRoot", "openExclusiveFile"], "../common/safe-filesystem.ts"),
@@ -1407,7 +1407,7 @@ pub(super) fn node_journal(module: &mut Module) {
                 &["atomicWriteJson", "ensureSafeRoot", "openExclusiveFile"],
                 "./common/safe-filesystem.ts",
             ),
-            (&["requireRuntime"], "./rust-runtime.ts"),
+            (&["requireRuntime"], "./internal/rust-runtime.ts"),
             (&["journalFailure"], "./journal/errors.ts"),
             (&["validObservationEvent"], "./journal/frame.ts"),
             (&["recoverJournal"], "./journal/recovery.ts"),
@@ -1821,7 +1821,7 @@ pub(super) fn indexeddb_exporter(module: &mut Module) {
         &[],
         &[
             (&["deepFreeze"], "@alvin0/ai-agent-sdk-core"),
-            (&["requireRuntime"], "../rust-runtime.ts"),
+            (&["requireRuntime"], "../internal/rust-runtime.ts"),
         ],
         &[
             (
@@ -1952,7 +1952,7 @@ pub(super) fn runtime_io(module: &mut Module) {
         module,
         &[],
         &[
-            (&["requireRuntime"], "../rust-runtime.ts"),
+            (&["requireRuntime"], "../internal/rust-runtime.ts"),
             (&["captureRuntimeJournalBatch"], "./runtime-batch.ts"),
             (&["runtimeDiskEffects", "runtimeJournalFault"], "./runtime-effects.ts"),
             (&["captureRuntimeJournalItem"], "./runtime-frame.ts"),
@@ -4312,7 +4312,7 @@ pub(super) fn testkit_copilot_exchange(module: &mut Module) {
         " * @module ai-agent-sdk/testkit/provider/copilot/exchange",
         " */",
         "",
-        "import { requireRuntime } from '../../rust-runtime.ts'",
+        "import { requireRuntime } from '../../internal/rust-runtime.ts'",
         "import { COPILOT_CONFORMANCE_API_TOKEN } from './exchange-config.ts'",
         "",
         "export {",

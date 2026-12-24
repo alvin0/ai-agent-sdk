@@ -33,7 +33,7 @@ const RECOVERY_HOOKS: [&str; 12] = [
 ];
 
 fn runtime(module: &mut Module) {
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
 }
 
 fn failure(module: &mut Module) {
@@ -483,7 +483,7 @@ pub(super) fn indexeddb_support(module: &mut Module) {
         &[Type("ObservationExportItem")],
         "@alvin0/ai-agent-sdk-core/observability",
     );
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
     let types = [
         Value("BROWSER_OBSERVATION_ERROR_CODES"),
         Value("BrowserObservationError"),
@@ -565,7 +565,7 @@ pub(super) fn indexeddb_transaction(module: &mut Module) {
         module,
         false,
         &[Value("requireRuntime"), Type("Callback")],
-        "../rust-runtime.ts",
+        "../internal/rust-runtime.ts",
     );
     let support = [
         Value("BROWSER_OBSERVATION_ERROR_CODES"),
@@ -612,7 +612,7 @@ pub(super) fn indexeddb_plugin(module: &mut Module) {
         Type("ObservationExporterPlugin"),
     ];
     link(module, false, &observability, "@alvin0/ai-agent-sdk-core/observability");
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
     let exporter = [
         Value("IndexedDbObservationExporter"),
         Type("IndexedDbObservationExporterOptions"),
@@ -652,7 +652,7 @@ fn lifecycle(name: &'static str, params: Params, action: &'static str) -> Surfac
 }
 
 pub(super) fn browser_lifecycle(module: &mut Module) {
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
     link(
         module,
         false,
@@ -687,7 +687,7 @@ export interface BrowserLifecycleOptions {
 }
 
 pub(super) fn node_lifecycle(module: &mut Module) {
-    link(module, false, &[Value("requireRuntime")], "./rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "./internal/rust-runtime.ts");
     link(
         module,
         false,
@@ -756,7 +756,7 @@ pub(super) fn runtime_effects(module: &mut Module) {
         module,
         false,
         &[Value("requireRuntime"), Type("Callback")],
-        "../rust-runtime.ts",
+        "../internal/rust-runtime.ts",
     );
     link(module, false, &[Value("JOURNAL_FILES")], "./config.ts");
     link(module, false, &[Value("journalFailure")], "./errors.ts");
@@ -816,7 +816,7 @@ pub(super) fn filesystem_effects(module: &mut Module) {
         &[Value("basename"), Value("dirname"), Value("join"), Value("resolve")],
         "node:path",
     );
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
     link(
         module,
         false,

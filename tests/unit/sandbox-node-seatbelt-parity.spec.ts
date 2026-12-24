@@ -6,7 +6,7 @@ import { normalizePath, type SandboxPolicy, type WritableRootOptions } from '@al
 import {
   seatbeltNetworkEnforcement, seatbeltProbeArgs, seatbeltProfileArgs,
 } from '../../packages/sandbox-node/src/backends/seatbelt.ts'
-import { sandboxGlue } from '../../packages/sandbox-node/src/bridge.ts'
+import { sandboxGlue } from '../../packages/sandbox-node/src/internal/bridge.ts'
 import recordings from '../fixtures/parity/sandbox-node/seatbelt-profile.json'
 
 interface Recording {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { AgentSdkError } from '@alvin0/ai-agent-sdk-core/provider'
 import { expect, it } from 'vitest'
 import { boundedIdentifier, capturedMethod } from '../../../packages/provider-http/src/common/data.ts'
-import { mergeHeaderLayers } from '../../../packages/provider-http/src/common/header-layers.ts'
+import { mergeHeaderLayers } from '../../../packages/provider-http/src/transport/header-layers.ts'
 import { resolveDialect, type WireProtocol } from '../../../packages/provider-http/src/protocol/protocol.ts'
 import { snapshotJsonObject } from '../../../packages/provider-http/src/common/json-snapshot.ts'
 

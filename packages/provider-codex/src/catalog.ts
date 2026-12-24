@@ -3,7 +3,7 @@
 import type { ModelModality } from '@alvin0/ai-agent-sdk-core/provider'
 import type { ModelDiscoveryContext, ProviderCatalogModel } from '@alvin0/ai-agent-sdk-provider-http'
 import { rejectCodexRedirect } from './common/no-follow.ts'
-import { policy, requireCodexRuntime, task } from './runtime.ts'
+import { policy, requireCodexRuntime, task } from './common/runtime.ts'
 const hooks = () => ({ policy, task, rejectCodexRedirect, readResponse })
 export function catalogModalities(values: readonly string[] | undefined): readonly ModelModality[] {
   return requireCodexRuntime().glue('codexSurface', ['catalogModalities', [values]], hooks()) as readonly ModelModality[]

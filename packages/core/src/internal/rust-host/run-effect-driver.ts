@@ -7,19 +7,26 @@ function deliver<T, R, C>(receiver: Receiver<T, R, C>, values: T[] | undefined, 
   return typeof receiver === "function" ? receiver(values) : receiver.complete(packet!, values)
 }
 
+type Perform<Effect, Completion, Context> = ((effect: Effect, context?: Context) => Work<Completion>) & {
+  wave?: (effects: readonly Effect[], context?: Context) => Work<Completion>[]
+}
+
+function performAll<E, T, C>(effects: readonly E[], perform: Perform<E, T, C>, context?: C): Work<T>[] {
+  if (effects.length === 1) return [perform(effects[0]!, context)]
+  return Object.hasOwn(perform, "wave") ? perform.wave!(effects, context)
+    : effects.map(effect => perform(effect, context))
+}
+
 /** Feed one issued batch back to the engine, preserving its order and interruption point. */
 export function applyEffects<Effect, Completion, Publication, Context = undefined>(
   signal: AbortSignal,
   effects: readonly Effect[],
-  perform: ((effect: Effect, context?: Context) => Work<Completion>) & {
-    wave?: (effects: readonly Effect[], context?: Context) => Work<Completion>[]
-  },
+  perform: Perform<Effect, Completion, Context>,
   apply: Receiver<Completion, Publication, Context>,
   context?: Context,
 ): Publication | Promise<Publication> {
   if (signal.aborted) return deliver(apply, undefined, context)
-  const replies = effects.length === 1 ? [perform(effects[0]!, context)]
-    : Object.hasOwn(perform, "wave") ? perform.wave!(effects, context) : effects.map(effect => perform(effect, context))
+  const replies = performAll(effects, perform, context)
   if (replies.length === 1 ? !(replies[0] instanceof Promise) : replies.every(reply => !(reply instanceof Promise))) {
     return deliver(apply, signal.aborted ? undefined : replies as Completion[], context)
   }

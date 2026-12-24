@@ -21,7 +21,7 @@ pub(super) fn evidence(module: &mut Module) {
         &[Type("SdkLogger")],
         "@alvin0/ai-agent-sdk-core/observability",
     );
-    link(module, false, &[Value("bridge")], "../server/bridge.ts");
+    link(module, false, &[Value("bridge")], "../internal/bridge.ts");
     verbatim(
         module,
         "type OperationName = 'request' | 'close'
@@ -61,7 +61,7 @@ pub(super) fn close(module: &mut Module) {
         &[Type("SdkLogger")],
         "@alvin0/ai-agent-sdk-core/observability",
     );
-    link(module, false, &[Value("bridge")], "./bridge.ts");
+    link(module, false, &[Value("bridge")], "../internal/bridge.ts");
     link(
         module,
         false,
@@ -134,7 +134,7 @@ pub(super) fn index(module: &mut Module) {
         &[Value("MCP_NODE_SERVER_DEFAULTS")],
         "./server/config.ts",
     );
-    link(module, false, &[Value("bridge")], "./server/bridge.ts");
+    link(module, false, &[Value("bridge")], "./internal/bridge.ts");
     verbatim(
         module,
         "export {

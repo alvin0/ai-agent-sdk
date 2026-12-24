@@ -33,58 +33,73 @@ export function freezeClonedGraph<T extends object>(value: T): T {
 // On ordinary objects Object.keys already identified own enumerable fields.
 // Check for a getter without allocating a descriptor for every data field.
 // Hosts without the Annex B intrinsic stay on the structured clone path.
-const lookupGetter = Object.getOwnPropertyDescriptor(Object.prototype, '__lookupGetter__')?.value as ((this: object, key: string) => unknown) | undefined
+const lookupGetter = Object.getOwnPropertyDescriptor(Object.prototype, '__lookupGetter__')?.value as (
+  (this: object, key: string) => unknown) | undefined
+
+// The two worklists already associate each original with its clone.
+// Scan a bounded prefix and index only the overflow of larger graphs.
+const scanned = 16
+interface Copy { originals: object[]; objects: object[]; overflow?: Map<object, object>; facts: number; arrays: number }
+const refused = Symbol()
+
+function knownCopy(value: object, { originals, objects, overflow }: Copy): object | undefined {
+  const known = overflow?.get(value)
+  if (known) return known
+  for (let i = 0; i < originals.length && i < scanned; i++) if (originals[i] === value) return objects[i]
+  return undefined
+}
+
+function openCopy(value: object, copy: Copy): object | typeof refused {
+  if (isProxy!(value)) return refused
+  const list = Array.isArray(value)
+  if (Object.getPrototypeOf(value) !== (list ? Array.prototype : Object.prototype)) return refused
+  const child: object = list ? [] : {}
+  if (list) copy.arrays++
+  if (copy.originals.length >= scanned) (copy.overflow ??= new Map()).set(value, child)
+  copy.originals.push(value)
+  copy.objects.push(child)
+  return child
+}
+
+function copyValue(value: unknown, copy: Copy): unknown {
+  if (typeof value === 'object' && value !== null) return knownCopy(value, copy) ?? openCopy(value, copy)
+  if (typeof value === 'function' || typeof value === 'symbol') return refused
+  copy.facts |= scalarFacts(value)
+  return value
+}
+
+function copyFields(source: object, target: Record<string, unknown>, copy: Copy): boolean {
+  const keys = Object.keys(source)
+  const array = Array.isArray(source)
+  if (array && keys.length !== source.length) return false
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]!
+    if ((array && key !== String(index)) || key in target || lookupGetter!.call(source, key)) return false
+    const value = copyValue((source as Record<string, unknown>)[key], copy)
+    if (value === refused) return false
+    target[key] = value
+  }
+  return true
+}
+
+function plainEvent(event: unknown): event is object {
+  return !!event && typeof event === 'object' && !isProxy!(event) && Object.getPrototypeOf(event) === Object.prototype
+}
 
 /** Copy plain data and collect graph facts together. Never invoke getters
  * speculatively. The intrinsic clone owns accessors, proxies, exotic values
  * and platforms without a proxy detector. Track aliases within one entry. */
 function capturePlain(source: HistoryEntry) {
   const { seq, event, surfaceOp } = source
-  if (!isProxy || typeof lookupGetter !== 'function' || typeof surfaceOp !== 'string' || !event || typeof event !== 'object' ||
-      isProxy(event) || Object.getPrototypeOf(event) !== Object.prototype) return
+  if (!isProxy || typeof lookupGetter !== 'function' || typeof surfaceOp !== 'string' || !plainEvent(event)) return
   const row: HistoryEntry = { seq, event: {} as HistoryEntry['event'], surfaceOp }
-  const originals: object[] = [event]
-  const objects: object[] = [row.event]
-  // The two worklists already associate each original with its clone.
-  // Scan a bounded prefix and index only the overflow of larger graphs.
-  let overflow: Map<object, object> | undefined
-  let facts = 0, arrays = 0
+  const copy: Copy = { originals: [event], objects: [row.event], facts: 0, arrays: 0 }
+  const { originals, objects } = copy
   for (let i = 0; i < originals.length; i++) {
-    const item = originals[i]!
-    const copy = objects[i]! as Record<string, unknown>
-    const keys = Object.keys(item)
-    const array = Array.isArray(item)
-    if (array && keys.length !== item.length) return
-    for (let j = 0; j < keys.length; j++) {
-      const key = keys[j]!
-      if ((array && key !== String(j)) || key in copy) return
-      if (lookupGetter.call(item, key)) return
-      const value = (item as Record<string, unknown>)[key]
-      if (typeof value === 'object' && value !== null) {
-        let child = overflow?.get(value)
-        for (let k = 0; !child && k < originals.length && k < 16; k++) {
-          if (originals[k] === value) child = objects[k]
-        }
-        if (!child) {
-          if (isProxy(value)) return
-          const list = Array.isArray(value)
-          if (Object.getPrototypeOf(value) !== (list ? Array.prototype : Object.prototype)) return
-          child = list ? [] : {}
-          if (list) arrays++
-          if (originals.length >= 16) (overflow ??= new Map()).set(value, child)
-          originals.push(value)
-          objects.push(child)
-        }
-        copy[key] = child
-      } else {
-        if (typeof value === 'function' || typeof value === 'symbol') return
-        facts |= scalarFacts(value)
-        copy[key] = value
-      }
-    }
+    if (!copyFields(originals[i]!, objects[i] as Record<string, unknown>, copy)) return
   }
   objects.push(row)
-  return { row, objects, facts, arrays }
+  return { row, objects, facts: copy.facts, arrays: copy.arrays }
 }
 
 // A cached node is only a frozen pair of public field values. Every replay

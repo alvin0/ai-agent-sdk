@@ -14,7 +14,8 @@ export function teamSurface(owner?: object) {
 
 function createSurface() {
   const Binding = requireTeamRuntime().TeamSurface
-  if (typeof Binding !== 'function') throw new Error('The @alvin0/ai-agent-sdk-core package requires the Rust team runtime')
+  if (typeof Binding !== 'function') throw new Error(
+    'The @alvin0/ai-agent-sdk-core package requires the Rust team runtime')
   const handle = new Binding()
   return <T>(operation: string, input: unknown = null, effect?: AgentEffect): T =>
     syncAgentPolicy((name, json, callback) => handle.dispatch(name, json, callback), operation, input, effect)

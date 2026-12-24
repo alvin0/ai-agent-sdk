@@ -8,7 +8,7 @@ use crate::facades::{
 
 pub(in crate::facades::companions) fn emit(module: &mut Module) {
     let types = &[Type("ExecCapability"), Type("ExecClassification"), Type("ExecOutcome")];
-    link(module, false, &[Value("call")], "./internal/call.ts");
+    link(module, false, &[Value("call")], "./call.ts");
     link(module, false, &[Value("DEFAULT_EXEC_OUTCOMES")], "./exec-types.ts");
     link(module, false, types, "./exec-types.ts");
     link(
@@ -59,7 +59,7 @@ pub(in crate::facades::companions) fn emit(module: &mut Module) {
 }
 
 pub(in crate::facades::companions) fn shell(module: &mut Module) {
-    link(module, false, &[Value("call")], "./internal/call.ts");
+    link(module, false, &[Value("call")], "./call.ts");
     let commands = || {
         use crate::render::{Syntax, Type as TsType};
         let command = TsType::Syntax(Syntax::Group(Box::new(array(named("string"), true))));

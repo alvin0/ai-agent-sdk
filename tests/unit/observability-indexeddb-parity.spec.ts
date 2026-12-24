@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { requireRuntime, type Callback } from '../../packages/observability-browser/src/rust-runtime.ts'
+import { requireRuntime, type Callback } from '../../packages/observability-browser/src/internal/rust-runtime.ts'
 import fixture from '../fixtures/parity/observability-companions/indexeddb.json'
 
 interface Usage { key: string; eventCount: number; totalBytes: number; nextOrder: number }

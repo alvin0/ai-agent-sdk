@@ -116,7 +116,7 @@ pub(super) fn define_session_skills(module: &mut Module) {
 }
 
 pub(super) fn define_session_types(module: &mut Module) {
-    module.star("../../session-contract.ts");
+    module.star("../session-contract.ts");
 }
 
 pub(super) fn define_session_validation(module: &mut Module) {

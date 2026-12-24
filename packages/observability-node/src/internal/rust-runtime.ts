@@ -6,16 +6,20 @@ export type Callback = (payload: unknown, signal: AbortSignal) => unknown
 
 export interface JournalState {
   policy<T>(operation: string, input: unknown): T;
-  task(operation: string, input: unknown, signal?: AbortSignal, scopedCallbacks?: ReadonlyMap<string, Callback>): Promise<unknown>;
+  task(operation: string, input: unknown, signal?: AbortSignal, scopedCallbacks?: ReadonlyMap<string,
+    Callback>): Promise<unknown>;
 }
 
 interface Runtime {
   glue(method: string, args: unknown[], hooks: object): unknown;
   callHost(name: string, payload: string): unknown;
-  journal(options: unknown, callbacks: ReadonlyMap<string, Callback>, rehydrateError: (error: unknown, resolveHandle: (value: unknown) => unknown) => unknown): JournalState;
-  task(operation: string, input: unknown, callbacks: ReadonlyMap<string, Callback>, signal?: AbortSignal, rehydrateError?: (error: unknown, resolveHandle: (value: unknown) => unknown) => unknown): Promise<unknown>;
+  journal(options: unknown, callbacks: ReadonlyMap<string, Callback>, rehydrateError: (error: unknown,
+    resolveHandle: (value: unknown) => unknown) => unknown): JournalState;
+  task(operation: string, input: unknown, callbacks: ReadonlyMap<string, Callback>, signal?: AbortSignal,
+    rehydrateError?: (error: unknown, resolveHandle: (value: unknown) => unknown) => unknown): Promise<unknown>;
   borrow<T>(name: string, callback: () => T): T;
-  policy<T>(operation: string, input: unknown, dispatch?: (kind: string, payload: unknown) => unknown, rehydrate?: (type: string, message: string) => Error | undefined): T;
+  policy<T>(operation: string, input: unknown, dispatch?: (kind: string, payload: unknown) => unknown,
+    rehydrate?: (type: string, message: string) => Error | undefined): T;
   effect(operation: string, callback: Callback, signal?: AbortSignal): Promise<unknown>;
 }
 // END @generated public types

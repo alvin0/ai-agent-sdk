@@ -2,7 +2,7 @@
 
 import { randomBytes } from 'node:crypto'
 import type { ObservationBoundary } from '@alvin0/ai-agent-sdk-core'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 import type { JsonlObservationJournalOptions } from './types.ts'
 
 export interface RuntimeJournalOptions {

@@ -8,7 +8,8 @@ type Step = { done: true; value: NestedToolResult } | { done: false; pending: Pr
 export async function deliverChild(port: object, name: string, packet: unknown): Promise<NestedToolResult> {
   const host = { port, name, packet, performChild, observationReceipts,
     step(child: number, ticket: number, completion: unknown) {
-      return { child, ticket, completion, ...(port as { generation(name: string): object }).generation(name), at: Date.now() }
+      return { child, ticket, completion, ...(port as { generation(name: string): object }).generation(name),
+        at: Date.now() }
     },
   }
   let step = toolFlow<Step>("childStep", host)

@@ -3,7 +3,7 @@
 import { requireGitHubToken, type CopilotAuthStore, type CopilotCredentialStore } from './auth.ts'
 import { captureCopilotStore } from './common/store-capture.ts'
 import { NULL_LOGGER } from './oauth-types.ts'
-import { copilotEffect, requireCopilotRuntime } from './runtime.ts'
+import { copilotEffect, requireCopilotRuntime } from './common/runtime.ts'
 import { createCopilotTokenCache, type CopilotApiToken, type CopilotTokenCache, type CopilotTokenCacheOptions } from './exchange.ts'
 /** Store-backed token acquisition, with an optional application-owned cache. */
 export interface GetCopilotTokenOptions extends CopilotTokenCacheOptions {

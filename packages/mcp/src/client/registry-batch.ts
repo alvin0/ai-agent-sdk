@@ -28,21 +28,27 @@ function absent(tool: object, key: string): boolean {
   return !!property && 'value' in property && property.value === undefined
 }
 
+const ownValue = (tool: object, key: string): unknown => Object.getOwnPropertyDescriptor(tool, key)?.value
+
+/** Add a data-backed tool to the packet. False for a tool that needs the individual bridge. */
+function addTool(tool: Remote, rows: [string, string][], inputs: object[]): boolean {
+  if (!tool || typeof tool !== 'object' || !absent(tool, 'annotations') || !absent(tool, 'outputSchema')) return false
+  const name = ownValue(tool, 'name')
+  const description = ownValue(tool, 'description')
+  const input = ownValue(tool, 'inputSchema')
+  if (typeof name !== 'string' || typeof description !== 'string') return false
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false
+  rows.push([name, description.trim()])
+  inputs.push(input)
+  return true
+}
+
 // Only transfer data-backed catalogs. Getter-backed peers, annotations and
 // optional output schemas keep the individual bridge and its error ordering.
 export function catalogRows(tools: readonly Remote[]): string | undefined {
-  const rows = []
-  const inputs = []
-  for (const tool of tools) {
-    if (!tool || typeof tool !== 'object' || !absent(tool, 'annotations') || !absent(tool, 'outputSchema')) return
-    const name: unknown = Object.getOwnPropertyDescriptor(tool, 'name')?.value
-    const description: unknown = Object.getOwnPropertyDescriptor(tool, 'description')?.value
-    const input: unknown = Object.getOwnPropertyDescriptor(tool, 'inputSchema')?.value
-    if (typeof name !== 'string' || typeof description !== 'string' ||
-      typeof input !== 'object' || input === null || Array.isArray(input)) return
-    rows.push([name, description.trim()])
-    inputs.push(input)
-  }
+  const rows: [string, string][] = []
+  const inputs: object[] = []
+  for (const tool of tools) if (!addTool(tool, rows, inputs)) return
   return isJsonValue(inputs) ? JSON.stringify(rows) : undefined
 }
 

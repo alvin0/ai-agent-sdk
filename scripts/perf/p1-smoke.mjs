@@ -11,7 +11,8 @@ import { loadSdk } from './p1-agent-ab.mts'
 import { fixture } from './offline-cases.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
-const cases = { 'agent-3x4': 3, 'team-3': 3, 'program-4': 5, 'tool-dispatch': 32, 'history-128': 10, embedMany: 8,
+// The 8 steps of agent-8x12 show a cost that grows with the history of a run.
+const cases = { 'agent-3x4': 3, 'agent-8x12': 1, 'team-3': 3, 'program-4': 5, 'tool-dispatch': 32, 'history-128': 10, embedMany: 8,
   'append-128': 4, 'batch-2048': 1, 'stream-2000': 1 }
 const rounds = Number(process.env.P1_AGENT_ROUNDS ?? 5)
 assert(Number.isSafeInteger(rounds) && rounds > 0, 'P1_AGENT_ROUNDS must be a positive integer')

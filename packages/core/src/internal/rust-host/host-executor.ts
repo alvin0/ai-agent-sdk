@@ -38,7 +38,8 @@ export function performWire<T = unknown>(action: WireAction<PropertyKey>, ports:
 
 /** A producer may resume only after the consumer has advanced past its
  * last yield. Return acknowledges abandonment. Throw preserves the reason. */
-export function pullBatches<T>(run: (emit: (batch: readonly T[]) => Promise<boolean>) => Promise<void>): AsyncIterable<T> {
+export function pullBatches<T>(
+  run: (emit: (batch: readonly T[]) => Promise<boolean>) => Promise<void>): AsyncIterable<T> {
   return {
     async *[Symbol.asyncIterator]() {
       let ready = deferred<readonly T[] | undefined>()

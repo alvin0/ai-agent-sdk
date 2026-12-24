@@ -30,7 +30,8 @@ import { spillReader } from "./run-spill-reader.ts"
 import { messageOwners, modelRequestLimit, programRequestWidths } from "./run-model-input.ts"
 import { sessionSystemInstructions } from "./agent-session-system-instructions.ts"
 import { ownedMemoryStore } from "./run-memory-store-effect.ts"
-import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration, RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
+import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration,
+  RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { isGeneratedControl } from "../../agent/tool/generated-control.ts"
 
@@ -42,7 +43,8 @@ import { resolveCompactionConfig } from "../../agent/memory/compaction-config.ts
 import type { CompactionResult } from "../../agent/memory/compaction.ts"
 import { AgentMemory } from "../../agent/memory/memory.ts"
 import { canonicalHistoryEntries, History } from "../../agent/history/history.ts"
-import type { AgentInvocationOptions, AgentInput, AgentResponse, AgentResumeSessionOptions, AgentSessionOptions, AgentSessionSnapshot, AgentSessionTeamPort } from "../../agent/session-contract.ts"
+import type { AgentInvocationOptions, AgentInput, AgentResponse, AgentResumeSessionOptions, AgentSessionOptions,
+  AgentSessionSnapshot, AgentSessionTeamPort } from "../../agent/define/session-contract.ts"
 
 import { observationStart } from "./run-observation-effects.ts"
 import { memberIdentity, runSpanId, runTraceId, turnIdentity } from "./run-entropy.ts"
@@ -91,7 +93,30 @@ function end(owner: AgentSession, state: SessionState, reason: "close" | "reset"
   state.tracking?.tracker.delete(state.tracking.reference)
   expireUnregister(state)
   const current = state.lifecycleRun
-  return state.lifecycle && endLifecycleEffect(state.engine, state.lifecycle, reason, owner.conversationId, current?.publish, current?.runId)
+  return state.lifecycle && endLifecycleEffect(state.engine, state.lifecycle, reason, owner.conversationId,
+    current?.publish, current?.runId)
+}
+
+function workerCapabilities() {
+  return {
+    workerSlots(owner: AgentSession, ids: ReturnType<typeof memberIdentity>,
+      member: Pick<RunCapabilities, "agentId" | "conversationId">,
+      driver: { native: boolean; publish: boolean }, observation: RunCapabilities["observation"]) {
+      return { runId: ids.runId, traceId: ids.reportTraceId, parentSpanId: ids.parentSpanId,
+        conversationId: member.conversationId, agentId: member.agentId,
+        hasNativeTools: driver.native, publishEvents: driver.publish, observation,
+        contextSections: owner.contextSections, hooks: owner.options.hooks, policies: owner.options.interceptors,
+        discoverSkills: undefined, programHost: undefined, captureRequestCatalog: undefined, trailingSchemas: undefined,
+        managedControl: undefined, lifecycle: undefined }
+    },
+    workerOptions(slots: RunCapabilities, broker: RunCapabilities["userInput"],
+      member: Pick<RunCapabilities, "agentId" | "conversationId">, maintain: RunCapabilities["maintain"]) {
+      slots.userInput = broker
+      slots.contextScope = { agentId: member.agentId, conversationId: member.conversationId }
+      slots.maintain = maintain
+      return slots
+    },
+  }
 }
 
 // Keep the capability bag lazy. Several host modules import the session facade.
@@ -108,7 +133,8 @@ function capabilities() {
       state.detachedUnanswered = checkpoint[0] === "1"
     },
     project(owner: AgentSession, version: number, contents: object, extra?: object) {
-      return deepFreeze({ version, conversationId: owner.conversationId, agentId: owner.definition.id, ...contents, ...extra })
+      return deepFreeze({ version, conversationId: owner.conversationId, agentId: owner.definition.id, ...contents,
+        ...extra })
     },
     AgentMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
     observerRuns, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
@@ -119,7 +145,8 @@ function capabilities() {
     linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
     runAbortScope, streamDelivery, consumeWithObserver, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
-    sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable, programRequestWidths, programQuestions, admitEntry,
+    sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable,
+    programRequestWidths, programQuestions, admitEntry,
     programGenerations, modelRequestLimit,
     ownedMemoryStore, sessionSources,
     observationStart, historyPacketMarker, deepFreeze,
@@ -127,24 +154,11 @@ function capabilities() {
     modelCompactionBudget, snapshotUnsettledModelCall, waitForSettlement, ModelError,
     memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, AgentSdkError, AgentRunError,
     findTool: (tools: ToolDefinition[], name: string) => tools.find(tool => tool.name === name),
-    toolNames: (order: string[], groups: Record<string, ToolDefinition[]>) => order.flatMap(key => groups[key]!).map(tool => tool.name),
+    toolNames: (order: string[], groups: Record<string, ToolDefinition[]>) => order.flatMap(key => groups[key]!).map(
+      tool => tool.name),
     snapshot: (tools: ToolDefinition[]) => [...tools],
     combine: (base: object, extra: object) => ({ ...base, ...extra }),
-    workerSlots(owner: AgentSession, ids: ReturnType<typeof memberIdentity>, member: Pick<RunCapabilities, "agentId" | "conversationId">,
-      driver: { native: boolean; publish: boolean }, observation: RunCapabilities["observation"]) {
-      return { runId: ids.runId, traceId: ids.reportTraceId, parentSpanId: ids.parentSpanId,
-        conversationId: member.conversationId, agentId: member.agentId, hasNativeTools: driver.native, publishEvents: driver.publish,
-        observation, contextSections: owner.contextSections, hooks: owner.options.hooks, policies: owner.options.interceptors,
-        discoverSkills: undefined, programHost: undefined, captureRequestCatalog: undefined, trailingSchemas: undefined,
-        managedControl: undefined, lifecycle: undefined }
-    },
-    workerOptions(slots: RunCapabilities, broker: RunCapabilities["userInput"],
-      member: Pick<RunCapabilities, "agentId" | "conversationId">, maintain: RunCapabilities["maintain"]) {
-      slots.userInput = broker
-      slots.contextScope = { agentId: member.agentId, conversationId: member.conversationId }
-      slots.maintain = maintain
-      return slots
-    },
+    ...workerCapabilities(),
     messageOwners, get runEffects() { return runEffects }, transport,
     ignore() {},
     async adopt(call: () => unknown) { return call() },
@@ -179,7 +193,8 @@ export function flow<T>(method: string, ...args: unknown[]): T {
 function transport(engine: EngineSession): SessionTransport {
   return {
     engine,
-    drive: (input, effects, publish, events) => driveRunSession(sessionChannel(engine, events), input, effects, publish),
+    drive: (input, effects, publish, events) => driveRunSession(sessionChannel(engine, events), input, effects,
+      publish),
     openObserved(input, effects, publish, events) {
       const session = sessionChannel(engine, events)
       const [traceId, initial] = openRunObservation(session, input, effects)
@@ -191,7 +206,8 @@ function transport(engine: EngineSession): SessionTransport {
 export function ownedSessionBroker(owner: AgentSession): AgentSessionOptions["userInput"] {
   return flow("broker", owner)
 }
-export function maintenanceConfig(owner: AgentSession): { auto: AgentCompactionConfig["auto"]; pressureRetries: number; overflowRetries: number } | undefined {
+export function maintenanceConfig(owner: AgentSession): { auto: AgentCompactionConfig["auto"]; pressureRetries: number;
+  overflowRetries: number } | undefined {
   return flow("maintenance", owner)
 }
 export function managedSkills(owner: AgentSession, tools: readonly ToolDefinition[]): (string | null)[] | undefined {
@@ -200,33 +216,43 @@ export function managedSkills(owner: AgentSession, tools: readonly ToolDefinitio
 export function sessionHooks(lead: AgentSession): SessionState["lifecycle"] {
   return flow("hooks", lead)
 }
-export function captureWorkerSession(owner: AgentSession, restored?: CapturedState): { tools: readonly ToolDefinition[]; lifecycle: SessionState["lifecycle"]; configuration: ReturnType<typeof sessionConfig> } {
+export function captureWorkerSession(owner: AgentSession, restored?: CapturedState): { tools: readonly ToolDefinition[];
+  lifecycle: SessionState["lifecycle"]; configuration: ReturnType<typeof sessionConfig> } {
   return flow("capture", owner, restored)
 }
-export function restoreExperimentalSession(definition: AgentDefinition, options: AgentResumeSessionOptions, create: (options: AgentSessionOptions) => AgentSession): AgentSession | undefined {
+export function restoreExperimentalSession(definition: AgentDefinition, options: AgentResumeSessionOptions,
+  create: (options: AgentSessionOptions) => AgentSession): AgentSession | undefined {
   return flow("restore", definition, options, create)
 }
 export function attachTeamSession(owner: AgentSession, admit: (configuration: unknown) => SessionTransport): void {
   return flow("attach", owner, admit)
 }
-export function exposeTeamSessionOptions(owner: AgentSession, team: AgentSessionTeamPort, name: string, instructions: string): void {
+export function exposeTeamSessionOptions(owner: AgentSession, team: AgentSessionTeamPort, name: string,
+  instructions: string): void {
   return flow("expose", owner, team, name, instructions)
 }
-export function experimentalSessionCompact(owner: AgentSession, invocation?: AgentInvocationOptions): Promise<CompactionResult | null> {
+export function experimentalSessionCompact(owner: AgentSession,
+  invocation?: AgentInvocationOptions): Promise<CompactionResult | null> {
   return flow("compact", owner, invocation)
 }
-export function compactOwnedRuntimeSession(owner: AgentSession, invocation: AgentInvocationOptions, configuration?: RuntimeSessionConfiguration): Promise<RuntimeCompactionOutcome> {
+export function compactOwnedRuntimeSession(owner: AgentSession, invocation: AgentInvocationOptions,
+  configuration?: RuntimeSessionConfiguration): Promise<RuntimeCompactionOutcome> {
   return flow("runtimeCompact", owner, invocation, configuration)
 }
-export function experimentalSessionRun(owner: AgentSession, input: AgentInput | undefined, invocation: AgentInvocationOptions): Promise<AgentResponse> {
+export function experimentalSessionRun(owner: AgentSession, input: AgentInput | undefined,
+  invocation: AgentInvocationOptions): Promise<AgentResponse> {
   return flow("run", owner, input, invocation)
 }
 
-export function streamOwnedRuntimeSession(owner: AgentSession, input: AgentInput | undefined, invocation: AgentInvocationOptions,
-  configuration: RuntimeSessionConfiguration | undefined, additionalInstructions?: string): RuntimeSessionRunHandle | undefined {
+export function streamOwnedRuntimeSession(owner: AgentSession, input: AgentInput | undefined,
+  invocation: AgentInvocationOptions,
+  configuration: RuntimeSessionConfiguration | undefined, additionalInstructions?: string): RuntimeSessionRunHandle
+    | undefined {
   return flow("runtimeStream", owner, input, invocation, configuration, additionalInstructions)
 }
-export function experimentalSessionStream(owner: AgentSession, input: AgentInput | undefined, invocation?: AgentInvocationOptions, additionalInstructions?: string, configuration?: RuntimeSessionConfiguration): RuntimeSessionRunHandle {
+export function experimentalSessionStream(owner: AgentSession, input: AgentInput | undefined,
+  invocation?: AgentInvocationOptions, additionalInstructions?: string,
+  configuration?: RuntimeSessionConfiguration): RuntimeSessionRunHandle {
   return flow("stream", owner, input, invocation, additionalInstructions, configuration)
 }
 export function experimentalSessionHistory(owner: AgentSession): History | undefined {
@@ -249,7 +275,8 @@ export function cancelOwnedSession(owner: AgentSession, reason?: unknown): Promi
 export function closeExperimentalSession(owner: AgentSession): Promise<void> | undefined {
   return flow("close", owner)
 }
-export function trackSessionObserver(owner: AgentSession, observer: AgentInvocationOptions["onEvent"], result: Promise<AgentResponse>): Promise<AgentResponse> {
+export function trackSessionObserver(owner: AgentSession, observer: AgentInvocationOptions["onEvent"],
+  result: Promise<AgentResponse>): Promise<AgentResponse> {
   return flow("observe", owner, observer, result)
 }
 export function experimentalSessionIdle(owner: AgentSession, signal?: AbortSignal): Promise<void> | undefined {

@@ -3,7 +3,7 @@
 import { createRuntimeHttpProvider } from '@alvin0/ai-agent-sdk-provider-http'
 import { createOpenAiChatCompletionsProtocol } from '@alvin0/ai-agent-sdk-protocol-openai-chat-completions'
 import { openAiResponsesProtocol } from '@alvin0/ai-agent-sdk-protocol-responses'
-import { copilotPolicy, requireCopilotRuntime } from './runtime.ts'
+import { copilotPolicy, requireCopilotRuntime } from './common/runtime.ts'
 import { discoveryHooks, resolveCopilotCatalogLimits } from './catalog.ts'
 import { COPILOT_ERROR_CODES } from './common/error-codes.ts'
 import { COPILOT_BASE_URL, resolveCopilotEditorHeaders } from './common/identity.ts'

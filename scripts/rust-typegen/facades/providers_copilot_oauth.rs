@@ -107,7 +107,7 @@ pub(super) fn oauth_facade(module: &mut Module) {
         module,
         false,
         &[Value("copilotEffect"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,

@@ -8,7 +8,7 @@ import { createSdkMcpServer, type McpWebServer, type SdkMcpServerOptions } from 
 import type { McpNodeServerCloseReport } from './server/close.ts'
 import { ObservedStdioTransport } from './server/observed-transport.ts'
 import { MCP_NODE_SERVER_DEFAULTS } from './server/config.ts'
-import { bridge } from './server/bridge.ts'
+import { bridge } from './internal/bridge.ts'
 export {
   createMcpServer, type McpServerDefinition, type McpWebServer,
 } from '@alvin0/ai-agent-sdk-mcp-server'

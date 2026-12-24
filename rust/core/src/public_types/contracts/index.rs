@@ -58,7 +58,7 @@ publish_schema! {
         section();
         binding([type ApprovalStateStore] "");
         section();
-        link(type_export [[AgentInput]] from "./agent/session-contract.ts");
+        link(type_export [[AgentInput]] from "./agent/define/session-contract.ts");
         section();
         link(type_export [[ContextSection], [ContextSectionResolveInput], [ContextSectionScope],
             [ContextSectionState], [ContextToolTouch]] from "./agent/context/index.ts");

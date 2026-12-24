@@ -20,7 +20,7 @@
  * @module ai-agent-sdk/testkit/provider/copilot/exchange
  */
 
-import { requireRuntime } from '../../rust-runtime.ts'
+import { requireRuntime } from '../../internal/rust-runtime.ts'
 import { COPILOT_CONFORMANCE_API_TOKEN } from './exchange-config.ts'
 
 export {

@@ -48,7 +48,7 @@ publish_schema! {
         link(type_only [[AgentDefinition]] from "./definition.ts");
         link(type_only [[AgentInput], [AgentInvocationOptions], [AgentResponse], [AgentResumeSessionOptions],
             [AgentRunHandle], [AgentRuntimeLimits], [AgentSessionOptions], [AgentSessionSnapshot]] from
-            "../session-contract.ts");
+            "./session-contract.ts");
         section();
         fields(AgentSessionFields);
         section();
@@ -57,6 +57,6 @@ publish_schema! {
         link(type_export [[AgentInput], [AgentRuntimeLimits], [AgentSessionOptions],
             [AgentTeamMemberOptions], [AgentSessionSnapshot], [AgentSessionActivatedSkillSnapshot],
             [AgentResumeSessionOptions], [AgentInvocationOptions], [AgentResponse], [AgentRunHandle]] from
-            "../session-contract.ts");
+            "./session-contract.ts");
     }
 }

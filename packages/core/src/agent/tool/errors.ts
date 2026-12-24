@@ -24,7 +24,8 @@ export const TOOL_ERROR_CODES = Object.freeze({
   /** The tool exceeded its declared `timeoutMs`. */
   TIMEOUT: 'TOOL_TIMEOUT', ABORTED: 'TOOL_ABORTED', ABORTED_BEFORE_DISPATCH: 'TOOL_ABORTED_BEFORE_DISPATCH',
   /** An interceptor refused the call. */
-  DENIED: 'TOOL_DENIED', INVALID_RESULT: 'INVALID_TOOL_RESULT', FAILED: 'TOOL_FAILED', BUDGET_EXHAUSTED: 'TOOL_BUDGET_EXHAUSTED',
+  DENIED: 'TOOL_DENIED', INVALID_RESULT: 'INVALID_TOOL_RESULT', FAILED: 'TOOL_FAILED',
+  BUDGET_EXHAUSTED: 'TOOL_BUDGET_EXHAUSTED',
   /** Caller-owned durability failed before the tool side effect. */
   CHECKPOINT_FAILED: 'CHECKPOINT_FAILED', TEARDOWN_TIMEOUT: 'TOOL_TEARDOWN_TIMEOUT',
 } as const)
@@ -41,7 +42,8 @@ export class ToolError extends AgentSdkError {
   readonly disposition: ToolErrorDisposition
 
   constructor(message: string, disposition: ToolErrorDisposition, code?: string, options?: ErrorOptions)
-  constructor(message: string, disposition: ToolErrorDisposition, code: string | undefined = undefined, options?: ErrorOptions) {
+  constructor(message: string, disposition: ToolErrorDisposition, code: string | undefined = undefined,
+    options?: ErrorOptions) {
     super(message, agentGlue<string>('toolErrorCode', [code], hooks), options)
     this.name = 'ToolError'
     this.disposition = disposition
@@ -57,7 +59,9 @@ export class ToolError extends AgentSdkError {
    * @param options - optional cause.
    */
   static respondToModel(message: string, code?: string, options?: ErrorOptions): ToolError
-  static respondToModel(message: string, code: string | undefined = undefined, options?: ErrorOptions): ToolError { return new ToolError(message, 'respond-to-model', code, options) }
+  static respondToModel(message: string, code: string | undefined = undefined, options?: ErrorOptions): ToolError {
+    return new ToolError(message, 'respond-to-model', code, options)
+  }
 
   /**
    * The rare case: end the turn.
@@ -70,11 +74,15 @@ export class ToolError extends AgentSdkError {
    * @param options - optional cause.
    */
   static fatal(message: string, code?: string, options?: ErrorOptions): ToolError
-  static fatal(message: string, code: string | undefined = undefined, options?: ErrorOptions): ToolError { return new ToolError(message, 'fatal', code, options) }
+  static fatal(message: string, code: string | undefined = undefined, options?: ErrorOptions): ToolError {
+    return new ToolError(message, 'fatal', code, options)
+  }
 }
 
 const hooks = { ToolError }
-export function publicToolException(error: unknown, publicOnly?: boolean): unknown { return agentGlue('publicToolException', [error, publicOnly], hooks) }
+export function publicToolException(error: unknown, publicOnly?: boolean): unknown {
+  return agentGlue('publicToolException', [error, publicOnly], hooks)
+}
 /**
  * Read the disposition of an arbitrary thrown value.
  *
@@ -85,7 +93,9 @@ export function publicToolException(error: unknown, publicOnly?: boolean): unkno
  * @param value - the caught value.
  * @returns the disposition to apply.
  */
-export function toolErrorDisposition(value: unknown): ToolErrorDisposition { return agentGlue('toolErrorDisposition', [value], hooks) }
+export function toolErrorDisposition(value: unknown): ToolErrorDisposition {
+  return agentGlue('toolErrorDisposition', [value], hooks)
+}
 /**
  * Render only the stable code and safe message into model-visible tool content.
  *
@@ -93,9 +103,12 @@ export function toolErrorDisposition(value: unknown): ToolErrorDisposition { ret
  * interceptor wrote for the model (block feedback, replacements, images) is
  * passed through as written.
  */
-export function renderToolError(result: ToolExecutionResult, rendering: ToolErrorRendering | undefined): ToolExecutionResult {
+export function renderToolError(result: ToolExecutionResult,
+  rendering: ToolErrorRendering | undefined): ToolExecutionResult {
   return agentGlue('renderToolError', [result, rendering], hooks)
 }
-export function resolveToolErrorRendering(value: unknown): ToolErrorRendering | undefined { return agentGlue('toolErrorRendering', [value], hooks) }
+export function resolveToolErrorRendering(value: unknown): ToolErrorRendering | undefined {
+  return agentGlue('toolErrorRendering', [value], hooks)
+}
 
 installCompanionBridge(ToolError)

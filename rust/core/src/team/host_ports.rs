@@ -31,6 +31,7 @@ struct Control<'a> {
 }
 
 mod operation;
+#[cfg(feature = "js-glue")]
 pub(crate) use operation::{Route, route};
 #[derive(Deserialize)]
 struct PeerStart<'a> {

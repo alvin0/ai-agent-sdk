@@ -20,7 +20,7 @@ pub(super) fn rust_host_agent_session_options(module: &mut Module) {
         module,
         false,
         &[Binding::Type("AgentSessionSnapshot")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

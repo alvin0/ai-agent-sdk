@@ -3,7 +3,7 @@ use super::array;
 use crate::facades::{Binding::Value, Module, Parameter, link, named};
 
 pub(in crate::facades::companions) fn emit(module: &mut Module) {
-    link(module, false, &[Value("call")], "./internal/call.ts");
+    link(module, false, &[Value("call")], "./call.ts");
     let string = |name, property| ErrorParameter {
         param: Parameter::required(name, named("string")),
         property,

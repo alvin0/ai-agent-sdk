@@ -65,7 +65,7 @@ import { DEFAULT_GITHUB_API_BASE_URL, COPILOT_TOKEN_EXCHANGE_PATH } from './exch
 import type { CopilotExchangeOptions, CopilotApiToken } from './exchange-types.ts'
 export { DEFAULT_GITHUB_API_BASE_URL, COPILOT_TOKEN_EXCHANGE_PATH, COPILOT_PROVIDER_ID } from './exchange-types.ts'
 export type { CopilotExchangeOptions, CopilotApiToken, CopilotTokenCacheEntry, CopilotTokenCache, CopilotTokenCacheOptions } from './exchange-types.ts'
-import { rehydrate, requireCopilotRuntime } from './runtime.ts'
+import { rehydrate, requireCopilotRuntime } from './common/runtime.ts'
 const hooks = () => ({ AgentSdkError, rehydrate, issuerOf, copilotUrl, DEFAULT_GITHUB_API_BASE_URL, COPILOT_TOKEN_EXCHANGE_PATH })
 export const exchangeHooks: () => object = hooks
 /**

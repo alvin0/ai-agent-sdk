@@ -60,8 +60,8 @@
  * @module ai-agent-sdk/providers/copilot/catalog
  */
 
-import { copilotPolicy, requireCopilotRuntime } from './runtime.ts'
-import { copilotContext } from './runtime.ts'
+import { copilotPolicy, requireCopilotRuntime } from './common/runtime.ts'
+import { copilotContext } from './common/runtime.ts'
 import type { RuntimeModelDiscoveryContext } from '@alvin0/ai-agent-sdk-provider-http'
 import { COPILOT_BASE_URL } from './common/identity.ts'
 import { COPILOT_CATALOG_PATH } from './catalog-types.ts'

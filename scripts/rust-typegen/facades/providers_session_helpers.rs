@@ -67,7 +67,7 @@ pub(super) fn accounting(module: &mut Module) {
         module,
         false,
         &[Type("AgentRuntimeLimits"), Type("AgentSessionOptions")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

@@ -115,7 +115,7 @@ fn imports(m: &mut Module) {
     m.import(
         "import type",
         &["AgentInput", "AgentResponse"],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     m.import("import type", &["ToolChoice"], "../../contract/index.ts");
     m.import(

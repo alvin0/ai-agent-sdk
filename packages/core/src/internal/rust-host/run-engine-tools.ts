@@ -46,7 +46,8 @@ export const executionHost = {
   name(tool: ToolDefinition) { return `${tool.name}` },
   invoke(
     state: BodyState, call: ToolCallRequest,
-    tool: ToolDefinition, args: unknown, signal: AbortSignal, run: Pick<ToolRunContext, "runId" | "conversationId" | "logger"> | undefined, turn: number, step: number,
+    tool: ToolDefinition, args: unknown, signal: AbortSignal, run: Pick<ToolRunContext,
+    "runId" | "conversationId" | "logger"> | undefined, turn: number, step: number,
   ) {
     const context: ToolRunContext = {
       ...run, turn, step, callId: call.callId, toolName: call.toolName, signal,

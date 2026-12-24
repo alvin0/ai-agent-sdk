@@ -2,7 +2,7 @@
 
 import type { CopilotOAuthOptions } from './oauth-types.ts'
 import { deviceFailure } from './oauth-errors.ts'
-import { requireCopilotRuntime } from './runtime.ts'
+import { requireCopilotRuntime } from './common/runtime.ts'
 const hooks = { deviceFailure }
 export function verificationUrlOf(raw: string, options: CopilotOAuthOptions): string {
   return requireCopilotRuntime().glue('copilotSurface', ['verificationUrl', [raw, options]], hooks) as string

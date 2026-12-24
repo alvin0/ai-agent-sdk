@@ -15,7 +15,7 @@ export type {
   CodexProviderOptions,
 } from './adapter-types.ts'
 import { legacyCodexAdapter, runtimeCodexAdapter } from './adapter-build.ts'
-import { codexGlue } from './runtime.ts'
+import { codexGlue } from './common/runtime.ts'
 const hooks = { captureCodexStore, legacyCodexAdapter, runtimeCodexAdapter, defineModelProviderPlugin }
 export function codexAdapter(options: CodexRevisionedAdapterOptions): HttpModelAdapter
 export function codexAdapter(options: CodexAdapterOptions): HttpModelAdapter

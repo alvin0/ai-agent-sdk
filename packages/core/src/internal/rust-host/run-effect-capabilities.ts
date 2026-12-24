@@ -11,7 +11,8 @@ import { ToolError } from "../../agent/tool/errors.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
 
-type Task = { immediate: boolean; complete: ((value: unknown) => Completion) | undefined; reject: ((error: unknown) => Completion) | undefined }
+type Task = { immediate: boolean; complete: ((value: unknown) => Completion) | undefined;
+  reject: ((error: unknown) => Completion) | undefined }
 const host = { invokeTimedHook, modelInput, runUserInputEffect, ModelError, ToolError, deepFreeze, messageOf,
   events() {
     const events: AgentMaintenanceEvent[] = []
@@ -22,7 +23,8 @@ const host = { invokeTimedHook, modelInput, runUserInputEffect, ModelError, Tool
 export function effectCapabilities(handles: Handles, issue: (task: Task) => Completion | Promise<Completion> =
   task => effectReceipt("issue", task)) {
   const { registry, request, signal, direct, model, work, observer, timers, loggerContext } = handles
-  const port = { registry, request, signal, direct, model, work, observer, timers, loggerContext, checkpoint: undefined }
+  const port = { registry, request, signal, direct, model, work, observer, timers, loggerContext,
+    checkpoint: undefined }
   async function perform(effect: Exclude<Effect, Control>, context?: HookContext): Promise<Completion> {
     const id = effect.id
     const task = { effect, id, context, snapshot: context?.snapshot, port, handles, host,

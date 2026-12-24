@@ -21,7 +21,7 @@ pub(super) fn oauth_http(module: &mut Module) {
         module,
         false,
         &[Value("codexGlue"), Value("policy"), Value("task")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     emit_hooks(
         module,
@@ -115,7 +115,12 @@ pub(super) fn adapter_options(module: &mut Module) {
         ],
         "./adapter-types.ts",
     );
-    link(module, false, &[Value("codexGlue"), Value("policy")], "./runtime.ts");
+    link(
+        module,
+        false,
+        &[Value("codexGlue"), Value("policy")],
+        "./common/runtime.ts",
+    );
     declaration!(
         module,
         Alias {

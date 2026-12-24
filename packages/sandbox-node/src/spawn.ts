@@ -14,7 +14,7 @@
 
 import type { ConfinedArgv } from '@alvin0/ai-agent-sdk-sandbox'
 import type { ConfinedEnvOptions } from './env.ts'
-import { sandboxGlue } from './bridge.ts'
+import { sandboxGlue } from './internal/bridge.ts'
 /** The `stdio` and `env` a confined execution should be spawned with. */
 export interface SandboxSpawnOptions {
   /**

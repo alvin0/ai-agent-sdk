@@ -1,4 +1,5 @@
-type Fault = { readonly code?: string; readonly name?: string; readonly type?: string; readonly message: string; readonly handle?: number }
+type Fault = { readonly code?: string; readonly name?: string; readonly type?: string; readonly message: string;
+  readonly handle?: number }
 export type PolicyFault = Fault & { readonly name: string }
 type Effect<Payload> = (kind: string, payload: Payload) => unknown
 export type SyncPolicy = (operation: string, input: string, effect: (kind: string, payload: string) => string) => string

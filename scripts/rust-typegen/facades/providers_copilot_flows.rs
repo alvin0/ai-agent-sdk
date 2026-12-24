@@ -66,7 +66,7 @@ pub(super) fn auth(module: &mut Module) {
             Value("encodeNumber"),
             Value("requireCopilotRuntime"),
         ],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     comment(
         module,
@@ -97,7 +97,7 @@ pub(super) fn auth(module: &mut Module) {
         &[Value("defineCredentialStore")],
         "@alvin0/ai-agent-sdk-core/provider",
     );
-    link(module, false, &[Value("COPILOT_ERROR_CODES")], "./errors.ts");
+    link(module, false, &[Value("COPILOT_ERROR_CODES")], "./common/errors.ts");
     link(
         module,
         false,
@@ -379,7 +379,7 @@ pub(super) fn exchange_operation(module: &mut Module) {
         module,
         false,
         &[Value("rehydrate"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     hook_factory(
         module,
@@ -520,7 +520,7 @@ pub(super) fn no_follow(module: &mut Module) {
         module,
         false,
         &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
-        "../runtime.ts",
+        "./runtime.ts",
     );
     module.item::<HttpOperation>();
     hook_factory(
@@ -598,7 +598,7 @@ pub(super) fn oauth_poll(module: &mut Module) {
         &[Value("timerOf"), Value("notify"), Value("sleep")],
         "./oauth-support.ts",
     );
-    link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
+    link(module, false, &[Value("requireCopilotRuntime")], "./common/runtime.ts");
     hook_factory(
         module,
         &[
@@ -695,7 +695,7 @@ pub(super) fn router(module: &mut Module) {
         module,
         false,
         &[Value("copilotContext"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
@@ -801,7 +801,7 @@ pub(super) fn token(module: &mut Module) {
         module,
         false,
         &[Value("copilotEffect"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
@@ -904,7 +904,7 @@ pub(super) fn adapter_build(module: &mut Module) {
         module,
         false,
         &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,

@@ -4,7 +4,7 @@ import type { CredentialOperationOptions, SdkLogger } from '@alvin0/ai-agent-sdk
 import type { CodexAuthFile } from './auth.ts'
 import type { CapturedCodexStore } from './common/store-capture.ts'
 import type { CodexStoreSnapshot } from './oauth-types.ts'
-import { effect, requireCodexRuntime } from './runtime.ts'
+import { effect, requireCodexRuntime } from './common/runtime.ts'
 export const NEVER_ABORTED_SIGNAL: AbortSignal = new AbortController().signal
 export const NULL_LOGGER: SdkLogger = Object.freeze({
   child: () => NULL_LOGGER,

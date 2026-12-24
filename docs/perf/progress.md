@@ -2,6 +2,33 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## int58 — the checks of the repository's CI, two speed regressions (2026-12-25)
+
+```
+Base: 9ebfb3b7 (int57)   Head: int58
+Handwritten core TS: 6001 → 6360 (+359)   Files deleted: 0   Files added: 0
+Debt (primary): 521 → 545 (+24)
+Allowlist added: none   Allowlist removed: none
+```
+
+- **Why:** the CI of the repository runs checks that our gate did not run. Several failed since the earlier steps: `pnpm lint` (370 ESLint errors, 34 import cycles), `pnpm workspace:typecheck` (2 type errors), `pnpm test:packages`, the binding contracts and type checks in `rust/tests`, the format check of the type generator, and Clippy for three WASM features on their own. All pass now, and [WORKFLOW.md](WORKFLOW.md) makes them part of the gate.
+- **Core TS and debt grew:** no decision moved to TypeScript. The lint rules limit the length of a line, the size of a function and its branches, so long functions became several short ones. The debt stays below 571.
+- **Two speed regressions** found by timing before the gate:
+  - Since int57 every model step sent the complete history to JS again. The image policy took a mutable borrow of the history in each step, and this borrow resets the record of what JS already holds. agent-8x12 took 1.14× (native) and 1.22× (WASM) of its int56 time. It now borrows only when an image is dropped, and a test in `request_images.rs` checks it. The JSON of a run is back from 339 KB to 98 KB.
+  - Splitting `replayHistory` for the lint rules made history-128 about 1.2× slower. Plain loops fix it.
+  - The smoke set had no run with a long history. It now contains agent-8x12.
+- **Rule changes (reviewed separately):**
+  - `eslint.config.mjs`: no `max-params` for `rust-host/**` and three other files, whose signatures follow Rust or the published API; `core-bindings.generated.d.ts` counts as generated.
+  - `scripts/package-policy.mts`: the bindings of core are one group in the import graph.
+  - `scripts/check-runtime-boundaries.mts`: accepts exactly `.process?.getBuiltinModule?.(`.
+  - `scripts/generate-public-types.mjs`: wraps comment lines over 120 columns.
+  - `rust/tests/wasm-interface.mts`: names the 22 engine exports that `rust-host` types itself.
+- **Independent reviews (Codex, read only):** 15 and 16, 16 findings. Most were a changed read order of a caller's object after a split. 14 are fixed. 2 are kept, because the objects come from the SDK and no caller can replace them.
+- **Compared with int57:** 8,418 callback cases on native and WASM, 1,155 cases of memory and workers, 6,105 option pairs on native and WASM, and 5,742 option values. The only difference is the column number in 120 JSON error messages.
+- **Codex tokens:** 182,853 for the two reviews. The reviewer wrote the code.
+- **Gate int58:** all 28 CI checks 0; all 20 release steps 0; packed 28/28; live gpt-6-luna 63 passed, 1 failed, 3 skipped (document-input). The failed test only needs the model to write a marker; its file passed 3 of 3 repeats.
+- **Smoke (quiet, median of 3, vs int32y, native / WASM):** agent-3x4 1.38× / 1.43×, team-3 1.44× / 1.42×; every other workload ≤1.53×. Table in [STATUS.md](STATUS.md).
+
 ## int57 — logic out of generated TypeScript, callback and option parity (2026-12-25)
 
 ```

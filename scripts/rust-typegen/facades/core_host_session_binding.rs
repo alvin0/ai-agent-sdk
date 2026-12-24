@@ -152,7 +152,7 @@ pub(super) fn rust_host_agent_session_runtime_compaction(module: &mut Module) {
         module,
         false,
         &[Binding::Type("AgentInvocationOptions")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     module.item::<Decl<5>>();
     module.item::<Decl<6>>();

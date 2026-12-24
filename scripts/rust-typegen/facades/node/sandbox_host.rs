@@ -95,7 +95,7 @@ pub(super) fn sandbox_node_aliases(module: &mut Module) {
         "node:fs/promises",
     );
     link(module, false, &[Value("join")], "node:path");
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     module.item::<AliasScan>();
     module.item::<AliasScanOptions>();
     Forward {
@@ -169,7 +169,7 @@ pub(super) fn sandbox_node_local(module: &mut Module) {
         "./backends/windows.ts",
     );
     link(module, false, &[Value("findAliasedPaths")], "./aliases.ts");
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     link(module, false, &[Value("sandboxEnv")], "./env.ts");
     link(
         module,

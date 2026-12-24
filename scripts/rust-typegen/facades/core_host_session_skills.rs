@@ -32,7 +32,7 @@ pub(super) fn rust_host_agent_session_skills(module: &mut Module) {
             Binding::Type("AgentSessionActivatedSkillSnapshot"),
             Binding::Type("AgentSessionSnapshot"),
         ],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

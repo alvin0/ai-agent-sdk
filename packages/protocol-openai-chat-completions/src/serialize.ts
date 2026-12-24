@@ -4,7 +4,7 @@ import type { ProtocolRequest } from './contract.ts'
 import { modelError, type WireError } from './internal/json.ts'
 import { requireWireRuntime } from './internal/rust-runtime.ts'
 import type { ChatCompletionsDialect, WireRequest } from './wire.ts'
-import { slotPacket } from './internal/packet.ts'
+import { slotPacket } from './packet.ts'
 export function serializeChatCompletionsBody(request: ProtocolRequest, dialect: ChatCompletionsDialect): string {
   const packet = slotPacket(request, dialect, requireWireRuntime(), true)
   if (packet !== undefined) return packet

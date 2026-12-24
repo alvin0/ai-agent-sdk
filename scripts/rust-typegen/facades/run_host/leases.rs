@@ -181,7 +181,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("./run-lifecycle-admission.ts", &["AdmissionCallbacks"]),
     ("../../agent/define/session.ts", &["AgentSession"]),
     (
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
         &["AgentResponse", "AgentSessionOptions", "AgentSessionSnapshot"],
     ),
     ("../../agent/hooks/session.ts", &["SessionLifecycleTracker"]),

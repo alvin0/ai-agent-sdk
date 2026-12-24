@@ -6,7 +6,7 @@ use crate::facades::{
 use crate::render::{Argument, Declaration, Generic, Item, Member, MemberFormat, Type as TsType};
 
 pub(super) fn emit(module: &mut Module) {
-    link(module, false, &[Value("requireRuntime")], "../rust-runtime.ts");
+    link(module, false, &[Value("requireRuntime")], "../internal/rust-runtime.ts");
     link(module, false, &[Value("PROVIDER_CONFORMANCE_DEFAULTS")], "./config.ts");
     link(
         module,

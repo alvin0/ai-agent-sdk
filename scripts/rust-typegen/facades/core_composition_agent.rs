@@ -257,7 +257,7 @@ pub(in crate::facades) fn emit_composition_agent_session_config(module: &mut Mod
         module,
         false,
         &[Ty("AgentTeamMemberOptions")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,
@@ -372,7 +372,7 @@ pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Mod
         module,
         "import",
         &[("AgentRunHandle", "LegacyRunHandle", true)],
-        Some("../../agent/session-contract.ts"),
+        Some("../../agent/define/session-contract.ts"),
     );
     link(
         module,
@@ -474,7 +474,7 @@ pub(in crate::facades) fn emit_composition_agent_session_results(module: &mut Mo
         module,
         "import",
         &[("AgentRunHandle", "LegacyRunHandle", true)],
-        Some("../../agent/session-contract.ts"),
+        Some("../../agent/define/session-contract.ts"),
     );
     link(
         module,

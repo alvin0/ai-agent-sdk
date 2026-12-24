@@ -11,7 +11,8 @@ export type ProgramContextRequest = { name: string } & (
 )
 
 /** Invoke only registered user renderers. Rust retains the sections and applies the replies. */
-export function resolveProgramContexts(requests: readonly ProgramContextRequest[], tools: readonly ToolDefinition[]): ContextSectionReply[] {
+export function resolveProgramContexts(requests: readonly ProgramContextRequest[],
+  tools: readonly ToolDefinition[]): ContextSectionReply[] {
   const renderers = tools.map(tool => [tool.name, tool.experimentalProgramContext])
   return effectReceipt("programContexts", requests, renderers, deepFreeze)
 }

@@ -443,7 +443,10 @@ pub(super) const OUTPUTS: Registry = &[
     ("packages/provider-codex/src/oauth-device.ts", codex_effects::device),
     ("packages/provider-codex/src/oauth-refresh.ts", codex_effects::refresh),
     ("packages/provider-http/src/transport/bridge.ts", http_bridge::bridge),
-    ("packages/provider-copilot/src/runtime.ts", provider_copilot::runtime),
+    (
+        "packages/provider-copilot/src/common/runtime.ts",
+        provider_copilot::runtime,
+    ),
     (
         "packages/provider-codex/src/adapter-types.ts",
         codex_surface::adapter_types,
@@ -462,10 +465,10 @@ pub(super) const OUTPUTS: Registry = &[
         codex_surface::adapter_build,
     ),
     (
-        "packages/provider-codex/src/oauth-errors.ts",
+        "packages/provider-codex/src/common/oauth-errors.ts",
         codex_surface::oauth_errors,
     ),
-    ("packages/provider-codex/src/runtime.ts", codex_surface::runtime),
+    ("packages/provider-codex/src/common/runtime.ts", codex_surface::runtime),
     ("packages/provider-codex/src/usage.ts", codex_surface::usage),
     ("packages/provider-codex/src/image.ts", codex_surface::image),
     (
@@ -492,7 +495,7 @@ pub(super) const OUTPUTS: Registry = &[
         http_surface::endpoint_headers,
     ),
     (
-        "packages/provider-http/src/common/header-layers.ts",
+        "packages/provider-http/src/transport/header-layers.ts",
         http_surface::header_layers,
     ),
     (
@@ -504,7 +507,7 @@ pub(super) const OUTPUTS: Registry = &[
         http_surface::credential_refresh,
     ),
     (
-        "packages/provider-http/src/protocol/codec-marker.ts",
+        "packages/provider-http/src/transport/codec-marker.ts",
         http_surface::codec_marker,
     ),
     (
@@ -523,7 +526,7 @@ pub(super) const OUTPUTS: Registry = &[
     ),
     ("packages/provider-http/src/transport/json.ts", http_surface::json),
     (
-        "packages/provider-http/src/common/operation.ts",
+        "packages/provider-http/src/transport/operation.ts",
         http_surface::operation,
     ),
     (
@@ -541,7 +544,7 @@ pub(super) const OUTPUTS: Registry = &[
         http_more::configuration_snapshot,
     ),
     ("packages/provider-http/src/common/body-merge.ts", http_more::body_merge),
-    ("packages/provider-http/src/common/policy.ts", http_more::policy),
+    ("packages/provider-http/src/transport/policy.ts", http_more::policy),
     (
         "packages/provider-http/src/transport/http.ts",
         http_more::transport_http,
@@ -1096,7 +1099,7 @@ pub(super) const OUTPUTS: Registry = &[
         forwarders::verbatim_core_agent_memory_compaction_config,
     ),
     (
-        "packages/observability-browser/src/rust-runtime.ts",
+        "packages/observability-browser/src/internal/rust-runtime.ts",
         forwarders::verbatim_observability_browser_rust_runtime,
     ),
     (
@@ -1493,10 +1496,7 @@ pub(super) const OUTPUTS: Registry = &[
         "packages/core/src/runtime/model-metadata.ts",
         core_glue_more::model_metadata,
     ),
-    (
-        "packages/provider-codex/src/common/standalone.ts",
-        codex_more::standalone,
-    ),
+    ("packages/provider-codex/src/standalone.ts", codex_more::standalone),
     ("packages/provider-codex/src/auth.ts", codex_more::auth),
     ("packages/provider-codex/src/catalog.ts", codex_more::catalog),
     ("packages/provider-codex/src/image-tool.ts", codex_more::image_tool),
@@ -1510,7 +1510,10 @@ pub(super) const OUTPUTS: Registry = &[
         codex_more::oauth_browser,
     ),
     ("packages/provider-codex/src/usage-parse.ts", codex_more::usage_parse),
-    ("packages/provider-copilot/src/errors.ts", copilot_support::errors),
+    (
+        "packages/provider-copilot/src/common/errors.ts",
+        copilot_support::errors,
+    ),
     (
         "packages/provider-copilot/src/oauth-support.ts",
         copilot_support::oauth_support,

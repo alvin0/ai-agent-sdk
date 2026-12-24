@@ -20,7 +20,7 @@ pub(super) const OUTPUTS: Registry = &[
     ),
     ("packages/a2a/src/client/media.ts", media::link),
     (
-        "packages/protocol-openai-chat-completions/src/internal/slot-output.ts",
+        "packages/protocol-openai-chat-completions/src/slot-output.ts",
         slots::outputs,
     ),
     ("packages/code-mode-quickjs/src/worker-sync.mjs", workers::blocking),

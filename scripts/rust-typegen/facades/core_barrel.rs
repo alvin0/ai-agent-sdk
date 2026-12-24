@@ -284,7 +284,12 @@ pub(super) fn core(module: &mut Module) {
         &[Value("withApprovalPersistence"), Type("ApprovalStateStore")],
         "./agent/tool/approval.ts",
     );
-    link(module, true, &[Type("AgentInput")], "./agent/session-contract.ts");
+    link(
+        module,
+        true,
+        &[Type("AgentInput")],
+        "./agent/define/session-contract.ts",
+    );
     link(
         module,
         true,

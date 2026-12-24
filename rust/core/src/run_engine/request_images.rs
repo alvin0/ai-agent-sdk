@@ -3,6 +3,7 @@
 use super::{
     Fault,
     image_text::{Placeholder, Texts},
+    messages::Messages,
     wire::history_width,
 };
 use crate::{
@@ -51,23 +52,39 @@ pub(super) struct Requests {
 }
 
 impl Requests {
-    pub(super) fn project(&self, messages: &mut [Arc<Message>]) -> Result<(), Fault> {
+    pub(super) fn project(&self, messages: &mut Messages) -> Result<(), Fault> {
         if let Some(window) = &self.stored {
-            project_images(messages, window)?;
+            project_request(messages, window)?;
         }
         if let Some((window, totals)) = &self.limit {
-            let counts = project_images(messages, window)?;
+            let counts = project_request(messages, window)?;
             totals.lock().map_err(|_| Fault::CompletionOrder)?.add(counts);
         }
         Ok(())
     }
 }
 
+fn held(message: &Arc<Message>) -> usize {
+    message.content.iter().map(images).sum()
+}
+
+fn excess_images<'a>(messages: impl Iterator<Item = &'a Arc<Message>>, window: &Window) -> Result<usize, Fault> {
+    let latest = usize::try_from(window.latest).map_err(|_| Fault::InvalidConfig)?;
+    Ok(messages.map(held).sum::<usize>().saturating_sub(latest))
+}
+
+/// The host has the messages of the last request. A mutable borrow makes the
+/// engine send all of them again, so borrow only to drop an image.
+fn project_request(messages: &mut Messages, window: &Window) -> Result<Counts, Fault> {
+    if excess_images(messages.projected(), window)? == 0 {
+        return Ok(Counts::default());
+    }
+    project_images(messages, window)
+}
+
 /// Only a row that loses an image gets its own copy.
 pub(super) fn project_images(messages: &mut [Arc<Message>], window: &Window) -> Result<Counts, Fault> {
-    let latest = usize::try_from(window.latest).map_err(|_| Fault::InvalidConfig)?;
-    let held = |message: &Arc<Message>| message.content.iter().map(images).sum::<usize>();
-    let mut excess = messages.iter().map(held).sum::<usize>().saturating_sub(latest);
+    let mut excess = excess_images(messages.iter(), window)?;
     let mut totals = Counts::default();
     for message in messages {
         if excess == 0 {
@@ -194,7 +211,52 @@ impl Projection<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::history::image_constants::DEFAULT_IMAGE_RETENTION_PLACEHOLDER;
+    use crate::{
+        history::image_constants::DEFAULT_IMAGE_RETENTION_PLACEHOLDER,
+        run_engine::{Effect, EffectId, ModelStage},
+    };
+
+    type Checked<T> = Result<T, Box<dyn std::error::Error>>;
+
+    fn send(rows: &mut Messages, policy: &Requests) -> Checked<Value> {
+        let mut messages = rows.clone();
+        policy.project(&mut messages)?;
+        let mut effects = [Effect::Model {
+            id: EffectId(7),
+            stage: ModelStage::Standard,
+            messages,
+        }];
+        rows.publish(&mut effects);
+        Ok(serde_json::to_value(effects)?)
+    }
+
+    #[test]
+    fn only_a_dropped_image_sends_the_history_again() -> Checked<()> {
+        let image = json!({"type":"image","source":{"kind":"base64","data":"a"}});
+        let row = |id| serde_json::from_value(json!({"role":"user","content":[image],"id":id}));
+        let window = |latest| Window::new(latest, Placeholder::default());
+        let keep = |latest| -> Checked<Requests> {
+            Ok(Requests {
+                stored: Some(window(latest)?),
+                limit: Some((window(latest)?, Arc::default())),
+            })
+        };
+        for (policy, prefix) in [
+            (Requests::default(), Some(json!(1))),
+            (keep(2)?, Some(json!(1))),
+            (keep(1)?, None),
+        ] {
+            let mut rows = Messages::from(vec![row("a")?]);
+            rows.begin_projection(true);
+            send(&mut rows, &policy)?;
+            rows.push(row("b")?);
+            let next = send(&mut rows, &policy)?;
+            assert_eq!(next.pointer("/0/prefix"), prefix.as_ref());
+            let sent = next.pointer("/0/messages").and_then(Value::as_array).map(Vec::len);
+            assert_eq!(sent, Some(if prefix.is_some() { 1 } else { 2 }));
+        }
+        Ok(())
+    }
 
     fn check_projection(message: &Message, pruned: usize) -> Result<(), serde_json::Error> {
         let blocks = serde_json::to_value(&message.content)?;
@@ -212,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn retained_suffix_and_totals_across_rounds() -> Result<(), Box<dyn std::error::Error>> {
+    fn retained_suffix_and_totals_across_rounds() -> Checked<()> {
         let image = json!({"type":"image","source":{"kind":"base64","data":"a".repeat(200)}});
         let row: Message = serde_json::from_value(json!({
             "role":"user", "content":[image, {"type":"tool-result", "content":[image,
@@ -226,9 +288,9 @@ mod tests {
             };
             let text = json!({"type":"text","text":DEFAULT_IMAGE_RETENTION_PLACEHOLDER}).to_string();
             for round in 1..=3 {
-                let mut messages = [Arc::new(row.clone())];
+                let mut messages = Messages::from(vec![Arc::new(row.clone())]);
                 policy.project(&mut messages)?;
-                let [projected] = messages;
+                let projected = messages.pop().ok_or("one message")?;
                 let pruned = 4_usize.saturating_sub(usize::try_from(keep)?);
                 check_projection(&projected, pruned)?;
                 let counts = totals.lock().map_err(|_| "poisoned")?;

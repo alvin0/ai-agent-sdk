@@ -3,7 +3,7 @@
 import { grantLayers } from '@alvin0/ai-agent-sdk-sandbox'
 import type { NetworkEnforcement, NetworkMode, RunnerFailureRule, SandboxPolicy, WritableRootOptions } from '@alvin0/ai-agent-sdk-sandbox'
 import { spawnSync } from 'node:child_process'
-import { sandboxGlue } from '../bridge.ts'
+import { sandboxGlue } from '../internal/bridge.ts'
 import { nodePathResolver } from '../fs/resolver.ts'
 /** Program name; ships with macOS. */
 

@@ -7,8 +7,8 @@ import { captureCodexStore } from './common/store-capture.ts'
 import type { AnyCodexStore, CodexOAuthOptions, CodexStoreSnapshot } from './oauth-types.ts'
 import { issuerOf, clientIdOf, oauthFetch, readResponseText, readJson } from './oauth-http.ts'
 import { readStore, commitStore } from './oauth-store.ts'
-import { CodexRefreshError, requireRefreshTokens } from './oauth-errors.ts'
-import { codexGlue, policy, task } from './runtime.ts'
+import { CodexRefreshError, requireRefreshTokens } from './common/oauth-errors.ts'
+import { codexGlue, policy, task } from './common/runtime.ts'
 /** Internal runtime path that preserves the caller's bound credential logger. */
 export async function refreshCodexTokensWithOperation(store: AnyCodexStore, options: CodexOAuthOptions, operation: RefreshOperation['operation'], initial?: CodexStoreSnapshot): Promise<CodexTokens> {
   return codexGlue('codexRefreshWithOperation', [[store, options, operation, initial]], hooks)

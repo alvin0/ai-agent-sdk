@@ -121,7 +121,8 @@ function readReply(value: Message | Task): string {
     const hasText = (part: (typeof parts)[number]) => part.content.value.length > 0
     const history = last && !artifacts.some(entry => entry.parts.some(hasText)) && !parts.some(hasText)
       ? [{ role: Role.ROLE_AGENT, parts: readParts(last.parts) }] : []
-    return JSON.stringify({ status: { state, message: { parts } }, artifacts, history, contextId: value.contextId, id: value.id })
+    return JSON.stringify({ status: { state, message: { parts } }, artifacts, history, contextId: value.contextId,
+      id: value.id })
   }
   const role = value.role
   const parts = value.parts.map(part => part.content?.$case === 'text' ? part.content.value : null)
@@ -144,6 +145,15 @@ function receive<T>(pending: Promise<T>, signal?: AbortSignal, fallback = true) 
   })
 }
 
+/** Undefined SDK properties are absent in the JSON frame. */
+function restoreAbsentFields({ message, configuration }: Request, senderAgentId: unknown): void {
+  if (message) {
+    for (const part of message.parts) part.metadata = undefined
+    if (message.metadata) message.metadata['senderAgentId'] = senderAgentId
+  }
+  if (configuration) configuration.taskPushNotificationConfig = undefined
+}
+
 export function prepareUnary(link: { client: import('@a2a-js/sdk/client').Client }, options: Options,
   plan: UnaryPlan, logged: (input: LinkInput) => Promise<LinkResult>) {
   async function send(input: LinkInput) {
@@ -154,12 +164,7 @@ export function prepareUnary(link: { client: import('@a2a-js/sdk/client').Client
       const context = plan.reserve(key, Date.now())
       const [message, settings] = captureLinkInput(input, options)
       const request = JSON.parse(plan.frame(JSON.stringify([message, JSON.parse(context), settings]))) as Request
-      // Undefined SDK properties are absent in the JSON frame.
-      if (request.message) {
-        for (const part of request.message.parts) part.metadata = undefined
-        if (request.message.metadata) request.message.metadata['senderAgentId'] = message.senderAgentId
-      }
-      if (request.configuration) request.configuration.taskPushNotificationConfig = undefined
+      restoreAbsentFields(request, message.senderAgentId)
       const controller = new AbortController()
       const parent = input.signal
       const signal = parent === undefined ? controller.signal : AbortSignal.any([parent, controller.signal])
@@ -168,7 +173,8 @@ export function prepareUnary(link: { client: import('@a2a-js/sdk/client').Client
         expire?.(controller.signal.reason)
       }, plan.timeout)
       timer.unref?.()
-      const requestOptions = options.serviceParameters === undefined ? { signal } : { signal, serviceParameters: options.serviceParameters }
+      const requestOptions = options.serviceParameters === undefined ? { signal }
+        : { signal, serviceParameters: options.serviceParameters }
       signal.throwIfAborted()
       if (plan.stream) {
         const { maxStreamEvents, maxStreamBytes, teardownTimeoutMs } = plan.stream

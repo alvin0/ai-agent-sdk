@@ -1,5 +1,6 @@
 import type { ObservationEvent } from '../../observation/index.ts'
-import { hasStableDeliveryPrivacy, sanitizeObservationEvent, usesDefaultEventSerializer } from '../../observation/privacy.ts'
+import { hasStableDeliveryPrivacy, sanitizeObservationEvent,
+  usesDefaultEventSerializer } from '../../observation/privacy.ts'
 import { requireRustRuntime } from '../../internal/rust-runtime/index.ts'
 import { DeliveryDataError } from './data.ts'
 import { isRuntimeResource, type RuntimeObservationResource } from './resource.ts'
@@ -16,11 +17,13 @@ export function preparedEventBytes(event: ObservationEvent): number {
 }
 
 export function reusablePreparedEventBytes(event: ObservationEvent): number | undefined {
-  return requireRustRuntime().coreJsGlue('terminalAccounting', ['reusableEventBytes', hooks, event]) as number | undefined
+  return requireRustRuntime().coreJsGlue('terminalAccounting', ['reusableEventBytes', hooks, event]) as number
+    | undefined
 }
 
 export function prepareDeliveryEvent(
   input: ObservationEvent, resource: RuntimeObservationResource, content?: 'none' | 'metadata',
 ): ObservationEvent {
-  return requireRustRuntime().coreJsGlue('terminalAccounting', ['prepareEvent', hooks, input, resource, content]) as ObservationEvent
+  return requireRustRuntime().coreJsGlue('terminalAccounting', ['prepareEvent', hooks, input, resource,
+    content]) as ObservationEvent
 }

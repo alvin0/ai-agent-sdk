@@ -4,7 +4,7 @@ import type { ChatCompletionsDialect } from '@alvin0/ai-agent-sdk-protocol-opena
 import type { ResponsesDialect } from '@alvin0/ai-agent-sdk-protocol-responses'
 import { defineWireProtocol, type ProtocolRequest, type ProtocolSseEvent, type ProtocolStreamChunk, type RuntimeWireProtocol } from '@alvin0/ai-agent-sdk-provider-http'
 import type { CopilotEndpointDecision, CopilotEndpointRouter } from './router.ts'
-import { requireCopilotRuntime } from './runtime.ts'
+import { requireCopilotRuntime } from './common/runtime.ts'
 /** Protocol id the HTTP layer reports for every Copilot request. */
 export const COPILOT_DUAL_PROTOCOL_ID = 'copilot-dual'
 

@@ -8,7 +8,8 @@ import type { dispatchToolCall } from '@alvin0/ai-agent-sdk-core/tools'
 type Dispatch = typeof dispatchToolCall
 type Request = Parameters<Dispatch>[0]
 type Setup = Pick<Request, 'catalog' | 'defaultTimeoutMs' | 'teardownTimeoutMs' | 'approvals' | 'interceptors'>
-type Prepared = (call: Request['call'], signal: Request['signal'], position: Request['position']) => ReturnType<Dispatch>
+type Prepared = (call: Request['call'], signal: Request['signal'],
+  position: Request['position']) => ReturnType<Dispatch>
 type Prepare = (options: Setup) => Prepared
 type ServerInvoke = (call: Request['call'], signal: Request['signal']) => ReturnType<Dispatch>
 const prepareServer = Symbol.for('@alvin0/ai-agent-sdk/prepare-server-tool')
@@ -17,6 +18,7 @@ const prepareSingle = Symbol.for('@alvin0/ai-agent-sdk/prepare-single-tool')
 // An owner is one server configuration, never the global dispatch function.
 // Retain neither a call, its position nor a cancellation signal. The catalog
 // is a live reference. Core owns policy delegation and catalog lookups.
+// Every field of a request is read once.
 type Hooks = {
   dispatchToolCall: Dispatch
   dispatchPrepared?: (catalog: Setup['catalog'], call: Request['call'], signal: Request['signal'],
@@ -24,6 +26,11 @@ type Hooks = {
     options: Pick<Setup, 'approvals' | 'interceptors'>, turn: number, step: number) => ReturnType<Dispatch>
 }
 const servers = new WeakMap<object, Hooks>()
+const settings = ['defaultTimeoutMs', 'teardownTimeoutMs', 'approvals', 'interceptors'] as const
+type Wanted = { [Key in keyof Setup]: Setup[Key] | undefined }
+
+const sameSetup = (setup: Setup, wanted: Wanted) => setup.catalog === wanted.catalog
+  && settings.every(key => setup[key] === wanted[key])
 
 export function toolHooks(owner: object, hooks: Hooks): Hooks {
   const previous = servers.get(owner)
@@ -36,16 +43,11 @@ export function toolHooks(owner: object, hooks: Hooks): Hooks {
   // logging path) must never silently substitute the server position.
   function cache<T>(create: (options: Setup) => T) {
     let current: { setup: Setup; invoke: T } | undefined
-    return (catalog: Setup['catalog'], defaultTimeoutMs: Setup['defaultTimeoutMs'],
-      teardownTimeoutMs: Setup['teardownTimeoutMs'], approvals: Setup['approvals'], interceptors: Setup['interceptors']) => {
-      const setup = current?.setup
-      if (current && setup && setup.catalog === catalog && setup.defaultTimeoutMs === defaultTimeoutMs &&
-        setup.teardownTimeoutMs === teardownTimeoutMs && setup.approvals === approvals && setup.interceptors === interceptors)
-        return current.invoke
-      const next = { catalog, ...(defaultTimeoutMs !== undefined && { defaultTimeoutMs }),
-        ...(teardownTimeoutMs !== undefined && { teardownTimeoutMs }), ...(approvals !== undefined && { approvals }),
-        ...(interceptors !== undefined && { interceptors }) }
-      current = { setup: next, invoke: create.call(dispatch, next) }
+    return (wanted: Wanted) => {
+      if (current && sameSetup(current.setup, wanted)) return current.invoke
+      const setup = { catalog: wanted.catalog } as Setup
+      for (const key of settings) if (wanted[key] !== undefined) Object.assign(setup, { [key]: wanted[key] })
+      current = { setup, invoke: create.call(dispatch, setup) }
       return current.invoke
     }
   }
@@ -55,17 +57,18 @@ export function toolHooks(owner: object, hooks: Hooks): Hooks {
     ...hooks,
     dispatchToolCall(request: Request) {
       const { catalog, defaultTimeoutMs, teardownTimeoutMs, approvals, interceptors } = request
-      return prepared(catalog, defaultTimeoutMs, teardownTimeoutMs, approvals, interceptors)(
+      return prepared({ catalog, defaultTimeoutMs, teardownTimeoutMs, approvals, interceptors })(
         request.call, request.signal, request.position)
     },
     dispatchPrepared(catalog: Setup['catalog'], call: Request['call'], signal: Request['signal'],
       limits: { operationTimeoutMs: number; teardownTimeoutMs: number },
       options: Pick<Setup, 'approvals' | 'interceptors'>, turn: number, step: number) {
-      const { operationTimeoutMs, teardownTimeoutMs } = limits
-      const approvals = options.approvals === undefined ? undefined : options.approvals
-      const interceptors = options.interceptors === undefined ? undefined : options.interceptors
-      if (fixed) return fixed(catalog, operationTimeoutMs, teardownTimeoutMs, approvals, interceptors)(call, signal)
-      return prepared(catalog, operationTimeoutMs, teardownTimeoutMs, approvals, interceptors)(call, signal, { turn, step })
+      // A caller's getter is read twice when it gives a value, like in the published SDK.
+      const wanted = { catalog, defaultTimeoutMs: limits.operationTimeoutMs,
+        teardownTimeoutMs: limits.teardownTimeoutMs,
+        approvals: options.approvals === undefined ? undefined : options.approvals,
+        interceptors: options.interceptors === undefined ? undefined : options.interceptors }
+      return fixed ? fixed(wanted)(call, signal) : prepared(wanted)(call, signal, { turn, step })
     },
   }
   servers.set(owner, bound)
@@ -121,15 +124,18 @@ export async function toolEffect(operation: string,
     const controller = new AbortController()
     const signal = AbortSignal.any([parent, controller.signal])
     const timer = setTimeout(() =>
-      controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), limits.operationTimeoutMs)
-    timer.unref?.()
+      controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')),
+      limits.operationTimeoutMs)
+    ;(timer as unknown as { unref?(): void }).unref?.()
     const dispose = () => clearTimeout(timer)
     signal.addEventListener('abort', dispose, { once: true })
     let result: Awaited<ReturnType<Dispatch>>
     try {
       signal.throwIfAborted()
-      const call = { callId: ToolCallId(MCP_TOOL_CALL.prefix + String(context.mcpReq.id)), toolName, rawArguments: JSON.stringify(input) }
-      result = await hooks.dispatchPrepared(catalog, call, signal, limits, options, MCP_TOOL_CALL.turn, MCP_TOOL_CALL.step)
+      const call = { callId: ToolCallId(MCP_TOOL_CALL.prefix + String(context.mcpReq.id)), toolName,
+        rawArguments: JSON.stringify(input) }
+      result = await hooks.dispatchPrepared(catalog, call, signal, limits, options, MCP_TOOL_CALL.turn,
+        MCP_TOOL_CALL.step)
     } finally {
       dispose()
       signal.removeEventListener('abort', dispose)

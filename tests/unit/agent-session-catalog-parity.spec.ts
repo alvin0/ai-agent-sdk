@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { defineAgent } from '../../packages/core/src/agent/define/definition.ts'
-import type { AgentSessionTeamPort } from '../../packages/core/src/agent/session-contract.ts'
+import type { AgentSessionTeamPort } from '../../packages/core/src/agent/define/session-contract.ts'
 import { defineSkill } from '../../packages/core/src/agent/skill/index.ts'
 import { defineTool } from '../../packages/core/src/agent/tool/definition.ts'
 import { ModelRegistry } from '../../packages/core/src/runtime/registry.ts'

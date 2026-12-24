@@ -4,7 +4,7 @@ import { requireCompositionRuntime } from '../../internal/rust-host/composition.
 import { codeModeSourceIds } from '../../agent/tool/program-grant.ts'
 import { managedLifecycleOptions } from '../../agent/hooks/session.ts'
 import { configureRuntimeSessionModel, type AgentSession } from '../../agent/define/session.ts'
-import type { AgentTeamMemberOptions } from '../../agent/session-contract.ts'
+import type { AgentTeamMemberOptions } from '../../agent/define/session-contract.ts'
 import { snapshotToolSources } from '../tool-source/snapshot.ts'
 import { assertCapabilityIdentityNamespace } from '../identity/error.ts'
 import { assertAgentIdentitySnapshot } from '../identity/agent.ts'

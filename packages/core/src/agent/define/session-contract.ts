@@ -1,31 +1,31 @@
 // @generated from rust/core/src/public_types by scripts/generate-public-types.mjs
 
-import type { ExperimentalCodeModeScope } from './tool/code-mode.ts'
-import type { ExperimentalProgramGrant } from './tool/nested.ts'
-import type { ApprovalBroker } from './tool/approval.ts'
-import type { ToolDefinition } from './tool/definition.ts'
-import type { ToolInterceptor } from './tool/pipeline-contract.ts'
-import type { SpillStore, ToolOutputOverflowPolicy } from './tool/output-budget.ts'
-import type { ContextSection } from './context/types.ts'
-import { type ToolCatalog } from './tool/registry.ts'
-import { History, type HistoryLimits, type HistorySnapshot } from './history/history.ts'
-import type { TurnHooks } from './loop/types.ts'
-import { type AgentCompactionOptions } from './memory/compaction-config.ts'
-import { AgentMemory, type AgentMemorySnapshot } from './memory/memory.ts'
-import { type AgentRunEvent, type AgentRunOutcome } from './mode/run-agent.ts'
-import type { UserInputBroker } from './mode/user-input.ts'
-import type { Message, UserMessage } from '../message/index.ts'
-import type { ModelRegistry } from '../runtime/index.ts'
-import type { ObservationPort, ObservationResource } from '../observation/index.ts'
-import type { SpanId, TraceId } from './trace/trace.ts'
-import type { RunLedgerLimits, UsagePolicy } from './accounting/report.ts'
-import type { RunReport } from './accounting/delivery-types.ts'
-import type { ImageRetentionOptions } from './history/image-retention.ts'
-import type { ToolErrorRendering } from './tool/errors.ts'
-import type { SkillDiagnosticObserver } from './skill/catalog-diagnostics.ts'
-import { type SkillResourceBase, type SkillSource } from './skill/index.ts'
-import type { AgentSession } from './define/session.ts'
-import type { JsonValue } from '../primitives/index.ts'
+import type { ExperimentalCodeModeScope } from '../tool/code-mode.ts'
+import type { ExperimentalProgramGrant } from '../tool/nested.ts'
+import type { ApprovalBroker } from '../tool/approval.ts'
+import type { ToolDefinition } from '../tool/definition.ts'
+import type { ToolInterceptor } from '../tool/pipeline-contract.ts'
+import type { SpillStore, ToolOutputOverflowPolicy } from '../tool/output-budget.ts'
+import type { ContextSection } from '../context/types.ts'
+import { type ToolCatalog } from '../tool/registry.ts'
+import { History, type HistoryLimits, type HistorySnapshot } from '../history/history.ts'
+import type { TurnHooks } from '../loop/types.ts'
+import { type AgentCompactionOptions } from '../memory/compaction-config.ts'
+import { AgentMemory, type AgentMemorySnapshot } from '../memory/memory.ts'
+import { type AgentRunEvent, type AgentRunOutcome } from '../mode/run-agent.ts'
+import type { UserInputBroker } from '../mode/user-input.ts'
+import type { Message, UserMessage } from '../../message/index.ts'
+import type { ModelRegistry } from '../../runtime/index.ts'
+import type { ObservationPort, ObservationResource } from '../../observation/index.ts'
+import type { SpanId, TraceId } from '../trace/trace.ts'
+import type { RunLedgerLimits, UsagePolicy } from '../accounting/report.ts'
+import type { RunReport } from '../accounting/delivery-types.ts'
+import type { ImageRetentionOptions } from '../history/image-retention.ts'
+import type { ToolErrorRendering } from '../tool/errors.ts'
+import type { SkillDiagnosticObserver } from '../skill/catalog-diagnostics.ts'
+import { type SkillResourceBase, type SkillSource } from '../skill/index.ts'
+import type { AgentSession } from './session.ts'
+import type { JsonValue } from '../../primitives/index.ts'
 
 export type AgentInput = string | UserMessage
 
@@ -175,7 +175,7 @@ export interface AgentSessionOptions {
   readonly contextSections?: readonly ContextSection[];
   readonly hooks?: TurnHooks;
   readonly onEvent?: (event: AgentRunEvent) => void | Promise<void>;
-  readonly lifecycleHooks?: import('../internal/rust-host/agent-hook-registry.ts').LifecycleHooksConfig;
+  readonly lifecycleHooks?: import('../../internal/rust-host/agent-hook-registry.ts').LifecycleHooksConfig;
   /** Pluggable delivery backend for canonical run/model/tool observations. */
   readonly observation?: ObservationPort;
   /** Deployment metadata attached to every canonical observation event. */
@@ -279,7 +279,7 @@ export interface AgentInvocationOptions {
   };
   /** Output ceiling for this run only. */
   readonly maxTokens?: number;
-  readonly outputFormat?: import('../contract/index.ts').ModelOutputFormat;
+  readonly outputFormat?: import('../../contract/index.ts').ModelOutputFormat;
   readonly validateOutput?: (value: unknown) => void;
   /** strict rejects text-only models with images; project permits lossy conversion. */
   readonly imagePolicy?: 'strict' | 'project';

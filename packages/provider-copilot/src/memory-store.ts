@@ -13,5 +13,6 @@ interface StoreTemplate {
 export function materializeMemoryStore(this: unknown, template: StoreTemplate, file: unknown, runner: unknown) {
   const { kind, apiVersion, id, label, revision, read, commit } = template
   const state = { file, revision, hooks: this, runner }
-  return Object.freeze({ kind, apiVersion, id, label, read: read.bind(undefined, state), commit: commit.bind(undefined, state) })
+  return Object.freeze({ kind, apiVersion, id, label, read: read.bind(undefined, state),
+    commit: commit.bind(undefined, state) })
 }

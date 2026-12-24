@@ -37,7 +37,12 @@ pub(super) fn embedding(module: &mut Module) {
         ],
         "@alvin0/ai-agent-sdk-core/embedding",
     );
-    link(module, false, &[Value("requireRuntime")], "../../rust-runtime.ts");
+    link(
+        module,
+        false,
+        &[Value("requireRuntime")],
+        "../../internal/rust-runtime.ts",
+    );
     link(
         module,
         false,

@@ -11,7 +11,7 @@
 
 import type { SandboxEnforcement } from '@alvin0/ai-agent-sdk-sandbox'
 import { probeRunner, type RunnerId } from './select.ts'
-import { sandboxGlue } from './bridge.ts'
+import { sandboxGlue } from './internal/bridge.ts'
 /** What the host can and cannot do, and what to install to change that. */
 export interface SandboxDependencyReport {
   readonly platform: string;

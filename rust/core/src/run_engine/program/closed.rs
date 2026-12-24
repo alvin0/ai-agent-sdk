@@ -7,6 +7,7 @@ use crate::{
 
 /// Why the port is closed. The host knows whether the program returned.
 pub(crate) enum Closed {
+    #[cfg(feature = "js-glue")]
     Ended,
     Cancelled,
 }
@@ -14,6 +15,7 @@ pub(crate) enum Closed {
 impl Closed {
     pub(crate) const fn refusal(&self) -> (&'static str, &'static str) {
         let message = match self {
+            #[cfg(feature = "js-glue")]
             Self::Ended => "the program has ended",
             Self::Cancelled => "the program was cancelled",
         };

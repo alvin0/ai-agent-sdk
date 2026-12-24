@@ -3,7 +3,7 @@
 import { deepFreeze } from '@alvin0/ai-agent-sdk-core'
 import type { ObservationDeliveryAck, ObservationDeliveryBatch } from '@alvin0/ai-agent-sdk-core/observability'
 import { NODE_OBSERVATION_ERROR_CODES, NodeObservationError } from '../common/errors.ts'
-import { requireRuntime } from '../rust-runtime.ts'
+import { requireRuntime } from '../internal/rust-runtime.ts'
 import type { CapturedRuntimeItem } from './runtime-frame.ts'
 export interface CapturedRuntimeBatch {
   readonly batchId: string

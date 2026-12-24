@@ -10,7 +10,8 @@ import { runStamp } from "./run-engine-effects.ts"
 type Reply<T> = { Ok: T } | { Err: TeamFault }
 
 type TaskHook = { member: number; wave: Wave; payload: Payload }
-type TaskCapability = { hooks: AdmissionCallbacks | undefined; conversationId: string; agentId?: string; agentType?: string }
+type TaskCapability = { hooks: AdmissionCallbacks | undefined; conversationId: string; agentId?: string;
+  agentType?: string }
 
 export function taskBoardPort(
   send: (input: unknown) => unknown, closed: AbortSignal, capability: (member: number) => TaskCapability,
@@ -23,7 +24,8 @@ export function taskBoardPort(
   }
   async function apply(actor: string, create: boolean, input: unknown, signal: AbortSignal) {
     signal?.throwIfAborted()
-    const result = command<TaskHook | Record<string, JsonValue>>({ kind: "change", actor, create, input, stamp: runStamp() })
+    const result = command<TaskHook | Record<string,
+      JsonValue>>({ kind: "change", actor, create, input, stamp: runStamp() })
     if (!("wave" in result)) return result
     const { wave, member, payload } = result as TaskHook
     let reply
@@ -55,7 +57,8 @@ export function taskBoardPort(
     snapshot: () => command({ kind: "snapshot" }),
     list: (input?: unknown) => command({ kind: "list", input }),
     create: (actor: string, input: CreateCollaborationTask, signal?: AbortSignal) => change(actor, true, input, signal),
-    update: (actor: string, input: UpdateCollaborationTask, signal?: AbortSignal) => change(actor, false, input, signal),
+    update: (actor: string, input: UpdateCollaborationTask, signal?: AbortSignal) => change(actor, false, input,
+      signal),
   })
   return { command, board, change }
 }

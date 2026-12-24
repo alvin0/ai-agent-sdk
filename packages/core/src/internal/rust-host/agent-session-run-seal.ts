@@ -4,7 +4,7 @@ import type { RunLedger } from '../../agent/accounting/ledger.ts'
 import type { RunEventBuffer } from '../../agent/accounting/event-buffer.ts'
 import type { RunReport, ToolSourceRunReference } from '../../agent/accounting/delivery-types.ts'
 import type { AgentRunEvent } from '../../agent/mode/run-agent.ts'
-import type { AgentResponse } from '../../agent/session-contract.ts'
+import type { AgentResponse } from '../../agent/define/session-contract.ts'
 import type { Deferred } from './agent-session-common.ts'
 import type { RuntimeLeaseState } from '../rust-runtime/index.ts'
 interface RuntimeRunSealInput {

@@ -6,7 +6,8 @@ import { requireA2ARustRuntime } from '../internal/rust-runtime/index.ts'
 type RpcError = Parameters<typeof fromJsonRpcErrorResponse>[0]
 const hooks = {
   SendMessageResponse, StreamResponse,
-  fromJsonRpcErrorResponse: fromJsonRpcErrorResponse as (response: RpcError) => ReturnType<typeof fromJsonRpcErrorResponse>,
+  fromJsonRpcErrorResponse: fromJsonRpcErrorResponse as (
+    response: RpcError) => ReturnType<typeof fromJsonRpcErrorResponse>,
   loadCodec: () => import('@a2a-js/sdk'),
   asyncGenerator: async function* () {},
 }
@@ -18,6 +19,7 @@ export class RustJsonRpcFactory extends JsonRpcTransportFactory {
   }
 
   override async create(url: string, card: AgentCard): Promise<Transport> {
-    return requireA2ARustRuntime().a2aLinkJs('rpcTransport', [super.create(url, card), url, this.fetchImpl], hooks) as Promise<Transport>
+    return requireA2ARustRuntime().a2aLinkJs('rpcTransport', [super.create(url, card), url, this.fetchImpl],
+      hooks) as Promise<Transport>
   }
 }

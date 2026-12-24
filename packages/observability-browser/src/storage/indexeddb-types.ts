@@ -7,7 +7,8 @@ export const BROWSER_OBSERVATION_ERROR_CODES = Object.freeze({
 
 // BEGIN @generated public types
 
-export type BrowserObservationErrorCode = typeof BROWSER_OBSERVATION_ERROR_CODES[keyof typeof BROWSER_OBSERVATION_ERROR_CODES]
+export type BrowserObservationErrorCode =
+  typeof BROWSER_OBSERVATION_ERROR_CODES[keyof typeof BROWSER_OBSERVATION_ERROR_CODES]
 // END @generated public types
 
 export class BrowserObservationError extends Error {

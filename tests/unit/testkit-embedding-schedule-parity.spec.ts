@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { requireRuntime } from '../../packages/testkit/src/rust-runtime.ts'
+import { requireRuntime } from '../../packages/testkit/src/internal/rust-runtime.ts'
 import fixture from '../fixtures/parity/testkit/embedding-schedule.json'
 
 it.each(fixture)('replays the TypeScript embedding schedule with failure=$failing', async record => {

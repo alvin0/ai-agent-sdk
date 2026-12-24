@@ -231,7 +231,7 @@ pub(super) fn emit(m: &mut Module) {
     m.import(
         "import type",
         &["AgentInvocationOptions"],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     m.import("import type", &["AgentSession"], "../../agent/define/session.ts");
     m.import(

@@ -17,6 +17,18 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} failed (${result.status ?? result.signal})`)
 }
 
+/** Break a long declaration of a section after a comma or an equals sign, or before a bar. */
+function wrapDeclaration(line) {
+  const limit = 120
+  if (line.length <= limit) return line
+  const comma = line.lastIndexOf(', ', limit - 1) + 1
+  const bar = line.lastIndexOf(' | ', limit)
+  const point = Math.max(comma, bar) > 40 ? Math.max(comma, bar) : line.indexOf(' = ') + 2
+  if (point < 2) return line
+  const indent = line.match(/^ */)[0] + '  '
+  return line.slice(0, point) + '\n' + wrapDeclaration(indent + line.slice(point + 1))
+}
+
 function replaceSections(source, generated, path) {
   const sections = generated.split('// @generated section boundary\n')
   let offset = 0
@@ -28,7 +40,7 @@ function replaceSections(source, generated, path) {
     if (start < 0 || stop < start || (next !== -1 && next < stop)) {
       throw new Error(`Unbalanced generated public-type section in ${path}`)
     }
-    result += source.slice(offset, start + begin.length) + section.trimEnd() + '\n' + end
+    result += source.slice(offset, start + begin.length) + section.trimEnd().split('\n').map(wrapDeclaration).join('\n') + '\n' + end
     offset = stop + end.length
   }
   if (source.indexOf(begin, offset) !== -1 || source.indexOf(end, offset) !== -1) {

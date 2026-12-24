@@ -3,9 +3,9 @@
 import { defineTool, ToolError } from '@alvin0/ai-agent-sdk-core/tools'
 import { generateCodexImage } from './image.ts'
 import { CodexImageError } from './image-response.ts'
-import { CodexRefreshError } from './oauth-errors.ts'
+import { CodexRefreshError } from './common/oauth-errors.ts'
 import type { CodexImageOptions } from './image-types.ts'
-import { requireCodexRuntime } from './runtime.ts'
+import { requireCodexRuntime } from './common/runtime.ts'
 interface ImageArgs { prompt: string }
 const hooks = () => ({ generateCodexImage, ToolError, CodexImageError, CodexRefreshError })
 /** Opt-in host tool. Configure the image model and credentials outside model-controlled arguments. */

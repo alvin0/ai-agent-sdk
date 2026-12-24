@@ -6,7 +6,7 @@ import { systemRandomId } from '../../platform/adapter.ts'
 import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import { ToolRegistry, type ToolCatalog } from '../../agent/tool/registry.ts'
 import { createTextMessage, freezeMessage, type Message, type UserMessage } from '../../message/index.ts'
-import { type AgentInput } from '../../agent/session-contract.ts'
+import { type AgentInput } from '../../agent/define/session-contract.ts'
 export { messageOf, errorCodeOf } from '../../errors/thrown-value.ts'
 const hooks = () => ({ agentPolicy, systemRandomId, ToolRegistry, createTextMessage, freezeMessage })
 export function conversationId(value: string | undefined): string {

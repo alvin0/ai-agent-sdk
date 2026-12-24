@@ -95,7 +95,7 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
         module,
         false,
         &[Value("configuredMethods")],
-        "../protocol/codec-marker.ts",
+        "../transport/codec-marker.ts",
     );
     link(
         module,
@@ -107,7 +107,7 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
         module,
         false,
         &[Value("mergeHeaderLayers")],
-        "../common/header-layers.ts",
+        "../transport/header-layers.ts",
     );
     emit_hooks(
         module,

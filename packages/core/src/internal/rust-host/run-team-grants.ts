@@ -4,27 +4,33 @@ import type { TeamEngine } from './run-ports.ts'
 import { decodeTeamControls } from './run-team-catalog.ts'
 import type { TeamControlKind } from './run-team-catalog.ts'
 import type { JsonValue } from '../../primitives/index.ts'
-export type Wait = (targets: readonly number[], timing: number | null, signal: AbortSignal) => Promise<void | ControlWake>
+export type Wait = (targets: readonly number[], timing: number | null, signal: AbortSignal) => Promise<void
+  | ControlWake>
 type UserWait = NonNullable<Parameters<AgentTeam['toolsFor']>[2]>
-type Run = (member: number, tool: TeamControlKind, args: unknown, signal: AbortSignal, wait: Wait, full?: boolean) => Promise<JsonValue>
+type Run = (member: number, tool: TeamControlKind, args: unknown, signal: AbortSignal, wait: Wait,
+  full?: boolean) => Promise<JsonValue>
 function grant(access?: string) {
   return agentPolicy<{ full: boolean; reporting: boolean }>("teamPortFacadeGrant", { access })
 }
-export function controlGrants(engine: TeamEngine, address: (name: string) => number, local: Wait, external: (callback: UserWait) => Wait,
+export function controlGrants(engine: TeamEngine, address: (name: string) => number, local: Wait,
+  external: (callback: UserWait) => Wait,
   run: Run, attached: (id: number) => boolean, parser: () => Parameters<typeof decodeTeamControls>[3]) {
   const toolsFor: AgentTeam['toolsFor'] = (sender, access, whenIdle) => {
     const member = address(sender)
     const wait = whenIdle === undefined ? local : external(whenIdle)
     const { full } = grant(access)
-    return decodeTeamControls(engine.controlCatalog(member, full), (tool, args, signal) => run(member, tool, args, signal, wait, full))
+    return decodeTeamControls(engine.controlCatalog(member, full), (tool, args, signal) => run(member, tool, args,
+      signal, wait, full))
   }
   const sessionTools = (sender: string, access?: 'full' | 'reporting') => {
     const member = address(sender)
-    return decodeTeamControls(engine.controlCatalog(member, undefined, grant(access).reporting), (tool, args, signal) => run(member, tool, args, signal, local))
+    return decodeTeamControls(engine.controlCatalog(member, undefined, grant(access).reporting),
+      (tool, args, signal) => run(member, tool, args, signal, local))
   }
   const collaborationTools = (sender: string, access?: 'full' | 'reporting') => {
     const member = address(sender)
-    return decodeTeamControls(engine.controlCatalog(member, undefined, grant(access).reporting), async (tool, args, signal) => {
+    return decodeTeamControls(engine.controlCatalog(member, undefined, grant(access).reporting),
+      async (tool, args, signal) => {
       agentPolicy("teamPortFacadeAttached", { member, attached: attached(member) })
       return run(member, tool, args, signal, local)
     }, undefined, parser())
@@ -39,7 +45,8 @@ import { runStamp } from "./run-engine-effects.ts"
 export type ControlWake = "interrupted" | "timedOut"
 export type ControlStep = Boundary<JsonValue, TeamFault>
 export function teamControlEffects(engine: TeamEngine, publish: (encoded: string) => ControlStep,
-  cancel?: (member: number) => Promise<void>, prepare?: (targets: readonly number[], signal: AbortSignal) => Promise<void>): Run {
+  cancel?: (member: number) => Promise<void>,
+  prepare?: (targets: readonly number[], signal: AbortSignal) => Promise<void>): Run {
   return (member, tool, args, signal, wait, publicTools) => {
     try {
       const entry = signal.aborted ? agentPolicy<string>("teamPortAbort", tool) : undefined

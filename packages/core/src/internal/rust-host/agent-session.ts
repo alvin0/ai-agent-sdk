@@ -3,7 +3,7 @@
 import { requireRustRuntime } from '../rust-runtime/index.ts'
 import { agentDefinitionTask } from './agent-definition-task.ts'
 import type { AgentSession } from '../../agent/define/session.ts'
-import type { AgentInput, AgentInvocationOptions, AgentSessionOptions, AgentResumeSessionOptions, AgentRunHandle } from '../../agent/session-contract.ts'
+import type { AgentInput, AgentInvocationOptions, AgentSessionOptions, AgentResumeSessionOptions, AgentRunHandle } from '../../agent/define/session-contract.ts'
 import { SessionLifecycle } from '../../agent/hooks/session.ts'
 import { modelToolCatalog, validateNativeGrants } from '../../agent/tool/program-exposure.ts'
 import { agentPolicy } from './agent-policy.ts'

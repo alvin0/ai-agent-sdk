@@ -7,7 +7,7 @@ import type { CapturedMemoryBinding, RuntimeMemoryPersistence } from '../../agen
 import type { SpillStore } from '../../agent/tool/output-budget/types.ts'
 import type { ToolSourceRunReference, ToolSourceRunSnapshot } from '../../agent/tool/source-types.ts'
 import type { AgentSession } from '../../agent/define/session.ts'
-import type { AgentInput, AgentInvocationOptions, AgentRunHandle } from '../../agent/session-contract.ts'
+import type { AgentInput, AgentInvocationOptions, AgentRunHandle } from '../../agent/define/session-contract.ts'
 import type { CompactionResult } from '../../agent/memory/compaction.ts'
 import type { LegacyRunReport } from '../../agent/accounting/report.ts'
 export interface RuntimeSessionConfiguration extends Readonly<Pick<CallConfig, 'provider' | 'model' | 'reasoningEffort' | 'maxTokens'>> {

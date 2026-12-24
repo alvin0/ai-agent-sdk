@@ -50,7 +50,7 @@ pub(super) fn rust_host_agent_session_input_state(module: &mut Module) {
         module,
         false,
         &[Binding::Type("AgentInput"), Binding::Type("AgentSessionOptions")],
-        "../../agent/session-contract.ts",
+        "../../agent/define/session-contract.ts",
     );
     link(
         module,

@@ -90,7 +90,7 @@ export { COPILOT_DEFAULT_DIALECT, toChatCompletionsDialect, toResponsesDialect, 
 export { COPILOT_ROUTE_ID, COPILOT_DISPLAY_NAME, type CopilotProviderOptions, type CopilotLegacyProviderOptions, type CopilotPluginOptions } from './adapter-types.ts'
 import { COPILOT_ROUTE_ID, COPILOT_DISPLAY_NAME, type CopilotProviderOptions, type CopilotLegacyProviderOptions, type CopilotPluginOptions } from './adapter-types.ts'
 import { copilotBuildHooks } from './adapter-build.ts'
-import { copilotPolicy, requireCopilotRuntime } from './runtime.ts'
+import { copilotPolicy, requireCopilotRuntime } from './common/runtime.ts'
 const hooks = {
   copilotStoreHooks,
   copilotBuildHooks,

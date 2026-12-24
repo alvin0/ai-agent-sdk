@@ -1,7 +1,7 @@
 import {
   captureRuntimeLimits, captureSessionOptions, checkSessionSnapshot, resolveSessionCall,
 } from '../../../../packages/core/src/internal/rust-host/agent-session-options.ts'
-import type { AgentSessionOptions, AgentSessionSnapshot } from '../../../../packages/core/src/agent/session-contract.ts'
+import type { AgentSessionOptions, AgentSessionSnapshot } from '../../../../packages/core/src/agent/define/session-contract.ts'
 import {
   attachRuntimeSession, configureRuntimeSessionModel, releaseRuntimeSessionBinding,
   runtimeSessionConfiguration, streamPendingRuntimeSession, streamRuntimeSession,

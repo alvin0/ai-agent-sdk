@@ -90,7 +90,7 @@ companion_outputs! {
     }
     "observability-node" observability_node {
         "journal/types.ts" => journal_types [emit_0, emit_1],
-        "rust-runtime.ts" => rust_runtime [emit_0],
+        "internal/rust-runtime.ts" => rust_runtime [emit_0],
         "diagnostic/wire-logger.ts" => diagnostic_wire_logger [emit_0],
     }
     "skill-filesystem" skill_filesystem {

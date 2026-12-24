@@ -16,7 +16,7 @@ import type { AgentRunEvent, AgentRunOutcome } from '../mode/run-agent.ts'
 import type { RunAccountingPort } from '../accounting/contracts.ts'
 import type { SkillCatalog } from '../skill/index.ts'
 import type { AgentDefinition } from './definition.ts'
-import type { AgentInput, AgentInvocationOptions, AgentResponse, AgentResumeSessionOptions, AgentRunHandle, AgentRuntimeLimits, AgentSessionOptions, AgentSessionSnapshot } from '../session-contract.ts'
+import type { AgentInput, AgentInvocationOptions, AgentResponse, AgentResumeSessionOptions, AgentRunHandle, AgentRuntimeLimits, AgentSessionOptions, AgentSessionSnapshot } from './session-contract.ts'
 export class AgentSession {
   /** @internal Lifecycle state shared with the session and team drivers. */
   declare readonly lifecycle: SessionLifecycle;
@@ -115,4 +115,4 @@ export class AgentSession {
   }
 }
 export { configureRuntimeSessionModel, streamRuntimeSession } from '../../internal/rust-host/agent-session-runtime-binding.ts'
-export type { AgentInput, AgentRuntimeLimits, AgentSessionOptions, AgentTeamMemberOptions, AgentSessionSnapshot, AgentSessionActivatedSkillSnapshot, AgentResumeSessionOptions, AgentInvocationOptions, AgentResponse, AgentRunHandle } from '../session-contract.ts'
+export type { AgentInput, AgentRuntimeLimits, AgentSessionOptions, AgentTeamMemberOptions, AgentSessionSnapshot, AgentSessionActivatedSkillSnapshot, AgentResumeSessionOptions, AgentInvocationOptions, AgentResponse, AgentRunHandle } from './session-contract.ts'

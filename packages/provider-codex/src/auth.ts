@@ -9,7 +9,7 @@
 
 import { AgentSdkError } from '@alvin0/ai-agent-sdk-core'
 import { defineCredentialStore } from '@alvin0/ai-agent-sdk-core/provider'
-import { codexGlue, policy, requireCodexRuntime } from './runtime.ts'
+import { codexGlue, policy, requireCodexRuntime } from './common/runtime.ts'
 import type { CodexAuthFile, CodexAuthStore, CodexCredentialStore, CodexTokens } from './common/store-types.ts'
 export type { CodexAuthFile, CodexAuthStore, CodexCredentialStore, CodexTokens } from './common/store-types.ts'
 const hooks = () => ({ policy })

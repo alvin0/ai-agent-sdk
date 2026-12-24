@@ -1,9 +1,9 @@
 use super::*;
 
 external!(host SessionImportedLifecycleHooksConfig => LifecycleHooksConfig
-    from "../internal/rust-host/agent-hook-registry.ts");
+    from "../../internal/rust-host/agent-hook-registry.ts");
 
-external!(data SessionImportedModelOutputFormat => ModelOutputFormat from "../contract/index.ts");
+external!(data SessionImportedModelOutputFormat => ModelOutputFormat from "../../contract/index.ts");
 
 union! {
     exported named data AgentInput {

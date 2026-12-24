@@ -55,7 +55,7 @@
  * @module ai-agent-sdk/providers/copilot/router
  */
 
-import { copilotContext, requireCopilotRuntime } from './runtime.ts'
+import { copilotContext, requireCopilotRuntime } from './common/runtime.ts'
 import type { CopilotEndpoint, CopilotGenerationModel } from './catalog.ts'
 /**
  * Re-exported from `./catalog.ts`, where the union is declared.

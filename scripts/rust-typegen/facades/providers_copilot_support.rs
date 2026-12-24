@@ -204,14 +204,14 @@ pub(super) fn errors(module: &mut Module) {
         module,
         false,
         &[Value("COPILOT_ERROR_CODES"), Type("CopilotErrorCode")],
-        "./common/error-codes.ts",
+        "./error-codes.ts",
     );
     link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
     link(
         module,
         true,
         &[Value("COPILOT_ERROR_CODES"), Type("CopilotErrorCode")],
-        "./common/error-codes.ts",
+        "./error-codes.ts",
     );
     hook_factory(
         module,
@@ -336,7 +336,7 @@ pub(super) fn oauth_support(module: &mut Module) {
         "./oauth-types.ts",
     );
     link(module, false, &[Value("deviceAborted")], "./oauth-errors.ts");
-    link(module, false, &[Value("requireCopilotRuntime")], "./runtime.ts");
+    link(module, false, &[Value("requireCopilotRuntime")], "./common/runtime.ts");
     hook_factory(module, &["DEFAULT_COPILOT_TIMER"]);
     super::super::clock_effect::emit(module, super::super::clock_effect::Clock::Device);
     flow(
@@ -415,7 +415,7 @@ pub(super) fn adapter_auth(module: &mut Module) {
         module,
         false,
         &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     comment(
         module,
@@ -582,9 +582,9 @@ pub(super) fn catalog(module: &mut Module) {
         module,
         false,
         &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
-    link(module, false, &[Value("copilotContext")], "./runtime.ts");
+    link(module, false, &[Value("copilotContext")], "./common/runtime.ts");
     link(
         module,
         false,
@@ -728,7 +728,7 @@ pub(super) fn adapter_fetch(module: &mut Module) {
             Value("copilotPolicy"),
             Value("requireCopilotRuntime"),
         ],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,

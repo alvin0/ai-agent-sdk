@@ -42,6 +42,32 @@ export function blockingPort(vm, cpu, projecting) {
   return { send: reply }
 }
 
+function readAnswer(answer) {
+  if (!answer.ok) return { failure: `${answer.code}: ${answer.message}` }
+  let encoded
+  try { encoded = encode(answer.body) } catch {
+    return { failure: 'NON_JSON_VALUE: the host reply is not lossless JSON' }
+  }
+  if (Buffer.byteLength(encoded) > LIMITS.maxReplyBytes) {
+    return { failure: 'PROGRAM_REPLY_TOO_LARGE: the reply exceeds the byte limit' }
+  }
+  return { encoded }
+}
+
+function settle(vm, deferred, answer) {
+  const { failure, encoded } = readAnswer(answer)
+  if (failure === undefined) {
+    const value = vm.newString(encoded)
+    deferred.resolve(value)
+    value.dispose()
+  } else {
+    const error = vm.newError(failure)
+    deferred.reject(error)
+    error.dispose()
+  }
+  deferred.dispose()
+}
+
 export function queuedPort(vm, cpu, projecting) {
   // Host requests: queued, one in flight, each settling one guest promise.
   const queue = []
@@ -71,25 +97,7 @@ export function queuedPort(vm, cpu, projecting) {
   function settleInFlight(answer) {
     const { deferred } = inFlight
     inFlight = undefined
-    let failure
-    let encoded
-    if (!answer.ok) failure = `${answer.code}: ${answer.message}`
-    else {
-      try { encoded = encode(answer.body) } catch { failure = 'NON_JSON_VALUE: the host reply is not lossless JSON' }
-      if (encoded !== undefined && Buffer.byteLength(encoded) > LIMITS.maxReplyBytes) {
-        failure = 'PROGRAM_REPLY_TOO_LARGE: the reply exceeds the byte limit'
-      }
-    }
-    if (failure === undefined) {
-      const value = vm.newString(encoded)
-      deferred.resolve(value)
-      value.dispose()
-    } else {
-      const error = vm.newError(failure)
-      deferred.reject(error)
-      error.dispose()
-    }
-    deferred.dispose()
+    settle(vm, deferred, answer)
   }
 
   async function receiveReply() {

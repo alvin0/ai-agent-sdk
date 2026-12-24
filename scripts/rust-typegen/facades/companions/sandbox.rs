@@ -39,7 +39,7 @@ fn emit(
 }
 
 pub(super) fn path(module: &mut Module) {
-    link(module, false, &[Value("call")], "./internal/call.ts");
+    link(module, false, &[Value("call")], "./call.ts");
     path_flavor(module);
     emit(
         module,
@@ -151,7 +151,7 @@ pub(super) fn path(module: &mut Module) {
 }
 
 pub(super) fn entries(module: &mut Module) {
-    link(module, false, &[Value("call"), Value("freeze")], "./internal/call.ts");
+    link(module, false, &[Value("call"), Value("freeze")], "./call.ts");
     file_entries(module);
     emit(
         module,
@@ -199,7 +199,7 @@ pub(super) fn entries(module: &mut Module) {
 }
 
 pub(super) fn classify(module: &mut Module) {
-    link(module, false, &[Value("call"), Value("freeze")], "./internal/call.ts");
+    link(module, false, &[Value("call"), Value("freeze")], "./call.ts");
     sandbox::classify::emit_0(module);
     emit(
         module,
@@ -238,7 +238,7 @@ pub(super) fn classify(module: &mut Module) {
 
 pub(super) fn violation(module: &mut Module) {
     link(module, false, &[Type("SandboxClassification")], "./classify.ts");
-    link(module, false, &[Value("call"), Value("freeze")], "./internal/call.ts");
+    link(module, false, &[Value("call"), Value("freeze")], "./call.ts");
     sandbox::violation::emit_0(module);
     emit(
         module,
@@ -319,7 +319,7 @@ fn file_entries(module: &mut Module) {
 }
 
 pub(super) fn exec_types(module: &mut Module) {
-    link(module, false, &[Value("call"), Value("freeze")], "./internal/call.ts");
+    link(module, false, &[Value("call"), Value("freeze")], "./call.ts");
     sandbox::exec_types::emit_0(module);
     constant(
         module,

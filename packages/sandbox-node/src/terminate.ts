@@ -13,7 +13,7 @@
  */
 
 import { spawnSync, type ChildProcess } from 'node:child_process'
-import { sandboxGlue } from './bridge.ts'
+import { sandboxGlue } from './internal/bridge.ts'
 /** How a confined execution is torn down. */
 export interface TerminateOptions {
   /** Time allowed for a graceful exit before the group is killed. */

@@ -68,7 +68,7 @@ pub(super) fn resolver(module: &mut Module) {
     );
     link(module, false, &[Type("PathResolver")], SANDBOX);
     link(module, false, &[Value("normalizePath")], SANDBOX);
-    link(module, false, &[Value("sandboxGlue")], "../bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "../internal/bridge.ts");
     hooks(
         module,
         "facts",
@@ -249,7 +249,7 @@ pub(super) fn terminate(module: &mut Module) {
         &[Value("spawnSync"), Type("ChildProcess")],
         "node:child_process",
     );
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     module.item::<TerminateOptions>();
     module.item::<TerminateResult>();
     process_hooks(module, &[]);
@@ -312,7 +312,7 @@ pub(super) fn supervise(module: &mut Module) {
         &[Value("spawnSync"), Type("ChildProcess")],
         "node:child_process",
     );
-    link(module, false, &[Value("sandboxGlue")], "./bridge.ts");
+    link(module, false, &[Value("sandboxGlue")], "./internal/bridge.ts");
     link(
         module,
         false,

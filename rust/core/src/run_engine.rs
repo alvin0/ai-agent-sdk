@@ -48,6 +48,7 @@ mod request_trace;
 mod run_end;
 mod schedule;
 mod session;
+#[cfg(feature = "js-glue")]
 pub(crate) use session::{idle, release_plan};
 mod step_budget;
 mod structured_output;

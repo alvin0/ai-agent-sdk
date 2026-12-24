@@ -2,7 +2,7 @@
 
 export { resolveSessionCall } from './run-session-call-config.ts'
 export { captureRuntimeLimits, captureSessionOptions } from './run-engine.ts'
-import type { AgentSessionSnapshot } from '../../agent/session-contract.ts'
+import type { AgentSessionSnapshot } from '../../agent/define/session-contract.ts'
 import { captureSkillReference } from '../../agent/skill/provider/snapshot.ts'
 import { requireRustRuntime } from '../rust-runtime/index.ts'
 export function checkSessionSnapshot(value: AgentSessionSnapshot, expectedAgentId: string, maxActivatedSkills: number): void {

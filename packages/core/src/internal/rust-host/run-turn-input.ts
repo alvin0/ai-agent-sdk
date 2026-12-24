@@ -1,6 +1,6 @@
 import { effectReceipt } from "./run-effect-binding.ts"
 import type { History, HistorySnapshot } from "../../agent/history/history.ts"
-import type { AgentInput } from "../../agent/session-contract.ts"
+import type { AgentInput } from "../../agent/define/session-contract.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { runTraceId } from "./run-entropy.ts"
 import type { TurnEngine } from "./run-ports.ts"

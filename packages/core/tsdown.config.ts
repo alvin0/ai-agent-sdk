@@ -24,7 +24,7 @@ const declarationPaths = new Map([
   ['/agent/loop/event-types.d.ts', 'agent/loop/events.d.ts'],
   ['/agent/loop/schedule-host.d.ts', 'agent/loop/schedule.d.ts'],
   ['/agent/mode/run-agent-contract.d.ts', 'agent/mode/run-agent.d.ts'],
-  ['/agent/session-contract.d.ts', 'agent/define/session/types.d.ts'],
+  ['/agent/define/session-contract.d.ts', 'agent/define/session/types.d.ts'],
   ['/agent/tool/pipeline-contract.d.ts', 'agent/tool/pipeline.d.ts'],
   ['/internal/rust-host/agent-hook-registry.d.ts', 'agent/hooks/registry.d.ts'],
 ])

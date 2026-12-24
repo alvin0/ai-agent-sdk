@@ -7,9 +7,9 @@ import { DEFAULT_MAX_REQUEST_BYTES, type HttpModelAdapter } from '../base/http-a
 import { snapshotWireBody } from '../common/wire-body.ts'
 import { createHttpProvider } from './http-provider.ts'
 import { installRuntime, snapshotConfiguration } from './installed.ts'
-import { configuredMethods } from '../protocol/codec-marker.ts'
+import { configuredMethods } from '../transport/codec-marker.ts'
 import type { RuntimeHttpProviderOptions } from './runtime-types.ts'
-import { mergeHeaderLayers } from '../common/header-layers.ts'
+import { mergeHeaderLayers } from '../transport/header-layers.ts'
 const hooks = {
   AgentSdkError,
   credentialVersion: CREDENTIAL_CAPABILITY_API_VERSION,

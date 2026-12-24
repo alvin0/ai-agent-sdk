@@ -42,7 +42,7 @@ pub(super) fn codex_adapter(module: &mut Module) {
         &[Value("legacyCodexAdapter"), Value("runtimeCodexAdapter")],
         "./adapter-build.ts",
     );
-    link(module, false, &[Value("codexGlue")], "./runtime.ts");
+    link(module, false, &[Value("codexGlue")], "./common/runtime.ts");
     hooks(
         module,
         "hooks",
@@ -193,7 +193,7 @@ pub(super) fn copilot_adapter(module: &mut Module) {
         module,
         false,
         &[Value("copilotPolicy"), Value("requireCopilotRuntime")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     emit_hooks(
         module,

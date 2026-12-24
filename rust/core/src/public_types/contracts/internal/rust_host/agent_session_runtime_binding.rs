@@ -115,7 +115,7 @@ publish_schema! {
         link(type_only [[ToolSourceRunReference], [ToolSourceRunSnapshot]] from "../../agent/tool/source-types.ts");
         link(type_only [[AgentSession]] from "../../agent/define/session.ts");
         link(type_only [[AgentInput], [AgentInvocationOptions], [AgentRunHandle]] from
-            "../../agent/session-contract.ts");
+            "../../agent/define/session-contract.ts");
         link(type_only [[CompactionResult]] from "../../agent/memory/compaction.ts");
         link(type_only [[LegacyRunReport]] from "../../agent/accounting/report.ts");
         item(RuntimeSessionConfiguration);

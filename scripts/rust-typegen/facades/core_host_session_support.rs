@@ -105,7 +105,7 @@ pub(super) fn rust_host_agent_session_common(module: &mut Module) {
         ],
         "../../message/index.ts",
     );
-    retained_types(module, &["AgentInput"], "../../agent/session-contract.ts");
+    retained_types(module, &["AgentInput"], "../../agent/define/session-contract.ts");
     link(
         module,
         true,

@@ -8,7 +8,8 @@ import { constructingWorkers, sessionDiagnostics, hostError } from "./session-bi
 import { captureWorkerSession, states } from "./run-engine-session.ts"
 
 export interface WorkerSetupEngine {
-  beginWorkerSetup(member: number, stamp: ReturnType<typeof runStamp>, source: WorkerSetupRequest["select"]["key"], lead: string, worker?: string): Promise<WorkerSetupRequest>
+  beginWorkerSetup(member: number, stamp: ReturnType<typeof runStamp>, source: WorkerSetupRequest["select"]["key"],
+    lead: string, worker?: string): Promise<WorkerSetupRequest>
   finishWorkerSetup(receipt: SetupCompletion): Promise<WorkerSetupResult>
 }
 

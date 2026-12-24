@@ -13,7 +13,7 @@ pub(super) fn oauth_facade(module: &mut Module) {
         module,
         false,
         &[Value("codexGlue"), Value("effect"), Value("policy")],
-        "./runtime.ts",
+        "./common/runtime.ts",
     );
     link(
         module,
@@ -99,7 +99,7 @@ pub(super) fn oauth_facade(module: &mut Module) {
         ],
         "./oauth-browser.ts",
     );
-    link(module, true, &[Value("CodexRefreshError")], "./oauth-errors.ts");
+    link(module, true, &[Value("CodexRefreshError")], "./common/oauth-errors.ts");
     oauth::emit_1(module);
     link(
         module,

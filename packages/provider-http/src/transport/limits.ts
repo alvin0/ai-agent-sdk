@@ -2,7 +2,7 @@
 
 import { ModelError } from '@alvin0/ai-agent-sdk-core'
 import { requireProviderHttpRuntime } from './bridge.ts'
-import { policy } from '../common/policy.ts'
+import { policy } from './policy.ts'
 import { isCapturedConnection, type HttpTransportConnection } from './connection.ts'
 const hooks = () => ({ policy })
 /**

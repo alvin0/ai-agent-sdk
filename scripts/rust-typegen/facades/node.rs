@@ -109,7 +109,7 @@ pub(super) const OUTPUTS: Registry = &[
     ("packages/instructions-node/src/render.ts", instructions::render),
     ("packages/instructions-node/src/rust.ts", instructions::bridge),
     ("packages/instructions-node/src/section.ts", instructions::section),
-    ("packages/mcp-node-server/src/server/bridge.ts", mcp_server::bridge),
+    ("packages/mcp-node-server/src/internal/bridge.ts", mcp_server::bridge),
     (
         "packages/mcp-node-server/src/server/observed-transport.ts",
         mcp_server::transport,
@@ -128,7 +128,7 @@ pub(super) const OUTPUTS: Registry = &[
         sandbox_backends::sandbox_node_backends_seatbelt,
     ),
     ("packages/sandbox-node/src/backends/windows.ts", windows),
-    ("packages/sandbox-node/src/bridge.ts", sandbox_bridge::emit),
+    ("packages/sandbox-node/src/internal/bridge.ts", sandbox_bridge::emit),
     ("packages/sandbox-node/src/doctor.ts", sandbox_policy::doctor),
     ("packages/sandbox-node/src/env.ts", sandbox_policy::env),
     ("packages/sandbox-node/src/fs/resolver.ts", sandbox_process::resolver),

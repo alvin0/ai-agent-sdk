@@ -2,7 +2,7 @@
 
 import { spawnSync } from 'node:child_process'
 import type { RunnerFailureRule, SandboxEnforcement } from '@alvin0/ai-agent-sdk-sandbox'
-import { policy, sandboxGlue } from './bridge.ts'
+import { policy, sandboxGlue } from './internal/bridge.ts'
 import { BWRAP_DENIAL_SIGNATURES, BWRAP_PROGRAM, BWRAP_RUNNER_FAILURE_RULES, bwrapProbeArgs } from './backends/bwrap.ts'
 import { SEATBELT_DENIAL_SIGNATURES, SEATBELT_PROGRAM, SEATBELT_RUNNER_FAILURE_RULES, seatbeltProbeArgs } from './backends/seatbelt.ts'
 /** A process-confinement rung this package can select. */

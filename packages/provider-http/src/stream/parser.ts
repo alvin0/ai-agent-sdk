@@ -1,6 +1,6 @@
 import { absentEventName, carry, dataLengthOffset, header, eventHeaderBytes, packetHeaderBytes } from './packet.ts'
 import { ModelError } from '@alvin0/ai-agent-sdk-core'
-import { operation } from '../common/operation.ts'
+import { operation } from '../transport/operation.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import type { SseEvent } from './sse.ts'
 import type { SseParserLimits } from './config.ts'
@@ -23,7 +23,8 @@ function parserError(error: unknown): Error {
 }
 
 function openDecoder(limits: SseParserLimits | undefined): SseDecoder {
-  const runtime = requireProviderHttpRuntime() as ReturnType<typeof requireProviderHttpRuntime> & { SseDecoder?: DecoderFactory; sseChunk?: Feed }
+  const runtime = requireProviderHttpRuntime() as ReturnType<typeof requireProviderHttpRuntime> & {
+    SseDecoder?: DecoderFactory; sseChunk?: Feed }
   if (typeof runtime.SseDecoder !== 'function') {
     throw new ModelError('The provider-http package requires the core Rust runtime with an SSE decoder', 'TRANSPORT')
   }
@@ -54,7 +55,8 @@ function openDecoder(limits: SseParserLimits | undefined): SseDecoder {
 
 function checkPacket(packet: Uint8Array, status: number): void {
   if (status === 1) {
-    throw parserError({ code: 'HTTP_SSE_LIMIT_EXCEEDED', message: packetText.decode(packet.subarray(packetHeaderBytes)) })
+    throw parserError({ code: 'HTTP_SSE_LIMIT_EXCEEDED',
+      message: packetText.decode(packet.subarray(packetHeaderBytes)) })
   }
   if (status !== 0) throw new TypeError('Invalid Rust SSE packet status')
 }
@@ -65,63 +67,85 @@ interface Selection {
   started?: boolean
 }
 
-async function* packetStream(
-  stream: ReadableStream<Uint8Array>, onActivity: (() => void) | undefined,
-  teardownTimeoutMs: number, limits: SseParserLimits | undefined, selection: Selection,
-): AsyncGenerator<SseEvent | Uint8Array | string> {
+interface Reading {
+  onActivity: (() => void) | undefined
+  teardownTimeoutMs: number
+  limits: SseParserLimits | undefined
+}
+
+/** Send the bytes to a protocol that translates them itself. */
+function feedDecoder(feed: Feed, limits: SseParserLimits | undefined): SseDecoder {
+  let settings = JSON.stringify(limits) ?? '{}'
+  const send = (bytes: Uint8Array, done: boolean) => {
+    const packet = feed(bytes, done ? '!' + settings : settings)
+    settings = ''
+    return packet
+  }
+  return { push: bytes => send(bytes, false), finish: () => send(new Uint8Array(), true) }
+}
+
+type Item = SseEvent | Uint8Array | string
+interface Output { count: number; item(index: number): Item }
+
+/** Read the events of a packet in order, each one when the consumer asks for it. */
+function eventReader(packet: Uint8Array, view: DataView, count: number): Output {
+  const text = packetText.decode(packet.subarray(packetHeaderBytes + count * eventHeaderBytes))
+  let offset = 0
+  return { count, item(index) {
+    const start = packetHeaderBytes + index * eventHeaderBytes
+    const nameLength = view.getUint32(start, true)
+    const dataLength = view.getUint32(start + dataLengthOffset, true)
+    const event = nameLength === absentEventName ? undefined : text.slice(offset, offset += nameLength)
+    const data = text.slice(offset, offset += dataLength)
+    return { event, data }
+  } }
+}
+
+const nothing: Output = { count: 0, item: () => '' }
+
+function openPacket(packet: Uint8Array, view: DataView, count: number, selection: Selection): Output {
+  if (!count) return nothing
+  if (selection.feed) return { count: 1, item: () => packetText.decode(packet.subarray(packetHeaderBytes)) }
+  return selection.packets ? { count: 1, item: () => packet } : eventReader(packet, view, count)
+}
+
+const selectDecoder = (selection: Selection, limits: SseParserLimits | undefined) =>
+  selection.feed ? feedDecoder(selection.feed, limits) : openDecoder(limits)
+
+type Read = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>['read']>>
+const release = (decoder: SseDecoder | undefined) => decoder?.free?.()
+const heard = (onActivity: Reading['onActivity'], comments: number) => onActivity === undefined ? 0 : comments
+const hasBytes = (read: Read) => !read.done && read.value?.byteLength
+const decode = (decoder: SseDecoder, read: Read) =>
+  read.done ? decoder.finish() : decoder.push(read.value ?? new Uint8Array())
+
+async function* packetStream(stream: ReadableStream<Uint8Array>, { onActivity, teardownTimeoutMs, limits }: Reading,
+  selection: Selection): AsyncGenerator<Item> {
   const reader = stream.getReader()
   let decoder: SseDecoder | undefined
   let drained = false
   let failed = false
   try {
     selection.started = true
-    const feed = selection.feed
-    if (feed) {
-      let settings = JSON.stringify(limits) ?? '{}'
-      const send = (bytes: Uint8Array, done: boolean) => {
-        const packet = feed(bytes, done ? '!' + settings : settings)
-        settings = ''
-        return packet
-      }
-      decoder = { push: bytes => send(bytes, false), finish: () => send(new Uint8Array(), true) }
-    } else decoder = openDecoder(limits)
-    for (;;) {
-      const item = await reader.read()
-      if (onActivity !== undefined && !item.done && item.value?.byteLength) await onActivity()
-      const packet = item.done ? decoder.finish() : decoder.push(item.value ?? new Uint8Array())
+    decoder = selectDecoder(selection, limits)
+    while (!drained) {
+      const read = await reader.read()
+      if (onActivity !== undefined && hasBytes(read)) await onActivity()
+      const packet = decode(decoder, read)
       const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength)
       const { status, count, comments } = header(view)
-      if (onActivity !== undefined) {
-        for (let i = 0; i < comments; i++) await onActivity()
-      }
+      for (let i = heard(onActivity, comments); i > 0; i--) await onActivity!()
       checkPacket(packet, status)
-      if (count && feed) {
-        yield packetText.decode(packet.subarray(packetHeaderBytes))
-      } else if (count && selection.packets) {
-        yield packet
-      } else if (count) {
-        const text = packetText.decode(packet.subarray(packetHeaderBytes + count * eventHeaderBytes))
-        let offset = 0
-        for (let i = 0; i < count; i++) {
-          const start = packetHeaderBytes + i * eventHeaderBytes
-          const nameLength = view.getUint32(start, true)
-          const dataLength = view.getUint32(start + dataLengthOffset, true)
-          const event = nameLength === absentEventName ? undefined : text.slice(offset, offset += nameLength)
-          const data = text.slice(offset, offset += dataLength)
-          yield { event, data }
-        }
-      }
-      if (item.done) {
-        drained = true
-        return
-      }
+      const output = openPacket(packet, view, count, selection)
+      for (let i = 0; i < output.count; i++) yield output.item(i)
+      drained = read.done
     }
   } catch (error) {
     failed = true
     throw error
   } finally {
     try {
-      decoder?.free?.()
+      release(decoder)
       if (!drained) await operation('cancelSse', { cancel: () => reader.cancel() },
         { rehydrateError: parserError }, { timeout: teardownTimeoutMs })
     } catch (error) {
@@ -139,7 +163,7 @@ export function parseSseBounded(
   // Select the iterator's representation before the first read. A partially
   // consumed event iterator must keep yielding the rest of its current chunk.
   const selection: Selection = {}
-  const iterator = packetStream(stream, onActivity, teardownTimeoutMs, limits, selection)
+  const iterator = packetStream(stream, { onActivity, teardownTimeoutMs, limits }, selection)
   Object.defineProperty(iterator, dataPackets, {
     value() {
       if (selection.started || selection.feed || selection.packets) return undefined

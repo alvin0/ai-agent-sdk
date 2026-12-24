@@ -38,14 +38,16 @@ export function admitLifecycle(effect: Action<"lifecycleAdmission">, direct: Hos
     if (receipt instanceof Promise) return receipt.then(settle, error => failed(effect.id, error))
     const then = (receipt as unknown as PromiseLike<LifecycleReceipt>).then
     if (typeof then !== "function") return settle(receipt)
-    return Promise.resolve<LifecycleReceipt>({ then: then.bind(receipt) }).then(settle, error => failed(effect.id, error))
+    return Promise.resolve<LifecycleReceipt>({ then: then.bind(receipt) }).then(
+      settle, error => failed(effect.id, error))
   } catch (error) {
     return failed(effect.id, error)
   }
 }
 
 export function prepareSources(effect: Action<"prepareToolSources">, direct: Host,
-  initial: readonly ToolDefinition[], bind: (tools: ToolDefinition[]) => void, logger: () => SdkLogger | undefined, failed: Failed,
+  initial: readonly ToolDefinition[], bind: (tools: ToolDefinition[]) => void, logger: () => SdkLogger | undefined,
+  failed: Failed,
 ) {
   const accept = (skills?: SkillDiscovery) => effectReceipt<Completion>(
     "prepareToolSources", direct, skills, logger(), initial, bind, toolRegistrations, effect.id,

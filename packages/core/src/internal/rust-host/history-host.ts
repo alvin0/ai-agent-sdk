@@ -6,18 +6,21 @@ import { graphHooks } from './history-freeze.ts'
 import { deepFreeze } from '../../primitives/index.ts'
 import { projectStoredHistory, projectStoredMessages } from '../../agent/history/project.ts'
 import type { HistoryEvent, HistoryLimits, HistorySnapshot, ResolvedHistoryLimits } from '../../agent/history/types.ts'
-import { historyByteLength, resolveHistoryLimits, serializedBytes, serializedHistory } from '../../agent/history/config.ts'
+import { historyByteLength, resolveHistoryLimits, serializedBytes,
+  serializedHistory } from '../../agent/history/config.ts'
 import { countImages, resolveImageRetention, type ImageRetentionOptions } from '../../agent/history/image-retention.ts'
 import { preRetentionLimits, pruneEvents, pruneSnapshotImages } from '../../agent/history/image-retention-storage.ts'
 import { cloneHistoryValue, excludeHostClone, freezeDetachedHistory, historyJournalHooks, invalidateJournalRange,
   usesNativeHistoryClone, trackHistoryJournal } from '../../agent/history/journal-indexes.ts'
-import { cloneAndMeasureHistoryCandidate, historyTextReader, measureHistoryCandidate, onlyAppends, readHistorySizes } from './history-batch.ts'
+import { cloneAndMeasureHistoryCandidate, historyTextReader, measureHistoryCandidate, onlyAppends,
+  readHistorySizes } from './history-batch.ts'
 import type { History } from '../../agent/history/history.ts'
 
 /** Host state Rust keeps for each public History without extending its life. */
 export const histories = new WeakMap<History, { limits: ResolvedHistoryLimits }>()
 
-const hooks = () => ({ ...graphHooks, histories, bindHandleMethods, agentPolicy, deepFreeze, captureLimit, captureFailure, hostError,
+const hooks = () => ({ ...graphHooks, histories, bindHandleMethods, agentPolicy, deepFreeze, captureLimit,
+  captureFailure, hostError,
   projectStoredHistory, projectStoredMessages, resolveHistoryLimits, historyImageEffects, countImages,
   resolveImageRetention, preRetentionLimits, pruneEvents, pruneSnapshotImages, serializedBytes, serializedHistory,
   historyByteLength, cloneHistoryValue, excludeHostClone, freezeDetachedHistory, invalidateJournalRange,
@@ -33,7 +36,9 @@ export function createHistoryHost(owner: History, limits: HistoryLimits): Histor
   const runtime = requireAgentRuntime()
   return runtime.coreJsGlue('historyHost', ['admit', host ??= hooks(), owner, limits, runtime]) as HistoryHost
 }
-export function restoreHistoryHost(snapshot: HistorySnapshot, limits: HistoryLimits, retention: ImageRetentionOptions | undefined,
+export function restoreHistoryHost(snapshot: HistorySnapshot, limits: HistoryLimits,
+  retention: ImageRetentionOptions | undefined,
   create: (limits: HistoryLimits) => HistoryHost): History {
-  return requireAgentRuntime().coreJsGlue('historyHost', ['restore', host ??= hooks(), snapshot, limits, retention, create]) as History
+  return requireAgentRuntime().coreJsGlue('historyHost', ['restore', host ??= hooks(), snapshot, limits, retention,
+    create]) as History
 }

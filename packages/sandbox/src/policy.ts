@@ -2,7 +2,7 @@
 
 import { type SandboxApproval, requireSandboxApproval } from './approval.ts'
 import type { FileSystemAccess, FileSystemEntry } from './entries.ts'
-import { call, modeFact, modeInput, freeze, policyEntries, compiledChoice, withRestrictions } from './internal/call.ts'
+import { call, modeFact, modeInput, freeze, policyEntries, compiledChoice, withRestrictions } from './call.ts'
 import { requireSandboxRuntime } from './internal/rust-runtime/index.ts'
 import { isConfinedMode, type ConfinedSandboxMode, type SandboxMode } from './mode.ts'
 import type { NetworkMode } from './network.ts'

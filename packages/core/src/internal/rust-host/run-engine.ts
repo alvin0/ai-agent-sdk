@@ -3,7 +3,7 @@ import { sessionFlow } from "./session-flow.ts"
 import { entrySnapshot } from "./entry-snapshot.ts"
 import { resolveImageRetention } from "../../agent/history/image-retention.ts"
 import { resolveToolErrorRendering } from "../../agent/tool/errors.ts"
-import type { AgentRuntimeLimits, AgentSessionOptions } from "../../agent/session-contract.ts"
+import type { AgentRuntimeLimits, AgentSessionOptions } from "../../agent/define/session-contract.ts"
 
 import { captureInterceptor } from "./tool-capture.ts"
 
@@ -12,7 +12,8 @@ const entryLayout = {
   opaque: new Set(["registry", "history", "approvals", "spillStore", "signal", "userInput", "observation",
     "experimentalCodeMode", "snapshot", "memory", "experimentalPrograms", "observationResource"]),
   arrays: new Set(["tools"]),
-  shallow: new Set(["team", "tools", "skills", "interceptors", "runtimeLimits", "contextSections", "compaction", "hooks"]),
+  shallow: new Set(["team", "tools", "skills", "interceptors", "runtimeLimits", "contextSections", "compaction",
+    "hooks"]),
   members: new Map([["estimator", ["id", "estimate"]]]),
   receivers: new Set(["estimator"]), descriptors: new Set<PropertyKey>(), symbols: [],
   brands: [(value: object) => value instanceof RegExp],

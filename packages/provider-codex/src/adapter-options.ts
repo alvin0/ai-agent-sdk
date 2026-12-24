@@ -3,7 +3,7 @@
 import type { ResponsesDialect } from '@alvin0/ai-agent-sdk-protocol-responses'
 import { codexResponseMediaFetch } from './common/response-media.ts'
 import { CODEX_BASE_URL, type CodexAdapterOptions, type CodexRevisionedAdapterOptions } from './adapter-types.ts'
-import { codexGlue, policy } from './runtime.ts'
+import { codexGlue, policy } from './common/runtime.ts'
 type Options = CodexAdapterOptions | CodexRevisionedAdapterOptions
 
 interface Plan {

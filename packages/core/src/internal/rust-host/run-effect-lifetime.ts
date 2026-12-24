@@ -14,7 +14,8 @@ export async function releaseEffects(
 ) {
   let first: { error: unknown } | undefined
   const capture = (error: unknown) => { first ??= { error } }
-  const inFlightTools = effectReceipt<ReadonlySet<unknown>>("releaseEffects", { host, leases, policy, closeReason, capture })
+  const inFlightTools = effectReceipt<ReadonlySet<unknown>>("releaseEffects",
+    { host, leases, policy, closeReason, capture })
   // Observe concurrent teardown immediately, even while model.close is pending.
   let cleanup: Promise<unknown> | undefined
   try { cleanup = closeAround()?.catch(capture) } catch (error) { capture(error) }

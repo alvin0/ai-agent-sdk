@@ -4,7 +4,7 @@ import type { AgentMessageRecord, SendAgentMessageResult } from '../../agent/tea
 import type { TeamSessionPort, TeamMemberAttachmentOptions } from '../../agent/team/contracts.ts'
 import type { ManagedAgentTeamOptions } from '../../agent/team/managed-types.ts'
 import type { RunTurnOptions } from '../../agent/loop/turn/types.ts'
-import type { AgentInvocationOptions } from '../../agent/session-contract.ts'
+import type { AgentInvocationOptions } from '../../agent/define/session-contract.ts'
 import type { AgentSession } from '../../agent/define/session.ts'
 import type { SessionCallConfig } from '../../agent/define/session/model-config.ts'
 import type { AgentDefinition } from '../../agent/define/definition.ts'

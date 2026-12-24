@@ -34,7 +34,8 @@ const memo = {}
 
 export function bindRunEngineRegistry(options: ModelRegistryOptions, owner: ModelRegistry, hooks: Hooks): unknown {
   const runtime = requireRustRuntime()
-  const { maxCatalogModels: models, maxCatalogBytes: bytes, observation, defaults: supplied, observationResource: identity } = options
+  const { maxCatalogModels: models, maxCatalogBytes: bytes, observation, defaults: supplied,
+    observationResource: identity } = options
   const empty = {}
   return runtime.coreJsGlue("runEffects", ["constructRegistry", {
     empty, supplied, identity, observation, owner, registries, runtime, RouteStore, hostError, memo, performWire,
