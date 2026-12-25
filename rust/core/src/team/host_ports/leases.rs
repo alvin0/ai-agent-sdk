@@ -6,6 +6,51 @@ use std::collections::BTreeSet;
 
 const UNAVAILABLE: &str = "Member is unavailable or already has a run command";
 
+/// The options of a managed team. The host reads them by name, also from a prototype.
+const MANAGED: &[&str] = &[
+    "messageBoard",
+    "memory",
+    "lifecycleHooks",
+    "registry",
+    "lead",
+    "leadName",
+    "leadDescription",
+    "team",
+    "maxWorkers",
+    "progressUpdates",
+    "maxQueued",
+    "modelToolSurface",
+    "progressiveToolDisclosure",
+    "maxPendingInputs",
+    "collaboration",
+    "delegationMode",
+    "depth",
+    "maxDepth",
+    "inheritLeadTools",
+    "leadOnlyTools",
+    "autoLeadCoordination",
+    "workerTeamTools",
+    "requireWorkerText",
+    "maxTaskBytes",
+    "maxSpecialtyBytes",
+    "defaultSpawnContext",
+    "roles",
+    "writeScopePolicy",
+    "maxDependencyReportBytes",
+    "maxRetainedWorkers",
+    "workerTimeoutMs",
+    "observerTimeoutMs",
+    "closeTimeoutMs",
+    "allowModelWorkerCancellation",
+    "spawnTimeoutMs",
+    "workerTemplate",
+    "workerFactory",
+    "leadSessionOptions",
+    "workerSessionOptions",
+    "workerSessionOptionsFactory",
+    "onWorkerEvent",
+];
+
 pub(crate) fn released() -> Value {
     json!({"access":"reject","message":"Team session ports closed",
            "enqueue":{"action":"reject","message":UNAVAILABLE},"free":"ignore","lookup":false})
@@ -74,7 +119,9 @@ pub(super) fn queues() -> Value {
         },
         "catalog":{"order":["application","controls"],"empty":[],"block":"text","emptyResult":null,
             "requestSources":["request","application"]},
-        "absentDelivery":{}
+        "absentDelivery":{},
+        "teamOptions":super::delivery::names(),
+        "managedOptions":MANAGED
     })
 }
 

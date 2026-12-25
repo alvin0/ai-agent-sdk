@@ -89,12 +89,10 @@ export class AgentSession {
     return experimentalSessionStream(this, undefined, invocation)
   }
   run(input: AgentInput, invocation: AgentInvocationOptions = {}): Promise<AgentResponse> {
-    invocation = { ...invocation }
     const run = experimentalSessionRun(this, input, invocation)
     return trackSessionObserver(this, invocation.onEvent, run)
   }
   runPending(invocation: AgentInvocationOptions = {}): Promise<AgentResponse> {
-    invocation = { ...invocation }
     const run = experimentalSessionRun(this, undefined, invocation)
     return trackSessionObserver(this, invocation.onEvent, run)
   }

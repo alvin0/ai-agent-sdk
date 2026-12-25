@@ -26,6 +26,12 @@ const hooks = () => ({ ...graphHooks, histories, bindHandleMethods, agentPolicy,
   historyByteLength, cloneHistoryValue, excludeHostClone, freezeDetachedHistory, invalidateJournalRange,
   usesNativeHistoryClone, historyJournalHooks, trackHistoryJournal, historyTextReader, measureHistoryCandidate,
   cloneAndMeasureHistoryCandidate, onlyAppends, readHistorySizes,
+  /** If the application has replaced neither the clone nor the freeze of the host. */
+  intrinsicHosts() {
+    const { cloneForIndexing, freezeEntries } = historyJournalHooks
+    return cloneForIndexing !== undefined && globalThis.structuredClone === cloneForIndexing
+      && Object.freeze === freezeEntries
+  },
   readHistoryEvents: (writes: readonly { event: HistoryEvent }[]) => writes.map(write => write.event) })
 let host: ReturnType<typeof hooks> | undefined
 

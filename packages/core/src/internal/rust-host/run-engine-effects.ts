@@ -19,7 +19,7 @@ import { programToolFacts } from "./run-program-capabilities.ts"
 import { parseJson } from "./run-engine-tools.ts"
 import { workStamp } from "./run-work-clock.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
-import { live, runStamp } from "./run-engine-model.ts"
+import { runStamp } from "./run-engine-model.ts"
 import type { Effect, Completion } from "./run-protocol.ts"
 import type { EffectLease } from "./run-leases.ts"
 import { effectPorts, type EffectOptions } from "./run-effect-ports.ts"
@@ -32,19 +32,7 @@ import type { DetachedAroundTicket } from "./run-tool-around.ts"
 import type { CorrelationContext } from "../../observation/context.ts"
 
 type Model = EffectLease["model"]
-type Effects = ReturnType<typeof effectView> & {
-  complete: typeof completeBatch
-  issueCapability: Perform
-  readonly abortedBeforeModelDispatch: boolean
-  readonly modelReport: Model["report"]
-  readonly accountingStop: Model["accountingStop"]
-  readonly modelTiming: Model["timing"]
-}
-
-export function sessionSources(slots: RunCapabilities, tools: readonly ToolDefinition[]) {
-  return effectReceipt<{ skills: boolean; runtime: boolean; contexts: boolean } | undefined>("sessionSources", slots,
-    tools)
-}
+type Effects = ReturnType<typeof effectView>
 
 type Perform = (effect: Effect, context?: HookContext) => Completion | Promise<Completion>
 type ModelHost = Record<"accounting" | "native" | "report" | "policy" | "observer" | "checked", true | undefined>
@@ -78,20 +66,55 @@ function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: ()
   perform.wave = state.performWave
   const port = { errors, reports, perform, signal, observer, bindRunLogger, publishDetached, modelHost, stamp,
     publicationScope, beginObservationScope, takeObservationReceipt, estimateUsage, resume, takeBackground,
-    projectProgramTools, retireToolTimers, markModelDispatchAbort, interruptedModel, close }
-  Object.defineProperties(port, {
-    complete: { value: completeBatch },
-    issueCapability: live(() => state.issueCapability),
-    abortedBeforeModelDispatch: live(() => state.abortedBeforeModelDispatch),
-    modelReport: live(() => state.report), modelTiming: live(() => state.timing),
-    accountingStop: live(() => state.accountingStop),
-  })
-  return port
+    projectProgramTools, retireToolTimers, markModelDispatchAbort, interruptedModel, close,
+    get issueCapability() { return state.issueCapability },
+    get abortedBeforeModelDispatch() { return state.abortedBeforeModelDispatch },
+    get modelReport() { return state.report },
+    get modelTiming() { return state.timing },
+    get accountingStop() { return state.accountingStop },
+  }
+  return Object.defineProperty(port, "complete", whole) as typeof port & { complete: typeof completeBatch }
+}
+const whole = { value: completeBatch }
+
+interface OpenRun extends Pick<EffectLease, "request" | "direct"> {
+  signal: AbortSignal | undefined
+  record: unknown
+  context: object | undefined
+  logContext: object | undefined
+  pullBatch: number | undefined
+  pullProgress: number | boolean | undefined
+}
+const given = (value: unknown) => value !== undefined
+
+/** What the capabilities and the request of a run ask for, one bit each. Rust plans the ports of the run with them. */
+function runFacts({ direct, record, request, signal }: OpenRun) {
+  const { observation, logger, exactStreamLimit, publishEvents, workTime, hasNativeTools, requiresReport, usagePolicy,
+    programHost }: Partial<RunCapabilities> = direct ?? {}
+  const facts = [given(direct), given(record), given(observation), given(logger), exactStreamLimit === true,
+    publishEvents === true, Boolean(workTime), Boolean(hasNativeTools), Boolean(requiresReport), given(usagePolicy),
+    [request.maxTokens, request.imagePolicy, request.documentPolicy].some(given), given(signal), given(programHost)]
+  return facts.reduce((bits, fact, index) => bits | Number(fact) << index, 0)
+}
+
+/** Rust decides how much one pull takes and if the run owns the context of its model calls. The context of its logs
+ * follows. */
+function openRun(run: OpenRun, own: boolean, batch: number, progress: number | boolean) {
+  const { context, direct } = run
+  run.pullBatch = batch
+  run.pullProgress = progress
+  if (!direct) return
+  if (own) {
+    const { agentId, runId, traceId, parentSpanId: spanId, conversationId, conversationId: sessionId } = direct
+    run.context = { ...context, agentId, correlation: { runId, traceId, spanId, conversationId, sessionId },
+      terminalCheckpointOwner: "agent-run" }
+  }
+  run.logContext = { runId: direct.runId, conversationId: direct.conversationId }
 }
 
 // The ports hold no run data, so all runs share them. The first run makes them.
 const openPorts = () => ({
-  ...effectPorts(), methodBinder, effectView, performWire, admitLifecycle, prepareSources,
+  ...effectPorts(), methodBinder, effectView, runFacts, openRun, performWire, admitLifecycle, prepareSources,
   toolContext: (run: object, call: object) => ({ ...run, ...call }),
   deleteTools(target: { tools?: unknown }) { delete target.tools },
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
@@ -103,8 +126,20 @@ let ports: ReturnType<typeof openPorts> | undefined
 
 export function runEffects(
   registry: EffectLease["registry"], request: EffectLease["request"],
-  initialTools: readonly ToolDefinition[], ...options: EffectOptions
+  initialTools: readonly ToolDefinition[], ...[context, record, direct, first]: EffectOptions
 ) {
-  const host = ports ??= openPorts()
-  return effectReceipt<Effects>("bindEffects", { registry, request, initialTools, options, host })
+  const { signal } = request
+  // Rust keeps the run in this record. One literal gives each slot its place, so that the record stays fast.
+  const run = {
+    registry, request, initialTools, host: ports ??= openPorts(), context, record, direct, first,
+    signal, runSignal: signal, tools: initialTools, errors: [], reports: [],
+    openedModel: false, hasEntered: false, abortedBeforeModelDispatch: false,
+    logContext: undefined, model: undefined as unknown,
+    work: undefined, observer: undefined, observed: undefined, fault: undefined, leases: undefined,
+    timers: undefined, retireTimer: undefined, forget: undefined, capabilities: undefined, issueCapability: undefined,
+    pullBatch: undefined, pullProgress: undefined, stream: undefined, report: undefined,
+    timing: undefined, accountingStop: undefined, around: undefined, policy: undefined,
+  }
+  run.model = run
+  return effectReceipt<Effects>("bindEffects", run)
 }

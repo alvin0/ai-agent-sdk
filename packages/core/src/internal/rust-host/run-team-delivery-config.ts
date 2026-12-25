@@ -16,10 +16,10 @@ export function teamDeliveryConfig(team: AgentTeamOptions | AgentTeam | undefine
   observerTimeoutMs?: number | undefined
   disposeTimeoutMs?: number | undefined
 } | undefined {
-  if (team === undefined) return queueBindings().absentDelivery
-  const prototype = team == null ? undefined : Object.getPrototypeOf(team)
-  const plain = prototype === Object.prototype || prototype === null
-  const options: Record<string, unknown> = { ...team }
+  const { absentDelivery, teamOptions } = queueBindings()
+  if (team === undefined) return absentDelivery
+  const source = Object(team) as Record<string, unknown>
+  const options = Object.fromEntries(teamOptions.map(key => [key, source[key]]))
   const entries = Object.entries(options).map(([key, value]) => [
     key, value === null ? "null" : typeof value,
     typeof value === "string" || typeof value === "number" ? value : null,
@@ -28,7 +28,7 @@ export function teamDeliveryConfig(team: AgentTeamOptions | AgentTeam | undefine
     text: string | null; label: string; limit: number
     fields: [string, string][]; delivery: string[]
   } | null>("teamPortDelivery", {
-    plain, entries,
+    object: team === source, entries,
   })
   if (binding === null) return undefined
   const fields = binding.fields.map(([out, key]) => [out, options[key]])

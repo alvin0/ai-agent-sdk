@@ -3,7 +3,7 @@ use super::super::wait_model_inputs::Retirement;
 use super::{
     Fault, JsonSession, ManagedFault, MemberId, RosterFault, Stamp, TeamRun, WireFault, WorkerTerminal, worker_id,
 };
-use crate::team::settlement_queue::Report;
+use crate::{run_engine::Reason, team::settlement_queue::Report};
 use std::sync::Arc;
 
 impl super::Coordinator {
@@ -105,17 +105,17 @@ impl TeamRun {
             return Ok(());
         }
         let timed_out = outcome.timeout_ms.is_some();
+        let stopped = timed_out || matches!(outcome.reason, Reason::Aborted);
         let generation = owner.members.generation(worker).ok_or(RosterFault::UnknownWorker)?;
         if owner.redirects.retiring(member, generation) {
             owner.model_inputs.settle(member, generation);
             return self.retire_input_report((member, generation), Retirement::Settled(None), stamp);
         }
-        let report = owner
-            .members
-            .settle(worker, outcome)?
-            .filter(|_| publish_report)
-            .map(Arc::new);
+        let report = owner.members.settle(worker, outcome)?;
         let status = owner.members.status(worker).ok_or(RosterFault::UnknownWorker)?;
+        // The lead did not ask for this run, so it needs no report when somebody stops it.
+        let dropped = owner.woken.remove(&member) && stopped;
+        let report = report.filter(|_| publish_report && !dropped).map(Arc::new);
         owner.model_inputs.settle(member, generation);
         owner.model_inputs.available(member);
         owner.timeline.worker_settled(member, (status, timed_out));

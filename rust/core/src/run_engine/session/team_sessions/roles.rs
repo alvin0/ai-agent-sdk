@@ -7,8 +7,9 @@ use std::{
     fmt::Write,
 };
 
+/// Fields that a role does not know are ignored.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct Definition {
     memory: Option<Mode>,
     name: String,

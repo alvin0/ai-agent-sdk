@@ -1,15 +1,19 @@
 import { isProxy } from './plain.ts'
 import { freezePacket } from './freeze-packet.ts'
 import type { HistorySurfaceNode } from '../../agent/history/project.ts'
-import type { HistoryEntry } from '../../agent/history/types.ts'
+import type { HistoryEntry, SurfaceOp } from '../../agent/history/types.ts'
 import { descriptor } from '../../primitives/graph-flags.ts'
 import { scalarFacts } from '../../primitives/json-check.ts'
+import { serializedHistory } from '../../agent/history/config.ts'
+
+/** The copy of one row, its JSON and what Rust needs to admit it. */
+interface Captured { row: HistoryEntry; packet: string; objects: object[]; facts: number; arrays: number }
 
 /** Only for an intrinsic structured clone after successful JSON encoding.
  * Data properties are enumerable and cycles have already been ruled out.
  * Keep the object references for freezing once Rust accepts the snapshot. */
-function captureGraph(root: object) {
-  const objects = [root]
+function captureGraph(root: HistoryEntry, packet: string): Captured {
+  const objects: object[] = [root]
   let facts = 0, arrays = 0
   for (let i = 0; i < objects.length; i++) {
     const item = objects[i]!
@@ -23,7 +27,7 @@ function captureGraph(root: object) {
       else facts |= scalarFacts(value)
     }
   }
-  return { objects, facts, arrays }
+  return { row: root, packet, objects, facts, arrays }
 }
 
 export function freezeClonedGraph<T extends object>(value: T): T {
@@ -89,8 +93,7 @@ function plainEvent(event: unknown): event is object {
 /** Copy plain data and collect graph facts together. Never invoke getters
  * speculatively. The intrinsic clone owns accessors, proxies, exotic values
  * and platforms without a proxy detector. Track aliases within one entry. */
-function capturePlain(source: HistoryEntry) {
-  const { seq, event, surfaceOp } = source
+function capturePlain(seq: number, event: unknown, surfaceOp: SurfaceOp): Captured | undefined {
   if (!isProxy || typeof lookupGetter !== 'function' || typeof surfaceOp !== 'string' || !plainEvent(event)) return
   const row: HistoryEntry = { seq, event: {} as HistoryEntry['event'], surfaceOp }
   const copy: Copy = { originals: [event], objects: [row.event], facts: 0, arrays: 0 }
@@ -99,7 +102,7 @@ function capturePlain(source: HistoryEntry) {
     if (!copyFields(originals[i]!, objects[i] as Record<string, unknown>, copy)) return
   }
   objects.push(row)
-  return { row, objects, facts: copy.facts, arrays: copy.arrays }
+  return { row, packet: serializedHistory(row), objects, facts: copy.facts, arrays: copy.arrays }
 }
 
 // A cached node is only a frozen pair of public field values. Every replay
@@ -123,6 +126,13 @@ export function rememberNodes(entries: readonly HistoryEntry[], nodes: Nodes) {
 // Each call visits every object of one row. Keep these loops in JS: an
 // 8,192-block message would otherwise cross into Rust for every property.
 export const graphHooks = { capturePlain, captureGraph, freeze,
-  freezeAll(objects: object[]) { for (const object of objects) Object.freeze(object) },
+  admitRow: (journal: { captureReceipt(packet: string, facts: number, arrays: number): string | undefined },
+    { packet, facts, arrays }: Captured) => journal.captureReceipt(packet, facts, arrays),
+  publishRow(state: { rows: HistoryEntry[]; cached: unknown }, { row, objects }: Captured) {
+    state.cached = undefined
+    state.rows.push(row)
+    for (const object of objects) Object.freeze(object)
+    return row
+  },
   snapshot: (rows: HistoryEntry[]) => Object.freeze([...rows]),
 }

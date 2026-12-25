@@ -1,13 +1,27 @@
 //! Node-API environment helpers for the Js binding.
 
 use super::{JsError, Node, Value};
-use ai_agent_sdk_core::js_glue::JsResult;
+use ai_agent_sdk_core::js_glue::{Js, JsResult};
 use napi::{
     Env,
     bindgen_prelude::{Error, Unknown},
     sys,
 };
 use std::ptr;
+
+/// A plain JavaScript error. napi adds its status as a `code`, which the WASM binding does not have.
+pub(crate) fn plain_error(message: &str) -> Error {
+    let created = super::primordials::only_env().and_then(|env| {
+        let length = isize::try_from(message.len()).ok()?;
+        let (mut text, mut error) = (ptr::null_mut(), ptr::null_mut());
+        unsafe {
+            (sys::napi_create_string_utf8(env, message.as_ptr().cast(), length, &mut text) == sys::Status::napi_ok
+                && sys::napi_create_error(env, ptr::null_mut(), text, &mut error) == sys::Status::napi_ok)
+                .then(|| Error::from_unknown_without_coercion(Unknown::from_raw_unchecked(env, error)))
+        }
+    });
+    created.unwrap_or_else(|| Error::from_reason(message))
+}
 
 impl Node {
     pub(super) fn env(self) -> Env {
@@ -34,6 +48,7 @@ impl Node {
                     self.root(unsafe { Unknown::from_raw_unchecked(self.0, raw) })?,
                 ))
             }
+            sys::Status::napi_array_expected => Err(self.error("TypeError", "Expected an array")),
             _ => Err(Error::new(napi::Status::from(status), "JavaScript handle operation failed").into()),
         }
     }

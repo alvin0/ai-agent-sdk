@@ -149,16 +149,10 @@ it('uses the worker deadline error on referenced and unreferenced clocks', () =>
   } finally { timer.mockRestore(); vi.useRealTimers() }
 })
 
-it('orders local and team observers by role', async () => {
-  const calls: string[] = []
-  const { leadInvocation, reportWorker } = teamObservers({
-    agentObserver(name) { calls.push(name) },
-  }, { onWorkerEvent() { calls.push('worker local') } } as unknown as Parameters<typeof teamObservers>[1], { timeout: 1000, lead: ['team', 'local'], worker: ['local', 'team'] })
-  const event = {} as Parameters<NonNullable<typeof reportWorker>>[1]
-  await reportWorker!('worker', event)
-  const invocation = leadInvocation('lead', { onEvent() { calls.push('lead local') } })
-  await invocation?.onEvent?.(event)
-  expect(calls).toEqual(['worker local', 'worker', 'lead', 'lead local'])
+it('gives a wake no observer without a team observer', () => {
+  const { reportWake, wakeInvocation } = teamObservers({}, {} as Parameters<typeof teamObservers>[1], 1000)
+  expect(reportWake).toBeUndefined()
+  expect(wakeInvocation('lead')).toEqual({})
 })
 
 function setupSettlement(result: object, prepared: boolean, thrown: boolean, aborted: boolean, timer: boolean) {
@@ -200,11 +194,12 @@ it('selects an available timer reason before a factory throw, and abort before a
   expect(setupSettlement({ kind: 'stale' }, true, false, true, false).action.key).toBe('abort')
 })
 
-it('captures non-plain delivery entries once and binds only Rust-selected observer handles', () => {
+it('reads delivery entries once and binds only Rust-selected observer handles', () => {
   const read = vi.fn(() => 32)
-  const team = Object.create({ inherited: true }, { maxMessageBytes: { enumerable: true, get: read } }) as Parameters<typeof teamDeliveryConfig>[0]
-  expect(teamDeliveryConfig(team)).toBeUndefined()
+  const team = Object.create({ maxMembers: 3 }, { maxMessageBytes: { get: read } }) as Parameters<typeof teamDeliveryConfig>[0]
+  expect(teamDeliveryConfig(team)).toMatchObject({ messageByteLimit: 32, delivery: { maxMembers: 3 } })
   expect(read).toHaveBeenCalledTimes(1)
+  expect(teamDeliveryConfig(null as never)).toBeUndefined()
   const onEvent = vi.fn()
   const packet = teamDeliveryConfig({ maxMessageBytes: 32, maxMembers: 3, onEvent })
   expect(packet?.observer).toBe(onEvent)

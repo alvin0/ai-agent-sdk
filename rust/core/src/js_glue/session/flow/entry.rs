@@ -182,10 +182,9 @@ impl<J: Js> Flow<J> {
         Ok(same.then_some(grant))
     }
     pub(super) fn extras(&self, options: &J::Value, input: &J::Value) -> JsResult<J, Extras<J::Value>> {
-        let js = self.js;
         Ok(Extras {
             dynamic: self.dynamic_team(options)?,
-            keys: js.call_static(&js.global_value("Reflect")?, "ownKeys", from_ref(input))?,
+            keys: self.h("invocationKeys", from_ref(input))?,
         })
     }
     pub(super) fn invocation_entry(&self, definition: J::Value, args: &[J::Value]) -> JsResult<J> {

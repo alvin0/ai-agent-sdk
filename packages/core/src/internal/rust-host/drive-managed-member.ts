@@ -8,8 +8,8 @@ import type { MemberEffectTransport } from "./run-team-sessions.ts"
 export function driveManagedMember(
   lead: AgentSession, observer: WorkerObservation,
   sessionTools: ReturnType<typeof import("./run-team-grants.ts").controlGrants>["sessionTools"],
-  onEvent: ManagedAgentTeamOptions["onWorkerEvent"],
   prepared: ConfiguredWorker, transport: MemberEffectTransport, parent: AbortSignal,
-): Promise<void> {
+  onEvent: ManagedAgentTeamOptions["onWorkerEvent"],
+): Promise<unknown> {
   return flow("member", lead, prepared, transport, parent, observer, sessionTools, onEvent)
 }

@@ -8,9 +8,10 @@ import { toolEntries } from '../../internal/rust-host/tool-host-contract.ts'
 type Failure = { isError: boolean } & Record<'code' | 'type' | 'display' | 'prefix' | 'suffix', string>
 const hooks = {
   parseRawArguments, publicToolException,
-  // Catching a throw here costs less than letting it cross into the engine.
+  /** Run the parser of the tool, if it has one. Rust reads the outcome. */
   parse(tool: ToolDefinition, value: unknown): [boolean, unknown] {
-    try { return [true, tool.parse!(value)] } catch (error) { return [false, error] }
+    if (tool.parse === undefined) return [true, value]
+    try { return [true, tool.parse(value)] } catch (error) { return [false, error] }
   },
   failure({ isError, code, type, display, prefix, suffix }: Failure, detail: string) {
     const message = prefix + detail + suffix
@@ -27,6 +28,11 @@ export function prepareToolEffects(options: DispatchToolCallOptions): PreparedTo
     ...(logger === undefined ? undefined : { logger }),
   })
   const tool = catalog.get(toolName)
-  const request = [toolName, rawArguments, materializeToolArgument(rawArguments)]
-  return toolEntries().prepareEffects(options, tool, request, context, hooks) as PreparedToolCall
+  const value = materializeToolArgument(rawArguments)
+  const entries = toolEntries()
+  // A parser that throws below a Rust frame needs more time to record its
+  // stack. Without an outcome, Rust decodes the text and starts the parser.
+  const outcome = tool === undefined || value === undefined ? undefined : hooks.parse(tool, value)
+  const request = [toolName, rawArguments, outcome]
+  return entries.prepareEffects(options, tool, request, context, hooks) as PreparedToolCall
 }

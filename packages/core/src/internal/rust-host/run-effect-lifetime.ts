@@ -26,6 +26,17 @@ export async function releaseEffects(
   if (first) throw first.error
 }
 
+type Release = Parameters<typeof releaseEffects>
+
+/** Release all that the run holds. */
+export function releaseRun(run: {
+  capabilities: Release[0]; leases: Release[1]; model: Release[2]; drainTools: Release[3]; disposeTools: Release[4]
+  policy: { port: Release[5] } | undefined; closeReason: Release[6]; closeAround: Release[7]
+}) {
+  const { capabilities, leases, model, drainTools, disposeTools, policy, closeReason, closeAround } = run
+  return releaseEffects(capabilities, leases, model, drainTools, disposeTools, policy?.port, closeReason, closeAround)
+}
+
 type AroundLease = { scope: ReturnType<typeof runAbortScope>; port: ReturnType<typeof runToolAround> }
 
 export function finishDetached(

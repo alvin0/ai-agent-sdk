@@ -1,6 +1,6 @@
 use ai_agent_sdk_core::registry_topology::{self, RegistryAdapterSlots};
 use napi::Env;
-use napi::bindgen_prelude::{Error, Result, Uint32Array, Uint32ArraySlice};
+use napi::bindgen_prelude::{Result, Uint32Array, Uint32ArraySlice};
 use napi_derive::napi;
 
 use crate::typed_array::prepare_typed_array;
@@ -48,7 +48,7 @@ pub fn select_registry_model(
 ) -> Result<u32> {
     let words = prepare_typed_array(&env, &words)?;
     registry_topology::select_model_words(&words, explicit_route, explicit_id)
-        .ok_or_else(|| Error::from_reason("invalid registry model configuration"))
+        .ok_or_else(|| crate::binding_error("invalid registry model configuration"))
 }
 
 #[napi]

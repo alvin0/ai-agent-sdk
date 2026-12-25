@@ -72,7 +72,7 @@ impl<J: Js> Pull<'_, J> {
             j.text(&j.opt_get_static(&chunk, "type")?).as_deref(),
             Some("text-delta" | "reasoning-delta" | "image-delta" | "tool-call-delta" | "block-end")
         ) {
-            let now = j.call_static(&j.global_value("performance")?, "now", &[])?;
+            let now = self.now()?;
             let start = j.get_static(&j.get_static(&self.timing, "started")?, "monotonicMs")?;
             j.set_static(
                 &self.timing,
@@ -84,8 +84,7 @@ impl<J: Js> Pull<'_, J> {
         Ok(j.undefined())
     }
     fn now(&self) -> JsResult<J> {
-        let j = self.js;
-        j.call_static(&j.get_static(&j.global()?, "performance")?, "now", &[])
+        self.js.call_static(&self.host, "now", &[])
     }
     fn wake(&self, op: &str, value: J::Value) -> JsResult<J, ()> {
         let j = self.js;

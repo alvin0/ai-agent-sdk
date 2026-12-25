@@ -2,28 +2,32 @@ import type { AgentRunEvent } from '../../agent/mode/run-agent.ts'
 import type { ManagedAgentTeamOptions } from '../../agent/team/managed-types.ts'
 import type { AgentInvocationOptions } from '../../agent/define/session.ts'
 import type { teamDeliveryConfig } from './run-team-delivery-config.ts'
-import type { ManagedBinding } from './run-team-admission.ts'
 import { settleSessionObserver } from './agent-session-observer.ts'
+
+/** The observers of a team: one for the runs that an input starts, one for the runs that the team starts. */
 export function teamObservers(delivery: NonNullable<ReturnType<typeof teamDeliveryConfig>>,
-  options: ManagedAgentTeamOptions, plan: ManagedBinding["observers"]) {
+  options: ManagedAgentTeamOptions, timeout: number) {
   const team = delivery.agentObserver
-  const worker = options.onWorkerEvent
-  const { timeout, lead } = plan
-  const publish = (name: string, event: AgentRunEvent) =>
-    settleSessionObserver(value => team!(name, value), event, timeout)
-  function leadInvocation(name: string, invocation?: AgentInvocationOptions): AgentInvocationOptions | undefined {
-    const captured = invocation === undefined ? undefined : { ...invocation }
-    if (lead === null) return captured
-    const observer = captured?.onEvent
-    return { ...captured, async onEvent(event: AgentRunEvent) {
-      const targets = { team: () => publish(name, event), local: () => observer?.call(invocation, event) }
-      for (const key of lead) await targets[key]()
-    } }
+  const last = new Map<string, AgentRunEvent>()
+  const send = async (name: string, event: AgentRunEvent) => {
+    await settleSessionObserver(value => team?.(name, value), event, timeout)
   }
-  const targets = { local: worker!, team: publish }
-  const recipients = plan.worker?.map(key => targets[key])
-  const reportWorker = recipients === undefined ? worker : async (name: string, event: AgentRunEvent) => {
-    for (const receive of recipients) await receive(name, event)
+  const reportWake = team && ((name: string, event: AgentRunEvent) => {
+    if (event.type !== 'agent-end') return send(name, event)
+    // The observer gets this event after the team knows the result.
+    last.set(name, event)
+    return Promise.resolve()
+  })
+  function endWake(name: string): (() => Promise<void>) | undefined {
+    const event = last.get(name)
+    last.delete(name)
+    return event && (() => send(name, event))
   }
-  return { reportWorker, leadInvocation }
+  function wakeInvocation(name: string, signal?: AbortSignal): AgentInvocationOptions {
+    return {
+      ...(signal && { signal }),
+      ...(reportWake && { onEvent: (event: AgentRunEvent) => reportWake(name, event) }),
+    }
+  }
+  return { reportWorker: options.onWorkerEvent, reportWake, wakeInvocation, endWake }
 }

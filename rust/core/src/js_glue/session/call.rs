@@ -24,30 +24,30 @@ pub(in crate::js_glue) fn resolve<J: Js>(js: J, args: &J::Value) -> JsResult<J> 
     let target = js.opt_get_static(&invocation, "model")?;
     let requested = js.opt_get_static(&invocation, "maxTokens")?;
     let route = if js.nullish(&target) {
-        js.undefined()
+        None
     } else {
-        js.record_static(&[
-            ("provider", js.get_static(&target, "provider")?),
-            ("model", js.get_static(&target, "model")?),
-        ])?
+        Some([js.get_static(&target, "provider")?, js.get_static(&target, "model")?])
     };
-    let request = if js.is_undefined(&route) && js.nullish(&requested) {
+    let request = if route.is_none() && js.nullish(&requested) {
         js.string("{}")
     } else {
+        let route = route
+            .as_ref()
+            .map(|[provider, model]| js.record_static(&[("provider", provider.clone()), ("model", model.clone())]));
         js.stringify(js.record_static(&[
-            ("route", route.clone()),
+            ("route", route.transpose()?.unwrap_or_else(|| js.undefined())),
             ("maxTokens", js.boolean(!js.nullish(&requested))),
         ])?)?
     };
     let flags = projection(js, &binding, [&provider, &model, &request])?;
-    let chosen = |key, fallback: J::Value| {
-        let value = js.opt_get_static(&route, key)?;
-        Ok(if js.nullish(&value) { fallback } else { value })
+    let [provider, model] = match route {
+        None => [provider, model],
+        Some([target_provider, target_model]) => {
+            let chosen = |value, fallback| if js.nullish(&value) { fallback } else { value };
+            [chosen(target_provider, provider), chosen(target_model, model)]
+        }
     };
-    let result = js.record_static(&[
-        ("provider", chosen("provider", provider)?),
-        ("model", chosen("model", model)?),
-    ])?;
+    let result = js.record_static(&[("provider", provider), ("model", model)])?;
     let limit = match flags & TOKENS {
         1 => tokens,
         2 => requested,

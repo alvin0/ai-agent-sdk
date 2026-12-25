@@ -52,21 +52,20 @@ impl<J: Js> Flow<J> {
     }
     fn memory_port(&self, port: &J::Value, op: &str, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        let method = match op {
-            "store" => "memoryRemember",
-            "items" | "snapshot" => "memorySnapshot",
-            "forget" => "memoryForget",
-            "capture" => "memoryCapture",
-            "rewrite" => "memoryRewrite",
-            _ => "memoryRender",
+        // A write sends the packet that the host makes from its arguments.
+        let (method, packet) = match op {
+            "store" => ("memoryRemember", Some("store")),
+            "items" | "snapshot" => ("memorySnapshot", None),
+            "forget" => ("memoryForget", None),
+            "capture" => ("memoryCapture", Some("capture")),
+            "rewrite" => ("memoryRewrite", Some("rewrite")),
+            _ => ("memoryRender", None),
         };
-        let call = js.get(port, method)?;
-        let result = match op {
-            "store" | "capture" | "rewrite" => {
-                let payload = self.h(op, args)?;
-                js.invoke(&call, port, from_ref(&payload))?
-            }
-            _ => js.invoke(&call, port, args)?,
+        let call = js.get_static(port, method)?;
+        let result = if let Some(packet) = packet {
+            js.invoke(&call, port, from_ref(&self.h(packet, args)?))?
+        } else {
+            js.invoke(&call, port, args)?
         };
         match op {
             "forget" | "rewrite" => Ok(result),

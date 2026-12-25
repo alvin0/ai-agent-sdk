@@ -200,7 +200,11 @@ impl TeamRun {
             owner.timeline.message_accepted(record);
         }
         owner.timeline.pending_activation(member, true);
-        self.activations.push(Activation { member, generation });
+        self.activations.push(Activation {
+            member,
+            generation,
+            wake: false,
+        });
         owner.ready(Some(stamp))
     }
 

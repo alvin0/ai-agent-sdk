@@ -4,7 +4,7 @@ use ai_agent_sdk_core::history::{
     validate_history_prune_fields as validate_prune, validate_history_tool_fields as validate_tool,
 };
 use napi::bindgen_prelude::{Float64ArraySlice, Result, Uint16ArraySlice, Uint32ArraySlice};
-use napi::{Env, Error, JsValue};
+use napi::{Env, JsValue};
 use napi_derive::napi;
 use std::cell::RefCell;
 
@@ -126,7 +126,7 @@ impl HistoryIndex {
             .try_borrow_mut()
             .map_err(binding_error)?
             .record_user_input_range(start, sources.as_bytes(), cutoff)
-            .ok_or_else(|| Error::from_reason("invalid history input range"))
+            .ok_or_else(|| binding_error("invalid history input range"))
     }
 
     #[napi]
@@ -140,7 +140,7 @@ impl HistoryIndex {
             .try_borrow_mut()
             .map_err(binding_error)?
             .record_terminal_input_range(start, sources.as_bytes(), complete_prefix)
-            .ok_or_else(|| Error::from_reason("invalid history input range"))
+            .ok_or_else(|| binding_error("invalid history input range"))
     }
 
     #[napi]

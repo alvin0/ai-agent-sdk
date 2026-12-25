@@ -3,32 +3,21 @@
 use super::{Args, Js, JsResult, Run};
 
 impl<J: Js> Run<J> {
-    pub(super) fn setup_logger(&self, bind: bool) -> JsResult<J, ()> {
+    pub(super) fn setup_logger(&self) -> JsResult<J, ()> {
         let j = self.js;
-        let direct = self.parent("direct")?;
-        if !j.is_undefined(&direct) {
-            let [run, conversation] = j.read_slots(&direct, ["runId", "conversationId"])?;
-            self.put(
-                "logContext",
-                &j.record_static(&[("runId", run), ("conversationId", conversation)])?,
-            )?;
-            if bind {
-                let [trace, span, run, conversation, session] = j.read_slots(
-                    &direct,
-                    ["traceId", "parentSpanId", "runId", "conversationId", "conversationId"],
-                )?;
-                let correlation = j.record_static(&[
-                    ("traceId", trace),
-                    ("spanId", span),
-                    ("parentSpanId", j.null()),
-                    ("runId", run),
-                    ("conversationId", conversation),
-                    ("sessionId", session),
-                ])?;
-                self.attach_logger(correlation)?;
-            }
-        }
-        Ok(())
+        let [trace, span, run, conversation, session] = j.read_slots(
+            &self.parent("direct")?,
+            ["traceId", "parentSpanId", "runId", "conversationId", "conversationId"],
+        )?;
+        let correlation = j.record_static(&[
+            ("traceId", trace),
+            ("spanId", span),
+            ("parentSpanId", j.null()),
+            ("runId", run),
+            ("conversationId", conversation),
+            ("sessionId", session),
+        ])?;
+        self.attach_logger(correlation)
     }
     fn attach_logger(&self, correlation: J::Value) -> JsResult<J, ()> {
         let j = self.js;

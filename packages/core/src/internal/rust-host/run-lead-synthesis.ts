@@ -4,7 +4,7 @@ import { sessionFlow } from "./session-flow.ts"
 import type { JoinEngine } from "./run-ports.ts"
 import type { ProgressAction } from "./run-team-progress.ts"
 import type { TeamTimelineEvent } from "../../agent/team/team-timeline.ts"
-import type { AgentInvocationOptions, AgentResponse, AgentSession } from "../../agent/define/session.ts"
+import type { AgentResponse, AgentSession } from "../../agent/define/session.ts"
 
 
 export type { JoinEngine } from "./run-ports.ts"
@@ -16,7 +16,7 @@ export interface LeadJoinCapabilities {
   cancel(members: readonly number[], reason: unknown): Promise<void>
   ready(member: number): void
   forget(member: number): void
-  leadInvocation(options?: AgentInvocationOptions): AgentInvocationOptions | undefined
+  wakeRun(signal?: AbortSignal): Promise<AgentResponse>
   wakeLead(): void
   join(pending: Promise<unknown>, signal?: AbortSignal): Promise<void>
 }
@@ -34,8 +34,8 @@ function joinHost() {
       return {
         pending: () => call<Promise<unknown> | undefined>("pending"),
         observeWake(pending: Promise<AgentResponse>) { call("observe", pending) },
-        run(first: () => Promise<AgentResponse>, options: AgentInvocationOptions | undefined) {
-          return call<Promise<AgentResponse>>("run", first, options)
+        run(first: () => Promise<AgentResponse>, signal?: AbortSignal) {
+          return call<Promise<AgentResponse>>("run", first, signal)
         },
         whenQuiet(signal?: AbortSignal) { return call<Promise<void>>("quiet", signal) },
       }

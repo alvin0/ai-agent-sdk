@@ -64,6 +64,9 @@ fn get<J: Js>(js: J, [state, route, _]: [J::Value; 3]) -> JsResult<J> {
 
 /// The registration of a route, read from its store state without a callback.
 pub(in crate::js_glue) fn registered<J: Js>(js: J, state: &J::Value, route: &J::Value) -> JsResult<J> {
+    if js.type_of(route) == Type::String {
+        return js.call_static(state, "find", std::slice::from_ref(route));
+    }
     let map = js.get_object_static(state, "registrations")?;
     let method = js.get_object_static(&map, "get")?;
     js.invoke(&method, &map, &[lookup(js, state, route)?])

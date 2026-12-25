@@ -157,11 +157,16 @@ impl Peer {
         }
     }
 
-    pub(super) fn finish_wake(&mut self, id: SendId) -> Option<SendId> {
+    /// End a wake and give the one that waits. With `absorb` the wake goes on and answers that one too.
+    pub(super) fn finish_wake(&mut self, id: SendId, absorb: bool) -> Option<SendId> {
         if self.active_wake != Some(id) {
             return None;
         }
-        self.active_wake = self.waiting_wake.take();
+        let waiting = self.waiting_wake.take();
+        if absorb {
+            return None;
+        }
+        self.active_wake = waiting;
         self.active_wake
     }
 

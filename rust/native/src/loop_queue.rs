@@ -38,8 +38,6 @@ impl LoopProgram {
 
     #[napi]
     pub fn step(&mut self, operation: String, input: String) -> napi::Result<String> {
-        self.inner
-            .binding(&operation, &input)
-            .map_err(|error| napi::Error::from_reason(error.to_string()))
+        self.inner.binding(&operation, &input).map_err(crate::binding_error)
     }
 }

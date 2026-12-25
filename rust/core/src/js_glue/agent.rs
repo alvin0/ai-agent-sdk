@@ -52,6 +52,7 @@ mod team_result_tools;
 mod team_results;
 mod team_roster;
 mod team_support;
+pub(super) use team_support::response_failure;
 mod team_tools;
 mod team_wait;
 mod team_wake;
@@ -76,7 +77,7 @@ mod user_input;
 mod user_input_tool;
 mod work_step;
 
-use super::{Js, JsResult};
+use super::{Js, JsResult, Type};
 
 pub fn agent_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> JsResult<J> {
     match method {
@@ -211,6 +212,55 @@ pub(super) fn sync_iterator<J: Js>(js: J, items: &J::Value) -> JsResult<J> {
     let object = js.global_call("Object", std::slice::from_ref(items))?;
     let method = js.call(&js.global_value("Reflect")?, "get", &[object, key, items.clone()])?;
     js.invoke(&method, items, &[])
+}
+
+/// A protocol step must give an object. Without this check a bad iterator never ends.
+fn checked_object<J: Js>(js: J, value: J::Value, problem: impl FnOnce(&str) -> String) -> JsResult<J> {
+    if matches!(js.type_of(&value), Type::Object | Type::Function) {
+        return Ok(value);
+    }
+    let shown = js.text(&js.global_call("String", std::slice::from_ref(&value))?);
+    Err(js.error("TypeError", &problem(&shown.unwrap_or_default())))
+}
+
+/// The items of `for (const item of items)`.
+fn each<J: Js>(js: J, items: &J::Value) -> JsResult<J, Vec<J::Value>> {
+    if js.is_array(items)? {
+        js.elements(items)
+    } else {
+        collect(js, items)
+    }
+}
+
+/// Read a value to its end with its own iterator.
+fn collect<J: Js>(js: J, items: &J::Value) -> JsResult<J, Vec<J::Value>> {
+    let iterator = checked_object(js, sync_iterator(js, items)?, |_| {
+        "Result of the Symbol.iterator method is not an object".into()
+    })?;
+    let next = js.get(&iterator, "next")?;
+    let mut values = Vec::new();
+    loop {
+        let step = checked_object(js, js.invoke(&next, &iterator, &[])?, |shown| {
+            format!("Iterator result {shown} is not an object")
+        })?;
+        if js.truthy(&js.get(&step, "done")?) {
+            return Ok(values);
+        }
+        values.push(js.get(&step, "value")?);
+    }
+}
+
+/// `"names" in tools`, with the error of the operator for a value that is no object.
+fn is_catalog<J: Js>(js: J, tools: &J::Value) -> JsResult<J, bool> {
+    if matches!(js.type_of(tools), Type::Object | Type::Function) {
+        return js.has(tools, "names");
+    }
+    let shown = js.text(&js.global_call("String", std::slice::from_ref(tools))?);
+    let shown = shown.unwrap_or_default();
+    Err(js.error(
+        "TypeError",
+        &format!("Cannot use 'in' operator to search for 'names' in {shown}"),
+    ))
 }
 
 pub(super) fn close_iterator<J: Js>(js: J, iterator: &J::Value) {

@@ -148,7 +148,7 @@ interface DefinedAgentValue extends AgentDefinition {}
 
 class DefinedAgentValue implements DefinedAgent {
   constructor(input: AgentDefinitionInput) {
-    Object.assign(this, capturedDefinition({ ...input }))
+    Object.assign(this, capturedDefinition(input))
     Object.freeze(this)
   }
 
@@ -161,7 +161,7 @@ class DefinedAgentValue implements DefinedAgent {
   }
 
   with(overrides: AgentDefinitionOverrides): DefinedAgent {
-    return defineAgent(mergeAgentDefinition(this, { ...overrides }))
+    return defineAgent(mergeAgentDefinition(this, overrides))
   }
 }
 
@@ -170,5 +170,5 @@ export function defineAgent(input: AgentDefinitionInput): DefinedAgent {
 }
 
 export function cloneAgent(source: AgentDefinition, overrides: CloneAgentOverrides): DefinedAgent {
-  return defineAgent(mergeAgentDefinition(source, { ...overrides }))
+  return defineAgent(mergeAgentDefinition(source, overrides))
 }

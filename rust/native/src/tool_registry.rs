@@ -19,5 +19,5 @@ pub fn mcp_tool_frame(packet: String, limit: f64, output: bool) -> String {
 #[cfg(feature = "companion-mcp")]
 #[napi]
 pub fn mcp_tool_project(packet: String) -> napi::Result<String> {
-    ai_agent_sdk_core::mcp::project_result(&packet).map_err(|error| napi::Error::from_reason(error.to_string()))
+    ai_agent_sdk_core::mcp::project_result(&packet).map_err(crate::binding_error)
 }

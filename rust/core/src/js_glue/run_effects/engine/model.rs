@@ -3,32 +3,6 @@
 use super::{Args, Js, JsResult, Run};
 use crate::js_glue::promise::{Scope, promise};
 impl<J: Js> Run<J> {
-    pub(super) fn model(&self, own_context: bool) -> JsResult<J, ()> {
-        let j = self.js;
-        if own_context && !j.is_undefined(&self.parent("direct")?) {
-            let ctx = self.host("copy", &[self.get("context")?])?;
-            j.set_static(&ctx, "agentId", &self.direct("agentId")?)?;
-            let [run, trace, parent, conversation, session] = j.read_slots(
-                &self.parent("direct")?,
-                ["runId", "traceId", "parentSpanId", "conversationId", "conversationId"],
-            )?;
-            let correlation = j.record_static(&[
-                ("runId", run),
-                ("traceId", trace),
-                ("spanId", parent),
-                ("conversationId", conversation),
-                ("sessionId", session),
-            ])?;
-            j.set_static(&ctx, "correlation", &correlation)?;
-            j.set_static(&ctx, "terminalCheckpointOwner", &j.string("agent-run"))?;
-            self.put("context", &ctx)?;
-        }
-        let reports = j.array(&[])?;
-        self.put("reports", &reports)?;
-        // The run already holds the live timing/report slots and the model
-        // methods, so no second getter facade is needed.
-        self.put("openedModel", &j.boolean(false))
-    }
     pub(super) fn close_model(&self, _: Args<J>) -> JsResult<J> {
         self.host("disposeModel", &[self.take("stream")?, self.get("signal")?])
     }

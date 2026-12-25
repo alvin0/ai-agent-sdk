@@ -26,6 +26,7 @@ impl Coordinator {
             caller_mail: config.custom_delivery.then(Default::default),
             lead_received: super::super::received::Received::default(),
             lead_driven: Default::default(),
+            woken: Default::default(),
             worker_received: std::collections::BTreeMap::new(),
             identity: TeamIdentity::new(config.identity_seed, config.team_id),
             message_byte_limit: config.message_byte_limit,

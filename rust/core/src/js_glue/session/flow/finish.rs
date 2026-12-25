@@ -59,10 +59,7 @@ impl<J: Js> Flow<J> {
         )?;
         let drive = Drive { js, frame };
         let promise = drive.get("promise")?;
-        match js.get_static(success, "pending").and_then(|v| drive.put("cleanup", &v)) {
-            Err(e) => drive.complete(Err(e)),
-            Ok(()) => drive.wait(Stage::Publish, run()),
-        }
+        drive.wait(Stage::Publish, run());
         Ok(promise)
     }
 }

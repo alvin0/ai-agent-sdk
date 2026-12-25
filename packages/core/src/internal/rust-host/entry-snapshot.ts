@@ -5,12 +5,17 @@ interface Layout {
   elementCapture?: ReadonlyMap<string, (value: never) => unknown>
   tagFunctions?: boolean
   members?: ReadonlyMap<string, readonly string[]>
+  /** Names that a node, and the nodes below it, also give when they come from a prototype. */
+  inherited?: { get(name: string, root: object): readonly string[] | undefined }
   arrays?: ReadonlySet<string>
   opaque: ReadonlySet<string>
   shallow: ReadonlySet<string>
+  /** Objects whose functions keep the caller's object as `this`. "" is the input itself. */
   receivers: ReadonlySet<string>
   descriptors: ReadonlySet<PropertyKey>
   symbols: readonly symbol[]
+  /** A node that the view shows as the object of the caller, not as a copy. */
+  live?(value: object, inherited?: readonly string[]): boolean
   brands: readonly ((object: object) => boolean)[]
 }
 
@@ -19,10 +24,12 @@ interface Work {
   id: number
   brand: number
   view: object
+  live: boolean
   data: boolean
   shallow: boolean
   bind: boolean
   members?: readonly string[] | undefined
+  inherited?: readonly string[] | undefined
 }
 
 interface Capture { input: object; keys: readonly PropertyKey[]; layout: Layout; seen: Map<object, Work> }
@@ -56,14 +63,21 @@ function opensNode(value: unknown, name: string, source: object, job: Work,
   return !layout.opaque.has(name) && !(layout.arrays?.has(name) && !Array.isArray(value))
 }
 
-function nodeOf(value: object, key: Key, name: string, job: Work, { layout, seen }: Capture): Work {
+/** What the view shows for a node, and the names that the node can inherit. */
+function shownAs(value: object, name: string, job: Work, { input, layout }: Capture) {
+  const inherited = layout.inherited?.get(name, input) ?? job.inherited
+  return { inherited, live: layout.live?.(value, inherited) ?? false, view: Array.isArray(value) ? [] : {} }
+}
+
+function nodeOf(value: object, key: Key, name: string, job: Work, state: Capture): Work {
+  const { layout, seen } = state
   const known = seen.get(value)
   if (known) return known
   const node: Work = {
-    id: seen.size, brand: layout.brands.findIndex(test => test(value)), view: Array.isArray(value) ? [] : {},
+    id: seen.size, brand: layout.brands.findIndex(test => test(value)), ...shownAs(value, name, job, state),
     capture: layout.elementCapture?.get(name), members: layout.members?.get(name),
     data: job.data || layout.descriptors.has(key), shallow: layout.shallow.has(name),
-    bind: job.bind || layout.receivers.has(name),
+    bind: (job.bind && job.id > 0) || layout.receivers.has(name),
   }
   seen.set(value, node)
   return node
@@ -72,10 +86,23 @@ function nodeOf(value: object, key: Key, name: string, job: Work, { layout, seen
 const hidden = (descriptor: PropertyDescriptor, key: Key, job: Work) =>
   !job.data && !descriptor.enumerable && typeof key === 'string'
 
-const viewOf = (node: Work, value: unknown) => node.brand < 0 ? node.view : value
+/** The own keys of a source, then the given names that only its prototypes have. */
+export function optionKeys(source: object, inherited: readonly string[] = []): readonly PropertyKey[] {
+  const own = Reflect.ownKeys(source)
+  const prototype: unknown = Object.getPrototypeOf(source)
+  if (prototype === null || prototype === Object.prototype) return own
+  return [...own, ...inherited.filter(name => !own.includes(name) && name in source)]
+}
+
+const viewOf = (node: Work, value: unknown) => node.brand < 0 && !node.live ? node.view : value
+
+function fieldOf(source: object, job: Work, key: Key): PropertyDescriptor | undefined {
+  if (job.members) return listed
+  return Object.getOwnPropertyDescriptor(source, key) ?? (!job.data && key in source ? listed : undefined)
+}
 
 function captureField(source: object, job: Work, fields: Fields, key: Key, state: Capture): void {
-  const descriptor = job.members ? listed : Object.getOwnPropertyDescriptor(source, key)
+  const descriptor = fieldOf(source, job, key)
   if (!descriptor || hidden(descriptor, key, job)) return
   const name = fieldName(key, state.layout.symbols)
   if (job.data && !('value' in descriptor)) { fields[name] = []; return }
@@ -87,7 +114,7 @@ function captureField(source: object, job: Work, fields: Fields, key: Key, state
 }
 
 const fieldKeys = (source: object, job: Work, { input, keys }: Capture): readonly PropertyKey[] =>
-  job.members ?? (source === input ? keys : Reflect.ownKeys(source))
+  job.members ?? (source === input ? keys : optionKeys(source, job.inherited))
 
 function captureRow(source: object, job: Work, state: Capture): unknown {
   const fields = Object.create(null) as Fields
@@ -101,13 +128,14 @@ function captureRow(source: object, job: Work, state: Capture): unknown {
 }
 
 export function entrySnapshot<T extends object>(input: T, purpose: unknown, layout: Layout,
-  keys = Reflect.ownKeys(input)) {
+  keys: readonly PropertyKey[] = Reflect.ownKeys(input)) {
   const describe = (view: T): unknown => typeof purpose === "function" ? purpose(view) : purpose
   if (!keys.length) return { value: Object.freeze({}) as T,
     packet: JSON.stringify({ purpose: describe({} as T), nodes: [[null, null, {}]] }), empty: true }
   const root = {}
   const seen = new Map<object, Work>()
-  seen.set(input, { id: 0, brand: -1, view: root, data: false, shallow: false, bind: false })
+  seen.set(input, { id: 0, brand: -1, view: root, live: false, data: false, shallow: false,
+    bind: layout.receivers.has("") })
   const state = { input, keys, layout, seen }
   const nodes: unknown[] = []
   for (const [source, job] of seen) nodes.push(captureRow(source, job, state))

@@ -8,6 +8,8 @@ use serde::Serialize;
 pub(in crate::run_engine::session::team_sessions) struct Activation {
     pub(super) member: MemberId,
     pub(super) generation: Generation,
+    /// The team starts this run for a message. An input of the lead is not a wake.
+    pub(super) wake: bool,
 }
 
 impl Coordinator {
@@ -18,6 +20,14 @@ impl Coordinator {
     ) -> Result<Activation, ManagedFault> {
         let generation = self.members.commit_followup(permit)?;
         self.timeline.pending_activation(member, model_followup);
-        Ok(Activation { member, generation })
+        let wake = !model_followup;
+        if wake {
+            self.woken.insert(member);
+        }
+        Ok(Activation {
+            member,
+            generation,
+            wake,
+        })
     }
 }

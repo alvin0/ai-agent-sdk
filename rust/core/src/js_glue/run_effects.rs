@@ -7,6 +7,7 @@ mod control;
 mod diagnostics;
 pub(super) mod embedding;
 mod engine;
+pub(super) use engine::sources;
 mod estimate;
 mod hooks;
 mod lifecycle;
@@ -89,9 +90,9 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
         Some(
-            "cursor" | "releaseEffects" | "issue" | "pinTurn" | "bindEffects" | "sessionSources" | "modelInput"
-            | "requestLimit" | "programWidths" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory"
-            | "sessionConfig" | "endLifecycle" | "publication",
+            "cursor" | "releaseEffects" | "issue" | "pinTurn" | "bindEffects" | "modelInput" | "requestLimit"
+            | "programWidths" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionConfig"
+            | "endLifecycle" | "publication",
         ) => engine::start(js, args, key),
         Some("streamQueue") => stream::queue(js, args),
         Some("rejectedReport") => stream::rejected(js, args),

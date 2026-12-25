@@ -28,12 +28,18 @@ impl<J: Js> Live<J> {
     pub(super) fn run(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         self.signal()?;
-        let observed = self.call("leadInvocation", &[self.arg(args, 1)])?;
-        let signal = js.opt_get_static(&observed, "signal")?;
-        let start = self.bind(&[self.arg(args, 0), observed.clone()], |s, a| {
+        let invocation = self.arg(args, 1);
+        let signal = js.opt_get_static(&invocation, "signal")?;
+        // The options of the caller belong to this run, not to the runs that the team starts later.
+        let options = js.object()?;
+        js.spread(&options, invocation)?;
+        if !js.is_undefined(&signal) {
+            js.set_static(&options, "signal", &signal)?;
+        }
+        let start = self.bind(&[self.arg(args, 0), options], |s, a| {
             s.method("lead", "run", &[s.arg(a, 0), s.arg(a, 1)])
         })?;
-        let pending = self.method("synthesis", "run", &[start, observed])?;
+        let pending = self.method("synthesis", "run", &[start, signal.clone()])?;
         if js.is_undefined(&signal) {
             return Ok(pending);
         }

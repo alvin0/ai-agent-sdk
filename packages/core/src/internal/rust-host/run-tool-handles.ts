@@ -16,7 +16,9 @@ export function toolHandles(
   const { signal, fault, teardown } = run
   return { signal, fault, get logContext() { return run.logContext }, teardown, parseJson,
     executionHost: { ...executionHost, fault }, runAbortScope, runToolDeadline, requireRustRuntime,
-    retireTimer: undefined, forget: undefined, prepared: new Map(), book: undefined, scopeHandle: undefined,
+    retireTimer: undefined as ((slot: number) => void) | undefined,
+    forget: undefined as ((slot: number, head?: unknown) => void) | undefined,
+    prepared: new Map(), book: undefined, scopeHandle: undefined,
     started: new Map(), programs: programs?.(),
     timers: new Map(), inFlightTools: new Set(), scope() { return this.scopeHandle },
     release() { toolFlow("leaseRelease", this) },

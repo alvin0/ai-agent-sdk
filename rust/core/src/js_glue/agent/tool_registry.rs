@@ -1,4 +1,4 @@
-use super::{Js, JsResult, close_iterator, sync_iterator, tool_definition::execution_mode};
+use super::{Js, JsResult, close_iterator, collect, sync_iterator, tool_definition::execution_mode};
 use crate::{js_glue::Type, tool::registry};
 use serde_json::json;
 
@@ -170,16 +170,7 @@ fn spread_entries<J: Js>(js: J, items: J::Value) -> JsResult<J, Vec<J::Value>> {
     if js.nullish(&items) {
         return Ok(Vec::new());
     }
-    let iterator = sync_iterator(js, &items)?;
-    let next = js.get(&iterator, "next")?;
-    let mut values = Vec::new();
-    loop {
-        let step = js.invoke(&next, &iterator, &[])?;
-        if js.truthy(&js.get(&step, "done")?) {
-            return Ok(values);
-        }
-        values.push(js.get(&step, "value")?);
-    }
+    collect(js, &items)
 }
 
 fn install_all<J: Js>(js: J, registry: &J::Value, entries: &J::Value, disposers: &J::Value) -> JsResult<J, ()> {

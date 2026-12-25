@@ -87,7 +87,7 @@ it('pins catalog and budget choices to a session options snapshot', () => {
   expect(profile()).toMatchObject({ catalog: 'effective', refresh: 'forced' })
 })
 
-it('delivers worker-only and combined observers once and captures the invocation callback', async () => {
+it('keeps the observer of a wake apart from the observer of the workers', async () => {
   for (const team of [false, true]) for (const worker of [false, true]) {
     const calls: string[] = []
     const options = {
@@ -95,24 +95,13 @@ it('delivers worker-only and combined observers once and captures the invocation
       ...(worker ? { onWorkerEvent() { calls.push('local worker') } } : {}),
     } as unknown as Parameters<typeof openManaged>[0]
     const delivery = team ? { agentObserver(name: string) { calls.push('team ' + name) } } : {}
-    const { observers } = openManaged(options, delivery, undefined, undefined, AgentTeam.prototype, true)
-    const { reportWorker, leadInvocation } = teamObservers(delivery, options, observers)
+    const { observerTimeoutMs } = openManaged(options, delivery, undefined, undefined, AgentTeam.prototype, true)
+    const { reportWorker, wakeInvocation } = teamObservers(delivery, options, observerTimeoutMs)
     const event = {} as Parameters<NonNullable<typeof reportWorker>>[1]
-    let reads = 0
-    const invocation = leadInvocation('lead', {
-      get onEvent() {
-        if (++reads > 1) throw Error('observer read twice')
-        return () => { calls.push('local lead') }
-      },
-    })
     await reportWorker?.('worker', event)
-    await invocation?.onEvent?.(event)
-    expect(reads).toBe(1)
-    expect(calls).toEqual([
-      ...(worker ? ['local worker'] : []),
-      ...(team ? ['team worker', 'team lead'] : []),
-      'local lead',
-    ])
+    await wakeInvocation('lead').onEvent?.(event)
+    expect(observerTimeoutMs).toBe(1000)
+    expect(calls).toEqual([...(worker ? ['local worker'] : []), ...(team ? ['team lead'] : [])])
   }
 })
 

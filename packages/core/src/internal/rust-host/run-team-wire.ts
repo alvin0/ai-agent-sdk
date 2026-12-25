@@ -122,6 +122,7 @@ export interface Redirect {
 export interface TeamActivation {
   member: number
   generation: number
+  wake: boolean
 }
 export interface CallerMail {
   ticket: number

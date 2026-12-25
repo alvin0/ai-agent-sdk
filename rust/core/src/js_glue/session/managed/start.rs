@@ -23,15 +23,11 @@ impl<J: Js> Live<J> {
         }
         let observers = self.host(
             "teamObservers",
-            &[self.get("delivery")?, options.clone(), self.plan("observers")?],
+            &[self.get("delivery")?, options.clone(), self.plan("observerTimeoutMs")?],
         )?;
-        self.put("reportWorker", js.get_object_static(&observers, "reportWorker")?)?;
-        let lead = js.get_object_static(&observers, "leadInvocation")?;
-        let bind = js.get_static(&lead, "bind")?;
-        self.put(
-            "leadInvocation",
-            js.invoke(&bind, &lead, &[js.undefined(), self.get("leadName")?])?,
-        )?;
+        for key in ["reportWorker", "reportWake", "wakeInvocation", "endWake"] {
+            self.put(key, js.get_object_static(&observers, key)?)?;
+        }
         let observer = self.field("delivery", "observer")?;
         if !js.is_undefined(&observer) {
             self.method("observers", "add", &[observer])?;
@@ -108,9 +104,14 @@ impl<J: Js> Live<J> {
             self.plan("teamId")?
         };
         self.put("teamId", id.clone())?;
+        let limits = self.field("delivery", "delivery")?;
+        self.put("wakeLimit", js.opt_get_static(&limits, "operationTimeoutMs")?)?;
         let params = js.record_static(&[
             ("teamId", id),
             ("disposeTimeoutMs", self.field("delivery", "disposeTimeoutMs")?),
+            ("wakeLimit", self.get("wakeLimit")?),
+            ("wakeInvocation", self.get("wakeInvocation")?),
+            ("endWake", self.get("endWake")?),
         ])?;
         self.put(
             "linked",

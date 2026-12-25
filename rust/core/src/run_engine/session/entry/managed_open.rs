@@ -65,12 +65,7 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
         "customCancel": f["shared"]==true && f["customCancel"]==true,
         "teamId":team_id, "allocateId":team_id.is_none(),
         "limit":f.get("limit").filter(|v| !v.is_null()).cloned().unwrap_or_else(||65536.into()),
-        "observers":{
-            "lead":if f["teamObserver"]==true {json!(["team","local"])} else {Value::Null},
-            "worker":match (f["teamObserver"]==true,f["workerObserver"]==true) {
-                (true,true)=>json!(["local","team"]), (true,false)=>json!(["team"]), _=>Value::Null,
-            },
-            "timeout":f.get("observerMs").cloned().unwrap_or_else(||1000.into())},
+        "observerTimeoutMs":f.get("observerMs").cloned().unwrap_or_else(||1000.into()),
         "store":f["memory"]==true || f["board"]==true, "memory":f["memory"],
         "collaboration":f["collaboration"], "access":access, "progress":enabled,
         "mail":if f["surface"]=="legacy" {"message"} else {"send"},
@@ -86,25 +81,20 @@ mod tests {
     use super::{json, open};
 
     #[test]
-    fn shared_overrides_and_observer_fanout_are_admitted_together() -> Result<(), &'static str> {
+    fn shared_overrides_and_the_observer_deadline_are_admitted_together() -> Result<(), &'static str> {
         let session = json!({"purpose":{"member":{}},"nodes":[[null,null,{}]]});
         let mut facts = json!({"available":true,"registry":true,"lead":{"mode":"basic","id":"lead"},
-            "leadSession":session,"workerSession":session,"shared":true,"customSend":false,"customCancel":true,
-            "teamObserver":true,"workerObserver":true});
-        for enabled in [true, false] {
-            facts
-                .as_object_mut()
-                .ok_or("missing facts")?
-                .insert("teamObserver".into(), enabled.into());
+            "leadSession":session,"workerSession":session,"shared":true,"customSend":false,"customCancel":true});
+        for (given, expected) in [(None, 1000), (Some(20), 20)] {
+            let given = serde_json::to_value(given).map_err(|_| "invalid deadline")?;
+            let fields = facts.as_object_mut().ok_or("missing facts")?;
+            if !given.is_null() {
+                fields.insert("observerMs".into(), given);
+            }
             let plan = &open(&facts).map_err(|_| "valid managed team rejected")?;
             assert_eq!(plan["customDelivery"], false);
             assert_eq!(plan["customCancel"], true);
-            let expected = if enabled {
-                json!(["local", "team"])
-            } else {
-                serde_json::Value::Null
-            };
-            assert_eq!(plan.pointer("/observers/worker"), Some(&expected));
+            assert_eq!(plan["observerTimeoutMs"], expected);
         }
         Ok(())
     }

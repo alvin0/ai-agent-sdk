@@ -3,7 +3,7 @@ import { agentPolicy } from "./agent-policy.ts"
 type QueueBinding = { drain: boolean; channel: string }
 type Bindings = {
   deadline: { name: string; message: string; code: string }
-  settleWait: boolean; absentDelivery: object
+  settleWait: boolean; absentDelivery: object; teamOptions: string[]; managedOptions: string[]
   setupWait: "all" | "any"
   facade: { detached: string }
   missing: Record<"cancel" | "setup", string>

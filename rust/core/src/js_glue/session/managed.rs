@@ -1,6 +1,7 @@
 //! Live managed-team operations. The managed entry owns the host capabilities,
 //! while the weak map owns each team's state and its exposed action functions.
 use super::{Js, JsResult};
+use crate::js_glue::Type;
 mod close;
 mod configuration;
 mod control;
@@ -17,6 +18,7 @@ pub(super) mod setup;
 mod spawn;
 mod start;
 mod wait;
+mod wakes;
 mod workers;
 use crate::js_glue::promise::Channel;
 use crate::js_glue::promise::{Scope, promise};
@@ -84,11 +86,15 @@ impl<J: Js> Team<J> {
             };
             (team, previous, delivery)
         } else {
-            (
-                js.undefined(),
-                js.undefined(),
-                self.host("teamDeliveryConfig", &[team])?,
-            )
+            // A team of its own takes only the own fields of these options.
+            let own = if js.type_of(&team) == Type::Object {
+                let copy = js.object()?;
+                js.spread(&copy, team)?;
+                copy
+            } else {
+                team
+            };
+            (js.undefined(), js.undefined(), self.host("teamDeliveryConfig", &[own])?)
         };
         let plan = self.host(
             "openManaged",

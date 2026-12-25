@@ -17,9 +17,11 @@ impl<J: Js> Run<J> {
             })
         };
         attempt(j.call_static(&host, "release", &[]))?;
-        iterable::for_each(j, &j.call_static(&timers, "keys", &[])?, |slot| {
-            attempt(j.invoke(&retire, &j.undefined(), &[slot])).map(drop)
-        })?;
+        if j.numeric(&j.get_static(&timers, "size")?) != Some(0.0) {
+            iterable::for_each(j, &j.call_static(&timers, "keys", &[])?, |slot| {
+                attempt(j.invoke(&retire, &j.undefined(), &[slot])).map(drop)
+            })?;
+        }
         let reason = attempt(j.invoke(&reason, &j.undefined(), &[]))?;
         if !j.nullish(&policy) {
             attempt(j.call_static(&policy, "close", std::slice::from_ref(&reason)))?;

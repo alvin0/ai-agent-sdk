@@ -65,7 +65,7 @@ impl<J: Js> Flow<J> {
             &js.get_static(&policy, "delivery")?,
             &js.text(&js.get_static(&driver, "delivery")?).unwrap_or_default(),
         )?;
-        let visitor = if self.flag(&delivery, "trace")? {
+        let visitor = if self.flag(&delivery, "trace")? && !js.is_undefined(event) {
             let receiver = self.bind(
                 &js.record_static(&[("member", member.clone()), ("event", event.clone())])?,
                 Self::worker_event,
@@ -321,8 +321,17 @@ impl<J: Js> Flow<J> {
         } else {
             self.bind(cell, Self::maintain_worker)?
         };
-        js.extend(&slots, &request_facts::owner_slots(js, &w.owner)?)?;
-        self.h("workerOptions", &[slots, r.broker.clone(), w.member.clone(), maintain])
+        self.h(
+            "workerOptions",
+            &[
+                slots,
+                r.broker.clone(),
+                w.member.clone(),
+                maintain,
+                w.owner.clone(),
+                request_facts::owner_rules(js)?,
+            ],
+        )
     }
     fn worker_cell(&self, w: &Worker<J::Value>, r: &Request<J::Value>, question: Option<J::Value>) -> JsResult<J> {
         let js = self.js;

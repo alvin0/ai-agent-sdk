@@ -1,7 +1,7 @@
 use super::{Js, JsResult, Live, Scope, from_ref};
 
 impl<J: Js> Live<J> {
-    fn effect_entry(&self, id: &J::Value) -> JsResult<J> {
+    pub(super) fn effect_entry(&self, id: &J::Value) -> JsResult<J> {
         self.method("memberEntries", "get", from_ref(id))
     }
     pub(super) fn effect_scope(&self, args: &[J::Value]) -> JsResult<J> {
@@ -85,20 +85,33 @@ impl<J: Js> Live<J> {
             if js.truthy(&aborted()?) && !js.truthy(&self.policy("teamPortLaunch", aborted()?)?) {
                 return js.call_static(&response, "resolve", &[js.undefined()]);
             }
-            let [timeout, prepared] = js.read_slots(&entry, ["timeoutMs", "prepared"])?;
+            let [mut timeout, prepared, wake] = js.read_slots(&entry, ["timeoutMs", "prepared", "wake"])?;
+            let wake = js.truthy(&wake);
+            if wake {
+                timeout = self.wake_limit()?;
+            }
             let ready = js.truthy(&prepared);
             let limit = if ready { timeout.clone() } else { js.undefined() };
             let active = self.host("memberCallScope", &[cancel, limit])?;
             scope = Some(active.clone());
             let resolve = js.get_static(&response, "resolve")?;
             let signal = js.get_static(&active, "signal")?;
+            if wake {
+                self.wake_started(&self.name_of(&id)?)?;
+            }
             let pending = if ready {
-                self.drive(prepared, port, signal)?
+                self.drive(prepared, port, (signal.clone(), wake))
             } else {
-                self.start_worker(id.clone(), port, (timeout, signal))?
+                self.start_worker(id.clone(), port, (timeout, signal.clone(), wake))
             };
-            let value = job.wait_result(Ok(pending)).await?;
-            js.invoke(&resolve, &response, &[value])
+            let result = job.wait_result(pending).await;
+            if wake {
+                let member = (self.name_of(&id)?, self.aborted(&signal)?);
+                self.wake_ended(&job, member, result).await?;
+            } else {
+                result?;
+            }
+            js.invoke(&resolve, &response, &[js.undefined()])
         }
         .await;
         let settled = result.or_else(|e| js.call_static(&response, "reject", &[js.caught(e)?]));

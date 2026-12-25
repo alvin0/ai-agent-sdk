@@ -65,7 +65,8 @@ impl<J: Js> Run<J> {
             let err = j.get_static(&start, "value")?;
             return h.error("ModelError", &j.read_slots(&err, ["message", "code"])?);
         }
-        let messages = h.call("deepFreeze", &[j.get_static(&request, "messages")?])?;
+        // The engine's packet is a tree that no one else holds.
+        let messages = h.call("freezePacket", &[j.get_static(&request, "messages")?])?;
         let summary = envelope(messages.clone())?;
         j.extend(&summary, &[("signal", self.signal.clone())])?;
         h.call("retainSummaryReplay", &[summary.clone(), messages])?;

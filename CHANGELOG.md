@@ -6,6 +6,10 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ### Changed
 
+- The SDK takes its decisions in Rust now: a native add-on on Node.js, WebAssembly in browsers and on
+  edge runtimes. The TypeScript API stays the same, and both give the same results. Rare cases with
+  another result than before, such as options with a wrong type, are listed in
+  [callback-parity.md](docs/perf/callback-parity.md).
 - Options are read once when an API is called. Getters and proxies on option objects are no longer re-read. Program turn options and grants use this entry snapshot.
 
 ## 0.1.19 - 2026-12-03

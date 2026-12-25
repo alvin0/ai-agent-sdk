@@ -11,7 +11,7 @@ mod bytes;
 pub mod companion;
 mod copy;
 mod frames;
-mod node;
+pub(crate) mod node;
 mod primordials;
 mod property;
 mod raw;

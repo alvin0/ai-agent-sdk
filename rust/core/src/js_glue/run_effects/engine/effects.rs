@@ -1,18 +1,24 @@
 //! An issued batch can complete on the caller's stack. Only a hook timer
 //! always schedules a reaction. An issued commit keeps its receipt on abort.
 use super::super::{TEARDOWN_MS, hooks, resolver};
-use super::{Args, Js, JsResult, Run};
-use crate::model_limits::fits_default_model;
+use super::{Args, EffectProfile, Js, JsResult, Run};
+use crate::{model_limits::fits_default_model, run_engine::host_plan::ModelFacts};
 impl<J: Js> Run<J> {
-    pub(super) fn effects(&self) -> JsResult<J> {
+    pub(super) fn effects(&self, plan: &EffectProfile) -> JsResult<J> {
         let j = self.js;
-        self.put("abortedBeforeModelDispatch", &j.boolean(false))?;
+        // Both private clock samplers are receiver-independent. Capture the
+        // selected handle, not a trampoline that re-reads the run on every step.
+        let sample = if plan.measure {
+            self.field("work", "sample")?
+        } else {
+            self.field("host", "runStamp")?
+        };
         self.host(
             "effectView",
             &[
                 self.state.clone(),
-                self.model_host()?,
-                self.clock_sample()?,
+                self.model_host(plan.model.as_ref())?,
+                sample,
                 super::publication::classifier(j)?,
             ],
         )
@@ -30,33 +36,19 @@ impl<J: Js> Run<J> {
         let timeout = self.option("modelTeardownMs", j.number(TEARDOWN_MS))?;
         self.interrupt([stamp, timeout, j.undefined(), j.undefined()])
     }
-    fn model_host(&self) -> JsResult<J> {
+    fn model_host(&self, facts: Option<&ModelFacts>) -> JsResult<J> {
         let j = self.js;
-        let direct = self.parent("direct")?;
-        if j.is_undefined(&direct) {
+        let Some(facts) = facts else {
             return Ok(j.undefined());
-        }
-        let [native, report, policy, observer] = j.read_slots(
-            &direct,
-            ["hasNativeTools", "requiresReport", "usagePolicy", "observation"],
-        )?;
-        let present = |value: &J::Value| {
-            if j.is_undefined(value) {
-                j.undefined()
-            } else {
-                j.boolean(true)
-            }
         };
-        let enabled = |value: J::Value| {
-            if j.truthy(&value) { value } else { j.undefined() }
-        };
+        let on = |fact| if fact { j.boolean(true) } else { j.undefined() };
         j.record_static(&[
-            ("accounting", present(&self.get("record")?)),
-            ("native", enabled(native)),
-            ("report", enabled(report)),
-            ("policy", present(&policy)),
-            ("observer", present(&observer)),
-            ("checked", enabled(j.boolean(self.needs_checks()?))),
+            ("accounting", on(facts.accounting)),
+            ("native", on(facts.native)),
+            ("report", on(facts.report)),
+            ("policy", on(facts.policy)),
+            ("observer", on(facts.observer)),
+            ("checked", on(facts.limited && self.needs_checks()?)),
         ])
     }
     /// An adapter without model metadata can only refuse a call for its output
@@ -72,17 +64,6 @@ impl<J: Js> Run<J> {
         };
         let refused = !j.nullish(&tokens) && !fits_default_model(j.numeric(&tokens), j.numeric(&window));
         Ok(refused || unknown(&image) || unknown(&document))
-    }
-    // Both private clock samplers are receiver-independent. Capture the
-    // selected handle, not a trampoline that re-reads the run on every step.
-    fn clock_sample(&self) -> JsResult<J> {
-        let j = self.js;
-        let work = self.get("work")?;
-        if j.nullish(&work) {
-            self.field("host", "runStamp")
-        } else {
-            j.get_static(&work, "sample")
-        }
     }
     pub(super) fn estimate(&self, [input, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;

@@ -4,8 +4,8 @@ import type { AgentDefinitionInput } from '../../agent/define/definition.ts'
 // opaque options (callbacks, schemas, iterables) for richer definitions.
 export function definitionInput(input: AgentDefinitionInput) {
   const {
-    id, name, description, provider, model, effort, instructions, mode, maxTokens, contextWindow,
-    maxTurns, maxToolCalls, commentary, inputModalities, tools, nativeTools, skills, skillIds,
+    id, name, description, provider, model, effort, instructions, mode, maxTurns, maxToolCalls,
+    maxTokens, contextWindow, commentary, inputModalities, tools, nativeTools, skills, skillIds,
     skillOptions, contextSections, toolChoice, outputFormat, memory, compaction, providerOptions,
     experimentalCodeMode,
   } = input

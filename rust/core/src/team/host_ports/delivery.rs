@@ -21,16 +21,26 @@ const TIMEOUTS: [&str; 5] = [
     "minWaitTimeoutMs",
 ];
 
+/// The options that the host reads from the caller. It ignores all others.
+pub(super) fn names() -> Vec<&'static str> {
+    [
+        ["id", "onEvent", "onAgentEvent", "mailboxOverflow"].as_slice(),
+        &COUNTS,
+        &TIMEOUTS,
+    ]
+    .concat()
+}
+
 #[derive(Deserialize)]
 struct Input<'a> {
-    plain: bool,
+    object: bool,
     #[serde(borrow)]
     entries: Vec<(&'a str, &'a str, Value)>,
 }
 
 pub(super) fn options(input: &Value) -> Result<Value, Fault> {
-    let Input { plain, entries } = decode(input)?;
-    if !plain {
+    let Input { object, entries } = decode(input)?;
+    if !object {
         return Ok(Value::Null);
     }
     let fields = [
@@ -63,7 +73,9 @@ pub(super) fn options(input: &Value) -> Result<Value, Fault> {
             }
             "onEvent" | "onAgentEvent" => missing || *kind == "function",
             "mailboxOverflow" => {
-                delivery.push(key);
+                if !missing {
+                    delivery.push(key);
+                }
                 missing || matches!(value.as_str(), Some("reject" | "evict-oldest"))
             }
             _ => {

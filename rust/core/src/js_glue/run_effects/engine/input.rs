@@ -11,7 +11,7 @@ impl<J: Js> Run<J> {
             j.read_slots(&self.state, ["base", "request", "tools", "trailingSchemas"])?;
         let schemas = self.input_schemas(&base, tools, &trailing)?;
         let frozen = self.host("freezePacket", std::slice::from_ref(&request))?;
-        let messages = self.messages(&frozen, &base)?;
+        let messages = self.host("joinMessages", &[base.clone(), frozen])?;
         let input = self.host("copy", &[base])?;
         if !j.is_undefined(&schemas) {
             j.set_static(&input, "tools", &schemas)?;
@@ -34,33 +34,6 @@ impl<J: Js> Run<J> {
         let concat = member(j, &head, "concat")?;
         let tail = j.call_static(&j.get_static(base, "tools")?, "slice", &[offset])?;
         concat(&[tools, tail])
-    }
-    fn messages(&self, packet: &J::Value, base: &J::Value) -> JsResult<J> {
-        let j = self.js;
-        let [mut head, mut prefix, suffix] = j.read_slots(packet, ["head", "prefix", "messages"])?;
-        if j.is_undefined(&head) {
-            head = j.array(&[])?;
-        }
-        if j.is_undefined(&prefix) {
-            prefix = j.number(0.0);
-        }
-        let [owners, projections, packets] =
-            j.read_slots(&self.parent("host")?, ["messageOwners", "projections", "sourcePackets"])?;
-        let mut owner = j.call_static(&owners, "get", std::slice::from_ref(base))?;
-        if j.nullish(&owner) {
-            owner = base.clone();
-        }
-        let mut previous = j.call_static(&projections, "get", std::slice::from_ref(&owner))?;
-        if j.nullish(&previous) {
-            previous = j.array(&[])?;
-        }
-        let retained = j.call_static(&previous, "slice", &[j.number(0.0), prefix])?;
-        let tail = j.call_static(&retained, "concat", std::slice::from_ref(&suffix))?;
-        j.call_static(&projections, "set", &[owner, tail.clone()])?;
-        let messages = self.live_method("Object", "freeze")?(j.call_static(&head, "concat", &[tail])?)?;
-        let source = j.call_static(&packets, "get", &[suffix])?;
-        j.call_static(&packets, "set", &[messages.clone(), source])?;
-        Ok(messages)
     }
     fn stage_input(&self, input: J::Value, stage: Option<&str>) -> JsResult<J> {
         let j = self.js;

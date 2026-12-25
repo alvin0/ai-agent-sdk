@@ -110,8 +110,6 @@ impl EmbeddingCompositionState {
 
     #[napi]
     pub fn apply(&mut self, operation: String, input: String) -> Result<String> {
-        self.0
-            .binding(&operation, &input)
-            .map_err(|error| napi::Error::from_reason(error.to_string()))
+        self.0.binding(&operation, &input).map_err(crate::binding_error)
     }
 }

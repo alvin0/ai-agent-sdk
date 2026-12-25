@@ -148,11 +148,11 @@ impl<J: Js> Flow<J> {
             ids,
         };
         self.retain(d, &frame)?;
-        let slots = self.slots(d, &frame, &memory)?;
+        let (slots, sources) = self.slots(d, &frame, &memory)?;
         let effects = self.effects(&frame, &slots, context)?;
         self.js.set_static(d, "effects", &effects)?;
         Ok(Ready {
-            command: self.command(&frame, &effects, &slots)?,
+            command: self.command(&frame, &effects, sources)?,
             publish: self.publisher(d, &frame)?,
             effects,
         })
@@ -299,18 +299,8 @@ impl<J: Js> Flow<J> {
             ],
         )
     }
-    pub(super) fn capability(&self, d: &J::Value, enabled: bool, callback: Transition<J>) -> JsResult<J> {
-        if enabled {
-            self.bind(d, callback)
-        } else {
-            Ok(self.js.undefined())
-        }
-    }
     fn program_host(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J> {
         let js = self.js;
-        if js.is_undefined(&frame.extras.programs) {
-            return Ok(js.undefined());
-        }
         js.record_static(&[
             ("question", frame.extras.question.clone()),
             ("binding", js.get_static(&frame.setup.state, "engine")?),
@@ -318,56 +308,57 @@ impl<J: Js> Flow<J> {
             ("source", self.bind(d, Self::source)?),
         ])
     }
-    fn slots(&self, d: &J::Value, frame: &Prepared<J::Value>, memory: &J::Value) -> JsResult<J> {
+    /// The slots of the run, and if it can discover skills, prepare tools or
+    /// run programs.
+    fn slots(&self, d: &J::Value, frame: &Prepared<J::Value>, memory: &J::Value) -> JsResult<J, (J::Value, [bool; 3])> {
         let js = self.js;
-        let Prepared {
-            setup,
-            model,
-            extras,
-            ids,
-        } = frame;
-        let Setup {
-            owner,
-            state,
-            definition,
-            options,
-            profile,
-            run,
-            ..
-        } = setup;
-        let programs = !js.is_undefined(&extras.programs);
-        let sources = !js.is_undefined(&extras.prepare);
-        let mut fields = Vec::from([
-            ("trailingSchemas", js.get_static(&setup.context, "trailingSchemas")?),
+        let Prepared { setup, extras, ids, .. } = frame;
+        let slots = self.h(
+            "runSlots",
+            &[
+                d.clone(),
+                ids.report.clone(),
+                ids.parent.clone(),
+                memory.clone(),
+                extras.observation.clone(),
+                self.broker(&setup.owner, &setup.profile)?,
+                request_facts::owner_rules(js)?,
+            ],
+        )?;
+        let callbacks = self.callbacks(d, frame)?;
+        if !callbacks.is_empty() {
+            js.extend(&slots, &callbacks)?;
+        }
+        let sources = ["discoverSkills", "prepareToolSources", "programHost"]
+            .map(|name| callbacks.iter().any(|(key, _)| *key == name));
+        Ok((slots, sources))
+    }
+    /// The callbacks that this run needs. The host leaves the others undefined.
+    fn callbacks(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J, Vec<(&'static str, J::Value)>> {
+        let js = self.js;
+        let Setup { profile, run, .. } = &frame.setup;
+        let programs = !js.is_undefined(&frame.extras.programs);
+        let callbacks: [(&'static str, bool, Transition<J>); 6] = [
+            ("managedControl", self.flag(run, "managed")?, Self::control),
+            ("takeDetachedAround", self.flag(profile, "around")?, Self::around),
+            ("captureRequestCatalog", programs, Self::catalog),
+            ("discoverSkills", self.flag(run, "discovery")?, Self::skills_start),
             (
-                "managedControl",
-                self.capability(d, self.flag(run, "managed")?, Self::control)?,
+                "prepareToolSources",
+                !js.is_undefined(&frame.extras.prepare),
+                Self::tool_sources,
             ),
-            (
-                "takeDetachedAround",
-                self.capability(d, self.flag(profile, "around")?, Self::around)?,
-            ),
-            ("lifecycle", js.get_static(state, "lifecycle")?),
-            ("programHost", self.program_host(d, frame)?),
-            ("captureRequestCatalog", self.capability(d, programs, Self::catalog)?),
-            ("memoryStore", js.opt_get_static(memory, "store")?),
-            (
-                "discoverSkills",
-                self.capability(d, self.flag(run, "discovery")?, Self::skills_start)?,
-            ),
-            ("prepareToolSources", self.capability(d, sources, Self::tool_sources)?),
-            ("runId", setup.run_id.clone()),
-            ("traceId", ids.report.clone()),
-            ("parentSpanId", ids.parent.clone()),
-            ("conversationId", js.get_static(owner, "conversationId")?),
-            ("agentId", js.get_static(definition, "id")?),
-            ("forcedSystem", model.forced.clone()),
-            ("hooks", js.get_static(options, "hooks")?),
-            ("policies", js.get_static(options, "interceptors")?),
-        ]);
-        fields.extend(request_facts::owner_slots(js, owner)?);
-        let slots = js.record_static(&fields)?;
-        self.context(d, frame, &slots)?;
-        Ok(slots)
+            ("maintain", !self.is(profile, "compaction", "disabled")?, Self::maintain),
+        ];
+        let mut fields = Vec::new();
+        for (name, enabled, callback) in callbacks {
+            if enabled {
+                fields.push((name, self.bind(d, callback)?));
+            }
+        }
+        if programs {
+            fields.push(("programHost", self.program_host(d, frame)?));
+        }
+        Ok(fields)
     }
 }

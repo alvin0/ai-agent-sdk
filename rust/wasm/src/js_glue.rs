@@ -147,6 +147,9 @@ impl Js for Web {
     }
 
     fn elements(self, array: &Value) -> JsResult<Self, Vec<Value>> {
+        if !Array::is_array(array) {
+            return Err(self.error("TypeError", "Expected an array"));
+        }
         let array: &Array = array.unchecked_ref();
         (0..array.length())
             .map(|index| array.unchecked_ref::<Receiver>().read_index(index).map(Into::into))

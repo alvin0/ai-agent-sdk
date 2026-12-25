@@ -47,7 +47,6 @@ impl<J: Js> Live<J> {
                     lead.clone(),
                     self.field("admission", "observation")?,
                     self.field("grants", "sessionTools")?,
-                    self.get("reportWorker")?,
                 ],
             )?,
         )?;
@@ -85,6 +84,7 @@ impl<J: Js> Live<J> {
             "synthesisMethods",
             &[
                 ("wake", Self::wake_lead),
+                ("wakeRun", Self::wake_run),
                 ("cancel", Self::cancel_group),
                 ("ready", Self::activate),
                 ("join", |s, a| s.wait(s.arg(a, 0), s.arg(a, 1))),
@@ -94,12 +94,13 @@ impl<J: Js> Live<J> {
         )?;
         let wake = js.get_static(&bound, "wake")?;
         self.put("wakeLead", wake.clone())?;
+        self.put("publish", self.bind(&[], Self::dispatch)?)?;
         let sinks = js.record_static(&[
             ("cancel", js.get_static(&bound, "cancel")?),
             ("ready", js.get_static(&bound, "ready")?),
             ("forget", self.bind(&[], Self::forget)?),
             ("progress", self.field("progress", "perform")?),
-            ("leadInvocation", self.get("leadInvocation")?),
+            ("wakeRun", js.get_static(&bound, "wakeRun")?),
             ("wakeLead", wake),
             ("join", js.get_static(&bound, "join")?),
             ("wait", js.get_static(&bound, "wait")?),
@@ -185,22 +186,6 @@ impl<J: Js> Live<J> {
         if js.truthy(&self.field("deliveries", "size")?) {
             let wait = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal)?;
             job.wait_result(Ok(wait)).await?;
-        }
-        self.empty()
-    }
-    pub(super) fn wake_lead(&self, _: &[J::Value]) -> JsResult<J> {
-        let js = self.team.js;
-        let running = self.field("lead", "isRunning")?;
-        let aborted = js.get_static(&self.stopped()?, "aborted")?;
-        if !js.truthy(&running) && !js.truthy(&aborted) {
-            let lead = self.get("lead")?;
-            let pending = js.invoke(
-                &js.get_static(&lead, "runPending")?,
-                &lead,
-                &[self.call("leadInvocation", &[js.undefined()])?],
-            )?;
-            self.method("synthesis", "observeWake", from_ref(&pending))?;
-            self.ignore(&pending)?;
         }
         self.empty()
     }

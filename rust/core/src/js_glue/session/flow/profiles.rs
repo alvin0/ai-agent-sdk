@@ -122,12 +122,15 @@ impl<J: Js> Flow<J> {
         self.map("replacements", "delete", from_ref(owner))
     }
     pub(super) fn resolve_profile(&self, owner: &J::Value) -> JsResult<J> {
+        self.installed_profile(owner, &self.js.get_static(&self.host, "installedProfile")?)
+    }
+    pub(super) fn installed_profile(&self, owner: &J::Value, find: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let options = js.get_static(owner, "options")?;
-        let installed = self.map("profiles", "get", from_ref(owner))?;
-        if js.equal(&js.opt_get_static(&installed, "options")?, &options) {
-            return js.get_static(&installed, "value");
+        let installed = js.invoke(find, &js.undefined(), from_ref(owner))?;
+        if !js.is_undefined(&installed) {
+            return Ok(installed);
         }
+        let options = js.get_static(owner, "options")?;
         let mut value = self.map("workerProfiles", "get", from_ref(&options))?;
         if js.nullish(&value) {
             value = self.h(

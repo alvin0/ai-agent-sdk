@@ -166,10 +166,9 @@ impl<J: Js> Open<J> {
             set("structuredOutput", js.boolean(true))?;
         }
         set("requestLimit", js.get_static(catalog_host, "limit")?)?;
-        js.extend(
-            &command,
-            &request_facts::tool_flags(js, [&self.options, &self.options])?,
-        )?;
+        let on = |fact| if fact { js.boolean(true) } else { js.undefined() };
+        let flags = request_facts::tool_flags(js, [&self.options, &self.options])?;
+        js.extend(&command, &flags.map(|(name, fact)| (name, on(fact))))?;
 
         Ok(command)
     }

@@ -163,61 +163,17 @@ impl<J: Js> Run<J> {
     fn teardown(&self) -> JsResult<J> {
         self.option("toolTeardownMs", self.js.number(TEARDOWN_MS))
     }
-    fn initialize(&self) -> JsResult<J, ()> {
-        let [context, record, direct, first] = self.js.read_slots(&self.get("options")?, ["0", "1", "2", "3"])?;
-        self.js.extend(
-            &self.state,
-            &[
-                ("context", context),
-                ("record", record),
-                ("direct", direct),
-                ("first", first),
-            ],
-        )
-    }
+    /// The host opens the record of a run with all its slots.
     fn setup(&self) -> JsResult<J> {
         let j = self.js;
-        let signal = self.field("request", "signal")?;
-        if j.is_undefined(&signal) {
+        let facts = self.host("runFacts", std::slice::from_ref(&self.state))?;
+        let plan = effect_entry(crate::js_glue::descriptor_graph::word(j.numeric(&facts)));
+        if !plan.signal {
             return Err(j.error("Error", "Run effects require a cancellation signal"));
         }
-        let tools = self.get("initialTools")?;
-        j.extend(
-            &self.state,
-            &[("runSignal", signal.clone()), ("tools", tools), ("signal", signal)],
-        )?;
-        let direct = self.parent("direct")?;
-        let [observation, logger, exact, publish, work] = if j.nullish(&direct) {
-            std::array::from_fn(|_| j.undefined())
-        } else {
-            j.read_slots(
-                &direct,
-                ["observation", "logger", "exactStreamLimit", "publishEvents", "workTime"],
-            )?
-        };
-        let flags = [
-            !j.is_undefined(&direct),
-            !j.is_undefined(&self.get("record")?),
-            !j.is_undefined(&observation),
-            !j.is_undefined(&logger),
-            j.equal(&exact, &j.boolean(true)),
-            j.equal(&publish, &j.boolean(true)),
-            j.truthy(&work),
-        ];
-        let plan = admission(&flags);
-        j.extend(
-            &self.state,
-            &[
-                ("pullBatch", j.number(f64::from(plan.batch))),
-                ("pullProgress", progress(j, &plan)),
-            ],
-        )?;
         self.setup_ports(&plan)?;
-        self.effects()
+        self.effects(&plan)
     }
-}
-fn admission(flags: &[bool]) -> EffectProfile {
-    effect_entry(flags.iter().rev().fold(0, |acc, &flag| acc * 2 + u32::from(flag)))
 }
 fn progress<J: Js>(j: J, p: &EffectProfile) -> J::Value {
     p.progress
@@ -235,11 +191,12 @@ fn route<J: Js>(j: J, [direct, adapter, transport]: [bool; 3], context: &J::Valu
     }
     Ok(model_entry(bits))
 }
-fn sources<J: Js>(j: J, slots: &J::Value, args: &J::Value) -> JsResult<J> {
-    let has = |key| j.get_static(slots, key).map(|v| !j.is_undefined(&v));
-    let skills = has("discoverSkills")?;
-    let runtime = has("prepareToolSources")?;
-    let programs = has("programHost")?;
+/// What can add tools or context to a turn after its start.
+pub(in crate::js_glue) fn sources<J: Js>(
+    j: J,
+    [skills, runtime, programs]: [bool; 3],
+    tools: &J::Value,
+) -> JsResult<J> {
     if !(skills || runtime || programs) {
         return Ok(j.undefined());
     }
@@ -247,7 +204,7 @@ fn sources<J: Js>(j: J, slots: &J::Value, args: &J::Value) -> JsResult<J> {
         let test = j.function(move |[tool, _, _]| {
             Ok(j.boolean(!j.is_undefined(&j.get_static(&tool, "experimentalProgramContext")?)))
         })?;
-        j.call_static(&j.get_static(args, "2")?, "some", &[test])?
+        j.call_static(tools, "some", &[test])?
     } else {
         j.boolean(false)
     };
@@ -271,14 +228,10 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("issue") => run.issue_capability(),
         Some("releaseEffects") => run.release_effects(),
         Some("pinTurn") => run.pin_turn(),
-        Some("sessionSources") => sources(js, &run.state, args),
         Some("modelInput") => run.model_input(),
         Some("requestLimit") => run.measure_request(&run.get("base")?),
         Some("programWidths") => run.program_widths(),
         Some("linkedMemory") => run.linked_memory(),
-        _ => {
-            run.initialize()?;
-            run.setup()
-        }
+        _ => run.setup(),
     }
 }

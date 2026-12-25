@@ -147,9 +147,9 @@ fn peer(operation: &str, input: &Value) -> Result<Value, Fault> {
         }
         "teamPortPeerEvent" => {
             return Ok(match decode::<[bool; 2]>(input)? {
-                [false, _] => Value::Null,
-                [true, true] => json!("member-run-cancelled"),
+                [_, true] => json!("member-run-cancelled"),
                 [true, false] => json!("member-run-error"),
+                [false, false] => Value::Null,
             });
         }
         "teamPortPeerWake" => return Ok(json!(decode::<[bool; 2]>(input)? == [false, true])),
@@ -196,7 +196,7 @@ mod tests {
         ] {
             let result = dispatch(
                 "teamPortDelivery",
-                &json!({"plain":true,"entries":[[key,"number",value]]}),
+                &json!({"object":true,"entries":[[key,"number",value]]}),
             );
             assert_eq!(result.err().map(|fault| fault.message).as_deref(), error);
         }
@@ -205,7 +205,7 @@ mod tests {
             ["maxMembers", "null", null],
             ["maxMessages", "number", 9]
         ]);
-        let result = dispatch("teamPortDelivery", &json!({"plain":true,"entries":entries}))?;
+        let result = dispatch("teamPortDelivery", &json!({"object":true,"entries":entries}))?;
         assert_eq!(result.get("delivery"), Some(&json!(["maxMessages"])));
         Ok(())
     }

@@ -1,5 +1,12 @@
-use super::drive::{Prepared, Setup};
+use super::drive::Prepared;
 use super::{Flow, Js, JsResult};
+
+/// The tools or schemas of one section: rows that Rust holds, or a list of the host.
+enum Group<V> {
+    Rows(Vec<V>),
+    Host(V),
+}
+type Groups<'a, V> = &'a [(&'static str, Group<V>)];
 
 impl<J: Js> Flow<J> {
     pub(super) fn effects(&self, frame: &Prepared<J::Value>, slots: &J::Value, model: J::Value) -> JsResult<J> {
@@ -21,46 +28,9 @@ impl<J: Js> Flow<J> {
             ],
         )
     }
-    pub(super) fn context(&self, d: &J::Value, frame: &Prepared<J::Value>, slots: &J::Value) -> JsResult<J, ()> {
-        let js = self.js;
-        let Setup {
-            owner,
-            definition,
-            profile,
-            stream,
-            ..
-        } = &frame.setup;
-        let maintained = !self.is(profile, "compaction", "disabled")?;
-        js.extend(
-            slots,
-            &[
-                ("publishEvents", js.get_static(&frame.setup.run, "publish")?),
-                ("notifyProgramStream", js.opt_get_static(stream, "notify")?),
-                (
-                    "validateOutput",
-                    js.get_static(&frame.setup.invocation, "validateOutput")?,
-                ),
-                ("userInput", self.broker(owner, profile)?),
-                ("observation", frame.extras.observation.clone()),
-                ("logger", js.opt_get_static(&frame.setup.config, "logger")?),
-                ("sealing", js.opt_get_static(stream, "sealing")?),
-                ("contextSections", js.get_static(owner, "contextSections")?),
-                (
-                    "contextScope",
-                    js.record_static(&[
-                        ("agentId", js.get_static(definition, "id")?),
-                        ("conversationId", js.get_static(owner, "conversationId")?),
-                    ])?,
-                ),
-                ("hasNativeTools", js.get_static(profile, "hasNativeTools")?),
-                ("maintain", self.capability(d, maintained, Self::maintain)?),
-            ],
-        )?;
-        Ok(())
-    }
     // Snapshot each group separately. A getter in an earlier group can
     // replace handles in a later group, but not in its own snapshot.
-    fn ordered(&self, layout: &J::Value, key: &str, groups: &J::Value) -> JsResult<J> {
+    fn ordered(&self, layout: &J::Value, key: &'static str, groups: Groups<'_, J::Value>) -> JsResult<J> {
         let js = self.js;
         let project = |item: J::Value| {
             if key == "question" {
@@ -70,9 +40,14 @@ impl<J: Js> Flow<J> {
             }
         };
         let mut out = Vec::new();
-        for section in js.elements(&js.get(layout, key)?)? {
+        for section in js.elements(&js.get_static(layout, key)?)? {
             let name = js.text(&section).unwrap_or_default();
-            for item in js.elements(&self.h("handles", &[js.get(groups, &name)?])?)? {
+            let rows = match groups.iter().find(|(key, _)| *key == name) {
+                Some((_, Group::Rows(rows))) => rows.clone(),
+                Some((_, Group::Host(list))) => js.elements(&self.h("handles", std::slice::from_ref(list))?)?,
+                None => return Err(js.error("Error", "Unknown tool section")),
+            };
+            for item in rows {
                 out.push(project(item)?);
             }
         }
@@ -110,10 +85,10 @@ impl<J: Js> Flow<J> {
             .rev()
             .find(|(section, _)| js.equal(section, &boundary))
             .map_or_else(|| js.undefined(), |(_, n)| js.number(n as f64));
-        let schemas = js.array(&schemas)?;
-        let groups = js.record_static(&[("schemas", schemas.clone()), ("native", native)])?;
+        let list = js.array(&schemas)?;
+        let groups = [("schemas", Group::Rows(schemas)), ("native", Group::Host(native))];
         let model = self.ordered(&layout, "model", &groups)?;
-        Ok([schemas, count, model])
+        Ok([list, count, model])
     }
     pub(super) fn project_program(
         &self,
@@ -128,12 +103,12 @@ impl<J: Js> Flow<J> {
         let controls = js.invoke(&slice, &schemas, &[js.get_static(&catalog, "trailing")?])?;
         let native = js.get_static(&js.get_static(d, "definition")?, "nativeTools")?;
         let layout = js.get_static(&js.get_static(d, "profile")?, "surface")?;
-        let groups = js.record_static(&[
-            ("chosen", chosen.clone()),
-            ("controls", controls),
-            ("native", native),
-            ("question", question),
-        ])?;
+        let groups = [
+            ("chosen", Group::Host(chosen.clone())),
+            ("controls", Group::Host(controls)),
+            ("native", Group::Host(native)),
+            ("question", Group::Host(question)),
+        ];
         let all = self.ordered(&layout, "program", &groups)?;
         let result = js.record_static(&[
             ("tools", self.h("handles", &[tools])?),

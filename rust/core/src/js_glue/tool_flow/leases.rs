@@ -3,9 +3,9 @@ use super::prepare::Prepared;
 use super::{Js, JsResult, batch, bind_shared};
 use crate::js_glue::iterable;
 
-pub(in crate::js_glue) fn open<J: Js>(js: J, state: &J::Value) -> JsResult<J, ()> {
-    js.write_slot(state, "retireTimer", &bind_shared(js, "lease-retire", state, retire)?)?;
-    js.write_slot(state, "forget", &bind_shared(js, "lease-forget", state, forget)?)
+/// The entries behind the callbacks of all leases. The host binds them to the leases of one run.
+pub(in crate::js_glue) fn entries<J: Js>(js: J) -> JsResult<J, [J::Value; 2]> {
+    Ok([js.entry("lease-retire", retire)?, js.entry("lease-forget", forget)?])
 }
 fn retire<J: Js>(js: J, [state, slot, _]: [J::Value; 3]) -> JsResult<J> {
     let timers = js.get_object_static(&state, "timers")?;

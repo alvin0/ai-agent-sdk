@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { ModelAdapter, ModelRegistry, ToolCallId, type StreamChunk } from "../../../packages/core/src/index.ts"
+import { ModelAdapter, ModelRegistry, ToolCallId, type GenerateOptions, type StreamChunk,
+} from "../../../packages/core/src/index.ts"
 import { History, defineAgent, defineTool, type AgentRunError } from "../../../packages/core/src/agent/index.ts"
 import { run, type Options } from "./callback-fixture.ts"
 import { openTeam } from "./callback-team-fixture.ts"
@@ -140,6 +141,67 @@ describe("options of a session", () => {
     expect((await session.run("Go.", { later: 1 } as never)).text).toBe("Done")
     expect(stops).toBe(1)
     await session.close()
+  })
+})
+
+// A caller without types can pass these. Native and WASM must give one answer.
+describe("lists of a caller", () => {
+  const read = (name: string) => defineTool({
+    name, description: "Read.", parameters: { type: "object" }, execute: () => "ok",
+  })
+  const agent = defineAgent({
+    id: "lists", provider: "offline", model: "gpt-6-luna", mode: "basic", instructions: "Answer.", compaction: false,
+  })
+  async function offered(tools: unknown): Promise<unknown> {
+    let names: unknown
+    const registry = new ModelRegistry()
+    registry.registerAdapter(["offline"], new class extends ModelAdapter {
+      override async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
+        names = options.tools?.map(tool => tool.name)
+        yield { type: "text-delta", index: 0, text: "Done" }
+        yield { type: "finish", reason: { kind: "stop" } }
+      }
+    }())
+    const session = agent.createSession({ registry, tools } as never)
+    await session.run("Go.")
+    await session.close()
+    return names
+  }
+
+  it("reports a refused run without a code of the binding", async () => {
+    const session = agent.createSession({ registry: new ModelRegistry(), trace: { traceId: "" } } as never)
+    const failure: unknown = await session.run("Go.").then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(Error)
+    expect(failure).toHaveProperty("message", "Agent run engine: InvalidConfig")
+    expect(failure).not.toHaveProperty("code")
+    await session.close()
+  })
+
+  it("offers the tools of every iterable", async () => {
+    const pair = [read("first"), read("second")]
+    const iterable = { [Symbol.iterator]: () => pair.values() }
+    for (const tools of [pair, new Set(pair), pair.values(), iterable]) {
+      expect(await offered(tools)).toEqual(["first", "second"])
+    }
+  })
+
+  it.each([
+    [null, "Cannot use 'in' operator to search for 'names' in null"],
+    [5, "Cannot use 'in' operator to search for 'names' in 5"],
+    ["read", "Cannot use 'in' operator to search for 'names' in read"],
+    [{ names: () => new Set(["read"]), get: read }, "Expected an array"],
+  ])("refuses tools case %#", (tools, message) => {
+    const create = () => agent.createSession({ registry: new ModelRegistry(), tools } as never)
+    expect(create).toThrow(new TypeError(message))
+  })
+
+  it("refuses an object that is no list", () => {
+    for (const value of [{}, () => 1, { length: 1, 0: read("first") }]) {
+      const registry = new ModelRegistry()
+      expect(() => agent.createSession({ registry, tools: value } as never)).toThrow(TypeError)
+      expect(() => agent.createSession({ registry, contextSections: value } as never))
+        .toThrow(new TypeError("contextSections.map is not a function"))
+    }
   })
 })
 

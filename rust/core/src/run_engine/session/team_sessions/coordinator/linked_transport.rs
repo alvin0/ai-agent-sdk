@@ -63,6 +63,19 @@ enum HostDelivery<'a> {
 struct Wake {
     peer: PeerId,
     id: SendId,
+    /// The run of this wake starts, so it also answers the wake that waits.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    absorb: bool,
+}
+
+impl Wake {
+    const fn new(peer: PeerId, id: SendId) -> Self {
+        Self {
+            peer,
+            id,
+            absorb: false,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -138,15 +151,15 @@ impl JsonTeamSessions {
     }
 
     pub fn finish_peer_wake(&mut self, input: &str) -> Result<String, ManagedFault> {
-        let Wake { peer, id } = decode(input)?;
+        let Wake { peer, id, absorb } = decode(input)?;
         let next = self
             .0
             .managed
             .as_mut()
             .filter(|owner| !owner.closing)
             .and_then(|owner| owner.hosted.get_mut(peer))
-            .and_then(|member| member.finish_wake(id))
-            .map(|id| Wake { peer, id });
+            .and_then(|member| member.finish_wake(id, absorb))
+            .map(|id| Wake::new(peer, id));
         Ok(encode(&next)?)
     }
 
@@ -323,7 +336,7 @@ impl Coordinator {
             (ResultKind::Injected, None) => {
                 let (message, wakeup) = self.mailbox.accept_attached(lease)?;
                 if wakeup {
-                    wake = member.request_wake(id).map(|id| Wake { peer, id });
+                    wake = member.request_wake(id).map(|id| Wake::new(peer, id));
                 }
                 self.timeline.record();
                 Some(message)

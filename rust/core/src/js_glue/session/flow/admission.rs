@@ -111,13 +111,8 @@ impl<J: Js> Flow<J> {
         let Some(grant) = self.permit(state, options, operation.op)? else {
             return Ok(None);
         };
-        let [sealed, active] = js.read_slots(state, ["sealed", "active"])?;
-        let session = std::slice::from_ref(owner);
-        let busy = js.truthy(&sealed)
-            || !js.is_undefined(&active)
-            || js.truthy(&self.map("closed", "has", session)?)
-            || js.truthy(&self.map("observerRuns", "has", session)?)
-            || js.truthy(&self.foreign(owner)?);
+        let facts = self.h("standing", &[owner.clone(), state.clone()])?;
+        let busy = js.numeric(&facts) != Some(0.0) || js.truthy(&self.foreign(owner)?);
         Ok((!busy).then_some(grant))
     }
     fn lease_facts(

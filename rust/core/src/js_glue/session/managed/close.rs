@@ -31,7 +31,7 @@ impl<J: Js> Live<J> {
     }
     async fn do_cancel(self, job: super::Scope<J>, name: J::Value, reason: J::Value) -> JsResult<J> {
         let operation = match self.route(&name)? {
-            "lead" => self.host("cancelOwnedSession", &[self.get("lead")?, reason])?,
+            "lead" => self.cancel_lead(reason)?,
             "hosted" => self.method("linked", "cancel", &[name, reason])?,
             _ => {
                 let id = self.member(&name)?;

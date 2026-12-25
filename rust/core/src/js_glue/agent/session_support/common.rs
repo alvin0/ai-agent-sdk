@@ -3,7 +3,10 @@
 use super::{Js, JsResult};
 use crate::js_glue::{
     Type,
-    agent::turn_support::{argument, blank},
+    agent::{
+        each, is_catalog,
+        turn_support::{argument, blank},
+    },
     callback::callback_with,
     promise::Deferred,
 };
@@ -86,8 +89,8 @@ fn register<J: Js>(js: J, registry: &J::Value, tools: Vec<J::Value>) -> JsResult
 }
 
 fn additional_tools<J: Js>(js: J, additional: &J::Value) -> JsResult<J, Vec<J::Value>> {
-    if !js.has(additional, "names")? {
-        return js.elements(additional);
+    if !is_catalog(js, additional)? {
+        return each(js, additional);
     }
     let mut tools = Vec::new();
     for name in js.elements(&js.call(additional, "names", &[])?)? {

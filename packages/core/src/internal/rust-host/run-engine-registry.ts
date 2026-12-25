@@ -32,13 +32,18 @@ export function registerRunAdapter(providers: readonly string[], adapter: ModelA
 
 const memo = {}
 
+/** Rust names the members. Each lookup reads them again, because an adapter can replace its own at any time. */
+const inherits = (names: string[]) => (own: Record<string, unknown>, base: Record<string, unknown>) =>
+  names.every(name => own[name] === base[name])
+
 export function bindRunEngineRegistry(options: ModelRegistryOptions, owner: ModelRegistry, hooks: Hooks): unknown {
   const runtime = requireRustRuntime()
   const { maxCatalogModels: models, maxCatalogBytes: bytes, observation, defaults: supplied,
     observationResource: identity } = options
   const empty = {}
   return runtime.coreJsGlue("runEffects", ["constructRegistry", {
-    empty, supplied, identity, observation, owner, registries, runtime, RouteStore, hostError, memo, performWire,
+    empty, supplied, identity, observation, owner, registries, runtime, RouteStore, hostError, memo, inherits,
+    performWire,
   }, hooks, JSON.stringify([
     captureLimit(models), captureLimit(bytes), valueTag(observation), valueTag(supplied), valueTag(identity),
     registryDefaultProbes.some(key => key in empty),

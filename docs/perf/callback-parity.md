@@ -95,6 +95,7 @@ These differences remain:
 | Case | TypeScript | Rust |
 |---|---|---|
 | An option has a wrong type | in some cases accepted until the first use, otherwise the text of the JavaScript operation that failed | refused, accepted or named with another text |
+| `tools` of a session is an array-like object without an iterator, or `contextSections` is an iterator | `contextSections` with a `map` method of its own is accepted | refused with a `TypeError`, equal on native and WASM. Every iterable of tools works since int59 |
 | `lifecycleHooks: null` for a session | the first run rejects | `createSession` throws a `TypeError` |
 | `compact` with options that are no object, for example `1` | the options are ignored | `compact` rejects with a `TypeError` |
 | `eventBufferLimits.maxBytes` below 1,500 bytes, and `run` instead of `stream` | the run rejects with `LEDGER_LIMIT_EXCEEDED` | the run completes, because `run` keeps no events. `stream` checks the limit as before |
@@ -107,13 +108,30 @@ These differences remain:
 | A run that is refused while a program or an asynchronous child still works | rejects at once | waits for the child, then rejects |
 | The run after a refused run | the hooks get `SessionEnd` and a new `SessionStart` | the session goes on, and the hooks get neither |
 | Tool calls that a refused run leaves open, as the next run sees them | "the call was cancelled", in the order of the calls, with the notes about repeated calls and the interrupted request | "the previous tool call was interrupted before a result was recorded", before the other results, without these notes |
+| The observer of a run gets `agent-start` | before the first model request, so an input that it injects is part of this request | after the first request has started, so the input is part of the next request |
+| An iterable of `tools` | each tool is checked before the next one is read | the iterable is read to its end first, so an iterable without an end does not return |
 | `operationCounts` of a refused program | the exact count | another count |
 | A program starts a second call while one runs | the refusal of the second call comes first | it comes after the result of the first call |
 | An `around` hook returns a result with values that JSON cannot hold | the next hook sees the values | the next hook sees their JSON form |
 
+## Options that are objects of a class
+
+An option can be an object of a class. Its methods and accessors are then on the prototype, and a method needs its own object as `this`. A script puts five kinds of objects into 33 places of a session, a run and a team, 165 cases, and compares the calls with TypeScript. Until int58 28 of 120 such cases differed, all of them since int32y. None gave an error: a hook was just not called. int59 fixed them:
+
+- The `hooks` of a class run. TypeScript calls `beforeStep` and `onRequestError` of such an object, and `afterToolBatch` only in a session with `lifecycleHooks`. Rust does the same.
+- The handlers of `lifecycleHooks`, `onEvent` and `signal` of a run, `usagePolicy`, `imageRetention`, the fields of an agent definition and all options of a managed team can come from a prototype.
+- `beforeStep`, a lifecycle handler, `onWorkerEvent` and the worker factories get the object of the caller as `this`. Before, a hook such as `beforeStep() { this.count++ }` failed, because `this` was a frozen copy.
+- A role of a team, and its `team` options, can have fields that the SDK does not know. Before, the team refused them.
+
+`class-options.spec.ts`, `team-observers.spec.ts` and `team-wakes.spec.ts` hold these rules, and pass on the TypeScript sources too. Three differences are left:
+
+- A chunk of a model adapter needs its fields as own properties.
+- `leadSessionOptions` of a team needs `hooks` as an own property. TypeScript also reads an accessor of a class.
+- `workerSessionOptions.hooks` can be an object of a class. TypeScript copies the object and loses its methods, so it calls no hook of the workers.
+
 ## Teams
 
-The comparison of team workers also showed differences that int56 did not make. They are the same in int32y, the base of the migration. The rows marked **fixed** are equal since int56. The others are open.
+The comparison of team workers also showed differences that int56 did not make. They are the same in int32y, the base of the migration. The rows marked **fixed** are equal since int56, or since the step that the row names. The others are open.
 
 | Case | TypeScript | Rust |
 |---|---|---|
@@ -127,8 +145,16 @@ The comparison of team workers also showed differences that int56 did not make. 
 | Order of the team events of a spawn | `spawn-requested`, `member-attached`, `message-accepted`, `member-started`, `spawn-accepted` | `member-attached`, `message-accepted`, `spawn-requested`, `spawn-accepted`, `member-started` |
 | Events of a failed setup | `spawn-requested`, `spawn-rejected`, `spawn-failed`, `slot-released` | also `member-attached` and `message-accepted` before them, and `worker-settled` |
 | `member-attached` of the lead, and `member-closed` when a team is disposed | sent | not sent |
+| A run that the team starts itself, because a message reached an idle member or a worker reported | only `team.onAgentEvent` gets its events, between `member-run-start` and `member-run-end`, `member-run-error` or `member-run-cancelled` | **fixed in int59:** the same. Until int58 the lead's `onEvent` or `onWorkerEvent` got the events too, so an application saw them twice, and the lead and the workers had no `member-run` events |
+| `team.operationTimeoutMs` for such a run | cancels the run. A run of the lead that waits for it returns the last answer | **fixed in int59:** the same. Until int58 the option had no effect here, and a model that never answered kept the team busy for ever |
+| `model`, `outputFormat` and other options of `team.run` | hold for the first run of the lead | **fixed in int59:** the same. Until int58 the later runs of the lead got them too |
+| `team.cancel` of the lead or of an attached session during such a run | returns after the run has ended | **fixed in int59:** the same. Until int58 it returned earlier, and the next `team.run` was refused |
+| A message run of a worker is cancelled | the lead reads nothing | **fixed in int59:** the same. Until int58 the lead started a run for the report. One difference stays: `workers()` shows the worker as `failed`, TypeScript keeps its last status |
+| `team.steer`, then `team.run` in the same tick | the new run also reads the message | **fixed in int59:** the same. Until int58 `team.run` was refused |
+| A listener of `member-run-start` starts a run of the same lead | its run goes on | both runs are refused |
+| The lead's next run and the last events of the worker that caused it | the events of the worker come first | `member-run-start` of the lead can come before the last event of the worker |
+| `members()` and `member-attached` | local members have `protocol: "in-process"`, the lead has the `outcome` of its last run, and the lead stays in the list after `dispose` | no `protocol`, no `outcome` for the lead, and an empty list after `dispose`. A new worker is `pending` in its event, not `idle` |
 | `workers()` while the setup of a worker runs | does not contain the worker | contains it as `running` |
 | Two workers end in the same moment, one with an error | the lead reads the failed one first | the lead can read the other one first |
 | `get_agent_result` and the tools of the legacy surface | indented JSON, with `"protocol": "in-process"` | compact JSON without `protocol`, and another order of the keys |
-| An option that the team does not know | ignored | `Invalid managed team configuration` |
 | Worker options with a wrong type, for example `history: "x"` or `interceptors: [null]` | in some cases accepted until the first run, otherwise a `TypeError` | in some cases refused earlier or accepted, with another text |

@@ -29,7 +29,21 @@ fn pack<const N: usize>(flags: [bool; N]) -> u32 {
         .fold(0, |value, flag| (value << 1) | u32::from(flag))
 }
 
+/// What the engine learns about the host of the model calls. `limited` says
+/// that the request sets a limit or an input policy.
+pub struct ModelFacts {
+    pub accounting: bool,
+    pub native: bool,
+    pub report: bool,
+    pub policy: bool,
+    pub observer: bool,
+    pub limited: bool,
+}
+
 pub struct EffectProfile {
+    pub signal: bool,
+    pub programs: bool,
+    pub model: Option<ModelFacts>,
     pub own_context: bool,
     pub bind_logger: bool,
     pub batch: u8,
@@ -41,6 +55,16 @@ pub struct EffectProfile {
 pub fn effect_entry(bits: u32) -> EffectProfile {
     let f = EffectEntry::from(bits);
     EffectProfile {
+        signal: f.signal,
+        programs: f.programs,
+        model: f.direct.then_some(ModelFacts {
+            accounting: f.accounting,
+            native: f.native,
+            report: f.report,
+            policy: f.policy,
+            observer: f.observer,
+            limited: f.limited,
+        }),
         own_context: f.direct && !f.accounting,
         bind_logger: !f.observer && f.logger,
         batch: if f.exact { 1 } else { 32 },

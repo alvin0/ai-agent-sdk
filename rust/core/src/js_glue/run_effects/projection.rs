@@ -52,6 +52,7 @@ pub(super) fn registry<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("store", store),
         ("middleware", middleware),
         ("dispatch", read("dispatch")?),
+        ("inherits", js.get_static(&get("memo")?, "inherits")?),
         (
             "adapter",
             js.entry("registry-live-adapter", |js, args| lookup(js, args, false))?,
@@ -82,6 +83,8 @@ fn registry_plan<J: Js>(js: J, host: &J::Value, args: &J::Value) -> JsResult<J> 
         let retry = js.get_static(&plan, "retry")?;
         js.freeze_object(js.get_static(&retry, "retryableCodes")?)?;
         js.freeze_object(retry)?;
+        let names = js.array(&crate::runtime::registry::INHERITED.map(|name| js.string(name)))?;
+        js.set_static(&memo, "inherits", &js.call_static(host, "inherits", &[names])?)?;
         js.set_static(&memo, "plan", &plan)?;
         js.set_static(&memo, "packet", &packet)?;
         plan
@@ -92,7 +95,6 @@ fn registry_plan<J: Js>(js: J, host: &J::Value, args: &J::Value) -> JsResult<J> 
 // Re-read live middleware and adapter members on each lookup. An adapter can
 // invalidate the fast path without replacing its registry entry.
 fn lookup<J: Js>(js: J, [ports, provider, class]: [J::Value; 3], transport: bool) -> JsResult<J> {
-    use crate::runtime::registry::INHERITED;
     let none = js.undefined();
     if js.nullish(&ports) {
         return Ok(none);
@@ -111,12 +113,8 @@ fn lookup<J: Js>(js: J, [ports, provider, class]: [J::Value; 3], transport: bool
     }
     let adapter = js.get_static(&registration, "adapter")?;
     let prototype = js.get_static(&class, "prototype")?;
-    for name in INHERITED {
-        if !js.equal(&js.get_static(&adapter, name)?, &js.get_static(&prototype, name)?) {
-            return Ok(none);
-        }
-    }
-    Ok(adapter)
+    let plain = js.call_static(&ports, "inherits", &[adapter.clone(), prototype])?;
+    Ok(if js.truthy(&plain) { adapter } else { none })
 }
 fn transport_port<J: Js>(js: J, ports: J::Value, registration: J::Value) -> JsResult<J> {
     let object = js.get_static(&js.global()?, "Object")?;

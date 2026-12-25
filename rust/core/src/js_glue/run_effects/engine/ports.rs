@@ -7,52 +7,31 @@ impl<J: Js> Run<J> {
         if plan.measure {
             self.put("work", &self.host("runWorkClock", &[])?)?;
         }
-        let errors = j.array(&[])?;
-        self.put("errors", &errors)?;
         if plan.observe {
             self.put(
                 "observer",
                 &self.host("runObservationEffects", &[self.direct("observation")?])?,
             )?;
         }
-        self.model(plan.own_context)?;
-        self.put("model", &self.state)?;
-        self.setup_logger(plan.bind_logger)?;
-        self.put("fault", &self.host("toolFaultSink", &[errors])?)?;
-        let programs = if j.is_undefined(&self.direct("programHost")?) {
-            j.undefined()
-        } else {
-            self.field("host", "programHandles")?
-        };
-        let leases = self.host("toolHandles", &[self.state.clone(), programs])?;
-        crate::js_glue::tool_flow::leases::open(j, &leases)?;
-        self.install_capabilities(leases)
-    }
-    fn install_capabilities(&self, leases: J::Value) -> JsResult<J, ()> {
-        let j = self.js;
-        let [timers, retire, forget] = j.read_slots(&leases, ["timers", "retireTimer", "forget"])?;
-        j.extend(
-            &self.state,
-            &[
-                ("leases", leases),
-                ("hasEntered", j.boolean(false)),
-                ("timers", timers),
-                ("retireTimer", retire),
-                ("forget", forget),
-            ],
-        )?;
-        let capabilities = self.host(
-            "effectCapabilities",
+        self.host(
+            "openRun",
             &[
                 self.state.clone(),
-                j.entry("run.issue", |js, [state, _, _]| Run::new(js, state).issue_capability())?,
+                j.boolean(plan.own_context),
+                j.number(f64::from(plan.batch)),
+                super::progress(j, plan),
             ],
         )?;
-        let issue = j.get_static(&capabilities, "perform")?;
-        j.extend(
-            &self.state,
-            &[("issueCapability", issue), ("capabilities", capabilities)],
-        )
+        if plan.bind_logger {
+            self.setup_logger()?;
+        }
+        let [retire, forget] = crate::js_glue::tool_flow::leases::entries(j)?;
+        let issue = j.entry("run.issue", |js, [state, _, _]| Run::new(js, state).issue_capability())?;
+        self.host(
+            "openTools",
+            &[self.state.clone(), j.boolean(plan.programs), retire, forget, issue],
+        )?;
+        Ok(())
     }
     pub(super) fn entered(&self, _: Args<J>) -> JsResult<J> {
         self.put("hasEntered", &self.js.boolean(true))?;
@@ -110,19 +89,7 @@ impl<J: Js> Run<J> {
         )
     }
     pub(super) fn close_ports(&self, _: Args<J>) -> JsResult<J> {
-        self.host(
-            "releaseEffects",
-            &[
-                self.get("capabilities")?,
-                self.get("leases")?,
-                self.get("model")?,
-                self.get("drainTools")?,
-                self.get("disposeTools")?,
-                self.opt("policy", "port")?,
-                self.get("closeReason")?,
-                self.get("closeAround")?,
-            ],
-        )
+        self.host("releaseRun", std::slice::from_ref(&self.state))
     }
     pub(super) fn close_reason(&self, _: Args<J>) -> JsResult<J> {
         let reason = self.field("signal", "reason")?;

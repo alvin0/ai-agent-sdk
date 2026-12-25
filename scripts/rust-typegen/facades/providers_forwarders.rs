@@ -1339,12 +1339,10 @@ pub(super) fn session(module: &mut Module) {
     module.line("    return experimentalSessionStream(this, undefined, invocation)");
     module.line("  }");
     module.line("  run(input: AgentInput, invocation: AgentInvocationOptions = {}): Promise<AgentResponse> {");
-    module.line("    invocation = { ...invocation }");
     module.line("    const run = experimentalSessionRun(this, input, invocation)");
     module.line("    return trackSessionObserver(this, invocation.onEvent, run)");
     module.line("  }");
     module.line("  runPending(invocation: AgentInvocationOptions = {}): Promise<AgentResponse> {");
-    module.line("    invocation = { ...invocation }");
     module.line("    const run = experimentalSessionRun(this, undefined, invocation)");
     module.line("    return trackSessionObserver(this, invocation.onEvent, run)");
     module.line("  }");

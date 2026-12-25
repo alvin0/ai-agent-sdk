@@ -117,6 +117,8 @@ pub(super) struct Coordinator {
     collaboration: Option<collaboration::Shared>,
     lead_received: received::Received,
     lead_driven: std::collections::BTreeSet<MemberId>,
+    /// Workers whose active run was started by a message.
+    woken: std::collections::BTreeSet<MemberId>,
     worker_received: std::collections::BTreeMap<MemberId, received::Received>,
     identity: TeamIdentity,
     message_byte_limit: u32,
@@ -223,6 +225,7 @@ impl TeamRun {
         if let Some(managed) = self.managed.as_mut() {
             managed.lead_received.detach(worker_id(member)?);
             managed.lead_driven.remove(&member);
+            managed.woken.remove(&member);
             managed.model_inputs.remove(member);
             managed.redirects.remove(member);
             managed.worker_received.remove(&member);

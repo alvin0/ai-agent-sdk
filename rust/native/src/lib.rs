@@ -84,7 +84,7 @@ use napi::bindgen_prelude::Error;
 use napi_derive::napi;
 
 fn binding_error(error: impl std::fmt::Display) -> Error {
-    Error::from_reason(error.to_string())
+    js_glue::node::plain_error(&error.to_string())
 }
 
 /// Return the native ABI revision for an SDK package, or zero for an absent package.
@@ -92,7 +92,7 @@ fn binding_error(error: impl std::fmt::Display) -> Error {
 #[napi(js_name = "nativeSdkAbi")]
 pub fn native_sdk_abi(package: String) -> u32 {
     match package.as_str() {
-        "core" => 984,
+        "core" => 985,
         "protocol-responses" if cfg!(feature = "wire-responses") => 4,
         "protocol-openai-chat-completions" if cfg!(feature = "wire-openai-chat-completions") => 5,
         "protocol-anthropic-messages" if cfg!(feature = "wire-anthropic-messages") => 3,

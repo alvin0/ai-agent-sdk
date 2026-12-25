@@ -55,7 +55,7 @@ import { sharedRunHistory } from "./run-history-handle.ts"
 import { memoryHandles } from "./run-memory-handle.ts"
 import { linkedMemory } from "./run-engine-memory.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"
-import { runEffects, sessionSources } from "./run-engine-effects.ts"
+import { runEffects } from "./run-engine-effects.ts"
 import { streamDelivery } from "./run-engine-stream.ts"
 import { admissionHost } from "./run-engine.ts"
 import { captureLifecycle, performLifecycleWave } from "./run-lifecycle-wave.ts"
@@ -89,12 +89,72 @@ export const memoryExposed = new WeakSet<AgentSession>()
 export const historyExposed = new WeakSet<AgentSession>()
 export const closed = new WeakSet<AgentSession>()
 
+/** What a session is busy with, one bit each. Only Rust says what that means for the next operation. */
+function standing(owner: AgentSession, { sealed, active }: SessionState) {
+  return Number(Boolean(sealed)) | Number(active !== undefined) << 1 | Number(closed.has(owner)) << 2
+    | Number(observerRuns.has(owner)) << 3
+}
+
 function end(owner: AgentSession, state: SessionState, reason: "close" | "reset" | "error") {
   state.tracking?.tracker.delete(state.tracking.reference)
   expireUnregister(state)
   const current = state.lifecycleRun
   return state.lifecycle && endLifecycleEffect(state.engine, state.lifecycle, reason, owner.conversationId,
     current?.publish, current?.runId)
+}
+
+// Rust gets a letter for each value: the first one of its type, or "-" for null.
+const kinds = (values: readonly unknown[]) => values.map(value => value === null ? "-" : (typeof value)[0]).join("")
+type Rules = (kinds: string) => number
+
+/** The slots from the options and limits of a session. Read each member once: the options first, because a getter can
+ * throw. Rust decides from the kinds which rules apply. */
+function ownerSlots(owner: AgentSession, rules: Rules) {
+  const { approvals, spillStore, usagePolicy, toolErrorRendering, ledgerLimits } = owner.options
+  const { maxTurnDurationMs, maxTotalTokens, toolTeardownTimeoutMs, teardownTimeoutMs, maxModelStreamEvents,
+    maxModelResponseBytes } = owner.runtimeLimits
+  const flags = rules(kinds([toolErrorRendering, maxTurnDurationMs, maxTotalTokens, ledgerLimits,
+    maxModelStreamEvents, maxModelResponseBytes]))
+  return { approvals, spillStore, usagePolicy,
+    renderToolError: (flags & 1) === 0 ? undefined : toolErrorRendering as RunCapabilities["renderToolError"],
+    workTime: (flags & 2) !== 0, requiresReport: (flags & 4) !== 0, exactStreamLimit: (flags & 8) !== 0,
+    toolTeardownMs: toolTeardownTimeoutMs, modelTeardownMs: teardownTimeoutMs }
+}
+
+interface PreparedDrive {
+  owner: AgentSession
+  runId: string
+  state: SessionState
+  definition: AgentDefinition
+  profile: { hasNativeTools: boolean }
+  context: { trailingSchemas: number | undefined }
+  grant: { run: { publish: boolean } }
+  invocation: AgentInvocationOptions
+  configuration: { logger?: RunCapabilities["logger"] } | undefined
+  stream: { notify: RunCapabilities["notifyProgramStream"]; sealing: AbortSignal | undefined } | undefined
+  forced: string | undefined
+}
+
+/** Copy the slots of a run in one step. Rust adds the callbacks that the run needs. */
+function runSlots(drive: PreparedDrive,
+  traceId: RunCapabilities["traceId"], parentSpanId: RunCapabilities["parentSpanId"],
+  memory: { store: RunCapabilities["memoryStore"] } | undefined, observation: RunCapabilities["observation"],
+  userInput: RunCapabilities["userInput"], rules: Rules): RunCapabilities {
+  const { owner, definition, stream } = drive
+  const { conversationId, options } = owner
+  return {
+    runId: drive.runId, traceId, parentSpanId, conversationId, agentId: definition.id, forcedSystem: drive.forced,
+    trailingSchemas: drive.context.trailingSchemas, lifecycle: drive.state.lifecycle, memoryStore: memory?.store,
+    managedControl: undefined, takeDetachedAround: undefined, programHost: undefined, captureRequestCatalog: undefined,
+    discoverSkills: undefined, prepareToolSources: undefined, maintain: undefined,
+    hooks: options.hooks, policies: options.interceptors, ...ownerSlots(owner, rules),
+    publishEvents: drive.grant.run.publish, notifyProgramStream: stream?.notify,
+    validateOutput: drive.invocation.validateOutput, userInput, observation, logger: drive.configuration?.logger,
+    sealing: stream?.sealing, contextSections: owner.contextSections,
+    // The caller owns the definition. The context has its own read of the id.
+    contextScope: { agentId: definition.id, conversationId: owner.conversationId },
+    hasNativeTools: drive.profile.hasNativeTools,
+  }
 }
 
 function workerCapabilities() {
@@ -110,7 +170,9 @@ function workerCapabilities() {
         managedControl: undefined, lifecycle: undefined }
     },
     workerOptions(slots: RunCapabilities, broker: RunCapabilities["userInput"],
-      member: Pick<RunCapabilities, "agentId" | "conversationId">, maintain: RunCapabilities["maintain"]) {
+      member: Pick<RunCapabilities, "agentId" | "conversationId">, maintain: RunCapabilities["maintain"],
+      owner: AgentSession, rules: Rules) {
+      Object.assign(slots, ownerSlots(owner, rules))
       slots.userInput = broker
       slots.contextScope = { agentId: member.agentId, conversationId: member.conversationId }
       slots.maintain = maintain
@@ -137,7 +199,7 @@ function capabilities() {
         ...extra })
     },
     AgentMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
-    observerRuns, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
+    observerRuns, standing, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
     ...admissionHost(),
     validateSessionSnapshot, captureResumedSkillActivations, captureLifecycle, sessionConfig,
     ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
@@ -148,8 +210,7 @@ function capabilities() {
     sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable,
     programRequestWidths, programQuestions, admitEntry,
     programGenerations, modelRequestLimit,
-    ownedMemoryStore, sessionSources,
-    observationStart, historyPacketMarker, deepFreeze,
+    ownedMemoryStore, observationStart, historyPacketMarker, deepFreeze,
     runStamp, runModelCursor, applyEffects, estimateUsage, retainSummaryReplay, LifecycleHookStop, performLifecycleWave,
     modelCompactionBudget, snapshotUnsettledModelCall, waitForSettlement, ModelError,
     memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, AgentSdkError, AgentRunError,
@@ -158,7 +219,7 @@ function capabilities() {
       tool => tool.name),
     snapshot: (tools: ToolDefinition[]) => [...tools],
     combine: (base: object, extra: object) => ({ ...base, ...extra }),
-    ...workerCapabilities(),
+    ...workerCapabilities(), runSlots,
     messageOwners, get runEffects() { return runEffects }, transport,
     ignore() {},
     async adopt(call: () => unknown) { return call() },

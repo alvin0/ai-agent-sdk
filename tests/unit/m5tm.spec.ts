@@ -19,7 +19,7 @@ it('joins the common hooks before the lead hooks and keeps their identities', ()
   expect(fixture({ leadSessionOptions: { compaction: false } }).team.lead.options.lifecycleHooks).toBeUndefined()
 })
 
-it('captures invocation and team observers once', async () => {
+it('captures the observers of a team once', async () => {
   const log: string[] = []
   const common = {}
   const raw = {
@@ -30,15 +30,14 @@ it('captures invocation and team observers once', async () => {
   const { options } = captureManaged(raw as never)
   const delivery = { agentObserver(name: string) { log.push(name) } }
   const binding = openManaged(options, delivery, undefined, undefined, AgentTeam.prototype, true)
-  const { reportWorker, leadInvocation } = teamObservers(delivery, options, binding.observers)
-  const caller = { get onEvent() {
-    log.push('invocation')
-    return function (this: unknown) { expect(this).toBe(caller); log.push('local') }
-  } }
-  const observed = leadInvocation('lead', caller)
+  const { reportWorker, reportWake, wakeInvocation } = teamObservers(delivery, options, binding.observerTimeoutMs)
+  const { signal } = new AbortController()
+  const wake = wakeInvocation('lead', signal)
+  expect(wake.signal).toBe(signal)
   await reportWorker!('member', {} as never)
-  await observed!.onEvent!({} as never)
-  expect(log).toEqual(['hooks', 'callback', 'invocation', 'worker', 'member', 'lead', 'local'])
+  await reportWake!('member', {} as never)
+  await wake.onEvent!({} as never)
+  expect(log).toEqual(['hooks', 'callback', 'worker', 'member', 'lead'])
 })
 
 it('reads lead guard handles and foreground hook flags on every computation', () => {

@@ -117,8 +117,8 @@ fn arguments<J: Js>(
     (options, tool): (&J::Value, &J::Value),
     request: &J::Value,
 ) -> JsResult<J, Result<J::Value, J::Value>> {
-    let [mut value] = js.read_slots(request, ["2"])?;
-    if js.is_undefined(&value) {
+    let [mut reply] = js.read_slots(request, ["2"])?;
+    if js.is_undefined(&reply) {
         let [raw] = js.read_slots(request, ["1"])?;
         let parsed = js.call_static(hooks, "parseRawArguments", &[raw])?;
         if !js.truthy(&js.get_static(&parsed, "ok")?) {
@@ -129,13 +129,9 @@ fn arguments<J: Js>(
                 js.get_static(&parsed, "message")?,
             )?));
         }
-        value = js.get_static(&parsed, "value")?;
+        // int32y preparation-effects.ts:60
+        reply = js.call_static(hooks, "parse", &[tool.clone(), js.get_static(&parsed, "value")?])?;
     }
-    if js.is_undefined(&js.get_static(tool, "parse")?) {
-        return Ok(Ok(value));
-    }
-    // int32y preparation-effects.ts:60
-    let reply = js.call_static(hooks, "parse", &[tool.clone(), value])?;
     let [parsed, mut outcome] = js.read_slots(&reply, ["0", "1"])?;
     if js.truthy(&parsed) {
         return Ok(Ok(outcome));

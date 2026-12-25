@@ -171,6 +171,7 @@ impl<J: Js> super::Setup<J> {
         )?;
         let [extra, observation] = js.read_slots(&options, ["skills", "observation"])?;
         let noop = js.get_static(&self.live.team.host, "NOOP_OBSERVATION_PORT")?;
+        let silent = js.is_undefined(&self.live.get("reportWorker")?) && js.is_undefined(&self.live.get("reportWake")?);
         js.record_static(&[
             ("format", js.opt_get_static(&output, "type")?),
             ("skills", js.get_static(&skills, "length")?),
@@ -180,7 +181,7 @@ impl<J: Js> super::Setup<J> {
             ("instructions", js.get_static(&instructions, "length")?),
             ("noop", js.boolean(js.equal(&observation, &noop))),
             ("timeout", js.boolean(!js.is_undefined(&self.timeout))),
-            ("visitor", js.boolean(!js.is_undefined(&self.live.get("reportWorker")?))),
+            ("visitor", js.boolean(!silent)),
         ])
     }
     pub(super) fn finish(

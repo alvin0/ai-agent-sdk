@@ -26,7 +26,7 @@ pub(super) fn structured<J: Js>(js: J, response: &J::Value) -> JsResult<J> {
     }
 }
 
-pub(super) fn failure<J: Js>(js: J, response: &J::Value) -> JsResult<J> {
+pub(in crate::js_glue) fn failure<J: Js>(js: J, response: &J::Value) -> JsResult<J> {
     if js.type_of(response) != Type::Object {
         return Ok(js.undefined());
     }

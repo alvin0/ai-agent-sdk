@@ -2,6 +2,44 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## int59 — fewer calls between Rust and JS, a margin for every row (2026-12-25)
+
+```
+Base: 1c254ba4 (int58)   Head: int59
+Handwritten core TS: 6360 → 6562 (+202)   Files deleted: 0   Files added: 0
+Debt (primary): 545 → 566 (+21)
+Allowlist added: none   Allowlist removed: none
+```
+
+- **Why:** the benchmark of int58 had four rows above 2.0× int32y in at least one measurement: turns-24 on native (2.04×), 1,000 sessions opened at once on WASM (2.05×), 100 concurrent agents on WASM (2.05×) and compaction of 10,000 entries on native (2.01×). While fixing them, a fifth showed up: 128 single appends on native (1.94–2.04×), and schema-16 on native stood at 1.87×.
+- **Cause:** each property that Rust reads from a JS object, and each field that it writes, is a call through Node-API or WASM. The Rust code of a turn was as fast as before.
+- **Fix:** host functions read or write several fields in one call. Rust still takes every decision. A turn of a session needs 670 calls on WASM instead of 908, and 1,064 on native instead of 1,422.
+  - The facts of a run (13 bits) are read once, and the run record is one object literal.
+  - Compaction freezes its messages like every other packet instead of walking them from Rust.
+  - A single append makes three calls to the host instead of seven.
+  - The host runs the parser of a tool before it enters Rust. An error that a parser creates below a Rust frame costs about 3 µs more, because V8 has to walk the native frames.
+  - The replay of a caller's history allocates its list of numbers only when the numbers have gaps.
+- **Results against int32y (quiet, native / WASM):** turns-24 1.67–1.83× / 1.80×, 1,000 sessions opened at once 1.58× / 1.77×, 100 concurrent agents 1.60× / 1.75×, compaction 0.77× / 1.10×, single appends 0.76× / 0.92×, schema-16 1.47–1.50× / 1.55–1.58×. No row is above 2.0×. The final numbers are in [final-benchmark.md](final-benchmark.md)
+- **Difference between native and WASM, found by the option script:** `tools` given as a `Set` or another iterable works in TypeScript. Native refused it, and WASM ran the session without the tools and without an error. Both now accept it. A value that is no list gives the same `TypeError` on both. `public-options.spec.ts` checks it. int32y already had this difference; the types do not allow such a value.
+- **Error codes on native:** an error of a Rust class had `code: "GenericFailure"` on native, because napi adds its status. WASM and TypeScript have no such field. Native now throws a plain `Error`. An empty `traceId` showed it.
+- **Differences in options and teams, found late:** two new scripts compare options that are objects of a class (165 cases) and the runs that a team starts itself (22 scenes) with TypeScript. Everything they found existed since int32y, and no gate had shown it, because no test used such options or listened to both observers. Fixed, with specs that also pass on the TypeScript sources (`class-options`, `team-observers`, `team-wakes`):
+  - A hook, an observer or a policy that is a method of a class was never called, without an error. `this` of a hook was a frozen copy.
+  - A managed team sent the events of its workers to `onWorkerEvent` and again to `team.onAgentEvent`, and the later runs of the lead got the `onEvent`, the model and the output format of the first run.
+  - `team.operationTimeoutMs` had no effect on the runs that the team starts, so a model without an answer kept the team busy for ever.
+  - `team.cancel` of the lead returned before the run had ended, and cancelling a message run of a worker made the lead start another run.
+  - The list of the differences that stay is in [callback-parity.md](callback-parity.md#teams).
+- **Core ABI** 985. The calls between the TypeScript host and Rust changed, so an older package must not load the new carrier.
+- **Independent reviews (Codex, read only):** 17 to 22.
+  - Review 17 found one change of behavior: `definition.id` was read once instead of twice in a turn. It is fixed, and `definition-reads.spec.ts` now fixes the order of all 16 reads.
+  - Review 18 found seven points in the last three changes. Four are fixed. One asked for the state that review 17 had already restored. Two stay: a different number of internal `push` calls, and another text when the application replaces `Array.prototype.push` by a number.
+  - Review 19 found that an iterator which returns no object never ended. It is fixed.
+  - Reviews 20 and 21 read the new team code. They found 13 points, among them a second run when a listener steers the lead, a timer that stayed alive and the missing deadline. Twelve are fixed. One stays: an iterable of tools is read to its end before the tools are checked.
+  - Review 22 read the runs that a team starts itself once more, and found four rare cases: a listener that cancels the lead at the start of its run, a next run that started before the observer had the end of the last one, two messages for a busy attached session, and an old last event after an error. All four are fixed, with a test each that also passes on the TypeScript sources.
+- **Compared with int58:** 8,418 callback cases on native and WASM, 1,155 cases of memory and workers, 6,105 option pairs on native and WASM, 5,742 option values, 42 recorded read orders of a turn and 3,376 of tool preparation and appends. Only 57 option values differ, all on purpose or closer to TypeScript: 52 values that are no list, for `tools` and `contextSections`, get the `TypeError` of TypeScript; an empty `traceId` has no `GenericFailure` code; and a list or a function as `team` works as in TypeScript. Native and WASM give the same result in all cases
+- **Codex tokens:** 473,853 for the six reviews. No lane wrote code.
+- **Gate int59:** CI checks 28/28, release steps 20/20 (native, WASM and default suites with 8,334 tests each, 966 cargo tests), packed 28/28, live 63 passed, 1 failed, 3 skipped. The failed test needs the model to write `VERIFIED_HOOK_STOP`, and the model wrote "Verified hook stop". The hook itself ran. As the rules ask, the file ran 3 more times and passed each time
+- **Smoke (quiet, median of 3, vs int32y, native / WASM):** agent-3x4 1.37× / 1.35×, team-3 1.40× / 1.39×, agent-8x12 1.31× / 1.33×, program-4 1.34× / 1.34×, history-128 1.44× / 1.56×, stream-2000 1.41× / 1.22×, the others below 1×. Against int58: 0.92–1.03×
+
 ## int58 — the checks of the repository's CI, two speed regressions (2026-12-25)
 
 ```

@@ -12,6 +12,7 @@ export type Drive = (host: object, event: string | undefined, value: unknown, cu
 export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: (chunk: StreamChunk) => void,
   send = effectReceipt<Drive>("cursor"), timing?: object) {
   const host = {
+    now: () => performance.now(),
     buffered: undefined, interrupted: undefined, current: undefined as Task | undefined, unread: [], late: undefined,
     next() {
       const failed = (reason: unknown) => drive("error", { reason })

@@ -87,6 +87,6 @@ impl TeamSurface {
                     .call(napi::bindgen_prelude::FnArgs::from((kind.into(), payload)))
                     .map_err(|error| error.to_string())
             })
-            .map_err(|error| napi::Error::from_reason(error.to_string()))
+            .map_err(crate::binding_error)
     }
 }

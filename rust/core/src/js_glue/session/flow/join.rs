@@ -98,13 +98,6 @@ impl<J: Js> Join<J> {
         self.js
             .invoke(&self.js.get(&self.host, key)?, &self.js.undefined(), args)
     }
-    fn quiet_options(&self, signal: J::Value) -> JsResult<J> {
-        if self.js.is_undefined(&signal) {
-            Ok(signal)
-        } else {
-            self.js.record_static(&[("signal", signal)])
-        }
-    }
     fn cancel_reason(&self, cancel: &J::Value, error: J::Value, failure: Option<J::Value>) -> J::Value {
         if self.js.equal(cancel, &self.js.string("wrapped")) {
             error
@@ -116,21 +109,18 @@ impl<J: Js> Join<J> {
         let js = self.js;
         let quiet = matches!(input, Input::Quiet(_));
         let result = async {
-            let (latest, options) = match input {
-                Input::Run(first, options) => (
+            let (latest, signal) = match input {
+                Input::Run(first, signal) => (
                     job.wait_result(Ok(js.invoke(&first, &js.undefined(), &[])?)).await?,
-                    options,
+                    signal,
                 ),
-                Input::Quiet(signal) => {
-                    let opt = self.quiet_options(signal)?;
-                    (js.undefined(), js.call_static(&self.sinks, "leadInvocation", &[opt])?)
-                }
+                Input::Quiet(signal) => (js.undefined(), signal),
             };
             let driver = self.clone();
             let task = ticket.clone();
             let value = job
                 .wait_result(Ok(promise(js, move |scope| {
-                    driver.drive(scope, task, (latest, options))
+                    driver.drive(scope, task, (latest, signal))
                 })?))
                 .await?;
             Ok(if quiet { js.undefined() } else { value })
@@ -187,9 +177,8 @@ impl<J: Js> Join<J> {
     }
 }
 impl<J: Js> Join<J> {
-    async fn drive(self, job: Scope<J>, ticket: J::Value, (mut latest, options): (J::Value, J::Value)) -> JsResult<J> {
+    async fn drive(self, job: Scope<J>, ticket: J::Value, (mut latest, signal): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.js;
-        let signal = js.opt_get_static(&options, "signal")?;
         let mut deadline = js.undefined();
         let mut wake = js.undefined();
         loop {
@@ -222,11 +211,13 @@ impl<J: Js> Join<J> {
                 self.append_signal(&action, &signal, &timer)?;
             }
             let value = async {
-                let pending = self.issue(&action, &options, &signal)?;
+                let pending = self.issue(&action, &signal)?;
                 job.wait_result(Ok(pending)).await
             }
             .await;
             match value {
+                // The team stopped the run of the lead. The answer before it stays.
+                Ok(v) if js.is_undefined(&v) && self.wakes(&action)? => return Ok(latest),
                 Ok(v) if js.truthy(&js.get_static(&step, "save")?) => latest = v,
                 Ok(_) => (),
                 Err(e) => {
@@ -238,6 +229,11 @@ impl<J: Js> Join<J> {
             wake = js.get_static(&step, "ticket")?;
         }
     }
+    fn wakes(&self, action: &J::Value) -> JsResult<J, bool> {
+        Ok(self
+            .js
+            .equal(&self.js.get_static(action, "key")?, &self.js.string("wake")))
+    }
     fn timer(&self, deadline: &mut J::Value, timeout: J::Value) -> JsResult<J> {
         let js = self.js;
         if js.is_undefined(&timeout) {
@@ -248,7 +244,7 @@ impl<J: Js> Join<J> {
         }
         Ok(deadline.clone())
     }
-    fn issue(&self, action: &J::Value, options: &J::Value, signal: &J::Value) -> JsResult<J> {
+    fn issue(&self, action: &J::Value, signal: &J::Value) -> JsResult<J> {
         let js = self.js;
         match js.text(&js.get_static(action, "key")?).as_deref() {
             Some("take") => {
@@ -257,7 +253,7 @@ impl<J: Js> Join<J> {
                 Ok(value)
             }
             Some("idle") => js.call_static(&self.lead, "whenIdle", from_ref(signal)),
-            Some("wake") => js.call_static(&self.lead, "runPending", from_ref(options)),
+            Some("wake") => js.call_static(&self.sinks, "wakeRun", from_ref(signal)),
             Some("wait") => {
                 let args = js.get_static(action, "args")?;
                 let members = js.get_static(&args, "0")?;

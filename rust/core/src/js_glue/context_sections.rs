@@ -52,6 +52,9 @@ fn section<J: Js>(js: J, input: &J::Value, error_class: &J::Value) -> JsResult<J
 
 fn sections<J: Js>(js: J, input: &J::Value, error_class: &J::Value) -> JsResult<J> {
     let absent = js.is_undefined(input);
+    if !js.nullish(input) && !js.is_array(input)? {
+        return Err(js.error("TypeError", "contextSections.map is not a function"));
+    }
     let mut index = 0;
     let captured = js.array(&[])?;
     let mode = if absent { Value::Null } else { Value::Bool(true) };

@@ -79,8 +79,14 @@ export const constructingWorkers = new WeakMap<AgentSessionOptions, Definition>(
 export const workerProfiles = new WeakMap<AgentSessionOptions, Profile>()
 
 const replacements = new WeakMap<AgentSession, Partial<Profile>>()
+/** The profile that Rust keeps for a session, if it is for the options that the session has now. */
+function installedProfile(owner: AgentSession) {
+  const kept = profiles.get(owner)
+  return kept?.options === owner.options ? kept?.value : undefined
+}
 export function profileStore() {
-  return { replacements, profiles, managedOptions, workerProfiles, sessionBinding, noop: NOOP_OBSERVATION_PORT,
+  return { replacements, profiles, installedProfile, managedOptions, workerProfiles, sessionBinding,
+    noop: NOOP_OBSERVATION_PORT,
     aroundFlags: (options: AgentSessionOptions) => options.interceptors?.map(policy => policy.around !== undefined) }
 }
 export function sessionProfile(owner: AgentSession): Profile {

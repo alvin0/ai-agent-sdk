@@ -208,7 +208,10 @@ const RECORDS: &[(&str, Fields)] = &[
         "Redirect",
         &[("ticket", "number"), ("member", "number"), ("retiring", "number")],
     ),
-    ("TeamActivation", &[("member", "number"), ("generation", "number")]),
+    (
+        "TeamActivation",
+        &[("member", "number"), ("generation", "number"), ("wake", "boolean")],
+    ),
     (
         "CallerMail",
         &[

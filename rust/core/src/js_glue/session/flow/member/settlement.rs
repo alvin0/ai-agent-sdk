@@ -43,7 +43,7 @@ impl<J: Js> Flow<J> {
         } else {
             self.accept_worker(cell, &[output])?;
         }
-        Ok(self.js.undefined())
+        self.js.get_static(cell, "response")
     }
     fn start_worker(
         &self,
@@ -88,7 +88,9 @@ impl<J: Js> Flow<J> {
     fn worker_input(&self, w: &Worker<J::Value>, r: &Request<J::Value>, run: &Run<J::Value>) -> JsResult<J> {
         let js = self.js;
         let model = js.get_static(&run.effects, "modelHost")?;
-        let sources = self.h("sessionSources", &[run.slots.clone(), r.callable.clone()])?;
+        let has = |key| js.get_static(&run.slots, key).map(|value| !js.is_undefined(&value));
+        let facts = [has("discoverSkills")?, has("prepareToolSources")?, has("programHost")?];
+        let sources = crate::js_glue::run_effects::sources(js, facts, &r.callable)?;
         let observation = if js.is_undefined(&run.observation) {
             js.undefined()
         } else {

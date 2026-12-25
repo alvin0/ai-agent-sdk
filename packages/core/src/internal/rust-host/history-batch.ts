@@ -157,25 +157,39 @@ function messageOf(event: HistoryEntry['event']): Message | undefined {
 const appends = (op: HistoryEntry['surfaceOp']): op is Exclude<HistoryEntry['surfaceOp'], Operation> =>
   op === undefined || op === appendSurface
 
+function countTo(last: number): number[] {
+  const values: number[] = []
+  while (values.length < last) values.push(values.length + 1)
+  return values
+}
+
+function putRow(op: HistoryEntry['surfaceOp'], seq: number, message: Message | undefined, words: Words): boolean {
+  if (!words.put(seq)) return false
+  words.values.push(message === undefined ? 0 : 1)
+  if (!appends(op)) return putOperation(op, words)
+  words.values.push(0)
+  return true
+}
+
 /** Read live rows once, in property order. Stop at the first number Rust will
  * refuse, so that no later property or row is observed. The numbers cross as
  * bytes in one call, because a history can have thousands of rows. Leading
  * messages in plain order cross as a count. */
 function readRows(entries: readonly HistoryEntry[]) {
-  const words = numberWords(), sequences: number[] = [], messages: (Message | undefined)[] = []
+  const words = numberWords(), messages: (Message | undefined)[] = []
+  // Rows that are numbered from one need no list of their numbers.
+  let sequences: number[] | undefined
   let prefix = 0
   for (const entry of entries) {
     const op = entry.surfaceOp
     const message = messageOf(entry.event)
     const seq = entry.seq
-    sequences.push(seq)
+    if (seq !== messages.length + 1) sequences ??= countTo(messages.length)
+    sequences?.push(seq)
     messages.push(message)
-    const append = appends(op)
-    if (append && message !== undefined && seq === prefix + 1 && words.values.length === 0) { prefix++; continue }
-    if (!words.put(seq)) break
-    words.values.push(message === undefined ? 0 : 1)
-    if (append) words.values.push(0)
-    else if (!putOperation(op, words)) break
+    const plain = appends(op) && message !== undefined && seq === prefix + 1
+    if (plain && words.values.length === 0) prefix++
+    else if (!putRow(op, seq, message, words)) break
   }
   return { values: words.values, sequences, messages, prefix }
 }
@@ -194,12 +208,12 @@ export function replayHistory(entries: readonly HistoryEntry[], surface: boolean
 }
 
 /** An unchanged row keeps its node from the last projection. */
-function surfaceNodes(entries: readonly HistoryEntry[], visible: Uint32Array, sequences: readonly number[],
+function surfaceNodes(entries: readonly HistoryEntry[], visible: Uint32Array, sequences: readonly number[] | undefined,
   messages: readonly (Message | undefined)[]): readonly HistorySurfaceNode[] {
   const prior = previousNodes(entries)
   const nodes: HistorySurfaceNode[] = []
   for (const index of visible) {
-    const seq = sequences[index], message = messages[index], node = prior?.[nodes.length]
+    const seq = sequences ? sequences[index] : index + 1, message = messages[index], node = prior?.[nodes.length]
     const same = node && node.message === message && Object.is(node.seq, seq)
     nodes.push(same ? node : Object.freeze({ seq, message }) as HistorySurfaceNode)
   }

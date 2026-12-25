@@ -438,7 +438,7 @@ it("preserves model-facing parser text and the catalog receiver", () => {
 
 it("uses the engine's Reflect.apply TypeError for an unlabeled non-function", () => {
   const options = { call, catalog: { get: () => tool }, position, signal }
-  const request = [call.toolName, call.rawArguments, {}]
+  const request = [call.toolName, call.rawArguments, [true, {}]]
   for (const method of [undefined, 42, {}]) {
     const expected = directFailure(() => Reflect.apply(method as () => void, undefined, []))
     expect(directFailure(() => toolEntries().prepareEffects(options, tool, request, method, {}))).toBe(expected)
@@ -546,7 +546,7 @@ it("builds a labeled error with the installed TypeError", () => {
   try {
     globalThis.TypeError = new Proxy(original, { construct: () => new Error("live constructor") })
     const options = { interceptors: [{ rewritesArguments: 42 }] }
-    try { toolEntries().prepareEffects(options, {}, ["read", "{}", {}], () => ({}), {}) } catch (error) { failure = error }
+    try { toolEntries().prepareEffects(options, {}, ["read", "{}", [true, {}]], () => ({}), {}) } catch (error) { failure = error }
   } finally {
     globalThis.TypeError = original
   }

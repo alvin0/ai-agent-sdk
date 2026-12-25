@@ -31,6 +31,15 @@ thread_local! {
     static TABLES: RefCell<KeyMap<sys::napi_env, Weak<Table>>> = RefCell::default();
 }
 
+/// The environment of this thread, unless there is none or more than one.
+pub(super) fn only_env() -> Option<sys::napi_env> {
+    TABLES.with_borrow(|tables| {
+        let mut live = tables.iter().filter(|(_, table)| table.strong_count() != 0);
+        let (env, _) = live.next()?;
+        live.next().is_none().then_some(*env)
+    })
+}
+
 // napi-derive registers module initializers only for loaded addons.
 #[cfg(not(test))]
 mod init;

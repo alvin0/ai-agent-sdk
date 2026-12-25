@@ -5,7 +5,8 @@ import type { AgentTeam } from "../../agent/team/team.ts"
 import type { AgentDefinition } from "../../agent/define/definition.ts"
 import { teamError, type TeamFault } from "./run-team-error.ts"
 import type { ManagedAgentTeamOptions } from "../../agent/team/managed-types.ts"
-import { entrySnapshot } from "./entry-snapshot.ts"
+import { entrySnapshot, optionKeys } from "./entry-snapshot.ts"
+import { queueBindings } from "./run-team-setup-batch.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 
 const layout = {
@@ -13,7 +14,10 @@ const layout = {
   opaque: new Set(["lead", "workerTemplate", "team", "registry", "memory", "messageBoard", "lifecycleHooks"]),
   shallow: new Set(["workerSessionOptions", "leadSessionOptions", "progressUpdates", "collaboration", "tools",
     "leadOnlyTools"]),
-  receivers: new Set<string>(), descriptors: new Set<PropertyKey>(), symbols: [], brands: [],
+  inherited: new Map([
+    ["roles", ["name", "description", "whenToUse", "instructions", "tools", "context", "memory"]],
+  ]),
+  receivers: new Set([""]), descriptors: new Set<PropertyKey>(), symbols: [], brands: [],
 }
 
 type Admission = {
@@ -26,7 +30,8 @@ type Admission = {
 }
 
 export function captureManaged(source: ManagedAgentTeamOptions) {
-  const { value, packet } = entrySnapshot(source, "managedTeam", layout)
+  const keys = optionKeys(source, queueBindings().managedOptions)
+  const { value, packet } = entrySnapshot(source, "managedTeam", layout, keys)
   const admission = JSON.parse(requireRustRuntime().admitSessionEntry(packet)) as Admission
   if (admission.error) throw teamError(admission.error)
   return { options: value, admission }
@@ -40,7 +45,7 @@ export type ManagedBinding = {
   store: boolean; memory: boolean; collaboration: boolean; progress: boolean; mail: "message" | "send"
   access: object; workerTools: unknown; leadLayers: ("options" | "hooks" | "registry")[]
   hooks: ("common" | "local")[] | null
-  observers: { lead: ("team" | "local")[] | null; worker: ("team" | "local")[] | null; timeout: number }
+  observerTimeoutMs: number
   error?: TeamFault
 }
 
@@ -62,8 +67,6 @@ function sharedFacts(shared: AgentTeam | undefined, previous: Previous | undefin
 }
 
 const deliveryFacts = (delivery: Delivery) => ({ deliveryId: delivery?.id, limit: delivery?.messageByteLimit })
-const observerFacts = (delivery: Delivery) => ({ observerMs: delivery?.observerTimeoutMs,
-  teamObserver: delivery?.agentObserver !== undefined })
 
 export function openManaged(options: ManagedAgentTeamOptions, delivery: Delivery,
   shared: AgentTeam | undefined, previous: Previous | undefined, prototype: AgentTeam, available: boolean) {
@@ -75,8 +78,8 @@ export function openManaged(options: ManagedAgentTeamOptions, delivery: Delivery
     leadSession: memberSessionSnapshot({ ...options.leadSessionOptions, registry: options.registry }),
     workerSession: memberSessionSnapshot({ registry: options.registry }),
     leadName: options.leadName, ...sharedFacts(shared, previous, prototype), ...deliveryFacts(delivery),
-    commonHooks: options.lifecycleHooks !== undefined, ...observerFacts(delivery),
-    workerObserver: options.onWorkerEvent !== undefined, memory: options.memory !== undefined,
+    commonHooks: options.lifecycleHooks !== undefined, observerMs: delivery?.observerTimeoutMs,
+    memory: options.memory !== undefined,
     board: options.messageBoard !== undefined, collaboration: Boolean(options.collaboration),
     surface: options.modelToolSurface, workerTools: options.workerTeamTools,
     progressDisabled: options.progressUpdates === false, auto: options.autoLeadCoordination,

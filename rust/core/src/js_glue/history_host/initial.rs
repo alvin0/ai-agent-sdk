@@ -91,7 +91,12 @@ impl<J: Js> Initial<J> {
                 } else {
                     second
                 };
-                if self.progress.reading.get() || js.truthy(&current) || !self.intrinsic_hosts()? {
+                // The plain copy stands in for the host clone and freeze only
+                // while the application has replaced neither.
+                if self.progress.reading.get()
+                    || js.truthy(&current)
+                    || !js.truthy(&self.invoke("intrinsicHosts", &[])?)
+                {
                     return js.call_static(&self.materialize()?, "append", &[first, op]);
                 }
                 self.progress.reading.set(true);
@@ -114,19 +119,6 @@ impl<J: Js> Initial<J> {
             }
             _ => js.call_static(&self.materialize()?, key, &[first]),
         }
-    }
-    /// The plain copy stands in for the host clone and freeze only while the
-    /// application has replaced neither.
-    fn intrinsic_hosts(&self) -> JsResult<J, bool> {
-        let js = self.js;
-        let hooks = self.hook("historyJournalHooks")?;
-        let clone = js.global_value("structuredClone")?;
-        Ok(js.truthy(&clone)
-            && js.equal(&clone, &js.get_object_static(&hooks, "cloneForIndexing")?)
-            && js.equal(
-                &js.get_static(&js.global_value("Object")?, "freeze")?,
-                &js.get_object_static(&hooks, "freezeEntries")?,
-            ))
     }
     fn snapshot(&self) -> JsResult<J> {
         let js = self.js;
@@ -196,28 +188,29 @@ impl<J: Js> Initial<J> {
     }
     fn capture(&self, event: J::Value, op: J::Value) -> JsResult<J> {
         let js = self.js;
-        let source = js.record_static(&[
-            ("seq", js.number(self.progress.seq.get())),
-            ("event", event),
-            ("surfaceOp", op),
-        ])?;
-        let captured = self.invoke("capturePlain", std::slice::from_ref(&source))?;
-        let row = if js.nullish(&captured) {
-            self.clone_row(source)?
-        } else {
-            js.get_static(&captured, "row")?
-        };
-        let packet = self.invoke("serializedHistory", std::slice::from_ref(&row))?;
-        if !js.truthy(&self.get("current")?) {
-            let graph = if js.nullish(&captured) {
-                self.invoke("captureGraph", std::slice::from_ref(&row))?
-            } else {
-                captured
-            };
-            if self.admit(&packet, &graph)? {
-                return self.publish(row, js.get_static(&graph, "objects")?);
+        let source = [js.number(self.progress.seq.get()), event, op];
+        let plain = self.invoke("capturePlain", &source)?;
+        let captured = if js.nullish(&plain) {
+            let [seq, event, op] = source;
+            let row = self.clone_row(js.record_static(&[("seq", seq), ("event", event), ("surfaceOp", op)])?)?;
+            let packet = self.invoke("serializedHistory", std::slice::from_ref(&row))?;
+            // The clone can run a getter that uses this history.
+            if js.truthy(&self.get("current")?) {
+                return self.forward(row, packet);
             }
+            self.invoke("captureGraph", &[row, packet])?
+        } else {
+            plain
+        };
+        if !js.truthy(&self.get("current")?) && self.admit(&captured)? {
+            return self.invoke("publishRow", &[self.state.clone(), captured]);
         }
+        let [row, packet] = js.read_slots(&captured, ["row", "packet"])?;
+        self.forward(row, packet)
+    }
+    /// Give a captured row to the complete host, which must not copy it again.
+    fn forward(&self, row: J::Value, packet: J::Value) -> JsResult<J> {
+        let js = self.js;
         let host = self.materialize()?;
         let seed = js.array(&[row.clone(), self.invoke("historyByteLength", &[packet])?])?;
         js.set_static(&self.get("transfer")?, "seed", &seed)?;
@@ -227,20 +220,11 @@ impl<J: Js> Initial<J> {
             &[js.get_static(&row, "event")?, js.get_static(&row, "surfaceOp")?],
         )
     }
-    fn publish(&self, row: J::Value, objects: J::Value) -> JsResult<J> {
+    fn admit(&self, captured: &J::Value) -> JsResult<J, bool> {
         let js = self.js;
-        self.set("cached", &js.undefined())?;
-        js.call_static(&self.get("rows")?, "push", std::slice::from_ref(&row))?;
-        self.invoke("freezeAll", &[objects])?;
-        Ok(row)
-    }
-    fn admit(&self, packet: &J::Value, graph: &J::Value) -> JsResult<J, bool> {
-        let js = self.js;
-        let facts = js.get_static(graph, "facts")?;
-        let arrays = js.get_static(graph, "arrays")?;
         let journal = self.get("journal")?;
         if js.truthy(&journal) {
-            let receipt = js.call_static(&journal, "captureReceipt", &[packet.clone(), facts, arrays])?;
+            let receipt = self.invoke("admitRow", &[journal, captured.clone()])?;
             let receipt = js.text(&receipt).unwrap_or_default();
             let Ok(Some((seq, bytes))) = serde_json::from_str::<Option<(f64, f64)>>(&receipt) else {
                 return Ok(false);
@@ -248,6 +232,7 @@ impl<J: Js> Initial<J> {
             self.progress.seq.set(seq);
             self.progress.bytes.set(bytes);
         } else {
+            let [packet, facts, arrays] = js.read_slots(captured, ["packet", "facts", "arrays"])?;
             let limits = js.stringify(self.get("limits")?)?;
             let comma = || js.string(",");
             let parts = [
@@ -268,7 +253,7 @@ impl<J: Js> Initial<J> {
             }
             let next = js.get_static(&self.get("admission")?, "afterFirst")?;
             self.progress.seq.set(number(js, &next));
-            let bytes = self.invoke("historyByteLength", std::slice::from_ref(packet))?;
+            let bytes = self.invoke("historyByteLength", std::slice::from_ref(&packet))?;
             self.progress.bytes.set(number(js, &bytes));
             let rows = self.get("rows")?;
             let entry = js.record_static(&[("journal", handle), ("rows", rows)])?;

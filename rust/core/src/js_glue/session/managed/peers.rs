@@ -6,6 +6,7 @@ mod delivery;
 mod wake;
 
 pub(in crate::js_glue::session) fn open<J: Js>(js: J, [host, engine, publish, settings]: [J::Value; 4]) -> JsResult<J> {
+    let [limit, invocation, end] = js.read_slots(&settings, ["wakeLimit", "wakeInvocation", "endWake"])?;
     let live = Live {
         team: Team {
             js,
@@ -18,6 +19,9 @@ pub(in crate::js_glue::session) fn open<J: Js>(js: J, [host, engine, publish, se
             ("settings", settings),
             ("pending", js.new_instance("Map", &[])?),
             ("closing", js.boolean(false)),
+            ("wakeLimit", limit),
+            ("wakeInvocation", invocation),
+            ("endWake", end),
         ])?,
     };
     let bound = live.callbacks(

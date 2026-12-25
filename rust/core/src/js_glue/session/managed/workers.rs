@@ -48,6 +48,7 @@ impl<J: Js> Live<J> {
             return self.failure("followup");
         }
         js.set_static(&slot, "pending", &self.register(&id, &slot, generation)?)?;
+        js.set_static(&self.effect_entry(&id)?, "wake", &js.get_static(row, "wake")?)?;
         self.empty()
     }
     fn register(&self, id: &J::Value, slot: &J::Value, generation: J::Value) -> JsResult<J> {
@@ -60,14 +61,16 @@ impl<J: Js> Live<J> {
         };
         self.register_effect(id.clone(), generation, (active, timeout, prepared))
     }
-    pub(super) fn drive(&self, worker: J::Value, active: J::Value, signal: J::Value) -> JsResult<J> {
-        self.call("driveMember", &[worker, active, signal])
+    /// A run after an input reports to the worker observer, and a wake to the team observer.
+    pub(super) fn drive(&self, worker: J::Value, active: J::Value, (signal, wake): (J::Value, bool)) -> JsResult<J> {
+        let observer = self.get(if wake { "reportWake" } else { "reportWorker" })?;
+        self.call("driveMember", &[worker, active, signal, observer])
     }
     pub(super) fn start_worker(
         &self,
         member: J::Value,
         active: J::Value,
-        (timeout, parent): (J::Value, J::Value),
+        (timeout, parent, wake): (J::Value, J::Value, bool),
     ) -> JsResult<J> {
         self.task(move |s, mut job| async move {
             job.channel = s.team.completions.clone();
@@ -75,7 +78,7 @@ impl<J: Js> Live<J> {
             let scope = s.host("workerCallScope", &[parent, timeout])?;
             let result = async {
                 let signal = s.team.js.get_static(&scope, "signal")?;
-                job.wait_result(Ok(s.drive(worker, active, signal)?)).await
+                job.wait_result(Ok(s.drive(worker, active, (signal, wake))?)).await
             }
             .await;
             s.team.js.call_static(&scope, "dispose", &[])?;

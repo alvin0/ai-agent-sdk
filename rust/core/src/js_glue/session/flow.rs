@@ -141,36 +141,37 @@ impl<J: Js> Flow<J> {
             },
         )
     }
-    fn h(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
+    fn h(&self, name: &'static str, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        js.invoke(&js.get(&self.host, name)?, &js.undefined(), args)
+        js.invoke(&js.get_static(&self.host, name)?, &js.undefined(), args)
     }
-    fn map(&self, name: &str, op: &str, args: &[J::Value]) -> JsResult<J> {
-        self.js.call(&self.js.get(&self.host, name)?, op, args)
+    fn map(&self, name: &'static str, op: &'static str, args: &[J::Value]) -> JsResult<J> {
+        self.js.call_static(&self.js.get_static(&self.host, name)?, op, args)
     }
     fn state(&self, owner: &J::Value) -> JsResult<J> {
         self.map("states", "get", std::slice::from_ref(owner))
     }
     fn profile(&self, owner: &J::Value) -> JsResult<J> {
-        if self.js.owns_slot(&self.host, "profiles")? {
-            self.resolve_profile(owner)
-        } else {
+        let find = self.js.get_static(&self.host, "installedProfile")?;
+        if self.js.is_undefined(&find) {
             self.h("sessionProfile", std::slice::from_ref(owner))
+        } else {
+            self.installed_profile(owner, &find)
         }
     }
-    fn field(&self, owner: &J::Value, key: &str) -> JsResult<J> {
-        self.js.get(&self.profile(owner)?, key)
+    fn field(&self, owner: &J::Value, key: &'static str) -> JsResult<J> {
+        self.js.get_static(&self.profile(owner)?, key)
     }
-    fn flag(&self, v: &J::Value, key: &str) -> JsResult<J, bool> {
-        Ok(self.js.truthy(&self.js.opt_get(v, key)?))
+    fn flag(&self, v: &J::Value, key: &'static str) -> JsResult<J, bool> {
+        Ok(self.js.truthy(&self.js.opt_get_static(v, key)?))
     }
-    fn is(&self, v: &J::Value, key: &str, text: &str) -> JsResult<J, bool> {
-        Ok(self.js.equal(&self.js.get(v, key)?, &self.js.string(text)))
+    fn is(&self, v: &J::Value, key: &'static str, text: &str) -> JsResult<J, bool> {
+        Ok(self.js.equal(&self.js.get_static(v, key)?, &self.js.string(text)))
     }
-    fn diagnostic(&self, key: &str) -> JsResult<J> {
-        self.js.get(&self.h("sessionDiagnostics", &[])?, key)
+    fn diagnostic(&self, key: &'static str) -> JsResult<J> {
+        self.js.get_static(&self.h("sessionDiagnostics", &[])?, key)
     }
-    fn fail(&self, key: &str) -> JsResult<J> {
+    fn fail(&self, key: &'static str) -> JsResult<J> {
         Err(self.js.throw(self.h("hostError", &[self.diagnostic(key)?])?))
     }
     // The profile of a session is fixed while one synchronous step runs.

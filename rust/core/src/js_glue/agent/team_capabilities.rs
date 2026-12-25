@@ -1,6 +1,6 @@
 mod worker;
 
-use super::{Js, JsResult};
+use super::{Js, JsResult, is_catalog};
 use crate::js_glue::{Type, callback::bind_callback};
 
 pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> {
@@ -66,7 +66,7 @@ fn iterable<J: Js>(js: J, value: J::Value) -> JsResult<J, Vec<J::Value>> {
 
 fn list<J: Js>(js: J, hooks: &J::Value, tools: J::Value) -> JsResult<J> {
     let list = js.array(&[])?;
-    let catalog = if !js.is_undefined(&tools) && js.has(&tools, "names")? {
+    let catalog = if !js.is_undefined(&tools) && is_catalog(js, &tools)? {
         tools.clone()
     } else {
         js.undefined()
