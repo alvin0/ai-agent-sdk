@@ -7,7 +7,7 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 | | |
 |---|---|
 | Last committed integration | int59 |
-| Next | the benchmark on the final build ([final-benchmark.md](final-benchmark.md)), then the end of step 4 |
+| Next | nothing in the plan. Open for the maintainer: push and release, and the trial `int60-dispatch` (see [final-benchmark.md](final-benchmark.md#what-is-left)) |
 | Debt (primary) | **566** (int58: 545; int57: 521; int55: 537; int53: 1,984). Target: ≤571, reached |
 | Handwritten core TS (secondary) | 6,562 (int58: 6,360; int57: 6,001; int55: 5,921; int53: 6,451; int32y: 11,976). int58 splits long functions and lines for the lint rules. int59 adds host functions that read or write several fields in one call |
 | Core ABI | 985 |
@@ -20,7 +20,7 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 | 1 | Close int33h: opt-1c, the abandoned-run retention fix (runtime-10a), 20 s timeouts for tests that only fail under load, quiet smoke, full gate, local commit | done: gate int53 |
 | 2 | Speed up the agent/team loop, at most 2 days | done: gate int54 |
 | 3 | Convert the remaining debt until debt ≤571 ([classification](slices/step3-classification.md)) | done: gate int54, one gate for steps 2 and 3 |
-| 4 | Final benchmarks, documentation, clean-up | reopened on 2026-12-24. int55 closed it too early: generated TypeScript still held decisions, and some rows reached the 2.0× limit. int57 moved the decisions, int58 makes the CI checks pass, int59 gives every row a margin. Open: the benchmark on the final build |
+| 4 | Final benchmarks, documentation, clean-up | done on 2026-12-25 with int59: [final-benchmark.md](final-benchmark.md). It was reopened on 2026-12-24. int55 closed it too early: generated TypeScript still held decisions, and some rows reached the 2.0× limit. int57 moved the decisions, int58 makes the CI checks pass, int59 brings the median of every row below 2.0×. |
 
 ## Quiet smoke of int59 (2026-12-25)
 

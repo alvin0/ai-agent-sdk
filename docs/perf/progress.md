@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Step 4 closed — final benchmark on int59 (2026-12-25)
+
+- **Build:** int59 `fea0ddfc`. No code change after the gate.
+- **Goal:** all conditions are met. Debt 566 (limit 571). agent-3x4 1.37× / 1.35× and team-3 1.40× / 1.39× int32y (native / WASM, limit 1.5×). Every other workload has a median of at most 2.0×. Numbers against TypeScript and int32y: [final-benchmark.md](final-benchmark.md).
+- **Smallest margin:** 100 concurrent agents on WASM, 1.91× in 61 alternating runs. The time goes into the optimizer of V8 at the start of the process. A trial on the local branch `int60-dispatch` brings the row to 1.69×. It has no gate yet, so it is not in this build.
+- **Soak:** 1 hour, 100,000 turns per backend, no growth of the heap, the RSS or WASM memory.
+- **Not part of this step:** push, release, and the 1.25× mark for agent-3x4 and team-3.
+
 ## int59 — fewer calls between Rust and JS, a margin for every row (2026-12-25)
 
 ```
@@ -19,7 +27,7 @@ Allowlist added: none   Allowlist removed: none
   - A single append makes three calls to the host instead of seven.
   - The host runs the parser of a tool before it enters Rust. An error that a parser creates below a Rust frame costs about 3 µs more, because V8 has to walk the native frames.
   - The replay of a caller's history allocates its list of numbers only when the numbers have gaps.
-- **Results against int32y (quiet, native / WASM):** turns-24 1.67–1.83× / 1.80×, 1,000 sessions opened at once 1.58× / 1.77×, 100 concurrent agents 1.60× / 1.75×, compaction 0.77× / 1.10×, single appends 0.76× / 0.92×, schema-16 1.47–1.50× / 1.55–1.58×. No row is above 2.0×. The final numbers are in [final-benchmark.md](final-benchmark.md)
+- **Results against int32y (quiet, native / WASM):** turns-24 1.71–1.75× / 1.50–1.58×, 1,000 sessions opened at once 1.65–1.73× / 1.76–1.87×, 100 concurrent agents 1.46–1.66× / 1.88–1.97×, compaction 0.78–0.82× / 1.06–1.11×, single appends 0.77× / 0.93×, schema-16 1.42–1.52× / 1.38–1.50×. No row is above 2.0×. The final numbers are in [final-benchmark.md](final-benchmark.md)
 - **Difference between native and WASM, found by the option script:** `tools` given as a `Set` or another iterable works in TypeScript. Native refused it, and WASM ran the session without the tools and without an error. Both now accept it. A value that is no list gives the same `TypeError` on both. `public-options.spec.ts` checks it. int32y already had this difference; the types do not allow such a value.
 - **Error codes on native:** an error of a Rust class had `code: "GenericFailure"` on native, because napi adds its status. WASM and TypeScript have no such field. Native now throws a plain `Error`. An empty `traceId` showed it.
 - **Differences in options and teams, found late:** two new scripts compare options that are objects of a class (165 cases) and the runs that a team starts itself (22 scenes) with TypeScript. Everything they found existed since int32y, and no gate had shown it, because no test used such options or listened to both observers. Fixed, with specs that also pass on the TypeScript sources (`class-options`, `team-observers`, `team-wakes`):
