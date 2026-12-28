@@ -192,7 +192,6 @@ impl Call {
 pub(super) enum Slot {
     Value(&'static str),
     Resource(&'static str),
-    Receiver(&'static str),
     Text(&'static str),
     Bool(bool),
     Array(&'static [Self]),
@@ -204,7 +203,6 @@ impl Slot {
         match self {
             Self::Value(name) => (*name).to_owned(),
             Self::Resource(name) => format!("{name}()"),
-            Self::Receiver(field) => format!("this.{field}"),
             Self::Text(value) => quote(value),
             Self::Bool(value) => value.to_string(),
             Self::Array(slots) => format!("[{}]", slots.iter().map(Self::render).collect::<Vec<_>>().join(", ")),
@@ -242,8 +240,6 @@ pub(super) fn frozen_view(
 pub(super) enum HostHook {
     Link(Hook),
     Spread(&'static str),
-    Resource(&'static str, &'static str),
-    RuntimeBinding(&'static str, &'static str, &'static str),
     FrozenValues(&'static str, &'static str),
     Forward(
         &'static str,
@@ -277,8 +273,6 @@ impl Hooks {
                 HostHook::Link(Hook::Value(key)) => (*key).to_owned(),
                 HostHook::Link(Hook::Text(key, value)) => format!("{key}: {}", quote(value)),
                 HostHook::Spread(value) => format!("...{value}"),
-                HostHook::Resource(key, reader) => format!("{key}: {reader}()"),
-                HostHook::RuntimeBinding(key, loader, binding) => format!("{key}: {loader}().{binding}"),
                 HostHook::FrozenValues(key, table) => format!("{key}: Object.freeze(Object.values({table}))"),
                 HostHook::Forward(key, function, params, args) => {
                     format!("{key}: ({}) => {function}({})", params.join(", "), args.join(", "))
@@ -294,10 +288,6 @@ impl Hooks {
     }
 }
 
-pub(super) fn multiline_hooks(module: &mut Module, name: &str, hooks: &'static [HostHook]) {
-    let object = Hooks::Inline(hooks).separated(",\n  ");
-    module.line(&format!("const {name} = {object}"));
-}
 
 pub(super) fn host_hooks(module: &mut Module, name: &str, hooks: &'static [HostHook]) {
     module.line(&format!("const {name} = {}", Hooks::Inline(hooks).render()));

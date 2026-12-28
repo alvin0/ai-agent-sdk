@@ -23,7 +23,8 @@ type Task = {
 }
 export type Drive = (host: object, event: string | undefined, value: unknown, current?: object, timing?: object) => void
 
-type Window = { size: number; initial?: number | undefined; until?: string | undefined; ahead?: string[] }
+type Window =
+  | { size: number; initial?: number | undefined; until?: string | undefined; ahead?: string[]; index?: number }
   | { size: number; readBytes: number; readChunks: number }
 
 function decode<T extends IteratorResult<StreamChunk>>(value: T | string) {
@@ -54,7 +55,9 @@ function captureChunk(chunks: StreamChunk[], value: StreamChunk) {
   return value && { ...value }
 }
 
-function granted(window: { ahead?: string[] }, chunk: StreamChunk) {
+function granted(window: { ahead?: string[]; index?: number }, chunk: StreamChunk) {
+  if (window.index !== undefined && chunk && typeof chunk === "object" && "index" in chunk
+    && (!Number.isSafeInteger(chunk.index) || chunk.index < window.index)) return false
   return !window.ahead || window.ahead.includes(chunk?.type)
 }
 
@@ -124,7 +127,7 @@ function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: 
     next() {
       try {
         const pending = Promise.resolve(reader ? reader.next(host.current?.grant) : iterator.next())
-        if (reader && !reader.readingBody()) host.pending = pending
+        if (timing && !reader?.readingBody()) host.pending = pending
         void pending.then(read, failed)
       }
       catch (reason) { queueMicrotask(() => failed(reason)) }

@@ -46,3 +46,8 @@ pub fn model_runtime_decision(operation: u32, read: &ModelInputFactReader) -> Re
 pub fn catalog_packet(operation: &str, input: &str) -> String {
     model_limits::window::packet(operation, input)
 }
+
+#[wasm_bindgen(js_name = modelCallPacket)]
+pub fn model_call_packet(operation: &str, input: &str) -> String {
+    ai_agent_sdk_core::runtime::model_call_packet(operation, input)
+}

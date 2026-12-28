@@ -42,3 +42,18 @@ export function programRequestWidths(bytes: number | undefined, base: Base,
   schemas: readonly ModelToolSchema[], byName: readonly string[], forcedSystem?: string) {
   return effectReceipt<Sizes>("programWidths", { host: inputHost, bytes, base, schemas, byName, forcedSystem })
 }
+
+export function counters(source: unknown) {
+  if (source === undefined) return
+  const row: Record<string, number | null> = {}
+  if (source && typeof source === "object") {
+    for (const key of ["inputTokens", "outputTokens", "totalTokens", "cacheReadTokens",
+      "cacheWriteTokens", "reasoningTokens"]) {
+      try {
+        const value: unknown = Reflect.get(source, key)
+        if (value !== undefined) row[key] = typeof value === "number" ? value : null
+      } catch { row[key] = null }
+    }
+  }
+  return row
+}

@@ -5,8 +5,7 @@ import type { StreamChunk } from '../stream/chunk.ts'
 import type { ObservationResource } from '../observation/event.ts'
 import type { ObservationPort } from '../observation/port.ts'
 import type { ModelCallHandle, ModelInvocationContext } from '../observation/report.ts'
-import { captureModelCall } from './model-call-config.ts'
-import { ModelCallRuntime } from './model-call-runtime.ts'
+import { bindModelCall } from '../internal/rust-host/run-model-io.ts'
 export interface CreateModelCallHandleOptions {
   readonly options: GenerateOptions;
   readonly providerFamily?: string;
@@ -21,5 +20,5 @@ export interface CreateModelCallHandleOptions {
 }
 
 export function createModelCallHandle(input: CreateModelCallHandleOptions): ModelCallHandle {
-  return new ModelCallRuntime(captureModelCall(input)).handle()
+  return bindModelCall(input)
 }

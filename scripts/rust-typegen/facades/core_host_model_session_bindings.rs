@@ -14,6 +14,19 @@ impl Schema<27> for () {
             bases: vec![],
             members: vec![
                 member(
+                    "modelCallPacket",
+                    Type::Callback(
+                        vec![
+                            argument("operation", named("string"), false, false),
+                            argument("input", named("string"), false, false),
+                        ],
+                        Box::new(named("string")),
+                    ),
+                    false,
+                    MemberFormat::Method,
+                    &[],
+                ),
+                member(
                     "catalogPacket",
                     Type::Callback(
                         vec![

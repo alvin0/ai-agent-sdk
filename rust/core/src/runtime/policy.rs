@@ -85,12 +85,17 @@ fn status<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
     Ok(u32::from(read(1)? != 0))
 }
 
+const OUTPUT_KINDS: [&str; 5] = [
+    "text-delta",
+    "reasoning-delta",
+    "image-delta",
+    "tool-call-delta",
+    "block-end",
+];
+
 /// Output chunks are the first evidence that a call or attempt produced model content.
 pub fn call_output(kind: &str) -> bool {
-    matches!(
-        kind,
-        "text-delta" | "reasoning-delta" | "image-delta" | "tool-call-delta" | "block-end"
-    )
+    OUTPUT_KINDS.contains(&kind)
 }
 
 /// Use microseconds for published timing and keep it within the full elapsed interval.

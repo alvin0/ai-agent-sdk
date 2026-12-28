@@ -1,20 +1,17 @@
 //! Numeric state belongs to the call. User values stay on the GC-visible
 //! receiver, indexed by ordinal, so an observer can retain a handle safely.
 use crate::attempts::ModelAttemptSequence;
-use std::{cell::RefCell, rc::Rc};
+use serde::{Deserialize, Serialize};
 
-pub(super) type Shared = Rc<RefCell<Ledger>>;
-
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Ledger {
     pub sequence: ModelAttemptSequence,
     // Admission order may differ from reservation order after audit waits.
     pub open: Vec<Entry>,
     pub reports: Vec<f64>,
-    pub usage: std::collections::HashSet<u64>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) struct Entry {
     pub number: f64,
     pub started: f64,

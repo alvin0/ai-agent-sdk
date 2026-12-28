@@ -68,22 +68,6 @@ pub(in crate::facades) fn local_opcodes(module: &mut Module, name: &str, values:
     module.line("} as const");
 }
 
-pub(in crate::facades) fn lazy_resource(
-    module: &mut Module,
-    storage: &str,
-    reader: &str,
-    loader: &str,
-    operation: &str,
-) {
-    module.line(&format!("let {storage}: unknown"));
-    module.line(&format!("function {reader}() {{"));
-    module.line(&format!(
-        "  return {storage} ??= {loader}().coreJsGlue({}, [])",
-        quote(operation)
-    ));
-    module.line("}");
-}
-
 pub(in crate::facades) fn json_state_factory(
     module: &mut Module,
     name: &str,
@@ -106,20 +90,6 @@ pub(in crate::facades) fn json_state_factory(
     module.line("}");
 }
 
-pub(in crate::facades) fn construct_and_call(
-    module: &mut Module,
-    name: &str,
-    signature: Signature,
-    class: &str,
-    capture: &str,
-    method: &str,
-) {
-    let args = signature.arguments();
-    let signature = signature.render(module);
-    module.line(&format!("export function {name}{signature} {{"));
-    module.line(&format!("  return new {class}({capture}({args})).{method}()"));
-    module.line("}");
-}
 
 pub(in crate::facades) fn construct_fault(
     module: &mut Module,

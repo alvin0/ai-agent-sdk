@@ -62,7 +62,7 @@ pub(crate) fn usage_policy(host: &mut Effect<'_>) -> Result<Value, Fault> {
     Ok(json!({"onMissing":mode,"estimateTimeoutMs":timeout}))
 }
 
-fn update(operation: &str, input: &Value) -> Value {
+pub(crate) fn update(operation: &str, input: &Value) -> Value {
     let tracker = field(input, "tracker");
     let next = field(input, "next");
     let prior = field(tracker, "reached");
@@ -86,7 +86,7 @@ fn update(operation: &str, input: &Value) -> Value {
     })
 }
 
-fn summary(input: &Value) -> Value {
+pub(crate) fn summary(input: &Value) -> Value {
     let tracker = field(input, "tracker");
     let mode = field(input, "mode");
     let plan = delivery_plan(

@@ -14,7 +14,8 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let value = js.get(args, "2")?;
     match js.text(&action).as_deref() {
         Some("receipt") => port.receipt(value, js.get(args, "3")?),
-        Some("coreSpan") => port.publish_span(value, true),
+        Some("coreSpan") => port.publish_span(value),
+        Some("spanSnapshot") => port.span_snapshot(value),
         Some("snapshot") => port.snapshot(value),
         Some("valid") => Ok(js.boolean(!js.is_undefined(&port.snapshot(value)?))),
         Some("disabledSummary") => {
@@ -75,11 +76,7 @@ impl<J: Js> Port<J> {
         freeze(js, super::leaf_effect::decode(js, &receipt)?)
     }
 
-    pub(super) fn core_span(&self, input: J::Value) -> JsResult<J> {
-        self.publish_span(input, false)
-    }
-
-    fn publish_span(&self, input: J::Value, public: bool) -> JsResult<J> {
+    fn publish_span(&self, input: J::Value) -> JsResult<J> {
         let js = self.js;
         // The public span input can carry opaque host values. Keep them in
         // their own realm, including IDs containing unpaired UTF-16 units.
@@ -92,28 +89,10 @@ impl<J: Js> Port<J> {
         let span = identifier(js, &self.api, 8)?;
         let parent = js.opt_get_static(&js.get_static(&input, "parent")?, "spanId")?;
         let parent = if js.nullish(&parent) { js.null() } else { parent };
-        let correlation = if public {
-            self.call("spanCorrelation", &[trace, span, parent, input])?
-        } else {
-            let result = js.record_static(&[
-                ("traceId", trace),
-                ("spanId", span),
-                ("parentSpanId", parent),
-                ("runId", js.get_static(&input, "runId")?),
-            ])?;
-            js.spread(&result, js.get_static(&input, "correlation")?)?;
-            self.deep_freeze(result)?
-        };
+        let correlation = self.call("spanCorrelation", &[trace, span, parent, input])?;
         let header = super::observation_context::correlation(js, "traceparent", correlation.clone())?;
         let noop = js.entry("endCoreSpan", |js, _| Ok(js.undefined()))?;
-        if public {
-            return self.call("spanHandle", &[correlation, header, noop]);
-        }
-        let end = js.bind_private(&noop, &[js.undefined()])?;
-        freeze(
-            js,
-            js.record(&[("correlation", correlation), ("traceparent", header), ("end", end)])?,
-        )
+        self.call("spanHandle", &[correlation, header, noop])
     }
 
     fn disabled_receipt(&self, event: J::Value) -> JsResult<J> {
@@ -131,8 +110,24 @@ impl<J: Js> Port<J> {
 
     pub(super) fn snapshot(&self, value: J::Value) -> JsResult<J> {
         let js = self.js;
-        let result = self
-            .read_span(value)?
+        let span = self.read_span(value)?;
+        let result = self.publish_snapshot(span);
+        match result {
+            Ok(value) => Ok(value),
+            Err(error) => {
+                js.caught(error)?;
+                Ok(self.js.undefined())
+            }
+        }
+    }
+
+    fn span_snapshot(&self, value: J::Value) -> JsResult<J> {
+        self.publish_snapshot(self.read_span(value)?)
+    }
+
+    fn publish_snapshot(&self, span: Option<ValidatedSpan<J::Value>>) -> JsResult<J> {
+        let js = self.js;
+        let result = span
             .map(|span| {
                 let forward = crate::js_glue::callback::slot(js, &self.api, "forwardSpanEnd")?;
                 let forward = if js.is_undefined(&forward) {
@@ -148,13 +143,7 @@ impl<J: Js> Port<J> {
                 self.deep_freeze(snapshot)
             })
             .transpose();
-        match result {
-            Ok(value) => Ok(value.unwrap_or_else(|| js.undefined())),
-            Err(error) => {
-                js.caught(error)?;
-                Ok(js.undefined())
-            }
-        }
+        Ok(result?.unwrap_or_else(|| js.undefined()))
     }
 
     pub(super) fn read_span(&self, input: J::Value) -> JsResult<J, Option<ValidatedSpan<J::Value>>> {

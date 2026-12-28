@@ -3,11 +3,10 @@ use super::{
     compaction_summary, compaction_windows, compactor, composition, context_estimator, context_observations,
     context_optimizer, core_leaf, definition_host, event_buffer, failover, history_host, history_journal,
     history_metadata, history_validation, hook_adapters, host_effects, identity, image_host, internal, ledger,
-    ledger_support, ledger_usage, memory_host, memory_render, model_call, model_metadata, model_registry, model_stream,
-    observation_port, registry_plugin, registry_prepared, registry_routes, retry_adapter, runtime_selection, session,
-    session_seal, skill_catalog, skill_catalog_discovery, skill_catalog_entries, skill_definition,
-    skill_provider_definition, skill_provider_snapshot, skill_revision, skill_tools, surface_compaction, terminal,
-    tool_pairing,
+    ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, observation_port,
+    registry_plugin, registry_prepared, registry_routes, retry_adapter, runtime_selection, session, session_seal,
+    skill_catalog, skill_catalog_discovery, skill_catalog_entries, skill_definition, skill_provider_definition,
+    skill_provider_snapshot, skill_revision, skill_tools, surface_compaction, terminal, tool_pairing,
 };
 
 pub fn core_glue<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
@@ -162,23 +161,11 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "installRegistryPlugin" => registry_plugin::install,
         "failover" => failover::dispatch,
         "retryAdapter" => retry_adapter::create,
-        "modelAdapterStream" => model_stream::open,
         "modelAttemptStream" => attempt_stream::open,
-        "newModelCallAttempts" => {
-            return model_call::attempts::create(js, js.get_static(args, "0")?, js.get_static(args, "1")?);
-        }
         "modelRegistry" => model_registry::dispatch,
         "registryRoutes" => registry_routes::invoke,
         "prepareRegistryCall" => registry_prepared::prepare,
         "modelMetadata" => model_metadata::dispatch,
-        "modelCallUsage" => model_call::counters::dispatch,
-        "modelCallSupport" => model_call::support::dispatch,
-        "captureModelCall" => {
-            return model_call::config::capture(js, js.get_static(args, "0")?, js.get_static(args, "1")?);
-        }
-        "newModelCall" => return model_call::handle(js, js.get_static(args, "0")?, js.get_static(args, "1")?),
-        "newWeakMap" => return js.new_instance("WeakMap", &[]),
-        "unsettledModelCall" => return model_call::snapshot(js, js.get_static(args, "0")?, js.get_static(args, "1")?),
         _ => return agent_state_glue(js, method, args),
     };
     dispatch(js, args)

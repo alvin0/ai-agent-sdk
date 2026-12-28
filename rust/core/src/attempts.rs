@@ -2,7 +2,7 @@
 
 /// The ordinal sequence belongs to one model call. The host supplies a view of
 /// its open attempts and keeps their spans, payloads and callbacks.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct ModelAttemptSequence {
     next_attempt: f64,
 }

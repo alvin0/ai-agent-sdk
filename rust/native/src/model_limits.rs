@@ -31,3 +31,8 @@ pub fn model_runtime_decision(operation: u32, read: Function<'_, u32, u32>) -> R
 pub fn catalog_packet(operation: String, input: String) -> String {
     model_limits::window::packet(&operation, &input)
 }
+
+#[napi]
+pub fn model_call_packet(operation: String, input: String) -> String {
+    ai_agent_sdk_core::runtime::model_call_packet(&operation, &input)
+}

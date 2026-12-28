@@ -123,15 +123,15 @@ function runFacts({ direct, record, request, signal }: OpenRun) {
 }
 
 type ReadBoundary = { until?: string; initial?: number }
-function reads(batch: { size: number; ahead: string }, boundary?: string | ReadBoundary) {
+function reads(batch: { size: number; ahead: string; index: number }, boundary?: string | ReadBoundary) {
   const ahead = batch.ahead.split(" ")
-  if (typeof boundary !== "object" || !boundary.until) return { size: batch.size, ahead }
+  if (typeof boundary !== "object" || !boundary.until) return { size: batch.size, index: batch.index, ahead }
   const until = boundary.until
   const delayed = [...ahead, until]
   let opening = true
   let first = false
   return {
-    size: batch.size,
+    size: batch.size, index: batch.index,
     get initial() {
       first = opening
       opening = false
@@ -146,7 +146,7 @@ function reads(batch: { size: number; ahead: string }, boundary?: string | ReadB
 /** Rust decides how much one pull takes and if the run owns the context of its model calls. The context of its logs
  * follows. */
 function openRun(run: OpenRun & ReadPort, own: boolean,
-  batch: number | { size: number; ahead: string }, progress: number | false) {
+  batch: number | { size: number; ahead: string; index: number }, progress: number | false) {
   const { context, direct } = run
   const boundary = (direct as { firstBoundary?: string | ReadBoundary } | undefined)?.firstBoundary
   run.pullBatch = typeof batch === "number" ? batch : batch.size

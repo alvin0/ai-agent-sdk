@@ -3,11 +3,6 @@ use crate::render::{Member, render_members};
 
 pub(in crate::facades) enum Initializer {
     Receiver(Call),
-    Return(Call),
-    Stored {
-        field: &'static str,
-        ty: Type,
-    },
     Bind {
         field: &'static str,
         ty: Type,
@@ -79,7 +74,7 @@ impl Class {
             module.line(fields.trim_end());
         }
         let bound_type = match &self.initializer {
-            Initializer::Bind { field, ty, .. } | Initializer::Stored { field, ty } => {
+            Initializer::Bind { field, ty, .. } => {
                 let ty = ty.render(&mut module.counts, 1, 0);
                 module.line(&format!("  private readonly {field}: {ty}"));
                 ty
@@ -118,8 +113,6 @@ impl Class {
                 };
                 call.render(&args, "")
             }
-            Initializer::Return(call) => format!("return {}", call.render(&args, self.name)),
-            Initializer::Stored { field, .. } => format!("this.{field} = {field}"),
             Initializer::Bind { field, call, .. } => format!("this.{field} = {}", call.render(&args, &bound_type)),
         };
         module.line(&format!("    {expression}"));

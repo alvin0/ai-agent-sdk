@@ -47,7 +47,7 @@ struct Context {
 }
 
 fn number(v: Option<u64>) -> f64 {
-    v.map_or(f64::NAN, |v| v as f64)
+    v.and_then(|n| Value::from(n).as_f64()).unwrap_or(f64::NAN)
 }
 
 type Catalog<'a> = (&'a str, &'a str, Vec<Entry<'a>>, Vec<Option<u64>>);
@@ -205,10 +205,48 @@ fn call(input: &str) -> Option<String> {
 #[must_use]
 pub fn packet(operation: &str, input: &str) -> String {
     match operation {
+        "dispatch" => dispatch(input),
         "resolved" => resolved(input),
         "normalize" => normalize(input),
         "call" => call(input),
         _ => None,
     }
     .unwrap_or_default()
+}
+
+// The live host keeps the message list and all capabilities. Only caller
+// scalars and the adapter's detached model metadata enter the window.
+fn dispatch(input: &str) -> Option<String> {
+    let (provider, model, info, limit, defaults, options, slots): (
+        &str,
+        &str,
+        &serde_json::value::RawValue,
+        usize,
+        Value,
+        Value,
+        Option<Vec<bool>>,
+    ) = serde_json::from_str(input).ok()?;
+    if !defaults.as_object()?.is_empty() || options.get("provider")? != provider || options.get("model")? != model {
+        return None;
+    }
+    let meta = format!(
+        r#"[{},{},{},{{"maxBytes":{limit}}}]"#,
+        json!(provider),
+        json!(model),
+        info.get()
+    );
+    let result = normalize(&meta)?;
+    let normalized: Value = serde_json::from_str(&result).ok()?;
+    let info = normalized.get(0)?;
+    let packet = call(&json!([options, info, defaults]).to_string())?;
+    let reply: Value = serde_json::from_str(&packet).ok()?;
+    let config = reply.get(0)?.get("config")?;
+    let replay = slots.is_none_or(|states| states.contains(&true));
+    Some(
+        json!({
+            "config":config, "merge":config != &options, "model":info,
+            "projection":{"input":false, "tools":false, "replay":replay}
+        })
+        .to_string(),
+    )
 }

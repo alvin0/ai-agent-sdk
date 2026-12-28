@@ -1,5 +1,5 @@
-use super::{Js, JsResult, model_metadata::array_copy, promise};
-use std::{cell::Cell, rc::Rc};
+use super::{Js, JsResult, promise};
+use std::cell::Cell;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get(args, "0")?).unwrap_or_default();
@@ -171,53 +171,6 @@ impl<J: Js> Registry<J> {
         js.define(&args, "prepared", &prepared)?;
         self.hook("createModelCallHandle", &[args])
     }
-
-    pub(super) fn raw(
-        &self,
-        input: &J::Value,
-        context: J::Value,
-        (dispatched, tasks): (Rc<Cell<bool>>, J::Value),
-    ) -> JsResult<J, Route<J>> {
-        let js = self.js;
-        let options = js.get_static(input, "options")?;
-        let prepared = js.get_static(input, "prepared")?;
-        let routes = self.get("routes")?;
-        let lookup = js.function(move |[routes, provider, _]| {
-            let registration = js.call(&routes, "find", &[provider])?;
-            js.opt_get(&registration, "adapter")
-        })?;
-        let lookup = js.bind_private(&lookup, &[js.undefined(), routes])?;
-        let middleware = self.get("middleware")?;
-        // The installed list is registry-owned. Decide at first demand, never at handle construction.
-        if js.numeric(&js.get_static(&middleware, "length")?) == Some(0.0) {
-            return Ok(Route::Direct(super::model_stream::ModelStream {
-                js,
-                options,
-                context,
-                prepared,
-                lookup,
-                tasks,
-                input: self.state.clone(),
-                dispatched: Some(dispatched),
-                hooks: js.get_static(&self.get("hooks")?, "adapterHooks")?,
-            }));
-        }
-        let chain = array_copy(js, middleware)?;
-        let mark = js.function(move |_| {
-            dispatched.set(true);
-            Ok(js.undefined())
-        })?;
-        let host = js.record(&[
-            ("chain", chain),
-            ("maxCatalogBytes", self.get("maxCatalogBytes")?),
-            ("defaults", self.get("defaults")?),
-            ("prepared", prepared),
-            ("registration", self.registration_callback()?),
-            ("registeredAdapter", lookup),
-        ])?;
-        self.hook("createRegistryStream", &[options, context, mark, host])
-            .map(Route::Middleware)
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -225,9 +178,4 @@ enum Lookup {
     List,
     Catalog,
     Resolved,
-}
-
-pub(super) enum Route<J: Js> {
-    Direct(super::model_stream::ModelStream<J>),
-    Middleware(J::Value),
 }

@@ -25,7 +25,8 @@ impl<J: Js> Run<J> {
                     "block-end usage usage-progress finish"
                 )
             };
-            j.record_static(&[("size", batch), ("ahead", j.string(ahead))])?
+            // A read grant stops before the next item if its block index is outside the permitted range.
+            j.record_static(&[("size", batch), ("ahead", j.string(ahead)), ("index", j.number(0.))])?
         } else {
             batch
         };
