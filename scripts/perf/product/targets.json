@@ -1,0 +1,24 @@
+{
+  "state": "proposed",
+  "backend": "native",
+  "baseline": "0.1.19",
+  "maxCpuRatio": {
+    "limit": 1.1,
+    "groups": [
+      { "source": "maintainer", "workloads": ["simple", "one-tool", "stream-listener", "stream-reader", "runtime-http"] },
+      { "source": "proposed", "workloads": ["start-runtime"] }
+    ]
+  },
+  "minThroughputRatio": {
+    "limit": 2,
+    "groups": [
+      { "source": "maintainer", "workloads": ["steps-3x4", "steps-8x12"] },
+      { "source": "proposed", "workloads": ["session-3x4", "session-3x4-resolver"] }
+    ]
+  },
+  "maxMemoryRatio": {
+    "limit": 1,
+    "source": "maintainer",
+    "workloads": "all"
+  }
+}

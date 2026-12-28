@@ -37,7 +37,7 @@ Steady state: 40 warm-up runs, then 15 rounds. The int32y columns come from runs
 
 | Workload | TS ms | Native ms | WASM ms | Native vs TS | WASM vs TS | Native vs int32y | WASM vs int32y |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| agent-3x4 | 16.3 | 5.37 | 6.86 | 3.04× | 2.38× | 1.36× | 1.39× |
+| agent-3x4 (inherits `resolveModel`) | 16.3 | 5.37 | 6.86 | 3.04× | 2.38× | 1.36× | 1.39× |
 | agent-stream-3x4 | 16.1 | 7.22 | 8.50 | 2.23× ✗ | 1.90× | 1.37× | 1.37× |
 | agent-8x12 | 92.0 | 18.4 | 20.8 | 4.99× | 4.43× | 1.31× | 1.37× |
 | history-128 | 0.0169 | 0.0149 | 0.0229 | 1.13× ✗ | 0.74× ✗ | 1.60× | 1.62× |
@@ -48,6 +48,8 @@ Steady state: 40 warm-up runs, then 15 rounds. The int32y columns come from runs
 | team-3-factory | 12.6 | 6.10 | 6.16 | 2.06× ✗ | 2.04× | 1.42× | 1.37× |
 | program-4 | 4.56 | 4.73 | 5.01 | 0.96× ✗ | 0.91× ✗ | 1.40× | 1.36× |
 | team-12 | 35.5 | 11.0 | 10.8 | 3.22× | 3.28× | 1.53× | 1.41× |
+
+**Correction, 2026-12-29.** The 3.04× result applies to the P1 adapter that inherits `ModelAdapter.resolveModel`. One session runs three times with four tool calls per run. In a repeat on int59, native took **5.245 ms** with the inherited method and **11.605 ms** with an override that only forwarded to `super.resolveModel`. The override sends all six model calls through the general registry path. Metadata and output were identical. The corresponding npm 0.1.19 medians were 15.701 and 15.636 ms. The [product benchmark](../../scripts/perf/product/README.md) keeps both cases as `session-3x4` and `session-3x4-resolver`.
 
 ## Stress
 

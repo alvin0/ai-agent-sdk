@@ -1,0 +1,12 @@
+{
+  "name": "sdk-product-baseline",
+  "private": true,
+  "dependencies": {
+    "@alvin0/ai-agent-sdk-core": "0.1.19",
+    "@alvin0/ai-agent-sdk-decision-adapter": "0.1.19",
+    "@alvin0/ai-agent-sdk-protocol-openai-chat-completions": "0.1.19",
+    "@alvin0/ai-agent-sdk-protocol-responses": "0.1.19",
+    "@alvin0/ai-agent-sdk-provider-http": "0.1.19",
+    "@alvin0/ai-agent-sdk-provider-openai": "0.1.19"
+  }
+}
