@@ -2,6 +2,7 @@
 use super::{AbortStep, Active, JsonSession, ModelTiming, Stamp, decode, model_call::model_call, publication};
 use crate::run_engine::{
     BrokeOff, CallEnd, Event, FailureDiagnostic, Fault, ModelEnd, ModelFailure, Reason, SlotId, Step,
+    abort_moment::{Delivered, Setup},
     event_queue::Delivery,
     failure_span::HostFailure,
     report::{ModelRecord, OperationTally, Status},
@@ -59,9 +60,15 @@ impl JsonSession {
             self.mark_aborted(true);
             return self.fail_run_step(fault, input.stamp, None);
         }
-        if input.before_model_dispatch {
+        let active = self.active.as_ref().ok_or(WireFault::Run(Fault::Finished))?;
+        let setup = active.run.setup_at(input.reaction.as_ref());
+        if setup.is_none() && input.before_model_dispatch {
             return self.abort_initial_dispatch(input);
         }
+        self.settle_abort(input, setup)
+    }
+
+    fn settle_abort(&mut self, input: AbortStep, setup: Option<Setup>) -> Result<(Step, Stamp), WireFault> {
         let AbortStep {
             stamp,
             model_report,
@@ -81,7 +88,11 @@ impl JsonSession {
         active.receive_observed_model(provider_sequence, model_report.as_ref())?;
         active.run.told.cut_off = Some(FailureDiagnostic::aborted(code.clone(), input.cause_types));
         active.begin_abort(code, input.sealed, threw);
-        active.run.settle_opening(performed);
+        let event = input.reaction.as_ref().and_then(|entry| entry.event);
+        active.stop_summary(event);
+        if let Some(step) = active.interrupt_setup(setup, performed)? {
+            return Ok((step, stamp));
+        }
         if threw {
             active.run.forget_result_wave();
         }
@@ -91,7 +102,9 @@ impl JsonSession {
         }
 
         let mut step = Step::default();
-        let ended = active.run.read_tail(tail.unwrap_or_default(), &mut step);
+        active.run.cut_at(event);
+        let tail = tail.unwrap_or_default().at_delivery(event, &active.run);
+        let ended = active.run.read_tail(tail, &mut step);
         let ended = ended.map_err(WireFault::Run)?;
         let ended = if teardown_expired { CallEnd::Stuck } else { ended };
         let transport = model_timing.as_ref().and_then(|timing| timing.transport.as_ref());
@@ -99,14 +112,14 @@ impl JsonSession {
         let started = model_timing.is_some() || model_report.is_some();
         let mut step = active
             .run
-            .abort_started_model(step, (started, performed))
+            .abort_started_model(step, (started, performed || (threw && active.run.awaiting_retry())))
             .map_err(WireFault::Run)?;
         if step.cut_off_hook {
             active.report_aborted_hook(&mut step);
         }
         if let Some(end) = &mut step.model {
             end.failure = message.map(ModelFailure::aborted);
-            active.report_aborted_call(end, (model_report, model_timing), (ended, teardown_expired));
+            active.report_aborted_call(end, (model_report, model_timing), (ended, teardown_expired, !performed));
         }
         Ok((step, stamp))
     }
@@ -209,19 +222,52 @@ pub(super) fn finished(active: &mut Active, reason: crate::run_engine::Reason) -
 }
 
 impl Active {
+    fn interrupt_setup(&mut self, setup: Option<Setup>, performed: bool) -> Result<Option<Step>, WireFault> {
+        let mut outcome = self.run.interrupt_setup(setup, performed).map_err(WireFault::Run)?;
+        if let Some(step) = outcome.as_mut().filter(|step| step.cut_off_hook) {
+            self.report_aborted_hook(step);
+        }
+        Ok(outcome)
+    }
+
+    /// The summary span opens before emit(compaction-start) prepares its model call.
+    fn stop_summary(&mut self, event: Option<Delivered>) {
+        use crate::run_engine::{maintenance_rounds::Receipt, report::DispatchState};
+
+        if !matches!(self.run.maintenance_receipt, Some(Receipt::Failed)) {
+            return;
+        }
+        let Some(call) = self.model_calls.last_mut() else {
+            return;
+        };
+        if call.status != Status::Aborted || !matches!(call.dispatch_state, Some(DispatchState::NotSent)) {
+            return;
+        }
+        match event {
+            Some(Delivered::SpanStart) => {
+                self.model_calls.pop();
+            }
+            Some(Delivered::CompactionStart) => super::model_call::not_sent(call),
+            _ => (),
+        }
+    }
+
     /// Keep the evidence of the model call that the abort cut off.
     fn report_aborted_call(
         &mut self,
         end: &mut ModelEnd,
         (report, timing): (Option<ModelRecord>, Option<ModelTiming>),
-        (ended, teardown_expired): (CallEnd, bool),
+        (ended, teardown_expired, unsent): (CallEnd, bool, bool),
     ) {
         if let Some(report) = report {
             self.model_calls.push(report.reported());
         } else if let Some(timing) = timing {
             end.call = ended;
             end.authoritative &= !teardown_expired;
-            let call = model_call(self, timing, end);
+            let mut call = model_call(self, timing, end);
+            if unsent {
+                super::model_call::not_sent(&mut call);
+            }
             self.model_calls.push(call.reported());
         }
         self.run.ledger.pass_models(self.model_calls.len());

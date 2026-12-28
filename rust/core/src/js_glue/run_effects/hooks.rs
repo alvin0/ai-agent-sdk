@@ -212,21 +212,23 @@ fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {
 pub(super) fn batch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let args = args.clone();
     crate::js_glue::promise::promise(js, move |scope| async move {
-        let pending = {
-            let effect = js.get_static(&args, "2")?;
-            if js.truthy(&js.get_static(&effect, "invoke")?) {
-                let handles = js.get_static(&args, "1")?;
-                let hooks = js.get_static(&js.get_static(&handles, "direct")?, "hooks")?;
-                js.opt_call(
-                    &hooks,
-                    "afterToolBatch",
-                    &[js.get_static(&args, "3")?, js.get_static(&args, "4")?],
-                )?
-            } else {
-                js.undefined()
-            }
+        let invoke = js.truthy(&js.get_static(&js.get_static(&args, "2")?, "invoke")?);
+        let pending = if invoke {
+            let handles = js.get_static(&args, "1")?;
+            let hooks = js.get_static(&js.get_static(&handles, "direct")?, "hooks")?;
+            js.opt_call(
+                &hooks,
+                "afterToolBatch",
+                &[js.get_static(&args, "3")?, js.get_static(&args, "4")?],
+            )?
+        } else {
+            js.undefined()
         };
-        let args = if js.is_undefined(&pending) {
+        // Both the session and its lifecycle adapter await the optional callback.
+        let args = if !invoke {
+            let (frame, _) = scope.wait_bound(pending, args).await?;
+            scope.wait_bound(js.undefined(), frame).await?.0
+        } else if js.is_undefined(&pending) {
             args
         } else {
             scope.wait_bound(pending, args).await?.0

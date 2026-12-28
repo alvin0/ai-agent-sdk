@@ -15,9 +15,19 @@ impl<J: Js> Run<J> {
         let heard = j.invoke(&self.direct("listen")?, &j.undefined(), &[])?;
         self.child(&[("heard", heard), ("apply", apply)])?
             .bind(|run, [answers, ..]| {
-                run.child(&[("answers", answers)])?
-                    .resume(run.get("heard")?, |run, _| run.call("apply", &[run.get("answers")?]))
+                run.put("answers", &answers)?;
+                run.resume(run.get("heard")?, Self::commit_announced)
             })
+    }
+
+    fn commit_announced(&self, _: Args<J>) -> JsResult<J> {
+        // The consumer can still cancel a synchronous result in its first reaction.
+        let answers = if self.js.truthy(&self.field("runSignal", "aborted")?) {
+            self.js.null()
+        } else {
+            self.get("answers")?
+        };
+        self.call("apply", &[answers])
     }
 
     pub(super) fn start_tool(&self, effect: &J::Value, context: J::Value) -> JsResult<J> {

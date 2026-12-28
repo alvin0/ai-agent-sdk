@@ -7,9 +7,11 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(in crate::run_engine) struct Queue {
     admission: SessionInputAdmission,
+    pub(super) setup: Option<super::abort_moment::Setup>,
     entries: Vec<Arc<Message>>,
     row_bytes: Vec<u64>,
     bytes: u64,
+    pub(super) team_lead: bool,
     team_waits: bool,
     team_meets: bool,
     /// The consumer of the events can add input or stop the run at each event.
@@ -111,6 +113,7 @@ impl AgentRun {
     /// The team has input for this run, so the run stops at its next door. A run that
     /// meets its team stops before it ends in any case.
     pub(super) fn expect_team_input(&mut self, waits: bool, meets: bool) {
+        self.injected.team_lead = true;
         self.injected.team_waits = waits;
         self.injected.team_meets = meets;
     }

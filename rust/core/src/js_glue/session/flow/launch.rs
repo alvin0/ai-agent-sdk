@@ -214,6 +214,7 @@ impl<J: Js> Flow<J> {
                     self.stream(&entry, true)?,
                     observer,
                     self.field(&owner, "observerTimeout")?,
+                    entry,
                 ],
             );
         }

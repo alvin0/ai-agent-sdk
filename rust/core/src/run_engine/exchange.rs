@@ -17,10 +17,14 @@ impl AgentRun {
         if self.programs.is_some() {
             self.deliver_child_hooks(&mut step)?;
         }
+        let aborted = self.told.cut_off.is_some();
+        if aborted && matches!(self.phase, Phase::BeforeStep(_)) && self.injected.setup.is_some() {
+            self.finish_interrupted_setup(&mut step)?;
+            return self.publish_aborted(step);
+        }
         if self.end_on_failure(&mut step, &completions)? {
             return self.publish_with_notices(step);
         }
-        let aborted = self.told.cut_off.is_some();
         let (status, code) = match completions.as_slice() {
             [
                 Completion::CheckpointModel {

@@ -39,7 +39,7 @@ export interface RuntimePackage {
 }
 
 export const runtimePackages: readonly RuntimePackage[] = [
-  { slug: 'core', root: corePackage, wasmStage, edgeWasmFilename: 'sdk_bg.wasm', nativeAbi: 991 },
+  { slug: 'core', root: corePackage, wasmStage, edgeWasmFilename: 'sdk_bg.wasm', nativeAbi: 992 },
   ...Object.entries(addonPackages).map(([slug, options]) => ({
     slug,
     root: resolve(workspace, 'packages', slug),

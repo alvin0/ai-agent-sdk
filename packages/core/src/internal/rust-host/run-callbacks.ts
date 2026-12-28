@@ -9,6 +9,7 @@ import type { HistorySnapshot } from "../../agent/history/history.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 
 export interface HookContext {
+  handoff?: number
   step?: { plan?: import("./run-commands.ts").Publication["step"]["plan"] }
   hookTiming?: HookTiming
   finalizing?: true

@@ -120,6 +120,7 @@ pub(super) struct CutOff {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct AbortStep {
+    pub(super) reaction: Option<engine::abort_moment::Reaction>,
     pub(super) stamp: Stamp,
     pub(super) model_report: Option<ModelRecord>,
     pub(super) model_timing: Option<ModelTiming>,

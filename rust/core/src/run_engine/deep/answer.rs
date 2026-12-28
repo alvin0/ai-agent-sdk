@@ -59,7 +59,11 @@ impl AgentRun {
             message: prompt.clone(),
         });
         self.history.push(prompt);
-        self.next_model(step)?;
+        if self.injected.consumer && !step.events.is_empty() {
+            self.hear(step, crate::run_engine::listening::Moment::FollowUp)?;
+        } else {
+            self.next_model(step)?;
+        }
         Ok(true)
     }
 

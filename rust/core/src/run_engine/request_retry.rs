@@ -106,6 +106,10 @@ impl AgentRun {
         self.next_request(step, spends_step)
     }
 
+    pub(super) fn awaiting_retry(&self) -> bool {
+        matches!(self.phase, Phase::RequestRetry(_))
+    }
+
     /// An abort while the hook decides keeps the failed request, as a refusal of the hook does.
     pub(super) fn abort_retry(&mut self, step: &mut Step) {
         if matches!(self.phase, Phase::RequestRetry(_))

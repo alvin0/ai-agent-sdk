@@ -101,6 +101,7 @@ pub enum CallEnd {
     Silent,
     /// The engine closed the stream, perhaps after a finish chunk.
     Closed {
+        exhausted: bool,
         finish: Option<String>,
         failure: Option<ModelFailure>,
     },
@@ -110,6 +111,7 @@ pub enum CallEnd {
 
 impl CallEnd {
     pub(in crate::run_engine) const CLOSED: Self = Self::Closed {
+        exhausted: false,
         finish: None,
         failure: None,
     };

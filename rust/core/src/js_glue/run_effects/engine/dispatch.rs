@@ -75,7 +75,7 @@ impl<J: Js> Run<J> {
         }
         self.call("pull", &[id, ms])
     }
-    fn direct_timing(&self, initial: J::Value) -> JsResult<J> {
+    pub(super) fn direct_timing(&self, initial: J::Value) -> JsResult<J> {
         let j = self.js;
         let identity = if j.nullish(&initial) {
             self.host("modelIdentity", &[])?

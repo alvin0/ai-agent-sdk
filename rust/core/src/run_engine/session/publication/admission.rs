@@ -64,6 +64,7 @@ impl<'a> Publication<'a> {
             admission: None,
             events_ready: false,
             heard: None,
+            handoff: None,
             notification: None,
             encoded_history: false,
             observations: Vec::new(),

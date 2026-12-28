@@ -151,6 +151,7 @@ impl JsonSession {
         }
         let (mut terminal, stamp) = self.abort_run_step(AbortStep {
             stamp,
+            reaction: None,
             message: Some(message),
             code,
             cause_types: None,

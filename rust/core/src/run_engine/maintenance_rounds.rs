@@ -39,6 +39,7 @@ pub(super) struct Maintenance {
     config: Config,
     state: CompactionState,
     pending: Option<Pending>,
+    pub(super) budget_known: bool,
 }
 
 impl Maintenance {
@@ -47,6 +48,7 @@ impl Maintenance {
             config,
             state: CompactionState::default(),
             pending: None,
+            budget_known: false,
         }
     }
 
@@ -89,6 +91,7 @@ impl Maintenance {
     }
 
     pub(super) fn complete(&mut self, receipt: Receipt) -> Option<Next> {
+        self.budget_known |= !matches!(receipt, Receipt::Failed);
         match self.pending.take()? {
             Pending::Overflow => Some(self.complete_overflow(receipt)),
             Pending::Pressure { retries, last } => Some(self.complete_pressure(retries, last, receipt)),

@@ -1,5 +1,6 @@
 //! Sans-IO agent state. Carriers decode a completion batch and serialize one step.
 mod abort;
+pub(crate) mod abort_moment;
 mod arguments;
 mod assistant_events;
 mod authorization;

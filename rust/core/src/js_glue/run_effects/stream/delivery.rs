@@ -86,34 +86,29 @@ impl<J: Js> Queue<J> {
         } else {
             j.undefined()
         };
-        let mut fields = vec![
-            ("sources", sources),
-            ("readable", j.boolean(true)),
-            ("terminalBatch", j.string("null")),
-        ];
-        for key in ["opened", "disposed", "stopped"] {
-            fields.push((key, j.boolean(false)));
-        }
-        for key in ["published", "closing", "wake", "failure", "buffered"] {
-            fields.push((key, j.undefined()));
-        }
-        for key in [
-            "events",
-            "controller",
-            "sealing",
-            "readers",
-            "waitsForEnd",
-            "observed",
-            "windows",
-            "handle",
-            "iterate",
-            "unavailable",
-            "AgentRunError",
-            "diagnosticErrorCode",
-        ] {
-            fields.push((key, self.get(key)?));
-        }
-        j.record_static(&fields)
+        // streamDelivery supplies a fresh owner. Keep its capabilities on that same object.
+        j.extend(
+            &self.state,
+            &[
+                ("sources", sources),
+                ("readable", j.boolean(true)),
+                ("terminalBatch", j.string("null")),
+                ("opened", j.boolean(false)),
+                ("disposed", j.boolean(false)),
+                ("stopped", j.boolean(false)),
+            ],
+        )?;
+        j.extend(
+            &self.state,
+            &[
+                ("published", j.undefined()),
+                ("closing", j.undefined()),
+                ("wake", j.undefined()),
+                ("failure", j.undefined()),
+                ("buffered", j.undefined()),
+            ],
+        )?;
+        Ok(self.state.clone())
     }
 
     fn window(&self, args: &J::Value, batch: &J::Value) -> JsResult<J> {
@@ -181,11 +176,7 @@ impl<J: Js> Queue<J> {
         // The runtime forwards these events through one more async iterator.
         let direct = j.is_undefined(&self.get("sealing")?);
         let observed = j.truthy(&self.get("observed")?);
-        let (opening, reading) = match (observed, direct) {
-            (true, _) => (8.0, 3.0),
-            (false, true) => (12.0, 6.0),
-            (false, false) => (12.0, 5.0),
-        };
+        let (opening, reading) = crate::run_engine::abort_moment::delivery_turns(!observed && !direct);
         let handoff = j.record_static(&[
             ("start", j.string("step-start")),
             ("opening", j.number(opening)),

@@ -70,6 +70,7 @@ function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: ()
     takeObservationReceipt, estimateUsage, resume, projectProgramTools, retireToolTimers,
     markModelDispatchAbort, interruptedModel, warnHooks, closeRun: close } = state
   Object.assign(perform, { wave: state.performWave, linger: state.linger })
+  Object.assign(state.issueCapability, { linger: state.linger })
   let prior: string | undefined
   let lease: ReturnType<typeof publicationScope>
   const port = { errors, reports, perform, signal, observer, bindRunLogger, modelHost, stamp,
@@ -86,6 +87,7 @@ function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: ()
     marks: state.marks,
     get issueCapability() { return state.issueCapability },
     get abortedBeforeModelDispatch() { return state.abortedBeforeModelDispatch },
+    get reaction() { return state.direct?.listen?.handoff?.snapshot() },
     get modelReport() { return state.report },
     get modelTiming() { return state.timing },
     get accountingStop() { return state.accountingStop },
@@ -144,6 +146,7 @@ function openRun(run: OpenRun & ReadPort, own: boolean,
   run.pullProgress = progress
   if ("acceptRead" in run) bindRead(run)
   if (!direct) return
+  if (direct.listen?.handoff && run.signal) direct.listen.handoff.signal = run.signal
   if (own) {
     const { agentId, runId, traceId, parentSpanId: spanId, conversationId, conversationId: sessionId } = direct
     run.context = { ...context, agentId, correlation: { runId, traceId, spanId, conversationId, sessionId },

@@ -20,6 +20,7 @@ import type { ModelInvocationContext } from '../../observation/report.ts'
 import type { ProviderScope, SequenceReceipt, runObservationEffects } from './run-observation-effects.ts'
 import type { CorrelationContext, SpanId, TraceId } from '../../observation/context.ts'
 import type { ProgramsHost } from './run-program-host.ts'
+import type { HandoffReceipt } from './run-engine-stream.ts'
 type RequestWidth = { requestLimit?: ReturnType<typeof modelRequestLimit> }
 type CatalogSnapshot = RequestWidth & { tools: readonly ToolDefinition[]; schemas: NonNullable<GenerateOptions['tools']>; mode: (tool: ToolDefinition, args: unknown) => 'parallel' | 'exclusive' | boolean; programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth']; allSchemas: NonNullable<GenerateOptions['tools']> }
 export type SkillDiscovery = { requestLimit: ReturnType<typeof modelRequestLimit>; forcedSystem?: string | undefined }
@@ -37,7 +38,7 @@ export interface ModelCapabilities {
   conversationId: string
   observation?: (ObservationPort) | undefined
   sealing?: (AbortSignal) | undefined
-  listen?: ((late?: number) => Promise<void>) | undefined
+  listen?: (((late?: number) => Promise<void>) & { handoff?: HandoffReceipt }) | undefined
   usagePolicy?: (UsagePolicy) | undefined
   exactStreamLimit?: (boolean) | undefined
   publishEvents?: (boolean) | undefined

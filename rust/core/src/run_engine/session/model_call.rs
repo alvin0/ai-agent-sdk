@@ -25,19 +25,24 @@ impl<'a> Verdict<'a> {
             failure: None,
             code: Some(code),
         };
+        let status = |finish: &str| match finish {
+            "error" => Status::Error,
+            "aborted" => Status::Aborted,
+            _ => Status::Success,
+        };
         match &end.call {
             CallEnd::Finished => Self {
-                status: match end.finish.as_str() {
-                    "error" => Status::Error,
-                    "aborted" => Status::Aborted,
-                    _ => Status::Success,
-                },
+                status: status(&end.finish),
                 finish: Some(&end.finish),
                 failure: end.failure.as_ref(),
                 code: None,
             },
-            CallEnd::Closed { finish, failure } => Self {
-                status: Status::Aborted,
+            CallEnd::Closed {
+                finish,
+                failure,
+                exhausted,
+            } => Self {
+                status: finish.as_deref().filter(|_| *exhausted).map_or(Status::Aborted, status),
                 finish: finish.as_deref(),
                 failure: failure.as_ref(),
                 code: None,
@@ -54,6 +59,16 @@ impl<'a> Verdict<'a> {
         let policy = timing.transport.as_ref().map(|transport| &transport.retry);
         Some(failure.report_error(policy.unwrap_or(&Retry::default())))
     }
+}
+
+pub(super) fn not_sent(call: &mut ModelRecord) {
+    call.dispatch_state = Some(DispatchState::NotSent);
+    call.coverage = Coverage::NotApplicable;
+    call.finish_reason = Some("aborted".into());
+    call.authoritative = true;
+    call.possibly_billed_attempts_without_usage = 0;
+    let error = ModelFailure::local("UNKNOWN", String::new());
+    call.extra.insert("error".into(), error.report_error(&Retry::default()));
 }
 
 fn coded(code: &str) -> Value {

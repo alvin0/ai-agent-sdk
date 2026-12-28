@@ -100,6 +100,7 @@ const RECORDS: &[(&str, Fields)] = &[
             ("performed?", "true"),
             ("threw?", "true"),
             ("beforeModelDispatch?", "true"),
+            ("reaction?", "RunEffects['reaction']"),
             ("sealed?", "true"),
             ("hostFailure?", "Omit<ToolFault, 'kind'>"),
             ("deafSlot?", "number | undefined"),

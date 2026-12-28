@@ -25,7 +25,17 @@ impl<J: Js> Run<J> {
         let replies = if started { replies } else { j.array(&[])? };
         for effect in j.elements(&effects)? {
             let kind = j.text(&j.get_static(&effect, "kind")?).unwrap_or_default();
+            if !started && matches!(kind.as_str(), "model" | "dispatchModel") {
+                let timing = self.direct_timing(self.take("first")?)?;
+                self.put("unsent", &timing)?;
+                return Ok(j.undefined());
+            }
             if !started && (kind != "toolPolicy" || !self.asks()?) {
+                return Ok(j.undefined());
+            }
+            if matches!(kind.as_str(), "model" | "dispatchModel" | "pull" | "closeModel") {
+                // EOF can detach the iterator before the abort takes its receipt.
+                self.put("lastRead", &j.get_static(&replies, "0")?)?;
                 return Ok(j.undefined());
             }
             if kind == "maintain" {

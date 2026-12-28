@@ -133,7 +133,8 @@ impl<J: Js> Turn<J> {
                 self.resource("opening")?
             }
             Some("text-delta") if self.reading => js.number(10.0),
-            Some("text-delta") => js.boolean(true),
+            Some("text-delta" | "assistant-message" | "span-end") => js.boolean(true),
+            Some("tool-call") => js.number(crate::run_engine::abort_moment::AGENT_CALL),
             Some("step-end") => {
                 self.reading = false;
                 js.boolean(false)

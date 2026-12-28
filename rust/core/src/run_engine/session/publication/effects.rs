@@ -91,7 +91,11 @@ pub(super) fn notification(
     let surface = active.stream.as_ref()?.surface;
     let inline = surface != Surface::Agent;
     if offers(run, events, effects, surface) {
-        return Some(if inline { "offer" } else { "hold" });
+        return Some(match effects.first() {
+            _ if inline => "offer",
+            Some(Effect::AfterToolBatch { invoke: false, .. }) => "batch",
+            _ => "hold",
+        });
     }
     if matches!(effects.first(), Some(Effect::ResolveContext { .. }))
         && run.maintenance.is_some()
@@ -152,6 +156,7 @@ fn offers(
         return true;
     }
     if surface == Surface::AgentInline
+        && run.config.hooks.needs_before_step()
         && matches!(effects.first(), Some(Effect::Listen { .. }))
         && events.iter().any(|event| matches!(event, Event::ToolResult { .. }))
     {
@@ -169,12 +174,16 @@ fn offers(
                 surface != Surface::Turn && (run.maintenance.is_some() || run.config.hooks.needs_before_step())
             }
             Some(Effect::RequestError { .. } | Effect::BeforeStep { .. }) => surface == Surface::AgentInline,
-            Some(Effect::Maintain { .. }) => surface == Surface::Agent,
+            Some(Effect::Maintain { .. }) => surface == Surface::Agent && run.config.hooks.needs_before_step(),
             _ => false,
         },
         Some(Event::ToolCall { call, .. }) if is_program(run, call) => false,
         Some(Event::ToolCall { .. }) => match effects.first() {
             Some(Effect::ExecuteTool { .. }) => surface == Surface::Agent,
+            // An exclusive body can start with the last result of the preceding parallel group.
+            Some(Effect::StartTool { .. }) => {
+                surface == Surface::Agent && events.iter().any(|event| matches!(event, Event::ToolResult { .. }))
+            }
             Some(Effect::PrepareTool { .. }) => {
                 surface == Surface::Agent || run.config.tool_policy.iter().any(|policy| policy.before)
             }
@@ -300,6 +309,7 @@ impl Plan {
             [Effect::LifecycleAdmission { request, .. }] if request.survives_abort() => Some(Self::Cleanup),
             [Effect::MemoryStore { .. }] => Some(Self::Commit),
             [Effect::ToolPolicy { actions, .. }] if starts_broker(actions) => Some(Self::Commit),
+            [Effect::BeforeStep { .. }] if cut => Some(Self::Cleanup),
             [Effect::TerminalHook { .. }] if aborted || cut => Some(Self::Cleanup),
             [Effect::AfterToolBatch { late: true, .. }] => Some(Self::Late),
             [Effect::ToolAfter { .. } | Effect::RenderToolError { .. } | Effect::SpillToolOutput { .. }] if cut => {

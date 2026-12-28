@@ -47,7 +47,9 @@ impl AgentRun {
         self.deliver_child_hooks(&mut step)?;
         let counted = self.tallies.hooks.aborted();
         let in_hook = self.awaits_hook();
-        self.record_hook(report::Status::Aborted, None);
+        if performed || !self.awaiting_retry() {
+            self.record_hook(report::Status::Aborted, None);
+        }
         self.abort_maintenance_hook();
         let (in_lifecycle, around) = self.cut_off_lifecycle_hooks(&mut step);
         if step.done.is_some() {

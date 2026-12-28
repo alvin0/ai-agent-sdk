@@ -46,6 +46,7 @@ pub(super) fn queue<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
     let q = Queue { j, state, events };
     match j.text(&operation).as_deref() {
         Some("read") => q.read(),
+        Some("interrupted") => q.interrupted(args),
         Some("settle") => q.settle(!j.is_undefined(&q.get("failure")?)),
         Some("stop") => q.stop(args),
         Some("wait") => {
@@ -60,7 +61,7 @@ pub(super) fn queue<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
             q.set("closing", &crate::js_glue::event_buffer::closing(j, &inputs)?)?;
             Ok(j.undefined())
         }
-        Some(op @ ("notify" | "pending" | "hold" | "announce")) => {
+        Some(op @ ("notify" | "pending" | "hold" | "batch" | "announce")) => {
             let [batch, packet] = j.read_slots(args, ["3", "4"])?;
             if j.truthy(&packet) && j.has(&packet, "eventAdmission")? && j.truthy(&batch) {
                 return j.invoke(&q.get("windows")?, &j.undefined(), &[q.state.clone(), batch, packet]);
@@ -75,7 +76,7 @@ pub(super) fn queue<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
             if op == "notify" {
                 return q.notify(batch);
             }
-            q.publish_batch(batch, op == "hold")
+            q.publish_batch(batch, op)
         }
         op => q.delivery(op, args),
     }

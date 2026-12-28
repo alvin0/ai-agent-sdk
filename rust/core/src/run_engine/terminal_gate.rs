@@ -182,6 +182,10 @@ impl AgentRun {
     /// The next turn reads that this one was interrupted. The callbacks of its end did not.
     fn finish_ended(&mut self, step: &mut Step, reason: Reason) {
         if matches!(reason, Reason::Aborted) {
+            // Input taken at turn entry or by the team's batch gate belongs to this turn.
+            if self.steps == 0 || (self.budget.used_tools && self.injected.team_lead) {
+                self.project_injected(step);
+            }
             self.record_interruption(step);
         }
         self.finish(step, reason);

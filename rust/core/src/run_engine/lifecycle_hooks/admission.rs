@@ -129,6 +129,14 @@ impl Request {
     /// The hook runs also when the run was cut off.
     pub(in crate::run_engine) const fn survives_abort(&self) -> bool {
         matches!(self.wave.event, Event::SubagentStop | Event::SessionEnd)
+            && !matches!(
+                self.payload,
+                Payload::Lifecycle {
+                    intent: Intent::End {
+                        reason: session::End::Error
+                    }
+                }
+            )
     }
 
     pub(in crate::run_engine) const fn owns_turn_deadline(&self) -> bool {

@@ -103,7 +103,10 @@ function batches<T>(
       } finally {
         slot.close()
         if (current) {
-          if (!current.defer) await Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve())
+          // A numeric handoff has already yielded, even when its extra turn count was zero.
+          if (current.defer === false) {
+            await Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve())
+          }
           current.controller.abort(new Error(current.reason))
           await task
         }

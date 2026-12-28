@@ -29,13 +29,14 @@ export function streamDelivery(
 ) {
   const state = queue<Delivery>({ events, controller, sealing, readers, waitsForEnd, observed, deferred, windows,
     handle, iterate, unavailable, AgentRunError, diagnosticErrorCode }, "open", waitsForSources)
+  const handoff = state.receipt = new HandoffReceipt(observed === true, sealing !== undefined)
   return {
     notify: (batch?: AgentRunEvent[], packet?: Publication & { notification?: string }) =>
       notify(state, packet?.notification ?? state.notification ?? "notify", batch, packet),
     expose: (runId: string, traceId: string, result: Promise<AgentResponse>) =>
       queue<RuntimeSessionRunHandle>(state, "expose", runId, traceId, result),
     sourceSnapshots: (references: readonly ToolSourceRunReference[]) => queue<void>(state, "sources", references),
-    settled: (late?: number) => settled(state, late),
+    settled: Object.assign((late?: number) => settled(state, late), { handoff }),
     closingEvent: (event: AgentRunEvent) => queue<void>(state, "closing", event),
   }
 }
@@ -45,7 +46,30 @@ interface Slot {
   buffered?(): number
 }
 
+/** Snapshot the last delivery before a stop. The iterator and observer share its receipt. */
+export class HandoffReceipt {
+  signal?: AbortSignal
+  event?: string
+  later = false
+  constructor(readonly observed: boolean, readonly runtime: boolean) {}
+  private interrupted = false
+  returned(interrupt?: (event: string | undefined) => void) {
+    if (!this.signal?.aborted) this.later = true
+    else if (!this.interrupted && interrupt) {
+      this.interrupted = true
+      interrupt(this.event)
+    }
+  }
+  sent(event: string) {
+    if (this.signal?.aborted) return
+    this.event = event
+    this.later = false
+  }
+  snapshot() { return { event: this.event, observed: this.observed, runtime: this.runtime, later: this.later } }
+}
+
 interface Delivery {
+  receipt?: HandoffReceipt
   controller: AbortController
   events: RunEventsHandle
   readable: boolean
@@ -131,7 +155,10 @@ function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Hando
     queue(state, "done", cancel)
   }
   return runEventIterator({
-    handoff,
+    handoff, receipt: state.receipt,
+    // Disposal also aborts the scope. The queue has already committed its final packet.
+    interrupted: (event, batch, index) =>
+      state.disposed ? batch : queue<AgentRunEvent[]>(state, "interrupted", event, batch, index),
     observeBuffer(remaining, current) {
       Object.assign(state.controller, { current })
       queue(state, "observe", remaining)

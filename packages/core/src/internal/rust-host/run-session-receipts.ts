@@ -50,7 +50,8 @@ export function completeBatch(
     const pending = effects.interruptedModel(stamp)
     const abort = (metadata: Omit<SessionAbort, "stamp">): SessionReceipt => ({
       kind: "abort", input: {
-        stamp, ...metadata, providerSequence: effects.takeObservationReceipt(),
+        stamp, ...metadata, reaction: effects.reaction,
+        providerSequence: effects.takeObservationReceipt(),
         ...(effects.markModelDispatchAbort(packet.step.effects) ? { beforeModelDispatch: true as const } : {}),
         ...(replies === null ? { performed: true as const } : {}),
         ...(effects.marks.threw ? { threw: true as const } : {}),

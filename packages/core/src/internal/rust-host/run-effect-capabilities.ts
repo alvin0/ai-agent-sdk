@@ -22,6 +22,10 @@ const host = { invokeTimedHook, modelInput, runUserInputEffect, ModelError, Tool
   },
 }
 
+function handoff(context?: HookContext) {
+  return context?.handoff ?? 0
+}
+
 export function effectCapabilities(handles: Handles, issue: (task: Task) => Completion | Promise<Completion> =
   task => effectReceipt("issue", task)) {
   const { registry, request, signal, direct, model, work, observer, timers, loggerContext } = handles
@@ -36,6 +40,8 @@ export function effectCapabilities(handles: Handles, issue: (task: Task) => Comp
         const pending = effect.kind === "pull" ? model.pull(id, context?.modelWaitMs) : issue(task)
         if (task.immediate) return pending
         const value = await pending
+        const turns = handoff(context)
+        for (let turn = 0; turn < turns; turn++) await undefined
         return task.complete ? task.complete(value) : value
       } catch (error) {
         if (!task.reject) throw error

@@ -1,5 +1,6 @@
 //! What a model stream delivered around its interruption.
 use super::{Round, chunk::decode_chunk, model_reply::model_finish};
+use crate::run_engine::abort_moment::Delivered;
 use crate::{
     model::{FinishReason, StreamChunk},
     run_engine::{AgentRun, CallEnd, Fault, Phase, Step},
@@ -18,6 +19,21 @@ pub(in crate::run_engine) struct StreamTail {
     /// The stream ended by itself, without a finish chunk.
     #[serde(default)]
     ended: bool,
+}
+
+impl StreamTail {
+    /// A direct cursor can read ahead of the consumer. Only one additional read can be in
+    /// flight in the adapter loop. It contributes accounting evidence but no events.
+    pub(in crate::run_engine) fn at_delivery(mut self, event: Option<Delivered>, run: &AgentRun) -> Self {
+        // A delta published with the opening already used the first read.
+        let sent = matches!(&run.phase, Phase::Model(round) if round.last_text.is_some());
+        let allowed = usize::from(event != Some(Delivered::StepStart) || !sent);
+        if matches!(event, Some(Delivered::StepStart | Delivered::TextDelta)) && self.unread.len() > allowed {
+            self.late = self.unread.drain(allowed..).next();
+            self.ended = false;
+        }
+        self
+    }
 }
 
 impl AgentRun {
@@ -43,17 +59,22 @@ impl Round {
         if last.is_none() && ended {
             return Ok(CallEnd::Silent);
         }
-        closed_call(last)
+        interrupted_call(last, ended)
     }
 }
 
 /// The end of a call that the engine closed, perhaps after its finish chunk.
 pub(super) fn closed_call(last: Option<&FinishReason>) -> Result<CallEnd, Fault> {
+    interrupted_call(last, false)
+}
+
+fn interrupted_call(last: Option<&FinishReason>, exhausted: bool) -> Result<CallEnd, Fault> {
     let Some(reason) = last else {
         return Ok(CallEnd::CLOSED);
     };
     let (reason, failure) = model_finish(Some(reason.clone()), None)?;
     Ok(CallEnd::Closed {
+        exhausted,
         finish: Some(reason.kind),
         failure,
     })

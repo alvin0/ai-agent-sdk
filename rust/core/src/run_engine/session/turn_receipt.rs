@@ -36,6 +36,7 @@ struct Payload<T>(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Cancellation {
+    reaction: Option<engine::abort_moment::Reaction>,
     model_report: Option<ModelRecord>,
     model_timing: Option<ModelTiming>,
     provider_sequence: Option<engine::observation::LeaseReceipt>,
@@ -104,6 +105,7 @@ impl JsonSession {
                 }
                 self.accept_abort(AbortStep {
                     stamp,
+                    reaction: meta.reaction,
                     model_report: meta.model_report,
                     model_timing: meta.model_timing,
                     provider_sequence: meta.provider_sequence,

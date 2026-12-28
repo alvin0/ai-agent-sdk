@@ -61,6 +61,8 @@ pub(super) struct Publication<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     heard: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    handoff: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     notification: Option<&'static str>,
     #[serde(skip)]
     events: Option<EncodedEvents>,
@@ -238,11 +240,13 @@ impl JsonSession {
                     let failures = active.run.told.take_warnings();
                     let notification = effects::notification(active, &step.effects, &events);
                     let heard = effects::unheard(&step.effects, &events, active, notification);
+                    let handoff = crate::run_engine::abort_moment::handoff(&active.run, &step.effects);
                     let mut packet = self.publication(&step, None, prior.then(ready));
                     packet.events_ready |= notification.is_some();
                     packet.notification = notification;
                     packet.hook_failures = failures;
                     packet.heard = heard;
+                    packet.handoff = handoff;
                     let sources = self.active.as_ref().filter(|_| publish_sources);
                     packet.tool_source_snapshots = sources.map(|a| a.tool_source_snapshots.as_slice());
                     return emit(packet);

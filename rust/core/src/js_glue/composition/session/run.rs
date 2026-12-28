@@ -168,7 +168,12 @@ impl<J: Js> Session<J> {
             state.finish(&operation)?;
             Ok(js.undefined())
         })?;
-        let released = js.call(&pending, "then", &[release])?;
+        // The final usage event belongs to the lease until the runtime iterator returns it.
+        let mut delivered = pending;
+        for _ in 0..crate::run_engine::abort_moment::RUNTIME_DELIVERY {
+            delivered = js.call_static(&delivered, "then", &[])?;
+        }
+        let released = js.call_static(&delivered, "then", &[release])?;
         let value = bind_callback(js, &internal_result, |[result, _, _]| Ok(result))?;
         let result = js.call(&released, "then", &[value])?;
         js.call(&result, "catch", std::slice::from_ref(&ignore))?;

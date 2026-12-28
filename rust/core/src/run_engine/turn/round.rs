@@ -34,7 +34,7 @@ pub(in crate::run_engine) struct Round {
     pub(super) admission: AdmissionState,
     pub(super) reads: Option<super::model_read::ReadGate>,
     marker: crate::run_engine::deep::marker::StreamMarker,
-    last_text: Option<u32>,
+    pub(super) last_text: Option<u32>,
     stage: ModelStage,
 }
 

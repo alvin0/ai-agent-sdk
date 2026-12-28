@@ -12,7 +12,10 @@ const IDENTITY: Fields = &[
 const MODEL: Fields = &[
     ("observation", "ObservationPort"),
     ("sealing", "AbortSignal"),
-    ("listen", "(late?: number) => Promise<void>"),
+    (
+        "listen",
+        "((late?: number) => Promise<void>) & { handoff?: HandoffReceipt }",
+    ),
     ("usagePolicy", "UsagePolicy"),
     ("exactStreamLimit", "boolean"),
     ("publishEvents", "boolean"),
@@ -84,6 +87,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
         &["CorrelationContext", "SpanId", "TraceId"],
     ),
     ("./run-program-host.ts", &["ProgramsHost"]),
+    ("./run-engine-stream.ts", &["HandoffReceipt"]),
 ];
 
 pub(super) fn emit(m: &mut Module) {

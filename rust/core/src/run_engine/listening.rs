@@ -7,6 +7,8 @@ use super::{
 pub(in crate::run_engine) enum Moment {
     /// The run is open, but its turn has not begun.
     Start,
+    /// The answer stands. The deep-mode prompt has been written, but no work step has begun.
+    FollowUp,
     /// The answer is out. Its tools have not started, and the turn has not ended.
     /// The event of its last part follows. A reaction to it comes too late.
     Reply {
@@ -34,7 +36,7 @@ pub(in crate::run_engine) enum Moment {
 }
 
 impl AgentRun {
-    fn hear(&mut self, step: &mut Step, moment: Moment) -> Result<(), Fault> {
+    pub(super) fn hear(&mut self, step: &mut Step, moment: Moment) -> Result<(), Fault> {
         step.effects.push(Effect::Listen { id: self.next_id()? });
         self.phase = Phase::Listening(moment);
         Ok(())
@@ -76,8 +78,11 @@ impl AgentRun {
         if self.injected.consumer && finish != "aborted" {
             // The last part of an answer travels with its first call. With no
             // text or reasoning, the assistant message is itself that part.
-            let parts = if self.injected.awaited || matches!(step.events.last(), Some(Event::AssistantMessage { .. })) {
+            let parts = if matches!(step.events.last(), Some(Event::AssistantMessage { .. })) {
                 call_parts(step, &calls)
+            } else if self.opened.surface.shows_literal_text() || (self.injected.awaited && self.has_completion_gate())
+            {
+                Vec::new()
             } else {
                 let last = step.events.iter().rposition(|event| !is_part(event));
                 let first = last.map_or(0, |last| last.saturating_add(1));
@@ -119,7 +124,7 @@ impl AgentRun {
         conclusion: Option<String>,
         calls: Vec<BatchCall>,
     ) -> Result<(), Fault> {
-        if self.injected.awaited || self.hears_before_batch() {
+        if self.injected.awaited {
             self.hear(step, Moment::Batch { conclusion, calls })
         } else {
             self.phase = Phase::AfterToolBatch(conclusion);
@@ -171,6 +176,7 @@ impl AgentRun {
         };
         match moment {
             Moment::Start => self.enter_turn(step),
+            Moment::FollowUp => self.next_model(step),
             Moment::Reply {
                 finish,
                 calls,
@@ -212,20 +218,24 @@ impl AgentRun {
         };
         match moment {
             Moment::Start => self.announce_turn(step),
+            Moment::FollowUp => {
+                self.finish(step, Reason::Completed);
+                return Ok(false);
+            }
             Moment::Failed { settled: false, .. } => {}
             // The turn is over. Only the run ends as aborted.
             Moment::Failed { reason, settled: true } => {
                 self.consider_terminal(step, reason)?;
                 return Ok(false);
             }
+            Moment::Parts { .. } if self.injected.team_lead => {
+                // The team's turn-end hook is still awaiting its inbox.
+                self.abort_hook(step);
+                return Ok(false);
+            }
             Moment::Parts { finish } => {
                 self.injected.late = true;
                 self.finish_model(step, &finish, Vec::new())?;
-                return Ok(false);
-            }
-            // Only the callback of the application hears about the abort. The other hooks end with it.
-            Moment::Batch { .. } if !self.injected.awaited => {
-                self.abort_hook(step);
                 return Ok(false);
             }
             Moment::Batch { calls, .. } => {
@@ -240,14 +250,12 @@ impl AgentRun {
             }
             Moment::Results { .. } => self.close_tool_step(step),
             Moment::Reply {
-                finish,
-                calls,
-                parts,
-                journal,
+                calls, parts, journal, ..
             } => {
+                // The tool scheduler has not accepted this batch.
+                self.history_needs_pairing |= !calls.is_empty();
                 step.history.extend(journal);
                 step.events.extend(parts);
-                self.cancel_calls(step, &finish, calls)?;
             }
             // The first request of a turn opens before the turn looks at its signal.
             // The host stops it before it reaches the model.
@@ -256,21 +264,12 @@ impl AgentRun {
                 return Ok(false);
             }
             Moment::Request { .. } => {
-                let checked = u64::from(self.session_operations);
+                let checked = u64::from(self.session_operations && !self.retries.retrying());
                 self.tallies.memory.record_successes(checked);
                 self.tallies.hooks.record_successes(checked);
             }
         }
         Ok(true)
-    }
-
-    fn cancel_calls(&mut self, step: &mut Step, finish: &str, calls: Vec<ToolCall>) -> Result<(), Fault> {
-        if !calls.is_empty() && !self.injected.awaited {
-            self.finish_model(step, finish, calls)?;
-            // Each call ends as cancelled, and none of them starts.
-            step.effects.clear();
-        }
-        Ok(())
     }
 
     fn abort_first_request(&mut self, step: &mut Step, advance_work: bool) -> Result<(), Fault> {
@@ -285,7 +284,13 @@ impl AgentRun {
 
     /// Whether the first request of the turn opens before the turn looks at its signal.
     fn opens_before_abort(&self) -> bool {
-        self.steps == 0 && !self.injected.awaited && self.lifecycle.is_none()
+        if let Some(stage) = self.injected.setup {
+            return stage == super::abort_moment::Setup::Projected;
+        }
+        if self.injected.awaited {
+            return !self.opened.surface.shows_literal_text() && !self.config.hooks.needs_before_step();
+        }
+        self.steps == 0 && self.lifecycle.is_none()
     }
 
     fn announce_turn(&mut self, step: &mut Step) {
@@ -298,11 +303,6 @@ impl AgentRun {
 }
 
 impl AgentRun {
-    /// Whether only hooks wait for the end of a tool batch. They do not start behind an abort.
-    fn hears_before_batch(&self) -> bool {
-        self.injected.consumer && !self.config.hooks.after_tool_batch && self.observes_tool_batch()
-    }
-
     /// Whether nothing but the end of the turn follows a reply.
     fn ends_with_reply(&self, finish: &str, calls: &[ToolCall]) -> bool {
         finish == "stop"
