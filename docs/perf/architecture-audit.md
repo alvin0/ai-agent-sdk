@@ -84,7 +84,11 @@ Checked by name in `packages/*/src`, `rust`, `tests` and `scripts`. Each removal
 
 ## Bindings
 
-`packages/*/src` has 60,000 lines of TypeScript without generated files, most of them types. The branches outside the core are in a few places and still have to be sorted: `protocol-openai-chat-completions` (115 branches), `provider-copilot` (68), `sandbox` (65), `provider-http` (51), `a2a` (49), `provider-openai` (42). In the core package they are in `internal/rust-host/run-*`, `local-observation.ts` and `history-batch.ts`. Phase 3 checks the first group, phase 2 the second.
+`packages/*/src` has 60,000 lines of TypeScript without generated files, most of them types. The files with the most branches outside the core package were read:
+
+- `protocol-openai-chat-completions/src/history-reads.ts` **holds a rule**: which reasoning goes back to the model (only the turn after the last message of the user, only of the same model and protocol). The Rust codec decides the same for its short form (`wire/chat/request/slots.rs`). The rule belongs in the codec alone. Phase 3.
+- `packet.ts` of the same package, `sandbox/src/call.ts`, `provider-http/src/stream/parser.ts` and the adapters of the providers copy fields and pack or unpack data. No rule was found in the parts that were read.
+- Not read: `a2a/src/client/io.ts`, `provider-http/src/configurable/installed.ts`, `mcp-server/src/server/prepared-tool.ts`, and the files of the core package `internal/rust-host/run-*`, `local-observation.ts` and `history-batch.ts`. Their slices in phase 2 and 3 do it.
 
 ## CI from a clean checkout
 
