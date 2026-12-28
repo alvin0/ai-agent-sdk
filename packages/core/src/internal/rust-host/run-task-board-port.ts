@@ -4,7 +4,7 @@ import type { JsonValue } from "../../primitives/index.ts"
 import { teamError, type TeamFault } from "./run-team-error.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { CollaborationTaskBoard } from "../../agent/team/collaboration-board.ts"
-import type { CreateCollaborationTask, UpdateCollaborationTask } from "../../agent/team/collaboration-types.ts"
+import type { CreateCollaborationTask, UpdateCollaborationTask } from "../../contract/collaboration-types.ts"
 import { runStamp } from "./run-engine-effects.ts"
 
 type Reply<T> = { Ok: T } | { Err: TeamFault }

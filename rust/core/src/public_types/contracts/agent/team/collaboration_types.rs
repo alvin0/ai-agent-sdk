@@ -1,4 +1,4 @@
-//! Core contract schema for `agent/team/collaboration-types.ts`.
+//! Core contract schema for `contract/collaboration-types.ts`.
 
 use crate::public_types::*;
 

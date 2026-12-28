@@ -29,7 +29,7 @@ publish_schema! {
         link(type_export [[ManagedAgentDelegationMode]] from "./managed-types.ts");
         link(type_export [[ManagedTeamCollaborationOptions], [CollaborationTask], [CollaborationTaskView],
             [CollaborationBoardSnapshot], [CreateCollaborationTask], [UpdateCollaborationTask]] from
-            "./collaboration-types.ts");
+            "../../contract/collaboration-types.ts");
         link(type_export [[TeamTimelineData], [TeamTimelineEvent], [TeamWakeReason], [TeamSettlementStatus],
             [TeamActivation], [TeamSpawnRejection], [TeamMemberSnapshot], [TeamSnapshot]] from "./team-timeline.ts");
         link(type_export [[TeamSettlementUsage]] from "./team-observation.ts");

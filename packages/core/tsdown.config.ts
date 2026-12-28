@@ -21,6 +21,7 @@ const core = {
 
 // Preserve the declaration paths used by existing consumers when source moves.
 const declarationPaths = new Map([
+  ['/contract/collaboration-types.d.ts', 'agent/team/collaboration-types.d.ts'],
   ['/agent/loop/event-types.d.ts', 'agent/loop/events.d.ts'],
   ['/agent/loop/schedule-host.d.ts', 'agent/loop/schedule.d.ts'],
   ['/agent/mode/run-agent-contract.d.ts', 'agent/mode/run-agent.d.ts'],

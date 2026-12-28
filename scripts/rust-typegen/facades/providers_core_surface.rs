@@ -435,7 +435,7 @@ pub(super) fn team_board(module: &mut Module) {
         Type("CollaborationBoardSnapshot"),
         Type("ManagedTeamCollaborationOptions"),
     ];
-    link(module, false, &collaboration, "../../agent/team/collaboration-types.ts");
+    link(module, false, &collaboration, "../../contract/collaboration-types.ts");
     link(
         module,
         false,

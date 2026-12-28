@@ -4,7 +4,7 @@ import { abortable, combineSignals, deepFreeze } from './common.ts'
 import { boardChange, boardCommand, boardCallbacks, configureBoard, type TeamBoardBinding } from '../../internal/rust-host/team-board.ts'
 import { requireTeamRuntime } from './team-runtime.ts'
 import type { TeamTimelineData } from './team-timeline.ts'
-import type { CollaborationBoardSnapshot, CollaborationTask, CollaborationTaskView, CreateCollaborationTask, ManagedTeamCollaborationOptions, UpdateCollaborationTask } from './collaboration-types.ts'
+import type { CollaborationBoardSnapshot, CollaborationTask, CollaborationTaskView, CreateCollaborationTask, ManagedTeamCollaborationOptions, UpdateCollaborationTask } from '../../contract/collaboration-types.ts'
 import { agentGlue } from '../mode/glue.ts'
 interface BoardHost {
   readonly lead: string

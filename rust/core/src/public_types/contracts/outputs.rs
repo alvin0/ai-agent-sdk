@@ -45,7 +45,7 @@ schema_outputs! {
         super::agent::memory::context_optimizer_types::emit;
     "file" "packages/core/src/agent/loop/turn/model-round-types.ts" =>
         super::agent::r#loop::turn::model_round_types::emit;
-    "file" "packages/core/src/agent/team/collaboration-types.ts" =>
+    "file" "packages/core/src/contract/collaboration-types.ts" =>
         super::agent::team::collaboration_types::emit;
     "file" "packages/core/src/agent/team/team-runtime-types.ts" =>
         super::agent::team::team_runtime_types::emit;

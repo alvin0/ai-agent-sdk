@@ -288,7 +288,7 @@ pub(super) fn collaboration_notifications(module: &mut Module) {
         module,
         false,
         &[Type("CollaborationBoardSnapshot")],
-        "./collaboration-types.ts",
+        "../../contract/collaboration-types.ts",
     );
     link(module, false, &[Value("requireTeamRuntime")], "./team-runtime.ts");
     glue(module);
@@ -484,7 +484,7 @@ pub(super) fn collaboration_board(module: &mut Module) {
         Type("ManagedTeamCollaborationOptions"),
         Type("UpdateCollaborationTask"),
     ];
-    link(module, false, &types, "./collaboration-types.ts");
+    link(module, false, &types, "../../contract/collaboration-types.ts");
     glue(module);
     verbatim(module, "interface BoardHost {
   readonly lead: string

@@ -16,7 +16,7 @@ import { CollaborationNotifications } from './collaboration-notifications.ts'
 import { messageToolSchema, parseMessageTool, positiveInteger } from './common.ts'
 import type { AgentResponse } from '../define/session.ts'
 import type { TeamMemberAttachmentOptions, TeamPort, TeamSessionPort, TeamToolAccess } from './contracts.ts'
-import type { ManagedTeamCollaborationOptions } from './collaboration-types.ts'
+import type { ManagedTeamCollaborationOptions } from '../../contract/collaboration-types.ts'
 import type { AgentTeam } from './team.ts'
 import type { SendAgentMessageResult } from './types.ts'
 interface CollaborationHost {

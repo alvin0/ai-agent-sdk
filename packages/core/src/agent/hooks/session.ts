@@ -4,9 +4,7 @@ import type { UserMessage } from '../../message/index.ts'
 import type { CallConfig } from '../../contract/call-config.ts'
 import type { RunAccountingPort } from '../accounting/contracts.ts'
 import type { AgentSession } from '../define/session.ts'
-type LifecycleTask = {
-  readonly id: string; readonly title: string; readonly notes: string; readonly owner?: string
-}
+import type { CollaborationTask } from '../../contract/collaboration-types.ts'
 import type { HookMessageEvent, LifecycleRegistry, LifecycleScope } from '../../internal/rust-host/agent-hook-registry.ts'
 import { createHookSessionHost, createHookSessionTracker, type HookSessionHost } from '../../internal/rust-host/agent-hook-lifecycle.ts'
 import { requireRustRuntime } from '../../internal/rust-runtime/index.ts'
@@ -58,7 +56,7 @@ export class SessionLifecycle {
   skills(): Promise<void> {
     return requireRustRuntime().coreJsGlue('instanceGlue', ['skills', this, [], 'sessionHost']) as Promise<void>
   }
-  task(action: string, task: LifecycleTask, signal: AbortSignal): Promise<void> {
+  task(action: string, task: CollaborationTask, signal: AbortSignal): Promise<void> {
     return requireRustRuntime().coreJsGlue('instanceGlue', ['task', this, [action, task, signal], 'sessionHost']) as Promise<void>
   }
   /** End the lifecycle during owner shutdown. */

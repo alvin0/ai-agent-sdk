@@ -3,7 +3,7 @@
 import type { MemoryBinding } from '../memory/persistence-types.ts'
 import type { TeamProgressOptions } from './team-progress.ts'
 import type { JsonValue } from '../../primitives/index.ts'
-import type { ManagedTeamCollaborationOptions } from './collaboration-types.ts'
+import type { ManagedTeamCollaborationOptions } from '../../contract/collaboration-types.ts'
 import type { ModelRegistry } from '../../runtime/index.ts'
 import type { AgentRunEvent } from '../mode/run-agent.ts'
 import type { DefinedAgent } from '../define/definition.ts'

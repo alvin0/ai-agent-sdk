@@ -4,7 +4,7 @@ import type { AgentTeam } from '../../../../packages/core/src/agent/team/team.ts
 import type { TeamSessionPort } from '../../../../packages/core/src/agent/team/contracts.ts'
 import type {
   CreateCollaborationTask, UpdateCollaborationTask,
-} from '../../../../packages/core/src/agent/team/collaboration-types.ts'
+} from '../../../../packages/core/src/contract/collaboration-types.ts'
 
 export interface BoardStep {
   actor: string

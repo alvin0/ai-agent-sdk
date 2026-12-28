@@ -14,7 +14,7 @@ publish! {
         type_only [[JsonValue]]
             from "../../primitives/index.ts";
         type_only [[ManagedTeamCollaborationOptions]]
-            from "./collaboration-types.ts";
+            from "../../contract/collaboration-types.ts";
         type_only [[ModelRegistry]]
             from "../../runtime/index.ts";
         type_only [[AgentRunEvent]]

@@ -23,7 +23,7 @@ pub(super) fn emit(module: &mut Module) {
     ts_link!(module, type_only [
         [TeamMemberAttachmentOptions], [TeamPort], [TeamSessionPort], [TeamToolAccess]
     ] from "./contracts.ts");
-    ts_link!(module, type_only [[ManagedTeamCollaborationOptions]] from "./collaboration-types.ts");
+    ts_link!(module, type_only [[ManagedTeamCollaborationOptions]] from "../../contract/collaboration-types.ts");
     ts_link!(module, type_only [[AgentTeam]] from "./team.ts");
     ts_link!(module, type_only [[SendAgentMessageResult]] from "./types.ts");
     struct CollaborationHost;

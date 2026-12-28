@@ -36,7 +36,7 @@ export type { AgentMessageDelivery, AgentMessageRecord, AgentMessageSource, Agen
 export const MANAGED_TEAM_FEATURES = Object.freeze({ collaboration: true } as const)
 export { managedAgentRolePresets } from './managed-roles.ts'
 export type { ManagedAgentDelegationMode } from './managed-types.ts'
-export type { ManagedTeamCollaborationOptions, CollaborationTask, CollaborationTaskView, CollaborationBoardSnapshot, CreateCollaborationTask, UpdateCollaborationTask } from './collaboration-types.ts'
+export type { ManagedTeamCollaborationOptions, CollaborationTask, CollaborationTaskView, CollaborationBoardSnapshot, CreateCollaborationTask, UpdateCollaborationTask } from '../../contract/collaboration-types.ts'
 export type { TeamTimelineData, TeamTimelineEvent, TeamWakeReason, TeamSettlementStatus, TeamActivation, TeamSpawnRejection, TeamMemberSnapshot, TeamSnapshot } from './team-timeline.ts'
 export type { TeamSettlementUsage } from './team-observation.ts'
 export type { TeamProgressOptions, TeamProgressState, TeamProgressStopReason, TeamProgressHostStopReason, TeamProgressEvent, TeamProgressMember } from './team-progress.ts'

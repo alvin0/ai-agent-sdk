@@ -70,7 +70,10 @@ export function inlineRecordHelpers(stage: string): void {
   if (continuation.test(linked)) {
     const types = resolve(stage, 'sdk.d.ts')
     const declarations = readFileSync(types, 'utf8')
-    writeFileSync(types, declarations.replace(continuation, 'declare class PromiseContinuation {'))
+    // An explicit export list keeps ambient declarations private in a .d.ts
+    // module. Otherwise TypeScript also exposes the unexported class as a value.
+    const internal = declarations.replace(continuation, 'declare class PromiseContinuation {')
+    writeFileSync(types, internal + '\nexport {};\n')
   }
   writeFileSync(file, linked.replace(continuation, 'class PromiseContinuation {'))
   rmSync(resolve(stage, 'snippets'), { recursive: true })

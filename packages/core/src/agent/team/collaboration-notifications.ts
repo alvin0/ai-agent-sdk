@@ -4,7 +4,7 @@ import { createUserMessage } from '../../message/index.ts'
 import { runRustPolicy } from '../../internal/rust-host/policy.ts'
 import type { TeamSessionPort } from './contracts.ts'
 import type { AgentTeam } from './team.ts'
-import type { CollaborationBoardSnapshot } from './collaboration-types.ts'
+import type { CollaborationBoardSnapshot } from '../../contract/collaboration-types.ts'
 import { requireTeamRuntime } from './team-runtime.ts'
 import { agentGlue } from '../mode/glue.ts'
 const hooks = () => ({ createUserMessage, runRustPolicy, requireTeamRuntime })
