@@ -197,7 +197,20 @@ impl HistoryLog {
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let count = self.commit(staged).map_err(WireFault::Run)?;
+        let count = if self.caller.is_some() {
+            let writes = staged
+                .into_iter()
+                .map(|row| super::Write {
+                    event: row.event,
+                    surface_op: super::Operation::default(),
+                })
+                .collect();
+            let writes = self.offer(writes, None, true)?;
+            self.append_rows(writes, (false, None), super::transactions::Origin::New)?;
+            u32::try_from(self.entries.rows().len()).map_err(|_| WireFault::Run(Fault::IdExhausted))?
+        } else {
+            self.commit(staged).map_err(WireFault::Run)?
+        };
         queue.clear();
         Ok(count)
     }

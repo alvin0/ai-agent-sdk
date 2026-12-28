@@ -18,11 +18,11 @@ impl<'de> Deserialize<'de> for BodyDeadline {
 #[serde(transparent)]
 pub(in crate::run_engine) struct PipelineDeadline(BodyDeadline);
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolDeadline {
     milliseconds: BodyDeadline,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pipeline: bool,
 }
 
@@ -66,6 +66,7 @@ impl ToolDeadline {
 
     pub(super) fn pipeline_error() -> ToolFailure {
         ToolFailure {
+            extra: Default::default(),
             code: "TOOL_TIMEOUT".into(),
             message: "the tool exceeded its configured time limit".into(),
         }
@@ -76,6 +77,7 @@ impl BodyDeadline {
     pub(super) fn result(self) -> ToolOutcome {
         ToolOutcome {
             error: Some(ToolFailure {
+                extra: Default::default(),
                 code: "TOOL_TIMEOUT".into(),
                 message: format!("the tool exceeded its {}ms time limit", self.0),
             }),

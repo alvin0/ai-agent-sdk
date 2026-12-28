@@ -65,7 +65,7 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let detached = self.call("closed", &[])?;
         if j.is_undefined(&detached) {
-            self.memory_read("memoryRender", &[max])
+            self.memory_read("memoryRender", &[session_memory::render_limit(j, max)])
         } else {
             // int32y run-engine-memory.ts:61
             j.call_labeled(&detached, ("render", "detached.render"), &[max])
@@ -106,10 +106,12 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let detached = self.call("closed", &[])?;
         let item = if j.is_undefined(&detached) {
-            self.host(
-                "parseFrozen",
-                &[self.memory_write("memoryRemember", &[("seed", seed)])?],
-            )?
+            let data = self.memory_write("memoryRemember", &[("seed", seed)])?;
+            let record = self.host("parseFrozen", &[data])?;
+            if let Some(message) = j.text(&j.get_static(&record, "rangeError")?) {
+                return Err(j.error("RangeError", &message));
+            }
+            record
         } else {
             // int32y run-engine-memory.ts:36
             j.call_labeled(&detached, ("remember", "detached.remember"), &[seed])?

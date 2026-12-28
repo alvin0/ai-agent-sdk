@@ -6,14 +6,14 @@ const RECORDS: &[(&str, Fields)] = &[
         &[
             ("modelToolSlots?", "number[]"),
             ("retireToolTimers?", "number[]"),
-            ("detachedAround?", "DetachedAroundTicket"),
+            ("hookFailures?", "readonly object[]"),
             (
                 "admissionFailure?",
-                "{ report: AgentResponse['report']; code: 'LIFECYCLE_HOOK_STOP' | 'LIFECYCLE_MODEL_SWITCH_DENIED'; message: string }",
+                "{ report: AgentResponse['report']; code: string; message: string; aborted?: true }",
             ),
             (
                 "step",
-                "{ effects: Effect[]; plan?: 'commit' | 'cleanup' | 'adapter' | 'transport' | 'adapterOrTransport' }",
+                "{ effects: Effect[]; plan?: 'commit' | 'cleanup' | 'late' | 'adapter' | 'transport' | 'adapterOrTransport' }",
             ),
             ("toolSourceSnapshots?", "AgentResponse['report']['toolSourceSnapshots']"),
             ("observationOpening?", "true"),
@@ -27,7 +27,7 @@ const RECORDS: &[(&str, Fields)] = &[
             ("response?", "AgentResponse"),
             (
                 "turnExit?",
-                "{ kind: 'close' | 'aborted' | 'error' } | { kind: 'reject' | 'typeError' | 'rangeError'; message: string } | { kind: 'rethrow'; error: number }",
+                "{ kind: 'close' | 'aborted' | 'error' } | { kind: 'reject' | 'typeError' | 'rangeError' | 'stopped'; message: string } | { kind: 'rethrow'; error: number }",
             ),
             ("turnPull?", "boolean"),
             ("eventsReady?", "boolean"),
@@ -97,15 +97,18 @@ const RECORDS: &[(&str, Fields)] = &[
             ("message?", "string"),
             ("code?", "string"),
             ("teardownExpired?", "true"),
+            ("performed?", "true"),
+            ("threw?", "true"),
             ("beforeModelDispatch?", "true"),
             ("sealed?", "true"),
             ("hostFailure?", "Omit<ToolFault, 'kind'>"),
+            ("deafSlot?", "number | undefined"),
+            ("callerAborted?", "boolean"),
             ("tail?", "{ unread: unknown[]; late?: unknown; ended?: true }"),
         ],
     ),
 ];
 fn imports(m: &mut Module) {
-    m.import("import type", &["DetachedAroundTicket"], "./run-tool-around.ts");
     m.import(
         "import type",
         &["MemoryStoreDescriptor"],

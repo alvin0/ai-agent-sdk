@@ -244,6 +244,9 @@ importers:
       '@alvin0/ai-agent-sdk-provider-codex':
         specifier: workspace:^
         version: link:packages/provider-codex
+      '@alvin0/ai-agent-sdk-provider-copilot':
+        specifier: workspace:^
+        version: link:packages/provider-copilot
       '@alvin0/ai-agent-sdk-provider-gemini':
         specifier: workspace:^
         version: link:packages/provider-gemini

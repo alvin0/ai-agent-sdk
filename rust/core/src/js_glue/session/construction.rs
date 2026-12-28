@@ -9,20 +9,9 @@ use serde_json::Value;
 pub(super) fn initialize<J: Js>(session: Session<J>, definition: J::Value, options: J::Value) -> JsResult<J> {
     let js = session.js;
     let owner = session.owner()?;
-    let options = if js.equal(&js.get_static(&definition, "mode")?, &js.string("deep-human-in-loop")) {
-        // The required broker check precedes all other option validation.
-        let snapshot = crate::js_glue::sync_policy::overlay(js, options)?;
-        if js.is_undefined(&js.get_static(&snapshot, "userInput")?) {
-            let id = js.text(&js.get_static(&definition, "id")?).unwrap_or_default();
-            return Err(js.error(
-                "TypeError",
-                &format!("agent '{id}' requires a userInput broker in deep-human-in-loop mode"),
-            ));
-        }
-        snapshot
-    } else {
-        options
-    };
+    let mode = js.get_static(&definition, "mode")?;
+    let definition = session_definition(js, definition, &mode)?;
+    let options = check_broker(js, &mode, &definition, options)?;
     js.set_static(&owner, "definition", &definition)?;
     let options = session.hook("normalizeSessionOptions", &[options])?;
     let mut init = Initializer {
@@ -54,7 +43,9 @@ pub(super) fn initialize<J: Js>(session: Session<J>, definition: J::Value, optio
     let history = init.option("history")?;
     let fresh = js.nullish(&history);
     let history = if fresh {
-        init.session.construct("History", &[init.option("historyLimits")?])?
+        let limits = init.option("historyLimits")?;
+        let limits = if js.nullish(&limits) { js.undefined() } else { limits };
+        init.session.construct("History", &[limits])?
     } else {
         history
     };
@@ -66,6 +57,33 @@ pub(super) fn initialize<J: Js>(session: Session<J>, definition: J::Value, optio
     init.configure()?;
     init.finish(fresh)?;
     Ok(js.undefined())
+}
+
+fn check_broker<J: Js>(js: J, mode: &J::Value, definition: &J::Value, options: J::Value) -> JsResult<J> {
+    if js.equal(mode, &js.string("deep-human-in-loop")) {
+        // The required broker check precedes all other option validation.
+        let snapshot = crate::js_glue::sync_policy::overlay(js, options)?;
+        if js.is_undefined(&js.get_static(&snapshot, "userInput")?) {
+            let id = js.text(&js.get_static(definition, "id")?).unwrap_or_default();
+            return Err(js.error(
+                "TypeError",
+                &format!("agent '{id}' requires a userInput broker in deep-human-in-loop mode"),
+            ));
+        }
+        Ok(snapshot)
+    } else {
+        Ok(options)
+    }
+}
+
+fn session_definition<J: Js>(js: J, definition: J::Value, mode: &J::Value) -> JsResult<J> {
+    if matches!(js.text(mode).as_deref(), Some("basic" | "deep" | "deep-human-in-loop")) {
+        return Ok(definition);
+    }
+    let copy = js.object()?;
+    js.spread(&copy, definition)?;
+    js.set_static(&copy, "mode", &js.string("basic"))?;
+    Ok(copy)
 }
 
 struct Initializer<J: Js> {

@@ -64,27 +64,29 @@ it("does not expose buffered events after a queued throw", async () => {
   expect(port.stop).toHaveBeenCalledTimes(1)
 })
 
-it("keeps thenable events and consumer return values opaque", async () => {
+it("keeps thenable events opaque and awaits consumer return values", async () => {
   const value = { then: vi.fn(() => { throw new Error("assimilated") }) }
   const stop = vi.fn(async () => {})
   const iterator = runEventIterator({
     read: () => [value as never], stop, wait: async () => {}, finish: async () => {},
   })
   expect((await iterator.next()).value).toBe(value)
-  expect((await iterator.return!(value)).value).toBe(value)
-  expect(stop).toHaveBeenCalledOnce()
   expect(value.then).not.toHaveBeenCalled()
-  expect(await iterator.next()).toStrictEqual({ done: true })
+  await expect(iterator.return!(value)).rejects.toThrow("assimilated")
+  expect(stop).toHaveBeenCalledOnce()
+  expect(value.then).toHaveBeenCalledOnce()
+  expect(await iterator.next()).toStrictEqual({ done: true, value: undefined })
 })
 
 it("resumes the producer only after the entire batch and preserves throw identity", async () => {
   const { pullBatches } = await import("../../../packages/core/src/internal/rust-host/host-executor.ts")
   const steps: unknown[] = []
   const failure = Object.freeze({ message: "consumer" })
+  const controller = new AbortController()
   const source = pullBatches<number>(async emit => {
     try {
-      steps.push(await emit([1, 2]))
-      steps.push(await emit([3]))
+      steps.push(await emit([1, 2], controller, true, "closed"))
+      steps.push(await emit([3], controller, true, "closed"))
     } catch (reason) {
       steps.push(reason)
       throw reason
@@ -97,8 +99,8 @@ it("resumes the producer only after the entire batch and preserves throw identit
   expect(await cursor.next()).toEqual({ done: false, value: 3 })
   expect(steps).toEqual([true])
   await expect(cursor.throw!(failure)).rejects.toBe(failure)
-  expect(steps).toEqual([true, failure, "released"])
-  expect(steps[1]).toBe(failure)
+  expect(steps).toEqual([true, false, "released"])
+  expect(controller.signal.reason).toEqual(new Error("closed"))
 })
 
 it("delivers a buffered event before the next producer microtask", async () => {

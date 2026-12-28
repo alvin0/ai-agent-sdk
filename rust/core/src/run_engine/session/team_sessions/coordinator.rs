@@ -1,17 +1,21 @@
 //! Managed roster admission and local lead notices.
 pub(super) mod batch;
-mod caller_mail;
+pub(super) mod caller_mail;
+mod caller_tools;
 pub(super) mod closing;
 mod collaboration;
 mod configuration;
 mod delivery;
 mod dependencies;
-mod direct_delivery;
 mod disclosure;
+mod disposal;
 mod faults;
 pub(super) mod followups;
 mod host_outcomes;
+mod host_send;
 mod host_waits;
+mod host_wake;
+mod hosted_controls;
 mod hosted_peers;
 mod identity;
 mod input_queue;
@@ -20,20 +24,25 @@ mod linked_delivery;
 mod linked_transport;
 mod local;
 mod local_mail;
+pub(super) mod meeting;
 mod member_view;
 mod memory;
 mod messages;
 mod model_input;
+mod places;
 mod progress_delivery;
 pub(super) mod public_tools;
 mod push_batches;
 mod received;
 pub(super) mod redirects;
+mod refusals;
 mod report_delivery;
+mod report_door;
 mod retained_result;
 mod retention;
 mod roles;
 mod settlement;
+pub(super) mod start_mail;
 mod wait_tools;
 mod worker_setup;
 
@@ -43,7 +52,7 @@ use super::{
     timeline::{MemberIdentity, Role, Timeline},
 };
 use crate::{
-    model::{ExtraFields, Message},
+    model::Message,
     run_engine::{
         Fault,
         session::{
@@ -63,7 +72,7 @@ use crate::{
 pub(super) use configuration::WorkerGuards;
 use delivery::DeliveryLimits;
 pub use faults::ManagedFault;
-use identity::{TeamIdentity, content};
+use identity::{TeamIdentity, capture_task, content};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -101,6 +110,13 @@ pub(super) struct HostAdmission {
     pub(super) timeout_ms: Option<u32>,
 }
 
+struct TeamLimits {
+    request: RequestLimits,
+    message_bytes: u32,
+    dependency_report_bytes: usize,
+    retained_workers: usize,
+}
+
 pub(super) struct Coordinator {
     pub(super) forum: Option<Box<crate::team::forum::Board>>,
     pub(super) memory: Option<Box<crate::team::memory::Memory>>,
@@ -109,7 +125,7 @@ pub(super) struct Coordinator {
     lead_description: Option<String>,
     lead_only_tools: std::collections::BTreeSet<String>,
     lead_conversation_id: Option<String>,
-    last_lead_outcome: Option<WorkerTerminal>,
+    lead_run: settlement::LeadRun,
     lead_outcome_override: Option<crate::run_engine::session::host_member_outcome::HostOutcome>,
     members: ManagedMembers,
     notices: SettlementQueue,
@@ -117,12 +133,12 @@ pub(super) struct Coordinator {
     collaboration: Option<collaboration::Shared>,
     lead_received: received::Received,
     lead_driven: std::collections::BTreeSet<MemberId>,
-    /// Workers whose active run was started by a message.
-    woken: std::collections::BTreeSet<MemberId>,
+    /// The names and agents of closed workers whose last report the lead has not read yet.
+    leaving: std::collections::BTreeMap<String, String>,
+    wakes: followups::Wakes,
     worker_received: std::collections::BTreeMap<MemberId, received::Received>,
     identity: TeamIdentity,
-    message_byte_limit: u32,
-    dependency_report_bytes: usize,
+    limits: TeamLimits,
     mailbox: super::mailbox::Mailbox,
     hosted: hosted_peers::HostedPeers,
     host_waits: host_waits::HostWaits,
@@ -131,15 +147,14 @@ pub(super) struct Coordinator {
     worker_tools: managed_prompt::Tools,
     pub(super) worker_timeout_ms: Option<u32>,
     template: Box<SessionConfig>,
-    request_limits: RequestLimits,
     roles: super::roles::Roles,
-    default_spawn_context: Context,
+    default_spawn_context: Option<Context>,
     deny_spawn: bool,
     deny_child_spawn: bool,
     worker_uses_lead_tools: bool,
     next_address: u64,
-    max_retained_workers: usize,
     catalog: std::sync::Arc<Catalog>,
+    caller_tools: std::collections::BTreeMap<MemberId, Vec<Schema>>,
     catalog_disclosed: bool,
     pub(super) model_tool_surface: managed_catalog::Surface,
     protected_workers: bool,
@@ -155,6 +170,8 @@ pub(super) struct Coordinator {
     automatic_lead: bool,
     spawn_timeout_ms: Option<u32>,
     worker_factory_effects: bool,
+    /// The host has no callback that a worker's setup waits for.
+    prompt_setup: bool,
     live_settlement: bool,
     wake_on_settlement: bool,
     lead_join: lead_join::Invocations,
@@ -197,9 +214,9 @@ impl TeamRun {
         }
         let worker = managed.members.admit(registration, kind)?;
         let member = member_id(worker)?;
-        managed.publish_task(initial)?;
         managed.attach_worker((member, worker), (&attached_at, None), lead_running)?;
-        self.sessions.insert(member, session);
+        managed.publish_task(member, initial)?;
+        self.sessions.insert(member, Box::new(session));
         let ready = managed.ready(None)?;
         Ok(encode(&Admission {
             member,
@@ -210,8 +227,17 @@ impl TeamRun {
 
     pub(super) fn publish_workers(&self) -> Result<String, ManagedFault> {
         let managed = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let workers = managed.members.workers().collect::<Vec<_>>();
+        let workers = managed.attached_workers().collect::<Vec<_>>();
         Ok(encode(&workers)?)
+    }
+
+    pub(super) fn detach_address(&mut self, member: MemberId, stamp: &Stamp) -> Result<(), ManagedFault> {
+        let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        if owner.timeline.joined(member) {
+            owner.publish_detach(member, stamp)?;
+            owner.timeline.detach(member);
+        }
+        Ok(())
     }
 
     pub(super) fn detach_worker(&mut self, member: MemberId) -> Result<(), ManagedFault> {
@@ -225,7 +251,9 @@ impl TeamRun {
         if let Some(managed) = self.managed.as_mut() {
             managed.lead_received.detach(worker_id(member)?);
             managed.lead_driven.remove(&member);
-            managed.woken.remove(&member);
+            managed.caller_tools.remove(&member);
+            managed.wakes.forget(member);
+            managed.forget_start(member);
             managed.model_inputs.remove(member);
             managed.redirects.remove(member);
             managed.worker_received.remove(&member);
@@ -239,11 +267,7 @@ impl TeamRun {
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let worker = worker_id(member)?;
         let result = managed.members.result(worker);
-        if for_lead && result.is_some() {
-            let settlement = managed
-                .members
-                .settlement_id(worker)
-                .ok_or(RosterFault::UnknownWorker)?;
+        if for_lead && let Some(settlement) = managed.members.result_receipt(worker) {
             managed.notices.claim(settlement);
             managed.lead_received.insert(settlement).map_err(WireFault::Run)?;
         }
@@ -272,8 +296,16 @@ impl Coordinator {
         let commissioned = worker_id(member)
             .ok()
             .is_some_and(|id| self.members.has_dependencies(id));
+        let caller = self.caller_tools.get(&member);
         self.catalog
             .to_model(self.tool_access(member), commissioned, self.memory_allowed(member))
+            .filter(move |schema| caller.is_none() || !self.public_name(&schema.name))
+            .chain(caller.into_iter().flatten())
+    }
+
+    /// A call can only use what the last request of the member offered.
+    pub(super) fn offered_controls(&self, member: MemberId) -> managed_catalog::Offer {
+        self.catalog.offer(self.tool_access(member))
     }
 
     pub(super) fn tool_access(&self, member: MemberId) -> managed_catalog::Access {
@@ -293,9 +325,9 @@ impl Coordinator {
     fn prepare_task(&mut self, session: &mut JsonSession, registration: &Registration) -> Result<Staged, ManagedFault> {
         let task = registration.task();
         let bytes = u64::try_from(crate::js_json_utf16::text_size(task).1).unwrap_or(u64::MAX);
-        if crate::provider_http::policy::js_trim(task).is_empty() || bytes > self.request_limits.task {
-            let message = if bytes > self.request_limits.task {
-                format!("worker task must not exceed {} bytes", self.request_limits.task)
+        if crate::provider_http::policy::js_trim(task).is_empty() || bytes > self.limits.request.task {
+            let message = if bytes > self.limits.request.task {
+                format!("worker task exceeds the {}-byte limit", self.limits.request.task)
             } else {
                 "worker task must be a non-empty string".into()
             };
@@ -305,22 +337,14 @@ impl Coordinator {
             });
         }
 
-        if let Some(memory) = &mut session.memory {
-            let objective = Message {
-                role: "user".into(),
-                content: vec![content(task.to_owned())],
-                extra: ExtraFields::default(),
-            };
-            let at = session
-                .config
-                .initialized_at
-                .as_deref()
-                .ok_or(WireFault::Run(Fault::InvalidMemory))?;
-            memory.write(|memory| memory.capture_once(&objective, at).map(|_| ()).map_err(WireFault::Run))?;
-        }
+        capture_task(session, task)?;
         let at = session.config.initialized_at.as_deref().unwrap_or_default();
         let (name, agent, _) = registration.identity();
-        self.frame_task((name, agent), task, at)?
+        let framed = self.frame_task((name, agent), task, at)?;
+        if self.sends_through_host() {
+            return Ok(framed.hold());
+        }
+        framed
             .stage(|message| session.inject_message(message).map(|_| ()))
             .map_err(Into::into)
     }
@@ -336,7 +360,10 @@ impl Coordinator {
             .map(member_id)
             .collect::<Result<Vec<_>, _>>()?;
         for &member in &ready {
-            self.timeline.start_spawn(member, stamp, self.worker_factory_effects);
+            self.timeline.start_spawn(member, stamp);
+            if !self.worker_factory_effects {
+                self.accept_spawn((member, worker_id(member)?), stamp)?;
+            }
         }
         Ok(ready)
     }

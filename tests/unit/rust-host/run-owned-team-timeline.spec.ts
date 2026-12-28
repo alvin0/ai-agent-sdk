@@ -28,7 +28,7 @@ it("publishes ordered observer rows from member admission through settlement", a
     await team.awaitWorker("proof")
     const workerRows = rows.filter(row => row.member === "proof")
     expect(workerRows.map(row => row.kind)).toEqual([
-      "spawn-requested", "spawn-accepted", "member-started", "model-requested",
+      "spawn-requested", "member-started", "spawn-accepted", "model-requested",
       "member-settled", "worker-settled", "slot-released",
     ])
     expect(workerRows.find(row => row.kind === "worker-settled")).toMatchObject({

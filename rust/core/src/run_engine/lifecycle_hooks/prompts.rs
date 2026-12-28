@@ -35,13 +35,18 @@ impl StoredPrompt {
 
 /// Mark an inspection only when its checked reply arrives. A blocked prompt
 /// must be inspected again if it is still present on the next invocation.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(in crate::run_engine) struct Inspections {
-    checked: BTreeSet<PromptId>,
+    checked: Arc<std::sync::Mutex<BTreeSet<PromptId>>>,
 }
 
 impl Inspections {
+    fn seen(&self) -> std::sync::MutexGuard<'_, BTreeSet<PromptId>> {
+        self.checked.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub(in crate::run_engine) fn pending(&self, history: &[Arc<Message>]) -> VecDeque<StoredPrompt> {
+        let seen = self.seen();
         history
             .iter()
             .enumerate()
@@ -54,7 +59,7 @@ impl Inspections {
             .filter(|(_, message)| human_input(message))
             .filter_map(|(row, message)| {
                 let id = PromptId::of(message)?;
-                (!self.checked.contains(&id)).then(|| StoredPrompt {
+                (!seen.contains(&id)).then(|| StoredPrompt {
                     id,
                     row,
                     message: message.clone(),
@@ -65,20 +70,20 @@ impl Inspections {
     }
 
     pub(in crate::run_engine) fn checked(&mut self, prompt: &StoredPrompt) -> bool {
-        let first = self.checked.insert(prompt.id.clone());
+        let first = self.seen().insert(prompt.id.clone());
         self.check_submitted(&prompt.message);
         first
     }
 
     pub(in crate::run_engine) fn check_submitted(&mut self, message: &Message) {
         if let Some(id) = PromptId::of(message) {
-            self.checked.insert(id);
+            self.seen().insert(id);
         }
     }
 
     #[cfg(test)]
     fn reset(&mut self) {
-        self.checked.clear();
+        self.seen().clear();
     }
 }
 

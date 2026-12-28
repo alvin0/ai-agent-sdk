@@ -18,8 +18,8 @@ fn enter<J: Js>(js: J, [state, updated, _]: [J::Value; 3]) -> JsResult<J> {
         ("invocation", js.get_object_static(&effect, "invocation")?),
         ("request", request.clone()),
     ])?;
-    optional(js, &receipt, "updated", updated)?;
-    let data = js.array(&[owner, request, epoch, receipt])?;
+    optional(js, &receipt, "updated", updated.clone())?;
+    let data = js.array(&[owner, request, epoch, receipt, effect, updated])?;
     js.construct(
         &js.get_static(&js.global()?, "Promise")?,
         &[bind_shared(js, "policy-register", &data, register)?],
@@ -71,6 +71,17 @@ fn verdict<J: Js>(js: J, [owner, effect, value]: [&J::Value; 3]) -> JsResult<J> 
 fn finish<J: Js>(js: J, state: &J::Value, failed: bool, value: J::Value) -> JsResult<J> {
     let owner = js.get_object_static(state, "owner")?;
     let effect = js.get_object_static(state, "effect")?;
+    let request = js.get_object_static(&effect, "request")?;
+    if js.truthy(&js.get_static(&owner, "closed")?) {
+        js.call_static(state, "finish", &[js.undefined()])?;
+        late_chain::settle(js, &owner, &request, &late_chain::outcome(js, failed, value)?)?;
+        return Ok(js.undefined());
+    }
+    let waiter = js.call_static(&js.get_static(&owner, "waiting")?, "get", &[request])?;
+    if !js.is_undefined(&waiter) {
+        let outcome = late_chain::outcome(js, failed, value.clone())?;
+        js.set_static(&waiter, "outcome", &outcome)?;
+    }
     let verdict = if failed {
         reply::failure(js, &owner, value)?
     } else {
@@ -88,6 +99,24 @@ fn finish<J: Js>(js: J, state: &J::Value, failed: bool, value: J::Value) -> JsRe
     Ok(js.undefined())
 }
 
+/// What the chain needs of an effect after its packet is gone.
+fn facts<J: Js>(js: J, effect: &J::Value, call: J::Value) -> JsResult<J> {
+    let [epoch, invocation, decides] = js.read_slots(effect, ["epoch", "invocation", "decides"])?;
+    let [policy, request, review] = js.read_slots(effect, ["policy", "request", "review"])?;
+    let [asks, heard] = js.read_slots(effect, ["asks", "heard"])?;
+    js.record_static(&[
+        ("epoch", epoch),
+        ("invocation", invocation),
+        ("decides", decides),
+        ("review", review),
+        ("asks", asks),
+        ("heard", heard),
+        ("policy", policy),
+        ("request", request),
+        ("call", call),
+    ])
+}
+
 pub(super) fn start<J: Js>(js: J, owner: &J::Value, effect: &J::Value) -> JsResult<J> {
     let callback = at(
         js,
@@ -99,20 +128,12 @@ pub(super) fn start<J: Js>(js: J, owner: &J::Value, effect: &J::Value) -> JsResu
         "beforeState",
         &[callback.clone(), js.get_object_static(owner, "cap")?, effect.clone()],
     )?;
-    let port = before::before(js, state)?;
+    let port = before::before(js, &state)?;
     // The invocation port is unique to this call and never exposed to the hook.
     js.set_static(&port, "owner", owner)?;
-    let [epoch, invocation, decides] = js.read_slots(effect, ["epoch", "invocation", "decides"])?;
-    let [review, asks, heard] = js.read_slots(effect, ["review", "asks", "heard"])?;
-    let snapshot = js.record_static(&[
-        ("epoch", epoch),
-        ("invocation", invocation),
-        ("decides", decides),
-        ("review", review),
-        ("asks", asks),
-        ("heard", heard),
-    ])?;
+    let snapshot = facts(js, effect, js.get_object_static(&state, "call")?)?;
     js.set_static(&port, "effect", &snapshot)?;
+    late_chain::begin(js, owner, js.get_object_static(effect, "request")?)?;
     let state = &port;
     let launch = || {
         let promise = live(js, "Promise")?;
@@ -151,8 +172,20 @@ pub(super) fn start<J: Js>(js: J, owner: &J::Value, effect: &J::Value) -> JsResu
 
 fn register<J: Js>(js: J, [data, resolve, reject]: [J::Value; 3]) -> JsResult<J> {
     let [owner, request, scope, receipt] = js.read_slots(&data, ["0", "1", "2", "3"])?;
-    let waiter = js.record_static(&[("scope", scope), ("resolve", resolve), ("reject", reject)])?;
-    js.call_static(&js.get_static(&owner, "waiting")?, "set", &[request, waiter])?;
+    let [effect, updated] = js.read_slots(&data, ["4", "5"])?;
+    let waiter = js.record_static(&[
+        ("scope", scope),
+        ("resolve", resolve),
+        ("reject", reject),
+        ("effect", effect),
+        ("updated", updated),
+    ])?;
+    let row = [request.clone(), waiter.clone()];
+    js.call_static(&js.get_static(&owner, "waiting")?, "set", &row)?;
+    if js.truthy(&js.get_static(&owner, "closed")?) {
+        late_chain::go_on(js, &owner, request, &waiter)?;
+        return Ok(js.undefined());
+    }
     send(js, &owner, receipt)
 }
 
@@ -173,13 +206,9 @@ fn fatal<J: Js>(js: J, [owner, message, code]: [J::Value; 3]) -> JsResult<J> {
     failed(js, [owner, error, js.undefined()])
 }
 
-pub(super) fn setup<J: Js>(js: J, [owner, timed, _]: [J::Value; 3]) -> JsResult<J> {
+pub(super) fn setup<J: Js>(js: J, [owner, _, _]: [J::Value; 3]) -> JsResult<J> {
     let mailbox = js.construct(&js.get_static(&owner, "RunReadyMailbox")?, &[])?;
-    let active = if js.truthy(&timed) {
-        js.construct(&js.get_static(&js.global()?, "Set")?, &[])?
-    } else {
-        js.undefined()
-    };
+    let active = js.construct(&js.get_static(&js.global()?, "Set")?, &[])?;
     let watch = js.call_static(
         &js.get_static(&owner, "trackHost")?,
         "bind",
@@ -193,6 +222,7 @@ pub(super) fn setup<J: Js>(js: J, [owner, timed, _]: [J::Value; 3]) -> JsResult<
         ("nextRequest", js.number(0.0)),
         ("retained", js.array(&[])?),
         ("verdicts", js.array(&[])?),
+        ("closed", js.undefined()),
         ("answer", js.undefined()),
         ("asked", js.undefined()),
         ("hookArgs", js.undefined()),
@@ -205,15 +235,17 @@ pub(super) fn setup<J: Js>(js: J, [owner, timed, _]: [J::Value; 3]) -> JsResult<
     Ok(owner)
 }
 
-pub(super) fn close<J: Js>(js: J, [owner, reason, _]: [J::Value; 3]) -> JsResult<J> {
-    let [mailbox, waiting, active] = js.read_slots(&owner, ["mailbox", "waiting", "active"])?;
-    js.call_static(&mailbox, "close", &[])?;
-    let values = js.call_static(&waiting, "values", &[])?;
-    crate::js_glue::iterable::for_each(js, &values, |waiter| {
-        js.call_static(&waiter, "reject", std::slice::from_ref(&reason))
-            .map(drop)
-    })?;
-    js.call_static(&waiting, "clear", &[])?;
+pub(super) fn close<J: Js>(js: J, [owner, _, _]: [J::Value; 3]) -> JsResult<J> {
+    let [mailbox, closed, active, answer] = js.read_slots(&owner, ["mailbox", "closed", "active", "answer"])?;
+    if !js.truthy(&closed) {
+        js.set_static(&owner, "closed", &js.boolean(true))?;
+        js.call_static(&mailbox, "close", &[])?;
+        late_chain::leave(js, &owner)?;
+    }
+    if !js.is_undefined(&answer) {
+        // Nobody read this answer yet.
+        js.call_static(&active, "add", &[answer])?;
+    }
     if js.truthy(&js.opt_get_static(&active, "size")?) {
         return js.call_static(&live(js, "Promise")?, "allSettled", &[active]);
     }

@@ -13,6 +13,11 @@ use serde_json::Value;
 )]
 pub enum Decision {
     Accept,
+    Accepted {
+        result: super::protocol::supplied::Supplied,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        undefined_fields: Option<std::sync::Arc<Vec<Vec<String>>>>,
+    },
     Replace {
         #[serde(skip_serializing_if = "Option::is_none")]
         message_text: Option<Vec<String>>,
@@ -31,6 +36,14 @@ impl Decision {
     pub(super) fn apply(self, executed: ToolResult) -> Result<ToolResult, Fault> {
         match self {
             Self::Accept => Ok(executed),
+            Self::Accepted {
+                result,
+                undefined_fields,
+            } => {
+                let mut reviewed = result.reviewed()?;
+                reviewed.undefined_fields = undefined_fields;
+                Ok(reviewed)
+            }
             decision => decision.apply_nested(executed).checked(),
         }
     }
@@ -39,6 +52,7 @@ impl Decision {
     pub(super) fn apply_nested(self, executed: ToolResult) -> ToolResult {
         match self {
             Self::Accept => executed,
+            Self::Accepted { result, .. } => result.nested().accept().map_or(executed, |r| *r),
             Self::Replace {
                 content,
                 meta,
@@ -46,6 +60,9 @@ impl Decision {
             } => {
                 let error = executed.is_error.then(|| failure(&content, None, true, message_text));
                 ToolResult {
+                    invalid: None,
+                    undefined_fields: None,
+                    extra: Default::default(),
                     is_error: executed.is_error,
                     error,
                     content,
@@ -64,6 +81,9 @@ impl Decision {
                 code,
                 message_text,
             } => ToolResult {
+                invalid: None,
+                undefined_fields: None,
+                extra: Default::default(),
                 is_error: true,
                 error: Some(failure(&feedback, code, false, message_text)),
                 content: feedback,
@@ -102,6 +122,7 @@ fn failure(
         "the result was blocked by policy"
     };
     ToolFailure {
+        extra: Default::default(),
         code: code.unwrap_or_else(|| "TOOL_DENIED".to_owned()),
         message: if text.is_empty() {
             fallback.to_owned()

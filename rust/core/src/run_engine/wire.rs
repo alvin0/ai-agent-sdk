@@ -25,44 +25,32 @@ impl Display for WireFault {
 
 impl std::error::Error for WireFault {}
 
-pub struct JsonRun(AgentRun, super::around_detached::Transfers);
+pub struct JsonRun(AgentRun);
 
 impl JsonRun {
     pub fn new(config: &str) -> Result<Self, WireFault> {
-        let config = decode(config)?;
-        Ok(Self(
-            AgentRun::new(config).map_err(WireFault::Run)?,
-            super::around_detached::Transfers::default(),
-        ))
+        AgentRun::new(decode(config)?).map(Self).map_err(WireFault::Run)
     }
 
     pub fn start(&mut self) -> Result<String, WireFault> {
         let step = self.0.start();
-        self.publish(step)
+        publish(step)
     }
 
     pub fn resume(&mut self, completions: &str) -> Result<String, WireFault> {
         let replies = super::session::decode::batch(completions, self.0.model_pending())?;
         let step = self.0.resume(replies);
-        self.publish(step)
+        publish(step)
     }
 
     pub fn abort(&mut self) -> Result<String, WireFault> {
         let step = self.0.abort();
-        self.publish(step)
+        publish(step)
     }
+}
 
-    pub fn take_detached_around(&mut self, id: f64) -> Result<super::Detached, WireFault> {
-        self.1.claim(id)
-    }
-
-    fn publish(&mut self, step: Result<Step, Fault>) -> Result<String, WireFault> {
-        let mut step = step.map_err(WireFault::Run)?;
-        if let Some(ticket) = &mut step.detached_around {
-            self.1.retain(ticket)?;
-        }
-        encode(&step)
-    }
+fn publish(step: Result<Step, Fault>) -> Result<String, WireFault> {
+    encode(&step.map_err(WireFault::Run)?)
 }
 
 pub(super) fn decode<T: DeserializeOwned>(input: &str) -> Result<T, WireFault> {

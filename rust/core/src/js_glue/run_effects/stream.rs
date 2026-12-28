@@ -1,6 +1,7 @@
 //! Stream errors are constructed only on failure. Read live constructors and
 //! Object.assign in the same order as the host, after diagnostic extraction.
 mod delivery;
+mod pending;
 use super::{Js, JsResult};
 
 pub(super) fn rejected<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -45,7 +46,7 @@ pub(super) fn queue<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
     let q = Queue { j, state, events };
     match j.text(&operation).as_deref() {
         Some("read") => q.read(),
-        Some("settle") => q.settle(),
+        Some("settle") => q.settle(!j.is_undefined(&q.get("failure")?)),
         Some("stop") => q.stop(args),
         Some("wait") => {
             if !j.truthy(&j.get_static(&q.events, "attached")?) {
@@ -59,12 +60,22 @@ pub(super) fn queue<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
             q.set("closing", &crate::js_glue::event_buffer::closing(j, &inputs)?)?;
             Ok(j.undefined())
         }
-        Some("notify") => {
+        Some(op @ ("notify" | "pending" | "hold" | "announce")) => {
             let [batch, packet] = j.read_slots(args, ["3", "4"])?;
             if j.truthy(&packet) && j.has(&packet, "eventAdmission")? && j.truthy(&batch) {
                 return j.invoke(&q.get("windows")?, &j.undefined(), &[q.state.clone(), batch, packet]);
             }
-            q.notify(batch)
+            if op == "announce" {
+                q.announce()?;
+                if j.is_undefined(&batch) {
+                    return Ok(j.undefined());
+                }
+                return q.notify(batch);
+            }
+            if op == "notify" {
+                return q.notify(batch);
+            }
+            q.publish_batch(batch, op == "hold")
         }
         op => q.delivery(op, args),
     }
@@ -134,15 +145,19 @@ impl<J: Js> Queue<J> {
         j.call_static(&self.events, "close", &[j.boolean(true)])?;
         self.notify(j.undefined())
     }
-    fn settle(&self) -> JsResult<J> {
+    fn settle(&self, failed: bool) -> JsResult<J> {
         let j = self.j;
+        if j.truthy(&self.get("disposed")?) {
+            return Ok(j.undefined());
+        }
         let result = (|| {
-            if !j.is_undefined(&self.get("failure")?) {
+            if failed {
                 j.call_static(&self.events, "close", &[j.boolean(false)])?;
             }
             let tail = j.call_static(&self.events, "take", &[])?;
             self.set("terminalBatch", &if j.truthy(&tail) { tail } else { j.string("null") })
         })();
+        self.announce()?;
         self.set("disposed", &j.boolean(true))?;
         j.opt_call_labeled(&self.events, ("free", "events.free"), &[])?;
         self.notify(j.undefined())?;

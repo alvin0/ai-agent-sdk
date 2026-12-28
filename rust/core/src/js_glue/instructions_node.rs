@@ -35,7 +35,23 @@ fn config<J: Js>(js: J, hooks: &J::Value, options: J::Value, cwd: J::Value) -> J
     };
     let limit = js.get(&options, "onNestedLimit")?;
     let values = js.object()?;
-    js.copy_except(&values, &options, &["filePathFromTouch", "onNestedLimit"])?;
+    for key in [
+        "id",
+        "cwd",
+        "globalFile",
+        "projectRootMarkers",
+        "fileNames",
+        "perDirectory",
+        "maxBytes",
+        "maxFileBytes",
+        "nested",
+        "maxNestedDirs",
+        "maxTrackedScopes",
+        "intro",
+        "retractionText",
+    ] {
+        js.set_static(&values, key, &js.get_static(&options, key)?)?;
+    }
     let config = policy(js, hooks, "options", js.record(&[("options", values), ("cwd", cwd)])?)?;
     for key in ["fileNames", "projectRootMarkers"] {
         freeze(js, &js.get(&config, key)?)?;

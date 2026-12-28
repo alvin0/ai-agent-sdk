@@ -60,7 +60,9 @@ impl<J: Js> Run<J> {
         let packet = j
             .invoke(&call, &finish, &[self.get("engine")?, stringify(input)?])
             .or_else(|e| j.member_failure(&call, "finishLifecycle.call", e))?;
-        let [publish, conversation] = j.read_slots(&self.state, ["publish", "conversationId"])?;
+        let [publish, conversation, run] = j.read_slots(&self.state, ["publish", "conversationId", "runId"])?;
+        let effect = self.get("effect")?;
+        let ids = j.record_static(&[("conversationId", conversation), ("runId", run)])?;
         if j.is_undefined(&publish) {
             return Ok(j.undefined());
         }
@@ -70,9 +72,8 @@ impl<J: Js> Run<J> {
                 ("hookEventName", j.string("SessionEnd")),
                 ("message", message),
             ])?;
-            if !j.is_undefined(&conversation) {
-                j.extend(&event, &[("conversationId", conversation.clone())])?;
-            }
+            j.copy_defined(&event, &ids, &["conversationId", "runId"])?;
+            j.copy_defined(&event, &effect, &["turn", "step"])?;
             j.invoke(&publish, &j.undefined(), &[event])?;
             Ok(())
         })?;

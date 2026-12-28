@@ -167,7 +167,10 @@ impl<J: Js> Bus<J> {
             ("bytes", bytes),
             ("maxBatchBytes", self.option("maxBatchBytes")?),
             ("maxQueueBytes", self.option("maxQueueBytes")?),
-            ("retain", js.boolean(js.truthy(&js.get(&self.registrations, "length")?))),
+            (
+                "retain",
+                js.boolean(js.truthy(&js.get(&self.registrations(), "length")?)),
+            ),
             ("protected", js.boolean(protected)),
         ])?;
         let bus = Rc::clone(self);
@@ -230,7 +233,7 @@ impl<J: Js> Bus<J> {
     fn insert_entry(&self, state: &Admission<J>) -> JsResult<J> {
         let js = self.js;
         let id = js.function(move |[registration, _, _]| js.get(&js.get(&registration, "exporter")?, "id"))?;
-        let ids = js.call(&self.registrations, "map", &[id])?;
+        let ids = js.call(&self.registrations(), "map", &[id])?;
         let entry = js.record(&[
             ("event", state.event.clone()),
             ("bytes", state.bytes.clone()),
@@ -252,7 +255,7 @@ impl<J: Js> Bus<J> {
         };
         let bus = Rc::clone(self);
         let input = js.record(&[
-            ("exporters", js.get(&self.registrations, "length")?),
+            ("exporters", js.get(&self.registrations(), "length")?),
             ("captured", captured),
         ])?;
         let result = self.with_policy("busStage", input, move |kind, index| {
@@ -299,7 +302,7 @@ impl<J: Js> Bus<J> {
 
     fn stage_one(&self, state: &Stage<J>, index: J::Value) -> JsResult<J> {
         let js = self.js;
-        let registration = self.indexed(&self.registrations, index)?;
+        let registration = self.indexed(&self.registrations(), index)?;
         state.registration.replace(registration.clone());
         let stage = js.get(&js.get(&registration, "exporter")?, "stage")?;
         if js.is_undefined(&stage) {

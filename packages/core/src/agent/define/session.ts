@@ -58,8 +58,7 @@ export class AgentSession {
   imageRetentionStats() { return this.currentHistory.imageRetentionSnapshot() }
   snapshot(): AgentSessionSnapshot { return experimentalSessionSnapshot(this) ?? this.host.snapshot() }
   reset(): void {
-    resetExperimentalSession(this)
-    this.host.reset()
+    resetExperimentalSession(this, () => this.host.reset())
   }
   close(): Promise<void> {
     return closeExperimentalSession(this)?.then(() => this.host.close()) ?? this.host.close()

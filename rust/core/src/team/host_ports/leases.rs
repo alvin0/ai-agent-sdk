@@ -158,7 +158,8 @@ enum Lease {
 
 pub(super) fn admit(input: &Value) -> Result<Value, Fault> {
     let message = match decode::<Lease>(input)? {
-        Lease::Register { previous, generation } if previous >= generation => "Stale member capability",
+        // A run that answers a late message has the generation of the run before it.
+        Lease::Register { previous, generation } if previous > generation => "Stale member capability",
         Lease::Ready { attached: false, .. }
         | Lease::Ready {
             started: Some(true), ..

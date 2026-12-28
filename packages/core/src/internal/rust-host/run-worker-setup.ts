@@ -1,4 +1,5 @@
 import { NOOP_OBSERVATION_PORT } from "../../observation/index.ts"
+import { driveFacts } from "./run-team-capture.ts"
 import { launchFactory } from "./run-worker-factory.ts"
 import { cloneAgent } from "../../agent/define/definition.ts"
 import { AgentSession } from "../../agent/define/session.ts"
@@ -26,7 +27,7 @@ export type ConfiguredWorker = WorkerCapabilities & Extract<WorkerSetupResult, {
 export function workerSetupHost() {
   return {
     AgentSession, cloneAgent, constructingWorkers, workerSetupScope, captureWorkerSession, NOOP_OBSERVATION_PORT,
-    states, sessionDiagnostics, hostError,
+    states, sessionDiagnostics, hostError, driveFacts,
     startFactory(factory: Function, receiver: unknown, request: unknown, signal: AbortSignal) {
       return launchFactory(() => Reflect.apply(factory, receiver, [request]), signal)
     },

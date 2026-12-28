@@ -13,6 +13,8 @@ pub(super) struct Route {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Start {
+    pub(super) caller_tools: Option<Vec<CallerTool>>,
+    pub(super) callback_facts: Option<super::lifecycle::Bindings>,
     pub(super) model_host: Option<ModelHost>,
     #[serde(default, deserialize_with = "super::input::present")]
     pub(super) input: Option<Input>,
@@ -20,7 +22,9 @@ pub(super) struct Start {
     #[serde(skip)]
     pub(super) lifecycle_delivery: Option<engine::lifecycle_hooks::admission::Delivery>,
     pub(super) run_id: String,
+    #[serde(deserialize_with = "engine::trace::label")]
     pub(super) trace_id: String,
+    #[serde(default, deserialize_with = "engine::trace::optional_label")]
     pub(super) report_trace_id: Option<String>,
     #[serde(default)]
     pub(super) structured_output: bool,
@@ -43,12 +47,19 @@ pub(super) struct Start {
     #[serde(default)]
     pub(super) strict_input: engine::model_modality::StrictInput,
     #[serde(default)]
+    pub(super) source_failed: bool,
+    #[serde(default)]
     pub(super) prepare_tool_sources: bool,
     pub(super) session_sources: Option<SourceCapabilities>,
     #[serde(default)]
     pub(super) capture_request_catalog: bool,
     #[serde(default)]
     pub(super) owned_signal: bool,
+    /// Somebody receives the events of the run and can react to them.
+    #[serde(default)]
+    pub(super) listens: bool,
+    /// The caller had aborted before the run began.
+    pub(super) aborted: Option<CutOff>,
     #[serde(default)]
     pub(super) resolve_program_contexts: bool,
     pub(super) programs: Option<engine::program::Config>,
@@ -67,6 +78,8 @@ pub(super) struct MemoryBinding {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Resume {
+    #[serde(skip)]
+    pub(super) registry_changed: bool,
     pub(super) background: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
     pub(super) replies: Vec<Completion>,
     pub(super) estimated_usage: Option<usage_policy::Reply>,
@@ -98,6 +111,12 @@ pub(super) struct ModelTiming {
     pub(super) first_output_ms: Option<f64>,
 }
 
+/// The code of the reason, if it has one.
+#[derive(Deserialize)]
+pub(super) struct CutOff {
+    pub(super) code: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct AbortStep {
@@ -107,13 +126,26 @@ pub(super) struct AbortStep {
     pub(super) provider_sequence: Option<engine::observation::LeaseReceipt>,
     pub(super) message: Option<String>,
     pub(super) code: Option<String>,
+    /// The names of the errors behind the abort.
+    pub(super) cause_types: Option<Vec<String>>,
     #[serde(default)]
     pub(super) teardown_expired: bool,
+    /// The host had performed the effects when the abort came.
+    #[serde(default)]
+    pub(super) performed: bool,
+    /// The callback that the abort waited for threw, so the hooks behind it did not start.
+    #[serde(default)]
+    pub(super) threw: bool,
     #[serde(default)]
     pub(super) sealed: bool,
     #[serde(default)]
     pub(super) before_model_dispatch: bool,
     pub(super) host_failure: Option<HostError>,
+    /// The call whose body ignored the abort.
+    pub(super) deaf_slot: Option<engine::SlotId>,
+    /// The caller had aborted the run before the host failed.
+    #[serde(default)]
+    pub(super) caller_aborted: bool,
     pub(super) tail: Option<engine::turn::StreamTail>,
 }
 
@@ -208,4 +240,10 @@ mod tests {
             assert_eq!(facts.plan(true), (prepare, true, resolve));
         }
     }
+}
+
+#[derive(Deserialize)]
+pub(super) struct CallerTool {
+    pub(super) schema: crate::team::managed_catalog::Schema,
+    pub(super) hosted: bool,
 }

@@ -5,37 +5,46 @@ use super::{Module, quote};
 
 struct Hook {
     name: &'static str,
-    /// A session treats null as no hook.
-    nullable: bool,
+    absent: Absent,
+}
+
+/// Which values of a hook count as no hook.
+#[derive(Clone, Copy)]
+enum Absent {
+    Undefined,
+    /// In a session also null.
+    Null,
+    /// Any false value, such as the one that `enabled && hook` gives.
+    Falsy,
 }
 
 const STEP: Hook = Hook {
     name: "beforeStep",
-    nullable: true,
+    absent: Absent::Null,
 };
 const END: Hook = Hook {
     name: "onTurnEnd",
-    nullable: false,
+    absent: Absent::Undefined,
 };
 const CHECKPOINT: Hook = Hook {
     name: "checkpoint",
-    nullable: false,
+    absent: Absent::Undefined,
 };
 const BATCH: Hook = Hook {
     name: "afterToolBatch",
-    nullable: false,
+    absent: Absent::Undefined,
 };
 const RECOVERY: Hook = Hook {
     name: "onTerminalRecovery",
-    nullable: false,
+    absent: Absent::Undefined,
 };
 const COMPLETION: Hook = Hook {
     name: "beforeCompletion",
-    nullable: true,
+    absent: Absent::Falsy,
 };
 const RETRY: Hook = Hook {
     name: "onRequestError",
-    nullable: false,
+    absent: Absent::Undefined,
 };
 const TURN: &[Hook] = &[STEP, RETRY, CHECKPOINT, BATCH, END, COMPLETION, RECOVERY];
 const SESSION: &[Hook] = &[BATCH, STEP, COMPLETION, RECOVERY, END, CHECKPOINT, RETRY];
@@ -55,18 +64,19 @@ pub(super) fn hooks(m: &mut Module) {
         let snapshot = if external { ", callerSnapshot: boolean" } else { "" };
         m.line(&format!("export function {function}({argument}: {ty}{snapshot}) {{"));
         m.line("  return {");
-        for Hook { name, nullable } in hooks {
+        for Hook { name, absent } in hooks {
             let field = if *name == RECOVERY.name {
                 "terminalRecovery"
             } else {
                 name
             };
-            let absent = if *nullable && !external {
-                "!= null"
-            } else {
-                "!== undefined"
+            let hook = format!("{source}.hooks?.{name}");
+            let present = match absent {
+                Absent::Falsy => format!("Boolean({hook})"),
+                Absent::Null if !external => format!("{hook} != null"),
+                _ => format!("{hook} !== undefined"),
             };
-            m.line(&format!("    {field}: {source}.hooks?.{name} {absent},"));
+            m.line(&format!("    {field}: {present},"));
             if external && *name == CHECKPOINT.name {
                 m.line("    callerSnapshot,");
             }

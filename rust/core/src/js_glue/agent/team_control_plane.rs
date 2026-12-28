@@ -22,7 +22,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResul
         "attach" => team.attach(arg("2")?, arg("3")?),
         "linkAgent" => {
             team.active()?;
-            team.part("roster", "linkAgent", &[arg("2")?])
+            team.link(arg("2")?)
         }
         "detach" => team.detach(arg("2")?),
         "snapshot" => team.part("observation", "snapshot", &[team.member_list()?]),

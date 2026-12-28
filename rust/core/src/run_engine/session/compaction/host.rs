@@ -3,6 +3,7 @@
 use super::{
     CompactionTrigger, Fault, JsonSession, Message, ModelFailure, Request, WireFault, encode, invalid_plan, selection,
 };
+use crate::run_engine::message_id::message_id;
 use crate::{
     js_json_utf16,
     memory::compaction_text::COMPACTION_INSTRUCTION,
@@ -74,7 +75,7 @@ impl SummaryRequest {
                 role: &message.role,
                 source,
                 content: replay.content(message)?,
-                id: format!("{}:replay:{index}", request.id),
+                id: message_id(&request.id, &format!("replay:{index}")),
             });
         }
         items.push(Item::Instruction {
@@ -85,7 +86,7 @@ impl SummaryRequest {
                 format!("{COMPACTION_INSTRUCTION}\n\n{instructions}")
             })],
             role: "user",
-            id: format!("{}:instructions", request.id),
+            id: message_id(&request.id, "instructions"),
         });
         Ok(Self {
             max_tokens: request.generation.as_ref().map(selection::SummaryLimits::maximum),
@@ -144,7 +145,7 @@ impl Routing {
             resolve: provider != &self.provider || model != &self.model,
             reasoning_effort: self.summarization_effort,
             collect: self.trigger != CompactionTrigger::Manual || self.report,
-            collect_cleanup: self.report || self.observed,
+            collect_cleanup: self.trigger != CompactionTrigger::Manual || self.report || self.observed,
             teardown: (
                 format!(
                     "compaction model stream ignored cancellation for more than {}ms",

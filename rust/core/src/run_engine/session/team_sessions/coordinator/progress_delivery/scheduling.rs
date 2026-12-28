@@ -1,9 +1,6 @@
 //! Resolve target identities and validate a new schedule against the retained team.
 use super::{Coordinator, Facts, ManagedFault, RunFault, Stamp, Stop, Targets, WireFault, fault_message};
-use crate::run_engine::{
-    ToolOutcome,
-    session::team_sessions::{coordinator::member_id, progress::request::Request},
-};
+use crate::run_engine::{ToolOutcome, session::team_sessions::progress::request::Request};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -17,11 +14,12 @@ impl Coordinator {
             .into_iter()
             .filter(|name| unique.insert(*name))
             .map(|name| {
-                let id = self.members.lookup(name).ok_or(ManagedFault::Argument {
-                    code: "TEAM_INVALID_PROGRESS_TARGET",
-                    message: "targets must name current managed workers".into(),
-                })?;
-                member_id(id)
+                self.worker_address(name)
+                    .map(|(_, member)| member)
+                    .ok_or(ManagedFault::Argument {
+                        code: "TEAM_INVALID_PROGRESS_TARGET",
+                        message: "targets must name current managed workers".into(),
+                    })
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Targets::Selected(ids))
@@ -55,7 +53,7 @@ impl Coordinator {
             Request::Stop => {
                 let effect = self.progress_driver.state.stop(Stop::Requested);
                 self.progress_driver.publish(stamp, effect);
-                controls::rendered(json!({"scheduled":false}))
+                controls::indented(json!({"scheduled":false}))
             }
             Request::Schedule {
                 interval_ms,
@@ -86,7 +84,7 @@ impl Coordinator {
                     .state
                     .view()
                     .ok_or(WireFault::Run(RunFault::CompletionOrder))?;
-                controls::rendered(json!({
+                controls::indented(json!({
                     "scheduled": view.reason.is_none(), "interval_ms": view.frame.interval_ms,
                     "targets": self.timeline.progress_targets(&view.frame.targets),
                 }))

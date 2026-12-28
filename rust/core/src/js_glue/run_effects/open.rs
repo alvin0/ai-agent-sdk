@@ -103,7 +103,13 @@ impl<J: Js> Open<J> {
 
         let prepared = self.request(&tools, &scope)?;
         self.configure(&tools, has_snapshot, &lifecycle)?;
-        self.save("engine", js.construct(&engine_type, &[])?)?;
+        let engine = self.save("engine", js.construct(&engine_type, &[])?)?;
+        crate::js_glue::caller_store::session(
+            js,
+            &engine,
+            &js.get_static(&self.resources, "history")?,
+            js.undefined(),
+        )?;
         let ids = self.ids()?;
 
         let catalog_host = self.bind_catalog(catalog, &programs, &prepared)?;
@@ -166,6 +172,7 @@ impl<J: Js> Open<J> {
                 ],
             )?,
         )?;
+        crate::js_glue::caller_store::errors(js, &js.get_static(&self.resources, "engine")?, &effects)?;
         js.set_static(command, "modelHost", &js.get_static(&effects, "modelHost")?)?;
         super::engine::channel(js, &self.resources, &self.ports, &self.options)
     }
@@ -190,6 +197,21 @@ pub(super) fn port<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     }
 }
 
+fn refuse<J: Js>(js: J, args: &J::Value, reason: J::Value) -> JsResult<J> {
+    let packet = js.text(&js.get_static(args, "1")?).unwrap_or_default();
+    let Some(start) = crate::tool::grant::snapshot::turn::refusal(&packet) else {
+        return Err(js.throw(reason));
+    };
+    let ports = js.get_static(args, "4")?;
+    let options = js.get_static(args, "2")?;
+    let emit = js.get_static(&ports, "emit")?;
+    js.call_static(
+        &ports,
+        "refuse",
+        &[options, emit, reason, js.parse(js.string(&start.to_string()))?],
+    )
+}
+
 pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let at = |k| js.get_static(args, k);
     let action = js.parse(js.string(&crate::tool::grant::host_admission(
@@ -202,7 +224,8 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         } else {
             "TypeError"
         };
-        return Err(js.error(name, &js.text(&js.get_static(&error, "message")?).unwrap_or_default()));
+        let fault = js.error(name, &js.text(&js.get_static(&error, "message")?).unwrap_or_default());
+        return refuse(js, args, js.caught(fault)?);
     }
     let plan = js.get_static(&js.get_static(&action, "args")?, "0")?;
     let operation = Open {
@@ -226,7 +249,10 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
                 if !js.nullish(&lifecycle) {
                     js.call_static(&lifecycle, "close", &[])?;
                 }
-                js.opt_call(&resource("engine")?, "free", &[])?;
+                crate::js_glue::engine_handles::release(js, &resource("engine")?)?;
+            }
+            if js.truthy(&resource("refused")?) {
+                return refuse(js, args, reason);
             }
             Err(js.throw(reason))
         }

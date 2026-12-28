@@ -89,6 +89,10 @@ impl Correlation {
         &self.trace_id
     }
 
+    pub(super) fn span_id(&self) -> &str {
+        &self.span_id
+    }
+
     pub(super) fn validate(&self, run_id: &str, traceparent: &str) -> bool {
         self.run_id == run_id
             && valid_id(&self.trace_id, 32)

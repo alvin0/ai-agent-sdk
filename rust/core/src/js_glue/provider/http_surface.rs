@@ -19,12 +19,19 @@ pub(super) fn dispatch<J: Js>(js: J, [action, inputs, _]: [J::Value; 3], hooks: 
             Ok(js.undefined())
         }
         "retryAfter" => {
+            let value = input("0")?;
+            if js.is_undefined(&value) {
+                return Err(js.error("TypeError", "Cannot read properties of undefined (reading 'trim')"));
+            }
+            if !matches!(js.type_of(&value), Type::Null | Type::String) {
+                return Err(js.error("TypeError", "value.trim is not a function"));
+            }
             let date = js.global_value("Date")?;
             let effects = js.record_static(&[
                 ("parseDate", js.get_static(&date, "parse")?),
                 ("now", js.get_static(&date, "now")?),
             ])?;
-            let args = [js.string("retryAfter"), js.array(&[input("0")?])?, effects];
+            let args = [js.string("retryAfter"), js.array(&[value])?, effects];
             let value = js.call_static(hooks, "policy", &args)?;
             Ok(if js.nullish(&value) { js.undefined() } else { value })
         }
@@ -37,17 +44,28 @@ pub(super) fn dispatch<J: Js>(js: J, [action, inputs, _]: [J::Value; 3], hooks: 
             let args = [js.string(&action), js.array(&[value, input("1")?])?];
             js.call_static(hooks, "policy", &args)
         }
-        "parseErrorBody" => {
-            let args = [js.string("parseErrorBody"), js.array(&[input("0")?])?];
-            let parsed = js.call_static(hooks, "policy", &args)?;
-            let mut message = js.get_static(&parsed, "message")?;
-            if js.nullish(&message) {
-                message = js.undefined();
-            }
-            js.record_static(&[("message", message), ("detail", js.get_static(&parsed, "detail")?)])
-        }
+        "parseErrorBody" => parse_error_body(js, input("0")?, hooks),
         _ => super::http_surface_io::dispatch(js, &action, &inputs, hooks),
     }
+}
+
+fn parse_error_body<J: Js>(js: J, raw: J::Value, hooks: &J::Value) -> JsResult<J> {
+    if js.is_undefined(&raw) {
+        return Err(js.error("TypeError", "Cannot read properties of undefined (reading 'slice')"));
+    }
+    if js.type_of(&raw) != Type::String
+        && let Err(error) = js.parse(raw.clone())
+    {
+        js.caught(error)?;
+        return Err(js.error("TypeError", "raw.slice is not a function"));
+    }
+    let args = [js.string("parseErrorBody"), js.array(&[raw])?];
+    let parsed = js.call_static(hooks, "policy", &args)?;
+    let mut message = js.get_static(&parsed, "message")?;
+    if js.nullish(&message) {
+        message = js.undefined();
+    }
+    js.record_static(&[("message", message), ("detail", js.get_static(&parsed, "detail")?)])
 }
 
 fn layer<J: Js>(js: J, headers: J::Value) -> JsResult<J> {
@@ -121,7 +139,11 @@ pub(super) fn marker_of<J: Js>(js: J, translate: &J::Value, hooks: &J::Value) ->
 
 fn request_id<J: Js>(js: J, headers: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let get = bind_callback(js, headers, move |[headers, name, _]| {
-        js.call_static(&headers, "get", &[name])
+        let value = js.call_static(&headers, "get", &[name])?;
+        if js.is_undefined(&value) {
+            return Err(js.error("TypeError", "Cannot read properties of undefined (reading 'length')"));
+        }
+        Ok(value)
     })?;
     let args = [
         js.string("requestId"),

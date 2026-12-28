@@ -2,7 +2,7 @@ mod open;
 mod plugin;
 mod transaction;
 
-use super::{Js, JsResult, Type, promise::Deferred};
+use super::{Js, JsResult, Type, callback::callback_with, promise::Deferred};
 use crate::observability::companion;
 use serde_json::Value;
 
@@ -128,14 +128,16 @@ fn request_value<J: Js>(js: J, request: J::Value) -> JsResult<J> {
         resolve,
         reject,
     } = Deferred::new(js)?;
-    let borrowed = request.clone();
-    let success = js.function(move |_| {
+    let success = callback_with(js, &js.array(&[request.clone(), resolve])?, |js, pair, _| {
+        let borrowed = js.get(&pair, "0")?;
+        let resolve = js.get(&pair, "1")?;
         clear_handlers(js, &borrowed, &["onsuccess", "onerror"])?;
         js.invoke(&resolve, &js.undefined(), &[js.get(&borrowed, "result")?])
     })?;
-    let borrowed = request.clone();
     let reject_error = reject.clone();
-    let failure = js.function(move |_| {
+    let failure = callback_with(js, &js.array(&[request.clone(), reject])?, |js, pair, _| {
+        let borrowed = js.get(&pair, "0")?;
+        let reject = js.get(&pair, "1")?;
         clear_handlers(js, &borrowed, &["onsuccess", "onerror"])?;
         let error = error_from(js, &borrowed, || {
             js.new_instance("Error", &[js.string("IndexedDB request failed")])
@@ -155,14 +157,16 @@ fn transaction_done<J: Js>(js: J, transaction: J::Value) -> JsResult<J> {
         resolve,
         reject,
     } = Deferred::new(js)?;
-    let handle = transaction.clone();
-    let complete = js.function(move |_| {
+    let complete = callback_with(js, &js.array(&[transaction.clone(), resolve])?, |js, pair, _| {
+        let handle = js.get(&pair, "0")?;
+        let resolve = js.get(&pair, "1")?;
         clear_handlers(js, &handle, &["oncomplete", "onabort", "onerror"])?;
         js.invoke(&resolve, &js.undefined(), &[])
     })?;
-    let handle = transaction.clone();
     let reject_error = reject.clone();
-    let abort = js.function(move |_| {
+    let abort = callback_with(js, &js.array(&[transaction.clone(), reject])?, |js, pair, _| {
+        let handle = js.get(&pair, "0")?;
+        let reject = js.get(&pair, "1")?;
         clear_handlers(js, &handle, &["oncomplete", "onabort", "onerror"])?;
         let error = error_from(js, &handle, || {
             js.new_instance(

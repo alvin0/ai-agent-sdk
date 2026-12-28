@@ -173,6 +173,9 @@ impl<J: Js> Generation<'_, J> {
         let Self { js, hooks, options, .. } = *self;
         let api = js.get(options, "api")?;
         let models = js.get(options, "models")?;
+        if !js.nullish(&models) && !super::super::values::is_array(js, &models)? {
+            return Err(js.error("TypeError", "models?.some is not a function"));
+        }
         let input = json_value(js, js.array(&[api, js.opt_get_static(&models, "length")?])?)?;
         let routes = resolve(
             js,

@@ -72,6 +72,7 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let request = at("3")?;
     let parent = at("4")?;
     let ports = at("5")?;
+    js.call_static(&ports, "deepFreeze", std::slice::from_ref(&report))?;
     let controller = js.new_instance("AbortController", &[])?;
     let scope = js.call_static(&ports, "runAbortScope", &[controller.clone(), parent.clone()])?;
     let mut signal = js.get_static(&scope, "signal")?;
@@ -120,4 +121,18 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     };
     close(js, &state)?;
     result
+}
+
+pub(super) fn estimate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let at = |k| js.get_static(args, k);
+    let policy = js.opt_get_static(&at("1")?, "usagePolicy")?;
+    let estimator = js.opt_get_static(&policy, "estimator")?;
+    let request = js.get_static(&at("2")?, "lastRequest")?;
+    if js.is_undefined(&estimator) || js.is_undefined(&request) {
+        return Err(js.error("Error", "Missing usage estimator or model request capability"));
+    }
+    start(
+        js,
+        &js.array(&[js.undefined(), estimator, at("3")?, request, at("4")?, at("5")?])?,
+    )
 }

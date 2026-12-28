@@ -33,15 +33,13 @@ impl<J: Js> Live<J> {
                 &[surface.clone(), js.string("messageByteLimit"), limit],
             )?;
         }
-        self.put("surface", surface)?;
-        let base = js.record_static(&[
-            ("dispose", js.get_static(actions, "dispose")?),
-            ("snapshot", js.get_static(actions, "snapshot")?),
-            ("live", self.state.clone()),
-        ])?;
+        self.host("ownMethods", &[self.state.clone(), surface.clone(), binding])?;
+        let snapshot = self.public_methods(&surface, actions)?;
+        let base = js.record_static(&[("snapshot", snapshot), ("live", self.state.clone())])?;
         let commands = self.callbacks(
             "commands",
             &[
+                ("dispose", Self::dispose),
                 ("closeWorker", Self::close_worker),
                 ("consolidateMemory", Self::consolidate),
                 ("whenQuiet", Self::quiet),
@@ -78,8 +76,13 @@ impl<J: Js> Live<J> {
     }
     fn view(&self, key: &'static str) -> JsResult<J> {
         let js = self.team.js;
-        let packet = if !js.is_undefined(&self.get("terminal")?) {
-            js.get_static(&self.get("binding")?, "emptyView")?
+        let terminal = self.get("terminal")?;
+        let packet = if !js.is_undefined(&terminal) {
+            match key {
+                "workersView" => js.get_static(&terminal, "workers")?,
+                "messagesView" => js.get_static(&js.get_static(&terminal, "views")?, "messages")?,
+                _ => js.get_static(&js.get_static(&terminal, "views")?, "members")?,
+            }
         } else {
             match key {
                 "workersView" => self.method("team", "workers", &[])?,
@@ -87,6 +90,11 @@ impl<J: Js> Live<J> {
                 _ => self.method("engine", "membersView", &[self.method("linked", "activity", &[])?])?,
             }
         };
+        if key == "membersView" && !js.is_undefined(&self.get("userPending")?) {
+            let rows = js.parse(packet)?;
+            self.pending_view(&rows)?;
+            return self.team.host("freezePacket", &[rows]);
+        }
         self.team.host(key, &[packet])
     }
     fn workers(&self, _: &[J::Value]) -> JsResult<J> {
@@ -104,12 +112,16 @@ impl<J: Js> Live<J> {
         let terminal = self.get("terminal")?;
         if js.is_undefined(&terminal) {
             let packet = self.method("team", "timelineSnapshot", &[stamp])?;
-            return self.team.host("freezePacket", &[js.parse(packet)?]);
+            let view = js.parse(packet)?;
+            if !js.is_undefined(&self.get("userPending")?) {
+                self.pending_view(&js.get_static(&view, "members")?)?;
+            }
+            return self.team.host("freezePacket", &[view]);
         }
         self.team.host(
             "timelineView",
             &[
-                js.get_static(&terminal, "timeline")?,
+                js.get_static(&js.get_static(&terminal, "views")?, "timeline")?,
                 js.get_static(&terminal, "rejection")?,
                 self.get("opened")?,
                 stamp,
@@ -153,6 +165,7 @@ impl<J: Js> Live<J> {
                 ],
             )?;
         }
+        self.method("team", "detachWorker", std::slice::from_ref(&member))?;
         self.forget(std::slice::from_ref(&member))?;
         self.method("team", "remove", &[member])?;
         Ok(js.undefined())
@@ -173,11 +186,23 @@ impl<J: Js> super::Team<J> {
         let key = std::slice::from_ref(team);
         let sessions = self.map("attachments", "get", key)?;
         if !js.is_undefined(&sessions) {
+            self.check_lead(team)?;
             self.migrate(&sessions, actions)?;
             self.map("attachments", "delete", key)?;
         }
         self.map("pending", "delete", key)?;
         self.map("receivers", "set", &[team.clone(), actions.clone()])
+    }
+    fn check_lead(&self, team: &J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let roster = js.get_static(team, "roster")?;
+        for member in js.elements(&js.call_static(&roster, "members", &[])?)? {
+            if js.equal(&js.get_static(&member, "role")?, &js.string("lead")) {
+                let id = js.text(&js.get_static(team, "id")?).unwrap_or_default();
+                return Err(js.error("Error", &format!("A2A team '{id}' already has a lead")));
+            }
+        }
+        Ok(())
     }
     fn migrate(&self, sessions: &J::Value, actions: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
@@ -188,6 +213,13 @@ impl<J: Js> super::Team<J> {
                 break;
             }
             let pair = js.get_static(&row, "value")?;
+            let link = js.get_static(&pair, "link")?;
+            if !js.is_undefined(&link) {
+                let release = js.call_static(actions, "linkAgent", &[link, js.boolean(true)])?;
+                js.call_static(&pair, "release", &[])?;
+                js.set_static(&pair, "release", &release)?;
+                continue;
+            }
             js.call_static(
                 actions,
                 "attach",

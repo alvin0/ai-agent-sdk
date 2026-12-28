@@ -57,6 +57,15 @@ impl Reserve {
     }
 }
 
+/// What the tokens that are left do not cover.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Shortage {
+    /// The reserve that the final report needs.
+    pub(super) report: bool,
+    /// Another request as costly as the costliest one so far.
+    pub(super) next_request: bool,
+}
+
 pub(super) struct TokenBudget {
     maximum: Limit,
     policy: MissingUsage,
@@ -85,7 +94,14 @@ impl TokenBudget {
         self
     }
 
-    pub(super) fn reserve_reached(&self) -> bool {
+    pub(super) fn shortage(&self) -> Shortage {
+        Shortage {
+            report: self.reserve_reached(),
+            next_request: self.total > MISSING && self.total + self.costliest > self.maximum.0,
+        }
+    }
+
+    fn reserve_reached(&self) -> bool {
         self.stopped.is_none()
             && self.reserve.is_some_and(|configured| {
                 let reserve = configured

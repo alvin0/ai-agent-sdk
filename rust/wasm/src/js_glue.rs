@@ -3,6 +3,8 @@ mod primordials;
 use primordials::builtin;
 mod property;
 mod record;
+#[cfg(target_arch = "wasm32")]
+mod settlement;
 use ai_agent_sdk_core::js_glue::{EntryCache, Js, JsResult, SharedKey, Type};
 #[cfg(feature = "sdk-runtime")]
 pub(super) use exports::{iterate_owned_rust_task, run_owned_rust_task};
@@ -206,6 +208,11 @@ impl Js for Web {
     fn call_static(self, target: &Value, key: &'static str, args: &[Value]) -> JsResult<Self> {
         let method = self.get_static(target, key)?;
         self.invoke(&method, target, args)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn observe_once(self, value: Value, resume: impl FnOnce(JsResult<Self>) + 'static) -> JsResult<Self, ()> {
+        settlement::observe(value, resume)
     }
 
     fn observe_promise(self, value: Value, [fulfilled, rejected]: [Value; 2]) -> JsResult<Self, ()> {

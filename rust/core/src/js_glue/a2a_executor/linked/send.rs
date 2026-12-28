@@ -100,8 +100,7 @@ impl<J: Js> Link<J> {
             let input = [request, options, signal];
             let wire = scope.wait_result(self.send_unary(input)).await?;
             self.check_bytes(&wire, "maxTransportBytes", "A2A transport response exceeds the ")?;
-            let normalized = policy(js, "normalizeResult", &[wire])?;
-            return js.call(&js.global_value("Object")?, "freeze", &[normalized]);
+            return normalize_reply(js, wire);
         }
         let operation = start_operation(js, &self.hooks, logger, "stream")?;
         let stream = self.send_stream(request, options);
@@ -219,4 +218,16 @@ impl<J: Js> Link<J> {
         }
         Ok(())
     }
+}
+
+fn normalize_reply<J: Js>(js: J, wire: J::Value) -> JsResult<J> {
+    if js.nullish(&wire) {
+        let kind = if js.is_undefined(&wire) { "undefined" } else { "null" };
+        return Err(js.error(
+            "TypeError",
+            &format!("Cannot use 'in' operator to search for 'messageId' in {kind}"),
+        ));
+    }
+    let normalized = policy(js, "normalizeResult", &[wire])?;
+    js.call(&js.global_value("Object")?, "freeze", &[normalized])
 }

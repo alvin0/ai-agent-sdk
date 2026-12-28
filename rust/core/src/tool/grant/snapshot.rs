@@ -275,9 +275,12 @@ mod tests {
             let limits = json!({"maxTotalTokens":1,"finalReportReserveTokens":1});
             admit(&json!({"purpose":"Agent","nodes":[[null,null,options],[null,null,limits]]}).to_string())
         };
-        assert!(check(json!({"bounds":[1]})).contains("Invalid agent"));
-        assert!(check(json!({"mode":"deep-human-in-loop"})).contains("Invalid agent"));
+        assert!(check(json!({"bounds":[1]})).contains("below maxTotalTokens"));
+        assert!(check(json!({"mode":"deep-human-in-loop"})).contains("requires a UserInputBroker"));
+        assert!(check(json!({"mode":"fast"})).contains("unsupported agent mode"));
         assert!(check(json!({"modelTimeoutMs":0})).contains("RangeError"));
-        assert!(check(json!({"maxTurns":1})).contains("overrideBounds"));
+        assert!(check(json!({"modelTimeoutMs":1500.5})).contains("\"totalMs\":1500"));
+        assert!(check(json!({"maxTurns":0})).contains("maxTurns must be"));
+        assert!(check(json!({"maxTurns":1, "note":"mine"})).contains("\"maxTurns\":1"));
     }
 }

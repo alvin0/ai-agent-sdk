@@ -1,6 +1,7 @@
 //! Timers are issued only alongside a user hook effect.
 use crate::run_engine::{Effect, EffectId, TerminalHook};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(try_from = "RawLimits")]
@@ -37,7 +38,7 @@ impl TryFrom<RawLimits> for Limits {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Timing {
     id: EffectId,
-    name: &'static str,
+    name: Cow<'static, str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     timeout_ms: Option<u32>,
     teardown_ms: u64,
@@ -47,6 +48,7 @@ impl Limits {
     pub(super) fn for_effects(self, effects: &[Effect]) -> Option<Timing> {
         let [effect] = effects else { return None };
         let (id, name) = match effect {
+            Effect::ResolveContext { id, request } => return Some(self.timing(*id, request.name.to_string())),
             Effect::BeforeStep { id, .. } => (id, "beforeStep"),
             Effect::RequestError { id, .. } => (id, "onRequestError"),
             Effect::CheckpointModel { id, .. } | Effect::CheckpointTool { id, .. } => (id, "checkpoint"),
@@ -64,11 +66,15 @@ impl Limits {
             } => (id, "onTurnEnd"),
             _ => return None,
         };
-        Some(Timing {
-            id: *id,
-            name,
+        Some(self.timing(*id, name))
+    }
+
+    fn timing(self, id: EffectId, name: impl Into<Cow<'static, str>>) -> Timing {
+        Timing {
+            id,
+            name: name.into(),
             timeout_ms: self.timeout_ms,
             teardown_ms: self.teardown_ms,
-        })
+        }
     }
 }

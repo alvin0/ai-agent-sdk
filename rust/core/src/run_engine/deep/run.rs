@@ -1,6 +1,6 @@
 //! Keep run-local completion control and its tool-batch eligibility in Rust.
 use super::{Call, Deep, Generation, Mode, Submission};
-use crate::run_engine::{AgentRun, Fault, Phase, ToolCall, ToolOutcome, protocol::ToolFailure};
+use crate::run_engine::{AgentRun, Fault, Phase, ToolCall, ToolOutcome, ToolResult, protocol::ToolFailure};
 use serde_json::Value;
 
 enum LeadState {
@@ -12,12 +12,14 @@ pub(in crate::run_engine) struct Run {
     pub(super) gate: Deep,
     pub(super) generation: Generation,
     pub(super) request_generation: Generation,
-    pub(super) draft_id: Option<String>,
+    /// The last answer that the reader has seen.
+    pub(super) shown: Option<String>,
     pub(super) marker_reply: bool,
+    /// The person left a question. The run then ends with the answer that it has.
+    pub(in crate::run_engine) left: bool,
     lead: LeadState,
     can_submit: bool,
     queued_steering: bool,
-    pub(super) finalization: Option<super::finalization::Window>,
     pub(in crate::run_engine) clarification: Option<super::clarification::Request>,
 }
 
@@ -43,31 +45,37 @@ impl Run {
                 lead: LeadState::Ready,
                 can_submit: false,
                 queued_steering: false,
-                finalization: None,
                 clarification: None,
-                draft_id: None,
+                shown: None,
                 marker_reply: false,
+                left: false,
             })
         })
     }
 
     pub(in crate::run_engine) fn answered_clarification(&mut self) {
         self.gate.answered_clarification();
-        self.draft_id = None;
     }
 
     pub(in crate::run_engine) fn completion(&self) -> Option<&Submission> {
         self.gate.completion()
     }
 
+    /// Whether the answer of the run passed its self-check.
+    pub(in crate::run_engine) fn confirmed(&self) -> bool {
+        self.completion().is_some() && !self.left
+    }
+
     pub(in crate::run_engine) fn steer(&mut self) -> Result<(), Fault> {
         self.generation.0 = self.generation.0.checked_add(1).ok_or(Fault::IdExhausted)?;
         self.gate.steering(self.generation);
-        if self.gate.draft.is_none() {
-            self.draft_id = None;
-        }
         Ok(())
     }
+}
+
+fn accepts(result: &ToolResult) -> bool {
+    let accepted = result.value.as_ref().and_then(|value| value.get("accepted"));
+    !result.is_error && accepted.and_then(Value::as_bool) == Some(true)
 }
 
 pub(in crate::run_engine) fn changes_objective(message: &crate::model::Message) -> bool {
@@ -141,9 +149,17 @@ impl AgentRun {
         }
     }
 
-    pub(in crate::run_engine) fn complete_deep_tool(&mut self, call: &ToolCall, admitted: bool) {
+    pub(in crate::run_engine) fn complete_deep_tool(
+        &mut self,
+        (call, admitted): (&ToolCall, bool),
+        result: &ToolResult,
+    ) {
         if let Some(run) = &mut self.deep {
             let name = call.tool_name.as_str();
+            // A hook behind the submission can still refuse it.
+            if name == super::SUBMIT && !accepts(result) {
+                run.gate.refuse_submission();
+            }
             run.gate.tool_completed(
                 Call {
                     name,
@@ -154,14 +170,11 @@ impl AgentRun {
         }
     }
 
-    pub(in crate::run_engine) fn execute_self_check(&mut self, raw: &str) -> Result<ToolOutcome, Fault> {
+    pub(in crate::run_engine) fn execute_self_check(&mut self, input: Value) -> Result<ToolOutcome, Fault> {
         let run = self.deep.as_mut().ok_or(Fault::InvalidConfig)?;
-        let output = crate::run_engine::wire::decode::<Value>(raw)
-            .map_err(|_| "submit_result arguments must be valid JSON")
-            .and_then(|input| {
-                run.gate
-                    .admitted_submission(input, run.can_submit, run.request_generation)
-            });
+        let output = run
+            .gate
+            .admitted_submission(input, run.can_submit, run.request_generation);
         let result = match output {
             Ok(value) => ToolOutcome {
                 admitted: true,
@@ -170,8 +183,9 @@ impl AgentRun {
             },
             Err(message) => ToolOutcome {
                 error: Some(ToolFailure {
+                    extra: Default::default(),
                     code: "INVALID_ARGUMENTS".into(),
-                    message: message.into(),
+                    message: format!("invalid arguments: {message}"),
                 }),
                 ..ToolOutcome::default()
             },

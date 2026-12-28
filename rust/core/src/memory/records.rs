@@ -1,5 +1,5 @@
 //! Durable memory transactions. Records remain in opaque host slots while Rust orders admission.
-mod validation;
+pub(crate) mod validation;
 
 use crate::{
     io::bridge::policy::{Effect, Fault},

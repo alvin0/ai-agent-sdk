@@ -2,6 +2,7 @@
 use super::{Checkpoint, CompactionStatus, HistoryEvent, Message, Operation, Write};
 use crate::model::ContentBlock;
 use crate::model::ExtraFields;
+use crate::run_engine::message_id::message_id;
 use serde_json::json;
 
 impl Checkpoint {
@@ -64,7 +65,7 @@ pub(super) fn checkpoint_message(id: &str, summary: &str) -> std::sync::Arc<Mess
                 "source".into(),
                 json!({"kind":"app", "producer":format!("agent-compaction:{id}")}),
             ),
-            ("id".into(), json!(format!("{id}:checkpoint"))),
+            ("id".into(), json!(message_id(id, "checkpoint"))),
         ]),
     })
 }

@@ -123,6 +123,7 @@ impl<J: Js> ModelStream<J> {
         let symbol = js.iterator_key(true)?;
         let method = js.call_static(&js.global_value("Reflect")?, "get", &[source.clone(), symbol])?;
         js.invoke(&method, &source, &[])
+            .or_else(|error| js.member_failure(&method, "o.dispatch(...)[Symbol.asyncIterator]", error))
     }
 
     fn summary_replay(&self, options: &J::Value) -> JsResult<J, bool> {

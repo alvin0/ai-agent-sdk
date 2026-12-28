@@ -25,7 +25,8 @@ impl<J: Js> Flow<J> {
             Ok(_) => result,
             Err(e) => self.worker_failure(&cell, e),
         };
-        js.opt_call(&js.get_static(&cell, "data")?, "free", &[])?;
+        self.publish_history(&cell)?;
+        crate::js_glue::engine_handles::release(js, &js.get_static(&cell, "data")?)?;
         if !js.nullish(&visitor) {
             js.call_static(&visitor, "dispose", &[])?;
         }
@@ -91,19 +92,7 @@ impl<J: Js> Flow<J> {
         let has = |key| js.get_static(&run.slots, key).map(|value| !js.is_undefined(&value));
         let facts = [has("discoverSkills")?, has("prepareToolSources")?, has("programHost")?];
         let sources = crate::js_glue::run_effects::sources(js, facts, &r.callable)?;
-        let observation = if js.is_undefined(&run.observation) {
-            js.undefined()
-        } else {
-            self.h(
-                "observationStart",
-                &[
-                    run.observation.clone(),
-                    js.get_static(&js.get_static(&w.owner, "options")?, "observationResource")?,
-                    js.get_static(&w.member, "agentId")?,
-                    js.get_static(&w.member, "conversationId")?,
-                ],
-            )?
-        };
+        let observation = self.worker_observation(w, run)?;
         let stamp = js.call_static(&run.effects, "stamp", &[])?;
         let (span, trace) = if js.is_undefined(&w.visitor) {
             (js.undefined(), js.undefined())
@@ -130,7 +119,12 @@ impl<J: Js> Flow<J> {
             ])?
         };
         js.record_static(&[
+            (
+                "callerTools",
+                js.opt_get_static(&js.get_static(&w.transport, "caller")?, "schemas")?,
+            ),
             ("modelHost", model),
+            ("requestLimit", self.worker_limit(&w.driver, &r.request)?),
             ("programs", run.programs.clone()),
             ("sessionSources", sources),
             ("observation", observation),
@@ -140,6 +134,7 @@ impl<J: Js> Flow<J> {
             ("reportTraceId", js.get_static(&r.ids, "reportTraceId")?),
             ("stamp", stamp),
             ("spanId", span),
+            ("listens", js.boolean(!js.is_undefined(&w.visitor))),
             ("traceDetails", trace),
             ("lifecycle", lifecycle),
             ("structuredOutput", js.get_static(&w.driver, "structured")?),
@@ -153,7 +148,7 @@ impl<J: Js> Flow<J> {
             let visitor = js.get_static(c, "visitor")?;
             if !js.nullish(&visitor) {
                 let notify = js.get_static(&visitor, "notify")?;
-                js.invoke(&notify, &visitor, &[js.get_static(&packet, "events")?])?;
+                js.invoke(&notify, &visitor, &[js.get_static(&packet, "events")?, packet])?;
             }
         }
         Ok(js.undefined())
@@ -176,11 +171,14 @@ impl<J: Js> Flow<J> {
             let errors = js.get_static(&js.get_static(c, "effects")?, "errors")?;
             return Err(js.throw(failure::error(js, &self.host, [&found, &response, &errors])?));
         }
-        if let Err(e) = js.call_labeled(
-            &js.get_static(c, "signal")?,
-            ("throwIfAborted", "signal.throwIfAborted"),
-            &[],
-        ) {
+        let signal = js.get_static(c, "signal")?;
+        if let Err(e) = js.call_labeled(&signal, ("throwIfAborted", "signal.throwIfAborted"), &[]) {
+            let hooked = js.truthy(&js.get_static(&result, "hookAborted")?);
+            let e = if hooked {
+                js.throw(failure::aborted(js, &self.host, [&result, &signal])?)
+            } else {
+                e
+            };
             return self.worker_failure(c, e);
         }
         Ok(response)
@@ -193,5 +191,25 @@ impl<J: Js> Flow<J> {
         let cause = js.caught(e)?;
         let report = js.get_static(&js.get_static(c, "response")?, "report")?;
         Err(js.throw(failure::reported(js, &self.host, cause, report)?))
+    }
+}
+
+impl<J: Js> Flow<J> {
+    fn worker_observation(&self, w: &Worker<J::Value>, run: &Run<J::Value>) -> JsResult<J> {
+        let js = self.js;
+        let observation = if js.is_undefined(&run.observation) {
+            js.undefined()
+        } else {
+            self.h(
+                "observationStart",
+                &[
+                    run.observation.clone(),
+                    js.get_static(&js.get_static(&w.owner, "options")?, "observationResource")?,
+                    js.get_static(&w.member, "agentId")?,
+                    js.get_static(&w.member, "conversationId")?,
+                ],
+            )?
+        };
+        Ok(observation)
     }
 }

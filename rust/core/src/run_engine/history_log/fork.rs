@@ -1,10 +1,13 @@
 //! Incrementally retain the last prefix with no outstanding tool result.
 use super::{HistoryEvent, HistoryLog, Row, WireFault, Write};
-use std::collections::HashSet;
+use crate::run_engine::injected::Queue;
+use std::{collections::HashSet, sync::Arc};
 
 #[derive(Default)]
 pub(super) struct CompletedPrefix {
     through: u32,
+    /// The rows that a fork took from another log.
+    inherited: usize,
     pending: HashSet<String>,
 }
 
@@ -46,6 +49,33 @@ impl CompletedPrefix {
 }
 
 impl HistoryLog {
+    /// The first request of a person, as its last rewrite has it.
+    pub(in crate::run_engine) fn first_request(&self) -> Option<&crate::model::Message> {
+        let mut found = None;
+        for row in self.entries.rows() {
+            let HistoryEvent::User { message } = &row.event else {
+                continue;
+            };
+            if super::human_input(message) && found.is_none_or(|(seq, _)| row.surface_op.rewrites() == Some(seq)) {
+                found = Some((row.seq, message));
+            }
+        }
+        found.map(|(_, message): (_, &Arc<crate::model::Message>)| message.as_ref())
+    }
+
+    /// Go on where this conversation is now. A message that waits for the end of a tool call comes too late.
+    pub(in crate::run_engine) fn inherit(&mut self, source: &Self, waiting: &Queue) -> Result<(), WireFault> {
+        self.inherit_completed(source)?;
+        if source.completed.through as usize == source.entries.rows().len() {
+            let input = |message: &Arc<crate::model::Message>| HistoryEvent::User {
+                message: Arc::clone(message),
+            };
+            self.append(waiting.entries().iter().map(input).collect())?;
+            self.completed.inherited = self.entries.rows().len();
+        }
+        Ok(())
+    }
+
     pub(in crate::run_engine) fn inherit_completed(&mut self, source: &Self) -> Result<(), WireFault> {
         let replay = source
             .entries
@@ -60,6 +90,17 @@ impl HistoryLog {
             })
             .collect();
         self.append_rows(writes, (false, None), super::transactions::Origin::Replay(replay))?;
+        self.completed.inherited = self.entries.rows().len();
         Ok(())
+    }
+
+    /// The messages that a forked worker received itself before its start.
+    pub(in crate::run_engine) fn received(&self) -> Vec<Arc<crate::model::Message>> {
+        let rows = self.entries.rows().iter().skip(self.completed.inherited);
+        rows.filter_map(|row| match &row.event {
+            HistoryEvent::User { message } => Some(Arc::clone(message)),
+            _ => None,
+        })
+        .collect()
     }
 }

@@ -32,10 +32,12 @@ fn attach_indexes<J: Js>(js: J, warning: J::Value, indexes: &J::Value) -> JsResu
     if js.numeric(&js.get(indexes, "length")?).unwrap_or_default() == 0.0 {
         return freeze(js, warning);
     }
-    let attached = js.object()?;
-    js.spread(&attached, warning)?;
     let copy = js.call(&js.global_value("Array")?, "from", std::slice::from_ref(indexes))?;
-    js.set(&attached, "itemIndexes", &freeze(js, copy)?)?;
+    let attached = js.record(&[
+        ("code", js.get(&warning, "code")?),
+        ("itemIndexes", freeze(js, copy)?),
+        ("message", js.get(&warning, "message")?),
+    ])?;
     freeze(js, attached)
 }
 

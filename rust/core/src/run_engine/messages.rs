@@ -102,16 +102,6 @@ impl Messages {
         }
     }
 
-    pub(super) fn append(&mut self, messages: &mut Vec<Arc<Message>>) {
-        if !messages.is_empty() {
-            if self.2.is_some() {
-                self.deref_mut().append(messages);
-            } else {
-                Arc::make_mut(&mut self.0).append(messages);
-            }
-        }
-    }
-
     pub(super) fn publish(&mut self, effects: &mut [super::Effect]) {
         if let [super::Effect::CheckpointModel { .. }] = effects {
             self.1 = self.1.map(|_| 0);

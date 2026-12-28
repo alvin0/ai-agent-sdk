@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::form_urlencoded;
 
-const USER_INFO_URL: &str = "https://www.googleapis.com/oauth2/v1/userinfo?alt=json";
+pub(crate) const USER_INFO_URL: &str = "https://www.googleapis.com/oauth2/v1/userinfo?alt=json";
 
 fn client_id(options: &Value) -> Result<&str, Fault> {
     if raw_text(options, "clientId").is_none_or(|id| super::trim(id).is_empty()) {

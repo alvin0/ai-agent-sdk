@@ -28,7 +28,7 @@ mod catalog;
 mod command;
 mod drive;
 mod entry;
-mod failure;
+pub(in crate::js_glue) mod failure;
 mod finish;
 mod join;
 mod launch;
@@ -42,6 +42,7 @@ mod projection;
 mod share;
 mod skills;
 mod storage;
+pub(in crate::js_glue) use storage::refused_entry;
 mod stream;
 mod tools;
 
@@ -68,9 +69,10 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "options" | "inputs" | "memberSnapshot" | "limits" | "retain" | "invocation" => {
             flow.entry(&method, owner, args)
         }
-        "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "reset" | "cancel" | "close" => {
+        "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "cancel" | "close" => {
             flow.lease(&method, owner, (a, b))
         }
+        "reset" => flow.reset(&owner, &a),
         "profileFacts" => flow.profile_facts(&owner, &a),
         "profile" => flow.resolve_profile(&owner),
         "member" => flow.member(owner, args),
@@ -91,14 +93,8 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "select" => flow.select(a, &owner),
         "hooks" => js.opt_get_static(&flow.state(&owner)?, "lifecycle"),
         "inherit" => inherited_tools(js, &flow.host, &owner),
-        "surface" => {
-            let [schemas, count, model] = flow.surface(&owner, &flow.profile(&owner)?, (&a, b))?;
-            js.record_static(&[
-                ("schemas", schemas),
-                ("staticSchemaCount", count),
-                ("modelTools", model),
-            ])
-        }
+        "surface" => flow.surface_packet(&owner, (&a, b)),
+        "stores" => flow.stores(&owner, a, b),
         "capture" => flow.capture(&owner, a),
         "attach" => flow.attach(&owner, a),
         "restore" => flow.restore(owner, a, b),
@@ -121,6 +117,14 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
 }
 
 impl<J: Js> Flow<J> {
+    fn surface_packet(&self, owner: &J::Value, args: (&J::Value, J::Value)) -> JsResult<J> {
+        let [schemas, count, model] = self.surface(owner, &self.profile(owner)?, args)?;
+        self.js.record_static(&[
+            ("schemas", schemas),
+            ("staticSchemaCount", count),
+            ("modelTools", model),
+        ])
+    }
     fn bind(&self, state: &J::Value, resume: Transition<J>) -> JsResult<J> {
         self.js.bind_shared_slots(
             ("session.flow", resume as usize),
@@ -203,7 +207,7 @@ impl<J: Js> Flow<J> {
         }
         let policy = self.compaction(owner, &profile)?;
         js.record_static(&[
-            ("auto", js.get_static(&policy, "auto")?),
+            ("auto", js.boolean(js.truthy(&js.get_static(&policy, "auto")?))),
             ("pressureRetries", js.get_static(&policy, "compactionRetries")?),
             ("overflowRetries", js.get_static(&policy, "maxOverflowRetries")?),
         ])
@@ -244,20 +248,36 @@ impl<J: Js> Flow<J> {
             )?
         };
         let commentary = js.get_static(&definition, "commentary")?;
-        js.call_static(
+        let policy = js.call_static(
             &self.runtime,
             "composeSessionSystem",
             &[
-                base,
+                js.string(""),
                 js.get_static(profile, "mode")?,
                 if js.type_of(&commentary) == Type::String {
                     commentary
                 } else {
                     js.string("")
                 },
-                if owned { js.undefined() } else { instructions },
+                js.undefined(),
             ],
-        )
+        )?;
+        // Join the text of the application here. A binding argument is UTF-8, it
+        // would replace a character that ends in the middle.
+        let gap = js.string("\n\n");
+        let head = if owned || js.nullish(&instructions) {
+            base
+        } else {
+            js.call_static(&base, "concat", &[gap.clone(), instructions])?
+        };
+        let empty = js.string("");
+        if js.equal(&policy, &empty) {
+            return Ok(head);
+        }
+        if js.equal(&head, &empty) {
+            return Ok(policy);
+        }
+        js.call_static(&head, "concat", &[gap, policy])
     }
 }
 

@@ -1,6 +1,6 @@
 use super::Active;
 use crate::run_engine::{
-    Fault, HistoryEvent, Reason, Step,
+    Event, Fault, HistoryEvent, ModelFailure, Reason, Step,
     history_log::{HistoryLog, ReservedInputs, Write},
     history_surface::{Operation, Replacement, Sequence},
     protocol::HistoryTarget,
@@ -8,16 +8,19 @@ use crate::run_engine::{
 };
 use std::collections::BTreeMap;
 
-pub(super) fn commit_history(log: &mut HistoryLog, active: &mut Active, step: &mut Step) -> Result<(), WireFault> {
+/// Store what the step adds. Returns whether the history took it. A refusal ends the run.
+pub(super) fn commit_history(log: &mut HistoryLog, active: &mut Active, step: &mut Step) -> Result<bool, WireFault> {
     if active.host_error.is_none() {
         active.host_error = step
             .host_failure
             .as_ref()
             .and_then(|failure| failure.diagnostic.clone());
     }
+    let implied = std::mem::take(&mut active.run.told.implied);
     let entries = std::mem::take(&mut step.history);
     if entries.is_empty() {
-        return Ok(());
+        active.run.mark_reached();
+        return Ok(true);
     }
     let latest = entries.iter().rev().find_map(|entry| match entry {
         HistoryEvent::Assistant { message, .. } => Some(message.clone()),
@@ -39,15 +42,14 @@ pub(super) fn commit_history(log: &mut HistoryLog, active: &mut Active, step: &m
     });
     let recorded_successes = std::mem::take(&mut step.pending_tool_successes);
     let persisted = log.persisted_images();
-    let added = match append_history(log, entries, &step.replacements, reserved) {
+    let added = check_errors(&entries, log.next_entry())
+        .and_then(|()| append_history(log, entries, &step.replacements, reserved));
+    let added = match added {
         Ok(added) => added,
         Err(fault) => {
-            active
-                .run
-                .tool_operations
-                .reject_uncommitted_successes(recorded_successes)
-                .map_err(WireFault::Run)?;
-            return history_fault(active, step, fault);
+            reject_tool_results(active, recorded_successes)?;
+            active.run.withdraw_hooks(step, implied);
+            return history_fault(log, active, step, fault);
         }
     };
     project_committed_images(added, active, step);
@@ -60,11 +62,43 @@ pub(super) fn commit_history(log: &mut HistoryLog, active: &mut Active, step: &m
     }
     if last_input {
         if let Err(fault) = log.append_queued(&mut active.run.injected) {
-            return history_fault(active, step, fault);
+            return history_fault(log, active, step, fault);
         }
         active.committed_messages = active.run.history.len();
     } else if step.injected.is_some() {
         active.run.injected.clear();
+    }
+    active.run.mark_reached();
+    Ok(true)
+}
+
+/// A tool error without a text can come from a callback. No other part of a result does.
+fn check_errors(entries: &[HistoryEvent], first: usize) -> Result<(), WireFault> {
+    for (index, entry) in entries.iter().enumerate() {
+        let HistoryEvent::ToolResult { result, .. } = entry else {
+            continue;
+        };
+        if let Some(message) = &result.invalid {
+            return Err(WireFault::Run(Fault::InvalidHistoryContent {
+                message: format!("history entry {} {message}", first + index),
+            }));
+        }
+        if let Some(error) = &result.error {
+            error.check_text(first + index).map_err(WireFault::Run)?;
+        }
+    }
+    Ok(())
+}
+
+fn reject_tool_results(active: &mut Active, count: u64) -> Result<(), WireFault> {
+    let run = &mut active.run;
+    run.tallies
+        .tools
+        .reject_uncommitted_successes(count)
+        .map_err(WireFault::Run)?;
+    // Each result refused by history also closes a failed tool operation.
+    for _ in 0..count {
+        run.ledger.fail(Some("TOOL_FAILED"));
     }
     Ok(())
 }
@@ -212,25 +246,96 @@ fn prior_visible_targets(
         .collect()
 }
 
-fn history_fault(active: &mut Active, step: &mut Step, error: WireFault) -> Result<(), WireFault> {
-    let WireFault::Run(
-        fault @ (Fault::HistoryEntries { .. } | Fault::HistoryEntryBytes { .. } | Fault::HistoryBytes { .. }),
-    ) = error
-    else {
-        return Err(error);
+pub(super) fn history_fault(
+    log: &HistoryLog,
+    active: &mut Active,
+    step: &mut Step,
+    error: WireFault,
+) -> Result<bool, WireFault> {
+    let reason = match error {
+        WireFault::Run(Fault::HostFailure) => crate::run_engine::store_call::failure()?,
+        WireFault::Run(fault) if fault.is_history_limit() => Reason::HistoryLimit {
+            message: fault.to_string(),
+        },
+        WireFault::Run(Fault::InvalidHistoryContent { message }) => Reason::Error {
+            failure: ModelFailure::refused_input(message),
+        },
+        error => return Err(error),
     };
-    active.run.history.truncate(active.committed_messages);
+    // The refused step can also have replaced messages. The next turn reads what the log keeps.
+    active.run.history = log.messages().cloned().collect();
+    active.committed_messages = active.run.history.len();
+    // A call can stay open without its result.
+    active.run.history_needs_pairing = true;
     step.injected = Some(0..0);
-    let reason = Reason::HistoryLimit {
-        message: fault.to_string(),
-    };
+    active.run.recall_notice(step);
     if let Some(outcome) = &mut step.done {
+        // The hooks know already why a recovered run failed.
+        if !active.recovered {
+            active.run.notify_terminal(&reason, None);
+        }
         outcome.reason = reason;
     } else {
         active.run.finish(step, reason);
     }
     step.effects.clear();
-    step.events.clear();
+    // The event of an entry follows it.
+    let stored = |event: &Event| {
+        matches!(
+            event,
+            Event::AssistantMessage { .. }
+                | Event::AssistantReplacement { .. }
+                | Event::ToolCall { .. }
+                | Event::ToolResult { .. }
+        )
+    };
+    let kept = step.events.iter().position(stored).unwrap_or(step.events.len());
+    // The span of the model call still shows the reply that the history refused.
+    if let Some(Event::AssistantMessage {
+        message,
+        by_model: true,
+    }) = step.events.get(kept)
+    {
+        step.reply = Some(message.clone());
+    }
+    step.events.truncate(kept);
+    step.closing_events = 0;
     step.maintenance.clear();
-    Ok(())
+    Ok(false)
+}
+
+// Usage and the model's last text can share a packet with the reply.
+// Only a journal access within that packet needs to advance the write.
+impl super::JsonSession {
+    pub fn reach_history(&mut self, event: &str) -> Result<(), WireFault> {
+        use crate::run_engine::{Phase, listening::Moment};
+        let Some(active) = &mut self.active else {
+            return Ok(());
+        };
+        let Phase::Listening(Moment::Reply { journal, calls, .. }) = &mut active.run.phase else {
+            return Ok(());
+        };
+        if event == "span-end" && calls.is_empty() {
+            return Ok(());
+        }
+        let Some(HistoryEvent::Assistant { message, .. }) = journal.first() else {
+            return Ok(());
+        };
+        let message = message.clone();
+        let persisted = self.log.persisted_images();
+        // A refused write is still owned by the normal failure path.
+        let Ok(rows) = append_history(&mut self.log, journal.clone(), &[], None) else {
+            return Ok(());
+        };
+        journal.clear();
+        project_committed_images(rows, active, &mut Step::default());
+        if self.log.persisted_images() != persisted {
+            self.log
+                .prune_projection(&mut active.run.history)
+                .map_err(WireFault::Run)?;
+        }
+        active.latest_assistant = Some(message);
+        active.committed_messages = active.run.history.len();
+        Ok(())
+    }
 }

@@ -11,6 +11,15 @@ pub fn failure(message: &Value, code: &Value) -> Value {
     })
 }
 
+/// The code and message for a tool value that cannot be kept as JSON.
+pub(crate) fn not_lossless(tool: &str) -> (&'static str, String) {
+    let message = format!(
+        "tool \"{tool}\" returned a value that is not lossless JSON; \
+         return plain objects, arrays, strings, finite numbers, booleans, or null"
+    );
+    ("INVALID_TOOL_RESULT", message)
+}
+
 /// The host provides its JSON representation for values with user-defined serialization hooks.
 pub fn render(input: &Value) -> Value {
     let text = render_text(input);

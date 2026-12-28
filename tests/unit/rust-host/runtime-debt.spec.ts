@@ -82,7 +82,7 @@ it('checks report presence after SessionEnd mutates the rejection and reads it o
       Object.defineProperty(original, 'report', { get() { order.push('get'); return report } })
     },
   }
-  const result = finishDrive({} as never, { active: {}, lifecycle } as never,
+  const result = finishDrive({} as never, { active: { controller: new AbortController() }, lifecycle } as never,
     { async close() { order.push('close') } } as never, new AbortController().signal,
     { lease: 'unconfigured', published: 'report', pending: 'propagate', aborted: 'report', caller: true },
     () => Promise.reject(reason))

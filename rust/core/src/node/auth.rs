@@ -59,30 +59,56 @@ fn auth_path(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
     effect("resolve", json!(selected))
 }
 
+fn account(input: &Value) -> PolicyResult {
+    match input.get("name") {
+        None => {
+            return Err(policy_fault(
+                "TypeError",
+                "Cannot read properties of undefined (reading 'includes')",
+            ));
+        }
+        Some(Value::Null) => {
+            return Err(policy_fault(
+                "TypeError",
+                "Cannot read properties of null (reading 'includes')",
+            ));
+        }
+        Some(Value::Number(_) | Value::Bool(_)) => {
+            return Err(policy_fault("TypeError", "name.includes is not a function"));
+        }
+        _ => {}
+    }
+    let name = text(input, "name");
+    let valid = (1..=64).contains(&name.len())
+        && !name.contains("..")
+        && name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if !valid {
+        return Err(policy_fault(
+            "TypeError",
+            format!(
+                "account name {} must be 1-64 letters, digits, '.', '_' or '-'",
+                crate::js_json_utf16::escape_embedded_json(field(input, "name").to_string())
+            ),
+        ));
+    }
+    Ok(json!(format!(
+        ".providers/.{}/accounts/{name}.json",
+        text(input, "provider")
+    )))
+}
+
 pub fn policy(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
     match operation {
-        "account" => {
-            let name = text(input, "name");
-            let valid = (1..=64).contains(&name.len())
-                && !name.contains("..")
-                && name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
-            if !valid {
-                return Err(policy_fault(
-                    "TypeError",
-                    format!(
-                        "account name {} must be 1-64 letters, digits, '.', '_' or '-'",
-                        field(input, "name")
-                    ),
-                ));
-            }
-            Ok(json!(format!(
-                ".providers/.{}/accounts/{name}.json",
-                text(input, "provider")
-            )))
-        }
+        "account" => account(input),
         "path" => auth_path(input, effect),
         "envName" => {
+            if input.get("name") == Some(&Value::Null) {
+                return Err(policy_fault(
+                    "TypeError",
+                    "Cannot read properties of null (reading 'trim')",
+                ));
+            }
             let name = text(input, "name");
             if trim(name).is_empty() {
                 return Err(policy_fault(

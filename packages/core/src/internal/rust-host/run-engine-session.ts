@@ -1,3 +1,4 @@
+import { requestTool } from "./run-engine-model.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { driveFrame } from "./drive-frame.ts"
 import { memberRequest, memberTrace } from "./run-request.ts"
@@ -5,6 +6,7 @@ import { queueBindings } from "./run-team-setup-batch.ts"
 import { openWorkerObservation } from "./run-worker-observation.ts"
 import { freezePacket } from "./freeze-packet.ts"
 import { AgentRunError } from "../../agent/accounting/error.ts"
+import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
 import { AgentSdkError } from "../../errors/agent-sdk-error.ts"
 import type { AgentCompactionConfig } from "../../agent/memory/compaction-config.ts"
 import { expireReleaseActive, type SessionTransport } from "./run-leases.ts"
@@ -23,7 +25,6 @@ import { sessionConfig } from "./run-configuration.ts"
 import type { EngineSession } from "./run-ports.ts"
 import { captureResumedSkillActivations } from "./agent-session-skills.ts"
 import { prepareSkills } from "./agent-session-skills.ts"
-import { programQuestions } from "./run-user-input-effect.ts"
 import { admitEntry } from "./run-program-capabilities.ts"
 import { programGenerations } from "./run-program-host.ts"
 import { spillReader } from "./run-spill-reader.ts"
@@ -33,7 +34,7 @@ import { ownedMemoryStore } from "./run-memory-store-effect.ts"
 import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration,
   RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
-import { isGeneratedControl } from "../../agent/tool/generated-control.ts"
+import { isGeneratedControl, markValidatedControl } from "../../agent/tool/generated-control.ts"
 
 import { registryTable } from "./run-catalog-capabilities.ts"
 import type { AgentDefinition } from "../../agent/define/definition.ts"
@@ -46,18 +47,22 @@ import { canonicalHistoryEntries, History } from "../../agent/history/history.ts
 import type { AgentInvocationOptions, AgentInput, AgentResponse, AgentResumeSessionOptions, AgentSessionOptions,
   AgentSessionSnapshot, AgentSessionTeamPort } from "../../agent/define/session-contract.ts"
 
-import { observationStart } from "./run-observation-effects.ts"
+import { observationScope, observationStart, runObservationEffects } from "./run-observation-effects.ts"
+import { safeErrorRecord } from "../../observation/index.ts"
 import { memberIdentity, runSpanId, runTraceId, turnIdentity } from "./run-entropy.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { agentPolicy } from "./agent-policy.ts"
 import { linkedHistoryHost } from "./run-engine-history.ts"
-import { sharedRunHistory } from "./run-history-handle.ts"
+import { snapshotHooks } from "./run-turn-snapshot.ts"
+import { callerHistorySnapshot, callerJournal, sharedRunHistory } from "./run-history-handle.ts"
 import { memoryHandles } from "./run-memory-handle.ts"
-import { linkedMemory } from "./run-engine-memory.ts"
+import { linkedMemory, callerMemory } from "./run-engine-memory.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"
 import { runEffects } from "./run-engine-effects.ts"
 import { streamDelivery } from "./run-engine-stream.ts"
 import { admissionHost } from "./run-engine.ts"
+import { sessionHooks as hookFacts } from "./run-hook-facts.ts"
+import { toolPolicyRegistrations } from "./run-registrations.ts"
 import { captureLifecycle, performLifecycleWave } from "./run-lifecycle-wave.ts"
 import { driveRunSession, openRunObservation } from "./run-host-executor.ts"
 import { historyPacketMarker } from "./run-engine-history-packet.ts"
@@ -122,6 +127,7 @@ function ownerSlots(owner: AgentSession, rules: Rules) {
 }
 
 interface PreparedDrive {
+  callbackFacts?: object
   owner: AgentSession
   runId: string
   state: SessionState
@@ -131,8 +137,31 @@ interface PreparedDrive {
   grant: { run: { publish: boolean } }
   invocation: AgentInvocationOptions
   configuration: { logger?: RunCapabilities["logger"] } | undefined
-  stream: { notify: RunCapabilities["notifyProgramStream"]; sealing: AbortSignal | undefined } | undefined
+  stream: { notify: RunCapabilities["notifyProgramStream"]; sealing: AbortSignal | undefined
+    settled: RunCapabilities["listen"] } | undefined
   forced: string | undefined
+}
+function liveStores({ state, owner }: PreparedDrive) {
+  const { history, memory } = state
+  const journal = history && callerJournal(history)
+  const records = callerMemory(memory)
+  if (state.team || (!journal && !records)) return
+  flow("stores", owner, journal ? history : undefined, records ? memory : undefined)
+  return { journal, records }
+}
+function refreshCallbacks(drive: PreparedDrive) {
+  const { hooks, interceptors, lifecycleHooks } = drive.owner.options
+  const { lifecycle } = drive.state
+  const stores = liveStores(drive)
+  if (!hooks && !interceptors && !lifecycle && !stores) return
+  if (lifecycle && lifecycleHooks) {
+    const { callbacks, metadata } = captureLifecycle(lifecycleHooks)
+    Object.assign(lifecycle, { callbacks, metadata })
+  }
+  drive.callbackFacts = {
+    ...stores, hooks: hookFacts(drive.owner),
+    toolPolicy: toolPolicyRegistrations(interceptors), lifecycle: lifecycle?.metadata,
+  }
 }
 
 /** Copy the slots of a run in one step. Rust adds the callbacks that the run needs. */
@@ -140,21 +169,27 @@ function runSlots(drive: PreparedDrive,
   traceId: RunCapabilities["traceId"], parentSpanId: RunCapabilities["parentSpanId"],
   memory: { store: RunCapabilities["memoryStore"] } | undefined, observation: RunCapabilities["observation"],
   userInput: RunCapabilities["userInput"], rules: Rules): RunCapabilities {
+  refreshCallbacks(drive)
   const { owner, definition, stream } = drive
   const { conversationId, options } = owner
   return {
     runId: drive.runId, traceId, parentSpanId, conversationId, agentId: definition.id, forcedSystem: drive.forced,
     trailingSchemas: drive.context.trailingSchemas, lifecycle: drive.state.lifecycle, memoryStore: memory?.store,
-    managedControl: undefined, takeDetachedAround: undefined, programHost: undefined, captureRequestCatalog: undefined,
+    managedControl: undefined, programHost: undefined, captureRequestCatalog: undefined,
     discoverSkills: undefined, prepareToolSources: undefined, maintain: undefined,
-    hooks: options.hooks, policies: options.interceptors, ...ownerSlots(owner, rules),
+    hooks: invocationHooks(options, drive.state.history), policies: options.interceptors, ...ownerSlots(owner, rules),
     publishEvents: drive.grant.run.publish, notifyProgramStream: stream?.notify,
     validateOutput: drive.invocation.validateOutput, userInput, observation, logger: drive.configuration?.logger,
-    sealing: stream?.sealing, contextSections: owner.contextSections,
+    sealing: stream?.sealing, listen: stream?.settled, contextSections: owner.contextSections,
     // The caller owns the definition. The context has its own read of the id.
     contextScope: { agentId: definition.id, conversationId: owner.conversationId },
     hasNativeTools: drive.profile.hasNativeTools,
   }
+}
+
+function invocationHooks({ hooks, history: original }: AgentSessionOptions, history = original) {
+  const snapshot = history && callerHistorySnapshot(history)
+  return snapshot ? snapshotHooks(hooks, snapshot) : hooks
 }
 
 function workerCapabilities() {
@@ -165,7 +200,8 @@ function workerCapabilities() {
       return { runId: ids.runId, traceId: ids.reportTraceId, parentSpanId: ids.parentSpanId,
         conversationId: member.conversationId, agentId: member.agentId,
         hasNativeTools: driver.native, publishEvents: driver.publish, observation,
-        contextSections: owner.contextSections, hooks: owner.options.hooks, policies: owner.options.interceptors,
+        contextSections: owner.contextSections, hooks: invocationHooks(owner.options),
+        policies: owner.options.interceptors,
         discoverSkills: undefined, programHost: undefined, captureRequestCatalog: undefined, trailingSchemas: undefined,
         managedControl: undefined, lifecycle: undefined }
     },
@@ -189,6 +225,10 @@ function capabilities() {
       active.controller.abort(reason)
       return active.done.then(() => {}, () => {})
     },
+    retire(state: SessionState, reason: string) {
+      state.active?.controller.abort(new Error(reason))
+      expireReleaseActive(state)
+    },
     storeCheckpoint(state: SessionState) {
       const checkpoint = state.engine.closedCheckpoint()
       state.checkpoint = checkpoint.slice(1)
@@ -198,22 +238,25 @@ function capabilities() {
       return deepFreeze({ version, conversationId: owner.conversationId, agentId: owner.definition.id, ...contents,
         ...extra })
     },
-    AgentMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
+    AgentMemory, callerMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
     observerRuns, standing, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
     ...admissionHost(),
     validateSessionSnapshot, captureResumedSkillActivations, captureLifecycle, sessionConfig,
     ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
-    isGeneratedControl, registryTable, spillReader, sharedRunHistory, memoryHandles, linkedMemory,
+    isGeneratedControl, registryTable, spillReader, callerJournal, sharedRunHistory, memoryHandles, linkedMemory,
     linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
     runAbortScope, streamDelivery, consumeWithObserver, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
     sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable,
-    programRequestWidths, programQuestions, admitEntry,
+    programRequestWidths, markValidatedControl, admitEntry,
     programGenerations, modelRequestLimit,
-    ownedMemoryStore, observationStart, historyPacketMarker, deepFreeze,
+    ownedMemoryStore, observationStart, runObservationEffects, observationScope, safeErrorRecord,
+    historyPacketMarker, deepFreeze,
     runStamp, runModelCursor, applyEffects, estimateUsage, retainSummaryReplay, LifecycleHookStop, performLifecycleWave,
     modelCompactionBudget, snapshotUnsettledModelCall, waitForSettlement, ModelError,
-    memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket, AgentSdkError, AgentRunError,
+    memberRequest, memberTrace, requestTool, queueBindings, openWorkerObservation, freezePacket,
+    AgentSdkError, AgentRunError,
+    StreamAbortError,
     findTool: (tools: ToolDefinition[], name: string) => tools.find(tool => tool.name === name),
     toolNames: (order: string[], groups: Record<string, ToolDefinition[]>) => order.flatMap(key => groups[key]!).map(
       tool => tool.name),
@@ -329,7 +372,7 @@ export function experimentalSessionMemory(owner: AgentSession): AgentMemory | un
   return flow("memory", owner)
 }
 
-export function resetExperimentalSession(owner: AgentSession): void { flow("reset", owner) }
+export function resetExperimentalSession(owner: AgentSession, renew: () => void): void { flow("reset", owner, renew) }
 export function cancelOwnedSession(owner: AgentSession, reason?: unknown): Promise<void> | undefined {
   return flow("cancel", owner, reason)
 }
@@ -346,6 +389,9 @@ export function experimentalSessionIdle(owner: AgentSession, signal?: AbortSigna
 export function experimentalSessionOutcome(owner: AgentSession): AgentResponse["outcome"] | undefined {
   return states.get(owner)?.outcome
 }
+/** Whether a session has a run now. A team asks this for each new worker. */
+export const hasRun = (owner: AgentSession): boolean =>
+  observerRuns.has(owner) || states.get(owner)?.active !== undefined
 export function experimentalSessionRunning(owner: AgentSession): boolean | undefined {
   return flow("running", owner)
 }

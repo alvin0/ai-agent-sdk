@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { leadSynthesis } from '../../../packages/core/src/internal/rust-host/run-lead-synthesis.ts'
-import { admitLifecycle, prepareSources } from '../../../packages/core/src/internal/rust-host/run-callbacks.ts'
+import { admitLifecycle } from '../../../packages/core/src/internal/rust-host/run-callbacks.ts'
 import * as binding from '../../../packages/core/src/internal/rust-host/run-effect-binding.ts'
-import { finishDetached, releaseEffects } from '../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts'
+import { releaseEffects } from '../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts'
 import { runInlineAgentHost } from '../../../packages/core/src/internal/rust-host/run-turn-port.ts'
 import * as channels from '../../../packages/core/src/internal/rust-host/run-channels.ts'
 import * as scopes from '../../../packages/core/src/internal/rust-host/run-abort-scope.ts'
@@ -31,7 +31,7 @@ function joinLead(step: object, wait = vi.fn(), end = vi.fn()) {
       return JSON.stringify({ order: [], members: [] })
     },
   }
-  return leadSynthesis(engine as never, {} as never, { wait } as never).run(async () => ({} as never), undefined)
+  return leadSynthesis(engine as never, {} as never, { wait, sender: { hostSends: () => false } } as never).run(async () => ({} as never), undefined)
 }
 
 it('keeps one deadline per join and rejects unrelated failures even after expiry', async () => {
@@ -72,8 +72,7 @@ it('reads then once and routes throwing accessors and synchronous discovery to f
   expect(reads).toBe(1)
   receipt.mockReturnValueOnce({ get then() { throw error } })
   expect(await admitLifecycle(effect, undefined, signal, undefined, failed)).toMatchObject({ kind: 'failure' })
-  prepareSources(effect, { discoverSkills() { throw error } } as never, [], vi.fn(), () => undefined, failed)
-  expect(failed.mock.calls).toEqual([[1, error], [1, error]])
+  expect(failed.mock.calls).toEqual([[1, error]])
 })
 
 it('runs all turn releases and preserves the first exception', async () => {
@@ -98,31 +97,23 @@ it('runs all turn releases and preserves the first exception', async () => {
   expect(steps).toEqual(['scope', 'end', 'effects', 'input', 'engine'])
 })
 
-it('drains the model, tool batch and around cleanup after release fails', async () => {
+it('closes the model, drains and disposes the tool batch after release fails', async () => {
   const first = new Error('release')
   let reject!: (error: unknown) => void
   const closing = new Promise<void>((_, fail) => { reject = fail })
   const dispose = vi.fn()
   const batch = { drain: vi.fn(async () => { throw new Error('drain') }), dispose }
-  const model = { close: vi.fn(async () => { throw new Error('model') }) }
+  const model = { close: vi.fn(() => closing) }
   const release = vi.fn()
   const result = releaseEffects({ release() { throw first } }, {
     timers: new Map(), inFlightTools: new Set([1]), scope: () => ({}), release,
-  } as never, model as never, batch.drain, batch.dispose, undefined, () => undefined, () => closing)
+  } as never, model as never, batch.drain, batch.dispose, undefined, () => undefined)
   await Promise.resolve()
   expect(model.close).toHaveBeenCalledOnce()
   expect(batch.drain).not.toHaveBeenCalled()
-  reject(new Error('around'))
+  reject(new Error('model'))
   await expect(result).rejects.toBe(first)
   for (const fn of [release, batch.drain, dispose]) expect(fn).toHaveBeenCalledOnce()
-})
-
-it('disposes a detached scope when close throws without an unhandled rejection', async () => {
-  const dispose = vi.fn()
-  finishDetached({ port: { finishDetached: () => Promise.reject(1), close() { throw new Error('close') } },
-    scope: { dispose } } as never, {} as never, {} as never)
-  await new Promise(resolve => setTimeout(resolve, 0))
-  expect(dispose).toHaveBeenCalledOnce()
 })
 
 it('releases every timer and program after a thrown undefined, keeping the first failure', async () => {
@@ -139,7 +130,7 @@ it('releases every timer and program after a thrown undefined, keeping the first
   const model = { async close() { calls.push('model') } }
   const noop = () => undefined
   await expect(releaseEffects({ release: noop }, leases as never, model as never,
-    noop, noop, undefined, noop, noop)).rejects.toBeUndefined()
+    noop, noop, undefined, noop)).rejects.toBeUndefined()
   expect(calls).toEqual(['1', '2', 'child', 'release', 'model'])
   expect(programs.closes.size).toBe(0)
   expect(programs.retained.size).toBe(0)

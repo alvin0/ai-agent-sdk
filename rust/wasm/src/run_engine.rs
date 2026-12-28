@@ -1,4 +1,3 @@
-mod around_detached;
 mod call_config;
 mod lifecycle;
 mod programs;
@@ -16,6 +15,7 @@ pub struct AgentRunEngine(JsonRun);
 impl AgentRunEngine {
     #[wasm_bindgen(constructor)]
     pub fn new(config: &str) -> Result<AgentRunEngine, JsError> {
+        crate::heap::prepare(config.len());
         Ok(Self(JsonRun::new(config).map_err(error)?))
     }
 
@@ -68,11 +68,13 @@ impl AgentSessionEngine {
 
     #[wasm_bindgen(constructor)]
     pub fn new(config: Option<String>) -> Result<AgentSessionEngine, JsError> {
+        crate::heap::prepare(config.as_ref().map_or(0, String::len));
         let session = config.as_deref().map(JsonSession::new).transpose().map_err(error)?;
         Ok(Self(session, None, config.is_none()))
     }
 
     pub fn start(&mut self, input: &str) -> Result<String, JsError> {
+        crate::heap::prepare(input.len());
         self.with_journal(|session| session.start(input))
     }
 
@@ -92,11 +94,6 @@ impl AgentSessionEngine {
     #[wasm_bindgen(js_name = commitCompaction)]
     pub fn commit_compaction(&mut self, input: &str) -> Result<String, JsError> {
         self.with_compaction(|session| session.commit_host_compaction(input))
-    }
-
-    #[wasm_bindgen(js_name = startStream)]
-    pub fn start_stream(&mut self, input: &str, events: &RunEventsHandle) -> Result<String, JsError> {
-        self.with_journal(|session| session.start_stream(input, &events.0))
     }
 
     pub fn resume(&mut self, input: &str, waiting: Option<bool>) -> Result<String, JsError> {
@@ -193,6 +190,7 @@ pub struct TeamSessionEngine(SharedTeam);
 impl TeamSessionEngine {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
+        crate::heap::prepare(0);
         Self(SharedTeam::default())
     }
 
@@ -203,6 +201,7 @@ impl TeamSessionEngine {
 
     #[wasm_bindgen(js_name = spawnLocal)]
     pub fn spawn_local(&self, input: &str) -> Result<String, JsError> {
+        crate::heap::prepare(input.len());
         self.0.update(|team| team.spawn_local(input)).map_err(error)
     }
 
@@ -247,7 +246,7 @@ impl TeamSessionEngine {
     }
 
     #[wasm_bindgen(js_name = finishDispose)]
-    pub fn finish_dispose(self, input: &str) -> Result<String, JsError> {
+    pub fn finish_dispose(&self, input: &str) -> Result<String, JsError> {
         self.0.update(|team| team.finish_dispose(input)).map_err(error)
     }
 

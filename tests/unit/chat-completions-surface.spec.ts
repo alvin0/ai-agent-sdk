@@ -146,7 +146,12 @@ describe('protocol-openai-chat-completions public surface', () => {
       browser: './dist-web/index.js',
       deno: './dist-web/index.js',
       bun: './dist-node/index.js',
-      node: './dist-node/index.js',
+      node: {
+        worker: './dist-web/index.js',
+        browser: './dist-web/index.js',
+        deno: './dist-web/index.js',
+        default: './dist-node/index.js',
+      },
       import: './dist-web/index.js',
       default: './dist-web/index.js',
     })

@@ -1,8 +1,8 @@
 //! Legacy control arguments and return shapes backed by the owned coordinator.
-use super::super::coordinator::closing::CloseMode;
+use super::super::coordinator::{caller_mail::Answer, closing::CloseMode};
 use super::{
-    Delivery, Input, JsonSession, ManagedFault, MemberId, Stamp, TeamRun, Tool, ToolOutcome, failure, invalid,
-    read_arguments, rendered,
+    Caller, Delivery, Fault, Input, JsonSession, LocalResult, ManagedFault, MemberId, Stamp, TeamRun, Tool,
+    ToolOutcome, failure, indented, invalid, read_arguments,
 };
 use crate::{run_engine::wire::WireFault, team::managed_catalog::Surface};
 
@@ -20,89 +20,94 @@ pub(super) fn roster(
             });
         }
     };
-    if !raw.as_object().is_some_and(serde_json::Map::is_empty) {
-        return Ok(invalid("list_agents takes no arguments"));
+    let refusal = match raw.as_object() {
+        None => Some("list_agents arguments must be an object"),
+        Some(fields) => (!fields.is_empty()).then_some("list_agents takes no arguments"),
+    };
+    if let Some(message) = refusal {
+        return Ok(invalid(message));
     }
-    rendered(team.model_roster(member, session)?)
+    indented(team.model_roster(member, session)?)
+}
+
+fn message_input(raw: &serde_json::Value) -> Result<(&str, &str), String> {
+    let fields = raw.as_object().ok_or("A2A tool arguments must be an object")?;
+    if !fields
+        .keys()
+        .all(|field| matches!(field.as_str(), "target" | "message"))
+    {
+        return Err("A2A tool arguments contain unknown fields".into());
+    }
+    let target = super::required_text(fields.get("target"), "A2A member name")?;
+    crate::team::validate_member_name(target, "A2A member name").map_err(|error| error.message)?;
+    Ok((target, super::required_text(fields.get("message"), "message")?))
 }
 
 pub(super) fn message(
     team: &mut TeamRun,
-    member: MemberId,
-    (tool, arguments): (Tool, &str),
+    (member, call): (MemberId, Caller),
+    (tool, arguments, host): (Tool, &str, bool),
     stamp: &Stamp,
-) -> Result<ToolOutcome, ManagedFault> {
+) -> Result<LocalResult, ManagedFault> {
     let raw = match read_arguments(arguments) {
         Ok(value) => value,
-        Err(error) => {
-            return Ok(ToolOutcome {
-                error: Some(error),
-                ..ToolOutcome::default()
-            });
-        }
+        Err(error) => return Ok(LocalResult::complete(super::unread(error))),
     };
-    let Some(fields) = raw.as_object().filter(|fields| {
-        fields
-            .keys()
-            .all(|field| matches!(field.as_str(), "target" | "message"))
-    }) else {
-        return Ok(invalid("A2A tool arguments contain unknown fields"));
-    };
-    let target = match super::required_text(fields.get("target"), "A2A member name") {
-        Ok(target) => target,
-        Err(message) => return Ok(invalid(&message)),
-    };
-    if let Err(error) = crate::team::validate_member_name(target, "A2A member name") {
-        return Ok(invalid(&error.message));
-    }
-    let message = match super::required_text(fields.get("message"), "message") {
-        Ok(message) => message,
-        Err(message) => return Ok(invalid(&message)),
+    // A message of the host costs a credit before anybody checks its text.
+    let text = |key| raw.get(key).and_then(serde_json::Value::as_str);
+    let texts = text("target").zip(text("message")).filter(|_| host);
+    let (target, message) = match texts.map_or_else(|| message_input(&raw), Ok) {
+        Ok(input) => input,
+        Err(message) => return Ok(LocalResult::complete(invalid(&message))),
     };
     if team.managed.as_ref().is_some_and(|owner| owner.collaborating()) {
-        return team.peer_message((member, target), message, stamp);
+        return team.peer_message((member, call), (target, message, Answer::Receipt), stamp);
     }
     let delivery = if tool == Tool::Followup {
         Delivery::Wakeup
     } else {
         Delivery::Quiet
     };
-    match team.model_local_message((member, target), (Input::Text(message.into()), delivery, false), stamp) {
-        Ok(value) => rendered(value),
-        Err(ManagedFault::Argument { message, .. } | ManagedFault::Roster { message, .. }) => {
-            Ok(failure("TOOL_FAILED", message))
-        }
-        Err(ManagedFault::Wire(WireFault::Run(crate::run_engine::Fault::Finished))) => {
-            Ok(failure("TOOL_FAILED", "Agent team is closed".into()))
-        }
-        Err(error) => Err(error),
+    if let Some(owner) = team.managed.as_mut().filter(|owner| owner.external_member(target)) {
+        return owner.stage_tool_message((member, call), (target, message, delivery), Answer::Receipt);
     }
+    let sent = match team.model_local_message((member, target), (Input::Text(message.into()), delivery, false), stamp) {
+        Ok(value) => indented(value)?,
+        Err(ManagedFault::Argument { message, .. } | ManagedFault::Roster { message, .. }) => {
+            failure("TOOL_FAILED", message)
+        }
+        Err(ManagedFault::Wire(WireFault::Run(Fault::Finished))) => {
+            failure("TOOL_FAILED", "Agent team is closed".into())
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(LocalResult::complete(sent))
 }
 
 pub(super) fn close_input(input: &serde_json::Value, surface: Surface) -> Result<(&str, CloseMode), String> {
     let fields = input.as_object().ok_or("close_agent arguments must be an object")?;
-    let (target, mode) = match surface {
+    let (target, noun, mode) = match surface {
         Surface::Lean => {
             if fields.keys().any(|field| field != "target") {
                 return Err("unknown close_agent field".into());
             }
-            ("target", CloseMode::Lean)
+            ("target", "A2A member name", CloseMode::Lean)
         }
         Surface::Legacy => {
             if fields
                 .keys()
                 .any(|field| !matches!(field.as_str(), "name" | "cancelRunning"))
             {
-                return Err("unknown close_agent field".into());
+                return Err("close_agent arguments contain unknown fields".into());
             }
             let cancel = fields
                 .get("cancelRunning")
-                .map(|value| value.as_bool().ok_or("cancelRunning must be a boolean"))
+                .map(|value| value.as_bool().ok_or("close_agent cancelRunning must be a boolean"))
                 .transpose()?
                 .unwrap_or(false);
-            ("name", CloseMode::Legacy { cancel })
+            ("name", "managed agent name", CloseMode::Legacy { cancel })
         }
     };
-    let target = super::required_text(fields.get(target), "A2A member name")?;
+    let target = super::required_text(fields.get(target), noun)?;
     Ok((target, mode))
 }

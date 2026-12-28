@@ -18,19 +18,20 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SpawnLocal {
-    request: SpawnRequest,
+    request: Value,
     stamp: Stamp,
     #[serde(default)]
     aborted: bool,
     #[serde(default)]
     intercept: bool,
+    /// The host has called the lead, and its run opens right after this spawn.
+    #[serde(default)]
+    running: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Open<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    delivery: Option<super::super::mailbox::Receipt<'a>>,
     member: MemberId,
     ready: Vec<MemberId>,
     launch: launch::Launch,
@@ -47,15 +48,17 @@ struct Open<'a> {
 }
 
 mod launch;
+mod names;
 mod view;
 
 impl SpawnLocal {
-    fn admit(input: &str) -> Result<(SpawnRequest, Stamp, bool), ManagedFault> {
+    fn admit(input: &str) -> Result<(SpawnRequest, Stamp, [bool; 2]), ManagedFault> {
         let SpawnLocal {
             request,
             stamp,
             aborted,
             intercept,
+            running,
         } = decode(input)?;
         if aborted {
             return Err(ManagedFault::Argument {
@@ -63,7 +66,17 @@ impl SpawnLocal {
                 message: "Worker admission aborted".into(),
             });
         }
-        Ok((request, stamp, intercept))
+        let invalid = |message: String| ManagedFault::Argument {
+            code: "TEAM_INVALID_SPAWN",
+            message,
+        };
+        if let Some(context) = request.get("context").filter(|value| !value.is_null())
+            && !matches!(context.as_str(), Some("fresh" | "fork"))
+        {
+            return Err(invalid("worker context must be 'fresh' or 'fork'".into()));
+        }
+        let request = SpawnRequest::public(request).map_err(invalid)?;
+        Ok((request, stamp, [intercept, running]))
     }
 }
 
@@ -107,13 +120,14 @@ impl TeamRun {
         let context = registration.context();
         let id = managed.members.admit(registration, AdmissionKind::Direct)?;
         let member = member_id(id)?;
-        managed.publish_task(initial)?;
-        managed.attach_worker(
-            (member, id),
-            (&stamp.at, Some((context, stamp.monotonic_ms))),
-            lead.active.is_some(),
-        )?;
-        self.sessions.insert(member, session);
+        managed.attach_worker((member, id), (&stamp.at, Some(context)), lead.active.is_some())?;
+        // A worker that the host has started goes on when the run of the lead fails.
+        managed.lead_join.record(member);
+        managed.publish_task(member, initial)?;
+        if lead.active.is_some() {
+            managed.lead_run.spawned.insert(member);
+        }
+        self.sessions.insert(member, Box::new(session));
         self.admissions.push(HostAdmission {
             name,
             member,
@@ -136,13 +150,18 @@ impl TeamRun {
             }
             Value::Object(result)
         };
-        self.retire_overflow()?;
+        if !managed.worker_factory_effects {
+            self.retire_overflow(stamp)?;
+        }
         Ok((result, member))
     }
 
     pub(in crate::run_engine) fn spawn_local(&mut self, input: &str) -> Result<String, ManagedFault> {
-        let (request, stamp, intercept) = SpawnLocal::admit(input)?;
+        let (request, stamp, [intercept, running]) = SpawnLocal::admit(input)?;
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        if intercept {
+            managed.use_host_sender();
+        }
         let lead = self
             .sessions
             .get(&MemberId::LEAD)
@@ -154,28 +173,27 @@ impl TeamRun {
         let member = member_id(id)?;
         managed.attach_worker(
             (member, id),
-            (&stamp.at, Some((context, stamp.monotonic_ms))),
-            lead.active.is_some(),
+            (&stamp.at, Some(context)),
+            running || lead.active.is_some() || managed.wakes_lead(),
         )?;
-        if intercept {
-            self.deliveries.insert(member, initial);
-        } else if let Err(error) = managed.publish_task(initial) {
+        if let Err(error) = managed.publish_task(member, initial) {
             return self.reject_delivery(member, &stamp, error);
         }
-        self.sessions.insert(member, session);
-        managed
-            .timeline
-            .start_spawn(member, Some(&stamp), intercept || managed.worker_factory_effects);
+        self.sessions.insert(member, Box::new(session));
+        managed.timeline.start_spawn(member, Some(&stamp));
+        if !managed.worker_factory_effects {
+            managed.accept_spawn((member, id), Some(&stamp))?;
+        }
         let ready = managed.ready(Some(&stamp))?;
-        self.retire_overflow()?;
+        if !managed.worker_factory_effects {
+            self.retire_overflow(&stamp)?;
+        }
         let removed = std::mem::take(&mut self.removed);
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let timeline = managed.take_timeline()?;
         let worker = managed.members.worker(id).ok_or(RosterFault::UnknownWorker)?;
         Ok(encode(&Open {
-            delivery: self.deliveries.get(&member).map(Staged::receipt),
             launch: launch::Launch::new(
-                intercept,
                 managed.collaboration.is_some()
                     && managed.members.status(id) == Some(Status::Pending)
                     && !ready.contains(&member),
@@ -201,15 +219,23 @@ impl Coordinator {
         self.members.generation(super::worker_id(member).ok()?)
     }
 
+    /// A lead can finish before its worker finishes setup.
+    pub(super) fn note_driver(&mut self, member: MemberId, lead_runs: bool) {
+        if lead_runs || self.wakes_lead() {
+            self.lead_driven.insert(member);
+        } else {
+            self.lead_driven.remove(&member);
+        }
+    }
+
     pub(super) fn attach_worker(
         &mut self,
         (member, id): (MemberId, WorkerId),
-        (at, observation): (&str, Option<(Context, f64)>),
+        (at, context): (&str, Option<Context>),
         lead_running: bool,
     ) -> Result<(), ManagedFault> {
         let (name, agent_id, conversation_id) = self.members.worker_identity(id).ok_or(RosterFault::UnknownWorker)?;
         self.catalog_disclosed |= !self.worker_factory_effects;
-        self.lead_join.record(member);
         if lead_running {
             self.lead_driven.insert(member);
         }
@@ -222,18 +248,10 @@ impl Coordinator {
             },
             (Role::Peer, at),
         );
-        if let Some((context, _)) = observation {
+        if let Some(context) = context {
             self.timeline.reserve_spawn(member, context);
-            if self.timeline.observing() {
-                let view = self
-                    .members
-                    .worker(id)
-                    .and_then(|worker| worker.member_view(false))
-                    .ok_or(RosterFault::UnknownWorker)?;
-                self.timeline
-                    .worker_attached(serde_json::to_value(view).map_err(WireFault::Output)?);
-            }
         }
+        self.note_work();
         Ok(())
     }
 
@@ -241,15 +259,17 @@ impl Coordinator {
         &self,
         stamp: &Stamp,
     ) -> Result<String, ManagedFault> {
-        Ok(self.timeline.snapshot(&self.identity.team_id, 0, stamp)?)
+        let packet = self.timeline.snapshot(&self.identity.team_id, stamp)?;
+        self.with_hosted_timeline(packet, stamp)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn check_start(&self, member: MemberId) -> Result<(), Fault> {
+        if member == MemberId::LEAD {
+            // The lead took this run before the team closed, and the host has aborted it since.
+            return Ok(());
+        }
         if self.closing {
             return Err(Fault::Finished);
-        }
-        if member == MemberId::LEAD {
-            return Ok(());
         }
         let id = member
             .0
@@ -278,7 +298,9 @@ impl Coordinator {
             });
         }
         let name = self.worker_name(request.name.as_deref(), |_| false)?;
-        self.local_worker_named(request, (name, initialized_at), lead)
+        let worker = self.local_worker_named(request, (name, initialized_at), lead)?;
+        self.check_free(worker.0.identity().0)?;
+        Ok((worker.0, worker.1, worker.2?, worker.3))
     }
 
     pub(super) fn local_worker_named(
@@ -286,22 +308,20 @@ impl Coordinator {
         request: SpawnRequest,
         (name, initialized_at): (String, String),
         lead: &JsonSession,
-    ) -> Result<(Registration, JsonSession, Staged, Option<super::roles::Scope>), ManagedFault> {
+    ) -> Result<NamedWorker, ManagedFault> {
         let role = self.resolve_role(request.role.as_deref())?;
-        let request = self.spawn_context(request, role.as_ref())?.resolve(
-            name,
-            (
-                self.default_spawn_context,
-                role.as_ref().and_then(super::super::roles::Role::context),
-            ),
-            self.request_limits,
-        )?;
+        let request = self.spawn_context(request, role.as_ref())?;
+        let forced = role.as_ref().and_then(super::super::roles::Role::context);
+        let context = forced
+            .or(request.context)
+            .or(self.default_spawn_context)
+            .ok_or_else(|| ManagedFault::Argument {
+                code: "TEAM_INVALID_CONTEXT",
+                message: "worker context must be 'fresh' or 'fork'".into(),
+            })?;
+        let request = request.resolve(name, (context, forced), self.limits.request)?;
         for dependency in &request.depends_on {
-            let worker = self
-                .members
-                .lookup(dependency)
-                .ok_or_else(|| RosterFault::UnknownDependency(dependency.clone()))?;
-            if self.members.queued(worker) {
+            if self.worker_address(dependency).is_none() {
                 return Err(RosterFault::UnknownDependency(dependency.clone()).into());
             }
         }
@@ -315,7 +335,7 @@ impl Coordinator {
         );
         session.observe_team();
         if matches!(request.context, Context::Fork) {
-            session.log.inherit_completed(&lead.log)?;
+            lead.lend_history(&mut session.log)?;
             session.history = session.log.messages().cloned().collect();
         }
         let conversation_id = self.identity.allocate()?;
@@ -327,33 +347,8 @@ impl Coordinator {
                 task: Some(registration.task().to_owned()),
             });
         }
-        let initial = self.prepare_task(&mut session, &registration)?;
+        let initial = self.prepare_task(&mut session, &registration);
         Ok((registration, session, initial, tool_scope))
-    }
-
-    pub(super) fn worker_name(
-        &mut self,
-        requested: Option<&str>,
-        reserved: impl Fn(&str) -> bool,
-    ) -> Result<String, ManagedFault> {
-        let occupied = |name: &str| self.lead_name == name || self.members.lookup(name).is_some();
-        if let Some(name) = requested {
-            return if occupied(name) {
-                Err(RosterFault::Duplicate(name.into()).into())
-            } else {
-                Ok(name.into())
-            };
-        }
-        loop {
-            self.next_address = self
-                .next_address
-                .checked_add(1)
-                .ok_or(WireFault::Run(Fault::IdExhausted))?;
-            let candidate = format!("worker_{}", self.next_address);
-            if !occupied(&candidate) && !reserved(&candidate) {
-                return Ok(candidate);
-            }
-        }
     }
 }
 
@@ -396,3 +391,10 @@ impl TeamRun {
         }))
     }
 }
+
+type NamedWorker = (
+    Registration,
+    JsonSession,
+    Result<Staged, ManagedFault>,
+    Option<super::roles::Scope>,
+);

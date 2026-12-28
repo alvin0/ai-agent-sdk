@@ -26,7 +26,7 @@ impl<J: Js> Bus<J> {
             js.truthy(&js.get(&outcome, "requiredComplete")?)
         };
         let boundary = complete
-            .then(|| self.hook("requiredBoundary", std::slice::from_ref(&self.registrations)))
+            .then(|| self.hook("requiredBoundary", std::slice::from_ref(&self.registrations())))
             .transpose()?;
         let boundary = boundary.as_ref().and_then(|value| js.text(value));
         let receipt = checkpoint_receipt(&js.text(&id).unwrap_or_default(), boundary.as_deref());
@@ -97,7 +97,7 @@ impl<J: Js> Bus<J> {
         let pressure = js.function(move |_| bus.pressure())?;
         let resources = js.record(&[
             ("queue", self.queue.clone()),
-            ("registrations", self.registrations.clone()),
+            ("registrations", self.registrations()),
             ("counters", self.counters.clone()),
             ("removeEntry", remove),
             ("recordExporterFailure", failure),
@@ -140,7 +140,7 @@ impl<J: Js> Bus<J> {
         let js = self.js;
         match name {
             "canDrain" => Ok(js.boolean(
-                js.truthy(&js.get(&self.registrations, "length")?) && !self.closing.get() && !self.closed.get(),
+                js.truthy(&js.get(&self.registrations(), "length")?) && !self.closing.get() && !self.closed.get(),
             )),
             "hasBacklog" => self.has_backlog(js.truthy(&first)),
             "stepTargets" => self.step_targets(),
@@ -160,7 +160,7 @@ impl<J: Js> Bus<J> {
             }
             "resumeAt" => self.hook(
                 "pausedResumeAt",
-                &[self.registrations.clone(), self.pacing.clone(), self.queue.clone()],
+                &[self.registrations(), self.pacing.clone(), self.queue.clone()],
             ),
             _ => Err(self.invalid_effect(name)),
         }
@@ -169,7 +169,7 @@ impl<J: Js> Bus<J> {
     fn step_exporters(&self) -> JsResult<J> {
         self.hook(
             "stepExporterIds",
-            &[self.registrations.clone(), self.pacing.clone(), self.pressure()?],
+            &[self.registrations(), self.pacing.clone(), self.pressure()?],
         )
     }
 
@@ -231,6 +231,7 @@ impl<J: Js> Bus<J> {
         let closed = self.close_exporters(&scope, targets, &deadline).await;
         self.js.call(&deadline, "clear", &[])?;
         self.closed.set(true);
+        self.registrations.replace(self.js.array(&[])?);
         self.js.call(&self.queue, "close", &[])?;
         self.notify_health();
         closed
@@ -239,17 +240,23 @@ impl<J: Js> Bus<J> {
     async fn close_exporters(self: &Rc<Self>, scope: &Scope<J>, targets: J::Value, deadline: &J::Value) -> JsResult<J> {
         let js = self.js;
         let signal = js.get(deadline, "signal")?;
-        let callbacks = self.close_callbacks(targets, &signal)?;
+        let mut lifetime = crate::js_glue::callback::CallbackScope::new(js);
+        let callbacks = self.close_callbacks(targets, &signal, &mut lifetime)?;
         let options = js.record(&[("errorCallbacks", callbacks.errors)])?;
         let host = js.record(&[("call", callbacks.call)])?;
-        let length = js.get(&self.registrations, "length")?;
+        let length = js.get(&self.registrations(), "length")?;
         let task = self.hook("observationTask", &[js.string("shutdown"), js.stringify(length)?])?;
         let args = js.array(&[task, host, options])?;
         let result = scope.wait_result(run_task(js, args)).await?;
         self.freeze(result)
     }
 
-    fn close_callbacks(self: &Rc<Self>, targets: J::Value, signal: &J::Value) -> JsResult<J, CloseCallbacks<J>> {
+    fn close_callbacks(
+        self: &Rc<Self>,
+        targets: J::Value,
+        signal: &J::Value,
+        lifetime: &mut crate::js_glue::callback::CallbackScope<J>,
+    ) -> JsResult<J, CloseCallbacks<J>> {
         let js = self.js;
         let state = Rc::new(Closing {
             targets,
@@ -259,10 +266,10 @@ impl<J: Js> Bus<J> {
         });
         let bus = Rc::clone(self);
         let effects = Rc::clone(&state);
-        let call = js
+        let call = lifetime
             .function(move |[name, input, _]| bus.close_effect(&effects, &js.text(&name).unwrap_or_default(), input))?;
         let bus = Rc::clone(self);
-        let failure = js.function(move |[error, _, resolve]| {
+        let failure = lifetime.function(move |[error, _, resolve]| {
             let registration = state.registration.borrow().clone();
             let error = js.invoke(&resolve, &js.undefined(), &[error])?;
             bus.record_exporter_failure(&registration, &error, false)?;
@@ -285,7 +292,7 @@ impl<J: Js> Bus<J> {
                 js.call(&pending, "then", &[js.get(&self.hooks, "publicFlushResult")?])
             }
             "selectShutdown" => {
-                let registration = self.indexed(&self.registrations, input)?;
+                let registration = self.indexed(&self.registrations(), input)?;
                 state.registration.replace(registration.clone());
                 let exporter = js.get(&registration, "exporter")?;
                 let close = js.get(&exporter, "shutdown")?;

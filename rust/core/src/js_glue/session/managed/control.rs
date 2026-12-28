@@ -54,6 +54,9 @@ impl<J: Js> Live<J> {
     }
     fn checked_sender(&self, a: &[J::Value]) -> JsResult<J> {
         self.signal()?;
+        if self.team.js.truthy(&self.arg(a, 1)) {
+            return self.get("leadId");
+        }
         self.sender(&self.arg(a, 0))
     }
     fn lead_catalog(&self, _: &[J::Value]) -> JsResult<J> {
@@ -95,20 +98,25 @@ impl<J: Js> Live<J> {
         let wake = js.get_static(&bound, "wake")?;
         self.put("wakeLead", wake.clone())?;
         self.put("publish", self.bind(&[], Self::dispatch)?)?;
+        let closed = js.new_instance("AbortController", &[])?;
+        let signal = js.get_static(&closed, "signal")?;
         let sinks = js.record_static(&[
+            ("closed", signal.clone()),
+            ("sender", self.state.clone()),
             ("cancel", js.get_static(&bound, "cancel")?),
+            ("cancelLead", self.bind(&[], Self::cancel_lead_through_host)?),
             ("ready", js.get_static(&bound, "ready")?),
             ("forget", self.bind(&[], Self::forget)?),
             ("progress", self.field("progress", "perform")?),
             ("wakeRun", js.get_static(&bound, "wakeRun")?),
             ("wakeLead", wake),
+            ("mail", self.bind(&[], |s, a| s.wakes(&s.arg(a, 0)))?),
             ("join", js.get_static(&bound, "join")?),
             ("wait", js.get_static(&bound, "wait")?),
             ("publish", js.get_static(&bound, "publish")?),
         ])?;
         self.put("synthesis", self.host("leadSynthesis", &[engine, lead, sinks])?)?;
-        let closed = js.new_instance("AbortController", &[])?;
-        self.put("closedSignal", js.get_static(&closed, "signal")?)?;
+        self.put("closedSignal", signal)?;
         self.put("closed", closed)?;
         if self.flag("collaboration")? {
             let board = self.host(
@@ -157,14 +165,31 @@ impl<J: Js> Live<J> {
         let reason = self.arg(a, 1);
         self.task(move |s, job| async move {
             let js = s.team.js;
+            let members = js.elements(&ids)?;
             let mut pending = Vec::new();
-            for member in js.elements(&ids)? {
-                pending.push(s.cancel_effect(&[member, reason.clone()])?);
+            for member in &members {
+                pending.push(s.cancel_effect(&[member.clone(), reason.clone()])?);
             }
+            pending.extend(s.cancel_each(&members, &reason)?);
             let tasks = js.array(&pending)?;
             job.wait_result(Ok(s.all("all", tasks)?)).await?;
+            let mut ended = Vec::new();
+            for member in &members {
+                ended.extend(Some(s.end_member(from_ref(member))?).filter(|end| !js.is_undefined(end)));
+            }
+            if !ended.is_empty() {
+                job.wait_result(Ok(s.all("allSettled", js.array(&ended)?)?)).await?;
+            }
             s.empty()
         })
+    }
+    /// The host's own `cancel` also gets the lead of a stopped run.
+    fn cancel_lead_through_host(&self, a: &[J::Value]) -> JsResult<J> {
+        if self.cancels_through_host()? {
+            self.cancel_through_host(self.get("leadName")?, self.arg(a, 0))
+        } else {
+            self.empty()
+        }
     }
     fn wait_group(&self, a: &[J::Value]) -> JsResult<J> {
         let ids = self.arg(a, 0);
@@ -179,7 +204,15 @@ impl<J: Js> Live<J> {
             if js.is_undefined(&pending) {
                 return self.failure("worker");
             }
-            tasks.push(pending);
+            if js.truthy(&self.method("memberEntries", "has", from_ref(&id))?)
+                || js.truthy(&self.method("holds", "has", from_ref(&id))?)
+            {
+                tasks.push(pending);
+            }
+        }
+        // A settled promise cannot wake a second join. Park until a lease changes.
+        if tasks.is_empty() && !js.truthy(&self.field("deliveries", "size")?) {
+            tasks.push(self.next_change()?);
         }
         let wait = self.wait(self.all("allSettled", js.array(&tasks)?)?, signal.clone())?;
         job.wait_result(Ok(wait)).await?;
@@ -203,15 +236,20 @@ impl<J: Js> Live<J> {
             if js.is_undefined(&signal) {
                 signal = self.stopped()?;
             }
-            let id = self.sender(&self.arg(a, 0))?;
+            self.signal()?;
+            let from = self.arg(a, 0);
+            let id = self.sender(&from).or_else(|error| {
+                js.caught(error)?;
+                let text = format!("unknown collaboration member '{}'", js.text(&from).unwrap_or_default());
+                Err(js.throw(js.new_instance("Error", &[js.string(&text)])?))
+            })?;
             let req = js.record_static(&[("target", self.arg(a, 1)), ("message", self.arg(a, 2))])?;
-            self.control(&[
-                id,
-                self.get("mail")?,
-                req,
-                signal,
-                self.field("waits", "waitForLocalEffect")?,
-            ])
+            let wait = self.field("waits", "waitForLocalEffect")?;
+            let start = || self.control(&[id, self.get("mail")?, req.clone(), signal, wait]);
+            if self.sends_through_host()? {
+                return self.keep_send(&req, start);
+            }
+            start()
         })
     }
     fn control(&self, a: &[J::Value]) -> JsResult<J> {

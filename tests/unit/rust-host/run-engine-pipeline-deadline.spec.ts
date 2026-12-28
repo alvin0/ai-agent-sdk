@@ -76,7 +76,8 @@ it.each(["before", "around"] as const)("charges %s, checkpoint and body work to 
   await vi.advanceTimersByTimeAsync(4)
   await launched
   expect(bodyAbort).toMatchObject({ name: "TimeoutError" })
-  expect(stages).not.toContain("after")
+  // The review of a late call sees its timeout, as in 0.1.19.
+  expect(stages.at(-1)).toBe("after")
   const result = history.entries().find(({ event }) => event.kind === "tool-result")
   expect(result?.event).toMatchObject({
     kind: "tool-result", result: { isError: true, error: { code: "TOOL_TIMEOUT" } },

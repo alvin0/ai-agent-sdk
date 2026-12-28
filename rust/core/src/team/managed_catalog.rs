@@ -2,106 +2,16 @@
 mod compatibility;
 mod forum;
 mod recent;
+mod tool;
 use super::surface_model::{batch::batch_metadata, result_page, tools};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+pub(crate) use tool::Tool;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum Tool {
-    Spawn,
-    SpawnBatch,
-    Close,
-    Send,
-    List,
-    Message,
-    Followup,
-    Wait,
-    Result,
-    Progress,
-    DependencyResult,
-    BoardChannels,
-    BoardPost,
-    BoardAppend,
-    BoardSubscribe,
-    BoardList,
-    BoardRead,
-    MemoryRead,
-    MemoryNote,
-    TaskCreate,
-    TaskList,
-    TaskUpdate,
-}
-
-impl Tool {
-    pub(crate) const fn budget_exempt(self) -> bool {
-        matches!(
-            self,
-            Self::TaskCreate
-                | Self::TaskList
-                | Self::TaskUpdate
-                | Self::Close
-                | Self::Send
-                | Self::List
-                | Self::Message
-                | Self::Followup
-                | Self::Wait
-                | Self::Result
-        )
-    }
-
-    pub(crate) const fn concurrent(self) -> bool {
-        matches!(
-            self,
-            Self::Spawn | Self::SpawnBatch | Self::List | Self::Result | Self::DependencyResult
-        )
-    }
-
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::BoardChannels => "list_channels",
-            Self::BoardPost => "post",
-            Self::BoardAppend => "append",
-            Self::BoardSubscribe => "subscribe",
-            Self::BoardList => "list_posts",
-            Self::BoardRead => "read_post",
-            Self::MemoryRead => "memory_read",
-            Self::MemoryNote => "memory_note",
-            Self::TaskCreate => "task_create",
-            Self::TaskList => "task_list",
-            Self::TaskUpdate => "task_update",
-            Self::Spawn => "spawn_agent",
-            Self::SpawnBatch => "spawn_agents",
-            Self::Close => "close_agent",
-            Self::Send => "send_input",
-            Self::List => "list_agents",
-            Self::Message => "send_message",
-            Self::Followup => "followup_task",
-            Self::Wait => "wait_agents",
-            Self::Result => "get_agent_result",
-            Self::Progress => "progress_updates",
-            Self::DependencyResult => "read_dependency_result",
-        }
-    }
-}
-
-impl Tool {
-    pub(crate) const fn is_memory(self) -> bool {
-        matches!(self, Self::MemoryNote | Self::MemoryRead)
-    }
-    pub(crate) const fn initial(self) -> bool {
-        self.is_board()
-            || matches!(
-                self,
-                Self::Spawn | Self::SpawnBatch | Self::MemoryNote | Self::MemoryRead
-            )
-    }
-}
-
-#[derive(Clone, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Schema {
-    name: String,
+    pub(crate) name: String,
     description: String,
     parameters: Value,
 }
@@ -151,11 +61,14 @@ pub(crate) struct Options {
     pub(crate) allow_batch: bool,
     pub(crate) progress: bool,
     pub(crate) max_batch_items: u16,
+    /// The application makes the workers.
+    pub(crate) makes_workers: bool,
 }
 
 #[derive(Clone)]
 pub(crate) struct Catalog {
     progressive: bool,
+    makes_workers: bool,
     surface: Surface,
     lead: Vec<(Tool, Schema)>,
     public_reporting: Vec<(Tool, Schema)>,
@@ -171,6 +84,38 @@ pub(crate) enum Access {
     Reporting,
     Full,
     Disabled,
+}
+
+/// The controls that a member can call now.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Offer {
+    tools: Offered,
+    makes_workers: bool,
+}
+
+/// A lead has fewer controls before its team has a worker.
+#[derive(Clone, Copy, Default)]
+enum Offered {
+    #[default]
+    All,
+    NoProgress,
+    Initial,
+}
+
+impl Offer {
+    pub(crate) fn has(self, tool: Tool) -> bool {
+        match self.tools {
+            Offered::All => true,
+            Offered::NoProgress => tool != Tool::Progress,
+            Offered::Initial => tool.initial(),
+        }
+    }
+
+    /// The call can stand still until other members, or a factory of the application, have done
+    /// their work.
+    pub(crate) fn waits(self, tool: Tool) -> bool {
+        tool.waits() || self.makes_workers && tool == Tool::Spawn
+    }
 }
 
 impl Catalog {
@@ -210,6 +155,7 @@ impl Catalog {
         }
         Ok(Self {
             progressive,
+            makes_workers: options.makes_workers,
             surface: options.surface,
             public_reporting: schema(compatibility::worker(options.wait_limits, false))?,
             public_full: schema(public_full)?,
@@ -283,7 +229,9 @@ impl Catalog {
             ));
         }
     }
-    pub(crate) fn collaborate(&mut self) -> Result<(), serde_json::Error> {
+
+    /// The tools of a collaborating team. A pair of members has a limited number of messages that start a run.
+    pub(crate) fn collaborate(&mut self, pair_limit: u64) -> Result<(), serde_json::Error> {
         self.progressive = false;
         let progress = self
             .lead
@@ -291,7 +239,7 @@ impl Catalog {
             .is_some_and(|(kind, _)| *kind == Tool::Progress)
             .then(|| self.lead.pop())
             .flatten();
-        Self::add_board(&mut self.lead, true)?;
+        Self::add_board(&mut self.lead, (true, pair_limit))?;
         self.lead.extend(progress);
         for entries in [
             &mut self.public_reporting,
@@ -299,13 +247,16 @@ impl Catalog {
             &mut self.reporting_worker,
             &mut self.full_worker,
         ] {
-            Self::add_board(entries, false)?;
+            Self::add_board(entries, (false, pair_limit))?;
         }
         Ok(())
     }
 
-    fn add_board(entries: &mut Vec<(Tool, Schema)>, lead: bool) -> Result<(), serde_json::Error> {
+    fn add_board(entries: &mut Vec<(Tool, Schema)>, (lead, pair_limit): (bool, u64)) -> Result<(), serde_json::Error> {
         entries.retain(|(kind, _)| *kind != Tool::Followup);
+        for (_, schema) in entries.iter_mut().filter(|(kind, _)| *kind == Tool::Message) {
+            *schema = Schema::from_metadata(compatibility::shared_message(pair_limit))?;
+        }
         if let Value::Array(schemas) = super::board_tools::schemas(lead) {
             for (kind, row) in [Tool::TaskCreate, Tool::TaskList, Tool::TaskUpdate]
                 .into_iter()
@@ -326,15 +277,22 @@ impl Catalog {
     }
 
     pub(crate) fn visible(&self, access: Access) -> impl Iterator<Item = (Tool, &Schema)> {
-        self.catalog(access).iter().filter_map(move |(tool, schema)| {
-            let visible = match access {
-                Access::Lead { disclosed: false } => *tool != Tool::Progress && (!self.progressive || tool.initial()),
-                _ => true,
-            };
-            visible.then_some((*tool, schema))
-        })
+        self.catalog(access)
+            .iter()
+            .filter_map(move |(tool, schema)| self.offer(access).has(*tool).then_some((*tool, schema)))
     }
 
+    pub(crate) const fn offer(&self, access: Access) -> Offer {
+        let tools = match access {
+            Access::Lead { disclosed: false } if self.progressive => Offered::Initial,
+            Access::Lead { disclosed: false } => Offered::NoProgress,
+            _ => Offered::All,
+        };
+        Offer {
+            tools,
+            makes_workers: self.makes_workers,
+        }
+    }
     pub(crate) fn public(&self, full: bool) -> impl Iterator<Item = (Tool, &Schema)> {
         let entries = if full {
             &self.public_full

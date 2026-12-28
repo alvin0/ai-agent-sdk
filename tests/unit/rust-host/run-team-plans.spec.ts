@@ -248,9 +248,10 @@ it('settles every colliding member promise without displacing the original resol
   expect(results.map(row => row.status)).toEqual(['fulfilled', 'rejected', 'rejected'])
 })
 
-it('rejects retired sends exactly once even when the transport completes after detach', async () => {
+it('refuses to unlink a peer while it sends and unlinks it afterwards', async () => {
   const engine = {
-    linkPeer: () => '[1,{}]', unlinkPeer: () => '[8]', finishLinkedSend: vi.fn(),
+    linkPeer: () => '[1,{}]', unlinkPeer: vi.fn(() => '[]'),
+    finishLinkedSend: vi.fn(() => JSON.stringify({ completion: 'rejectResult', error: 'settled' })),
   }
   const links = linkedTeamEffects(engine as unknown as Parameters<typeof linkedTeamEffects>[0], () => {}, { teamId: 't' })
   let complete!: () => void
@@ -258,11 +259,13 @@ it('rejects retired sends exactly once even when the transport completes after d
   const detach = links.linkAgent({ name: 'peer', transport: { send: () => request } } as unknown as Parameters<typeof links.linkAgent>[0])
   const send = links.send({ kind: 'linked', peer: 1, sendId: 8, timeoutMs: null,
     ready: { id: 8, peer: 1, kind: 'linked', input: {} } } as LinkedStart)
-  detach()
-  await expect(send).rejects.toThrow('linked agent is no longer attached')
+  expect(detach).toThrow("cannot unlink running A2A member 'peer'")
+  expect(engine.unlinkPeer).not.toHaveBeenCalled()
   complete()
-  await Promise.resolve()
-  expect(engine.finishLinkedSend).not.toHaveBeenCalled()
+  await expect(send).rejects.toThrow('settled')
+  detach()
+  detach()
+  expect(engine.unlinkPeer).toHaveBeenCalledOnce()
   await expect(links.whenIdle('peer')).rejects.toThrow('linked agent is no longer attached')
 })
 

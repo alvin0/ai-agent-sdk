@@ -1,5 +1,5 @@
 //! Capture one registration table and issue bounded waves by event subject.
-use super::{Event, HookId, Receipt, Registration, Resolution};
+use super::{Event, HookId, Receipt, Record, Registration, Resolution};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -23,6 +23,7 @@ pub(in crate::run_engine) enum Hook {
         serde_json::Value,
         serde_json::Value,
         Option<u32>,
+        Option<String>,
     ),
     Capture(Event, Option<super::OnFailure>, bool, Option<String>, bool, Option<u32>),
     /// Explicit IDs are accepted from the typed Cargo protocol and checked
@@ -40,17 +41,18 @@ impl Hook {
     fn admit(self, index: usize) -> Result<(Registration, Matcher, u32), Fault> {
         let id = HookId(u32::try_from(index).map_err(|_| Fault::InvalidRegistration)?);
         let (row, matcher, timeout) = match self {
-            Self::Host(event, on_failure, asynchronous, matcher, timeout) => {
+            Self::Host(event, on_failure, asynchronous, matcher, timeout, label) => {
                 let regex = !matcher.is_null() && !matcher.is_string();
-                return Self::Capture(
+                let hook = Self::Capture(
                     event,
                     on_failure,
                     asynchronous == true,
                     matcher.as_str().map(str::to_owned),
                     regex,
                     timeout,
-                )
-                .admit(index);
+                );
+                let (row, matcher, timeout) = hook.admit(index)?;
+                return Ok((Registration { label, ..row }, matcher, timeout));
             }
             Self::Capture(event, on_failure, background, pattern, regex, timeout) => {
                 let matcher = match (pattern.as_deref(), regex) {
@@ -66,6 +68,7 @@ impl Hook {
                         event,
                         background,
                         on_failure,
+                        label: None,
                     },
                     matcher,
                     timeout,
@@ -87,9 +90,9 @@ impl Hook {
 
 #[derive(Default)]
 pub(in crate::run_engine) struct Registry {
-    pub(super) child_deliveries: std::sync::Mutex<Vec<(super::admission::Delivery, Option<String>)>>,
+    pub(super) child_deliveries: std::sync::Mutex<Vec<super::admission::Delivery>>,
     registrations: Vec<Registration>,
-    pending: std::sync::Mutex<BTreeMap<HookId, u32>>,
+    pending: std::sync::Arc<std::sync::Mutex<BTreeMap<HookId, u32>>>,
     entries: BTreeMap<Event, Vec<Entry>>,
 }
 
@@ -113,15 +116,15 @@ pub struct Wave {
     pub(super) event: Event,
     #[serde(skip_serializing_if = "Option::is_none")]
     subject: Option<String>,
-    handlers: Vec<Handler>,
+    pub(super) handlers: Vec<Handler>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Handler {
+pub(super) struct Handler {
     id: HookId,
     timeout_ms: u32,
-    background: bool,
+    pub(super) background: bool,
     match_regex: bool,
     fields: Vec<&'static str>,
 }
@@ -136,11 +139,35 @@ pub struct Reply {
     #[serde(default)]
     background: Vec<HookId>,
     #[serde(default)]
-    pub(super) copy_failed: bool,
+    copy_failed: bool,
+}
+
+impl Wave {
+    /// The first hooks of a call. They also run behind a hook that stopped the run.
+    pub(in crate::run_engine) fn opens_call(&self) -> bool {
+        self.event == Event::PreToolUse
+    }
+
+    pub(in crate::run_engine) fn permission_hook(&self) -> bool {
+        matches!(self.event, Event::PermissionRequest | Event::PermissionDenied)
+    }
 }
 
 impl Registry {
-    pub(super) fn has(&self, event: Event) -> bool {
+    /// The hooks of this event that hold the run while it waits for them.
+    pub(super) fn cut_off(&self, wave: &Wave) -> Vec<Record> {
+        let mut records = Vec::new();
+        let rows = self.registrations.iter().filter(|row| row.event == wave.event);
+        for (index, row) in rows.enumerate() {
+            let runs = |handler: &Handler| handler.id == row.id && !handler.background;
+            if wave.handlers.iter().any(runs) {
+                records.push(super::Handler::new(row, index, None).cancelled());
+            }
+        }
+        records
+    }
+
+    pub(in crate::run_engine) fn has(&self, event: Event) -> bool {
         self.entries.contains_key(&event)
     }
 
@@ -156,6 +183,13 @@ impl Registry {
             });
             registry.registrations.push(registration);
         }
+        Ok(registry)
+    }
+
+    // Background replies may arrive after the next invocation refreshes its callbacks.
+    pub(in crate::run_engine) fn refresh(&self, entries: Vec<Hook>) -> Result<Self, Fault> {
+        let mut registry = Self::capture(entries)?;
+        registry.pending = self.pending.clone();
         Ok(registry)
     }
 

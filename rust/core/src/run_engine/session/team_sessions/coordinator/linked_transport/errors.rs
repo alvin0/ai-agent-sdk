@@ -21,9 +21,8 @@ pub(super) fn rejection(name: String, error: Rejection) -> ManagedFault {
         Rejection::Unknown => unknown(&name),
         Rejection::Duplicate => argument(
             "TEAM_DUPLICATE_MEMBER",
-            format!("A2A member '{name}' is already attached"),
+            format!("A2A member '{name}' is already attached or linked"),
         ),
-        Rejection::Capacity => argument("TEAM_MEMBER_LIMIT", "maximum A2A members reached".into()),
         Rejection::Exhausted => WireFault::Run(Fault::IdExhausted).into(),
         Rejection::Running => argument(
             "TEAM_MEMBER_RUNNING",

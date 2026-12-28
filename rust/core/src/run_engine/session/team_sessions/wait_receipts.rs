@@ -12,6 +12,15 @@ pub(super) struct Frame {
     pub(super) report: Arc<Report>,
 }
 
+/// How a run ended for the calls that wait for its worker.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum End {
+    Settled,
+    Removed,
+    /// The worker runs again for a message that came too late for this run.
+    Interim,
+}
+
 pub(super) struct Receipts {
     targets: BTreeMap<MemberId, BTreeSet<Generation>>,
     accepted: Vec<(usize, Arc<Report>)>,
@@ -44,6 +53,18 @@ impl Receipts {
         }
         self.accepted.extend(evidence);
         true
+    }
+
+    /// Keep the result of a run and go on waiting for its generation.
+    pub(super) fn add(
+        &mut self,
+        member: MemberId,
+        generation: Generation,
+        evidence: Option<(usize, Arc<Report>)>,
+    ) -> bool {
+        let waiting = self.targets.get(&member).and_then(BTreeSet::first) == Some(&generation);
+        self.accepted.extend(evidence.filter(|_| waiting));
+        waiting
     }
 
     pub(super) fn outstanding(&self) -> impl Iterator<Item = MemberId> + '_ {
@@ -115,6 +136,22 @@ mod tests {
         assert_eq!(ids, [1, 2, 3]);
         Ok(())
     }
+    #[test]
+    fn a_worker_that_runs_again_gives_both_results_and_holds_the_wait() -> Result<(), &'static str> {
+        let first = Generation::default();
+        let second = first.checked_next().ok_or("missing second generation")?;
+        let worker = MemberId(1);
+        let mut wait = Receipts::new([(worker, [first].into())]);
+        assert!(!wait.add(worker, second, Some((1, example(1)))));
+        assert!(wait.add(worker, first, Some((1, example(1)))));
+        assert!(wait.outstanding_for(worker));
+        assert!(wait.accept(worker, first, Some((2, example(2)))));
+        assert!(!wait.outstanding_for(worker));
+        let ids = wait.reports().map(|report| report.id.0).collect::<Vec<_>>();
+        assert_eq!(ids, [1, 2]);
+        Ok(())
+    }
+
     #[test]
     fn cancellation_before_a_running_result_retires_only_the_cancelled_generation() -> Result<(), &'static str> {
         let first = Generation::default();

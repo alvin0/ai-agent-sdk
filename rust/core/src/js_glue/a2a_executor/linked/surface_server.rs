@@ -197,6 +197,11 @@ fn publish<J: Js>(
         "artifact",
         &[identity(js, &context)?, js.get(options, "agentName")?, id, text],
     )?;
+    let item = js.get(&artifact, "artifact")?;
+    let part = js.get(&js.get(&item, "parts")?, "0")?;
+    for record in [&artifact, &item, &part] {
+        js.set(record, "metadata", &js.undefined())?;
+    }
     js.call(&bus, "publish", &[js.call(&events, "artifactUpdate", &[artifact])?])?;
     let status = policy(js, "status", &[js.string("completed"), iso_now(js)?])?;
     js.set(&status, "message", &reply)?;
@@ -244,7 +249,18 @@ fn agent_card<J: Js>(js: J, agent: &J::Value, options: &J::Value, hooks: &J::Val
         ("description", js.get(agent, "description")?),
     ])?;
     let settings = js.object()?;
-    js.spread(&settings, options.clone())?;
+    for key in [
+        "securitySchemes",
+        "securityRequirements",
+        "tags",
+        "examples",
+        "protocolBinding",
+        "version",
+        "documentationUrl",
+        "iconUrl",
+    ] {
+        js.set(&settings, key, &js.get(options, key)?)?;
+    }
     js.set(&settings, "url", &js.get(&url, "href")?)?;
     js.set(&settings, "provider", &js.undefined())?;
     let card = call_mapped(js, "agentCard", &[facts, settings], "A2A security ")?;

@@ -45,6 +45,18 @@ pub(in crate::js_glue) fn drain<J: Js>(js: J, [state, receipt, _]: [J::Value; 3]
     Ok(js.undefined())
 }
 
+/// An error ends the batch. The calls that still run hear its reason.
+pub(in crate::js_glue) fn cut<J: Js>(js: J, state: &J::Value) -> JsResult<J, ()> {
+    let scope = js.get_object_static(&js.get_object_static(state, "leases")?, "scopeHandle")?;
+    if js.is_undefined(&scope) || js.truthy(&js.get_object_static(&js.get_object_static(&scope, "signal")?, "aborted")?)
+    {
+        return Ok(());
+    }
+    let errors = js.get_object_static(state, "errors")?;
+    abort(js, &scope, js.call_static(&errors, "at", &[js.number(-1.)])?)?;
+    Ok(())
+}
+
 pub(in crate::js_glue) fn dispose<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     let scope = js.call_static(&js.get_object_static(&state, "leases")?, "scope", &[])?;
     if !js.is_undefined(&scope) {
@@ -61,28 +73,43 @@ pub(in crate::js_glue) fn dispose<J: Js>(js: J, [state, _, _]: [J::Value; 3]) ->
     Ok(js.undefined())
 }
 
+/// Close the program of this slot. Returns the nested call that still runs, if there is one.
+pub(in crate::js_glue) fn close_program<J: Js>(js: J, handles: &J::Value, slot: &J::Value) -> JsResult<J> {
+    let programs = js.get_object_static(handles, "programs")?;
+    if js.is_undefined(&programs) {
+        return Ok(programs);
+    }
+    let key = std::slice::from_ref(slot);
+    let closes = js.get_object_static(&programs, "closes")?;
+    let close = js.call_static(&closes, "get", key)?;
+    if !js.truthy(&close) {
+        return Ok(js.undefined());
+    }
+    js.call_static(&closes, "delete", key)?;
+    js.call_static(&js.get_object_static(&programs, "deadlines")?, "delete", key)?;
+    let mut reason = js.get_object_static(&js.get_object_static(handles, "signal")?, "reason")?;
+    if js.nullish(&reason) {
+        reason = js.new_instance("Error", &[js.string(label("/programDone"))])?;
+    }
+    js.invoke(&close, &js.undefined(), &[reason])
+}
+
 pub(in crate::js_glue) fn publish<J: Js>(js: J, [s, slot, outcome]: [J::Value; 3]) -> JsResult<J> {
     let owner = js.get_object_static(&s, "owner")?;
     let handles = js.get_object_static(&owner, "leases")?;
-    let programs = js.get_object_static(&handles, "programs")?;
-    let key = std::slice::from_ref(&slot);
-    if !js.is_undefined(&programs) {
-        let closes = js.get_object_static(&programs, "closes")?;
-        let close = js.call_static(&closes, "get", key)?;
-        if js.truthy(&close) {
-            js.call_static(&closes, "delete", key)?;
-            js.call_static(&js.get_object_static(&programs, "deadlines")?, "delete", key)?;
-            let mut reason = js.get_object_static(&js.get_object_static(&handles, "signal")?, "reason")?;
-            if js.nullish(&reason) {
-                reason = js.new_instance("Error", &[js.string(label("/programDone"))])?;
-            }
-            js.invoke(&close, &js.undefined(), &[reason])?;
+    close_program(js, &handles, &slot)?;
+    let kind = js.get_object_static(&outcome, "kind")?;
+    if js.equal(&kind, &js.string("returned")) {
+        let id = leases::dispatch(js, handles.clone(), "current", std::slice::from_ref(&slot))?;
+        if !js.nullish(&id) {
+            let cap = leases::dispatch(js, handles.clone(), "capability", &[id])?;
+            js.set_static(&cap, "reviewResult", &js.get_static(&outcome, "result")?)?;
         }
-    }
-    if matches(js, &outcome, "kind", "result")? {
+    } else if js.equal(&kind, &js.string("result")) {
         let meta = js.get_object_static(&js.get_object_static(&outcome, "result")?, "meta")?;
         if !js.is_undefined(&meta) {
-            let id = leases::dispatch(js, handles.clone(), "current", std::slice::from_ref(&slot))?;
+            let key = std::slice::from_ref(&slot);
+            let id = leases::dispatch(js, handles.clone(), "current", key)?;
             if !js.nullish(&id) {
                 let cap = leases::dispatch(js, handles, "capability", &[id])?;
                 js.set_static(&cap, "metadata", &meta)?;
@@ -94,18 +121,19 @@ pub(in crate::js_glue) fn publish<J: Js>(js: J, [s, slot, outcome]: [J::Value; 3
     drain(js, [owner, outcome, js.undefined()])
 }
 
-pub(in crate::js_glue) fn take_slot<J: Js>(js: J, [started, slot, _]: [J::Value; 3]) -> JsResult<J> {
-    let key = std::slice::from_ref(&slot);
-    let task = js.call_static(&started, "get", key)?;
+/// The body of a started call, or its result.
+pub(in crate::js_glue) fn started_slot<J: Js>(js: J, started: &J::Value, slot: &J::Value) -> JsResult<J> {
+    let task = js.call_static(started, "get", std::slice::from_ref(slot))?;
     if js.is_undefined(&task) {
         return Err(js.error("Error", label("/invalidSlot")));
     }
-    js.call_static(&started, "delete", key)?;
     Ok(task)
 }
 
 pub(in crate::js_glue) fn wave<J: Js>(js: J, [timer, run, state]: [J::Value; 3]) -> JsResult<J> {
-    let pending = js.call_static(&timer, "read", &[run, js.get_object_static(&state, "hold")?])?;
+    let review = matches(js, &state, "kind", "toolAfter")?;
+    let stage = js.string(if review { "finalization" } else { "authorization" });
+    let pending = js.call_static(&timer, "read", &[run, js.get_object_static(&state, "hold")?, stage])?;
     if js.is_instance(&pending, &live(js, "Promise")?)? {
         let finish = bind_shared(js, "tool-wave-done", &state, wave_done)?;
         return js.call_static(&pending, "then", &[finish, js.get_object_static(&state, "failed")?]);

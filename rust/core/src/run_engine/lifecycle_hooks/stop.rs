@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     model::{ContentBlock, ExtraFields},
-    run_engine::{AgentRun, Effect, Event, Fault, HistoryEvent, ModelFailure, Phase, Reason, Step},
+    run_engine::{AgentRun, Effect, Event, Fault, HistoryEvent, Phase, Reason, Step},
 };
 use serde_json::{Value, json};
 
@@ -21,7 +21,7 @@ pub(in crate::run_engine) enum Consumer {
 
 pub(in crate::run_engine) struct Pending {
     consumer: Consumer,
-    wave: Wave,
+    pub(super) wave: Wave,
     reason: Reason,
     decision: StopDecision,
 }
@@ -159,12 +159,7 @@ impl AgentRun {
         StopDecision { blocked, stop }: StopDecision,
     ) -> Result<(), Fault> {
         if let Some(message) = stop {
-            self.finish(
-                step,
-                Reason::Error {
-                    failure: ModelFailure::local("LIFECYCLE_HOOK_STOP", message),
-                },
-            );
+            self.stop_inside_hook(step, message);
             return Ok(());
         }
         if let Some(blocked) = blocked {
@@ -214,14 +209,8 @@ impl AgentRun {
 
     fn after_lifecycle_stop(&mut self, step: &mut Step, reason: Reason, consumer: Consumer) -> Result<(), Fault> {
         match consumer {
-            Consumer::BeforeTurnEnd => self.end_turn(step, reason, true),
-            Consumer::Final { yielded } => {
-                self.finish_deep_or_terminal(step, reason, false)?;
-                if yielded && let Some(done) = &mut step.done {
-                    done.yielded = Some(true);
-                }
-                Ok(())
-            }
+            Consumer::BeforeTurnEnd => self.leave_stop_hooks(step, reason),
+            Consumer::Final { yielded } => self.finish_turn(step, reason, (false, yielded)),
         }
     }
 }

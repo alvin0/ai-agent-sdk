@@ -16,36 +16,45 @@ impl Coordinator {
     pub(in crate::run_engine::session::team_sessions) fn wait_targets(
         &self,
         caller: MemberId,
-        addresses: Option<&[&str]>,
+        (addresses, compatibility): (Option<&[&str]>, bool),
     ) -> Result<Vec<MemberId>, String> {
+        let noun = if compatibility { "A2A member" } else { "worker" };
         match addresses {
             Some(addresses) => addresses
                 .iter()
+                .filter(|address| !compatibility || !self.external_member(address))
                 .map(|address| {
-                    let member = self
-                        .members
-                        .lookup(address)
-                        .and_then(|id| member_id(id).ok())
-                        .ok_or_else(|| format!("unknown worker '{address}'"))?;
-                    if caller != MemberId::LEAD && self.timeline.awaits_admission(member) {
+                    if caller != MemberId::LEAD && self.reserved(address) {
                         return Err("cannot peer-wait on a queued worker; return work to the lead".into());
                     }
-                    Ok(member)
+                    if compatibility && self.address(address) == Some(caller) {
+                        return Err("wait_agents would create a coordination cycle".into());
+                    }
+                    self.worker_address(address)
+                        .map(|(_, member)| member)
+                        .ok_or_else(|| format!("unknown {noun} '{address}'"))
                 })
                 .collect(),
             None => Ok(self
                 .members
                 .open_ids()
                 .filter_map(|id| member_id(id).ok())
-                .filter(|&member| {
-                    member != caller && (caller == MemberId::LEAD || !self.timeline.awaits_admission(member))
-                })
+                .filter(|&member| member != caller && !self.timeline.awaits_admission(member))
                 .collect()),
         }
     }
 
     pub(in crate::run_engine::session::team_sessions) fn queued(&self, target: MemberId) -> bool {
         worker_id(target).is_ok_and(|worker| self.members.queued(worker))
+    }
+
+    /// The members that the join still has to wait for.
+    pub(super) fn working(&self) -> Result<Vec<MemberId>, ManagedFault> {
+        self.members
+            .open_ids()
+            .map(super::member_id)
+            .filter(|member| member.as_ref().map(|n| self.pending(*n)).unwrap_or(true))
+            .collect()
     }
 
     pub(in crate::run_engine::session::team_sessions) fn pending(&self, target: MemberId) -> bool {
@@ -57,27 +66,29 @@ impl Coordinator {
 
     pub(in crate::run_engine::session::team_sessions) fn wait_compatibility(
         &self,
-        targets: &[MemberId],
+        targets: &[&str],
         (stamp, timeout_ms): (&super::Stamp, Option<f64>),
-    ) -> Result<super::super::waits::Compatibility, ManagedFault> {
-        let names = targets
+    ) -> super::super::waits::Compatibility {
+        let peers = targets
             .iter()
-            .map(|&target| self.member_name(target).map(str::to_owned))
-            .collect::<Result<_, _>>()?;
-        Ok(super::super::waits::Compatibility {
-            names,
+            .filter_map(|name| self.hosted.lookup(name))
+            .map(|id| (id.number(), self.peer_busy(id)))
+            .collect();
+        super::super::waits::Compatibility {
+            names: targets.iter().map(|s| (*s).to_owned()).collect(),
+            peers,
             opened_at: stamp.monotonic_ms,
             timeout_ms,
-        })
+        }
     }
 
-    /// The targets of a wait that are still in the team.
+    /// The targets of a wait that are still in the team, in the order in which they joined it.
     pub(in crate::run_engine::session::team_sessions) fn wait_members(
         &self,
         targets: &[MemberId],
     ) -> Result<Vec<super::super::super::managed_members::MemberView<'_>>, ManagedFault> {
         let mut agents = Vec::with_capacity(targets.len());
-        for &target in targets {
+        for target in targets.iter().copied().collect::<std::collections::BTreeSet<_>>() {
             let worker = self.members.worker(worker_id(target)?);
             agents.extend(worker.and_then(|worker| worker.member_view(false)));
         }
@@ -90,7 +101,6 @@ impl Coordinator {
         report: &Report,
         budget: f64,
     ) -> Result<Option<serde_json::Value>, ManagedFault> {
-        use crate::team::settlement_queue::Status as ReportStatus;
         let received = if caller == MemberId::LEAD {
             &mut self.lead_received
         } else {
@@ -99,14 +109,9 @@ impl Coordinator {
         if received.contains(report.id) {
             return Ok(None);
         }
-        let status = match report.status {
-            ReportStatus::Completed => ReportStatus::Completed,
-            ReportStatus::Failed | ReportStatus::Timeout => ReportStatus::Failed,
-            ReportStatus::Cancelled => ReportStatus::Cancelled,
-        };
-        let row = crate::team::settlement_queue::model_report(
+        let row = crate::team::settlement_queue::wait_row(
             &report.worker,
-            status,
+            report.status,
             (&report.text, report.error.as_deref(), report.structured.as_ref()),
             budget,
         )
@@ -115,7 +120,7 @@ impl Coordinator {
         if caller == MemberId::LEAD {
             self.notices.claim(report.id);
         }
-        Ok(Some(row))
+        Ok(Some(crate::team::settlement_queue::lean_row(&row)))
     }
 
     pub(in crate::run_engine::session::team_sessions) fn wait_report(

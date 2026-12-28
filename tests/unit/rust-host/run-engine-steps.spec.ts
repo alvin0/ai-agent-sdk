@@ -11,7 +11,7 @@ it.each([false, true])("releases activity and preserves the last failure (teardo
   const trace: string[] = []
   const original = Object.freeze({ code: "failed" })
   const cleanup = new Error("teardown")
-  const state = { active: {}, lifecycleRun: {} } as SessionState
+  const state = { active: { controller: new AbortController() }, lifecycleRun: {} } as SessionState
   const effects = { async close() {
     trace.push("close")
     expect(state.lifecycleRun).toBeUndefined()
@@ -69,7 +69,7 @@ it("checks lifecycle error descriptors and reads the interrupted report only aft
       return Reflect.getOwnPropertyDescriptor(target, key)
     },
   })
-  const state = { active: {} } as SessionState
+  const state = { active: { controller: new AbortController() } } as SessionState
   const effects = { async close() { reads.push("close") } } as Parameters<typeof finishDrive>[2]
   const result = finishDrive({} as Parameters<typeof finishDrive>[0], state, effects, new AbortController().signal,
     { lease: "unconfigured", published: "report", pending: "propagate", aborted: "report", caller: true },

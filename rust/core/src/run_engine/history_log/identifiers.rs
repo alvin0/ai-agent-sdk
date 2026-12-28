@@ -57,6 +57,11 @@ impl HistoryIdentifiers {
         Ok(Claims(claims))
     }
 
+    pub(super) fn calls(&self) -> impl Iterator<Item = &String> {
+        let calls = self.0.iter().filter(|(kind, _)| *kind == Kind::AssistantTool);
+        calls.map(|(_, id)| id)
+    }
+
     pub(super) fn commit(&mut self, accepted: Claims) {
         self.0.extend(accepted.0);
     }

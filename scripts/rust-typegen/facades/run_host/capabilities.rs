@@ -12,12 +12,12 @@ const IDENTITY: Fields = &[
 const MODEL: Fields = &[
     ("observation", "ObservationPort"),
     ("sealing", "AbortSignal"),
+    ("listen", "(late?: number) => Promise<void>"),
     ("usagePolicy", "UsagePolicy"),
     ("exactStreamLimit", "boolean"),
     ("publishEvents", "boolean"),
 ];
 const OPTIONAL: Fields = &[
-    ("takeDetachedAround", "(id: number) => DetachedAroundHandle"),
     ("trailingSchemas", "number"),
     ("managedControl", "(name: string) => ToolDefinition | undefined"),
     ("lifecycle", "AdmissionCallbacks"),
@@ -40,6 +40,7 @@ const OPTIONAL: Fields = &[
     ("requiresReport", "boolean"),
     ("forcedSystem", "string"),
     ("validateOutput", "(value: unknown) => void"),
+    ("finalize", "import('../../agent/loop/turn/types.ts').TurnFinalize"),
     ("hooks", "TurnHooks"),
     ("spillStore", "SpillStore"),
     ("renderToolError", "(error: ToolErrorModelInput) => string"),
@@ -69,7 +70,6 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("../../agent/tool/output-budget/types.ts", &["SpillStore"]),
     ("../../agent/tool/definition.ts", &["ToolDefinition"]),
     ("../../agent/tool/errors.ts", &["ToolErrorModelInput"]),
-    ("./run-tool-around.ts", &["DetachedAroundHandle"]),
     ("./run-lifecycle-admission.ts", &["AdmissionCallbacks"]),
     ("../../contract/index.ts", &["GenerateOptions"]),
     ("../../agent/accounting/report.ts", &["UsagePolicy"]),

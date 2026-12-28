@@ -1,10 +1,46 @@
 use super::{Flow, Js, JsResult};
 use crate::js_glue::history_host::linked::{Link, Successor, link};
 
+/// The class of an error that keeps a message out of the history.
+pub(in crate::js_glue) fn refused_entry<J: Js>(js: J, error: J::Error) -> J::Error {
+    let read = || {
+        let error = js.caught(error)?;
+        let message = js.text(&js.get_static(&error, "message")?).unwrap_or_default();
+        let full = message.starts_with("history") && message.ends_with(" limit");
+        if full || message.starts_with("history entry ") || message.starts_with("duplicate ") {
+            return js.named_error(if full { "RangeError" } else { "TypeError" }, js.string(&message));
+        }
+        Ok(error)
+    };
+    match read() {
+        Ok(error) => js.throw(error),
+        Err(error) => error,
+    }
+}
+
 impl<J: Js> Flow<J> {
+    pub(super) fn reach_history(&self, state: &J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let active = js.opt_get_static(state, "active")?;
+        let controller = js.opt_get_static(&active, "controller")?;
+        if !js.nullish(&controller) {
+            let event = js.opt_call(&controller, "current", &[])?;
+            if matches!(
+                js.text(&event).as_deref(),
+                Some("span-end" | "step-end" | "assistant-message")
+            ) {
+                js.call_static(&js.get_static(state, "engine")?, "reachHistory", &[event])?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn storage(&self, key: &str, owner: J::Value, input: J::Value) -> JsResult<J> {
         let js = self.js;
         let state = self.state(&owner)?;
+        if matches!(key, "inject" | "unanswered") {
+            self.reach_history(&state)?;
+        }
         if key == "inject" {
             return self.inject(owner, state, input);
         }
@@ -68,6 +104,7 @@ impl<J: Js> Flow<J> {
         let engine = js.get_static(&state, "engine")?;
         let payload = js.record_static(&[("id", self.h("runTraceId", &[])?), ("input", input)])?;
         js.call_static(&engine, "inject", &[js.stringify(payload)?])
+            .map_err(|error| refused_entry(js, error))
     }
     pub(super) fn memory(&self, owner: &J::Value, state: &J::Value, existing: &J::Value) -> JsResult<J> {
         let js = self.js;
@@ -81,6 +118,7 @@ impl<J: Js> Flow<J> {
         if !js.is_undefined(existing) {
             args.extend([existing.clone(), js.call_static(existing, "items", &[])?]);
         }
+        js.set_static(state, "linkedMemory", &js.boolean(true))?;
         self.h("linkedMemory", &args)
     }
     pub(super) fn history(&self, owner: &J::Value, state: &J::Value, existing: &J::Value) -> JsResult<J> {
@@ -101,6 +139,7 @@ impl<J: Js> Flow<J> {
             ("policy", policy.clone()),
         ])?;
         let current = self.bind(&data, |f, d, args| {
+            f.reach_history(&f.js.get_static(d, "state")?)?;
             if f.js
                 .is_undefined(&f.js.get_static(&f.js.get_static(d, "state")?, "checkpoint")?)
             {
@@ -116,6 +155,7 @@ impl<J: Js> Flow<J> {
         } else {
             js.call_static(existing, "entries", &[])?
         };
+        js.set_static(state, "linkedHistory", &js.boolean(true))?;
         link(
             js,
             &js.get_static(&self.host, "linkedHistoryHost")?,

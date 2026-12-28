@@ -125,14 +125,23 @@ pub(super) fn unshared<J: Js>(
 }
 
 fn code<J: Js>(js: J, cause: &J::Value) -> JsResult<J> {
-    let fallback = || js.string("TOOL_FAILED");
+    let code = error_code(js, cause)?;
+    Ok(if js.is_undefined(&code) {
+        js.string("TOOL_FAILED")
+    } else {
+        code
+    })
+}
+
+/// The code that the author of a thrown value gave it.
+pub(in crate::js_glue) fn error_code<J: Js>(js: J, cause: &J::Value) -> JsResult<J> {
     if js.type_of(cause) != Type::Object {
-        return Ok(fallback());
+        return Ok(js.undefined());
     }
     match js.get_static(cause, "code") {
         Ok(code) if js.type_of(&code) == Type::String => Ok(code),
-        Ok(_) => Ok(fallback()),
-        Err(error) => js.caught(error).map(|_| fallback()),
+        Ok(_) => Ok(js.undefined()),
+        Err(error) => js.caught(error).map(|_| js.undefined()),
     }
 }
 
@@ -177,15 +186,30 @@ fn diagnosed<J: Js>(js: J, cause: &J::Value, host: &J::Value) -> JsResult<J, (J:
             js.caught(error)?;
             js.record_static(&[("type", js.string("Error")), ("message", js.string(UNREADABLE))])
         })?;
-    let [kind, message, label] = js.read_slots(&record, ["type", "message", "code"])?;
+    let [kind, message, label, retryable, status, causes] = js.read_slots(
+        &record,
+        ["type", "message", "code", "retryable", "status", "causeTypes"],
+    )?;
     let text = text(js, cause)?;
     let shown = text.clone().unwrap_or_else(|| js.string("<unrenderable value>"));
     let diagnostic = js.record_static(&[("type", kind), ("message", message.clone())])?;
-    optional(js, &diagnostic, "code", label)?;
+    for (key, value) in [
+        ("code", label),
+        ("retryable", retryable),
+        ("status", status),
+        ("causeTypes", causes),
+    ] {
+        optional(js, &diagnostic, key, value)?;
+    }
     if !js.equal(&shown, &message) {
         js.set_static(&diagnostic, "text", &shown)?;
     }
     Ok((diagnostic, text))
+}
+
+/// Describe a thrown value that nobody keeps.
+pub(in crate::js_glue) fn diagnostic<J: Js>(js: J, cause: &J::Value, host: &J::Value) -> JsResult<J> {
+    diagnosed(js, cause, host).map(|(diagnostic, _)| diagnostic)
 }
 
 /// Keep a value that ends the run whatever it is. Nobody asks for its code
@@ -266,6 +290,16 @@ pub(super) fn relabel<J: Js>(js: J, fault: &J::Value, kind: &str) -> JsResult<J>
     let receipt = named(js, kind)?;
     js.copy_except(&receipt, fault, &["kind"])?;
     Ok(receipt)
+}
+
+/// The answer of a review whose callback threw.
+pub(in crate::js_glue) fn refusal<J: Js>(js: J, fault: &J::Value) -> JsResult<J> {
+    relabel(js, fault, "throw")
+}
+
+/// Did the callback of this review throw?
+pub(in crate::js_glue) fn refused<J: Js>(js: J, review: &J::Value) -> JsResult<J, bool> {
+    matches(js, review, "kind", "throw")
 }
 
 /// Does this fault end the run?

@@ -29,6 +29,12 @@ fn policy<J: Js>(js: J, hooks: &J::Value, operation: &str, input: J::Value) -> J
 }
 
 fn adapter<J: Js>(js: J, hooks: &J::Value, options: &J::Value, composed: bool) -> JsResult<J> {
+    if js.is_undefined(options) {
+        return Err(js.error(
+            "TypeError",
+            "Cannot read properties of undefined (reading 'displayName')",
+        ));
+    }
     let build = |fallback| {
         let configured = configuration(js, hooks, options, fallback)?;
         let create = if composed {

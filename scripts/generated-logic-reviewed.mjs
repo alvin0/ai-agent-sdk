@@ -81,13 +81,13 @@ const GROUPS = [
     "packages/core/src/agent/memory/token-estimator.ts": "e682e2566956",
     "packages/core/src/composition/embedding/cache.ts": "6ac0d8b59a7a",
     "packages/core/src/composition/embedding/limiter.ts": "f75f562389be",
-    "packages/core/src/internal/rust-host/run-hook-facts.ts": "fa0ecc33804e",
+    "packages/core/src/internal/rust-host/run-hook-facts.ts": "a53cdba94d1f",
     "packages/core/src/internal/rust-host/run-registrations.ts": "eeac2d97431c",
   }],
   ["Read the caller options in the order and as often as the original package does. Rust validates them.", {
     "packages/a2a/src/client/media.ts": "8200b58fea0f",
     "packages/protocol-openai-chat-completions/src/internal/media.ts": "8bf86f7ade2d",
-    "packages/provider-copilot/src/adapter.ts": "8014a301cba9",
+    "packages/provider-copilot/src/adapter.ts": "8cd1cda299b2",
     "packages/provider-copilot/src/option-reads.ts": "ec3147271be3",
     "packages/provider-openai/src/adapter.ts": "4e5c14a38452",
   }],
@@ -99,7 +99,7 @@ const GROUPS = [
     "packages/provider-antigravity/src/translate.ts": "aa6df7bb32f0",
   }],
   ["Leave undefined fields out of a public record. Rust decides which fields are undefined.", {
-    "packages/core/src/internal/rust-host/run-request.ts": "b49efb16e1a2",
+    "packages/core/src/internal/rust-host/run-request.ts": "467d076970ea",
     "packages/core/src/runtime/model-call-attempts.ts": "5884542e8a11",
     "packages/provider-codex/src/image-response.ts": "c3516749c3df",
     "packages/provider-codex/src/usage.ts": "dfc7196da0b2",
@@ -197,13 +197,13 @@ const GROUPS = [
     "packages/core/src/internal/rust-host/run-channels.ts": "21aacc0addc7",
   }],
   ["Start the host effect that Rust named and report its value or promise.", {
-    "packages/core/src/internal/rust-host/run-child.ts": "35a0397ae275",
+    "packages/core/src/internal/rust-host/run-child.ts": "c635fadeff4a",
   }],
   ["Cache a schema that Rust encoded.", {
     "packages/core/src/internal/rust-host/run-engine-schema.ts": "4512b112d3f3",
   }],
   ["Deliver each column of a Rust packet to its typed callback in the packet order.", {
-    "packages/core/src/internal/rust-host/run-team-publication.ts": "041855aca1d2",
+    "packages/core/src/internal/rust-host/run-team-publication.ts": "12d5f7d98d73",
   }],
   ["Keep the identity of a detached message object in a WeakSet.", {
     "packages/core/src/message/detached.ts": "fe38a01fa19a",

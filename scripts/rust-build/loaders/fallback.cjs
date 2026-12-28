@@ -1,3 +1,8 @@
-// Bundlers can follow this literal dependency while Node loads it on demand.
-// ESM-only module runners may evaluate this shim without CommonJS globals.
-if (typeof module !== 'undefined') module.exports = () => require('../dist-web/web-sync.js')
+// The package directory is available here even after Babel transforms the ESM loader.
+// A pure ESM runner can evaluate the shim without CommonJS globals.
+if (typeof module !== 'undefined') {
+  module.exports = {
+    filename: typeof __filename === 'string' ? __filename : undefined,
+    embedded: () => require('./embedded.cjs'),
+  }
+}

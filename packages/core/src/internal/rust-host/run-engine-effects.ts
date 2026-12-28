@@ -1,6 +1,7 @@
 import { performWire } from "./host-executor.ts"
+import { runUserInputEffect } from "./run-user-input-effect.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
-import { admitLifecycle, prepareSources, type HookContext } from "./run-callbacks.ts"
+import { admitLifecycle, type HookContext } from "./run-callbacks.ts"
 import { toolRegistrations } from "./run-registrations.ts"
 import { performMemoryStore } from "./run-memory-store-effect.ts"
 import { effectReceipt, methodBinder } from "./run-effect-binding.ts"
@@ -19,6 +20,8 @@ import { programToolFacts } from "./run-program-capabilities.ts"
 import { parseJson } from "./run-engine-tools.ts"
 import { workStamp } from "./run-work-clock.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
+import { invokeTimedHook } from "./run-hook-timing.ts"
+import { bindRead, type ReadPort } from "./run-model-io.ts"
 import { runStamp } from "./run-engine-model.ts"
 import type { Effect, Completion } from "./run-protocol.ts"
 import type { EffectLease } from "./run-leases.ts"
@@ -28,7 +31,6 @@ export { runStamp } from "./run-engine-model.ts"
 export type { Effect, Completion } from "./run-protocol.ts"
 export type { HookContext } from "./run-callbacks.ts"
 
-import type { DetachedAroundTicket } from "./run-tool-around.ts"
 import type { CorrelationContext } from "../../observation/context.ts"
 
 type Model = EffectLease["model"]
@@ -41,16 +43,20 @@ type Resume = <T>(effects: readonly Effect[], apply: (completions: Completion[] 
 
 interface RunState extends Model, Pick<EffectLease, "observer"> {
   abortedBeforeModelDispatch: boolean
+  /** What the callbacks did behind an abort: one threw, the hooks behind one started, or the body in this slot
+   * still runs. `abandoned` is the error of a nested call that ignored the end of its program. */
+  marks: { threw: boolean; reached: boolean; deafSlot: number | undefined; abandoned: unknown }
   issueCapability: Perform
   errors: unknown[]
   runSignal: AbortSignal
-  perform: Perform & { wave?: RunState["performWave"] }
+  perform: Perform & { wave?: RunState["performWave"]; linger?: RunState["linger"] }
+  linger: (effects: readonly Effect[], replies?: readonly unknown[]) => Promise<unknown> | undefined
   performWave: (effects: readonly Effect[], context?: HookContext) => (Completion | Promise<Completion>)[]
   bindRunLogger: (correlation: CorrelationContext) => void
-  publishDetached: (ticket: DetachedAroundTicket | undefined) => void
+  warnHooks: (failures: readonly object[]) => void
   estimateUsage: (input: UsageEstimation) => UsageReceipt | Promise<UsageReceipt>
   resume: Resume
-  takeBackground: () => ReturnType<NonNullable<RunCapabilities["lifecycle"]>["drain"]> | undefined
+  direct: RunCapabilities | undefined
   projectProgramTools: (slots: readonly number[]) => void
   retireToolTimers: (slots?: readonly number[]) => void
   markModelDispatchAbort: (effects: readonly Effect[]) => boolean
@@ -60,13 +66,24 @@ interface RunState extends Model, Pick<EffectLease, "observer"> {
 
 function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: () => ReturnType<typeof workStamp>,
   publicationScope: (tags: string) => "retain" | "sequence" | "model") {
-  const { errors, reports, perform, runSignal: signal, observer, bindRunLogger, publishDetached, beginObservationScope,
-    takeObservationReceipt, estimateUsage, resume, takeBackground, projectProgramTools, retireToolTimers,
-    markModelDispatchAbort, interruptedModel, closeRun: close } = state
-  perform.wave = state.performWave
-  const port = { errors, reports, perform, signal, observer, bindRunLogger, publishDetached, modelHost, stamp,
-    publicationScope, beginObservationScope, takeObservationReceipt, estimateUsage, resume, takeBackground,
-    projectProgramTools, retireToolTimers, markModelDispatchAbort, interruptedModel, close,
+  const { errors, reports, perform, runSignal: signal, observer, bindRunLogger, beginObservationScope,
+    takeObservationReceipt, estimateUsage, resume, projectProgramTools, retireToolTimers,
+    markModelDispatchAbort, interruptedModel, warnHooks, closeRun: close } = state
+  Object.assign(perform, { wave: state.performWave, linger: state.linger })
+  let prior: string | undefined
+  let lease: ReturnType<typeof publicationScope>
+  const port = { errors, reports, perform, signal, observer, bindRunLogger, modelHost, stamp,
+    publicationScope(tags: string) {
+      if (tags !== prior) {
+        lease = publicationScope(tags)
+        prior = tags
+      }
+      return lease
+    },
+    beginObservationScope, takeObservationReceipt, estimateUsage, resume,
+    takeBackground: () => state.direct?.lifecycle?.drain(),
+    projectProgramTools, retireToolTimers, markModelDispatchAbort, interruptedModel, warnHooks, close,
+    marks: state.marks,
     get issueCapability() { return state.issueCapability },
     get abortedBeforeModelDispatch() { return state.abortedBeforeModelDispatch },
     get modelReport() { return state.report },
@@ -82,8 +99,6 @@ interface OpenRun extends Pick<EffectLease, "request" | "direct"> {
   record: unknown
   context: object | undefined
   logContext: object | undefined
-  pullBatch: number | undefined
-  pullProgress: number | boolean | undefined
 }
 const given = (value: unknown) => value !== undefined
 
@@ -97,12 +112,37 @@ function runFacts({ direct, record, request, signal }: OpenRun) {
   return facts.reduce((bits, fact, index) => bits | Number(fact) << index, 0)
 }
 
+type ReadBoundary = { until?: string; initial?: number }
+function reads(batch: { size: number; ahead: string }, boundary?: string | ReadBoundary) {
+  const ahead = batch.ahead.split(" ")
+  if (typeof boundary !== "object" || !boundary.until) return { size: batch.size, ahead }
+  const until = boundary.until
+  const delayed = [...ahead, until]
+  let opening = true
+  let first = false
+  return {
+    size: batch.size,
+    get initial() {
+      first = opening
+      opening = false
+      return first ? boundary.initial : undefined
+    },
+    // If step-start already reached the consumer, allow the initial read-ahead.
+    get ahead() { return first && !boundary.until ? delayed : ahead },
+    get until() { return first ? boundary.until : until },
+  }
+}
+
 /** Rust decides how much one pull takes and if the run owns the context of its model calls. The context of its logs
  * follows. */
-function openRun(run: OpenRun, own: boolean, batch: number, progress: number | boolean) {
+function openRun(run: OpenRun & ReadPort, own: boolean,
+  batch: number | { size: number; ahead: string }, progress: number | false) {
   const { context, direct } = run
-  run.pullBatch = batch
+  const boundary = (direct as { firstBoundary?: string | ReadBoundary } | undefined)?.firstBoundary
+  run.pullBatch = typeof batch === "number" ? batch : batch.size
+  if (typeof batch !== "number") run.pullWindow = reads(batch, boundary)
   run.pullProgress = progress
+  if ("acceptRead" in run) bindRead(run)
   if (!direct) return
   if (own) {
     const { agentId, runId, traceId, parentSpanId: spanId, conversationId, conversationId: sessionId } = direct
@@ -114,13 +154,13 @@ function openRun(run: OpenRun, own: boolean, batch: number, progress: number | b
 
 // The ports hold no run data, so all runs share them. The first run makes them.
 const openPorts = () => ({
-  ...effectPorts(), methodBinder, effectView, runFacts, openRun, performWire, admitLifecycle, prepareSources,
+  ...effectPorts(), methodBinder, effectView, runFacts, openRun, performWire, admitLifecycle,
   toolContext: (run: object, call: object) => ({ ...run, ...call }),
   deleteTools(target: { tools?: unknown }) { delete target.tools },
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
   toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
-  deepFreeze, messageOf, ToolError, reviewEffects, estimatorPorts, programState, immutableTools,
-  programToolFacts, parseJson, runPipelineTimer,
+  deepFreeze, messageOf, ToolError, runUserInputEffect, reviewEffects, estimatorPorts, programState, immutableTools,
+  programToolFacts, parseJson, runPipelineTimer, invokeTimedHook,
 })
 let ports: ReturnType<typeof openPorts> | undefined
 
@@ -134,11 +174,12 @@ export function runEffects(
     registry, request, initialTools, host: ports ??= openPorts(), context, record, direct, first,
     signal, runSignal: signal, tools: initialTools, errors: [], reports: [],
     openedModel: false, hasEntered: false, abortedBeforeModelDispatch: false,
+    marks: { threw: false, reached: false, deafSlot: undefined, abandoned: undefined },
     logContext: undefined, model: undefined as unknown,
     work: undefined, observer: undefined, observed: undefined, fault: undefined, leases: undefined,
     timers: undefined, retireTimer: undefined, forget: undefined, capabilities: undefined, issueCapability: undefined,
-    pullBatch: undefined, pullProgress: undefined, stream: undefined, report: undefined,
-    timing: undefined, accountingStop: undefined, around: undefined, policy: undefined,
+    pullBatch: undefined, pullWindow: undefined, pullProgress: undefined, stream: undefined, report: undefined,
+    timing: undefined, accountingStop: undefined, policy: undefined,
   }
   run.model = run
   return effectReceipt<Effects>("bindEffects", run)

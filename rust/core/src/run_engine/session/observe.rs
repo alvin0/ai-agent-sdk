@@ -7,8 +7,9 @@ use crate::run_engine::{
     Completion, Effect, Fault, Step,
     event_queue::Delivery,
     observation::{
-        Action, Config, LeaseReceipt, Observation, ProviderContext, SpanHandle,
-        wave::{Replies, Wave},
+        Action, Config, Correlation, LeaseReceipt, Observation, ProviderContext, SpanHandle,
+        record::{Ended, Record},
+        wave::{Plan, Replies, Wave},
     },
     report::{ModelRecord, Status},
     wire::WireFault,
@@ -68,7 +69,67 @@ impl Run {
         }
     }
 
-    pub(super) fn settled_hook(&self, replies: &[Completion]) -> Option<Status> {
+    fn open(&mut self, stamp: &Stamp, plan: Plan) -> Result<Vec<Action>, WireFault> {
+        let names = (self.initial.agent_id.as_str(), self.initial.conversation_id.as_str());
+        self.wave
+            .open((&mut self.observer, stamp), names, plan)
+            .map_err(observation_fault)
+    }
+
+    /// Observe a run that ends before its turn.
+    pub(super) fn refuse(
+        &mut self,
+        (stamp, plan): (&Stamp, Plan),
+        (hooks, skills): (Vec<Vec<Record>>, bool),
+        ending: (Status, Map<String, Value>),
+    ) -> Result<Vec<Action>, WireFault> {
+        let opened = self.open(stamp, plan)?;
+        self.wave.refuse(hooks, skills, ending);
+        Ok(opened)
+    }
+
+    /// Observe a compaction that the application asks for.
+    pub(super) fn open_manual(&mut self, stamp: &Stamp, plan: Plan, skills: Ended) -> Result<Vec<Action>, WireFault> {
+        let opened = self.open(stamp, plan)?;
+        self.wave.open_manual(skills);
+        Ok(opened)
+    }
+
+    pub(super) fn tell(&mut self, hooks: Vec<Vec<Record>>, stamp: &Stamp) -> Result<Vec<Action>, WireFault> {
+        self.wave.hear_hooks(hooks);
+        self.wave.advance(&mut self.observer, stamp).map_err(observation_fault)
+    }
+
+    pub(super) fn end_manual(
+        &mut self,
+        compaction: Option<Ended>,
+        run: (Status, Map<String, Value>),
+        stamp: &Stamp,
+    ) -> Result<Vec<Action>, WireFault> {
+        self.wave.end_manual(compaction, run);
+        self.wave.advance(&mut self.observer, stamp).map_err(observation_fault)
+    }
+
+    pub(super) fn hear(
+        &mut self,
+        replies: Replies,
+        stamp: &Stamp,
+    ) -> Result<(Vec<Action>, Vec<SpanHandle>), WireFault> {
+        self.wave
+            .receive(&mut self.observer, replies, stamp)
+            .map_err(observation_fault)
+    }
+
+    pub(super) fn opening(&self) -> bool {
+        self.wave.opening()
+    }
+
+    pub(super) fn root_correlation(&self) -> Option<Correlation> {
+        let root = self.wave.root()?;
+        self.observer.correlation(root).ok().cloned()
+    }
+
+    pub(super) fn settled_hook(&self, replies: &[Completion]) -> Option<Ended> {
         self.wave.settled_hook(replies)
     }
 
@@ -76,8 +137,12 @@ impl Run {
         self.wave.finish_memory_store(status, diagnostic);
     }
 
-    pub(super) fn finish_hook(&mut self, status: Status) {
-        self.wave.finish_hook(status);
+    pub(super) fn fail_skills(&mut self, ended: Ended) {
+        self.wave.enqueue_skills(ended);
+    }
+
+    pub(super) fn finish_hook(&mut self, ended: Ended) {
+        self.wave.finish_hook(ended);
     }
 
     pub(super) fn paused(&self) -> bool {
@@ -106,6 +171,10 @@ impl Run {
         self.observer.merge_provider_evidence(&report.delivery);
     }
 
+    pub(super) fn admission(&mut self, run: &mut crate::run_engine::AgentRun, prompts: usize) {
+        self.wave.admission(run.told.take_notes(), prompts);
+    }
+
     fn admit_turn(&mut self, step: &Step, run: &crate::run_engine::AgentRun) {
         if step
             .events
@@ -113,7 +182,7 @@ impl Run {
             .any(|event| matches!(event, crate::run_engine::Event::TurnStart { .. }))
         {
             self.wave
-                .admit_turn(run.config.turn, &run.config.model, run.memory_operations.total() > 0);
+                .admit_turn(run.config.turn, &run.config.model, run.tallies.memory.total() > 0);
         }
     }
 
@@ -147,7 +216,7 @@ impl JsonSession {
         }
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
         if active.observation.is_none() {
-            return self.publish(step, (stamp, opening, prior), emit);
+            return self.publish(step, (stamp, prior), emit);
         }
         let terminal = step
             .done
@@ -158,30 +227,36 @@ impl JsonSession {
             .as_mut()
             .ok_or(WireFault::Run(Fault::CompletionKind))?;
         run.admit_turn(&step, &active.run);
-        let render = active.run.session_operations.then_some(active.run.steps);
-        let actions = if opening {
-            run.wave
-                .observe_tool_batch_hook(active.run.config.hooks.after_tool_batch);
-            let actions = run
-                .wave
-                .open(
-                    (&mut run.observer, &stamp),
-                    (&run.initial.agent_id, &run.initial.conversation_id),
-                    active.run.config.max_turns,
-                )
-                .map_err(observation_fault)?;
-            run.wave.enqueue_step(&step, render);
-            Ok(actions)
-        } else {
-            run.wave.enqueue_step(&step, render);
-            if let Some((status, data)) = terminal
-                && let Some(outcome) = step.done.as_ref()
-            {
-                run.wave.finish(outcome, status, data);
-            }
-            run.wave.advance(&mut run.observer, &stamp)
+        // An abort inside the hook in front of the memory leaves the memory unread.
+        if step.cut_off_hook {
+            run.wave.skip_render(active.run.steps);
         }
-        .map_err(observation_fault)?;
+        let render = active.run.session_operations.then_some(active.run.steps);
+        let mut heard = active.run.told.heard(active.run.runs_lifecycle_hooks());
+        let ended = active.runtime_memory.ended_turn();
+        heard.stored = ended.map(|outcome| outcome.turn_end(None, outcome.reason.status()));
+        let opened = if opening {
+            run.wave
+                .observe_tool_batch_hook(active.run.config.hooks.after_tool_batch || active.run.lifecycle.is_some());
+            let plan = (active.run.config.mode, active.run.config.max_turns);
+            Some(run.open(&stamp, plan)?)
+        } else {
+            None
+        };
+        run.wave.enqueue_step(&step, render, heard);
+        if let Some((status, data)) = terminal
+            && let Some(outcome) = step.done.as_ref()
+        {
+            if active.run.opened.refused_input() {
+                run.wave.prepare(active.run.tallies.memory.total() > 0);
+            }
+            let errors = (outcome, active.host_error.as_ref(), active.run.told.cut_off.as_ref());
+            run.wave.finish(errors, status, data);
+        }
+        let actions = match opened {
+            Some(actions) => actions,
+            None => run.wave.advance(&mut run.observer, &stamp).map_err(observation_fault)?,
+        };
         self.emit_after_observation(
             Pending {
                 step,
@@ -200,6 +275,9 @@ impl JsonSession {
         stamp: Stamp,
         emit: impl FnOnce(Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
+        if self.unheard() {
+            return self.resume_rejection((replies, stamp), emit);
+        }
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
         let run = active
             .observation
@@ -208,14 +286,9 @@ impl JsonSession {
         if run.paused.is_none() {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
-        let (actions, forget) = run
-            .wave
-            .receive(&mut run.observer, replies, &stamp)
-            .map_err(observation_fault)?;
+        let (actions, forget) = run.hear(replies, &stamp)?;
         let pending = run.paused.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        if let Some(root) = run.wave.root()
-            && let Ok(correlation) = run.observer.correlation(root)
-        {
+        if let Some(correlation) = run.root_correlation() {
             correlation.trace_id().clone_into(&mut active.report_trace_id);
         }
         self.emit_after_observation(pending, (actions, forget), emit)
@@ -246,15 +319,8 @@ impl JsonSession {
                 .then(|| run.provider())
                 .transpose()?;
             let audit_failed = run.audit_failed();
-            let root_correlation = if opening {
-                run.wave
-                    .root()
-                    .and_then(|root| run.observer.correlation(root).ok())
-                    .cloned()
-            } else {
-                None
-            };
-            return self.publish(step, (stamp, opening, prior), |packet| {
+            let root_correlation = opening.then(|| run.root_correlation()).flatten();
+            return self.publish(step, (stamp, prior), |packet| {
                 emit(
                     packet
                         .with_observation(Vec::new(), forget, provider)
@@ -273,6 +339,16 @@ impl JsonSession {
             .as_str();
         emit(self.observation_wave(actions, forget, (opening, trace_id)))
     }
+}
+
+/// What the last event of a run says that had no turn.
+pub(super) fn run_end(completed: bool, report: &Value) -> Map<String, Value> {
+    fields(serde_json::json!({
+        "completed": completed,
+        "usage": report["usage"],
+        "operationCounts": report["operationCounts"],
+        "errorCount": report["errors"].as_array().map_or(0, Vec::len),
+    }))
 }
 
 pub(super) fn fields(value: Value) -> Map<String, Value> {

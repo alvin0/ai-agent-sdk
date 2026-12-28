@@ -65,7 +65,7 @@ fn publishes_ready_members_without_waiting_and_retains_their_sessions() -> Resul
 }
 
 fn check_direct_launch(admitted: &Value) {
-    let launch = json!({"registration":"immediate","setup":false});
+    let launch = json!({"setup":false});
     assert_eq!(admitted.get("launch"), Some(&launch));
     assert_eq!(admitted.pointer("/ready/0"), admitted.get("member"));
 }

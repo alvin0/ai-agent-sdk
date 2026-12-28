@@ -66,10 +66,6 @@ fn decline_text(reason: &str) -> String {
 
 const TOKEN_BUDGET_DECLINE: &str = "the turn has spent its token budget.";
 
-pub(crate) fn token_budget_decline_text() -> String {
-    decline_text(TOKEN_BUDGET_DECLINE)
-}
-
 pub(crate) fn tool_budget_decline_text() -> String {
     decline_text(TOOL_BUDGET_DECLINE)
 }
@@ -78,10 +74,6 @@ const USAGE_REQUIRED_DECLINE: &str = concat!(
     "the run policy requires provider usage reporting that the last model call ",
     "did not supply.",
 );
-
-pub(crate) fn usage_required_decline_text() -> String {
-    decline_text(USAGE_REQUIRED_DECLINE)
-}
 
 pub fn decline(reason: &Value) -> Value {
     let text = match reason.as_str() {

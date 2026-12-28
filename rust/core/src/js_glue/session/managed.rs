@@ -2,6 +2,7 @@
 //! while the weak map owns each team's state and its exposed action functions.
 use super::{Js, JsResult};
 use crate::js_glue::Type;
+mod caller;
 mod close;
 mod configuration;
 mod control;
@@ -13,6 +14,7 @@ mod members;
 pub(super) mod peers;
 pub(super) mod ports;
 mod progress;
+mod public;
 mod roster;
 pub(super) mod setup;
 mod spawn;
@@ -225,6 +227,13 @@ impl<J: Js> Live<J> {
 impl<J: Js> Live<J> {
     fn host(&self, k: &'static str, args: &[J::Value]) -> JsResult<J> {
         self.team.host(k, args)
+    }
+    /// Whether the lead has a run, as a value of the host.
+    fn lead_run(&self) -> JsResult<J> {
+        self.host("hasRun", &[self.get("lead")?])
+    }
+    fn lead_runs(&self) -> JsResult<J, bool> {
+        Ok(self.team.js.truthy(&self.lead_run()?))
     }
     fn put(&self, k: &'static str, v: J::Value) -> JsResult<J, ()> {
         self.team.js.set_static(&self.state, k, &v)

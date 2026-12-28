@@ -1,11 +1,11 @@
 //! Reconcile a user hook projection with the transcript retained by this run.
 use super::lifecycle_hooks::work::Next;
-use super::{AgentRun, Effect, Fault, HistoryEvent, ModelFailure, Phase, Reason, Step, StepDecision};
+use super::{AgentRun, Effect, Fault, HistoryEvent, ModelFailure, Phase, Step, StepDecision};
 use crate::{
     agent_loop::round::{ProjectionSlot, project_slots},
-    model::Message,
+    model::{ContentBlock, ExtraFields, Message},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{collections::HashSet, sync::Arc};
 
 pub(super) struct InitialProjection(Vec<String>);
@@ -58,12 +58,23 @@ fn ids(messages: &[Arc<Message>]) -> Vec<&str> {
 
 impl AgentRun {
     pub(super) fn begin_work_step(&mut self, step: &mut Step) -> Result<(), Fault> {
+        // The hook of the application comes before the review of a prompt, except of one that continues the turn.
+        let resumes = self.budget.follows_tools || self.injected.open;
+        if resumes && self.config.hooks.needs_before_step() {
+            return self.dispatch_before_step(step);
+        }
         self.inspect_lifecycle_prompts(step, Next::Begin)
     }
 
     pub(super) fn dispatch_before_step(&mut self, step: &mut Step) -> Result<(), Fault> {
+        if self.announce_reminder(step)? {
+            return Ok(());
+        }
         if !self.config.hooks.needs_before_step() {
-            self.commit_lifecycle_context(step);
+            if self.stop_before_request() {
+                return Ok(());
+            }
+            self.commit_lifecycle_context(step)?;
         }
         if self.config.hooks.needs_before_step() {
             let messages = self.project_model_messages(vec![])?;
@@ -79,7 +90,7 @@ impl AgentRun {
             return Ok(());
         }
         if self.session_operations {
-            self.hook_operations.record(super::report::Status::Success);
+            self.tallies.hooks.record(super::report::Status::Success);
             step.implicit_before_step = true;
         }
         let projection = if self.history_needs_pairing {
@@ -130,28 +141,32 @@ impl AgentRun {
                 messages: None,
             }) => self.project_model_messages(prepend.resolve(self.memory_prompt.is_some())?)?,
             Some(StepDecision::Reject { reason }) => {
-                return self.consider_terminal(
-                    step,
-                    Reason::Error {
-                        failure: ModelFailure::step_rejected(reason),
-                    },
-                );
+                return self.reject_model_request(step, ModelFailure::step_rejected(reason));
             }
             None => self.project_model_messages(vec![])?,
         };
-        messages.extend(self.lifecycle_context.iter().cloned());
-        self.commit_lifecycle_context(step);
+        messages.extend(self.commit_lifecycle_context(step)?);
         self.issue_model(step, messages.into())
     }
 
-    fn commit_lifecycle_context(&mut self, step: &mut Step) {
-        step.history.extend(
-            self.lifecycle_context
-                .iter()
-                .cloned()
-                .map(|message| HistoryEvent::User { message }),
-        );
-        self.history.append(&mut self.lifecycle_context);
+    /// All that lifecycle hooks add goes into one message.
+    pub(super) fn commit_lifecycle_context(&mut self, step: &mut Step) -> Result<Option<Arc<Message>>, Fault> {
+        let context = self.take_lifecycle_context(step)?;
+        if context.is_empty() {
+            return Ok(None);
+        }
+        let text = context.join("\n\n");
+        let block = ContentBlock {
+            kind: "text".into(),
+            fields: ExtraFields::from_iter([("text".into(), Value::String(text))]),
+        };
+        let source = json!({"kind": "app", "producer": "lifecycle-hooks"});
+        let message = self.message("user", vec![block], source);
+        step.history.push(HistoryEvent::User {
+            message: message.clone(),
+        });
+        self.history.push(message.clone());
+        Ok(Some(message))
     }
 
     fn project_model_messages(&self, mut prepend: Vec<Arc<Message>>) -> Result<Vec<Arc<Message>>, Fault> {
@@ -173,18 +188,34 @@ impl AgentRun {
 
 impl AgentRun {
     pub(super) fn next_request(&mut self, step: &mut Step, advance_work: bool) -> Result<(), Fault> {
-        self.project_injected(step);
-        if let Some(notice) = self.pending_token_reminder.take() {
-            self.append_advice(step, "tool-loop-token-guard", &notice);
+        if !self.answers_only() {
+            if let Some(notice) = self.pending_token_reminder.take() {
+                self.append_advice(step, "tool-loop-token-guard", &notice);
+            }
+            self.step_budget_notice(step, !advance_work);
         }
+        // The end of a step with tools takes the input. It comes before what the sections add.
+        self.budget.follows_tools = std::mem::take(&mut self.budget.used_tools);
+        self.injected.open &= !self.budget.follows_tools;
+        if self.budget.follows_tools && self.context.is_some() {
+            self.project_injected(step);
+        }
+        self.forget_answered_tools();
+        self.leave_input(step, advance_work)
+    }
+
+    pub(super) fn begin_request(&mut self, step: &mut Step, advance_work: bool) -> Result<(), Fault> {
         self.steps = self.steps.checked_add(1).ok_or(Fault::IdExhausted)?;
         self.work_steps = self
             .work_steps
             .checked_add(u32::from(advance_work))
             .ok_or(Fault::IdExhausted)?;
-        if self.session_operations {
-            self.memory_operations.record(super::report::Status::Success);
-        }
+        self.render_memory();
+        self.resolve_context(step)
+    }
+
+    /// Each request reads the memory again, as a message of its own.
+    pub(super) fn render_memory(&mut self) {
         if let Some(prompt) = &mut self.memory_prompt {
             let id = super::trace::message_id(
                 b"agent-sdk task memory\0",
@@ -195,6 +226,5 @@ impl AgentRun {
                 .extra
                 .insert("id".into(), serde_json::Value::String(id));
         }
-        self.resolve_context(step)
     }
 }

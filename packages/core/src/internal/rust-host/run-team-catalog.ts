@@ -13,7 +13,7 @@ export type SharedStoreTool = "boardChannels" | "boardPost" | "boardAppend" | "b
 export type TeamControlKind = SharedStoreTool | "taskCreate" | "taskList" | "taskUpdate" | "spawn" | "spawnBatch"
   | "close" | "send" | "list" | "message" | "followup" | "wait" | "result" | "progress"
 type Descriptor = { schema: ToolSchema; tool: TeamControlKind; budgetExempt?: true; concurrent?: true;
-  handler: "progress" | "control" }
+  indent: number | null; handler: "progress" | "control" }
 type InvokeControl = (tool: TeamControlKind, args: unknown, signal: AbortSignal) => Promise<JsonValue>
 
 type ProgressControl = { parse(args: unknown): unknown; execute(args: unknown): JsonValue }
@@ -26,7 +26,7 @@ export function decodeTeamControls(encoded: string, execute: InvokeControl, prog
 function hydrate(rows: Descriptor[], execute: InvokeControl, progress?: ProgressControl,
   parse?: (tool: TeamControlKind, raw: unknown) => unknown) {
   const { block, emptyResult } = queueBindings().catalog
-  return deepFreeze(rows.map(({ tool, budgetExempt, concurrent, handler, schema }): ToolDefinition => {
+  return deepFreeze(rows.map(({ tool, budgetExempt, concurrent, handler, schema, indent }): ToolDefinition => {
     const control: Required<Pick<ToolDefinition, "parse" | "execute">> = {
       parse: raw => parse === undefined ? raw : parse(tool, raw),
       execute: (args, context) => execute(tool, args, context.signal),
@@ -36,7 +36,7 @@ function hydrate(rows: Descriptor[], execute: InvokeControl, progress?: Progress
       ...schema, ...(budgetExempt && { budgetExempt }),
       parse: callbacks.parse, execute: callbacks.execute,
       ...(concurrent && { isConcurrencySafe: () => concurrent }),
-      render: value => [{ type: block, text: JSON.stringify(value ?? emptyResult) }],
+      render: value => [{ type: block, text: JSON.stringify(value ?? emptyResult, null, indent ?? undefined) }],
     }
   }))
 }

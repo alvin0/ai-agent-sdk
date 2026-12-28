@@ -76,8 +76,8 @@ pub(super) fn model_call(active: &Active, timing: ModelTiming, end: &ModelEnd) -
         trace_id: active.report_trace_id.clone(),
         model_call_id: timing.model_call_id,
         span_id: timing.span_id,
-        provider: active.run.config.provider.clone(),
-        model: active.run.config.model.clone(),
+        provider: Some(active.run.config.provider.clone()),
+        model: Some(active.run.config.model.clone()),
         status: verdict.status,
         started_at: timing.started.at,
         ended_at: timing.ended.at,
@@ -98,9 +98,9 @@ pub(super) fn model_call(active: &Active, timing: ModelTiming, end: &ModelEnd) -
         let clock = (timing.started.monotonic_ms, timing.ended.monotonic_ms);
         transport.apply(&mut record, clock, matches!(end.call, CallEnd::Stuck));
     }
-    if record.coverage == Coverage::Missing && !record.extra.contains_key("error") {
-        let error = coded(UsageDiagnostic::Missing.code());
-        record.extra.insert("error".into(), error);
+    let missing = (record.coverage == Coverage::Missing).then_some(UsageDiagnostic::Missing.code());
+    if let Some(code) = end.usage_fault.or(missing) {
+        record.extra.entry("error").or_insert_with(|| coded(code));
     }
     record
 }

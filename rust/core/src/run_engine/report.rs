@@ -5,8 +5,8 @@ mod operations;
 mod projection;
 pub(super) mod transport;
 pub(super) use delivery::{Delivery, DeliveryBoundary, DeliveryMode};
-pub(super) use ledger::{Caps, Ledger, ToolCap};
-pub(super) use operations::{OperationCounts, OperationTally};
+pub(super) use ledger::{Caps, Failure, Ledger, ToolCap};
+pub(super) use operations::{Opened, OperationCounts, OperationTally, Tallies};
 pub(in crate::run_engine) use projection::call_budget;
 use projection::{budget, estimated_totals};
 
@@ -51,8 +51,11 @@ pub(super) struct ModelRecord {
     pub(super) trace_id: String,
     pub(super) model_call_id: String,
     pub(super) span_id: String,
-    pub(super) provider: String,
-    pub(super) model: String,
+    /// A refused request can lack both names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) model: Option<String>,
     pub(super) status: Status,
     pub(super) started_at: String,
     pub(super) ended_at: String,
@@ -173,10 +176,16 @@ pub(super) struct OwnedUsageReport {
 }
 
 impl UsageReport<'_> {
-    pub(super) fn include_summary(mut self, summary: Option<UsageEvidence>) -> Self {
+    /// Add the summaries to what the turns used. A run that never came to a turn has nothing to add.
+    pub(super) fn include_summary(mut self, summary: Option<UsageEvidence>, idle: bool) -> Self {
         if let Some(summary) = summary {
             use super::usage::{projected, validate};
-            let counters = [validate(&self.reported).counters, validate(&summary.reported).counters];
+            let own = if idle {
+                Default::default()
+            } else {
+                validate(&self.reported).counters
+            };
+            let counters = [own, validate(&summary.reported).counters];
             self.authoritative &= summary.authoritative;
             match crate::accounting::sum_usage_counters(counters) {
                 Ok(totals) => {
@@ -264,29 +273,35 @@ fn model_error(call: &ModelRecord) -> Option<&str> {
     call.extra.get("error")?.get("code")?.as_str()
 }
 
+/// The errors of a run in the order in which they happened.
 pub(super) fn usage_diagnostics(
-    calls: &[ModelRecord],
+    (calls, failures): (&[ModelRecord], &[Failure]),
     usage: &UsageReport<'_>,
     reason: &super::Reason,
-    caller_abort: Option<&str>,
+    ended: &[Option<&str>],
 ) -> Value {
     use crate::accounting::{policy::UsageDiagnostic, terminal::terminal_errors};
     use serde_json::{json, to_value};
     let missing = UsageDiagnostic::Missing.code();
-    let mut errors = calls
-        .iter()
-        .filter(|call| {
-            !call.authoritative
-                && call.estimated.is_none()
-                && !matches!(call.coverage, Coverage::NotApplicable)
-                && model_error(call) != Some(missing)
-        })
-        .map(|_| json!({ "code": missing }))
-        .collect::<Vec<_>>();
+    let coded = |code: Option<&str>| json!({ "code": code });
+    let early = failures.iter().take_while(|failure| !failure.late).count();
+    let (failures, late) = failures.split_at(early);
+    let mut pending = failures.iter().peekable();
+    let mut errors = Vec::new();
     // Match every recorded model error before projecting the terminal reason.
     // Unmatched provider diagnostics would otherwise follow the run failure.
     // An attempt adds its own error after the one of its call.
-    for call in calls {
+    for (index, call) in calls.iter().enumerate() {
+        while let Some(failure) = pending.next_if(|failure| failure.after <= index) {
+            errors.push(coded(failure.code.as_deref()));
+        }
+        if !call.authoritative
+            && call.estimated.is_none()
+            && !matches!(call.coverage, Coverage::NotApplicable)
+            && model_error(call) != Some(missing)
+        {
+            errors.push(coded(Some(missing)));
+        }
         let rows = call.attempts.iter().map(|row| &row.extra);
         let found = [&call.extra]
             .into_iter()
@@ -294,12 +309,14 @@ pub(super) fn usage_diagnostics(
             .filter_map(|extra| extra.get("error"));
         errors.extend(found.map(|error| json!({ "code": error.get("code") })));
     }
-    if let super::Reason::Error { failure } = reason {
+    errors.extend(pending.map(|failure| coded(failure.code.as_deref())));
+    if let super::Reason::Error { failure } = reason
+        && !failure.is_thrown()
+    {
         errors.push(failure.diagnostic());
     }
-    if let Some(code) = caller_abort {
-        errors.push(json!({ "code": code }));
-    }
+    errors.extend(late.iter().map(|failure| coded(failure.code.as_deref())));
+    errors.extend(ended.iter().map(|code| coded(*code)));
     let has_provider_errors = calls.iter().any(|call| {
         call.extra.contains_key("error") || call.attempts.iter().any(|attempt| attempt.extra.contains_key("error"))
     });

@@ -1,5 +1,5 @@
 //! Close one lifecycle scope and check its final callback receipt.
-use super::{EffectId, Fault, JsonSession, Reply, Request, WireFault};
+use super::{EffectId, Fault, Host, JsonSession, Reply, Request, WireFault};
 use crate::run_engine::{
     lifecycle_hooks::session::End,
     wire::{decode, encode},
@@ -23,6 +23,11 @@ struct Effect {
     id: EffectId,
     request: Request,
     conversation_id: String,
+    /// A run without a session, or a run that fails, ends inside its last step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turn: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -34,49 +39,75 @@ struct Receipt {
 
 impl JsonSession {
     pub fn end_lifecycle(&mut self, input: &str) -> Result<String, WireFault> {
-        let Input {
-            reason,
-            conversation_id,
-        } = decode(input)?;
         self.check_admission()?;
         let Some(host) = &mut self.lifecycle else {
             return encode(&None::<Effect>);
         };
-        if host.ending.is_some() {
+        host.end(input, &mut self.next_effect, self.terminal_only.is_some())
+    }
+
+    pub fn finish_lifecycle(&mut self, receipt: &str) -> Result<String, WireFault> {
+        self.lifecycle
+            .as_mut()
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?
+            .finish(receipt)
+    }
+}
+
+impl Host {
+    pub(in crate::run_engine::session) const fn awaiting_end(&self) -> bool {
+        !self.terminated || self.is_ending()
+    }
+
+    pub(in crate::run_engine::session) fn end(
+        &mut self,
+        input: &str,
+        next_effect: &mut u32,
+        inside: bool,
+    ) -> Result<String, WireFault> {
+        let Input {
+            reason,
+            conversation_id,
+        } = decode(input)?;
+        if self.ending.is_some() {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
-        host.terminated = !matches!(reason, End::Error);
-        let Some(intent) = host.state.end(reason) else {
+        self.terminated = !matches!(reason, End::Error);
+        let Some(intent) = self.state.end(reason) else {
             return encode(&None::<Effect>);
         };
-        let Some(wave) = host.registry.wave(intent.event(), intent.subject()) else {
+        let Some(wave) = self.registry.wave(intent.event(), intent.subject()) else {
             return encode(&None::<Effect>);
         };
-        let id = EffectId(self.next_effect);
-        self.next_effect = self
-            .next_effect
-            .checked_add(1)
-            .ok_or(WireFault::Run(Fault::IdExhausted))?;
+        let id = EffectId(*next_effect);
+        *next_effect = next_effect.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;
         let request = Request::for_intent(wave.clone(), intent);
+        let inside = inside || matches!(reason, End::Error);
+        let (turn, step) = self.begun.filter(|_| inside).unzip();
         let output = encode(&Effect {
-            agent_id: host.worker.as_ref().map(|worker| worker.agent_id.clone()),
-            agent_type: host.worker.as_ref().map(|worker| worker.agent_type.clone()),
+            turn,
+            step,
+            agent_id: self.worker.as_ref().map(|worker| worker.agent_id.clone()),
+            agent_type: self.worker.as_ref().map(|worker| worker.agent_type.clone()),
             id,
             request,
             conversation_id,
         })?;
-        host.ending = Some((id, wave));
+        self.ending = Some((id, wave));
         Ok(output)
     }
 
-    pub fn finish_lifecycle(&mut self, receipt: &str) -> Result<String, WireFault> {
+    pub(in crate::run_engine::session) const fn is_ending(&self) -> bool {
+        self.ending.is_some()
+    }
+
+    pub(in crate::run_engine::session) fn finish(&mut self, receipt: &str) -> Result<String, WireFault> {
         let Receipt { id, reply } = decode(receipt)?;
-        let host = self.lifecycle.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        if host.ending.as_ref().is_none_or(|(expected, _)| *expected != id) {
+        if self.ending.as_ref().is_none_or(|(expected, _)| *expected != id) {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
-        let (_, wave) = host.ending.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let (result, _) = host
+        let (_, wave) = self.ending.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let (result, _) = self
             .registry
             .settle(wave, reply)
             .map_err(|_| WireFault::Run(Fault::CompletionKind))?;

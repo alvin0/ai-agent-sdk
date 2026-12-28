@@ -20,6 +20,15 @@ fn generation<J: Js>(js: J, [cap, name, _]: [J::Value; 3]) -> JsResult<J> {
     let out = js.object()?;
     optional(js, &out, "generation", value)?;
     optional(js, &out, "authorityError", error)?;
+    if let Some(closed) = attachment::stopped(js, &cap)? {
+        js.set_static(&out, "closed", &js.string(closed.label()))?;
+        optional(
+            js,
+            &out,
+            "fault",
+            js.get_static(&js.get_static(&cap, "state")?, "deaf")?,
+        )?;
+    }
     Ok(out)
 }
 
@@ -86,14 +95,17 @@ fn admit<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> 
     let cap = js.get_object_static(state, "capabilities")?;
     let refusal = match attachment::stopped(js, &cap)? {
         Some(closed) => closed.refusal(),
-        None if js.truthy(&js.get_object_static(state, "calling")?) => crate::run_engine::program::CALL_IN_FLIGHT,
+        None if js.truthy(&js.get_static(&js.get_static(&cap, "state")?, "calling")?) => {
+            crate::run_engine::program::CALL_IN_FLIGHT
+        }
         None => {
             let reply = request(js, state, name, params)?;
+            crate::js_glue::engine_handles::borrow_child(js, state)?;
             // A child can end inside this call. The program has its reply only
             // when the promise settles, and until then it may not call again.
-            js.set_static(state, "calling", &js.boolean(true))?;
             let settled = js.get_object_static(state, "settled")?;
-            js.call_static(&reply, "then", &[settled.clone(), settled])?;
+            let calling = js.call_static(&reply, "then", &[settled.clone(), settled])?;
+            js.set_static(&js.get_static(&cap, "state")?, "calling", &calling)?;
             return Ok(reply);
         }
     };
@@ -101,7 +113,9 @@ fn admit<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> 
 }
 
 fn settled<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
-    js.set_static(&state, "calling", &js.boolean(false))?;
+    let cap = js.get_object_static(&state, "capabilities")?;
+    js.set_static(&js.get_static(&cap, "state")?, "calling", &js.undefined())?;
+    crate::js_glue::engine_handles::return_child(js, &state)?;
     Ok(js.undefined())
 }
 
@@ -177,7 +191,6 @@ pub(super) fn open<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     let cap = js.get_object_static(&state, "capabilities")?;
     let observe = bind_shared(js, "program-wait", &state, wait)?;
     js.set_static(&state, "observeWait", &observe)?;
-    js.set_static(&state, "calling", &js.boolean(false))?;
     js.set_static(&state, "settled", &bind_shared(js, "program-settled", &state, settled)?)?;
     js.set_static(
         &state,

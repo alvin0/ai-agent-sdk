@@ -1,7 +1,7 @@
 import { ModelAdapter } from '@alvin0/ai-agent-sdk-core'
 import type { CodeModeExecutor } from '@alvin0/ai-agent-sdk-code-mode'
 import { existsSync } from 'node:fs'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath as sdkFilePath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { QuickJsCodeExecutorOptions } from './index.ts'
 
@@ -13,7 +13,7 @@ export function executeQuickJs(options: QuickJsCodeExecutorOptions): CodeModeExe
   const glue = bridge?.('code-mode-quickjs').glue
   if (!glue) throw new Error('@alvin0/ai-agent-sdk-code-mode-quickjs requires a Rust runtime')
   return glue('quickJsExecutor', [options], {
-    Worker, existsSync, fileURLToPath, pathToFileURL, base: import.meta.url,
+    Worker, existsSync, fileURLToPath: sdkFilePath, pathToFileURL, base: import.meta.url,
     resolveEntry: () => import.meta.resolve('quickjs-emscripten'),
     get execArgv() { return process.execArgv },
     // Rust already validated and prepared this program. Its QuickJS

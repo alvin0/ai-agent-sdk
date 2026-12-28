@@ -41,8 +41,18 @@ enum Packet {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Outcome {
     Threw,
-    Failure { code: String, message: String },
-    Success { display: Value, concludes: bool },
+    Failure {
+        code: String,
+        message: String,
+    },
+    /// The value of this tool cannot be kept as JSON.
+    Uncaptured {
+        tool: String,
+    },
+    Success {
+        display: Value,
+        concludes: bool,
+    },
 }
 
 #[derive(Serialize)]
@@ -95,6 +105,10 @@ fn decide(packet: Packet) -> String {
     match outcome {
         Outcome::Threw => json!({"kind":"throw"}).to_string(),
         Outcome::Failure { code, message } => failure(&code, &message, context).to_string(),
+        Outcome::Uncaptured { tool } => {
+            let (code, message) = super::result::not_lossless(&tool);
+            failure(code, &message, context).to_string()
+        }
         Outcome::Success { display, concludes } => serde_json::to_string(&Receipt {
             kind: "return",
             result: ToolResult {

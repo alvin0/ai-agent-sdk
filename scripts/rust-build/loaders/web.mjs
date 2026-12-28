@@ -1,10 +1,21 @@
 import * as binding from './sdk.js'
-import { decodeWasmBytes } from './wasm-bytes.js'
 import { installRustRuntime, rustRuntimeBackend } from '../dist/internal/rust-runtime/index.js'
+
+async function readBytes() {
+  if (typeof globalThis.Deno?.readFile === 'function') {
+    const base = import.meta.url
+    try {
+      return await globalThis.Deno.readFile(new URL('../dist-edge/sdk_bg.wasm', base))
+    } catch {
+      // Deno can deny filesystem access, or the application may be bundled.
+    }
+  }
+  return (await import('./wasm-bytes.js')).inflateWasmBytes()
+}
 
 async function initialize() {
   if (rustRuntimeBackend() !== undefined || typeof WebAssembly === 'undefined') return
-  const bytes = decodeWasmBytes()
+  const bytes = await readBytes()
   if (bytes === undefined) return
   try {
     await binding.default({ module_or_path: bytes })

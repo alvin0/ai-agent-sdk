@@ -8,7 +8,7 @@ export const memberDeadline = (name: string, ms: number) =>
 export const teamDeadline = (name: string, ms: number) =>
   new AgentSdkError(`A2A team '${name}' did not dispose within ${ms}ms`, 'TEAM_DISPOSE_TIMEOUT')
 export const pipelineTeardown = (ms: number, cause: unknown) => ToolError.fatal(`tool pipeline ignored cancellation for more than ${ms}ms; the in-process operation may still be running`, 'TOOL_TEARDOWN_TIMEOUT', { cause })
-export const executionTeardown = (ms: number, name: string, cause: unknown) => ToolError.fatal(`tool "${name}" execution ignored cancellation for more than ${ms}ms; the in-process operation may still be running`, 'TOOL_TEARDOWN_TIMEOUT', { cause })
+export const stageTeardown = (ms: number, name: string, stage: string, cause: unknown) => ToolError.fatal(`tool "${name}" ${stage} ignored cancellation for more than ${ms}ms; the in-process operation may still be running`, 'TOOL_TEARDOWN_TIMEOUT', { cause })
 export const bodyTeardown = (ms: number, cause: unknown) => ToolError.fatal(`tool ignored timeout cancellation for more than ${ms}ms; the in-process operation may still be running`, 'TOOL_TEARDOWN_TIMEOUT', { cause })
 export const streamTeardown = (ms: number) => new ModelError(`model stream ignored cancellation for more than ${ms}ms; the adapter operation may still be running`, 'MODEL_TEARDOWN_TIMEOUT')
 export const hookTeardown = (ms: number, name: string, cause: unknown) => Object.assign(new Error(`turn hook '${name}' ignored cancellation for more than ${ms}ms`, { cause }), { code: 'HOOK_TEARDOWN_TIMEOUT' })

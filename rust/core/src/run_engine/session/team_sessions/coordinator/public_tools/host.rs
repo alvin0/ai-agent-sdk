@@ -80,8 +80,9 @@ impl<'b> HostOperation for Control<'b> {
             Ok(ResultStep::Complete { result, preserve }) => {
                 let check_abort = control_exit([true, preserve, true]) == "abort";
                 if let Some(error) = result.error {
+                    let name = failure_class(&error.code);
                     HostAction::Finish(json!({"action":Terminal::Throw{key:"error"},
-                "error":{"name":failure_class(&error.code),
+                "error":{"name":name,
                           "code":error.code,
                 "message":error.message},"checkAbort":check_abort}))
                 } else {
@@ -89,7 +90,7 @@ impl<'b> HostOperation for Control<'b> {
                 }
             }
             Ok(ResultStep::Cancel { command }) => {
-                HostAction::Effect(json!({"action":WireAction::call("cancel",(command.target,)),
+                HostAction::Effect(json!({"action":WireAction::call("cancel",(command.target, (), true)),
                 "ticket":Ticket::Cancel(command.cancellation),
                     "checkAbort":true,"signal":false}))
             }

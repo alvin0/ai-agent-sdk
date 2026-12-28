@@ -52,20 +52,9 @@ pub(super) struct Record {
 #[serde(rename_all = "camelCase")]
 pub(super) struct OwnedReceipt {
     message_id: String,
+    status: &'static str,
+    delivery: Delivery,
     target: String,
-    delivery: Delivery,
-    status: &'static str,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Receipt<'a> {
-    message_id: &'a str,
-    target: &'a str,
-    delivery: Delivery,
-    status: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<&'a RawValue>,
 }
 
 pub(super) struct Prepared {
@@ -77,21 +66,34 @@ pub(super) struct Prepared {
 pub(super) struct Staged {
     record: Record,
     bytes: f64,
+    /// The message itself, while the sender of the host still has to pass it on.
+    held: Option<Message>,
 }
 
 impl Staged {
-    pub(super) fn receipt(&self) -> Receipt<'_> {
-        self.record.receipt()
+    pub(super) fn record(&self) -> &Record {
+        &self.record
+    }
+
+    pub(super) const fn held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    pub(super) fn take_message(&mut self) -> Option<Message> {
+        self.held.take()
     }
 }
 
 impl Prepared {
     pub(super) fn receipt(&self) -> OwnedReceipt {
-        OwnedReceipt {
-            message_id: self.record.id.clone(),
-            target: self.record.target.clone(),
-            delivery: self.record.delivery,
-            status: self.record.status,
+        self.record.owned_receipt()
+    }
+
+    pub(super) fn hold(self) -> Staged {
+        Staged {
+            record: self.record,
+            bytes: self.bytes,
+            held: Some(self.message),
         }
     }
 
@@ -100,6 +102,7 @@ impl Prepared {
         Ok(Staged {
             record: self.record,
             bytes: self.bytes,
+            held: None,
         })
     }
 }
@@ -110,7 +113,7 @@ pub(super) enum Fault {
     Empty,
     MessageLimit(u32),
     LinkedResultLimit(u32),
-    MailboxLimit(MailboxLimit),
+    MailboxLimit(MailboxLimit, f64),
 }
 
 impl From<WireFault> for Fault {
@@ -160,13 +163,15 @@ impl Mailbox {
     }
 
     pub(super) fn check_prepared(&self, item: &Prepared) -> Result<(), Fault> {
-        self.budget.check_acceptances([item.bytes]).map_err(Fault::MailboxLimit)
+        self.budget
+            .check_acceptances([item.bytes])
+            .map_err(|error| Fault::MailboxLimit(error, self.budget.limit(error)))
     }
 
     pub(super) fn check_admission<'a>(&self, staged: impl IntoIterator<Item = &'a Staged>) -> Result<(), Fault> {
         self.budget
             .check_acceptances(staged.into_iter().map(|item| item.bytes))
-            .map_err(Fault::MailboxLimit)
+            .map_err(|error| Fault::MailboxLimit(error, self.budget.limit(error)))
     }
 
     pub(super) fn publish(&mut self, item: Staged) -> Result<&Record, Fault> {
@@ -180,16 +185,15 @@ impl Mailbox {
     }
 
     fn reserve(&mut self, bytes: f64) -> Result<(), Fault> {
-        let mut evicted = self.budget.reserve(bytes).map_err(Fault::MailboxLimit)?;
+        let mut evicted = self
+            .budget
+            .reserve(bytes)
+            .map_err(|error| Fault::MailboxLimit(error, self.budget.limit(error)))?;
         while evicted > 0.0 {
             self.records.pop_front();
             evicted -= 1.0;
         }
         Ok(())
-    }
-
-    pub(super) fn last_accepted(&self) -> Option<&Record> {
-        self.records.back()
     }
 
     pub(super) fn project(&self) -> Result<String, WireFault> {
@@ -198,14 +202,35 @@ impl Mailbox {
 }
 
 impl Record {
-    pub(super) fn receipt(&self) -> Receipt<'_> {
-        Receipt {
-            message_id: &self.id,
-            target: &self.target,
+    pub(super) fn target(&self) -> &str {
+        &self.target
+    }
+
+    pub(super) fn sender(&self) -> &str {
+        &self.sender
+    }
+
+    pub(super) const fn delivery(&self) -> Delivery {
+        self.delivery
+    }
+
+    pub(super) fn owned_receipt(&self) -> OwnedReceipt {
+        OwnedReceipt {
+            message_id: self.id.clone(),
+            target: self.target.clone(),
             delivery: self.delivery,
             status: self.status,
-            result: self.result.as_deref(),
         }
+    }
+
+    /// The sender, the target and the text that the sender wrote.
+    pub(super) fn envelope(&self) -> [String; 3] {
+        let text = self
+            .content
+            .iter()
+            .skip(1)
+            .filter_map(|block| block.fields.get("text")?.as_str());
+        [self.sender.clone(), self.target.clone(), text.collect()]
     }
 
     pub(super) fn frame(

@@ -27,6 +27,15 @@ export function settlesWithin(work: Promise<unknown>, ms: number) {
   return waitForHost(work, undefined, ms, settlementLimit, true).then(() => true, () => false)
 }
 
+/** Whether the work ends within the next microtasks, so without waiting for a timer or for I/O. */
+export async function settlesNow(work: Promise<unknown>): Promise<boolean> {
+  let settled = false
+  const note = () => { settled = true }
+  void work.then(note, note)
+  for (let turn = 0; turn < 12 && !settled; turn++) await undefined
+  return settled
+}
+
 // Team deliveries are ordered. Only a real pending capability suspends a batch.
 export const stopSteps = Symbol("completed delivery")
 export function executeSteps<K>(

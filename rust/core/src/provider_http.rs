@@ -129,7 +129,7 @@ pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
 }
 
 pub fn task_with_body(input: &str, sync: SyncEffects, body: Option<PreparedBody>) -> serde_json::Result<BridgeTask> {
-    let input: Value = serde_json::from_str(input)?;
+    let input: Value = crate::js_json_utf16::from_host(input)?;
     if let Some(operation) = input.get("auxiliary").cloned() {
         return Ok(BridgeTask::new(sync, |host, signal| {
             auxiliary::run(host, signal, operation)

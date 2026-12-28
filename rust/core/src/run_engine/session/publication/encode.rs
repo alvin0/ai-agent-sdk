@@ -81,7 +81,10 @@ impl Publication<'_> {
             Dispatch::Observe
         } else if self.estimate_usage.is_some() {
             Dispatch::Estimate
-        } else if self.hook_timing.is_some() || matches!(self.step.plan, Some(Plan::Commit | Plan::Cleanup)) {
+        } else if self.hook_timing.is_some()
+            || matches!(self.step.plan, Some(Plan::Commit | Plan::Cleanup | Plan::Late))
+            || self.heard.is_some()
+        {
             Dispatch::Resume
         } else if matches!(
             self.step.effects,
@@ -91,7 +94,7 @@ impl Publication<'_> {
                 | Effect::CloseModel { .. }
                 | Effect::CheckpointModel { .. }
                 | Effect::BeforeStep { .. }
-                | Effect::Maintain { .. }]
+                | Effect::Listen { .. }]
         ) {
             Dispatch::Capability
         } else {
@@ -112,7 +115,14 @@ mod tests {
         assert!(matches!(packet.dispatch(), Some(Dispatch::Capability)));
         packet.step.plan = Some(Plan::Cleanup);
         assert!(matches!(packet.dispatch(), Some(Dispatch::Resume)));
-        let failure = Publication::admission_rejection("STOP", String::new(), serde_json::Value::Null);
+        let rejection = super::super::AdmissionFailure {
+            report: serde_json::Value::Null,
+            code: "STOP".into(),
+            error: None,
+            message: String::new(),
+            aborted: false,
+        };
+        let failure = Publication::admission_rejection(rejection, Default::default(), Vec::new());
         assert!(failure.dispatch().is_none());
     }
 }

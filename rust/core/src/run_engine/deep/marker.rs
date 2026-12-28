@@ -9,10 +9,15 @@ pub(in crate::run_engine) struct StreamMarker {
     tail: String,
     emitted_text: bool,
     trim_leading: bool,
+    /// Nobody reads the marker as a control, so the text keeps it.
+    pub(in crate::run_engine) literal: bool,
 }
 
 impl StreamMarker {
     pub(in crate::run_engine) fn push(&mut self, mut text: String) -> String {
+        if self.literal {
+            return text;
+        }
         if !self.tail.is_empty() {
             let mut prior = std::mem::take(&mut self.tail);
             prior.push_str(&text);
@@ -82,21 +87,35 @@ fn text_blocks(blocks: &mut [ContentBlock]) -> impl DoubleEndedIterator<Item = &
         })
 }
 
-pub(in crate::run_engine) fn strip(blocks: &mut [ContentBlock]) -> bool {
+/// Where a reply had the marker that was taken out of it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::run_engine) enum Stripped {
+    #[default]
+    Nothing,
+    /// The reply says only the text behind the marker.
+    Leading,
+    Inside,
+}
+
+pub(in crate::run_engine) fn strip(blocks: &mut [ContentBlock]) -> Stripped {
     let texts = blocks
         .iter()
         .filter(|block| block.kind == "text")
         .filter_map(|block| block.fields.get("text").and_then(Value::as_str));
     if !texts.clone().any(|text| text.contains('<')) {
-        return false;
+        return Stripped::Nothing;
     }
     let text = texts.collect::<String>();
+    let leading = js_trim(&text).starts_with(MARKER)
+        && blocks
+            .iter()
+            .all(|block| matches!(block.kind.as_str(), "text" | "reasoning"));
     let mut matches = text
         .match_indices(MARKER)
         .map(|(start, _)| start..start + MARKER.len())
         .peekable();
     if matches.peek().is_none() {
-        return false;
+        return Stripped::Nothing;
     }
     let mut start = 0;
     for text in text_blocks(blocks) {
@@ -114,6 +133,14 @@ pub(in crate::run_engine) fn strip(blocks: &mut [ContentBlock]) -> bool {
         }
         start = end;
     }
+    if !leading {
+        return Stripped::Inside;
+    }
+    trim(blocks);
+    Stripped::Leading
+}
+
+fn trim(blocks: &mut [ContentBlock]) {
     for text in text_blocks(blocks) {
         let start = text.len() - text.trim_start_matches(js_whitespace).len();
         let _ = text.drain(..start);
@@ -127,7 +154,6 @@ pub(in crate::run_engine) fn strip(blocks: &mut [ContentBlock]) -> bool {
             break;
         }
     }
-    true
 }
 
 #[cfg(test)]

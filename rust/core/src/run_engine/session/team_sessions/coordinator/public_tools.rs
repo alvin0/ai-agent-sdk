@@ -1,82 +1,14 @@
-//! Publish the same disclosed tool descriptors used by the model request.
-use super::super::JsonTeamSessions;
-use super::{ManagedFault, MemberId, Schema};
-use crate::run_engine::{
-    Fault,
-    wire::{WireFault, encode},
-};
-use crate::team::managed_catalog::Tool;
-use serde::Serialize;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Entry<'a> {
-    tool: Tool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    budget_exempt: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    concurrent: bool,
-    handler: &'static str,
-    schema: &'a Schema,
-}
-
-impl<'a> Entry<'a> {
-    fn new((tool, schema): (Tool, &'a Schema), attached: bool) -> Self {
-        Self {
-            tool,
-            schema,
-            budget_exempt: tool.budget_exempt(),
-            handler: if attached && matches!(tool, Tool::Progress) {
-                "progress"
-            } else {
-                "control"
-            },
-            concurrent: tool.concurrent() || matches!(tool, Tool::Wait),
-        }
-    }
-}
-
-impl JsonTeamSessions {
-    pub fn control_catalog(
-        &self,
-        member: f64,
-        public: Option<bool>,
-        reporting: Option<bool>,
-    ) -> Result<String, ManagedFault> {
-        let member = MemberId::from_js(member)?;
-        self.session(member)?;
-        let owner = self.0.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        use crate::team::managed_catalog::Access;
-        let access = match (owner.tool_access(member), reporting.unwrap_or(false)) {
-            (Access::Full, true) => Access::Reporting,
-            (access, _) => access,
-        };
-        let attached = member == MemberId::LEAD && public.is_none() && reporting.is_none();
-        let entries: Vec<Entry<'_>> = match public {
-            Some(full) => owner
-                .catalog
-                .public(full)
-                .filter(|(tool, _)| !tool.is_memory() || owner.memory_allowed(member))
-                .map(|row| Entry::new(row, attached))
-                .collect(),
-            None => owner
-                .catalog
-                .visible(access)
-                .filter(|(tool, _)| !tool.is_memory() || owner.memory_allowed(member))
-                .map(|row| Entry::new(row, attached))
-                .collect(),
-        };
-        Ok(encode(&entries)?)
-    }
-}
-
+//! Run the control tools that the host calls, one step at a time.
 use super::super::{
+    JsonTeamSessions,
     controls::{self, LocalResult},
     wait_tools::WaitEnd,
     waits,
     worker_setup::{barriers::Caller, continuations::Released},
 };
-use crate::run_engine::{EffectId, ToolOutcome, session::Stamp};
+use super::{ManagedFault, MemberId};
+use crate::run_engine::{EffectId, Fault, ToolOutcome, session::Stamp, wire::WireFault};
+use crate::team::managed_catalog::Tool;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -91,7 +23,10 @@ struct Start<'a> {
     stamp: Stamp,
 }
 
+mod catalog;
+mod held;
 mod host;
+pub(in crate::run_engine::session::team_sessions) use held::HeldCall;
 use host::{Callback, Ticket};
 
 enum WaitWake {
@@ -116,7 +51,7 @@ enum ResultStep {
     },
     Waiting {
         effect: EffectId,
-        targets: Vec<MemberId>,
+        targets: Vec<serde_json::Value>,
         remaining_ms: Option<f64>,
     },
 }
@@ -126,6 +61,26 @@ impl ResultStep {
             result: result.into(),
             preserve: false,
         }
+    }
+}
+
+/// This call is a method of the host, which has no arguments of a tool.
+fn name_no_arguments(result: &mut ToolOutcome) {
+    if let Some(error) = &mut result.error
+        && let Some(message) = error.message.strip_prefix("invalid arguments: ")
+    {
+        error.message = message.into();
+    }
+}
+
+impl super::Coordinator {
+    fn controls(&self, member: MemberId, tool: Tool, public: Option<bool>) -> bool {
+        if let Some(full) = public {
+            return self.catalog.public(full).any(|(entry, _)| entry == tool);
+        }
+        // The host sends in a collaborating team without a tool of the model.
+        let mut visible = self.catalog.visible(self.tool_access(member));
+        visible.any(|(entry, _)| entry == tool) || (tool == Tool::Message && self.collaborating())
     }
 }
 
@@ -145,14 +100,7 @@ impl JsonTeamSessions {
             return Ok(ResultStep::complete(stopped));
         }
         let owner = self.0.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let available = match public {
-            Some(full) => owner.catalog.public(full).any(|(entry, _)| entry == tool),
-            None => owner
-                .catalog
-                .visible(owner.tool_access(member))
-                .any(|(entry, _)| entry == tool),
-        };
-        if owner.closing || !available {
+        if owner.closing || !owner.controls(member, tool, public) {
             return Err(ManagedFault::Argument {
                 code: "TEAM_CONTROL_UNAVAILABLE",
                 message: format!("team control '{}' is unavailable", tool.name()),
@@ -164,28 +112,52 @@ impl JsonTeamSessions {
             .next_control
             .checked_add(1)
             .ok_or(WireFault::Run(Fault::IdExhausted))?;
-        let session = self
+        if let Some(targets) = self.0.hold_call((member, effect), (tool, arguments, public)) {
+            return Ok(ResultStep::Preparing { effect, targets });
+        }
+        self.run_control((member, effect), (tool, arguments, public), stamp)
+    }
+
+    fn run_control(
+        &mut self,
+        (member, effect): (MemberId, EffectId),
+        (tool, arguments, public): (Tool, &str, Option<bool>),
+        stamp: Stamp,
+    ) -> Result<ResultStep, ManagedFault> {
+        let mut session = self
             .0
             .sessions
             .remove(&member)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         let started = controls::perform(
             &mut self.0,
-            (member, &session),
-            (effect, tool, arguments, public.is_some()),
+            (Caller::Public(member, effect), &session),
+            (tool, arguments, public.is_some()),
             &stamp,
         );
+        let told = self.0.tell_caller(&mut session, &stamp);
         self.0.sessions.insert(member, session);
+        told?;
         match started? {
-            LocalResult::Complete(result) => Ok(ResultStep::complete(result)),
+            LocalResult::Complete(mut result) => {
+                if public.is_some() || tool == Tool::Message {
+                    name_no_arguments(&mut result);
+                }
+                Ok(ResultStep::complete(result))
+            }
             LocalResult::Park(wait) => self.advance_control(member, wait, stamp.monotonic_ms),
             LocalResult::Cancel(command) => Ok(ResultStep::Cancel { command }),
+            LocalResult::Sending => self.advance_setup((member, effect), stamp),
             LocalResult::Prepare(spawn) => {
                 let effect = spawn.effect;
                 self.0.register_worker_setup(Caller::Public(member, effect), spawn)?;
                 self.advance_setup((member, effect), stamp)
             }
         }
+    }
+
+    fn sends_for(&self, caller: Caller) -> bool {
+        self.0.managed.as_ref().is_some_and(|owner| owner.sends_for(caller))
     }
 
     fn record_aborted_control(&mut self, tool: Tool, arguments: &str, stamp: &Stamp) {
@@ -250,6 +222,14 @@ impl JsonTeamSessions {
         (member, effect): (MemberId, EffectId),
         stamp: Stamp,
     ) -> Result<ResultStep, ManagedFault> {
+        if let Some(held) = self.0.held_calls.remove(&effect) {
+            let call = (held.tool, held.arguments.as_str(), held.public);
+            // Another call that was held can have started a worker meanwhile.
+            if let Some(targets) = self.0.hold_call((member, effect), call) {
+                return Ok(ResultStep::Preparing { effect, targets });
+            }
+            return self.run_control((member, effect), call, stamp);
+        }
         if let Some(outcome) = self.0.direct_setup_wakes.remove(&(member, effect)) {
             return match outcome {
                 Released::Complete(result) => Ok(ResultStep::complete(result)),
@@ -257,6 +237,11 @@ impl JsonTeamSessions {
             };
         }
         let caller = Caller::Public(member, effect);
+        if self.sends_for(caller) {
+            // Without a setup to wait for, the host waits for its own sender.
+            let targets = Vec::new();
+            return Ok(ResultStep::Preparing { effect, targets });
+        }
         let targets = self
             .0
             .preparing
@@ -292,6 +277,10 @@ impl JsonTeamSessions {
             });
         }
         let caller = Caller::Public(member, effect);
+        if self.0.held_calls.remove(&effect).is_some() || self.sends_for(caller) {
+            let stopped = controls::failure("TOOL_ABORTED", "managed tool cancelled".into());
+            return Ok(ResultStep::complete(stopped));
+        }
         let (pending, plan) = self
             .0
             .preparing
@@ -333,10 +322,10 @@ impl JsonTeamSessions {
                 .collect()
         };
         let remaining_ms = wait.expires_at.map(|until| (until - now).max(0.0));
-        if outstanding.is_empty() || remaining_ms == Some(0.0) {
-            let result = self
-                .0
-                .wait_result(owner, wait, (WaitEnd::timed(!outstanding.is_empty()), now))?;
+        let peers = managed.active_peers(wait.compatibility.as_ref());
+        let ready = outstanding.is_empty() && peers.is_empty();
+        if ready || remaining_ms == Some(0.0) {
+            let result = self.0.wait_result(owner, wait, (WaitEnd::timed(!ready), now))?;
             return Ok(ResultStep::complete(result));
         }
         if self
@@ -351,7 +340,11 @@ impl JsonTeamSessions {
         self.0.direct_controls.insert(effect, (owner, wait));
         Ok(ResultStep::Waiting {
             effect,
-            targets: outstanding,
+            targets: outstanding
+                .into_iter()
+                .map(|id| serde_json::Value::from(id.0))
+                .chain(peers.into_iter().map(serde_json::Value::String))
+                .collect(),
             remaining_ms,
         })
     }

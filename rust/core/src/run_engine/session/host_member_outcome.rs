@@ -23,7 +23,7 @@ enum Kind {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Input {
-    kind: Kind,
+    kind: Option<Kind>,
     text: Option<String>,
     message: Option<String>,
     status: Option<Status>,
@@ -37,15 +37,22 @@ fn structured<'de, D: Deserializer<'de>>(input: D) -> Result<Option<Box<RawValue
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
-enum Terminal {
+enum Tagged {
     Completed {
-        text: String,
+        text: Value,
     },
     Failed {
         message: String,
         #[serde(skip_serializing_if = "Option::is_none")]
-        text: Option<String>,
+        text: Option<Value>,
     },
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Terminal {
+    Tagged(Tagged),
+    Untagged { text: Value },
 }
 
 #[derive(Serialize)]
@@ -67,19 +74,19 @@ pub(super) enum HostReport {
 }
 
 impl HostOutcome {
-    pub(super) fn remote(succeeded: bool, text: Option<String>, message: Option<String>) -> Self {
+    pub(super) fn remote(succeeded: bool, text: Option<Value>, message: Option<String>) -> Self {
         let terminal = if succeeded {
-            Terminal::Completed {
-                text: text.unwrap_or_default(),
+            Tagged::Completed {
+                text: text.unwrap_or_else(|| Value::String(String::new())),
             }
         } else {
-            Terminal::Failed {
+            Tagged::Failed {
                 text,
                 message: message.unwrap_or_else(|| "Remote task failed".into()),
             }
         };
         Self {
-            terminal,
+            terminal: Terminal::Tagged(terminal),
             status: None,
             structured: None,
             claimed: BTreeSet::new(),
@@ -88,8 +95,8 @@ impl HostOutcome {
 
     pub(super) fn status(&self) -> Status {
         self.status.unwrap_or(match self.terminal {
-            Terminal::Completed { .. } => Status::Completed,
-            Terminal::Failed { .. } => Status::Failed,
+            Terminal::Untagged { .. } | Terminal::Tagged(Tagged::Completed { .. }) => Status::Completed,
+            Terminal::Tagged(Tagged::Failed { .. }) => Status::Failed,
         })
     }
 
@@ -102,8 +109,12 @@ impl HostOutcome {
             structured,
         } = input;
         let terminal = match (kind, text, message) {
-            (Kind::Completed, Some(text), None) => Terminal::Completed { text },
-            (Kind::Failed, text, Some(message)) => Terminal::Failed { text, message },
+            (None, Some(text), None) => Terminal::Untagged { text: text.into() },
+            (Some(Kind::Completed), Some(text), None) => Terminal::Tagged(Tagged::Completed { text: text.into() }),
+            (Some(Kind::Failed), text, Some(message)) => Terminal::Tagged(Tagged::Failed {
+                text: text.map(Value::String),
+                message,
+            }),
             _ => return Err(wire::WireFault::Run(crate::run_engine::Fault::InvalidConfig)),
         };
         let structured = structured
@@ -120,8 +131,8 @@ impl HostOutcome {
 
     pub(super) fn error(&self) -> Option<&str> {
         match &self.terminal {
-            Terminal::Completed { .. } => None,
-            Terminal::Failed { message, .. } => Some(message),
+            Terminal::Untagged { .. } | Terminal::Tagged(Tagged::Completed { .. }) => None,
+            Terminal::Tagged(Tagged::Failed { message, .. }) => Some(message),
         }
     }
 
@@ -131,6 +142,12 @@ impl HostOutcome {
             .as_object()
             .cloned()
             .ok_or_else(|| Fault::new("Error", "Missing host outcome"))?;
+        if terminal
+            .get("text")
+            .is_some_and(|value| !value.is_string() && !value.is_null())
+        {
+            return Err(Fault::new("TypeError", "Remote result text must be a string"));
+        }
         if let Some(status) = self.status {
             terminal.insert("status".into(), serde_json::json!(status));
         }
@@ -142,15 +159,24 @@ impl HostOutcome {
             return Ok(None);
         }
         let (text, error) = match &self.terminal {
-            Terminal::Completed { text } => (text.as_str(), None),
-            Terminal::Failed { message, text } => (text.as_deref().unwrap_or_default(), Some(message.as_str())),
+            Terminal::Untagged { text } | Terminal::Tagged(Tagged::Completed { text }) => (Some(text), None),
+            Terminal::Tagged(Tagged::Failed { message, text }) => (text.as_ref(), Some(message.as_str())),
         };
-        let row = crate::team::settlement_queue::model_report(
+        let mut row = crate::team::settlement_queue::wait_row(
             member,
             self.status(),
-            (text, error, self.structured.as_ref()),
+            (
+                text.and_then(Value::as_str).unwrap_or_default(),
+                error,
+                self.structured.as_ref(),
+            ),
             budget,
         )?;
+        if let Some(value) = text.filter(|v| !v.is_string())
+            && let Some(slot) = row.get_mut("text")
+        {
+            *slot = value.clone();
+        }
         self.claimed.insert(sender);
         Ok(Some(row))
     }
@@ -174,7 +200,7 @@ mod tests {
             assert_eq!(
                 rendered,
                 Some(json!({
-                    "target": "worker", "status": status, "error": "stopped", "partial_result": "partial"
+                    "worker": "worker", "status": status, "text": "partial", "error": "stopped"
                 }))
             );
         }

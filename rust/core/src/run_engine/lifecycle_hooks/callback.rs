@@ -9,14 +9,15 @@ pub(super) enum CallbackReceipt {
     Returned {
         output: Value,
     },
+    #[serde(rename_all = "camelCase")]
     Observed {
-        #[serde(rename = "timedOut")]
         timed_out: bool,
         aborted: bool,
         returned: bool,
         threw: bool,
-        label: Option<String>,
         output: Option<Value>,
+        /// When the hook started and when it ended.
+        window: Option<Value>,
     },
 }
 
@@ -24,23 +25,23 @@ impl From<CallbackReceipt> for Outcome {
     fn from(value: CallbackReceipt) -> Self {
         match value {
             CallbackReceipt::Returned { output } => Self {
-                label: None,
-                output: Ok(output),
-            },
-            CallbackReceipt::Observed {
+                output: Some(output),
                 timed_out: false,
                 aborted: false,
-                returned: true,
-                threw: false,
-                output: Some(output),
-                label,
-            } => Self {
-                label,
-                output: Ok(output),
+                window: None,
             },
-            CallbackReceipt::Observed { label, .. } => Self {
-                label,
-                output: Err("the hook gave no output".into()),
+            CallbackReceipt::Observed {
+                timed_out,
+                aborted,
+                returned,
+                threw,
+                output,
+                window,
+            } => Self {
+                output: output.filter(|_| returned && !threw && !timed_out && !aborted),
+                timed_out,
+                aborted,
+                window: window.and_then(|times| serde_json::from_value(times).ok()),
             },
         }
     }

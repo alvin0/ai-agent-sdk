@@ -120,8 +120,28 @@ impl<J: Js> Bounded<J> {
 
     fn on_abort(&self, reject: J::Value) -> JsResult<J> {
         let js = self.js;
-        let this = self.clone();
-        js.function(move |_| {
+        // The listener's release is reachable from state even after it runs.
+        let data = js.array(&[
+            self.hooks.clone(),
+            self.resources.clone(),
+            self.caller.clone(),
+            self.options.clone(),
+            self.deadline.clone(),
+            self.state.clone(),
+            reject,
+        ])?;
+        super::callback::callback_with(js, &data, |js, data, _| {
+            let [hooks, resources, caller, options, deadline, state, reject] =
+                js.read_slots(&data, ["0", "1", "2", "3", "4", "5", "6"])?;
+            let this = Self {
+                js,
+                hooks,
+                resources,
+                caller,
+                options,
+                deadline,
+                state,
+            };
             let failure = this.failure(this.step("reason")?, js.undefined())?;
             js.invoke(&reject, &js.undefined(), &[failure])
         })

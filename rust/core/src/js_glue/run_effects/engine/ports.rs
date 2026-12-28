@@ -13,12 +13,28 @@ impl<J: Js> Run<J> {
                 &self.host("runObservationEffects", &[self.direct("observation")?])?,
             )?;
         }
+        // Stop read-ahead at an unfamiliar discriminant so the engine can reject it first.
+        let batch = j.number(f64::from(plan.batch));
+        let batch = if plan.batch > 1 {
+            // Completed blocks remain live through the following read.
+            let ahead = if plan.progress.is_some() {
+                "block-end usage finish"
+            } else {
+                concat!(
+                    "block-start text-delta reasoning-delta image-delta tool-call-delta ",
+                    "block-end usage usage-progress finish"
+                )
+            };
+            j.record_static(&[("size", batch), ("ahead", j.string(ahead))])?
+        } else {
+            batch
+        };
         self.host(
             "openRun",
             &[
                 self.state.clone(),
                 j.boolean(plan.own_context),
-                j.number(f64::from(plan.batch)),
+                batch,
                 super::progress(j, plan),
             ],
         )?;
@@ -69,6 +85,7 @@ impl<J: Js> Run<J> {
     }
     pub(super) fn result_wave(&self, [wave, payload, signal, _]: Args<J>) -> JsResult<J> {
         let j = self.js;
+        j.write_slot(&self.get("marks")?, "reached", &j.boolean(true))?;
         let handle = std::cell::Cell::new(0.0);
         let next = j.function(move |_| {
             let n = handle.get();
@@ -133,9 +150,8 @@ impl<J: Js> Run<J> {
                 ("args", args),
                 ("turn", turn),
                 ("step", step),
-                ("runId", s.get("runId")?),
-                ("conversationId", s.get("conversationId")?),
             ])?;
+            j.copy_defined(&input, &s.state, &["runId", "conversationId"])?;
             if !j.is_undefined(&reason) {
                 j.write_slot(&input, "reason", &reason)?;
             }
@@ -167,8 +183,7 @@ impl<J: Js> Run<J> {
             ("fault", self.get("fault")?),
             ("getError", bind_pair!(self, error_at)?),
         ])?;
-        let timer = j.call_static(&self.field("leases", "timers")?, "has", std::slice::from_ref(&slot))?;
-        let port = self.host("toolPolicyPort", &[policies, data, timer])?;
+        let port = self.host("toolPolicyPort", &[policies, data])?;
         // Until the policy wave closes the next capability must enter the
         // policy-aware dispatcher, even on a single model request.
         self.put("issueCapability", &self.get("perform")?)?;

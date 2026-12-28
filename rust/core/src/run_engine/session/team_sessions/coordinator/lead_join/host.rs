@@ -34,8 +34,14 @@ impl Join<'_> {
         } else {
             return self.managed.next_lead_join(self.lead, advance).map(Decision::Synthesis);
         };
+        // The team has recorded why such a run failed. The step after it decides what that means.
+        let rejected = if k == "take" {
+            Terminal::call("advance", EMPTY)
+        } else {
+            Terminal::Throw { key: "original" }
+        };
         Ok(Decision::Drain(
-            json!({"action":WireAction::call(k,EMPTY),"save":k=="take","rejected":Terminal::Throw{key:"original"},
+            json!({"action":WireAction::call(k,EMPTY),"save":k=="take","caller":k=="take","rejected":rejected,
                 "ticket":advance.wake}),
         ))
     }
@@ -48,6 +54,7 @@ impl Join<'_> {
     }
 
     fn issue(&mut self, advance: &Advance) -> Result<HostAction<String, String, ManagedFault>, ManagedFault> {
+        self.managed.open_round()?;
         let step = match self.decide(advance)? {
             Decision::Drain(step) => {
                 // This step changes no other state, so the host delivers nothing.
@@ -64,6 +71,7 @@ impl Join<'_> {
         };
         let managed = &mut self.managed;
         let timeline = managed.take_timeline()?;
+        let mail = managed.take_mail();
         let event = if let Step::Exhausted { used, limit } = step {
             Some(managed.timeline.synthesis_exhausted(
                 (&managed.identity.team_id, &managed.lead_name),
@@ -74,35 +82,31 @@ impl Join<'_> {
             None
         };
         let step = match step {
-            Step::WaitForMembers { members } => {
-                let timeout = join_deadline(managed);
-                let mut call = json!({"action":WireAction::call("wait",(members,)),"signal":true,"save":false,
-                    "rejected":Terminal::Throw{key:"original"}});
-                if let (Some(ms), Some(fields)) = (timeout, call.as_object_mut()) {
-                    fields.insert("timeoutMs".into(), json!(ms));
-                    fields.insert("caller".into(), json!(true));
-                    fields.insert("deadline".into(), json!(Terminal::call("expire", EMPTY)));
-                }
-                call
-            }
+            Step::WaitForMembers { members } => wait_step(managed, members),
             Step::WaitForLead => {
                 json!({"action":WireAction::call("idle",EMPTY),"save":false,"rejected":Terminal::Throw{key:"original"}})
             }
             Step::Wake { id, .. } => {
                 json!({"action":WireAction::call("wake",EMPTY),
-                    "ticket":id,"save":true,"caller":true,"rejected":Terminal::Throw{key:"synthesis"}})
+                    "ticket":id,"save":true,"caller":true,"rejected":Terminal::call("advance", EMPTY)})
             }
             Step::Failed { message } => json!({"action":Terminal::Throw{key:"error"},
                 "message":format!("Lead synthesis failed: {message}")}),
+            Step::Closed => json!({"action":Terminal::Throw{key:"closed"}}),
             Step::Finished | Step::Exhausted { .. } => json!({"action":Terminal::Finish{value:()}}),
         };
         let terminal = step.pointer("/action/op").and_then(Value::as_str) != Some("callUser");
-        let order = present([("timeline", timeline.is_some()), ("event", event.is_some())]);
+        let order = present([
+            ("timeline", timeline.is_some()),
+            ("event", event.is_some()),
+            ("mail", !mail.is_empty()),
+        ]);
         let packet = encode(&Publication {
             order,
             step,
             timeline,
             event,
+            mail,
         })?;
         Ok(if terminal {
             HostAction::Finish(packet)
@@ -111,6 +115,26 @@ impl Join<'_> {
         })
     }
 }
+
+/// The step of a host that waits for the team while a run takes the join over.
+pub(super) fn follow() -> Result<String, ManagedFault> {
+    Ok(encode(
+        &json!({"step":{"action":Terminal::Finish{value:()},"follow":true},"order":EMPTY}),
+    )?)
+}
+
+fn wait_step(managed: &Coordinator, members: Vec<super::MemberId>) -> Value {
+    let timeout = join_deadline(managed);
+    let mut call = json!({"action":WireAction::call("wait",(members,)),"signal":true,"save":false,
+        "rejected":Terminal::Throw{key:"original"}});
+    if let (Some(ms), Some(fields)) = (timeout, call.as_object_mut()) {
+        fields.insert("timeoutMs".into(), json!(ms));
+        fields.insert("caller".into(), json!(true));
+        fields.insert("deadline".into(), json!(Terminal::call("expire", EMPTY)));
+    }
+    call
+}
+
 impl HostOperation for Join<'_> {
     type Receipt = Advance;
     type Output = String;

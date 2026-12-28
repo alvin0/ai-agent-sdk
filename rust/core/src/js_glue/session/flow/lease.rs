@@ -11,24 +11,29 @@ impl<J: Js> Flow<J> {
         match op {
             "observe" => self.observe_result(&owner, a, b),
             "idle" => self.lease_idle(&owner, a),
-            "running" if js.truthy(&self.map("observerRuns", "has", key)?) => Ok(js.boolean(true)),
-            "running" => {
-                let state = self.state(&owner)?;
-                if js.is_undefined(&state) {
-                    return Ok(state);
-                }
-                Ok(js.boolean(!js.is_undefined(&js.get_static(&state, "active")?)))
-            }
+            "running" => self.running(&owner),
             "retained" => self.retained(&owner, &a),
             "detached" => self.detached(&owner, &a),
             "checkpoint" => self.checkpoint(&owner),
             _ => {
-                if op == "close" {
+                let running = js.truthy(&self.running(&owner)?);
+                if op == "close" && !running {
                     self.map("closed", "add", key)?;
                 }
-                self.release_lease(&owner, op, a)
+                self.release_lease(&owner, (op, running), a)
             }
         }
+    }
+    pub(super) fn running(&self, owner: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        if js.truthy(&self.map("observerRuns", "has", from_ref(owner))?) {
+            return Ok(js.boolean(true));
+        }
+        let state = self.state(owner)?;
+        if js.is_undefined(&state) {
+            return Ok(state);
+        }
+        Ok(js.boolean(!js.is_undefined(&js.get_static(&state, "active")?)))
     }
     fn observe_result(&self, owner: &J::Value, observer: J::Value, result: J::Value) -> JsResult<J> {
         let js = self.js;
@@ -64,48 +69,40 @@ impl<J: Js> Flow<J> {
             ),
         }
     }
-    fn release_lease(&self, owner: &J::Value, op: &str, reason: J::Value) -> JsResult<J> {
+    pub(super) fn release_lease(&self, owner: &J::Value, (op, running): (&str, bool), reason: J::Value) -> JsResult<J> {
         let js = self.js;
         let state = self.state(owner)?;
         if js.is_undefined(&state) {
             return Ok(state);
         }
-        let active = js.get_static(&state, "active")?;
-        let closing = js.get_static(&state, "closing")?;
+        let [active, closing, sealed] = js.read_slots(&state, ["active", "closing", "sealed"])?;
         let route = release_plan([
             op == "cancel",
             op == "reset",
-            js.equal(&js.get_static(&state, "sealed")?, &js.boolean(true)),
+            js.equal(&sealed, &js.boolean(true)),
             !js.is_undefined(&closing),
-            !js.is_undefined(&active),
+            // The end of a run is still announced after its last effect. There is nothing left to cancel then.
+            if op == "cancel" {
+                !js.is_undefined(&active)
+            } else {
+                running
+            },
         ]);
         let pair = || js.record_static(&[("state", state.clone()), ("owner", owner.clone())]);
         match route {
             "released" => Ok(js.undefined()),
             "join" => Ok(closing),
-            "busy" => Err(js.throw(self.lease_error("reset")?)),
+            "busy" if op == "reset" => Err(js.throw(self.lease_error(op)?)),
+            "busy" => js.call_static(&js.global_value("Promise")?, "reject", &[self.lease_error(op)?]),
             "cancel" => self.h("abortAndDrain", &[active, reason]),
             "reset" => {
-                let ctx = pair()?;
-                let pending = self.h("end", &[owner.clone(), state, js.string("reset")])?;
-                if js.truthy(&pending) {
-                    let seal = self.bind(&ctx, Self::seal)?;
-                    js.call_static(&pending, "then", &[seal.clone(), seal])?;
-                } else {
-                    self.seal(&ctx, &[])?;
-                }
-                for name in ["states", "historyExposed", "memoryExposed"] {
-                    self.map(name, "delete", from_ref(owner))?;
-                }
+                self.reset_lease(owner, (&state, &pair()?))?;
                 Ok(js.undefined())
             }
             _ => {
-                let pending = if route == "cancelAndClose" {
-                    let drain = self.h("abortAndDrain", &[active, self.lease_error("closing")?])?;
-                    js.call_static(&drain, "then", &[self.bind(&pair()?, Self::notify_close)?])?
-                } else {
-                    self.notify_close(&pair()?, &[])?
-                };
+                let close = pair()?;
+                crate::js_glue::engine_handles::mark_close(js, &close)?;
+                let pending = self.notify_close(&close)?;
                 if js.truthy(&pending) {
                     js.set_static(&state, "closing", &pending)?;
                 }
@@ -113,10 +110,31 @@ impl<J: Js> Flow<J> {
             }
         }
     }
+    fn reset_lease(&self, owner: &J::Value, (state, ctx): (&J::Value, &J::Value)) -> JsResult<J, ()> {
+        let js = self.js;
+        let pending = self.h("end", &[owner.clone(), state.clone(), js.string("reset")])?;
+        // The next lead of a team uses the same port, so this one ends at once.
+        let shared = self.flag(state, "team")?;
+        if shared || !js.truthy(&pending) {
+            self.seal(ctx, &[])?;
+        }
+        if js.truthy(&pending) {
+            let ended = if shared {
+                js.get_static(&self.host, "ignore")?
+            } else {
+                self.bind(ctx, Self::seal)?
+            };
+            js.call_static(&pending, "then", &[ended.clone(), ended])?;
+        }
+        for name in ["states", "historyExposed", "memoryExposed"] {
+            self.map(name, "delete", from_ref(owner))?;
+        }
+        Ok(())
+    }
     fn lease_error(&self, name: &str) -> JsResult<J> {
         self.h("hostError", &[self.js.get(&self.h("sessionDiagnostics", &[])?, name)?])
     }
-    fn notify_close(&self, pair: &J::Value, _: &[J::Value]) -> JsResult<J> {
+    fn notify_close(&self, pair: &J::Value) -> JsResult<J> {
         let js = self.js;
         let pending = self.h(
             "end",
@@ -147,7 +165,9 @@ impl<J: Js> Flow<J> {
         }
         self.h("storeCheckpoint", from_ref(&state))?;
         self.h("expireFreeSession", from_ref(&state))?;
-        js.opt_call(&js.get_static(&state, "engine")?, "free", &[])?;
+        let engine = js.get_static(&state, "engine")?;
+        crate::js_glue::engine_handles::end_lead(js, &engine, pair)?;
+        crate::js_glue::engine_handles::release(js, &engine)?;
         Ok(js.undefined())
     }
     fn checkpoint(&self, owner: &J::Value) -> JsResult<J> {
@@ -158,6 +178,7 @@ impl<J: Js> Flow<J> {
         }
         let checkpoint = self.retained(owner, &state)?;
         if js.is_undefined(&checkpoint) {
+            self.reach_history(&state)?;
             let encoded = js.call_static(&js.get_static(&state, "engine")?, "checkpoint", &[])?;
             return self.decode_checkpoint(owner, &state, encoded);
         }
@@ -175,6 +196,14 @@ impl<J: Js> Flow<J> {
     fn decode_checkpoint(&self, owner: &J::Value, state: &J::Value, encoded: J::Value) -> JsResult<J> {
         let js = self.js;
         let contents = js.parse(encoded)?;
+        let history = js.get_static(state, "history")?;
+        if js.truthy(&history) && js.truthy(&self.h("callerJournal", from_ref(&history))?) {
+            js.set_static(&contents, "history", &js.call_static(&history, "snapshot", &[])?)?;
+        }
+        let memory = js.get_static(state, "memory")?;
+        if js.truthy(&memory) && js.truthy(&self.h("callerMemory", from_ref(&memory))?) {
+            js.set_static(&contents, "memory", &js.call_static(&memory, "snapshot", &[])?)?;
+        }
         let skills = if js.truthy(&js.get_static(state, "hasSkills")?) {
             js.get_static(owner, "skills")?
         } else {
@@ -193,11 +222,14 @@ impl<J: Js> Flow<J> {
         };
         let snapshot = js.record_static(&[("activated", js.opt_get_static(&activated, "length")?)])?;
         let layout = self.h("sessionBinding", &[js.record_static(&[("snapshot", snapshot)])?])?;
-        let extra = if js.truthy(&js.get_static(&layout, "skills")?) {
-            js.record_static(&[("skills", js.record_static(&[("activated", activated)])?)])?
-        } else {
-            js.undefined()
-        };
+        let extra = js.object()?;
+        let binding = js.get_static(state, "memoryBindingId")?;
+        if !js.is_undefined(&binding) {
+            js.set_static(&extra, "memoryBindingId", &binding)?;
+        }
+        if js.truthy(&js.get_static(&layout, "skills")?) {
+            js.set_static(&extra, "skills", &js.record_static(&[("activated", activated)])?)?;
+        }
         self.h(
             "project",
             &[owner.clone(), js.get_static(&layout, "version")?, contents, extra],

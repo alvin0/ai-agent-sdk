@@ -4,6 +4,8 @@ mod deadline;
 mod race;
 pub(super) use race::{race_abort, race_abort_discard};
 mod settled;
+mod wait;
+use wait::reaction;
 pub(super) mod turns;
 
 use super::{Js, JsResult};
@@ -39,7 +41,7 @@ impl<J: Js> Deferred<J> {
     fn construct(js: J, constructor: &J::Value) -> JsResult<J, Self> {
         let settlers = Rc::new(RefCell::new(None));
         let store = Rc::clone(&settlers);
-        let executor = js.function(move |[resolve, reject, _]| {
+        let (executor, _scope) = js.scoped_function(move |[resolve, reject, _]| {
             store.replace(Some((resolve, reject)));
             Ok(js.undefined())
         })?;
@@ -196,58 +198,10 @@ impl<J: Js> Scope<J> {
         })?;
         js.observe_promise(value, [fulfilled, rejected])
     }
-
-    // JavaScript reactions resume this local future on its owning thread.
-    // Drop the awaited handle before suspending so it can be collected.
-    pub async fn wait_result(&self, value: JsResult<J>) -> JsResult<J> {
-        let js = self.js;
-        let job = self
-            .job
-            .upgrade()
-            .ok_or_else(|| js.error("Error", "No JavaScript job to resume"))?;
-        let (value, rejected) = match value {
-            Ok(value) => (value, false),
-            Err(error) => (js.caught(error)?, true),
-        };
-        if let Some(channel) = &self.channel {
-            return channel.wait(js, job, (value, rejected)).await;
-        }
-        let reply = Rc::new(RefCell::new(None));
-        // Either reaction consumes the single continuation, releasing the job
-        // even if the platform keeps the other callback alive until GC.
-        let pending = Rc::new(RefCell::new(Some((job, Rc::clone(&reply)))));
-        let reactions = reaction(js, pending)?;
-        if rejected {
-            let constructor = js.global_value("Promise")?;
-            let promise = js.call_static(&constructor, "reject", &[value])?;
-            js.call_static(&promise, "then", &reactions)?;
-        } else {
-            js.observe_promise(value, reactions)?;
-        }
-        poll_fn(|_| reply.take().map_or(Poll::Pending, Poll::Ready)).await
-    }
 }
 
 type FrameReply<J> = Rc<RefCell<Option<JsResult<J, (<J as Js>::Value, <J as Js>::Value)>>>>;
 type Reply<J> = Rc<RefCell<Option<JsResult<J>>>>;
-
-// No discriminator crosses JS. Each branch takes the same one-shot slot,
-// releasing the other branch's job even if a host keeps that callback.
-type Continuation<J> = Rc<RefCell<Option<(Rc<Job>, Reply<J>)>>>;
-fn reaction<J: Js>(js: J, pending: Continuation<J>) -> JsResult<J, [J::Value; 2]> {
-    let branch = |failed: bool| {
-        let pending = Rc::clone(&pending);
-        js.function(move |[value, _, _]| {
-            let Some((job, reply)) = pending.take() else {
-                return Ok(js.undefined());
-            };
-            reply.replace(Some(if failed { Err(js.throw(value)) } else { Ok(value) }));
-            job.poll();
-            Ok(js.undefined())
-        })
-    };
-    Ok([branch(false)?, branch(true)?])
-}
 
 pub(super) fn start<J, F, Fut>(js: J, run: F, finish: impl FnOnce(JsResult<J>) + 'static)
 where

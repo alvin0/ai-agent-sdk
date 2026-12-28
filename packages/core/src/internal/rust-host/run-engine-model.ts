@@ -1,3 +1,4 @@
+import { freezePacket } from "./freeze-packet.ts"
 import { observationScope, type ProviderScope } from "./run-observation-effects.ts"
 import { waitForHost } from "./run-host-wait.ts"
 import { performWire } from "./host-executor.ts"
@@ -5,6 +6,7 @@ import { streamTeardown } from "./run-settlement.ts"
 import { ModelError } from "../../errors/model-error.ts"
 import { snapshotUnsettledModelCall } from "../../runtime/model-call-runtime.ts"
 import { errorCodeOf, messageOf } from "../../errors/thrown-value.ts"
+import { safeErrorRecord } from "../../observation/index.ts"
 import { normalizeModelFailure } from "../../errors/failure.ts"
 
 import type { ModelCapabilities } from "./run-capabilities.ts"
@@ -67,7 +69,10 @@ function adapterContext(context: ModelInvocationContext | undefined, parentSpanI
 }
 export function modelPorts() {
   return { adapterContext, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall,
-    errorCodeOf, messageOf, normalizeModelFailure,
+    copyRequest: (source: GenerateOptions) => ({
+      ...source, ...source.tools && { tools: source.tools.map(requestTool) },
+    }),
+    errorCodeOf, messageOf, normalizeModelFailure, safeErrorRecord,
     performWire, waitForHost, streamTeardown, runStamp, modelIdentity, runSpanId, runTraceId,
     transportRegistration, runEngineAdapter, runAbortScope, streamAdapter, deepFreeze, requireRustRuntime, attachModel,
     disposeModel, observationScope,
@@ -77,4 +82,10 @@ export function modelPorts() {
     returnStream: (active: OpenStream) => active.iterator.return?.(),
     deferReturn: (active: OpenStream) => Promise.resolve().then(() => active.iterator.return?.()),
   }
+}
+
+export function requestTool(tool: NonNullable<GenerateOptions["tools"]>[number]) {
+  if (!("parameters" in tool)) return { ...tool }
+  const parameters = structuredClone(tool.parameters)
+  return { ...tool, parameters: Object.isFrozen(tool.parameters) ? freezePacket(parameters, true) : parameters }
 }

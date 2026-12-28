@@ -35,10 +35,8 @@ impl TeamSessionEngine {
     }
 
     #[napi]
-    pub fn finish_direct_delivery(&self, packet: String) -> Result<String> {
-        self.0
-            .update(|team| team.finish_direct_delivery(&packet))
-            .map_err(binding_error)
+    pub fn stage_start(&self, packet: String) -> Result<String> {
+        self.0.update(|team| team.stage_start(&packet)).map_err(binding_error)
     }
 
     #[napi]

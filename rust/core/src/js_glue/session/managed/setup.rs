@@ -68,22 +68,26 @@ impl<J: Js> Setup<J> {
                 (self.failure(&cause), Some(cause))
             }
         };
-        js.call_static(&scope, "dispose", &[])?;
-        drop((scope, signal));
-        let outcome = outcome?;
         let completion = async {
-            let pending = self.finish(&cmd, self.prepared.as_ref(), outcome)?;
+            let pending = self.finish(&cmd, self.prepared.as_ref(), outcome?)?;
             drop(cmd);
             job.channel = self.live.team.completions.clone();
             let result = job.wait_result(Ok(pending)).await?;
-            let plan = if js.has(&result, "settlement")? {
-                js.get_static(&result, "settlement")?
-            } else {
+            job.channel = None;
+            let [mail, settlement] = js.read_slots(&result, ["mail", "settlement"])?;
+            if !js.is_undefined(&mail) {
+                self.hand_over(&job, (&result, mail), signal).await?;
+            }
+            let plan = if js.is_undefined(&settlement) {
                 self.failure_plan(&result, failure.is_some(), &timer)?
+            } else {
+                settlement
             };
             Ok((result, plan))
         }
         .await;
+        js.call_static(&scope, "dispose", &[])?;
+        drop(scope);
         let (result, plan) = match completion {
             Err(e) => {
                 self.release(self.prepared.as_ref())?;
@@ -92,6 +96,43 @@ impl<J: Js> Setup<J> {
             Ok(pair) => pair,
         };
         self.settle(failure, (result, plan), timer)
+    }
+    /// The host sends the task by itself, and the results that the worker depends on. The setup ends after that.
+    async fn hand_over(
+        &self,
+        job: &Scope<J>,
+        (result, mail): (&J::Value, J::Value),
+        signal: J::Value,
+    ) -> JsResult<J, ()> {
+        let js = self.live.team.js;
+        let live = &self.live;
+        let (reply, cause) = live.deliver_row(job, &mail, signal.clone()).await?;
+        let failed = if live.terminal()? {
+            js.undefined()
+        } else {
+            live.finish_row(reply)?
+        };
+        if let Some(cause) = cause {
+            return Err(js.throw(cause));
+        }
+        if !js.is_undefined(&failed) {
+            return Err(js.throw(js.new_instance("Error", &[js.get_static(&failed, "fault")?])?));
+        }
+        let rows = live.host("stageStart", &[live.get("engine")?, self.member.clone()])?;
+        if js.nullish(&rows) {
+            return Ok(());
+        }
+        for row in js.elements(&rows)? {
+            let (reply, _) = live.deliver_row(job, &row, signal.clone()).await?;
+            if live.terminal()? {
+                return Ok(());
+            }
+            let failed = live.finish_row(reply)?;
+            if !js.is_undefined(&failed) {
+                js.set_static(result, "worker", &failed)?;
+            }
+        }
+        Ok(())
     }
     fn failure_plan(&self, result: &J::Value, thrown: bool, deadline: &J::Value) -> JsResult<J> {
         let js = self.live.team.js;
@@ -173,7 +214,7 @@ impl<J: Js> Setup<J> {
             &[
                 self.get(kind)?,
                 self.get("receiver")?,
-                inputs.0.clone(),
+                self.live.frozen(inputs.0.clone())?,
                 inputs.1.clone(),
             ],
         )?;

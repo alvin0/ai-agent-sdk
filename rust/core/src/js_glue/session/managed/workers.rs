@@ -62,9 +62,72 @@ impl<J: Js> Live<J> {
         self.register_effect(id.clone(), generation, (active, timeout, prepared))
     }
     /// A run after an input reports to the worker observer, and a wake to the team observer.
-    pub(super) fn drive(&self, worker: J::Value, active: J::Value, (signal, wake): (J::Value, bool)) -> JsResult<J> {
+    fn drive(&self, worker: J::Value, active: J::Value, (signal, wake): (J::Value, bool)) -> JsResult<J> {
         let observer = self.get(if wake { "reportWake" } else { "reportWorker" })?;
+        let active = self.caller_transport(&worker, active)?;
         self.call("driveMember", &[worker, active, signal, observer])
+    }
+    /// Start the run of a worker after the host has sent what the worker needs for it.
+    pub(super) fn start_run(
+        &self,
+        member: J::Value,
+        [worker, active]: [J::Value; 2],
+        (signal, wake): (J::Value, bool),
+    ) -> JsResult<J> {
+        if wake || !self.team.js.truthy(&self.get("hosted")?) {
+            return self.drive(worker, active, (signal, wake));
+        }
+        self.task(move |s, job| async move {
+            let sent = s.deliver_start(member, signal.clone())?;
+            if !s.team.js.truthy(&job.wait_result(Ok(sent)).await?) {
+                return s.empty();
+            }
+            job.wait_result(Ok(s.drive(worker, active, (signal, wake))?)).await
+        })
+    }
+    fn worker_ready(&self, setup: J::Value, active: &J::Value) -> JsResult<J> {
+        let js = self.team.js;
+        let public = js.has(active, "launch")?;
+        let hooks = !js.nullish(&self.plan("hooks")?);
+        if !public && !hooks {
+            return Ok(setup);
+        }
+        // Public admission returns before a refusal releases its slot. A model spawn
+        // lets a worker enter its start hooks before the lead makes another request.
+        let starts = hooks && self.has_start_hooks()?;
+        let turns = match (public, starts) {
+            (true, true) => 14.,
+            (true, false) => 6.,
+            (false, true) => 0.,
+            (false, false) => 36.,
+        };
+        self.host("workerReady", &[setup, js.number(turns)])
+    }
+    fn has_start_hooks(&self) -> JsResult<J, bool> {
+        let js = self.team.js;
+        let options = self.get("options")?;
+        let worker = js.get_static(&options, "workerSessionOptions")?;
+        for scope in [options, worker] {
+            let hooks = js.opt_get_static(&scope, "lifecycleHooks")?;
+            if !js.nullish(&hooks) && self.has_start_hook(&hooks)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn has_start_hook(&self, hooks: &J::Value) -> JsResult<J, bool> {
+        let js = self.team.js;
+        let sources = if js.is_array(hooks)? {
+            js.elements(hooks)?
+        } else {
+            vec![hooks.clone()]
+        };
+        for source in sources {
+            if js.has(&source, "SessionStart")? || js.has(&source, "SubagentStart")? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
     pub(super) fn start_worker(
         &self,
@@ -74,14 +137,20 @@ impl<J: Js> Live<J> {
     ) -> JsResult<J> {
         self.task(move |s, mut job| async move {
             job.channel = s.team.completions.clone();
-            let worker = job.wait_result(Ok(s.ensure(&[member])?)).await?;
-            let scope = s.host("workerCallScope", &[parent, timeout])?;
+            let setup = s.ensure(from_ref(&member))?;
+            // Leave the caller time to enqueue mail or receive the spawn tool result.
+            let ready = s.worker_ready(setup, &active)?;
+            let worker = job.wait_result(Ok(ready)).await?;
+            if s.team.js.truthy(&s.team.js.get_static(&parent, "aborted")?) {
+                return s.empty();
+            }
+            let (signal, scope) = s.call_scope(parent, timeout)?;
             let result = async {
-                let signal = s.team.js.get_static(&scope, "signal")?;
-                job.wait_result(Ok(s.drive(worker, active, (signal, wake))?)).await
+                let run = s.start_run(member, [worker, active], (signal, wake))?;
+                job.wait_result(Ok(run)).await
             }
             .await;
-            s.team.js.call_static(&scope, "dispose", &[])?;
+            s.end_scope(scope)?;
             result
         })
     }

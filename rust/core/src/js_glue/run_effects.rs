@@ -7,7 +7,7 @@ mod control;
 mod diagnostics;
 pub(super) mod embedding;
 mod engine;
-pub(super) use engine::sources;
+pub(super) use engine::{root_correlation, sources};
 mod estimate;
 mod hooks;
 mod lifecycle;
@@ -97,6 +97,7 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
         Some("streamQueue") => stream::queue(js, args),
         Some("rejectedReport") => stream::rejected(js, args),
         Some(key @ ("abortStream" | "sealStream" | "stopStream")) => stream::failure(js, args, key),
+        Some("inheritedChunk") => model::inherited_chunk(js, js.get_static(args, "1")?),
         Some("modelOutcome") => model::outcome(js, args),
         Some("embedding") => embedding::dispatch(js, args),
         Some("lifecycleAdmission") => hooks::lifecycle_admission(js, args),
@@ -105,7 +106,7 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
         Some("turnHook") => hooks::start(js, args),
         Some("afterBatch") => hooks::batch(js, args),
         Some("resultWave") => hooks::wave(js, args),
-        Some("startEstimate") => hooks::estimate(js, args),
+        Some("startEstimate") => estimate::estimate(js, args),
         Some("modelTeardown") => hooks::teardown(js, args),
         _ => Err(js.error("Error", "Unknown run effect receipt")),
     }

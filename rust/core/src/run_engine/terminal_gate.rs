@@ -1,5 +1,6 @@
 //! Turn completion callbacks can add app context while work capacity remains.
 use super::lifecycle_hooks::stop::Consumer;
+use super::observation::hooks::Hook as Operation;
 use super::{AgentRun, Effect, Fault, HistoryEvent, Phase, Reason, Step, protocol::loose};
 use crate::model::Message;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -48,66 +49,161 @@ pub(super) struct Gate {
 }
 
 impl AgentRun {
+    /// Whether the turn has a budget for one more request.
+    pub(in crate::run_engine) fn can_continue(&self, reason: &Reason) -> bool {
+        matches!(reason, Reason::Completed) && !self.step_budget_spent() && self.token_stop.is_none()
+    }
+
+    /// Whether the run writes the last answer itself, because the model gave none. A message that
+    /// waits does not continue such a run.
+    pub(in crate::run_engine) fn recovers_answer(&self) -> bool {
+        self.config.hooks.terminal_recovery
+            && crate::provider_http::policy::js_trim(&self.text).is_empty()
+            && !self
+                .history
+                .iter()
+                .rfind(|message| message.role == "assistant" || super::injected::from_user(message))
+                .is_some_and(|message| message.role == "assistant" && super::model_output::has_image(message))
+    }
+
+    /// Whether something decides about an answer before the turn ends. A message that waits
+    /// continues the run only behind it.
+    pub(super) fn has_completion_gate(&self) -> bool {
+        self.config.hooks.before_completion
+            || self.config.hooks.needs_turn_end()
+            || self.lifecycle.is_some()
+            || self.deep.is_some()
+            || self.injected.team_listens()
+    }
+
     pub(super) fn consider_terminal(&mut self, step: &mut Step, reason: Reason) -> Result<(), Fault> {
         if self.confirmation_window() {
-            let reason = self.finish_confirmation(step, reason)?;
-            return self.end_turn(step, reason, false);
+            return self.leave_confirmation(step, reason);
         }
         if self.confirm_after_budget(step, &reason)? {
             return Ok(());
         }
-        let can_continue =
-            matches!(reason, Reason::Completed) && !self.step_budget_spent() && self.token_stop.is_none();
+        self.complete_turn(step, reason)
+    }
+
+    /// The hooks of the end decide about an answer that nobody has to confirm.
+    pub(in crate::run_engine) fn complete_turn(&mut self, step: &mut Step, reason: Reason) -> Result<(), Fault> {
+        let can_continue = self.can_continue(&reason);
         if can_continue && self.config.hooks.before_completion {
             self.issue_terminal_hook(step, reason, (Hook::BeforeCompletion, true))
         } else {
+            if can_continue && self.lifecycle.is_some() {
+                self.imply_hook(Operation::BeforeCompletion);
+            }
             self.after_before_completion(step, reason, can_continue)
         }
     }
 
     fn after_before_completion(&mut self, step: &mut Step, reason: Reason, can_continue: bool) -> Result<(), Fault> {
-        if can_continue && self.lifecycle.is_some() && self.deep.as_ref().is_none_or(|run| run.completion().is_some()) {
+        if !can_continue || self.lifecycle.is_none() {
+            self.end_turn(step, reason, can_continue)
+        } else if self.answer_stands() {
+            if let Some(run) = &mut self.lifecycle {
+                run.asked_stop = true;
+            }
             self.lifecycle_stop(step, reason, Consumer::BeforeTurnEnd)
         } else {
-            self.end_turn(step, reason, can_continue)
+            self.leave_stop_hooks(step, reason)
         }
     }
 
-    pub(super) fn end_turn(&mut self, step: &mut Step, reason: Reason, can_continue: bool) -> Result<(), Fault> {
-        if self.config.hooks.needs_turn_end() {
-            self.issue_terminal_hook(step, reason, (Hook::OnTurnEnd, can_continue))
+    /// A run of the deep mode has an answer only behind its self-check.
+    fn answer_stands(&self) -> bool {
+        self.deep.as_ref().is_none_or(|run| run.confirmed())
+    }
+
+    pub(super) fn leave_stop_hooks(&mut self, step: &mut Step, reason: Reason) -> Result<(), Fault> {
+        if self.injected.extending() {
+            self.continue_with_input(step)
         } else {
-            self.after_turn_end(step, reason, (can_continue, false))
+            self.end_turn(step, reason, true)
         }
     }
 
-    fn after_turn_end(
-        &mut self,
-        step: &mut Step,
-        reason: Reason,
-        (can_continue, yielded): (bool, bool),
-    ) -> Result<(), Fault> {
-        if !can_continue && self.lifecycle.is_some() {
-            self.lifecycle_stop(step, reason, Consumer::Final { yielded })
-        } else {
-            self.finish_deep_or_terminal(step, reason, can_continue)?;
-            if yielded && let Some(done) = &mut step.done {
-                done.yielded = Some(true);
-            }
-            Ok(())
-        }
+    /// The input that continues a turn comes before the reminders of the next step.
+    pub(super) fn continue_with_input(&mut self, step: &mut Step) -> Result<(), Fault> {
+        self.injected.open = false;
+        self.project_injected(step);
+        self.next_model(step)
     }
 
-    pub(super) fn finish_deep_or_terminal(
+    pub(in crate::run_engine) fn end_turn(
         &mut self,
         step: &mut Step,
         reason: Reason,
         can_continue: bool,
     ) -> Result<(), Fault> {
-        if !self.deep_follow_up(step, &reason, can_continue)? {
-            self.finish(step, reason);
+        let can_continue = can_continue && !self.recovers_answer();
+        if self.config.hooks.needs_turn_end() {
+            self.issue_terminal_hook(step, reason, (Hook::OnTurnEnd, can_continue))
+        } else {
+            if self.deep.is_some() || self.lifecycle.is_some() {
+                self.imply_hook(Operation::OnTurnEnd);
+            }
+            self.close_turn(step, reason, can_continue)
+        }
+    }
+
+    pub(super) fn after_turn_end(
+        &mut self,
+        step: &mut Step,
+        reason: Reason,
+        (can_continue, yielded): (bool, bool),
+    ) -> Result<(), Fault> {
+        let asks = self.lifecycle.as_ref().is_some_and(|run| !run.asked_stop);
+        if !can_continue && asks && self.answer_stands() {
+            self.lifecycle_stop(step, reason, Consumer::Final { yielded })
+        } else {
+            self.finish_turn(step, reason, (can_continue, yielded))
+        }
+    }
+
+    pub(super) fn finish_turn(
+        &mut self,
+        step: &mut Step,
+        reason: Reason,
+        (can_continue, yielded): (bool, bool),
+    ) -> Result<(), Fault> {
+        if yielded || !self.follow_up(step, &reason, can_continue)? {
+            self.finish_ended(step, reason);
+        }
+        if let Some(done) = &mut step.done {
+            done.ended_turn = true;
+            done.yielded = yielded.then_some(true);
         }
         Ok(())
+    }
+
+    /// The next turn reads that this one was interrupted. The callbacks of its end did not.
+    fn finish_ended(&mut self, step: &mut Step, reason: Reason) {
+        if matches!(reason, Reason::Aborted) {
+            self.record_interruption(step);
+        }
+        self.finish(step, reason);
+    }
+
+    /// Go on with the prompt of the deep mode, or with a message that waits.
+    fn follow_up(&mut self, step: &mut Step, reason: &Reason, can_continue: bool) -> Result<bool, Fault> {
+        if self.deep_follow_up(step, reason, can_continue)? {
+            return Ok(true);
+        }
+        let continues = can_continue && self.injected.extending();
+        if continues {
+            self.continue_with_input(step)?;
+        }
+        Ok(continues)
+    }
+
+    /// A message that waited for the end of the cut calls comes in front of the interruption.
+    fn project_cut_input(&mut self, step: &mut Step) {
+        if self.budget.used_tools {
+            self.project_injected(step);
+        }
     }
 
     fn issue_terminal_hook(
@@ -117,6 +213,9 @@ impl AgentRun {
         (hook, can_continue): (Hook, bool),
     ) -> Result<(), Fault> {
         let id = self.next_id()?;
+        if matches!(reason, Reason::Aborted) {
+            self.project_cut_input(step);
+        }
         step.candidate = Some(self.outcome(reason.clone(), self.text.clone()));
         self.phase = Phase::TerminalGate(Box::new(Gate {
             hook,
@@ -140,11 +239,21 @@ impl AgentRun {
         Ok(())
     }
 
-    pub(super) fn ending_turn(&self) -> bool {
-        matches!(&self.phase, Phase::TerminalGate(gate) if matches!(gate.hook, Hook::OnTurnEnd))
+    /// Whether a callback of the turn holds the run. The members of a team hold it at its end like one.
+    pub(super) fn awaits_hook(&self) -> bool {
+        self.ending_door().is_some()
+            || matches!(
+                self.phase,
+                Phase::BeforeStep(_) | Phase::TerminalGate(_) | Phase::AfterToolBatch(_) | Phase::Maintaining(_)
+            )
     }
 
-    pub(super) fn terminal_decision(&mut self, step: &mut Step, decision: Option<Decision>) -> Result<(), Fault> {
+    pub(super) fn terminal_decision(
+        &mut self,
+        step: &mut Step,
+        decision: Option<Decision>,
+        text: Option<String>,
+    ) -> Result<(), Fault> {
         let Phase::TerminalGate(gate) = std::mem::replace(&mut self.phase, Phase::Ready) else {
             return Err(Fault::CompletionKind);
         };
@@ -155,8 +264,12 @@ impl AgentRun {
             can_continue,
         } = *gate;
         if matches!(reason, Reason::Aborted) {
-            self.finish(step, reason);
+            self.project_cut_input(step);
+            self.finish_ended(step, reason);
             return Ok(());
+        }
+        if let (Hook::OnTurnEnd, Some(text)) = (hook, text) {
+            self.text = text.into();
         }
         let user_selected = decision.is_some();
         if matches!(decision, Some(Decision::Yield)) {
@@ -179,14 +292,16 @@ impl AgentRun {
                 .extend(staged.iter().cloned().map(|message| HistoryEvent::User { message }));
             self.history.extend(staged);
         }
-        let had_context = self.history.len() > previous_history || self.injected.extending();
-        if can_continue && had_context {
+        if can_continue && self.history.len() > previous_history {
             return self.next_model(step);
         }
         match hook {
-            Hook::BeforeCompletion if user_selected => self.end_turn(step, reason, can_continue),
-            Hook::BeforeCompletion => self.after_before_completion(step, reason, can_continue),
-            Hook::OnTurnEnd => self.after_turn_end(step, reason, (can_continue, false)),
+            Hook::BeforeCompletion if !user_selected && self.lifecycle.is_some() => {
+                self.after_before_completion(step, reason, can_continue)
+            }
+            Hook::BeforeCompletion if can_continue && self.injected.extending() => self.continue_with_input(step),
+            Hook::BeforeCompletion => self.end_turn(step, reason, can_continue),
+            Hook::OnTurnEnd => self.close_turn(step, reason, can_continue),
         }
     }
 }

@@ -59,8 +59,11 @@ it('admits a cold program catalog, grants and shared journal in one start call',
       const captures = replies.filter(reply => reply.kind === 'modelCatalogCaptured')
       expect(captures).toHaveLength(1)
       expect(captures[0].snapshot.paired).toBe(true)
-      // Context, renderer, retraction and model-catalog ordinals stay reserved.
-      expect(replies.find(reply => reply.kind === 'model').id).toBe(4)
+      // Context, renderer, retraction and model-catalog ordinals stay reserved. The consumer hears the starts of the
+      // turn and of the step first.
+      const reply = replies.findIndex(reply => reply.kind === 'model')
+      expect(replies.slice(0, reply).filter(reply => reply.kind === 'listened')).toHaveLength(2)
+      expect(replies[reply].id).toBe(6)
       const [packet, journal] = start.mock.calls[0]!
       expect(journal).toBeDefined()
       const parsed = JSON.parse(packet)
@@ -159,7 +162,7 @@ it('resumes once per plain child, retaining the parser revocation boundary', asy
   }
 })
 
-it('snapshots the program entry once and defers callbacks until iteration', async () => {
+it('reads the program entry once when iteration starts', async () => {
   const calls: string[] = []
   const registry = new ModelRegistry()
   registry.registerAdapter(['offline'], new class extends ModelAdapter {
@@ -193,23 +196,23 @@ it('snapshots the program entry once and defers callbacks until iteration', asyn
   }))
   const history = new History()
   history.append({ kind: 'user', message: createTextMessage('Inspect') })
-  const allow = ['read']
-  const config = { provider: 'offline', model: 'gpt-6-luna' }
+  const allow: string[] = []
+  const config = { provider: 'unavailable', model: 'gpt-6-luna' }
   const grants = [{ tool: 'program', allow, get maxCalls() { reads.push('limit'); return 1 } }]
   const reads: string[] = []
   const events = runTurn({
     registry, history, tools, get config() { reads.push('config'); return config },
     get experimentalPrograms() { reads.push('grants'); return grants },
   })
-  expect(reads.slice().sort()).toEqual(['config', 'grants', 'limit'])
+  expect(reads).toEqual([])
   expect(calls).toEqual([])
-  config.provider = 'unavailable'
-  allow.length = grants.length = 0
+  config.provider = 'offline'
+  allow.push('read')
   for await (const event of events) {
     if (event.type === 'turn-end') expect(event.outcome.text).toBe('Done')
   }
   expect(calls).toEqual(['model', 'classify', 'execute', 'read', 'model'])
-  expect(reads).toHaveLength(3)
+  expect(reads.slice().sort()).toEqual(['config', 'grants', 'limit'])
 })
 
 it('publishes separate frozen text views with the original UTF-16 units', () => {

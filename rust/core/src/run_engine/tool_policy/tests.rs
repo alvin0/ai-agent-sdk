@@ -82,7 +82,12 @@ fn hooked_gate() -> Result<Gate, Box<dyn std::error::Error>> {
         { "registration": { "id": 1, "event": "PermissionRequest", "onFailure": "block", "background": false } }
     ]))?;
     let registry = Registry::capture(metadata).map_err(|_| "invalid fixture")?;
-    let lifecycle = Run::new(registry.into(), Default::default(), ("run", "session"));
+    let lifecycle = Run::new(
+        registry.into(),
+        Default::default(),
+        Default::default(),
+        ("run", "session"),
+    );
     let mut gate = Gate::new("read".into(), serde_json::from_value(json!(3))?, vec![], false);
     gate.attach_hooks(lifecycle.tool_hooks("read").ok_or("missing callbacks")?);
     Ok(gate)

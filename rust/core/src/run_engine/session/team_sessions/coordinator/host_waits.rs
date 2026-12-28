@@ -88,14 +88,13 @@ impl JsonTeamSessions {
 impl Coordinator {
     fn check_host_wait(&self, sender: &str, targets: &[String]) -> Result<(), ManagedFault> {
         for target in targets {
-            let member = self.address(target);
-            if sender != self.lead_name && member.is_some_and(|id| self.timeline.awaits_admission(id)) {
+            if sender != self.lead_name && self.reserved(target) {
                 return Err(ManagedFault::Argument {
                     code: "TEAM_QUEUED_WAIT",
                     message: "cannot peer-wait on a queued worker; return work to the lead".into(),
                 });
             }
-            if member.is_none() && self.hosted.lookup(target).is_none() {
+            if self.address(target).is_none() && self.hosted.lookup(target).is_none() {
                 return Err(ManagedFault::Roster {
                     code: "TEAM_UNKNOWN_MEMBER",
                     message: format!("unknown A2A member '{target}'"),

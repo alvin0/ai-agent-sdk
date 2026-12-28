@@ -25,23 +25,38 @@ impl<J: Js> Live<J> {
         if js.equal(&js.get_static(&waiting, "route")?, &js.string("cancel")) {
             let cancel = self.require_port(self.get("cancelMember")?, "cancel")?;
             let [id, target] = js.read_slots(&js.get_static(&waiting, "cancellation")?, ["cancellation", "target"])?;
-            let pending = js.invoke(&cancel, &js.undefined(), &[target])?;
-            let then = js.get_static(&pending, "then")?;
-            let done = self.bind(&[id, submit], |live, a| {
-                let js = live.team.js;
-                let input =
-                    js.record_static(&[("cancellation", live.arg(a, 0)), ("stamp", live.host("runStamp", &[])?)])?;
-                js.invoke(
-                    &live.arg(a, 1),
-                    &js.undefined(),
-                    &[js.record_static(&[("kind", js.string("closeReceipt")), ("input", input)])?],
-                )?;
-                live.empty()
-            })?;
-            js.invoke(&then, &pending, &[done, fail])?;
-            return self.empty();
+            let ended = js.invoke(&cancel, &js.undefined(), &[target, js.undefined(), js.boolean(true)])?;
+            return self.send_receipt(&ended, [id, submit, fail]);
+        }
+        if js.equal(&js.get_static(&waiting, "route")?, &js.string("dismiss")) {
+            let cancel = self.require_port(self.get("cancelMember")?, "cancel")?;
+            let [id, targets] = js.read_slots(&js.get_static(&waiting, "dismissal")?, ["cancellation", "targets"])?;
+            let mut stopping = Vec::new();
+            for target in js.elements(&targets)? {
+                stopping.push(js.invoke(&cancel, &js.undefined(), &[target])?);
+            }
+            // A member that does not stop in time must not keep the lead.
+            let stopped = js.call(&js.global_value("Promise")?, "allSettled", &[js.array(&stopping)?])?;
+            return self.send_receipt(&stopped, [id, submit, fail]);
         }
         self.park_clock(frame, [member, waiting, effects, fail, receive])
+    }
+    fn send_receipt(&self, pending: &J::Value, [id, submit, fail]: [J::Value; 3]) -> JsResult<J> {
+        let js = self.team.js;
+        let then = js.get_static(pending, "then")?;
+        let done = self.bind(&[id, submit], |live, a| {
+            let js = live.team.js;
+            let input =
+                js.record_static(&[("cancellation", live.arg(a, 0)), ("stamp", live.host("runStamp", &[])?)])?;
+            js.invoke(
+                &live.arg(a, 1),
+                &js.undefined(),
+                &[js.record_static(&[("kind", js.string("closeReceipt")), ("input", input)])?],
+            )?;
+            live.empty()
+        })?;
+        js.invoke(&then, pending, &[done, fail])?;
+        self.empty()
     }
     fn park_clock(&self, frame: J::Value, [member, waiting, effects, fail, receive]: [J::Value; 5]) -> JsResult<J> {
         let js = self.team.js;

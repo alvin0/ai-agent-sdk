@@ -16,7 +16,6 @@ pub struct ContinuationId(u32);
 #[serde(rename_all = "camelCase")]
 pub(super) enum Stage {
     Before,
-    Around,
     After,
 }
 
@@ -27,6 +26,8 @@ pub(super) enum Effect<T> {
         invocation: InvocationId,
         interceptor: PolicyId,
         stage: Stage,
+        /// The `next` that waits for this callback.
+        request: Option<ContinuationId>,
     },
     Terminal {
         invocation: InvocationId,
@@ -100,19 +101,10 @@ impl Chain {
         self.issue(position, Some(request))
     }
 
-    pub(super) fn abandon(&mut self) {
-        self.pending.clear();
-        self.continuations.clear();
-    }
-
     pub(super) fn is_outermost(&self, id: InvocationId) -> bool {
         self.pending
             .get(&id)
             .is_some_and(|invocation| invocation.continuation.is_none())
-    }
-
-    pub(super) fn has_pending(&self) -> bool {
-        !self.pending.is_empty()
     }
 
     pub(super) fn complete<T>(&mut self, id: InvocationId, result: T) -> Result<Effect<T>, Fault> {
@@ -145,6 +137,7 @@ impl Chain {
                 invocation,
                 interceptor,
                 stage: self.stage,
+                request: continuation,
             },
             None => Effect::Terminal {
                 invocation,

@@ -7,6 +7,11 @@ use napi_derive::napi;
 #[napi]
 impl AgentSessionEngine {
     #[napi]
+    pub fn reach_history(&mut self, event: String) -> Result<()> {
+        self.with_journal(|session| session.reach_history(&event))
+    }
+
+    #[napi]
     pub fn end_lifecycle(&mut self, input: String) -> Result<String> {
         self.live_mut()?.end_lifecycle(&input).map_err(binding_error)
     }
@@ -19,6 +24,11 @@ impl AgentSessionEngine {
 
 #[napi]
 impl TeamMemberSession {
+    #[napi]
+    pub fn reach_history(&self, event: String) -> Result<()> {
+        self.0.reach_history(&event).map_err(binding_error)
+    }
+
     #[napi]
     pub fn closed_checkpoint(&self) -> Result<String> {
         self.0.closed_checkpoint().map_err(binding_error)

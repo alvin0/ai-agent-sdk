@@ -10,10 +10,12 @@ import { ModelError } from "../../errors/model-error.ts"
 import { ToolError } from "../../agent/tool/errors.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
+import { safeErrorRecord } from "../../observation/index.ts"
 
 type Task = { immediate: boolean; complete: ((value: unknown) => Completion) | undefined;
   reject: ((error: unknown) => Completion) | undefined }
 const host = { invokeTimedHook, modelInput, runUserInputEffect, ModelError, ToolError, deepFreeze, messageOf,
+  safeErrorRecord,
   events() {
     const events: AgentMaintenanceEvent[] = []
     return { events, async emit(event: AgentMaintenanceEvent) { events.push(event) } }
@@ -31,7 +33,7 @@ export function effectCapabilities(handles: Handles, issue: (task: Task) => Comp
       immediate: false, complete: undefined, reject: undefined } as Task
     try {
       try {
-        const pending = issue(task)
+        const pending = effect.kind === "pull" ? model.pull(id, context?.modelWaitMs) : issue(task)
         if (task.immediate) return pending
         const value = await pending
         return task.complete ? task.complete(value) : value

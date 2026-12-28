@@ -4,7 +4,14 @@ use std::slice::from_ref;
 
 pub(super) fn create<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
     let policy = callback_with(js, data, |js, data, args| {
-        evaluate(js, &data, arguments(js, args), false)
+        let [name, input, effects, custom] = arguments(js, args);
+        if js.equal(&name, &js.string("jsonMedia")) {
+            let value = js.get_static(&input, "0")?;
+            if !js.nullish(&value) && js.type_of(&value) != Type::String {
+                return Err(js.error("TypeError", "contentType?.split is not a function"));
+            }
+        }
+        evaluate(js, &data, [name, input, effects, custom], false)
     })?;
     let configuration = callback_with(js, data, |js, data, args| {
         let [name, options, fallback] = arguments(js, args);
@@ -87,7 +94,11 @@ fn read<J: Js>(js: J, state: &J::Value, key: &J::Value) -> JsResult<J> {
     let captured = js.get(state, "captured")?;
     if !js.truthy(&js.call(&captured, "has", from_ref(key))?) {
         let options = js.get(state, "options")?;
-        let value = js.call(&js.global_value("Reflect")?, "get", &[options, key.clone()])?;
+        let get = || js.call(&js.global_value("Reflect")?, "get", &[options.clone(), key.clone()]);
+        let mut value = get()?;
+        if js.equal(key, &js.string("models")) && !js.is_undefined(&value) {
+            value = get()?;
+        }
         js.call(&captured, "set", &[key.clone(), value])?;
     }
     js.call(&captured, "get", from_ref(key))

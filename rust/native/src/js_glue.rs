@@ -55,7 +55,7 @@ impl From<Error> for JsError {
 struct Node(sys::napi_env);
 
 impl Js for Node {
-    type Callback = ();
+    type Callback = scope::Scoped;
     type Value = Value;
     type Error = JsError;
 
@@ -296,8 +296,11 @@ impl Js for Node {
         args.extend_from_slice(slots);
         self.bind_private(target, &args)
     }
-    fn scoped_function(self, callback: impl Fn([Value; 3]) -> JsResult<Self> + 'static) -> JsResult<Self, (Value, ())> {
-        Ok((self.function(callback)?, ()))
+    fn scoped_function(
+        self,
+        callback: impl Fn([Value; 3]) -> JsResult<Self> + 'static,
+    ) -> JsResult<Self, (Value, Self::Callback)> {
+        scope::scoped_function(self, Rc::new(callback))
     }
 
     fn truthy(self, value: &Value) -> bool {

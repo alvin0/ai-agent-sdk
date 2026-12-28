@@ -81,7 +81,7 @@ The engine must produce error text itself, in dot form (`port.capture is not a f
 
 ## Roles and lanes (one lane, since 2026-12-22)
 
-- **Implementer:** exactly one Codex lane at a time (`gpt-6.3-astra`, reasoning effort `medium`), in its own git worktree, never in the main checkout. No new lane starts until the current one has delivered or stopped.
+- **Implementer:** exactly one Codex lane at a time (`gpt-6.3-astra`, reasoning effort `xhigh` since 2026-12-27), in its own git worktree, never in the main checkout. No new lane starts until the current one has delivered or stopped.
 - The lane may edit every file its task names, including the bindings and the shared trait. No other lane is running, so file ownership is not split.
 - **Reviewer:** assigns the work, reviews each batch once for D1 (behavior review, table-pattern grep, slice-report numbers), and accepts it or returns it with concrete fixes. The reviewer checks on the lane at least every 20 minutes.
 - **Stop points.** The reviewer stops and asks the maintainer only for a large change of the plan: a different design or goal for a step, a clear miss of the step 2 stop point, a changed final target, or a relaxed D1. The reviewer decides small questions (a narrow miss of a smoke limit, a rerun, the order of work), records the decision with its numbers in STATUS.md, and reports it.

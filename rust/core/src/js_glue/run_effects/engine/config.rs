@@ -71,6 +71,13 @@ impl<J: Js> Run<J> {
         let args = std::slice::from_ref(owner);
         let option = |key| j.get_static(&j.get_static(owner, "options")?, key);
         let exec = |key| j.get_static(execution, key);
+        // Only a record can carry limits. Any other value sets none.
+        let record = |key| {
+            let value = option(key)?;
+            let record = j.type_of(&value) == Type::Object && !j.nullish(&value) && !j.is_array(&value)?;
+            Ok(if record { value } else { j.undefined() })
+        };
+        let usage = record("usagePolicy")?;
         Ok(vec![
             ("approvalBroker", j.boolean(!j.is_undefined(&option("approvals")?))),
             (
@@ -82,18 +89,16 @@ impl<J: Js> Run<J> {
                 "finalReportReserveTokens",
                 j.get_static(&j.get_static(owner, "runtimeLimits")?, "finalReportReserveTokens")?,
             ),
-            ("ledgerLimits", option("ledgerLimits")?),
+            ("ledgerLimits", record("ledgerLimits")?),
             (
                 "usagePolicy",
-                if j.is_undefined(&option("usagePolicy")?) {
+                if j.is_undefined(&usage) {
                     j.undefined()
                 } else {
+                    let mode = j.get_static(&usage, "onMissing")?;
                     j.record_static(&[
-                        ("mode", j.get_static(&option("usagePolicy")?, "onMissing")?),
-                        (
-                            "milliseconds",
-                            j.get_static(&option("usagePolicy")?, "estimateTimeoutMs")?,
-                        ),
+                        ("mode", if j.nullish(&mode) { j.undefined() } else { mode }),
+                        ("milliseconds", j.get_static(&usage, "estimateTimeoutMs")?),
                     ])?
                 },
             ),
@@ -113,7 +118,7 @@ impl<J: Js> Run<J> {
             ("automaticCompaction", self.host("maintenance", args)?),
             ("memory", memory),
             ("initializedAt", j.get_static(&self.host("runStamp", &[])?, "at")?),
-            ("historyLimits", option("historyLimits")?),
+            ("historyLimits", record("historyLimits")?),
             ("images", self.images(&option("imageRetention")?)?),
             ("modelLimits", Self::model_limits(j, owner, execution)?),
         ])

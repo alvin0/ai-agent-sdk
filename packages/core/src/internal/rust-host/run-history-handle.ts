@@ -8,8 +8,8 @@ import { linkedHistoryHost } from "./run-engine-history.ts"
 import type { SessionHistoryPort } from "./run-ports.ts"
 
 const stateMethods = [
-  "append", "appendBatch", "entries", "messages", "surface", "generation", "imageRetentionPolicy",
-  "imageRetentionSnapshot", "configureImageRetention", "recordImageRetention",
+  "snapshot", "append", "appendBatch", "entries", "messages", "surface", "generation", "imageRetentionPolicy",
+  "imageRetentionSnapshot", "recordImageRetention",
 ] as const
 const implementations = stateMethods.map(method => History.prototype[method])
 const snapshot = History.prototype.snapshot
@@ -18,10 +18,12 @@ export function callerHistorySnapshot(owner: History) {
   return owner.snapshot === snapshot ? undefined : owner.snapshot.bind(owner)
 }
 
+export const callerJournal = (owner: History) =>
+  owner instanceof History && stateMethods.some((method, index) => owner[method] !== implementations[index])
+
 const hooks = {
   ...linkedHistoryHost, histories, imagePlaceholderHandle, resolveImageRetention,
-  ownsHistoryState: (owner: History) =>
-    owner instanceof History && stateMethods.every((method, index) => owner[method] === implementations[index]),
+  ownsHistoryState: (owner: History) => !callerJournal(owner),
   isLossless: (value: object) =>
     isLosslessJsonValue(value) || isLosslessHistoryClone(value, historyJournalHooks.cloneForIndexing),
 }

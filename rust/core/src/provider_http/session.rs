@@ -163,7 +163,7 @@ impl<'a, H: Host> Session<'a, H> {
         error
     }
 
-    async fn settle(mut self, result: Result<Value, Value>) -> Result<Value, Value> {
+    async fn settle(mut self, mut result: Result<Value, Value>) -> Result<Value, Value> {
         let cleanup = AbortSignal::default();
         if let Some(log) = self.response_log.take() {
             let _ = self.host.call("responseLog", log.record(&self), &cleanup).await;
@@ -173,6 +173,12 @@ impl<'a, H: Host> Session<'a, H> {
                 self.evidence.fail(error);
             }
             let _ = self.host.call("endAttempt", json!(self.evidence), &cleanup).await;
+        }
+        if self.evidence.dispatch_state != "not-sent"
+            && let Err(error) = &mut result
+        {
+            // The caller then finds the error of the attempt inside the error of the request.
+            crate::provider_http::put(error, "attempt", json!(true));
         }
         result
     }

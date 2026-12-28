@@ -19,7 +19,7 @@ export function toolHandles(
     retireTimer: undefined as ((slot: number) => void) | undefined,
     forget: undefined as ((slot: number, head?: unknown) => void) | undefined,
     prepared: new Map(), book: undefined, scopeHandle: undefined,
-    started: new Map(), programs: programs?.(),
+    started: new Map(), names: new Map(), programs: programs?.(),
     timers: new Map(), inFlightTools: new Set(), scope() { return this.scopeHandle },
     release() { toolFlow("leaseRelease", this) },
     missing: (live: boolean) => effectReceipt("missingArgument", live) }

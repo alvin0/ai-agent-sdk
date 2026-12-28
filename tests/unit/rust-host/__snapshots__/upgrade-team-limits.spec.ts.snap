@@ -1,0 +1,154 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`refuses wrong arguments of close_agent 1`] = `
+{
+  "lean": [
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: unknown close_agent field",
+    "[TOOL_FAILED] unknown worker 'nobody'",
+    "[INVALID_ARGUMENTS] invalid arguments: unknown close_agent field",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: managed agent name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: managed agent name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: close_agent arguments contain unknown fields",
+    "[TOOL_FAILED] unknown managed worker 'nobody'",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of followup_task 1`] = `
+{
+  "lean": [
+    "[UNKNOWN_TOOL] no tool named "followup_task" is available",
+    "[UNKNOWN_TOOL] no tool named "followup_task" is available",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown A2A member 'nobody'",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of get_agent_result 1`] = `
+{
+  "lean": [
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown worker 'nobody'",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown A2A member 'nobody'",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of list_agents 1`] = `
+{
+  "lean": [
+    "[UNKNOWN_TOOL] no tool named "list_agents" is available",
+    "[UNKNOWN_TOOL] no tool named "list_agents" is available",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: list_agents takes no arguments",
+    "[INVALID_ARGUMENTS] invalid arguments: list_agents arguments must be an object",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of send_input 1`] = `
+{
+  "lean": [
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown worker 'nobody'",
+    "[INVALID_ARGUMENTS] invalid arguments: cannot send_input to yourself",
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+  ],
+  "legacy": [
+    "[UNKNOWN_TOOL] no tool named "send_input" is available",
+    "[UNKNOWN_TOOL] no tool named "send_input" is available",
+    "[UNKNOWN_TOOL] no tool named "send_input" is available",
+    "[UNKNOWN_TOOL] no tool named "send_input" is available",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of send_message 1`] = `
+{
+  "lean": [
+    "[UNKNOWN_TOOL] no tool named "send_message" is available",
+    "[UNKNOWN_TOOL] no tool named "send_message" is available",
+    "[UNKNOWN_TOOL] no tool named "send_message" is available",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown A2A member 'nobody'",
+    "[INVALID_ARGUMENTS] invalid arguments: message must be a non-empty string",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of spawn_agent 1`] = `
+{
+  "lean": [
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: managed agent name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agent arguments contain unknown fields",
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agent arguments must be an object",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: managed agent name must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agent arguments contain unknown fields",
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agent arguments must be an object",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of spawn_agents 1`] = `
+{
+  "lean": [
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agents tasks must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agents tasks must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: batch tasks are independent: unknown field (dependencies are not allowed)",
+    "[INVALID_ARGUMENTS] invalid arguments: join must be a boolean",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agents tasks must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: spawn_agents tasks must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: worker task must be a non-empty string",
+    "[INVALID_ARGUMENTS] invalid arguments: batch tasks are independent: unknown field (dependencies are not allowed)",
+    "[INVALID_ARGUMENTS] invalid arguments: join must be a boolean",
+  ],
+}
+`;
+
+exports[`refuses wrong arguments of wait_agents 1`] = `
+{
+  "lean": [
+    "{"results":[],"timed_out":false}",
+    "[INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown worker 'nobody'",
+    "[TOOL_FAILED] unknown worker 'lead'",
+    "{"results":[],"timed_out":false}",
+    "[INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array",
+  ],
+  "legacy": [
+    "[INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array",
+    "[INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+    "[TOOL_FAILED] unknown A2A member 'nobody'",
+    "[TOOL_FAILED] wait_agents would create a coordination cycle",
+    "[INVALID_ARGUMENTS] invalid arguments: wait_agents arguments contain unknown fields",
+    "[INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array",
+  ],
+}
+`;

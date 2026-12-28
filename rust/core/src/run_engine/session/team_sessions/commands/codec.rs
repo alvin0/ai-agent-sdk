@@ -20,6 +20,8 @@ enum Action {
     WaitTimer,
     CloseReceipt,
     RedirectReceipt,
+    Detach,
+    FailStart,
 }
 
 #[derive(Deserialize)]
@@ -40,17 +42,26 @@ pub(super) enum Command {
     WaitTimer { member: MemberId, input: Timer },
     CloseReceipt { member: MemberId, input: Closed },
     RedirectReceipt { member: MemberId, input: Redirected },
+    FailStart { member: MemberId, input: StartFailure },
     Stale { member: MemberId },
+    Detach { member: MemberId, stamp: Stamp },
     Refused { member: MemberId, fault: WireFault },
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Timer {
-    pub(super) effect: EffectId,
-    pub(super) stamp: Stamp,
+pub(in crate::run_engine::session::team_sessions) struct Timer {
+    pub(in crate::run_engine::session::team_sessions) effect: EffectId,
+    pub(in crate::run_engine::session::team_sessions) stamp: Stamp,
     #[serde(default)]
-    pub(super) interrupted: bool,
+    pub(in crate::run_engine::session::team_sessions) interrupted: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StartFailure {
+    pub(super) message: String,
+    pub(super) stamp: Stamp,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +85,14 @@ impl Command {
         } = packet;
         let input = input.get();
         Ok(match kind {
+            Action::FailStart => Self::FailStart {
+                member,
+                input: serde_json::from_str(input).map_err(WireFault::Input)?,
+            },
+            Action::Detach => Self::Detach {
+                member,
+                stamp: serde_json::from_str(input).map_err(WireFault::Input)?,
+            },
             Action::Start => Self::Start {
                 member,
                 input: serde_json::from_str(input).map_err(WireFault::Input)?,
@@ -110,15 +129,15 @@ impl Command {
             | Self::CloseReceipt { member, .. }
             | Self::RedirectReceipt { member, .. }
             | Self::Refused { member, .. }
+            | Self::FailStart { member, .. }
+            | Self::Detach { member, .. }
             | Self::Stale { member } => *member,
         }
     }
 
     fn check(&self, session: &JsonSession) -> Result<(), Fault> {
         match self {
-            Self::Start { .. }
-                if session.active.is_some() || session.compaction.is_some() || session.lifecycle_pending.is_some() =>
-            {
+            Self::Start { .. } if session.active.is_some() || session.compaction.is_some() || session.admitting() => {
                 Err(Fault::AlreadyStarted)
             }
             Self::RedirectReceipt { member, input } if input.receipt.member != *member => Err(Fault::CompletionOrder),
@@ -127,8 +146,10 @@ impl Command {
             | Self::CloseReceipt { .. }
             | Self::RedirectReceipt { .. }
             | Self::Refused { .. }
+            | Self::FailStart { .. }
+            | Self::Detach { .. }
             | Self::Stale { .. } => Ok(()),
-            Self::Resume { .. } | Self::Abort { .. } if session.lifecycle_pending.is_some() => Ok(()),
+            Self::Resume { .. } | Self::Abort { .. } if session.admitting() => Ok(()),
             Self::Resume { input, .. } if input.observation.is_some() => {
                 if session
                     .active
@@ -141,6 +162,12 @@ impl Command {
                     Err(Fault::CompletionOrder)
                 }
             }
+            Self::Resume { input, .. } if input.estimated_usage.is_some() => session
+                .active
+                .as_ref()
+                .and_then(|a| a.pending_usage.as_ref())
+                .map(|_| ())
+                .ok_or(Fault::CompletionOrder),
             Self::Resume { input, .. } => session
                 .active
                 .as_ref()
@@ -155,11 +182,14 @@ impl Command {
         match self {
             Self::Start { input, .. } => session.open_run(input, queue),
             Self::Resume { input, .. } => session.resume_run_step(input),
-            Self::Abort { input, .. } => session.abort_run_step(input),
+            Self::Abort { input, .. } => session.end_aborted_run(input),
             Self::Refused { fault, .. } => Err(fault),
-            Self::WaitTimer { .. } | Self::CloseReceipt { .. } | Self::RedirectReceipt { .. } | Self::Stale { .. } => {
-                Err(WireFault::Run(Fault::CompletionKind))
-            }
+            Self::FailStart { .. }
+            | Self::Detach { .. }
+            | Self::WaitTimer { .. }
+            | Self::CloseReceipt { .. }
+            | Self::RedirectReceipt { .. }
+            | Self::Stale { .. } => Err(WireFault::Run(Fault::CompletionKind)),
         }
     }
 }
@@ -178,7 +208,7 @@ impl JsonTeamSessions {
                 .as_ref()
                 .and_then(|team| team.worker_generation(packet.member))
                 .unwrap_or_default();
-            if packet.generation != owned {
+            if packet.generation != owned && !matches!(packet.kind, Action::Detach) {
                 commands.push(Command::Stale { member: packet.member });
                 continue;
             }

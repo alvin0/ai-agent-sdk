@@ -39,8 +39,10 @@ impl<J: Js> Setup<J> {
             js.get_static(choice, "session")?,
             &[("options", config.clone()), ("hooks", hooks), ("registry", registry)],
         )?;
-        let agent = self.construct_worker(&definition, options, choice)?;
+        let agent = self.construct_worker(&definition, hooks::turn_hooks(js, options, false)?, choice)?;
         let catalog = self.live.host("captureWorkerSession", std::slice::from_ref(&agent))?;
+        self.live
+            .bind_stores(&agent, &js.get_static(&catalog, "configuration")?)?;
         let inheritance = if js.equal(&js.get_static(choice, "access")?, &js.string("inherit")) {
             js.invoke(&self.get("guards")?, &js.undefined(), &[config])?
         } else {

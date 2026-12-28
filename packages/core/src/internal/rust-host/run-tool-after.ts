@@ -13,6 +13,25 @@ export type Review = { kind: "return"; value: PostToolDecision & { messageText?:
 export type NotifyResult = (wave: Wave, payload: Payload, signal: AbortSignal) => Accepted | Promise<Accepted>
 export type Reviewed = { review: Review; hook?: Accepted }
 
+function undefinedFields(result: object): string[][] | undefined {
+  const paths: string[][] = []
+  const ancestors = new WeakSet<object>()
+  function read(value: object, path: string[]) {
+    if (ancestors.has(value)) return
+    ancestors.add(value)
+    for (const key of Object.keys(value)) {
+      const field = Object.getOwnPropertyDescriptor(value, key)
+      if (!field || !("value" in field)) continue
+      const item: unknown = field.value
+      if (item === undefined) paths.push([...path, key])
+      else if (item !== null && typeof item === "object") read(item, [...path, key])
+    }
+    ancestors.delete(value)
+  }
+  read(result, [])
+  return paths.length ? paths : undefined
+}
+
 export function reviewEffects(
   indexes: readonly number[], result: ToolExecutionResult, context: ToolCallContext,
   policies: readonly ToolInterceptor[], fault: (cause: unknown) => ToolFault, wave: Wave | undefined,
@@ -21,7 +40,7 @@ export function reviewEffects(
   type Next = () => Promise<PostToolDecision>
   return toolFlow("review", {
     indexes, result, context, policies, wave, notify, startedAt,
-    fault, host,
+    fault, host, undefinedFields,
     wrapDefault(invoke: Next) { return { defaultReview: () => invoke() }.defaultReview },
     wrapLink(invoke: Next) { return () => invoke() },
     async observe(invoke: Next, accept: (value: PostToolDecision) => Review, fail: (cause: unknown) => Review) {

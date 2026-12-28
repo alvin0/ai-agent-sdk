@@ -1,4 +1,4 @@
-use super::{AgentRun, Fault, Preparation, SlotId, Step, ToolFailure, ToolOutcome, ToolPreparation};
+use super::{AgentRun, Fault, Preparation, SlotId, Step, ToolFailure, ToolPreparation};
 
 impl AgentRun {
     pub(super) fn reject_exclusive_program(
@@ -25,50 +25,50 @@ impl AgentRun {
         slot: SlotId,
         preparation: ToolPreparation,
     ) -> Result<(), Fault> {
-        let preparation = match preparation {
-            ToolPreparation::Ready { mode, .. } if self.invalid_program_mode(slot, mode)? => ToolPreparation::Failed {
-                error: ToolFailure {
+        if let Some(preparation) = self.admit_preparation(step, slot, preparation)? {
+            return self.apply_preparation(step, slot, preparation);
+        }
+        Ok(())
+    }
+
+    pub(super) fn apply_preparation(
+        &mut self,
+        step: &mut Step,
+        slot: SlotId,
+        preparation: ToolPreparation,
+    ) -> Result<(), Fault> {
+        let name = self.policy_name(slot)?;
+        let mode = self.preparation_mode(&name, &preparation);
+        let action = match (self.scheduled()?.refused.take(), preparation) {
+            (Some(result), _) => self.scheduled()?.decline(slot, mode, result)?,
+            (None, ToolPreparation::Failed { error }) => self.scheduled()?.fail(slot, mode, error)?,
+            (None, ToolPreparation::Ready { .. }) if self.invalid_program_mode(slot, mode)? => {
+                let error = ToolFailure {
+                    extra: Default::default(),
                     code: crate::agent_loop::program_constants::CONFIGURATION.into(),
                     message: "this program tool must be exclusive and must not be budget-exempt".into(),
-                },
-            },
-            prepared => prepared,
-        };
-        if let ToolPreparation::Ready { args, mode } = preparation
-            && (self.lifecycle.is_some() || !self.config.tool_policy.is_empty() || self.config.approval_broker)
-        {
-            return self.start_authorization(step, slot, (args, mode));
-        }
-        let scheduled = self.scheduled()?;
-        let prepared = match preparation {
-            ToolPreparation::Ready { args, mode } => Preparation::Allowed { args, mode },
-            ToolPreparation::Failed { error } => {
-                scheduled.ready_results.insert(
-                    slot,
-                    ToolOutcome {
-                        error: Some(error),
-                        ..ToolOutcome::default()
-                    }
-                    .into(),
-                );
-                Preparation::Declined
+                };
+                self.scheduled()?.fail(slot, mode, error)?
+            }
+            (None, ToolPreparation::Ready { args, .. }) if self.has_tool_policies() => {
+                return self.start_authorization(step, slot, (args, mode));
+            }
+            (None, ToolPreparation::Ready { args, .. }) => {
+                let allowed = Preparation::Allowed { args, mode };
+                self.scheduled()?.queue.prepared(slot, allowed)?
             }
         };
-        let action = scheduled.queue.prepared(slot, prepared)?;
         self.issue_action(step, action)
     }
 }
 
 impl super::ScheduledTools {
-    pub(super) fn unknown_tool(&mut self, slot: SlotId, call: super::ToolCall) -> Result<super::Transition, Fault> {
+    pub(super) fn unknown_tool(&mut self, slot: SlotId, call: &super::ToolCall) -> Result<super::Action, Fault> {
         let error = ToolFailure {
+            extra: Default::default(),
             code: "UNKNOWN_TOOL".into(),
             message: format!("no tool named \"{}\" is available", call.tool_name),
         };
-        let result = ToolOutcome {
-            error: Some(error),
-            ..ToolOutcome::default()
-        };
-        self.decline(slot, call, result)
+        self.fail(slot, super::Mode::Exclusive, error)
     }
 }

@@ -1,6 +1,6 @@
 //! Publish child trace events into the existing bounded public stream.
 use super::{Event, Fault, Frame, StreamDelivery, WireFault};
-use crate::run_engine::{program::Ending, report::Status, tool_policy::ApprovalRequest};
+use crate::run_engine::program::{Answered, Ending};
 
 #[derive(Clone, Copy)]
 pub(in crate::run_engine) enum ProgramTrace<'a> {
@@ -8,8 +8,8 @@ pub(in crate::run_engine) enum ProgramTrace<'a> {
     Open((&'a str, &'a str, &'a str), Option<&'a str>),
     Close((&'a str, &'a Ending)),
     /// The child waits until someone answers this request.
-    Asked(&'a ApprovalRequest),
-    Answered(Status),
+    Asked(&'a Event),
+    Answered(&'a Answered),
 }
 
 impl StreamDelivery {
@@ -22,20 +22,15 @@ impl StreamDelivery {
             .spans
             .try_borrow_mut()
             .map_err(|_| WireFault::Run(Fault::HostFailure))?;
-        let event;
         let frame = match transition {
             ProgramTrace::Open(child, arguments) => spans.open_program(child, arguments, at)?.map(Frame::Span),
             ProgramTrace::Close(child) => spans.close_program(child, at).map(Frame::Span),
-            ProgramTrace::Asked(request) => {
-                event = Event::ApprovalRequest {
-                    request: Box::new(request.clone()),
-                };
+            ProgramTrace::Asked(event @ Event::ApprovalRequest { request }) => {
                 let (call, _) = request.observation_identity();
-                spans
-                    .program_trace(call)
-                    .map(|trace| Frame::Core { event: &event, trace })
+                spans.program_trace(call).map(|trace| Frame::Core { event, trace })
             }
-            ProgramTrace::Answered(_) => None,
+            ProgramTrace::Asked(event) => Some(Frame::Untraced(event)),
+            ProgramTrace::Answered(answered) => answered.event.as_ref().map(Frame::Untraced),
         };
         if let Some(frame) = frame {
             self.queue.append(&[frame])?;

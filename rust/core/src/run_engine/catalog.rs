@@ -44,7 +44,8 @@ impl AgentRun {
         // Clarification can be explicitly granted to a nested program. Its
         // capability follows the caller's tools, before top-level controls.
         if user_input {
-            Self::control(&mut tool_catalog, super::deep::clarification::ASK, false)?;
+            let name = super::deep::clarification::ASK;
+            Self::control(&mut tool_catalog, name, false)?.awaits_person = true;
         }
         if mode != super::deep::Mode::Basic {
             Self::control(&mut tool_catalog, super::deep::SUBMIT, true)?;
@@ -52,28 +53,26 @@ impl AgentRun {
         Ok(Arc::new(tool_catalog))
     }
 
-    fn control(catalog: &mut HashMap<String, Registration>, name: &str, completion_exempt: bool) -> Result<(), Fault> {
+    fn control<'a>(
+        catalog: &'a mut HashMap<String, Registration>,
+        name: &str,
+        completion_exempt: bool,
+    ) -> Result<&'a mut Registration, Fault> {
         let id = ToolId(u32::try_from(catalog.len()).map_err(|_| Fault::InvalidConfig)?);
-        if catalog
-            .insert(
-                name.to_owned(),
-                Registration {
-                    id,
-                    classify: false,
-                    awaits_person: false,
-                    timeout: None,
-                    max_output_tokens: None,
-                    budget_exempt: true,
-                    completion_exempt,
-                    local: true,
-                    control: None,
-                },
-            )
-            .is_some()
-        {
+        let std::collections::hash_map::Entry::Vacant(place) = catalog.entry(name.to_owned()) else {
             return Err(Fault::InvalidConfig);
-        }
-        Ok(())
+        };
+        Ok(place.insert(Registration {
+            id,
+            classify: false,
+            awaits_person: false,
+            timeout: None,
+            max_output_tokens: None,
+            budget_exempt: true,
+            completion_exempt,
+            local: true,
+            control: None,
+        }))
     }
 
     pub(super) fn extend_catalog(

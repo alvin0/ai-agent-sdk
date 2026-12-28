@@ -7,10 +7,11 @@ mod attachment;
 pub(super) use attachment::attach;
 mod authority;
 mod child;
+pub(super) mod control;
 mod deadline;
-mod detached;
 mod hook_time;
 mod invocation;
+mod late_chain;
 pub(super) mod leases;
 mod lifecycle;
 mod program;
@@ -78,12 +79,12 @@ mod policy;
 mod prepare;
 pub(super) use prepare::call as prepare_call;
 mod reply;
-pub(super) use reply::{ending, fatal, thrown};
+pub(super) use reply::{diagnostic, ending, fatal, refusal, refused};
 mod review;
 mod server;
 mod single;
 pub(super) mod spill;
-pub(super) use body::{classify, outcome};
+pub(super) use body::classify;
 
 pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
     let api = operations(js)?;
@@ -91,7 +92,6 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
         ("registerHooks", js.entry("register-hooks", lifecycle::capture)?),
         ("hookInbox", js.entry("hook-inbox", lifecycle::inbox)?),
         ("childStep", js.entry("child-step", child::drive)?),
-        ("childFailure", js.entry("child-failure", child::failure)?),
         ("timerOpen", js.entry("timer-open", setup::timer)?),
         ("timerArm", js.entry("timer-arm", setup::arm)?),
         ("timerWait", js.entry("timer-wait", setup::wait)?),
@@ -138,19 +138,13 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("timerRead", js.entry("tool-timer-read", deadline::read)?),
         ("timerRace", js.entry("tool-timer-race", deadline::race)?),
         ("timerFinish", js.entry("tool-timer-finish", deadline::finish)?),
-        ("timerWatch", js.entry("tool-timer-watch", deadline::watch)?),
         ("request", js.entry("tool-request", approval::request)?),
         ("deny", js.entry("tool-deny", approval::deny)?),
         ("perform", js.entry("tool-policy-wave", policy::perform)?),
         ("permission", js.entry("tool-permission", approval::permission)?),
         ("broker", js.entry("tool-broker", approval::receipt)?),
-        ("around", js.entry("tool-around", around::dispatch)?),
-        ("aroundNext", js.entry("tool-around-next", around::next)?),
+        ("around", js.entry("tool-around", around::start)?),
         ("deadline", js.entry("tool-deadline", deadline::drive)?),
-        ("aroundClose", js.entry("tool-around-close", detached::close)?),
-        ("aroundFinish", js.entry("tool-around-finish", detached::finish)?),
-        ("aroundPerform", js.entry("tool-around-perform", detached::perform)?),
-        ("watch", js.entry("tool-watch", around::watch)?),
         ("capability", js.entry("tool-capability", batch::capability)?),
         ("link", js.entry("tool-link", batch::link)?),
         ("execute", js.entry("tool-execute", body::execute)?),
@@ -160,7 +154,7 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("review", js.entry("tool-review", review::start)?),
         (
             "before",
-            js.entry("tool-before", |js, [state, _, _]| before::before(js, state))?,
+            js.entry("tool-before", |js, [state, _, _]| before::before(js, &state))?,
         ),
     ])
 }

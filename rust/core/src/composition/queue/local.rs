@@ -6,7 +6,7 @@ use crate::{
     js_json_utf16,
     observation::local::prepare,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
@@ -20,23 +20,32 @@ struct Config {
     resource: Value,
 }
 
+// Diagnostics are read as a whole. Keep each sanitized event in its wire form
+// instead of retaining a map and allocation for every field until eviction.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Stored {
+    Reference(u64),
+    Event(Box<serde_json::value::RawValue>),
+}
+
 pub(super) struct Local {
     config: Config,
     budget: DiagnosticRingBudget,
-    events: VecDeque<Value>,
+    events: VecDeque<Stored>,
     next: u64,
     retired: u64,
 }
 
 impl Local {
-    fn record(&mut self, event: Value, bytes: f64) -> Result<bool, InvalidDeliveryBudget> {
+    fn record(&mut self, event: Stored, bytes: f64) -> Result<bool, InvalidDeliveryBudget> {
         let count = self.budget.record(bytes)?;
         if count < 0 {
             return Ok(false);
         }
         for _ in 0..count {
             let removed = self.events.pop_front().ok_or(InvalidDeliveryBudget)?;
-            if let Some(id) = removed.as_u64() {
+            if let Stored::Reference(id) = removed {
                 self.retired = id;
             }
         }
@@ -87,7 +96,7 @@ impl Queue {
             .checked_add(1)
             .filter(|n| *n <= 9_007_199_254_740_991)
             .ok_or(InvalidDeliveryBudget)?;
-        let accepted = ring.record(json!(id), input.as_f64().ok_or(InvalidDeliveryBudget)?)?;
+        let accepted = ring.record(Stored::Reference(id), input.as_f64().ok_or(InvalidDeliveryBudget)?)?;
         if accepted {
             ring.next = id;
         }
@@ -131,7 +140,8 @@ impl Queue {
             .and_then(Value::as_str)
             .ok_or(InvalidDeliveryBudget)?;
         if status == "accepted" {
-            self.ring()?.record(event, f64::from(length))?;
+            let encoded = serde_json::value::to_raw_value(&event).map_err(|_| InvalidDeliveryBudget)?;
+            self.ring()?.record(Stored::Event(encoded), f64::from(length))?;
         }
         let result = checkpoint(
             false,

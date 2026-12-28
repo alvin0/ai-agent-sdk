@@ -7,12 +7,12 @@ import { settleSessionObserver } from './agent-session-observer.ts'
 /** The observers of a team: one for the runs that an input starts, one for the runs that the team starts. */
 export function teamObservers(delivery: NonNullable<ReturnType<typeof teamDeliveryConfig>>,
   options: ManagedAgentTeamOptions, timeout: number) {
-  const team = delivery.agentObserver
+  const host = { onAgentEvent: delivery.agentObserver }
   const last = new Map<string, AgentRunEvent>()
   const send = async (name: string, event: AgentRunEvent) => {
-    await settleSessionObserver(value => team?.(name, value), event, timeout)
+    await settleSessionObserver(value => host.onAgentEvent?.(name, value), event, timeout)
   }
-  const reportWake = team && ((name: string, event: AgentRunEvent) => {
+  const reportWake = host.onAgentEvent && ((name: string, event: AgentRunEvent) => {
     if (event.type !== 'agent-end') return send(name, event)
     // The observer gets this event after the team knows the result.
     last.set(name, event)

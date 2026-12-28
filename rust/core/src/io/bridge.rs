@@ -53,7 +53,7 @@ pub struct BridgeTask {
     task: Option<LocalTask<TaskFuture>>,
     queue: Queue,
     abort: AbortController,
-    join_utf16_surrogates: Option<bool>,
+    join_utf16_surrogates: bool,
     // Only tasks whose host captures a single lease signal may opt in.
     pub(crate) lease_callbacks: bool,
 }
@@ -71,14 +71,15 @@ impl BridgeTask {
             task: Some(LocalTask::new(future)),
             queue,
             abort,
-            join_utf16_surrogates: None,
+            // JavaScript text can hold half of a character. Without this the text would fail or change.
+            join_utf16_surrogates: true,
             lease_callbacks: false,
         }
     }
 
     /// Preserve individual JavaScript UTF-16 code units in a JSON callback.
     pub(crate) fn with_js_utf16(mut self, join_surrogates: bool) -> Self {
-        self.join_utf16_surrogates = Some(join_surrogates);
+        self.join_utf16_surrogates = join_surrogates;
         self
     }
 
@@ -119,17 +120,13 @@ impl BridgeTask {
     }
 
     #[cfg(feature = "js-glue")]
-    pub(crate) fn utf16_transport(&self) -> Option<bool> {
+    pub(crate) fn utf16_transport(&self) -> bool {
         self.join_utf16_surrogates
     }
 
     fn serialize_step(&self, step: &impl Serialize) -> serde_json::Result<String> {
         let json = serde_json::to_string(step)?;
-        Ok(if let Some(join_surrogates) = self.join_utf16_surrogates {
-            crate::js_json_utf16::decode_with(json, join_surrogates)
-        } else {
-            json
-        })
+        Ok(crate::js_json_utf16::decode_with(json, self.join_utf16_surrogates))
     }
 
     pub fn request_body(&self, id: u32) -> Option<Vec<u8>> {
@@ -137,25 +134,18 @@ impl BridgeTask {
     }
 
     pub fn complete_json_text(&self, id: u32, json: &str) -> serde_json::Result<()> {
-        self.complete_json(id, self.parse_json(json)?);
+        self.complete_json(id, crate::js_json_utf16::from_host(json)?);
         Ok(())
     }
 
     pub fn fail_json(&self, id: u32, json: &str) -> serde_json::Result<()> {
-        self.fail(id, self.parse_json(json)?);
+        self.fail(id, crate::js_json_utf16::from_host(json)?);
         Ok(())
     }
 
     pub fn abort_json(&self, json: &str) -> serde_json::Result<()> {
-        self.abort(self.parse_json(json)?);
+        self.abort(crate::js_json_utf16::from_host(json)?);
         Ok(())
-    }
-
-    fn parse_json(&self, json: &str) -> serde_json::Result<Value> {
-        if self.join_utf16_surrogates.is_some() {
-            return serde_json::from_str(&crate::js_json_utf16::encode(json));
-        }
-        serde_json::from_str(json)
     }
 
     pub fn complete_json(&self, id: u32, value: Value) {
@@ -188,7 +178,7 @@ impl Drop for BridgeTask {
 
 /// Run one named JSON callback through the same task bridge as protocol drivers.
 pub fn call_host(callback: String, payload: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
-    let payload = serde_json::from_str(payload)?;
+    let payload = crate::js_json_utf16::from_host(payload)?;
     Ok(BridgeTask::new(sync, |host, signal| async move {
         host.call(&callback, payload, &signal).await.map_err(callback_error)
     }))

@@ -46,7 +46,6 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
         "AgentSessionEngine",
         "SessionMemoryPort, SessionHistoryPort, CompactionPort",
         &[
-            "takeDetachedAround?",
             "endLifecycle?",
             "finishLifecycle?",
             "snapshot",
@@ -111,7 +110,7 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
             "resumeControl",
             "configureManaged",
             "spawnLocal",
-            "finishDirectDelivery",
+            "stageStart",
             "teamMemory",
             "boardCommand",
             "finishMail",
@@ -146,7 +145,6 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
             "free?",
         ],
     ),
-    ("DetachedAroundHandle", "DetachedAroundEngine", "", &["resume", "free?"]),
     (
         "TurnEngine",
         "AgentSessionEngine",
@@ -154,7 +152,6 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
         &[
             "endLifecycle?",
             "finishLifecycle?",
-            "takeDetachedAround?",
             "attachHistory",
             "inject",
             "hasUnansweredInput",
@@ -174,7 +171,6 @@ fn js_type(source: &str) -> &'static str {
         "bool" => "boolean",
         "()" => "void",
         "TeamMemberSession" => "SessionData",
-        "DetachedAroundEngine" => "DetachedAroundHandle",
         "RunEventsHandle" => "RunEventsHandle",
         "RunHistoryHandle" => "SessionHistoryPort",
         "RunMemoryHandle" => "SessionMemoryPort",

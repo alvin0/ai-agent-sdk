@@ -101,7 +101,7 @@ pub(super) fn prepared(packet: &super::copilot::Admission) -> serde_json::Result
         String,
     );
     let Capture(display_name, provider, model, headers, sensitive, mut pipeline, admission, error_code) =
-        serde_json::from_str(&packet.text)?;
+        crate::js_json_utf16::from_host(&packet.text)?;
     let sse: SseLimits = serde_json::from_value(packet.sse.clone())?;
     pipeline.limits.max_events = sse.max_events;
     pipeline.limits.max_event_chars = sse.max_event_chars;

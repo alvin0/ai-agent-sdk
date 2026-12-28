@@ -15,6 +15,7 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
         &[
             Binding::Value("streamOwnedRuntimeSession"),
             Binding::Value("compactOwnedRuntimeSession"),
+            Binding::Value("states"),
         ],
         "./run-engine-session.ts",
     );
@@ -25,7 +26,7 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
         "Binding",
         "requireRustRuntime",
         "sessionRuntimeBinding",
-        &[],
+        &[Packet::Argument("states")],
         &["operation", "session", "args"],
         false,
     );

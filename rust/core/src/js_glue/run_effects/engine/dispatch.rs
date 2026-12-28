@@ -16,7 +16,7 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let controller = j.new_instance("AbortController", &[])?;
         let scope = self.host("runAbortScope", &[controller.clone(), self.get("signal")?])?;
-        let call = self.host("copy", std::slice::from_ref(&input))?;
+        let call = self.host("copyRequest", std::slice::from_ref(&input))?;
         j.set_static(&call, "signal", &j.get_static(&scope, "signal")?)?;
         self.put("openedModel", &j.boolean(true))?;
         for key in ["report", "accountingStop", "timing"] {
@@ -26,7 +26,9 @@ impl<J: Js> Run<J> {
             self.put("lastRequest", &call)?;
         }
         let port = j.text(&plan);
-        let adapter = if matches!(port.as_deref(), Some("adapter" | "adapterOrTransport")) {
+        // The registry has to refuse a request without the name of a model.
+        let named = j.truthy(&j.get_static(&input, "model")?);
+        let adapter = if named && matches!(port.as_deref(), Some("adapter" | "adapterOrTransport")) {
             self.host(
                 "runEngineAdapter",
                 &[self.get("registry")?, j.get_static(&input, "provider")?],
@@ -71,7 +73,7 @@ impl<J: Js> Run<J> {
                 return self.failure(id, timing, (j.caught(e)?, j.array(&[])?));
             }
         }
-        self.pull(id, ms)
+        self.call("pull", &[id, ms])
     }
     fn direct_timing(&self, initial: J::Value) -> JsResult<J> {
         let j = self.js;
@@ -110,6 +112,8 @@ impl<J: Js> Run<J> {
             .or_else(|e| j.member_failure(&stream, "registry.stream", e))?;
         let mut id = j.get_static(&handle, "modelCallId")?;
         if j.nullish(&id) {
+            // A bare async iterable has no registry read in flight when the first delta is delivered.
+            self.put("pullWindow", &j.undefined())?;
             id = j.opt_get_static(&opening.initial, "modelCallId")?;
         }
         if j.nullish(&id) {

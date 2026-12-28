@@ -15,11 +15,24 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, args: [J::Value; 3], hooks: J
         "httpEndpoint" => endpoint(js, [first, second, third], &hooks),
         "httpRedactQuery" => redact_query(js, [first, second], &hooks),
         "httpRedactHeaders" => {
-            let input = json_value(js, js.array(&[first, second])?)?;
-            js_value(
-                js,
-                &policy((js, &hooks), "redactHeaders", &input, |_, _| Ok(Value::Null))?,
-            )
+            let keys = js.call(&js.global_value("Object")?, "keys", std::slice::from_ref(&first))?;
+            let mut names = serde_json::Map::new();
+            for key in js.elements(&keys)? {
+                names.insert(js.text(&key).unwrap_or_default(), Value::Null);
+            }
+            let input = json!([names, json_value(js, second)?]);
+            let mask = policy((js, &hooks), "redactHeaders", &input, |_, _| Ok(Value::Null))?;
+            let output = js.object()?;
+            for (name, redacted) in mask.as_object().into_iter().flatten() {
+                let value = js.get(&first, name)?;
+                let value = if redacted.is_null() {
+                    value
+                } else {
+                    js_value(js, redacted)?
+                };
+                js.define(&output, name, &value)?;
+            }
+            Ok(output)
         }
         "httpSafeFailure" => {
             let facts = js.record(&[("code", js.get(&first, "code")?), ("status", js.get(&first, "status")?)])?;

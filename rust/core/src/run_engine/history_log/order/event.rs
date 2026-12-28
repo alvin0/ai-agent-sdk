@@ -216,6 +216,7 @@ impl Payload {
                 raw_arguments: required(self.args, "rawArguments")?,
             },
             Kind::ToolResult => ToolResult {
+                undefined_fields: None,
                 call_id: required(self.call, "callId")?,
                 message: required(self.message, "message")?.into(),
                 result: required(self.result, "result")?.into(),

@@ -37,7 +37,7 @@ impl<J: Js> Live<J> {
         self.perform_progress(self.host("publishProgress", &[self.get("engine")?, js.record_static(&command)?])?)
     }
     fn inform_progress(&self, event: J::Value, ticket: J::Value) -> JsResult<J> {
-        let threw = self.host("notifyProgress", &[event, self.get("observers")?])?;
+        let threw = self.team.js.array(&self.tell(&self.frozen(event)?)?)?;
         self.resume_progress("observed", &[("ticket", ticket), ("threw", threw)])
     }
     fn perform_progress(&self, actions: J::Value) -> JsResult<J> {

@@ -4,7 +4,7 @@ use super::{Js, JsResult};
 const READER: &str = "read_tool_output";
 
 pub(in crate::js_glue) fn with_reader<J: Js>(js: J, host: &J::Value, tools: J::Value, store: J::Value) -> JsResult<J> {
-    if js.is_undefined(&store) {
+    if !js.truthy(&store) {
         return Ok(tools);
     }
     let reserved = js.string(READER);

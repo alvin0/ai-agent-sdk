@@ -45,7 +45,7 @@ pub(super) fn open<J: Js>(js: J, input: J::Value, hooks: J::Value) -> JsResult<J
         options,
         mode,
         resource,
-        registrations,
+        registrations: RefCell::new(registrations),
         processors,
         queue,
         pacing,
@@ -105,7 +105,7 @@ struct Bus<J: Js> {
     options: J::Value,
     mode: J::Value,
     resource: J::Value,
-    registrations: J::Value,
+    registrations: RefCell<J::Value>,
     processors: J::Value,
     queue: J::Value,
     pacing: J::Value,
@@ -122,6 +122,10 @@ struct Bus<J: Js> {
 }
 
 impl<J: Js> Bus<J> {
+    fn registrations(&self) -> J::Value {
+        self.registrations.borrow().clone()
+    }
+
     fn install(self: &Rc<Self>, api: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         for name in [

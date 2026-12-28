@@ -2,16 +2,6 @@ use super::{Js, JsResult, Open, Type};
 use crate::js_glue::tool_flow::question;
 
 impl<J: Js> Open<J> {
-    fn detached(&self, engine: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let take = js.entry("takeDetachedAround", |j, [e, id, _]| {
-            if !j.truthy(&j.get_static(&e, "takeDetachedAround")?) {
-                return Err(j.error("Error", "Missing detached tool continuation binding"));
-            }
-            j.call_static(&e, "takeDetachedAround", &[id])
-        })?;
-        js.bind_private(&take, &[js.undefined(), engine])
-    }
     fn fresh_id(&self, value: J::Value) -> JsResult<J> {
         if self.js.nullish(&value) {
             self.call("runTraceId", &[])
@@ -66,19 +56,31 @@ impl<J: Js> Open<J> {
         let logger = self.option("logger")?;
         let accounting = self.option("accounting")?;
         if !js.is_undefined(&accounting) {
+            let record = js.get_static(&accounting, "recordModelCall")?;
+            if js.type_of(&js.get_static(&accounting, "startOperation")?) != super::Type::Function {
+                return Err(js.error("TypeError", "this.options.accounting?.startOperation is not a function"));
+            }
             self.save(
                 "ledger",
                 self.call(
                     "turnAccounting",
-                    &[accounting, js.get_static(&self.option("config")?, "model")?],
+                    &[
+                        accounting.clone(),
+                        js.get_static(&self.option("config")?, "model")?,
+                        record,
+                    ],
                 )?,
             )?;
         }
         let slots = js.object()?;
         let set = |key, v| js.set_static(&slots, key, &v);
-        for key in ["runId", "traceId", "agentId", "conversationId"] {
+        for key in ["traceId", "agentId"] {
             set(key, js.get_static(ids, key)?)?;
         }
+        // A callback sees only the ids that the caller gave. A tool may keep its data under them.
+        let trace = self.option("trace")?;
+        set("runId", js.opt_get_static(&accounting, "runId")?)?;
+        set("conversationId", js.opt_get_static(&trace, "conversationId")?)?;
         set("parentSpanId", js.get_static(ids, "spanId")?)?;
         set("inlineStream", self.flag("inline")?)?;
         set("forcedSystem", self.plan("forcedSystem")?)?;
@@ -102,12 +104,7 @@ impl<J: Js> Open<J> {
         let ask = js.truthy(&self.plan("ask")?);
         let broker = if ask { self.option("userInput")? } else { js.undefined() };
         if !js.is_undefined(&self.plan("programs")?) {
-            let timeout = if ask {
-                self.option("userInputTimeoutMs")?
-            } else {
-                js.undefined()
-            };
-            let question = question::tool(js, &self.ports, [self.flag("interactive")?, broker.clone(), timeout])?;
+            let question = question::tool(js, &self.ports, [self.flag("interactive")?, broker.clone()])?;
             set(
                 "programHost",
                 js.record_static(&[
@@ -124,23 +121,7 @@ impl<J: Js> Open<J> {
             js.get_static(catalog, "captureRequestCatalog")?,
         )?;
 
-        Ok((broker, self.bind_policies(slots, engine)?))
-    }
-    fn bind_policies(&self, slots: &J::Value, engine: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let set = |key, v| js.set_static(slots, key, &v);
-        let policies = self.option("interceptors")?;
-        if js.nullish(&policies) {
-            return Ok(policies);
-        }
-        for policy in js.elements(&policies)? {
-            if !js.is_undefined(&js.get_static(&policy, "around")?) {
-                set("takeDetachedAround", self.detached(engine)?)?;
-                break;
-            }
-        }
-
-        Ok(policies)
+        Ok((broker, self.option("interceptors")?))
     }
     fn bind_hooks(&self, slots: &J::Value, hooks: super::Hooks<J::Value>, policies: J::Value) -> JsResult<J, ()> {
         let js = self.js;
@@ -158,7 +139,13 @@ impl<J: Js> Open<J> {
         set("hooks", hooks)?;
         set("policies", policies)?;
 
-        for key in ["approvals", "spillStore", "contextSections", "validateOutput"] {
+        for key in [
+            "approvals",
+            "spillStore",
+            "contextSections",
+            "validateOutput",
+            "finalize",
+        ] {
             set(key, self.option(key)?)?;
         }
         set("workTime", self.flag("measure")?)?;
@@ -182,6 +169,18 @@ impl<J: Js> Open<J> {
         }
         set("publishEvents", js.boolean(true))?;
         set("userInput", broker)?;
+        let delta = js.string("text-delta");
+        let boundary = if js.truthy(&self.flag("inline")?) {
+            let opening = js.record_static(&[("until", delta), ("turns", js.number(20.0))])?;
+            if !js.truthy(&self.flag("exact")?) {
+                js.set_static(&opening, "initial", &js.number(2.))?;
+            }
+            js.set_static(&self.resources, "opening", &opening)?;
+            opening
+        } else {
+            delta
+        };
+        set("firstBoundary", boundary)?;
         set("exactStreamLimit", self.flag("exact")?)?;
         set("requiresReport", self.flag("report")?)?;
         set("modelTeardownMs", self.option("teardownTimeoutMs")?)?;

@@ -10,8 +10,8 @@ struct Admission<'a, V> {
 impl<J: Js> Flow<J> {
     pub(super) fn foreign(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let entries = js.get_static(&js.get_static(owner, "currentHistory")?, "entries")?;
-        Ok(js.boolean(!js.equal(&entries, &js.get_static(&self.host, "canonicalHistoryEntries")?)))
+        let history = js.get_static(owner, "currentHistory")?;
+        Ok(js.boolean(!js.is_instance(&history, &js.get_static(&self.host, "History")?)?))
     }
     pub(super) fn session_error(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
@@ -186,7 +186,10 @@ impl<J: Js> Flow<J> {
             ("oneShot", yes(config, "oneShot")?),
             ("pending", present(state, "pendingSkills")?),
             ("skills", js.get_static(state, "hasSkills")?),
-            ("lifecycle", js.boolean(js.truthy(&js.get_static(state, "lifecycle")?))),
+            (
+                "lifecycle",
+                self.lifecycle_kind(&data.options, js.truthy(&js.get_static(state, "lifecycle")?))?,
+            ),
         ])
     }
     fn new_lease(
@@ -227,6 +230,16 @@ impl<J: Js> Flow<J> {
         js.spread(&lease, self.lifecycle_facts(data, operation)?)?;
         Ok(lease)
     }
+    fn lifecycle_kind(&self, options: &J::Value, active: bool) -> JsResult<J> {
+        let js = self.js;
+        Ok(js.string(if !active {
+            "inactive"
+        } else if js.nullish(&js.get_static(options, "onEvent")?) {
+            "hooks"
+        } else {
+            "observedHooks"
+        }))
+    }
     fn lifecycle_facts(
         &self,
         data: &Admission<'_, J::Value>,
@@ -247,7 +260,10 @@ impl<J: Js> Flow<J> {
             ("oneShot", yes(config, "oneShot")?),
             ("pending", js.boolean(false)),
             ("skills", js.undefined()),
-            ("lifecycle", present(inputs, "lifecycleHooks")?),
+            (
+                "lifecycle",
+                self.lifecycle_kind(&data.options, js.truthy(&present(inputs, "lifecycleHooks")?))?,
+            ),
         ])
     }
     fn admitted(&self, data: Admission<'_, J::Value>, op: &str, entry: J::Value) -> JsResult<J> {

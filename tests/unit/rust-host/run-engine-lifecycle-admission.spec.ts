@@ -176,7 +176,7 @@ describe("Rust-owned lifecycle admission", () => {
     }
   })
 
-  it("reports turn-hook teardown when Stop ignores its shared cancellation signal", async () => {
+  it("reports the turn-hook timeout when Stop ignores its shared cancellation signal", async () => {
     const { owner, requests, registry } = fixture()
     let finish!: () => void
     const held = new Promise<void>(resolve => { finish = resolve })
@@ -186,7 +186,7 @@ describe("Rust-owned lifecycle admission", () => {
       lifecycleHooks: { Stop: [{ timeoutMs: 2_000, handler: callback }] },
     })
     try {
-      await expect(session.run("Finish.")).rejects.toMatchObject({ code: "HOOK_TEARDOWN_TIMEOUT" })
+      await expect(session.run("Finish.")).rejects.toMatchObject({ code: "HOOK_TIMEOUT" })
       expect(callback).toHaveBeenCalledOnce()
       expect(requests).toHaveLength(1)
     } finally {

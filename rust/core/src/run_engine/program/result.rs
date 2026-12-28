@@ -126,7 +126,7 @@ pub(super) fn refused(code: String, message: String) -> Output {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Publication<'a> {
     Step {
-        step: super::child::Step<'a>,
+        step: Box<super::child::Step<'a>>,
     },
     Rejected {
         ok: bool,

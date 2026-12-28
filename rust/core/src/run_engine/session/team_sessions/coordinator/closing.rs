@@ -1,14 +1,26 @@
 //! Team close reserves all cancellations before any host operation can settle.
 use super::super::controls::{self, LocalResult};
 use super::super::{wait_model_inputs::Retirement, worker_setup::continuations::Attempt};
-use super::{Close, Fault, ManagedFault, MemberId, Stamp, Status, TeamRun, WireFault, encode, member_id, worker_id};
+use super::{
+    Close, Fault, JsonSession, ManagedFault, MemberId, Stamp, Status, TeamRun, WireFault, encode, member_id, worker_id,
+};
 use crate::run_engine::{EffectId, ToolOutcome};
 use serde_json::json;
 use std::sync::Arc;
 
+impl super::Coordinator {
+    /// Another worker still works, and its end tells the lead about both.
+    fn others_rouse(&self, member: MemberId) -> bool {
+        self.members
+            .open_ids()
+            .filter_map(|id| member_id(id).ok())
+            .any(|other| other != member && self.rouses(other) && self.pending(other))
+    }
+}
+
 impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn forget_cancelled(&mut self, member: MemberId) {
-        self.sessions.remove(&member);
+        self.retire_session(member);
         self.streams.remove(&member);
         self.waits.cancel(member);
         self.wait_claims
@@ -46,7 +58,7 @@ impl TeamRun {
         Ok(Close { previous, ready })
     }
 
-    fn close_worker_state(
+    pub(super) fn close_worker_state(
         &mut self,
         member: MemberId,
         stamp: &Stamp,
@@ -61,15 +73,7 @@ impl TeamRun {
         }
         let cancelled = self.retire_closed_inputs(member, stamp, report_cancelled)?;
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let previous = managed.members.close(worker_id(member)?)?;
-        managed.progress_driver.activity.remove(member);
-        if cancelled {
-            managed.timeline.worker_settled(member, (Status::Closed, false));
-            managed
-                .timeline
-                .observe_settlement(member, (Status::Closed, false), stamp);
-        }
-        managed.timeline.observe_close(member, stamp);
+        let previous = managed.close_member(member, Some(stamp))?;
         if cancelled {
             self.publish_closed_worker_wake(member)?;
         }
@@ -81,8 +85,9 @@ impl TeamRun {
             self.removed.push(member);
         }
         self.setup_finished(member, Attempt::Cancelled, stamp)?;
-        if cancelled {
-            self.flush_lead_notices(Some(stamp))?;
+        self.deliver_batch_coverage(member, Some((Status::Closed, false)), Some(stamp))?;
+        if report_cancelled {
+            self.tell_lead_at_once(stamp)?;
         }
         Ok(previous)
     }
@@ -107,56 +112,6 @@ impl TeamRun {
         self.newly_ready.extend(owner.ready(Some(stamp))?);
         Ok(())
     }
-
-    pub(in crate::run_engine) fn begin_dispose(&mut self, stamp: &Stamp) -> Result<(), ManagedFault> {
-        let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        if managed.closing {
-            return Ok(());
-        }
-        managed.closing = true;
-        managed.lead_wake_pending = false;
-        for worker in managed.members.open_ids().collect::<Vec<_>>() {
-            let member = member_id(worker)?;
-            let (running, limit) = managed.members.observed_capacity();
-            let preparing = self.setups.pending_count();
-            // An admitted worker holds a slot until settlement. Its eventual
-            // completion is suppressed after begin_close, so publish the release
-            // here. Queued and preparing workers never acquired that slot.
-            if !managed.timeline.awaits_admission(member) && managed.pending(member) {
-                managed.timeline.worker_settled(member, (Status::Closed, false));
-                managed
-                    .timeline
-                    .observe_settlement(member, (Status::Closed, false), stamp);
-            }
-            managed.timeline.reject_spawn(
-                (member, super::super::timeline::SpawnRejection::Aborted),
-                (running.saturating_sub(preparing), preparing, limit),
-                stamp,
-            );
-            self.setups.cancel(member);
-            managed.members.begin_close(worker)?;
-        }
-        Ok(())
-    }
-
-    pub(in crate::run_engine) fn finish_dispose(&mut self) -> Result<(), ManagedFault> {
-        if self
-            .sessions
-            .values()
-            .any(|session| session.active.is_some() || session.compaction.is_some())
-        {
-            return Err(WireFault::Run(Fault::AlreadyStarted).into());
-        }
-        let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        if !managed.closing {
-            return Err(WireFault::Run(Fault::CompletionOrder).into());
-        }
-        for worker in managed.members.open_ids() {
-            managed.timeline.detach(member_id(worker)?);
-        }
-        managed.timeline.detach(MemberId::LEAD);
-        Ok(())
-    }
 }
 
 #[derive(Clone, Copy, serde::Deserialize, serde::Serialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -167,6 +122,15 @@ pub(in crate::run_engine::session::team_sessions) struct CancellationId(u32);
 pub(in crate::run_engine::session::team_sessions) enum CloseMode {
     Lean,
     Legacy { cancel: bool },
+}
+
+impl CloseMode {
+    fn render(self, value: serde_json::Value) -> Result<ToolOutcome, ManagedFault> {
+        match self {
+            Self::Lean => controls::rendered(value),
+            Self::Legacy { .. } => controls::indented(value),
+        }
+    }
 }
 
 pub(in crate::run_engine::session::team_sessions) struct ClosingWorker {
@@ -193,13 +157,16 @@ impl TeamRun {
         stamp: &Stamp,
     ) -> Result<LocalResult, ManagedFault> {
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let Some(worker) = managed.members.lookup(name) else {
+        let Some((worker, target)) = managed.worker_address(name) else {
+            let noun = match mode {
+                CloseMode::Lean => "worker",
+                CloseMode::Legacy { .. } => "managed worker",
+            };
             return Ok(LocalResult::Complete(Box::new(controls::failure(
                 "TOOL_FAILED",
-                format!("unknown worker '{name}'"),
+                format!("unknown {noun} '{name}'"),
             ))));
         };
-        let target = member_id(worker)?;
         if target == caller {
             return Ok(LocalResult::Complete(Box::new(controls::failure(
                 "TOOL_FAILED",
@@ -212,22 +179,22 @@ impl TeamRun {
             .ok_or(super::RosterFault::UnknownWorker)?;
         let busy = matches!(previous, Status::Pending | Status::Running);
         if busy && let Some(refusal) = blocked_close(name, previous, mode, managed.protected_workers) {
-            return Ok(LocalResult::complete(controls::rendered(refusal)?));
+            return Ok(LocalResult::complete(mode.render(refusal)?));
         }
-        if !busy {
+        let lifecycle = self
+            .sessions
+            .get(&target)
+            .is_some_and(|session| session.lifecycle.is_some());
+        if !busy && !lifecycle {
             return Ok(LocalResult::complete(self.finish_model_close(
-                (caller, target, name),
+                (target, name),
                 (mode, previous),
                 stamp,
             )?));
         }
-        let cancellation = CancellationId(self.next_cancellation);
-        self.next_cancellation = self
-            .next_cancellation
-            .checked_add(1)
-            .ok_or(WireFault::Run(Fault::IdExhausted))?;
         self.setups.cancel(target);
         managed.members.begin_close(worker)?;
+        let cancellation = self.next_cancellation()?;
         self.pending_close.insert(
             cancellation,
             ClosingWorker {
@@ -240,6 +207,15 @@ impl TeamRun {
             },
         );
         Ok(LocalResult::Cancel(Cancel { cancellation, target }))
+    }
+
+    pub(super) fn next_cancellation(&mut self) -> Result<CancellationId, WireFault> {
+        let id = CancellationId(self.next_cancellation);
+        self.next_cancellation = self
+            .next_cancellation
+            .checked_add(1)
+            .ok_or(WireFault::Run(Fault::IdExhausted))?;
+        Ok(id)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn settle_model_close(
@@ -266,13 +242,13 @@ impl TeamRun {
             .pending_close
             .remove(&cancellation)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let result = self.finish_model_close((caller, target, &name), (mode, previous), stamp)?;
+        let result = self.finish_model_close((target, &name), (mode, previous), stamp)?;
         Ok((effect, result))
     }
 
     fn finish_model_close(
         &mut self,
-        (caller, target, name): (MemberId, MemberId, &str),
+        (target, name): (MemberId, &str),
         (mode, previous): (CloseMode, Status),
         stamp: &Stamp,
     ) -> Result<ToolOutcome, ManagedFault> {
@@ -285,37 +261,26 @@ impl TeamRun {
         }
         let cancelled = self.retire_closed_inputs(target, stamp, true)?;
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        // The lead receives its own close result directly. Preserve the
-        // cancellation for parked waiters and retained pages, without also
-        // scheduling a synthesis run for the same acknowledgement.
-        if cancelled
-            && caller == MemberId::LEAD
-            && let Some(frame) = self.latest_report.get(&target)
-        {
-            managed.notices.claim(frame.report.id);
-        }
-        managed.members.close(worker_id(target)?)?;
-        managed.progress_driver.activity.remove(target);
-        managed.timeline.observe_close(target, stamp);
+        managed.close_member(target, Some(stamp))?;
         self.newly_ready.extend(managed.ready(Some(stamp))?);
         if cancelled {
             self.publish_closed_worker_wake(target)?;
         }
+        self.reoffer(target, stamp)?;
         self.detach_worker(target)?;
         self.sessions.remove(&target);
         self.streams.remove(&target);
         self.removed.push(target);
         self.setup_finished(target, Attempt::Cancelled, stamp)?;
-        if cancelled && self.sessions.contains_key(&MemberId::LEAD) {
-            self.flush_lead_notices(Some(stamp))?;
-        }
-        controls::rendered(match mode {
+        self.deliver_batch_coverage(target, Some((Status::Closed, false)), Some(stamp))?;
+        self.tell_lead_at_once(stamp)?;
+        mode.render(match mode {
             CloseMode::Lean => json!({"target":name,"closed":true}),
             CloseMode::Legacy { .. } => json!({"worker":name,"closed":true,"previousStatus":previous}),
         })
     }
 
-    fn retire_closed_inputs(
+    pub(super) fn retire_closed_inputs(
         &mut self,
         member: MemberId,
         stamp: &Stamp,
@@ -333,6 +298,8 @@ impl TeamRun {
         if let Some(generation) = owner.members.generation(worker).filter(|_| unresolved) {
             owner.model_inputs.settle(member, generation);
             let report = if report_cancelled && !owner.closing {
+                let leaving = owner.members.leaving(worker).filter(|_| owner.collaboration.is_none());
+                owner.leaving.extend(leaving.map(|[name, agent]| (name, agent)));
                 owner.members.cancelled_report(worker)?.map(Arc::new)
             } else {
                 None
@@ -346,13 +313,40 @@ impl TeamRun {
         Ok(cancelled)
     }
 
+    /// Closing a worker ends the wait of the reports for the next step of a running lead.
+    fn tell_lead_at_once(&mut self, stamp: &Stamp) -> Result<(), ManagedFault> {
+        let Some(managed) = self.managed.as_mut().filter(|owner| !owner.closing) else {
+            return Ok(());
+        };
+        if let Some(lead) = self.sessions.get_mut(&MemberId::LEAD) {
+            managed.deliver_to_lead(lead, Some(stamp))
+        } else {
+            managed.lead_run.untold = true;
+            Ok(())
+        }
+    }
+
+    /// A call of the lead holds its session. The lead hears about the workers that the call has closed after it.
+    pub(in crate::run_engine::session::team_sessions) fn tell_caller(
+        &mut self,
+        session: &mut JsonSession,
+        stamp: &Stamp,
+    ) -> Result<(), ManagedFault> {
+        if let Some(managed) = &mut self.managed
+            && std::mem::take(&mut managed.lead_run.untold)
+        {
+            managed.deliver_to_lead(session, Some(stamp))?;
+        }
+        Ok(())
+    }
+
     fn publish_closed_worker_wake(&mut self, member: MemberId) -> Result<(), ManagedFault> {
         let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         if owner.closing
             || !owner.automatic_lead
-            || !owner.lead_driven.contains(&member)
+            || !owner.rouses(member)
             || !owner.notices.pending()
-            || owner.lead_driven.iter().any(|id| *id != member && owner.pending(*id))
+            || owner.others_rouse(member)
         {
             return Ok(());
         }
@@ -360,11 +354,14 @@ impl TeamRun {
             .sessions
             .get(&MemberId::LEAD)
             .is_none_or(|lead| lead.active.is_some());
-        if owner.lead_join.active() || lead_active {
-            owner.lead_wake_pending = true;
-        } else {
-            self.wake_lead = true;
+        // A running lead reads the report in this run. When the run fails first, the next one reads it.
+        if lead_active {
+            return Ok(());
         }
+        owner.lead_run.owed = true;
+        // A join tells the observers itself when it wakes the lead.
+        owner.lead_run.report_wake = !owner.lead_join.active();
+        self.wake_lead |= !owner.lead_join.active();
         Ok(())
     }
 }

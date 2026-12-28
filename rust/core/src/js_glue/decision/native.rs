@@ -287,9 +287,18 @@ impl<J: Js> Decision<J> {
 
     fn provider_capture(&self, state: &J::Value, request: &J::Value, headers: J::Value) -> JsResult<J> {
         let js = self.js;
-        let provider = js.get(request, "provider")?;
-        let model = js.get(request, "model")?;
         let kind = js.get(state, "kind")?;
+        let typesafe = self.is_typesafe(&kind);
+        let identifier = |name| {
+            let value = js.get(request, name)?;
+            if typesafe && js.type_of(&value) == Type::String {
+                js.get(request, name)
+            } else {
+                Ok(value)
+            }
+        };
+        let provider = identifier("provider")?;
+        let model = identifier("model")?;
         self.provider_policy(
             &kind,
             "providerTarget",
@@ -299,7 +308,14 @@ impl<J: Js> Decision<J> {
         let input = self.snapshot_input(request.clone(), js.get(&config, "capabilities")?)?;
         let plan = js.record(&[
             ("provider", provider.clone()),
-            ("model", model.clone()),
+            (
+                "model",
+                if typesafe {
+                    js.get(request, "model")?
+                } else {
+                    model.clone()
+                },
+            ),
             ("state", js.get(&input, "state")?),
             ("questions", js.get(&input, "questions")?),
             ("timeoutMs", js.get(&input, "timeoutMs")?),
@@ -307,6 +323,11 @@ impl<J: Js> Decision<J> {
         ])?;
         js.spread(&plan, config)?;
         let value = self.provider_policy(&kind, "providerPlan", plan)?;
+        let (provider, model) = if typesafe {
+            (js.get(request, "provider")?, js.get(request, "model")?)
+        } else {
+            (provider, model)
+        };
         for (key, item) in [
             ("provider", provider),
             ("model", model),

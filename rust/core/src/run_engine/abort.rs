@@ -3,7 +3,7 @@ use super::{AgentRun, Fault, Phase, Reason, Step, report};
 
 impl AgentRun {
     pub fn abort(&mut self) -> Result<Step, Fault> {
-        self.abort_started_model(Step::default(), false)
+        self.abort_started_model(Step::default(), (false, true))
     }
 
     pub(super) fn abort_before_model_dispatch(&mut self) -> Result<Step, Fault> {
@@ -11,22 +11,61 @@ impl AgentRun {
             return Err(Fault::CompletionKind);
         }
         let mut step = Step::default();
-        self.record_hook(report::Status::Aborted);
-        self.finish(&mut step, Reason::Aborted);
+        self.record_hook(report::Status::Aborted, None);
+        step.cut_off_hook = true;
+        self.abort_hook(&mut step);
         Ok(self.publish(step))
     }
 
-    pub(super) fn abort_started_model(&mut self, mut step: Step, model_started: bool) -> Result<Step, Fault> {
+    // Only the turn opening can stop between setup and the first request.
+    pub(super) fn settle_opening(&mut self, performed: bool) {
+        if performed && self.steps == 1 && matches!(self.phase, Phase::BeforeStep(_)) {
+            self.record_hook(report::Status::Success, None);
+            self.pending.clear();
+            self.phase = Phase::Ready;
+        }
+    }
+
+    /// The next request gets no note about an interruption, and no other hook hears about this end.
+    pub(super) fn abort_hook(&mut self, step: &mut Step) {
+        self.finish(step, Reason::Aborted);
+        if let Some(outcome) = &mut step.done {
+            outcome.hook_aborted = true;
+        }
+    }
+
+    /// The host tells whether a model call had started, and whether it had performed its effects.
+    pub(super) fn abort_started_model(
+        &mut self,
+        mut step: Step,
+        (model_started, performed): (bool, bool),
+    ) -> Result<Step, Fault> {
         if matches!(self.phase, Phase::Finished) {
             return Err(Fault::Finished);
         }
-        self.record_hook(report::Status::Aborted);
-        self.abort_clarification(&mut step);
-        self.abort_tools(&mut step)?;
+        self.place_pending_tool(performed);
+        self.deliver_child_hooks(&mut step)?;
+        let counted = self.tallies.hooks.aborted();
+        let in_hook = self.awaits_hook();
+        self.record_hook(report::Status::Aborted, None);
+        self.abort_maintenance_hook();
+        let (in_lifecycle, around) = self.cut_off_lifecycle_hooks(&mut step);
+        if step.done.is_some() {
+            return Ok(self.publish(step));
+        }
+        step.cut_off_hook = around || self.tallies.hooks.aborted() > counted + in_lifecycle;
+        let in_hook = in_hook || around;
+        self.abort_clarification(&mut step, performed);
+        if !self.abort_listening(&mut step)? {
+            return Ok(self.publish(step));
+        }
+        if self.abort_tools(&mut step, performed)? {
+            return Ok(self.publish(step));
+        }
         self.retain_interrupted_model(&mut step, model_started)?;
-        self.record_interruption(&mut step);
-        if self.ending_turn() {
-            self.finish(&mut step, Reason::Aborted);
+        self.abort_retry(&mut step);
+        if in_hook {
+            self.abort_hook(&mut step);
         } else {
             self.consider_terminal(&mut step, Reason::Aborted)?;
         }

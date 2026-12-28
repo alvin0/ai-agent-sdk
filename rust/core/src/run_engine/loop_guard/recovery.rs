@@ -7,6 +7,8 @@ use crate::{
 use serde_json::{Map, Value, json};
 use std::{collections::HashSet, sync::Arc};
 
+const PRIOR: &str = "duplicateOfCallId";
+
 #[derive(Default)]
 pub(super) struct Recovery {
     prior: Option<Arc<Prior>>,
@@ -18,6 +20,11 @@ pub(super) struct Prior {
     raw: String,
     call_id: String,
     result: ToolResult,
+}
+
+/// Whether the run answered a call with the result of an earlier one.
+pub(in crate::run_engine) fn is_reused(meta: Option<&Value>) -> bool {
+    meta.is_some_and(|meta| meta.get("recovered") == Some(&Value::Bool(true)) && meta.get(PRIOR).is_some())
 }
 
 impl Recovery {
@@ -67,7 +74,7 @@ impl Recovery {
             _ => Map::new(),
         };
         meta.insert("recovered".into(), Value::Bool(true));
-        meta.insert("duplicateOfCallId".into(), json!(prior.call_id));
+        meta.insert(PRIOR.into(), json!(prior.call_id));
         Ok(Some(ToolOutcome {
             content: Some(content),
             meta: Some(Value::Object(meta)),

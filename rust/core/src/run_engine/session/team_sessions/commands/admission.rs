@@ -5,6 +5,21 @@ use super::{
 use crate::run_engine::{Fault, RunEvents, session::publication::Publication, wire::WireFault};
 
 impl JsonTeamSessions {
+    pub(super) fn prepare_command(
+        &self,
+        session: &mut JsonSession,
+        command: Command,
+        output: &mut String,
+    ) -> Result<Option<Command>, WireFault> {
+        let Command::Resume { member, input } = command else {
+            return Ok(Some(command));
+        };
+        let prepared = session.prepare_usage(input, |wave| {
+            write_member(output, member, wave.protected_json()?, (None, None))
+        })?;
+        Ok(prepared.continue_value().map(|input| Command::Resume { member, input }))
+    }
+
     pub(super) fn admit_member(
         &mut self,
         command: Command,
@@ -40,8 +55,8 @@ impl JsonTeamSessions {
         let result = match command {
             Command::Start { input, .. } => session.begin_lifecycle(input, queue, emit),
             Command::Resume { input, .. } if input.observation.is_some() => session.apply_observation(input, emit),
-            Command::Resume { input, .. } => session.resume_lifecycle(input, emit),
-            Command::Abort { input, .. } => session.abort_lifecycle(input, emit),
+            Command::Resume { input, .. } => session.resume_member(input, emit),
+            Command::Abort { input, .. } => session.abort_member(input, emit),
             _ => Err(WireFault::Run(Fault::CompletionKind)),
         };
         match result {
@@ -66,6 +81,6 @@ fn record_activity(
         owner.progress_activity(member, stamp);
     }
     if let Some(end) = publication.team_terminal() {
-        owner.timeline.finish(member, end, stamp);
+        owner.run_finished(member, end, stamp);
     }
 }

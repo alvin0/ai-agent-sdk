@@ -11,7 +11,6 @@ it('executes issued rows before synchronous completion and hands off only the re
     complete: completeBatch,
     retireToolTimers() { log.push('retire') },
     projectProgramTools() { log.push('project') },
-    publishDetached() { log.push('detach') },
     perform({ id }: { id: number }) { log.push('issue'); return replies[id - 1] },
     stamp() { log.push('stamp'); return {} },
     publicationScope(tags: string) { log.push(tags); return 'model' },
@@ -20,12 +19,12 @@ it('executes issued rows before synchronous completion and hands off only the re
     modelReport: 'closed',
   } as unknown as RunEffects
   const result = nextSessionCommand({
-    dispatch: 'apply', retireToolTimers: [1], modelToolSlots: [1], detachedAround: { id: 2, actions: [], done: false },
+    dispatch: 'apply', retireToolTimers: [1], modelToolSlots: [1],
     step: { effects: [{ kind: 'pull', id: 1 }, { kind: 'pull', id: 2 }] },
   }, effects)
   expect(result).not.toBeInstanceOf(Promise)
   expect(result).toMatchObject({ kind: 'resume', input: { replies, modelReport: 'closed', providerSequence: 'lease' } })
-  expect(log).toEqual(['retire', 'project', 'detach', 'issue', 'issue', 'stamp', 'failure,model:true,', 'background', 'drain'])
+  expect(log).toEqual(['retire', 'project', 'issue', 'issue', 'stamp', 'failure,model:true,', 'background', 'drain'])
 })
 
 it('keeps abort before the dispatch boundary and waits for model metadata before draining', async () => {
@@ -38,6 +37,7 @@ it('keeps abort before the dispatch boundary and waits for model metadata before
     async interruptedModel() { await Promise.resolve(); log.push('metadata'); return { message: 'stop' } },
     takeObservationReceipt() { log.push('drain') },
     markModelDispatchAbort() { log.push('mark'); return true },
+    marks: {},
   } as unknown as RunEffects
   const pending = nextSessionCommand({ dispatch: 'capability', step: { effects: [{ kind: 'pull', id: 1 }] } }, effects)
   expect(log).toEqual(['stamp'])

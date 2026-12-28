@@ -22,8 +22,8 @@ fn clock<J: Js>(js: J, now: &J::Value, receiver: &J::Value) -> JsResult<J, Value
 
 fn new_backoff<J: Js>(js: J, now: J::Value) -> JsResult<J> {
     let state = Rc::new(std::cell::RefCell::new(json!({"failures": 0, "resumeAt": 0})));
-    js.function(move |[action, _, _]| {
-        let action = js.text(&action).unwrap_or_default();
+    callback::callback_with(js, &now, move |js, now, args| {
+        let action = args.first().and_then(|a| js.text(a)).unwrap_or_default();
         if action == "failures" {
             return effect::decode(js, state.borrow().get("failures").unwrap_or(&Value::Null));
         }
@@ -42,8 +42,13 @@ fn new_backoff<J: Js>(js: J, now: J::Value) -> JsResult<J> {
 
 fn pacing<J: Js>(js: J, now: J::Value) -> JsResult<J> {
     let states = js.new_instance("Map", &[])?;
-    js.function(move |[action, key, has_work]| {
-        let action = js.text(&action).unwrap_or_default();
+    let data = js.record_static(&[("now", now), ("states", states)])?;
+    callback::callback_with(js, &data, |js, data, args| {
+        let [states, now] = js.read_slots(&data, ["states", "now"])?;
+        let mut args = args.iter().cloned();
+        let action = args.next().and_then(|a| js.text(&a)).unwrap_or_default();
+        let key = args.next().unwrap_or_else(|| js.undefined());
+        let has_work = args.next().unwrap_or_else(|| js.undefined());
         let stored = |key: &J::Value| js.call_static(&states, "get", std::slice::from_ref(key));
         match action.as_str() {
             "failing" => js.call_static(&states, "has", &[key]),

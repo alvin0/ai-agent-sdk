@@ -47,7 +47,11 @@ const PUBLICATIONS: &[Publication] = &[
     Publication {
         name: "join",
         packet: "JoinPublication",
-        sinks: &[("timeline", Each, "publish"), ("event", Batch, "publish")],
+        sinks: &[
+            ("timeline", Each, "publish"),
+            ("event", Batch, "publish"),
+            ("mail", Entire, "mail"),
+        ],
     },
 ];
 

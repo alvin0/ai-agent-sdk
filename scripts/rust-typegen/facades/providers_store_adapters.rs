@@ -220,7 +220,6 @@ pub(super) fn copilot_adapter(module: &mut Module) {
             "tokenCache",
             "exchangeMarginMs",
             "githubApiBaseUrl",
-            "models",
             "maxCatalogBytes",
             "maxCatalogModels",
             "maxCatalogChunks",
@@ -348,6 +347,10 @@ pub(in crate::facades) fn capture_options(module: &mut Module, family: &[&str], 
     module.line("    if (Array.isArray(value)) fields[key] = value.map((row: unknown) => row && typeof row === 'object' ? { ...row } : row)");
     module.line("    else if (value && typeof value === 'object') fields[key] = { ...value }");
     module.line("  }");
+    if !family.contains(&"models") {
+        // The Copilot adapter checks presence and reads the catalog separately.
+        module.line("  if ('models' in options) Object.defineProperty(fields, 'models', { enumerable: true, get: () => options.models })");
+    }
     module.line("  return fields");
     module.line("}");
 }

@@ -195,9 +195,11 @@ fn boolean(probability: &Value) -> Value {
 }
 
 fn evidence(kind: &str, answer: &Value, probabilities: Value) -> Value {
-    let mut value = json!({ "type": kind, "probabilities": probabilities, "confidence": get(answer, "confidence"),
-        "probabilitySource": "provider" });
+    let mut value = json!({ "type": kind });
     put(&mut value, kind, get(answer, kind).clone());
+    put(&mut value, "probabilities", probabilities);
+    put(&mut value, "confidence", get(answer, "confidence").clone());
+    put(&mut value, "probabilitySource", json!("provider"));
     value
 }
 

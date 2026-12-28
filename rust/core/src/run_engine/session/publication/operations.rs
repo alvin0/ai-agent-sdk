@@ -4,14 +4,14 @@ use super::{Action, Effect, ProviderContext, Publication, Response, SpanHandle, 
 impl Publication<'_> {
     /// Unobserved workers have no JS response consumer. The coordinator
     /// commits their typed terminal record and supplies awaitWorker later.
-    /// Keep ordinary publications for errors, hooks and detached lifetimes.
+    /// Keep ordinary publications for errors and hooks.
     pub(in crate::run_engine::session) fn member_json(&self, private: bool) -> Result<String, super::WireFault> {
         if private
             && self.response.is_some()
             && self.failure.is_none()
-            && self.detached_around.is_none()
             && !self.events_ready
             && self.events.is_none()
+            && self.hook_failures.is_empty()
             && self.observations.is_empty()
             && self.admission_failure.is_none()
         {
@@ -21,16 +21,21 @@ impl Publication<'_> {
     }
 
     pub(in crate::run_engine::session) fn model_request(&self) -> bool {
-        self.step
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Model { .. } | Effect::CheckpointModel { .. }))
+        self.step.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                Effect::Model { .. } | Effect::CheckpointModel { .. } | Effect::Maintain { .. }
+            )
+        })
     }
 
     pub(in crate::run_engine::session) fn team_terminal(
         &self,
     ) -> Option<super::super::team_sessions::timeline::Terminal> {
-        self.response.as_ref().map(Response::team_terminal)
+        self.response.as_ref().map(Response::team_terminal).or_else(|| {
+            let failure = self.admission_failure.as_ref()?;
+            super::super::team_sessions::timeline::Terminal::refused(&failure.report, failure.aborted)
+        })
     }
 
     pub(in crate::run_engine::session) fn dispatched_model(&self) -> bool {
@@ -78,8 +83,12 @@ impl Publication<'_> {
         ended.map(|response| response.worker_terminal(fault)).or_else(|| {
             let failure = self.admission_failure.as_ref()?;
             Some(super::super::managed_members::WorkerTerminal {
-                reason: crate::run_engine::Reason::Error {
-                    failure: crate::run_engine::ModelFailure::local(failure.code, failure.message.clone()),
+                reason: if failure.aborted {
+                    crate::run_engine::Reason::Aborted
+                } else {
+                    crate::run_engine::Reason::Error {
+                        failure: crate::run_engine::ModelFailure::local(&failure.code, failure.message.clone()),
+                    }
                 },
                 error: None,
                 text: String::new(),

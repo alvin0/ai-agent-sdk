@@ -30,7 +30,8 @@ impl TeamRun {
         let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let worker = super::worker_id(member)?;
         let (busy, limit) = owner.observation_capacity();
-        owner.timeline.start_spawn(member, Some(stamp), true);
+        owner.timeline.start_spawn(member, Some(stamp));
+        owner.announce((member, worker))?;
         let preparing = owner.timeline.preparing_workers();
         owner.timeline.reject_spawn(
             (member, super::super::timeline::SpawnRejection::Setup),
@@ -46,18 +47,23 @@ impl TeamRun {
             .as_mut()
             .ok_or(WireFault::Run(Fault::InvalidConfig))?
             .take_timeline()?;
-        let ManagedFault::Argument { code, message } = error else {
-            return Err(error);
+        let (code, message, argument) = match error {
+            ManagedFault::Argument { code, message } => (code, message, true),
+            ManagedFault::Roster { code, message } => (code, message, false),
+            other => return Err(other),
         };
         Ok(encode(&serde_json::json!({
-            "fault": {"code": code, "message": message, "argument": true},
+            "fault": {"code": code, "message": message, "argument": argument},
             "timeline": timeline,
         }))?)
     }
 
-    pub(in crate::run_engine::session::team_sessions) fn retire_overflow(&mut self) -> Result<(), ManagedFault> {
+    pub(in crate::run_engine::session::team_sessions) fn retire_overflow(
+        &mut self,
+        stamp: &super::Stamp,
+    ) -> Result<(), ManagedFault> {
         let owner = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let overflow = owner.members.retention_overflow(owner.max_retained_workers);
+        let overflow = owner.members.retention_overflow(owner.limits.retained_workers);
         if overflow == 0 {
             return Ok(());
         }
@@ -71,7 +77,13 @@ impl TeamRun {
             })
             .take(overflow)
             .collect::<Result<Vec<_>, _>>()?;
+        if !candidates.is_empty()
+            && let Some(owner) = &mut self.managed
+        {
+            owner.timeline.publish_acceptances();
+        }
         for member in candidates {
+            self.detach_address(member, stamp)?;
             self.detach_worker(member)?;
             self.forget_cancelled(member);
             self.removed.push(member);
@@ -83,6 +95,10 @@ impl TeamRun {
         self.sessions
             .get(&member)
             .is_some_and(|session| session.active.is_some() || session.compaction.is_some())
+            || self
+                .managed
+                .as_ref()
+                .is_some_and(|owner| owner.model_inputs.queued(member))
             || self.waits.targets_member(member)
             || self
                 .direct_controls

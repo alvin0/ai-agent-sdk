@@ -69,6 +69,14 @@ it("preserves the TS 65bdc1d summary request, result and replacement bytes", asy
   } finally { await session.close() }
 })
 
+it("tells the summary the objective of a supplied history, also when nobody read the memory", async () => {
+  const { session, requests } = setup()
+  try {
+    await session.compact()
+    expect(requests[0]?.messages[0]?.source).toEqual({ kind: "app", producer: "agent-task-memory" })
+  } finally { await session.close() }
+})
+
 it("sends one image-free request to the configured summary provider", async () => {
   const { session, requests, history } = setup(true)
   try {
@@ -86,7 +94,7 @@ it("does not publish a checkpoint if cancellation arrives during the summary", a
   const { session, requests, history } = setup(false, controller)
   try {
     const before = history.surface()
-    await expect(session.compact({ signal: controller.signal })).rejects.toMatchObject({ code: "RUNTIME_OPERATION_ABORTED" })
+    await expect(session.compact({ signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" })
     expect(requests).toHaveLength(1)
     expect(history.surface()).toEqual(before)
   } finally { await session.close() }
@@ -115,11 +123,11 @@ it("charges the prepared summary once at the exact UTF-8 request boundary", asyn
   }
 })
 
-it("uses the Rust summary deadline reason when cancelling the adapter", async () => {
+it("cancels the adapter with a timeout error when the summary takes too long", async () => {
   const { session, requests } = setup(false, undefined, undefined, 100)
   try {
     await expect(session.compact()).rejects.toBeDefined()
     expect(requests).toHaveLength(1)
-    expect(requests[0]?.signal?.reason).toMatchObject({ message: "Compaction summary exceeded 100ms" })
+    expect(requests[0]?.signal?.reason).toMatchObject({ name: "TimeoutError", message: "The operation was aborted due to timeout" })
   } finally { await session.close() }
 })

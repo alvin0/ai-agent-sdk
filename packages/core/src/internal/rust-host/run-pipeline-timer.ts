@@ -1,6 +1,6 @@
 import { activeTimer } from "./run-active-timer.ts"
 import { waitForSettlement } from "../../async/index.ts"
-import { executionTeardown, bodyTeardown } from "./run-settlement.ts"
+import { stageTeardown, bodyTeardown } from "./run-settlement.ts"
 import { toolFlow } from "./tool-host-contract.ts"
 import { deferred } from "./executor.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
@@ -12,9 +12,9 @@ export function runPipelineTimer(
   milliseconds: number, parent: AbortSignal, toolName: string, teardownMs: number,
   body?: { pipeline?: true },
 ) {
-  const state = { milliseconds, parent, toolName, teardownMs, body, executionTeardown, bodyTeardown,
+  const state = { milliseconds, parent, toolName, teardownMs, body, stageTeardown, bodyTeardown,
     activeTimer, deferred, runAbortScope, timer: undefined as ReturnType<typeof activeTimer> | undefined, disarm, race,
-    finishTimeout, fire: () => toolFlow("timerFire", state) }
+    stage: "execution", finishTimeout, fire: () => toolFlow("timerFire", state) }
   function disarm() { state.timer!.dispose() }
   const { signal, timer } = toolFlow<{ signal: AbortSignal; timer: ReturnType<typeof activeTimer> }>("timerOpen", state)
   async function race(pending: Promise<unknown>, hold: unknown, wake: Promise<unknown>) {
@@ -27,14 +27,10 @@ export function runPipelineTimer(
   return {
     signal, wait: timer.wait, expired: () => toolFlow<boolean>("timerCheck", state),
     read<T>(invoke: (signal: AbortSignal) => T | Promise<T>,
-      hold?: (reason: unknown) => Promise<unknown> | undefined): Result<T> | Promise<Result<T>> {
+      hold?: (reason: unknown) => Promise<unknown> | undefined,
+      stage = "execution"): Result<T> | Promise<Result<T>> {
+      state.stage = stage
       return toolFlow("timerRead", state, invoke, hold)
-    },
-    watch(stop: (reason: Error) => Promise<unknown> | undefined, settled: () => void,
-      failed: (error: unknown) => void) {
-      const expire = () => toolFlow<void>("timerWatch", state, { stop, settled, failed })
-      toolFlow("timerArm", signal, expire)
-      return () => signal.removeEventListener("abort", expire)
     },
     dispose() { toolFlow("timerDispose", state) },
   }

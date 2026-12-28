@@ -62,10 +62,7 @@ pub(super) fn perform(
     let attempts = batch_refusals::attempted(team, &raw);
     let request = match SpawnBatch::parse(raw, u16::MAX) {
         Ok(request) => request,
-        Err(error) => {
-            team.reject_batch(attempts, super::timeline::SpawnRejection::Invalid, stamp);
-            return Ok(LocalResult::complete(controls::invalid(&error.message())));
-        }
+        Err(error) => return Ok(LocalResult::complete(controls::invalid(&error.message()))),
     };
     let dispatch = request.dispatch;
     let (members, guidance) = match team.spawn_batch_from_model(session, request, stamp) {
@@ -79,7 +76,7 @@ pub(super) fn perform(
         }
         Err(error) => return Err(error),
     };
-    let (batch, budget_ms) = prepare_batch(team, members, guidance)?;
+    let (mut batch, budget_ms) = prepare_batch(team, members, guidance)?;
     match dispatch {
         Dispatch::Push => team.register_push(&batch.members, None)?,
         Dispatch::Join => team.join_workers(&batch.targets(), true),
@@ -97,6 +94,7 @@ pub(super) fn perform(
             continuation,
         }));
     }
+    batch.guidance = batch.guidance.or(team.take_setup_guidance()?);
     match dispatch {
         Dispatch::Push => Ok(LocalResult::complete(team.finish_batch(caller, batch, None)?)),
         Dispatch::Join => join_batch(
@@ -135,6 +133,14 @@ fn prepare_batch(
     let workers = members
         .iter()
         .map(|row| {
+            if let Some((target, error)) = &row.refusal {
+                return Ok(Worker {
+                    target: target.clone(),
+                    status: "failed",
+                    warnings: Vec::new(),
+                    error: Some(crate::team::compact_worker_error(error)),
+                });
+            }
             let (target, status, warnings) = managed.batch_status(row.member)?;
             Ok::<_, ManagedFault>(Worker {
                 target,
@@ -259,7 +265,11 @@ impl TeamRun {
 
 impl Batch {
     pub(super) fn targets(&self) -> Vec<MemberId> {
-        self.members.iter().map(|row| row.member).collect()
+        self.members
+            .iter()
+            .filter(|row| row.refusal.is_none())
+            .map(|row| row.member)
+            .collect()
     }
 
     pub(super) fn set_guidance(&mut self, guidance: Option<&'static str>) {

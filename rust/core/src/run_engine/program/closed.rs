@@ -2,20 +2,28 @@
 use super::result::{self, Publication};
 use crate::{
     agent_loop::program_constants::{self as codes, CLOSED, RESULT_UNAVAILABLE},
-    run_engine::wire::{WireFault, encode},
+    run_engine::wire::{WireFault, decode, encode},
 };
 
 /// Why the port is closed. The host knows whether the program returned.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum Closed {
-    #[cfg(feature = "js-glue")]
     Ended,
     Cancelled,
 }
 
 impl Closed {
+    #[cfg(feature = "js-glue")]
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Ended => "ended",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
     pub(crate) const fn refusal(&self) -> (&'static str, &'static str) {
         let message = match self {
-            #[cfg(feature = "js-glue")]
             Self::Ended => "the program has ended",
             Self::Cancelled => "the program was cancelled",
         };
@@ -31,7 +39,20 @@ pub(crate) const NOTHING_RETAINED: (&str, &str) = (RESULT_UNAVAILABLE, "no retai
 /// The run ended before its program did. The host refuses the later calls of
 /// a program that returned.
 pub(in crate::run_engine) fn cancelled() -> Result<String, WireFault> {
-    let (code, message) = Closed::Cancelled.refusal();
+    refused(Closed::Cancelled)
+}
+
+/// The answer to a child that ends after its run did.
+pub(super) fn left(reply: &super::work::Reply) -> Result<String, WireFault> {
+    refused(reply.closed.unwrap_or(Closed::Cancelled))
+}
+
+pub(in crate::run_engine) fn gone(packet: &str) -> Result<String, WireFault> {
+    left(&decode(packet)?)
+}
+
+fn refused(closed: Closed) -> Result<String, WireFault> {
+    let (code, message) = closed.refusal();
     encode(&Publication::Rejected {
         ok: false,
         code,

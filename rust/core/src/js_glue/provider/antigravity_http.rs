@@ -47,7 +47,14 @@ pub(super) fn task<J: Js>(
     js.set(&plan, "options", &configuration)?;
     let entries = js.call(&js.global_value("Object")?, "entries", &[callbacks])?;
     let callbacks = js.new_instance("Map", &[entries])?;
-    let state = js.array(&[hooks.clone(), fetch, extra])?;
+    let user_info = if operation == "login" {
+        default(js, js.get(&configuration, "userInfoUrl")?, || {
+            Ok(js.string(crate::provider_antigravity::USER_INFO_URL))
+        })?
+    } else {
+        js.undefined()
+    };
+    let state = js.array(&[hooks.clone(), fetch, extra, user_info])?;
     let fetch = callback_with(js, &state, |js, data, args| {
         let input = args.first().cloned().unwrap_or_else(|| js.undefined());
         let init = args.get(1).cloned().unwrap_or_else(|| js.undefined());
@@ -103,7 +110,12 @@ fn fetch_effect<J: Js>(js: J, state: J::Value, input: J::Value, original: J::Val
         let body = js.opt_get(&original, "body")?;
         let headers = js.opt_get(&original, "headers")?;
         let rest = js.object()?;
-        js.copy_except(&rest, &original, &["body", "headers"])?;
+        let method = js.opt_get(&original, "method")?;
+        if js.equal(&method, &js.string("GET")) && js.equal(&input, &js.get(&state, "3")?) {
+            js.copy_except(&rest, &original, &["body", "headers", "method"])?;
+        } else {
+            js.copy_except(&rest, &original, &["body", "headers"])?;
+        }
         let url = js.new_instance("URL", &[input])?;
         let fetch = default(js, js.get(&state, "1")?, || js.global_value("fetch"))?;
         let init = js.object()?;

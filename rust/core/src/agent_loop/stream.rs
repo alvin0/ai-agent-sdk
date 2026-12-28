@@ -259,7 +259,7 @@ pub async fn run(host: &impl Host, signal: &AbortSignal, limits: Limits) -> Resu
 }
 
 pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
-    let input: Value = serde_json::from_str(input)?;
+    let input: Value = crate::js_json_utf16::from_host(input)?;
     match input.get("operation").and_then(Value::as_str) {
         Some("round") => Ok(BridgeTask::new(sync, |host, signal| async move {
             super::round::run(&host, &signal).await

@@ -97,19 +97,30 @@ impl<J: Js> Live<J> {
         for id in js.elements(&self.arg(a, 0))? {
             items.push(self.call("ensureSetup", &[id])?);
         }
-        self.wait(self.join_targets(mode, js.array(&items)?)?, self.arg(a, 1))
+        let deliveries = self.get("deliveries")?;
+        let pending = if items.is_empty() && js.truthy(&js.get_static(&deliveries, "size")?) {
+            // The message of a tool is on its way through the sender of the host.
+            self.all("race", deliveries)?
+        } else {
+            self.join_targets(mode, js.array(&items)?)?
+        };
+        self.wait(pending, self.arg(a, 1))
+    }
+    fn wait_handle(&self, id: J::Value, external: bool, signal: J::Value) -> JsResult<J> {
+        let linked = self.team.js.type_of(&id) == crate::js_glue::Type::String;
+        match (linked, external) {
+            (true, true) => Ok(id),
+            (false, true) => self.name_of(&id),
+            (true, false) => self.method("linked", "whenIdle", &[id, signal]),
+            (false, false) => self.pending(&id),
+        }
     }
     fn control_handles(&self, callback: Option<J::Value>, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         adopt(js, || {
-            let read = if callback.is_some() {
-                Self::name_of
-            } else {
-                Self::pending
-            };
             let mut handles = Vec::new();
             for id in js.elements(&self.arg(a, 0))? {
-                handles.push(read(self, &id)?);
+                handles.push(self.wait_handle(id, callback.is_some(), self.arg(a, 2))?);
             }
             let timing = self.arg(a, 1);
             let signal = self.arg(a, 2);
@@ -189,7 +200,14 @@ impl<J: Js> Live<J> {
     pub(super) fn wait_effect(&self, pending: J::Value, options: J::Value) -> JsResult<J> {
         let js = self.team.js;
         let signal = js.opt_get_static(&options, "signal")?;
-        self.check(&signal)?;
+        if let Err(stopped) = self.check(&signal) {
+            if !js.nullish(&pending) {
+                // Nobody waits for this promise any more, also when it fails.
+                let ignore = self.get("ignore")?;
+                js.call_static(&pending, "then", &[ignore.clone(), ignore])?;
+            }
+            return Err(stopped);
+        }
         let timeout = self.host("waitDeadline", &[options])?;
         if js.is_undefined(&pending) {
             return js.call_static(&js.global_value("Promise")?, "resolve", &[]);

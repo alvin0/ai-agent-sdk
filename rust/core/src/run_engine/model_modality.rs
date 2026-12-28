@@ -1,5 +1,5 @@
 //! Strict input coverage checks precede provider and tool effects.
-use super::{AgentRun, Effect, Fault, Phase, Step};
+use super::{AgentRun, Effect, Fault, Phase, Step, report::Status};
 use crate::model::Message;
 use serde::{Deserialize, Serialize};
 
@@ -46,10 +46,12 @@ impl StrictInput {
 }
 
 impl AgentRun {
-    pub(super) fn validate_modalities_or_start(&mut self, step: &mut Step) -> Result<(), Fault> {
+    pub(super) fn open_turn(&mut self, step: &mut Step) -> Result<(), Fault> {
         let Some(required) = self.strict_input.required(&self.history) else {
-            return self.next_model(step);
+            return self.begin_turn(step);
         };
+        // The turn does not begin with an input that the model cannot read.
+        self.opened.skills = Some(Status::Success);
         self.phase = Phase::ModelInput(required);
         step.effects.push(Effect::ResolveModelInput { id: self.next_id()? });
         Ok(())
@@ -78,6 +80,6 @@ impl AgentRun {
             });
             return Ok(());
         }
-        self.next_model(step)
+        self.begin_turn(step)
     }
 }

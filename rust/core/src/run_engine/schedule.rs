@@ -1,16 +1,17 @@
 //! Translate the ordered tool scheduler into host effect batches.
-mod around;
 mod cancelled;
 mod guards;
 mod launch;
 mod local;
+mod order;
 mod post;
 mod preparation;
+mod settle;
 mod timing;
 use super::{
     AgentRun, BatchCall, Completion, Effect, Fault, Pending, Phase, Reason, SlotId, Step, ToolCall, ToolOutcome,
     ToolPreparation,
-    loop_guard::{Key, Round, Warning},
+    loop_guard::{Round, Warning},
     protocol::{ToolFailure, ToolSettlementOutcome},
     tool_after::PostBatch,
     tool_batch::{Action, Fault as BatchFault, HostValueId, Mode, Preparation, ToolBatch},
@@ -21,6 +22,8 @@ use std::collections::BTreeMap;
 
 pub(super) struct ScheduledTools {
     single: bool,
+    /// Another call can run beside the controls of the team, so the host runs them as well.
+    beside: bool,
     queue: ToolBatch,
     calls: BTreeMap<SlotId, ToolCall>,
     ready_results: BTreeMap<SlotId, ToolSettlementOutcome>,
@@ -34,28 +37,62 @@ pub(super) struct ScheduledTools {
     /// An acknowledged start has already deployed the callback, so later prepare effects can overlap it.
     started: Vec<SlotId>,
     checkpoint: Option<(SlotId, HostValueId)>,
-    around: Option<Box<super::tool_around_wave::Wave>>,
     post_args: BTreeMap<SlotId, HostValueId>,
-    post: Option<(PostBatch, Action, Option<super::failure_span::HostFailure>)>,
+    post: Option<(PostBatch, Action)>,
+    /// The first error that ends the run behind this batch.
+    failure: Option<super::failure_span::BatchEnd>,
+    /// The caller aborted the run. The rest of the batch only ends.
+    aborted: bool,
     pub(super) authorization: Option<(ToolPolicy, Mode)>,
+    /// A call that nobody has heard of yet, because its mode decides when it starts.
+    deferred: Option<order::Deferred>,
+    /// The refusal of a call whose mode the host still decides.
+    refused: Option<ToolOutcome>,
 }
 
 impl ScheduledTools {
+    /// The call that waits for its permission.
+    pub(super) fn waiting_call(&self) -> Option<String> {
+        self.calls.get(&self.waiting_slot()?).map(|call| call.call_id.clone())
+    }
+
+    fn waiting_slot(&self) -> Option<SlotId> {
+        self.authorization.as_ref().map(|(policy, _)| policy.slot())
+    }
+
     pub(super) fn call_named(&self, id: &str) -> Option<&ToolCall> {
         self.calls.values().find(|call| call.call_id == id)
     }
 
-    fn decline(&mut self, slot: SlotId, call: ToolCall, result: ToolOutcome) -> Result<Transition, Fault> {
-        self.calls.insert(slot, call);
+    /// Whether a callback hears of a cancelled call now.
+    fn reviews_cut(&self) -> bool {
+        self.post.as_ref().is_some_and(|(post, _)| post.reviews_cut())
+    }
+
+    fn decline(&mut self, slot: SlotId, mode: Mode, result: ToolOutcome) -> Result<Action, Fault> {
         self.ready_results.insert(slot, result.into());
-        Ok(Transition::Rust(self.queue.prepared(slot, Preparation::Declined)?))
+        Ok(self.queue.prepared(slot, Preparation::Declined { mode })?)
+    }
+
+    fn fail(&mut self, slot: SlotId, mode: Mode, error: ToolFailure) -> Result<Action, Fault> {
+        let result = ToolOutcome {
+            error: Some(error),
+            ..ToolOutcome::default()
+        };
+        self.decline(slot, mode, result)
     }
 }
 
 enum Transition {
-    Host(Effect),
+    Host(Box<Effect>),
     Rust(Action),
     Published,
+}
+
+impl Transition {
+    fn host(effect: Effect) -> Self {
+        Self::Host(Box::new(effect))
+    }
 }
 
 impl From<BatchFault> for Fault {
@@ -72,18 +109,15 @@ impl From<BatchFault> for Fault {
 impl AgentRun {
     pub(super) fn schedule_tools(&mut self, step: &mut Step, calls: Vec<ToolCall>) -> Result<(), Fault> {
         let limit = usize::try_from(self.config.max_parallel).unwrap_or(usize::MAX);
-        let keys = calls
-            .iter()
-            .map(|call| Key::new(call.tool_name.clone(), &call.raw_arguments))
-            .collect();
         self.begin_deep_batch(&calls);
-        let gate = (!self.confirmation_window(), self.work_time_spent());
-        let guard = self.loop_guard.round(keys, gate);
+        let guard = self.guard_batch(&calls);
         let single = calls.len() == 1;
+        let beside = !single && self.runs_beside_controls(&calls);
         let mut queue = ToolBatch::new(calls, limit)?;
         let action = queue.next()?;
         self.phase = Phase::ScheduledTools(Box::new(ScheduledTools {
             single,
+            beside,
             queue,
             calls: BTreeMap::new(),
             ready_results: BTreeMap::new(),
@@ -96,18 +130,21 @@ impl AgentRun {
             guard,
             started: Vec::new(),
             checkpoint: None,
-            around: None,
             post_args: BTreeMap::new(),
             post: None,
+            failure: None,
+            aborted: false,
             authorization: None,
+            deferred: None,
+            refused: None,
         }));
         self.issue_action(step, action)
     }
 
     pub(super) fn continue_tools(&mut self, step: &mut Step, completions: Vec<Completion>) -> Result<(), Fault> {
         let reply = completions.into_iter().next().ok_or(Fault::CompletionCount)?;
-        if matches!(reply, Completion::ToolDeadline { .. }) {
-            return self.continue_pipeline_timeout(step);
+        if let Completion::ToolDeadline { unheard, .. } = reply {
+            return self.continue_pipeline_timeout(step, unheard);
         }
         let action = match (self.pending.as_slice(), reply) {
             ([Pending::ExclusiveProgram(_, slot)], Completion::ToolPrepared { preparation, .. }) => {
@@ -121,12 +158,17 @@ impl AgentRun {
             }
             ([Pending::ToolAfter(_, slot)], Completion::ToolAfter { review, hook, .. }) => {
                 let slot = *slot;
-                if let Some(review) = self.merge_review(step, review, hook)? {
-                    return self.continue_post_batch(step, slot, review);
-                }
-                return Ok(());
+                let review = if self.scheduled()?.reviews_cut() {
+                    self.review_cut_result(review)
+                } else {
+                    self.merge_review(step, review, hook)?
+                };
+                return self.continue_post_batch(step, slot, review);
             }
-            ([Pending::UserInput(_, slot)], Completion::UserInputSettled { answer, .. }) => {
+            ([Pending::UserInput(_, slot)], Completion::UserInputOpened { .. }) => {
+                return self.announce_question(step, *slot);
+            }
+            ([Pending::UserInputWait(_, slot)], Completion::UserInputSettled { answer, .. }) => {
                 return self.receive_clarification(step, *slot, answer);
             }
             ([Pending::ToolErrorRendered(_)], Completion::ToolErrorRendered { text, .. }) => {
@@ -151,10 +193,7 @@ impl AgentRun {
                 scheduled.ready_results.insert(slot, (*result).into());
                 scheduled.queue.started(slot)?
             }
-            ([Pending::ContinueAround(_)], Completion::AroundReceived { receipts, .. }) => {
-                return self.continue_around(step, receipts);
-            }
-            ([Pending::SettleTools(_)], Completion::ToolsSettled { results, .. }) => {
+            ([Pending::SettleTools(..)], Completion::ToolsSettled { results, .. }) => {
                 let Some(next) = self.settle_tools(step, results)? else {
                     return Ok(());
                 };
@@ -192,33 +231,27 @@ impl AgentRun {
         &mut self,
         step: &mut Step,
         slot: SlotId,
-        outcome: Result<(HostValueId, Mode), ToolFailure>,
+        outcome: Result<(HostValueId, Mode), (ToolFailure, Mode)>,
     ) -> Result<(), Fault> {
         let scheduled = self.scheduled()?;
-        let preparation = match outcome {
-            Ok((args, mode)) => Preparation::Allowed { args, mode },
-            Err(error) => {
-                scheduled.ready_results.insert(
-                    slot,
-                    ToolOutcome {
-                        error: Some(error),
-                        ..ToolOutcome::default()
-                    }
-                    .into(),
-                );
-                Preparation::Declined
-            }
+        let action = match outcome {
+            Ok((args, mode)) => scheduled.queue.prepared(slot, Preparation::Allowed { args, mode })?,
+            Err((error, mode)) => scheduled.fail(slot, mode, error)?,
         };
-        let action = scheduled.queue.prepared(slot, preparation)?;
         self.issue_action(step, action)
     }
 
     fn issue_action(&mut self, step: &mut Step, mut action: Action) -> Result<(), Fault> {
         loop {
             let transition = match action {
-                Action::Prepare { .. } if !self.ledger.start_tools(1) => return Ok(()),
+                Action::Prepare { .. } if !self.ledger.start_tools(1) => {
+                    // The refused call leaves concurrent operations without terminal records.
+                    self.ledger.unmatched_tools = Some(self.scheduled()?.started.len());
+                    return Ok(());
+                }
                 Action::Prepare { slot, call } => self.prepare_action(step, slot, call)?,
-                Action::Start { slot, args } => Transition::Host(self.start_tool(slot, args)?),
+                Action::Resume { slot } => self.resume_action(step, slot)?,
+                Action::Start { slot, args } => Transition::host(self.start_tool(slot, args)?),
                 Action::Execute { slot, tool } => {
                     let call = self
                         .scheduled()?
@@ -226,7 +259,7 @@ impl AgentRun {
                         .get(&slot)
                         .cloned()
                         .ok_or(Fault::CompletionOrder)?;
-                    Transition::Host(Effect::ExecuteTool {
+                    Transition::host(Effect::ExecuteTool {
                         id: self.next_id()?,
                         slot,
                         tool,
@@ -235,13 +268,13 @@ impl AgentRun {
                         turn: self.config.turn,
                     })
                 }
-                Action::Local { slot } => self.complete_local_tool(step, slot)?,
+                Action::Local { slot } => self.complete_local_tool(slot)?,
                 Action::Publish { slots } => self.publish_action(step, slots)?,
                 Action::Finished => return self.finish_action(step),
             };
             match transition {
                 Transition::Host(effect) => {
-                    step.effects.push(effect);
+                    step.effects.push(*effect);
                     return Ok(());
                 }
                 Transition::Rust(next) => action = next,
@@ -252,24 +285,34 @@ impl AgentRun {
 
     fn publish_action(&mut self, step: &mut Step, slots: Vec<SlotId>) -> Result<Transition, Fault> {
         let scheduled = self.scheduled()?;
+        // A result that no body has to deliver goes out at once.
+        let ready = slots
+            .first()
+            .is_some_and(|slot| scheduled.ready_results.contains_key(slot));
         scheduled.publishing = slots;
-        if scheduled.around.is_some() {
-            return Ok(Transition::Host(Effect::ContinueAround {
-                id: self.next_id()?,
-                actions: Vec::new(),
-            }));
-        }
         let slots = scheduled.started.clone();
-        if slots.is_empty() {
+        let cut = scheduled.failure.is_some();
+        if slots.is_empty() || ready {
             let Some(next) = self.settle_tools(step, vec![])? else {
                 return Ok(Transition::Published);
             };
             return Ok(Transition::Rust(next));
         }
-        Ok(Transition::Host(Effect::SettleTools {
+        Ok(Transition::host(Effect::SettleTools {
             id: self.next_id()?,
             slots,
+            cut,
         }))
+    }
+
+    /// Lifecycle hooks count a batch hook that has nobody to call. Returns whether one of them
+    /// has stopped the run.
+    pub(in crate::run_engine) fn imply_batch_hook(&mut self, step: &mut Step) -> bool {
+        if self.lifecycle.is_none() {
+            return false;
+        }
+        self.imply_hook(super::observation::hooks::Hook::AfterToolBatch);
+        self.end_stopped_batch(step)
     }
 
     fn finish_action(&mut self, step: &mut Step) -> Result<(), Fault> {
@@ -284,89 +327,29 @@ impl AgentRun {
         let stop = self.loop_guard.after(guard, can_replan);
         self.set_guard_stop(stop);
         self.finish_deep_batch();
-        for warning in warnings.into_iter().chain(cycle) {
-            self.append_advice(step, warning.producer, &warning.message);
-        }
+        self.tool_budget_notice(step);
+        self.budget.warnings = warnings.into_iter().chain(cycle).collect();
         if calls.is_empty() {
-            return self.finish_tool_batch(step, conclusion);
+            return self.leave_quiet_batch(step, conclusion);
         }
-        self.phase = Phase::AfterToolBatch(conclusion);
-        step.effects.push(Effect::AfterToolBatch {
-            id: self.next_id()?,
-            hook: self.issue_result_wave(None),
-            invoke: self.config.hooks.after_tool_batch,
-            calls,
-        });
-        Ok(())
+        self.leave_batch(step, conclusion, calls)
     }
 
-    fn prepare_action(&mut self, step: &mut Step, slot: SlotId, call: ToolCall) -> Result<Transition, Fault> {
-        announce_tool(step, &call, self.config.emit_events);
-        let tool = self.tool_catalog.get(&call.tool_name).copied().filter(|tool| {
-            !self.undisclosed_team_controls || tool.control.is_none_or(crate::team::managed_catalog::Tool::initial)
-        });
-        let checkpoint = self.config.hooks.checkpoint;
-        let policies = self.lifecycle.is_some() || !self.config.tool_policy.is_empty() || self.config.approval_broker;
-        let declined = match self.confirmation_decline(&call.tool_name)? {
-            Some(result) => Some(result),
-            None => self.guard_or_tool_budget(slot, &call, tool)?,
-        };
-        let prepare = self.config.max_tool_calls.is_some();
-        let duration = self.config.max_tool_duration;
-        let exclusive = !checkpoint && !policies && !prepare && tool.is_some_and(|t| !t.budget_exempt);
-        let scheduled = self.scheduled()?;
-        if let Some(result) = declined {
-            return scheduled.decline(slot, call, result);
-        }
-        if tool.is_some_and(|tool| tool.local) {
-            scheduled.calls.insert(slot, call);
-            return Ok(Transition::Rust(scheduled.queue.prepared(slot, Preparation::Local)?));
-        }
-        let Some(super::catalog::Registration {
-            id: tool,
-            classify,
-            awaits_person,
-            timeout,
-            ..
-        }) = tool
-        else {
-            return scheduled.unknown_tool(slot, call);
-        };
-        let duration = duration.filter(|_| !awaits_person);
-        let (timeout, pipeline) = scheduled.set_deadline(slot, (timeout, duration), checkpoint || policies);
-        if !classify && !checkpoint && !policies && !prepare && timeout.is_none() {
-            scheduled.calls.insert(slot, call);
-            return Ok(Transition::Rust(
-                scheduled.queue.prepared(slot, Preparation::Exclusive { tool })?,
-            ));
-        }
-        scheduled.calls.insert(slot, call.clone());
-        let eligible = scheduled.single && exclusive && timeout.is_none() && pipeline.is_none();
-        let id = self.next_id()?;
-        let exclusive_program = eligible
-            && self.owned_signal
-            && self.message_seed.is_some()
-            && self.work_clock.is_none()
-            && !self.observes_tool_results()
-            && self.programs.as_ref().is_some_and(|p| p.registered(&call.tool_name));
-        Ok(Transition::Host(Effect::PrepareTool {
-            exclusive_program,
-            pipeline,
-            id,
-            slot,
-            tool,
-            call,
-            turn: self.config.turn,
-            step: self.steps,
-        }))
-    }
-
-    fn finish_tool_batch(&mut self, step: &mut Step, conclusion: Option<String>) -> Result<(), Fault> {
-        self.emit_step_end(step);
+    pub(super) fn finish_tool_batch(&mut self, step: &mut Step, conclusion: Option<String>) -> Result<(), Fault> {
+        self.close_tool_step(step);
         if let Some(tool_name) = conclusion {
             self.consider_terminal(step, Reason::ConcludedByTool { tool_name })
         } else {
             self.continue_after_tool_budget(step)
+        }
+    }
+
+    /// The warnings look back at the whole step.
+    pub(super) fn close_tool_step(&mut self, step: &mut Step) {
+        self.emit_step_end(step);
+        self.budget.used_tools = true;
+        for warning in std::mem::take(&mut self.budget.warnings) {
+            self.append_advice(step, warning.producer, &warning.message);
         }
     }
 
@@ -382,6 +365,6 @@ impl AgentRun {
             return Err(Fault::CompletionKind);
         };
         let conclusion = conclusion.take();
-        self.finish_tool_batch(step, conclusion)
+        self.leave_tools(step, conclusion)
     }
 }

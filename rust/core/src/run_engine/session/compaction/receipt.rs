@@ -1,5 +1,7 @@
 //! Apply a summary stream receipt or return its terminal report.
-use super::{Fault, JsonSession, MaintenanceReceipt, ModelRecord, Publication, Stamp, WireFault, decode, manual};
+use super::{
+    Fault, JsonSession, MaintenanceReceipt, ModelRecord, Publication, Stamp, WireFault, decode, manual, operation,
+};
 use crate::run_engine::observation::{LeaseReceipt, wave::Replies};
 use serde::Deserialize;
 
@@ -19,16 +21,25 @@ struct Receipt {
     model_report: Option<ModelRecord>,
     estimated_usage: Option<super::super::usage_policy::Reply>,
     terminal: Option<manual::Terminal>,
+    manual: Option<operation::Step>,
     observations: Option<Replies>,
     provider_sequence: Option<LeaseReceipt>,
 }
 
 impl JsonSession {
+    pub(super) fn record_maintenance_receipt(&mut self, receipt: MaintenanceReceipt) {
+        if let Some(active) = &mut self.active {
+            active.compaction_accounting.settle(&receipt);
+            active.run.maintenance_receipt = Some(receipt);
+        }
+    }
+
     fn compaction_observer(&mut self) -> Result<&mut super::super::observe::Run, WireFault> {
-        self.active
-            .as_mut()
-            .and_then(|active| active.observation.as_deref_mut())
-            .ok_or(WireFault::Run(Fault::CompletionOrder))
+        match &mut self.active {
+            Some(active) => active.observation.as_deref_mut(),
+            None => self.operation.as_deref_mut().and_then(operation::Manual::observer),
+        }
+        .ok_or(WireFault::Run(Fault::CompletionOrder))
     }
 
     pub(super) fn close_summary_lease(&mut self, receipt: Option<LeaseReceipt>) -> Result<(), WireFault> {
@@ -62,7 +73,7 @@ impl JsonSession {
     }
 
     fn apply_compaction(&mut self, receipt: Receipt) -> Result<String, WireFault> {
-        if receipt.aborted && receipt.failure.is_none() {
+        if receipt.aborted && receipt.failure.is_none() && receipt.hook.is_none() {
             return Err(WireFault::Run(Fault::CompletionKind));
         }
         if receipt.setting.is_some()
@@ -82,7 +93,7 @@ impl JsonSession {
             }
             return match (receipt.hook, receipt.routing, receipt.prepared, receipt.setting) {
                 (None, None, None, Some(setting)) => setting.admit(),
-                (Some(reply), None, None, None) => self.resume_compact_hook(&receipt.id, reply),
+                (Some(reply), None, None, None) => self.resume_compact_hook(&receipt.id, reply, receipt.aborted),
                 (None, Some(routing), None, None) => routing.resolve(),
                 (None, None, Some(prepared), None) => self.admit_prepared(&receipt.id, prepared),
                 _ => Err(WireFault::Run(Fault::CompletionKind)),
@@ -92,7 +103,10 @@ impl JsonSession {
     }
 
     fn commit_summary_receipt(&mut self, receipt: Receipt) -> Result<String, WireFault> {
-        if let Some(terminal) = &receipt.terminal {
+        if let Some(step) = receipt.manual {
+            return self.step_operation((&receipt.id, &receipt.stamp), step);
+        }
+        if let Some(terminal) = receipt.terminal {
             if receipt.batch.is_some()
                 || receipt.failure.is_some()
                 || receipt.estimated_usage.is_some()
@@ -101,7 +115,12 @@ impl JsonSession {
             {
                 return Err(WireFault::Run(Fault::CompletionKind));
             }
-            return self.manual_terminal((&receipt.id, &receipt.stamp), terminal, receipt.model_report.as_slice());
+            return self.manual_terminal(manual::Finished {
+                id: receipt.id,
+                ended: receipt.stamp,
+                terminal,
+                calls: receipt.model_report.into_iter().collect(),
+            });
         }
         if let Some(replies) = receipt.observations {
             if receipt.batch.is_some()
@@ -121,7 +140,7 @@ impl JsonSession {
 
     fn submit_summary(&mut self, receipt: Receipt) -> Result<String, WireFault> {
         let active = self.compaction.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        if active.attempt.id != receipt.id || active.generation != self.log.generation() {
+        if active.attempt.id != receipt.id || active.generation != self.log.caller_generation()? {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
         let Receipt {
@@ -129,7 +148,6 @@ impl JsonSession {
             stamp,
             batch,
             failure,
-            aborted,
             model_report,
             estimated_usage,
             provider_sequence,
@@ -143,17 +161,13 @@ impl JsonSession {
         }
         match (batch, failure) {
             (None, Some(message)) => {
-                let message = if aborted {
-                    "Compaction was aborted".to_owned()
-                } else {
-                    message
-                };
                 self.close_summary_lease(provider_sequence)?;
                 let active = self.compaction.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
                 let notice = active.attempt.failed(&message);
                 self.compaction_failed(id, stamp.at.clone(), message)?;
                 self.record_maintenance_receipt(MaintenanceReceipt::Failed);
-                self.record_summary_call(active.pending_usage.or(model_report));
+                self.count_failed_summary(active.pending_usage.or(model_report));
+                self.report_failed_summary();
                 self.publish_maintenance(&Publication::Cancelled, notice, &stamp)
             }
             (Some(batch), None) => self.accept_summary_batch(&stamp, (batch.get(), model_report, provider_sequence)),

@@ -13,6 +13,7 @@ impl CompositionQueue {
 
     #[wasm_bindgen(constructor)]
     pub fn new(limits: &str, retain: bool) -> Result<CompositionQueue, JsError> {
+        crate::heap::prepare(0);
         Queue::new_json(limits, retain).map(Self).map_err(crate::binding_error)
     }
 

@@ -1,5 +1,7 @@
 # Callback parity of the Rust engine
 
+> The later and wider comparison with the published 0.1.19 is in [upgrade-check-0.1.19.md](upgrade-check-0.1.19.md). It made some rows equal that stood here before, and they are gone from the tables. The numbers under [Result](#result) are from int56 and int57. Where the two documents differ, the upgrade check holds. This document stays the reference for unusual values in callbacks and for managed teams.
+
 User callbacks can return or throw any value: an instance of a class, a promise that rejects with a string, a proxy that nobody can read. int56 and int57 compare what the Rust engine does with such values, with the options of a run and with the ways a model call can end, against the published TypeScript (`65bdc1d`).
 
 ## How it was checked
@@ -37,36 +39,26 @@ No case hangs, and a session accepts the next run and closes after every case.
 
 ## Another outcome
 
-These 12 cases are accepted as known differences (2026-12-24, see [STATUS.md](STATUS.md#decisions)).
+The generator found 12 cases. They were accepted as known differences on 2026-12-24, see [STATUS.md](STATUS.md#decisions). int61 made four kinds equal: a chunk of a model adapter with a getter that throws, a chunk that is `undefined` or `null`, an `around` hook that throws a revoked proxy, and a `beforeStep` hook of a worker that rejects without a reason.
 
 | Case | TypeScript | Rust |
 |---|---|---|
 | `meta` of a tool is a `Date` | the run completes with the text of the date | the run fails: `meta` must be an object. An object that contains a `Date` works |
-| A model adapter yields `undefined` or `null` | the run rejects with a `TypeError` | the run ends with the reason `error` and the code `INVALID_MODEL_STREAM` |
-| A chunk of a model adapter has a getter that throws | the run ends with the reason `error` | the run rejects with the thrown error |
-| An outer `around` hook, or `parse` of a tool that a program calls, throws a revoked proxy | the run rejects | the model reads a failed tool result |
+| `parse` of a tool that a program calls throws a revoked proxy | the run rejects | the model reads a failed tool result |
 | The user input broker answers with a value that JSON cannot hold | the run rejects with `LEDGER_LIMIT_EXCEEDED` | the model reads a failed tool result |
-| The `beforeStep` hook of a worker rejects without a reason | the worker counts as completed, with `succeeded: false` | the worker counts as failed, with an error text |
 
 ## Same outcome, other details
 
 | Case | TypeScript | Rust |
 |---|---|---|
-| A hook, an interceptor or the approval broker ends the run during a tool call | the span of the call stays open | the span ends as `aborted` |
-| A lifecycle hook stops the run, or a callback gives an invalid reply | in some cases the span of the call ends as `error`, and no `turn-end` or `agent-end` follows | the span ends as `aborted`, and both events follow |
-| A lifecycle hook adds a system message to a prompt or a tool call | the message comes before `agent-start` or `tool-call` | the message comes after it |
 | `rewritesArguments` or `parse` of a tool throws a value that nobody can read | no `tool-call` event | the event is sent before the error |
-| A broker throws, or gives no promise | no `user-input-request` or `approval-request` event | the event is sent before the call |
+| A model adapter yields `undefined` or `null` | the span of the model call stays open | it ends as `aborted` |
+| An `around` hook throws a revoked proxy | no `tool-result` event before the error of the run | the event is sent |
+| The user input broker throws | no `user-input-request` event | the event is sent before the call |
 | The approval broker answers without a promise | the text of the failed `.catch` call | a valid answer counts. Any other value gives `INVALID_APPROVAL_DECISION` |
-| An inner `around` hook returns a malformed result | an outer hook sees the value, and the check fails after it | the check comes first, so an outer hook can recover |
-| A tool result has fields that the contract does not name, for example `error.extra` | the fields stay on the result | the fields are dropped |
-| A failed result of an `around` hook has its own content | the content stays | the model reads `[code] message` |
 | `meta` or `value` holds `undefined`, `NaN` or an object with `toJSON` | the event shows the value itself, the history its JSON form | both show the JSON form |
-| `spillStore.save` returns an object without a locator | the text says that "undefined bytes" are saved | the output counts as not saved |
-| `validateOutput` throws | the span of the model call ends as `error` | it ends as `success`, because the model call itself was correct |
 | A callback throws `undefined` | "runTurn ended without a turn-end event" | "undefined" |
 | A field of a reply has a wrong type, or a history message has a wrong shape | the text of the JavaScript operation that failed, with minified names | a text that says which type was expected, or names the field. It never repeats the value |
-| `report.operationCounts.hook` with `lifecycleHooks` | also counts the internal adapters of the SDK | counts the hooks of the user |
 
 ## Reads
 
@@ -96,23 +88,12 @@ These differences remain:
 |---|---|---|
 | An option has a wrong type | in some cases accepted until the first use, otherwise the text of the JavaScript operation that failed | refused, accepted or named with another text |
 | `tools` of a session is an array-like object without an iterator, or `contextSections` is an iterator | `contextSections` with a `map` method of its own is accepted | refused with a `TypeError`, equal on native and WASM. Every iterable of tools works since int59 |
-| `lifecycleHooks: null` for a session | the first run rejects | `createSession` throws a `TypeError` |
-| `compact` with options that are no object, for example `1` | the options are ignored | `compact` rejects with a `TypeError` |
-| `eventBufferLimits.maxBytes` below 1,500 bytes, and `run` instead of `stream` | the run rejects with `LEDGER_LIMIT_EXCEEDED` | the run completes, because `run` keeps no events. `stream` checks the limit as before |
+| `lifecycleHooks: null` for a session | the first run rejects with an `AgentRunError` | the first run rejects with a `TypeError` |
 | `maxSerializedBytes` of the ledger | the exact size | an estimate that is close to it, so the run can stop one step earlier or later |
-| A run stops at `maxToolCalls` | the report counts the turn as `aborted`, and running parallel calls as `unknown` | the report counts the turn as `error` and leaves these calls out. The same calls run, and the error is the same |
-| A model response over 16 MiB | the run ends with `LEDGER_LIMIT_EXCEEDED` | the run ends with `AGENT_RUN_FAILED` |
-| A model adapter throws an error with the code `ABORTED`, but nobody aborted the run | one error row in the report | one more row with the code `ABORTED` |
 | A usage chunk is invalid and only partly readable | the call record keeps the readable part | the call record has no usage |
-| A direct call of an adapter outside a run | the context has `observation`, `scope` and a default `resource` | these keys are missing |
 | A run that is refused while a program or an asynchronous child still works | rejects at once | waits for the child, then rejects |
-| The run after a refused run | the hooks get `SessionEnd` and a new `SessionStart` | the session goes on, and the hooks get neither |
-| Tool calls that a refused run leaves open, as the next run sees them | "the call was cancelled", in the order of the calls, with the notes about repeated calls and the interrupted request | "the previous tool call was interrupted before a result was recorded", before the other results, without these notes |
-| The observer of a run gets `agent-start` | before the first model request, so an input that it injects is part of this request | after the first request has started, so the input is part of the next request |
-| An iterable of `tools` | each tool is checked before the next one is read | the iterable is read to its end first, so an iterable without an end does not return |
 | `operationCounts` of a refused program | the exact count | another count |
 | A program starts a second call while one runs | the refusal of the second call comes first | it comes after the result of the first call |
-| An `around` hook returns a result with values that JSON cannot hold | the next hook sees the values | the next hook sees their JSON form |
 
 ## Options that are objects of a class
 
@@ -123,38 +104,70 @@ An option can be an object of a class. Its methods and accessors are then on the
 - `beforeStep`, a lifecycle handler, `onWorkerEvent` and the worker factories get the object of the caller as `this`. Before, a hook such as `beforeStep() { this.count++ }` failed, because `this` was a frozen copy.
 - A role of a team, and its `team` options, can have fields that the SDK does not know. Before, the team refused them.
 
-`class-options.spec.ts`, `team-observers.spec.ts` and `team-wakes.spec.ts` hold these rules, and pass on the TypeScript sources too. Three differences are left:
-
-- A chunk of a model adapter needs its fields as own properties.
-- `leadSessionOptions` of a team needs `hooks` as an own property. TypeScript also reads an accessor of a class.
-- `workerSessionOptions.hooks` can be an object of a class. TypeScript copies the object and loses its methods, so it calls no hook of the workers.
+`class-options.spec.ts`, `team-observers.spec.ts` and `team-wakes.spec.ts` hold these rules, and pass on the TypeScript sources too.
 
 ## Teams
 
-The comparison of team workers also showed differences that int56 did not make. They are the same in int32y, the base of the migration. The rows marked **fixed** are equal since int56, or since the step that the row names. The others are open.
+Reviews of managed teams found differences that the generator can't produce. Most of them are as old as int32y, the base of the migration. int60 and int61 compare managed teams with TypeScript in scripts that run the same story on both sides and compare the model requests, the results, the events and the errors. The last of these scripts makes up random stories on a virtual clock. Of its last 3,400 stories 117 differ, and each of them belongs to a row of this table.
+
+### What still differs
 
 | Case | TypeScript | Rust |
 |---|---|---|
-| The setup of a worker fails, for example because `workerSessionOptionsFactory` throws | the worker leaves the team, and its name is free | **fixed:** the same. Until int55 the worker stayed as `failed`, and a second `spawn` with its name was refused |
-| A worker gets two tools with one name | the last tool wins | **fixed:** the same. Until int55 the setup failed with `DUPLICATE_TOOL` |
-| A worker of `spawn_agents` with `join: true` waits in the queue, and its setup fails | the coverage lists it under `failed` | **fixed:** the same. Until int55 the coverage listed it only under `deficit` |
-| Somebody closes a worker while the lead's `spawn_agent` call waits for its setup | `closeWorker` rejects with "unknown managed worker" | **fixed:** the worker closes, and the call of the lead ends with "worker setup cancelled". Until int55 the lead's run did not end |
-| The lead waits for a worker that is in the queue or in its setup, sends it input or closes it | `unknown worker` | the call works. If the setup fails, a wait ends without a result for that worker |
-| A worker ends while others are in the queue | the lead reads "All workers settled — synthesize now" | the lead reads the names of the remaining workers |
-| The team is disposed during a run of the lead | the run rejects with "managed agent team disposed" | the run rejects with "Agent session closed" |
-| Order of the team events of a spawn | `spawn-requested`, `member-attached`, `message-accepted`, `member-started`, `spawn-accepted` | `member-attached`, `message-accepted`, `spawn-requested`, `spawn-accepted`, `member-started` |
-| Events of a failed setup | `spawn-requested`, `spawn-rejected`, `spawn-failed`, `slot-released` | also `member-attached` and `message-accepted` before them, and `worker-settled` |
-| `member-attached` of the lead, and `member-closed` when a team is disposed | sent | not sent |
-| A run that the team starts itself, because a message reached an idle member or a worker reported | only `team.onAgentEvent` gets its events, between `member-run-start` and `member-run-end`, `member-run-error` or `member-run-cancelled` | **fixed in int59:** the same. Until int58 the lead's `onEvent` or `onWorkerEvent` got the events too, so an application saw them twice, and the lead and the workers had no `member-run` events |
-| `team.operationTimeoutMs` for such a run | cancels the run. A run of the lead that waits for it returns the last answer | **fixed in int59:** the same. Until int58 the option had no effect here, and a model that never answered kept the team busy for ever |
-| `model`, `outputFormat` and other options of `team.run` | hold for the first run of the lead | **fixed in int59:** the same. Until int58 the later runs of the lead got them too |
-| `team.cancel` of the lead or of an attached session during such a run | returns after the run has ended | **fixed in int59:** the same. Until int58 it returned earlier, and the next `team.run` was refused |
-| A message run of a worker is cancelled | the lead reads nothing | **fixed in int59:** the same. Until int58 the lead started a run for the report. One difference stays: `workers()` shows the worker as `failed`, TypeScript keeps its last status |
-| `team.steer`, then `team.run` in the same tick | the new run also reads the message | **fixed in int59:** the same. Until int58 `team.run` was refused |
-| A listener of `member-run-start` starts a run of the same lead | its run goes on | both runs are refused |
-| The lead's next run and the last events of the worker that caused it | the events of the worker come first | `member-run-start` of the lead can come before the last event of the worker |
-| `members()` and `member-attached` | local members have `protocol: "in-process"`, the lead has the `outcome` of its last run, and the lead stays in the list after `dispose` | no `protocol`, no `outcome` for the lead, and an empty list after `dispose`. A new worker is `pending` in its event, not `idle` |
-| `workers()` while the setup of a worker runs | does not contain the worker | contains it as `running` |
-| Two workers end in the same moment, one with an error | the lead reads the failed one first | the lead can read the other one first |
-| `get_agent_result` and the tools of the legacy surface | indented JSON, with `"protocol": "in-process"` | compact JSON without `protocol`, and another order of the keys |
+| Order of what happens at the same time: the next model request of the lead and the start of its new worker, the report of a worker and the end event of its run, two members that work in parallel | fixed by the promises of the implementation | the same events and requests, sometimes in another order |
+| A call about a worker that the same reply starts, when a factory makes the worker | "unknown A2A member", "unknown worker" or "unknown dependency" | the call waits for the worker and works |
+| A message to a worker in the same reply that starts it | a request of its own | part of the first request |
+| A worker that has reported and works again | the notice does not name it under `remaining`, and can say "All workers settled" | the notice names it |
+| The host wakes a worker at the end of its task while a `send_input` waits | the lead never reads the result of the run in between | the lead reads it |
+| The last report of a team | the lead can run twice for it | the lead runs once |
+| A batch or a message that goes over `team.maxMembers` | the coverage can list a queued worker under `failed`. A refused message stays in the inbox of the worker | the worker counts as `pending`, and the message is dropped |
+| A team call with wrong arguments beside other calls | runs alone | runs beside them |
+| `whenQuiet()` after a failed run of the lead | rejects at once | can reject only after the next run |
+| A report about a worker that is closed in the same moment, because the run of the lead failed or the team ends | `notice-delivered` with `injection` | with `mailbox`, and one more `message-accepted` |
+| `busy` and `preparing` of `spawn-rejected` when two spawns overlap | the first worker counts as `busy` | it can still count as `preparing`. The sum is the same |
+| `SessionEnd` of the lead when a team is disposed during a run | before the run rejects | after it |
+| `detach()` of a finished worker, `toolsFor()` after `dispose`, or a name that is not in the team | accepted, or an error text | in part refused, or another error text |
+| `workerFactory` or `workerSessionOptionsFactory` answers a queued worker with a promise that is already resolved | a busy lead can read the worker under `remaining` | the notice does not name it yet |
+| `run` ends with an abort while a worker answers a later message | the worker leaves `members()` shortly after the error | it has left when the error arrives |
+| `team.team.dispose()` instead of `dispose()` of the managed team | clears the list of members, and the workers go on | ends the managed team too |
+| A message to a team that is disposed | an error text | another error text |
+| `sendMessage` without a request (`undefined`) | the text of the JavaScript operation that failed | another error text |
+| A shared team with its own `sendMessage` passes on a changed copy of a report | the report waits for the next run of the lead | the team starts a run of the lead for it |
+| A lead with a `beforeStep` hook in a shared team with its own `sendMessage` | reads a report before its next request | reads it at the end of its turn |
+| `onWorkerEvent` sends a message to the worker at `turn-end` or `agent-end` of its run | a lead that waits for the worker gets both results together | the lead gets the first result, and a report about the second one, so it can make one more request |
+| The `onTurnEnd` hook of the lead returns a wrong message while a report arrives | the timeline has `lead-woken` before the error | the timeline has only the error |
+| `dispose` while the lead answers a message, and a call of `whenQuiet` waits | `whenQuiet` never returns, and the run has no end event | `whenQuiet` returns, and observers get `member-run-cancelled` |
 | Worker options with a wrong type, for example `history: "x"` or `interceptors: [null]` | in some cases accepted until the first run, otherwise a `TypeError` | in some cases refused earlier or accepted, with another text |
+
+### What int60 made equal
+
+- **Who is in the team.** A worker that waits in the queue or for its setup is not in `workers()` or `members()`, and no tool and no method can address it. Observers get `member-attached` and the message with its task when it joins. A failed setup shows only the attempt.
+- **What the lead reads.** The names of the workers that are still at work, reports in the order of TypeScript when two workers end together, a report about each cancelled worker, the coverage of a batch in the last request, and the texts of the tools of the legacy surface.
+- **How a run of a worker counts.** The task, an input of the lead and a message have three different rules for a run that fails, stops at the token limit or gives no text. The events of a run that a message started carry its response.
+- **When the lead fails.** The failure of a run that the team started stays until the next good run, and the lead goes on with the other workers.
+- **When the lead yields.** Also after a run that ends at the token limit, with a tool that concludes the turn, or with an error that the provider returns.
+- **Model calls.** Some teams made one more call for the lead or a worker than TypeScript.
+- **Abort in a hook.** A hook that ends the run gets the same time for its clean-up, and the run gives the same error.
+- **`dispose` during a run.** The caller gets the reason of the `dispose`. Before, a run that waited for its workers returned the answer of the lead as if the work were done.
+- **A listener of `member-run-start`** can start a run of the same lead. Before, both runs were refused.
+- **Consumers that react to an event.** A consumer of `stream`, `onEvent`, `onAgentEvent` or `onWorkerEvent` can add input or stop the run, and this counts before the run goes on. Before, the reaction could come one request too late, and a tool could still run after an abort. The run never waits for a slow consumer.
+- **Input at the end of a turn.** A message that arrives during the last answer of a `deep` agent, or while a stop hook works, is read in the same turn. Before, the run skipped a hook or made one more model call.
+- **Waiting for a report.** The lead does not write its final answer while a report is still on its way to it.
+- **A shared team with its own `sendMessage` or `cancel`.** Every message of the team goes through it. An error, a promise that stays open and a `cancel` that never returns have the same effect as in TypeScript.
+- **`team.cancel` of a worker** stops only a run that a message started. Before, it also stopped the task of the worker.
+- **Checks and errors of `sendMessage`, `collaboration.send` and `cancel`.** The same calls are refused, with the same error.
+- **Views.** `members()` has `protocol`, the `outcome` of the lead, and the last members after `dispose`. A cancelled message run keeps the last status of its worker.
+
+int61 made the rest equal: the faults are listed under "Managed teams" in the [upgrade check](upgrade-check-0.1.19.md#faults-that-were-found-and-fixed).
+
+These specs hold the rules, and pass on the TypeScript sources too: `upgrade-team`, `upgrade-team-replies`, `upgrade-team-reports`, `upgrade-team-limits`, `upgrade-team-factory`, `team-delivery`, `team-outcomes`, `team-queue`, `team-dispose`, `team-roster`, `team-collaboration-flow`, `team-custom-delivery`, `team-lead-input`, `turn-end-input`, `stream-reactions`, `hook-abort` and `run-team-setup-failure`.
+
+### What int56 to int59 made equal
+
+- A worker whose setup fails leaves the team, and its name is free. The coverage of a batch lists it under `failed`.
+- A worker can get two tools with one name. The last one wins.
+- Only `team.onAgentEvent` gets the events of a run that the team starts itself, between `member-run-start` and the event of its end.
+- `team.operationTimeoutMs` cancels such a run.
+- `model`, `outputFormat` and the other options of `team.run` hold only for the first run of the lead.
+- `team.cancel` returns after the run has ended.
+- `team.run` in the same tick as `team.steer` also reads the steered message.

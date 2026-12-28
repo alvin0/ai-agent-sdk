@@ -12,12 +12,24 @@ pub(super) struct WakeId(u32);
 #[derive(Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub(super) enum Step {
-    WaitForMembers { members: Vec<MemberId> },
+    WaitForMembers {
+        members: Vec<MemberId>,
+    },
     WaitForLead,
-    Wake { id: WakeId, add_synthesis_input: bool },
+    Wake {
+        id: WakeId,
+        add_synthesis_input: bool,
+    },
     Finished,
-    Failed { message: String },
-    Exhausted { used: u8, limit: u8 },
+    /// The team was disposed while a caller waited for it.
+    Closed,
+    Failed {
+        message: String,
+    },
+    Exhausted {
+        used: u8,
+        limit: u8,
+    },
 }
 
 pub(super) struct Facts {

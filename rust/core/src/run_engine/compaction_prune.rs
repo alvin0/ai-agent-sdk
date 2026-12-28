@@ -3,6 +3,7 @@ use super::{
     Fault, HistoryEvent,
     history_log::Write,
     history_surface::{Operation, Replacement, Sequence},
+    message_id::message_id,
 };
 use crate::{js_json_utf16, memory::plan_compaction_prune, model::Message};
 use serde_json::Value;
@@ -19,6 +20,7 @@ pub(super) fn prune(
         call_id,
         message,
         result,
+        undefined_fields,
     } = event
     else {
         return Ok(None);
@@ -38,7 +40,7 @@ pub(super) fn prune(
     rewrite(body, windows)?;
     body.extra.insert(
         "id".into(),
-        Value::String(format!("{compaction_id}:pruned:{}", sequence.value())),
+        Value::String(message_id(compaction_id, &format!("pruned:{}", sequence.value()))),
     );
     Ok(Some([
         Write {
@@ -55,6 +57,7 @@ pub(super) fn prune(
                 call_id: call_id.clone(),
                 message,
                 result: result.clone(),
+                undefined_fields: undefined_fields.clone(),
             },
             surface_op: Operation::Replace(
                 Replacement::explicit(vec![sequence]).map_err(|_| Fault::InvalidHistorySnapshot)?,

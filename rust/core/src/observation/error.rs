@@ -2,7 +2,7 @@ use crate::js_json_utf16::{text_size, truncate};
 use serde_json::{Map, Value, json};
 
 /// Shape diagnostic facts after the host has contained getters and rendered the message.
-pub(super) fn record(input: &Value) -> Value {
+pub(crate) fn record(input: &Value) -> Value {
     let kind = input.get("kind").and_then(Value::as_str).unwrap_or_default();
     let name = input.get("name").and_then(Value::as_str).unwrap_or_default();
     let error_type = match kind {

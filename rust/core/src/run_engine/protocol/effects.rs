@@ -121,6 +121,9 @@ pub enum Effect {
         args: HostValueId,
         policies: Vec<PolicyId>,
         result: Box<ToolResult>,
+        /// The call was cancelled. The callbacks hear of it, and nobody reads their answer.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        cut: bool,
     },
     UserInput {
         id: EffectId,
@@ -128,6 +131,11 @@ pub enum Effect {
         request: Box<engine::deep::clarification::Request>,
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u32>,
+    },
+    /// Wait for the answer to the question that the broker has.
+    UserInputWait {
+        id: EffectId,
+        slot: SlotId,
     },
     RenderToolError {
         id: EffectId,
@@ -160,22 +168,31 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         deadline: Option<engine::tool_deadline::ToolDeadline>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        around: Option<engine::tool_around_wave::Start>,
+        around: Option<Vec<engine::authorization::PolicyId>>,
         action: Launch,
         step: u32,
         turn: u32,
     },
-    ContinueAround {
-        id: EffectId,
-        actions: Vec<engine::tool_around_wave::Action>,
-    },
     SettleTools {
         id: EffectId,
         slots: Vec<SlotId>,
+        /// An error ends the batch, so the calls have to stop.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        cut: bool,
     },
     ValidateOutput {
         id: EffectId,
         text: String,
+    },
+    /// Ask the caller for the instruction that lets the model confirm an answer.
+    FinalPrompt {
+        id: EffectId,
+        #[serde(flatten)]
+        proposed: super::outcome::Proposed,
+    },
+    /// Ask the caller whether the answer is confirmed.
+    FinalConfirmed {
+        id: EffectId,
     },
     BeforeStep {
         id: EffectId,
@@ -203,11 +220,21 @@ pub enum Effect {
         hook: engine::TerminalHook,
         can_continue: bool,
     },
+    /// The consumer of the events reacts, or lets the run go on.
+    Listen {
+        id: EffectId,
+    },
     AfterToolBatch {
         id: EffectId,
+        /// An abort cut off the batch. The hook still hears about it.
+        #[serde(skip)]
+        late: bool,
         invoke: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         hook: Option<engine::lifecycle_hooks::dispatch::Wave>,
+        /// The place of the batch in the run, for the lifecycle hooks.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        position: Option<engine::lifecycle_hooks::results::Position>,
         calls: Vec<BatchCall>,
     },
     ExecuteTool {

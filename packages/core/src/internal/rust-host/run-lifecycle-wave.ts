@@ -7,6 +7,7 @@ import type { HookBaseInput, HookEventName, HookRegistration } from "../../agent
 import { effectReceipt } from "./run-effect-binding.ts"
 import { performWire } from "./host-executor.ts"
 import { timedScope } from "./run-abort-scope.ts"
+import { runStamp } from "./run-model-io.ts"
 
 export type Payload = Omit<HookBaseInput, "hookEventName" | "signal"> & Record<string, unknown>
 
@@ -23,7 +24,7 @@ type Parameters = {
 type CapturedRegistration = HookRegistration<HookEventName>
 
 type HookCapture = readonly [
-  HookEventName, CapturedRegistration["onFailure"], unknown, unknown, number | undefined,
+  HookEventName, CapturedRegistration["onFailure"], unknown, unknown, number | undefined, string | null,
 ]
 
 type Registration = { callbacks: CapturedRegistration[]; metadata: HookCapture[] }
@@ -46,5 +47,5 @@ export function lifecycleInstance({ callbacks, metadata }: Registration) {
 export function performLifecycleWave(
   callbacks: readonly CapturedRegistration[], parameters: Parameters,
 ): Accepted | Promise<Accepted> {
-  return effectReceipt("wave", callbacks, parameters, performWire, { timedScope })
+  return effectReceipt("wave", callbacks, parameters, performWire, { timedScope, runStamp })
 }

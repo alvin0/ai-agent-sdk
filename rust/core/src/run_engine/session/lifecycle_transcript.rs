@@ -53,6 +53,10 @@ impl JsonSession {
             && self.memory_policy.is_some_and(|policy| policy.auto_capture_objective)
         {
             let snapshot = self.log.snapshot();
+            if let Some(owner) = self.config.caller_memory {
+                let original = snapshot.message_ancestry(sequence).collect::<Vec<_>>();
+                return crate::run_engine::store_call::call(owner, "rewriteCapturedObjective", &(original, message));
+            }
             memory.write(|memory| {
                 memory
                     .rewrite_objective(snapshot.message_ancestry(sequence), message, at)

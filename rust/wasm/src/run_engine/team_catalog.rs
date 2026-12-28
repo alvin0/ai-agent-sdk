@@ -32,9 +32,10 @@ impl TeamSessionEngine {
         self.0.has_member(member).map_err(error)
     }
 
-    #[wasm_bindgen(js_name = finishDirectDelivery)]
-    pub fn finish_direct_delivery(&self, packet: &str) -> Result<String, JsError> {
-        self.0.update(|team| team.finish_direct_delivery(packet)).map_err(error)
+    #[wasm_bindgen(js_name = stageStart)]
+    pub fn stage_start(&self, packet: &str) -> Result<String, JsError> {
+        crate::heap::prepare(packet.len());
+        self.0.update(|team| team.stage_start(packet)).map_err(error)
     }
 
     #[wasm_bindgen(js_name = teamMemory)]

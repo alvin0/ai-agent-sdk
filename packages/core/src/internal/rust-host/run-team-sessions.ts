@@ -80,14 +80,22 @@ export function teamSessionPorts(
     },
     finishWorkerSetup: completeSetups(engine, publishExternal),
   }
-  return { ...teamCommands(engine, publishExternal), workerSetup, ...state.methods, executeControl }
+  function detachWorker(member: number) {
+    publishExternal(engine.apply(JSON.stringify([{ kind: "detach", member, input: runStamp() }])))
+  }
+  function failStart(member: number, generation: number, message: string) {
+    const input = { message, stamp: runStamp() }
+    publishExternal(engine.apply(JSON.stringify([{ kind: "failStart", member, generation, input }])))
+  }
+  return { ...teamCommands(engine, publishExternal), workerSetup, ...state.methods,
+    executeControl, detachWorker, failStart }
 }
 
 type SessionMethods = {
-  interruptLeadWait(): void
+  interruptWait(member?: number): void
   configure(configuration: unknown): SessionTransport & ReturnType<typeof configureManaged>
   spawnLocal(request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal,
-    intercept?: boolean): LocalAdmission & MemberEffectTransport
+    intercept?: () => boolean, running?: boolean): LocalAdmission & MemberEffectTransport
   admitWorker(input: unknown): Admission & SessionTransport
   beginDispose(supplied: boolean): { plan: ReturnType<typeof beginDispose>["value"]; publish(): void }
   finishDispose(): string

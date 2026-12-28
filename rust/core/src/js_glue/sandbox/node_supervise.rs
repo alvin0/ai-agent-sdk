@@ -25,7 +25,20 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: &J::V
             let platform = platform_or_host(js, hooks, arg("1")?)?;
             sample_tree(js, hooks, arg("0")?, platform)
         }
-        "nodeCpuTime" => policy(js, "node.cpuTime", vec![arg("0")?]),
+        "nodeCpuTime" => {
+            let value = arg("0")?;
+            if js.nullish(&value) {
+                let kind = if js.is_undefined(&value) { "undefined" } else { "null" };
+                return Err(js.error(
+                    "TypeError",
+                    &format!("Cannot read properties of {kind} (reading 'includes')"),
+                ));
+            }
+            if js.type_of(&value) != Type::String {
+                return Err(js.error("TypeError", "value.includes is not a function"));
+            }
+            policy(js, "node.cpuTime", vec![value])
+        }
         _ => supervise(js, hooks, arg("0")?, arg("1")?),
     }
 }

@@ -60,7 +60,8 @@ fn part(block: &Value, names: &HashMap<String, Value>, signed: bool) -> Result<O
         }
         "image" | "document" => inline(block, "images and documents require inline base64 data")?,
         "tool-call" => {
-            let args: Value = serde_json::from_str(text(block, "arguments"))
+            let args = crate::js_json_utf16::decode(text(block, "arguments").into());
+            let args: Value = crate::js_json_utf16::from_host(&args)
                 .ok()
                 .filter(Value::is_object)
                 .ok_or_else(|| invalid("function-call arguments must be a JSON object"))?;

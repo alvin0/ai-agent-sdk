@@ -1,12 +1,18 @@
 //! Suspend session admission while one captured lifecycle callback wave is active.
+mod bindings;
+pub(super) use bindings::Bindings;
 mod end;
+mod farewell;
+mod idle;
 mod rejection;
+mod start;
+mod unheard;
 
-use super::{JsonSession, RunEvents, Start, WireFault};
+use super::{JsonSession, Resume, RunEvents, Start, WireFault, input::Input, publication};
 use crate::{
     model::Message,
     run_engine::{
-        EffectId, Fault,
+        Completion, Effect, EffectId, Event, Fault,
         lifecycle_hooks::{
             admission::{Admission, Delivery, Fault as AdmissionFault, Request},
             dispatch::{Hook, Registry, Reply},
@@ -21,10 +27,17 @@ pub(super) struct Host {
     pub(super) worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
     state: Session,
     pub(super) registry: std::sync::Arc<Registry>,
-    inspected: Inspections,
+    pub(super) inspected: Inspections,
+    pub(super) stored_input: bool,
+    /// The turn and the step that began last in the last run.
+    begun: Option<(u32, u32)>,
+    once: bool,
     ending: Option<(EffectId, crate::run_engine::lifecycle_hooks::dispatch::Wave)>,
     terminated: bool,
     admission: Option<rejection::AdmissionClock>,
+    farewell: Option<Box<farewell::Farewell>>,
+    unheard: Option<Box<unheard::Unheard>>,
+    inbox: crate::run_engine::lifecycle_hooks::work::Inbox,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -38,6 +51,9 @@ pub(super) struct Identity {
     instructions: Option<String>,
     #[serde(default)]
     overlay: bool,
+    /// The session closes behind this run.
+    #[serde(default, skip_serializing)]
+    once: bool,
 }
 
 pub(super) struct Pending {
@@ -72,9 +88,15 @@ impl Host {
             state: Session::new(source),
             registry: std::sync::Arc::new(registry),
             inspected: Inspections::default(),
+            stored_input: false,
+            begun: None,
+            once: false,
             ending: None,
             terminated: false,
             admission: None,
+            farewell: None,
+            unheard: None,
+            inbox: crate::run_engine::lifecycle_hooks::work::Inbox::default(),
         })))
     }
 
@@ -85,6 +107,8 @@ impl Host {
     ) -> Result<Pending, WireFault> {
         let mut identity = start.lifecycle.take().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         self.admission = Some(rejection::AdmissionClock::open(&start));
+        self.begun = None;
+        self.once = identity.once;
         self.state.prime_route(initial);
         let mut preparation = self
             .state
@@ -95,9 +119,9 @@ impl Host {
         if let Some(worker) = self.worker.clone() {
             preparation.worker(worker);
         }
-        let mut machine = Admission::new(preparation, message);
+        let machine = Admission::new(preparation, message);
         if let Some(batch) = identity.background.take() {
-            machine.background(&self.registry, batch).map_err(admission_fault)?;
+            self.inbox.hold(batch, (None, None));
         }
         Ok(Pending {
             machine,
@@ -158,16 +182,6 @@ impl Host {
             .map_err(admission_fault)
     }
 
-    pub(super) fn start_work(&mut self, identity: (&str, &str)) -> Box<crate::run_engine::lifecycle_hooks::work::Run> {
-        let mut work = Box::new(crate::run_engine::lifecycle_hooks::work::Run::new(
-            std::sync::Arc::clone(&self.registry),
-            std::mem::take(&mut self.inspected),
-            identity,
-        ));
-        work.worker.clone_from(&self.worker);
-        work
-    }
-
     pub(super) fn mark_submitted(&mut self, message: &Message) {
         if crate::run_engine::history_log::human_input(message) {
             self.inspected.check_submitted(message);
@@ -179,34 +193,7 @@ impl Host {
     }
 }
 
-impl Pending {
-    pub(super) fn callback_identity(&self) -> (&str, &str) {
-        (&self.start.run_id, &self.identity.conversation_id)
-    }
-}
-
 use rejection::admission_fault;
-
-impl JsonSession {
-    pub(super) fn retain_lifecycle_work(&mut self, run: Option<Box<crate::run_engine::lifecycle_hooks::work::Run>>) {
-        if let Some((host, run)) = self.lifecycle.as_mut().zip(run) {
-            host.inspected = run.inspected;
-        }
-    }
-
-    pub(super) fn check_lifecycle_idle(&self) -> Result<(), WireFault> {
-        if self.lifecycle_pending.is_some() {
-            return Err(WireFault::Run(Fault::AlreadyStarted));
-        }
-        if self.lifecycle.as_ref().is_some_and(|host| host.terminated) {
-            return Err(WireFault::Run(Fault::Finished));
-        }
-        Ok(())
-    }
-}
-
-use super::{Resume, input::Input, publication};
-use crate::run_engine::{Completion, Effect, Event};
 
 impl JsonSession {
     pub(super) fn begin_lifecycle<T>(
@@ -215,15 +202,16 @@ impl JsonSession {
         queue: Option<RunEvents>,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
-        self.check_admission()?;
-        if !start.admit_message() {
+        if start.source_failed {
             return self.start_admitted(start, queue, emit);
         }
+        self.check_admission()?;
+        // The hooks still hear that a session starts whose input is refused.
+        let admitted = start.admit_message(self.log.next_entry());
         self.commit_waiting()?;
-        let message = start
-            .input
-            .take()
-            .map(|value| value.into_message(&start.run_id))
+        let input = if admitted { start.input.take() } else { None };
+        let message = input
+            .map(|value| value.into_message(&start.run_id, self.log.next_entry()))
             .transpose()
             .map_err(WireFault::Run)?;
         let route = start.route.as_ref().map_or_else(
@@ -236,7 +224,12 @@ impl JsonSession {
                 model: requested.model.clone(),
             },
         );
+        let cut_off = start.aborted.take();
         let mut host = self.lifecycle.take().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        host.stored_input = !self.history.is_empty()
+            && host
+                .registry
+                .has(crate::run_engine::lifecycle_hooks::Event::UserPromptSubmit);
         let initial = Route {
             provider: self.config.provider.clone(),
             model: self.config.model.clone(),
@@ -245,6 +238,11 @@ impl JsonSession {
             (start, queue),
             (route, initial, message.map(std::sync::Arc::unwrap_or_clone)),
         );
+        // No hook hears of a run that its caller had cut off before.
+        if let (Some(cut_off), Ok(_)) = (&cut_off, &result) {
+            host.close_admission(result?);
+            return self.publish_rejection(host, rejection::Refusal::Aborted(cut_off.code.clone()), emit);
+        }
         self.lifecycle_next(host, result, emit)
     }
 
@@ -253,6 +251,9 @@ impl JsonSession {
         receipt: Resume,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
+        if let Some(farewell) = self.take_farewell() {
+            return self.finish_farewell(*farewell, Some(receipt), emit);
+        }
         if receipt.observation.is_some()
             || receipt.estimated_usage.is_some()
             || receipt.provider_sequence.is_some()
@@ -260,6 +261,17 @@ impl JsonSession {
             || receipt.model_timing.is_some()
         {
             return Err(WireFault::Run(Fault::CompletionKind));
+        }
+        if let [
+            Completion::Failure {
+                id,
+                error,
+                skills: true,
+                ..
+            },
+        ] = receipt.replies.as_slice()
+        {
+            return self.refuse_skills((*id, *error), receipt.stamp, emit);
         }
         let [Completion::LifecycleAdmission { id, reply }] =
             <[_; 1]>::try_from(receipt.replies).map_err(|_| WireFault::Run(Fault::CompletionCount))?
@@ -275,12 +287,12 @@ impl JsonSession {
             .take()
             .ok_or(WireFault::Run(Fault::CompletionOrder))
             .and_then(|mut pending| {
-                host.settle(&mut pending, (id, reply))?;
                 if let Some(batch) = receipt.background {
-                    pending
-                        .machine
-                        .background(&host.registry, batch)
-                        .map_err(admission_fault)?;
+                    host.inbox.hold(batch, (None, None));
+                }
+                if let Err(fault) = host.settle(&mut pending, (id, reply)) {
+                    host.close_admission(*pending);
+                    return Err(fault);
                 }
                 for prompt in pending.machine.take_stored() {
                     self.accept_stored_lifecycle_prompt(&mut host, prompt, (&pending.start.run_id, &receipt.stamp.at))?;
@@ -295,10 +307,22 @@ impl JsonSession {
         receipt: super::AbortStep,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
+        if let Some(farewell) = self.take_farewell() {
+            return self.finish_farewell(*farewell, None, emit);
+        }
         let mut pending = self
             .lifecycle_pending
             .take()
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        if !receipt.sealed {
+            let mut host = self.lifecycle.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+            if let Some(clock) = host.admission.as_mut() {
+                clock.end = receipt.stamp;
+            }
+            host.close_admission(*pending);
+            return self.publish_rejection(host, rejection::Refusal::Aborted(receipt.code), emit);
+        }
+        // A runtime that closes settles the run like one that had started.
         pending.start.input = None;
         pending.start.admit_sources().map_err(WireFault::Run)?;
         pending.start.prepare_tool_sources = false;
@@ -327,7 +351,7 @@ impl JsonSession {
     ) -> Result<T, WireFault> {
         let result = pending.and_then(|pending| host.next(pending, (EffectId(self.next_effect), &self.history)));
         match result {
-            Ok((Publication::Call { id, request }, Some(pending))) => {
+            Ok((Publication::Call { id, request }, Some(mut pending))) => {
                 let (run_id, conversation_id) = pending.callback_identity();
                 let effect = Effect::LifecycleAdmission {
                     agent_id: host.worker.as_ref().map(|w| w.agent_id.clone()),
@@ -344,15 +368,16 @@ impl JsonSession {
                     .checked_add(1)
                     .ok_or(WireFault::Run(Fault::IdExhausted))?;
                 self.lifecycle = Some(host);
+                let events = pending.messages()?;
                 self.lifecycle_pending = Some(pending);
-                emit(publication::Publication::admission(std::slice::from_ref(&effect)))
+                emit(publication::Publication::between_hooks(&effect, events))
             }
             Ok((Publication::Ready(ready), None)) => self.finish_lifecycle_start(host, *ready, emit),
             Err(WireFault::Run(Fault::LifecycleStopped { message })) => {
-                self.publish_rejection(host, ("LIFECYCLE_HOOK_STOP", message), emit)
+                self.publish_rejection(host, rejection::Refusal::Stopped(message), emit)
             }
             Err(WireFault::Run(Fault::LifecycleRouteDenied { message })) => {
-                self.publish_rejection(host, ("LIFECYCLE_MODEL_SWITCH_DENIED", message), emit)
+                self.publish_rejection(host, rejection::Refusal::RouteDenied(message), emit)
             }
             Err(error) => {
                 self.lifecycle = Some(host);
@@ -363,37 +388,5 @@ impl JsonSession {
                 Err(WireFault::Run(Fault::CompletionOrder))
             }
         }
-    }
-
-    fn finish_lifecycle_start<T>(
-        &mut self,
-        mut host: Box<Host>,
-        ready: Ready,
-        emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
-    ) -> Result<T, WireFault> {
-        host.admission = None;
-        let Ready {
-            mut start,
-            queue,
-            delivery,
-            input,
-        } = ready;
-        let message = input.map(|message| {
-            if delivery.rewritten {
-                crate::run_engine::lifecycle_hooks::prompts::rewritten_prompt(
-                    message.into(),
-                    crate::run_engine::trace::message_id(b"agent-sdk lifecycle input\0", start.run_id.as_bytes(), 0),
-                )
-            } else {
-                message.into()
-            }
-        });
-        if let Some(message) = &message {
-            host.mark_submitted(message);
-        }
-        self.lifecycle = Some(host);
-        start.input = message.map(Input::Captured);
-        start.lifecycle_delivery = Some(delivery);
-        self.start_admitted(start, queue, emit)
     }
 }

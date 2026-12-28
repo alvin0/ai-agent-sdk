@@ -40,6 +40,21 @@ impl Worker {
         })
     }
 
+    /// Whether another worker was started with this one as a dependency.
+    pub(super) fn watched(&self) -> bool {
+        self.evidence.strong_count() > 0
+    }
+
+    pub(super) fn awaits(&self, producer: &Self) -> bool {
+        let producer = producer.evidence.upgrade();
+        producer.is_some_and(|slot| {
+            self.dependencies
+                .producers
+                .iter()
+                .any(|other| Arc::ptr_eq(other, &slot))
+        })
+    }
+
     pub(super) fn publish_dependency_evidence(&self) {
         if let Some(slot) = self.evidence.upgrade() {
             *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = self.evidence();

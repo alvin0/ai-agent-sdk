@@ -1,5 +1,5 @@
-use super::{Data, Outcome, Status};
-use crate::run_engine::{ToolResult, protocol::ToolFailure};
+use super::{Data, Status};
+use crate::run_engine::{Effect, Step, ToolResult, protocol::ToolFailure};
 use serde_json::{Map, Value, json};
 
 pub(super) fn tool_data(error: Option<&ToolFailure>) -> Data {
@@ -8,6 +8,18 @@ pub(super) fn tool_data(error: Option<&ToolFailure>) -> Data {
             "error".into(),
             json!({ "type": "ToolError", "code": error.code, "message": error.message }),
         )])
+    })
+}
+
+/// The step still resolves context sections.
+pub(super) fn resolves_context(step: &Step) -> bool {
+    step.effects.iter().any(|effect| {
+        matches!(
+            effect,
+            Effect::ResolveContext { .. }
+                | Effect::ResolveProgramContexts { .. }
+                | Effect::CaptureModelCatalog { context_only: true, .. }
+        )
     })
 }
 
@@ -23,21 +35,5 @@ pub(super) fn fields(value: Value) -> Data {
     match value {
         Value::Object(data) => data,
         _ => Map::new(),
-    }
-}
-
-pub(super) fn reason_name(outcome: &Outcome) -> &'static str {
-    use crate::run_engine::Reason;
-    match &outcome.reason {
-        Reason::Completed => "completed",
-        Reason::Aborted => "aborted",
-        Reason::UsageUnavailable { .. } => "usage-unavailable",
-        Reason::MaxTokens => "max-tokens",
-        Reason::BudgetExhausted { .. } => "budget-exhausted",
-        Reason::ConcludedByTool { .. } => "concluded-by-tool",
-        Reason::Error { .. }
-        | Reason::EventBufferOverflow
-        | Reason::HistoryLimit { .. }
-        | Reason::HostFailure { .. } => "error",
     }
 }

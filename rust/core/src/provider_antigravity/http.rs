@@ -110,7 +110,7 @@ async fn read_json<B: ByteStream>(mut response: HttpResponse<B>, limit: u64) -> 
         bytes.extend(chunk);
     }
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    serde_json::from_str::<Value>(&String::from_utf8_lossy(bytes))
+    crate::js_json_utf16::from_host::<Value>(&String::from_utf8_lossy(bytes))
         .ok()
         .filter(Value::is_object)
         .ok_or_else(|| malformed("Antigravity returned invalid JSON"))

@@ -15,6 +15,7 @@ fn an_exact_marker_can_prompt_for_text_after_a_draft_was_cleared() -> Result<(),
         completed: true,
         can_continue: true,
         marker_reply: true,
+        left: false,
     };
     assert!(matches!(state.next("", generation, facts), Some(super::Prompt::Orphan)));
     assert!(
@@ -28,6 +29,7 @@ fn an_exact_marker_can_prompt_for_text_after_a_draft_was_cleared() -> Result<(),
                     completed: true,
                     can_continue: true,
                     marker_reply: true,
+                    left: false,
                 }
             )
             .is_none()

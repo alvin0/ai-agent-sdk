@@ -2065,7 +2065,10 @@ describe('runTurn', () => {
       },
       index: 0,
       text: 'small boundary input',
-      ...{ toJSON() { serialized = true; return 'large serialized chunk'.repeat(40) } },
+      ...{ toJSON() {
+        serialized = true
+        return { type: 'text-delta', index: 0, text: 'large serialized chunk'.repeat(40) }
+      } },
     }
     const state = await setup([[payload]])
     const events: AgentEvent[] = []
@@ -2232,7 +2235,7 @@ describe('exhaustion policy configuration', () => {
 })
 
 describe('direct turn admission', () => {
-  it('pins the ordinary registry and captures options before the first pull', async () => {
+  it('reads the ordinary registry and options on the first pull', async () => {
     const { registry, tools, history, adapter } = await setup([textRound('ok')])
     const reads: string[] = []
     const stream = runTurn({
@@ -2242,10 +2245,11 @@ describe('direct turn admission', () => {
       get system() { reads.push('system'); return 'original' },
       get hooks() { reads.push('hooks'); return {} },
     })
+    expect(reads).toEqual([])
     tools.register(defineTool({ name: 'late', description: 'Late', parameters: { type: 'object' }, execute: () => 'late' }))
     for await (const _event of stream) { /* drain */ }
     expect(reads.sort()).toEqual(['history', 'hooks', 'system', 'tools'])
-    expect(adapter.requests[0]?.tools?.map(t => t.name)).toEqual(['echo'])
+    expect(adapter.requests[0]?.tools?.map(t => t.name)).toEqual(['echo', 'late'])
   })
 
   it('includes visible program schemas in the request budget before dispatch', async () => {

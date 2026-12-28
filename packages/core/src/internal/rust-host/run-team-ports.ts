@@ -19,8 +19,8 @@ export function configureManaged(engine: TeamEngine, configuration: unknown) {
 export function admitSession(engine: TeamEngine, input: unknown) {
   return JSON.parse(engine.admitWorker(JSON.stringify(input))) as Admission
 }
-export function admitLocal(engine: TeamEngine, request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal, intercept?: boolean) {
-  return JSON.parse(engine.spawnLocal(JSON.stringify({ request, stamp, aborted: signal?.aborted, intercept }))) as LocalAdmission | { fault: { code: string; message: string; argument: boolean }; timeline?: AgentTeamEvent[] | null }
+export function admitLocal(engine: TeamEngine, request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal, intercept?: () => boolean, running?: boolean) {
+  return JSON.parse(engine.spawnLocal(JSON.stringify({ request, stamp, aborted: signal?.aborted, intercept: intercept?.(), running }))) as LocalAdmission | { fault: { code: string; message: string; argument: boolean }; timeline?: AgentTeamEvent[] | null }
 }
 export function reserveSetups(engine: TeamEngine, publish: <T>(packet: string) => T) {
   return bindSetupReceipts<{ member: number; stamp: Stamp; source: WorkerSetupRequest['select']['key']; lead: string; worker: string | undefined }, WorkerSetupRequest>(inputs => publish(engine.beginWorkerSetups(JSON.stringify(inputs))))
@@ -34,11 +34,11 @@ export function beginDispose(engine: TeamEngine, host: { workerLifecycle?: boole
 export function finishDispose(engine: TeamEngine) {
   return engine.finishDispose(JSON.stringify({ ...runStamp() }))
 }
-export function finishDelivery(engine: TeamEngine, member: number, accepted: boolean) {
-  return JSON.parse(engine.finishDirectDelivery(JSON.stringify({ member, accepted, stamp: runStamp() }))) as { dependency?: CallerMail | null; fault?: { message: string }; timeline?: AgentTeamEvent[] | null }
+export function stageStart(engine: TeamEngine, member: number) {
+  return JSON.parse(engine.stageStart(JSON.stringify({ member, stamp: runStamp() }))) as CallerMail[] | null
 }
 export function sendMail(engine: TeamEngine, request: Omit<SendAgentMessageRequest, 'signal'>) {
-  return JSON.parse(engine.sendLocalMessage(JSON.stringify({ ...request, stamp: runStamp() }))) as LinkedStart | (LocalWakes & { receipt: SendAgentMessageResult; event?: AgentTeamEvent; ready?: number[] })
+  return JSON.parse(engine.sendLocalMessage(JSON.stringify({ ...request, stamp: runStamp() }))) as LinkedStart | (LocalWakes & { receipt: SendAgentMessageResult; timeline?: AgentTeamEvent[]; ready?: number[] })
 }
 export function beginHostWait(engine: TeamEngine, sender: string, targets: readonly string[]) {
   return JSON.parse(engine.beginHostWait(JSON.stringify({ sender, targets }))) as number | null
@@ -48,13 +48,13 @@ export function advanceJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, inv
   joinPublication(update, sinks)
   return update
 }
-export function endJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number, timeout: boolean, failed: boolean, synthesis: string | undefined) {
-  const update = JSON.parse(engine.endLeadJoin(JSON.stringify({ kind: { settled: { timeout, failed } }, synthesis, invocation, stamp: runStamp() }))) as JoinSettlement
+export function endJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number, timeout: boolean, failed: boolean, aborted: boolean) {
+  const update = JSON.parse(engine.endLeadJoin(JSON.stringify({ kind: { settled: { timeout, failed, aborted } }, invocation, stamp: runStamp() }))) as JoinSettlement
   settlementPublication(update, sinks)
   return update
 }
 export function confirmJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number) {
-  const update = JSON.parse(engine.endLeadJoin(JSON.stringify({ kind: 'closed', invocation }))) as JoinSettlement
+  const update = JSON.parse(engine.endLeadJoin(JSON.stringify({ kind: 'closed', invocation, stamp: runStamp() }))) as JoinSettlement
   settlementPublication(update, sinks)
   return update
 }

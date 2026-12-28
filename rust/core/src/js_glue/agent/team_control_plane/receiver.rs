@@ -22,6 +22,38 @@ impl<J: Js> Team<J> {
         let tail = js.call(args, "slice", &[js.number(2.)])?;
         js.call(&bound, method, &js.elements(&tail)?).map(Some)
     }
+    fn handles(&self) -> JsResult<J> {
+        let js = self.js;
+        let table = js.get_static(&self.hooks, "attachments")?;
+        let current = js.call_static(&table, "get", std::slice::from_ref(&self.instance))?;
+        if !js.is_undefined(&current) {
+            return Ok(current);
+        }
+        let sessions = js.new_instance("Map", &[])?;
+        js.call_static(&table, "set", &[self.instance.clone(), sessions.clone()])?;
+        Ok(sessions)
+    }
+
+    pub(super) fn link(&self, options: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let release = self.part("roster", "linkAgent", std::slice::from_ref(&options))?;
+        let handles = self.handles()?;
+        let name = js.get_static(&options, "name")?;
+        let token = js.object()?;
+        let slot = js.record_static(&[("link", options), ("release", release), ("token", token.clone())])?;
+        js.call_static(&handles, "set", &[name.clone(), slot])?;
+        // The original unlink handle follows the transport when its owner changes.
+        let unlink = js.function(move |[handles, name, token]| {
+            let current = js.call_static(&handles, "get", std::slice::from_ref(&name))?;
+            if js.equal(&js.opt_get_static(&current, "token")?, &token) {
+                js.call_static(&current, "release", &[])?;
+                js.call_static(&handles, "delete", &[name])?;
+            }
+            Ok(js.undefined())
+        })?;
+        js.bind_private(&unlink, &[js.undefined(), handles, name, token])
+    }
+
     pub(super) fn retain_receiver(&self, method: &str, args: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let owner = &self.instance;
@@ -35,11 +67,7 @@ impl<J: Js> Team<J> {
                 js.call(&pending()?, "set", &[owner.clone(), options])?;
             }
             "attach" if js.truthy(&js.call(&pending()?, "has", key)?) => {
-                let table = attachments()?;
-                let mut sessions = js.call(&table, "get", key)?;
-                if js.is_undefined(&sessions) {
-                    sessions = js.construct(&js.global_value("Map")?, &[])?;
-                }
+                let sessions = self.handles()?;
                 let session = js.get(args, "2")?;
                 let options = js.get(args, "3")?;
                 let supplied = js.opt_get(&options, "name")?;
@@ -54,7 +82,6 @@ impl<J: Js> Team<J> {
                     js.array(&[session, options])?
                 };
                 js.call(&sessions, "set", &[name, row])?;
-                js.call(&table, "set", &[owner.clone(), sessions])?;
             }
             "detach" => {
                 let sessions = js.call(&attachments()?, "get", key)?;
@@ -62,8 +89,11 @@ impl<J: Js> Team<J> {
                     js.call(&sessions, "delete", &[js.get(args, "2")?])?;
                 }
             }
-            "linkAgent" | "dispose" => {
+            "dispose" => {
                 js.call(&pending()?, "delete", key)?;
+                let sessions = js.call_static(&attachments()?, "get", key)?;
+                js.opt_call(&sessions, "clear", &[])?;
+                js.call_static(&attachments()?, "delete", key)?;
             }
             _ => {}
         }

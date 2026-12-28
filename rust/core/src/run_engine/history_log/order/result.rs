@@ -21,6 +21,7 @@ pub(super) enum FailureOrder {
 impl Fields for ToolFailure {
     type Keys = FailureOrder;
     fn read<'de, A: MapAccess<'de>>(mut map: A) -> Result<Captured<Self>, A::Error> {
+        let mut extra = crate::model::ExtraFields::new();
         let mut code = None;
         let mut message = None;
         let mut keys = FailureOrder::default();
@@ -34,11 +35,17 @@ impl Fields for ToolFailure {
                     message = Some(map.next_value()?);
                 }
                 "message" => message = Some(map.next_value()?),
-                name => return alias(&mut map, name, code.is_some() || message.is_some()),
+                "missing" | "decode" | "parse" if code.is_none() && message.is_none() => {
+                    return alias(&mut map, key.as_ref(), false);
+                }
+                _ => {
+                    extra.insert(key.into_owned(), map.next_value()?);
+                }
             }
         }
         Ok(Captured {
             value: Self {
+                extra: (!extra.is_empty()).then(|| Box::new(extra)),
                 code: required(code, "code")?,
                 message: required(message, "message")?,
             },
@@ -59,6 +66,9 @@ impl Fields for ToolFailure {
             }
             FailureOrder::Alias(key, text) => map.serialize_entry(key, text)?,
         }
+        for (key, value) in self.extra.as_deref().into_iter().flatten() {
+            map.serialize_entry(key, value)?;
+        }
         map.end()
     }
 }
@@ -73,6 +83,7 @@ enum Field {
     Value,
     AdditionalContext,
     ConcludesTurn,
+    Extra(String),
 }
 
 #[derive(Default, Eq, PartialEq, Hash)]
@@ -90,9 +101,13 @@ impl Fields for ToolResult {
         let (mut is_error, mut error, mut meta, mut content, mut value, mut concludes_turn) =
             (None, None, None, None, None, None);
         let mut additional_context = Vec::new();
+        let mut extra = crate::model::ExtraFields::new();
         while let Some(field) = map.next_key::<Field>()? {
             super::unique(keys.fields.contains(&field))?;
-            match field {
+            match &field {
+                Field::Extra(key) => {
+                    extra.insert(key.clone(), map.next_value()?);
+                }
                 Field::IsError => is_error = Some(map.next_value()?),
                 Field::Error => {
                     let item: Option<Captured<ToolFailure>> = map.next_value()?;
@@ -115,6 +130,9 @@ impl Fields for ToolResult {
             keys.fields.push(field);
         }
         let value = Self {
+            invalid: None,
+            undefined_fields: None,
+            extra: (!extra.is_empty()).then(|| Box::new(extra)),
             is_error: required(is_error, "isError")?,
             error,
             meta,
@@ -130,6 +148,7 @@ impl Fields for ToolResult {
         let mut map = out.serialize_map(Some(keys.fields.len()))?;
         for field in &keys.fields {
             match field {
+                Field::Extra(_) => continue,
                 Field::IsError => map.serialize_entry("isError", &self.is_error)?,
                 Field::Error => map.serialize_entry("error", &self.error.as_ref().map(|e| Ordered(e, &keys.error)))?,
                 Field::Meta => map.serialize_entry("meta", &self.meta)?,
@@ -141,6 +160,9 @@ impl Fields for ToolResult {
                 )?,
                 Field::ConcludesTurn => map.serialize_entry("concludesTurn", &self.concludes_turn)?,
             }
+        }
+        for (key, value) in self.extra.as_deref().into_iter().flatten() {
+            map.serialize_entry(key, value)?;
         }
         map.end()
     }

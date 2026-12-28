@@ -13,7 +13,7 @@ export function teamCommands(engine: TeamEngine, publish: <T>(packet: string) =>
     workers() { return engine.workers() },
     beginCloseWorker(member: number) { return engine.beginCloseWorker(member) },
     boardCommand(input: unknown) { return publish<unknown>(engine.boardCommand(JSON.stringify(input))) },
-    finishMail(replies: { ticket: number; error?: string }[]) { return publish<ManagedAgentWorker[]>(engine.finishMail(JSON.stringify({ replies, stamp: runStamp() }))) },
+    finishMail(replies: { ticket: number; error?: string; used: boolean; value?: unknown }[]) { return publish<(ManagedAgentWorker | { fault: string })[]>(engine.finishMail(JSON.stringify({ replies, stamp: runStamp() }))) },
     cancelMember(member: number) { publish(engine.cancelMember(member, JSON.stringify(runStamp()))) },
     closeWorker(member: number) { publish(engine.closeWorker(member, JSON.stringify(runStamp()))) },
     readResult(member: number, forLead: boolean = false) { return engine.readResult(member, forLead) },

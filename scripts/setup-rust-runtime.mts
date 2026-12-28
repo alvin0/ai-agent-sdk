@@ -1,5 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { runtimePackage } from './rust-build/common.mts'
 
 type Flavor = 'node' | 'edge' | 'edge-light' | 'web'
@@ -14,6 +16,11 @@ const declarationExtension = nodeOnly ? '.d.mts' : '.d.ts'
 const clean = option === '--clean'
 const wasmPath = resolve(wasmStage, 'sdk_bg.wasm')
 const hasWasm = existsSync(wasmPath)
+let payload: string | undefined
+function compressed(binary: Buffer): string {
+  payload ??= gzipSync(binary).toString('base64')
+  return payload
+}
 const defaultWasmUrl = "new URL('sdk_bg.wasm', import.meta.url)"
 const { exports: publicExports } = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8')) as {
   exports: Record<string, { types?: string } | string>
@@ -33,8 +40,10 @@ function writeRuntime(flavor: Flavor, outDir: string): void {
     copyLoader(flavor, outDir)
     const fallback = new URL('./rust-build/loaders/fallback.cjs', import.meta.url)
     copyFileSync(fallback, resolve(outDir, 'fallback.cjs'))
+    const wasm = writeNodeWasm(outDir)
     const data = readFileSync(new URL('./rust-build/platforms.json', import.meta.url), 'utf8')
-    const abi = JSON.stringify({ domain: slug, version: nativeAbi })
+    const abi = JSON.stringify({ domain: slug, version: nativeAbi, wasm,
+      binary: nodeOnly ? edgeWasmFilename : `../dist-edge/${edgeWasmFilename}` })
     writeFileSync(resolve(outDir, 'platforms.js'), `export const expectedAbi = ${abi}\nexport default ${data}`)
     return
   }
@@ -54,21 +63,38 @@ function writeRuntime(flavor: Flavor, outDir: string): void {
   writeWebRuntime(outDir)
 }
 
+function writeNodeWasm(outDir: string): string | undefined {
+  const encoders = "import { TextDecoder, TextEncoder } from 'node:util'\n"
+  const absent = 'export const initSync = undefined, wasmFinalizersAvailable = false'
+  const glue = hasWasm ? encoders + withDefaultWasmInput(precompiledGlue(), 'undefined') : absent
+  writeFileSync(resolve(outDir, 'sdk.js'), glue)
+  const binary = hasWasm ? readFileSync(wasmPath) : undefined
+  const embedded = binary ? compressed(binary) : ''
+  writeFileSync(resolve(outDir, 'embedded.cjs'), `module.exports = '${embedded}'\n`)
+  if (!binary) return
+  if (nodeOnly) copyFileSync(wasmPath, resolve(outDir, edgeWasmFilename))
+  return createHash('sha256').update(binary).digest('hex')
+}
+
 function writeWebRuntime(outDir: string): void {
   // Protocol entry points read metadata during module evaluation. A sibling
   // import with top-level await cannot order those reads. Only core needs
   // async initialization and its consumers wait for the public entry.
-  if (slug === 'core') copyLoader('web', outDir)
-  else writeFileSync(resolve(outDir, 'runtime.js'), "export { installedWasm } from './web-sync.js'\n")
-  // Node require(esm) needs a synchronous graph. Browsers impose size limits
-  // on both synchronous WASM compilation and synchronous instantiation.
-  const sync = readFileSync(new URL('./rust-build/loaders/web-sync.mjs', import.meta.url), 'utf8')
-  writeFileSync(resolve(outDir, 'web-sync.js'), sync.replace('rust-runtime/index.js', `rust-runtime/index${entryExtension}`))
-  // Web publishes inline bytes. A static URL here makes bundlers resolve
-  // a separate binary even if the application only calls initSync.
-  const embeddedBytes = "(await import('./wasm-bytes.js')).decodeWasmBytes()"
+  const core = slug === 'core'
+  if (core) {
+    copyLoader('web', outDir)
+  } else {
+    writeFileSync(resolve(outDir, 'runtime.js'), "export { installedWasm } from './web-sync.js'\n")
+    const sync = readFileSync(new URL('./rust-build/loaders/web-sync.mjs', import.meta.url), 'utf8')
+    const source = sync.replace('rust-runtime/index.js', `rust-runtime/index${entryExtension}`)
+    writeFileSync(resolve(outDir, 'web-sync.js'), source)
+  }
+  // Use the same gzip bytes in both formats. Bare Rollup cannot import a CJS or JSON payload.
+  const embeddedBytes = core
+    ? "(await import('./wasm-bytes.js')).inflateWasmBytes()"
+    : "(await import('./wasm-bytes.js')).decodeWasmBytes()"
   writeFileSync(resolve(outDir, 'sdk.js'), withDefaultWasmInput(readWasmGlue(), embeddedBytes))
-  const wasmBytes = readFileSync(wasmPath).toString('base64')
+  const wasmBytes = core ? compressed(readFileSync(wasmPath)) : readFileSync(wasmPath).toString('base64')
   const template = readFileSync(new URL('./rust-build/loaders/wasm-bytes.mjs', import.meta.url), 'utf8')
   writeFileSync(resolve(outDir, 'wasm-bytes.js'), template.replace('__SDK_WASM_BASE64__', wasmBytes))
 }
@@ -91,23 +117,27 @@ function writeEdgeLightRuntime(outDir: string): void {
     return
   }
 
-  const glue = readWasmGlue()
-  // wasm-bindgen 0.2.130 tests instanceof before compiling bytes. Next.js passes a
-  // precompiled module from another realm, which WebAssembly.Instance accepts directly.
-  const syncInstantiation = `    if (!(module instanceof WebAssembly.Module)) {
-        module = new WebAssembly.Module(module);
-    }
-    const instance = new WebAssembly.Instance(module, imports);`
-  if (!glue.includes(syncInstantiation)) {
-    throw new Error(`Missing wasm-bindgen initSync instantiation for ${slug} on edge-light`)
-  }
-  const patchedGlue = glue.replace(syncInstantiation, '    const instance = new WebAssembly.Instance(module, imports);')
+  const patchedGlue = precompiledGlue()
   const wasmImport = `import precompiledWasmModule from './${edgeWasmFilename}?module'\n`
   writeFileSync(resolve(outDir, 'sdk.js'), wasmImport + 'export { precompiledWasmModule }\n' +
     withDefaultWasmInput(patchedGlue, 'precompiledWasmModule'))
   const template = readFileSync(new URL('./rust-build/loaders/edge-light.mjs', import.meta.url), 'utf8')
   writeFileSync(runtime, template.replace('__SDK_PACKAGE__', slug))
   copyFileSync(wasmPath, resolve(outDir, edgeWasmFilename))
+}
+
+function precompiledGlue(): string {
+  const glue = readWasmGlue()
+  // wasm-bindgen 0.2.130 tests instanceof before compiling bytes. Both hosts can pass a
+  // precompiled module from another realm, which WebAssembly.Instance accepts directly.
+  const syncInstantiation = `    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);`
+  if (!glue.includes(syncInstantiation)) {
+    throw new Error(`Missing wasm-bindgen initSync instantiation for ${slug}`)
+  }
+  return glue.replace(syncInstantiation, '    const instance = new WebAssembly.Instance(module, imports);')
 }
 
 function withDefaultWasmInput(glue: string, expression: string): string {

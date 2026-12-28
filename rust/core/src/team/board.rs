@@ -14,11 +14,11 @@ struct Task {
     revision: u64,
     title: String,
     status: Status,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    owner: Option<String>,
     blocked_by: Vec<String>,
     notes: String,
     result: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]

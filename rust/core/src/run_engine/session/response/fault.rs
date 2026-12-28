@@ -1,4 +1,5 @@
 //! Why the caller of a run gets an error in place of a response.
+use super::Active;
 use crate::{
     accounting::policy::UsageDiagnostic,
     agent_loop::run_errors,
@@ -54,6 +55,15 @@ impl<'a> TerminalFault<'a> {
             | Reason::UsageUnavailable { .. }
             | Reason::BudgetExhausted { .. } => None,
         }
+    }
+
+    /// The failure that the session itself sees when the run ends.
+    pub(in crate::run_engine::session) fn of_session(active: &Active) -> Option<Self> {
+        if let Some(failure) = active.runtime_memory.failure {
+            let (code, message) = failure.information();
+            return Some(Self::Memory { code, message });
+        }
+        active.sealed.then_some(Self::RuntimeAborted)
     }
 
     /// The message of that error. The host keeps what a callback threw, and

@@ -391,12 +391,16 @@ function tsdownEntries(directory: string): readonly string[] {
     .sort()
 }
 
+/** The files behind an export, also those of nested conditions. */
+function exportTargets(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  return value !== null && typeof value === 'object' ? Object.values(value).flatMap(exportTargets) : []
+}
+
 function reachesEntry(directory: string, manifest: PackageManifest, entry: string): boolean {
   const packageRoot = join(WORKSPACE_ROOT, 'packages', directory)
   const target = join(packageRoot, 'dist', `${entry}.js`)
-  const exportedPaths = Object.values(manifest.exports ?? {}).flatMap(value =>
-    typeof value === 'string' ? [value] : Object.values(value))
-  const pending = exportedPaths.map(path => join(packageRoot, path))
+  const pending = exportTargets(manifest.exports).map(path => join(packageRoot, path))
   const seen = new Set<string>()
   for (const path of pending) {
     if (!isWithin(path, packageRoot) || seen.has(path) || !/\.[cm]?js$/.test(path) || !existsSync(path)) continue

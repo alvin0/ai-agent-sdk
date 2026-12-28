@@ -15,7 +15,13 @@ pub(in crate::run_engine) enum Failure {
 impl From<Failure> for ToolFailure {
     fn from(failure: Failure) -> Self {
         let (code, message) = match failure {
-            Failure::Reported { code, message } => return Self { code, message },
+            Failure::Reported { code, message } => {
+                return Self {
+                    code,
+                    message,
+                    extra: Default::default(),
+                };
+            }
             Failure::Missing { missing } => ("UNKNOWN_TOOL", format!("no tool named \"{missing}\" is available")),
             Failure::Decode { decode } => (
                 "MALFORMED_ARGUMENTS",
@@ -24,6 +30,7 @@ impl From<Failure> for ToolFailure {
             Failure::Parse { parse } => ("INVALID_ARGUMENTS", format!("invalid arguments: {parse}")),
         };
         Self {
+            extra: Default::default(),
             code: code.into(),
             message,
         }

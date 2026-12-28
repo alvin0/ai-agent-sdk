@@ -21,6 +21,11 @@ impl HostOperation for Wave {
     }
 }
 
+/// The time as a run takes it.
+fn stamp<J: Js>(js: J, item: &J::Value) -> JsResult<J> {
+    js.call_static(&js.get_static(item, "ports")?, "runStamp", &[])
+}
+
 fn issue<J: Js>(js: J, item: &J::Value, action: &'static str) -> JsResult<J> {
     let get = |key| js.get_static(item, key);
     let scope = get("scope")?;
@@ -74,14 +79,15 @@ fn finish<J: Js>(js: J, item: &J::Value, value: J::Value, threw: bool) -> JsResu
             &js.get_static(&get("parameters")?, "retain")?,
         )?
     };
+    let window = js.array(&[get("started")?, stamp(js, item)?])?;
     let result = js.record_static(&[
         ("kind", js.string("observed")),
         ("returned", js.boolean(returned)),
         ("threw", js.boolean(threw)),
         ("timedOut", aborted("timeout")?),
         ("aborted", js.get_static(&get("parent")?, "aborted")?),
-        ("label", js.get_static(&get("registration")?, "id")?),
         ("output", output),
+        ("window", window),
     ])?;
     js.record_static(&[("id", js.get_static(&row, "id")?), ("result", result)])
 }
@@ -206,11 +212,13 @@ impl<J: Js> Bindings<'_, J> {
             ("scope", scope.clone()),
             ("parent", parent),
             ("row", row),
+            ("ports", js.get_static(self.args, "4")?),
             (
                 "race",
                 js.string(ticket.get("race").and_then(Value::as_str).unwrap_or_default()),
             ),
         ])?;
+        js.set_static(&item, "started", &stamp(js, &item)?)?;
         let value = match issue(js, &item, key) {
             Ok(output) => {
                 if !js.is_instance(&output, &self.promise)? {

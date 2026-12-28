@@ -163,6 +163,77 @@ fn store_input<J: Js>(
     };
     Ok((method, input))
 }
+/// What the log of a run says about its own memory store. The store of a team has none.
+struct Evidence<J: Js> {
+    js: J,
+    load: bool,
+    logger: J::Value,
+    operation: J::Value,
+    fields: J::Value,
+}
+
+impl<J: Js> Evidence<J> {
+    fn open(js: J, request: &J::Value, [store, logger, begin]: [J::Value; 3]) -> JsResult<J, Option<Self>> {
+        let [binding, action] = js.read_slots(request, ["bindingId", "action"])?;
+        if js.is_undefined(&binding) {
+            return Ok(None);
+        }
+        let family = js.string("core-memory-store");
+        let operation = js.invoke(&begin, &js.undefined(), &[logger.clone(), family, action.clone()])?;
+        let fields = js.record_static(&[
+            ("memoryStoreId", js.get_static(&store, "id")?),
+            ("memoryBindingId", binding),
+            ("action", action.clone()),
+        ])?;
+        Ok(Some(Self {
+            js,
+            load: js.equal(&action, &js.string("load")),
+            logger,
+            operation,
+            fields,
+        }))
+    }
+
+    fn note(&self, level: &'static str, stage: &str, detail: &[(&'static str, J::Value)]) -> JsResult<J, ()> {
+        let js = self.js;
+        let fields = js.object()?;
+        js.spread(&fields, self.fields.clone())?;
+        js.extend(&fields, detail)?;
+        let action = if self.load { "load" } else { "commit" };
+        let text = js.string(&format!("Memory {action} {stage}"));
+        js.call_static(&self.logger, level, &[text, fields]).map(drop)
+    }
+
+    /// The engine decides about the answer. The log follows that decision.
+    fn settle(&self, reply: &J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let result = js.get_static(reply, "result")?;
+        let answer = js.text(&js.stringify(result.clone())?).unwrap_or_default();
+        let Some((code, aborted)) = crate::run_engine::memory_refusal(self.load, &answer) else {
+            let outcome = [("outcome", js.get_static(&result, "status")?)];
+            self.note("info", "completed", if self.load { &outcome } else { &[] })?;
+            return js.call_static(&self.operation, "success", &[]).map(drop);
+        };
+        let code = [("code", js.string(code))];
+        if aborted {
+            js.call_static(&self.operation, "abort", &[])?;
+        } else {
+            js.call_static(&self.operation, "fail", &[js.record_static(&code)?])?;
+        }
+        self.note("error", "failed", &code)
+    }
+}
+
+/// The reply for a store that failed or did not answer in time.
+fn unanswered<J: Js>(js: J, request: J::Value, ([caller, signal], dispatched): ([&J::Value; 2], bool)) -> JsResult<J> {
+    let facts = js.record_static(&[
+        ("callerAborted", js.get_static(caller, "aborted")?),
+        ("operationAborted", js.get_static(signal, "aborted")?),
+        ("dispatched", js.boolean(dispatched)),
+    ])?;
+    complete(js, &js.array(&[js.undefined(), request, js.boolean(false), facts])?)
+}
+
 // Keep the cancellation contender alive even when a synchronous getter or
 // callback throws. A commit counts as dispatched only after its input freezes.
 pub(super) fn perform<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -175,6 +246,8 @@ pub(super) fn perform<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         let caller = at("3")?;
         let decoder = at("5")?;
         let ports = at("6")?;
+        let begin = js.get_static(&ports, "beginCoreCapabilityOperation")?;
+        let evidence = Evidence::open(js, &request, [at("2")?, at("4")?, begin])?;
         let timer = invoke(
             js,
             (&decoder, &ports),
@@ -185,6 +258,9 @@ pub(super) fn perform<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         let mut dispatched = false;
         let run = async {
             js.call_static(&signal, "throwIfAborted", &[])?;
+            if let Some(evidence) = &evidence {
+                evidence.note("info", "started", &[])?;
+            }
             let cancel = js.call_static(&timer, "cancellation", &[])?;
             let options = js.record_static(&[("signal", signal.clone()), ("logger", at("4")?)])?;
             let task = Deferred::new(js)?;
@@ -210,15 +286,12 @@ pub(super) fn perform<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             )
         }
         .await;
-        let reply = run.or_else(|_| {
-            let facts = js.record_static(&[
-                ("callerAborted", js.get_static(&caller, "aborted")?),
-                ("operationAborted", js.get_static(&signal, "aborted")?),
-                ("dispatched", js.boolean(dispatched)),
-            ])?;
-            complete(js, &js.array(&[js.undefined(), request, js.boolean(false), facts])?)
-        });
+        let reply = run.or_else(|_| unanswered(js, request, ([&caller, &signal], dispatched)));
         js.call_static(&timer, "close", &[])?;
-        reply
+        let reply = reply?;
+        if let Some(evidence) = evidence {
+            evidence.settle(&reply)?;
+        }
+        Ok(reply)
     })
 }

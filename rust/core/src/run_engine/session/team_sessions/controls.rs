@@ -1,20 +1,18 @@
 mod compatibility;
+mod validation;
+pub(in crate::run_engine) use validation::validate_control;
 mod dependency_result;
+mod input;
 mod shared;
 
 use super::{
     JsonSession, ManagedFault, MemberId, TeamRun, batch_tool,
     mailbox::{Delivery, Input},
     wait_input,
+    worker_setup::barriers::Caller,
 };
 use crate::{
-    run_engine::{
-        Fault, ToolOutcome,
-        protocol::EffectId,
-        protocol::ToolFailure,
-        session::Stamp,
-        wire::{WireFault, decode},
-    },
+    run_engine::{Fault, ToolOutcome, protocol::EffectId, protocol::ToolFailure, session::Stamp, wire::WireFault},
     team::{managed_catalog::Tool, validate_member_name},
 };
 use serde_json::{Value, json};
@@ -23,6 +21,8 @@ pub(super) enum LocalResult {
     Complete(Box<ToolOutcome>),
     Park(waits::Request),
     Cancel(super::coordinator::closing::Cancel),
+    /// The host sends the message of the tool.
+    Sending,
     Prepare(super::worker_setup::continuations::Spawn),
 }
 
@@ -41,11 +41,12 @@ struct SendInput<'a> {
 }
 
 impl<'a> SendInput<'a> {
-    fn parse(value: &'a Value, sender: &str) -> Result<Self, String> {
+    /// Only a member that gives work to others can interrupt them.
+    fn parse(value: &'a Value, sender: &str, redirects: bool) -> Result<Self, String> {
         let fields = value.as_object().ok_or("send_input arguments must be an object")?;
         if fields
             .keys()
-            .any(|key| !matches!(key.as_str(), "target" | "message" | "interrupt"))
+            .any(|key| !(matches!(key.as_str(), "target" | "message") || redirects && key == "interrupt"))
         {
             return Err("unknown send_input field".into());
         }
@@ -75,32 +76,23 @@ fn required_text<'a>(value: Option<&'a Value>, name: &str) -> Result<&'a str, St
         .ok_or_else(|| format!("{name} must be a non-empty string"))
 }
 
-pub(super) fn read_arguments(raw: &str) -> Result<Value, ToolFailure> {
-    let raw = crate::provider_http::policy::js_trim(raw);
-    if raw.is_empty() {
-        return Ok(json!({}));
+pub(super) use crate::run_engine::arguments::read as read_arguments;
+
+/// The answer to a tool call whose arguments are not JSON.
+fn unread(error: ToolFailure) -> ToolOutcome {
+    ToolOutcome {
+        error: Some(error),
+        ..ToolOutcome::default()
     }
-    decode(raw).map_err(|error| match error {
-        WireFault::Input(error) => ToolFailure {
-            code: "MALFORMED_ARGUMENTS".into(),
-            message: format!(
-                "arguments were not valid JSON: {}",
-                crate::js_json::syntax::message(raw, &error)
-            ),
-        },
-        error => ToolFailure {
-            code: "INVALID_ARGUMENTS".into(),
-            message: format!("invalid arguments: {error}"),
-        },
-    })
 }
 
 pub(super) fn perform(
     team: &mut TeamRun,
-    (member, session): (MemberId, &JsonSession),
-    (id, tool, arguments, public): (EffectId, Tool, &str, bool),
+    (caller, session): (Caller, &JsonSession),
+    (tool, arguments, public): (Tool, &str, bool),
     stamp: &Stamp,
 ) -> Result<LocalResult, ManagedFault> {
+    let (Caller::Managed(member, id) | Caller::Public(member, id)) = caller;
     let outcome = match tool {
         Tool::BoardPost
         | Tool::BoardAppend
@@ -115,22 +107,21 @@ pub(super) fn perform(
         Tool::Send => {
             let input = match read_arguments(arguments) {
                 Ok(input) => input,
-                Err(error) => {
-                    return Ok(LocalResult::complete(ToolOutcome {
-                        error: Some(error),
-                        ..ToolOutcome::default()
-                    }));
-                }
+                Err(error) => return Ok(LocalResult::complete(unread(error))),
             };
             let managed = team.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-            match SendInput::parse(&input, managed.member_name(member)?) {
-                Ok(input) => send(team, member, input, stamp),
+            let redirects = managed.worker_input_allowed(member);
+            match SendInput::parse(&input, managed.member_name(member)?, redirects) {
+                Ok(input) => return input::send(team, (member, caller), input, stamp),
                 Err(message) => Ok(invalid(&message)),
             }
         }
         Tool::TaskCreate | Tool::TaskUpdate | Tool::TaskList => team.board_tool(member, (tool, arguments), stamp),
         Tool::List => compatibility::roster(team, (member, session), arguments),
-        Tool::Message | Tool::Followup => compatibility::message(team, member, (tool, arguments), stamp),
+        Tool::Message | Tool::Followup => {
+            let host = !public && matches!(caller, Caller::Public(..));
+            return compatibility::message(team, (member, caller), (tool, arguments, host), stamp);
+        }
         Tool::Spawn => return spawn(team, session, (id, arguments), stamp),
         Tool::Close => return close(team, (member, id), arguments, stamp),
         Tool::Wait => {
@@ -151,10 +142,7 @@ pub(super) fn perform(
                 .as_mut()
                 .ok_or(WireFault::Run(Fault::InvalidConfig))?
                 .configure_progress(&input, stamp),
-            Err(error) => Ok(ToolOutcome {
-                error: Some(error),
-                ..ToolOutcome::default()
-            }),
+            Err(error) => Ok(unread(error)),
         },
     }?;
     Ok(LocalResult::complete(outcome))
@@ -179,14 +167,18 @@ fn retained_result(
         Err(error) => return Ok(invalid(&error.message)),
     };
     match team.retained_result_page(member, (&arguments, public)) {
-        Ok(value) => rendered(value),
+        Ok(value) => indented(value),
+        Err(ManagedFault::Argument {
+            code: "TEAM_RESULT_TYPE",
+            message,
+        }) => Ok(failure("TEAM_RESULT_TYPE", message)),
         Err(ManagedFault::Argument { message, .. }) => Ok(failure("TOOL_FAILED", message)),
         Err(error) => Err(error),
     }
 }
 
 fn prepare_wait(
-    team: &TeamRun,
+    team: &mut TeamRun,
     (member, id): (MemberId, EffectId),
     (arguments, compatibility): (&str, bool),
     stamp: &Stamp,
@@ -200,19 +192,19 @@ fn prepare_wait(
             }));
         }
     };
-    let input = match wait_input::Input::parse(&raw) {
+    let input = match wait_input::Input::parse(&raw, compatibility) {
         Ok(input) => input,
         Err(error) => return Ok(LocalResult::complete(invalid(error.message()))),
     };
-    if compatibility && !input.explicit_targets {
+    if compatibility && input.targets.is_none() {
         return Ok(LocalResult::complete(invalid(wait_input::Invalid::Targets.message())));
     }
-    let managed = team.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-    let targets = match managed.wait_targets(member, input.targets.as_deref()) {
+    let managed = team.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+    let targets = match managed.wait_targets(member, (input.targets.as_deref(), compatibility)) {
         Ok(targets) => targets,
         Err(message) => return Ok(LocalResult::complete(failure("TOOL_FAILED", message))),
     };
-    if targets.is_empty() {
+    if targets.is_empty() && !compatibility {
         return if input.explicit_targets {
             Ok(LocalResult::complete(invalid(wait_input::Invalid::Targets.message())))
         } else {
@@ -229,9 +221,8 @@ fn prepare_wait(
         Err(error) => return Ok(LocalResult::complete(invalid(error.message()))),
     };
     let compatibility = compatibility
-        .then(|| managed.wait_compatibility(&targets, (stamp, budget)))
-        .transpose()?;
-    let receipts = if compatibility.is_some() {
+        .then(|| managed.wait_compatibility(input.targets.as_deref().unwrap_or_default(), (stamp, budget)));
+    let receipts = if compatibility.as_ref().is_some_and(|c| c.peers.is_empty()) {
         None
     } else {
         Some(team.model_wait_receipts(&targets)?)
@@ -267,8 +258,15 @@ fn spawn(
         Ok(request) => request,
         Err(error) => return Ok(LocalResult::complete(invalid(&error))),
     };
+    let legacy = team
+        .managed
+        .as_ref()
+        .is_some_and(|owner| matches!(owner.model_tool_surface, crate::team::managed_catalog::Surface::Legacy));
     match team.spawn_from_model(session, request, stamp) {
-        Ok((outcome, worker)) => team.single_spawn_setup(effect, worker, rendered(outcome)?),
+        Ok((outcome, worker)) => {
+            let outcome = if legacy { indented(outcome) } else { rendered(outcome) };
+            team.single_spawn_setup(effect, worker, outcome?)
+        }
         Err(error) => {
             if let Some(attempt) = attempt {
                 team.reject_batch(vec![attempt], super::batch_refusals::reason(&error), stamp);
@@ -280,45 +278,6 @@ fn spawn(
                 error => Err(error),
             }
         }
-    }
-}
-
-fn send(team: &mut TeamRun, member: MemberId, input: SendInput, stamp: &Stamp) -> Result<ToolOutcome, ManagedFault> {
-    let SendInput {
-        target,
-        message,
-        interrupt,
-    } = input;
-    let managed = team.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-    let Some(recipient) = managed.address(target) else {
-        return Ok(failure("TOOL_FAILED", format!("unknown worker '{target}'")));
-    };
-    if managed.collaborating() && !interrupt {
-        return team.peer_message((member, target), message, stamp);
-    }
-    let worker_route = recipient != MemberId::LEAD && managed.worker_input_allowed(member);
-    if worker_route && interrupt && managed.worker_inputs_protected() {
-        return rendered(json!({"target":target,"accepted":false,"error":"The host protects unfinished work."}));
-    }
-    let accepted = if worker_route {
-        team.accept_model_input((member, recipient), (message.into(), interrupt), stamp)
-    } else {
-        team.model_local_message(
-            (member, target),
-            (Input::Text(message.into()), Delivery::Quiet, false),
-            stamp,
-        )
-        .map(|_| ())
-    };
-    match accepted {
-        Ok(_) => rendered(json!({"target":target,"accepted":true})),
-        Err(ManagedFault::Argument { message, .. } | ManagedFault::Roster { message, .. }) => {
-            Ok(failure("TOOL_FAILED", message))
-        }
-        Err(ManagedFault::Wire(WireFault::Run(Fault::Finished))) => {
-            Ok(failure("TOOL_FAILED", "Agent team is closed".into()))
-        }
-        Err(error) => Err(error),
     }
 }
 
@@ -355,6 +314,7 @@ pub(super) fn invalid(message: &str) -> ToolOutcome {
 pub(super) fn failure(code: &str, message: String) -> ToolOutcome {
     ToolOutcome {
         error: Some(ToolFailure {
+            extra: Default::default(),
             code: code.into(),
             message,
         }),
@@ -363,8 +323,32 @@ pub(super) fn failure(code: &str, message: String) -> ToolOutcome {
     }
 }
 
+/// A model reads one code for every refusal of a team tool. The host gets the exact one.
+pub(super) fn for_model(mut outcome: Box<ToolOutcome>) -> Box<ToolOutcome> {
+    if let Some(failure) = outcome
+        .error
+        .as_mut()
+        .filter(|failure| failure.code.starts_with("TEAM_"))
+    {
+        failure.code = "TOOL_FAILED".into();
+    }
+    outcome
+}
+
+/// A result of the lean tools, which have a compact text.
 pub(super) fn rendered(value: Value) -> Result<ToolOutcome, ManagedFault> {
-    let text = serde_json::to_string(&value)
+    let text = serde_json::to_string(&value);
+    outcome(value, text)
+}
+
+/// A result of a tool without a text of its own, which the model reads like the value of any other tool.
+pub(super) fn indented(value: Value) -> Result<ToolOutcome, ManagedFault> {
+    let text = serde_json::to_string_pretty(&value);
+    outcome(value, text)
+}
+
+fn outcome(value: Value, text: serde_json::Result<String>) -> Result<ToolOutcome, ManagedFault> {
+    let text = text
         .map(crate::js_json_utf16::escape_embedded_json)
         .map_err(WireFault::Output)?;
     Ok(ToolOutcome {

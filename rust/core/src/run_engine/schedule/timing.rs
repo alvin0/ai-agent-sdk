@@ -1,5 +1,6 @@
 //! Match a host timer expiry to the current slot and operation.
 use super::{AgentRun, Fault, Pending, ScheduledTools, SlotId, Step};
+use crate::run_engine::tool_after::Review;
 use crate::run_engine::tool_deadline::{BodyDeadline, PipelineDeadline, ToolDeadline};
 
 impl ScheduledTools {
@@ -22,7 +23,7 @@ impl ScheduledTools {
 }
 
 impl AgentRun {
-    pub(super) fn continue_pipeline_timeout(&mut self, step: &mut Step) -> Result<(), Fault> {
+    pub(super) fn continue_pipeline_timeout(&mut self, step: &mut Step, unheard: bool) -> Result<(), Fault> {
         enum Phase {
             Policy,
             Checkpoint,
@@ -34,16 +35,15 @@ impl AgentRun {
             [Pending::ToolAfter(_, slot)] => (*slot, Phase::Review),
             _ => return Err(Fault::CompletionKind),
         };
-        let legacy_errors = self.config.legacy_tool_errors;
         let scheduled = self.scheduled()?;
         if !scheduled.pipeline.remove(&slot) {
             return Err(Fault::CompletionKind);
         }
         match phase {
             Phase::Policy => {
-                scheduled.authorization.take().ok_or(Fault::CompletionKind)?;
+                let (_, mode) = scheduled.authorization.take().ok_or(Fault::CompletionKind)?;
                 self.close_pending_approval(step, false);
-                self.apply_authorization(step, slot, Err(ToolDeadline::pipeline_error()))
+                self.apply_authorization(step, slot, Err((ToolDeadline::pipeline_error(), mode)))
             }
             Phase::Checkpoint => {
                 let (expected, _) = scheduled.checkpoint.take().ok_or(Fault::CompletionKind)?;
@@ -57,9 +57,14 @@ impl AgentRun {
                 self.issue_action(step, next)
             }
             Phase::Review => {
-                let (post, _, _) = scheduled.post.as_mut().ok_or(Fault::CompletionKind)?;
-                let result = ToolDeadline::pipeline_outcome(true).project(legacy_errors)?;
-                let next = post.timed_out(slot, result)?;
+                let result = ToolDeadline::pipeline_outcome(true).project(true)?;
+                let next = if unheard {
+                    self.forget_result_wave();
+                    self.scheduled()?.post_rows()?.cut_late(slot, result)?
+                } else {
+                    self.review_cut_result(Review::Stopped(String::new()));
+                    self.scheduled()?.post_rows()?.timed_out(slot, result)?
+                };
                 self.post_actions(step, next)
             }
         }

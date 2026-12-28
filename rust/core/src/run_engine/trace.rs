@@ -67,16 +67,30 @@ pub(super) struct Trace {
     span_seed: Sha256,
 }
 
+// Application correlation labels are opaque. Only the generated root span has a prescribed shape.
+pub(super) fn label<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<String, D::Error> {
+    Ok(match serde_json::Value::deserialize(decoder)? {
+        serde_json::Value::String(value) => value,
+        other => other.to_string(),
+    })
+}
+pub(super) fn optional_label<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
+    Ok(
+        Option::<serde_json::Value>::deserialize(decoder)?.map(|value| match value {
+            serde_json::Value::String(value) => value,
+            other => other.to_string(),
+        }),
+    )
+}
+
 impl Trace {
     pub(super) fn admit(trace: String, root: String, parent: Option<String>) -> Result<Self, Fault> {
         Self::new(TraceId(trace), SpanId(root), parent.map(SpanId))
     }
 
     pub(super) fn new(trace: TraceId, root: SpanId, parent: Option<SpanId>) -> Result<Self, Fault> {
-        if !well_formed(&trace.0, 32)
-            || !well_formed(&root.0, 16)
-            || parent.as_ref().is_some_and(|id| !well_formed(&id.0, 16))
-        {
+        // An application names its trace and the span around the run in its own way.
+        if !well_formed(&root.0, 16) {
             return Err(Fault::InvalidConfig);
         }
         Ok(Self {
@@ -132,6 +146,12 @@ fn well_formed(value: &str, width: usize) -> bool {
     value.len() == width && value.bytes().all(|byte| byte.is_ascii_hexdigit()) && value.bytes().any(|byte| byte != b'0')
 }
 
+/// The public name of a compaction. The seed is random.
+#[cfg(feature = "js-glue")]
+pub(crate) fn compaction_id(seed: &str) -> String {
+    message_id(b"agent-sdk compaction\0", seed.as_bytes(), 0)
+}
+
 /// Deterministic UUID-shaped identity within a randomly seeded run or team.
 pub(super) fn message_id(domain: &[u8], seed: &[u8], sequence: u64) -> String {
     let mut bytes: [u8; 32] = Sha256::new()
@@ -157,6 +177,17 @@ pub(super) fn message_id(domain: &[u8], seed: &[u8], sequence: u64) -> String {
 mod tests {
     use super::{Kind, SpanId, Trace, TraceId};
     use std::collections::HashSet;
+
+    #[cfg(feature = "js-glue")]
+    #[test]
+    fn compactions_have_distinct_version_four_ids() {
+        let id = super::compaction_id("first");
+        assert_ne!(id, super::compaction_id("second"));
+        assert_eq!(id.split('-').map(str::len).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        assert!(id.bytes().all(|byte| byte == b'-' || byte.is_ascii_hexdigit()));
+        assert_eq!(id.as_bytes().get(14), Some(&b'4'));
+        assert!(matches!(id.as_bytes().get(19), Some(b'8' | b'9' | b'a' | b'b')));
+    }
 
     #[test]
     fn children_preserve_trace_and_parent_and_do_not_reuse_identities() -> Result<(), crate::run_engine::Fault> {

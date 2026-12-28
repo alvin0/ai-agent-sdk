@@ -17,6 +17,34 @@ pub struct Outcome {
     pub(in crate::run_engine) usage: Option<Box<UsageCounters>>,
     #[serde(skip)]
     pub(in crate::run_engine) evidence: UsageEvidence,
+    /// The abort cut off a callback of the turn. Such a run ends like one whose callback throws.
+    #[serde(skip)]
+    pub(in crate::run_engine) hook_aborted: bool,
+    /// A callback broke off the turn. Nothing but its trace tells the end of such a turn.
+    #[serde(skip)]
+    pub(in crate::run_engine) broke_off: Option<BrokeOff>,
+    /// The tool call that waited for its permission. Nothing says how it ends.
+    #[serde(skip)]
+    pub(in crate::run_engine) open_tool: Option<String>,
+    /// The turn reached its end. A run that broke off before has nothing to wait for.
+    #[serde(skip)]
+    pub(in crate::run_engine) ended_turn: bool,
+}
+
+/// What the trace of a turn says that a callback broke off.
+#[derive(Debug)]
+pub(in crate::run_engine) enum BrokeOff {
+    /// The error of the callback.
+    Thrown(crate::run_engine::FailureDiagnostic),
+    /// The turn had this end already, and then a hook stopped the run.
+    Ended(Reason),
+}
+
+/// The answer that a caller can have confirmed.
+#[derive(Clone, Debug, Serialize)]
+pub struct Proposed {
+    pub(in crate::run_engine) text: String,
+    pub(in crate::run_engine) reason: Reason,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -47,6 +75,29 @@ pub(in crate::run_engine) enum Reason {
     HostFailure {
         error: u32,
     },
+}
+
+impl Reason {
+    pub(in crate::run_engine) const fn name(&self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::Aborted => "aborted",
+            Self::UsageUnavailable { .. } => "usage-unavailable",
+            Self::MaxTokens => "max-tokens",
+            Self::BudgetExhausted { .. } => "budget-exhausted",
+            Self::ConcludedByTool { .. } => "concluded-by-tool",
+            Self::Error { .. } | Self::EventBufferOverflow | Self::HistoryLimit { .. } | Self::HostFailure { .. } => {
+                "error"
+            }
+        }
+    }
+
+    pub(in crate::run_engine) fn budget(&self) -> Option<&'static str> {
+        match self {
+            Self::BudgetExhausted { budget, .. } => Some(budget.label()),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]

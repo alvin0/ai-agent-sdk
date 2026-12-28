@@ -1,45 +1,69 @@
 //! Hold user-overridden delivery effects outside the mailbox until their receipts arrive.
 use super::super::{
     JsonTeamSessions,
-    mailbox::{Delivery, Input, OwnedReceipt, Prepared},
+    controls::{self, LocalResult},
+    mailbox::{Delivery, OwnedReceipt, Prepared, Staged},
+    worker_setup::{barriers::Caller, continuations::Released},
 };
-use super::{Coordinator, Fault, ManagedFault, MemberId, Stamp, Status, WireFault, WorkerTerminal, decode, worker_id};
-use crate::{
-    run_engine::{ModelFailure, Reason},
-    team::settlement_queue::Notice,
-};
+use super::{Coordinator, Fault, ManagedFault, MemberId, Stamp, WireFault, decode, report_delivery::Text, start_mail};
+use crate::{run_engine::ToolOutcome, team::settlement_queue::Notice};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-struct Ticket(u32);
+pub(super) struct Ticket(u32);
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct Send {
     ticket: Ticket,
     from: String,
     target: String,
     message: String,
-    receipt: OwnedReceipt,
+    /// The answer of the team, when the sender is still in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    receipt: Option<OwnedReceipt>,
+    /// How a message of a tool travels. The host sends it as its own message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delivery: Option<Delivery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timeout_ms: Option<u32>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Reply {
+pub(super) struct Reply {
     ticket: Ticket,
-    error: Option<String>,
+    pub(super) error: Option<String>,
+    /// The sender of the host has passed the prepared message on. One that sends
+    /// a changed message has delivered it by itself, and a silent one delivers nothing.
+    pub(super) used: bool,
+    /// What the sender of the host returned for a message of a tool.
+    value: Option<Value>,
 }
 
 enum Pending {
-    Report(Notice, Prepared),
-    Dependency(MemberId, Prepared),
+    Report(Notice, Option<Prepared>),
+    Start(start_mail::Start),
+    Tool(Caller, Answer),
+}
+
+/// What a tool that sends a message returns.
+pub(in crate::run_engine::session::team_sessions) enum Answer {
+    Accepted(String),
+    Receipt,
 }
 
 #[derive(Default)]
 pub(super) struct Mail {
+    pub(super) tools_only: bool,
     next: u32,
     pending: BTreeMap<Ticket, Pending>,
     outgoing: Vec<Send>,
+    /// The task or the input of a worker that has not started yet.
+    pub(super) starts: BTreeMap<MemberId, Staged>,
+    pub(super) door: Option<super::report_door::Door>,
 }
 
 fn invalid() -> WireFault {
@@ -53,73 +77,123 @@ impl Mail {
         self.pending.insert(ticket, pending);
         Ok(ticket)
     }
+
+    pub(super) fn stage_start(&mut self, start: start_mail::Start) -> Result<Send, WireFault> {
+        let [from, target, message] = start.item.record().envelope();
+        let receipt = Some(start.item.record().owned_receipt());
+        let timeout_ms = start.timeout_ms;
+        Ok(Send {
+            ticket: self.reserve(Pending::Start(start))?,
+            from,
+            target,
+            message,
+            receipt,
+            delivery: None,
+            timeout_ms,
+        })
+    }
 }
 
 impl Coordinator {
-    pub(super) fn stage_report(&mut self, notice: Notice, stamp: &Stamp) -> Result<(), ManagedFault> {
-        let sender = self.address(&notice.sender).ok_or_else(invalid)?;
-        let framed = self.frame_message(
-            (sender, MemberId::LEAD),
-            (Input::Text(notice.text.clone()), Delivery::Quiet),
-            &stamp.at,
-        )?;
+    pub(super) fn stage_report(&mut self, notice: Notice, (stamp, runs): (&Stamp, bool)) -> Result<(), ManagedFault> {
+        let framed = self.frame_report(&notice, &stamp.at);
         let mail = self.caller_mail.as_mut().ok_or_else(invalid)?;
         let message = notice.text.clone();
         let from = notice.sender.clone();
-        let receipt = framed.receipt();
+        let receipt = framed.as_ref().map(Prepared::receipt);
         let ticket = mail.reserve(Pending::Report(notice, framed))?;
+        if runs {
+            mail.door = Some(super::report_door::Door::new(ticket));
+        }
         mail.outgoing.push(Send {
             ticket,
             from,
             target: self.lead_name.clone(),
             message,
             receipt,
+            delivery: None,
+            timeout_ms: None,
         });
         Ok(())
     }
 
-    pub(super) fn stage_dependency(&mut self, member: MemberId, stamp: &Stamp) -> Result<Option<Send>, ManagedFault> {
-        let id = worker_id(member)?;
-        if self.caller_mail.is_none() || self.members.status(id) != Some(Status::Running) {
-            return Ok(None);
-        }
-        let Some(message) = self.members.dependency_context(id, self.dependency_report_bytes)? else {
-            return Ok(None);
-        };
-        let framed = self.frame_message(
-            (MemberId::LEAD, member),
-            (Input::Text(message.clone()), Delivery::Quiet),
-            &stamp.at,
-        )?;
-        let receipt = framed.receipt();
-        let target = self.member_name(member)?.to_owned();
-        let ticket = self
-            .caller_mail
-            .as_mut()
-            .ok_or_else(invalid)?
-            .reserve(Pending::Dependency(member, framed))?;
-        Ok(Some(Send {
+    /// Whether the host has its own sender for the messages of the team.
+    pub(in crate::run_engine::session::team_sessions) fn sends_through_host(&self) -> bool {
+        self.caller_mail.as_ref().is_some_and(|mail| !mail.tools_only)
+    }
+
+    /// Whether a report for the lead is still on its way.
+    pub(super) fn sends_report(&self) -> bool {
+        self.caller_mail
+            .as_ref()
+            .is_some_and(|mail| mail.pending.values().any(|item| matches!(item, Pending::Report(..))))
+    }
+
+    /// Whether the message of this call is still on its way.
+    pub(super) fn sends_for(&self, caller: Caller) -> bool {
+        self.caller_mail.as_ref().is_some_and(|mail| {
+            mail.pending
+                .values()
+                .any(|item| matches!(item, Pending::Tool(call, _) if *call == caller))
+        })
+    }
+
+    /// Let the host send the message of a tool.
+    pub(in crate::run_engine::session::team_sessions) fn stage_tool_message(
+        &mut self,
+        (member, call): (MemberId, Caller),
+        (target, message, delivery): (&str, &str, Delivery),
+        answer: Answer,
+    ) -> Result<LocalResult, ManagedFault> {
+        let from = self.member_name(member)?.to_owned();
+        let mail = self.caller_mail.get_or_insert_with(|| Mail {
+            tools_only: true,
+            ..Mail::default()
+        });
+        let ticket = mail.reserve(Pending::Tool(call, answer))?;
+        mail.outgoing.push(Send {
             ticket,
-            from: self.lead_name.clone(),
-            target,
-            message,
-            receipt,
-        }))
+            from,
+            target: target.into(),
+            message: message.into(),
+            receipt: None,
+            delivery: Some(delivery),
+            timeout_ms: None,
+        });
+        Ok(LocalResult::Sending)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn publish_mail(
         &mut self,
         output: &mut String,
     ) -> Result<bool, WireFault> {
-        if let Some(mail) = &mut self.caller_mail
-            && !mail.outgoing.is_empty()
-        {
+        let mail = self.take_mail();
+        if !mail.is_empty() {
             output.push_str(r#","mail":"#);
-            output.push_str(&serde_json::to_string(&mail.outgoing).map_err(WireFault::Output)?);
-            mail.outgoing.clear();
-            return Ok(true);
+            output.push_str(&serde_json::to_string(&mail).map_err(WireFault::Output)?);
         }
-        Ok(false)
+        Ok(!mail.is_empty())
+    }
+
+    /// The messages that the host has to send now.
+    pub(super) fn take_mail(&mut self) -> Vec<Send> {
+        self.caller_mail
+            .as_mut()
+            .map_or_else(Vec::new, |mail| std::mem::take(&mut mail.outgoing))
+    }
+}
+
+impl Answer {
+    /// The result of the tool, or the reason why there was no delivery.
+    pub(in crate::run_engine::session::team_sessions) fn outcome(
+        self,
+        sent: Result<Value, String>,
+    ) -> Result<ToolOutcome, ManagedFault> {
+        match (self, sent) {
+            (_, Err(error)) => Ok(controls::failure("TOOL_FAILED", error)),
+            (Self::Accepted(target), _) => controls::rendered(json!({"target":target,"accepted":true})),
+            (Self::Receipt, Ok(receipt)) => controls::indented(receipt),
+        }
     }
 }
 
@@ -129,6 +203,19 @@ impl JsonTeamSessions {
         self.publish_wait_boundary(&close.previous, close.ready)
     }
 
+    fn finish_idle_mail(&mut self, stamp: Stamp) -> Result<String, ManagedFault> {
+        self.0
+            .managed
+            .as_mut()
+            .ok_or_else(invalid)?
+            .timeline
+            .release_after_idle(&stamp);
+        self.0.flush_lead_notices(Some(&stamp))?;
+        self.publish_wait_boundary(&Vec::<Value>::new(), Vec::new())
+    }
+
+    /// Finish the deliveries that the sender of the host has answered. The result has
+    /// the workers that did not start because of a failed delivery.
     pub fn finish_mail(&mut self, input: &str) -> Result<String, ManagedFault> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -137,6 +224,9 @@ impl JsonTeamSessions {
             replies: Vec<Reply>,
         }
         let Batch { stamp, replies } = decode(input)?;
+        if replies.is_empty() {
+            return self.finish_idle_mail(stamp);
+        }
         let mut seen = BTreeSet::new();
         let mail = self
             .0
@@ -155,44 +245,32 @@ impl JsonTeamSessions {
         for reply in replies {
             let owner = self.0.managed.as_mut().ok_or_else(invalid)?;
             let mail = owner.caller_mail.as_mut().ok_or_else(invalid)?;
-            match (mail.pending.remove(&reply.ticket).ok_or_else(invalid)?, reply.error) {
-                (Pending::Report(notice, frame), error) => {
+            match mail.pending.remove(&reply.ticket).ok_or_else(invalid)? {
+                Pending::Report(notice, frame) => {
+                    let text = match (reply.error, reply.used) {
+                        (Some(_), _) => Text::Plain,
+                        (None, true) => frame.map_or(Text::Plain, |frame| Text::Framed(Box::new(frame))),
+                        (None, false) => Text::Sent,
+                    };
                     let lead = self.0.sessions.get_mut(&MemberId::LEAD).ok_or_else(invalid)?;
-                    let route = owner.dispatch_report(lead, &notice, error.is_none().then_some(frame))?;
+                    let route = owner.dispatch_report(lead, &notice, text)?;
                     owner.lead_received.extend(notice.settlements).map_err(WireFault::Run)?;
                     owner.timeline.notice((notice.workers, route), Some(&stamp));
+                    owner.announce_report_wake(Some(&stamp));
+                    owner.answer_door(reply.ticket, &stamp);
                 }
-                (Pending::Dependency(member, _), Some(error)) => {
-                    ready.extend(self.0.settle_failed_setup(member, handoff_error(error), &stamp)?);
-                    failed.push(self.0.setup_worker_view(member)?);
+                Pending::Tool(call, answer) => {
+                    let sent = reply.error.map_or_else(|| Ok(reply.value.unwrap_or_default()), Err);
+                    let released = Released::Complete(Box::new(answer.outcome(sent)?));
+                    self.0.release_call(call, released, &stamp);
                 }
-                (Pending::Dependency(member, frame), None) => {
-                    let session = self.0.sessions.get_mut(&member).ok_or_else(invalid)?;
-                    let record = owner
-                        .deliver_message(frame, |message| session.inject_message(message))?
-                        .clone();
-                    owner.timeline.message_accepted(record);
-                    owner.members.delivered_dependencies(worker_id(member)?)?;
+                Pending::Start(start) => {
+                    let ended = self.finish_start(start, reply, &stamp)?;
+                    ready.extend(ended.ready);
+                    failed.extend(ended.failed);
                 }
             }
         }
         self.publish_wait_boundary(&failed, ready)
-    }
-}
-
-fn handoff_error(error: String) -> WorkerTerminal {
-    WorkerTerminal {
-        reason: Reason::Error {
-            failure: ModelFailure::local(
-                "TEAM_DEPENDENCY_HANDOFF_FAILED",
-                format!("Dependency handoff failed: {error}"),
-            ),
-        },
-        error: None,
-        text: String::new(),
-        completed: false,
-        yielded: false,
-        timeout_ms: None,
-        structured: None,
     }
 }

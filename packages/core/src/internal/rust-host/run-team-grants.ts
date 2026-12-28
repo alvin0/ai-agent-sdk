@@ -12,15 +12,18 @@ type Run = (member: number, tool: TeamControlKind, args: unknown, signal: AbortS
 function grant(access?: string) {
   return agentPolicy<{ full: boolean; reporting: boolean }>("teamPortFacadeGrant", { access })
 }
-export function controlGrants(engine: TeamEngine, address: (name: string) => number, local: Wait,
+export function controlGrants(engine: TeamEngine, address: (name: string, catalog?: boolean) => number, local: Wait,
   external: (callback: UserWait) => Wait,
   run: Run, attached: (id: number) => boolean, parser: () => Parameters<typeof decodeTeamControls>[3]) {
+  const issued = new WeakSet<object>()
   const toolsFor: AgentTeam['toolsFor'] = (sender, access, whenIdle) => {
-    const member = address(sender)
+    const member = address(sender, true)
     const wait = whenIdle === undefined ? local : external(whenIdle)
     const { full } = grant(access)
-    return decodeTeamControls(engine.controlCatalog(member, full), (tool, args, signal) => run(member, tool, args,
-      signal, wait, full))
+    const tools = decodeTeamControls(engine.controlCatalog(member, full), (tool, args, signal) => run(
+      address(sender), tool, args, signal, wait, full))
+    for (const tool of tools) issued.add(tool)
+    return tools
   }
   const sessionTools = (sender: string, access?: 'full' | 'reporting') => {
     const member = address(sender)
@@ -35,7 +38,7 @@ export function controlGrants(engine: TeamEngine, address: (name: string) => num
       return run(member, tool, args, signal, local)
     }, undefined, parser())
   }
-  return { toolsFor, sessionTools, collaborationTools }
+  return { toolsFor, sessionTools, collaborationTools, issued }
 }
 import { runCallbacks, type Boundary } from "./host-callbacks.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"

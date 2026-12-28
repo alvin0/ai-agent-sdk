@@ -57,7 +57,7 @@ impl JsonSession {
                 .take()
                 .ok_or(WireFault::Run(Fault::CompletionOrder))?
                 .attempt;
-            self.record_summary_call(Some(report));
+            self.count_failed_summary(Some(report));
             return self.summary_failed(
                 attempt,
                 stamp,
@@ -98,6 +98,13 @@ impl JsonSession {
         report?;
         active.run.ledger.finish_model(active.model_calls.len(), report);
         active.run.ledger.take_refusal()
+    }
+
+    /// The compaction has failed already. A call beyond a cap leaves no evidence.
+    pub(super) fn count_failed_summary(&mut self, report: Option<ModelRecord>) {
+        if self.summary_refusal(report.as_ref()).is_none() {
+            self.record_summary_call(report);
+        }
     }
 
     fn finish_summary_usage(&mut self, report: Option<ModelRecord>, stamp: &Stamp) -> Result<String, WireFault> {

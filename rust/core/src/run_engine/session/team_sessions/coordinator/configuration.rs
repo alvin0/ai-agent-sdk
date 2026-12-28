@@ -9,7 +9,12 @@ use crate::run_engine::protocol::ToolRegistration;
 use serde::Deserialize;
 use std::sync::Arc;
 
+mod defaults;
 mod guards;
+use defaults::{
+    default_dependency_limit, default_message_limit, default_pending_inputs, default_specialty_limit,
+    default_task_limit, default_workers, enable_progress, fresh_context, spawn_default,
+};
 pub(in crate::run_engine::session::team_sessions) use guards::WorkerGuards;
 
 #[derive(Deserialize)]
@@ -61,8 +66,8 @@ pub(super) struct Config {
     pub(super) manual_lead: bool,
     #[serde(default)]
     pub(super) worker_tools: managed_prompt::Tools,
-    #[serde(default)]
-    pub(super) default_spawn_context: Context,
+    #[serde(default = "fresh_context", deserialize_with = "spawn_default")]
+    pub(super) default_spawn_context: Option<Context>,
     #[serde(default)]
     roles: super::super::roles::Roles,
     #[serde(default = "default_specialty_limit")]
@@ -102,35 +107,13 @@ impl Config {
     }
 }
 
-const fn enable_progress() -> bool {
-    true
-}
-
-const fn default_pending_inputs() -> u64 {
-    64
-}
-
-const fn default_specialty_limit() -> u64 {
-    8192
-}
-
-const fn default_workers() -> u32 {
-    7
-}
-
-const fn default_dependency_limit() -> u64 {
-    8192
-}
-
-const fn default_task_limit() -> u64 {
-    65_536
-}
-
-const fn default_message_limit() -> u32 {
-    65_536
-}
-
 impl Config {
+    /// Live worker options can gain a factory or a session override between
+    /// admission and launch. Even an empty overlay needs a setup receipt.
+    const fn needs_setup(&self) -> bool {
+        self.worker_factory_effects || self.live_settlement
+    }
+
     pub(super) fn validate(&self) -> Result<(), ManagedFault> {
         if !self.valid_depth()
             || !self.delivery.valid()
@@ -199,6 +182,7 @@ impl Config {
                 allow_batch: !self.deny_spawn,
                 max_batch_items: self.max_batch_items(),
                 progress: self.progress,
+                makes_workers: self.worker_factory_effects,
             },
             self.roles.schema_fields(),
         )
@@ -207,6 +191,11 @@ impl Config {
 
     pub(super) fn timeline(&self) -> Timeline {
         let mut timeline = Timeline::new(self.opened_at.as_ref().map_or(0.0, |stamp| stamp.monotonic_ms));
+        timeline.ancestry.depth = self.delivery.depth;
+        timeline
+            .ancestry
+            .parent_team_id
+            .clone_from(&self.delivery.parent_team_id);
         timeline.attach(
             MemberId::LEAD,
             MemberIdentity {
@@ -265,6 +254,7 @@ impl Config {
         Ok(forum)
     }
     fn initial(&mut self) -> Result<InitialTeam, ManagedFault> {
+        self.validate_metadata()?;
         let worker_limit = usize::try_from(self.max_workers).unwrap_or(usize::MAX);
         let queue_limit = usize::try_from(self.queue_capacity()).unwrap_or(usize::MAX);
         let members = ManagedMembers::new(
@@ -284,8 +274,10 @@ impl Config {
             (self.model_tool_surface, self.deny_spawn, self.eager_catalog),
         );
         let mut catalog = self.catalog()?;
-        if collaboration.is_some() {
-            Arc::make_mut(&mut catalog).collaborate().map_err(WireFault::Output)?;
+        if let Some(shared) = &collaboration {
+            Arc::make_mut(&mut catalog)
+                .collaborate(shared.limit)
+                .map_err(WireFault::Output)?;
             let guidance =
                 managed_prompt::collaborative_lead(self.delegation_mode, self.manual_lead, self.model_tool_surface);
             instructions = super::collaboration::instructions(&self.team_id, &self.lead_name, &guidance);
@@ -329,20 +321,20 @@ impl TeamRun {
         &mut self,
         input: &str,
     ) -> Result<String, ManagedFault> {
-        if self.managed.is_some() || !self.sessions.is_empty() {
+        if self.managed.is_some() {
+            self.check_seat()?;
+        } else if self.detached_lead.is_none() && !self.sessions.is_empty() {
             return Err(WireFault::Run(Fault::AlreadyStarted).into());
         }
         let mut config: Config = decode(input)?;
         config.validate()?;
-        // Live worker options can gain a factory or a session override between
-        // admission and launch. Even an empty overlay needs a setup receipt.
-        config.worker_factory_effects |= config.live_settlement;
         config.deny_spawn |= config.depth_restricted(false);
         let initial = config.initial()?;
         let template = config.prepare_tool_admission(&initial.catalog);
-        let (mut owner, configuration, instructions) = Coordinator::configured(config, initial, template);
+        let (fresh, configuration, instructions) = Coordinator::configured(config, initial, template);
         let mut lead = JsonSession::from_config(configuration)?;
-        owner.catalog_disclosed = lead.has_successful_spawn();
+        let (mut owner, joins) = self.seat(fresh);
+        owner.catalog_disclosed |= lead.has_successful_spawn();
         let tool_scope = owner.restrict_catalog(&mut lead, (None, owner.deny_spawn, false));
         // The public catalog filters by name while the model binds callback
         // slots. Publish both views from the same admitted roster.
@@ -354,9 +346,14 @@ impl TeamRun {
                 .collect::<std::collections::BTreeSet<_>>()
         });
         lead.observe_team();
-        self.sessions.insert(MemberId::LEAD, lead);
+        self.take_seat(lead);
         let setup = owner.worker_factory_effects;
-        self.managed = Some(owner);
+        if joins {
+            let view = serde_json::to_value(owner.lead_view(false)).map_err(WireFault::Output)?;
+            owner.timeline.member_attached(view);
+        }
+        let timeline = owner.take_timeline()?;
+        self.managed = self.detached_lead.is_none().then_some(owner);
         #[derive(serde::Serialize)]
         #[serde(rename_all = "camelCase")]
         struct LeadSetup {
@@ -366,17 +363,21 @@ impl TeamRun {
             allowed: Option<std::collections::BTreeSet<String>>,
             #[serde(skip_serializing_if = "Option::is_none")]
             tool_scope: Option<super::roles::Scope>,
+            /// The lead joins the team here.
+            timeline: Option<Box<serde_json::value::RawValue>>,
         }
         Ok(encode(&LeadSetup {
             setup,
             instructions,
             allowed,
             tool_scope,
+            timeline,
         })?)
     }
 }
 
 mod initialization;
+mod seat;
 
 pub(super) fn worker_access(tools: managed_prompt::Tools) -> managed_catalog::Access {
     match tools {

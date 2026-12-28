@@ -12,7 +12,10 @@ impl Coordinator {
             return Ok(());
         }
         let worker = worker_id(member)?;
-        let Some(summary) = self.members.dependency_context(worker, self.dependency_report_bytes)? else {
+        let Some(summary) = self
+            .members
+            .dependency_context(worker, self.limits.dependency_report_bytes)?
+        else {
             return Ok(());
         };
         let frame = self.frame_message(
@@ -39,6 +42,7 @@ impl Coordinator {
         crate::run_engine::session::managed_members::dependencies::Page<'a>,
         crate::run_engine::session::managed_members::dependencies::PageFault,
     > {
-        self.members.dependency_page(worker, page, self.dependency_report_bytes)
+        self.members
+            .dependency_page(worker, page, self.limits.dependency_report_bytes)
     }
 }

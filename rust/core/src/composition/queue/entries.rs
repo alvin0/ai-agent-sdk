@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -22,8 +25,8 @@ pub(super) enum Priority {
 pub(super) struct Entry {
     ordinal: u64,
     kind: Kind,
-    id: String,
-    run_id: String,
+    id: Arc<str>,
+    run_id: Arc<str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sequence: Option<f64>,
     pub(super) priority: Priority,
@@ -40,7 +43,7 @@ struct Active {
 pub(super) struct Entries {
     active: HashMap<u64, Active>,
     fifo: BTreeMap<u64, u64>,
-    by_identity: HashMap<Kind, HashMap<String, u64>>,
+    by_identity: HashMap<Kind, HashMap<Arc<str>, u64>>,
     remembered: HashMap<Kind, BTreeMap<u64, Entry>>,
     evictable: HashMap<Priority, BTreeMap<u64, u64>>,
     order: u64,
@@ -68,7 +71,7 @@ impl Entries {
             .or_else(|| self.remembered.get(&kind)?.get(ordinal))
     }
 
-    pub(super) fn insert(&mut self, entry: Entry, retain: bool) {
+    pub(super) fn insert(&mut self, mut entry: Entry, retain: bool) {
         let ordinal = entry.ordinal;
         let ids = self.by_identity.entry(entry.kind).or_default();
         let previous = ids.insert(entry.id.clone(), ordinal);
@@ -76,6 +79,15 @@ impl Entries {
             let remembered = self.remembered.entry(entry.kind).or_default();
             if let Some(previous) = previous {
                 remembered.remove(&previous);
+            }
+            // Adjacent observations often describe the same run, even under concurrency.
+            if let Some(last) = remembered
+                .values()
+                .rev()
+                .take(16)
+                .find(|last| last.run_id == entry.run_id)
+            {
+                entry.run_id = Arc::clone(&last.run_id);
             }
             remembered.insert(ordinal, entry);
             if remembered.len() as f64 > self.window
@@ -195,7 +207,7 @@ impl Entries {
             .filter_map(|id| self.active.get(id))
             .map(|active| &active.entry)
             .filter(|entry| {
-                entry.run_id == run
+                entry.run_id.as_ref() == run
                     && entry.priority == Priority::Critical
                     && entry
                         .sequence

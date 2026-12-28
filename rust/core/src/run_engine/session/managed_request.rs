@@ -30,7 +30,7 @@ pub(super) struct SpawnRequest {
     pub(super) name: Option<String>,
     task: String,
     specialty: Option<String>,
-    context: Option<Context>,
+    pub(super) context: Option<Context>,
     pub(super) role: Option<String>,
     depends_on: Option<Vec<String>>,
     writes: Option<Vec<String>>,
@@ -82,6 +82,29 @@ impl SpawnRequest {
         Ok(())
     }
 
+    pub(super) fn public(value: Value) -> Result<Self, String> {
+        if let Some(name) = value.get("name").filter(|v| !v.is_null()) {
+            model_text(name, "managed agent name")?;
+        }
+        model_text(value.get("task").unwrap_or(&Value::Null), "worker task")?;
+        if let Some(text) = value.get("specialty") {
+            model_text(text, "worker specialty")?;
+        }
+        if let Some(role) = value.get("role") {
+            model_text(role, "worker role")?;
+        }
+        for (key, label) in [("dependsOn", "managed agent name"), ("writes", "worker write scope")] {
+            let Some(list) = value.get(key).filter(|v| !v.is_null()) else {
+                continue;
+            };
+            let entries = list.as_array().ok_or_else(|| format!("{key} must be an array"))?;
+            for entry in entries {
+                model_text(entry, label)?;
+            }
+        }
+        serde_json::from_value(value).map_err(|error| error.to_string())
+    }
+
     pub(super) fn model(value: Value) -> Result<Self, String> {
         let fields = value.as_object().ok_or("spawn_agent arguments must be an object")?;
         if fields.keys().any(|key| {
@@ -129,7 +152,7 @@ impl SpawnRequest {
         (default_context, role_context): (Context, Option<Context>),
         limits: Limits,
     ) -> Result<Resolved, Invalid> {
-        validate_member_name(&name, "worker name").map_err(|fault| Invalid::Name(fault.message))?;
+        validate_member_name(&name, "managed agent name").map_err(|fault| Invalid::Name(fault.message))?;
         check_text(&self.task, "worker task", limits.task).map_err(Invalid::Task)?;
         if let Some(specialty) = &self.specialty {
             check_text(specialty, "worker specialty", limits.specialty).map_err(Invalid::Specialty)?;
@@ -139,7 +162,7 @@ impl SpawnRequest {
         }
         let depends_on = self.depends_on.unwrap_or_default();
         for dependency in &depends_on {
-            validate_member_name(dependency, "worker dependency")
+            validate_member_name(dependency, "managed agent name")
                 .map_err(|fault| Invalid::Dependency(fault.message))?;
         }
         let writes = self
@@ -177,7 +200,7 @@ fn check_text(text: &str, label: &str, limit: u64) -> Result<(), String> {
         return Err(format!("{label} must be a non-empty string"));
     }
     if u64::try_from(text_size(text).1).unwrap_or(u64::MAX) > limit {
-        return Err(format!("{label} must not exceed {limit} bytes"));
+        return Err(format!("{label} exceeds the {limit}-byte limit"));
     }
     Ok(())
 }

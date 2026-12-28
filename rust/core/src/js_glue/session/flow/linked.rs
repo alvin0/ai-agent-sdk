@@ -64,6 +64,9 @@ impl<J: Js> Flow<J> {
         let call = js.get_static(port, method)?;
         let result = if let Some(packet) = packet {
             js.invoke(&call, port, from_ref(&self.h(packet, args)?))?
+        } else if method == "memoryRender" {
+            let max = args.first().cloned().unwrap_or_else(|| js.undefined());
+            js.invoke(&call, port, &[crate::js_glue::session_memory::render_limit(js, max)])?
         } else {
             js.invoke(&call, port, args)?
         };

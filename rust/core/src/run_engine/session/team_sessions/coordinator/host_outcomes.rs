@@ -51,13 +51,15 @@ impl TeamRun {
                     code: "TEAM_UNKNOWN_MEMBER",
                     message: format!("unknown local A2A member '{member}'"),
                 })?;
-            peer.outcome = Some(HostOutcome::checked(outcome)?);
-            owner.timeline.record();
+            let result = HostOutcome::checked(outcome)?;
+            owner.timeline.remote_settled(&member, result.status(), &stamp);
+            peer.outcome = Some(result);
             return Ok(());
         };
         let outcome = HostOutcome::checked(outcome)?;
         let status = outcome.status();
         if row == MemberId::LEAD {
+            owner.lead_run.failure = outcome.error().map(str::to_owned);
             owner.lead_outcome_override = Some(outcome);
         } else {
             let order = self

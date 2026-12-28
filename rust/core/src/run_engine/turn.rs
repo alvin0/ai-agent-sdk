@@ -15,6 +15,7 @@ pub use model_read::ReadReceipt;
 pub use model_reply::ModelClose;
 pub(super) use model_reply::PreparedReply;
 
+use super::loop_guard::is_reused;
 use super::model_assembly::{Assembly, FinishMode};
 use super::{
     AgentRun, CallEnd, Completion, Effect, Event, Fault, HistoryEvent, ModelEnd, ModelStage, Pending, Phase, Reason,
@@ -69,12 +70,16 @@ impl AgentRun {
             return Ok(());
         };
         let mut round = *std::mem::take(round);
-        if model_started {
-            let evidence = round.record_usage_evidence(&mut self.usage);
+        if model_started || step.model.is_none() {
+            let evidence = model_started.then(|| round.record_usage_evidence(&mut self.usage));
+            let reported = evidence.as_ref().map(|evidence| Box::new(evidence.reported.clone()));
             step.model = Some(ModelEnd {
                 finish: "aborted".into(),
-                authoritative: evidence.authoritative,
-                usage: round.usage.is_some().then(|| Box::new(evidence.reported)),
+                authoritative: evidence.is_some_and(|evidence| evidence.authoritative),
+                usage: reported.filter(|_| round.sent_usage().is_some()),
+                usage_fault: round.sent_usage().and_then(crate::run_engine::usage::fault),
+                streamed: round.usage.clone().map(Box::new),
+                rejected: None,
                 failure: None,
                 call: CallEnd::CLOSED,
             });
@@ -98,9 +103,7 @@ impl AgentRun {
                 },
             );
         }
-        if let Some(text) = Round::message_text(&assembled.blocks) {
-            self.text = text.into_owned().into();
-        }
+        self.take_reply_text(&assembled.blocks);
         if self.config.emit_events {
             text_ends(step, &assembled, true);
             self.emit_step_end(step);
@@ -112,7 +115,7 @@ impl AgentRun {
                 AssistantDraft {
                     assembly: assembled,
                     usage,
-                    interrupted: true,
+                    interrupted: !self.answers_only(),
                     sanitized: false,
                 },
             );
@@ -177,9 +180,18 @@ impl AgentRun {
     }
 
     pub(super) fn emit_assistant(&mut self, step: &mut Step, message: Arc<Message>) {
+        self.show_answer(step, &message);
+        self.announce_assistant(step, message);
+    }
+
+    /// Send the message without any word about the answer that it replaces.
+    pub(super) fn announce_assistant(&mut self, step: &mut Step, message: Arc<Message>) {
         if self.config.emit_events {
             let content = super::assistant_events::render(&message, &self.recent_tool_results);
-            step.events.push(Event::AssistantMessage { message });
+            step.events.push(Event::AssistantMessage {
+                message,
+                by_model: true,
+            });
             step.events.extend(content);
             self.recent_tool_results.clear();
         }
@@ -207,18 +219,7 @@ impl AgentRun {
         call: ToolCall,
         (result, (admitted, declined)): (super::ToolResult, (bool, bool)),
     ) -> Result<(), Fault> {
-        if let Some(error) = &result.error {
-            error.check_text()?;
-        }
-        if admitted {
-            let status = match &result.error {
-                Some(error) if error.code == "TOOL_ABORTED" => super::report::Status::Aborted,
-                Some(_) => super::report::Status::Error,
-                None => super::report::Status::Success,
-            };
-            self.tool_operations.record(status);
-            step.pending_tool_successes += u64::from(status == super::report::Status::Success);
-        }
+        self.count_tool(step, &result, admitted);
         self.context_touch(&call, result.is_error);
         let additional_context = result.additional_context.clone();
         let result = Arc::new(result);
@@ -234,13 +235,16 @@ impl AgentRun {
         if self.config.emit_events {
             self.recent_tool_results.push(call.call_id.clone());
             step.events.push(Event::ToolResult {
+                undefined_fields: result.undefined_fields.clone(),
                 call: call.clone(),
                 result: result.clone(),
                 dispatched: (!admitted).then_some(false),
                 declined: declined.then_some(true),
+                recovered: (!admitted && is_reused(result.meta.as_ref())).then_some(true),
             });
         }
         step.history.push(HistoryEvent::ToolResult {
+            undefined_fields: result.undefined_fields.clone(),
             call_id: call.call_id,
             message: message.clone(),
             result,
@@ -257,11 +261,31 @@ impl AgentRun {
         let budgeted = self
             .tool_catalog
             .get(&call.tool_name)
-            .is_none_or(|tool| tool.control.is_some() || !tool.budget_exempt);
+            .is_none_or(|tool| !tool.budget_exempt);
         if admitted && budgeted {
             self.tool_calls = self.tool_calls.checked_add(1).ok_or(Fault::IdExhausted)?;
         }
         Ok(())
+    }
+
+    /// Each call is an operation of the run, also one that never reached its tool.
+    fn count_tool(&mut self, step: &mut Step, result: &super::ToolResult, admitted: bool) {
+        self.dispatched_tools += u64::from(admitted);
+        if let Some(error) = &result.error {
+            self.tallies.tools.record(super::report::Status::Error);
+            self.ledger.fail(Some(&error.code));
+        } else {
+            self.tallies.tools.record(super::report::Status::Success);
+            step.pending_tool_successes += 1;
+        }
+    }
+
+    /// A tool that a program called is an operation of the run too.
+    pub(super) fn count_child(&mut self, ending: &super::program::Ending) {
+        self.tallies.tools.record(ending.status);
+        if let Some(failure) = &ending.failure {
+            self.ledger.fail(Some(&failure.code));
+        }
     }
 
     fn issue_tools(&mut self, step: &mut Step) -> Result<(), Fault> {
@@ -303,7 +327,8 @@ impl AgentRun {
         }
     }
 
-    pub(super) fn message(&mut self, role: &str, content: Vec<ContentBlock>, source: Value) -> Arc<Message> {
+    pub(super) fn message(&mut self, role: &str, mut content: Vec<ContentBlock>, source: Value) -> Arc<Message> {
+        content.shrink_to_fit();
         let sequence = self.message_sequence;
         // A run's u32 effect space and bounded journal stop admission before the message space is exhausted.
         self.message_sequence = sequence.saturating_add(1);
@@ -321,12 +346,28 @@ pub(super) fn text_ends(step: &mut Step, assembled: &Assembly, incomplete: bool)
     emit_ends(step, (&assembled.indexes, &assembled.blocks), incomplete, None);
 }
 
+/// Text without a phase of its provider is an answer once its reply has ended.
+pub(super) fn closing_phase(block: &ContentBlock) -> TextPhase {
+    match TextPhase::from_chunk(block.fields.get("phase")) {
+        TextPhase::Unknown => TextPhase::FinalAnswer,
+        phase => phase,
+    }
+}
+
 fn emit_ends(
     step: &mut Step,
     (indexes, blocks): (&[u32], &[ContentBlock]),
     incomplete: bool,
     message: Option<&Arc<Message>>,
 ) {
+    let silent = |block: &ContentBlock| match block.kind.as_str() {
+        "text" => block.fields.get("text").and_then(Value::as_str) == Some(""),
+        kind => kind == "reasoning",
+    };
+    // A reply cut off before its first letter closes nothing that anybody has seen.
+    if incomplete && blocks.iter().all(silent) {
+        return;
+    }
     for (position, (&index, block)) in indexes.iter().zip(blocks).enumerate() {
         if block.kind != "text" {
             continue;
@@ -334,10 +375,7 @@ fn emit_ends(
         let Some(text) = block.fields.get("text").and_then(Value::as_str) else {
             continue;
         };
-        let phase = match TextPhase::from_chunk(block.fields.get("phase")) {
-            TextPhase::Unknown => TextPhase::FinalAnswer,
-            phase => phase,
-        };
+        let phase = closing_phase(block);
         step.events.push(Event::TextEnd {
             index,
             text: message.map_or_else(|| text.to_owned().into(), |m| super::text::Text::block(m, position)),
@@ -354,6 +392,9 @@ pub(super) fn announce_tool(step: &mut Step, call: &ToolCall, emit_events: bool)
         raw_arguments: call.raw_arguments.clone(),
     });
     if emit_events {
-        step.events.push(Event::ToolCall { call: call.clone() });
+        step.events.push(Event::ToolCall {
+            call: call.clone(),
+            recovered: false,
+        });
     }
 }

@@ -1,14 +1,10 @@
 use super::{Catalog, Features, Js, JsResult, Open, Request};
-use crate::js_glue::{callback::member, request_facts};
+use crate::js_glue::{callback::member, image_retention_options::engine_images, request_facts};
 impl<J: Js> Open<J> {
     pub(super) fn catalog(&self, pinned: J::Value) -> JsResult<J, Catalog<J::Value>> {
         let js = self.js;
         let source = self.option("tools")?;
-        let table = if js.is_undefined(&pinned) {
-            self.call("registryTable", std::slice::from_ref(&source))?
-        } else {
-            pinned.clone()
-        };
+        let table = pinned.clone();
         let catalog = if js.truthy(&table) {
             member(js, &js.global_value("Array")?, "from")?(&[js.call_static(&table, "values", &[])?])?
         } else {
@@ -62,9 +58,31 @@ impl<J: Js> Open<J> {
         let config = self.save("config", self.flag("config")?)?;
         let model = self.option("config")?;
         for k in ["provider", "model"] {
-            js.set_static(&config, k, &js.get_static(&model, k)?)?;
+            // The registry refuses a missing name. The run reports that like any failed request.
+            let name = js.text(&js.get_static(&model, k)?).unwrap_or_default();
+            js.set_static(&config, k, &js.string(&name))?;
+        }
+        let modalities = js.get_static(&model, "inputModalities")?;
+        js.set_static(&config, "projectInputs", &js.boolean(!js.nullish(&modalities)))?;
+        let images = self
+            .call("resolveImageRetention", &[self.option("imageRetention")?])
+            .or_else(|e| {
+                let reason = js.caught(e)?;
+                self.save("refused", js.boolean(true))?;
+                Err(js.throw(reason))
+            })?;
+        if !js.is_undefined(&images) {
+            let images = engine_images(js, &images, &self.call("imagePlaceholderHandle", &[])?)?;
+            js.set_static(&config, "images", &images)?;
         }
         js.set_static(&config, "mode", &self.plan("mode")?)?;
+        let finalize = self.option("finalize")?;
+        if !js.nullish(&finalize) && !js.truthy(&self.flag("inline")?) {
+            let tools = js.get_static(&finalize, "tools")?;
+            let tools = if js.nullish(&tools) { js.array(&[])? } else { tools };
+            let tools = js.call_static(&js.global_value("Array")?, "from", &[tools])?;
+            js.set_static(&config, "finalizeTools", &tools)?;
+        }
         js.set_static(
             &config,
             "tools",
@@ -75,11 +93,15 @@ impl<J: Js> Open<J> {
             "contextSections",
             &self.call("contextRegistrations", &[self.option("contextSections")?])?,
         )?;
-        js.set_static(
-            &config,
-            "hookTiming",
-            &self.call("hookTiming", std::slice::from_ref(&self.options))?,
-        )?;
+        // The limits of the hooks are checked only for a run that has some.
+        let mut hooked = false;
+        for key in ["hooks", "contextSections", "lifecycleHooks"] {
+            hooked |= !js.is_undefined(&self.option(key)?);
+        }
+        if hooked {
+            let timing = self.call("hookTiming", std::slice::from_ref(&self.options))?;
+            js.set_static(&config, "hookTiming", &timing)?;
+        }
         js.set_static(
             &config,
             "hooks",
@@ -114,22 +136,23 @@ impl<J: Js> Open<J> {
             forced,
             ..
         } = prepared;
-        super::super::engine::turn_catalog(
-            js,
-            js.record_static(&[
-                ("host", self.ports.clone()),
-                ("table", table),
-                ("pinned", pinned),
-                ("programs", programs.clone()),
-                ("source", source),
-                ("catalog", catalog),
-                ("modelTools", all.clone()),
-                ("schemas", schemas.clone()),
-                ("request", request.clone()),
-                ("bytes", self.flag("requestBytes")?),
-                ("forcedSystem", forced.clone()),
-            ])?,
-        )
+        let state = js.record_static(&[
+            ("host", self.ports.clone()),
+            ("table", table),
+            ("pinned", pinned),
+            ("programs", programs.clone()),
+            ("source", source),
+            ("catalog", catalog),
+            ("modelTools", all.clone()),
+            ("schemas", schemas.clone()),
+            ("request", request.clone()),
+            ("bytes", self.flag("requestBytes")?),
+            ("forcedSystem", forced.clone()),
+        ])?;
+        if !js.is_undefined(programs) {
+            js.set_static(&state, "question", &self.plan("ask")?)?;
+        }
+        super::super::engine::turn_catalog(js, state)
     }
     pub(super) fn command(&self, ids: &J::Value, catalog_host: &J::Value, features: Features<J::Value>) -> JsResult<J> {
         let js = self.js;

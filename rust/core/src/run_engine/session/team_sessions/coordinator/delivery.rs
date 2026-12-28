@@ -13,6 +13,8 @@ fn saturated_option<'de, D: Deserializer<'de>>(input: D) -> Result<Option<u32>, 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct DeliveryLimits {
+    pub(super) depth: u64,
+    pub(super) parent_team_id: Option<String>,
     pub(super) wait_timeout_ms: Option<u32>,
     pub(super) min_wait_timeout_ms: u32,
     #[serde(deserialize_with = "saturated")]
@@ -40,6 +42,8 @@ pub(super) enum Overflow {
 impl Default for DeliveryLimits {
     fn default() -> Self {
         Self {
+            depth: 0,
+            parent_team_id: None,
             wait_timeout_ms: None,
             min_wait_timeout_ms: 10_000,
             max_messages: 10_000,

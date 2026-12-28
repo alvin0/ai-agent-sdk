@@ -9,6 +9,7 @@ use super::{
     Coordinator, Fault, ManagedFault, TeamRun, WireFault, decode, encode,
     hosted_peers::{Kind, Local, Metadata, PeerId, Rejection, Remote},
     linked_delivery::{self, SendId},
+    messages::Sender,
 };
 use crate::model::Message;
 use crate::run_engine::session::{Stamp, host_member_outcome::HostOutcome};
@@ -31,13 +32,11 @@ struct Attach {
     session: Local,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// A message of the host. Its fields have the right types.
 pub(super) struct Request {
-    pub(super) from: String,
+    pub(super) sender: Sender,
     pub(super) target: String,
     pub(super) message: Input,
-    #[serde(default)]
     pub(super) delivery: Delivery,
     pub(super) stamp: Stamp,
 }
@@ -103,6 +102,7 @@ struct Completion {
     peer: PeerId,
     id: SendId,
     kind: ResultKind,
+    stamp: Option<Stamp>,
     #[serde(default)]
     started: bool,
     result: Option<Box<RawValue>>,
@@ -185,12 +185,7 @@ impl Coordinator {
     fn add_peer(&mut self, metadata: Metadata, kind: Kind) -> Result<String, ManagedFault> {
         let name = metadata.name.clone();
         let taken = self.address(&name).is_some();
-        let (active, capacity) = self.members.observed_capacity();
-        let reserved = active.saturating_add(1);
-        let limit = self.delivery.max_members.map_or_else(
-            || capacity.saturating_add(1),
-            |count| usize::try_from(count).unwrap_or(usize::MAX),
-        );
+        let (reserved, limit) = self.places();
         let id = self
             .hosted
             .admit(
@@ -202,9 +197,16 @@ impl Coordinator {
                     usize::try_from(self.delivery.max_metadata_bytes).unwrap_or(usize::MAX),
                 ),
             )
-            .map_err(|error| rejection(name, error))?;
+            .map_err(|error| match error {
+                Rejection::Capacity => self.no_place(),
+                Rejection::Lead => argument(
+                    "TEAM_INVALID_MEMBER",
+                    format!("A2A team '{}' already has a lead", self.identity.team_id),
+                ),
+                error => rejection(name, error),
+            })?;
         let peer = self.hosted.get(id).ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        self.catalog_disclosed |= !peer.remote();
+        self.catalog_disclosed = true;
         Ok(encode(&(id, peer.view(None)))?)
     }
 
@@ -212,36 +214,21 @@ impl Coordinator {
         if self.closing {
             return Err(WireFault::Run(Fault::Finished).into());
         }
-        if request.from == request.target {
-            return Err(argument(
-                "TEAM_INVALID_MESSAGE",
-                "an A2A member cannot message itself".into(),
-            ));
-        }
         let envelope = self.identity.allocate()?;
         let local = self.identity.allocate()?;
         let target = self.hosted.get(peer).ok_or_else(|| unknown(&request.target))?;
         let remote = target.remote();
-        if remote && request.delivery == Delivery::Quiet {
-            return Err(argument(
-                "TEAM_INVALID_MESSAGE",
-                format!(
-                    "remote A2A member '{}' cannot accept quiet injection; use followup_task or delivery 'wakeup'",
-                    request.target
-                ),
-            ));
-        }
-        let sender = self.sender_address(self.host_message_sender(&request.from)?)?;
+        let sender = self.sender_address(request.sender)?;
         let frame = Record::frame(
             (&self.identity.team_id, envelope, local, &request.stamp.at),
             (
                 sender,
                 Address {
                     name: &target.metadata.name,
-                    agent: &target.metadata.agent_id,
+                    agent: target.metadata.agent_id.as_deref().unwrap_or_default(),
                 },
             ),
-            (request.message, request.delivery, self.message_byte_limit),
+            (request.message, request.delivery, self.limits.message_bytes),
         )?;
         let limit = usize::try_from(self.delivery.max_messages).unwrap_or(usize::MAX);
         let id = self.linked_sends.authorize(peer, limit).map_err(|fault| {
@@ -270,10 +257,10 @@ impl Coordinator {
             self.mailbox.reserve_attached(frame)
         }
         .map_err(|fault| match fault {
-            super::super::mailbox::Fault::MailboxLimit(crate::interop::MailboxLimit::Messages) => {
+            super::super::mailbox::Fault::MailboxLimit(crate::interop::MailboxLimit::Messages, _) => {
                 linked_mailbox_limit(self.delivery.max_messages, "message")
             }
-            super::super::mailbox::Fault::MailboxLimit(crate::interop::MailboxLimit::Bytes) => {
+            super::super::mailbox::Fault::MailboxLimit(crate::interop::MailboxLimit::Bytes, _) => {
                 linked_mailbox_limit(self.delivery.max_mailbox_bytes, "byte")
             }
             other => other.into(),
@@ -297,23 +284,18 @@ impl Coordinator {
     }
 
     fn complete_linked(&mut self, completion: Completion) -> Result<String, ManagedFault> {
-        let Completion {
-            peer,
-            id,
-            kind,
-            started,
-            result,
-            error,
-        } = completion;
+        let (peer, id, kind) = (completion.peer, completion.id, completion.kind);
+        let (started, result) = (completion.started, completion.result);
         let Some((lease, active)) = self.collect_delivery((peer, id), (&kind, result.is_some()))? else {
             return Ok("null".into());
         };
-        let member = self
-            .hosted
-            .get_mut(peer)
-            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let Some(member) = self.hosted.get_mut(peer) else {
+            return Err(WireFault::Run(Fault::CompletionOrder).into());
+        };
+        let first = member.outcome.is_none();
         // A queued cancellation is not a failure of the active transport.
-        let mut error = error.filter(|_| started || !matches!(kind, ResultKind::Cancelled));
+        let cancelled = !started && matches!(kind, ResultKind::Cancelled);
+        let mut error = completion.error.filter(|_| !cancelled);
         let mut wake = None;
         let returned = matches!(kind, ResultKind::Returned);
         let accepted = match (kind, result) {
@@ -353,6 +335,10 @@ impl Coordinator {
         if active && let Some(error) = &error {
             member.outcome = Some(HostOutcome::remote(false, None, Some(error.clone())));
             member.transport_error = Some(error.clone());
+        }
+        if first && let (Some(stamp), Some(outcome)) = (completion.stamp, &member.outcome) {
+            self.timeline
+                .remote_settled(&member.metadata.name, outcome.status(), &stamp);
         }
         let ready = active.then(|| linked_effect(&self.linked_sends, peer)).flatten();
         settlement::finish((started, returned), (accepted, error), self.closing, (wake, ready))

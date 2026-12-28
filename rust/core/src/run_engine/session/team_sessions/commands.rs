@@ -1,15 +1,16 @@
 //! Decode one batch and publish Rust-driven completions without host callbacks.
 mod admission;
-mod codec;
+pub(super) mod codec;
 mod publication;
 pub(super) mod settlement;
 pub(super) mod update;
 
+use super::coordinator::{meeting::Tick, start_mail::handoff_error};
 use super::wait_tools::WaitEnd;
 use super::{
     JsonSession, JsonTeamSessions, ManagedFault, MemberId,
     failure::{append_failure, refuse},
-    local_loop::{WaitOutcome, resolve_local},
+    local_loop::WaitOutcome,
     waits::Request,
     worker_setup::continuations::Released,
 };
@@ -43,13 +44,15 @@ impl JsonTeamSessions {
     fn write_wait_wakes(&mut self, output: &mut String, ready: &mut Vec<MemberId>) -> Result<bool, ManagedFault> {
         let mut first = true;
         loop {
-            ready.extend(self.0.activate_model_inputs()?);
+            ready.extend(self.0.activate_model_inputs(None)?);
             ready.append(&mut self.0.newly_ready);
             let mut publication = String::new();
             if let Some((member, effect, released, stamp)) = self.0.setup_wakes.pop_front() {
                 ready.extend(self.wake_setup((member, effect), (released, stamp), &mut publication)?);
             } else if let Some((member, request, stamp)) = self.0.pending_wakes.pop_front() {
                 ready.extend(self.wake_wait((member, request, stamp), &mut publication)?);
+            } else if let Some(stamp) = self.0.adjourned() {
+                ready.extend(self.end_meeting(stamp, &mut publication)?);
             } else {
                 break;
             }
@@ -78,10 +81,20 @@ impl JsonTeamSessions {
             append_failure(output, member, WireFault::Run(Fault::CompletionOrder))?;
             return Ok(Vec::new());
         }
+        if let Command::FailStart { input, .. } = command {
+            return self.0.fail_start(member, input.message, &input.stamp);
+        }
+        if let Command::Detach { stamp, .. } = command {
+            self.0.detach_address(member, &stamp)?;
+            return Ok(Vec::new());
+        }
         if let Command::WaitTimer { input, .. } = command {
             return self.resume_wait_effect(member, input, output);
         }
         if let Command::CloseReceipt { input, .. } = command {
+            if self.0.finish_dismissal(input.cancellation, &input.stamp)? {
+                return self.end_meeting(input.stamp, output);
+            }
             let (effect, result) = self.0.settle_model_close(member, input.cancellation, &input.stamp)?;
             return self.complete_local_effect(member, (effect, result, input.stamp), output);
         }
@@ -120,6 +133,13 @@ impl JsonTeamSessions {
         timer: Timer,
         output: &mut String,
     ) -> Result<Vec<MemberId>, ManagedFault> {
+        if let Some(tick) = self.0.tick_meeting(member, &timer)? {
+            match tick {
+                Tick::Waits(remaining) => write_idle(output, member, remaining)?,
+                Tick::Dismisses(waiting) => write_parked(output, member, &waiting)?,
+            }
+            return Ok(Vec::new());
+        }
         let (request, end) = if timer.interrupted {
             (self.0.waits.interrupt(member, timer.effect), WaitEnd::Interrupted)
         } else {
@@ -136,6 +156,23 @@ impl JsonTeamSessions {
         self.finish_wait(member, (request, timer.stamp, end), output)
     }
 
+    fn cancel_member_work(
+        &mut self,
+        member: MemberId,
+        session: &JsonSession,
+        stamp: &Stamp,
+    ) -> Result<(), ManagedFault> {
+        if let Some(wait) = self.0.waits.cancel(member) {
+            self.0.abandon_wait(member, wait);
+        }
+        if let Some(active) = &session.active
+            && let [crate::run_engine::protocol::Pending::ExecuteTool(id, _)] = active.run.pending.as_slice()
+        {
+            self.0.abort_preparation((member, *id), stamp)?;
+        }
+        Ok(())
+    }
+
     fn apply_member(
         &mut self,
         command: Command,
@@ -143,16 +180,16 @@ impl JsonTeamSessions {
         output: &mut String,
     ) -> Result<Option<(WorkerTerminal, Stamp)>, ManagedFault> {
         let member = command.member();
-        let queue = if matches!(command, Command::Start { .. }) {
-            self.0.streams.remove(&member)
-        } else {
-            None
-        };
-
         let opening = match &command {
-            Command::Start { input, .. } => Some(input.stamp.clone()),
+            Command::Start { input, .. } => {
+                if let (Some(owner), Some(tools)) = (&mut self.0.managed, &input.caller_tools) {
+                    owner.install_caller_tools(member, session, tools)?;
+                }
+                Some(input.stamp.clone())
+            }
             _ => None,
         };
+        let queue = opening.as_ref().and_then(|_| self.0.streams.remove(&member));
         if let Some(stamp) = &opening
             && let Some(owner) = &mut self.0.managed
         {
@@ -161,17 +198,13 @@ impl JsonTeamSessions {
             {
                 session.team_memory = Some(memory.summary.clone());
             }
-            owner.deliver_dependencies(member, session, stamp)?;
+            if let Err(error) = owner.deliver_dependencies(member, session, stamp) {
+                append_failure(output, member, WireFault::Run(Fault::Finished))?;
+                return Ok(Some((handoff_error(&error.to_string()), stamp.clone())));
+            }
         }
         if let Command::Abort { input, .. } = &command {
-            if let Some(wait) = self.0.waits.cancel(member) {
-                self.0.abandon_wait(member, wait);
-            }
-            if let Some(active) = &session.active
-                && let [crate::run_engine::protocol::Pending::ExecuteTool(id, _)] = active.run.pending.as_slice()
-            {
-                self.0.abort_preparation((member, *id), &input.stamp)?;
-            }
+            self.cancel_member_work(member, session, &input.stamp)?;
         }
         if member == MemberId::LEAD
             && let Some(deep) = session.active.as_mut().and_then(|active| active.run.deep.as_mut())
@@ -183,12 +216,17 @@ impl JsonTeamSessions {
                     .is_some_and(super::coordinator::Coordinator::waiting_for_workers),
             );
         }
-        if session.lifecycle_pending.is_some()
+        if session.admitting()
             || (opening.is_some() && session.lifecycle.is_some())
             || matches!(&command, Command::Resume {input, ..} if input.observation.is_some())
         {
             return self.admit_member(command, (session, queue), output);
         }
+        let command = match self.prepare_command(session, command, output)? {
+            Some(command) => command,
+            None => return Ok(None),
+        };
+        self.0.expect_reports(member, session);
         let (step, stamp) = match command.apply(session, queue) {
             Ok(result) => result,
             Err(error) => {
@@ -196,6 +234,7 @@ impl JsonTeamSessions {
                 return Ok(None);
             }
         };
+        let step = self.0.take_reports((member, session), step, &stamp)?;
         self.publish_member((member, session), (step, stamp, opening), output)
     }
 
@@ -232,9 +271,7 @@ impl JsonTeamSessions {
             Released::Join(request) => match self.0.register_wait(member, request, &stamp)? {
                 WaitOutcome::Completed(result) => result,
                 WaitOutcome::Parked(waiting) => {
-                    let packet = serde_json::json!({"step":Step::default(),"waiting":waiting});
-                    let encoded = serde_json::to_string(&(member, packet)).map_err(WireFault::Output)?;
-                    output.push_str(&encoded);
+                    write_parked(output, member, &waiting)?;
                     return Ok(Vec::new());
                 }
             },
@@ -273,6 +310,22 @@ impl JsonTeamSessions {
         self.complete_local_effect(member, (id, result, stamp), output)
     }
 
+    /// Let the lead go on after it met its members.
+    fn end_meeting(&mut self, stamp: Stamp, output: &mut String) -> Result<Vec<MemberId>, ManagedFault> {
+        let member = MemberId::LEAD;
+        let mut session = self
+            .0
+            .sessions
+            .remove(&member)
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let publication = self
+            .0
+            .leave_meeting(&mut session, &stamp)
+            .and_then(|step| self.publish_member((member, &mut session), (step, stamp, None), output));
+        self.0.sessions.insert(member, session);
+        self.settle_command(member, publication?)
+    }
+
     fn complete_local_effect(
         &mut self,
         member: MemberId,
@@ -284,8 +337,9 @@ impl JsonTeamSessions {
             .sessions
             .remove(&member)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let publication = resolve_local(&mut session, id, Box::new(result))
-            .map_err(ManagedFault::from)
+        let publication = self
+            .0
+            .resolve_local((member, &mut session), (id, Box::new(result)), &stamp)
             .and_then(|step| self.publish_member((member, &mut session), (step, stamp, None), output));
         self.0.sessions.insert(member, session);
         self.settle_command(member, publication?)
@@ -320,6 +374,16 @@ fn write_member(
     }
     output.push_str(&encoded);
     output.push(']');
+    Ok(())
+}
+
+fn write_parked(
+    output: &mut String,
+    member: MemberId,
+    waiting: &super::local_loop::Waiting,
+) -> Result<(), ManagedFault> {
+    let packet = serde_json::json!({"step":Step::default(),"waiting":waiting});
+    output.push_str(&serde_json::to_string(&(member, packet)).map_err(WireFault::Output)?);
     Ok(())
 }
 

@@ -346,7 +346,7 @@ struct Operation<J: Js> {
 }
 
 enum EffectPayload<J: Js> {
-    Owned(Effect, Option<bool>),
+    Owned(Effect, bool),
     Legacy(J::Value),
 }
 

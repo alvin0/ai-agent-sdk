@@ -2,7 +2,7 @@
 //! Admission measures the same stage projection that the adapter receives.
 use super::{Js, JsResult, Run};
 use crate::js_glue::callback::member;
-use crate::{agent_loop::content, js_glue::iterable};
+use crate::js_glue::{iterable, session::without_tools};
 
 impl<J: Js> Run<J> {
     pub(super) fn model_input(&self) -> JsResult<J> {
@@ -20,20 +20,53 @@ impl<J: Js> Run<J> {
         let stage = j.text(&j.get_static(&request, "stage")?);
         self.stage_input(input, stage.as_deref())
     }
-    fn input_schemas(&self, base: &J::Value, tools: J::Value, trailing: &J::Value) -> JsResult<J> {
+    pub(super) fn input_schemas(&self, base: &J::Value, tools: J::Value, trailing: &J::Value) -> JsResult<J> {
         let j = self.js;
-        if j.is_undefined(&tools) || j.is_undefined(&j.get_static(base, "tools")?) {
+        if j.is_undefined(&tools) {
             return Ok(tools);
         }
         let fixed = j.get_static(base, "tools")?;
+        if j.is_undefined(&fixed) {
+            return Ok(tools);
+        }
+        if j.type_of(trailing) == crate::js_glue::Type::Object {
+            return self.lead_schemas(fixed, tools, trailing);
+        }
         if j.is_undefined(trailing) || j.numeric(trailing) == Some(0.0) {
             return j.call_static(&fixed, "concat", &[tools]);
         }
         let offset = j.number(-j.numeric(trailing).unwrap_or_default());
         let head = j.call_static(&fixed, "slice", &[j.number(0.0), offset.clone()])?;
         let concat = member(j, &head, "concat")?;
-        let tail = j.call_static(&j.get_static(base, "tools")?, "slice", &[offset])?;
+        let tail = j.call_static(&fixed, "slice", &[offset])?;
         concat(&[tools, tail])
+    }
+    // Skills follow the initial spawn controls. Disclosure only extends that prefix.
+    fn lead_schemas(&self, fixed: J::Value, tools: J::Value, layout: &J::Value) -> JsResult<J> {
+        let j = self.js;
+        let [after, skills, eager] = j.read_slots(layout, ["after", "skills", "eager"])?;
+        let mut fixed = j.elements(&fixed)?;
+        let tools = j.elements(&tools)?;
+        let mut split = 0;
+        for tool in &tools {
+            match j.text(&j.get_static(tool, "name")?).as_deref() {
+                Some("spawn_agent" | "spawn_agents") => split += 1,
+                Some("close_agent") if j.truthy(&eager) || split == 0 => split += 1,
+                _ => break,
+            }
+        }
+        let count = |v| {
+            j.numeric(v)
+                .and_then(|n| n.to_string().parse::<usize>().ok())
+                .unwrap_or_default()
+        };
+        let tail = fixed.len().saturating_sub(count(&after));
+        let start = tail.saturating_sub(count(&skills));
+        let mut first = tools.into_iter();
+        let leading = first.by_ref().take(split).collect::<Vec<_>>();
+        fixed.splice(tail..tail, first);
+        fixed.splice(start..start, leading);
+        j.array(&fixed)
     }
     fn stage_input(&self, input: J::Value, stage: Option<&str>) -> JsResult<J> {
         let j = self.js;
@@ -49,8 +82,7 @@ impl<J: Js> Run<J> {
                 let mut system = self.get("forcedSystem")?;
                 if j.nullish(&system) {
                     // A session without a turn or tool limit has no prepared text.
-                    let plain = j.text(&j.get_static(&input, "system")?).unwrap_or_default();
-                    system = j.string(&content::forced(&plain));
+                    system = without_tools(j, &j.get_static(&input, "system")?)?;
                 }
                 j.set_static(&input, "system", &system)?;
                 j.set_static(&input, "toolChoice", &j.string("none"))?;

@@ -5,7 +5,7 @@ use super::super::{
         Effect, Facts, Fault, Frame, Progress, ScheduleId, Stop, Targets, Ticket,
         projection::{Activity, Event},
     },
-    timeline::Member,
+    timeline::{Member, Timeline},
 };
 use super::{Coordinator, ManagedFault, MemberId, Stamp};
 use crate::run_engine::{
@@ -80,12 +80,20 @@ impl Driver {
 }
 
 impl Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn lead_timeline(
+        mut self,
+        lead: Option<Member>,
+    ) -> (String, Timeline) {
+        self.timeline.restore_lead(lead);
+        (self.identity.team_id, self.timeline)
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn take_timeline(
         &mut self,
     ) -> Result<Option<Box<serde_json::value::RawValue>>, ManagedFault> {
         let Some(events) = self
             .timeline
-            .publish(&self.identity.team_id, 0)
+            .publish(&self.identity.team_id)
             .map_err(WireFault::Output)?
         else {
             return Ok(None);

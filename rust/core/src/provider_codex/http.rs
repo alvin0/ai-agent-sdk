@@ -78,6 +78,11 @@ impl Exchange {
         if self.mode == "text" {
             return Ok(json!(text));
         }
+        let text = if self.mode == "catalog" {
+            crate::js_json_utf16::encode(&text)
+        } else {
+            std::borrow::Cow::Borrowed(text.as_str())
+        };
         let body = reader.json_body(&text)?;
         if self.mode != "catalog" {
             return Ok(body);

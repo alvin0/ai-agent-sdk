@@ -15,10 +15,10 @@ export function snapshotHooks(hooks: TurnHooks | undefined, snapshot: () => Hist
       const captured = snapshot()
       return hooks?.checkpoint?.({ ...context, snapshot: captured })
     },
-    ...(beforeCompletion === undefined ? {} : {
+    ...(beforeCompletion ? {
       beforeCompletion: (context: Parameters<typeof beforeCompletion>[0]) =>
         beforeCompletion.call(hooks, { ...context, snapshot: snapshot() }),
-    }),
+    } : {}),
     onTurnEnd(context) {
       const captured = snapshot()
       return hooks?.onTurnEnd?.({ ...context, snapshot: captured })

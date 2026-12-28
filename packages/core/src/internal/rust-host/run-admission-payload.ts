@@ -13,7 +13,7 @@ type Intent =
   | { kind: 'preModelSwitch' | 'postModelSwitch'; from: Route; to: Route }
 type Admission =
   | { kind: 'notification'; notificationType: string; message: string }
-  | { kind: 'stopFailure'; reason: { failure: unknown } }
+  | { kind: 'stopFailure'; reason: { failure: unknown }; uncoded?: true }
   | { kind: 'stop'; reason: unknown; lastAssistantMessage: string; stopHookActive: boolean }
   | { kind: 'userPromptSubmit'; prompt: string; message: UserMessage }
   | { kind: 'lifecycle'; intent: Intent }

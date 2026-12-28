@@ -4,13 +4,15 @@ mod batch;
 pub(super) mod dependencies;
 mod followup;
 mod retained;
+mod roster;
+mod scopes;
 mod settlement;
 use super::host_member_outcome::HostOutcome;
 use super::{
     managed_queue::{AdmissionKind, AdmissionPlan, Fault, ManagedQueue, Status, WorkerId},
     managed_request::{Context, Resolved},
 };
-pub(super) use followup::{Followup, Generation};
+pub(super) use followup::Generation;
 pub(super) use retained::MemberView;
 use retained::ResultRecord;
 
@@ -118,35 +120,41 @@ pub(super) enum ScopePolicy {
     Off,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+/// What a run answers. A run that did not complete is reported in the words of its kind.
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+pub(super) enum Trigger {
+    /// The task that the worker was started with.
+    #[default]
+    Task,
+    /// An input from a tool of the model.
+    Input,
+    /// Messages that woke the worker.
+    Message,
+}
+
 pub(super) struct Worker {
-    #[serde(flatten)]
-    registration: Registration,
+    pub(super) registration: Registration,
+    trigger: Trigger,
     status: Status,
-    #[serde(skip)]
     closing: Option<Status>,
-    #[serde(skip)]
     host_outcome: Option<HostOutcome>,
-    #[serde(skip)]
     failure_status: Option<super::host_member_outcome::Status>,
-    #[serde(skip)]
     dependencies: dependencies::Commissioned,
-    #[serde(skip)]
     evidence: dependencies::Watchers,
-    #[serde(skip)]
     generation: Generation,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// Runs that answered a late message. They belong to the same generation.
+    reruns: u32,
+    previous: Option<followup::Previous>,
     warnings: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<ResultRecord>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    place: Option<u64>,
 }
 
 pub(super) struct ManagedMembers {
     queue: ManagedQueue,
     records: BTreeMap<WorkerId, Worker>,
+    places: roster::Places,
     archive: archive::Archive,
     require_worker_text: bool,
     scopes: ScopePolicy,
@@ -161,6 +169,7 @@ impl ManagedMembers {
         Ok(Self {
             queue: ManagedQueue::new(active, queued)?,
             records: BTreeMap::new(),
+            places: roster::Places::default(),
             archive: archive::Archive::default(),
             require_worker_text,
             scopes,
@@ -196,64 +205,23 @@ impl ManagedMembers {
             id,
             Worker {
                 registration,
+                trigger: Trigger::default(),
                 status: Status::Pending,
                 closing: None,
                 dependencies,
                 evidence: dependencies::Watchers::default(),
                 generation: Generation::default(),
+                reruns: 0,
+                previous: None,
                 warnings,
                 host_outcome: None,
                 failure_status: None,
                 result: None,
                 error: None,
+                place: None,
             },
         );
         Ok(id)
-    }
-
-    fn check_scopes(&self, request: &Registration, plan: &AdmissionPlan) -> Result<Vec<String>, Fault> {
-        let ancestors = self.queue.ancestors(plan);
-        self.scope_matches(
-            request,
-            self.records
-                .iter()
-                .filter(|(id, row)| !ancestors.contains(id) && matches!(row.status, Status::Pending | Status::Running))
-                .map(|(_, worker)| &worker.registration),
-        )
-    }
-
-    fn scope_matches<'a>(
-        &self,
-        request: &Registration,
-        active: impl Iterator<Item = &'a Registration>,
-    ) -> Result<Vec<String>, Fault> {
-        if self.scopes == ScopePolicy::Off || request.writes.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut warnings = Vec::new();
-        for other in active {
-            let conflicts = request
-                .writes
-                .iter()
-                .filter(|scope| other.writes.iter().any(|other| scopes_overlap(scope, other)))
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            if conflicts.is_empty() {
-                continue;
-            }
-            let name = other.name.as_str();
-            let detail = format!("'{name}' also writes {}", conflicts.join(", "));
-            if self.scopes == ScopePolicy::Reject {
-                return Err(Fault::WriteScopeConflict(format!(
-                    "worker '{}' would write files another running worker writes: {detail}. \
-                     Add '{name}' to dependsOn so it runs after, or narrow the scopes \
-                     — or omit writes entirely if this worker only reads.",
-                    request.name,
-                )));
-            }
-            warnings.push(detail);
-        }
-        Ok(warnings)
     }
 
     pub(super) fn install_host_outcome(&mut self, worker: WorkerId, outcome: HostOutcome) -> Result<(), Fault> {
@@ -263,6 +231,14 @@ impl ManagedMembers {
 
     pub(super) fn queued(&self, id: WorkerId) -> bool {
         self.queue.queued(id)
+    }
+
+    pub(super) fn starts_now(&self, id: WorkerId) -> bool {
+        self.queue.starts_now(id)
+    }
+
+    pub(super) fn held(&self, id: WorkerId) -> bool {
+        self.queue.held(id)
     }
 
     pub(super) fn observed_capacity(&self) -> (usize, usize) {
@@ -277,22 +253,10 @@ impl ManagedMembers {
         Ok(ids)
     }
 
-    pub(super) fn set_worker_agent(&mut self, id: WorkerId, agent_id: String) -> Result<(), Fault> {
-        self.worker_mut(id)?.registration.agent_id = agent_id;
-        Ok(())
-    }
-
     pub(super) fn resolved_request(&self, id: WorkerId) -> Result<Resolved, Fault> {
         self.worker(id)
             .map(|worker| worker.registration.resolved())
             .ok_or(Fault::UnknownWorker)
-    }
-
-    pub(super) fn open_ids(&self) -> impl Iterator<Item = WorkerId> + '_ {
-        self.records
-            .iter()
-            .filter(|(_, worker)| worker.status != Status::Closed)
-            .map(|(id, _)| *id)
     }
 
     pub(super) fn begin_close(&mut self, id: WorkerId) -> Result<Status, Fault> {
@@ -314,9 +278,11 @@ impl ManagedMembers {
         self.queue.has_unsettled()
     }
 
-    pub(super) fn remaining(&self) -> impl Iterator<Item = &str> {
-        self.records.values().filter_map(|worker| {
-            matches!(worker.status, Status::Pending | Status::Running).then_some(worker.registration.name.as_str())
+    pub(super) fn remaining(&self, joined: impl Fn(WorkerId) -> bool) -> impl Iterator<Item = &str> {
+        self.workers().filter_map(move |(id, worker)| {
+            let works = worker.closing.is_none() && matches!(worker.status, Status::Pending | Status::Running);
+            let busy = works && joined(id);
+            busy.then_some(worker.registration.name.as_str())
         })
     }
 
@@ -349,19 +315,13 @@ impl ManagedMembers {
         self.records.len().saturating_sub(limit)
     }
 
-    pub(super) fn idle_retention_candidates(
-        &self,
-    ) -> impl Iterator<Item = (WorkerId, crate::team::settlement_queue::SettlementId)> + '_ {
-        self.records.iter().filter_map(|(&id, worker)| {
-            if worker.closing.is_some() || matches!(worker.status, Status::Pending | Status::Running) {
-                return None;
-            }
-            Some((id, worker.result.as_ref()?.receipt))
-        })
-    }
-
-    pub(super) fn workers(&self) -> impl Iterator<Item = &Worker> {
-        self.records.values()
+    pub(super) fn idle_retention_candidates(&self) -> impl Iterator<Item = (WorkerId, SettlementId)> + '_ {
+        self.records
+            .iter()
+            .filter(|(_, worker)| {
+                worker.closing.is_none() && !matches!(worker.status, Status::Pending | Status::Running)
+            })
+            .map(|(&id, worker)| (id, worker.receipt(id)))
     }
 
     pub(super) fn remove(&mut self, id: WorkerId) -> Result<(), Fault> {
@@ -380,9 +340,4 @@ impl ManagedMembers {
     fn worker_mut(&mut self, id: WorkerId) -> Result<&mut Worker, Fault> {
         self.records.get_mut(&id).ok_or(Fault::UnknownWorker)
     }
-}
-
-fn scopes_overlap(left: &str, right: &str) -> bool {
-    let prefix = |path: &str, part: &str| path.strip_prefix(part).is_some_and(|rest| rest.starts_with('/'));
-    left == right || prefix(left, right) || prefix(right, left)
 }

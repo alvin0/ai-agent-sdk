@@ -16,31 +16,50 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         self.signal()?;
         self.method("lead", "inject", &[self.arg(args, 0)])?;
-        self.method("team", "interruptLeadWait", &[])?;
-        self.call("steer", &[])?;
+        self.notify_steer(&[self.get("leadName")?])?;
         let labels = self.get("labels")?;
         if js.truthy(&js.get_static(&self.get("binding")?, "progress")?) {
             self.method("progress", "stop", &[js.get_static(&labels, "steer")?])?;
         }
+        self.announce("steer", js.undefined())?;
         self.call("wakeLead", &[])?;
         js.get_static(&labels, "steered")
+    }
+    /// The observers hear about the call before the run that it starts.
+    pub(super) fn announce(&self, open: &str, details: J::Value) -> JsResult<J> {
+        let js = self.team.js;
+        let input = js.record_static(&[
+            ("open", js.string(open)),
+            ("running", self.lead_run()?),
+            ("stamp", self.host("runStamp", &[])?),
+        ])?;
+        js.spread(&input, details)?;
+        let reply = js.parse(self.method("engine", "advanceLeadJoin", &[js.stringify(input)?])?)?;
+        self.timeline(&js.get_static(&reply, "timeline")?)?;
+        Ok(reply)
     }
     pub(super) fn run(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         self.signal()?;
         let invocation = self.arg(args, 1);
         let signal = js.opt_get_static(&invocation, "signal")?;
+        let given = !js.is_undefined(&signal);
         // The options of the caller belong to this run, not to the runs that the team starts later.
-        let options = js.object()?;
-        js.spread(&options, invocation)?;
-        if !js.is_undefined(&signal) {
-            js.set_static(&options, "signal", &signal)?;
-        }
+        let options = if js.nullish(&invocation) {
+            invocation
+        } else {
+            let options = js.object()?;
+            js.spread(&options, invocation)?;
+            if given {
+                js.set_static(&options, "signal", &signal)?;
+            }
+            options
+        };
         let start = self.bind(&[self.arg(args, 0), options], |s, a| {
             s.method("lead", "run", &[s.arg(a, 0), s.arg(a, 1)])
         })?;
         let pending = self.method("synthesis", "run", &[start, signal.clone()])?;
-        if js.is_undefined(&signal) {
+        if !given {
             return Ok(pending);
         }
         let progress = js.get_static(&self.get("binding")?, "progress")?;
@@ -105,53 +124,105 @@ impl<J: Js> Live<J> {
         }
         let reason = self.arg(args, 0);
         let opened = self.method("team", "beginDispose", &[js.boolean(!js.nullish(&reason))])?;
-        let plan = js.get_static(&opened, "plan")?;
-        let publish = js.get_static(&opened, "publish")?;
-        let message = js.get_static(&plan, "reason")?;
-        let cause = if js.equal(&message, &js.null()) {
+        let [plan, publish] = js.read_slots(&opened, ["plan", "publish"])?;
+        let [message, stop, end_members] = js.read_slots(&plan, ["reason", "stopProgress", "endMembers"])?;
+        let cause = if js.nullish(&message) {
             reason
         } else {
             js.new_instance("Error", &[message])?
         };
-        if js.truthy(&js.get_static(&plan, "stopProgress")?) {
+        if js.truthy(&stop) {
             self.method(
                 "progress",
                 "stop",
                 &[js.get_static(&self.get("labels")?, "stopProgress")?],
             )?;
         }
+        self.notify_change()?;
         self.method("closed", "abort", from_ref(&cause))?;
+        let join = self.method("synthesis", "pending", &[])?;
+        // An application can run the lead independently of the team.
+        let lead =
+            if js.is_undefined(&join) && !js.truthy(&self.get("waking")?) && !js.truthy(&self.get("runningWake")?) {
+                None
+            } else {
+                self.cancel_lead(cause.clone())?
+            };
         let transport = self.method("linked", "dispose", from_ref(&cause))?;
+        let told = self.cancel_all(&cause)?;
         let draining = self.dispose_effects(&[cause])?;
-        let workers = if js.truthy(&js.get_static(&plan, "endMembers")?) {
+        let workers = if js.truthy(&end_members) {
             let end = self.bind(&[], |s, _| s.end_all())?;
             js.call_static(&draining, "then", &[end])?
         } else {
             draining
         };
-        let joined = self.settle(vec![
-            transport,
-            workers,
-            self.method("lead", "close", &[])?,
-            self.method("synthesis", "pending", &[])?,
-        ])?;
-        let done = js.call_static(&joined, "then", &[self.bind(&[plan], Self::finish)?])?;
+        let mut tasks = vec![transport, workers, join];
+        tasks.extend(lead);
+        tasks.extend(told);
+        let joined = self.settle(tasks)?;
+        let ended = js.call_static(&joined, "then", &[self.bind(&[], Self::end_lead)?])?;
+        let done = js.call_static(&ended, "then", &[self.bind(&[plan], Self::finish)?])?;
         js.set_static(&self.state, "disposeTask", &done)?;
         js.invoke(&publish, &js.undefined(), &[])?;
-        self.get("disposeTask")
+        Ok(done)
+    }
+    /// The lead ends after all others. Its history stays readable. The outcomes of the others stay the result.
+    fn end_lead(&self, args: &[J::Value]) -> JsResult<J> {
+        let js = self.team.js;
+        self.put("settled", self.arg(args, 0))?;
+        let lifecycle = js.get_static(&self.get("lead")?, "lifecycle")?;
+        if js.is_undefined(&js.get_static(&lifecycle, "registry")?) {
+            return Ok(js.undefined());
+        }
+        if !self.lead_runs()? {
+            return self.method("lead", "close", &[]);
+        }
+        let close = self.bind(&[], |s, _| s.method("lead", "close", &[]))?;
+        js.call_static(&self.method("lead", "whenIdle", &[])?, "then", &[close])
+    }
+    /// The managed team keeps its last members and messages for its host. The team handle clears them.
+    /// A team that the host has made clears itself.
+    pub(super) fn dispose_handle(&self, args: &[J::Value]) -> JsResult<J> {
+        let js = self.team.js;
+        let ended = self.dispose(args)?;
+        let [shared, cleared] = js.read_slots(&self.state, ["shared", "cleared"])?;
+        if !js.nullish(&shared) {
+            return Ok(ended);
+        }
+        if !js.is_undefined(&cleared) {
+            return Ok(cleared);
+        }
+        let done = js.call_static(&ended, "then", &[self.bind(&[], |s, _| s.clear_handle())?])?;
+        self.put("cleared", done.clone())?;
+        Ok(done)
+    }
+    fn clear_handle(&self) -> JsResult<J> {
+        let js = self.team.js;
+        // A team handle shows no members and messages after its end.
+        let terminal = self.get("terminal")?;
+        js.set_static(&terminal, "views", &js.get_static(&terminal, "ended")?)?;
+        if js.truthy(&self.field("observers", "size")?) {
+            self.event(&js.record_static(&[("type", js.string("team-disposed")), ("teamId", self.get("teamId")?)])?)?;
+            self.method("observers", "clear", &[])?;
+        }
+        Ok(js.undefined())
     }
     fn finish(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
-        let link = js.get_static(&self.arg(args, 1), "0")?;
+        let workers = self.detached_rows()?;
         let packet = self.method("team", "finishDispose", &[])?;
         self.method("capabilities", "clear", &[])?;
-        js.set_static(&self.state, "terminal", &self.team.host("terminalView", &[packet])?)?;
-        if js.equal(
-            &js.get_static(&self.arg(args, 0), "propagate")?,
-            &js.string("transport"),
-        ) && js.equal(&js.get_static(&link, "status")?, &js.string("rejected"))
-        {
-            return Err(js.throw(js.get_static(&link, "reason")?));
+        let terminal = self.team.host("terminalView", &[packet])?;
+        js.set_static(&terminal, "workers", &workers)?;
+        js.set_static(&self.state, "terminal", &terminal)?;
+        self.timeline(&js.get_static(&terminal, "closed")?)?;
+        let propagate = js.get_static(&self.arg(args, 0), "propagate")?;
+        if js.equal(&propagate, &js.string("transport")) {
+            let link = js.get_static(&self.get("settled")?, "0")?;
+            if js.equal(&js.get_static(&link, "status")?, &js.string("rejected")) {
+                return Err(js.throw(js.get_static(&link, "reason")?));
+            }
         }
         Ok(js.undefined())
     }

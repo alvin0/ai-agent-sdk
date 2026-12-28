@@ -5,6 +5,9 @@ import { deliverChild } from "../../../packages/core/src/internal/rust-host/run-
 import { lifecycleInstance } from "../../../packages/core/src/internal/rust-host/run-lifecycle-wave.ts"
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 
+/** What a waiting step of a nested call reads of its program. */
+const program = () => ({ execution: new AbortController().signal, shutdown: new AbortController() })
+
 it("captures hook metadata in order without serializing opaque values", () => {
   const trace: string[] = []
   const matcher = { toJSON() { throw new Error("opaque") } }
@@ -17,7 +20,7 @@ it("captures hook metadata in order without serializing opaque values", () => {
   const hooks = toolFlow<Parameters<typeof lifecycleInstance>[0]>("registerHooks", [{ PreToolUse: [row], unknown: [row] }])
   expect(trace).toEqual(["failure", "async", "matcher", "timeout"])
   expect(hooks.callbacks[0]).toBe(row)
-  expect(JSON.stringify(hooks.metadata)).toBe('[["PreToolUse","stop",false,{},23]]')
+  expect(JSON.stringify(hooks.metadata)).toBe('[["PreToolUse","stop",false,{},23,null]]')
   const first = lifecycleInstance(hooks), second = lifecycleInstance(hooks)
   const receipt = {} as never
   first.completeBackground(receipt)
@@ -37,7 +40,7 @@ it.each([false, true])("resumes the original child ticket in order (async %s)", 
   const trace: string[] = []
   const step = { child: 1, ticket: 2, effect: { kind: "execute", args: 4 } }
   const port = {
-    capabilities: { execute() {
+    capabilities: { state: program(), execute() {
       trace.push("execute")
       step.ticket++
       return delayed ? Promise.resolve("value") : "value"
@@ -58,16 +61,14 @@ it.each([false, true])("resumes the original child ticket in order (async %s)", 
   expect(trace).toEqual(["execute", "resume", "generation"])
 })
 
-it("releases around once and preserves the rejection from an async observation", async () => {
+it("preserves the rejection from an async observation", async () => {
   const failure = {}
-  let released = 0
   const port = {
-    capabilities: { releaseAround() { released++ } },
+    capabilities: {},
     binding: { observeProgramChild() { throw new Error("unexpected resume") } },
     publication: { observation: { dispatch: () => Promise.reject(failure) } },
   }
   await expect(deliverChild(port, "read", { kind: "observe", observations: [] })).rejects.toBe(failure)
-  expect(released).toBe(1)
 })
 
 it.each([undefined, null])("preserves the source of nullish destructuring (%s)", async value => {
@@ -111,7 +112,7 @@ it("captures observation callees before suspension and invokes them on their ori
     },
   }
   const port = {
-    binding, capabilities: { releaseAround() { log.push("release") } }, freezePacket: Object.freeze,
+    binding, capabilities: {}, freezePacket: Object.freeze,
     publication: { observation: { dispatch() { log.push("dispatch"); return promise } }, stamp() { log.push("stamp") } },
   }
   let pending
@@ -132,7 +133,7 @@ it("resumes consecutive asynchronous child steps with their own tickets", async 
     kind: "step", step: { child: 4, ticket, effect: { kind: "checkpoint", args: 0, call: {} } },
   })
   const port = {
-    capabilities: { async checkpoint() {}, releaseAround() {} },
+    capabilities: { state: program(), async checkpoint() {} },
     binding: {
       resumeProgramChild(_: number, request: string) {
         const row = JSON.parse(request)

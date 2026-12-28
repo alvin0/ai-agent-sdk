@@ -2,15 +2,15 @@
 use super::super::worker_setup::continuations::Attempt;
 use super::super::{
     JsonTeamSessions,
-    worker_setup::{Configured, Outcome, Receipt, SetupId, Source},
+    worker_setup::{Outcome, Receipt, SetupId, Source},
 };
-use super::{Fault, JsonSession, ManagedFault, MemberId, Status, WireFault, decode, worker_id};
-use crate::run_engine::{
-    ModelFailure, Reason,
-    session::{Stamp, managed_members::WorkerTerminal},
-};
+use super::{Fault, ManagedFault, MemberId, Status, WireFault, decode, worker_id};
+use crate::run_engine::session::Stamp;
 use serde::{Deserialize, Serialize};
-use serde_json::value::{RawValue, to_raw_value};
+use serde_json::value::RawValue;
+
+mod provision;
+mod view;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,19 +74,26 @@ struct Finished {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Ready {
+    driver: serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    launch: Option<super::roles::Launch>,
+    settlement: serde_json::Value,
+    agent_id: String,
+    use_lead_tools: bool,
+    worker: Box<RawValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_scope: Option<super::roles::Scope>,
+    /// The task, when the sender of the host has to deliver it. The worker is ready only after that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mail: Option<super::caller_mail::Send>,
+}
+
+#[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum ResultStep {
-    Ready {
-        driver: serde_json::Value,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        launch: Option<super::roles::Launch>,
-        settlement: serde_json::Value,
-        agent_id: String,
-        use_lead_tools: bool,
-        worker: Box<RawValue>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        tool_scope: Option<super::roles::Scope>,
-    },
+    Ready(Box<Ready>),
     Failed {
         message: String,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -106,10 +113,10 @@ enum Row<T> {
 impl ResultStep {
     fn attempt(&self) -> Option<Attempt> {
         match self {
-            Self::Ready { .. } => Some(Attempt::Admitted),
+            Self::Ready(ready) => ready.mail.is_none().then_some(Attempt::Admitted),
+            Self::Stale => None,
             Self::Failed { message, .. } => Some(Attempt::Failed(message.clone())),
             Self::Cancelled => Some(Attempt::Cancelled),
-            Self::Stale => None,
         }
     }
 }
@@ -173,7 +180,7 @@ impl JsonTeamSessions {
             .setups
             .reserve(member, (stamp.monotonic_ms, timeout_ms), source)
             .map_err(WireFault::Run)?;
-        owner.timeline.start_spawn(member, Some(stamp), true);
+        owner.timeline.start_spawn(member, Some(stamp));
         Ok(Setup {
             definition: start.definition(&request.name, request.specialty.as_deref()),
             select: source.map(|source| crate::run_engine::host_executor::WireAction::call(source, [])),
@@ -215,6 +222,11 @@ impl JsonTeamSessions {
             drive,
         } = finished;
         let source = self.0.setups.source(member, id);
+        if let Some(runs) = drive.get("leadRuns").and_then(serde_json::Value::as_bool)
+            && let Some(owner) = &mut self.0.managed
+        {
+            owner.note_driver(member, runs);
+        }
         let setup = self
             .0
             .setups
@@ -231,15 +243,13 @@ impl JsonTeamSessions {
             Outcome::Cancelled => (ResultStep::Cancelled, Vec::new()),
             Outcome::Stale => (ResultStep::Stale, Vec::new()),
         };
-        if let ResultStep::Ready {
-            driver,
-            tool_scope,
-            launch,
-            ..
-        } = &mut step
-        {
-            *launch = source.map(|source| super::roles::Launch::new(member, source, &drive));
-            *driver = super::roles::worker_driver(&drive, tool_scope.as_ref());
+        if let ResultStep::Ready(ready) = &mut step {
+            if let Some(owner) = &mut self.0.managed {
+                let run = drive.pointer("/first/runId").and_then(serde_json::Value::as_str);
+                owner.timeline.prepared(member, &stamp, (run, owner.lead_sender()));
+            }
+            ready.launch = source.map(|source| super::roles::Launch::new(member, source, &drive));
+            ready.driver = super::roles::worker_driver(&drive, ready.tool_scope.as_ref());
         }
         if let Some(attempt) = step.attempt() {
             self.0.setup_finished(member, attempt, &stamp)?;
@@ -250,137 +260,14 @@ impl JsonTeamSessions {
         Ok((step, ready))
     }
 
-    fn provision_worker(
-        &mut self,
-        member: MemberId,
-        configured: Configured,
-        at: &Stamp,
-    ) -> Result<(ResultStep, Vec<MemberId>), ManagedFault> {
-        let Configured {
-            session,
-            agent_id,
-            inheritance,
-        } = configured;
-        if agent_id.is_empty() || agent_id.len() > 256 {
-            return self.reject_worker_setup(member, ("invalid worker agent identity".into(), false), at);
-        }
-        let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        if let Some(guards) = &inheritance
-            && let Err(error) = guards.check(&owner.template)
-        {
-            return self.reject_worker_setup(member, (error.to_string(), false), at);
-        }
-        let mut config = session.resolve(&owner.template, at.at.clone(), inheritance.is_some());
-        let role = owner.member_role(member);
-        let worker = worker_id(member)?;
-        let commissioned = owner.members.has_dependencies(worker);
-        owner.install_scoped_worker_controls(&mut config, (role.as_ref(), commissioned));
-        let mut candidate = match JsonSession::from_config(config) {
-            Ok(session) => session,
-            Err(error) => return self.reject_worker_setup(member, (error.to_string(), false), at),
-        };
-        let current = self
-            .0
-            .sessions
-            .get_mut(&member)
-            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        if current.active.is_some() || owner.closing {
-            return Err(WireFault::Run(Fault::CompletionOrder).into());
-        }
-        if let Err(error) = candidate.log.take_before_start(&mut current.log) {
-            return self.reject_worker_setup(member, (error.to_string(), false), at);
-        }
-        candidate.history = std::mem::take(&mut current.history);
-        let tool_scope = owner.restrict_catalog(
-            &mut candidate,
-            (role.as_ref(), owner.deny_child_spawn, inheritance.is_some()),
-        );
-        owner.install_worker_identity(&mut candidate, worker, &agent_id)?;
-        candidate.observe_team();
-        *current = candidate;
-        owner.members.set_worker_agent(worker, agent_id.clone())?;
-        owner.timeline.set_agent(member, &agent_id);
-        owner.timeline.accept_spawn(member, Some(at));
-        owner.catalog_disclosed = true;
-        let worker = owner.members.worker(worker).ok_or(super::RosterFault::UnknownWorker)?;
-        let worker = to_raw_value(worker).map_err(WireFault::Output)?;
-        Ok((
-            ResultStep::Ready {
-                driver: serde_json::Value::Null,
-                launch: None,
-                settlement: crate::team::host_ports::ready_settlement(),
-                agent_id,
-                use_lead_tools: inheritance.is_some(),
-                worker,
-                tool_scope,
-            },
-            Vec::new(),
-        ))
-    }
-
     fn reject_worker_setup(
         &mut self,
         member: MemberId,
         (message, expired): (String, bool),
         at: &Stamp,
     ) -> Result<(ResultStep, Vec<MemberId>), ManagedFault> {
-        let pending = self.0.setups.pending_count();
-        let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let (running, limit) = owner.members.observed_capacity();
-        owner.timeline.reject_spawn(
-            (member, super::super::timeline::SpawnRejection::Setup),
-            (running.saturating_sub(pending + 1), pending + 1, limit),
-            at,
-        );
-        let ready = self.0.settle_failed_setup(
-            member,
-            WorkerTerminal {
-                reason: Reason::Error {
-                    failure: ModelFailure::local("TEAM_WORKER_SETUP_FAILED", message.clone()),
-                },
-                error: None,
-                text: String::new(),
-                completed: false,
-                yielded: false,
-                timeout_ms: None,
-                structured: None,
-            },
-            at,
-        )?;
+        let ready = self.refuse_worker(member, message.clone(), at)?;
         Ok((ResultStep::Failed { message, expired }, ready))
-    }
-}
-
-impl super::TeamRun {
-    pub(in crate::run_engine::session::team_sessions) fn setup_worker_view(
-        &self,
-        member: MemberId,
-    ) -> Result<serde_json::Value, ManagedFault> {
-        let owner = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let worker = owner
-            .members
-            .worker(worker_id(member)?)
-            .ok_or(super::RosterFault::UnknownWorker)?;
-        Ok(serde_json::to_value(worker).map_err(WireFault::Output)?)
-    }
-}
-
-impl super::Coordinator {
-    fn install_worker_identity(
-        &self,
-        candidate: &mut JsonSession,
-        worker: super::WorkerId,
-        agent_id: &str,
-    ) -> Result<(), ManagedFault> {
-        if let Some(host) = &mut candidate.lifecycle {
-            let request = self.members.resolved_request(worker)?;
-            host.worker = Some(crate::run_engine::lifecycle_hooks::session::Worker {
-                agent_id: agent_id.to_owned(),
-                agent_type: request.role.unwrap_or_else(|| "worker".to_owned()),
-                task: Some(request.task),
-            });
-        }
-        Ok(())
     }
 }
 

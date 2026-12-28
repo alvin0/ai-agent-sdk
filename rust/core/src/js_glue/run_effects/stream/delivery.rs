@@ -103,6 +103,7 @@ impl<J: Js> Queue<J> {
             "sealing",
             "readers",
             "waitsForEnd",
+            "observed",
             "windows",
             "handle",
             "iterate",
@@ -177,7 +178,25 @@ impl<J: Js> Queue<J> {
             return j.invoke(&self.get("unavailable")?, &j.undefined(), &[message]);
         }
         self.set("opened", &j.boolean(true))?;
-        j.invoke(&self.get("iterate")?, &j.undefined(), &[self.state.clone(), result])
+        // The runtime forwards these events through one more async iterator.
+        let direct = j.is_undefined(&self.get("sealing")?);
+        let observed = j.truthy(&self.get("observed")?);
+        let (opening, reading) = match (observed, direct) {
+            (true, _) => (8.0, 3.0),
+            (false, true) => (12.0, 6.0),
+            (false, false) => (12.0, 5.0),
+        };
+        let handoff = j.record_static(&[
+            ("start", j.string("step-start")),
+            ("opening", j.number(opening)),
+            ("delta", j.string("text-delta")),
+            ("reading", j.number(reading)),
+        ])?;
+        j.invoke(
+            &self.get("iterate")?,
+            &j.undefined(),
+            &[self.state.clone(), result, handoff],
+        )
     }
 
     fn settlement(&self, failed: bool) -> JsResult<J> {
@@ -188,7 +207,7 @@ impl<J: Js> Queue<J> {
             if failed {
                 queue.set("failure", &j.record_static(&[("reason", reason)])?)?;
             }
-            queue.settle()
+            queue.settle(failed)
         })
     }
 

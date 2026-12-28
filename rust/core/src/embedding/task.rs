@@ -54,7 +54,7 @@ enum Operation {
 }
 
 pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
-    let TaskInput { operation, lease } = serde_json::from_str(input)?;
+    let TaskInput { operation, lease } = crate::js_json_utf16::from_host(input)?;
     match operation {
         Operation::Embed => {
             let mut task = BridgeTask::new(sync, |host, signal| async move { run_prepared(&host, &signal).await });
@@ -62,13 +62,13 @@ pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
             Ok(task)
         }
         Operation::Limit => {
-            let input = serde_json::from_str(input)?;
+            let input = crate::js_json_utf16::from_host(input)?;
             Ok(BridgeTask::new(sync, move |host, _| async move {
                 limiter_task::run(&host, input).await
             }))
         }
         Operation::Retry => {
-            let input = serde_json::from_str(input)?;
+            let input = crate::js_json_utf16::from_host(input)?;
             Ok(BridgeTask::new(sync, move |host, signal| async move {
                 run_retry(&host, input, &signal).await
             }))

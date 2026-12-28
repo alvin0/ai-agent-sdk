@@ -8,6 +8,8 @@ use serde_json::Value;
 pub(super) struct UsageEvidence {
     pub(super) reported: UsageCounters,
     pub(super) authoritative: bool,
+    /// No call of a model stands behind it.
+    pub(super) idle: bool,
 }
 
 #[derive(Default)]
@@ -17,8 +19,10 @@ pub(super) struct Usage {
 }
 
 impl Usage {
+    /// Record what a stream said about its call. The exact total follows from the
+    /// separate counters when the provider gives none.
     pub(super) fn add(&mut self, raw: Option<&UsageCounters>) -> UsageEvidence {
-        let evidence = raw.map_or_else(UsageValidation::default, validate);
+        let evidence = raw.map_or_else(UsageValidation::default, |raw| read(raw).validate(true));
         self.push(evidence.counters, evidence.complete)
     }
 
@@ -35,6 +39,7 @@ impl Usage {
         UsageEvidence {
             reported: projected(counters),
             authoritative,
+            idle: false,
         }
     }
 
@@ -48,22 +53,39 @@ impl Usage {
                     ..Counters::default()
                 }),
                 authoritative: true,
+                idle: true,
             };
         }
         match sum_usage_counters(self.calls.iter().copied()) {
             Ok(sum) => UsageEvidence {
                 reported: projected(sum.counters),
                 authoritative: self.authoritative.unwrap_or(false) && !sum.overflow,
+                idle: false,
             },
             Err(error) => UsageEvidence {
                 reported: projected(error.counters),
                 authoritative: false,
+                idle: false,
             },
         }
     }
 }
 
+/// The code of the error in what a provider said about its use.
+pub(super) fn fault(raw: &UsageCounters) -> Option<&'static str> {
+    let seen = read(raw).validate(true);
+    if seen.overflow {
+        Some("USAGE_COUNTER_OVERFLOW")
+    } else {
+        (seen.invalid_fields | seen.invalid_relationships != 0).then_some("USAGE_INVALID")
+    }
+}
+
 pub(super) fn validate(raw: &UsageCounters) -> UsageValidation {
+    read(raw).validate(false)
+}
+
+fn read(raw: &UsageCounters) -> Counters {
     let number = |value: &Option<Value>| value.as_ref().map(|value| value.as_f64().unwrap_or(f64::NAN));
     Counters {
         input_tokens: number(&raw.input_tokens),
@@ -73,7 +95,6 @@ pub(super) fn validate(raw: &UsageCounters) -> UsageValidation {
         cache_write_tokens: number(&raw.cache_write_tokens),
         reasoning_tokens: number(&raw.reasoning_tokens),
     }
-    .validate(false)
 }
 
 pub(super) fn projected(counters: Counters) -> UsageCounters {
@@ -96,14 +117,14 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn keeps_unknown_totals_and_preserves_disjoint_cache_usage() -> serde_json::Result<()> {
+    fn derives_totals_and_preserves_disjoint_cache_usage() -> serde_json::Result<()> {
         let raw: UsageCounters = serde_json::from_value(json!({
             "inputTokens": 140, "outputTokens": 20, "cacheReadTokens": 20, "reasoningTokens": 10
         }))?;
         let mut usage = Usage::default();
         let first = usage.add(Some(&raw));
         assert!(first.authoritative);
-        assert_eq!(first.reported.total_tokens, None);
+        assert_eq!(first.reported.total_tokens, Some(json!(180.0)));
         usage.add(Some(&raw));
         let total = usage.finish();
         assert!(total.authoritative);
@@ -115,7 +136,7 @@ mod tests {
             total.reported.cache_read_tokens.and_then(|value| value.as_f64()),
             Some(40.0)
         );
-        assert_eq!(total.reported.total_tokens, None);
+        assert_eq!(total.reported.total_tokens, Some(json!(360.0)));
         Ok(())
     }
 }

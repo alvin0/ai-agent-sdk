@@ -43,16 +43,14 @@ impl<J: Js> Candidate<J> {
         let prepared = if js.nullish(&seed) {
             js.invoke(&self.prepare, &js.undefined(), &fields)?
         } else {
-            seed
+            // A rejected capture must not become the next append's candidate.
+            js.set_static(&self.transfer, "seed", &js.undefined())?;
+            seed.clone()
         };
         self.check(js.get_object_static(&prepared, "1")?)?;
         let entry = js.get_object_static(&prepared, "0")?;
         let detach = js.global_value("structuredClone")?;
         if js.equal(&detach, &self.native) {
-            let seed = self.seed()?;
-            if !js.is_undefined(&self.transfer) {
-                js.set_static(&self.transfer, "seed", &js.undefined())?;
-            }
             let detached = if js.nullish(&seed) {
                 js.invoke(&self.detach, &js.undefined(), &[entry, detach])?
             } else {

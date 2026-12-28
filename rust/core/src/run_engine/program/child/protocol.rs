@@ -1,8 +1,26 @@
 use super::{
-    Action, ApprovalRequest, ChildId, HookReply, HookWave, HostValueId, PolicyEffect, PolicyId, PolicyReceipt, Reply,
-    Review, ToolCall, ToolDeadline, ToolId, ToolPreparation, ToolResult, ToolSettlementOutcome,
+    ApprovalRequest, ChildId, HookReply, HookWave, HostValueId, PolicyEffect, PolicyId, PolicyReceipt, Review,
+    ToolCall, ToolDeadline, ToolId, ToolPreparation, ToolResult, ToolSettlementOutcome,
+};
+use crate::run_engine::{
+    deep::clarification::{Answer, Request},
+    lifecycle_hooks::dispatch::Registry,
+    program::work::Answered,
+    tool_policy::Callback,
 };
 use serde::{Deserialize, Serialize};
+
+#[derive(Clone)]
+pub(in crate::run_engine::program) struct Config {
+    pub(in crate::run_engine::program) lifecycle: Option<std::sync::Arc<Registry>>,
+    pub(in crate::run_engine::program) callbacks: Vec<Callback>,
+    pub(in crate::run_engine::program) broker: bool,
+    pub(in crate::run_engine::program) checkpoint: bool,
+    pub(in crate::run_engine::program) legacy_errors: bool,
+    pub(in crate::run_engine::program) timeout: Option<ToolDeadline>,
+    /// The run can ask a person.
+    pub(in crate::run_engine::program) asks: Option<super::Asks>,
+}
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -47,11 +65,21 @@ pub(in crate::run_engine::program) enum Effect<'a> {
         args: HostValueId,
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout: Option<ToolDeadline>,
+        /// The callbacks around the body.
+        #[serde(skip_serializing_if = "<[PolicyId]>::is_empty")]
+        around: &'a [PolicyId],
     },
-    Around {
-        actions: Vec<Action>,
+    /// Give a question to the broker.
+    Ask {
+        request: &'a Request,
         #[serde(skip_serializing_if = "Option::is_none")]
-        timeout: Option<ToolDeadline>,
+        timeout_ms: Option<u32>,
+    },
+    /// Wait for the answer. The run publishes the question first.
+    Answer {
+        #[serde(skip)]
+        request: &'a Request,
+        waits: bool,
     },
     Review {
         args: HostValueId,
@@ -74,7 +102,8 @@ pub(in crate::run_engine::program) enum Completion {
     Authorized { replies: Vec<PolicyReceipt> },
     Checkpointed { failure: Option<String> },
     Executed { outcome: ToolSettlementOutcome },
-    Around { receipts: Vec<Reply> },
+    Asked {},
+    Answered { answer: Answer },
     Reviewed { review: Review, hook: Option<HookReply> },
 }
 
@@ -100,6 +129,9 @@ pub(in crate::run_engine::program) struct Step<'a> {
     pub(in crate::run_engine::program) effect: Option<Effect<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(in crate::run_engine::program) done: Option<Result>,
+    /// The question that this step answers.
+    #[serde(skip)]
+    pub(in crate::run_engine::program) answered: Option<Answered>,
 }
 
 #[cfg(test)]

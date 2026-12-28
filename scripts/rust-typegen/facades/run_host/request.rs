@@ -7,6 +7,7 @@ use super::Module;
 enum Read {
     Always,
     Defined,
+    Copied,
     Names,
 }
 
@@ -26,6 +27,12 @@ impl Field {
             Defined => {
                 m.line(&format!(
                     "    ...({source} === undefined ? {{}} : {{ {key}: {source} }}),"
+                ));
+                return;
+            }
+            Copied => {
+                m.line(&format!(
+                    "    ...({source} === undefined ? {{}} : {{ {key}: [...{source}] }}),"
                 ));
                 return;
             }
@@ -73,8 +80,8 @@ const SHAPES: &[Shape] = &[
         base: None,
         fields: &[
             Field("messageId", "message.id", Always),
-            Field("delivery", "message.delivery", Always),
             Field("status", "message.status", Always),
+            Field("delivery", "message.delivery", Always),
             Field("target", "message.target", Always),
             Field("result", "message.result", Defined),
         ],
@@ -143,8 +150,18 @@ const SHAPES: &[Shape] = &[
         name: "turnRequest",
         inputs: "options: RunTurnOptions, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal",
         output: "Request",
-        base: Some("options.config"),
+        // An application can keep its own fields in the config. They are not for the adapter.
+        base: None,
         fields: &[
+            Field("provider", "options.config.provider", Always),
+            Field("model", "options.config.model", Always),
+            Field("reasoningEffort", "options.config.reasoningEffort", Defined),
+            Field("temperature", "options.config.temperature", Defined),
+            Field("topP", "options.config.topP", Defined),
+            Field("maxTokens", "options.config.maxTokens", Defined),
+            Field("contextWindow", "options.config.contextWindow", Defined),
+            Field("inputModalities", "options.config.inputModalities", Copied),
+            Field("stop", "options.config.stop", Copied),
             Field("system", "system", Defined),
             TOOLS,
             CHOICE,
@@ -161,6 +178,7 @@ const SHAPES: &[Shape] = &[
         base: None,
         fields: &[
             Field("agentId", "definition.id", Always),
+            Field("agentName", "definition.name", Always),
             Field("conversationId", "owner.conversationId", Always),
             Field("system", "request.system", Always),
             FORCED,

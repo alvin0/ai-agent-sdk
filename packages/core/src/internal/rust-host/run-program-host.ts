@@ -6,9 +6,11 @@ import type { ToolCallRequest } from "../../agent/tool/pipeline-contract.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { reviewEffects } from "./run-tool-after.ts"
 import { toolFaultSink, nestedHost, parseJson } from "./run-engine-tools.ts"
-import { runToolAround } from "./run-tool-around.ts"
+import { runAround } from "./run-tool-around.ts"
 import { runToolDeadline } from "./run-tool-deadline.ts"
 import { toolPolicyPort } from "./run-tool-policy.ts"
+import { settlesWithin } from "./run-host-wait.ts"
+import { stageTeardown } from "./run-settlement.ts"
 import { runProgramPort, type Program, type ProgramBinding } from "./run-program-port.ts"
 
 
@@ -28,8 +30,8 @@ export interface ProgramsHost {
 export function programState(host: ProgramsHost, parent: ToolCallRequest) {
   return {
     host, parent, captured, parseJson, createApprovalRequest, toolFaultSink,
-    executionHost: nestedHost, runToolDeadline, toolPolicyPort, runToolAround,
-    reviewEffects, runProgramPort, attachNestedToolPort,
+    executionHost: nestedHost, runToolDeadline, toolPolicyPort, runAround,
+    reviewEffects, runProgramPort, attachNestedToolPort, settlesWithin, stageTeardown,
     index: (tools: readonly ToolDefinition[]) => new Map(tools.map((tool, index) => [tool.name, index])),
   }
 }

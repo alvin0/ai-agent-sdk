@@ -81,11 +81,14 @@ it("settles model-issued spawn and quiet report commands within Rust", async () 
     expect(finished).toHaveBeenCalledTimes(1)
     expect(finished.mock.results[0]?.value).toContain("\n")
     const after = team.snapshot()
-    expect(after.members).toEqual(before.members.map(member => ({ ...member, attached: false })))
+    // The workers leave a team that closes. Its lead stays in the snapshot as it was.
+    expect(after.members).toEqual(before.members.map(member =>
+      member.name === "lead" ? member : { ...member, attached: false }))
     expect(after.elapsedMs).toBeGreaterThanOrEqual(before.elapsedMs)
     expect(team.progressUpdates().active).toBe(false)
-    expect(team.team.messages()).toEqual([])
-    expect(team.team.members()).toEqual([])
+    // The host can still read what a closed team did. The team handle clears it.
+    expect(team.team.messages()).toEqual(messages)
+    expect(team.team.members().map(member => member.name)).toEqual(["lead"])
     expect(team.workers()).toEqual([])
     expect(team.lead.history).toBe(history)
     expect(history.snapshot()).toEqual(checkpoint.history)

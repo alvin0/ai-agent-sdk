@@ -7,8 +7,11 @@ use serde_json::Value;
 pub struct ApprovalRequest {
     approval_request_id: String,
     provider_call_id: String,
-    run_id: String,
-    conversation_id: String,
+    /// A direct run has only the ids that its caller gave.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conversation_id: Option<String>,
     call_id: String,
     tool_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]

@@ -1,12 +1,13 @@
 //! Bind every child command to the parent capability that is still alive.
 use super::{
-    closed::{cancelled, nothing_retained},
+    closed::{self, cancelled, nothing_retained},
     result,
     retained::{Definition, Limits, Store, Unavailable},
     work::{Approval, Call, Ending, Reply, Summary, Work},
 };
 use crate::run_engine::{
     EffectId, Fault, ToolId,
+    thrown::Thrown,
     wire::{WireFault, decode, encode},
 };
 use serde::{Deserialize, Serialize};
@@ -64,13 +65,10 @@ impl Programs {
         parent.work.call(request)
     }
 
-    pub(super) fn resume(&mut self, id: EffectId, packet: &str) -> Result<(String, bool), WireFault> {
+    pub(super) fn resume(&mut self, id: EffectId, packet: &str) -> Result<String, WireFault> {
         let reply: Reply = decode(packet)?;
         let Some(parent) = self.active.as_mut().filter(|parent| parent.id == id) else {
-            return Ok((
-                cancelled()?,
-                matches!(reply.completion, super::child::Completion::Around { .. }),
-            ));
+            return closed::left(&reply);
         };
         parent.work.resume(reply, &mut self.results)
     }
@@ -141,9 +139,15 @@ impl Programs {
             .map_or_else(Approval::default, |parent| parent.work.approval.take())
     }
 
-    pub(super) fn close(&mut self) {
-        self.active.take();
+    /// The error of a child that ends the run, even if the run ends for another reason.
+    pub(super) fn fatal(&self) -> Option<&Thrown> {
+        self.active.as_ref()?.work.fatal()
+    }
+
+    /// Returns what a program did that the run stopped.
+    pub(super) fn close(&mut self) -> Option<Summary> {
         self.results.close();
+        self.active.take().map(|parent| parent.work.finish())
     }
 
     fn parent(&mut self, id: EffectId) -> Option<&mut Parent> {

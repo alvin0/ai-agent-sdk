@@ -12,6 +12,8 @@ mod stream;
 
 pub(crate) use auth::validate as validate_file;
 pub use http::request_json;
+#[cfg(feature = "js-glue")]
+pub(crate) use oauth::USER_INFO_URL;
 pub use stream::{Translator, translate};
 
 use crate::io::{AbortSignal, Host, HostError};

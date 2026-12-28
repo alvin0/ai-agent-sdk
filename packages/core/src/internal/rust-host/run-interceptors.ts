@@ -3,8 +3,6 @@
 import type { Accepted, Wave } from './run-lifecycle-wave.ts'
 import type { ApprovalRequest } from '../../agent/tool/approval.ts'
 import type { PreToolDecision, ToolInterceptor } from '../../agent/tool/pipeline-contract.ts'
-import type { ToolExecutionResult } from '../../agent/tool/definition.ts'
-import type { ToolReply } from './run-engine-tools.ts'
 import type { ToolFault } from './run-protocol.ts'
 export type Epoch = number & { readonly epoch: unique symbol }
 export type Failure = Omit<ToolFault, 'kind'>
@@ -31,7 +29,7 @@ export type PolicyReceipt =
 export type PolicyEffect =
   | { kind: 'hook'; wave: Wave; args: number; reason?: string | null; by?: Source | null; notice?: { notificationType: string; message: string } }
   | { kind: 'parseHook'; handle: number }
-  | { kind: 'invoke'; epoch: Epoch; invocation: number; policy: number; args: number; review: boolean; decides: boolean; asks?: boolean; heard?: boolean }
+  | { kind: 'invoke'; epoch: Epoch; invocation: number; policy: number; request?: number; args: number; review: boolean; decides: boolean; asks?: boolean; heard?: boolean }
   | { kind: 'resolve'; epoch: Epoch; request: number; verdict: Verdict }
   | { kind: 'permission'; policy: number; args: number; reason?: string | null }
   | { kind: 'broker'; args: number; reason?: string | null }
@@ -40,20 +38,3 @@ export type PolicyEffect =
   | { kind: 'awaitBroker' }
   | { kind: 'notifyDenial'; policies: number[]; args: number; reason: string; by: Source }
   | { kind: 'fatal'; code: string; message: string }
-export type Value =
-  | { kind: 'returned'; result: ToolExecutionResult }
-  | ({ kind: 'threw' } & Failure)
-export type AroundEffect =
-  | { kind: 'invoke'; slot: number; args: number; invocation: number; policy: number }
-  | { kind: 'execute'; slot: number; args: number; invocation: number }
-  | { kind: 'resolve'; slot: number; request: number; value: Value }
-export type BodyValue =
-  | { kind: 'timedOut' }
-  | { kind: 'returned'; result: ToolReply }
-  | ({ kind: 'threw' } & Failure)
-export type AroundReply =
-  | { kind: 'pipelineExpired'; failure?: Failure }
-  | { kind: 'next'; invocation: number; request: number }
-  | { kind: 'callback'; invocation: number; value: Value }
-  | { kind: 'body'; invocation: number; outcome: BodyValue }
-export type AroundReceipt = { slot: number; receipt: AroundReply }

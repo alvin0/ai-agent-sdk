@@ -6,9 +6,19 @@ use crate::js_glue::agent::response_failure;
 impl<J: Js> Live<J> {
     /// Start the idle lead for a message. An input that comes right after the message
     /// starts the run instead, and that run reads the message too.
-    pub(super) fn wake_lead(&self, _: &[J::Value]) -> JsResult<J> {
+    /// The engine asks for a wake after a run of the lead has settled. The host may still have to
+    /// close that run, so such a wake waits for it. Any other caller reaches the run that goes on.
+    pub(super) fn wake_lead(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
-        if js.truthy(&self.get("waking")?) || self.lead_unavailable()? {
+        let settled = js.truthy(&self.arg(a, 0));
+        let busy = || {
+            if settled {
+                self.aborted(&self.stopped()?)
+            } else {
+                self.lead_unavailable()
+            }
+        };
+        if js.truthy(&self.get("waking")?) || busy()? {
             return self.empty();
         }
         self.put("waking", js.boolean(true))?;
@@ -20,7 +30,9 @@ impl<J: Js> Live<J> {
             job.wait_result(s.last_wake()).await?;
             s.put("waking", js.boolean(false))?;
             idle?;
-            if js.truthy(&s.get("leadCancelled")?) || s.lead_unavailable()? {
+            // An earlier run of the lead can have read the input already.
+            let answered = !js.truthy(&s.method("lead", "hasUnansweredInput", &[])?);
+            if answered || js.truthy(&s.get("leadCancelled")?) || s.lead_unavailable()? {
                 return js.array(&[]);
             }
             js.array(&[s.wake_run(&[])?])
@@ -38,19 +50,28 @@ impl<J: Js> Live<J> {
         self.empty()
     }
     fn lead_unavailable(&self) -> JsResult<J, bool> {
-        Ok(self.team.js.truthy(&self.field("lead", "isRunning")?) || self.aborted(&self.stopped()?)?)
+        Ok(self.lead_runs()? || self.aborted(&self.stopped()?)?)
     }
     /// Cancel the lead, and wait until a run that the team started has ended.
-    pub(super) fn cancel_lead(&self, reason: J::Value) -> JsResult<J> {
+    pub(super) fn cancel_lead(&self, reason: J::Value) -> JsResult<J, Option<J::Value>> {
         let js = self.team.js;
         self.put("leadCancelled", js.boolean(true))?;
-        let cancelled = self.host("cancelOwnedSession", &[self.get("lead")?, reason])?;
-        let cancelled = self.all("allSettled", js.array(&[cancelled])?)?;
-        self.task(move |s, job| async move {
+        let cancelled = if self.lead_runs()? {
+            Some(self.host("cancelOwnedSession", &[self.get("lead")?, reason])?)
+        } else {
+            None
+        };
+        // Without a run of the team there is no end to wait for.
+        if js.is_undefined(&self.get("leadWake")?) && !js.truthy(&self.get("waking")?) {
+            return Ok(cancelled);
+        }
+        let cancelled = self.all("allSettled", js.array(cancelled.as_slice())?)?;
+        let ended = self.task(move |s, job| async move {
             job.wait_result(Ok(cancelled)).await?;
             // A listener of the start cancels the run before its promise exists.
             job.wait_result(s.last_wake()).await
-        })
+        })?;
+        Ok(Some(ended))
     }
     /// The end of the last run that the team started for the lead, with or without an error.
     fn last_wake(&self) -> JsResult<J> {
@@ -74,25 +95,56 @@ impl<J: Js> Live<J> {
         // An observer of the start can give the lead more input. This run reads it too.
         self.put("waking", self.team.js.boolean(true))?;
         let pending = self.start_wake(&name, options);
+        self.put("runningWake", self.team.js.boolean(true))?;
         self.put("waking", self.team.js.boolean(false))?;
         let run = self.task(move |s, job| async move {
             let result = job.wait_result(pending).await;
+            s.put("runningWake", s.team.js.boolean(false))?;
             let caller = s.aborted(&given)? || s.aborted(&s.stopped()?)?;
             let aborted = caller || s.aborted(&signal)? || s.team.js.truthy(&s.get("leadCancelled")?);
+            if result.is_err() && !aborted && s.lead_runs()? {
+                // An observer of the start gave the lead a run of its own, and that run reads the input.
+                s.call("endWake", &[name])?;
+                s.end_scope(scope)?;
+                job.wait_result(s.method("lead", "whenIdle", &[given])).await?;
+                return s.empty();
+            }
             let ended = s.wake_ended(&job, (name, aborted), result).await;
             s.end_scope(scope)?;
-            if aborted && !caller { s.empty() } else { ended }
+            match (aborted, caller) {
+                (true, true) => ended,
+                (true, false) => s.empty(),
+                _ => s.synthesized(ended),
+            }
         })?;
         self.put("leadWake", run.clone())?;
         Ok(run)
+    }
+    /// An error, or an answer that the engine did not accept, fails the synthesis of the lead.
+    fn synthesized(&self, ended: JsResult<J>) -> JsResult<J> {
+        let js = self.team.js;
+        let error = match ended {
+            Ok(response) => {
+                let failure = response_failure(js, &response)?;
+                if js.is_undefined(&failure) {
+                    return Ok(response);
+                }
+                js.new_instance("Error", &[failure])?
+            }
+            Err(error) => js.caught(error)?,
+        };
+        self.method("synthesis", "failWake", &[self.host("messageOf", from_ref(&error))?])?;
+        Err(js.throw(error))
     }
     /// The deadline of a wake is the one of the team, not the one of a worker.
     pub(super) fn wake_limit(&self) -> JsResult<J> {
         self.get("wakeLimit")
     }
     pub(super) fn wake_scope(&self, parent: J::Value) -> JsResult<J, (J::Value, Option<J::Value>)> {
+        self.call_scope(parent, self.wake_limit()?)
+    }
+    pub(super) fn call_scope(&self, parent: J::Value, limit: J::Value) -> JsResult<J, (J::Value, Option<J::Value>)> {
         let js = self.team.js;
-        let limit = self.wake_limit()?;
         if js.is_undefined(&limit) {
             return Ok((parent, None));
         }
@@ -111,7 +163,7 @@ impl<J: Js> Live<J> {
     }
     fn publish(&self, fields: &[(&'static str, J::Value)]) -> JsResult<J> {
         let js = self.team.js;
-        self.call("publish", &[js.freeze_object(js.record_static(fields)?)?])
+        self.call("publish", &[js.record_static(fields)?])
     }
     pub(super) fn wake_started(&self, name: &J::Value) -> JsResult<J> {
         let kind = self.team.js.string("member-run-start");

@@ -1,27 +1,40 @@
 //! Completed usage and live member metadata stay with the team handle.
+mod activation;
+mod budget;
+mod ending;
 mod observe;
 mod publications;
+mod spawns;
 use super::MemberId;
 use super::progress::{
     Frame, Stop, Targets,
     projection::{Activity, Event, Header, Row},
 };
 use crate::run_engine::{
+    Reason,
     report::{OwnedUsageReport, RunReport, Status as OperationStatus},
     session::{Stamp, managed_queue::Status, managed_request::Context},
     wire::{WireFault, encode},
 };
-pub(super) use publications::{Item, NoticeRoute, SpawnRejection, WakeReason, WorkerStatus, YieldReason};
+pub(super) use activation::WakeReason;
+pub(super) use budget::BudgetEvent;
+pub(super) use publications::{Item, NoticeRoute, SpawnRejection, WorkerStatus, YieldReason};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Timeline {
-    members: BTreeMap<MemberId, Member>,
+    pub(super) ancestry: observe::Ancestry,
+    members: BTreeMap<MemberId, Box<Member>>,
     sequence: u64,
     origin: f64,
     publication: publications::Publications,
     pending_wake: Option<WakeReason>,
+    activations: BTreeMap<MemberId, activation::Activation>,
     new_information: bool,
+    /// Accepted spawns whose first runs started since the last publication.
+    accepted: Vec<(MemberId, Stamp)>,
+    first_requests: Vec<(MemberId, Stamp)>,
+    pending_releases: Vec<MemberId>,
 }
 
 #[derive(Serialize)]
@@ -29,9 +42,10 @@ pub(super) struct Timeline {
 struct Snapshot<'a> {
     schema_version: u8,
     team_id: &'a str,
-    depth: u32,
-    occurred_at: &'a str,
+    #[serde(flatten)]
+    ancestry: &'a observe::Ancestry,
     sequence: u64,
+    occurred_at: &'a str,
     elapsed_ms: f64,
     members: Vec<&'a Member>,
 }
@@ -47,10 +61,6 @@ pub(super) struct Member {
     attached: bool,
     status: State,
     attached_at: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    started_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    settled_at: Option<String>,
     duration_ms: f64,
     #[serde(skip)]
     started_ms: Option<f64>,
@@ -61,16 +71,26 @@ pub(super) struct Member {
     last_run: Option<String>,
     #[serde(skip)]
     model_followup: bool,
+    /// The worker has given its slot back. A run for the input of a model takes no new one.
+    #[serde(skip)]
+    slot_released: bool,
     #[serde(skip)]
     last_settlement: Option<(Option<String>, bool)>,
     #[serde(skip)]
     spawn: Context,
     #[serde(skip)]
-    admission: observe::Admission,
+    admission: spawns::Admission,
+    /// The spawn was accepted, and its first run is about to start.
+    #[serde(skip)]
+    starts: bool,
     #[serde(skip)]
     last_run_usage: Option<OwnedUsageReport>,
     runs: u64,
     active_runs: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    settled_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     usage: Option<OwnedUsageReport>,
 }
@@ -121,15 +141,41 @@ pub(in crate::run_engine) struct Terminal {
     ms: f64,
     status: OperationStatus,
     usage: OwnedUsageReport,
+    /// The budget that ended the run.
+    pub(super) budget: Option<&'static str>,
+    pub(super) yielded: bool,
 }
 
 impl Terminal {
-    pub(in crate::run_engine) fn from_report(report: &RunReport<'_>) -> Self {
+    pub(in crate::run_engine::session) fn refused(report: &serde_json::Value, aborted: bool) -> Option<Self> {
+        use crate::run_engine::{report::UsageReport, usage::Usage};
+        // No model or tool has run at admission.
+        Some(Self {
+            at: report.get("endedAt")?.as_str()?.to_owned(),
+            ms: report.get("durationMs")?.as_f64()?,
+            status: if aborted {
+                OperationStatus::Aborted
+            } else {
+                OperationStatus::Error
+            },
+            usage: UsageReport::new(&Usage::default().finish(), &[]).to_team_report(),
+            budget: None,
+            yielded: false,
+        })
+    }
+
+    pub(super) fn aborted(&self) -> bool {
+        matches!(self.status, OperationStatus::Aborted)
+    }
+
+    pub(in crate::run_engine) fn new(report: &RunReport<'_>, (reason, yielded): (&Reason, bool)) -> Self {
         Self {
             at: report.ended_at.into(),
             ms: report.duration_ms,
             status: report.status,
             usage: report.usage.to_team_report(),
+            budget: reason.budget(),
+            yielded,
         }
     }
 }
@@ -140,9 +186,14 @@ impl Timeline {
             members: BTreeMap::new(),
             sequence: 0,
             origin,
+            ancestry: observe::Ancestry::default(),
             publication: publications::Publications::default(),
             pending_wake: None,
+            activations: BTreeMap::new(),
             new_information: true,
+            accepted: Vec::new(),
+            first_requests: Vec::new(),
+            pending_releases: Vec::new(),
         }
     }
 
@@ -151,9 +202,11 @@ impl Timeline {
             Role::Lead => State::Idle,
             Role::Peer => State::Pending,
         };
+        self.members
+            .retain(|_, member| member.attached || member.name != identity.name);
         self.members.insert(
             id,
-            Member {
+            Box::new(Member {
                 name: identity.name.into(),
                 agent_id: identity.agent_id.into(),
                 conversation_id: identity.conversation_id.map(str::to_owned),
@@ -169,18 +222,28 @@ impl Timeline {
                 model_calls: 0,
                 last_run: None,
                 model_followup: false,
+                slot_released: false,
                 last_settlement: None,
                 spawn: Context::default(),
-                admission: observe::Admission::Unregistered,
+                admission: spawns::Admission::Unregistered,
+                starts: false,
                 last_run_usage: None,
                 runs: 0,
                 active_runs: 0,
                 usage: None,
-            },
+            }),
         );
     }
 
     pub(super) fn finish(&mut self, id: MemberId, terminal: Terminal, stamp: &Stamp) {
+        // Disposal may have settled this run before the producer acknowledged cancellation.
+        if self
+            .members
+            .get(&id)
+            .is_some_and(|member| !member.attached && member.active_runs == 0)
+        {
+            return;
+        }
         let listening = self.observing();
         self.emit_member(id, stamp, |member| {
             member.last_run.as_ref().map(|run_id| Item::MemberSettled {
@@ -216,7 +279,7 @@ impl Timeline {
     pub(super) fn preparing_workers(&self) -> usize {
         self.members
             .values()
-            .filter(|member| member.attached && member.admission == observe::Admission::Preparing)
+            .filter(|member| member.attached && member.admission == spawns::Admission::Preparing)
             .count()
     }
 
@@ -238,14 +301,18 @@ impl Timeline {
         if let Some(member) = self.members.get_mut(&id) {
             member.status = State::Pending;
             member.model_followup = model_followup;
+            member.slot_released &= model_followup;
             member.last_run_usage = None;
         }
+    }
+
+    pub(super) fn detached(&self, id: MemberId) -> bool {
+        self.members.get(&id).is_some_and(|member| !member.attached)
     }
 
     pub(super) fn detach(&mut self, id: MemberId) {
         if let Some(member) = self.members.get_mut(&id) {
             member.attached = false;
-            self.record();
         }
     }
 
@@ -295,7 +362,7 @@ impl Timeline {
             let elapsed_ms = member.started_ms.map_or(0.0, |start| (end - start).max(0.0));
             Some(Row {
                 id,
-                snapshot: member,
+                snapshot: member.as_ref(),
                 name: &member.name,
                 status: member.status.label(),
                 elapsed_ms,
@@ -317,60 +384,15 @@ impl Timeline {
         )
     }
 
-    pub(super) fn snapshot(&self, team_id: &str, depth: u32, stamp: &Stamp) -> Result<String, WireFault> {
+    pub(super) fn snapshot(&self, team_id: &str, stamp: &Stamp) -> Result<String, WireFault> {
         encode(&Snapshot {
             schema_version: 1,
             team_id,
-            depth,
+            ancestry: &self.ancestry,
             occurred_at: &stamp.at,
             sequence: self.sequence,
             elapsed_ms: (stamp.monotonic_ms - self.origin).max(0.0),
-            members: self.members.values().collect(),
+            members: self.members.values().map(Box::as_ref).collect(),
         })
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct BudgetEvent<'a> {
-    #[serde(rename = "type")]
-    event_type: &'static str,
-    kind: &'static str,
-    schema_version: u8,
-    team_id: &'a str,
-    depth: u32,
-    sequence: u64,
-    occurred_at: &'a str,
-    elapsed_ms: f64,
-    member: &'a str,
-    budget: &'static str,
-    action: &'static str,
-    used: u8,
-    limit: u8,
-}
-
-impl Timeline {
-    pub(super) fn synthesis_exhausted<'a>(
-        &mut self,
-        (team_id, member): (&'a str, &'a str),
-        (used, limit): (u8, u8),
-        stamp: &'a Stamp,
-    ) -> BudgetEvent<'a> {
-        self.record();
-        BudgetEvent {
-            event_type: "team-timeline",
-            kind: "budget",
-            schema_version: 1,
-            team_id,
-            depth: 0,
-            sequence: self.sequence,
-            occurred_at: &stamp.at,
-            elapsed_ms: (stamp.monotonic_ms - self.origin).max(0.0),
-            member,
-            budget: "synthesis",
-            action: "exhausted",
-            used,
-            limit,
-        }
     }
 }

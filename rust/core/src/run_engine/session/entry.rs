@@ -34,6 +34,15 @@ enum Purpose {
     Invocation(Invocation),
 }
 
+#[derive(Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Lifecycle {
+    #[default]
+    Inactive,
+    Hooks,
+    ObservedHooks,
+}
+
 // No Value map for the fixed part of admission. The optional graph still
 // preserves user keys and JS identity for the open-ended invocation options.
 #[derive(Default, Deserialize)]
@@ -46,7 +55,7 @@ struct Invocation {
     observer: bool,
     stream: bool,
     runtime: bool,
-    lifecycle: bool,
+    lifecycle: Lifecycle,
     overlay: bool,
     external: bool,
     storage: bool,
@@ -123,6 +132,7 @@ struct Grant<'a> {
 // Fold the changing facts into the existing admission. The session profile
 // already owns the catalog, trace, system and stream defaults.
 fn invocation(f: &Invocation, root: &Node, launch: Option<launch::Launch>) -> RunBinding {
+    let lifecycle = f.lifecycle != Lifecycle::Inactive;
     let delivery = f.stream || matches!(launch, Some(launch::Launch::CallUser { key: "observe", .. }));
     RunBinding {
         launch,
@@ -146,18 +156,20 @@ fn invocation(f: &Invocation, root: &Node, launch: Option<launch::Launch>) -> Ru
         memory: leases::storage_lease([f.storage, f.bound]),
         tracker: leases::observer([f.tracker, f.tracking]),
         success: Settlement {
-            caller: f.lifecycle,
+            caller: lifecycle,
             pending: leases::cleanup_failure([false]),
             published: leases::cleanup_failure([true]),
             aborted: "report",
-            lease: leases::lifecycle([f.runtime && f.lifecycle, f.one_shot, f.lifecycle]),
+            lease: leases::lifecycle([f.runtime && lifecycle, f.one_shot, lifecycle]),
         },
         discovery: f.pending || f.skills,
     }
 }
 
 fn admission(permitted: bool, f: &Invocation, root: &Node) -> Result<String, Fault> {
-    let launch = match launch::Entry(f).resume(root.get("onEvent").is_some()) {
+    let launch = match launch::Entry(f)
+        .resume(root.get("onEvent").is_some_and(|v| !v.is_null()) || f.lifecycle == Lifecycle::ObservedHooks)
+    {
         HostAction::Throw(()) => {
             let fault = if f.compact { "compact" } else { "busy" };
             return Ok(json!({"busy":fault}).to_string());
@@ -173,6 +185,8 @@ fn admission(permitted: bool, f: &Invocation, root: &Node) -> Result<String, Fau
     // a busy session: a promise rejects and a stream throws.
     let supported = match f.supported.check() {
         Ok(supported) => supported,
+        // Attaching a session or queuing its first input does not start the ledger.
+        Err(_) if f.inject || f.open.as_deref().is_some_and(Opening::attaches_team) => true,
         Err(fault) => return Ok(json!({"busy":{"kind":fault.name,"message":fault.message}}).to_string()),
     };
     if !supported || !permitted {
@@ -206,7 +220,7 @@ fn admission(permitted: bool, f: &Invocation, root: &Node) -> Result<String, Fau
         history: !f.existing && f.history,
         memory: shared_memory,
         independent: f.team || f.programs,
-        track: f.runtime && f.lifecycle,
+        track: f.runtime && (f.lifecycle != Lifecycle::Inactive),
         strict_input: (image || document).then_some(Strict { image, document }),
     })
     .map_err(|_| Fault::new("TypeError", "Invalid session entry"))

@@ -34,14 +34,7 @@ mod tests {
     #[test]
     fn close_selects_the_live_handle_without_losing_precedence() {
         for (index, key) in [
-            "finish",
-            "cancelAndClose",
-            "join",
-            "join",
-            "released",
-            "released",
-            "released",
-            "released",
+            "finish", "busy", "join", "join", "released", "released", "released", "released",
         ]
         .iter()
         .enumerate()

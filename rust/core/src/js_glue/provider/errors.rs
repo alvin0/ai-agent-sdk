@@ -30,6 +30,7 @@ fn cause<J: Js>(js: J, value: J::Value) -> JsResult<J> {
             &[js.get_static(&value, "message")?, js.get_static(&value, "name")?],
         ),
         Some("SyntaxError") => js.new_instance("SyntaxError", &[js.get_static(&value, "message")?]),
+        Some("TypeError") => js.new_instance("TypeError", &[js.get_static(&value, "message")?]),
         Some("Error") => js.new_instance("Error", &[js.get_static(&value, "message")?]),
         _ => Ok(value),
     }
@@ -40,7 +41,24 @@ pub(super) fn rehydrate<J: Js>(js: J, hooks: &J::Value, fault: &J::Value, resolv
     resolved_fault(js, hooks, fault, resolved)
 }
 
+/// The error of the attempt, inside the error of the request. Applications read this chain of causes.
 pub(super) fn resolved_fault<J: Js>(js: J, hooks: &J::Value, fault: &J::Value, resolved: J::Value) -> JsResult<J> {
+    let attempt = attempt_fault(js, hooks, fault, resolved)?;
+    if !js.truthy(&js.get_static(fault, "attempt")?) {
+        return Ok(attempt);
+    }
+    let options = js.record_static(&[("cause", attempt.clone())])?;
+    for key in ["status", "providerRetryAfterMs", "requestId"] {
+        let value = js.get(&js.get_static(&attempt, "failure")?, key)?;
+        if !js.is_undefined(&value) {
+            js.set(&options, key, &value)?;
+        }
+    }
+    let [message, code] = ["message", "code"].map(|key| js.get(&attempt, key));
+    js.construct(&js.get_static(hooks, "ModelError")?, &[message?, code?, options])
+}
+
+fn attempt_fault<J: Js>(js: J, hooks: &J::Value, fault: &J::Value, resolved: J::Value) -> JsResult<J> {
     if js.truthy(&js.get_static(fault, "normalize")?) {
         return normalize(js, hooks, resolved, js.get_static(fault, "message")?);
     }
@@ -68,7 +86,10 @@ pub(super) fn resolved_fault<J: Js>(js: J, hooks: &J::Value, fault: &J::Value, r
     }
     let constructor = js.get_static(hooks, "ModelError")?;
     let error = js.construct(&constructor, &[message.clone(), code.clone(), options.clone()])?;
-    if js.equal(&code, &js.string("ABORTED")) {
+    if js.equal(&code, &js.string("ABORTED"))
+        || (js.equal(&code, &js.string("TIMEOUT"))
+            && js.equal(&js.opt_get(&original, "name")?, &js.string("TimeoutError")))
+    {
         return Ok(error);
     }
     // This exact error has just been validated by the public constructor.

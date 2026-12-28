@@ -3,12 +3,16 @@ use super::super::history_surface::{Fault, Operation, Sequence, Surface};
 use super::order::Order;
 use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct Write<T> {
     pub(in crate::run_engine) event: T,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "append")]
     pub(in crate::run_engine) surface_op: Operation,
+}
+
+fn append(operation: &Operation) -> bool {
+    matches!(operation, Operation::Append(_))
 }
 
 pub(in crate::run_engine) struct Row<T> {

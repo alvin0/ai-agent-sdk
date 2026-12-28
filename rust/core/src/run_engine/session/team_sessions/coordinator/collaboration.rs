@@ -1,16 +1,21 @@
 //! The team owns the board, bounded peer credits and outstanding task notices.
 use super::super::{
     JsonTeamSessions,
-    controls::{failure, invalid, read_arguments, rendered},
+    controls::{LocalResult, failure, indented, invalid, read_arguments},
     mailbox::{Delivery, Input},
     timeline::Item,
+    worker_setup::barriers::Caller,
 };
-use super::{Coordinator, Fault, ManagedFault, MemberId, Stamp, TeamRun, WireFault, decode};
+use super::{
+    Coordinator, Fault, ManagedFault, MemberId, Stamp, TeamRun, WireFault, caller_mail::Answer, decode, member_id,
+};
 use crate::{
+    model::Message,
     run_engine::ToolOutcome,
     team::{Board, Notices, board_tools, managed_catalog::Tool},
 };
 mod mutations;
+mod notices;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeMap};
@@ -20,8 +25,11 @@ pub(super) struct Shared {
     pending: Option<mutations::Pending>,
     pub(super) deadline: Option<u64>,
     notices: RefCell<Notices>,
-    limit: u64,
+    pub(super) limit: u64,
     pairs: BTreeMap<(String, String), u64>,
+    pub(super) meetings: super::meeting::Meetings,
+    /// Notices for the member whose tool runs now.
+    own_notices: Vec<Message>,
 }
 
 fn unavailable() -> WireFault {
@@ -77,6 +85,8 @@ impl Shared {
             notices: RefCell::default(),
             limit,
             pairs: BTreeMap::new(),
+            meetings: super::meeting::Meetings::default(),
+            own_notices: Vec::new(),
         })
     }
 
@@ -109,7 +119,9 @@ impl Coordinator {
                     .open_ids()
                     .filter_map(|id| {
                         let (name, _, _) = self.members.worker_identity(id)?;
-                        let idle = self.members.available_for_input(id);
+                        // A notice of this change starts a run of its member.
+                        let told = member_id(id).is_ok_and(|id| notices.iter().any(|(member, _)| *member == id));
+                        let idle = !told && self.members.available_for_input(id);
                         Some(json!({"name":name,"local":true,"status":if idle {"idle"} else {"busy"}}))
                     })
                     .collect::<Vec<_>>();
@@ -120,7 +132,6 @@ impl Coordinator {
                     .get("name")
                     .and_then(Value::as_str)
                     .and_then(|name| self.address(name))
-                    && member != MemberId::LEAD
                     && let Some(text) = value.get("text").and_then(Value::as_str)
                 {
                     notices.push((member, text.to_owned()));
@@ -136,16 +147,17 @@ impl Coordinator {
 }
 
 impl TeamRun {
-    pub(in crate::run_engine::session::team_sessions) fn peer_message(
+    /// Take one credit of the pair. The answer is the refusal for a pair without credits.
+    pub(in crate::run_engine::session::team_sessions) fn reserve_peer(
         &mut self,
         (sender, target): (MemberId, &str),
-        message: &str,
         stamp: &Stamp,
-    ) -> Result<ToolOutcome, ManagedFault> {
+    ) -> Result<Option<ToolOutcome>, ManagedFault> {
         let owner = self.managed.as_mut().ok_or_else(unavailable)?;
         let from = owner.member_name(sender)?.to_owned();
         if owner.address(target).is_none() {
-            return Ok(failure("TOOL_FAILED", format!("unknown worker '{target}'")));
+            let message = format!("unknown collaboration member '{target}'");
+            return Ok(Some(failure("TOOL_FAILED", message)));
         }
         let (allow, used, limit) = owner
             .collaboration
@@ -162,22 +174,40 @@ impl TeamRun {
             })
         });
         if !allow {
-            return Ok(failure(
+            return Ok(Some(failure(
                 "TEAM_PEER_TURN_LIMIT",
                 "peer turn limit reached; publish findings on the task board".into(),
-            ));
+            )));
         }
-        match self.model_local_message(
+        owner.note_work();
+        Ok(None)
+    }
+
+    /// Send a message that costs a credit.
+    pub(in crate::run_engine::session::team_sessions) fn peer_message(
+        &mut self,
+        (sender, call): (MemberId, Caller),
+        (target, message, answer): (&str, &str, Answer),
+        stamp: &Stamp,
+    ) -> Result<LocalResult, ManagedFault> {
+        if let Some(refusal) = self.reserve_peer((sender, target), stamp)? {
+            return Ok(LocalResult::complete(refusal));
+        }
+        if let Some(owner) = self.managed.as_mut().filter(|owner| owner.sends_through_host()) {
+            return owner.stage_tool_message((sender, call), (target, message, Delivery::Wakeup), answer);
+        }
+        if crate::provider_http::policy::js_trim(message).is_empty() {
+            return Ok(LocalResult::complete(invalid("message must be a non-empty string")));
+        }
+        let sent = match self.model_local_message(
             (sender, target),
             (Input::Text(message.into()), Delivery::Wakeup, true),
             stamp,
         ) {
-            Ok(value) => rendered(value),
-            Err(ManagedFault::Argument { message, .. } | ManagedFault::Roster { message, .. }) => {
-                Ok(failure("TOOL_FAILED", message))
-            }
-            Err(error) => Err(error),
-        }
+            Err(ManagedFault::Argument { message, .. } | ManagedFault::Roster { message, .. }) => Err(message),
+            sent => Ok(sent?),
+        };
+        answer.outcome(sent).map(LocalResult::complete)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn board_tool(
@@ -214,42 +244,12 @@ impl TeamRun {
             self.change_task(member, (tool == Tool::TaskCreate, &input), stamp)?
         };
         match result {
-            Ok(value) => rendered(value),
+            Ok(value) => indented(value),
             Err(error) => Ok(failure(
                 error.get("code").and_then(Value::as_str).unwrap_or("TOOL_FAILED"),
                 error.get("message").and_then(Value::as_str).unwrap_or_default().into(),
             )),
         }
-    }
-
-    fn publish_offers(&mut self, notices: Vec<(MemberId, String)>, stamp: &Stamp) -> Result<(), ManagedFault> {
-        // All notices from one board commit share one wake for each recipient.
-        let mut batches = BTreeMap::<MemberId, String>::new();
-        for (member, text) in notices {
-            let batch = batches.entry(member).or_default();
-            if !batch.is_empty() {
-                batch.push('\n');
-            }
-            batch.push_str(&text);
-        }
-        for (member, text) in batches {
-            self.accept_model_input((MemberId::LEAD, member), (text, false), stamp)?;
-        }
-        Ok(())
-    }
-
-    pub(super) fn reoffer(&mut self, member: MemberId, stamp: &Stamp) -> Result<(), ManagedFault> {
-        let owner = self.managed.as_mut().ok_or_else(unavailable)?;
-        let name = owner.member_name(member)?.to_owned();
-        let Some(shared) = owner.collaboration.as_mut() else {
-            return Ok(());
-        };
-        let board = shared
-            .board
-            .apply("snapshot", &Value::Null)
-            .map_err(|_| unavailable())?;
-        let offers = owner.offer_work("closed", &json!({"name":name,"board":board}));
-        self.publish_offers(offers, stamp)
     }
 }
 

@@ -55,6 +55,7 @@ export interface SessionState extends SessionTransport {
   sharedMemory?: true
   closedMemory?: AgentMemory
   checkpoint?: AgentSessionSnapshot | string
+  memoryBindingId?: string
   bound?: true
 }
 export function expireUnregister(state: SessionState) {

@@ -1,4 +1,4 @@
-use super::{AgentSessionEngine, error};
+use super::{AgentSessionEngine, RunEventsHandle, error};
 use ai_agent_sdk_core::run_engine::{JsonHistory, JsonSession, WireFault};
 use wasm_bindgen::prelude::*;
 
@@ -15,6 +15,7 @@ impl RunHistoryHandle {
 impl RunHistoryHandle {
     #[wasm_bindgen(constructor)]
     pub fn new(config: &str) -> Result<RunHistoryHandle, JsError> {
+        crate::heap::prepare(config.len());
         JsonHistory::new(config).map(Self).map_err(error)
     }
 
@@ -76,8 +77,15 @@ impl AgentSessionEngine {
 
 #[wasm_bindgen]
 impl AgentSessionEngine {
+    #[wasm_bindgen(js_name = startStream)]
+    pub fn start_stream(&mut self, input: &str, events: &RunEventsHandle) -> Result<String, JsError> {
+        crate::heap::prepare(input.len());
+        self.with_journal(|session| session.start_stream(input, &events.0))
+    }
+
     #[wasm_bindgen(js_name = startAttached)]
     pub fn start_attached(&mut self, input: &str, events: f64, bytes: f64) -> Result<String, JsError> {
+        crate::heap::prepare(input.len());
         self.with_journal(|session| session.start_attached(input, events, bytes))
     }
 
@@ -93,6 +101,7 @@ impl AgentSessionEngine {
 
     #[wasm_bindgen(js_name = startTurn)]
     pub fn start_turn(&mut self, input: &str, history: &mut RunHistoryHandle) -> Result<String, JsError> {
+        crate::heap::prepare(input.len());
         if !std::mem::take(&mut self.2) {
             return Err(error("Turn admission already consumed"));
         }

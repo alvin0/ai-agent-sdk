@@ -7,6 +7,7 @@ use super::{Flow, Js, JsResult, failure};
 #[repr(u8)]
 enum Stage {
     Publish,
+    Heard,
     FailureEnd,
     LeaseEnd,
     LeaseEndFailed,
@@ -14,8 +15,9 @@ enum Stage {
     CloseFailed,
     CloseAfterEndError,
 }
-const STAGES: [Stage; 7] = [
+const STAGES: [Stage; 8] = [
     Stage::Publish,
+    Stage::Heard,
     Stage::FailureEnd,
     Stage::LeaseEnd,
     Stage::LeaseEndFailed,
@@ -91,8 +93,11 @@ impl<J: Js> Drive<J> {
     fn wait(&self, stage: Stage, pending: JsResult<J>) {
         let js = self.js;
         let subscribed = pending.and_then(|p| {
-            self.put("stage", &js.number(f64::from(stage as u8)))?;
-            js.observe_promise(p, [self.get("fulfilled")?, self.get("rejected")?])
+            // A new frame has the first stage already.
+            if !matches!(stage, Stage::Publish) {
+                self.put("stage", &js.number(f64::from(stage as u8)))?;
+            }
+            js.observe_promise(p, js.read_slots(&self.frame, ["fulfilled", "rejected"])?)
         });
         if let Err(e) = subscribed {
             self.resume(stage, Err(e));
@@ -117,10 +122,8 @@ impl<J: Js> Drive<J> {
     }
     fn resume(&self, stage: Stage, result: JsResult<J>) {
         match stage {
-            Stage::Publish => match result.and_then(|v| self.publish(v)) {
-                Ok(()) => self.release(Ok(self.js.undefined())),
-                Err(e) => self.failure(e),
-            },
+            Stage::Publish => self.listen(result),
+            Stage::Heard => self.answer(result.and_then(|_| self.get("answer"))),
             Stage::FailureEnd => self.release(result.and_then(|_| self.report_failure())),
             Stage::LeaseEnd | Stage::LeaseEndFailed => self.close(matches!(stage, Stage::LeaseEndFailed), result),
             Stage::Close | Stage::CloseFailed | Stage::CloseAfterEndError => {
@@ -138,28 +141,49 @@ impl<J: Js> Drive<J> {
             }
         }
     }
+    /// The consumer of the events can still refuse the answer.
+    fn listen(&self, result: JsResult<J>) {
+        let js = self.js;
+        match (result, self.get("settled")) {
+            (Ok(answer), Ok(settled)) if !js.is_undefined(&settled) => self.wait(
+                Stage::Heard,
+                self.put("answer", &answer)
+                    .and_then(|()| js.invoke(&settled, &js.undefined(), &[])),
+            ),
+            (result, _) => self.answer(result),
+        }
+    }
+    fn answer(&self, result: JsResult<J>) {
+        match result.and_then(|v| self.publish(v)) {
+            Ok(()) => self.release(Ok(self.js.undefined())),
+            Err(e) => self.failure(e),
+        }
+    }
     fn finish(&self, answer: JsResult<J>) {
-        self.complete(
-            self.get("state")
-                .and_then(|state| self.host("expireReleaseActive", &[state]))
-                .and(answer),
-        );
+        self.complete(self.get("state").and_then(|state| self.retire(state)).and(answer));
+    }
+    /// Whatever the callbacks of the run left behind hears from its signal that the run is over.
+    fn retire(&self, state: J::Value) -> JsResult<J> {
+        self.host("retire", &[state, self.js.string("turn event consumer stopped")])
     }
     fn publish(&self, result: J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let terminal = self.host("freezePacket", &[js.get_static(&result, "response")?])?;
-        self.put("terminal", &terminal)?;
-        let success = self.get("success")?;
-        self.put("cleanup", &js.get_static(&success, "published")?)?;
-        if let Some(found) = failure::found(js, &result)? {
+        let [response, found, hooked] = js.read_slots(&result, ["response", "failure", "hookAborted"])?;
+        let [publish, state, signal] = js.read_slots(&self.frame, ["publish", "state", "signal"])?;
+        let terminal = js.invoke(&publish, &js.undefined(), &[response])?;
+        if !js.nullish(&found) {
             let errors = js.get_static(&self.get("effects")?, "errors")?;
             return Err(js.throw(failure::error(js, &self.get("host")?, [&found, &terminal, &errors])?));
         }
-        js.set_static(&self.get("state")?, "outcome", &js.get_static(&terminal, "outcome")?)?;
-        let signal = self.get("signal")?;
+        if !js.truthy(&hooked) {
+            js.set_static(&state, "outcome", &js.get_static(&terminal, "outcome")?)?;
+        }
         if js.truthy(&js.get_static(&signal, "aborted")?) {
-            let action = js.get_static(&success, "aborted")?;
-            self.propagate(&action, js.throw(js.get_static(&signal, "reason")?))?;
+            let action = js.get_static(&self.get("success")?, "aborted")?;
+            let cause = failure::aborted(js, &self.get("host")?, [&result, &signal])?;
+            let report = failure::cut_off(js, js.get_static(&terminal, "report")?)?;
+            self.put("terminal", &js.record_static(&[("report", report)])?)?;
+            self.propagate(&action, js.throw(cause))?;
         }
         Ok(())
     }

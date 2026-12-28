@@ -51,7 +51,9 @@ impl<J: Js> Run<J> {
             .await?;
         let options = h.copy(j.get_static(&request, "request")?)?;
         if j.truthy(&j.get_static(&request, "includeTools")?) {
-            j.extend(&options, &[("tools", tools.clone())])?;
+            let copy = j.get_static(&h.api, "requestTool")?;
+            let tools = j.call_static(&tools, "map", &[copy])?;
+            j.extend(&options, &[("tools", tools)])?;
         }
         j.extend(&options, &[("toolChoice", j.get_static(&request, "toolChoice")?)])?;
         let envelope = |messages: J::Value| -> JsResult<J> {
@@ -93,9 +95,14 @@ impl<J: Js> Run<J> {
         let checkpoint = j.get_static(&result, "checkpoint")?;
         if !j.is_undefined(&j.get_static(&result, "hook")?) {
             let reply = self.hook(s, result, j.get_static(&checkpoint, "summary")?).await?;
+            self.hear(s).await?;
             let value = j.get_static(&reply, "value")?;
             if !j.equal(&value, &j.null()) {
                 return self.h.error("LifecycleHookStop", &[j.get_static(&value, "stop")?]);
+            }
+            // A compaction that is a run of its own does not succeed once its caller has cut off a hook.
+            if !j.is_undefined(&j.get_static(&self.delivery, "runId")?) {
+                j.call_static(&self.parent, "throwIfAborted", &[])?;
             }
         }
         self.h.call("deepFreeze", &[checkpoint])
@@ -137,6 +144,17 @@ impl<J: Js> Stream<J> {
         let value = self.run.h.j.get_static(&self.handle, "report")?;
         self.record(s.wait_result(Ok(value)).await?)
     }
+    // Read through the first refused chunk. Reading further can commit usage before cancellation.
+    fn window(&self) -> JsResult<J> {
+        let j = self.run.h.j;
+        let [bytes, events] = j.read_slots(&self.run.policy, ["maxSummaryResponseBytes", "maxSummaryStreamEvents"])?;
+        let through = |value| j.number(j.numeric(value).unwrap_or(f64::INFINITY) + 1.);
+        j.record_static(&[
+            ("size", j.number(BATCH_SIZE)),
+            ("readBytes", through(&bytes)),
+            ("readChunks", through(&events)),
+        ])
+    }
     /// Read one batch. An abort settles the read without waiting for the model.
     fn batch(&self) -> JsResult<J> {
         let h = &self.run.h;
@@ -147,7 +165,7 @@ impl<J: Js> Stream<J> {
             j.call_static(&cursor, "pull", &[limit, j.boolean(false), ignore])
         })?;
         let first = j.function(move |[batches, _, _]| j.opt_get_static(&batches, "0"))?;
-        let limits = j.array(&[j.number(BATCH_SIZE)])?;
+        let limits = j.array(&[self.window()?])?;
         h.call("applyEffects", &[self.run.signal.clone(), limits, read, first])
     }
     pub(super) async fn pull(&self, s: &Scope<J>) -> JsResult<J> {
@@ -223,10 +241,10 @@ impl<J: Js> Stream<J> {
             }
         }
         if !settled {
-            h.error(
-                "ModelError",
-                &j.read_slots(&j.get_static(&self.route, "teardown")?, ["0", "1"])?,
-            )?;
+            let [message, code] = j.read_slots(&j.get_static(&self.route, "teardown")?, ["0", "1"])?;
+            let error = j.new_instance("Error", &[message])?;
+            j.set_static(&error, "code", &code)?;
+            return Err(j.throw(error));
         }
         Ok(())
     }

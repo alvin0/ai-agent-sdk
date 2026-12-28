@@ -50,7 +50,7 @@ fn a_manual_terminal_records_the_summary_without_counting_a_turn() -> Result<(),
     let ended = json!({"at":"2026-01-01T00:00:00.010Z","monotonicMs":15.0});
     let input = json!({
         "id":"manual", "stamp":ended,
-        "terminal":{"traceId":"01","started":started,"status":"error","code":"USAGE_REQUIRED"},
+        "terminal":{"traceId":"01","started":started,"caught":{"empty":false},"code":"USAGE_REQUIRED"},
         "modelReport":{
             "runId":"manual","traceId":"01","modelCallId":"call","spanId":"span",
             "provider":"offline","model":"gpt-6-luna","status":"success",
@@ -63,7 +63,9 @@ fn a_manual_terminal_records_the_summary_without_counting_a_turn() -> Result<(),
             }
         }
     });
-    let report: Value = serde_json::from_str(&session.commit_compaction(&input.to_string())?)?;
+    let outcome: Value = serde_json::from_str(&session.commit_compaction(&input.to_string())?)?;
+    let report = outcome.get("report").ok_or("missing manual report")?;
+    assert_eq!(report.get("status"), Some(&json!("error")));
     assert_eq!(
         report.pointer("/usage/reported/inputTokens").and_then(Value::as_f64),
         Some(50.0)
@@ -80,14 +82,15 @@ fn manual_host_outcomes_preserve_thrown_values_and_classify_only_missing_failure
 -> Result<(), Box<dyn std::error::Error>> {
     let mut session = JsonSession::new(r#"{"provider":"offline","model":"gpt-6-luna","maxParallel":2,"tools":[]}"#)?;
     let stamp = json!({"at":"2026-01-01T00:00:00.000Z","monotonicMs":5.0});
-    for (caught, status, diagnostic) in [
-        (Value::Null, "success", None),
-        (json!({"aborted":false,"empty":false}), "error", None),
-        (json!({"aborted":false,"empty":true}), "error", Some("Error")),
-        (json!({"aborted":true,"empty":false}), "aborted", Some("AgentSdkError")),
+    for (aborted, caught, status, diagnostic) in [
+        (false, Value::Null, "success", None),
+        (true, Value::Null, "aborted", None),
+        (false, json!({"empty":false}), "error", None),
+        (false, json!({"empty":true}), "error", Some("Error")),
+        (true, json!({"empty":false}), "aborted", None),
     ] {
         let input = json!({"key":{}, "value":{"id":"manual", "stamp":stamp,
-            "terminal":{"traceId":"01","started":stamp,"caught":caught}}});
+            "terminal":{"traceId":"01","started":stamp,"aborted":aborted,"caught":caught}}});
         let action: Value = serde_json::from_str(&session.commit_host_compaction(&input.to_string())?)?;
         assert_eq!(
             action.pointer("/value/report/status").and_then(Value::as_str),
@@ -97,6 +100,34 @@ fn manual_host_outcomes_preserve_thrown_values_and_classify_only_missing_failure
             action.pointer("/value/failure/kind").and_then(Value::as_str),
             diagnostic
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn both_compaction_hooks_receive_the_active_turn_and_step() -> Result<(), Box<dyn std::error::Error>> {
+    let mut session = JsonSession::new(
+        &json!({
+            "provider":"offline","model":"gpt-6-luna","maxParallel":2,"tools":[],
+            "lifecycle":[["PreCompact",null,false,null,false,null],["PostCompact",null,false,null,false,null]]
+        })
+        .to_string(),
+    )?;
+    session.start(
+        &json!({
+            "input":"question","runId":"run","traceId":"0123456789abcdef0123456789abcdef",
+            "stamp":{"at":"2026-01-01T00:00:00Z","monotonicMs":1},
+            "lifecycle":{"conversationId":"conversation"}
+        })
+        .to_string(),
+    )?;
+    for completed in [false, true] {
+        let hook = session
+            .compact_wave(super::CompactionTrigger::Pressure, completed)
+            .ok_or("missing hook")?;
+        let input = serde_json::to_value(hook)?;
+        assert_eq!(input.get("turn"), Some(&json!(1)));
+        assert_eq!(input.get("step"), Some(&json!(1)));
     }
     Ok(())
 }

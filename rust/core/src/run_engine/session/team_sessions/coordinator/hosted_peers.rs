@@ -1,6 +1,6 @@
 //! Keep external member metadata in Rust and use opaque IDs for host capabilities.
 use super::linked_delivery::SendId;
-use crate::run_engine::session::host_member_outcome::HostOutcome;
+use crate::run_engine::session::host_member_outcome::{HostOutcome, Status};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -13,6 +13,10 @@ const MAX_ARCHIVED_PEERS: usize = 256;
 pub(super) struct PeerId(NonZeroU32);
 
 impl PeerId {
+    pub(super) fn number(self) -> u32 {
+        self.0.get()
+    }
+
     pub(super) fn from_wire(value: u32) -> Option<Self> {
         NonZeroU32::new(value).map(Self)
     }
@@ -36,7 +40,10 @@ pub(super) enum Rejection {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Metadata {
     pub(super) name: String,
-    pub(super) agent_id: String,
+    pub(super) agent_id: Option<String>,
+    pub(super) attached_at: Option<String>,
+    #[serde(default)]
+    pub(super) previous: bool,
     description: Option<String>,
 }
 
@@ -65,7 +72,7 @@ pub(super) enum ToolAccess {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Remote {
-    protocol: String,
+    protocol: Option<String>,
 }
 
 pub(super) enum Kind {
@@ -89,21 +96,22 @@ const REMOTE_DELIVERIES: &[&str] = &["wakeup"];
 #[serde(rename_all = "camelCase")]
 pub(super) struct View<'a> {
     name: &'a str,
-    agent_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_id: Option<&'a str>,
     kind: &'static str,
     role: &'static str,
     status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    conversation_id: Option<&'a str>,
+    pub(super) conversation_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     protocol: Option<&'a str>,
+    deliveries: &'static [&'static str],
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    outcome: Option<&'a HostOutcome>,
-    deliveries: &'static [&'static str],
+    pub(super) outcome: Option<&'a HostOutcome>,
 }
 
 impl Peer {
@@ -112,14 +120,14 @@ impl Peer {
             Kind::Local(meta) => (
                 "local",
                 Some(meta.conversation_id.as_str()),
-                None,
+                Some("in-process"),
                 LOCAL_DELIVERIES,
                 supplied_running.unwrap_or(meta.running),
             ),
             Kind::Remote(meta) => (
                 "remote",
                 None,
-                Some(meta.protocol.as_str()),
+                meta.protocol.as_deref(),
                 REMOTE_DELIVERIES,
                 supplied_running.unwrap_or_default(),
             ),
@@ -130,7 +138,7 @@ impl Peer {
         };
         View {
             name: &self.metadata.name,
-            agent_id: &self.metadata.agent_id,
+            agent_id: self.metadata.agent_id.as_deref(),
             kind,
             role: "peer",
             status: crate::team::member_support::member_status(error.is_some(), false, running),
@@ -189,8 +197,17 @@ impl Peer {
     }
 }
 
+pub(super) struct TimelinePeer<'a> {
+    pub(super) id: PeerId,
+    pub(super) metadata: &'a Metadata,
+    pub(super) attached: bool,
+    pub(super) status: Option<Status>,
+    pub(super) conversation: Option<&'a str>,
+}
+
 #[derive(Default)]
 pub(super) struct HostedPeers {
+    detached: BTreeMap<PeerId, (Metadata, Option<Status>)>,
     by_name: BTreeMap<String, PeerId>,
     peers: BTreeMap<PeerId, Peer>,
     last: u32,
@@ -205,6 +222,26 @@ impl HostedPeers {
 
     pub(super) fn members(&self) -> impl Iterator<Item = (PeerId, &Peer)> {
         self.peers.iter().map(|(id, member)| (*id, member))
+    }
+
+    pub(super) fn timeline(&self) -> Vec<TimelinePeer<'_>> {
+        let active = self.members().map(|(id, peer)| TimelinePeer {
+            id,
+            metadata: &peer.metadata,
+            attached: true,
+            status: peer.outcome.as_ref().map(HostOutcome::status),
+            conversation: peer.view(None).conversation_id,
+        });
+        let past = self.detached.iter().map(|(&id, (metadata, status))| TimelinePeer {
+            id,
+            metadata,
+            attached: false,
+            status: *status,
+            conversation: None,
+        });
+        let mut peers: Vec<_> = active.chain(past).collect();
+        peers.sort_unstable_by_key(|peer| peer.id);
+        peers
     }
 
     pub(super) fn get(&self, id: PeerId) -> Option<&Peer> {
@@ -227,18 +264,17 @@ impl HostedPeers {
         if reserved.saturating_add(self.peers.len()) >= limit {
             return Err(Rejection::Capacity);
         }
-        if metadata.agent_id.is_empty() {
-            return Err(Rejection::Identity);
-        }
         validate_metadata(metadata.description.as_deref(), metadata_limit, Rejection::Description)?;
         match &kind {
             Kind::Local(local) => {
+                if metadata.agent_id.as_deref().is_none_or(str::is_empty) {
+                    return Err(Rejection::Identity);
+                }
                 if local.lead {
                     return Err(Rejection::Lead);
                 }
                 validate_metadata(local.instructions.as_deref(), metadata_limit, Rejection::Instructions)?;
             }
-            Kind::Remote(remote) if remote.protocol.is_empty() => return Err(Rejection::Identity),
             Kind::Remote(_) => {}
         }
         let id = self
@@ -251,6 +287,7 @@ impl HostedPeers {
         if self.archived.remove(&metadata.name).is_some() {
             self.archive_order.retain(|name| name != &metadata.name);
         }
+        self.detached.retain(|_, (previous, _)| previous.name != metadata.name);
         self.by_name.insert(metadata.name.clone(), id);
         self.peers.insert(
             id,
@@ -280,7 +317,16 @@ impl HostedPeers {
         let removed = self.peers.remove(&id).ok_or(Rejection::Unknown)?;
         let name = removed.metadata.name.clone();
         self.by_name.remove(&name);
-        if !removed.remote() {
+        if removed.remote() {
+            // The timeline keeps identity and status, never a transport or its result.
+            let mut metadata = removed.metadata;
+            metadata.description = None;
+            self.detached
+                .insert(id, (metadata, removed.outcome.as_ref().map(HostOutcome::status)));
+            if self.detached.len() > MAX_ARCHIVED_PEERS {
+                self.detached.pop_first();
+            }
+        } else {
             self.archive_order.retain(|candidate| candidate != &name);
             self.archive_order.push_back(name.clone());
             self.archived.insert(name, removed);
@@ -314,7 +360,9 @@ mod tests {
             (
                 Metadata {
                     name: "worker".into(),
-                    agent_id: "shared".into(),
+                    agent_id: Some("shared".into()),
+                    attached_at: None,
+                    previous: false,
                     description: None,
                 },
                 Kind::Local(Local {

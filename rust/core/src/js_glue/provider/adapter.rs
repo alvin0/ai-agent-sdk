@@ -176,7 +176,11 @@ impl<J: Js> Adapter<J> {
                 &[js.get_static(&data, "provider")?, entry],
             )
         })?;
-        js.call(&js.get_static(connection, "models")?, "map", &[map])
+        let models = js.get_static(connection, "models")?;
+        if !js.nullish(&models) && !super::values::is_array(js, &models)? {
+            return Err(js.error("TypeError", "this.captureConnection(...).models.map is not a function"));
+        }
+        js.call(&models, "map", &[map])
     }
 
     fn resolve(

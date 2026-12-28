@@ -54,7 +54,8 @@ fn capability(op: &str, f: &Value) -> Result<Value, Fault> {
         }
         "teamPortFacadeGrant" => {
             let reporting = f["access"] == "reporting";
-            return Ok(json!({"reporting":reporting,"full":!reporting}));
+            let full = f.get("access").is_none() || f["access"] == "full";
+            return Ok(json!({"reporting":reporting,"full":full}));
         }
         "teamPortFacadeAttached" => {
             if f["member"] != 0 && f["attached"] != true {
@@ -118,7 +119,8 @@ fn lookup_error(f: &Value) -> Result<Value, Fault> {
     let (op, name): (&str, &str) = decode(f)?;
     let message = match op {
         "running" => format!("cannot remove running managed worker '{name}'"),
-        "attached" => format!("unknown attached A2A member '{name}'"),
+        "attached" => format!("unknown local A2A member '{name}'"),
+        "member" => format!("unknown A2A member '{name}'"),
         _ => format!("unknown managed worker '{name}'"),
     };
     Err(Fault::new("Error", message))
@@ -129,11 +131,24 @@ fn peer(f: &Value) -> Result<Value, Fault> {
         return Err(Fault::new("Error", "linked agent is no longer attached"));
     }
     match f["operation"].as_str() {
-        Some("detach") => Ok(json!(f["kind"] == "attached")),
-        Some("link") if f["send"] != true => {
-            Err(Fault::new("TypeError", "linked agent transport must implement send()"))
+        Some("unlink") if f["pending"] != 0 => {
+            let name = f["name"].as_str().unwrap_or_default();
+            Err(Fault::new(
+                "Error",
+                format!("cannot unlink running A2A member '{name}'"),
+            ))
         }
-        Some("link") => Ok(Value::Null),
+        Some("unlink") => Ok(Value::Null),
+        Some("detach") => Ok(json!(f["kind"] == "attached")),
+        Some("link") => {
+            crate::team::validation::validate(&json!({
+                "kind":"name", "label":"A2A member name", "value":f.get("name")
+            }))?;
+            if f.get("send") != Some(&Value::Bool(true)) {
+                return Err(Fault::new("TypeError", "linked agent transport must implement send()"));
+            }
+            Ok(Value::Null)
+        }
         _ => {
             let tools = match &f["tools"] {
                 v if v == false => "disabled",

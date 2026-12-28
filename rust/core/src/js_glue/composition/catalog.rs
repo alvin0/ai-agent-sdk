@@ -19,6 +19,8 @@ struct CatalogEntry<J: Js> {
     flight: Option<Rc<Flight<J>>>,
 }
 
+type Entries<J> = Rc<RefCell<HashMap<Vec<u16>, Entry<J>>>>;
+
 struct Catalog<J: Js> {
     js: J,
     hooks: J::Value,
@@ -28,42 +30,48 @@ struct Catalog<J: Js> {
     registry: J::Value,
     operations: J::Value,
     policy: J::Value,
-    entries: RefCell<HashMap<Vec<u16>, Entry<J>>>,
+    entries: Entries<J>,
 }
 
 pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let dependencies = js.get(args, "0")?;
     let hooks = js.get(args, "3")?;
     let resources = js.get(&dependencies, "resources")?;
-    let catalog = Rc::new(Catalog {
-        js,
-        topology: js.get(args, "1")?,
-        platform: js.get(&resources, "platform")?,
-        resources,
-        registry: js.get(&dependencies, "registry")?,
-        operations: js.get(&dependencies, "operations")?,
-        policy: js.invoke(
-            &js.get(&hooks, "resolveCatalogPolicy")?,
-            &js.undefined(),
-            &[js.get(args, "2")?],
-        )?,
-        hooks,
-        entries: RefCell::new(HashMap::new()),
-    });
-    let getter = Rc::clone(&catalog);
-    js.record(&[
-        (
-            "get",
-            js.function(move |[route, options, _]| getter.get(route, options))?,
-        ),
-        (
-            "dispose",
-            js.function(move |_| {
-                catalog.entries.borrow_mut().clear();
-                Ok(js.undefined())
-            })?,
-        ),
-    ])
+    let policy = js.invoke(
+        &js.get(&hooks, "resolveCatalogPolicy")?,
+        &js.undefined(),
+        &[js.get(args, "2")?],
+    )?;
+    let state = js.record_static(&[
+        ("hooks", hooks),
+        ("topology", js.get(args, "1")?),
+        ("platform", js.get(&resources, "platform")?),
+        ("resources", resources),
+        ("registry", js.get(&dependencies, "registry")?),
+        ("operations", js.get(&dependencies, "operations")?),
+        ("policy", policy),
+    ])?;
+    let entries = Entries::<J>::default();
+    let cache = Rc::clone(&entries);
+    let get = super::super::callback::bind_callback(js, &state, move |[state, route, options]| {
+        let catalog = Rc::new(Catalog {
+            js,
+            hooks: js.get_static(&state, "hooks")?,
+            topology: js.get_static(&state, "topology")?,
+            resources: js.get_static(&state, "resources")?,
+            platform: js.get_static(&state, "platform")?,
+            registry: js.get_static(&state, "registry")?,
+            operations: js.get_static(&state, "operations")?,
+            policy: js.get_static(&state, "policy")?,
+            entries: Rc::clone(&cache),
+        });
+        catalog.get(route, options)
+    })?;
+    let dispose = js.function(move |_| {
+        entries.borrow_mut().clear();
+        Ok(js.undefined())
+    })?;
+    js.record(&[("get", get), ("dispose", dispose)])
 }
 
 impl<J: Js> Catalog<J> {

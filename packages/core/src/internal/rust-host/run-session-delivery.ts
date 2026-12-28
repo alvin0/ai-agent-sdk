@@ -3,7 +3,7 @@ import type {
   Publication, RunEffects, SessionReceipt, SessionRunPort, SessionStart, TerminalPublication,
 } from "./run-commands.ts"
 import { submitSession } from "./run-session-receipts.ts"
-import { nextSessionCommand } from "./run-publication.ts"
+import { leavePublication, nextSessionCommand } from "./run-publication.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import { executionHost } from "./run-engine-tools.ts"
 
@@ -35,7 +35,7 @@ export function performPublication(
     return
   }
   if (!terminal(packet)) return nextSessionCommand(packet, effects)
-  if (packet.detachedAround !== undefined) effects.publishDetached(packet.detachedAround)
+  leavePublication(packet, effects)
   return packet
 }
 
@@ -48,7 +48,7 @@ export function advanceRunSession(
 /** The reader has received the delivery: the run ends, or its next work starts. */
 function admitted(packet: Publication, host: SessionDelivery): TerminalPublication | undefined {
   if (terminal(packet)) {
-    if (packet.detachedAround !== undefined) host.effects.publishDetached(packet.detachedAround)
+    leavePublication(packet, host.effects)
     return packet
   }
   host.pending = "deliveryAbort" in packet

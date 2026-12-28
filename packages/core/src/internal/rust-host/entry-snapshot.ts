@@ -94,7 +94,39 @@ export function optionKeys(source: object, inherited: readonly string[] = []): r
   return [...own, ...inherited.filter(name => !own.includes(name) && name in source)]
 }
 
-const viewOf = (node: Work, value: unknown) => node.brand < 0 && !node.live ? node.view : value
+/** A wrapper looks up methods on the original receiver, even when the caller replaces a method. */
+export function methodView<T extends object>(source: T, inherited?: readonly string[]): T {
+  source = Object(source) as T
+  const read = (key: PropertyKey) => {
+    if (inherited && !inherited.includes(String(key)) && !Object.hasOwn(source, key)) return undefined
+    const value: unknown = Reflect.get(source, key)
+    return typeof value === "function" ? value.bind(source) : value
+  }
+  // The runtime freezes the captured view when it combines tool sources.
+  const view = {} as T
+  for (const key of Reflect.ownKeys(source)) {
+    Object.defineProperty(view, key, {
+      get: () => read(key), enumerable: Object.prototype.propertyIsEnumerable.call(source, key),
+    })
+  }
+  return new Proxy(view, {
+    get: (_, key) => read(key),
+    has: (_, key) => Object.hasOwn(view, key) || key in source,
+  })
+}
+
+function viewOf(node: Work, value: unknown, name: string, layout: Layout) {
+  if (name === "hooks" && node.bind && node.inherited) {
+    const live = methodView(value as object, node.inherited)
+    if (!layout.tagFunctions) return live
+    // Wrappers read named methods through the original object and spread the rest.
+    return new Proxy(live, { get(target, key) {
+      return Reflect.get(node.inherited?.includes(String(key)) ? target : node.view, key)
+    } })
+  }
+  if (name === "lifecycleHooks" && node.inherited) return value
+  return node.brand < 0 && !node.live ? node.view : value
+}
 
 function fieldOf(source: object, job: Work, key: Key): PropertyDescriptor | undefined {
   if (job.members) return listed
@@ -110,7 +142,8 @@ function captureField(source: object, job: Work, fields: Fields, key: Key, state
   const retained = retainedValue(value, source, job)
   const node = opensNode(value, name, source, job, state) ? nodeOf(value, key, name, job, state) : undefined
   fields[name] = node ? [node.id] : leaf(value, state.layout.tagFunctions)
-  Object.defineProperty(job.view, key, { value: node ? viewOf(node, value) : retained, enumerable: true })
+  Object.defineProperty(job.view, key,
+    { value: node ? viewOf(node, value, name, state.layout) : retained, enumerable: true })
 }
 
 const fieldKeys = (source: object, job: Work, { input, keys }: Capture): readonly PropertyKey[] =>

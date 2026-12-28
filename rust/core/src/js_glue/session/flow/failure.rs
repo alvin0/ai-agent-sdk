@@ -1,6 +1,7 @@
 //! The error of a finished run. Rust picks the class, the code, the message
 //! and the cause. JavaScript supplies the public classes.
 use super::{Js, JsResult};
+use crate::js_glue::session::freeze;
 use crate::{
     accounting::policy::UsageDiagnostic,
     agent_loop::run_errors,
@@ -93,8 +94,40 @@ fn source<J: Js>(js: J, host: &J::Value, cause: Cause, [failure, errors]: [&J::V
     }
 }
 
+/// What an aborted run reports. A callback of the turn that the abort cut off has its own error.
+pub(super) fn aborted<J: Js>(js: J, host: &J::Value, [result, signal]: [&J::Value; 2]) -> JsResult<J> {
+    let reason = js.get_static(signal, "reason")?;
+    if js.truthy(&js.get_static(result, "hookAborted")?) {
+        return js.construct(&js.get_static(host, "StreamAbortError")?, &[reason]);
+    }
+    Ok(reason)
+}
+
+/// The report of a run that ended before its signal cut it off.
+pub(super) fn cut_off<J: Js>(js: J, report: J::Value) -> JsResult<J> {
+    let status = js.text(&js.get_static(&report, "status")?);
+    if !matches!(status.as_deref(), Some("success" | "error")) {
+        return Ok(report);
+    }
+    let coverage = js.get_static(&js.get_static(&report, "usage")?, "coverage")?;
+    let unbilled = js.get_static(&coverage, "possiblyBilledAttemptsWithoutUsage")?;
+    let row = js.record_static(&[
+        ("code", js.string("OPERATION_FAILED")),
+        ("stage", js.string("agent-run")),
+        ("message", js.string("Agent operation failed")),
+        ("usageCoverage", coverage),
+        ("possiblyBilledAttemptsWithoutUsage", unbilled),
+    ])?;
+    let errors = js.call_static(&js.get_static(&report, "errors")?, "concat", &[freeze(js, row)?])?;
+    let amended = js.record_static(&[])?;
+    js.spread(&amended, report)?;
+    js.set_static(&amended, "status", &js.string("aborted"))?;
+    js.set_static(&amended, "errors", &freeze(js, errors)?)?;
+    freeze(js, amended)
+}
+
 /// Wrap a thrown value in a run error with its own message and code.
-pub(super) fn reported<J: Js>(js: J, host: &J::Value, cause: J::Value, report: J::Value) -> JsResult<J> {
+pub(in crate::js_glue) fn reported<J: Js>(js: J, host: &J::Value, cause: J::Value, report: J::Value) -> JsResult<J> {
     let text = message(js, cause.clone());
     let code = code(js, cause.clone(), js.get_static(host, "diagnosticErrorCode")?)?;
     let code = if js.nullish(&code) { js.string(RUN_FAILED) } else { code };

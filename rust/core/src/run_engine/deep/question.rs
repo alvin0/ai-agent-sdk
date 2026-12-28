@@ -1,100 +1,97 @@
-//! A program's explicit clarification grant retains one validated request
-//! until its broker replies. The host cannot substitute another call's answer.
-use super::clarification::{Answer, Fault as AnswerFault, Policy, Request, Settlement};
+//! The answer of a person, and the arguments of a control as its hooks and its body see them.
+use super::clarification::{Abort, Answer, Fault as Refusal, PublicResponse, Request, Settlement};
 use crate::run_engine::{
-    Fault, WireFault,
+    Fault, ToolOutcome,
+    observation::record::Ended,
+    protocol::{ToolFailure, ToolSettlementOutcome},
+    report::Status,
     wire::{decode, encode},
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Input {
-    turn: u32,
-    step: u32,
-    call_id: String,
-    args: Value,
-    timeout_ms: Option<u32>,
+/// What an answer means to the run.
+pub(in crate::run_engine) struct Reply {
+    pub(in crate::run_engine) ended: Ended,
+    pub(in crate::run_engine) outcome: ToolSettlementOutcome,
+    /// What the consumers of the events hear. A broker that threw gave no response.
+    pub(in crate::run_engine) response: Option<PublicResponse>,
+    /// The person left the question. A question out of time does not count.
+    pub(in crate::run_engine) left: bool,
 }
 
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-enum Completion {
-    Answer { value: Value },
-    Conclude { value: Value },
-    Failed { message: String },
-}
-
-pub struct ProgramQuestion {
-    request: Option<Request>,
-    timeout_ms: Option<u32>,
-}
-
-impl ProgramQuestion {
-    pub fn new(packet: &str) -> Result<Self, String> {
-        let Input {
-            turn,
-            step,
-            call_id,
-            args,
-            timeout_ms,
-        } = decode(packet).map_err(|error| error.to_string())?;
-        if call_id.is_empty() || !(Policy { timeout_ms }).valid() {
-            return Err("Invalid user input call identity or timeout".into());
-        }
-        let request = Request::from_args(call_id, (turn, step), &args)?;
-        Ok(Self {
-            request: Some(request),
-            timeout_ms,
+impl Request {
+    pub(in crate::run_engine) fn settle(&self, answer: Answer, timeout_ms: Option<u32>) -> Result<Reply, Fault> {
+        let mut result = ToolOutcome {
+            admitted: true,
+            ..ToolOutcome::default()
+        };
+        let abort = PublicResponse::Abort(Abort::Abort);
+        let mut left = false;
+        let (status, response) = match self.receive(answer, timeout_ms) {
+            Ok(Settlement::Answered {
+                response,
+                result: value,
+            }) => {
+                result.value = Some(value);
+                (Status::Success, PublicResponse::Answered(response))
+            }
+            Ok(Settlement::Unanswered { result: value }) => {
+                result.value = Some(value);
+                (Status::Aborted, abort)
+            }
+            Ok(Settlement::Aborted) => {
+                result.value = Some(json!({"aborted": true}));
+                result.concludes_turn = true;
+                left = true;
+                (Status::Aborted, abort)
+            }
+            Ok(Settlement::Failed(thrown)) => {
+                let thrown = thrown.of_body();
+                return Ok(Reply {
+                    ended: Ended::thrown(thrown.diagnostic.as_ref()),
+                    // The body of the call failed, so its hooks hear of the result. A fatal error ends the run.
+                    outcome: if thrown.is_fatal() {
+                        ToolSettlementOutcome::Fault(thrown)
+                    } else {
+                        thrown.outcome().into()
+                    },
+                    response: None,
+                    left,
+                });
+            }
+            Err(Refusal::InvalidAnswer { response, message }) => {
+                result.error = Some(ToolFailure {
+                    extra: Default::default(),
+                    code: "TOOL_FAILED".into(),
+                    message,
+                });
+                (Status::Success, PublicResponse::Answered(response))
+            }
+            Err(Refusal::WrongRequest) => return Err(Fault::CompletionOrder),
+        };
+        Ok(Reply {
+            ended: status.into(),
+            outcome: result.into(),
+            response: Some(response),
+            left,
         })
     }
+}
 
-    pub fn request(&self) -> Result<String, WireFault> {
-        encode(self.request.as_ref().ok_or(WireFault::Run(Fault::Finished))?)
-    }
-
-    pub fn receive(&mut self, packet: &str) -> Result<String, WireFault> {
-        let answer: Answer = decode(packet)?;
-        let request = self.request.as_ref().ok_or(WireFault::Run(Fault::Finished))?;
-        let reply = match request.receive(answer, self.timeout_ms) {
-            Ok(Settlement::Answered { result, .. } | Settlement::Unanswered { result }) => {
-                Completion::Answer { value: result }
-            }
-            Ok(Settlement::Aborted) => Completion::Conclude {
-                value: json!({"aborted": true}),
-            },
-            Ok(Settlement::Failed(thrown)) => Completion::Failed {
-                message: thrown.failure().message,
-            },
-            Err(AnswerFault::InvalidAnswer { message, .. }) => Completion::Failed { message },
-            Err(AnswerFault::WrongRequest) => return Err(WireFault::Run(Fault::CompletionOrder)),
-        };
-        let result = encode(&reply)?;
-        self.request = None;
-        Ok(result)
+/// The arguments of a control as its hooks and its body see them. `None` names no control.
+pub fn control_arguments(name: &str, args: &str) -> Option<Result<String, String>> {
+    let read = || decode::<Value>(args).map_err(|error| error.to_string());
+    match name {
+        super::SUBMIT => Some(read().and_then(|args| write(&super::Submission::parse(args)?))),
+        super::clarification::ASK => Some(read().and_then(|args| {
+            let request = Request::from_args(String::new(), (0, 0), &args)?;
+            write(&json!({ "questions": request.questions() }))
+        })),
+        _ => None,
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn rejects_unrelated_and_duplicate_answers() -> Result<(), String> {
-        let mut question = ProgramQuestion::new(
-            &json!({
-                "turn":1, "step":1, "callId":"nested:1",
-                "args":{"questions":[{"id":"pick","header":"Pick","question":"Choose",
-                "options":[{"label":"A","description":"First"},{"label":"B","description":"Second"}]}]}
-            })
-            .to_string(),
-        )?;
-        assert!(question.receive(r#"{"kind":"aborted","requestId":"other"}"#).is_err());
-        let answer = r#"{"kind":"aborted","requestId":"nested:1"}"#;
-        let reply = question.receive(answer).map_err(|error| error.to_string())?;
-        assert_eq!(reply, r#"{"kind":"conclude","value":{"aborted":true}}"#);
-        assert!(question.request().is_err());
-        assert!(question.receive(answer).is_err());
-        Ok(())
-    }
+fn write(value: &impl Serialize) -> Result<String, String> {
+    encode(value).map_err(|error| error.to_string())
 }

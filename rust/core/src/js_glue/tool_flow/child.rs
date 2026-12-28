@@ -1,6 +1,6 @@
 //! Drive a nested program until the first actual suspension or terminal packet.
 use super::*;
-use crate::js_glue::iterable::for_each;
+use crate::js_glue::{iterable::for_each, promise::race_abort};
 
 struct Child<J: Js> {
     js: J,
@@ -24,11 +24,6 @@ impl<J: Js> Child<J> {
             cap,
             publication,
         })
-    }
-    fn release(&self) -> JsResult<J> {
-        // run-child-delivery.ts retireAround and catch
-        self.js
-            .call_labeled(&self.cap, ("releaseAround", "capabilities.releaseAround"), &[])
     }
     fn methods(&self, key: &'static str) -> JsResult<J, [J::Value; 7]> {
         let js = self.js;
@@ -95,9 +90,6 @@ impl<J: Js> Child<J> {
         let publication = &self.publication;
         // run-child-delivery.ts:16-38
         match kind {
-            "retireAround" => {
-                self.release()?;
-            }
             "streamed" => {
                 if !js.nullish(publication) {
                     js.opt_call_labeled(publication, ("notifyStream", "publication?.notifyStream"), &[])?;
@@ -150,6 +142,39 @@ impl<J: Js> Child<J> {
         }
         Ok(None)
     }
+    /// The end of the program cuts off this step. Its callback then gets the teardown allowance.
+    fn bounded(&self, pending: J::Value, packet: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let effect = js.get_static(&js.get_static(packet, "step")?, "effect")?;
+        let kind = js.text(&js.get_static(&effect, "kind")?).unwrap_or_default();
+        let state = js.get_static(&self.cap, "state")?;
+        let signal = attachment::children(js, &state)?;
+        let race = race_abort(js, &pending, signal.clone(), "the program ended").or_else(|aborted| {
+            let promise = live(js, "Promise")?;
+            js.call_static(&promise, "reject", &[js.caught(aborted)?])
+        })?;
+        let stopped = js.record_static(&[
+            ("state", state),
+            ("signal", signal),
+            ("pending", pending),
+            ("stage", js.string(stage(&kind))),
+            ("name", js.get_static(&self.host, "name")?),
+        ])?;
+        let late = bind_shared(js, "child-late", &stopped, late)?;
+        js.call_static(&race, "catch", &[late])
+    }
+    fn pause(&mut self, mut value: J::Value, packet: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let mut saved = js.undefined();
+        if self.step.is_some() {
+            value = self.bounded(value, packet)?;
+        }
+        if let Some(pair) = self.step.take() {
+            saved = js.array(&pair)?;
+        }
+        js.define(&self.host, "pausedStep", &saved)?;
+        js.record_static(&[("done", js.boolean(false)), ("pending", value)])
+    }
     fn advance(
         &mut self,
         packet: &mut J::Value,
@@ -165,14 +190,7 @@ impl<J: Js> Child<J> {
             self.resume(value)?
         } else if let Some(value) = self.dispatch(packet, kind)? {
             if js.is_instance(&value, &live(js, "Promise")?)? {
-                let saved = match self.step.take() {
-                    Some(pair) => js.array(&pair)?,
-                    None => js.undefined(),
-                };
-                js.define(&self.host, "pausedStep", &saved)?;
-                return js
-                    .record_static(&[("done", js.boolean(false)), ("pending", value)])
-                    .map(Some);
+                return self.pause(value, packet).map(Some);
             }
             self.resume(value)?
         } else {
@@ -181,6 +199,73 @@ impl<J: Js> Child<J> {
         *packet = next;
         Ok(None)
     }
+}
+
+/// The part of a tool call that an effect of a child belongs to.
+fn stage(kind: &str) -> &'static str {
+    match kind {
+        "prepare" | "authorize" => "authorization",
+        "checkpoint" => "checkpoint",
+        "review" => "finalization",
+        _ => "execution",
+    }
+}
+
+fn late<J: Js>(js: J, [stopped, error, _]: [J::Value; 3]) -> JsResult<J> {
+    let [state, signal, pending] = js.read_slots(&stopped, ["state", "signal", "pending"])?;
+    if !js.truthy(&js.get_static(&signal, "aborted")?) {
+        return Err(js.throw(error));
+    }
+    let teardown = js.get_static(&js.get_static(&state, "input")?, "teardownMs")?;
+    let policy = js.get_static(&state, "policy")?;
+    let stage = js.text(&js.get_static(&stopped, "stage")?);
+    let chain = if stage.as_deref() == Some("authorization") && !js.nullish(&policy) {
+        // The chain of the callbacks runs on to its end.
+        js.call_static(&policy, "close", &[js.get_static(&signal, "reason")?])?
+    } else {
+        js.undefined()
+    };
+    let open = js.array(&[pending, chain])?;
+    let pending = js.call_static(&live(js, "Promise")?, "allSettled", &[open])?;
+    js.write_slot(&stopped, "pending", &pending)?;
+    let settled = js.call_static(&state, "settlesWithin", &[pending, teardown])?;
+    let ended = bind_shared(js, "child-deaf", &stopped, deaf)?;
+    js.call_static(&settled, "then", &[ended])
+}
+
+/// A callback that ignores the end of its program ends the run.
+fn deaf<J: Js>(js: J, [stopped, settled, _]: [J::Value; 3]) -> JsResult<J> {
+    if !js.truthy(&settled) {
+        let [state, signal, name, stage] = js.read_slots(&stopped, ["state", "signal", "name", "stage"])?;
+        let teardown = js.get_static(&js.get_static(&state, "input")?, "teardownMs")?;
+        let reason = js.get_static(&signal, "reason")?;
+        let error = js.call_static(&state, "stageTeardown", &[teardown, name, stage, reason])?;
+        let fault = js.call_static(&state, "fault", &[error])?;
+        js.set_static(&state, "deaf", &reply::thrown(js, &fault)?)?;
+        return Ok(js.undefined());
+    }
+    let heard = bind_shared(js, "child-heard", &stopped, heard)?;
+    js.call_static(&js.get_static(&stopped, "pending")?, "then", &[heard])
+}
+
+/// What the engine still counts after the end of the program: a broker that threw, or the end of the
+/// callbacks behind the body.
+fn heard<J: Js>(js: J, [stopped, settled, _]: [J::Value; 3]) -> JsResult<J> {
+    let [step, chain] = js.read_slots(&settled, ["0", "1"])?;
+    if js.text(&js.get_static(&stopped, "stage")?).as_deref() == Some("finalization") {
+        return js.get_static(&step, "value");
+    }
+    let chain = js.get_static(&chain, "value")?;
+    if !js.is_array(&chain)? {
+        return Ok(js.undefined());
+    }
+    for row in js.elements(&chain)? {
+        let receipt = js.get_static(&row, "value")?;
+        if js.text(&js.opt_get_static(&receipt, "kind")?).as_deref() == Some("failure") {
+            return js.record_static(&[("kind", js.string("authorized")), ("replies", js.array(&[receipt])?)]);
+        }
+    }
+    Ok(js.undefined())
 }
 
 pub(super) fn drive<J: Js>(js: J, [host, value, resumed]: [J::Value; 3]) -> JsResult<J> {
@@ -197,17 +282,8 @@ pub(super) fn drive<J: Js>(js: J, [host, value, resumed]: [J::Value; 3]) -> JsRe
             let result = program::result(js, [child.host, packet, child.port])?;
             return js.record_static(&[("done", js.boolean(true)), ("value", result)]);
         }
-        match child.advance(&mut packet, &kind, answer.take()) {
-            Ok(Some(step)) => return Ok(step),
-            Ok(None) => (),
-            Err(error) => {
-                child.release()?;
-                return Err(error);
-            }
+        if let Some(step) = child.advance(&mut packet, &kind, answer.take())? {
+            return Ok(step);
         }
     }
-}
-pub(super) fn failure<J: Js>(js: J, [host, error, _]: [J::Value; 3]) -> JsResult<J> {
-    Child::new(js, host)?.release()?;
-    Err(js.throw(error))
 }

@@ -6,14 +6,6 @@ use crate::run_engine::{
     session_stream::ProgramTrace,
 };
 
-fn release((packet, retire): (String, bool)) -> String {
-    if retire {
-        format!(r#"{{"kind":"retireAround","output":{packet}}}"#)
-    } else {
-        packet
-    }
-}
-
 impl JsonSession {
     pub fn open_exclusive_program(&mut self, id: u32) -> Result<String, WireFault> {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
@@ -24,9 +16,10 @@ impl JsonSession {
         crate::run_engine::wire::encode(&port)
     }
 
-    /// The answer to a program that still runs after its session closed.
-    pub fn closed_program_child() -> Result<String, WireFault> {
-        program::cancelled()
+    /// The answer to a program that still runs after its session closed. A nested call of
+    /// it can end even later, with this reply.
+    pub fn closed_program_child(reply: Option<&str>) -> Result<String, WireFault> {
+        reply.map_or_else(program::cancelled, program::gone)
     }
 
     pub fn start_program_child(&mut self, id: u32, input: &str, stamp: Option<&str>) -> Result<String, WireFault> {
@@ -56,32 +49,32 @@ impl JsonSession {
     pub fn resume_program_child(&mut self, id: u32, input: &str, stamp: Option<&str>) -> Result<String, WireFault> {
         let id = EffectId(id);
         let Some(active) = self.active.as_mut() else {
-            return program::cancelled();
+            return program::gone(input);
         };
         let Some(port) = active.run.programs.as_deref_mut() else {
-            return program::cancelled();
+            return program::gone(input);
         };
         let visible = active.observation.is_some() || active.stream.is_some();
         let stamp: Option<Stamp> = stamp.filter(|_| visible).map(super::decode).transpose()?;
-        let before = stamp
-            .as_ref()
-            .and_then(|_| port.active_trace(id))
-            .map(|(_, child, _)| child.to_owned());
-        let (mut packet, retire) = port.resume_child(id, input)?;
+        let before = port.active_trace(id).map(|(_, child, _)| child.to_owned());
+        let mut packet = port.resume_child(id, input)?;
         let approval = port.take_approval(id);
-        if let Some(status) = approval.answered {
-            active.run.approval_operations.record(status);
+        let ended = before
+            .filter(|_| port.active_trace(id).is_none())
+            .map(|child| (child, port.ending(id)));
+        if let Some(wait) = &approval.answered {
+            active.run.hear_answer(wait);
+        }
+        if let Some((_, ending)) = &ended {
+            active.run.count_child(ending);
         }
         if let Some(stamp) = stamp {
-            let ended = before
-                .filter(|_| port.active_trace(id).is_none())
-                .map(|child| (child, port.ending(id)));
             let changes: Vec<ProgramTrace<'_>> = [
-                approval.answered.map(ProgramTrace::Answered),
+                approval.answered.as_ref().map(ProgramTrace::Answered),
                 ended
                     .as_ref()
                     .map(|(child, ending)| ProgramTrace::Close((child, ending))),
-                approval.asked.as_deref().map(ProgramTrace::Asked),
+                approval.asked.as_ref().map(ProgramTrace::Asked),
             ]
             .into_iter()
             .flatten()
@@ -90,7 +83,7 @@ impl JsonSession {
                 packet = active.publish_program(id, &changes, (&stamp, packet))?;
             }
         }
-        Ok(release((packet, retire)))
+        Ok(packet)
     }
 
     pub fn observe_program_child(&mut self, id: u32, input: &str) -> Result<String, WireFault> {

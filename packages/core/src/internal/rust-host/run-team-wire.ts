@@ -19,7 +19,7 @@ export type ProgressAction =
   | { kind: 'disarm'; schedule: number; event?: TeamProgressEvent }
   | { kind: 'deliver'; ticket: number; event: TeamProgressEvent }
 export type WorkerSetupResult =
-  | { kind: 'ready'; agentId: string; useLeadTools: boolean; worker: ManagedAgentWorker; toolScope?: ToolScope; driver: { structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }; settlement: { action: { op: 'callUser'; key: 'ready'; args: [] }; release: false } }
+  | { kind: 'ready'; agentId: string; useLeadTools: boolean; worker: ManagedAgentWorker; toolScope?: ToolScope; mail?: CallerMail; driver: { structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }; settlement: { action: { op: 'callUser'; key: 'ready'; args: [] }; release: false } }
   | { kind: 'failed'; message: string; expired?: true }
   | { kind: 'cancelled' }
   | { kind: 'stale' }
@@ -52,15 +52,15 @@ export interface JoinStep {
   deadline?: import('./host-executor.ts').WireAction
 }
 export interface JoinPublication {
-  order: ('timeline' | 'event')[]
+  order: ('timeline' | 'event' | 'mail')[]
   step: JoinStep
   event?: TeamTimelineEvent
   timeline?: TeamTimelineEvent[]
+  mail?: CallerMail[]
 }
 export interface JoinSettlement {
   order: ('progress' | 'timeline' | 'removed' | 'members' | 'wakeLead')[]
-  error?: string
-  cancel?: 'wrapped' | 'original'
+  cancel?: true
   members: number[]
   removed?: number[]
   progress?: ProgressAction[]
@@ -129,7 +129,9 @@ export interface CallerMail {
   from: string
   target: string
   message: string
-  receipt: SendAgentMessageResult
+  receipt?: SendAgentMessageResult
+  delivery?: 'quiet' | 'wakeup'
+  timeoutMs?: number
 }
 export interface LocalWakes {
   mail?: CallerMail[]
@@ -160,8 +162,7 @@ export interface Admission {
   instructions: string
 }
 export interface LocalAdmission extends Admission {
-  delivery?: SendAgentMessageResult
-  launch: { registration: 'immediate' | 'afterDelivery'; hold?: { op: 'callUser'; key: 'close'; args: [boolean] }; setup: boolean }
+  launch: { hold?: { op: 'callUser'; key: 'close'; args: [boolean] }; setup: boolean }
   worker: ManagedAgentWorker
   removed?: number[]
   toolScope?: ToolScope | undefined

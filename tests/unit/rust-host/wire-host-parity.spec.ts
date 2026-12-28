@@ -125,19 +125,19 @@ it('reads publication methods before arguments and preserves the receiver', () =
   const failure = new Error('argument failed')
   const packet = {
     get retireToolTimers() { log.push('timers'); return [] },
-    get detachedAround(): never { log.push('detached'); throw failure },
+    get modelToolSlots(): never { log.push('slots'); throw failure },
   }
   const port = {
     get retireToolTimers() {
       log.push('read timers')
       return function (this: unknown) { log.push(this === port ? 'called' : 'wrong receiver') }
     },
-    get publishDetached() { log.push('read detached'); return () => log.push('unexpected') },
+    get projectProgramTools() { return () => log.push('unexpected') },
   }
   let error: unknown
   try { nextSessionCommand(packet as never, port as never) } catch (caught) { error = caught }
   expect(error).toBe(failure)
-  expect(log).toEqual(['read timers', 'timers', 'called', 'read detached', 'detached'])
+  expect(log).toEqual(['read timers', 'timers', 'called', 'slots'])
 })
 
 it('looks up parse and the termination method before serializing the lifecycle input', () => {

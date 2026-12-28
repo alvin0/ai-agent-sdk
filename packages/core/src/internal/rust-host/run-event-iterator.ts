@@ -1,17 +1,21 @@
+import { freezePacket, restoreFields } from "./freeze-packet.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
 
 type Item = IteratorResult<AgentRunEvent, unknown>
 type Work = Item | Promise<Item>
 
+export type Handoff = { start: string; opening: number; delta: string; reading: number }
+
 interface DeliveryPort {
-  observeBuffer?(remaining: () => number): void
+  handoff?: Handoff
+  observeBuffer?(remaining: () => number, current: () => string | undefined): void
   read(): string | AgentRunEvent[]
   wait(): Promise<void>
   finish(): Promise<void>
   stop(): Promise<void>
 }
 
-const end = (): Item => ({ done: true } as Item)
+const end = (): Item => ({ done: true, value: undefined })
 
 /** Run one operation at a time, in the order of the calls. */
 function serialWork() {
@@ -41,7 +45,7 @@ function eventReader(port: DeliveryPort) {
   let index = 0
   let opened = false
   let closed = false
-  port.observeBuffer?.(() => batch.length - index)
+  port.observeBuffer?.(() => batch.length - index, () => batch[index - 1]?.type)
   function buffered(): AgentRunEvent | undefined {
     return index < batch.length ? batch[index++]! : undefined
   }
@@ -60,6 +64,8 @@ function eventReader(port: DeliveryPort) {
       return port.finish().then(end)
     }
     batch = typeof packet === "string" ? JSON.parse(packet) as AgentRunEvent[] : packet
+    for (const item of batch) restoreFields(item)
+    freezePacket(batch)
     index = 0
     return next()
   }
@@ -70,6 +76,12 @@ function eventReader(port: DeliveryPort) {
     return opened ? port.stop() : undefined
   }
   return reader
+}
+
+// Yield to a pending read without waiting for a slow or unresponsive adapter.
+function handoffTurns(type: string, handoff: Handoff) {
+  if (type === handoff.start) return handoff.opening
+  return type === handoff.delta ? handoff.reading : 0
 }
 
 export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<AgentRunEvent, unknown> {
@@ -93,20 +105,34 @@ export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<Agen
 
   const iterator: AsyncIterableIterator<AgentRunEvent, unknown> = {
     [Symbol.asyncIterator]() { return iterator },
-    next() {
+    async next() {
       // Buffered events need no scheduling closure. Never overtake a
       // pending read, return or throw, even after a batch becomes visible.
       const value = work.pending === undefined ? reader.buffered() : undefined
-      return value === undefined ? work.schedule(pull) : Promise.resolve({ done: false, value })
+      const item: Item = value === undefined ? await work.schedule(pull) : { done: false, value }
+      const handoff = port.handoff
+      if (handoff && !item.done) {
+        const turns = handoffTurns(item.value.type, handoff)
+        for (let i = 0; i < turns; i++) await undefined
+      }
+      return item
     },
     return(value?: unknown) {
-      return work.schedule(() => {
-        const item: Item = { done: true, value }
-        const cleanup = reader.close()
-        return cleanup === undefined ? item : cleanup.then(() => item)
+      return work.schedule(async () => {
+        try {
+          return { value: await value, done: true }
+        } finally {
+          await reader.close()
+        }
       })
     },
     throw(error?: unknown) { return work.schedule(() => fail(error)) },
+  }
+  Object.defineProperty(iterator, Symbol.toStringTag, { value: "AsyncGenerator" })
+  if (Symbol.asyncDispose !== undefined) {
+    Object.defineProperty(iterator, Symbol.asyncDispose, {
+      async value() { await iterator.return?.() },
+    })
   }
   return iterator
 }

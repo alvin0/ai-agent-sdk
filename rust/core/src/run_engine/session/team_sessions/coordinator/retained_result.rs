@@ -1,9 +1,13 @@
 //! Project the retained outcome stored with the worker identity.
-use super::{ManagedFault, MemberId, TeamRun, WorkerTerminal, worker_id};
-use crate::run_engine::{Fault, wire::WireFault};
-use serde_json::{Value, json};
+use super::{ManagedFault, MemberId, TeamRun, worker_id};
+use crate::{
+    run_engine::{Fault, wire::WireFault},
+    team::managed_catalog::Surface,
+};
+use serde_json::Value;
 
 impl TeamRun {
+    /// One page of a result. Reading it does not take the report from the lead.
     pub(in crate::run_engine::session::team_sessions) fn retained_result_page(
         &mut self,
         sender: MemberId,
@@ -14,21 +18,20 @@ impl TeamRun {
             .and_then(Value::as_str)
             .ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        // The short tools know only the workers of the team.
+        let workers_only = !public && matches!(managed.model_tool_surface, Surface::Lean);
+        let noun = if workers_only { "worker" } else { "A2A member" };
+        let unknown = || unavailable(format!("unknown {noun} '{target}'"));
         let Some(member) = managed.address(target) else {
-            if public && let Some(peer) = managed.hosted.result_at(target) {
+            if !workers_only && let Some(peer) = managed.hosted.result_at(target) {
                 return managed.hosted_result_page(target, peer, args);
             }
-            let kind = if public { "A2A member" } else { "worker" };
-            let (id, retired) = managed
-                .members
-                .archived(target)
-                .ok_or_else(|| unavailable(format!("unknown {kind} '{target}'")))?;
-            let page = retired
-                .retained_page(args)
-                .map_err(|fault| unavailable(fault.message))?;
-            managed.claim_result(sender, id)?;
-            return Ok(page);
+            let (_, retired) = managed.members.archived(target).ok_or_else(unknown)?;
+            return retired.retained_page(args).map_err(|fault| unavailable(fault.message));
         };
+        if member == MemberId::LEAD && workers_only {
+            return Err(unknown());
+        }
         if member == MemberId::LEAD {
             let running = member == sender
                 || self
@@ -38,43 +41,22 @@ impl TeamRun {
             return managed.lead_result_page(args, running);
         }
         let id = worker_id(member)?;
-        let worker = managed
-            .members
-            .worker(id)
-            .ok_or_else(|| unavailable(format!("unknown A2A member '{target}'")))?;
-        let page = worker.retained_page(args).map_err(|fault| unavailable(fault.message))?;
-        if !worker.has_host_outcome() {
-            managed.claim_result(sender, id)?;
-        }
-        Ok(page)
+        let worker = managed.members.worker(id).ok_or_else(unknown)?;
+        worker.retained_page(args).map_err(|fault| unavailable(fault.message))
     }
 }
 
 impl super::Coordinator {
     fn lead_result_page(&self, args: &Value, running: bool) -> Result<Value, ManagedFault> {
-        let status = if running { "running" } else { "idle" };
-        let mut metadata = serde_json::Map::from_iter([
-            ("name".into(), json!(self.lead_name)),
-            ("agentId".into(), json!(self.lead_agent_id)),
-            ("kind".into(), json!("local")),
-            ("role".into(), json!("lead")),
-            ("status".into(), json!(status)),
-            ("deliveries".into(), json!(["quiet", "wakeup"])),
-        ]);
-        if let Some(id) = &self.lead_conversation_id {
-            metadata.insert("conversationId".into(), json!(id));
-        }
-        if let Some(override_outcome) = self.lead_outcome_override.as_ref() {
-            return override_outcome
-                .page(args, Value::Object(metadata))
-                .map_err(|fault| unavailable(fault.message));
-        }
-        let outcome = self
-            .last_lead_outcome
-            .as_ref()
-            .map_or(Value::Null, WorkerTerminal::outcome);
-        crate::team::result_page::render_value(args, &outcome, Value::Object(metadata), None)
-            .map_err(|fault| unavailable(fault.message))
+        let metadata = serde_json::to_value(self.lead_view(running)).map_err(WireFault::Output)?;
+        let page = match (&self.lead_outcome_override, &self.lead_run.outcome) {
+            (Some(outcome), _) => outcome.page(args, metadata),
+            (None, Some(run)) => {
+                crate::team::result_page::render_value(args, &run.outcome(), metadata, run.structured.as_ref())
+            }
+            (None, None) => crate::team::result_page::render_value(args, &Value::Null, metadata, None),
+        };
+        page.map_err(|fault| unavailable(fault.message))
     }
 
     fn hosted_result_page(
@@ -96,19 +78,13 @@ impl super::Coordinator {
             Some(outcome) => outcome.page(args, metadata),
             None => crate::team::result_page::render_value(args, &Value::Null, metadata, None),
         };
-        page.map_err(|fault| unavailable(fault.message))
-    }
-
-    fn claim_result(&mut self, sender: MemberId, id: super::WorkerId) -> Result<(), ManagedFault> {
-        if sender == MemberId::LEAD && self.members.result(id).is_some() {
-            let settlement = self
-                .members
-                .settlement_id(id)
-                .ok_or(super::RosterFault::UnknownWorker)?;
-            self.notices.claim(settlement);
-            self.lead_received.insert(settlement).map_err(WireFault::Run)?;
-        }
-        Ok(())
+        page.map_err(|fault| match fault.name {
+            "TypeError" => ManagedFault::Argument {
+                code: "TEAM_RESULT_TYPE",
+                message: fault.message,
+            },
+            _ => unavailable(fault.message),
+        })
     }
 }
 

@@ -5,7 +5,8 @@ use crate::{
     model::{ContentBlock, ExtraFields},
     run_engine::{
         Completion, Effect, EffectId, Event, Fault, HistoryEvent, ModelFailure, Reason, Step, TerminalHook, TextPhase,
-        protocol::Pending, wire::WireFault,
+        protocol::{AssistantContent, ContentTiming, Pending},
+        wire::WireFault,
     },
 };
 use serde::Serialize;
@@ -29,7 +30,7 @@ impl JsonSession {
     pub(super) fn prepare_terminal_history(&mut self, step: &mut Step) -> Result<(), WireFault> {
         self.prepare_terminal_recovery(step)?;
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
-        super::history::commit_history(&mut self.log, active, step)?;
+        let kept = super::history::commit_history(&mut self.log, active, step)?;
         if step
             .done
             .as_ref()
@@ -37,12 +38,23 @@ impl JsonSession {
         {
             self.prepare_terminal_recovery(step)?;
         }
+        if !kept
+            && let Some(active) = &mut self.active
+            && active.pending_recovery.is_none()
+        {
+            let refused = std::mem::take(step);
+            *step = active.run.publish_with_notices(refused).map_err(WireFault::Run)?;
+        }
         Ok(())
     }
 
     pub(super) fn prepare_terminal_recovery(&mut self, step: &mut Step) -> Result<(), WireFault> {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
-        if !active.run.config.hooks.terminal_recovery || active.recovered || active.pending_recovery.is_some() {
+        if !active.run.config.hooks.terminal_recovery
+            || !active.run.opened.turn
+            || active.recovered
+            || active.pending_recovery.is_some()
+        {
             return Ok(());
         }
         let candidate = step.done.as_ref().or_else(|| {
@@ -75,31 +87,32 @@ impl JsonSession {
         if matches!(reason, Reason::HostFailure { .. }) {
             reason = public_host_failure(step);
         }
-        let id = active.run.next_id().map_err(WireFault::Run)?;
-        let terminal = Step {
-            effects: std::mem::take(&mut step.effects),
-            done: step.done.take(),
-            candidate: step.candidate.take(),
-            ..Step::default()
-        };
-        let context = Context {
-            reason: reason.clone(),
-            recovery: recovery.clone(),
-        };
-        active.pending_recovery = Some(Box::new(Waiting {
-            id,
-            fallback: recovery,
-            reason,
-            terminal,
-        }));
-        active.run.pending.clear();
-        active.run.pending.push(Pending::TerminalRecovery(id));
-        step.effects.push(Effect::TerminalRecovery {
-            id,
-            context: Box::new(context),
-        });
-        Ok(())
+        hold_terminal(active, step, Context { reason, recovery })
     }
+}
+
+/// Ask the formatter of the application before the run ends.
+fn hold_terminal(active: &mut super::Active, step: &mut Step, context: Context) -> Result<(), WireFault> {
+    let id = active.run.next_id().map_err(WireFault::Run)?;
+    let terminal = Step {
+        effects: std::mem::take(&mut step.effects),
+        done: step.done.take(),
+        candidate: step.candidate.take(),
+        ..Step::default()
+    };
+    active.pending_recovery = Some(Box::new(Waiting {
+        id,
+        fallback: context.recovery.clone(),
+        reason: context.reason.clone(),
+        terminal,
+    }));
+    active.run.pending.clear();
+    active.run.pending.push(Pending::TerminalRecovery(id));
+    step.effects.push(Effect::TerminalRecovery {
+        id,
+        context: Box::new(context),
+    });
+    Ok(())
 }
 
 fn token_stop_reason(stop: &crate::run_engine::token_budget::Stop) -> Reason {
@@ -171,20 +184,31 @@ impl Active {
             omitted_images: None,
         });
         if self.run.config.emit_events {
-            terminal.events.push(Event::AssistantMessage { message });
-            terminal.events.push(Event::TextDelta {
-                index: 0,
-                text: text.clone(),
-                phase: TextPhase::FinalAnswer,
-            });
-            terminal.events.push(Event::TextEnd {
-                index: 0,
-                text: text.into(),
-                phase: TextPhase::FinalAnswer,
-                incomplete: None,
-            });
+            terminal.events.extend(announced(message, text));
         }
         self.run.pending = terminal.effects.iter().map(Pending::from_effect).collect();
         Ok(terminal)
     }
+}
+
+/// The answer comes in one piece: no model streamed it.
+fn announced(message: std::sync::Arc<crate::model::Message>, text: String) -> [Event; 2] {
+    let id = message.extra.get("id").and_then(serde_json::Value::as_str);
+    let body = AssistantContent {
+        message_id: id.unwrap_or_default().into(),
+        text: text.into(),
+        timing: ContentTiming::Standalone,
+        tool_call_ids: Vec::new(),
+        after_tool_call_ids: Vec::new(),
+    };
+    [
+        Event::AssistantMessage {
+            message,
+            by_model: false,
+        },
+        Event::AssistantText {
+            body: Box::new(body),
+            phase: TextPhase::FinalAnswer,
+        },
+    ]
 }

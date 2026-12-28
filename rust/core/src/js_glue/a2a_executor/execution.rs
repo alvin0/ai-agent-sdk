@@ -158,6 +158,18 @@ fn run<J: Js>(js: J, executor: &Executor<J>, data: &J::Value) -> JsResult<J> {
     js.call(&pending, "finally", &[cleanup])
 }
 
+// Drain stream consumers' promise jobs before starting the model, ahead of the next I/O turn.
+fn yield_to_consumer<J: Js>(js: J) -> JsResult<J> {
+    let turn = Deferred::new(js)?;
+    let process = js.global_value("process")?;
+    if js.type_of(&js.opt_get_static(&process, "nextTick")?) == crate::js_glue::Type::Function {
+        js.call_static(&process, "nextTick", &[turn.resolve])?;
+    } else {
+        js.timer(0.0, &turn.resolve)?;
+    }
+    Ok(turn.promise)
+}
+
 struct Execution<J: Js> {
     executor: Executor<J>,
     data: J::Value,
@@ -184,7 +196,8 @@ impl<J: Js> Execution<J> {
             "publishWorking" => {
                 let ids = ids(js, &self.get("context")?)?;
                 let status = self.executor.helper("status", &[js.string("working")])?;
-                self.executor.publish_status(&self.get("bus")?, ids, status)
+                self.executor.publish_status(&self.get("bus")?, ids, status)?;
+                yield_to_consumer(js)
             }
             "runSession" => self.run_session(),
             "succeed" => js.call(&self.get("operations")?, "success", &[]),
@@ -229,6 +242,7 @@ impl<J: Js> Execution<J> {
 
     fn run_session(&self) -> JsResult<J> {
         let js = self.executor.js;
+        js.call(&self.signal()?, "throwIfAborted", &[])?;
         let state = js.get(&self.get("acquired")?, "state")?;
         let input = js.record(&[
             ("context", self.get("context")?),

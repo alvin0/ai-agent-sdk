@@ -1,12 +1,13 @@
 import { toolHandles, programHandles } from "./run-tool-handles.ts"
 import { effectCapabilities } from "./run-effect-capabilities.ts"
 import type { EffectLease } from "./run-leases.ts"
-import { joinHost } from "./host-executor.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
 import { createApprovalRequest } from "../../agent/tool/approval.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
-import { releaseRun, finishDetached, settleTools } from "./run-effect-lifetime.ts"
-import { runToolAround } from "./run-tool-around.ts"
+import { releaseRun, settleTools } from "./run-effect-lifetime.ts"
+import { settlesNow, settlesWithin } from "./run-host-wait.ts"
+import { stageTeardown } from "./run-settlement.ts"
+import { runAround } from "./run-tool-around.ts"
 import { performLifecycleWave } from "./run-lifecycle-wave.ts"
 import { runObservationEffects } from "./run-observation-effects.ts"
 import { toolFaultSink } from "./run-engine-tools.ts"
@@ -38,7 +39,7 @@ function openTools(run: OpenRun, programs: boolean, retire: (leases: Leases, slo
 }
 
 export function effectPorts() {
-  return { ...modelPorts(), openTools, joinHost,
-    createApprovalRequest, releaseRun, runAbortScope, settleTools, finishDetached,
-    runToolAround, performLifecycleWave, runObservationEffects, runWorkClock, toolPolicyPort }
+  return { ...modelPorts(), openTools, settlesNow,
+    settlesWithin, stageTeardown, createApprovalRequest, releaseRun, runAbortScope, settleTools,
+    runAround, performLifecycleWave, runObservationEffects, runWorkClock, toolPolicyPort }
 }

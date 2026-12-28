@@ -49,6 +49,7 @@ impl<J: Js> Live<J> {
         self.controls()?;
         let actions = self.actions()?;
         let operations = self.surface(&actions)?;
+        self.tell_early()?;
         self.expose(owner)?;
         Ok(operations)
     }
@@ -108,6 +109,7 @@ impl<J: Js> Live<J> {
         self.put("wakeLimit", js.opt_get_static(&limits, "operationTimeoutMs")?)?;
         let params = js.record_static(&[
             ("teamId", id),
+            ("commands", self.get("team")?),
             ("disposeTimeoutMs", self.field("delivery", "disposeTimeoutMs")?),
             ("wakeLimit", self.get("wakeLimit")?),
             ("wakeInvocation", self.get("wakeInvocation")?),
@@ -139,6 +141,7 @@ impl<J: Js> Live<J> {
         let port = self.method("team", "configure", &[config])?;
         self.put("leadInstructions", js.get_static(&port, "instructions")?)?;
         self.put("allowed", js.get_static(&port, "allowed")?)?;
+        self.timeline(&js.get_static(&port, "timeline")?)?;
         Ok(port)
     }
     fn actions(&self) -> JsResult<J> {
@@ -147,7 +150,7 @@ impl<J: Js> Live<J> {
             "teamMethods",
             &[
                 ("sendMessage", Self::send),
-                ("dispose", Self::dispose),
+                ("dispose", Self::dispose_handle),
                 ("members", Self::members),
                 ("snapshot", Self::snapshot),
                 ("messages", Self::messages),
@@ -161,6 +164,7 @@ impl<J: Js> Live<J> {
                 ("detach", Self::detach),
                 ("instructionsFor", Self::instructions),
                 ("cancel", Self::cancel),
+                ("notifySteer", Self::notify_steer),
             ],
         )?;
         let send = js.get_static(&bound, "sendMessage")?;
@@ -185,22 +189,40 @@ impl<J: Js> Live<J> {
             ("detach", js.get_static(&bound, "detach")?),
             ("instructionsFor", js.get_static(&bound, "instructionsFor")?),
             ("cancel", js.get_static(&bound, "cancel")?),
+            ("notifySteer", js.get_static(&bound, "notifySteer")?),
         ])?;
         self.team.describe(
             actions,
             "dispose:1,members:0,snapshot:0,messages:0,subscribe:1,sendMessage:1,whenIdle:2,followup:4,\
-             markPending:2,wake:1,beginWait:2,recordOutcome:0,detach:1,instructionsFor:1,cancel:2",
+             markPending:2,wake:1,beginWait:2,recordOutcome:0,detach:1,instructionsFor:1,cancel:2,notifySteer:1",
         )
+    }
+    fn lead_prompt(&self, surface: &J::Value) -> JsResult<J> {
+        let js = self.team.js;
+        if js.equal(surface, &js.string("legacy")) {
+            return self.bind(&[], |s, _| {
+                s.method("surface", "instructionsFor", &[s.get("leadName")?])
+            });
+        }
+        self.bind(&[], |s, _| s.get("leadInstructions"))
     }
     fn expose(&self, owner: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         let lead = self.get("lead")?;
         let name = self.get("leadName")?;
+        let options = self.get("options")?;
+        let [surface, disclosure] = js.read_slots(&options, ["modelToolSurface", "progressiveToolDisclosure"])?;
+        let eager = js.equal(&surface, &js.string("legacy")) || js.equal(&disclosure, &js.boolean(false));
         let port = js.record_static(&[
+            ("eager", js.boolean(eager)),
             ("attach", self.field("linked", "attach")?),
-            ("instructionsFor", self.field("surface", "instructionsFor")?),
+            ("instructionsFor", self.lead_prompt(&surface)?),
             ("toolsFor", self.field("grants", "sessionTools")?),
         ])?;
+        if js.truthy(&self.get("callerTeam")?) {
+            let caller = self.caller_catalog(&name, "full")?;
+            js.set_static(&port, "caller", &caller)?;
+        }
         self.host(
             "exposeTeamSessionOptions",
             &[lead.clone(), port, name.clone(), self.get("leadInstructions")?],
@@ -229,18 +251,54 @@ impl<J: Js> Live<J> {
         js.call_static(&js.global_value("Object")?, "assign", &[owner.clone(), fields])
     }
     pub(super) fn dispatch(&self, args: &[J::Value]) -> JsResult<J> {
-        let js = self.team.js;
         let event = self.arg(args, 0);
-        for listener in self.spread(&self.get("observers")?)? {
-            if let Err(error) = js.invoke(&listener, &js.undefined(), from_ref(&event)) {
-                self.call("ignore", &[js.caught(error)?])?;
-            }
+        if self.team.js.is_undefined(&self.get("surface")?) {
+            // An observer hears about the start of the team when the team exists.
+            return self.method("early", "push", &[event]);
         }
+        self.tell(&event)?;
         self.empty()
+    }
+    pub(super) fn tell_early(&self) -> JsResult<J, ()> {
+        for event in self.team.js.elements(&self.get("early")?)? {
+            self.tell(&event)?;
+        }
+        Ok(())
+    }
+    /// Pass an event to every observer. The answer tells which of them failed.
+    pub(super) fn tell(&self, event: &J::Value) -> JsResult<J, Vec<J::Value>> {
+        let js = self.team.js;
+        let own = self.field("delivery", "observer")?;
+        let mut failed = Vec::new();
+        for listener in self.spread(&self.get("observers")?)? {
+            // The team calls the observer of its options as its own method.
+            let receiver = if js.equal(&listener, &own) {
+                self.get("surface")?
+            } else {
+                js.undefined()
+            };
+            let told = js.invoke(&listener, &receiver, from_ref(event));
+            failed.push(js.boolean(match told {
+                Ok(_) => false,
+                Err(error) => {
+                    js.caught(error)?;
+                    true
+                }
+            }));
+        }
+        Ok(failed)
     }
     pub(super) fn event(&self, value: &J::Value) -> JsResult<J> {
         if self.team.js.truthy(&self.field("observers", "size")?) {
-            self.dispatch(from_ref(&self.frozen(value.clone())?))?;
+            let js = self.team.js;
+            let event = self.frozen(value.clone())?;
+            let kind = js.text(&js.get_static(&event, "type")?);
+            let packet = match kind.as_deref() {
+                Some("team-timeline" | "team-progress") => event,
+                // Member notifications share a writable envelope across subscribers.
+                _ => js.call_static(&js.global_value("Object")?, "assign", &[js.object()?, event])?,
+            };
+            self.dispatch(from_ref(&packet))?;
         }
         self.empty()
     }

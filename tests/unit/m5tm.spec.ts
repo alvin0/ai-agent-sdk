@@ -100,7 +100,7 @@ it('binds catalog handlers and snapshots request descriptors without replaying g
 it('hydrates absolute progress and a single detached rejection with one request read', () => {
   const state = progressView('{"active":true,"nextAtMs":1234.75}')
   expect(state.nextAt).toBe('1970-01-01T00:00:01.234Z')
-  const packet = terminalView('{}\n{}\n{"sequence":3}')
+  const packet = terminalView('{}\n{}\n[]\n[]\nnull\n{}\n{"sequence":3}')
   const stamp = { at: 'now', monotonicMs: 1 } as never
   const read = vi.fn(() => 'a'.repeat(129))
   const view = rejectedSpawnView(packet.rejection!, { get name() { return read() } }, stamp, stamp)

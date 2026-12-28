@@ -5,9 +5,10 @@
 use super::{Module, quote};
 use std::collections::BTreeSet;
 const POLICY: &str = include_str!("../../../../rust/core/src/run_engine/tool_policy.rs");
-const AROUND: &str = include_str!("../../../../rust/core/src/run_engine/tool_around_wave.rs");
 const AUTH: &str = include_str!("../../../../rust/core/src/run_engine/authorization.rs");
 const THROWN: &str = "(Thrown)";
+/// A box has the same form on the wire.
+const BOXED: &str = "(Box<Thrown>)";
 
 fn tag(name: &str) -> String {
     assert!(
@@ -48,7 +49,7 @@ fn cases(src: &str, ty: &str) -> Vec<(String, Option<String>)> {
             let (inside, rest) = body.split_once('}').unwrap();
             text = rest;
             Some(inside)
-        } else if let Some(rest) = text.strip_prefix(THROWN) {
+        } else if let Some(rest) = text.strip_prefix(THROWN).or_else(|| text.strip_prefix(BOXED)) {
             text = rest;
             Some(THROWN)
         } else {
@@ -78,10 +79,7 @@ fn field(key: &str, ty: &str) -> String {
         "String" | "&'static str" => ("", "string"),
         "bool" => ("", "boolean"),
         "Epoch" | "Verdict" | "Value" | "Permission" | "Source" | "BrokerAnswer" => ("", ty),
-        "Supplied" => ("", "ToolExecutionResult"),
-        "Box<ToolOutcome>" => ("", "ToolReply"),
         "Box<ApprovalRequest>" => ("", "ApprovalRequest"),
-        "BodyOutcome" => ("", "BodyValue"),
         // The host sends only the fields that it read from the live decision.
         "Before" => ("", "Partial<PreToolDecision>"),
         "dispatch::Reply" => ("", "Accepted"),
@@ -91,7 +89,7 @@ fn field(key: &str, ty: &str) -> String {
         "Option<String>" => ("?", "string | null"),
         "Thrown" => ("", "Failure"),
         "Option<bool>" => ("?", "boolean"),
-        "Option<u32>" => ("?", "number"),
+        "Option<u32>" | "Option<ContinuationId>" => ("?", "number"),
         "Option<Thrown>" => ("?", "Failure"),
         "Option<Notice>" => ("?", "{ notificationType: string; message: string }"),
         "Option<HostValueId>" if key == "updated" => ("?", "number"),
@@ -135,12 +133,6 @@ pub(super) fn emit(m: &mut Module) {
         &["PreToolDecision", "ToolInterceptor"],
         "../../agent/tool/pipeline-contract.ts",
     );
-    m.import(
-        "import type",
-        &["ToolExecutionResult"],
-        "../../agent/tool/definition.ts",
-    );
-    m.import("import type", &["ToolReply"], "./run-engine-tools.ts");
     m.import("import type", &["ToolFault"], "./run-protocol.ts");
     m.line("export type Epoch = number & { readonly epoch: unique symbol }");
     // The host always reports a diagnostic, although the decoder also accepts
@@ -166,9 +158,4 @@ pub(super) fn emit(m: &mut Module) {
             "Failure",
         ],
     );
-    tagged(m, AROUND, "Value", "Value", &[]);
-    tagged(m, AROUND, "Action", "AroundEffect", &[]);
-    tagged(m, AROUND, "BodyOutcome", "BodyValue", &[]);
-    tagged(m, AROUND, "Receipt", "AroundReply", &[]);
-    m.line("export type AroundReceipt = { slot: number; receipt: AroundReply }");
 }

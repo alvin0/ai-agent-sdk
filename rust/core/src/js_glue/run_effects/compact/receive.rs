@@ -140,6 +140,12 @@ impl<J: Js> Run<J> {
         if !j.is_undefined(&j.get_static(&self.delivery, "runId")?) {
             fields.push(("runId", j.get_static(&self.delivery, "runId")?));
         }
+        for key in ["turn", "step"] {
+            let value = j.get_static(&hook, key)?;
+            if !j.is_undefined(&value) {
+                fields.push((key, value));
+            }
+        }
         if !j.is_undefined(&summary) {
             fields.push(("summary", summary));
         }
@@ -159,6 +165,16 @@ impl<J: Js> Run<J> {
         let reply = s
             .wait_result(Ok(h.call("performLifecycleWave", &[callbacks, request])?))
             .await?;
-        self.commit(&[("hook", reply)])
+        let aborted = j.get_static(&self.signal, "aborted")?;
+        self.commit(&[("hook", reply), ("aborted", aborted)])
+    }
+    /// The observer of a run of its own hears of the hooks that ran.
+    pub(super) async fn hear(&self, s: &Scope<J>) -> JsResult<J, ()> {
+        let j = self.h.j;
+        let hear = j.get_static(&self.delivery, "hear")?;
+        if !j.is_undefined(&hear) {
+            s.wait_result(j.invoke(&hear, &j.undefined(), &[])).await?;
+        }
+        Ok(())
     }
 }

@@ -1,13 +1,15 @@
 //! Retain model-visible context and publish one callback in existing resolve order.
 mod programs;
 mod retired_programs;
+mod scan;
 #[cfg(test)]
 mod tests;
-use super::{AgentRun, Effect, Fault, HistoryEvent, Phase, Step, protocol::HistoryTarget};
+use super::{AgentRun, Effect, Fault, HistoryEvent, Phase, Step, protocol::HistoryTarget, report::Status};
 use crate::{
     agent_definition::context_constants::{CONTEXT_SECTION_PRODUCER_PREFIX, MAX_CONTEXT_SECTION_TEXT_BYTES},
     model::{ContentBlock, ExtraFields, Message},
 };
+use scan::{scan, section_message};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
@@ -15,8 +17,14 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Registration {
+    #[serde(default = "anonymous")]
     id: String,
     retraction_text: Option<String>,
+}
+
+// Template interpolation of an absent host id produced this name.
+fn anonymous() -> String {
+    "undefined".to_owned()
 }
 
 #[derive(Clone, Default)]
@@ -41,14 +49,15 @@ impl Catalog {
     }
 
     pub(super) fn open(&self, history: &[Arc<Message>]) -> Option<ContextWave> {
-        let retired = retired_programs::find(history, &self.0);
-        if self.0.is_empty() && retired.is_empty() {
+        let programs = retired_programs::sections(history, &self.0);
+        if self.0.is_empty() && programs.is_empty() {
             return None;
         }
         Some(ContextWave {
             catalog: self.clone(),
             nodes: scan(history),
-            retired,
+            retired: retired_programs::find(history, &programs),
+            programs,
             next: 0,
             touches: vec![],
         })
@@ -65,9 +74,35 @@ pub struct Contents {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Reply {
-    Set { state: Contents },
+    Set {
+        state: Contents,
+    },
     Retract,
-    Unchanged,
+    Unchanged {
+        /// What the resolver threw. The run goes on with the section as it was.
+        #[serde(default)]
+        failure: Option<super::failure_span::Diagnostic>,
+    },
+}
+
+impl Reply {
+    pub(super) fn status(&self) -> Status {
+        match self {
+            Self::Unchanged { failure: Some(_) } => Status::Error,
+            _ => Status::Success,
+        }
+    }
+
+    pub(super) fn failure(&self) -> Option<&super::FailureDiagnostic> {
+        match self {
+            Self::Unchanged { failure } => failure.as_ref(),
+            Self::Set { .. } | Self::Retract => None,
+        }
+    }
+
+    pub(super) fn code(&self) -> Option<&str> {
+        self.failure()?.code()
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -81,6 +116,8 @@ pub struct Touch {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
+    #[serde(skip)]
+    pub(super) name: Arc<str>,
     section: u32,
     step: u32,
     current: Option<Contents>,
@@ -98,48 +135,13 @@ struct Node {
     retracted: bool,
 }
 
-fn section_message(message: &Message) -> Option<(&str, &str, &str)> {
-    let source = message.extra.get("source")?;
-    if source.get("kind")?.as_str()? != "app" {
-        return None;
-    }
-    let name = source
-        .get("producer")?
-        .as_str()?
-        .strip_prefix(CONTEXT_SECTION_PRODUCER_PREFIX)?;
-    let id = message.extra.get("id")?.as_str()?;
-    let [block] = message.content.as_slice() else {
-        return None;
-    };
-    if block.kind != "text" {
-        return None;
-    }
-    Some((name, id, block.fields.get("text")?.as_str()?))
-}
-
-fn scan(history: &[Arc<Message>]) -> BTreeMap<String, Node> {
-    history
-        .iter()
-        .filter_map(|message| {
-            let (name, id, text) = section_message(message)?;
-            Some((
-                name.to_owned(),
-                Node {
-                    id: id.into(),
-                    text: text.into(),
-                    revision: None,
-                    retracted: false,
-                },
-            ))
-        })
-        .collect()
-}
-
 pub(super) struct ContextWave {
     catalog: Catalog,
     nodes: BTreeMap<String, Node>,
     next: usize,
     touches: Vec<Touch>,
+    /// The program sections of earlier turns.
+    programs: Vec<String>,
     retired: Vec<retired_programs::Tombstone>,
 }
 
@@ -192,6 +194,7 @@ impl ContextWave {
             .filter(|node| !node.retracted && node.revision.is_none())
             .map(|node| node.text.clone());
         Ok(Some(Request {
+            name: format!("context-section:{}", registration.id).into(),
             adoption_text,
             max_text_bytes: MAX_CONTEXT_SECTION_TEXT_BYTES,
             section: u32::try_from(self.next).map_err(|_| Fault::IdExhausted)?,
@@ -234,7 +237,7 @@ impl ContextWave {
 
 fn change(registration: &Registration, prior: Option<&mut Node>, receipt: Reply) -> Option<(String, Option<String>)> {
     match receipt {
-        Reply::Unchanged => None,
+        Reply::Unchanged { .. } => None,
         Reply::Set {
             state: Contents { text, revision },
         } => {
@@ -276,17 +279,12 @@ impl AgentRun {
     }
 
     pub(super) fn resolve_context(&mut self, step: &mut Step) -> Result<(), Fault> {
+        // An answer without tools keeps the sections that the last step with tools has seen.
+        if self.answers_only() {
+            return self.dispatch_program_context(step);
+        }
         if let Some(context) = &mut self.context {
             context.restart();
-            let mut retired = std::mem::take(&mut context.retired);
-            if let Some(programs) = &self.programs {
-                retired.retain(|section| !section.still_granted(programs.context_names()));
-            }
-            for retired in retired {
-                let id = self.next_id()?;
-                let write = retired.write(&self.config.trace_id, id);
-                self.commit_context(step, write);
-            }
         }
         self.dispatch_next_context(step)
     }
@@ -302,6 +300,10 @@ impl AgentRun {
             });
             return Ok(());
         }
+        self.dispatch_program_context(step)
+    }
+
+    fn dispatch_program_context(&mut self, step: &mut Step) -> Result<(), Fault> {
         if self.resolve_program_contexts {
             self.phase = Phase::ProgramContextCatalog;
             step.effects.push(Effect::CaptureModelCatalog {
@@ -315,6 +317,13 @@ impl AgentRun {
     }
 
     fn after_context(&mut self, step: &mut Step) -> Result<(), Fault> {
+        self.retire_programs(step)?;
+        if self.session_operations {
+            self.tallies.memory.record(Status::Success);
+        }
+        if !std::mem::take(&mut self.injected.late) {
+            self.project_injected(step);
+        }
         if self.maintain_pressure(step)? {
             return Ok(());
         }

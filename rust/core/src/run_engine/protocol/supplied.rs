@@ -5,16 +5,6 @@ use crate::history::content;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::Value;
 
-const FIELDS: [&str; 7] = [
-    "isError",
-    "value",
-    "content",
-    "error",
-    "meta",
-    "additionalContext",
-    "concludesTurn",
-];
-
 #[derive(Clone, Debug)]
 pub enum Supplied {
     Valid(Box<ToolResult>),
@@ -27,6 +17,17 @@ impl Supplied {
         match self {
             Self::Valid(result) => Ok(result),
             Self::Broken(message, _) => Err(Fault::InvalidHistoryContent { message }),
+        }
+    }
+
+    pub(in crate::run_engine) fn reviewed(self) -> Result<ToolResult, Fault> {
+        match self {
+            Self::Valid(result) => Ok(*result),
+            Self::Broken(message, Some(mut result)) => {
+                result.invalid = Some(message);
+                Ok(*result)
+            }
+            Self::Broken(message, None) => Err(Fault::InvalidHistoryContent { message }),
         }
     }
 
@@ -55,6 +56,7 @@ fn readable(value: &Value) -> Option<Box<ToolResult>> {
     let error = if is_error {
         let [message, code] = ["message", "code"].map(|key| value.get("error")?.get(key)?.as_str());
         Some(ToolFailure {
+            extra: Default::default(),
             code: code?.to_owned(),
             message: message?.to_owned(),
         })
@@ -62,6 +64,9 @@ fn readable(value: &Value) -> Option<Box<ToolResult>> {
         None
     };
     Some(Box::new(ToolResult {
+        invalid: None,
+        undefined_fields: None,
+        extra: Default::default(),
         is_error,
         error,
         meta: value.get("meta").cloned(),
@@ -75,20 +80,41 @@ fn readable(value: &Value) -> Option<Box<ToolResult>> {
     }))
 }
 
+pub(super) fn extensions<'de, D: Deserializer<'de>>(
+    decoder: D,
+) -> Result<Option<Box<crate::model::ExtraFields>>, D::Error> {
+    let map = crate::model::ExtraFields::deserialize(decoder)?;
+    Ok((!map.is_empty()).then(|| Box::new(map)))
+}
+
+fn error_fields(value: &mut Value) -> Option<Box<crate::model::ExtraFields>> {
+    let error = value.get_mut("error")?.as_object_mut()?;
+    if error.len() <= 2 {
+        return None;
+    }
+    let mut extra = std::mem::take(error);
+    for key in ["code", "message"] {
+        if let Some(v) = extra.remove(key) {
+            error.insert(key.into(), v);
+        }
+    }
+    Some(Box::new(extra))
+}
+
 impl<'de> Deserialize<'de> for Supplied {
     fn deserialize<D: Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
         let mut value = Value::deserialize(decoder)?;
         if let Err(fault) = content::check_tool_result(&value) {
             return Ok(Self::Broken(fault.message, readable(&value)));
         }
-        if let Some(fields) = value.as_object_mut() {
-            fields.retain(|key, _| FIELDS.contains(&key.as_str()));
-        }
-        if let Some(error) = value.get_mut("error").and_then(Value::as_object_mut) {
-            error.retain(|key, _| key == "code" || key == "message");
-        }
-        serde_json::from_value(value)
-            .map(|result| Self::Valid(Box::new(result)))
+        let extra = error_fields(&mut value);
+        serde_json::from_value::<ToolResult>(value)
+            .map(|mut result| {
+                if let Some(error) = &mut result.error {
+                    error.extra = extra;
+                }
+                Self::Valid(Box::new(result))
+            })
             .map_err(D::Error::custom)
     }
 }
@@ -103,15 +129,15 @@ impl Serialize for Supplied {
 }
 
 impl ToolFailure {
-    /// The history takes no error without a text and a code.
-    pub(in crate::run_engine) fn check_text(&self) -> Result<(), Fault> {
+    /// The history takes no error without a text and a code as this `entry`.
+    pub(in crate::run_engine) fn check_text(&self, entry: usize) -> Result<(), Fault> {
         let missing = match (&*self.message, &*self.code) {
             ("", _) => "message",
             (_, "") => "code",
             _ => return Ok(()),
         };
         Err(Fault::InvalidHistoryContent {
-            message: format!("tool-result.result.error.{missing} must be a non-empty string"),
+            message: format!("history entry {entry} tool-result.result.error.{missing} must be a non-empty string"),
         })
     }
 }
@@ -138,14 +164,14 @@ mod tests {
     }
 
     #[test]
-    fn a_callback_result_keeps_only_the_fields_of_a_result() -> serde_json::Result<()> {
+    fn a_callback_result_keeps_application_fields() -> serde_json::Result<()> {
         let content = json!([{"type":"text","text":"mine","extra":1}]);
         let value: Supplied = serde_json::from_value(json!({
             "isError":true,"error":{"code":"C","message":"m","extra":1},"content":content,"extra":1
         }))?;
         assert_eq!(
             serde_json::to_value(value)?,
-            json!({"isError":true,"error":{"code":"C","message":"m"},"content":content})
+            json!({"isError":true,"error":{"code":"C","message":"m","extra":1},"content":content,"extra":1})
         );
         Ok(())
     }

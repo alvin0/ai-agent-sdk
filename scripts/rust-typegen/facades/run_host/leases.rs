@@ -36,6 +36,7 @@ const SESSION: Fields = &[
     ("sharedMemory?", "true"),
     ("closedMemory?", "AgentMemory"),
     ("checkpoint?", "AgentSessionSnapshot | string"),
+    ("memoryBindingId?", "string"),
     ("bound?", "true"),
 ];
 const TURN: Fields = &[

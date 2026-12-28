@@ -27,8 +27,6 @@ pub(crate) fn contract() -> Value {
         "emptyMessage": "the tool failed without a message",
         "limit": u32::MAX,
         "programClosed": "program closed",
-        "nestedClosed": "Nested tool continuation is complete",
-        "continuationClosed": "Tool continuation is complete",
         "invalidReplacement": {"kind":"deny","reason":"a policy supplied invalid replacement arguments"},
         "missing": {
             "after": "Missing tool result callback",
@@ -41,7 +39,6 @@ pub(crate) fn contract() -> Value {
             "permission": "Missing permission capability",
             "denied": "Missing denial capability",
             "around": "Missing around-tool capability",
-            "request": "Tool continuation limit reached",
             "generation": "Program capability identifier limit reached",
             "argument": "Nested tool argument capability limit reached",
             "tool": "Missing program tool capability",

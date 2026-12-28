@@ -1,9 +1,34 @@
 use serde_json::Value;
 
 use super::{integer, program::js_space};
+use crate::js_json_utf16;
 
 const HEADER: &str = "declare const tools: {\n";
 const FOOTER: &str = "};";
+
+/// Text of a JavaScript host keeps isolated UTF-16 units as marker pairs. They count as in JavaScript.
+#[derive(Clone, Copy)]
+pub(super) enum Text {
+    Unicode,
+    JavaScript,
+}
+
+impl Text {
+    fn json(self, value: &Value) -> String {
+        match self {
+            Self::Unicode => value.to_string(),
+            Self::JavaScript => js_json_utf16::escape_embedded_json(value.to_string()),
+        }
+    }
+
+    /// The number of UTF-16 units and of UTF-8 bytes.
+    fn size(self, text: &str) -> (usize, usize) {
+        match self {
+            Self::Unicode => (text.encode_utf16().count(), text.len()),
+            Self::JavaScript => js_json_utf16::text_size(text),
+        }
+    }
+}
 
 fn comment(text: &str) -> String {
     let mut text = text.replace("*/", "* /");
@@ -16,7 +41,7 @@ fn comment(text: &str) -> String {
     text.chars().map(|c| if js_space(c) { ' ' } else { c }).collect()
 }
 
-fn key(name: &str) -> String {
+fn key(name: &str, mode: Text) -> String {
     let mut chars = name.chars();
     if chars
         .next()
@@ -25,7 +50,7 @@ fn key(name: &str) -> String {
     {
         return name.into();
     }
-    let quoted = Value::String(name.into()).to_string();
+    let quoted = mode.json(&Value::String(name.into()));
     format!(
         "'{}'",
         quoted
@@ -40,13 +65,15 @@ struct Schema<'a> {
     active: Vec<&'a Value>,
     visits: usize,
     limit: usize,
+    text: Text,
 }
 
 impl<'a> Schema<'a> {
-    fn new(root: &'a Value, limit: usize) -> Self {
+    fn new(root: &'a Value, limit: usize, text: Text) -> Self {
         Self {
             root,
             limit,
+            text,
             active: Vec::new(),
             visits: 0,
         }
@@ -64,7 +91,7 @@ impl<'a> Schema<'a> {
         self.active.push(value);
         let result = self.render_schema(value);
         self.active.pop();
-        result.filter(|text| text.encode_utf16().count() <= self.limit)
+        result.filter(|text| self.text.size(text).0 <= self.limit)
     }
 
     fn render_schema(&mut self, value: &'a Value) -> Option<String> {
@@ -82,7 +109,11 @@ impl<'a> Schema<'a> {
             return Some(if values.is_empty() {
                 "never".into()
             } else {
-                values.iter().map(Value::to_string).collect::<Vec<_>>().join(" | ")
+                values
+                    .iter()
+                    .map(|value| self.text.json(value))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
             });
         }
         let name = field(value, "type");
@@ -119,7 +150,7 @@ impl<'a> Schema<'a> {
             let present = required.is_some_and(|list| list.iter().any(|item| item == name));
             optional |= !present;
             let operator = if present { ": " } else { "?: " };
-            fields.push(format!("{}{operator}{kind}", key(name)));
+            fields.push(format!("{}{operator}{kind}", key(name, self.text)));
             types.push(kind);
         }
         if fields.is_empty() {
@@ -147,12 +178,12 @@ fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
     value.get(key).unwrap_or(&Value::Null)
 }
 
-fn entry(tool: &Value, limit: usize, direct: bool) -> Option<String> {
+fn entry(tool: &Value, limit: usize, direct: bool, text: Text) -> Option<String> {
     let parameters = field(tool, "parameters");
     let schema = field(tool, "outputSchema");
-    let input = Schema::new(parameters, limit).render(parameters)?;
+    let input = Schema::new(parameters, limit, text).render(parameters)?;
     let output = if field(tool, "output") == "declared" && !schema.is_null() {
-        Schema::new(schema, limit).render(schema)?
+        Schema::new(schema, limit, text).render(schema)?
     } else {
         "unknown".into()
     };
@@ -162,26 +193,31 @@ fn entry(tool: &Value, limit: usize, direct: bool) -> Option<String> {
         ""
     };
     let result = if direct { output } else { format!("Promise<{output}>") };
-    let name = key(field(tool, "name").as_str().unwrap_or_default());
+    let name = key(field(tool, "name").as_str().unwrap_or_default(), text);
     let description = comment(field(tool, "description").as_str().unwrap_or_default());
     Some(format!(
         "  /** {description} */\n  {name}(input: {input}): {result};{hint}\n"
     ))
 }
 
-fn omission(names: &[&str], room: usize) -> String {
+fn omission(names: &[&str], room: usize, text: Text) -> String {
     if names.is_empty() {
         return String::new();
     }
     let full = format!("  /* Omitted: {} */\n", names.join(", "));
-    if full.len() <= room {
+    if text.size(&full).1 <= room {
         return full;
     }
     let short = format!("  /* Omitted {} tools */\n", names.len());
     if short.len() <= room { short } else { String::new() }
 }
 
-pub fn render(tools: &Value, options: &Value) -> Result<String, String> {
+fn names(tools: &[Value], mode: Text) -> Vec<String> {
+    let name = |tool| comment(&key(field(tool, "name").as_str().unwrap_or_default(), mode));
+    tools.iter().map(name).collect()
+}
+
+pub(super) fn render(tools: &Value, options: &Value, mode: Text) -> Result<String, String> {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -196,24 +232,30 @@ pub fn render(tools: &Value, options: &Value) -> Result<String, String> {
     };
     let tools = tools.as_array().map_or(&[][..], Vec::as_slice);
     let direct = field(options, "callStyle") == "direct";
-    let entries = tools.iter().map(|tool| entry(tool, limit, direct)).collect::<Vec<_>>();
+    let entries = tools
+        .iter()
+        .map(|tool| entry(tool, limit, direct, mode))
+        .collect::<Vec<_>>();
     let total = entries
         .iter()
-        .try_fold(0usize, |size, text| size.checked_add(text.as_ref()?.len()));
+        .try_fold(0usize, |size, text| size.checked_add(mode.size(text.as_ref()?).1));
     if total.is_some_and(|size| size <= room) {
         return Ok(format!(
             "{HEADER}{}{FOOTER}",
             entries.into_iter().flatten().collect::<String>()
         ));
     }
-    let names = tools
-        .iter()
-        .map(|tool| comment(&key(field(tool, "name").as_str().unwrap_or_default())))
-        .collect::<Vec<_>>();
+    let names = names(tools, mode);
     let mut omitted = (0..tools.len()).collect::<Vec<_>>();
     let mut body = String::from(HEADER);
     for (index, text) in entries.into_iter().enumerate() {
-        let Some(text) = text.filter(|text| text.len() <= room) else {
+        let Some((text, size)) = text
+            .map(|text| {
+                let size = mode.size(&text).1;
+                (text, size)
+            })
+            .filter(|(_, size)| *size <= room)
+        else {
             continue;
         };
         let remaining = omitted
@@ -221,9 +263,9 @@ pub fn render(tools: &Value, options: &Value) -> Result<String, String> {
             .filter(|i| **i != index)
             .filter_map(|i| names.get(*i).map(String::as_str))
             .collect::<Vec<_>>();
-        if text.len() + omission(&remaining, room).len() <= room {
+        if size + mode.size(&omission(&remaining, room, mode)).1 <= room {
             omitted.retain(|i| *i != index);
-            room -= text.len();
+            room -= size;
             body.push_str(&text);
         }
     }
@@ -231,7 +273,7 @@ pub fn render(tools: &Value, options: &Value) -> Result<String, String> {
         .iter()
         .filter_map(|i| names.get(*i).map(String::as_str))
         .collect::<Vec<_>>();
-    body.push_str(&omission(&remaining, room));
+    body.push_str(&omission(&remaining, room, mode));
     body.push_str(FOOTER);
     Ok(body)
 }

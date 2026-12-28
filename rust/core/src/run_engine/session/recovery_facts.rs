@@ -48,9 +48,14 @@ fn inspect<'a>(events: impl Iterator<Item = &'a HistoryEvent>, total: usize) -> 
                     break;
                 }
             }
-            HistoryEvent::Assistant { message, .. } if !found_assistant => {
+            HistoryEvent::Assistant {
+                message,
+                omitted_images,
+                ..
+            } if !found_assistant => {
                 found_assistant = true;
-                image_answer = super::super::model_output::has_image(message);
+                // The history leaves out the bytes of images that outgrow an entry.
+                image_answer = omitted_images.is_some() || super::super::model_output::has_image(message);
                 if boundary.is_some() {
                     break;
                 }

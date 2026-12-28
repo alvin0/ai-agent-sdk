@@ -1,8 +1,11 @@
 //! Keep the maintenance packet suspended while the installed observer settles.
-use super::{Action, ProviderContext, Replies, Run, SpanHandle, Stamp, WireFault, observation_fault};
-use crate::run_engine::{CompactionTrigger, Fault, report::Status, wire::encode};
+use super::{Action, ProviderContext, Record, Replies, Run, SpanHandle, Stamp, WireFault, observation_fault};
+use crate::run_engine::{
+    Fault,
+    observation::record::{Ended, Note},
+    wire::encode,
+};
 use serde::Serialize;
-use serde_json::{Map, Value};
 
 pub(super) struct Pending {
     id: String,
@@ -21,7 +24,7 @@ impl Run {
     pub(in crate::run_engine::session) fn open_compaction(
         &mut self,
         stamp: &Stamp,
-        (id, trigger, before): (&str, CompactionTrigger, f64),
+        (id, hooks, name): (&str, Vec<Note>, String),
         packet: String,
     ) -> Result<String, WireFault> {
         if self.compaction.is_some() || self.paused() {
@@ -29,8 +32,24 @@ impl Run {
         }
         let actions = self
             .wave
-            .open_compaction((&mut self.observer, stamp), (id, trigger, before))
+            .open_compaction((&mut self.observer, stamp), (hooks, name))
             .map_err(observation_fault)?;
+        self.compaction = Some(Pending {
+            id: id.into(),
+            packet,
+            borrow_provider: true,
+        });
+        self.publish_compaction(actions, Vec::new())
+    }
+
+    /// Lend the scope of the run to the summary call of a compaction that has its own events.
+    pub(in crate::run_engine::session) fn lend_provider(
+        &mut self,
+        (id, hooks): (&str, Vec<Vec<Record>>),
+        stamp: &Stamp,
+        packet: String,
+    ) -> Result<String, WireFault> {
+        let actions = self.tell(hooks, stamp)?;
         self.compaction = Some(Pending {
             id: id.into(),
             packet,
@@ -42,7 +61,7 @@ impl Run {
     pub(in crate::run_engine::session) fn close_compaction(
         &mut self,
         stamp: &Stamp,
-        (id, status, data): (&str, Status, Map<String, Value>),
+        (id, ended): (&str, Ended),
         packet: String,
     ) -> Result<String, WireFault> {
         if self.compaction.is_some() || self.paused() {
@@ -50,7 +69,7 @@ impl Run {
         }
         let actions = self
             .wave
-            .close_compaction((&mut self.observer, stamp), (status, data))
+            .close_compaction((&mut self.observer, stamp), ended)
             .map_err(observation_fault)?;
         self.compaction = Some(Pending {
             id: id.into(),

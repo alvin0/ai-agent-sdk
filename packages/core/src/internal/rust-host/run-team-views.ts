@@ -2,7 +2,7 @@ import { agentPolicy } from "./agent-policy.ts"
 import { freezePacket } from './freeze-packet.ts'
 import type { TeamProgressState } from '../../agent/team/team-progress.ts'
 import type { TeamSnapshot, TeamTimelineEvent } from '../../agent/team/team-timeline.ts'
-import type { AgentMessageRecord, AgentTeamMember } from '../../agent/team/types.ts'
+import type { AgentMessageRecord, AgentTeamEvent, AgentTeamMember } from '../../agent/team/types.ts'
 import type { ManagedAgentWorker, ManagedAgentWorkerResult } from '../../agent/team/managed-types.ts'
 import type { runStamp } from './run-engine-model.ts'
 type Stamp = ReturnType<typeof runStamp>
@@ -17,12 +17,17 @@ export function workersView(packet: string): readonly ManagedAgentWorker[] {
 export function membersView(packet: string): readonly AgentTeamMember[] {
   return freezePacket(JSON.parse(packet) as AgentTeamMember[])
 }
-export interface TerminalTeam { timeline: string; rejection: ClosedAdmission | undefined; progress: TeamProgressState }
+type FinalViews = Record<'timeline' | 'members' | 'messages', string>
+/** `ended` replaces `views` when the disposal is over. */
+export interface TerminalTeam { views: FinalViews; ended: FinalViews
+  closed: AgentTeamEvent[] | null; rejection: ClosedAdmission | undefined; progress: TeamProgressState }
 export function terminalView(packet: string): TerminalTeam {
-  const [progress, timeline, rejections] = packet.split('\n', 3)
+  const [progress, timeline, members, messages, closed, ended, rejections] = packet.split('\n', 7)
   return {
     progress: freezePacket(JSON.parse(progress!) as TeamProgressState),
-    timeline: timeline!,
+    views: { timeline: timeline!, members: members!, messages: messages! },
+    ended: { timeline: ended!, members: '[]', messages: '[]' },
+    closed: JSON.parse(closed!) as AgentTeamEvent[] | null,
     rejection: rejections === undefined ? undefined : JSON.parse(rejections) as ClosedAdmission,
   }
 }

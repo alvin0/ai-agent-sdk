@@ -10,12 +10,15 @@ pub(super) use hooks::PendingHook;
 mod journal;
 mod manual;
 mod notify;
+mod operation;
+pub(super) use operation::Manual;
 mod plan_phase;
 mod policy;
 mod receipt;
 mod selection;
 mod usage;
 use super::{JsonSession, Stamp};
+use crate::run_engine::message_id::message_id;
 use crate::{
     model::{Message, ToolDefinition},
     run_engine::{
@@ -126,6 +129,9 @@ impl JsonSession {
         {
             return Err(WireFault::Run(Fault::AlreadyStarted));
         }
+        if self.log.caller.is_some() && self.log.caller_surface()?.len() < 2 {
+            return encode(&Option::<SummaryRequest>::None);
+        }
         if self.log.surface().nth(1).is_none() {
             return encode(&Option::<SummaryRequest>::None);
         }
@@ -165,17 +171,17 @@ impl JsonSession {
             trigger: request.trigger,
             at: request.stamp.at.clone(),
         }])?;
-        self.compaction = Some(ActiveCompaction {
+        self.compaction = Some(Box::new(ActiveCompaction {
             plan,
             attempt,
             provider: request.provider,
             model: request.model,
             summary: Round::new(request.summary_limits),
-            generation: self.log.generation(),
+            generation: self.log.caller_generation()?,
             pending_usage: None,
             request_bytes,
             request_limit: request.max_summary_request_bytes,
-        });
+        }));
         self.publish_maintenance(&summary_request, notice, &request.stamp)
     }
 
@@ -221,7 +227,7 @@ impl JsonSession {
                 .take()
                 .ok_or(WireFault::Run(Fault::CompletionOrder))?
                 .attempt;
-            self.record_summary_call(model_report);
+            self.count_failed_summary(model_report);
             return self.summary_failed(attempt, stamp, failure);
         }
         if !eof {
@@ -238,10 +244,10 @@ impl JsonSession {
             attempt,
             plan,
             ..
-        } = active;
+        } = *active;
         let (summary, usage) = match summary.finish_summary() {
             Ok(facts) => facts,
-            Err(error) => return self.summary_failed(attempt, stamp, error),
+            Err(error) => return self.summary_failed(attempt, stamp, *error),
         };
         let result = self.publish_compaction(
             (attempt.id.clone(), plan),
@@ -281,6 +287,7 @@ impl JsonSession {
         let notice = attempt.failed(&failure.message);
         let _ = self.compaction_failed(attempt.id, stamp.at.clone(), failure.message.clone());
         self.record_maintenance_receipt(MaintenanceReceipt::Failed);
+        self.report_failed_summary();
         self.publish_maintenance(
             &Publication::Failed {
                 failure: failure.into(),
@@ -328,10 +335,10 @@ impl JsonSession {
         }
     }
 
-    fn record_maintenance_receipt(&mut self, receipt: MaintenanceReceipt) {
+    /// The run goes on, but its report names the failure.
+    fn report_failed_summary(&mut self) {
         if let Some(active) = &mut self.active {
-            active.compaction_accounting.settle(&receipt);
-            active.run.maintenance_receipt = Some(receipt);
+            active.run.ledger.fail(None);
         }
     }
 
@@ -346,9 +353,12 @@ impl JsonSession {
         let Some((storage, policy)) = self.memory.as_ref().zip(self.memory_policy) else {
             return Ok(None);
         };
+        if let Some(owner) = self.config.caller_memory {
+            return super::caller_memory::render(owner, message_id(id, "memory"), policy);
+        }
         storage.read(|memory| {
             memory
-                .render_message(format!("{id}:memory"), policy.max_injected_chars)
+                .render_message(message_id(id, "memory"), policy.max_injected_chars)
                 .map(|message| message.map(Into::into))
                 .map_err(WireFault::Run)
         })

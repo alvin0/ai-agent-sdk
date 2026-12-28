@@ -33,7 +33,7 @@ export class ManagedSynthesisGuard {
     requireRustRuntime().coreJsGlue('instanceGlue', ['wake', this, [], 'guard'])
   }
   dispose(): void {
-    requireRustRuntime().coreJsGlue('instanceGlue', ['optionalCall', this, ['free'], 'guard'])
+    requireRustRuntime().coreJsGlue('instanceGlue', ['disposeGuard', this, [], 'guard'])
   }
 }
 export class ManagedLeadCoordination {

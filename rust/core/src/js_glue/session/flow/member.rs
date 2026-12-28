@@ -4,6 +4,7 @@ use super::{Flow, Js, JsResult, inherited_tools};
 use crate::js_glue::{promise::promise, request_facts, tool_flow::question};
 mod callbacks;
 mod settlement;
+mod stores;
 
 type Invocation<V> = (Worker<V>, Request<V>, Run<V>);
 struct Worker<V> {
@@ -58,18 +59,33 @@ impl<J: Js> Flow<J> {
             return Err(js.error("TypeError", "Missing worker arguments"));
         };
         let [owner, member, catalog] = js.read_slots(prepared, ["agent", "worker", "catalog"])?;
+        let status = js.get_static(&catalog, "status")?;
+        if js.type_of(&status) == crate::js_glue::Type::Object && !js.nullish(&status) {
+            return Err(js.throw(js.named_error("TypeError", js.get_static(&status, "message")?)?));
+        }
         let definition = js.get_static(&owner, "definition")?;
         let driver = js.get_static(prepared, "driver")?;
         let policy = js.get_static(&self.h("queueBindings", &[])?, "memberHost")?;
+        // A team can observe only some runs of a worker.
+        let fallback = js.is_undefined(event) && self.flag(&driver, "fallback")?;
+        let mode = if js.is_undefined(event) && !fallback {
+            js.string("direct")
+        } else {
+            js.get_static(&driver, "delivery")?
+        };
         let delivery = js.get(
             &js.get_static(&policy, "delivery")?,
-            &js.text(&js.get_static(&driver, "delivery")?).unwrap_or_default(),
+            &js.text(&mode).unwrap_or_default(),
         )?;
-        let visitor = if self.flag(&delivery, "trace")? && !js.is_undefined(event) {
-            let receiver = self.bind(
-                &js.record_static(&[("member", member.clone()), ("event", event.clone())])?,
-                Self::worker_event,
-            )?;
+        let visitor = if self.flag(&delivery, "trace")? {
+            let receiver = if fallback {
+                js.get_static(&js.get_static(&owner, "options")?, "onEvent")?
+            } else {
+                self.bind(
+                    &js.record_static(&[("member", member.clone()), ("event", event.clone())])?,
+                    Self::worker_event,
+                )?
+            };
             self.h("openWorkerObservation", &[parent.clone(), receiver, observer.clone()])?
         } else {
             js.undefined()
@@ -137,7 +153,7 @@ impl<J: Js> Flow<J> {
                 w.signal.clone(),
             ],
         )?;
-        let ids = self.h("memberIdentity", &[])?;
+        let ids = self.worker_identity(&w.driver)?;
         let provider = js.get_static(&w.definition, "providerOptions")?;
         let context = if js.is_undefined(&provider) {
             js.undefined()
@@ -161,6 +177,16 @@ impl<J: Js> Flow<J> {
             compaction,
         })
     }
+    fn worker_identity(&self, driver: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let ids = js.get_static(driver, "first")?;
+        if js.nullish(&ids) {
+            return self.h("memberIdentity", &[]);
+        }
+        js.set_static(driver, "first", &js.undefined())?;
+        Ok(ids)
+    }
+
     fn worker_schemas(
         &self,
         w: &Worker<J::Value>,
@@ -196,7 +222,13 @@ impl<J: Js> Flow<J> {
         (transport, driver): (&J::Value, &J::Value),
     ) -> JsResult<J> {
         let js = self.js;
-        let instructions = js.get_static(transport, "instructions")?;
+        let caller = js.get_static(transport, "caller")?;
+        let prompt = js.opt_get_static(&caller, "prompt")?;
+        let instructions = if js.is_undefined(&prompt) {
+            js.get_static(transport, "instructions")?
+        } else {
+            prompt
+        };
         let domain = js.get_static(driver, "domain")?;
         let skills = js.is_undefined(&domain) || js.truthy(&domain);
         self.system(owner, profile, (instructions, skills))
@@ -212,15 +244,8 @@ impl<J: Js> Flow<J> {
         ])?;
         let enabled = !js.is_undefined(&programs);
         let question = if enabled {
-            question::tool(
-                js,
-                &self.host,
-                [
-                    js.get_static(&w.driver, "interactive")?,
-                    r.broker.clone(),
-                    js.get_static(&js.get_static(&w.owner, "runtimeLimits")?, "userInputTimeoutMs")?,
-                ],
-            )?
+            let interactive = js.get_static(&w.driver, "interactive")?;
+            question::tool(js, &self.host, [interactive, r.broker.clone()])?
         } else {
             js.undefined()
         };
@@ -231,6 +256,7 @@ impl<J: Js> Flow<J> {
         };
         let registry = option("registry")?;
         let cell = self.worker_cell(w, r, enabled.then_some(question))?;
+        self.worker_store(&cell, option("history")?)?;
         let slots = self.worker_slots(w, r, (&cell, &observation, enabled))?;
         let effects = self.h(
             "runEffects",
@@ -271,6 +297,7 @@ impl<J: Js> Flow<J> {
             ],
         )?;
         let fields = [
+            ("listen", js.opt_get_static(&w.visitor, "settled")?),
             (
                 "discoverSkills",
                 if self.flag(&w.driver, "discover")? {
@@ -342,6 +369,7 @@ impl<J: Js> Flow<J> {
             ("signal", w.signal.clone()),
             ("member", w.member.clone()),
             ("controls", w.controls.clone()),
+            ("caller", js.get_static(&w.transport, "caller")?),
             ("visitor", w.visitor.clone()),
             ("delivery", w.delivery.clone()),
             ("effects", js.undefined()),

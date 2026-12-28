@@ -112,7 +112,11 @@ impl<J: Js> Observer<J> {
         if js.truthy(&js.call_static(&spans, "has", std::slice::from_ref(&handle))?) {
             return Err(js.error("Error", "Observation span handle is already open"));
         }
-        let input = self.call("deepFreeze", js.get_static(action, "input")?)?;
+        let input = js.get_static(action, "input")?;
+        let parent = js.get_static(&input, "parent")?;
+        if !js.nullish(&parent) {
+            self.call("deepFreeze", parent)?;
+        }
         let span = super::live::invoke(
             js,
             (&self.get("performWire")?, &self.get("port")?),
@@ -347,7 +351,11 @@ pub(super) fn open_run<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             return Err(js.error("Error", "An observed session must admit its receipt synchronously"));
         }
     }
-    let trace = js.get_static(&packet, "observationTraceId")?;
+    // A run that waits for its consumer first opens its turn in a later wave.
+    let mut trace = js.get_static(&packet, "observationTraceId")?;
+    if js.nullish(&trace) {
+        trace = js.opt_get_static(&js.get_static(&packet, "rootCorrelation")?, "traceId")?;
+    }
     let trace = if js.nullish(&trace) {
         js.get_static(&js.get_static(args, "2")?, "reportTraceId")?
     } else {

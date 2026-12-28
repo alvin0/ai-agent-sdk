@@ -138,6 +138,11 @@ fn detached(value: &Node<'_>, path: &str) -> Validation {
     })
 }
 
+/// Hold the blocks that an application wrote for a message to the rules of a history entry.
+pub(crate) fn check_message_content(blocks: &Value, path: &str) -> Validation {
+    detached(&Node::Inline(Some(blocks)), path)
+}
+
 /// Hold a result that user code shaped to the rules of a history entry.
 pub(crate) fn check_tool_result(value: &Value) -> Validation {
     tool_result(&Node::Inline(Some(value)), "tool-result.result")

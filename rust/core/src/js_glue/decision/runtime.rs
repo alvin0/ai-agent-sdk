@@ -153,7 +153,7 @@ impl<J: Js> Decision<J> {
             let data = js.record(&[("claims", claims), ("runtime", runtime.clone())])?;
             let register = self.method(&data, |driver, data, args| driver.register_claims(&data, args))?;
             let registrar = self.freeze(js.record(&[("registerAdapter", register)])?)?;
-            let cleanup = js.call(&plugin, "setup", &[registrar])?;
+            let cleanup = js.call_labeled(&plugin, ("setup", "plugin.setup"), &[registrar])?;
             match js.type_of(&cleanup) {
                 Type::Undefined => {}
                 Type::Function => {

@@ -53,6 +53,12 @@ impl TeamRun {
         };
         let task = change.prepared.get("task").ok_or_else(unavailable)?;
         let mut payload = json!({"taskId":task["id"],"subject":task["title"]});
+        if let Some(active) = self.sessions.get(&member).and_then(|s| s.active.as_ref()) {
+            let fields = payload.as_object_mut().ok_or_else(unavailable)?;
+            fields.insert("runId".into(), json!(active.run_id));
+            fields.insert("turn".into(), json!(active.run.config.turn));
+            fields.insert("step".into(), json!(active.run.steps));
+        }
         if let Some(owner) = task.get("owner") {
             payload
                 .as_object_mut()
@@ -86,6 +92,12 @@ impl TeamRun {
             return Ok(Ok(Value::Null));
         };
         let (result, _) = registry.settle(wave, reply).map_err(|_| unavailable())?;
+        if let Some(reason) = result.task_stop() {
+            shared.board.discard();
+            return Ok(Err(
+                json!({"name":"LifecycleHookStop","code":"LIFECYCLE_HOOK_STOP","message":reason}),
+            ));
+        }
         if let Some(reason) = result.task_block() {
             shared.board.discard();
             return Ok(Err(
@@ -162,6 +174,9 @@ impl TeamRun {
                 status: task["status"].as_str()?.to_owned(),
             })
         });
+        if member != MemberId::LEAD {
+            owner.note_work();
+        }
         let notices = owner.offer_work("changed", &json!({"before":before,"after":prepared.get("after")}));
         self.publish_offers(notices, stamp)?;
         Ok(Ok(prepared.get("result").ok_or_else(unavailable)?.clone()))

@@ -1,24 +1,33 @@
 //! Stage typed rows only for a team with a real observer.
-use super::{
-    Item, Member, MemberId, NoticeRoute, SpawnRejection, Stamp, State, Status, Timeline, WakeReason, WorkerStatus,
-    YieldReason,
-};
+use super::activation::{Activation, ActivationKind};
+use super::spawns::Admission;
+use super::{Item, Member, MemberId, NoticeRoute, Stamp, State, Timeline, WakeReason, YieldReason};
 
-use super::Role;
-use super::publications::{Activation, ActivationKind, ReportUse};
-use crate::run_engine::session::host_member_outcome::Status as OutcomeStatus;
-use serde_json::value::RawValue;
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum Admission {
-    Unregistered,
-    Queued,
-    Preparing,
-    Accepted,
-    Rejected,
+#[derive(Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::run_engine::session::team_sessions) struct Ancestry {
+    pub(in crate::run_engine::session::team_sessions) depth: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::run_engine::session::team_sessions) parent_team_id: Option<String>,
 }
 
 impl Timeline {
+    pub(in crate::run_engine::session::team_sessions) fn prepared(
+        &mut self,
+        id: MemberId,
+        stamp: &Stamp,
+        (run, sender): (Option<&str>, String),
+    ) {
+        let Some(run) = run else { return };
+        if let Some(member) = self.members.get_mut(&id) {
+            if member.starts {
+                self.start(id, stamp, (Some(run.to_owned()), Some(sender)));
+            } else if member.admission == Admission::Joined {
+                member.last_run = Some(run.to_owned());
+            }
+        }
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn start(
         &mut self,
         id: MemberId,
@@ -26,38 +35,45 @@ impl Timeline {
         (run_id, sender): (Option<String>, Option<String>),
     ) {
         if let Some(member) = self.members.get_mut(&id) {
+            if member.active_runs > 0 && run_id.is_some() && member.last_run == run_id {
+                return;
+            }
             member.started_at = Some(stamp.at.clone());
             member.started_ms = Some(stamp.monotonic_ms);
             member.settled_ms = None;
             member.status = State::Running;
             member.runs += 1;
             member.active_runs += 1;
-            let activation = if member.runs == 1 {
-                ActivationKind::Initial
-            } else if sender.is_some() && !member.model_followup {
-                ActivationKind::Message
-            } else {
-                ActivationKind::FollowUp
-            };
+            let cause = self.activations.remove(&id).unwrap_or_else(|| Activation {
+                source: if member.runs == 1 {
+                    ActivationKind::Initial
+                } else if sender.is_some() && !member.model_followup {
+                    ActivationKind::Woken(WakeReason::Message)
+                } else {
+                    ActivationKind::FollowUp
+                },
+                sender,
+            });
             member.last_run = run_id;
+            let accepted = std::mem::take(&mut member.starts);
             self.emit_member(id, stamp, |member| {
                 member.last_run.as_ref().map(|run_id| Item::MemberStarted {
                     member: member.name.clone(),
                     run_id: run_id.clone(),
                     conversation_id: member.conversation_id.clone(),
-                    activation: Activation {
-                        source: activation,
-                        sender,
-                    },
+                    activation: cause,
                 })
             });
+            if accepted {
+                self.accepted.push((id, stamp.clone()));
+            }
         }
     }
 
     pub(in crate::run_engine::session::team_sessions) fn lead_boundary(
         &mut self,
         joined: bool,
-        busy: usize,
+        (busy, preparing): (usize, usize),
         stamp: &Stamp,
     ) {
         self.emit_member(MemberId::LEAD, stamp, |member| {
@@ -65,24 +81,34 @@ impl Timeline {
                 Item::TeamJoined {
                     member: member.name.clone(),
                     busy,
-                    preparing: 0,
+                    preparing,
                 }
             } else {
                 Item::LeadReturned {
                     member: member.name.clone(),
                     busy,
-                    preparing: 0,
+                    preparing,
                 }
             })
         });
     }
 
-    pub(in crate::run_engine::session::team_sessions) fn lead_yielded(&mut self, workers: bool, stamp: &Stamp) {
-        let reason = if workers {
-            YieldReason::Workers
-        } else {
-            YieldReason::Host
-        };
+    pub(in crate::run_engine::session::team_sessions) fn run_budget_exhausted(
+        &mut self,
+        id: MemberId,
+        budget: &'static str,
+        stamp: &Stamp,
+    ) {
+        self.emit_member(id, stamp, |member| {
+            Some(Item::RunBudgetExhausted {
+                member: member.name.clone(),
+                budget,
+                action: "exhausted",
+            })
+        });
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn lead_yielded(&mut self, reason: YieldReason, stamp: &Stamp) {
         self.emit_member(MemberId::LEAD, stamp, |member| {
             Some(Item::LeadYielded {
                 member: member.name.clone(),
@@ -91,8 +117,16 @@ impl Timeline {
         });
     }
 
+    pub(in crate::run_engine::session::team_sessions) const fn wakes_lead(&self) -> bool {
+        self.pending_wake.is_some()
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn wake(&mut self, reason: WakeReason, stamp: &Stamp) {
-        self.pending_wake = Some(reason);
+        // A report stays the cause of the next run, whatever else wakes the lead before it.
+        if !matches!(self.pending_wake, Some(WakeReason::Settlement)) {
+            self.pending_wake = Some(reason);
+        }
+        self.woken(MemberId::LEAD, reason);
         self.emit_member(MemberId::LEAD, stamp, |member| {
             Some(Item::LeadWoken {
                 member: member.name.clone(),
@@ -120,243 +154,6 @@ impl Timeline {
         }
     }
 
-    pub(in crate::run_engine::session::team_sessions) fn reserve_spawn(
-        &mut self,
-        id: MemberId,
-        context: crate::run_engine::session::managed_request::Context,
-    ) {
-        if let Some(member) = self.members.get_mut(&id) {
-            member.spawn = context;
-            member.admission = Admission::Queued;
-        }
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn awaits_admission(&self, id: MemberId) -> bool {
-        self.members.get(&id).is_some_and(|member| {
-            member.attached && matches!(member.admission, Admission::Queued | Admission::Preparing)
-        })
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn start_spawn(
-        &mut self,
-        id: MemberId,
-        stamp: Option<&Stamp>,
-        needs_setup: bool,
-    ) {
-        let Some(member) = self
-            .members
-            .get_mut(&id)
-            .filter(|member| member.admission == Admission::Queued)
-        else {
-            return;
-        };
-        member.admission = Admission::Preparing;
-        if let Some(stamp) = stamp {
-            self.emit_member(id, stamp, |member| {
-                Some(Item::SpawnRequested {
-                    member: member.name.clone(),
-                    context: member.spawn,
-                })
-            });
-        } else {
-            self.record();
-        }
-        if !needs_setup {
-            self.accept_spawn(id, stamp);
-        }
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn accept_spawn(&mut self, id: MemberId, stamp: Option<&Stamp>) {
-        let Some(member) = self
-            .members
-            .get_mut(&id)
-            .filter(|member| member.admission == Admission::Preparing)
-        else {
-            return;
-        };
-        member.admission = Admission::Accepted;
-        if let Some(stamp) = stamp {
-            self.emit_member(id, stamp, |member| {
-                Some(Item::SpawnAccepted {
-                    member: member.name.clone(),
-                })
-            });
-        } else {
-            self.record();
-        }
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn reject_attempt(
-        &mut self,
-        (member, context, reason): (
-            String,
-            crate::run_engine::session::managed_request::Context,
-            SpawnRejection,
-        ),
-        (busy, preparing, limit): (usize, usize, usize),
-        stamp: &Stamp,
-    ) {
-        if matches!(reason, SpawnRejection::Capacity | SpawnRejection::Duplicate) {
-            self.record();
-            self.publication.record((self.sequence, self.origin), stamp, || {
-                Some(Item::SpawnRequested {
-                    member: member.clone(),
-                    context,
-                })
-            });
-        }
-        if matches!(reason, SpawnRejection::Capacity) {
-            self.emit_member(MemberId::LEAD, stamp, |lead| {
-                Some(Item::WorkerBudgetExhausted {
-                    member: lead.name.clone(),
-                    budget: "workers",
-                    action: "exhausted",
-                    limit,
-                })
-            });
-        }
-        self.record();
-        self.publication.record((self.sequence, self.origin), stamp, || {
-            Some(Item::SpawnRejected {
-                member,
-                reason,
-                code: reason.code(),
-                busy,
-                preparing,
-                limit,
-            })
-        });
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn reject_spawn(
-        &mut self,
-        (id, reason): (MemberId, SpawnRejection),
-        (busy, preparing, limit): (usize, usize, usize),
-        stamp: &Stamp,
-    ) {
-        let Some(member) = self
-            .members
-            .get_mut(&id)
-            .filter(|member| matches!(member.admission, Admission::Preparing | Admission::Queued))
-        else {
-            return;
-        };
-        member.admission = Admission::Rejected;
-        let code = reason.code();
-        self.emit_member(id, stamp, |member| {
-            Some(Item::SpawnRejected {
-                member: member.name.clone(),
-                reason,
-                code,
-                busy,
-                preparing,
-                limit,
-            })
-        });
-        if matches!(reason, SpawnRejection::Setup) {
-            self.emit_member(id, stamp, |member| {
-                Some(Item::SpawnFailed {
-                    member: member.name.clone(),
-                    reason: "setup",
-                    code,
-                })
-            });
-        }
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn observe_close(&mut self, id: MemberId, stamp: &Stamp) {
-        self.emit_member(id, stamp, |member| {
-            Some(Item::MemberClosed {
-                member: member.name.clone(),
-            })
-        });
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn observe_settlement(
-        &mut self,
-        id: MemberId,
-        (status, timed_out): (Status, bool),
-        stamp: &Stamp,
-    ) {
-        let status = match status {
-            Status::Completed => WorkerStatus::Completed,
-            Status::Failed if timed_out => WorkerStatus::Timeout,
-            Status::Failed => WorkerStatus::Failed,
-            Status::Closed => WorkerStatus::Cancelled,
-            Status::Running | Status::Pending => return,
-        };
-        self.emit_member(id, stamp, |member| {
-            Some(Item::WorkerSettled {
-                member: member.name.clone(),
-                status,
-                run_id: member.last_run.clone(),
-                usage: member
-                    .last_run_usage
-                    .clone()
-                    .map(|usage| ReportUse::Engine(Box::new(usage))),
-            })
-        });
-        self.emit_member(id, stamp, |member| {
-            Some(Item::SlotReleased {
-                member: member.name.clone(),
-            })
-        });
-    }
-
-    pub(in crate::run_engine::session::team_sessions) fn host_outcome(
-        &mut self,
-        id: MemberId,
-        (status, report): (OutcomeStatus, Option<(String, Box<RawValue>)>),
-        stamp: &Stamp,
-    ) {
-        let Some(member) = self.members.get_mut(&id) else {
-            return;
-        };
-        let (state, status) = match status {
-            OutcomeStatus::Completed => (State::Completed, WorkerStatus::Completed),
-            OutcomeStatus::Failed => (State::Failed, WorkerStatus::Failed),
-            OutcomeStatus::Timeout => (State::Timeout, WorkerStatus::Timeout),
-            OutcomeStatus::Cancelled => (State::Cancelled, WorkerStatus::Cancelled),
-        };
-        member.settled_at = Some(stamp.at.clone());
-        if member.active_runs == 0 {
-            member.status = state;
-        }
-        if matches!(member.role, Role::Lead) {
-            return;
-        }
-        let explicit = report.is_some();
-        let (run, usage) = report.map_or_else(
-            || {
-                (
-                    member.last_run.clone(),
-                    member
-                        .last_run_usage
-                        .clone()
-                        .filter(|_| member.active_runs == 0)
-                        .map(|usage| ReportUse::Engine(Box::new(usage))),
-                )
-            },
-            |(run, usage)| (Some(run), Some(ReportUse::Host(usage))),
-        );
-        if member
-            .last_settlement
-            .as_ref()
-            .is_some_and(|(prior, had_report)| prior == &run && (*had_report || !explicit))
-        {
-            return;
-        }
-        member.last_settlement = Some((run.clone(), explicit));
-        self.emit_member(id, stamp, |member| {
-            Some(Item::WorkerSettled {
-                member: member.name.clone(),
-                status,
-                run_id: run,
-                usage,
-            })
-        });
-    }
-
     pub(in crate::run_engine::session::team_sessions) fn listen(&mut self, enabled: bool) {
         self.publication.listen(enabled);
     }
@@ -365,23 +162,55 @@ impl Timeline {
         self.publication.observing()
     }
 
-    pub(in crate::run_engine::session::team_sessions) fn worker_attached(&mut self, member: serde_json::Value) {
+    pub(in crate::run_engine::session::team_sessions) fn member_attached(&mut self, member: serde_json::Value) {
         self.publication.attached(member);
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn worker_joined(
+        &mut self,
+        id: MemberId,
+        member: serde_json::Value,
+    ) {
+        self.publication.joined(id, member);
+    }
+
+    /// Observers read about the task of a worker after the worker has joined the team.
+    pub(in crate::run_engine::session::team_sessions) fn task_accepted(
+        &mut self,
+        id: MemberId,
+        record: super::super::mailbox::Record,
+    ) {
+        self.received(&record);
+        if self.awaits_admission(id) {
+            self.publication.hold_task(id, record);
+        } else {
+            self.publication.message(record);
+        }
     }
 
     pub(in crate::run_engine::session::team_sessions) fn message_accepted(
         &mut self,
         record: super::super::mailbox::Record,
     ) {
+        self.received(&record);
         self.publication.message(record);
     }
 
+    pub(in crate::run_engine::session::team_sessions) fn publish_acceptances(&mut self) {
+        for (id, stamp) in std::mem::take(&mut self.accepted) {
+            self.spawn_accepted(id, &stamp);
+        }
+    }
     pub(in crate::run_engine::session::team_sessions) fn publish(
         &mut self,
         team_id: &str,
-        depth: u32,
     ) -> Result<Option<String>, serde_json::Error> {
-        self.publication.publish(team_id, depth)
+        // The workers of one batch start together, before the first of them is reported as accepted.
+        self.publish_acceptances();
+        for (id, stamp) in std::mem::take(&mut self.first_requests) {
+            self.model_requested(id, &stamp);
+        }
+        self.publication.publish(team_id, &self.ancestry)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn emit_member(
@@ -394,6 +223,25 @@ impl Timeline {
         if let Some(member) = self.members.get(&id) {
             self.publication
                 .record((self.sequence, self.origin), stamp, || event(member));
+        }
+    }
+}
+
+impl super::Timeline {
+    pub(in crate::run_engine::session::team_sessions) fn report_lead(
+        &mut self,
+        opening: Option<(&Stamp, String)>,
+        (model, terminal): (bool, Option<super::Terminal>),
+        stamp: &Stamp,
+    ) {
+        if let Some((start, run)) = opening {
+            self.start(MemberId::LEAD, start, (Some(run), None));
+        }
+        if model {
+            self.model(MemberId::LEAD, stamp);
+        }
+        if let Some(terminal) = terminal {
+            self.finish(MemberId::LEAD, terminal, stamp);
         }
     }
 }

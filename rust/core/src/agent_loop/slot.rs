@@ -222,7 +222,7 @@ pub async fn run(host: &impl Host, input: &Value, signal: &AbortSignal) -> Resul
 }
 
 pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
-    let config = serde_json::from_str(input)?;
+    let config = crate::js_json_utf16::from_host(input)?;
     Ok(BridgeTask::new(sync, move |host, signal| async move {
         run(&host, &config, &signal).await
     }))

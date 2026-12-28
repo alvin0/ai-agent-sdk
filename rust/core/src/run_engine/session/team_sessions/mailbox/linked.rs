@@ -22,8 +22,10 @@ pub(in crate::run_engine::session::team_sessions) struct LinkedInput<'a> {
 
 #[derive(Deserialize)]
 pub(in crate::run_engine::session::team_sessions) struct LinkedResult {
+    #[serde(default)]
     pub(in crate::run_engine::session::team_sessions) succeeded: bool,
-    pub(in crate::run_engine::session::team_sessions) text: String,
+    #[serde(default)]
+    pub(in crate::run_engine::session::team_sessions) text: serde_json::Value,
     pub(in crate::run_engine::session::team_sessions) state: Option<String>,
 }
 
@@ -154,7 +156,7 @@ mod tests {
             .map_err(|error| format!("reserve: {error:?}"))?;
         assert!(matches!(
             mailbox.reserve_linked(frame()?, 80),
-            Err(Fault::MailboxLimit(_))
+            Err(Fault::MailboxLimit(..))
         ));
         mailbox.cancel_linked(lease);
         let small = mailbox
@@ -172,10 +174,10 @@ mod tests {
             .map_err(|error| format!("accept: {error:?}"))?;
         assert!(parsed.succeeded);
         assert_eq!(parsed.text, "done");
-        assert!(serde_json::to_string(&record.receipt())?.contains(r#""text":"done""#));
+        assert!(serde_json::to_string(record)?.contains(r#""text":"done""#));
         assert!(matches!(
             mailbox.reserve_linked(frame()?, 80),
-            Err(Fault::MailboxLimit(_))
+            Err(Fault::MailboxLimit(..))
         ));
         Ok(())
     }

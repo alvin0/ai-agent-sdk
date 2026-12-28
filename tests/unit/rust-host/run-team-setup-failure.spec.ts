@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest"
 import { openTeam } from "./callback-team-fixture.ts"
 
-// The TypeScript implementation did not know a worker before its setup was
-// done. Here a call can name it, so the end of the setup must settle that call.
+// Nobody can address a worker before its setup is done. These rules come from the TypeScript
+// implementation, and this file passes on its sources too.
 function closed() {
   let open = () => {}
   const passed = new Promise<void>(resolve => { open = resolve })
@@ -23,14 +23,14 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 20))
 const wait = (...targets: string[]) => ["wait_agents", { targets }] as const
 const send = (extra: object) => ["send_input", { target: "bad", message: "More.", ...extra }] as const
 const setups = [
-  ["legacy", [wait("bad")], '"settled":["bad"]'],
-  ["legacy", [wait("bad", "good")], '"settled":["bad","good"]'],
-  ["lean", [wait("bad")], '"results":[]'],
-  ["lean", [send({}), wait("bad")], '"results":[]'],
-  ["lean", [send({ interrupt: true })], "unknown worker 'bad'"],
+  ["legacy", [wait("bad")]],
+  ["legacy", [wait("bad", "good")]],
+  ["lean", [wait("bad")]],
+  ["lean", [send({}), wait("bad")]],
+  ["lean", [send({ interrupt: true })]],
 ] as const
 
-it.each(setups)("ends the calls that name a worker whose setup fails (%s %j)", async (surface, script, answer) => {
+it.each(setups)("refuses the calls that name a worker during its setup (%s %j)", async (surface, script) => {
   const { options, open } = held()
   const { team, model } = openTeam(options, script, {
     delegationMode: "proactive", maxWorkers: 3, modelToolSurface: surface,
@@ -45,21 +45,21 @@ it.each(setups)("ends the calls that name a worker whose setup fails (%s %j)", a
   expect(await bad).toBe("no credentials")
   expect(await good).toMatchObject({ name: "good" })
   await turn
-  expect(model.read.join()).toContain(JSON.stringify(answer).slice(1, -1))
+  expect(model.read.join()).toContain(surface === "legacy" ? "unknown A2A member 'bad'" : "unknown worker 'bad'")
   expect(await team.awaitWorker("good")).toMatchObject({ succeeded: true, text: "good done" })
   expect(team.workers().map(worker => worker.name)).toEqual(["first", "good"])
   await team.dispose()
 })
 
 it.each([
-  ["spawn_agent", { name: "bad", task: "Check." }, "worker setup cancelled"],
+  ["spawn_agent", { name: "bad", task: "Check." }, "no credentials"],
   ["spawn_agents", { tasks: ["bad", "good"].map(name => ({ name, task: "Check." })), join: true }, '"deficit":["bad"]'],
-])("ends %s when somebody closes its worker during the setup", async (tool, input, answer) => {
+])("goes on with %s when somebody closes its worker during the setup", async (tool, input, answer) => {
   const { options, open } = held()
   const { team, model } = openTeam(options, [[tool, input]], { delegationMode: "proactive" })
   const turn = team.run("Go.")
   await pause()
-  await team.closeWorker("bad")
+  await expect(team.closeWorker("bad")).rejects.toThrow("unknown managed worker 'bad'")
   open()
   await turn
   expect(model.read.join()).toContain(JSON.stringify(answer).slice(1, -1))

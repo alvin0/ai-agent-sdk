@@ -55,10 +55,13 @@ try {
   const nodeConsumer = required(consumers, 'node')
   run(process.execPath, ['smoke.mjs', ...backendArgs], nodeConsumer)
   if (nativeTarball !== undefined) {
+    run(process.execPath, ['older-node-smoke.mjs'], nodeConsumer)
+    run(process.execPath, ['worker-smoke.mjs'], nodeConsumer)
     run('bun', ['smoke.mjs', ...backendArgs], nodeConsumer)
     testOlderCoreCarrier(nodeConsumer)
   }
   const portableNodeConsumer = required(consumers, 'node-portable')
+  run(process.execPath, ['esm-only-smoke.mjs'], portableNodeConsumer)
   await testBundledNode(portableNodeConsumer)
   await testViteSsr(portableNodeConsumer)
   run(process.execPath, [join(workspaceRoot, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'],

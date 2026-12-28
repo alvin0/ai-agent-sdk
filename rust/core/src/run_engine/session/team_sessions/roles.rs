@@ -158,7 +158,11 @@ pub(in crate::run_engine::session) fn admit_team<T>(
     use crate::io::bridge::policy::Fault;
 
     crate::team::option_rules::managed(root, input.resolve(root.get("progressUpdates")))?;
-    if let Some(rows) = input.resolve(root.get("roles")) {
+    let roles = input.resolve(root.get("roles"));
+    if root.get("roles").is_some_and(|v| !v.is_null()) && roles.and_then(|node| node.length()).is_none() {
+        return Err(Fault::new("TypeError", "managed team roles must be an array"));
+    }
+    if let Some(rows) = roles {
         let mut names = BTreeSet::new();
         let mut duplicate = false;
         for role in rows.items().filter_map(|v| input.resolve(v)) {
@@ -178,9 +182,6 @@ pub(in crate::run_engine::session) fn admit_team<T>(
     if !callback("workerFactory")
         || !callback("workerSessionOptionsFactory")
         || !callback("onWorkerEvent")
-        || root
-            .get("modelToolSurface")
-            .is_some_and(|v| v != "lean" && v != "legacy")
         || root.get("inheritLeadTools").is_some_and(|v| !v.is_boolean())
     {
         return Err(Fault::new("TypeError", "Invalid managed team configuration"));

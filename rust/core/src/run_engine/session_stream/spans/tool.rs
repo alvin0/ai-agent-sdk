@@ -10,6 +10,9 @@ pub(in crate::run_engine::session_stream) struct Attributes<'a> {
     name: &'a str,
     #[serde(rename = "gen_ai.tool.call.id")]
     id: &'a str,
+    /// The run reused the result of an earlier call.
+    #[serde(rename = "sdk.tool.recovered", skip_serializing_if = "Option::is_none")]
+    recovered: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -52,7 +55,7 @@ pub(in crate::run_engine::session_stream) enum ToolFrame<'a> {
 impl Spans {
     pub(super) fn start_tool<'a>(
         &mut self,
-        call: &'a ToolCall,
+        (call, recovered): (&'a ToolCall, Option<bool>),
         at: &'a str,
         output: &mut Vec<Frame<'a>>,
     ) -> Result<SpanRef, WireFault> {
@@ -67,6 +70,7 @@ impl Spans {
                 operation: Kind::ExecuteTool,
                 name: &call.tool_name,
                 id: &call.call_id,
+                recovered,
             },
             input: &call.raw_arguments,
         }));

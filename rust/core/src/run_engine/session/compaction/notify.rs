@@ -3,9 +3,10 @@ use super::{Checkpoint, CompactionTrigger, JsonSession, Stamp};
 use crate::run_engine::{
     Fault,
     event_queue::Delivery,
+    observation::record::Ended,
     protocol::Maintenance,
     protocol::maintenance::{Backoff, Status, Trigger},
-    session_stream::Facts,
+    session_stream::{Facts, TurnEnd},
     wire::{WireFault, encode},
 };
 use serde::Serialize;
@@ -87,44 +88,45 @@ impl JsonSession {
         stamp: &Stamp,
     ) -> Result<String, WireFault> {
         let packet = self.queue_maintenance_event(value, &event, &stamp.at)?;
-        let Some(observer) = self.active.as_mut().and_then(|active| {
+        let Some((observer, told)) = self.active.as_mut().and_then(|active| {
             if active.maintenance_overflow && matches!(event, Maintenance::CompactionStart { .. }) {
                 None
             } else {
-                active.observation.as_mut()
+                active.observation.as_mut().zip(Some(&mut active.run.told))
             }
         }) else {
-            return Ok(packet);
+            return match &event {
+                Maintenance::CompactionStart { compaction_id, .. } if self.active.is_none() => {
+                    self.lend_summary_scope((compaction_id, stamp), packet)
+                }
+                _ => Ok(packet),
+            };
         };
         match &event {
             Maintenance::CompactionStart {
-                compaction_id,
-                trigger,
-                estimated_input_tokens,
+                compaction_id, trigger, ..
             } => {
                 let trigger = match trigger {
-                    Trigger::Manual => CompactionTrigger::Manual,
-                    Trigger::Pressure => CompactionTrigger::Pressure,
-                    Trigger::ContextOverflow => CompactionTrigger::ContextOverflow,
+                    Trigger::Manual => "manual",
+                    Trigger::Pressure => "pressure",
+                    Trigger::ContextOverflow => "context-overflow",
                 };
-                observer.open_compaction(stamp, (compaction_id, trigger, *estimated_input_tokens), packet)
+                let opening = (compaction_id.as_str(), told.take_notes(), format!("compact {trigger}"));
+                observer.open_compaction(stamp, opening, packet)
             }
             Maintenance::CompactionEnd {
                 compaction_id,
                 status,
-                estimated_tokens_after,
-                shadowed_seqs,
+                error,
                 ..
             } => {
                 let status = match status {
                     Status::Completed => crate::run_engine::report::Status::Success,
                     Status::Failed => crate::run_engine::report::Status::Error,
                 };
-                let fields = crate::run_engine::session::observe::fields(json!({
-                    "estimatedTokensAfter": estimated_tokens_after,
-                    "shadowedCount": shadowed_seqs.len(),
-                }));
-                observer.close_compaction(stamp, (compaction_id, status, fields), packet)
+                let error = error.as_ref();
+                let error = error.map(|message| json!({ "type": "CompactionError", "message": message }));
+                observer.close_compaction(stamp, (compaction_id, Ended { status, error }), packet)
             }
         }
     }
@@ -143,14 +145,16 @@ impl JsonSession {
         };
         let delivery = stream.send(
             (std::slice::from_ref(event), &[]),
-            (false, None),
+            (active.run.opened.events, TurnEnd::Open),
             &Facts {
                 at,
+                outside: (0, 0),
                 effects: &[],
                 model: None,
                 assistant: None,
                 marker_reply: false,
                 host_failure: None,
+                oversized: None,
             },
         );
         match delivery {

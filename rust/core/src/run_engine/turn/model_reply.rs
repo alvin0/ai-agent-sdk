@@ -1,9 +1,11 @@
+mod finish;
 mod projection;
 use super::{AssistantDraft, Round, emit_ends};
 use crate::{
     model::{FinishReason, StreamChunk, UsageCounters},
     run_engine::{
-        AgentRun, Effect, Fault, HistoryEvent, ModelEnd, ModelFailure, ModelStage, Phase, Reason, Step, ToolCall,
+        AgentRun, Effect, Fault, ModelEnd, ModelFailure, ModelStage, Phase, Reason, Step, ToolCall,
+        deep::marker::{self, Stripped},
         model_assembly::{Assembly, FinishMode},
     },
 };
@@ -18,7 +20,7 @@ pub enum ModelClose {
 pub(in crate::run_engine) struct PreparedReply {
     assembly: Assembly,
     exact: bool,
-    sanitized: bool,
+    marker: Stripped,
     calls: Vec<ToolCall>,
     failure: Option<ModelFailure>,
     finish: String,
@@ -45,6 +47,27 @@ impl PreparedReply {
             Some(Projection::Joined(text)) => text,
             None => "",
         }
+    }
+}
+
+/// The end of a reply, and how its blocks close. An extension block without an end breaks the reply.
+fn settle_finish(
+    unfinished: Option<&str>,
+    (finish, failure): (FinishReason, Option<ModelFailure>),
+) -> ((FinishReason, Option<ModelFailure>), [FinishMode; 2]) {
+    let mode = match finish.kind.as_str() {
+        "error" => FinishMode::Failed,
+        "aborted" => FinishMode::Interrupted,
+        "max-tokens" => FinishMode::Truncated,
+        _ => FinishMode::Complete,
+    };
+    match unfinished.filter(|_| finish.kind != "aborted") {
+        // A broken block must not discard the text that the user already has.
+        Some(kind) => (
+            (FinishReason::new("error"), Some(ModelFailure::unfinished_block(kind))),
+            [FinishMode::Failed, FinishMode::Interrupted],
+        ),
+        None => ((finish, failure), [mode, mode]),
     }
 }
 
@@ -98,51 +121,49 @@ impl AgentRun {
             && round
                 .finish
                 .as_ref()
-                .is_none_or(|reason| matches!(reason.kind.as_str(), "stop" | "tool-calls"));
-        round.finish_text(step, complete);
-        let call = round.call_end();
+                .is_none_or(|reason| !matches!(reason.kind.as_str(), "error" | "aborted" | "max-tokens"));
+        let tail = round.take_tail(complete);
+        let call = round.call_end()?;
+        let sent = round.sent_usage();
+        let (sent_usage, usage_fault) = (sent.is_some(), sent.and_then(crate::run_engine::usage::fault));
         let (finish, failure) = model_finish(round.finish, round.admission.into_failure())?;
-        let (mut finish, failure) = if finish.kind == "stop" && round.blocks.has_unfinished_extension() {
-            (
-                FinishReason::new("error"),
-                Some(ModelFailure::invalid_chunk("unfinished content block")),
-            )
-        } else {
-            (finish, failure)
-        };
-        let mode = match finish.kind.as_str() {
-            "error" => FinishMode::Failed,
-            "aborted" => FinishMode::Interrupted,
-            "max-tokens" => FinishMode::Truncated,
-            _ => FinishMode::Complete,
-        };
-        let mut assembled = round.blocks.finish(mode, round.replay)?;
+        let ((mut finish, failure), [mode, kept]) =
+            settle_finish(round.blocks.unfinished_extension(), (finish, failure));
+        let mut assembled = round.blocks.finish_after(kept, round.replay, |id| self.used_call(id))?;
+        if matches!(mode, FinishMode::Failed) && !assembled.usable_calls() {
+            discard_tool_calls(&mut assembled);
+        }
         let mut calls = Round::calls(&assembled.blocks)?;
-        if self.model_stage == ModelStage::ForcedFinal
-            && !calls.is_empty()
-            && matches!(finish.kind.as_str(), "stop" | "tool-calls")
-        {
-            assembled.label_forced_text();
+        let provider_finish = finish.kind.clone();
+        if !calls.is_empty() && self.drops_disabled_calls(&mut assembled, &mut finish) {
             discard_tool_calls(&mut assembled);
             calls.clear();
-            finish.kind = "stop".into();
         }
         if self.model_stage == ModelStage::Process {
             assembled.label_process_text();
         } else {
-            assembled.label_text(matches!(mode, FinishMode::Complete) && !calls.is_empty());
+            let called = !calls.is_empty() || !assembled.duplicate_ids.is_empty();
+            assembled.label_text(matches!(mode, FinishMode::Complete) && called);
+        }
+        if let Some((index, text)) = tail {
+            let phase = assembled.text_phase(index);
+            step.events
+                .push(crate::run_engine::Event::TextDelta { index, text, phase });
         }
         step.model = Some(ModelEnd {
-            finish: finish.kind.clone(),
-            usage: round.usage.is_some().then(|| Box::new(evidence.reported)),
+            finish: provider_finish,
+            usage: sent_usage.then(|| Box::new(evidence.reported)),
+            streamed: round.usage.clone().map(Box::new),
+            usage_fault,
+            rejected: None,
             authoritative: evidence.authoritative,
             failure: failure.clone(),
             call,
         });
-        let (exact, trimmed, text) = self.answer_projection(&mut assembled, (mode, &finish.kind), calls.is_empty());
+        let (exact, marker, text) = self.answer_projection(&mut assembled, (mode, &finish.kind), calls.is_empty());
         let prepared = PreparedReply {
             exact,
-            sanitized: trimmed,
+            marker,
             assembly: assembled,
             calls,
             failure,
@@ -155,15 +176,31 @@ impl AgentRun {
         self.validate_prepared_reply(step, prepared)
     }
 
+    /// A reply that cannot call tools keeps no call when it answers or when it failed. Any other
+    /// reply with a call is invalid.
+    fn drops_disabled_calls(&self, assembled: &mut Assembly, finish: &mut FinishReason) -> bool {
+        let forced = self.model_stage == ModelStage::ForcedFinal;
+        match finish.kind.as_str() {
+            "stop" | "tool-calls" if forced && assembled.label_forced_answer() => {
+                finish.kind = "stop".into();
+                true
+            }
+            "error" => forced || self.model_stage == ModelStage::Final,
+            _ => false,
+        }
+    }
+
     fn answer_projection(
         &self,
         assembled: &mut Assembly,
         (mode, finish): (FinishMode, &str),
         no_calls: bool,
-    ) -> (bool, bool, Option<Projection>) {
-        use crate::run_engine::deep::marker;
-        let partial = !matches!(mode, FinishMode::Complete) && marker::prefix(&assembled.blocks);
-        let exact = self.validation_stage() != ModelStage::Final
+    ) -> (bool, Stripped, Option<Projection>) {
+        // A plain turn has no deep answer. It takes the marker only out of a reply with calls.
+        let literal = self.opened.surface.shows_literal_text();
+        let partial = !literal && !matches!(mode, FinishMode::Complete) && marker::prefix(&assembled.blocks);
+        let exact = !literal
+            && self.validation_stage() != ModelStage::Final
             && no_calls
             && (finish == "stop" && marker::exact(&assembled.blocks)
                 || partial && matches!(mode, FinishMode::Truncated) && self.deep.is_some()
@@ -171,9 +208,13 @@ impl AgentRun {
         if partial && !exact {
             assembled.blocks.retain(|block| block.kind != "text");
         }
-        let trimmed = !exact && marker::strip(&mut assembled.blocks);
+        let stripped = if exact || literal && no_calls {
+            Stripped::Nothing
+        } else {
+            marker::strip(&mut assembled.blocks)
+        };
         let text = Round::message_text(&assembled.blocks).map(|text| {
-            if trimmed {
+            if stripped != Stripped::Nothing && !literal {
                 return Projection::Joined(crate::provider_http::policy::js_trim(&text).to_owned());
             }
             if let std::borrow::Cow::Borrowed(value) = text
@@ -189,12 +230,11 @@ impl AgentRun {
             }
             Projection::Joined(text.into_owned())
         });
-        (exact, trimmed, text)
+        (exact, stripped, text)
     }
 
     fn validate_prepared_reply(&mut self, step: &mut Step, mut prepared: PreparedReply) -> Result<(), Fault> {
-        let policy_open = !self.usage_required && self.token_stop.is_none();
-        let validates = policy_open && self.validation_stage().validates(&prepared.finish);
+        let validates = self.validation_stage().validates(&prepared.finish);
         if validates && self.validate_output {
             let id = self.next_id()?;
             let text = prepared.projected_text().to_owned();
@@ -224,11 +264,46 @@ impl AgentRun {
         self.publish_prepared_reply(step, *prepared, valid)
     }
 
+    fn publish_exact_reply(
+        &mut self,
+        step: &mut Step,
+        (assembly, usage): (Assembly, Option<UsageCounters>),
+        (finish, calls): (String, Vec<ToolCall>),
+    ) -> Result<(), Fault> {
+        self.retries.recovered();
+        self.emit_step_end(step);
+        let draft = AssistantDraft {
+            assembly,
+            usage,
+            interrupted: finish == "aborted",
+            sanitized: false,
+        };
+        self.publish_deep_marker(step, draft)?;
+        self.leave_reply(step, finish, calls)
+    }
+
+    fn emit_reply(
+        &mut self,
+        step: &mut Step,
+        message: std::sync::Arc<crate::model::Message>,
+        (finish, marker): (&str, Stripped),
+    ) {
+        if self.repeats_empty_answer(finish) {
+            self.recent_tool_results.clear();
+            step.reply = Some(message);
+        } else if marker == Stripped::Nothing {
+            self.emit_assistant(step, message);
+        } else {
+            self.announce_assistant(step, message);
+        }
+    }
+
     fn publish_prepared_reply(&mut self, step: &mut Step, prepared: PreparedReply, valid: bool) -> Result<(), Fault> {
+        let blank = crate::provider_http::policy::js_trim(prepared.projected_text()).is_empty();
         let PreparedReply {
             assembly: mut assembled,
             exact,
-            sanitized,
+            marker,
             calls,
             failure,
             finish,
@@ -239,19 +314,17 @@ impl AgentRun {
         } = prepared;
         let policy_open = !self.usage_required && self.token_stop.is_none();
         if policy_open && exact {
-            self.retries.recovered();
-            self.emit_step_end(step);
-            let interrupted = finish == "aborted";
-            let draft = AssistantDraft {
-                assembly: assembled,
-                usage,
-                interrupted,
-                sanitized: false,
-            };
-            self.publish_deep_marker(step, draft)?;
-            return self.finish_model(step, &finish, calls);
+            return self.publish_exact_reply(step, (assembled, usage), (finish, calls));
         }
-        if policy_open && let Some(failure) = self.validation_stage().failure(!calls.is_empty(), valid) {
+        if !matches!(finish.as_str(), "error" | "aborted")
+            && let Some(failure) = self
+                .validation_stage()
+                .failure(!calls.is_empty(), valid)
+                .or_else(|| (!assembled.usable_calls()).then(ModelFailure::unusable_call))
+        {
+            if let Some(end) = &mut step.model {
+                end.rejected = Some(failure.clone());
+            }
             discard_tool_calls(&mut assembled);
             return self.review_request_error(step, failure, (assembled, usage));
         }
@@ -260,95 +333,33 @@ impl AgentRun {
         }
         let indexes = std::mem::take(&mut assembled.indexes);
         let duplicate_ids = std::mem::take(&mut assembled.duplicate_ids);
-        let interrupted = finish == "aborted";
+        let interrupted = finish == "aborted" && !self.answers_only();
         let message = (!assembled.blocks.is_empty()).then(|| {
             let draft = AssistantDraft {
                 assembly: assembled,
                 usage,
                 interrupted,
-                sanitized,
+                sanitized: marker == Stripped::Leading,
             };
             self.record_assistant(step, draft)
         });
-        let answer = (text, finish == "stop" || sanitized);
+        // An interrupted reply without an answer leaves the earlier answer. Any other
+        // reply replaces it, also with nothing.
+        let text = text.filter(|_| finish != "aborted" || !blank);
+        let clear = finish == "stop" || (message.is_some() && finish != "aborted");
+        let answer = (text, clear || marker != Stripped::Nothing);
         self.project_answer(step, answer, (&indexes, message.as_ref(), mode))?;
         self.retries.recovered();
         if calls.is_empty() {
             self.emit_step_end(step);
         }
         if let Some(message) = message {
-            self.emit_assistant(step, message);
+            self.emit_reply(step, message, (&finish, marker));
         }
-        self.warn_duplicate_calls(step, &duplicate_ids);
-        self.finish_model(step, &finish, calls)
-    }
-
-    fn warn_duplicate_calls(&mut self, step: &mut Step, ids: &[String]) {
-        if !ids.is_empty() {
-            let notice = crate::agent_loop::round::duplicate_call_notice(ids.iter().map(String::as_str));
-            self.append_advice(step, "tool-loop-duplicate-guard", &notice);
+        if self.goes_on_after(&finish, calls.is_empty()) {
+            self.warn_duplicate_calls(step, &duplicate_ids);
         }
-    }
-
-    fn finish_model(&mut self, step: &mut Step, finish: &str, calls: Vec<ToolCall>) -> Result<(), Fault> {
-        self.apply_deep_steering()?;
-        if self.usage_required && finish != "aborted" {
-            return self.stop_for_usage(step, calls);
-        }
-        use super::super::token_budget::Stop;
-        let stops_here = match &self.token_stop {
-            Some(Stop::Unavailable { .. }) => calls.is_empty(),
-            Some(Stop::Exhausted) => !calls.is_empty() || self.model_stage == ModelStage::Process,
-            None => false,
-        };
-        if finish != "aborted"
-            && stops_here
-            && let Some(stop) = self.token_stop.take()
-        {
-            return self.stop_for_token_ceiling(step, calls, stop);
-        }
-        let tool_surface = match self.tool_surface {
-            super::super::ToolSurface::Direct => true,
-            super::super::ToolSurface::Catalog { native } | super::super::ToolSurface::Disabled { native } => {
-                native || !self.tool_catalog.is_empty()
-            }
-        };
-        match finish {
-            "tool-calls" if !tool_surface => {
-                self.history_needs_pairing |= !calls.is_empty();
-                self.consider_terminal(step, Reason::Completed)
-            }
-            "stop" if self.model_stage == ModelStage::ForcedFinal && calls.is_empty() => {
-                self.finish_budget_answer(step)
-            }
-            "tool-calls" if !calls.is_empty() && self.config.use_tool_scheduler => self.schedule_tools(step, calls),
-            "tool-calls" if !calls.is_empty() => {
-                self.phase = Phase::Tools(calls);
-                self.issue_tools(step)
-            }
-            "stop" if calls.is_empty() && self.continue_for_steering(step) => self.next_model(step),
-            "stop" if calls.is_empty() && self.model_stage == ModelStage::Process => {
-                self.finish_structured_process(step)
-            }
-            "stop" if calls.is_empty() => self.consider_terminal(step, Reason::Completed),
-            "max-tokens" | "length" if calls.is_empty() => self.consider_terminal(step, Reason::MaxTokens),
-            "aborted" => {
-                self.record_interruption(step);
-                self.consider_terminal(step, Reason::Aborted)
-            }
-            _ => Err(Fault::InvalidModelOutput),
-        }
-    }
-    fn continue_for_steering(&self, step: &Step) -> bool {
-        self.injected.extending()
-            && !self.step_budget_spent()
-            && self.token_stop.is_none()
-            && (!self.config.hooks.terminal_recovery
-                || !crate::provider_http::policy::js_trim(&self.text).is_empty()
-                || step.history.iter().any(|row| {
-                    matches!(row, HistoryEvent::Assistant { message, .. }
-                        if super::super::model_output::has_image(message))
-                }))
+        self.leave_reply(step, finish, calls)
     }
 }
 

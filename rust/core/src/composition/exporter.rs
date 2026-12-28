@@ -123,7 +123,7 @@ pub(super) fn methods(effect: &mut PolicyEffect<'_>, input: &Value) -> PolicyRes
 
 pub fn task(operation: &str, input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
     let operation = operation.to_owned();
-    let input = serde_json::from_str(input)?;
+    let input = crate::js_json_utf16::from_host(input)?;
     Ok(BridgeTask::new(sync, move |host, signal| async move {
         match operation.as_str() {
             "deliveryCheckpoint" => super::run_checkpoint(&host, &input, &signal).await,

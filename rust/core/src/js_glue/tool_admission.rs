@@ -80,7 +80,8 @@ fn reservation<J: Js>(js: J, admission: J::Value, exempt: J::Value) -> JsResult<
 
 /// `admission.free?.()` when the binding owns native memory.
 fn free<J: Js>(js: J, admission: &J::Value) -> JsResult<J, ()> {
-    if !js.has(admission, "free")? {
+    // A retained reservation can still settle after the scheduling owner closes.
+    if !super::engine_handles::manual(js)? || !js.has(admission, "free")? {
         return Ok(());
     }
     let free = js.get_static(admission, "free")?;

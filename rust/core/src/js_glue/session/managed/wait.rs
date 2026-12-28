@@ -27,6 +27,10 @@ impl<J: Js> Live<J> {
     }
     async fn do_idle(self, job: super::Scope<J>, name: J::Value, signal: J::Value) -> JsResult<J> {
         self.check(&signal)?;
+        let pending = self.external_pending(&name)?;
+        if !self.team.js.is_undefined(&pending) {
+            job.wait_result(Ok(self.wait(pending, signal.clone())?)).await?;
+        }
         match self.route(&name)? {
             "lead" => {
                 job.wait_result(Ok(self.method("lead", "whenIdle", &[signal])?)).await?;
@@ -37,7 +41,7 @@ impl<J: Js> Live<J> {
         }
     }
     async fn wait_member(self, job: super::Scope<J>, name: J::Value, signal: J::Value) -> JsResult<J> {
-        let member = self.member(&name)?;
+        let member = self.local_id(&name, "member")?;
         loop {
             let current = self.pending(&member)?;
             let wait = self.wait(current.clone(), signal.clone())?;
@@ -103,9 +107,18 @@ impl<J: Js> Live<J> {
     pub(super) fn quiet(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let signal = self.arg(a, 0);
+        if js.truthy(&self.get("detachedLead")?) {
+            return self.policy(
+                "teamPortFacadeError",
+                js.array(&[js.string("member"), self.get("leadName")?])?,
+            );
+        }
         let dispose = self.get("disposeTask")?;
         if !js.is_undefined(&dispose) {
             return self.wait(dispose, signal);
+        }
+        if js.truthy(&self.get("customIdle")?) {
+            return self.public_idle(signal);
         }
         if js.truthy(&self.field("deliveries", "size")?) {
             let mail = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal.clone())?;
@@ -114,10 +127,41 @@ impl<J: Js> Live<J> {
         }
         self.method("synthesis", "whenQuiet", &[signal])
     }
+    fn local_id(&self, name: &J::Value, error: &str) -> JsResult<J> {
+        let js = self.team.js;
+        let worker = self.method("team", "workerAt", from_ref(name))?;
+        if js.nullish(&worker) {
+            return self.policy("teamPortFacadeError", js.array(&[js.string(error), name.clone()])?);
+        }
+        js.get_static(&worker, "member")
+    }
     pub(super) fn mark(&self, a: &[J::Value]) -> JsResult<J> {
-        let id = self.member(&self.arg(a, 0))?;
-        if self.team.js.is_undefined(&self.arg(a, 1)) {
-            self.release(&id)?;
+        let js = self.team.js;
+        let name = self.arg(a, 0);
+        let until = self.arg(a, 1);
+        if self.route(&name)? == "worker" {
+            let id = self.local_id(&name, "attached")?;
+            if js.is_undefined(&until) {
+                self.release(&id)?;
+            } else if js.truthy(&self.method("holds", "has", from_ref(&id))?) {
+                return self.empty();
+            }
+        }
+        self.set_pending(name, until)?;
+        self.empty()
+    }
+    /// Input of the user ends a wait of this member early.
+    pub(super) fn notify_steer(&self, a: &[J::Value]) -> JsResult<J> {
+        let name = self.arg(a, 0);
+        match self.route(&name)? {
+            "lead" => {
+                self.method("team", "interruptWait", &[])?;
+                self.call("steer", &[])?;
+            }
+            "hosted" => {}
+            _ => {
+                self.method("team", "interruptWait", &[self.member(&name)?])?;
+            }
         }
         self.empty()
     }
@@ -125,15 +169,20 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let name = self.arg(a, 0);
         if self.lead(&name)? {
+            let input = js.record_static(&[("reason", self.arg(a, 1))])?;
+            self.announce("wake", input)?;
             return self.wake_lead(&[]);
         }
-        let member = self.member(&name)?;
+        let member = self.local_id(&name, "attached")?;
         let held = js.truthy(&self.method("holds", "has", from_ref(&member))?);
-        let registered = js.truthy(&self.method("capabilities", "has", &[member])?);
+        let registered = js.truthy(&self.method("capabilities", "has", from_ref(&member))?);
         if member_wake([held, registered]) == "closed" {
             return self.failure("closed");
         }
-        self.empty()
+        let input = js.record_static(&[("reason", self.arg(a, 1)), ("member", member)])?;
+        let update = self.announce("wake", input)?;
+        self.wakes(&update)?;
+        self.activate_all(&js.get_static(&update, "ready")?)
     }
     pub(super) fn ticket(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
@@ -172,29 +221,27 @@ impl<J: Js> Live<J> {
         if self.terminal()? && self.lead(&name)? {
             self.team
                 .map("reusable", "set", &[self.get("surface")?, self.get("delivery")?])?;
+        } else if self.lead(&name)? {
+            self.put("detachedLead", js.boolean(true))?;
         } else if !js.truthy(&self.method("linked", "detach", from_ref(&name))?) {
-            self.policy("teamPortFacadeError", js.array(&[js.string("attached"), name])?)?;
+            let worker = self.method("team", "workerAt", from_ref(&name))?;
+            if js.nullish(&worker) {
+                self.policy("teamPortFacadeError", js.array(&[js.string("attached"), name])?)?;
+                return self.empty();
+            }
+            let id = js.get_static(&worker, "member")?;
+            self.method("team", "detachWorker", from_ref(&id))?;
+            let slot = self.slot(&id)?;
+            if js.truthy(&slot) {
+                js.set_static(&slot, "detached", &js.boolean(true))?;
+                self.put("hasDetached", js.boolean(true))?;
+            }
         }
         self.empty()
     }
     pub(super) fn instructions(&self, a: &[J::Value]) -> JsResult<J> {
-        let js = self.team.js;
         let name = self.arg(a, 0);
-        if self.lead(&name)? {
-            return self.get("leadInstructions");
-        }
         self.signal()?;
-        let peer = self.method("engine", "peerInstructions", from_ref(&name))?;
-        if !js.is_undefined(&peer) {
-            return Ok(peer);
-        }
-        let slot = self.slot(&self.member(&name)?)?;
-        if !js.nullish(&slot) {
-            let value = js.get_static(&js.get_static(&slot, "transport")?, "instructions")?;
-            if !js.nullish(&value) {
-                return Ok(value);
-            }
-        }
-        self.field("labels", "emptyInstructions")
+        self.method("engine", "peerInstructions", &[name])
     }
 }

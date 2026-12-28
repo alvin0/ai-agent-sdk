@@ -14,6 +14,17 @@ use super::{Js, JsResult};
 use crate::io::bridge::policy::Fault;
 use serde_json::Value;
 
+/// The system text of a request that must not use tools any more. JavaScript joins it, because the
+/// text of the application can hold half an emoji.
+pub(in crate::js_glue) fn without_tools<J: Js>(js: J, system: &J::Value) -> JsResult<J> {
+    let text = js.string(&crate::agent_loop::content::forced(""));
+    if js.truthy(system) {
+        js.call_static(system, "concat", &[js.string("\n\n"), text])
+    } else {
+        Ok(text)
+    }
+}
+
 /// The engine cannot read an option of a wrong type. Its caller gets the same
 /// error on each target.
 fn type_error<J: Js>(js: J, error: J::Error) -> J::Error {

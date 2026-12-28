@@ -104,6 +104,9 @@ impl<J: Js> Iterator<J> {
             let outcome = self.step(scope, action, value).await;
             result.finish(js, outcome);
         }
+        if self.call.borrow().is_none() {
+            self.queued.borrow_mut().shrink_to_fit();
+        }
         self.busy.set(false);
         Ok(js.undefined())
     }

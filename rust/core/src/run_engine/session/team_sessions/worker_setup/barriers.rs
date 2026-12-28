@@ -79,6 +79,17 @@ impl<Continuation> Barriers<Continuation> {
         self.groups.get(&caller).map(|group| group.waiting.iter().copied())
     }
 
+    /// The workers that tool calls of this member are setting up.
+    pub(in crate::run_engine::session::team_sessions) fn commissioned(
+        &self,
+        member: MemberId,
+    ) -> impl Iterator<Item = MemberId> + '_ {
+        self.owners
+            .iter()
+            .filter(move |(_, caller)| matches!(caller, Caller::Public(owner, _) if *owner == member))
+            .map(|(&worker, _)| worker)
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn cancel(
         &mut self,
         caller: Caller,

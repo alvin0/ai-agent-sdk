@@ -25,6 +25,35 @@ fn tool_facts<J: Js>(js: J, fields: &J::Value, call: &J::Value) -> JsResult<J, (
     optional(js, fields, "parentCallId", js.get_static(call, "parentCallId")?)
 }
 
+fn hook_fields<J: Js>(js: J, [owner, action, fields, call]: [&J::Value; 4], event: &str) -> JsResult<J, ()> {
+    let read = |key| js.get_object_static(action, key);
+    let notice = read("notice")?;
+    if js.nullish(&notice) {
+        tool_facts(js, fields, call)?;
+        if event == label("/payloadRaw/0") {
+            js.extend(fields, &[("rawArguments", js.get_static(call, "rawArguments")?)])?;
+        }
+        for name in ["reason", "by"] {
+            let value = read(name)?;
+            // A callback can give `null` as its reason. The hook gets it as it is.
+            let live = name == "reason" && event == "PermissionRequest";
+            let value = if live {
+                approval::reason(js, owner, value)?
+            } else {
+                value
+            };
+            if !js.is_undefined(&value) && (live || !js.nullish(&value)) {
+                js.extend(fields, &[(name, value)])?;
+            }
+        }
+    } else {
+        for name in ["notificationType", "message"] {
+            js.extend(fields, &[(name, js.get_static(&notice, name)?)])?;
+        }
+    }
+    Ok(())
+}
+
 fn hook<J: Js>(js: J, owner: J::Value, action: &J::Value) -> JsResult<J> {
     let read = |key| js.get_object_static(action, key);
     let (wave, args) = (read("wave")?, read("args")?);
@@ -40,31 +69,8 @@ fn hook<J: Js>(js: J, owner: J::Value, action: &J::Value) -> JsResult<J> {
     ])?;
     optional(js, &fields, "runId", js.get_static(&host, "runId")?)?;
     optional(js, &fields, "conversationId", js.get_static(&host, "conversationId")?)?;
-    let notice = read("notice")?;
-    if js.nullish(&notice) {
-        tool_facts(js, &fields, &call)?;
-        let event = js.text(&js.get_static(&wave, "event")?).unwrap_or_default();
-        if event == label("/payloadRaw/0") {
-            js.extend(&fields, &[("rawArguments", js.get_static(&call, "rawArguments")?)])?;
-        }
-        for name in ["reason", "by"] {
-            let value = read(name)?;
-            // A callback can give `null` as its reason. The hook gets it as it is.
-            let live = name == "reason" && event == "PermissionRequest";
-            let value = if live {
-                approval::reason(js, &owner, value)?
-            } else {
-                value
-            };
-            if !js.is_undefined(&value) && (live || !js.nullish(&value)) {
-                js.extend(&fields, &[(name, value)])?;
-            }
-        }
-    } else {
-        for name in ["notificationType", "message"] {
-            js.extend(&fields, &[(name, js.get_static(&notice, name)?)])?;
-        }
-    }
+    let event = js.text(&js.get_static(&wave, "event")?).unwrap_or_default();
+    hook_fields(js, [&owner, action, &fields, &call], &event)?;
     let retained = js.get_static(&owner, "retained")?;
     js.set_static(&retained, "length", &js.number(0.))?;
     js.set_static(&owner, "hookArgs", &args)?;
@@ -85,7 +91,13 @@ fn hook<J: Js>(js: J, owner: J::Value, action: &J::Value) -> JsResult<J> {
             js.get_static(&registration, "completeBackground")?,
         ),
     ])?;
-    js.call_static(&owner, "fire", &[js.get_static(&registration, "callbacks")?, request])
+    let reply = js.call_static(&owner, "fire", &[js.get_static(&registration, "callbacks")?, request])?;
+    if event != "PermissionRequest" {
+        return Ok(reply);
+    }
+    // The reader hears the pending call between the permission hook and the broker.
+    let task = js.call_static(&js.global_value("Promise")?, "resolve", &[reply])?;
+    js.call_static(&js.call_static(&task, "then", &[])?, "then", &[])
 }
 
 fn parse<J: Js>(js: J, [owner, handle, _]: [J::Value; 3]) -> JsResult<J> {

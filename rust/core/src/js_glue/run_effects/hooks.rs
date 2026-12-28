@@ -34,6 +34,10 @@ pub(super) fn immediate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             let render = || js.invoke(&callback, &js.undefined(), &[js.freeze_object(get("failure")?)?]);
             ("toolErrorRendered", "text", render())
         }
+        "finalPrompt" | "finalConfirmed" => {
+            let caller = required("finalize", "Missing finalize callbacks")?;
+            return finalize(js, &caller, &effect);
+        }
         _ => return Err(js.error("TypeError", "Unknown immediate callback")),
     };
     let value = match result {
@@ -53,6 +57,22 @@ pub(super) fn immediate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     js.record_static(&[("kind", js.string(kind)), ("id", get("id")?), (key, value)])
 }
 
+/// Ask the caller of a turn about an answer that has to be confirmed. Its error ends the run.
+fn finalize<J: Js>(js: J, caller: &J::Value, effect: &J::Value) -> JsResult<J> {
+    let [kind, id, text, reason] = js.read_slots(effect, ["kind", "id", "text", "reason"])?;
+    let confirms = js.equal(&kind, &js.string("finalConfirmed"));
+    let (kind, answer) = if confirms {
+        let confirmed = js.call_static(caller, "confirmed", &[])?;
+        let confirmed = js.equal(&confirmed, &js.boolean(true));
+        ("finalConfirmed", ("confirmed", js.boolean(confirmed)))
+    } else {
+        let forced = js.record_static(&[("text", text), ("reason", reason)])?;
+        let message = js.call_static(caller, "prompt", &[forced])?;
+        ("finalPrompted", ("message", message))
+    };
+    js.record_static(&[("kind", js.string(kind)), ("id", id), answer])
+}
+
 pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let host = js.get_static(args, "1")?;
     let h = |key| js.get_static(&host, key);
@@ -61,7 +81,10 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let direct = h("direct")?;
     let hooks = js.opt_get_static(&direct, "hooks")?;
     let (key, receipt, missing) = hook_name(js, action.as_str(), &effect)?;
-    let callback = js.opt_get(&hooks, &key)?;
+    let mut callback = js.opt_get(&hooks, &key)?;
+    if js.is_undefined(&callback) && !js.nullish(&hooks) {
+        callback = js.entry("removedTurnHook", |js, _| Ok(js.undefined()))?;
+    }
     let terminal = receipt == "terminalDecision";
     let outcome = if terminal {
         js.opt_get_static(&h("context")?, "turnOutcome")?
@@ -90,9 +113,19 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let pending = js.invoke(&h("invoke")?, &js.undefined(), &params)?;
     let complete = bind_callback(js, &host, move |[host, value, _]| {
         let decision = terms(js, &host, receipt, &value)?;
-        let id = js.get_static(&js.get_static(&host, "effect")?, "id")?;
+        let effect = js.get_static(&host, "effect")?;
+        let id = js.get_static(&effect, "id")?;
+        let failed = receipt == "retryDecision" && js.equal(&decision, &js.string("fail"));
         let mut fields = vec![("kind", js.string(receipt)), ("id", id), ("decision", decision)];
-        if !terminal {
+        if failed {
+            fields.push(("failure", js.get_static(&effect, "failure")?));
+        }
+        if terminal {
+            let text = js.get_static(&js.get_static(&host, "outcome")?, "text")?;
+            if js.type_of(&text) == Type::String {
+                fields.push(("text", text));
+            }
+        } else {
             fields.push(("events", js.get_static(&host, "events")?));
         }
         js.record_static(&fields)
@@ -134,7 +167,7 @@ fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {
     let terminal = action == "terminalHook";
     let mut fields = Vec::new();
     if terminal {
-        fields.push(("outcome", freeze(h("outcome")?)?));
+        fields.push(("outcome", h("outcome")?));
     } else {
         fields.extend([("turn", get("turn")?), ("step", get("step")?)]);
         if action == "beforeStep" {
@@ -143,7 +176,7 @@ fn invoke<J: Js>(js: J, host: J::Value, signal: J::Value) -> JsResult<J> {
             fields.extend([
                 ("consecutiveFailures", get("consecutiveFailures")?),
                 ("retries", get("retries")?),
-                ("failure", freeze(get("failure")?)?),
+                ("failure", get("failure")?),
             ]);
         }
     }
@@ -184,7 +217,7 @@ pub(super) fn batch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             if js.truthy(&js.get_static(&effect, "invoke")?) {
                 let handles = js.get_static(&args, "1")?;
                 let hooks = js.get_static(&js.get_static(&handles, "direct")?, "hooks")?;
-                js.call_static(
+                js.opt_call(
                     &hooks,
                     "afterToolBatch",
                     &[js.get_static(&args, "3")?, js.get_static(&args, "4")?],
@@ -204,11 +237,9 @@ pub(super) fn batch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         if js.nullish(&wave) {
             return Ok(js.undefined());
         }
-        js.call_static(
-            &handles,
-            "resultWave",
-            &[wave, js.record_static(&[("calls", at("3")?)])?, at("4")?],
-        )
+        let payload = js.record_static(&[("calls", at("3")?)])?;
+        js.spread(&payload, js.get_static(&effect, "position")?)?;
+        js.call_static(&handles, "resultWave", &[wave, payload, at("4")?])
     })
 }
 
@@ -272,7 +303,6 @@ pub(super) fn lifecycle_admission<J: Js>(js: J, args: &J::Value) -> JsResult<J> 
                 get("2")?,
                 signal,
                 js.get_static(&get("3")?, "lifecycleIdentity")?,
-                js.boolean(true),
             ],
         )
     })?;
@@ -355,7 +385,7 @@ pub(super) fn wave<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("payload", payload),
         ("foreground", signal.clone()),
         ("background", if js.nullish(&background) { signal } else { background }),
-        ("awaitForegroundTeardown", js.boolean(true)),
+        ("awaitForegroundTeardown", js.boolean(false)),
         ("retain", at("5")?),
         ("completeBackground", js.get_static(&life, "completeBackground")?),
     ])?;
@@ -363,19 +393,5 @@ pub(super) fn wave<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         &at("6")?,
         &js.undefined(),
         &[js.get_static(&life, "callbacks")?, options],
-    )
-}
-
-pub(super) fn estimate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let at = |k| js.get_static(args, k);
-    let policy = js.opt_get_static(&at("1")?, "usagePolicy")?;
-    let estimator = js.opt_get_static(&policy, "estimator")?;
-    let request = js.get_static(&at("2")?, "lastRequest")?;
-    if js.is_undefined(&estimator) || js.is_undefined(&request) {
-        return Err(js.error("Error", "Missing usage estimator or model request capability"));
-    }
-    super::estimate::start(
-        js,
-        &js.array(&[js.undefined(), estimator, at("3")?, request, at("4")?, at("5")?])?,
     )
 }

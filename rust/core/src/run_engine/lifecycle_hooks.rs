@@ -1,9 +1,11 @@
 //! Resolve concurrent lifecycle callback receipts in registration order.
+mod aborted;
 pub(super) mod admission;
 mod callback;
 use callback::CallbackReceipt;
 pub(super) mod compact;
 pub(super) mod dispatch;
+pub(super) mod handled;
 pub(super) mod notice;
 mod output;
 pub(super) mod prompts;
@@ -13,6 +15,8 @@ pub(super) mod stop;
 pub(super) mod tools;
 mod value;
 pub(super) mod work;
+use super::{observation::record::Record, report::Status, session::Stamp};
+use handled::Handler;
 use output::Output;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,6 +65,9 @@ pub(super) struct Registration {
     event: Event,
     on_failure: OnFailure,
     background: bool,
+    /// The id that the application gave to the hook.
+    #[serde(default)]
+    label: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -80,10 +87,10 @@ struct HostValue(u32);
 #[derive(Debug, Deserialize)]
 #[serde(from = "CallbackReceipt")]
 struct Outcome {
-    /// The id that the application gave to the hook.
-    label: Option<String>,
-    /// The output, or why there is none.
-    output: Result<Value, String>,
+    output: Option<Value>,
+    timed_out: bool,
+    aborted: bool,
+    window: Option<Box<(Stamp, Stamp)>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,8 +117,8 @@ pub(super) struct Resolution {
     system: Vec<String>,
     context: Vec<String>,
     instructions: Vec<String>,
-    errors: Vec<(HookId, String)>,
-    successes: Vec<HookId>,
+    /// How each hook ended, in the order of their registration.
+    handled: Vec<Record>,
 }
 
 impl Event {
@@ -204,7 +211,10 @@ impl Resolution {
     fn copy_failed(event: Event) -> Self {
         let message = format!("hook input for {} could not be copied", event.name());
         Self {
-            decision: event.failure_decision().map(|decision| (decision, Some(message))),
+            decision: event
+                .failure_decision()
+                .map(|decision| (decision, Some(message.clone()))),
+            handled: vec![Handler::unnamed(event).failed(Status::Error, &message)],
             ..Self::default()
         }
     }
@@ -219,20 +229,18 @@ impl Resolution {
         }
     }
 
-    fn record_failure(&mut self, event: Event, item: &Registration, (message, reason): (String, String)) {
+    fn block_on_failure(&mut self, event: Event, item: &Registration, reason: String) {
         if item.on_failure == OnFailure::Block
             && !item.background
             && let Some(decision) = event.failure_decision()
         {
             self.record_decision(decision, Some(reason));
         }
-        self.errors.push((item.id, message));
     }
 
     fn record_output(&mut self, event: Event, item: &Registration, mut output: Output) {
         self.system.extend(output.system_message.take());
         self.context.extend(output.additional_context.take());
-        self.successes.push(item.id);
         if item.background {
             return;
         }
@@ -267,53 +275,59 @@ pub(super) fn resolve(
         return Err(Fault::UnknownRegistration);
     }
     let mut outputs = BTreeMap::new();
-    let mut labels = BTreeMap::new();
-    for Receipt { id, result } in receipts {
+    let mut failures = BTreeMap::new();
+    for Receipt { id, mut result } in receipts {
         let item = eligible.get(&id).ok_or(Fault::UnknownRegistration)?;
-        let normalized = result.output.and_then(|output| {
-            let output = serde_json::from_value::<Output>(output).map_err(|_| "invalid hook output".to_owned())?;
-            output.validate(event, item.background).map_err(str::to_owned)?;
-            Ok(output)
-        });
-        if outputs.insert(id, normalized).is_some() {
+        let output = result
+            .output
+            .take()
+            .and_then(|output| serde_json::from_value::<Output>(output).ok())
+            .filter(|output| output.validate(event, item.background).is_ok());
+        if outputs.insert(id, output).is_some() {
             return Err(Fault::DuplicateReceipt);
         }
-        labels.extend(result.label.map(|label| (id, label)));
+        failures.insert(id, result);
     }
     let conflicts = conflicts(&outputs, &eligible);
     let mut result = Resolution::default();
     let hooks = registry.iter().filter(|item| item.event == event).enumerate();
     for (index, item) in hooks.filter(|(_, item)| eligible.contains_key(&item.id)) {
         let output = outputs.remove(&item.id).ok_or(Fault::MissingReceipt)?;
-        match (output, conflicts.get(&item.id)) {
+        let ran = failures.remove(&item.id).ok_or(Fault::MissingReceipt)?;
+        let handler = Handler::new(item, index, ran.window);
+        let record = match (output, conflicts.get(&item.id)) {
             (_, Some(field)) => {
                 let message = format!("conflicting hook outputs for {}.{field}", event.name());
-                result.record_failure(event, item, (message.clone(), message));
+                result.block_on_failure(event, item, message.clone());
+                handler.failed(Status::Error, &message)
             }
-            (Ok(output), None) => result.record_output(event, item, output),
-            (Err(message), None) => {
-                // A hook without an id gets its position among the hooks of the event.
-                let label = labels
-                    .remove(&item.id)
-                    .unwrap_or_else(|| format!("{}#{index}", event.name()));
-                result.record_failure(event, item, (message, format!("hook {label} failed")));
+            (Some(output), None) => {
+                result.record_output(event, item, output);
+                handler.done()
             }
-        }
+            (None, None) => {
+                result.block_on_failure(event, item, format!("hook {} failed", handler.name()));
+                match (ran.aborted, ran.timed_out) {
+                    (true, _) => handler.cancelled(),
+                    (false, true) => handler.failed(Status::Error, "hook timed out"),
+                    (false, false) => handler.failed(Status::Error, "hook failed"),
+                }
+            }
+        };
+        result.handled.push(record);
     }
     Ok(result)
 }
 
 fn conflicts(
-    outputs: &BTreeMap<HookId, Result<Output, String>>,
+    outputs: &BTreeMap<HookId, Option<Output>>,
     registry: &BTreeMap<HookId, &Registration>,
 ) -> BTreeMap<HookId, &'static str> {
     let mut conflicts = BTreeMap::new();
     let synchronous = || {
-        outputs.iter().filter_map(|(id, result)| {
+        outputs.iter().filter_map(|(id, output)| {
             let item = registry.get(id)?;
-            (!item.background)
-                .then(|| result.as_ref().ok().map(|output| (*id, output)))
-                .flatten()
+            Some((*id, output.as_ref().filter(|_| !item.background)?))
         })
     };
     tag_conflicts(
@@ -346,6 +360,10 @@ fn tag_conflicts<T: Ord>(
 }
 
 impl Resolution {
+    pub(in crate::run_engine) fn task_stop(&self) -> Option<&str> {
+        self.stop.as_deref()
+    }
+
     pub(in crate::run_engine) fn task_block(self) -> Option<String> {
         self.stop.or_else(|| match self.decision {
             Some((Decision::Block, reason)) => {

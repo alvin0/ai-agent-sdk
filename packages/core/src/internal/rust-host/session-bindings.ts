@@ -11,7 +11,7 @@ export function sessionBinding<T>(snapshot: object | "errors"): T {
   return JSON.parse(requireRustRuntime().sessionHost(JSON.stringify(snapshot))) as T
 }
 
-type Diagnostics = Record<"lead" | "team" | "managed" | "compact" | "reset" | "closing" | "continuation" | "logger"
+type Diagnostics = Record<"lead" | "team" | "managed" | "compact" | "reset" | "close" | "continuation" | "logger"
   | "catalog" | "toolSlot", Diagnostic>
 let diagnostics: Diagnostics | undefined
 
@@ -86,8 +86,7 @@ function installedProfile(owner: AgentSession) {
 }
 export function profileStore() {
   return { replacements, profiles, installedProfile, managedOptions, workerProfiles, sessionBinding,
-    noop: NOOP_OBSERVATION_PORT,
-    aroundFlags: (options: AgentSessionOptions) => options.interceptors?.map(policy => policy.around !== undefined) }
+    noop: NOOP_OBSERVATION_PORT }
 }
 export function sessionProfile(owner: AgentSession): Profile {
   return sessionFlow(profileStore, "profile", owner)

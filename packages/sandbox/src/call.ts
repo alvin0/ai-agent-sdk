@@ -1,3 +1,5 @@
+import type { SandboxPolicy } from './policy.ts'
+import type { WritableRootOptions } from './roots.ts'
 import type { FileSystemEntry } from './entries.ts'
 import { SandboxPolicyError } from './errors.ts'
 import { requireSandboxRuntime } from './internal/rust-runtime/index.ts'
@@ -14,6 +16,52 @@ function comparePaths(pairJson: string): number {
 }
 
 export function call<T>(operation: string, ...args: readonly unknown[]): T {
+  if (operation === 'grantLayers' || operation === 'writableRoots' || operation === 'unreadablePaths') {
+    const [policy, options] = args as [SandboxPolicy, WritableRootOptions]
+    return transfer(operation, [policyFields(policy), rootFields(options)])
+  }
+  if (operation === 'orderEntries') return entryList<T>(operation, args[0])
+  if (operation === 'entriesWithin') return entryList<T>(operation, args[1], args[0])
+  if (operation === 'accessFor' || operation === 'accessInLayers') {
+    if (Array.isArray(args[1]) && args[1].every(hasAccess)) return transfer(operation, args)
+    const values = [args[2]]
+    const entries = encodeEntries(args[1], values)
+    return values[transfer<number>(operation, [args[0], entries, 0])] as T
+  }
+  return transfer(operation, args)
+}
+
+// A policy can be a class whose fields JSON.stringify cannot see.
+function policyFields(policy: SandboxPolicy) {
+  const { mode, workspaceRoot, entries, restrictions, approvedEntries, baseline, network, sessionId } = policy
+  return { mode, workspaceRoot, baseline, network, sessionId, entries: policyEntries(entries),
+    restrictions: policyEntries(restrictions), approvedEntries: policyEntries(approvedEntries) }
+}
+
+function rootFields({ tempRoots, protectSubpaths, deniedPaths, allowAliasedWrites }: WritableRootOptions) {
+  return { tempRoots, protectSubpaths, deniedPaths, allowAliasedWrites }
+}
+
+// Avoid reading a getter twice when checking for a JSON-compatible field.
+function hasAccess(entry: FileSystemEntry) {
+  return typeof Object.getOwnPropertyDescriptor(entry, 'access')?.value === 'string' &&
+    typeof Object.getOwnPropertyDescriptor(entry, 'path')?.value === 'string'
+}
+
+// These operations only reorder or select access values. A slot preserves undefined across JSON.
+function encodeEntries(entries: unknown, values: unknown[]) {
+  if (!Array.isArray(entries)) return entries
+  return entries.map(({ path, access }: FileSystemEntry) => ({ path, access: values.push(access) - 1 }))
+}
+
+function entryList<T>(operation: string, entries: unknown, ...prefix: unknown[]): T {
+  const values: unknown[] = []
+  const encoded = encodeEntries(entries, values)
+  const rows = transfer<{ path: string; access: number }[]>(operation, [...prefix, encoded])
+  return rows.map(({ path, access }) => ({ path, access: values[access] })) as T
+}
+
+function transfer<T>(operation: string, args: readonly unknown[]): T {
   const reply = JSON.parse(requireSandboxRuntime().sandboxCall(operation, JSON.stringify(args),
     comparePaths)) as Reply<T>
   if ('error' in reply) throw new SandboxPolicyError(reply.error)

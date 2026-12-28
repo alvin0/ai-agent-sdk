@@ -2,6 +2,12 @@ use super::{default, freeze, legacy, provider, routes, setup};
 use crate::js_glue::{Js, JsResult, Type};
 
 pub(super) fn adapter<J: Js>(js: J, hooks: &J::Value, options: &J::Value, composed: bool) -> JsResult<J> {
+    if js.is_undefined(options) {
+        return Err(js.error(
+            "TypeError",
+            "Cannot read properties of undefined (reading 'displayName')",
+        ));
+    }
     let runtime = js.call(hooks, "rust", &[])?;
     let source = js.call(
         &runtime,

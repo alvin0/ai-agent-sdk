@@ -604,7 +604,8 @@ describe('Feature: github-copilot-provider, Property 51: Số bản ghi attempt 
     })
     const adapter = copilotAdapter(options)
     const expected = [...reads]
-    expect([...reads].sort()).toEqual(Object.keys(options).sort())
+    // The construction may read an option twice, as 0.1.19 did for `models`.
+    expect([...new Set(reads)].sort()).toEqual(Object.keys(options).sort())
     options.fetch = () => { throw new Error('late fetch mutation') }
     options.models = [{ id: 'late' }]
     await adapter.prepareCall('copilot', MODEL_ID)

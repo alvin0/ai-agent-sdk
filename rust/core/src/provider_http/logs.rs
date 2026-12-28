@@ -32,7 +32,7 @@ pub(super) fn request(session: &Session<'_, impl Host>, endpoint: &Endpoint, bod
     } else {
         body.encoded
             .as_ref()
-            .and_then(|encoded| serde_json::from_str::<Value>(encoded).ok())
+            .and_then(|encoded| crate::js_json_utf16::from_host::<Value>(encoded).ok())
     };
     json!({
         "schemaVersion": 1,

@@ -78,6 +78,10 @@ pub(super) fn describe<J: Js>(js: J, [reply, indent, stringify]: [J::Value; 3]) 
         js.spread(&failure, js.get_static(&reply, "error")?)?;
         return Ok(failure);
     }
+    let uncaptured = js.get_static(&reply, "uncapturedTool")?;
+    if !js.is_undefined(&uncaptured) {
+        return js.record_static(&[("kind", js.string("uncaptured")), ("tool", uncaptured)]);
+    }
     let value = js.get_static(&reply, "value")?;
     let display = match js.type_of(&value) {
         Type::Undefined => named(js, "undefined")?,

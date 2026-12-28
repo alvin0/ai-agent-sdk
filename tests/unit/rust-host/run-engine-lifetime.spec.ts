@@ -49,7 +49,7 @@ it("holds occupancy before a member command is submitted and releases it before 
 })
 
 it("aborts callback scope before discarding receipts and ignores late completions", () => {
-  const registration = lifecycleInstance({ callbacks: [], metadata: [["Stop", undefined, true, undefined, 100]] })
+  const registration = lifecycleInstance({ callbacks: [], metadata: [["Stop", undefined, true, undefined, 100, null]] })
   const receipt = { id: 0, result: { kind: "returned", output: {} } } as const
   registration.completeBackground(receipt)
   const during = vi.fn(() => {

@@ -19,7 +19,7 @@ pub(in super::super) enum Invalid {
 impl Invalid {
     pub(in super::super) const fn message(self) -> &'static str {
         match self {
-            Self::Object => "progress_updates arguments must be an object",
+            Self::Object => "progress_updates must be an object",
             Self::Stop => "stop must be boolean",
             Self::Interval => "interval_ms must be a positive safe integer",
             Self::Targets => "targets must be a nonempty array of worker names",

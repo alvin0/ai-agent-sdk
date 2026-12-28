@@ -2,7 +2,7 @@ use super::{freeze, policy};
 use crate::js_glue::{Js, JsResult, sync_policy::overlay};
 use serde_json::{Value, json};
 
-pub(in crate::js_glue) fn factory<J: Js>(js: J) -> JsResult<J> {
+pub(in crate::js_glue) fn factory<J: Js>(js: J, states: J::Value) -> JsResult<J> {
     let execution = js.new_instance("WeakMap", &[])?;
     let configuration = js.new_instance("WeakMap", &[])?;
     js.function(move |[method, session, args]| {
@@ -35,10 +35,9 @@ pub(in crate::js_glue) fn factory<J: Js>(js: J) -> JsResult<J> {
                 let state = js.call_static(&execution, "get", std::slice::from_ref(&session))?;
                 let callback = callback(js, &state, &method)?;
                 if method == "configure" {
-                    let binding_id = js.opt_get_static(&js.get_static(&args, "memory")?, "bindingId")?;
-                    let result = overlay(js, args)?;
-                    optional(js, &result, binding_id)?;
-                    js.call_static(&configuration, "set", &[session, freeze(js, result)?])?;
+                    let open = js.call_static(&states, "get", std::slice::from_ref(&session))?;
+                    let config = configured(js, args, &open)?;
+                    js.call_static(&configuration, "set", &[session, config])?;
                     js.invoke(&callback, &js.undefined(), &[])
                 } else {
                     js.invoke(&callback, &js.undefined(), &js.elements(&args)?)
@@ -46,6 +45,17 @@ pub(in crate::js_glue) fn factory<J: Js>(js: J) -> JsResult<J> {
             }
         }
     })
+}
+
+fn configured<J: Js>(js: J, args: J::Value, open: &J::Value) -> JsResult<J> {
+    let binding_id = js.opt_get_static(&js.get_static(&args, "memory")?, "bindingId")?;
+    let result = overlay(js, args)?;
+    if !js.is_undefined(open) {
+        // A resumed session can be saved again before a run gives its engine the store.
+        optional(js, open, binding_id.clone())?;
+    }
+    optional(js, &result, binding_id)?;
+    freeze(js, result)
 }
 
 fn callback<J: Js>(js: J, state: &J::Value, method: &str) -> JsResult<J> {

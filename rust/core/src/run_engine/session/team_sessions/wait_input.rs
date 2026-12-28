@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug)]
 pub(super) enum Invalid {
     Object,
-    UnknownField,
+    UnknownField(&'static str),
     Targets,
     Duplicate,
     MissingName,
@@ -19,7 +19,7 @@ impl Invalid {
     pub(super) fn message(&self) -> &str {
         match self {
             Self::Object => "wait_agents arguments must be an object",
-            Self::UnknownField => "unknown wait_agents field",
+            Self::UnknownField(message) => message,
             Self::Targets => "wait_agents targets must be a non-empty array",
             Self::Duplicate => "wait_agents targets must be unique",
             Self::MissingName => "A2A member name must be a non-empty string",
@@ -37,13 +37,18 @@ pub(super) struct Input<'a> {
 }
 
 impl<'a> Input<'a> {
-    pub(super) fn parse(value: &'a Value) -> Result<Self, Invalid> {
+    pub(super) fn parse(value: &'a Value, compatibility: bool) -> Result<Self, Invalid> {
+        let (alias, refusal) = if compatibility {
+            ("timeoutMs", "wait_agents arguments contain unknown fields")
+        } else {
+            ("timeout_ms", "unknown wait_agents field")
+        };
         let fields = value.as_object().ok_or(Invalid::Object)?;
         if fields
             .keys()
-            .any(|field| !matches!(field.as_str(), "targets" | "timeoutMs" | "timeout_ms"))
+            .any(|field| !matches!(field.as_str(), "targets" | "timeoutMs") && field != alias)
         {
-            return Err(Invalid::UnknownField);
+            return Err(Invalid::UnknownField(refusal));
         }
         let targets = fields
             .get("targets")
@@ -106,7 +111,7 @@ mod tests {
     #[test]
     fn timeout_alias_prefers_snake_case_and_obeys_limits() -> Result<(), Invalid> {
         let value = json!({"targets":["two","one"],"timeout_ms":200,"timeoutMs":400});
-        let request = Input::parse(&value)?;
+        let request = Input::parse(&value, false)?;
         assert_eq!(request.targets, Some(vec!["two", "one"]));
         assert_eq!(request.budget(300.0, None)?, Some(300.0));
         assert_eq!(request.budget(300.0, Some(250.0))?, Some(250.0));
@@ -115,13 +120,16 @@ mod tests {
 
     #[test]
     fn rejects_explicit_empty_and_duplicate_targets() {
-        assert!(matches!(Input::parse(&json!({"targets":[]})), Err(Invalid::Targets)));
         assert!(matches!(
-            Input::parse(&json!({"targets":["one","one"]})),
+            Input::parse(&json!({"targets":[]}), true),
+            Err(Invalid::Targets)
+        ));
+        assert!(matches!(
+            Input::parse(&json!({"targets":["one","one"]}), false),
             Err(Invalid::Duplicate)
         ));
         assert!(matches!(
-            Input::parse(&json!({"timeoutMs":2.5})).and_then(|request| request.budget(300.0, None)),
+            Input::parse(&json!({"timeoutMs":2.5}), false).and_then(|request| request.budget(300.0, None)),
             Err(Invalid::TimeoutRange)
         ));
     }

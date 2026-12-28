@@ -47,15 +47,13 @@ impl Run {
     ) -> Result<String, WireFault> {
         self.ensure_program_ready()?;
         let (wave, observer) = (&mut self.wave, &mut self.observer);
-        let mut observations = Vec::new();
+        let ended = wave.close_program_spans(observer, changes, stamp);
+        let mut observations = ended.map_err(observation_fault)?;
         for change in changes {
             let actions = match *change {
                 ProgramTrace::Open(child, _) => wave.open_program_child(observer, child, stamp),
-                ProgramTrace::Close(child) => wave.close_program_child(observer, child, stamp),
-                ProgramTrace::Asked(request) => {
-                    wave.open_program_approval(observer, request.observation_identity(), stamp)
-                }
-                ProgramTrace::Answered(status) => wave.close_program_approval(observer, status, stamp),
+                ProgramTrace::Asked(event) => wave.open_program_wait(observer, event, stamp),
+                ProgramTrace::Close(_) | ProgramTrace::Answered(_) => continue,
             };
             observations.append(&mut actions.map_err(observation_fault)?);
         }

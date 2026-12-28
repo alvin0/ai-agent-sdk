@@ -24,10 +24,7 @@ impl<J: Js> Run<J> {
 /// Methods with up to two arguments.
 fn short<J: Js>(j: J) -> JsResult<J> {
     j.record_static(&[
-        (
-            "pull",
-            j.entry("run.pull", |js, [state, id, ms]| Run::new(js, state).pull(id, ms))?,
-        ),
+        ("acceptRead", carrier!(j, accept_read)),
         (
             "invocationContextForProvider",
             j.entry("run.context", |js, [state, ..]| Run::new(js, state).provider_context())?,
@@ -38,6 +35,7 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("close", carrier!(j, close_model)),
         ("bindRunLogger", carrier!(j, bind_run_logger)),
         ("loggerContext", carrier!(j, logger_context)),
+        ("warnHooks", carrier!(j, warn_hooks)),
         (
             "teardown",
             j.entry("run.teardown", |js, [state, ..]| Run::new(js, state).teardown())?,
@@ -47,9 +45,8 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("remember", carrier!(j, checkpoint)),
         ("perform", carrier!(j, perform)),
         ("performWave", carrier!(j, issue_wave)),
-        ("publishDetached", carrier!(j, detached)),
+        ("linger", carrier!(j, linger)),
         ("estimateUsage", carrier!(j, estimate)),
-        ("takeBackground", carrier!(j, background)),
         ("projectProgramTools", carrier!(j, project)),
         ("retireToolTimers", carrier!(j, retire)),
         ("markModelDispatchAbort", carrier!(j, mark_abort)),
@@ -58,10 +55,6 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("drainTools", carrier!(j, drain_tools)),
         ("disposeTools", carrier!(j, dispose_tools)),
         ("closeReason", carrier!(j, close_reason)),
-        (
-            "closeAround",
-            j.entry("run.around", |js, [state, ..]| Run::new(js, state).close_around())?,
-        ),
     ])
 }
 

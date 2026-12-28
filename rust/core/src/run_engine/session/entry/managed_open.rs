@@ -2,11 +2,19 @@
 use super::{Fault, Input, Purpose, Value, json, supports};
 use crate::run_engine::{host_plan, team_decisions};
 
-fn member(snapshot: &Value, definition: &Value) -> Result<bool, Fault> {
+fn member(snapshot: &Value, definition: &Value, lead: bool) -> Result<bool, Fault> {
     let mut input: Input = serde_json::from_value(snapshot.clone()).map_err(|_| invalid())?;
     let root = input.root().ok_or_else(invalid)?;
-    if root.get("memory").is_some() || root.get("experimentalPrograms").is_some() || !supports(&input, root)? {
+    if let Some(limits) = input.resolve(root.get("runtimeLimits")) {
+        super::admit_limits(limits)?;
+    }
+    if root.get("experimentalPrograms").is_some() {
         return Ok(false);
+    }
+    match supports(&input, root) {
+        Err(fault) if !lead => return Err(fault),
+        Ok(false) => return Ok(false),
+        _ => {}
     }
     let Purpose::Member(facts) = &mut input.purpose else {
         return Err(invalid());
@@ -41,8 +49,8 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
     let worker = f.get("worker").filter(|v| !v.is_null()).unwrap_or(lead);
     if f["available"] != true
         || f["registry"] != true
-        || !member(&f["leadSession"], lead)?
-        || !member(&f["workerSession"], worker)?
+        || !member(&f["leadSession"], lead, true)?
+        || !member(&f["workerSession"], worker, false)?
     {
         return Err(invalid());
     }
@@ -68,7 +76,7 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
         "observerTimeoutMs":f.get("observerMs").cloned().unwrap_or_else(||1000.into()),
         "store":f["memory"]==true || f["board"]==true, "memory":f["memory"],
         "collaboration":f["collaboration"], "access":access, "progress":enabled,
-        "mail":if f["surface"]=="legacy" {"message"} else {"send"},
+        "mail":"message",
         "lead":0,"delivery":"quiet","followup":"wakeup","emptyCatalog":"[]","emptyView":"[]",
         "hooks":crate::team::host_ports::hook_layers(f["commonHooks"]==true),
         "leadLayers":["options","hooks","registry"],

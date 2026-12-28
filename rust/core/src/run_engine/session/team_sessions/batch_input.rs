@@ -89,13 +89,12 @@ impl Item {
         }
         let item_id = match task.remove("item_id") {
             None => None,
-            Some(Value::String(id)) if !js_trim(&id).is_empty() && crate::js_json_utf16::text_size(&id).1 <= 128 => {
-                Some(id)
+            Some(Value::String(id)) if crate::js_json_utf16::text_size(&id).1 > 128 => {
+                return Err(Invalid::Item("item_id exceeds the 128-byte limit".into()));
             }
+            Some(Value::String(id)) if !js_trim(&id).is_empty() => Some(id),
             _ => {
-                return Err(Invalid::Item(
-                    "item_id must be a non-empty string of at most 128 bytes".into(),
-                ));
+                return Err(Invalid::Item("item_id must be a non-empty string".into()));
             }
         };
         let request = SpawnRequest::model(Value::Object(task)).map_err(Invalid::Item)?;

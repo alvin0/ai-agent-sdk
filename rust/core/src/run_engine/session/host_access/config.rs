@@ -29,8 +29,6 @@ pub(in crate::run_engine::session) struct Profile {
     disabled: bool,
     observation: bool,
     noop: bool,
-    #[serde(default)]
-    around: Vec<bool>,
     retained: bool,
     native: usize,
     role: Option<String>,
@@ -57,7 +55,7 @@ struct RunLimits {
 }
 
 impl RunLimits {
-    fn resolve(&self, profile: &Profile) -> Value {
+    fn resolve(&self, profile: &Profile, lead: bool) -> Value {
         let mut result = serde_json::Map::new();
         result.insert("maxParallel".into(), self.parallel.unwrap_or(8).into());
         result.insert("useToolScheduler".into(), Value::Bool(true));
@@ -66,7 +64,10 @@ impl RunLimits {
             Value::Bool(self.spill && self.overflow.as_deref() != Some("truncate")),
         );
         if profile.mode != "basic" {
-            result.insert("finalizeSteps".into(), self.finalize.unwrap_or(2).into());
+            result.insert(
+                "finalizeSteps".into(),
+                self.finalize.unwrap_or(if lead { 0 } else { 2 }).into(),
+            );
         }
         for (key, value) in [
             ("maxTurns", &profile.turns),
@@ -114,7 +115,6 @@ pub(in crate::run_engine::session) struct Resolved<'a> {
     refresh: &'static str,
     retained: bool,
     observed: bool,
-    around: bool,
     has_native_tools: bool,
     worker: Option<Value>,
     instruction_id: Option<&'a String>,
@@ -143,10 +143,16 @@ impl Profile {
         let broker = self.mode != "basic" && self.broker;
         let mut bindings = self.bindings(broker);
         bindings.instructions = "team";
+        let skills = self.skills > 0 || self.added_skills.unwrap_or_default() > 0;
         if self.additional && !self.registry_array {
             bindings.program_source = "managed";
         }
-        json!({"bindings":bindings,"catalog":"effective","worker":null,"notification":null,
+        let mut keys = json!(bindings);
+        if skills && let Some(tail) = keys.get_mut("trailingSchemas") {
+            *tail =
+                json!({"after":bindings.trailing_schemas, "skills":crate::skill::tool_names::SKILL_TOOL_NAMES.len()});
+        }
+        json!({"bindings":keys,"catalog":"effective","worker":null,"notification":null,
           "system":super::System{team:true,supplied:false,managed:true,skills:true,forced:false}.resolve()})
     }
     fn bindings(&self, broker: bool) -> Bindings {
@@ -160,9 +166,12 @@ impl Profile {
             program_source: registry,
 
             stream_identity: if self.trace { "provided" } else { "fresh" },
-            trailing_schemas: self
-                .native
-                .saturating_add(usize::from(self.mode != "basic") + usize::from(broker)),
+            trailing_schemas: self.native.saturating_add(
+                usize::from(self.mode != "basic")
+                    + usize::from(broker)
+                    + usize::from(self.limits.spill)
+                    + usize::from(self.code),
+            ),
         }
     }
 
@@ -188,6 +197,10 @@ impl Profile {
     }
 
     pub(in crate::run_engine::session) fn resolve(&self) -> Resolved<'_> {
+        self.resolve_for(false)
+    }
+
+    pub(super) fn resolve_for(&self, lead: bool) -> Resolved<'_> {
         let broker = self.mode != "basic" && self.broker;
         let skills = self.skills > 0 || self.added_skills.unwrap_or_default() > 0;
         let catalog = if self.code || self.session_code || self.team || skills || (self.additional && !self.array) {
@@ -200,7 +213,7 @@ impl Profile {
         let forced = self.turns != "auto" || self.calls != "auto";
         Resolved {
             bindings: self.bindings(broker),
-            execution: self.limits.resolve(self),
+            execution: self.limits.resolve(self, lead),
             system: super::System {
                 team: self.team,
                 supplied: false,
@@ -229,7 +242,6 @@ impl Profile {
             refresh: if forced { "forced" } else { "render" },
             retained: self.retained,
             observed: self.observation && !self.noop,
-            around: self.around.contains(&true),
             has_native_tools: self.native > 0,
             worker: self.worker(),
             instruction_id: (self.instructions > 0).then_some(&self.agent),
@@ -271,7 +283,8 @@ pub(super) struct Attached {
 impl Attachment {
     pub(super) fn resolve(&self) -> Attached {
         let shared_memory = self.memory_instance && self.memory_identity;
-        let memory = self.memory || self.memory_exposed;
+        // The session took the objective of a supplied history when it was created.
+        let memory = self.memory || self.memory_exposed || self.history;
         let history =
             leases::history_attachment([self.shared_history, self.history_exposed, self.history, self.retention]);
         let source = |shared: bool, exposed: bool| match (self.restored, shared, exposed) {

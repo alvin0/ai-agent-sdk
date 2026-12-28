@@ -28,7 +28,10 @@ it("observes the same chunk before delivery and fences demand at the supplied li
     },
   }, chunk => calls.push("observed", chunk))
   const receipt = await cursor.pull(1, false, chunk => calls.push("delivered", chunk))
-  expect(receipt.chunks[0]).toBe(first)
+  expect(receipt.chunks[0]).toStrictEqual(first)
+  expect(receipt.chunks[0]).not.toBe(first)
+  expect(calls[2]).toBe(first)
+  expect(calls[4]).toBe(first)
   expect(calls).toEqual([1, "observed", first, "delivered", first])
   expect((await cursor.pull(1, false)).error?.reason).toBe(failure)
   expect(calls).toEqual([1, "observed", first, "delivered", first, 2])
@@ -74,7 +77,8 @@ it("reads the chunk for observation before reading it again for the batch", asyn
   }, chunk => { expect(chunk).toBe(first); log.push("observe") })
   const reply = await cursor.pull(1, false, chunk => { expect(chunk).toBe(first); log.push("publish") })
   expect(log).toEqual(["done", "value", "observe", "publish", "value"])
-  expect(reply.chunks[0]).toBe(second)
+  expect(reply.chunks[0]).toStrictEqual(second)
+  expect(reply.chunks[0]).not.toBe(second)
 })
 
 it("rejects observation failures by identity and never reads the chunk again", async () => {

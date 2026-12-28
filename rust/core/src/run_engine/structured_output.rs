@@ -52,12 +52,12 @@ impl ModelStage {
     }
 
     pub(super) fn failure(self, has_tool_calls: bool, valid: bool) -> Option<ModelFailure> {
-        if self != Self::Final {
+        if !matches!(self, Self::Final | Self::ForcedFinal) {
             return None;
         }
         if has_tool_calls {
             return Some(ModelFailure::local(
-                "INVALID_TOOL_CALL",
+                ModelFailure::DISABLED_CALL,
                 "model emitted a host tool call during the final output phase".into(),
             ));
         }
@@ -80,6 +80,7 @@ impl AgentRun {
 
     pub(super) fn finish_structured_process(&mut self, step: &mut Step) -> Result<(), Fault> {
         self.model_stage = ModelStage::Final;
+        self.budget.retried_empty = false;
         // A reminder asks the model to use its tools well. This request has none.
         self.pending_token_reminder = None;
         let message = self.message(
@@ -94,6 +95,6 @@ impl AgentRun {
             message: message.clone(),
         });
         self.history.push(message);
-        self.next_request(step, false)
+        self.next_request(step, true)
     }
 }

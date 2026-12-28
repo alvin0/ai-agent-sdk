@@ -12,6 +12,7 @@ pub(super) enum Exit<'a> {
     TypeError { message: &'a str },
     RangeError { message: &'a str },
     Rethrow { error: u32 },
+    Stopped { message: &'a str },
 }
 
 impl<'a> Exit<'a> {
@@ -24,9 +25,9 @@ impl<'a> Exit<'a> {
             Some(TerminalFault::InvalidReply { message }) => Self::TypeError { message },
             Some(TerminalFault::HistoryLimit { message }) => Self::RangeError { message },
             Some(TerminalFault::HostFailure { error }) => Self::Rethrow { error },
+            Some(TerminalFault::LifecycleStopped { message }) => Self::Stopped { message },
             Some(
                 TerminalFault::EventBufferOverflow
-                | TerminalFault::LifecycleStopped { .. }
                 | TerminalFault::LedgerLimit { .. }
                 | TerminalFault::AuditUnavailable
                 | TerminalFault::RuntimeAborted

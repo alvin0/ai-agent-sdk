@@ -82,6 +82,7 @@ impl JsonSession {
                 let visible = self.log.messages().cloned().collect::<Vec<_>>();
                 active.committed_messages = visible.len();
                 drop(active.run.history.splice(..position, visible));
+                active.run.hide_calls(self.log.hidden_calls());
                 active.run.refresh_context_history();
             } else {
                 active.committed_messages = position.saturating_add(added.len());

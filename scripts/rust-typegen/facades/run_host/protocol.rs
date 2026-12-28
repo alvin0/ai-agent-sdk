@@ -94,6 +94,18 @@ pub(super) const OPERATIONS: &[Operation] = &[
         delivery: Immediate,
     },
     Operation {
+        name: "finalPrompt",
+        inputs: &[("text", "string"), ("reason", "unknown")],
+        receipt: "finalPrompted",
+        delivery: Immediate,
+    },
+    Operation {
+        name: "finalConfirmed",
+        inputs: &[],
+        receipt: "finalConfirmed",
+        delivery: Immediate,
+    },
+    Operation {
         name: "closeModel",
         inputs: &[
             ("abortMessage", "string"),
@@ -130,6 +142,7 @@ pub(super) const OPERATIONS: &[Operation] = &[
             ("policies", "number[]"),
             ("result", "ToolExecutionResult"),
             ("hook?", "Wave"),
+            ("cut?", "true"),
         ],
         receipt: "toolAfter",
         delivery: Immediate,
@@ -141,6 +154,12 @@ pub(super) const OPERATIONS: &[Operation] = &[
             ("request", "UserInputRequest"),
             ("timeoutMs?", "number"),
         ],
+        receipt: "userInputOpened",
+        delivery: Immediate,
+    },
+    Operation {
+        name: "userInputWait",
+        inputs: &[("slot", "number")],
         receipt: "userInputSettled",
         delivery: Awaited,
     },
@@ -178,7 +197,7 @@ pub(super) const OPERATIONS: &[Operation] = &[
             ("step", "number"),
             ("turn", "number"),
             ("deadline?", "ToolDeadline"),
-            ("around?", "{ action: AroundEffect; fresh: boolean }"),
+            ("around?", "number[]"),
             (
                 "action",
                 "import('./host-executor.ts').WireAction<'around' | 'launch', [ProgramAttachment?], StartedReceipt>",
@@ -188,14 +207,8 @@ pub(super) const OPERATIONS: &[Operation] = &[
         delivery: Immediate,
     },
     Operation {
-        name: "continueAround",
-        inputs: &[("actions", "AroundEffect[]")],
-        receipt: "aroundReceived",
-        delivery: Immediate,
-    },
-    Operation {
         name: "settleTools",
-        inputs: &[("slots", "number[]")],
+        inputs: &[("slots", "number[]"), ("cut?", "true")],
         receipt: "toolsSettled",
         delivery: Immediate,
     },
@@ -246,6 +259,12 @@ pub(super) const OPERATIONS: &[Operation] = &[
         delivery: Awaited,
     },
     Operation {
+        name: "listen",
+        inputs: &[],
+        receipt: "listened",
+        delivery: Awaited,
+    },
+    Operation {
         name: "executeTool",
         inputs: &[
             ("slot", "number"),
@@ -264,75 +283,8 @@ pub(super) const OPERATIONS: &[Operation] = &[
         delivery: Immediate,
     },
 ];
-pub(super) const RECEIPTS: &[(&str, super::Fields)] = &[
-    (
-        "toolSourcesPrepared",
-        &[(
-            "snapshot",
-            "{ tools: ReturnType<typeof toolRegistrations>; references: ToolSourceRunSnapshot['references']; requestLimit?: ReturnType<typeof modelRequestLimit> }",
-        )],
-    ),
-    (
-        "modelCatalogCaptured",
-        &[(
-            "snapshot",
-            "{ paired?: boolean; tools: ReturnType<typeof toolRegistrations>; requestLimit?: ReturnType<typeof modelRequestLimit>; programFacts?: ReturnType<typeof programToolFacts>; catalogRef?: { version: number; generations: number[] }; programRequestWidth?: ReturnType<typeof programRequestWidths>['programRequestWidth'] }",
-        )],
-    ),
-    (
-        "modelInputResolved",
-        &[
-            ("model", "string"),
-            ("modalities", "readonly ModelModality[] | undefined"),
-        ],
-    ),
-    ("programContextsResolved", &[("replies", "ContextSectionReply[]")]),
-    ("contextResolved", &[("reply", "ContextSectionReply")]),
-    ("maintenanceComplete", &[("failed", "boolean")]),
-    ("outputValidated", &[("valid", "boolean")]),
-    ("checkpointModel", &[("failure?", "string")]),
-    ("toolDeadline", &[]),
-    ("toolPrepared", &[("preparation", "ToolPreparation")]),
-    ("toolPolicy", &[("receipts", "PolicyReceipt[]")]),
-    ("toolAfter", &[("review", "Review"), ("hook?", "LifecycleReceipt")]),
-    ("userInputSettled", &[("answer", "UserInputReceipt")]),
-    ("toolErrorRendered", &[("text?", "string | undefined")]),
-    (
-        "toolOutputSpilled",
-        &[(
-            "record?",
-            "{ noticeBytes: string; retrieval: string | null; locator: string | null; bytes: number | null } | undefined",
-        )],
-    ),
-    ("toolCheckpoint", &[("failure?", "string")]),
-    ("toolStarted", &[]),
-    ("lifecycleAdmission", &[("reply", "LifecycleReceipt")]),
-    ("aroundReceived", &[("receipts", "AroundReceipt[]")]),
-    (
-        "stepDecision",
-        &[
-            ("decision", "StepDecision | null"),
-            ("events", "AgentMaintenanceEvent[]"),
-        ],
-    ),
-    (
-        "retryDecision",
-        &[("decision", "'retry' | 'fail'"), ("events", "AgentMaintenanceEvent[]")],
-    ),
-    ("hookComplete", &[("hook?", "LifecycleReceipt")]),
-    ("terminalRecovered", &[("formatted", "string | null")]),
-    ("terminalDecision", &[("decision", "TurnEndDecision | null")]),
-    ("toolsSettled", &[("results", "ToolSettlement[]")]),
-    ("tool", &[("result", "ToolReply")]),
-    (
-        "failure",
-        &[
-            ("error", "number"),
-            ("diagnostic", "FailureDiagnostic"),
-            ("callId?", "string"),
-        ],
-    ),
-];
+mod receipts;
+pub(super) use receipts::RECEIPTS;
 
 pub(super) fn imports(m: &mut Module) {
     m.import("import type", &["toolRegistrations"], "./run-registrations.ts");
@@ -383,11 +335,6 @@ pub(super) fn imports(m: &mut Module) {
         "../../agent/tool/definition.ts",
     );
     m.import("import type", &["ToolErrorModelInput"], "../../agent/tool/errors.ts");
-    m.import(
-        "import type",
-        &["AroundEffect", "AroundReceipt"],
-        "./run-tool-around.ts",
-    );
     m.import("import type", &["LifecycleAdmission"], "./run-lifecycle-admission.ts");
     m.import(
         "import type",
@@ -416,4 +363,5 @@ pub(super) fn imports(m: &mut Module) {
         &["ModelClosed", "ModelCompletion"],
         "./run-engine-model.ts",
     );
+    m.line("type Fault = RequestErrorContext['failure']");
 }

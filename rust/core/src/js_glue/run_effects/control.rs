@@ -12,7 +12,15 @@ pub(super) fn perform<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             if !js.truthy(&cancel) {
                 return Err(js.error("Error", "Missing team cancellation capability"));
             }
-            js.invoke(&cancel, &host, &[js.get_static(&get("command")?, "target")?])
+            js.invoke(
+                &cancel,
+                &host,
+                &[
+                    js.get_static(&get("command")?, "target")?,
+                    js.undefined(),
+                    js.boolean(true),
+                ],
+            )
         }
         Some("preparing") => {
             let prepare = js.get_static(&host, "prepare")?;

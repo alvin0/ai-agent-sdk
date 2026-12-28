@@ -798,7 +798,7 @@ pub(super) fn managed_lead(module: &mut Module) {
                 "'guard'",
             ),
             instance("wake", &[], "void", "wake", "'guard'"),
-            guard("dispose", "void", "optionalCall", &["'free'"]),
+            guard("dispose", "void", "disposeGuard", &[]),
         ],
     );
     let lead = Surface::new(

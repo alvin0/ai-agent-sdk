@@ -36,54 +36,119 @@ export function performWire<T = unknown>(action: WireAction<PropertyKey>, ports:
   }
 }
 
-/** A producer may resume only after the consumer has advanced past its
- * last yield. Return acknowledges abandonment. Throw preserves the reason. */
-export function pullBatches<T>(
-  run: (emit: (batch: readonly T[]) => Promise<boolean>) => Promise<void>): AsyncIterable<T> {
+export type EventHandoff = boolean | number | Promise<void> | { until?: string; turns: number }
+type HandOff<T> = { batch: readonly T[]; controller: AbortController; defer: EventHandoff; reason: string }
+
+/** The producer may fill the next slot once its last event has been taken. */
+function eventSlot<T>() {
+  let ready = deferred<HandOff<T> | undefined>()
+  let ack = deferred<boolean>()
+  let closed = false
+  function advance(defer: boolean) {
+    ready = deferred<HandOff<T> | undefined>()
+    const previous = ack
+    // Let the async generator deliver the event before waking the producer.
+    const delivered = Promise.resolve().then(() => Promise.resolve())
+    // A direct turn also lets an immediate return withdraw the acknowledgement.
+    if (defer) void delivered.then(() => Promise.resolve()).then(() => previous.resolve(!closed))
+    else void delivered.then(() => previous.resolve(true))
+    ack = deferred<boolean>()
+  }
+  function emit(batch: readonly T[], controller: AbortController, defer: EventHandoff, reason: string) {
+    if (closed) return Promise.resolve(false)
+    ready.resolve({ batch, controller, defer, reason })
+    return ack.promise
+  }
+  return {
+    emit, advance, take: () => ready.promise,
+    end() { ready.resolve(undefined) },
+    fail(error: unknown) {
+      if (closed) return
+      void ready.promise.catch(() => undefined)
+      ready.reject(error)
+    },
+    close() { closed = true; ack.resolve(false) },
+  }
+}
+
+// Let the model producer make progress without blocking the reader on I/O.
+async function handoff(turns: number) {
+  for (let turn = 0; turn < turns; turn++) await undefined
+}
+
+// Once step-start reaches the consumer, slow streams can read ahead again.
+async function forward(boundary: Exclude<EventHandoff, boolean>) {
+  if (boundary instanceof Promise) return boundary
+  await handoff(typeof boundary === "number" ? boundary : boundary.turns)
+  if (typeof boundary === "object") delete boundary.until
+}
+
+function batches<T>(
+  run: (emit: ReturnType<typeof eventSlot<T>>["emit"]) => Promise<void>): AsyncIterable<T> {
   return {
     async *[Symbol.asyncIterator]() {
-      let ready = deferred<readonly T[] | undefined>()
-      let ack = deferred<boolean>()
-      const task = run(batch => {
-        ready.resolve(batch)
-        return ack.promise
-      })
-      void task.then(() => ready.resolve(undefined), error => ready.reject(error))
-      for (;;) {
-        const batch = await ready.promise
-        if (!batch) return
-        let complete = false
-        try {
-          for (const event of batch) yield event
-          complete = true
-        } catch (error) {
-          ack.reject(error)
-          throw error
-        } finally {
-          if (!complete) {
-            ack.resolve(false)
-            await task
+      const slot = eventSlot<T>()
+      const task = run(slot.emit)
+      void task.then(slot.end, slot.fail)
+      let current: HandOff<T> | undefined
+      try {
+        while ((current = await slot.take())) {
+          let remaining = current.batch.length
+          for (const event of current.batch) {
+            if (--remaining === 0) slot.advance(current.defer === true)
+            if (!remaining && typeof current.defer !== "boolean") await forward(current.defer)
+            yield event
           }
         }
-        ready = deferred<readonly T[] | undefined>()
-        ack.resolve(true)
-        ack = deferred<boolean>()
+      } finally {
+        slot.close()
+        if (current) {
+          if (!current.defer) await Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve())
+          current.controller.abort(new Error(current.reason))
+          await task
+        }
       }
     },
   }
 }
-/** Preserve the separate adoption points for a read and its publication. */
-export function joinHost<K, V, R>(keys: Iterable<K>, source: object, owner: object,
-  take: (source: object, key: K) => V | Promise<V>,
-  publish: (owner: object, key: K, value: V) => void | Promise<void>, result: R) {
-  const iterator = keys[Symbol.iterator]()
-  function advance(): R | Promise<R> {
-    for (let item = iterator.next(); !item.done; item = iterator.next()) {
-      const key = item.value
-      const pending = resumeHost(take(source, key), value => publish(owner, key, value))
-      if (pending) return pending.then(advance)
-    }
-    return result
+
+export function pullBatches<T>(
+  run: (emit: ReturnType<typeof eventSlot<T>>["emit"]) => Promise<void>): AsyncIterable<T> {
+  return {
+    [Symbol.asyncIterator]() {
+      const iterator = batches(run)[Symbol.asyncIterator]()
+      let pending: Promise<IteratorResult<T>> | undefined
+      function next() {
+        const reading = iterator.next()
+        pending = reading
+        function done() { if (pending === reading) pending = undefined }
+        void reading.then(done, done)
+        return reading
+      }
+      // Node can destroy a Readable before its pending next() settles.
+      async function interrupt(error: unknown) {
+        if (pending) {
+          await pending.catch(() => undefined)
+          await handoff(1)
+        }
+        return iterator.throw!(error)
+      }
+      // Preserve generator call order during the handoff before iterator.throw().
+      type Read = Promise<IteratorResult<T>>
+      let closing: Read | undefined
+      function enqueue(call: () => Read): Read {
+        if (!closing) return call()
+        closing = closing.then(call, call)
+        return closing
+      }
+      return {
+        next: () => enqueue(next),
+        return: value => enqueue(() => iterator.return!(value)),
+        throw(error) {
+          closing = enqueue(() => interrupt(error))
+          return closing
+        },
+      }
+    },
   }
-  return advance()
 }

@@ -11,3 +11,11 @@ export function linkedMemory(port: SessionMemoryPort, closed: () => AgentMemory 
   return effectReceipt("linkedMemory",
     { port, closed, memory, initialItems, host: { AgentMemory, parseFrozen, runStamp } })
 }
+
+const memoryMethods = [
+  "render", "items", "captureOriginalObjective", "rewriteCapturedObjective", "remember", "forget", "snapshot",
+] as const
+
+export function callerMemory(owner: unknown) {
+  return owner instanceof AgentMemory && memoryMethods.some(key => owner[key] !== AgentMemory.prototype[key])
+}

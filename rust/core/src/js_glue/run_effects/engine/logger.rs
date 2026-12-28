@@ -4,20 +4,7 @@ use super::{Args, Js, JsResult, Run};
 
 impl<J: Js> Run<J> {
     pub(super) fn setup_logger(&self) -> JsResult<J, ()> {
-        let j = self.js;
-        let [trace, span, run, conversation, session] = j.read_slots(
-            &self.parent("direct")?,
-            ["traceId", "parentSpanId", "runId", "conversationId", "conversationId"],
-        )?;
-        let correlation = j.record_static(&[
-            ("traceId", trace),
-            ("spanId", span),
-            ("parentSpanId", j.null()),
-            ("runId", run),
-            ("conversationId", conversation),
-            ("sessionId", session),
-        ])?;
-        self.attach_logger(correlation)
+        self.attach_logger(root_correlation(self.js, &self.parent("direct")?)?)
     }
     fn attach_logger(&self, correlation: J::Value) -> JsResult<J, ()> {
         let j = self.js;
@@ -32,6 +19,18 @@ impl<J: Js> Run<J> {
         }
         Ok(())
     }
+    /// Tell the log of the run which hooks of the application failed.
+    pub(super) fn warn_hooks(&self, [failures, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let logger = self.opt("logContext", "logger")?;
+        if !j.is_undefined(&logger) {
+            crate::js_glue::iterable::for_each(j, &failures, |failure| {
+                let text = j.string("Lifecycle hook failed");
+                j.call_static(&logger, "warn", &[text, failure]).map(drop)
+            })?;
+        }
+        Ok(j.undefined())
+    }
     pub(super) fn bind_run_logger(&self, [correlation, ..]: Args<J>) -> JsResult<J> {
         self.attach_logger(correlation)?;
         Ok(self.js.undefined())
@@ -44,4 +43,19 @@ impl<J: Js> Run<J> {
                 .record_static(&[("logger", self.field("logContext", "logger")?)])
         }
     }
+}
+
+pub(in crate::js_glue) fn root_correlation<J: Js>(j: J, direct: &J::Value) -> JsResult<J> {
+    let [trace, span, run, conversation, session] = j.read_slots(
+        direct,
+        ["traceId", "parentSpanId", "runId", "conversationId", "conversationId"],
+    )?;
+    j.record_static(&[
+        ("traceId", trace),
+        ("spanId", span),
+        ("parentSpanId", j.null()),
+        ("runId", run),
+        ("conversationId", conversation),
+        ("sessionId", session),
+    ])
 }

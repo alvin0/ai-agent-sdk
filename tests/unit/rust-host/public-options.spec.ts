@@ -168,12 +168,21 @@ describe("lists of a caller", () => {
     return names
   }
 
-  it("reports a refused run without a code of the binding", async () => {
-    const session = agent.createSession({ registry: new ModelRegistry(), trace: { traceId: "" } } as never)
-    const failure: unknown = await session.run("Go.").then(() => undefined, (error: unknown) => error)
-    expect(failure).toBeInstanceOf(Error)
-    expect(failure).toHaveProperty("message", "Agent run engine: InvalidConfig")
-    expect(failure).not.toHaveProperty("code")
+  it.each([
+    [{ traceId: "" }, "", null], [{ traceId: "mine", parentSpanId: "parent" }, "mine", "parent"],
+    [{ traceId: null }, expect.stringMatching(/^[0-9a-f]{32}$/), null], [{ traceId: "mine", parentSpanId: null }, "mine", null],
+  ])("runs with the trace %j", async (trace, traceId, parentSpanId) => {
+    const registry = new ModelRegistry()
+    registry.registerAdapter(["fixture"], new class extends ModelAdapter {
+      override async *stream(): AsyncGenerator<StreamChunk> {
+        yield { type: "text-delta", index: 0, text: "Done" }
+        yield { type: "finish", reason: { kind: "stop" } }
+      }
+    }())
+    const session = agent.createSession({ registry, trace } as never)
+    const traces: unknown[] = []
+    await session.run("Go.", { onEvent(event) { if (event.type === "span-start") traces.push(event.trace) } })
+    expect(traces[0]).toMatchObject({ traceId, parentSpanId })
     await session.close()
   })
 

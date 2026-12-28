@@ -26,7 +26,7 @@ fn resolves_in_order_and_only_replaces_a_changed_revision() -> Result<(), Fault>
         .ok_or(Fault::CompletionOrder)?;
     assert_eq!(written.prior, None);
     assert_eq!(wave.request(1)?.ok_or(Fault::CompletionOrder)?.section, 1);
-    assert!(wave.accept(Reply::Unchanged, String::new)?.is_none());
+    assert!(wave.accept(Reply::Unchanged { failure: None }, String::new)?.is_none());
     assert!(wave.request(1)?.is_none());
 
     wave.restart();

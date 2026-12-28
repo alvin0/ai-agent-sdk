@@ -139,3 +139,13 @@ export function kindOf(value) {
     default: return 7
   }
 }
+
+const applyThen = Reflect.apply
+const promiseThen = Promise.prototype.then
+
+export function observeSettlement(promise, continuation) {
+  applyThen(promiseThen, promise, [
+    value => continuation.settle(false, value),
+    reason => continuation.settle(true, reason),
+  ])
+}

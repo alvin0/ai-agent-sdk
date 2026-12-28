@@ -40,6 +40,11 @@ fn render<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
     finish(js, state, value, fields)
 }
 
+fn object_meta<J: Js>(js: J, meta: Option<&J::Value>) -> JsResult<J, bool> {
+    let Some(meta) = meta else { return Ok(false) };
+    Ok(js.type_of(meta) == Type::Object && !js.is_array(meta)?)
+}
+
 fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, args]: [J::Value; 4]) -> JsResult<J> {
     if !js.nullish(&expired) && js.equal(&js.invoke(&expired, &js.undefined(), &[])?, &js.boolean(true)) {
         let detail = js.record_static(&[
@@ -48,16 +53,17 @@ fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, 
         ])?;
         return js.record_static(&[("error", detail)]);
     }
-    let facts = if js.is_undefined(&value) {
-        0
-    } else {
-        descriptor_facts(js, &host, &value)?
-    };
+    let facts = value_facts(js, &host, &value)?;
     if facts != 0 {
-        return js.record_static(&[
+        let result = js.record_static(&[
             ("facts", js.number(f64::from(facts))),
-            ("uncapturedTool", js.call_static(&host, "name", &[tool])?),
-        ]);
+            (
+                "uncapturedTool",
+                js.call_static(&host, "name", std::slice::from_ref(&tool))?,
+            ),
+        ])?;
+        prepare::failure_metadata(js, &host, (&tool, args), &result)?;
+        return Ok(result);
     }
     // run-engine-tools.ts port.render samples concludesTurn before the render hook.
     let omit = js.get_static(&tool, "omitResultValue")?;
@@ -69,14 +75,18 @@ fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, 
     let pair = [value, args];
     let hooks = || {
         let content = js.call_present(&tool, ("render", "tool.render"), &pair)?;
-        let meta = js.opt_call_labeled(&tool, ("meta", "tool.meta"), &pair)?;
-        Ok((content, meta))
+        let meta = js.call_present(&tool, ("meta", "tool.meta"), &pair)?;
+        let object = object_meta(js, meta.as_ref())?;
+        Ok((content, meta.unwrap_or_else(|| js.undefined()), object))
     };
     match hooks() {
-        Ok((content, meta)) => match reply::authored(js, &host, &meta, content) {
+        Ok((content, meta, object)) => match reply::authored(js, &host, &meta, content) {
             Ok(content) => {
                 js.write_slot(&result, "content", &content)?;
                 js.write_slot(&result, "meta", &meta)?;
+                if object {
+                    js.set_static(&result, "objectMeta", &js.boolean(true))?;
+                }
             }
             Err(error) => reply::unshared(js, (&host, &result), meta, error)?,
         },
@@ -180,4 +190,12 @@ fn adopt<J: Js>(js: J, state: &J::Value, value: J::Value) -> JsResult<J> {
             bind_shared(js, "body-fail", state, fail)?,
         ],
     )
+}
+
+fn value_facts<J: Js>(js: J, host: &J::Value, value: &J::Value) -> JsResult<J, u32> {
+    if js.is_undefined(value) {
+        Ok(0)
+    } else {
+        descriptor_facts(js, host, value)
+    }
 }

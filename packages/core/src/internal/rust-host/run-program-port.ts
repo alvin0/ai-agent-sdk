@@ -27,7 +27,6 @@ export interface ProgramCapabilities extends ChildCapabilities {
   wait(waiting: boolean): void
   observe(notify: (waiting: boolean) => void): void
   plainArguments(name: string, tool: number): boolean
-  releaseAround(): void
   sourceGeneration(name: string): Generation | undefined
   error(id: number): unknown
   rememberError(error: unknown): number

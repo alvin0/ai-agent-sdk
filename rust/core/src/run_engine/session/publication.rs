@@ -1,18 +1,20 @@
 //! Publish one ordered batch after committing the journal transaction.
+mod admission;
 mod effects;
 mod operations;
 mod turn;
 use super::{
     Active, JsonSession, Stamp, TurnOutcome,
     history::commit_history,
-    response::{self, Response, TerminalFault, response},
+    response::{self, Response, TerminalFault, public_outcome, response},
 };
 use crate::run_engine::{
     Effect, Event, Fault, Reason, Step,
     event_queue::{Admission, Delivery, EncodedEvents},
     history_log::Snapshot,
+    lifecycle_hooks::handled::Warning as HookFailure,
     observation::{Action, ProviderContext, SpanHandle},
-    session_stream::{EventBatch, Facts as SpanFacts},
+    session_stream::{EventBatch, Facts as SpanFacts, TurnEnd},
     wire::WireFault,
 };
 use effects::{Effects, model_messages};
@@ -30,8 +32,9 @@ pub(super) struct Publication<'a> {
         skip_serializing_if = "<[crate::run_engine::SlotId]>::is_empty"
     )]
     retire_tool_timers: &'a [crate::run_engine::SlotId],
-    #[serde(rename = "detachedAround", skip_serializing_if = "Option::is_none")]
-    detached_around: Option<&'a crate::run_engine::around_detached::Ticket>,
+    /// Hooks of the application that failed. The log of the run tells them.
+    #[serde(rename = "hookFailures", skip_serializing_if = "Vec::is_empty")]
+    hook_failures: Vec<HookFailure>,
     #[serde(rename = "modelWaitMs", skip_serializing_if = "Option::is_none")]
     model_wait_ms: Option<f64>,
     #[serde(rename = "hookTiming", skip_serializing_if = "Option::is_none")]
@@ -40,6 +43,8 @@ pub(super) struct Publication<'a> {
     finalizing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<TerminalFault<'a>>,
+    #[serde(rename = "hookAborted", skip_serializing_if = "std::ops::Not::not")]
+    hook_aborted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     response: Option<Response<'a>>,
     #[serde(rename = "turnExit", skip_serializing_if = "Option::is_none")]
@@ -52,6 +57,11 @@ pub(super) struct Publication<'a> {
     turn_outcome: Option<TurnOutcome<'a>>,
     #[serde(rename = "eventsReady", skip_serializing_if = "std::ops::Not::not")]
     events_ready: bool,
+    /// Somebody reads the events and may react to them before the work of this step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    heard: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notification: Option<&'static str>,
     #[serde(skip)]
     events: Option<EncodedEvents>,
     #[serde(skip)]
@@ -79,66 +89,15 @@ pub(super) struct Publication<'a> {
 }
 
 #[derive(Serialize)]
-struct AdmissionFailure {
-    report: serde_json::Value,
-    code: &'static str,
-    message: String,
-}
-
-impl<'a> Publication<'a> {
-    pub(super) fn admission(effects: &'a [Effect]) -> Self {
-        Self {
-            step: Effects {
-                plan: None,
-                effects,
-                sideband: None,
-            },
-            ..Self::control()
-        }
-    }
-
-    pub(super) fn admission_rejection(code: &'static str, message: String, report: serde_json::Value) -> Self {
-        Self {
-            turn_pull: true,
-            admission_failure: Some(AdmissionFailure { code, message, report }),
-            ..Self::control()
-        }
-    }
-    fn control() -> Self {
-        Self {
-            admission_failure: None,
-            step: Effects {
-                plan: None,
-                effects: &[],
-                sideband: None,
-            },
-            retire_tool_timers: &[],
-            model_tool_slots: None,
-            detached_around: None,
-            model_wait_ms: None,
-            hook_timing: None,
-            finalizing: false,
-            failure: None,
-            response: None,
-            turn_exit: None,
-            turn_pull: false,
-            snapshot: None,
-            turn_outcome: None,
-            events: None,
-            body: None,
-            admission: None,
-            events_ready: false,
-            encoded_history: false,
-            observations: Vec::new(),
-            tool_source_snapshots: None,
-            forget_spans: Vec::new(),
-            provider_scope: None,
-            observation_opening: false,
-            observation_trace_id: None,
-            root_correlation: None,
-            estimate_usage: None,
-        }
-    }
+pub(super) struct AdmissionFailure {
+    pub(super) report: serde_json::Value,
+    pub(super) code: String,
+    pub(super) message: String,
+    /// The caller cut off the run. The host throws the reason.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) aborted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) error: Option<u32>,
 }
 
 mod encode;
@@ -189,9 +148,12 @@ impl JsonSession {
             step: Effects {
                 plan: effects::Plan::select(
                     &step.effects,
-                    turn_outcome
-                        .as_ref()
-                        .is_some_and(|turn| matches!(turn.facts.reason, Reason::Aborted)),
+                    (
+                        turn_outcome
+                            .as_ref()
+                            .is_some_and(|turn| matches!(turn.facts.reason, Reason::Aborted)),
+                        self.active.as_ref().is_some_and(|run| run.run.cuts_off()),
+                    ),
                     self.active.as_ref().and_then(|run| run.model_host.as_ref()),
                 ),
                 effects: &step.effects,
@@ -199,7 +161,6 @@ impl JsonSession {
             },
             retire_tool_timers: &step.retire_tool_timers,
             model_tool_slots: step.model_tool_slots.as_deref(),
-            detached_around: step.detached_around.as_ref(),
             model_wait_ms: step.model_wait_ms,
             hook_timing: self
                 .config
@@ -214,6 +175,7 @@ impl JsonSession {
                 .done
                 .as_ref()
                 .and_then(|outcome| TerminalFault::from_reason(&outcome.reason)),
+            hook_aborted: step.done.as_ref().is_some_and(|outcome| outcome.hook_aborted),
             turn_exit: step
                 .done
                 .as_ref()
@@ -237,44 +199,52 @@ impl JsonSession {
     pub(super) fn publish<T>(
         &mut self,
         mut step: Step,
-        (stamp, opening, prior): (Stamp, bool, Delivery),
+        (stamp, prior): (Stamp, Delivery),
         emit: impl FnOnce(Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
-        commit_history(&mut self.log, active, &mut step)?;
+        if !commit_history(&mut self.log, active, &mut step)? {
+            step = active.run.publish_with_notices(step).map_err(WireFault::Run)?;
+        }
+        let binding = self.config.caller_memory.zip(self.memory_policy);
+        let projection = super::caller_memory::project_stores(binding, &self.log, &mut active.run, &mut step.effects);
+        if let Err(fault) = projection {
+            step.events.retain(|event| !matches!(event, Event::StepStart { .. }));
+            super::history::history_fault(&self.log, active, &mut step, fault)?;
+            step = active.run.publish_with_notices(step).map_err(WireFault::Run)?;
+        }
         active.run.history.publish(&mut step.effects);
-        if let Some(ticket) = &mut step.detached_around {
-            self.detached_around.retain(ticket)?;
-        }
-        if let Some(team) = &mut active.team_reporting
-            && step
-                .effects
-                .iter()
-                .any(|effect| matches!(effect, Effect::Model { .. } | Effect::DispatchModel { .. }))
-            && !active.run.config.hooks.checkpoints_model()
-        {
-            team.model_checkpoints += 1;
-        }
+        count_checkpoints(active, &step.effects);
         let events = std::mem::take(&mut step.events);
         let maintenance = std::mem::take(&mut step.maintenance);
         let at = stamp.at.as_str();
         let publish_sources = std::mem::take(&mut active.publish_source_snapshots);
         if step.done.is_none() {
+            response::settle_told_end(active);
+            let started = active.run.opened.events;
             let sent = active.stream.as_ref().map_or(Ok(Delivery::default()), |stream| {
+                let told = active.run.told_end().map(|outcome| public_outcome(active, outcome));
+                let end = active.run.reporting_end().map_or(TurnEnd::Open, TurnEnd::Notice);
+                let mut facts = span_facts(&step, (at, &events));
+                facts.host_failure = facts.host_failure.or_else(|| active.run.reported_failure());
                 stream.send(
                     (&maintenance, &events),
-                    (opening, None),
-                    &span_facts(&step, (at, &events)),
+                    (started, told.as_ref().map_or(end, TurnEnd::Told)),
+                    &facts,
                 )
             });
             match sent {
                 Ok(ready) => {
+                    let failures = active.run.told.take_warnings();
+                    let notification = effects::notification(active, &step.effects, &events);
+                    let heard = effects::unheard(&step.effects, &events, active, notification);
                     let mut packet = self.publication(&step, None, prior.then(ready));
-                    packet.tool_source_snapshots = self
-                        .active
-                        .as_ref()
-                        .filter(|_| publish_sources)
-                        .map(|active| active.tool_source_snapshots.as_slice());
+                    packet.events_ready |= notification.is_some();
+                    packet.notification = notification;
+                    packet.hook_failures = failures;
+                    packet.heard = heard;
+                    let sources = self.active.as_ref().filter(|_| publish_sources);
+                    packet.tool_source_snapshots = sources.map(|a| a.tool_source_snapshots.as_slice());
                     return emit(packet);
                 }
                 Err(WireFault::Run(Fault::EventBufferOverflow)) => {
@@ -294,22 +264,11 @@ impl JsonSession {
         emit: impl FnOnce(Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
         let mut active = self.active.take().ok_or(WireFault::Run(Fault::Finished))?;
-        if let Some(outcome) = &step.done {
-            response::finalize_team_report(&mut active, outcome);
-        }
-        if let Some(observer) = &active.observation {
-            let delivery = observer.delivery();
-            for model in &mut active.model_calls {
-                model.delivery.clone_from(&delivery);
-            }
-        }
+        response::settle_deliveries(&mut active, step.done.as_ref());
+        let failures = active.run.told.take_warnings();
         let encoded = self.publish_terminal((&mut step, &active), (events, &stamp, prior), |mut packet| {
-            if let Some(failure) = active.runtime_memory.failure {
-                let (code, message) = failure.information();
-                packet.failure = Some(TerminalFault::Memory { code, message });
-            } else if active.sealed {
-                packet.failure = Some(TerminalFault::RuntimeAborted);
-            }
+            packet.hook_failures = failures;
+            packet.failure = TerminalFault::of_session(&active).or(packet.failure);
             emit(packet)
         });
         self.retain_lifecycle_work(active.run.lifecycle.take());
@@ -331,10 +290,11 @@ impl JsonSession {
         (events, stamp, prior): (EventBatch<'_>, &Stamp, Delivery),
         emit: impl FnOnce(Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
+        step.marker_reply |= active.run.replied_marker();
         let story = step.done.as_ref().ok_or(WireFault::Run(Fault::Finished))?;
         let terminal = response(active, story, stamp);
         let mut ready = if let Some(stream) = &active.stream {
-            if matches!(story.reason, Reason::EventBufferOverflow | Reason::HistoryLimit { .. }) {
+            if matches!(story.reason, Reason::EventBufferOverflow) {
                 stream.close()?;
                 return emit(self.publication(
                     step,
@@ -348,7 +308,7 @@ impl JsonSession {
             }
             match stream.send(
                 events,
-                (false, Some(&terminal.outcome)),
+                (active.run.opened.events, TurnEnd::Over(&terminal.outcome)),
                 &span_facts(step, (&stamp.at, events.1)),
             ) {
                 Ok(ready) => ready,
@@ -382,17 +342,35 @@ impl JsonSession {
 
 pub(super) fn span_facts<'a>(step: &'a Step, (at, events): (&'a str, &'a [Event])) -> SpanFacts<'a> {
     let assistant = events.iter().rev().find_map(|event| {
-        if let Event::AssistantMessage { message } = event {
+        if let Event::AssistantMessage {
+            message,
+            by_model: true,
+        } = event
+        {
             return Some(message.as_ref());
         }
         None
     });
+    let assistant = assistant.or(step.reply.as_deref());
     SpanFacts {
         at,
+        outside: (step.opening_events, step.closing_events),
         effects: &step.effects,
         model: step.model.as_ref().filter(|_| !step.unvalidated),
         assistant,
         marker_reply: step.marker_reply,
         host_failure: step.host_failure.as_ref(),
+        oversized: step.oversized.as_deref(),
+    }
+}
+
+fn count_checkpoints(active: &mut super::Active, effects: &[Effect]) {
+    if let Some(team) = &mut active.team_reporting
+        && effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Model { .. } | Effect::DispatchModel { .. }))
+        && !active.run.config.hooks.checkpoints_model()
+    {
+        team.model_checkpoints += 1;
     }
 }

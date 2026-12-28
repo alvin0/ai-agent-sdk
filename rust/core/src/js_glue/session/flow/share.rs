@@ -7,18 +7,16 @@ impl<J: Js> Flow<J> {
     /// Return nothing when the application changed the class or its records.
     pub(super) fn shared_memory(&self, memory: &J::Value) -> JsResult<J> {
         let js = self.js;
+        if js.truthy(&self.h("callerMemory", from_ref(memory))?) {
+            return js.record_static(&[("callerMemory", memory.clone())]);
+        }
         let handles = js.get_static(&self.host, "memoryHandles")?;
         let existing = js.call_static(&handles, "get", from_ref(memory))?;
         if !js.is_undefined(&existing) {
             return Ok(existing);
         }
         let field = js.descriptor(memory, &js.string("records"))?;
-        let object = js.global_value("Object")?;
-        let prototype = js.call_static(&object, "getPrototypeOf", from_ref(memory))?;
-        let class = js.get_static(&self.host, "AgentMemory")?;
-        if !js.equal(&prototype, &js.get_static(&class, "prototype")?)
-            || !js.equal(&js.opt_get_static(&field, "writable")?, &js.boolean(true))
-        {
+        if !js.equal(&js.opt_get_static(&field, "writable")?, &js.boolean(true)) {
             return Ok(js.undefined());
         }
         let records = js.get_static(&field, "value")?;
@@ -54,5 +52,47 @@ impl<J: Js> Flow<J> {
         ])?;
         let admitted = self.h("admitEntry", &[entry, js.string("Programs")])?;
         js.get_static(&js.get_static(&admitted, "plan")?, "programs")
+    }
+}
+
+impl<J: Js> Flow<J> {
+    /// Replaced instance methods can call the original. Give that method a
+    /// detached backing store before the next transition borrows the session.
+    pub(super) fn stores(&self, owner: &J::Value, history: J::Value, memory: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let state = self.state(owner)?;
+        let engine = js.get_static(&state, "engine")?;
+        let bound = js.get_static(&engine, "callerStores")?;
+        if js.truthy(&history)
+            && self.flag(&state, "linkedHistory")?
+            && js.is_undefined(&js.opt_get_static(&bound, "0")?)
+        {
+            let options = js.get_static(owner, "options")?;
+            let restored = js.call_static(
+                &js.get_static(&self.host, "History")?,
+                "fromSnapshot",
+                &[
+                    js.call_static(&history, "snapshot", &[])?,
+                    js.get_static(&options, "historyLimits")?,
+                    js.call_static(&history, "imageRetentionPolicy", &[])?,
+                ],
+            )?;
+            js.set_static(&history, "host", &js.get_static(&restored, "host")?)?;
+        }
+        if js.truthy(&memory) && self.flag(&state, "linkedMemory")? && js.is_undefined(&js.opt_get_static(&bound, "1")?)
+        {
+            let limits = js.get_static(&js.get_static(owner, "definition")?, "memory")?;
+            let restored = js.call_static(
+                &js.get_static(&self.host, "AgentMemory")?,
+                "fromSnapshot",
+                &[js.call_static(&memory, "snapshot", &[])?, limits],
+            )?;
+            let records = js.get_static(&restored, "records")?;
+            js.call_static(&records, "rebind", from_ref(&memory))?;
+            js.set_static(&memory, "records", &records)?;
+            js.set_static(&state, "sharedMemory", &js.boolean(true))?;
+        }
+        crate::js_glue::caller_store::extend(js, &engine, history, memory)?;
+        Ok(js.undefined())
     }
 }

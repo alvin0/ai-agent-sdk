@@ -1,7 +1,7 @@
 import { awaitProviderEffect } from "./http-effects.ts"
 import { trackHost } from "./host-executor.ts"
 import { captureManaged, openManaged } from "./run-team-admission.ts"
-import { finishDelivery, sendMail, beginHostWait } from "./run-team-ports.ts"
+import { stageStart, sendMail, beginHostWait } from "./run-team-ports.ts"
 import { membersView, messagesView, workersView, terminalView, timelineView, rejectedSpawnView,
   workerResult } from "./run-team-views.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
@@ -25,19 +25,23 @@ import { progressHost } from "./run-team-progress.ts"
 import { leadSynthesis } from "./run-lead-synthesis.ts"
 import { controlGrants } from "./run-team-grants.ts"
 import { attached } from "./run-team-catalog.ts"
-import { sessionHooks, attachTeamSession, cancelOwnedSession, exposeTeamSessionOptions } from "./run-engine-session.ts"
+import { callerMemory } from "./run-engine-memory.ts"
+import { sessionHooks, attachTeamSession, cancelOwnedSession, hasRun, exposeTeamSessionOptions,
+} from "./run-engine-session.ts"
 import { driveManagedMember } from "./drive-managed-member.ts"
 import { memberHost } from "./run-team-member-effects.ts"
 import { receiverHandles } from "./run-team-receiver.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { waitHost } from "./run-team-waits.ts"
 import { agentPolicy } from "./agent-policy.ts"
+import { callerJournal } from "./run-history-handle.ts"
 import { teamSessionPorts } from "./run-team-sessions.ts"
 
 
 // JS owns the live references, so the collector sees them. Rust fills the slots.
 const teamCollections = () => ({ capabilities: new Map(), controls: new Set(), deliveries: new Set(), holds: new Map(),
-  observers: new Set(), memberEntries: new Map(), closing: new Map(), reserved: new WeakMap() })
+  observers: new Set(), memberEntries: new Map(), closing: new Map(), reserved: new WeakMap(),
+  early: [], sends: [] })
 
 const ownedActions = new WeakMap()
 const reusable = new WeakMap()
@@ -70,11 +74,11 @@ function capabilities() {
     AgentTeam, AgentSdkError, requireRustRuntime, captureManaged, openManaged, driveManagedMember,
     ...receiverHandles(), ownedActions, reusable, managed, queueBindings, agentPolicy, freezePacket, runStamp,
     membersView, workersView, messagesView, terminalView, timelineView, rejectedSpawnView, workerResult,
-    memoryHost, teamObservers, ...memberHost, ...progressHost, leadLayers,
-    ...waitHost, teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, workerLimits, runTraceId,
+    memoryHost, teamObservers, ...memberHost, ...progressHost, leadLayers, ...waitHost, callerJournal, callerMemory,
+    teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, workerLimits, runTraceId,
     controlGrants, attached, leadSynthesis, teamBoard, sessionHooks, exposeTeamSessionOptions,
     ...workerSetupHost(), workerCallScope, workerAdmissionScope, controlScope,
-    endLifecycleEffect, sendMail, finishDelivery, beginHostWait, messageOf, trackHost, cancelOwnedSession,
+    endLifecycleEffect, sendMail, stageStart, beginHostWait, messageOf, trackHost, cancelOwnedSession, hasRun,
     ignore() {},
   }
 }

@@ -23,8 +23,8 @@ export interface ToolCapabilities {
 }
 
 export function beforeState(callback: ToolInterceptor | undefined, cap: ToolCapabilities,
-  { args, review }: { args: number; review: boolean }) {
-  return { callback, cap, current: args, review, finished: false, malformed: false, updated: undefined, call: undefined,
+  { args, review, call }: { args: number; review: boolean; call?: ToolCallContext }) {
+  return { callback, cap, current: args, review, finished: false, malformed: false, updated: undefined, call,
     wrap: (replace: (value: unknown) => void) => ({ replaceArgs(value: unknown) { replace(value) } }).replaceArgs,
     plain: (hook: unknown, input: ToolCallContext) =>
       ({ hook, input, enter: (next: (id?: number) => unknown) => next(undefined),
@@ -35,7 +35,6 @@ export function beforeState(callback: ToolInterceptor | undefined, cap: ToolCapa
 export function toolPolicyPort(
   policies: readonly ToolInterceptor[],
   capabilities: ToolCapabilities,
-  timed?: boolean,
 ) {
   async function permission(effect: Extract<PolicyEffect, { kind: "permission" }>) {
     const answer = await toolFlow("request", owner, effect)
@@ -53,7 +52,7 @@ export function toolPolicyPort(
     fire(...args: Parameters<typeof performLifecycleWave>) {
       return resumeHost(performLifecycleWave(...args), (reply: Accepted) => [{ kind: "hook", reply }])
     },
-  }, timed)
+  })
   return {
     packet({ id, actions }: { id: number; actions: PolicyEffect[] }) {
       return resumeHost(this.perform(actions), receipts => ({ kind: "toolPolicy", id, receipts }))

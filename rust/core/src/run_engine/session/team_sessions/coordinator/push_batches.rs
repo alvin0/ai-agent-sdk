@@ -58,10 +58,6 @@ impl State {
 }
 
 impl PushBatches {
-    pub(super) fn contains(&self, member: MemberId) -> bool {
-        self.slots.contains_key(&member)
-    }
-
     pub(super) fn join(&mut self, members: impl IntoIterator<Item = MemberId>) {
         self.joined.extend(members.into_iter().map(|member| (member, false)));
     }
@@ -92,9 +88,13 @@ impl PushBatches {
         let mut items = Vec::with_capacity(members.len());
         let mut remaining = 0;
         for (row, member) in members.iter().enumerate() {
-            let state = retained
-                .and_then(|rows| rows.get(row))
-                .map_or(State::Pending, |&(status, usable)| State::from_result(status, usable));
+            let state = if member.refusal.is_some() {
+                State::Failed
+            } else {
+                retained
+                    .and_then(|rows| rows.get(row))
+                    .map_or(State::Pending, |&(status, usable)| State::from_result(status, usable))
+            };
             if state == State::Pending && self.slots.contains_key(&member.member) {
                 return Err(WireFault::Run(Fault::CompletionOrder).into());
             }
@@ -184,6 +184,7 @@ mod tests {
     fn partial_join_keeps_completed_rows_without_reclaiming_their_members() -> Result<(), Box<dyn std::error::Error>> {
         let members = (1..=3)
             .map(|id| BatchMember {
+                refusal: None,
                 member: MemberId(id),
                 coverage_id: id.to_string(),
             })
@@ -195,8 +196,8 @@ mod tests {
             (Status::Failed, false),
         ];
         batches.register(&members, Some(&rows))?;
-        assert!(!batches.contains(MemberId(1)));
-        assert!(!batches.contains(MemberId(3)));
+        assert!(!batches.slots.contains_key(&MemberId(1)));
+        assert!(!batches.slots.contains_key(&MemberId(3)));
         assert!(batches.settle(MemberId(1), Status::Failed, false)?.is_none());
         let report = batches.settle(MemberId(2), Status::Completed, true)?;
         assert_eq!(
@@ -213,6 +214,7 @@ mod tests {
             let batches = &mut PushBatches::default();
             let members = (0..4)
                 .map(|id| BatchMember {
+                    refusal: None,
                     member: MemberId(id + 1),
                     coverage_id: format!("row-{id}"),
                 })

@@ -60,8 +60,22 @@ impl ToolCap {
 pub(in crate::run_engine) struct Ledger {
     caps: Caps,
     tools: usize,
+    pub(in crate::run_engine) unmatched_tools: Option<usize>,
     model_bytes: usize,
     refused: Option<String>,
+    models: usize,
+    failures: Vec<Failure>,
+    turn_ended: bool,
+}
+
+/// A failed operation, for the errors of the report.
+#[derive(Clone)]
+pub(in crate::run_engine) struct Failure {
+    /// How many model calls had ended before.
+    pub(in crate::run_engine) after: usize,
+    pub(in crate::run_engine) code: Option<String>,
+    /// The turn had its end before.
+    pub(in crate::run_engine) late: bool,
 }
 
 impl Ledger {
@@ -88,8 +102,31 @@ impl Ledger {
         self.refused.is_none()
     }
 
+    /// Keep an error for the report. It names the code and never the message.
+    pub(in crate::run_engine) fn fail(&mut self, code: Option<&str>) {
+        self.failures.push(Failure {
+            after: self.models,
+            code: code.map(str::to_owned),
+            late: self.turn_ended,
+        });
+    }
+
+    pub(in crate::run_engine) fn end_turn(&mut self) {
+        self.turn_ended = true;
+    }
+
+    pub(in crate::run_engine) fn failures(&self) -> &[Failure] {
+        &self.failures
+    }
+
+    /// Errors from here on come behind this many model calls.
+    pub(in crate::run_engine) fn pass_models(&mut self, count: usize) {
+        self.models = count;
+    }
+
     /// Count a finished model call. `earlier` calls came before it.
     pub(in crate::run_engine) fn finish_model(&mut self, earlier: usize, report: Option<&ModelRecord>) {
+        self.models = earlier + 1;
         if let Some(limit) = self.caps.max_model_calls.broken_by(earlier + 1) {
             self.refused = Some(format!("run exceeded {limit} logical model calls"));
             return;

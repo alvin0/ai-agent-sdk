@@ -52,13 +52,15 @@ const CALLS: &[Call] = &[
             ("request", "ManagedAgentSpawnRequest"),
             ("stamp", STAMP),
             ("signal?", "AbortSignal"),
-            ("intercept?", "boolean"),
+            ("intercept?", "() => boolean"),
+            ("running?", "boolean"),
         ],
         Packet(&[
             ("request", "request"),
             ("stamp", "stamp"),
             ("aborted", "signal?.aborted"),
-            ("intercept", "intercept"),
+            ("intercept", "intercept?.()"),
+            ("running", "running"),
         ]),
         Read(
             "LocalAdmission | { fault: { code: string; message: string; argument: boolean }; timeline?: AgentTeamEvent[] | null }",
@@ -103,11 +105,11 @@ const CALLS: &[Call] = &[
     ),
     Call(
         "Team",
-        "finishDirectDelivery",
-        "finishDelivery",
-        &[("member", "number"), ("accepted", "boolean")],
-        Packet(&[("member", "member"), ("accepted", "accepted"), ("stamp", "runStamp()")]),
-        Read("{ dependency?: CallerMail | null; fault?: { message: string }; timeline?: AgentTeamEvent[] | null }"),
+        "stageStart",
+        "stageStart",
+        &[("member", "number")],
+        Packet(&[("member", "member"), ("stamp", "runStamp()")]),
+        Read("CallerMail[] | null"),
     ),
     Call(
         "Team",
@@ -116,7 +118,7 @@ const CALLS: &[Call] = &[
         &[("request", "Omit<SendAgentMessageRequest, 'signal'>")],
         Packet(&[("...", "request"), ("stamp", "runStamp()")]),
         Read(
-            "LinkedStart | (LocalWakes & { receipt: SendAgentMessageResult; event?: AgentTeamEvent; ready?: number[] })",
+            "LinkedStart | (LocalWakes & { receipt: SendAgentMessageResult; timeline?: AgentTeamEvent[]; ready?: number[] })",
         ),
     ),
     Call(
@@ -152,11 +154,10 @@ const CALLS: &[Call] = &[
             ("invocation", "number"),
             ("timeout", "boolean"),
             ("failed", "boolean"),
-            ("synthesis", "string | undefined"),
+            ("aborted", "boolean"),
         ],
         Packet(&[
-            ("kind", "{ settled: { timeout, failed } }"),
-            ("synthesis", "synthesis"),
+            ("kind", "{ settled: { timeout, failed, aborted } }"),
             ("invocation", "invocation"),
             ("stamp", "runStamp()"),
         ]),
@@ -167,7 +168,11 @@ const CALLS: &[Call] = &[
         "endLeadJoin",
         "confirmJoin",
         &[("invocation", "number")],
-        Packet(&[("kind", "'closed'"), ("invocation", "invocation")]),
+        Packet(&[
+            ("kind", "'closed'"),
+            ("invocation", "invocation"),
+            ("stamp", "runStamp()"),
+        ]),
         Join("JoinSettlement", "settlement"),
     ),
     Call(

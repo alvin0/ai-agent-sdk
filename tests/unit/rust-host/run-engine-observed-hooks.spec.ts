@@ -59,11 +59,15 @@ it("publishes hook observations and held tool results in callback order", async 
   try {
     const result = await session.run("Check.")
     expect(result.text).toBe("Checked.")
+    // The end of the tool is told while the callback runs. Their first moments have no fixed order.
+    expect(sequence.splice(sequence.indexOf("hook start afterToolBatch") + 1, 2).sort()).toEqual([
+      "afterToolBatch", "tool end",
+    ])
     expect(sequence).toEqual([
       "hook start beforeStep", "memory render", "beforeStep", "hook end",
       "hook start checkpoint", "checkpoint", "hook end", "adapter",
       "tool start", "checkpoint", "hook start checkpoint", "hook end", "tool body",
-      "hook start afterToolBatch", "afterToolBatch", "tool end", "hook end",
+      "hook start afterToolBatch", "hook end",
       "hook start beforeStep", "memory render", "beforeStep", "hook end",
       "hook start checkpoint", "checkpoint", "hook end", "adapter",
       "hook start beforeCompletion", "beforeCompletion", "hook end",

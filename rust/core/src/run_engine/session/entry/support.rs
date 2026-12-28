@@ -67,9 +67,5 @@ pub(super) fn supports(input: &Input, root: &Node) -> Result<bool, Fault> {
             }
         }
     }
-    let text = |trace: &Node, key| trace.get(key).is_none_or(Value::is_string);
-    Ok(
-        field("trace").is_none_or(|trace| text(trace, "traceId") && text(trace, "parentSpanId"))
-            && field("runtimeLimits").is_none_or(valid_guards),
-    )
+    Ok(field("runtimeLimits").is_none_or(valid_guards))
 }

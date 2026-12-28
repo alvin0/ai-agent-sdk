@@ -53,9 +53,12 @@ const METHODS: &[Method] = &[
     ),
     Method(
         "finishMail",
-        &[("replies", "{ ticket: number; error?: string }[]")],
+        &[(
+            "replies",
+            "{ ticket: number; error?: string; used: boolean; value?: unknown }[]",
+        )],
         Input::Stamped,
-        Output::Publish("ManagedAgentWorker[]"),
+        Output::Publish("(ManagedAgentWorker | { fault: string })[]"),
     ),
     Method("cancelMember", MEMBER, Input::Now, Output::Publish("void")),
     Method("closeWorker", MEMBER, Input::Now, Output::Publish("void")),

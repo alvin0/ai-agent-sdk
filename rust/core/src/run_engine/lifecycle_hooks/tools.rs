@@ -64,6 +64,19 @@ impl Run {
     pub(in crate::run_engine) fn tool_hooks(&self, name: &str) -> Option<Box<Hooks>> {
         self.registry.tool_hooks(name)
     }
+
+    pub(in crate::run_engine) fn hears_tool(&self, name: &str) -> bool {
+        let events = [
+            Event::PreToolUse,
+            Event::PermissionRequest,
+            Event::PermissionDenied,
+            Event::PostToolUse,
+            Event::PostToolUseFailure,
+        ];
+        events
+            .into_iter()
+            .any(|event| self.registry.wave(event, Some(name)).is_some())
+    }
 }
 
 impl Registry {
@@ -133,6 +146,14 @@ impl Hooks {
         self.pending.is_some()
     }
 
+    /// The hooks that run now.
+    pub(in crate::run_engine) fn running(&self) -> Option<&Wave> {
+        match &self.pending {
+            Some(Pending::Wave(wave, _)) => Some(wave),
+            _ => None,
+        }
+    }
+
     pub(in crate::run_engine) fn start(
         &mut self,
         intent: Intent,
@@ -160,7 +181,6 @@ impl Hooks {
             return Err(PolicyFault::HookOrder);
         };
         let event = wave.event;
-        let copy_failed = reply.copy_failed;
         let (mut result, _) = self.registry.settle(wave, reply).map_err(|_| PolicyFault::HookOrder)?;
         let stop = result.stop.take();
         let replacement = result.args.take();
@@ -170,7 +190,6 @@ impl Hooks {
             .map_or((None, None), |(decision, reason)| (Some(decision), reason));
         let delivery = self.delivery.get_or_insert_with(Delivery::default);
         delivery.append(event, result);
-        delivery.copy_failed = copy_failed;
         if let Some(message) = stop {
             return Ok(Next::Stop(message));
         }
@@ -262,26 +281,8 @@ impl AgentRun {
         let run = self.lifecycle.as_ref().ok_or(Fault::CompletionOrder)?;
         delivery.conversation_id.clone_from(&run.conversation_id);
         let run_id = run.run_id.clone();
-        if delivery.copy_failed {
-            self.hook_operations.record(crate::run_engine::report::Status::Error);
-        }
         let position = (Some(self.config.turn), Some(self.steps));
         step.events.extend(accept_delivery(self, delivery, &run_id, position));
         Ok(())
-    }
-}
-
-impl AgentRun {
-    pub(in crate::run_engine) fn accept_background(
-        &mut self,
-        step: &mut Step,
-        batch: super::dispatch::Background,
-    ) -> Result<(), Fault> {
-        let mut delivery = Delivery::default();
-        let run = self.lifecycle.as_ref().ok_or(Fault::CompletionOrder)?;
-        run.registry
-            .deliver(batch, &mut delivery)
-            .map_err(|_| Fault::CompletionKind)?;
-        self.accept_tool_hooks(step, delivery)
     }
 }

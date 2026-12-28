@@ -73,6 +73,7 @@ impl<J: Js> Team<J> {
             ),
             ("message", self.own(&source, "message", true)?),
         ])?;
+        let wake = js.equal(&delivery, &js.string("wakeup"));
         self.put_defined(&request, "delivery", delivery)?;
         self.put_defined(&request, "signal", signal.clone())?;
         let data = js.array(&[self.get("team")?, freeze(js, request)?])?;
@@ -85,7 +86,22 @@ impl<J: Js> Team<J> {
         })?;
         let operation = js.object()?;
         self.put_defined(&operation, "signal", signal)?;
-        self.execute(operation, send)
+        let sent = self.execute(operation, send)?;
+        if !wake {
+            return Ok(sent);
+        }
+        // Let the accepted peer enter runPending before a subsequent lead run.
+        let receipt = crate::js_glue::promise::promise(js, |job| async move {
+            let receipt = job.wait_result(Ok(sent)).await?;
+            let turns = crate::js_glue::promise::turns::Turns::new();
+            for _ in 0..36 {
+                turns.checkpoint(&job).await?;
+            }
+            Ok(receipt)
+        })?;
+        // The caller can look at the result later, for example after it closed the runtime.
+        js.call_static(&receipt, "catch", &[self.noop()?])?;
+        Ok(receipt)
     }
 
     pub(super) fn link(&self, raw: J::Value) -> JsResult<J> {

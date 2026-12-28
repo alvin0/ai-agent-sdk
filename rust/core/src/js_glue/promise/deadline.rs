@@ -26,7 +26,7 @@ impl<J: Js> Scope<J> {
             }
             Ok(js.undefined())
         })?;
-        js.observe_promise(value, reaction(js, Rc::clone(&resume))?)?;
+        js.observe_promise(value, reaction(js, Rc::clone(&resume), None)?)?;
         if js.truthy(&js.get_static(signal, "aborted")?) {
             resume.take();
             return Err(js.throw(js.get_static(signal, "reason")?));

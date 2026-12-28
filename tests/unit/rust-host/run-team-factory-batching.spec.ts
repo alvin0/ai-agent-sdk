@@ -246,7 +246,7 @@ it("retains every managed team and collaboration method signature from rb2", () 
     dispose: ["dispose", 1], members: ["members", 0], snapshot: ["snapshot", 0],
     messages: ["messages", 0], subscribe: ["subscribe", 1], whenIdle: ["whenIdle", 2],
     sendMessage: ["sendMessage", 1], followup: ["followup", 4], toolsFor: ["toolsFor", 3],
-    markPending: ["markPending", 2], wake: ["wake", 1], beginWait: ["beginWait", 2],
+    markPending: ["markPending", 2], wake: ["wake", 1], beginWait: ["beginWait", 2], notifySteer: ["notifySteer", 1],
     recordOutcome: ["recordOutcome", 0], linkAgent: ["linkAgent", 1], attach: ["attach", 2],
     detach: ["detach", 1], instructionsFor: ["instructionsFor", 1], cancel: ["cancel", 2],
   })
@@ -328,8 +328,9 @@ it("uses the engine's lead redirect for a specialty on an otherwise reusable tem
       expect(slot).toBe(member)
       expect(value.launch).toMatchObject({ slot, source: "lead", callableOnly: drive.mode === "basic" })
       const { initializedAt: _at, ...config } = outcome.config
+      const { first: _ids, ...facts } = drive
       const messages = JSON.stringify(request.messages).replace(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi, "<id>")
-      return { drive, outcome: { ...outcome, config }, events, messages, system: request.system,
+      return { drive: facts, outcome: { ...outcome, config }, events, messages, system: request.system,
         provider: request.provider, model: request.model, tools: request.tools?.map(t => t.name) }
     } finally {
       unsubscribe()

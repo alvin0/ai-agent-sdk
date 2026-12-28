@@ -162,28 +162,6 @@ impl<J: Js> super::Setup<J> {
             ],
         )
     }
-    fn drive_facts(&self, agent: &J::Value) -> JsResult<J> {
-        let js = self.live.team.js;
-        let [definition, options] = js.read_slots(agent, ["definition", "options"])?;
-        let [output, skills, mode, native, instructions] = js.read_slots(
-            &definition,
-            ["outputFormat", "skills", "mode", "nativeTools", "instructions"],
-        )?;
-        let [extra, observation] = js.read_slots(&options, ["skills", "observation"])?;
-        let noop = js.get_static(&self.live.team.host, "NOOP_OBSERVATION_PORT")?;
-        let silent = js.is_undefined(&self.live.get("reportWorker")?) && js.is_undefined(&self.live.get("reportWake")?);
-        js.record_static(&[
-            ("format", js.opt_get_static(&output, "type")?),
-            ("skills", js.get_static(&skills, "length")?),
-            ("extra", js.opt_get_static(&extra, "length")?),
-            ("mode", mode),
-            ("native", js.get_static(&native, "length")?),
-            ("instructions", js.get_static(&instructions, "length")?),
-            ("noop", js.boolean(js.equal(&observation, &noop))),
-            ("timeout", js.boolean(!js.is_undefined(&self.timeout))),
-            ("visitor", js.boolean(!silent)),
-        ])
-    }
     pub(super) fn finish(
         &self,
         cmd: &J::Value,
@@ -192,7 +170,13 @@ impl<J: Js> super::Setup<J> {
     ) -> JsResult<J> {
         let js = self.live.team.js;
         let drive = match prepared {
-            Some(p) => self.drive_facts(&p.agent)?,
+            Some(p) => {
+                let live = &self.live;
+                live.host(
+                    "driveFacts",
+                    &[p.agent.clone(), live.state.clone(), self.timeout.clone()],
+                )?
+            }
             None => js.undefined(),
         };
         let id = js.get_static(cmd, "id")?;

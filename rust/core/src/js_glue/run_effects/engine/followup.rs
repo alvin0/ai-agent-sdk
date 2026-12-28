@@ -19,7 +19,9 @@ impl<J: Js> Run<J> {
             let inject = j.get_static(&port, "inject")?;
             let stringify = self.live_method("JSON", "stringify")?;
             let message = j.record_static(&[("input", input), ("id", self.call("runTraceId", &[])?)])?;
-            return j.invoke(&inject, &port, &[stringify(message)?]);
+            return j
+                .invoke(&inject, &port, &[stringify(message)?])
+                .map_err(|error| crate::js_glue::session::flow::refused_entry(j, error));
         }
         let active = j.truthy(&j.opt_get_static(&route, "injected")?);
         if op == "hasTurnInput" {

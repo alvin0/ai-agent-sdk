@@ -3,7 +3,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use super::{Js, JsResult, Type, platform};
+use super::{Js, JsResult, Type, callback::callback_with, platform};
 use crate::leaf::constants::{PLATFORM_MAX_RANDOM_BYTES, PLATFORM_RANDOM_ATTEMPTS};
 use crate::leaf::identifier::{encode, random_id};
 
@@ -141,23 +141,43 @@ fn create<J: Js>(js: J, hooks: J::Value, host: J::Value) -> JsResult<J> {
     let (_, schedule) = feature(js, &hooks, "timers", || read("setTimeout"))?;
     let (_, cancel) = feature(js, &hooks, "timers", || read("clearTimeout"))?;
     let wall = js.get_static(&js.global_value("Date")?, "now")?;
+    let timing = js.array(&[hooks.clone(), clock.0, clock.1])?;
+    let entropy = js.array(&[hooks, random.0, random.1])?;
+    let timers = js.array(&[host, schedule, cancel])?;
     let platform = js.record(&[
-        ("monotonicNow", {
-            let hooks = hooks.clone();
-            js.function(move |_| monotonic(js, &hooks, &clock.0, &clock.1))?
-        }),
-        ("wallNow", js.function(move |_| js.invoke(&wall, &js.undefined(), &[]))?),
-        ("randomHex", {
-            let hooks = hooks.clone();
-            js.function(move |[bytes, _, _]| Ok(js.string(&random_hex(js, &hooks, &bytes, &random)?)))?
-        }),
-        ("controller", js.function(move |_| js.construct(&controller, &[]))?),
-        ("after", {
-            let host = host.clone();
-            js.function(move |[milliseconds, callback, _]| {
+        (
+            "monotonicNow",
+            callback_with(js, &timing, |js, data, _| {
+                let [hooks, receiver, now] = js.read_slots(&data, ["0", "1", "2"])?;
+                monotonic(js, &hooks, &receiver, &now)
+            })?,
+        ),
+        (
+            "wallNow",
+            callback_with(js, &wall, |js, wall, _| js.invoke(&wall, &js.undefined(), &[]))?,
+        ),
+        (
+            "randomHex",
+            callback_with(js, &entropy, |js, data, args| {
+                let [hooks, receiver, fill] = js.read_slots(&data, ["0", "1", "2"])?;
+                let bytes = args.first().cloned().unwrap_or_else(|| js.undefined());
+                Ok(js.string(&random_hex(js, &hooks, &bytes, &(receiver, fill))?))
+            })?,
+        ),
+        (
+            "controller",
+            callback_with(js, &controller, |js, class, _| js.construct(&class, &[]))?,
+        ),
+        (
+            "after",
+            callback_with(js, &timers, |js, data, args| {
+                let [host, schedule, cancel] = js.read_slots(&data, ["0", "1", "2"])?;
+                let mut args = args.iter().cloned();
+                let milliseconds = args.next().unwrap_or_else(|| js.undefined());
+                let callback = args.next().unwrap_or_else(|| js.undefined());
                 after(js, (&host, &schedule, &cancel), milliseconds, callback)
-            })?
-        }),
+            })?,
+        ),
     ])?;
     js.call(&js.global_value("Object")?, "freeze", &[platform])
 }
@@ -173,7 +193,7 @@ fn after<J: Js>(
     let active = Rc::new(Cell::new(true));
     let fire = {
         let active = Rc::clone(&active);
-        js.function(move |_| {
+        callback_with(js, &callback, move |js, callback, _| {
             if active.replace(false) {
                 js.invoke(&callback, &js.undefined(), &[])?;
             }
@@ -181,8 +201,9 @@ fn after<J: Js>(
         })?
     };
     let handle = js.invoke(schedule, host, &[fire, milliseconds])?;
-    let (host, cancel) = (host.clone(), cancel.clone());
-    js.function(move |_| {
+    let data = js.array(&[host.clone(), cancel.clone(), handle])?;
+    callback_with(js, &data, move |js, data, _| {
+        let [host, cancel, handle] = js.read_slots(&data, ["0", "1", "2"])?;
         if active.replace(false) {
             js.invoke(&cancel, &host, std::slice::from_ref(&handle))?;
         }

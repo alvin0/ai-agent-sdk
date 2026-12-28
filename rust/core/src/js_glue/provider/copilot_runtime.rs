@@ -54,7 +54,7 @@ pub(super) fn policy<J: Js>(
             Fault::thrown(id)
         })
     }) {
-        Ok(value) => return js.parse(js.string(&value.to_string())),
+        Ok(value) => return crate::js_glue::leaf_effect::decode(js, &value),
         Err(fault) => fault,
     };
     if uses_effects && let Some(handle) = fault.handle() {
@@ -77,11 +77,11 @@ pub(super) fn policy<J: Js>(
 fn json_input<J: Js>(js: J, value: J::Value) -> JsResult<J, Value> {
     let encoded = js.stringify(value)?;
     let encoded = js.text(&encoded).unwrap_or_default();
-    serde_json::from_str(&encoded).map_err(|error| js.error("TypeError", &error.to_string()))
+    crate::js_json_utf16::from_host(&encoded).map_err(|error| js.error("TypeError", &error.to_string()))
 }
 
 fn invoke_effect<J: Js>(js: J, effects: &J::Value, (kind, payload): (&str, Value)) -> JsResult<J, Value> {
-    let value = js.call(effects, kind, &[js.parse(js.string(&payload.to_string()))?])?;
+    let value = js.call(effects, kind, &[crate::js_glue::leaf_effect::decode(js, &payload)?])?;
     let envelope = json_input(js, js.record_static(&[("value", value)])?)?;
     Ok(envelope.get("value").cloned().unwrap_or(Value::Null))
 }

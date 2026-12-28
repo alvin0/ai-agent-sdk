@@ -35,6 +35,25 @@ pub(in crate::js_glue::session::managed) fn member_hooks<J: Js>(
     js.record_static(&[("lifecycleHooks", hooks)])
 }
 
+/// Team coordination and observation wrap these methods before session capture.
+pub(in crate::js_glue::session::managed) fn turn_hooks<J: Js>(js: J, options: J::Value, lead: bool) -> JsResult<J> {
+    let hooks = js.get_static(&options, "hooks")?;
+    if js.nullish(&hooks) {
+        return Ok(options);
+    }
+    let copy = js.object()?;
+    js.spread(&copy, hooks.clone())?;
+    for key in ["checkpoint", "onTurnEnd", "beforeStep"] {
+        if lead != (key == "beforeStep") && key != "onTurnEnd" {
+            continue;
+        }
+        let current = js.variadic(&hooks, move |js, receiver, args| js.opt_call(&receiver, key, args))?;
+        js.set_static(&copy, key, &current)?;
+    }
+    js.set_static(&options, "hooks", &copy)?;
+    Ok(options)
+}
+
 /// `typeof value`, with `null` apart from the objects.
 pub(super) fn tag<J: Js>(js: J, value: &J::Value) -> JsResult<J, &'static str> {
     if js.type_of(value) == Type::Null {

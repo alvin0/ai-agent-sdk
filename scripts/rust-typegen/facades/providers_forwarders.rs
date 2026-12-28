@@ -1301,8 +1301,7 @@ pub(super) fn session(module: &mut Module) {
         "  snapshot(): AgentSessionSnapshot { return experimentalSessionSnapshot(this) ?? this.host.snapshot() }",
     );
     module.line("  reset(): void {");
-    module.line("    resetExperimentalSession(this)");
-    module.line("    this.host.reset()");
+    module.line("    resetExperimentalSession(this, () => this.host.reset())");
     module.line("  }");
     module.line("  close(): Promise<void> {");
     module.line("    return closeExperimentalSession(this)?.then(() => this.host.close()) ?? this.host.close()");

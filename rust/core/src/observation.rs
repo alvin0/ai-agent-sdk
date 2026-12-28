@@ -1,6 +1,6 @@
 pub mod companion_key;
 pub mod constants;
-mod error;
+pub(crate) mod error;
 mod error_host;
 pub(crate) mod local;
 mod privacy;

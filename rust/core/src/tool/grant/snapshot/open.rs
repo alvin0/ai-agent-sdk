@@ -24,6 +24,7 @@ impl HostOperation for Open<'_> {
         let inline = agent && plan.get("ask").and_then(Value::as_bool) == Some(true);
         plan.insert("ask".into(), json!(inline));
         compose(root, plan, agent, inline);
+        let wait = plan.get("askTimeoutMs").cloned();
         let Some(execution) = plan.get_mut("execution") else {
             return HostAction::Throw(Fault::new("TypeError", "Invalid turn execution"));
         };
@@ -34,26 +35,21 @@ impl HostOperation for Open<'_> {
         bounds(input, root, config);
         if inline {
             let mut user_input = Map::new();
-            if let Some(timeout) = root.get("userInputTimeoutMs") {
-                user_input.insert("timeoutMs".into(), timeout.clone());
+            if let Some(timeout) = wait.filter(|v| !v.is_null()) {
+                user_input.insert("timeoutMs".into(), timeout);
             }
             config.insert("userInput".into(), Value::Object(user_input));
         }
         config.insert("approvalBroker".into(), json!(root.get("approvals").is_some()));
-        config.insert(
-            "legacyToolErrors".into(),
-            json!(root.get("toolErrorRendering").is_some()),
-        );
-        config.insert(
-            "customToolErrors".into(),
-            json!(
-                root.get("toolErrorRendering")
-                    .is_some_and(|v| v.get("callable").and_then(Value::as_bool) == Some(true))
-            ),
-        );
+        // Only `false` and a function change how the model reads a tool error.
+        let rendering = root.get("toolErrorRendering");
+        let custom = rendering.is_some_and(|v| v.get("callable").and_then(Value::as_bool) == Some(true));
+        let plain = rendering.and_then(Value::as_bool) == Some(false);
+        config.insert("legacyToolErrors".into(), json!(custom || plain));
+        config.insert("customToolErrors".into(), json!(custom));
         let mut limits = Map::new();
         for key in ["maxModelResponseBytes", "maxModelStreamEvents"] {
-            if let Some(value) = root.get(key) {
+            if let Some(value) = root.get(key).filter(|v| !v.is_null()) {
                 limits.insert(key.into(), value.clone());
             }
         }
@@ -78,7 +74,8 @@ fn compose(root: &Node, plan: &mut Map<String, Value>, agent: bool, inline: bool
                 .join("\n\n"),
         )
     } else {
-        prompt.map(str::to_owned)
+        // An empty prompt leaves the request without system text.
+        prompt.filter(|text| !text.is_empty()).map(str::to_owned)
     };
     let system = if plan
         .get("execution")

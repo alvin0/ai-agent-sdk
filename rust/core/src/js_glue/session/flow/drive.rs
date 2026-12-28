@@ -11,6 +11,7 @@ pub(super) struct Setup<V> {
     pub(super) options: V,
     pub(super) inputs: V,
     pub(super) team: V,
+    pub(super) caller: Option<V>,
     pub(super) tools: V,
     pub(super) profile: V,
     pub(super) run: V,
@@ -24,7 +25,8 @@ pub(super) struct Setup<V> {
     pub(super) stream: V,
     pub(super) schemas: V,
     pub(super) model_tools: V,
-    scope: V,
+    pub(super) signal: V,
+    pub(super) source_failed: bool,
     count: V,
     trace: V,
     source: V,
@@ -105,7 +107,13 @@ impl<J: Js> Flow<J> {
         let selected = self.select(js.get_static(&state, "toolSlots")?, &tools)?;
         let [schemas, count, model_tools] = self.surface(&owner, &profile, (&selected, js.undefined()))?;
         let managed = js.get_static(&state, "managedConfiguration")?;
-        let source = js.get_static(if js.nullish(&managed) { &options } else { &managed }, "tools")?;
+        let (caller, source) = if js.nullish(&managed) {
+            (None, &options)
+        } else {
+            let caller = js.opt_get_static(&js.opt_get_static(&team, "team")?, "caller")?;
+            ((!js.is_undefined(&caller)).then_some(caller), &managed)
+        };
+        let source = js.get_static(source, "tools")?;
         let context = js.get_static(&profile, "bindings")?;
         let run = js.get_static(&grant, "run")?;
         Ok(Setup {
@@ -115,6 +123,7 @@ impl<J: Js> Flow<J> {
             options,
             inputs,
             team,
+            caller,
             tools,
             profile,
             run,
@@ -128,8 +137,9 @@ impl<J: Js> Flow<J> {
             stream,
             schemas,
             model_tools,
-            scope,
+            signal: js.get_static(&scope, "signal")?,
             count,
+            source_failed: false,
             trace,
             source,
         })
@@ -141,7 +151,7 @@ impl<J: Js> Flow<J> {
         let ids = self.identity(&setup)?;
         let context = self.h("invocationContext", &[setup.definition.clone(), setup.owner.clone()])?;
         let extras = self.program(&setup, &memory)?;
-        let frame = Prepared {
+        let mut frame = Prepared {
             setup,
             model,
             extras,
@@ -149,10 +159,16 @@ impl<J: Js> Flow<J> {
         };
         self.retain(d, &frame)?;
         let (slots, sources) = self.slots(d, &frame, &memory)?;
+        if !self.js.is_undefined(&frame.extras.prepare)
+            && let Err(error) = self.capture_sources(d, &frame.setup, &slots)
+        {
+            self.js.set_static(d, "sourceFailure", &self.js.caught(error)?)?;
+            frame.setup.source_failed = true;
+        }
         let effects = self.effects(&frame, &slots, context)?;
         self.js.set_static(d, "effects", &effects)?;
         Ok(Ready {
-            command: self.command(&frame, &effects, sources)?,
+            command: self.command(&frame, (&effects, self.js.get_static(d, "callbackFacts")?), sources)?,
             publish: self.publisher(d, &frame)?,
             effects,
         })
@@ -176,6 +192,9 @@ impl<J: Js> Flow<J> {
             ("request", model.request.clone()),
             ("compaction", extras.compaction.clone()),
         ];
+        if let Some(caller) = &setup.caller {
+            fields.push(("caller", caller.clone()));
+        }
         if !js.is_undefined(&extras.programs) {
             fields.extend([
                 ("programSource", extras.source.clone()),
@@ -197,22 +216,31 @@ impl<J: Js> Flow<J> {
             run,
             invocation,
             definition,
+            signal,
             ..
         } = setup;
-        let signal = js.get_static(&setup.scope, "signal")?;
-        let overlay = if self.is(&setup.context, "instructions", "team")? {
+        let prompt = setup
+            .caller
+            .as_ref()
+            .map(|caller| js.get_static(caller, "prompt"))
+            .transpose()?;
+        let prompt = prompt.filter(|value| !js.is_undefined(value));
+        let custom = prompt.is_some();
+        let overlay = if let Some(prompt) = prompt {
+            prompt
+        } else if self.is(&setup.context, "instructions", "team")? {
             js.opt_get_static(&setup.team, "instructions")?
         } else {
             setup.instructions.clone()
         };
-        let refresh = self.flag(run, "refresh")?;
+        let refresh = custom || self.flag(run, "refresh")?;
         let system = if refresh {
             self.system(owner, profile, (overlay.clone(), true))?
         } else {
             js.get_static(state, "system")?
         };
         let forced = if refresh && self.is(profile, "refresh", "forced")? {
-            self.forced(system.clone())?
+            crate::js_glue::session::without_tools(js, &system)?
         } else {
             js.get_static(state, "forcedSystem")?
         };
@@ -227,7 +255,7 @@ impl<J: Js> Flow<J> {
                 request_facts::system(js, &system),
                 request_facts::tools(js, &setup.model_tools)?,
                 format.clone(),
-                signal,
+                signal.clone(),
             ],
         )?;
         Ok(Model {
@@ -289,14 +317,11 @@ impl<J: Js> Flow<J> {
         if js.is_undefined(programs) {
             return Ok(js.undefined());
         }
+        let interactive = js.get_static(&setup.profile, "interactive")?;
         question::tool(
             js,
             &self.host,
-            [
-                js.get_static(&setup.profile, "interactive")?,
-                self.broker(&setup.owner, &setup.profile)?,
-                js.get_static(&setup.inputs, "userInputTimeoutMs")?,
-            ],
+            [interactive, self.broker(&setup.owner, &setup.profile)?],
         )
     }
     fn program_host(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J> {
@@ -338,9 +363,8 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         let Setup { profile, run, .. } = &frame.setup;
         let programs = !js.is_undefined(&frame.extras.programs);
-        let callbacks: [(&'static str, bool, Transition<J>); 6] = [
+        let callbacks: [(&'static str, bool, Transition<J>); 5] = [
             ("managedControl", self.flag(run, "managed")?, Self::control),
-            ("takeDetachedAround", self.flag(profile, "around")?, Self::around),
             ("captureRequestCatalog", programs, Self::catalog),
             ("discoverSkills", self.flag(run, "discovery")?, Self::skills_start),
             (

@@ -1,10 +1,11 @@
 //! Retain the forced answer across a bounded confirmation window.
 use crate::{
     model::Message,
-    run_engine::{AgentRun, Fault, Reason, Step},
+    run_engine::{AgentRun, Effect, Fault, HistoryEvent, Phase, Reason, Step, step_budget::Budget},
 };
+use std::sync::Arc;
 
-pub(super) struct Window {
+pub(in crate::run_engine) struct Window {
     remaining: u8,
     origin: Reason,
     forced: Forced,
@@ -13,8 +14,8 @@ pub(super) struct Window {
 struct Forced {
     answer: String,
     message: Option<std::sync::Arc<Message>>,
-    /// The journal prefix predates the confirmation prompt.
-    first_new_message: usize,
+    /// The id of the confirmation prompt.
+    prompt: Option<String>,
 }
 
 impl Window {
@@ -52,7 +53,7 @@ impl Window {
 
 impl AgentRun {
     pub(in crate::run_engine) fn confirmation_window(&self) -> bool {
-        self.deep.as_ref().is_some_and(|run| run.finalization.is_some())
+        self.confirmation.is_some()
     }
 
     pub(in crate::run_engine) fn confirm_after_budget(
@@ -60,89 +61,158 @@ impl AgentRun {
         step: &mut Step,
         reason: &Reason,
     ) -> Result<bool, Fault> {
-        let work_spent = self.step_budget_spent();
-        let Some(run) = &mut self.deep else { return Ok(false) };
-        if run.finalization.is_some()
-            || run.gate.completion().is_some()
+        let asks = match &self.deep {
+            Some(run) => run.gate.completion().is_none() && !run.left,
+            None => self.config.finalize_tools.is_some(),
+        };
+        if !asks
             || self.config.finalize_steps == 0
             || self.token_stop.is_some()
+            || self.shortage.next_request
             || self.usage_required
             || self.injected.count() != 0
             || crate::provider_http::policy::js_trim(&self.text).is_empty()
-            || !Window::can_open(reason, work_spent)
+            || !Window::can_open(reason, self.step_budget_spent())
         {
             return Ok(false);
         }
+        if self.deep.is_none() {
+            step.effects.push(Effect::FinalPrompt {
+                id: self.next_id()?,
+                proposed: crate::run_engine::protocol::Proposed {
+                    text: self.text.to_string(),
+                    reason: reason.clone(),
+                },
+            });
+            self.phase = Phase::FinalPrompt(reason.clone());
+            return Ok(true);
+        }
+        self.open_confirmation(step, reason.clone(), None)?;
+        Ok(true)
+    }
+
+    /// The caller of the turn gave its instruction, or the answer stands without one.
+    pub(in crate::run_engine) fn accept_final_prompt(
+        &mut self,
+        step: &mut Step,
+        prompt: Option<Arc<Message>>,
+    ) -> Result<(), Fault> {
+        let Phase::FinalPrompt(reason) = std::mem::replace(&mut self.phase, Phase::Ready) else {
+            return Err(Fault::CompletionKind);
+        };
+        match prompt {
+            Some(prompt) => self.open_confirmation(step, reason, Some(prompt)),
+            None => self.complete_turn(step, reason),
+        }
+    }
+
+    fn open_confirmation(
+        &mut self,
+        step: &mut Step,
+        origin: Reason,
+        prompt: Option<Arc<Message>>,
+    ) -> Result<(), Fault> {
         let message = self
             .history
             .iter()
             .rev()
             .find(|message| message.role == "assistant")
             .cloned();
-        let remembered = message
-            .as_deref()
-            .and_then(super::answer::message_id)
-            .map(str::to_owned);
-        if remembered.is_some() {
+        if let Some(run) = &mut self.deep
+            && message.as_deref().and_then(super::answer::message_id).is_some()
+        {
             run.gate.keep_draft(self.text.to_string(), run.generation);
-            run.draft_id = remembered;
         }
-        run.finalization = Some(Window {
+        self.model_stage = self.work_stage;
+        if let Some(message) = prompt {
+            self.history.push(message.clone());
+            step.history.push(HistoryEvent::User { message });
+        } else {
+            self.append_advice(step, "deep-mode-self-check", crate::mode::setup::FINALIZE);
+        }
+        let prompt = self.history.last().and_then(|row| super::answer::message_id(row));
+        self.confirmation = Some(Box::new(Window {
             remaining: self.config.finalize_steps,
-            origin: reason.clone(),
+            origin,
             forced: Forced {
                 answer: self.text.to_string(),
                 message,
-                first_new_message: self.history.len() + 1,
+                prompt: prompt.map(str::to_owned),
             },
-        });
-        self.model_stage = self.work_stage;
-        self.append_advice(step, "deep-mode-self-check", crate::mode::setup::FINALIZE);
-        self.continue_confirmation(step)?;
-        Ok(true)
+        }));
+        self.continue_confirmation(step)
     }
 
     pub(in crate::run_engine) fn continue_confirmation(&mut self, step: &mut Step) -> Result<(), Fault> {
-        let run = self.deep.as_mut().ok_or(Fault::CompletionKind)?;
-        let window = run.finalization.as_mut().ok_or(Fault::CompletionKind)?;
+        let window = self.confirmation.as_mut().ok_or(Fault::CompletionKind)?;
         if window.reserve() {
             return self.next_request(step, true);
         }
-        let origin = window.origin.clone();
-        self.consider_terminal(step, origin)
+        // The last request brought no answer.
+        let spent = Reason::BudgetExhausted {
+            budget: Budget::Steps,
+            forced_final_answer: false,
+            trigger: None,
+        };
+        self.consider_terminal(step, spent)
+    }
+
+    /// The caller of a turn only confirms an answer that the model wrote behind its instruction.
+    pub(in crate::run_engine) fn leave_confirmation(&mut self, step: &mut Step, terminal: Reason) -> Result<(), Fault> {
+        let answered =
+            matches!(terminal, Reason::Completed) && !crate::provider_http::policy::js_trim(&self.text).is_empty();
+        if self.deep.is_none() && answered {
+            step.effects.push(Effect::FinalConfirmed { id: self.next_id()? });
+            self.phase = Phase::FinalConfirmed(terminal);
+            return Ok(());
+        }
+        let confirmed = self.deep.as_ref().is_some_and(|run| run.gate.completion().is_some());
+        self.close_confirmation(step, terminal, confirmed)
+    }
+
+    pub(in crate::run_engine) fn accept_confirmation(&mut self, step: &mut Step, confirmed: bool) -> Result<(), Fault> {
+        let Phase::FinalConfirmed(terminal) = std::mem::replace(&mut self.phase, Phase::Ready) else {
+            return Err(Fault::CompletionKind);
+        };
+        self.close_confirmation(step, terminal, confirmed)
     }
 }
 
 impl AgentRun {
-    pub(in crate::run_engine) fn finish_confirmation(
-        &mut self,
-        step: &mut Step,
-        terminal: Reason,
-    ) -> Result<Reason, Fault> {
-        let run = self.deep.as_mut().ok_or(Fault::CompletionKind)?;
-        let window = run.finalization.take().ok_or(Fault::CompletionKind)?;
-        let (reason, restore) = window.result(run.gate.completion().is_some(), terminal, &self.text);
+    fn close_confirmation(&mut self, step: &mut Step, terminal: Reason, confirmed: bool) -> Result<(), Fault> {
+        let window = self.confirmation.take().ok_or(Fault::CompletionKind)?;
+        let (reason, restore) = window.result(confirmed, terminal, &self.text);
         if let Some(Forced {
             answer,
             message,
-            first_new_message,
+            prompt,
         }) = restore
         {
             self.text = answer.into();
             if let Some(original) = message {
-                self.restore_forced_answer(step, original, first_new_message)?;
+                let first_new = self.confirmation_start(prompt.as_deref());
+                self.restore_forced_answer(step, original, first_new)?;
             }
         }
-        Ok(reason)
+        self.end_turn(step, reason, false)
+    }
+
+    /// The first message of the confirmation. A compaction can take the prompt away, and then
+    /// only messages of the confirmation follow its summary.
+    fn confirmation_start(&self, prompt: Option<&str>) -> usize {
+        let is_prompt = |row: &std::sync::Arc<Message>| prompt.is_some() && super::answer::message_id(row) == prompt;
+        let last = self.history.iter().rposition(is_prompt);
+        last.or_else(|| self.history.iter().rposition(|row| is_checkpoint(row)))
+            .map_or(self.history.len(), |index| index + 1)
     }
 
     fn restore_forced_answer(
         &mut self,
         step: &mut Step,
         original: std::sync::Arc<Message>,
-        first_new_message: usize,
+        first_new: usize,
     ) -> Result<(), Fault> {
-        use crate::run_engine::{Event, HistoryEvent, protocol::HistoryTarget};
+        use crate::run_engine::{Event, protocol::HistoryTarget};
         let last_message = self.history.iter().rev().find(|message| message.role == "assistant");
         if last_message.and_then(|row| super::answer::message_id(row)) == super::answer::message_id(&original) {
             return Ok(());
@@ -151,7 +221,7 @@ impl AgentRun {
         let replacement = self.message("assistant", original.content.clone(), source);
         let mut targets = Vec::new();
         let mut position = None;
-        for (index, message) in self.history.iter().enumerate().skip(first_new_message) {
+        for (index, message) in self.history.iter().enumerate().skip(first_new) {
             if caller_message(message) {
                 continue;
             }
@@ -161,7 +231,7 @@ impl AgentRun {
         }
         let mut index = 0;
         self.history.retain(|message| {
-            let retain = index < first_new_message || caller_message(message);
+            let retain = index < first_new || caller_message(message);
             index += 1;
             retain
         });
@@ -177,8 +247,12 @@ impl AgentRun {
             interrupted: None,
             omitted_images: None,
         });
+        self.show_answer(step, &replacement);
         if self.config.emit_events {
-            step.events.push(Event::AssistantMessage { message: replacement });
+            step.events.push(Event::AssistantMessage {
+                message: replacement,
+                by_model: false,
+            });
         }
         Ok(())
     }
@@ -187,13 +261,18 @@ impl AgentRun {
         &self,
         tool: &str,
     ) -> Result<Option<crate::run_engine::ToolOutcome>, Fault> {
-        let Some(window) = self.deep.as_ref().and_then(|run| run.finalization.as_ref()) else {
+        let Some(window) = &self.confirmation else {
             return Ok(None);
         };
-        if tool == super::SUBMIT {
+        // A tool with a budget has none left here.
+        let exempt = self.tool_catalog.get(tool).is_some_and(|tool| tool.budget_exempt);
+        let allowed = match &self.config.finalize_tools {
+            Some(tools) if self.deep.is_none() => tools.iter().any(|name| name == tool),
+            _ => tool == super::SUBMIT,
+        };
+        if allowed && exempt {
             return Ok(None);
         }
-        use crate::run_engine::step_budget::Budget;
         let cause = match &window.origin {
             Reason::BudgetExhausted { budget, .. } => *budget,
             _ => Budget::Steps,
@@ -208,6 +287,13 @@ impl AgentRun {
             ..crate::run_engine::ToolOutcome::default()
         }))
     }
+}
+
+fn is_checkpoint(message: &Message) -> bool {
+    let producer = message.extra.get("source").and_then(|source| source.get("producer"));
+    producer
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|producer| producer.starts_with("agent-compaction:"))
 }
 
 fn caller_message(message: &Message) -> bool {
@@ -244,14 +330,14 @@ mod tests {
                 forced: Forced {
                     answer: "retained".into(),
                     message: None,
-                    first_new_message: 5,
+                    prompt: Some("prompt".into()),
                 },
             };
             let (reason, restore) = window.result(false, terminal, "replacement");
             assert_eq!(matches!(reason, Reason::Aborted), aborted);
             assert_eq!(
-                restore.map(|forced| (forced.answer, forced.first_new_message)),
-                Some(("retained".into(), 5))
+                restore.map(|forced| (forced.answer, forced.prompt)),
+                Some(("retained".into(), Some("prompt".to_owned())))
             );
         }
     }

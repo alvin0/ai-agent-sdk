@@ -21,6 +21,8 @@ pub(super) struct SessionConfig {
     pub(super) max_turn_duration_ms: Option<engine::work_clock::Limit>,
     #[serde(default)]
     pub(super) finalize_steps: u8,
+    #[serde(default)]
+    pub(super) finalize_tools: Option<Vec<String>>,
     pub(super) user_input: Option<engine::deep::clarification::Policy>,
     pub(super) max_tool_calls: Option<f64>,
     pub(super) tool_budget_remind_at: Option<engine::step_budget::Reminders>,
@@ -64,6 +66,8 @@ pub(super) struct SessionConfig {
     pub(super) memory: Option<MemoryConfig>,
     pub(super) automatic_compaction: Option<engine::maintenance_rounds::Config>,
     pub(super) restored_memory: Option<engine::memory::Restored>,
+    pub(super) caller_memory: Option<u32>,
+    pub(super) caller_history: Option<u32>,
     pub(super) restored_history: Option<RestoredHistory>,
     pub(super) initialized_at: Option<String>,
     #[serde(default)]

@@ -28,21 +28,25 @@ impl<J: Js> Flow<J> {
         if js.equal(kind, &js.string("pending")) {
             return js.get_static(state, "active");
         }
+        let [engine, lead, sinks] = js.read_slots(state, ["engine", "lead", "sinks"])?;
         let join = Join {
             js,
             host: self.host.clone(),
             state: state.clone(),
-            engine: js.get_static(state, "engine")?,
-            lead: js.get_static(state, "lead")?,
-            sinks: js.get_static(state, "sinks")?,
+            engine,
+            lead,
+            sinks,
         };
         let first = arg.first().cloned().unwrap_or_else(|| js.undefined());
-        let open = || self.h("open", &[join.engine.clone(), join.lead.clone(), kind.clone()]);
+        let open = || self.h("open", &[state.clone(), kind.clone(), join.sinks.clone()]);
         if js.equal(kind, &js.string("observe")) {
             if self.flag(&open()?, "retain")? {
                 js.set_static(state, "interim", &first)?;
             }
             return Ok(js.undefined());
+        }
+        if js.equal(kind, &js.string("failed")) {
+            return join.record_failure(first);
         }
         let start = || {
             let quiet = js.equal(kind, &js.string("quiet"));
@@ -54,7 +58,11 @@ impl<J: Js> Flow<J> {
                 return Err(js.throw(js.new_instance("Error", &[js.get_static(&ticket, "message")?])?));
             }
             if self.is(&ticket, "kind", "join")? {
-                return js.call_static(&join.sinks, "join", &[js.get_static(state, "active")?, first]);
+                let active = js.get_static(state, "active")?;
+                let joined = js.call_static(&join.sinks, "join", &[active, first.clone()])?;
+                // The next look at the team also tells this caller about a failure of the lead.
+                let caller = js.record_static(&[("state", state.clone()), ("signal", first)])?;
+                return js.call_static(&joined, "then", &[self.bind(&caller, Self::look_again)?]);
             }
             let input = if quiet {
                 Input::Quiet(first)
@@ -70,6 +78,17 @@ impl<J: Js> Flow<J> {
             Ok(pending)
         };
         start().or_else(|e| js.adopt_result(|| Err(e)))
+    }
+    fn look_again(&self, caller: &J::Value, _: &[J::Value]) -> JsResult<J> {
+        let js = self.js;
+        let quiet = [js.string("quiet"), js.get_static(caller, "signal")?];
+        let state = js.get_static(caller, "state")?;
+        // Disposal can finish the joined run before this caller checks again.
+        let closed = js.get_static(&js.get_static(&state, "sinks")?, "closed")?;
+        if js.truthy(&js.opt_get_static(&closed, "aborted")?) {
+            return Ok(js.undefined());
+        }
+        self.join_action(&state, &quiet)
     }
     fn release_join(&self, pair: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
@@ -98,16 +117,15 @@ impl<J: Js> Join<J> {
         self.js
             .invoke(&self.js.get(&self.host, key)?, &self.js.undefined(), args)
     }
-    fn cancel_reason(&self, cancel: &J::Value, error: J::Value, failure: Option<J::Value>) -> J::Value {
-        if self.js.equal(cancel, &self.js.string("wrapped")) {
-            error
-        } else {
-            failure.unwrap_or_else(|| self.js.undefined())
-        }
+    fn record_failure(&self, message: J::Value) -> JsResult<J> {
+        let kind = self.js.string("failed");
+        self.host("open", &[self.state.clone(), kind, self.js.undefined(), message])
     }
     async fn run(self, job: Scope<J>, ticket: J::Value, input: Input<J::Value>) -> JsResult<J> {
         let js = self.js;
         let quiet = matches!(input, Input::Quiet(_));
+        let (Input::Run(_, caller) | Input::Quiet(caller)) = &input;
+        let caller = caller.clone();
         let result = async {
             let (latest, signal) = match input {
                 Input::Run(first, signal) => (
@@ -131,14 +149,22 @@ impl<J: Js> Join<J> {
             Err(e) => Err(js.caught(e)?),
         };
         let reason = if quiet { None } else { result.as_ref().err().cloned() };
-        job.wait_result(Ok(self.finish(ticket, reason, false)?)).await?;
+        let aborted = reason.is_some() && js.truthy(&js.opt_get_static(&caller, "aborted")?);
+        job.wait_result(Ok(self.finish(ticket, reason, (false, aborted))?))
+            .await?;
         result.map_err(|v| js.throw(v))
     }
-    fn finish(&self, ticket: J::Value, failure: Option<J::Value>, timeout: bool) -> JsResult<J> {
+    fn finish(&self, ticket: J::Value, failure: Option<J::Value>, (timeout, aborted): (bool, bool)) -> JsResult<J> {
         let js = self.js;
         let join = self.clone();
         promise(js, move |job| async move {
             let id = js.get_static(&ticket, "invocation")?;
+            let stopped = if aborted {
+                let reason = failure.clone().unwrap_or_else(|| js.undefined());
+                js.call_static(&join.sinks, "cancelLead", &[reason])?
+            } else {
+                js.undefined()
+            };
             let closing = join.host(
                 "endJoin",
                 &[
@@ -147,30 +173,17 @@ impl<J: Js> Join<J> {
                     id.clone(),
                     js.boolean(timeout),
                     js.boolean(failure.is_some()),
-                    js.get_static(&ticket, "synthesis")?,
+                    js.boolean(aborted),
                 ],
             )?;
-            let message = js.get_static(&closing, "error")?;
-            let error = if js.is_undefined(&message) {
-                js.undefined()
-            } else {
-                js.new_instance(
-                    "Error",
-                    &[
-                        message,
-                        js.record_static(&[("cause", js.get_static(&ticket, "cause")?)])?,
-                    ],
-                )?
-            };
-            let cancel = js.get_static(&closing, "cancel")?;
-            if js.truthy(&cancel) {
-                let reason = join.cancel_reason(&cancel, error.clone(), failure);
+            if js.truthy(&js.get_static(&closing, "cancel")?) {
+                let reason = failure.unwrap_or_else(|| js.undefined());
                 let pending = js.call_static(&join.sinks, "cancel", &[js.get_static(&closing, "members")?, reason])?;
                 job.wait_result(Ok(pending)).await?;
                 join.host("confirmJoin", &[join.engine.clone(), join.sinks.clone(), id])?;
             }
-            if js.truthy(&error) {
-                return Err(js.throw(error));
+            if !js.is_undefined(&stopped) {
+                job.wait_result(Ok(stopped)).await?;
             }
             Ok(js.undefined())
         })
@@ -196,10 +209,11 @@ impl<J: Js> Join<J> {
             let step = js.get_static(&update, "step")?;
             let action = js.get_static(&step, "action")?;
             match js.text(&js.opt_get_static(&action, "op")?).as_deref() {
-                Some("finish") => return Ok(latest),
-                Some("throw") => {
-                    return Err(js.throw(js.new_instance("Error", &[js.get_static(&step, "message")?])?));
+                Some("finish") if js.truthy(&js.get_static(&step, "follow")?) => {
+                    return job.wait_result(Ok(self.follow(signal)?)).await;
                 }
+                Some("finish") => return Ok(latest),
+                Some("throw") => return Err(self.failed(&step)?),
                 Some("callUser") => (),
                 _ => {
                     return Err(js.throw(js.new_instance("TypeError", &[js.get_static(&ticket, "invalid")?])?));
@@ -218,6 +232,7 @@ impl<J: Js> Join<J> {
             match value {
                 // The team stopped the run of the lead. The answer before it stays.
                 Ok(v) if js.is_undefined(&v) && self.wakes(&action)? => return Ok(latest),
+                Ok(v) if js.is_undefined(&v) => (),
                 Ok(v) if js.truthy(&js.get_static(&step, "save")?) => latest = v,
                 Ok(_) => (),
                 Err(e) => {
@@ -228,6 +243,27 @@ impl<J: Js> Join<J> {
             }
             wake = js.get_static(&step, "ticket")?;
         }
+    }
+    /// A run has taken over the join of this host, which now waits for that run.
+    fn follow(&self, signal: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let caller = js.record_static(&[("state", self.state.clone()), ("signal", signal)])?;
+        let flow = Flow {
+            js,
+            host: self.host.clone(),
+            runtime: js.undefined(),
+        };
+        flow.look_again(&caller, &[])
+    }
+    /// Without a message the team is closed, and its signal has the reason.
+    fn failed(&self, step: &J::Value) -> JsResult<J, J::Error> {
+        let js = self.js;
+        let message = js.get_static(step, "message")?;
+        Ok(js.throw(if js.is_undefined(&message) {
+            js.get_static(&js.get_static(&self.sinks, "closed")?, "reason")?
+        } else {
+            js.new_instance("Error", &[message])?
+        }))
     }
     fn wakes(&self, action: &J::Value) -> JsResult<J, bool> {
         Ok(self
@@ -294,16 +330,13 @@ impl<J: Js> Join<J> {
         let reply = js.get(step, if expired { "deadline" } else { "rejected" })?;
         let key = js.get_static(&reply, "key")?;
         if js.equal(&key, &js.string("expire")) {
-            return self.finish(ticket.clone(), Some(reason), true);
+            return self.finish(ticket.clone(), Some(reason), (true, false));
         }
-        if js.equal(&key, &js.string("synthesis")) {
-            let message = if js.is_instance(&reason, &js.global_value("Error")?)? {
-                self.host("message", from_ref(&reason))?
-            } else {
-                js.invoke(&js.global_value("String")?, &js.undefined(), from_ref(&reason))?
-            };
-            js.set_static(ticket, "synthesis", &message)?;
-            js.set_static(ticket, "cause", &reason)?;
+        if js.equal(&key, &js.string("advance")) {
+            if self.wakes(&js.get_static(step, "action")?)? {
+                self.record_failure(self.host("message", from_ref(&reason))?)?;
+            }
+            return Ok(js.undefined());
         }
         Err(js.throw(reason))
     }

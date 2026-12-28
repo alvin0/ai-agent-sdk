@@ -212,8 +212,24 @@ fn apply_context<J: Js>(
     hooks: &J::Value,
     [info, policy, configured, provider_override]: [J::Value; 4],
 ) -> JsResult<J> {
+    let model = js.object()?;
+    for key in [
+        "defaultContextWindow",
+        "maxContextWindow",
+        "standardPriceInputTokens",
+        "contextWindow",
+    ] {
+        let value = js.opt_get_static(&configured, key)?;
+        // Keep invalid numbers distinct from missing values through JSON.
+        let value = if js.numeric(&value).is_some_and(|n| !n.is_finite()) {
+            js.number(0.0)
+        } else {
+            value
+        };
+        js.set_static(&model, key, &value)?;
+    }
     let partial = js.record_static(&[("context", js.get_static(&info, "context")?)])?;
-    let facts = js.array(&[partial, policy, configured, provider_override])?;
+    let facts = js.array(&[partial, policy, model, provider_override])?;
     let resolved = js.call_static(hooks, "policy", &[js.string("contextPolicy"), facts])?;
     let context = js.get_static(&resolved, "context")?;
     let output = js.object()?;

@@ -19,6 +19,7 @@ struct Cursor {
     read: Cell<Read>,
     closed: Cell<bool>,
     waiting: Cell<bool>,
+    delegated: Cell<bool>,
     limit: Cell<f64>,
     timed: Cell<bool>,
     /// The first model output has its timestamp, or no one asked for it.
@@ -41,6 +42,7 @@ pub(super) fn open<J: Js>(js: J, attached: bool) -> JsResult<J> {
         // Untagged deliveries are successful reads. Avoid decoding a string per chunk.
         if js.is_undefined(&op) {
             if state.closed.get() {
+                cursor.keep(&value)?;
                 js.write_slot(&cursor.host, "late", &value)?;
             } else {
                 cursor.wake("read", value)?;
@@ -83,6 +85,13 @@ impl<J: Js> Pull<'_, J> {
         }
         Ok(j.undefined())
     }
+    /// No pull takes this chunk now. The first output of the call has its time all the same.
+    fn keep(&self, result: &J::Value) -> JsResult<J, ()> {
+        if self.state.noted.get() || self.js.truthy(&self.js.get_static(result, "done")?) {
+            return Ok(());
+        }
+        self.note(&self.current, result).map(drop)
+    }
     fn now(&self) -> JsResult<J> {
         self.js.call_static(&self.host, "now", &[])
     }
@@ -95,6 +104,9 @@ impl<J: Js> Pull<'_, J> {
             self.accept(self.current.clone(), value, failed)?;
         } else {
             s.read.set(if failed { Read::Error } else { Read::Value });
+            if !failed {
+                self.keep(&value)?;
+            }
             j.write_slot(&self.host, "buffered", &value)?;
         }
 
@@ -103,6 +115,7 @@ impl<J: Js> Pull<'_, J> {
     fn drive(&self, op: &str, value: J::Value) -> JsResult<J, ()> {
         let j = self.js;
         let s = self.state;
+        self.reclaim()?;
         if op == "pull" {
             return self.start(value);
         }
@@ -119,7 +132,12 @@ impl<J: Js> Pull<'_, J> {
             }
             "end" | "full" => {
                 s.read.set(Read::Idle);
-                return self.finish(value, op == "end", None);
+                self.finish(value, op == "end", None)?;
+                if op == "full" && self.attached && s.noted.get() {
+                    s.delegated.set(true);
+                    j.write_slot(&self.host, "delegated", &j.boolean(true))?;
+                }
+                return Ok(());
             }
             "refused" => {
                 s.read.set(Read::Idle);
@@ -132,6 +150,22 @@ impl<J: Js> Pull<'_, J> {
                 return self.finish(value, false, None);
             }
             _ => (),
+        }
+        Ok(())
+    }
+    /// After the first timed output, the host can fulfill subsequent reads.
+    /// An interruption, timer or exceptional reply returns the outstanding read.
+    fn reclaim(&self) -> JsResult<J, ()> {
+        let j = self.js;
+        if self.state.delegated.replace(false) {
+            j.write_slot(&self.host, "delegated", &j.boolean(false))?;
+            if !j.is_undefined(&self.current) {
+                self.state.waiting.set(true);
+                self.state.read.set(Read::Pending);
+                self.state
+                    .timed
+                    .set(!j.is_undefined(&j.get_static(&self.current, "wait")?));
+            }
         }
         Ok(())
     }

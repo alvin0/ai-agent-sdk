@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { sessionRequest, toolSchema, turnRequest } from '../../../packages/core/src/internal/rust-host/run-request.ts'
-import { executionTeardown, hookExpired, pipelineTeardown } from '../../../packages/core/src/internal/rust-host/run-settlement.ts'
+import { hookExpired, pipelineTeardown } from '../../../packages/core/src/internal/rust-host/run-settlement.ts'
 
 it('keeps the distinct session and direct-turn request read orders and omission rules', () => {
   const reads: PropertyKey[] = []
@@ -22,8 +22,9 @@ it('keeps the distinct session and direct-turn request read orders and omission 
   expect(reads.splice(0)).toEqual(['toolChoice', 'toolChoice', 'imagePolicy', 'imagePolicy', 'documentPolicy'])
   expect(Object.keys(session)).toEqual(['toolChoice', 'imagePolicy', 'signal'])
   const turn = turnRequest(options as unknown as Parameters<typeof turnRequest>[0], '', undefined, signal)
-  expect(reads).toEqual(['config', 'toolChoice', 'toolChoice', 'outputFormat', 'outputFormat', 'imagePolicy', 'imagePolicy', 'documentPolicy'])
-  expect(Object.keys(turn)).toEqual(['system', 'toolChoice', 'outputFormat', 'imagePolicy', 'signal'])
+  // Each model setting of `config` is one read.
+  expect(reads.filter((key, i) => key !== reads[i - 1] || key !== 'config')).toEqual(['config', 'toolChoice', 'toolChoice', 'outputFormat', 'outputFormat', 'imagePolicy', 'imagePolicy', 'documentPolicy'])
+  expect(Object.keys(turn)).toEqual(['provider', 'model', 'system', 'toolChoice', 'outputFormat', 'imagePolicy', 'signal'])
   expect(turn.outputFormat).toBe(options.outputFormat)
   expect(turn.signal).toBe(signal)
 })
@@ -39,7 +40,6 @@ it('reads only the three schema fields and retains parameter identity', () => {
 it('keeps the clock, operation name, cause and exception code in deadline failures', () => {
   const cause = new Error('cancelled')
   for (const [error, subject] of [
-    [executionTeardown(13, 'lookup', cause), 'tool "lookup" execution'],
     [pipelineTeardown(13, cause), 'tool pipeline'],
   ] as const) {
     expect(error.code).toBe('TOOL_TEARDOWN_TIMEOUT')

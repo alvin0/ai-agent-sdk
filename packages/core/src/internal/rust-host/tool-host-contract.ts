@@ -1,15 +1,14 @@
 import { requireToolRuntime } from "../../agent/tool/rust-tool.ts"
 
 type Entries = Record<"policySetup" | "policyClose" | "leaseStore" | "leaseCapability" | "leaseRelease" | "classify"
-  | "execute" | "add" | "outcome" | "review" | "before" | "around" | "aroundNext" | "deadline" | "aroundClose"
-    | "aroundFinish" | "aroundPerform" | "watch" | "capability" | "link"
+  | "execute" | "add" | "outcome" | "review" | "before" | "around" | "deadline" | "capability" | "link"
   | "prepareEffects" | "prepareCall" | "fault" | "singlePrepare"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
-  | "registerHooks" | "hookInbox" | "childStep" | "childFailure" | "authorityGeneration" | "attach" | "programFacts"
+  | "registerHooks" | "hookInbox" | "childStep" | "authorityGeneration" | "attach" | "programFacts"
     | "programAdmission" | "authorityParse" | "capture"
   | "timerOpen" | "timerArm" | "timerWait" | "timerDispose" | "hookTiming" | "timedHook" | "dispatchCapture"
     | "defaults"
-  | "timerFire" | "timerCheck" | "timerRead" | "timerRace" | "timerFinish" | "timerWatch"
+  | "timerFire" | "timerCheck" | "timerRead" | "timerRace" | "timerFinish"
   | "request" | "deny" | "perform" | "broker" | "permission", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()
 

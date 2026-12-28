@@ -42,7 +42,8 @@ fn construct<J: Js>(js: J, owner: &J::Value, args: &J::Value) -> JsResult<J> {
         js.get_static(args, "2")?,
     ];
     let limits = config::limits(js, &limits)?;
-    let records = js.call_static(&hooks, "createMemoryRecords", &[limits])?;
+    let binding = js.record_static(&[("limits", limits), ("owner", owner.clone())])?;
+    let records = js.call_static(&hooks, "createMemoryRecords", &[binding])?;
     js.set_static(owner, "records", &records)?;
     config::seed_records(js, owner, &seed)
 }
@@ -61,19 +62,21 @@ fn from_snapshot<J: Js>(js: J, class: &J::Value, args: &J::Value) -> JsResult<J>
     Ok(memory)
 }
 
-fn create<J: Js>(js: J, limits: J::Value, api: J::Value) -> JsResult<J> {
+fn create<J: Js>(js: J, binding: J::Value, api: J::Value) -> JsResult<J> {
+    let [limits, owner] = js.read_slots(&binding, ["limits", "owner"])?;
     let capacity = Rc::new(RefCell::new(memory_capacity::create(js, &limits)?));
     let state = js.record_static(&[
         ("records", js.new_instance("Map", &[])?),
         ("explicit", js.boolean(false)),
         ("revision", js.number(0.0)),
         ("limits", limits),
+        ("owner", owner),
     ])?;
     bind_methods(
         js,
         (&api, &state),
         &[
-            "store", "restore", "forget", "items", "snapshot", "capture", "rewrite", "render",
+            "store", "restore", "rebind", "forget", "items", "snapshot", "capture", "rewrite", "render",
         ],
         move |api, state, name, args| {
             Records {
@@ -91,7 +94,7 @@ impl<J: Js> Records<J> {
     fn transfer(&self) -> JsResult<J> {
         let js = self.js;
         let limits = self.get("limits")?;
-        let snapshot = self.snapshot()?;
+        let snapshot = self.snapshot(self.items()?)?;
         let next = self.capacity(Operation::NextId, &[])?;
         for field in ["maxItems", "maxItemChars", "maxStoredChars"] {
             let limit = js.numeric(&js.get_static(&limits, field)?);
@@ -112,10 +115,14 @@ impl<J: Js> Records<J> {
         match name {
             "store" => self.change("memoryRecord", &[("source", value())]),
             "restore" => self.restore(value()),
+            "rebind" => {
+                js.set_static(&self.state, "owner", &value())?;
+                Ok(js.undefined())
+            }
             "forget" => self.forget(value()),
             "items" => self.items(),
             "snapshot" if js.equal(&value(), &js.boolean(true)) => self.transfer(),
-            "snapshot" => self.snapshot(),
+            "snapshot" => self.snapshot(self.js.call_static(&self.get("owner")?, "items", &[])?),
             "capture" => self.change("memoryCaptureObjective", &[("message", value())]),
             "rewrite" => {
                 let message = args.get(1).cloned().unwrap_or_else(|| js.undefined());
@@ -167,10 +174,10 @@ impl<J: Js> Records<J> {
         )
     }
 
-    fn snapshot(&self) -> JsResult<J> {
+    fn snapshot(&self, rows: J::Value) -> JsResult<J> {
         let js = self.js;
         let copy = js.function(move |[item, _, _]| freeze(js, js.global_call("structuredClone", &[item])?))?;
-        let items = freeze(js, js.call_static(&self.items()?, "map", &[copy])?)?;
+        let items = freeze(js, js.call_static(&rows, "map", &[copy])?)?;
         let output = js.record_static(&[("version", js.number(1.0)), ("items", items)])?;
         if js.truthy(&self.get("explicit")?) {
             js.define(&output, "explicitOriginalObjective", &js.boolean(true))?;

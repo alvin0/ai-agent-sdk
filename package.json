@@ -137,6 +137,7 @@
     "@alvin0/ai-agent-sdk-provider-antigravity": "workspace:^",
     "@alvin0/ai-agent-sdk-provider-anthropic": "workspace:^",
     "@alvin0/ai-agent-sdk-provider-codex": "workspace:^",
+    "@alvin0/ai-agent-sdk-provider-copilot": "workspace:^",
     "@alvin0/ai-agent-sdk-provider-gemini": "workspace:^",
     "@alvin0/ai-agent-sdk-provider-http": "workspace:^",
     "@alvin0/ai-agent-sdk-provider-openai": "workspace:^",

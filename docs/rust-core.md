@@ -74,11 +74,29 @@ The companion protocols still use separate builds.
 
 | Consumer | Entry selected by package exports |
 | --- | --- |
-| Node and Bun | A Node-API addon in an exact-version optional npm package for the host OS, CPU and Linux libc. If the addon is unavailable, a host supporting synchronous ESM loading can initialize the embedded WASM. Hosts without that facility use the TypeScript compatibility path. |
+| Node and Bun | A Node-API addon in an exact-version optional npm package for the host OS, CPU and Linux libc. Worker threads, hosts with Node-API 9 (Node before 22.14) and other realms (`vm` contexts, Jest, the `vm` pools of Vitest) use the WASM of the package, and so does a host without the addon. There is no TypeScript implementation behind it: a host without WebAssembly gets an error that names the package. |
 | Cloudflare Workers | The `workerd` condition imports a compiled WebAssembly module as an asset and passes it to wasm-bindgen's synchronous initializer. |
-| Browser, Deno and generic ESM | The web facade instantiates embedded WASM when the host permits compilation. A restrictive CSP or unavailable WebAssembly uses the TypeScript compatibility path. |
+| Browser, Deno and generic ESM | The web facade inflates an embedded gzip copy of the WASM with `DecompressionStream` and instantiates it when the host permits compilation. Deno reads the binary file when it has permission. A page whose CSP lacks `'wasm-unsafe-eval'`, or an engine without WebAssembly, cannot run the SDK: the first call reports "requires a Rust runtime". |
 | Next.js Edge | The `edge-light` condition imports the precompiled Rust WASM with `?module` and instantiates it synchronously. Initialization failure aborts package loading. |
 | Rust | Add a path dependency on `rust/core`. Use `host::run_turn` with an async host callback, or use `execution::TurnDriver` to integrate with a host-owned event loop. |
+
+### Who releases an engine
+
+The native add-on frees an engine when its wrapper is unreachable. WebAssembly needs a release at a defined point,
+because its memory never shrinks and a call on a freed handle ends in "null pointer passed to rust".
+
+| Engine | Released by |
+| --- | --- |
+| Session | `close()`, after `SessionEnd` and the checkpoint. A program whose nested call is still open keeps it until the last receipt |
+| Team | the finalizer of its wrapper. The public team, its queue and a detached lead can all still use it after `dispose()` |
+| Team member | the settlement of the worker, or `reset()` and `close()` of the lead |
+| Direct run | the end of the run, after its input, effects and stream are cleaned up |
+| History and memory | the application. After `close()` or `reset()` a session leaves a detached copy to them |
+
+A host without `FinalizationRegistry` (Cloudflare Workers with a compatibility date before 2025-05-05) uses the
+second of `lead.close()` and `team.dispose()` for a team. Some callback wrappers cannot be released there, so the memory
+grows by about 1 KB per run.
+[Engine handles](../rust/core/src/js_glue/engine_handles.rs)
 
 Agent definitions, sessions, hooks, modes, teams, composition, model registry, retry and failover,
 Core tools, memory, skills, observation, history, accounting, and the migrated Core leaf APIs
@@ -90,13 +108,15 @@ each handle explicitly when iteration ends, including in hosts without finalizer
 
 Each Node entry checks the addon's ABI revision for its own package before installing it.
 A carrier built without a particular codec can still serve Core and its other codecs. The
-missing codec follows its normal fallback path. Node loads the embedded WASM on demand
-through a literal CommonJS import that bundlers can relocate with the application.
+missing codec follows its normal fallback path. Node reads the WASM binary from the installed package
+and keeps the compiled module on `process`, so every realm of the process compiles it once. An application that is bundled
+into one file uses a gzip copy behind a literal CommonJS import that bundlers relocate with the application.
 [Node loader](../scripts/rust-build/loaders/node.mjs) · [Native ABI](../rust/native/src/lib.rs)
 
-Core requires revision 91 for the current private bindings.
-Responses, Chat Completions and Gemini Interactions require revision 3. Anthropic Messages requires revision 2. The revision check selects embedded WASM when the same-version carrier has
-a mismatched wire ABI. Sandbox requires revision 4. A2A requires revision 6 and MCP requires revision 5. Each package
+Core requires revision 991 for the current private bindings. Responses and Gemini Interactions require
+revision 4, Chat Completions revision 5, Anthropic Messages revision 3, A2A revision 907, MCP revision 904
+and Sandbox revision 906. The numbers stand in `native_sdk_abi` and in `scripts/rust-build/common.mts`, which must agree.
+The revision check selects the packaged WASM when the same-version carrier has a mismatched ABI. Each package
 negotiates independently in a mixed installation.
 [Carrier compatibility checks](../scripts/test-packed-protocol.mts) · [Native input handling](../rust/native/src/typed_array.rs)
 

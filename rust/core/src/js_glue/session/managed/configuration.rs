@@ -9,7 +9,8 @@ impl<J: Js> Live<J> {
         let hooks = super::setup::hooks::member_hooks(js, &self.plan("hooks")?, [common, local])?;
         let registry = js.record_static(&[("registry", js.get_static(options, "registry")?)])?;
         let sources = js.record_static(&[("options", lead), ("hooks", hooks), ("registry", registry)])?;
-        self.host("leadLayers", &[self.plan("leadLayers")?, sources])
+        let options = self.host("leadLayers", &[self.plan("leadLayers")?, sources])?;
+        super::setup::hooks::turn_hooks(js, options, true)
     }
     fn collaboration_config(&self, options: &J::Value, lead: &J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -26,33 +27,65 @@ impl<J: Js> Live<J> {
         ])?;
         self.host("copyLayers", &[shared, timers])
     }
+    pub(super) fn bind_stores(&self, session: &J::Value, config: &J::Value) -> JsResult<J, ()> {
+        let js = self.team.js;
+        let options = js.get_static(session, "options")?;
+        let memory = js.get_static(&options, "memory")?;
+        if js.truthy(&memory) && js.truthy(&self.host("callerMemory", from_ref(&memory))?) {
+            let id = crate::js_glue::caller_store::team(js, &self.get("engine")?, memory)?;
+            js.set_static(config, "callerMemory", &id)?;
+        }
+        let history = js.get_static(&options, "history")?;
+        if !js.is_undefined(&history) && js.truthy(&self.host("callerJournal", from_ref(&history))?) {
+            let entries = js.call_static(&history, "entries", &[])?;
+            let saved = js.record_static(&[("version", js.number(1.0)), ("entries", entries)])?;
+            let id = crate::js_glue::caller_store::team(js, &self.get("engine")?, history)?;
+            js.set_static(config, "callerHistory", &id)?;
+            js.set_static(config, "restoredHistory", &saved)?;
+        }
+        Ok(())
+    }
     pub(super) fn configuration(&self, config: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let options = self.get("options")?;
+        let slots = [
+            "options",
+            "binding",
+            "admission",
+            "delivery",
+            "lead",
+            "opened",
+            "teamId",
+            "leadName",
+        ];
+        let [options, plan, admission, delivery, session, opened, team, name] = js.read_slots(&self.state, slots)?;
+        self.bind_stores(&session, &config)?;
+        let [factory, inherit] = js.read_slots(&admission, ["hasSetup", "workerUsesLeadTools"])?;
+        let [mode, bytes] = js.read_slots(&delivery, ["delivery", "messageByteLimit"])?;
+        let [custom, access] = js.read_slots(&plan, ["customDelivery", "access"])?;
         let lead = js.get_static(&options, "leadSessionOptions")?;
         let header = js.record_static(&[
             ("liveSettlement", js.boolean(true)),
-            ("delivery", self.field("delivery", "delivery")?),
-            ("messageByteLimit", self.field("delivery", "messageByteLimit")?),
+            ("workerFactoryEffects", factory),
+            ("delivery", mode),
+            ("messageByteLimit", bytes),
             ("identitySeed", self.host("runTraceId", &[])?),
-            ("openedAt", self.get("opened")?),
-            ("leadConversationId", self.field("lead", "conversationId")?),
+            ("openedAt", opened),
+            ("leadConversationId", js.get_static(&session, "conversationId")?),
             ("leadOnlyTools", js.get_static(&options, "leadOnlyTools")?),
             ("leadDescription", js.get_static(&options, "leadDescription")?),
             ("collaboration", self.collaboration_config(&options, &lead)?),
             (
                 "customDelivery",
-                if self.flag("customDelivery")? {
+                if js.truthy(&custom) {
                     js.boolean(true)
                 } else {
                     js.undefined()
                 },
             ),
-            ("teamId", self.get("teamId")?),
-            ("leadName", self.get("leadName")?),
+            ("teamId", team),
+            ("leadName", name),
         ])?;
         let limits = self.host("workerLimits", from_ref(&options))?;
-        let inherit = self.field("admission", "workerUsesLeadTools")?;
         let guards = if js.truthy(&inherit) {
             js.invoke(
                 &self.field("setup", "guards")?,
@@ -67,28 +100,51 @@ impl<J: Js> Live<J> {
             ("workerUsesLeadTools", inherit),
             ("missingWorkerGuards", guards),
         ])?;
-        let access = self.plan("access")?;
-        let tail = self.configuration_tail(&options)?;
+        let tail = self.configuration_tail(&options, &plan)?;
         self.host("copyLayers", &[header, limits, worker, access, tail])
     }
-    fn configuration_tail(&self, options: &J::Value) -> JsResult<J> {
+    fn configuration_tail(&self, options: &J::Value, plan: &J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let tools = self.plan("workerTools")?;
+        let [tools, progress] = js.read_slots(plan, ["workerTools", "progress"])?;
         let option = |key| {
             js.get_static(options, key)
                 .map(|value| if js.nullish(&value) { js.undefined() } else { value })
         };
         let limits = option("progressUpdates")?;
+        let choice = |value, allowed: &[&str]| {
+            if js.text(&value).is_some_and(|text| allowed.contains(&text.as_str())) {
+                value
+            } else {
+                js.undefined()
+            }
+        };
+        let mode = option("delegationMode")?;
+        let context = option("defaultSpawnContext")?;
+        if !js.is_undefined(&mode) && !matches!(js.text(&mode).as_deref(), Some("proactive" | "explicit")) {
+            return Err(js.error("TypeError", "invalid managed delegationMode"));
+        }
         js.record_static(&[
             ("roles", option("roles")?),
-            ("delegationMode", option("delegationMode")?),
+            ("delegationMode", mode),
             ("requireWorkerText", option("requireWorkerText")?),
-            ("defaultSpawnContext", option("defaultSpawnContext")?),
-            ("workerTools", if js.nullish(&tools) { js.undefined() } else { tools }),
-            ("modelToolSurface", js.get_static(options, "modelToolSurface")?),
+            ("defaultSpawnContext", context),
+            (
+                "workerTools",
+                if js.nullish(&tools) {
+                    js.undefined()
+                } else if matches!(js.text(&tools).as_deref(), Some("disabled" | "reporting")) {
+                    tools
+                } else {
+                    js.string("full")
+                },
+            ),
+            (
+                "modelToolSurface",
+                choice(option("modelToolSurface")?, &["lean", "legacy"]),
+            ),
             (
                 "progressLimits",
-                if self.flag("progress")? && js.type_of(&limits) == Type::Object {
+                if js.truthy(&progress) && js.type_of(&limits) == Type::Object {
                     limits
                 } else {
                     js.undefined()
@@ -98,7 +154,10 @@ impl<J: Js> Live<J> {
                 "observeProgress",
                 js.boolean(!js.equal(&self.field("observers", "size")?, &js.number(0.))),
             ),
-            ("writeScopePolicy", option("writeScopePolicy")?),
+            (
+                "writeScopePolicy",
+                choice(option("writeScopePolicy")?, &["warn", "off", "reject"]),
+            ),
         ])
     }
 }

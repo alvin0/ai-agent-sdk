@@ -102,8 +102,11 @@ pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
 }
 
 pub(crate) fn failure_class(code: &str) -> &'static str {
+    if code == "TEAM_RESULT_TYPE" {
+        return "TypeError";
+    }
     match policy::control_error([code == "INVALID_ARGUMENTS", code.starts_with("TEAM_")]) {
-        "argument" => "TypeError",
+        "argument" => "ModelArguments",
         "sdk" => "AgentSdkError",
         _ => "Error",
     }
@@ -240,7 +243,7 @@ mod tests {
         assert!(
             dispatch(
                 "teamPortLease",
-                &json!({"operation":"register","previous":2,"generation":2})
+                &json!({"operation":"register","previous":2,"generation":1})
             )
             .is_err()
         );

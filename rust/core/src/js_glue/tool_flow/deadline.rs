@@ -15,13 +15,17 @@ pub(super) fn check<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     Ok(js.boolean(expired(js, &state)?))
 }
 
+fn body_deadline<J: Js>(js: J, limit: &J::Value) -> JsResult<J, bool> {
+    Ok(!js.is_undefined(limit) && !js.equal(&js.get_static(limit, "pipeline")?, &js.boolean(true)))
+}
+
 pub(super) fn fire<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     let read = |k| js.get_object_static(&state, k);
     if js.truthy(&js.get_static(&read("parent")?, "aborted")?) {
         return Ok(js.undefined());
     }
     let ms = js.global_call("String", &[read("milliseconds")?])?;
-    let body = !js.is_undefined(&read("body")?);
+    let body = body_deadline(js, &read("body")?)?;
     let plan = crate::tool::policy("expiryReason", &serde_json::json!({"body":body,"ms":js.text(&ms)}));
     let message = js.string(
         plan.get("message")
@@ -98,30 +102,13 @@ pub(super) fn finish<J: Js>(js: J, [state, done, _]: [J::Value; 3]) -> JsResult<
     let body = read("body")?;
     let time = read("teardownMs")?;
     let reason = read("reason")?;
-    let failure = if !js.is_undefined(&body) && !js.equal(&js.get_static(&body, "pipeline")?, &js.boolean(true)) {
+    let failure = if body_deadline(js, &body)? {
         js.call_static(&state, "bodyTeardown", &[time, reason])?
     } else {
-        js.call_static(&state, "executionTeardown", &[time, read("toolName")?, reason])?
+        let [name, stage] = js.read_slots(&state, ["toolName", "stage"])?;
+        js.call_static(&state, "stageTeardown", &[time, name, stage, reason])?
     };
     Err(js.throw(failure))
-}
-
-pub(super) fn watch<J: Js>(js: J, [state, callbacks, _]: [J::Value; 3]) -> JsResult<J> {
-    if expired(js, &state)? {
-        let read = |k| js.get_object_static(&callbacks, k);
-        let pending = js.invoke(
-            &read("stop")?,
-            &js.undefined(),
-            &[js.get_object_static(&state, "reason")?],
-        )?;
-        if js.is_undefined(&pending) {
-            js.invoke(&read("settled")?, &js.undefined(), &[])?;
-        } else {
-            let cleanup = js.call_static(&state, "finishTimeout", &[pending])?;
-            js.call_static(&cleanup, "then", &[read("settled")?, read("failed")?])?;
-        }
-    }
-    Ok(js.undefined())
 }
 
 fn complete<J: Js>(js: J, [reply, _, _]: [J::Value; 3]) -> JsResult<J> {

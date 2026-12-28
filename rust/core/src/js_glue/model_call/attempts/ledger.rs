@@ -61,6 +61,9 @@ impl Ledger {
     pub fn finish(&mut self, number: f64) {
         self.reports.push(number);
         self.open.retain(|entry| entry.number != number);
+        if self.open.is_empty() {
+            self.open.shrink_to_fit();
+        }
     }
 }
 

@@ -4,19 +4,21 @@ use crate::run_engine::{
     Fault, SlotId, ToolCall, ToolId, ToolOutcome, ToolResult,
     authorization::PolicyId,
     lifecycle_hooks::dispatch::{Reply as HookReply, Wave as HookWave},
-    protocol::{ToolFailure, ToolPreparation, ToolSettlementOutcome},
+    protocol::{ModelFailure, ToolFailure, ToolPreparation, ToolSettlementOutcome},
     thrown::Thrown,
     tool_after::Review,
-    tool_around_wave::{Action, Reply, Root, Value, Wave},
     tool_batch::HostValueId,
     tool_deadline::ToolDeadline,
-    tool_policy::{ApprovalRequest, Callback, Effect as PolicyEffect, Receipt as PolicyReceipt},
+    tool_policy::{ApprovalRequest, Effect as PolicyEffect, Receipt as PolicyReceipt},
     tool_policy_driver::{ToolPolicy, Transition},
     tool_post::Decision,
 };
 use std::ops::ControlFlow;
+mod cut_off;
 mod protocol;
-pub(super) use protocol::{Completion, Effect, Result, Step, Ticket};
+mod question;
+pub(super) use protocol::{Completion, Config, Effect, Result, Step, Ticket};
+pub(in crate::run_engine) use question::Asks;
 
 enum Phase {
     New,
@@ -24,33 +26,25 @@ enum Phase {
     Authorizing(Box<ToolPolicy>),
     Checkpointing(HostValueId),
     Executing(Option<HostValueId>),
-    Around { args: HostValueId, wave: Box<Wave> },
+    Asking(Box<question::Question>),
     Reviewing(Box<ToolResult>, Option<HookWave>),
     Done,
 }
 
 impl Phase {
     fn accepts(&self, receipt: &Completion) -> bool {
+        if let Self::Asking(question) = self {
+            return question.accepts(receipt);
+        }
         matches!(
             (self, receipt),
             (Self::Preparing, Completion::Prepared { .. })
                 | (Self::Authorizing(_), Completion::Authorized { .. })
                 | (Self::Checkpointing(_), Completion::Checkpointed { .. })
                 | (Self::Executing(_), Completion::Executed { .. })
-                | (Self::Around { .. }, Completion::Around { .. })
                 | (Self::Reviewing(..), Completion::Reviewed { .. })
         )
     }
-}
-
-#[derive(Clone)]
-pub(super) struct Config {
-    pub(super) lifecycle: Option<std::sync::Arc<crate::run_engine::lifecycle_hooks::dispatch::Registry>>,
-    pub(super) callbacks: Vec<Callback>,
-    pub(super) broker: bool,
-    pub(super) checkpoint: bool,
-    pub(super) legacy_errors: bool,
-    pub(super) timeout: Option<ToolDeadline>,
 }
 
 pub(super) struct Child {
@@ -65,6 +59,8 @@ pub(super) struct Child {
     around: Vec<PolicyId>,
     /// Why the program cannot read the result. A review can still replace it.
     unshared: Option<Box<Thrown>>,
+    /// A hook stopped the run while a person had the question. The callbacks behind the control still hear it.
+    halted: Option<String>,
 }
 
 /// A person answers an announced approval. The clock of the program stops until then.
@@ -78,6 +74,7 @@ fn authorize(actions: Vec<PolicyEffect>, approval: Option<Box<ApprovalRequest>>)
 
 impl Child {
     pub(super) fn new(identity: ChildId, (slot, tool): (SlotId, ToolId), call: ToolCall, config: Config) -> Self {
+        let config = config.of_tool(&call.tool_name);
         let after = config
             .callbacks
             .iter()
@@ -101,11 +98,8 @@ impl Child {
             after,
             around,
             unshared: None,
+            halted: None,
         }
-    }
-
-    pub(super) const fn around_pending(&self) -> bool {
-        matches!(self.phase, Phase::Around { .. })
     }
 
     pub(super) const fn identity(&self) -> ChildId {
@@ -138,12 +132,16 @@ impl Child {
         }))
     }
 
-    pub(super) fn accepts(&self, ticket: Ticket, reply: &Completion) -> bool {
-        self.ticket == ticket && self.phase.accepts(reply)
+    pub(super) fn accepts(&self, ticket: Ticket, reply: Option<&Completion>) -> bool {
+        self.ticket == ticket && reply.is_none_or(|reply| self.phase.accepts(reply))
+    }
+
+    pub(super) const fn at_checkpoint(&self) -> bool {
+        matches!(self.phase, Phase::Checkpointing(_))
     }
 
     pub(super) fn resume(&mut self, ticket: Ticket, reply: Completion) -> std::result::Result<Step<'_>, Fault> {
-        if !self.accepts(ticket, &reply) {
+        if !self.accepts(ticket, Some(&reply)) {
             return Err(Fault::CompletionOrder);
         }
         self.ticket = Ticket(self.ticket.0.checked_add(1).ok_or(Fault::IdExhausted)?);
@@ -156,6 +154,7 @@ impl Child {
             (Phase::Checkpointing(args), Completion::Checkpointed { failure }) => {
                 if let Some(message) = failure {
                     self.failed(ToolFailure {
+                        extra: Default::default(),
                         code: "CHECKPOINT_FAILED".into(),
                         message: format!("history checkpoint failed: {message}"),
                     })
@@ -163,8 +162,14 @@ impl Child {
                     self.dispatch(args)
                 }
             }
-            (Phase::Executing(args), Completion::Executed { outcome }) => self.settled(args, outcome),
-            (Phase::Around { args, wave }, Completion::Around { receipts }) => self.resume_around(args, wave, receipts),
+            (Phase::Executing(args), Completion::Executed { outcome }) => {
+                let outcome = outcome.accept(true)?;
+                match self.question(args, &outcome)? {
+                    Some(question) => self.ask(question),
+                    None => self.settled(args, outcome),
+                }
+            }
+            (Phase::Asking(question), reply) => self.questioned(*question, reply),
             (Phase::Reviewing(result, wave), Completion::Reviewed { review, hook }) => {
                 let review = match (&self.config.lifecycle, wave, hook, review) {
                     (Some(registry), Some(wave), Some(reply), Review::Return { value }) => {
@@ -209,8 +214,8 @@ impl Child {
         mut policy: Box<ToolPolicy>,
         transition: Transition,
     ) -> std::result::Result<Step<'_>, Fault> {
-        if let Some(registry) = &self.config.lifecycle {
-            registry.record_child_policy(policy.take_hook_delivery(), &transition)?;
+        if let (Some(registry), Some(delivery)) = (&self.config.lifecycle, policy.take_hook_delivery()) {
+            registry.keep_child_delivery(delivery)?;
         }
         match transition {
             Transition::AnnounceApproval(request) => {
@@ -223,6 +228,7 @@ impl Child {
             }
             Transition::Allowed(args) => self.allowed(args),
             Transition::Declined { code, message } => self.failed(ToolFailure {
+                extra: Default::default(),
                 code: code.into(),
                 message,
             }),
@@ -246,41 +252,12 @@ impl Child {
     }
 
     fn dispatch(&mut self, args: HostValueId) -> std::result::Result<Step<'_>, Fault> {
-        let timeout = self.config.timeout;
-        if self.around.is_empty() {
-            self.phase = Phase::Executing(Some(args));
-            return Ok(self.effect(Effect::Execute { args, timeout }));
-        }
-        let mut wave = Box::new(Wave::new(self.config.legacy_errors));
-        let action = wave.admit((self.slot, args, timeout), (self.around.clone(), false))?;
-        self.phase = Phase::Around { args, wave };
-        Ok(self.effect(Effect::Around {
-            actions: vec![action],
-            timeout,
+        self.phase = Phase::Executing(Some(args));
+        Ok(self.effect(Effect::Execute {
+            args,
+            timeout: self.config.timeout,
+            around: &self.around,
         }))
-    }
-
-    fn resume_around(
-        &mut self,
-        args: HostValueId,
-        mut wave: Box<Wave>,
-        receipts: Vec<Reply>,
-    ) -> std::result::Result<Step<'_>, Fault> {
-        let actions = wave.resume(receipts.into_iter().map(Reply::nested).collect())?;
-        if !wave.finished() {
-            self.phase = Phase::Around { args, wave };
-            return Ok(self.effect(Effect::Around {
-                actions,
-                timeout: self.config.timeout,
-            }));
-        }
-        let roots = wave.take_roots()?;
-        let [(_, root)]: [(_, Root); 1] = roots.try_into().map_err(|_| Fault::CompletionCount)?;
-        match root {
-            Root::Value(Value::Returned { result }) => self.review_result(args, result.accept()?),
-            Root::Value(Value::Threw(thrown)) => self.threw(thrown),
-            Root::PipelineTimedOut => self.failed(ToolDeadline::pipeline_error()),
-        }
     }
 
     fn settled(
@@ -294,9 +271,14 @@ impl Child {
             ToolSettlementOutcome::TimedOut => self.config.timeout.ok_or(Fault::CompletionKind)?.result(),
             ToolSettlementOutcome::PipelineTimedOut => ToolDeadline::pipeline_outcome(true),
             ToolSettlementOutcome::Fault(thrown) => return self.threw(thrown),
+            ToolSettlementOutcome::Returned { .. } | ToolSettlementOutcome::Stopped(_) => {
+                return Err(Fault::CompletionKind);
+            }
         };
         self.unshared = result.unshared.take();
-        let result = Box::new(result.project_nested(self.config.legacy_errors)?);
+        // A callback reads the plain message. The text for the program comes after it.
+        let plain = self.config.legacy_errors || args.is_some();
+        let result = Box::new(result.project_nested(plain)?);
         match args {
             Some(id) => self.review_result(id, result),
             None => Ok(self.finish(Result::Completed { result })),
@@ -312,7 +294,7 @@ impl Child {
         if self.after.is_empty() && hook.is_none() {
             return match self.unshared.take() {
                 Some(thrown) => self.threw(*thrown),
-                None => Ok(self.finish(Result::Completed { result })),
+                None => Ok(self.finish_reviewed(*result)),
             };
         }
         self.phase = Phase::Reviewing(result, hook.clone());
@@ -332,14 +314,25 @@ impl Child {
             (Review::Throw(thrown), _) => self.threw(thrown),
             (
                 Review::Return {
-                    value: Decision::Accept,
+                    value: Decision::Accept | Decision::Accepted { .. },
                 },
                 Some(thrown),
             ) => self.threw(*thrown),
-            (Review::Return { value }, _) => Ok(self.finish(Result::Completed {
-                result: Box::new(value.apply_nested(result)),
-            })),
+            (Review::Stopped(message), _) => self.failed(ToolFailure {
+                extra: Default::default(),
+                code: ModelFailure::HOOK_STOP.into(),
+                message,
+            }),
+            (Review::Return { value }, _) => Ok(self.finish_reviewed(value.apply_nested(result))),
         }
+    }
+
+    fn finish_reviewed(&self, mut result: ToolResult) -> Step<'_> {
+        if !self.config.legacy_errors {
+            result.accept_rendered_error(None);
+        }
+        let result = Box::new(result);
+        self.finish(Result::Completed { result })
     }
 
     fn threw(&mut self, thrown: Thrown) -> std::result::Result<Step<'_>, Fault> {
@@ -359,11 +352,18 @@ impl Child {
     }
 
     fn finish(&self, done: Result) -> Step<'_> {
+        let done = match (&self.halted, done) {
+            (Some(message), Result::Completed { .. }) => Result::Stopped {
+                message: message.clone(),
+            },
+            (_, done) => done,
+        };
         Step {
             child: self.identity,
             ticket: self.ticket,
             effect: None,
             done: Some(done),
+            answered: None,
         }
     }
 
@@ -373,6 +373,7 @@ impl Child {
             ticket: self.ticket,
             effect: Some(effect),
             done: None,
+            answered: None,
         }
     }
 }

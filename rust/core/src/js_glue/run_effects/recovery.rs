@@ -23,6 +23,14 @@ fn abort<J: Js>(js: J, host: &J::Value, [error, execution]: [J::Value; 2]) -> Js
     let receipt = js.record_static(&[
         ("stamp", js.call_static(&effects, "stamp", &[])?),
         ("hostFailure", failure),
+        (
+            "deafSlot",
+            js.get_static(&js.get_static(&effects, "marks")?, "deafSlot")?,
+        ),
+        (
+            "callerAborted",
+            js.get_static(&js.get_static(&effects, "signal")?, "aborted")?,
+        ),
     ])?;
     js.call_static(&js.get_static(host, "session")?, "abort", &[receipt])
 }

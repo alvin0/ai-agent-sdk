@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 pub(in crate::run_engine::session::team_sessions) struct BatchMember {
     pub(in crate::run_engine::session::team_sessions) member: MemberId,
     pub(in crate::run_engine::session::team_sessions) coverage_id: String,
+    pub(in crate::run_engine::session::team_sessions) refusal: Option<(String, String)>,
 }
 
 impl TeamRun {
@@ -54,32 +55,13 @@ impl TeamRun {
     ) -> Result<(Vec<BatchMember>, Option<&'static str>), ManagedFault> {
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         managed.check_batch_admission()?;
-        let reserved = batch
-            .tasks
-            .iter()
-            .filter_map(|item| item.request.name.clone())
-            .collect::<BTreeSet<_>>();
-        let mut identities = Vec::with_capacity(batch.tasks.len());
-        let mut registrations = Vec::with_capacity(batch.tasks.len());
-        let mut workers = Vec::with_capacity(batch.tasks.len());
-        for item in batch.tasks {
-            let name = managed.worker_name(item.request.name.as_deref(), |name| reserved.contains(name))?;
-            let (request, coverage_id) = item.into_request(&name);
-            let (registration, session, initial, slots) =
-                managed.local_worker_named(request, (name, stamp.at.clone()), lead)?;
-            let facts = managed.batch_worker_facts(&registration)?;
-            registrations.push(registration);
-            workers.push((session, initial, facts, slots));
-            identities.push(coverage_id);
-        }
-        validate_coverage_ids(&identities)?;
+        // Whether the batch fits is known before anybody looks at its tasks.
+        managed.members.check_batch(batch.tasks.len())?;
+        let (registrations, workers, identities) = managed.plan_batch(batch, stamp, lead)?;
         let contexts = registrations
             .iter()
             .map(|registration| registration.context())
             .collect::<Vec<_>>();
-        managed
-            .mailbox
-            .check_admission(workers.iter().map(|(_, task, _, _)| task))?;
         let ids = managed.members.admit_ready_batch(registrations)?;
         let mut addresses = Vec::with_capacity(ids.len());
         for (
@@ -88,13 +70,21 @@ impl TeamRun {
         ) in ids.into_iter().zip(identities).zip(workers).zip(contexts)
         {
             let member = member_id(id)?;
-            managed.publish_task(initial)?;
-            managed.attach_worker(
-                (member, id),
-                (&stamp.at, Some((context, stamp.monotonic_ms))),
-                lead.active.is_some(),
-            )?;
-            self.sessions.insert(member, session);
+            // Roster admission is atomic, but delivery of each initial message is independent.
+            if let Err(error) = initial.and_then(|task| managed.publish_task(member, task)) {
+                let message = delivery_failure(error)?;
+                managed.members.close(id)?;
+                managed.members.discard(id)?;
+                addresses.push(BatchMember {
+                    member,
+                    coverage_id,
+                    refusal: Some((name, message)),
+                });
+                continue;
+            }
+            managed.attach_worker((member, id), (&stamp.at, Some(context)), lead.active.is_some())?;
+            managed.lead_join.record(member);
+            self.sessions.insert(member, Box::new(session));
             self.admissions.push(HostAdmission {
                 name,
                 member,
@@ -104,13 +94,33 @@ impl TeamRun {
                 tool_scope,
                 timeout_ms: managed.worker_timeout_ms,
             });
-            addresses.push(BatchMember { member, coverage_id });
+            addresses.push(BatchMember {
+                member,
+                coverage_id,
+                refusal: None,
+            });
         }
         self.newly_ready.extend(managed.ready(Some(stamp))?);
+        // The team accepts a queued worker now. The others count when their setup has ended.
+        managed.catalog_disclosed |= addresses.iter().any(|row| managed.queued(row.member));
         let disclose = !managed.worker_factory_effects && std::mem::take(&mut managed.disclose_guidance);
         let guidance = disclose.then(|| model_guidance(managed.progress));
-        self.retire_overflow()?;
+        self.retire_overflow(stamp)?;
         Ok((addresses, guidance))
+    }
+}
+
+fn delivery_failure(error: ManagedFault) -> Result<String, ManagedFault> {
+    match error {
+        ManagedFault::Argument {
+            code: "TEAM_MESSAGE_LIMIT",
+            message,
+        }
+        | ManagedFault::Roster {
+            code: "TEAM_MAILBOX_LIMIT",
+            message,
+        } => Ok(message),
+        other => Err(other),
     }
 }
 
@@ -122,6 +132,17 @@ fn validate_coverage_ids(identities: &[String]) -> Result<(), ManagedFault> {
 }
 
 impl super::Coordinator {
+    fn check_batch_names(&self, registrations: &[super::Registration]) -> Result<(), ManagedFault> {
+        let mut names = BTreeSet::new();
+        for name in registrations.iter().map(|registration| registration.identity().0) {
+            self.check_free(name)?;
+            if !names.insert(name) {
+                return Err(crate::run_engine::session::managed_queue::Fault::BatchDuplicate(name.into()).into());
+            }
+        }
+        Ok(())
+    }
+
     fn batch_worker_facts(
         &self,
         registration: &super::Registration,
@@ -185,24 +206,32 @@ impl super::Coordinator {
     }
 }
 
-impl super::Coordinator {
+impl TeamRun {
+    /// Tell the lead about its batch when the last worker of it has settled. The notice about the worker
+    /// itself comes first.
     pub(super) fn deliver_batch_coverage(
         &mut self,
-        lead: &mut JsonSession,
         worker: MemberId,
-        (status, stamp): (Status, Option<&Stamp>),
+        ended: Option<(Status, bool)>,
+        stamp: Option<&Stamp>,
     ) -> Result<(), ManagedFault> {
-        if self.closing || !self.push_batches.contains(worker) {
+        let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        let Some((status, usable)) = ended.filter(|_| !owner.closing) else {
             return Ok(());
-        }
-        let usable = status == Status::Completed && self.batch_usable(worker)?;
-        if let Some(coverage) = self.push_batches.settle(worker, status, usable)? {
+        };
+        if let Some(coverage) = owner.push_batches.settle(worker, status, usable)? {
             let report = encode(&serde_json::json!({"coverage":coverage}))?;
-            lead.inject_message(
-                self.identity
-                    .unframed_notice(format!("Managed batch settlement: {report}"))?,
-            )?;
-            self.timeline
+            let notice = owner
+                .identity
+                .unframed_notice(format!("Managed batch settlement: {report}"))?;
+            let lead = self
+                .sessions
+                .get_mut(&MemberId::LEAD)
+                .ok_or(WireFault::Run(Fault::InvalidConfig))?;
+            lead.inject_message(notice)?;
+            owner.lead_run.owed |= lead.active.is_none() && (owner.lead_join.runs() || !owner.lead_driven.is_empty());
+            owner
+                .timeline
                 .notice((Vec::new(), super::super::timeline::NoticeRoute::Injection), stamp);
         }
         Ok(())
@@ -223,5 +252,38 @@ impl TeamRun {
             .copied()
             .filter(|id| cohort.contains(id))
             .collect()
+    }
+}
+
+type WorkerPlan = (
+    JsonSession,
+    Result<super::Staged, ManagedFault>,
+    (String, String, String, String),
+    Option<super::roles::Scope>,
+);
+type Plans = (Vec<super::Registration>, Vec<WorkerPlan>, Vec<String>);
+impl super::Coordinator {
+    fn plan_batch(&mut self, batch: SpawnBatch, stamp: &Stamp, lead: &JsonSession) -> Result<Plans, ManagedFault> {
+        let reserved = batch
+            .tasks
+            .iter()
+            .filter_map(|item| item.request.name.clone())
+            .collect::<BTreeSet<_>>();
+        let mut identities = Vec::with_capacity(batch.tasks.len());
+        let mut registrations = Vec::with_capacity(batch.tasks.len());
+        let mut workers = Vec::with_capacity(batch.tasks.len());
+        for item in batch.tasks {
+            let name = self.worker_name(item.request.name.as_deref(), |name| reserved.contains(name))?;
+            let (request, coverage_id) = item.into_request(&name);
+            let (registration, session, initial, slots) =
+                self.local_worker_named(request, (name, stamp.at.clone()), lead)?;
+            let facts = self.batch_worker_facts(&registration)?;
+            registrations.push(registration);
+            workers.push((session, initial, facts, slots));
+            identities.push(coverage_id);
+        }
+        self.check_batch_names(&registrations)?;
+        validate_coverage_ids(&identities)?;
+        Ok((registrations, workers, identities))
     }
 }

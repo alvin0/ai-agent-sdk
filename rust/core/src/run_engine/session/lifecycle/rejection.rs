@@ -1,18 +1,46 @@
-//! A lifecycle stop can precede turn admission. Preserve its original
+//! A lifecycle stop or an abort can precede turn admission. Preserve the original
 //! run identity and clocks without opening an artificial model turn.
-use super::{AdmissionFault, Fault, Host, JsonSession, Start, WireFault, publication};
+use super::{
+    AdmissionFault, Fault, Host, JsonSession, Pending, Start, WireFault, farewell::Leave, publication,
+    unheard::Rejected,
+};
 use crate::run_engine::{
-    report::{Delivery, OperationCounts, RunReport, Status, UsageReport},
-    session::Stamp,
+    Event, ModelFailure, Reason,
+    event_queue::Delivery as Events,
+    lifecycle_hooks::{admission::Delivery as HookDelivery, handled::Warning},
+    observation::record::Record,
+    report::{Delivery, Ledger, OperationCounts, OperationTally, RunReport, Status, UsageReport, usage_diagnostics},
+    session::{RunEvents, Stamp, observe},
+    session_stream::Surface,
     usage::Usage,
 };
-use serde_json::json;
 
 pub(super) struct AdmissionClock {
     run_id: String,
     trace_id: String,
     start: Stamp,
     pub(super) end: Stamp,
+    surface: Surface,
+    refused: Refused,
+    cleanup: Option<(super::EffectId, Box<crate::run_engine::session::AbortStep>)>,
+}
+
+/// What the hooks did before one of them refused the run.
+#[derive(Default)]
+struct Refused {
+    delivery: HookDelivery,
+    queue: Option<RunEvents>,
+    prompted: bool,
+    observer: Option<Box<observe::Run>>,
+}
+
+/// Why a run ends before its turn.
+pub(super) enum Refusal {
+    Skills(u32),
+    Stopped(String),
+    RouteDenied(String),
+    /// The caller cut it off. The code is that of its reason.
+    Aborted(Option<String>),
 }
 
 impl AdmissionClock {
@@ -22,11 +50,102 @@ impl AdmissionClock {
             trace_id: input.report_trace_id.as_ref().unwrap_or(&input.trace_id).clone(),
             start: input.stamp.clone(),
             end: input.stamp.clone(),
+            surface: input.trace_details.surface,
+            refused: Refused::default(),
+            cleanup: None,
         }
     }
 
-    fn rejection(&self, code: &'static str) -> Result<serde_json::Value, WireFault> {
+    /// Keep what the hooks did when the run does not start.
+    fn close(&mut self, mut pending: Pending, registry: &crate::run_engine::lifecycle_hooks::dispatch::Registry) {
+        let observer = observe::open_for_start(&mut pending.start, &self.trace_id);
+        let (mut delivery, prompted) = pending.machine.close(registry);
+        delivery.conversation_id = pending.identity.conversation_id;
+        self.refused = Refused {
+            delivery,
+            queue: pending.queue,
+            prompted,
+            observer,
+        };
+    }
+
+    pub(super) fn observer(&mut self) -> Option<Box<observe::Run>> {
+        self.refused.observer.take()
+    }
+
+    /// When the run began, its hooks, and whether it had loaded its skills.
+    pub(super) fn observed(&self) -> (&Stamp, Vec<Vec<Record>>, bool) {
+        (
+            &self.start,
+            self.refused.delivery.handled.clone(),
+            self.refused.prompted,
+        )
+    }
+
+    pub(super) fn identity(&self) -> (&str, &str) {
+        (&self.run_id, &self.refused.delivery.conversation_id)
+    }
+
+    pub(super) fn said(
+        &mut self,
+        event: crate::run_engine::lifecycle_hooks::Event,
+        output: crate::run_engine::lifecycle_hooks::Resolution,
+    ) {
+        self.refused.delivery.append(event, output);
+    }
+
+    pub(super) fn trace(&self) -> &str {
+        &self.trace_id
+    }
+
+    /// The observer decides which trace the run belongs to.
+    pub(super) fn follow(&mut self, trace_id: &str) {
+        trace_id.clone_into(&mut self.trace_id);
+    }
+
+    pub(super) fn warnings(&self) -> Vec<Warning> {
+        let hooks = self.refused.delivery.handled.iter().flatten();
+        hooks.filter_map(Warning::of).collect()
+    }
+
+    /// The consumer still gets what the hooks said.
+    pub(super) fn publish(&self) -> Result<Events, WireFault> {
+        let Some(queue) = &self.refused.queue else {
+            return Ok(Events::default());
+        };
+        let delivery = &self.refused.delivery;
+        let events: Vec<_> = delivery
+            .system_messages
+            .iter()
+            .map(|(event, message)| Event::HookSystemMessage {
+                run_id: self.run_id.clone(),
+                conversation_id: delivery.conversation_id.clone(),
+                hook_event_name: event.name(),
+                message: message.clone(),
+                turn: None,
+                step: None,
+            })
+            .collect();
+        queue.publish_batch(&events, (true, self.surface.batch_mode()), None)
+    }
+
+    pub(super) fn report(
+        &self,
+        status: Status,
+        code: &str,
+        delivery: Delivery,
+    ) -> Result<serde_json::Value, WireFault> {
         let evidence = Usage::default().finish();
+        let usage = UsageReport::new(&evidence, &[]);
+        let mut hooks = OperationTally::default();
+        let mut failures = Ledger::default();
+        for hook in self.refused.delivery.handled.iter().flatten() {
+            hooks.record(hook.ended.status);
+            if hook.ended.status != Status::Success {
+                failures.fail(None);
+            }
+        }
+        let errors = usage_diagnostics((&[], failures.failures()), &usage, &Reason::Aborted, &[Some(code)]);
         serde_json::to_value(RunReport {
             kind: "run-terminal-record",
             run_id: &self.run_id,
@@ -34,31 +153,158 @@ impl AdmissionClock {
             started_at: &self.start.at,
             ended_at: &self.end.at,
             duration_ms: (self.end.monotonic_ms - self.start.monotonic_ms).max(0.0),
-            status: Status::Error,
-            usage: UsageReport::new(&evidence, &[]),
+            status,
+            usage,
             model_calls: &[],
             tool_source_snapshots: &[],
-            operation_counts: OperationCounts::default(),
-            errors: json!([{"code": code}]),
-            delivery: Delivery::disabled(),
+            operation_counts: OperationCounts::before_turn(hooks, self.refused.prompted),
+            errors,
+            delivery,
         })
         .map_err(WireFault::Output)
     }
 }
 
+impl Host {
+    /// The run does not start. Keep what its hooks did for the report.
+    pub(super) fn close_admission(&mut self, pending: Pending) {
+        if let Some(clock) = self.admission.as_mut() {
+            clock.close(pending, &self.registry);
+        }
+    }
+}
+
 impl JsonSession {
+    // Keep the original abort until the stop callback for the interrupted start has returned.
+    pub(in crate::run_engine::session) fn abort_member<T>(
+        &mut self,
+        input: crate::run_engine::session::AbortStep,
+        emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
+    ) -> Result<T, WireFault> {
+        use crate::run_engine::lifecycle_hooks::{Event, session::Intent};
+        let Some(pending) = self.lifecycle_pending.as_ref().filter(|p| p.machine.starting_worker()) else {
+            return self.abort_lifecycle(input, emit);
+        };
+        let host = self.lifecycle.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let worker = host.worker.clone().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let Some(wave) = host.registry.wave(Event::SubagentStop, Some(&worker.agent_type)) else {
+            return self.abort_lifecycle(input, emit);
+        };
+        let clock = host.admission.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        if clock.cleanup.is_some() {
+            return self.abort_lifecycle(input, emit);
+        }
+        let id = super::EffectId(self.next_effect);
+        self.next_effect = self
+            .next_effect
+            .checked_add(1)
+            .ok_or(WireFault::Run(Fault::IdExhausted))?;
+        clock.cleanup = Some((id, Box::new(input)));
+        let (run, conversation) = pending.callback_identity();
+        let effect = super::Effect::LifecycleAdmission {
+            agent_id: Some(worker.agent_id.clone()),
+            agent_type: Some(worker.agent_type.clone()),
+            id,
+            request: Box::new(super::Request::for_intent(
+                wave,
+                Intent::SubagentStop {
+                    worker,
+                    last_assistant_message: String::new(),
+                    stop_hook_active: false,
+                },
+            )),
+            run_id: run.into(),
+            conversation_id: conversation.into(),
+            turn: None,
+            step: None,
+        };
+        emit(publication::Publication::worker_cleanup(&effect))
+    }
+
+    pub(in crate::run_engine::session) fn resume_member<T>(
+        &mut self,
+        input: super::Resume,
+        emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
+    ) -> Result<T, WireFault> {
+        let cleanup = self
+            .lifecycle
+            .as_mut()
+            .and_then(|h| h.admission.as_mut())
+            .and_then(|c| c.cleanup.take());
+        let Some((expected, abort)) = cleanup else {
+            return self.resume_lifecycle(input, emit);
+        };
+        if !matches!(input.replies.as_slice(), [super::Completion::LifecycleAdmission { id, .. }] if *id == expected) {
+            return Err(WireFault::Run(Fault::CompletionOrder));
+        }
+        self.abort_lifecycle(*abort, emit)
+    }
+
+    pub(super) fn refuse_skills<T>(
+        &mut self,
+        (id, error): (super::EffectId, u32),
+        stamp: Stamp,
+        emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
+    ) -> Result<T, WireFault> {
+        if self.lifecycle_pending.as_ref().and_then(|pending| pending.effect) != Some(id) {
+            return Err(WireFault::Run(Fault::CompletionOrder));
+        }
+        let mut host = self.lifecycle.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let pending = self
+            .lifecycle_pending
+            .take()
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        if let Some(clock) = host.admission.as_mut() {
+            clock.end = stamp;
+        }
+        host.close_admission(*pending);
+        self.publish_rejection(host, Refusal::Skills(error), emit)
+    }
+
     pub(super) fn publish_rejection<T>(
         &mut self,
         mut host: Box<Host>,
-        (code, message): (&'static str, String),
+        refusal: Refusal,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
+        let refusal = match host.leave(refusal, super::EffectId(self.next_effect)) {
+            Leave::Reject(refusal) => refusal,
+            Leave::Tell(effect) => {
+                self.lifecycle = Some(host);
+                self.next_effect = self
+                    .next_effect
+                    .checked_add(1)
+                    .ok_or(WireFault::Run(Fault::IdExhausted))?;
+                return emit(publication::Publication::worker_cleanup(&effect));
+            }
+        };
         let clock = host.admission.take();
+        let mut clock = clock.ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        // The next run adds what the hooks of this one had to say.
+        host.inbox
+            .context
+            .append(&mut clock.refused.delivery.additional_context);
         self.lifecycle = Some(host);
-        let report = clock
-            .ok_or(WireFault::Run(super::Fault::CompletionOrder))?
-            .rejection(code)?;
-        emit(publication::Publication::admission_rejection(code, message, report))
+        let aborted = matches!(refusal, Refusal::Aborted(_));
+        let mut error = None;
+        let (code, message) = match refusal {
+            Refusal::Skills(index) => {
+                error = Some(index);
+                ("OPERATION_FAILED".into(), String::new())
+            }
+            Refusal::Stopped(message) => (ModelFailure::HOOK_STOP.into(), message),
+            Refusal::RouteDenied(message) => ("LIFECYCLE_MODEL_SWITCH_DENIED".into(), message),
+            Refusal::Aborted(code) => (code.unwrap_or_else(|| "OPERATION_FAILED".into()), String::new()),
+        };
+        let status = if aborted { Status::Aborted } else { Status::Error };
+        let rejected = Rejected {
+            error,
+            clock,
+            status,
+            code,
+            message,
+        };
+        self.reject(rejected, emit)
     }
 }
 

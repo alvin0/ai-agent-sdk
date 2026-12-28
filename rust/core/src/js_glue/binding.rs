@@ -1,5 +1,4 @@
 //! JavaScript values and operations supplied by the Native and WASM bindings.
-
 pub type JsResult<J, T = <J as Js>::Value> = Result<T, <J as Js>::Error>;
 pub type WeakCallback<J> = std::rc::Rc<dyn Fn() -> JsResult<J, Option<<J as Js>::Value>>>;
 pub type Pending<V> = (V, Box<dyn FnOnce(bool, V)>);
@@ -8,7 +7,6 @@ pub type Pending<V> = (V, Box<dyn FnOnce(bool, V)>);
 pub type Entry<J> = fn(J, [<J as Js>::Value; 3]) -> JsResult<J>;
 
 type Member = (&'static str, &'static str);
-
 mod cache;
 mod copy;
 pub use cache::{EntryCache, KeyMap, NameTable, SharedKey, Type, name_code};
@@ -208,6 +206,8 @@ pub trait Js: Copy + 'static {
         }))
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn observe_once(self, value: Self::Value, resume: impl FnOnce(JsResult<Self>) + 'static) -> JsResult<Self, ()>;
     fn observe_promise(self, value: Self::Value, reactions: [Self::Value; 2]) -> JsResult<Self, ()> {
         let promise = self.call_static(&self.global_value("Promise")?, "resolve", &[value])?;
         self.call_static(&promise, "then", &reactions)?;

@@ -23,6 +23,7 @@ struct Start {
     limits: LimitsInput,
     images: Option<Images>,
     restored: Option<Restored>,
+    caller_history: Option<u32>,
 }
 
 pub(super) struct Checkpoint {
@@ -40,9 +41,11 @@ impl JsonHistory {
                 limits,
                 images,
                 restored,
+                caller_history,
             } = decode(encoded)?;
             let mut log = Journal::new(limits).map_err(WireFault::Run)?;
             log.log.configure_images(images)?;
+            log.log.caller = caller_history;
             if let Some(snapshot) = restored {
                 log.log.restore_entries(snapshot)?;
             }
@@ -179,6 +182,12 @@ impl JsonSession {
             return operation(self);
         };
         let mut log = history.lock()?;
+        // A fresh direct run reuses the inspection identities of this journal.
+        if self.active.is_none()
+            && let Some(host) = &mut self.lifecycle
+        {
+            host.inspected = log.inspected.clone();
+        }
         let guard = self.borrow_history(&history.0, &mut log.log, false)?;
         operation(guard.session)
     }
@@ -220,9 +229,6 @@ impl JsonSession {
             }
             Some(_) => {}
             None => {
-                if checkpoint.is_none() {
-                    self.capture_shared_objective(log)?;
-                }
                 if !defer {
                     self.reconcile_history(Transcript::Replaced {
                         messages: log.messages().collect(),
@@ -237,22 +243,6 @@ impl JsonSession {
         }
         std::mem::swap(&mut self.log, log);
         Ok(Borrow { session: self, log })
-    }
-
-    fn capture_shared_objective(&mut self, log: &HistoryLog) -> Result<(), WireFault> {
-        if self.memory_policy.is_some_and(|policy| policy.auto_capture_objective)
-            && let Some(memory) = &mut self.memory
-            && let Some(first) = log.messages().find(|item| super::super::history_log::human_input(item))
-        {
-            let at = self
-                .config
-                .initialized_at
-                .as_deref()
-                .ok_or(Fault::InvalidMemory)
-                .map_err(WireFault::Run)?;
-            memory.write(|memory| memory.capture_once(first, at).map(|_| ()).map_err(WireFault::Run))?;
-        }
-        Ok(())
     }
 
     fn reconcile_history(&mut self, delta: Transcript<'_>) -> Result<(), WireFault> {
@@ -299,6 +289,7 @@ impl JsonSession {
                     crate::run_engine::history_pairing::has_call(messages.iter().copied());
                 let previous = std::mem::replace(&mut active.committed_messages, messages.len());
                 drop(active.run.history.splice(..previous, messages.into_iter().cloned()));
+                active.run.hide_calls(self.log.hidden_calls());
                 active.run.refresh_context_history();
             }
         }

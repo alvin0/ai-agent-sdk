@@ -1,5 +1,5 @@
 use super::{Flow, Js, JsResult};
-use crate::js_glue::session::type_error;
+use crate::js_glue::session::{type_error, without_tools};
 
 pub(super) struct Open<V> {
     pub(super) direct: Option<V>,
@@ -36,12 +36,43 @@ impl<J: Js> Flow<J> {
             js.get_static(&js.get_static(&entry, "grant")?, "open")?,
             Open {
                 direct: None,
-                admit,
+                admit: admit.clone(),
                 resumed: js.undefined(),
             },
         )?;
         js.set_static(&state, "team", &js.boolean(true))?;
+        js.set_static(&state, "admit", &admit)?;
         Ok(js.undefined())
+    }
+    /// Reset the session. The lead of a team takes its seat again with a new session.
+    pub(super) fn reset(&self, owner: &J::Value, renew: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let running = js.truthy(&self.running(owner)?);
+        let state = self.state(owner)?;
+        let exposed = js.opt_get_static(&js.get_static(owner, "options")?, "team")?;
+        let managed = js.opt_get_static(&state, "managedConfiguration")?;
+        self.release_lease(owner, ("reset", running), js.undefined())?;
+        js.invoke(renew, &js.undefined(), &[])?;
+        if js.is_undefined(&managed) {
+            return Ok(managed);
+        }
+        self.replace_options(owner, managed)?;
+        self.attach(owner, js.get_static(&state, "admit")?)?;
+        let [team, name, instructions] = js.read_slots(&exposed, ["team", "name", "instructions"])?;
+        self.expose(owner.clone(), team, (name, instructions))
+    }
+    fn replace_options(&self, owner: &J::Value, options: J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        js.call_static(
+            &js.global_value("Object")?,
+            "defineProperty",
+            &[
+                owner.clone(),
+                js.string("options"),
+                js.record_static(&[("value", options)])?,
+            ],
+        )?;
+        Ok(())
     }
     pub(super) fn restore(&self, definition: J::Value, options: J::Value, create: J::Value) -> JsResult<J> {
         let js = self.js;
@@ -61,7 +92,7 @@ impl<J: Js> Flow<J> {
         }
         let snapshot = js.get_static(&options, "snapshot")?;
         let config = js.object()?;
-        js.copy_except(&config, &options, &["snapshot"])?;
+        js.copy_except(&config, &options, &["snapshot", "history", "memory"])?;
         self.h(
             "validateSessionSnapshot",
             &[
@@ -121,6 +152,7 @@ impl<J: Js> Flow<J> {
             "tools",
             &desc(js.call_static(&owner, "effectiveCatalog", &[])?)?,
         )?;
+        let eager = js.get_static(&team, "eager")?;
         let exposed = js.record_static(&[
             ("team", team),
             ("name", name),
@@ -130,16 +162,8 @@ impl<J: Js> Flow<J> {
         ])?;
         js.set_static(&descriptors, "team", &desc(js.freeze_object(exposed)?)?)?;
         let options = js.freeze_object(js.call_static(&object, "defineProperties", &[js.object()?, descriptors])?)?;
-        js.call_static(
-            &object,
-            "defineProperty",
-            &[
-                owner.clone(),
-                js.string("options"),
-                js.record_static(&[("value", options)])?,
-            ],
-        )?;
-        self.replace_profile(&owner, js.get_static(&state, "managedConfiguration")?)?;
+        self.replace_options(&owner, options)?;
+        self.replace_profile(&owner, js.get_static(&state, "managedConfiguration")?, eager)?;
         Ok(js.undefined())
     }
 }
@@ -169,7 +193,11 @@ impl<J: Js> Flow<J> {
             }
         };
         let saved = restore("historySource", "history", &history)?;
-        let memory = restore("memorySource", "memory", &exposed)?;
+        let memory = if js.truthy(&exposed) && js.truthy(&self.h("callerMemory", std::slice::from_ref(&exposed))?) {
+            js.undefined()
+        } else {
+            restore("memorySource", "memory", &exposed)?
+        };
         let captured = self.capture(
             owner,
             js.record_static(&[
@@ -239,7 +267,7 @@ impl<J: Js> Flow<J> {
             self.map("teamGrants", "set", &[state.clone(), team])?;
         }
         if self.flag(&spec, "forced")? {
-            js.set_static(&state, "forcedSystem", &self.forced(system)?)?;
+            js.set_static(&state, "forcedSystem", &without_tools(js, &system)?)?;
         }
         self.map("states", "set", &[owner.clone(), state.clone()])?;
         Ok(state)
@@ -252,12 +280,23 @@ impl<J: Js> Flow<J> {
     ) -> JsResult<J, ()> {
         let js = self.js;
         match js.text(&js.get_static(&attachment, "history")?).as_deref() {
-            Some("shared") => js.set_static(state, "history", &history)?,
+            Some("shared") => {
+                js.set_static(state, "history", &history)?;
+                js.set_static(state, "linkedHistory", &js.boolean(true))?;
+            }
+            Some("mirror") if js.truthy(&self.h("callerJournal", std::slice::from_ref(&history))?) => {
+                js.set_static(state, "history", &history)?;
+            }
             Some("mirror") => js.set_static(state, "history", &self.history(owner, state, &history)?)?,
             _ => {}
         }
         match js.text(&js.get_static(&attachment, "memory")?).as_deref() {
             Some("share") => {
+                js.set_static(state, "linkedMemory", &js.boolean(true))?;
+                js.set_static(state, "memory", &exposed)?;
+                js.set_static(state, "sharedMemory", &js.boolean(true))?;
+            }
+            Some("mirror") if js.truthy(&self.h("callerMemory", std::slice::from_ref(&exposed))?) => {
                 js.set_static(state, "memory", &exposed)?;
                 js.set_static(state, "sharedMemory", &js.boolean(true))?;
             }
@@ -266,26 +305,25 @@ impl<J: Js> Flow<J> {
         }
         Ok(())
     }
-    pub(super) fn forced(&self, system: J::Value) -> JsResult<J> {
-        let js = self.js;
-        self.h(
-            "agentPolicy",
-            &[
-                js.string("turnContentSystem"),
-                js.record_static(&[("system", system), ("forced", js.boolean(true))])?,
-            ],
-        )
-    }
     fn make_transport(&self, binding: J::Value, config: J::Value) -> JsResult<J> {
         let js = self.js;
+        let memory = js.get_static(&binding, "memory")?;
+        let owner = js.opt_get_static(&memory, "callerMemory")?;
+        if js.truthy(&owner) {
+            js.set_static(&config, "callerMemory", &js.number(1.0))?;
+        }
         let engine = js
             .construct(&js.get_static(&binding, "engine")?, &[js.stringify(config)?])
             .map_err(|error| type_error(js, error))?;
-        for (slot, method) in [("history", "attachHistory"), ("memory", "attachMemory")] {
-            let value = js.get(&binding, slot)?;
-            if js.truthy(&value) {
-                js.call(&engine, method, &[value])?;
-            }
+        let history = js.get_static(&binding, "history")?;
+        if js.truthy(&memory) && !js.truthy(&owner) {
+            js.call_static(&engine, "attachMemory", &[memory])?;
+        }
+        if js.truthy(&history) || js.truthy(&owner) {
+            crate::js_glue::caller_store::session(js, &engine, &history, owner)?;
+        }
+        if js.truthy(&history) {
+            js.call_static(&engine, "attachHistory", &[history])?;
         }
         self.h("transport", &[engine])
     }

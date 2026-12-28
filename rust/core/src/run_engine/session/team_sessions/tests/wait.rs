@@ -45,7 +45,8 @@ fn disposal_stops_the_lead_join_before_workers_can_publish_again() -> Result<(),
     assert_eq!(pending.pointer("/step/action/key"), Some(&json!("wait")));
     team.begin_dispose(&stamp(2).to_string())?;
     let after: Value = serde_json::from_str(&team.advance_lead_join(&advance)?)?;
-    assert_eq!(after.pointer("/step/action/op"), Some(&json!("finish")));
+    // The run of a disposed team has no answer.
+    assert_eq!(after.pointer("/step/action/op"), Some(&json!("throw")));
     Ok(())
 }
 
@@ -217,7 +218,6 @@ fn quiet_coalesces_and_drains_interim_before_idle() -> Result<(), Box<dyn std::e
     let started = open("quiet")?;
     assert_eq!(started.get("kind"), Some(&json!("start")));
     assert_eq!(open("quiet")?, json!({"kind":"join"}));
-    assert_eq!(open("run")?.get("kind"), Some(&json!("busy")));
     assert_eq!(open("observe")?, json!({"retain":true}));
     let advance = json!({"invocation":started.get("invocation"),"running":true,"stamp":stamp(2)}).to_string();
     for kind in ["take", "idle"] {
@@ -225,6 +225,25 @@ fn quiet_coalesces_and_drains_interim_before_idle() -> Result<(), Box<dyn std::e
         assert_eq!(action.pointer("/step/action/key"), Some(&json!(kind)));
         assert_eq!(action.get("order"), Some(&json!([])), "{action}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_host_that_waits_for_the_team_follows_the_run_that_begins() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut team, _) = fixture(json!({}))?;
+    let mut advance = |input: Value| -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(serde_json::from_str(&team.advance_lead_join(&input.to_string())?)?)
+    };
+    let quiet = advance(json!({"open":"quiet","stamp":stamp(1)}))?;
+    let run = advance(json!({"open":"run","stamp":stamp(1)}))?;
+    assert_eq!(run.get("kind"), Some(&json!("start")));
+    assert_ne!(run.get("invocation"), quiet.get("invocation"));
+    let again = advance(json!({"open":"run","stamp":stamp(1)}))?;
+    assert_eq!(again.get("kind"), Some(&json!("busy")));
+    let followed = advance(json!({"invocation":quiet.get("invocation"),"running":true,"stamp":stamp(2)}))?;
+    let own = advance(json!({"invocation":run.get("invocation"),"running":true,"stamp":stamp(2)}))?;
+    assert_eq!(followed.pointer("/step/follow"), Some(&json!(true)));
+    assert_eq!(own.pointer("/step/follow"), None, "{own}");
     Ok(())
 }
 

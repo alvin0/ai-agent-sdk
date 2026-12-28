@@ -106,6 +106,7 @@ pub struct SseStream<'a, H: Host> {
     pending: VecDeque<SseEvent>,
     limits: SseLimits,
     idle: idle::IdleDeadline,
+    session_reads: bool,
     bytes: usize,
     chunks: usize,
 }
@@ -137,6 +138,7 @@ pub(crate) fn sse_response<'a, H: Host>(
         body: Some(body),
         parser: parser::Parser::new(&limits),
         pending: VecDeque::new(),
+        session_reads: false,
         idle: idle::IdleDeadline::new(limits.idle_timeout_ms, limits.display_name.clone()),
         limits,
         bytes: 0,
@@ -145,6 +147,11 @@ pub(crate) fn sse_response<'a, H: Host>(
 }
 
 impl<H: Host> SseStream<'_, H> {
+    /// Provider translators guard their own pulls. Pending body reads use the session deadline.
+    pub(crate) fn use_session_deadline(&mut self) {
+        self.session_reads = true;
+    }
+
     /// Pull the next event. EOF, failure and dropping the stream all release the body.
     pub async fn next_event(&mut self) -> Result<Option<SseEvent>, SseError> {
         let result = self.read_event().await;
@@ -161,18 +168,25 @@ impl<H: Host> SseStream<'_, H> {
             if let Some(reason) = self.signal.reason() {
                 return Err(HostError::Aborted(reason).into());
             }
-            let remaining = self.idle.remaining(self.host)?;
+            let remaining = if self.session_reads {
+                None
+            } else {
+                Some(self.idle.remaining(self.host)?)
+            };
             if let Some(event) = self.pending.pop_front() {
                 return Ok(Some(event));
             }
-            let chunk = self
-                .idle
-                .read(
-                    body.next_chunk(),
-                    self.host.sleep(remaining, &self.signal),
-                    &self.signal,
-                )
-                .await?;
+            let chunk = if let Some(remaining) = remaining {
+                self.idle
+                    .read(
+                        body.next_chunk(),
+                        self.host.sleep(remaining, &self.signal),
+                        &self.signal,
+                    )
+                    .await?
+            } else {
+                self.signal.race(body.next_chunk()).await?
+            };
             let Some(chunk) = chunk else {
                 self.body = None;
                 self.parser.finish(&mut self.pending)?;

@@ -1,6 +1,25 @@
 //! Tool body launch and settlement.
 use super::{Args, Js, JsResult, Run};
 impl<J: Js> Run<J> {
+    // Execution may return on the caller's stack. Start it now but leave
+    // the result out of the journal until the reader hears its call.
+    pub(super) fn after_announcement(&self, effects: &J::Value, context: &J::Value, apply: J::Value) -> JsResult<J> {
+        let j = self.js;
+        if !j.equal(&j.get_static(context, "notification")?, &j.string("hold")) {
+            return Ok(apply);
+        }
+        let first = j.get_static(effects, "0")?;
+        if !j.equal(&j.opt_get_static(&first, "kind")?, &j.string("executeTool")) {
+            return Ok(apply);
+        }
+        let heard = j.invoke(&self.direct("listen")?, &j.undefined(), &[])?;
+        self.child(&[("heard", heard), ("apply", apply)])?
+            .bind(|run, [answers, ..]| {
+                run.child(&[("answers", answers)])?
+                    .resume(run.get("heard")?, |run, _| run.call("apply", &[run.get("answers")?]))
+            })
+    }
+
     pub(super) fn start_tool(&self, effect: &J::Value, context: J::Value) -> JsResult<J> {
         let j = self.js;
         let get = |k| j.get_static(effect, k);
@@ -27,20 +46,30 @@ impl<J: Js> Run<J> {
             j.get_static(&action, "value")?
         } else {
             let [key, _, args] = j.read_slots(&action, ["key", "op", "args"])?;
-            self.attach_program(&args, (effect, &tool), (checkpoint, context))?;
-            if j.equal(&key, &j.string("around")) {
-                self.start_around(effect, &get("around")?)?
-            } else {
-                self.start_launch(effect, (&entry, &slot), tool)?
-            }
+            self.attach_program(&args, (effect, &tool), (checkpoint, context.clone()))?;
+            let around = j.equal(&key, &j.string("around"));
+            self.start_launch(effect, (&entry, &slot), (tool, around))?
         };
-        if !j.is_undefined(&result) {
-            j.call_static(&started, "set", &[slot, result])?;
-        }
+        let result = self.joined(&slot, result)?;
+        j.call_static(&started, "set", &[slot, result])?;
         if j.is_undefined(&get("settle")?) || j.truthy(&self.field("runSignal", "aborted")?) {
             return j.record_static(&[("kind", j.string("toolStarted")), ("id", get("id")?)]);
         }
-        self.settle(effect, get("settle")?)
+        // A plain body starts with its announcement. A synchronous result must
+        // still let the reader cancel at tool-call before the batch commits.
+        let slots = get("settle")?;
+        if !j.is_undefined(&j.opt_get_static(&context, "heard")?) {
+            return self.settle(effect, slots);
+        }
+        let listen = self.direct("listen")?;
+        if j.is_undefined(&listen) {
+            return self.settle(effect, slots);
+        }
+        let heard = j.invoke(&listen, &j.undefined(), &[])?;
+        self.child(&[("launched", effect.clone()), ("settlements", slots)])?
+            .resume(heard, |run, _| {
+                run.settle(&run.get("launched")?, run.get("settlements")?)
+            })
     }
     fn attach_program(
         &self,
@@ -63,7 +92,12 @@ impl<J: Js> Run<J> {
         };
         self.connect(effect, program, (tool, snapshot))
     }
-    fn start_launch(&self, effect: &J::Value, (entry, slot): (&J::Value, &J::Value), tool: J::Value) -> JsResult<J> {
+    fn start_launch(
+        &self,
+        effect: &J::Value,
+        (entry, slot): (&J::Value, &J::Value),
+        (tool, around): (J::Value, bool),
+    ) -> JsResult<J> {
         let j = self.js;
         if !j.truthy(&j.get_object_static(entry, "retain")?) {
             self.lease("forget", std::slice::from_ref(slot))?;
@@ -76,7 +110,7 @@ impl<J: Js> Run<J> {
             self.field("leases", "inFlightTools")?
         };
         // Keep a JS child alive only when a clock or a timer may resume it.
-        if !timed && j.is_undefined(&self.get("work")?) {
+        if !timed && !around && j.is_undefined(&self.get("work")?) {
             let signal = self.lease("toolSignal", &[])?;
             let fields = self.body_fields(effect)?;
             return self.launch_body((signal, tracking), fields, (&tool, slot));
@@ -86,7 +120,13 @@ impl<J: Js> Run<J> {
             ("slot", slot.clone()),
             ("effect", effect.clone()),
             ("tracking", tracking),
+            ("around", j.get_static(effect, "around")?),
+            ("toolContext", j.get_static(entry, "context")?),
         ])?;
+        if around {
+            // Only the body inside its callbacks is work.
+            return op.pipeline(std::array::from_fn(|_| j.undefined()));
+        }
         op.measured(slot, &tool, Self::pipeline)
     }
     fn pipeline(&self, _: Args<J>) -> JsResult<J> {
@@ -107,6 +147,9 @@ impl<J: Js> Run<J> {
         self.lease("track", &[task])
     }
     fn body(&self, signal: J::Value) -> JsResult<J> {
+        if !self.js.is_undefined(&self.get("around")?) {
+            return self.start_around(signal);
+        }
         let fields = self.body_fields(&self.get("effect")?)?;
         self.launch_body(
             (signal, self.get("tracking")?),
@@ -114,7 +157,7 @@ impl<J: Js> Run<J> {
             (&self.get("tool")?, &self.get("slot")?),
         )
     }
-    fn body_fields(&self, effect: &J::Value) -> JsResult<J, [J::Value; 3]> {
+    pub(super) fn body_fields(&self, effect: &J::Value) -> JsResult<J, [J::Value; 3]> {
         let j = self.js;
         let [first, turn, step] = j.read_slots(effect, ["deadline", "turn", "step"])?;
         let deadline = if j.is_undefined(&first) {
@@ -129,7 +172,16 @@ impl<J: Js> Run<J> {
         if j.equal(&j.get_static(reply, "kind")?, &j.string("settled")) {
             return j.get_static(reply, "value");
         }
-        self.expire(self.get("slot")?)?;
-        j.record_static(&[("kind", j.string("pipelineTimedOut"))])
+        self.timed_out(&self.get("slot")?)
+    }
+    /// A capability that the review needs stays.
+    pub(super) fn timed_out(&self, slot: &J::Value) -> JsResult<J> {
+        self.lease("retireTimer", std::slice::from_ref(slot))?;
+        self.js.record_static(&[("kind", self.js.string("pipelineTimedOut"))])
+    }
+    /// Did the time limit of this call pass?
+    pub(super) fn is_late(&self, slot: &J::Value) -> JsResult<J, bool> {
+        let timer = self.timer(slot)?;
+        Ok(!self.js.is_undefined(&timer) && self.js.truthy(&self.js.call_static(&timer, "expired", &[])?))
     }
 }

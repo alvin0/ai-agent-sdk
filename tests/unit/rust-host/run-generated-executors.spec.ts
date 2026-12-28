@@ -3,7 +3,6 @@ import { effectCapabilities } from '../../../packages/core/src/internal/rust-hos
 import { expect, it, vi } from 'vitest'
 import { admitEntry } from '../../../packages/core/src/internal/rust-host/run-program-capabilities.ts'
 import { captureManaged } from '../../../packages/core/src/internal/rust-host/run-team-admission.ts'
-import { prepareSources } from '../../../packages/core/src/internal/rust-host/run-callbacks.ts'
 import { sessionHooks, turnHooks } from '../../../packages/core/src/internal/rust-host/run-hook-facts.ts'
 import { entrySnapshot } from '../../../packages/core/src/internal/rust-host/entry-snapshot.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
@@ -103,9 +102,9 @@ it('checks warning thresholds, reserves and timer bounds at admission', () => {
     const tool = () => admitEntry({ bounds: { maxToolDurationMs: limit } }, 'Turn')
     const reserve = () => admitEntry({ bounds: { maxTotalTokens: 3, finalReportReserveTokens: limit } }, 'Turn')
     if (limit >= 1 && limit < 2 ** 31) expect(tool).not.toThrow()
-    else expect(tool).toThrow(TypeError)
+    else expect(tool).toThrow(RangeError)
     if (limit >= 0 && limit < 3) expect(reserve).not.toThrow()
-    else expect(reserve).toThrow(TypeError)
+    else expect(reserve).toThrow(RangeError)
   }
 })
 
@@ -155,11 +154,3 @@ it('keeps recovery and error rendering receipts distinct when the user throws', 
   expect(Object.isFrozen(failure)).toBe(true)
 })
 
-it('keeps source receipt failures distinct from discovery rejections', async () => {
-  const sentinel = new Error('receipt')
-  const host = { discoverSkills: async () => undefined } as unknown as Parameters<typeof prepareSources>[1]
-  const failed = vi.fn(() => { throw new Error('unexpected discovery failure') })
-  const action = { kind: 'prepareToolSources', id: 1 } as Parameters<typeof prepareSources>[0]
-  await expect(prepareSources(action, host, [], () => {}, () => { throw sentinel }, failed)).rejects.toBe(sentinel)
-  expect(failed).not.toHaveBeenCalled()
-})

@@ -11,12 +11,13 @@ impl JsonTeamSessions {
         (step, stamp, opening): (Step, Stamp, Option<Stamp>),
         output: &mut String,
     ) -> Result<Option<(WorkerTerminal, Stamp)>, ManagedFault> {
+        let drive = self.prepare_drive((member, session), step, (&stamp, opening.is_some()))?;
         let Drive {
             mut step,
-            opening: publish_opening,
+            opening: start,
             delivery,
             waiting,
-        } = self.prepare_drive((member, session), step, (&stamp, opening.is_some()))?;
+        } = drive;
         let mut terminal = None;
         let mut observed_terminal = None;
         let mut requested_model = false;
@@ -35,7 +36,7 @@ impl JsonTeamSessions {
         let parked = waiting.is_some();
         let (observed, private) = audience(session, member, managed);
         let emit = |publication: crate::run_engine::session::publication::Publication<'_>| {
-            if managed.is_some() {
+            if managed.is_some() || self.0.detached_lead.is_some() {
                 terminal = publication.worker_terminal();
                 observed_terminal = publication.team_terminal();
                 requested_model = publication.dispatched_model();
@@ -44,30 +45,46 @@ impl JsonTeamSessions {
             write_member(output, member, publication.member_json(private)?, (schemas, waiting))
         };
         let result = if observed && !parked {
-            session.observed_publish(step, (stamp, publish_opening, delivery), emit)
+            session.observed_publish(step, (stamp, start, delivery), emit)
         } else {
-            session.publish(step, (stamp, publish_opening, delivery), emit)
+            session.publish(step, (stamp, delivery), emit)
         };
         if let Err(error) = result {
             append_failure(output, member, error)?;
-        } else if let Some(managed) = self.0.managed.as_mut() {
-            if let Some(stamp) = &opening {
-                let sender = (member != MemberId::LEAD && managed.timeline.observing()).then(|| managed.lead_sender());
-                managed.timeline.start(member, stamp, (run_id, sender));
-                managed.progress_started(member, stamp);
-            }
-            if requested_model {
-                managed.timeline.model(member, &settled_at);
-                managed.progress_activity(member, &settled_at);
-            }
-            if let Some(terminal) = observed_terminal {
-                managed.timeline.finish(member, terminal, &settled_at);
-            }
+        } else {
+            self.report_member(
+                (member, run_id),
+                (opening.as_ref(), &settled_at),
+                (requested_model, observed_terminal),
+            );
         }
         Ok(terminal.map(|mut outcome| {
             outcome.timeout_ms = timeout_ms;
             (outcome, settled_at)
         }))
+    }
+
+    fn report_member(
+        &mut self,
+        (member, run_id): (MemberId, Option<String>),
+        (opening, settled_at): (Option<&Stamp>, &Stamp),
+        (requested_model, observed_terminal): (bool, Option<super::super::timeline::Terminal>),
+    ) {
+        if let Some(managed) = self.0.managed.as_mut() {
+            if let Some(stamp) = opening {
+                let sender = (member != MemberId::LEAD && managed.timeline.observing()).then(|| managed.lead_sender());
+                managed.timeline.start(member, stamp, (run_id, sender));
+                managed.progress_started(member, stamp);
+            }
+            if requested_model {
+                managed.requested_model(member, settled_at);
+            }
+            if let Some(terminal) = observed_terminal {
+                managed.run_finished(member, terminal, settled_at);
+            }
+        } else if let Some((_, timeline)) = &mut self.0.detached_lead {
+            timeline.report_lead(opening.zip(run_id), (requested_model, observed_terminal), settled_at);
+        }
     }
 
     fn prepare_drive(
@@ -78,7 +95,7 @@ impl JsonTeamSessions {
     ) -> Result<Drive, ManagedFault> {
         let mut drive = self.0.drive_local((member, session), step, clock)?;
         if member == MemberId::LEAD
-            && let Some(managed) = &self.0.managed
+            && let Some(managed) = &mut self.0.managed
         {
             managed.manage_lead_completion(session, &mut drive.step)?;
         }
@@ -101,8 +118,9 @@ fn audience(
     let Some(active) = &session.active else {
         return (false, false);
     };
+    // The team tells its observers how a run ended that a message started.
     let private = member != MemberId::LEAD
-        && managed.is_some_and(super::super::coordinator::Coordinator::live_settlement)
+        && managed.is_some_and(|owner| owner.live_settlement() && !owner.answers_message(member))
         && active.stream.is_none();
     (active.observation.is_some(), private)
 }
@@ -119,10 +137,9 @@ fn capture_model_controls(
             .iter()
             .any(|effect| matches!(effect, crate::run_engine::Effect::Model { .. }))
     {
-        active.run.undisclosed_team_controls = !managed.collaborating()
-            && matches!(
-                managed.tool_access(member),
-                crate::team::managed_catalog::Access::Lead { disclosed: false },
-            );
+        if let Some(stream) = &active.stream {
+            stream.team_tools(managed.model_tools(member).map(|schema| schema.name.clone()));
+        }
+        active.run.team_controls = managed.offered_controls(member);
     }
 }

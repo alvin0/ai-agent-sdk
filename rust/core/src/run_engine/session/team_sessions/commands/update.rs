@@ -57,6 +57,12 @@ impl JsonTeamSessions {
                 timeline = true;
             }
             mail = managed.publish_mail(output)?;
+        } else if let Some((id, lead)) = &mut state.detached_lead
+            && let Some(events) = lead.publish(id).map_err(WireFault::Output)?
+        {
+            output.push_str(",\"timeline\":");
+            output.push_str(&events);
+            timeline = true;
         }
         if wake_lead {
             write(output, if mail { "wakeAfterMail" } else { "wakeLead" }, &true)?;

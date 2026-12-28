@@ -15,7 +15,7 @@ pub async fn export(host: &impl Host, input: Value, signal: &AbortSignal) -> Res
 
 /// Start a deadline or invoke an exporter through the binding effect queue.
 pub fn task(operation: &str, input: &str, effects: SyncEffects) -> serde_json::Result<BridgeTask> {
-    let input = serde_json::from_str::<Value>(input)?;
+    let input = crate::js_json_utf16::from_host::<Value>(input)?;
     let operation = operation.to_owned();
     Ok(BridgeTask::new(effects, |host, signal| async move {
         match operation.as_str() {

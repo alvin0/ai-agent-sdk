@@ -7,16 +7,42 @@ impl AgentRun {
             maintenance.cancel();
         }
 
+        let waiting = self.waiting_call(&reason);
         self.close_pending_approval(step, matches!(reason, Reason::Aborted));
         self.project_injected(step);
-        self.notify_terminal(&reason);
+        self.notify_terminal(&reason, step.host_failure.as_ref());
         self.phase = Phase::Finished;
         self.pending.clear();
-        if let Some(programs) = &mut self.programs {
-            programs.close();
+        if let Some(cut) = self.programs.as_mut().and_then(|programs| programs.close()) {
+            self.tool_calls = self.tool_calls.saturating_add(cut.charged);
+            self.left_child = cut.open;
         }
+        let left = self.left_child.take().inspect(|_| {
+            // Nothing says how a child ends that ignores the end of its program.
+            self.tallies.tools.record(super::report::Status::Unknown);
+        });
         let text = std::mem::take(&mut self.text);
-        step.done = Some(self.outcome(reason, text));
+        let mut outcome = self.outcome(reason, text);
+        outcome.open_tool = waiting.or(left);
+        step.done = Some(outcome);
+        self.ledger.end_turn();
+    }
+
+    /// The call whose permission the run waits for when an error of a callback ends it. Nothing
+    /// says how such a call ends, and the next request closes it.
+    fn waiting_call(&mut self, reason: &Reason) -> Option<String> {
+        let thrown = match reason {
+            Reason::HostFailure { .. } => true,
+            Reason::Error { failure } => failure.code == ModelFailure::HOOK_STOP,
+            _ => false,
+        };
+        let Phase::ScheduledTools(tools) = &self.phase else {
+            return None;
+        };
+        let call = tools.waiting_call().filter(|_| thrown)?;
+        self.tallies.tools.record(super::report::Status::Unknown);
+        self.history_needs_pairing = true;
+        Some(call)
     }
 
     /// End a run that needs more than the caps of its ledger allow. Calls that
@@ -28,7 +54,7 @@ impl AgentRun {
             return false;
         }
         self.ledger
-            .check_size(self.hook_operations.total() + self.memory_operations.total());
+            .check_size(self.tallies.hooks.total() + self.tallies.memory.total());
         let Some(message) = self.ledger.take_refusal() else {
             return false;
         };
@@ -60,6 +86,10 @@ impl AgentRun {
             trace_id: self.config.trace_id.clone(),
             usage: exact.then(|| Box::new(evidence.reported.clone())),
             evidence,
+            hook_aborted: false,
+            broke_off: None,
+            open_tool: None,
+            ended_turn: false,
         }
     }
 }

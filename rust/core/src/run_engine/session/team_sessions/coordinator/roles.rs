@@ -34,16 +34,20 @@ impl Launch {
 pub(super) fn worker_driver(drive: &serde_json::Value, scope: Option<&Scope>) -> serde_json::Value {
     let domain = !scope.is_some_and(|s| s.restrict_domain);
     let native = domain && drive["native"].as_u64().unwrap_or_default() > 0;
+    let fallback = drive["lifecycle"] == true && drive["sessionObserver"] == true;
+    let visitor = drive["visitor"] == true || fallback;
     let mut driver = serde_json::json!({
+        "requestBytes": drive.get("requestBytes"), "fallback":fallback,
+        "first": drive.get("first"),
         "discover": drive["skills"].as_u64().unwrap_or_default()>0
             || drive["extra"].as_u64().unwrap_or_default()>0,
         "scope": if scope.is_some() {"setup"} else {"transport"},
         "domain":domain, "native":native,
         "interactive":drive["mode"]=="deep-human-in-loop",
-        "publish":drive["timeout"]==true || drive["visitor"]==true,
+        "publish":drive["timeout"]==true || visitor,
         "observe":drive["noop"]!=true,
         "instructions":drive["instructions"]!=0,
-        "delivery": if drive["visitor"]==true {"observed"}else{"direct"},
+        "delivery": if visitor {"observed"}else{"direct"},
     });
     if let Some(fields) = driver.as_object_mut() {
         if drive["format"] == "json_schema" {
@@ -73,7 +77,8 @@ impl Coordinator {
                 Some("fresh") => Some(Context::Fresh),
                 _ => None,
             })
-            .unwrap_or(self.default_spawn_context)
+            .or(self.default_spawn_context)
+            .unwrap_or_default()
     }
 
     pub(super) fn resolve_role(&self, name: Option<&str>) -> Result<Option<Role<'_>>, ManagedFault> {

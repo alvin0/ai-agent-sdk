@@ -14,8 +14,8 @@ impl<J: Js> Flow<J> {
         let request = &frame.model.request;
         let owners = js.get_static(&self.host, "messageOwners")?;
         let engine = js.get_static(&frame.setup.state, "engine")?;
-        js.call_static(&owners, "set", &[request.clone(), engine])?;
-        self.h(
+        js.call_static(&owners, "set", &[request.clone(), engine.clone()])?;
+        let effects = self.h(
             "runEffects",
             &[
                 js.get_static(&frame.setup.inputs, "registry")?,
@@ -26,7 +26,9 @@ impl<J: Js> Flow<J> {
                 slots.clone(),
                 frame.ids.first.clone(),
             ],
-        )
+        )?;
+        crate::js_glue::caller_store::errors(js, &engine, &effects)?;
+        Ok(effects)
     }
     // Snapshot each group separately. A getter in an earlier group can
     // replace handles in a later group, but not in its own snapshot.

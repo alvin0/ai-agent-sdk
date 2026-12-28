@@ -6,7 +6,7 @@ impl<J: Js> Flow<J> {
     fn lifecycle(&self, setup: &Setup<J::Value>) -> JsResult<J, Option<J::Value>> {
         let js = self.js;
         let lifecycle = js.get_static(&setup.state, "lifecycle")?;
-        if js.is_undefined(&lifecycle) {
+        if setup.source_failed || js.is_undefined(&lifecycle) {
             return Ok(None);
         }
         let profile = &setup.profile;
@@ -20,8 +20,11 @@ impl<J: Js> Flow<J> {
             js.undefined()
         };
         let id = js.get_static(profile, "instructionId")?;
+        let run = js.get_static(&setup.state, "lifecycleRun")?;
+        let once = js.truthy(&js.opt_get_static(&run, "oneShot")?);
         js.record_static(&[
             ("background", background),
+            ("once", js.boolean(once)),
             ("worker", worker),
             ("conversationId", js.get_static(&setup.owner, "conversationId")?),
             ("instructions", if js.nullish(&id) { js.undefined() } else { id }),
@@ -29,7 +32,21 @@ impl<J: Js> Flow<J> {
         ])
         .map(Some)
     }
-    pub(super) fn command(&self, frame: &Prepared<J::Value>, effects: &J::Value, facts: [bool; 3]) -> JsResult<J> {
+    /// The caller cut the run off before it began.
+    fn aborted(&self, setup: &Setup<J::Value>) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        if !js.truthy(&js.get_static(&setup.signal, "aborted")?) {
+            return Ok(None);
+        }
+        let code = self.h("diagnosticErrorCode", &[js.get_static(&setup.signal, "reason")?])?;
+        js.record_static(&[("code", code)]).map(Some)
+    }
+    pub(super) fn command(
+        &self,
+        frame: &Prepared<J::Value>,
+        (effects, callbacks): (&J::Value, J::Value),
+        facts: [bool; 3],
+    ) -> JsResult<J> {
         let js = self.js;
         let request = &frame.model.request;
         let run = &frame.setup.run;
@@ -40,6 +57,7 @@ impl<J: Js> Flow<J> {
             ("traceId", frame.ids.trace.clone()),
             ("reportTraceId", frame.ids.report.clone()),
         ];
+        fields.extend(self.aborted(&frame.setup)?.map(|value| ("aborted", value)));
         // The fields that a run can lack.
         let mut optional = vec![
             ("input", frame.setup.input.clone()),
@@ -55,6 +73,9 @@ impl<J: Js> Flow<J> {
         }
         let publish = self.flag(run, "publish")?;
         if publish {
+            if !js.nullish(&frame.setup.stream) {
+                fields.push(("listens", js.boolean(true)));
+            }
             let details = self.h(
                 "sessionTrace",
                 &[
@@ -68,7 +89,13 @@ impl<J: Js> Flow<J> {
             optional.push(("traceDetails", details));
         }
         // Stamp before the optional span and the source capture.
-        fields.extend(self.lifecycle(&frame.setup)?.map(|value| ("lifecycle", value)));
+        if frame.setup.source_failed {
+            fields.push(("sourceFailed", js.boolean(true)));
+        }
+        if !js.is_undefined(&callbacks) {
+            fields.push(("callbackFacts", callbacks));
+            fields.extend(self.lifecycle(&frame.setup)?.map(|value| ("lifecycle", value)));
+        }
         optional.push(("modelHost", js.get_static(effects, "modelHost")?));
         fields.push(("stamp", js.call_static(effects, "stamp", &[])?));
         if publish {
@@ -90,6 +117,9 @@ impl<J: Js> Flow<J> {
         let owner = &frame.setup.owner;
         let run = &frame.setup.run;
         let request = &frame.model.request;
+        if let Some(caller) = &frame.setup.caller {
+            optional.push(("callerTools", js.get_static(caller, "schemas")?));
+        }
         let strict = js.get_static(&frame.setup.grant, "strictInput")?;
         if js.truthy(&strict) {
             fields.push(("strictInput", strict));

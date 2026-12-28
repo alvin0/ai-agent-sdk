@@ -107,6 +107,11 @@ impl AdmissionState {
         ));
     }
 
+    /// Tell the failure in the words of the request that the stream answers.
+    pub(super) fn describe(&mut self, words: impl FnOnce(ModelFailure) -> ModelFailure) {
+        self.failure = self.failure.take().map(words);
+    }
+
     pub(super) fn failure(&self) -> Option<&ModelFailure> {
         self.failure.as_ref()
     }

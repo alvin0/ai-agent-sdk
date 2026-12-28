@@ -199,7 +199,11 @@ impl<J: Js> Request<J> {
             return Ok(false);
         }
         let adapter = self.adapter.clone();
-        let log = js.function(move |[value, _, _]| super::response_log(&adapter, value))?;
+        let options = self.options.clone();
+        let log = js.function(move |[value, _, _]| {
+            js.set_static(&value, "model", &js.get_static(&options, "model")?)?;
+            super::response_log(&adapter, value)
+        })?;
         js.call_static(&self.callbacks()?, "set", &[js.string("responseLog"), log])?;
         Ok(true)
     }

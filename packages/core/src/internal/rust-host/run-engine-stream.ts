@@ -8,7 +8,7 @@ import type { ToolSourceRunReference } from "../../agent/tool/source-types.ts"
 import type { AgentResponse } from "../../agent/define/session-contract.ts"
 import type { RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
-import { runEventIterator } from "./run-event-iterator.ts"
+import { runEventIterator, type Handoff } from "./run-event-iterator.ts"
 
 export type { RunEventsHandle } from "./run-ports.ts"
 
@@ -19,23 +19,87 @@ function queue<T>(state: object, operation: string, ...args: unknown[]): T {
 }
 
 export function awaitingBatch(events: RunEventsHandle): boolean {
-  return queue({ events, readers }, "awaiting")
+  const slot: Slot | undefined = events.attached
+  return slot ? slot.drained && !slot.buffered?.() : readers.has(events)
 }
 
 export function streamDelivery(
   events: RunEventsHandle, controller: AbortController, sealing?: AbortController, waitsForSources?: boolean,
-  waitsForEnd?: boolean,
+  waitsForEnd?: boolean, observed?: boolean,
 ) {
-  const state = queue<object>({ events, controller, sealing, readers, waitsForEnd, deferred, windows,
+  const state = queue<Delivery>({ events, controller, sealing, readers, waitsForEnd, observed, deferred, windows,
     handle, iterate, unavailable, AgentRunError, diagnosticErrorCode }, "open", waitsForSources)
   return {
-    notify: (batch?: AgentRunEvent[], packet?: Publication) => queue<void | Promise<void>>(state, "notify", batch,
-      packet),
+    notify: (batch?: AgentRunEvent[], packet?: Publication & { notification?: string }) =>
+      notify(state, packet?.notification ?? state.notification ?? "notify", batch, packet),
     expose: (runId: string, traceId: string, result: Promise<AgentResponse>) =>
       queue<RuntimeSessionRunHandle>(state, "expose", runId, traceId, result),
     sourceSnapshots: (references: readonly ToolSourceRunReference[]) => queue<void>(state, "sources", references),
+    settled: (late?: number) => settled(state, late),
     closingEvent: (event: AgentRunEvent) => queue<void>(state, "closing", event),
   }
+}
+
+interface Slot {
+  drained: boolean
+  buffered?(): number
+}
+
+interface Delivery {
+  controller: AbortController
+  events: RunEventsHandle
+  readable: boolean
+  disposed: boolean
+  notification?: string
+  pendingEvent?: AgentRunEvent
+  beforeListen?(): void
+  afterListen?(): void
+  wake: (() => void) | undefined
+  stopped?: boolean
+  published: AgentRunEvent[] | undefined
+  buffered?: () => number
+}
+
+// An attached queue has one JS slot for packets already admitted by Rust.
+function notify(state: Delivery, op: string, batch?: AgentRunEvent[], packet?: Publication) {
+  const slot = state.events.attached
+  if (op !== "notify" || !slot || !batch || state.stopped || state.published || packet && "eventAdmission" in packet) {
+    return queue<void | Promise<void>>(state, op, batch, packet)
+  }
+  slot.drained = false
+  state.published = batch
+  const wake = state.wake
+  state.wake = undefined
+  wake?.()
+  return undefined
+}
+
+function read(state: Delivery) {
+  const slot = state.events.attached
+  if (slot && state.published !== undefined) {
+    const batch = state.published
+    state.published = undefined
+    slot.drained = true
+    return batch
+  }
+  if (slot && !state.disposed && !state.readable) return ""
+  return queue<string | AgentRunEvent[]>(state, "read")
+}
+
+const unread = ({ published, buffered }: Delivery) => (published?.length ?? 0) + (buffered?.() ?? 0)
+
+/** Give a consumer that reacts at once its turn. A slow one never holds the run, nor do the last `late` events. */
+async function settled(state: Delivery, late = 0) {
+  state.beforeListen?.()
+  let left = -1
+  for (let idle = 0; idle < 32 && !state.wake && !state.stopped; idle++) {
+    const now = unread(state)
+    if (late > 0 && now + Number(state.pendingEvent !== undefined) <= late) idle = 32
+    if (now !== left) idle = 0
+    left = now
+    await undefined
+  }
+  state.afterListen?.()
 }
 
 async function windows(state: object, batch: AgentRunEvent[], packet: Publication) {
@@ -60,16 +124,23 @@ function handle(state: object, owner: object, fields: { result: Promise<AgentRes
   })
 }
 
-function iterate(state: object, result: Promise<AgentResponse>) {
+function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Handoff) {
   async function drain(cancel: boolean) {
     queue(state, "drain", cancel)
     await result.catch(() => undefined)
     queue(state, "done", cancel)
   }
   return runEventIterator({
-    observeBuffer(remaining) { queue(state, "observe", remaining) },
-    read: () => queue<string | AgentRunEvent[]>(state, "read"),
-    wait: () => new Promise<void>(resolve => queue(state, "wait", resolve)),
+    handoff,
+    observeBuffer(remaining, current) {
+      Object.assign(state.controller, { current })
+      queue(state, "observe", remaining)
+    },
+    read: () => read(state),
+    wait: () => new Promise<void>(resolve => {
+      if (state.events.attached) state.wake = resolve
+      else queue(state, "wait", resolve)
+    }),
     finish: () => drain(false),
     stop: () => drain(true),
   })

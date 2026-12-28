@@ -45,3 +45,40 @@ export async function disposeModel(active: OpenStream | undefined, signal: Abort
     active.dispose()
   }
 }
+
+type ReadTask = {
+  id: number
+  active: OpenStream | undefined
+  reply: Awaited<ReturnType<OpenStream["cursor"]["pull"]>> | undefined
+  completion?: ModelCompletion
+  pending?: unknown
+  next?: string
+}
+
+export interface ReadPort {
+  stream?: OpenStream
+  pullBatch?: number
+  pullWindow?: Parameters<OpenStream["cursor"]["pull"]>[0]
+  pullProgress?: number | false
+  acceptRead(task: ReadTask, receipt?: unknown): void
+  pull(id: number, waitMs?: number): Promise<ModelCompletion>
+}
+
+// Rust grants each read. Only the iterator promise and its ordinary data receipt
+// need to cross an await here. Return ownership on close, failure or cancellation.
+export function bindRead(port: ReadPort) {
+  port.pull = async (id, waitMs) => {
+    const active = port.stream
+    const window = port.pullWindow ?? port.pullBatch!
+    const reply = active && await active.cursor.pull(window, port.pullProgress!, undefined, waitMs)
+    if (active && reply && !reply.eof && !reply.error && port.stream === active) {
+      const result: ModelCompletion = { kind: "model", id, chunks: reply.chunks, eof: false }
+      if (reply.wait) result.wait = { callStartedAt: active.publication.timing.started.monotonicMs, ...reply.wait }
+      return result
+    }
+    const task: ReadTask = { id, active, reply }
+    port.acceptRead(task)
+    while (task.next) port.acceptRead(task, await task.pending)
+    return task.completion!
+  }
+}

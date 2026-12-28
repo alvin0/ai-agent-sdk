@@ -61,7 +61,7 @@ pub(super) fn json_value<J: Js>(js: J, value: J::Value) -> JsResult<J, Value> {
         _ => {}
     }
     let encoded = js.stringify(value)?;
-    serde_json::from_str(&js.text(&encoded).unwrap_or_default())
+    crate::js_json_utf16::from_host(&js.text(&encoded).unwrap_or_default())
         .map_err(|error| js.error("SyntaxError", &error.to_string()))
 }
 
@@ -69,9 +69,8 @@ pub(super) fn js_value<J: Js>(js: J, value: &Value) -> JsResult<J> {
     match value {
         Value::Null => Ok(js.null()),
         Value::Bool(v) => Ok(js.boolean(*v)),
-        Value::String(v) => Ok(js.string(v)),
         Value::Number(v) if let Some(n) = v.as_f64() => Ok(js.number(n)),
-        _ => js.parse(js.string(&value.to_string())),
+        _ => crate::js_glue::leaf_effect::decode(js, value),
     }
 }
 

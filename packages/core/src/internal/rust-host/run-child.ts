@@ -2,7 +2,7 @@
 
 import type { ToolOutcome } from './run-program-port.ts'
 import type { ToolCallRequest } from '../../agent/tool/pipeline-contract.ts'
-import type { AroundEffect, AroundReceipt } from './run-tool-around.ts'
+import type { UserInputRequest } from '../../agent/mode/user-input.ts'
 import type { ToolDeadline } from './run-tool-deadline.ts'
 import type { PolicyEffect, PolicyReceipt } from './run-tool-policy.ts'
 import type { ToolPreparation } from './run-engine-tools.ts'
@@ -14,11 +14,13 @@ export type ChildEffect =
   | { kind: 'prepare'; tool: number; call: ToolCallRequest }
   | { kind: 'authorize'; actions: PolicyEffect[]; waits?: true }
   | { kind: 'checkpoint'; args: number; call: ToolCallRequest }
-  | { kind: 'execute'; args: number; timeout?: ToolDeadline }
-  | { kind: 'around'; actions: AroundEffect[]; timeout?: ToolDeadline }
+  | { kind: 'execute'; args: number; timeout?: ToolDeadline; around?: number[] }
+  | { kind: 'ask'; request: UserInputRequest; timeoutMs?: number }
+  | { kind: 'answer'; waits?: true }
   | { kind: 'review'; args: number; callbacks: number[]; result: ToolExecutionResult; hook?: Wave }
 type Completion =
-  | { kind: 'around'; receipts: AroundReceipt[] }
+  | { kind: 'answered'; answer: object }
+  | { kind: 'asked' }
   | { kind: 'authorized'; replies: PolicyReceipt[] }
   | { kind: 'checkpointed'; failure?: string }
   | { kind: 'executed'; outcome: ToolOutcome }
@@ -29,8 +31,9 @@ export interface ChildCapabilities {
   prepare(tool: number, call: ToolCallRequest): ToolPreparation
   authorize(actions: readonly PolicyEffect[], waits: true | undefined): PolicyReceipt[] | Promise<PolicyReceipt[]>
   checkpoint(args: number, call: ToolCallRequest): string | undefined | Promise<string | undefined>
-  execute(args: number, timeout: ToolDeadline | undefined): ToolOutcome | Promise<ToolOutcome>
-  around(actions: readonly AroundEffect[], timeout: ToolDeadline | undefined): AroundReceipt[] | Promise<AroundReceipt[]>
+  execute(args: number, timeout: ToolDeadline | undefined, around: readonly number[] | undefined): ToolOutcome | Promise<ToolOutcome>
+  ask(request: UserInputRequest, timeoutMs: number | undefined): void
+  answer(waits: true | undefined): object | Promise<object>
   review(args: number, callbacks: readonly number[], result: ToolExecutionResult, hook: Wave | undefined): Reviewed | Promise<Reviewed>
 }
 export function performChild(effect: ChildEffect, host: ChildCapabilities, observe: (waiting: boolean) => void): Completion | Promise<Completion> {
@@ -64,18 +67,25 @@ export function performChild(effect: ChildEffect, host: ChildCapabilities, obser
       return { kind: 'checkpointed', ...(value === undefined ? {} : { failure: value }) }
     }
     case 'execute': {
-      const value = host.execute(effect.args, effect.timeout)
+      const value = host.execute(effect.args, effect.timeout, effect.around)
       if (value instanceof Promise) {
         return value.then((reply): Completion => ({ kind: 'executed', outcome: reply }))
       }
       return { kind: 'executed', outcome: value }
     }
-    case 'around': {
-      const value = host.around(effect.actions, effect.timeout)
+    case 'ask': {
+      host.ask(effect.request, effect.timeoutMs)
+      return { kind: 'asked' }
+    }
+    case 'answer': {
+      const value = host.answer(effect.waits)
       if (value instanceof Promise) {
-        return value.then((reply): Completion => ({ kind: 'around', receipts: reply }))
+        const tracked = effect.waits !== undefined
+        if (tracked) observe(true)
+        const result = tracked ? value.finally(() => observe(false)) : value
+        return result.then((reply): Completion => ({ kind: 'answered', answer: reply }))
       }
-      return { kind: 'around', receipts: value }
+      return { kind: 'answered', answer: value }
     }
     case 'review': {
       const value = host.review(effect.args, effect.callbacks, effect.result, effect.hook)

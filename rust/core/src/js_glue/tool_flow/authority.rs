@@ -124,7 +124,7 @@ pub(super) fn prepare<J: Js>(js: J, [state, index, call]: [J::Value; 3]) -> JsRe
     let tool = js.get_static(&prepared, "tool")?;
     let args = js.get_static(&prepared, "args")?;
     js.set_static(&ctx, "parentCallId", &js.get_static(&read("parent")?, "callId")?)?;
-    js.set_static(&ctx, "signal", &read("execution")?)?;
+    js.set_static(&ctx, "signal", &attachment::children(js, &state)?)?;
     js.set_static(&ctx, "tool", &tool)?;
     js.set_static(&ctx, "args", &args)?;
     let id = store(js, &state, prepared, ctx)?;
@@ -150,9 +150,12 @@ fn notify_end<J: Js>(js: J, notify: &J::Value) -> JsResult<J> {
     Ok(js.undefined())
 }
 
-pub(super) fn execute<J: Js>(js: J, [state, id, deadline]: [J::Value; 3]) -> JsResult<J> {
-    let row = lookup(js, &state, id)?;
-    let tool = js.get_object_static(&row, "tool")?;
+/// The tool of an admitted call. A callback around it can start it when its program has ended.
+pub(super) fn admitted<J: Js>(js: J, state: &J::Value, id: J::Value) -> JsResult<J> {
+    js.get_object_static(&lookup(js, state, id)?, "tool")
+}
+
+pub(super) fn execute<J: Js>(js: J, [state, tool, deadline]: [J::Value; 3]) -> JsResult<J> {
     let notify = if js.truthy(&js.get_static(&js.get_static(&tool, "tool")?, "awaitsPerson")?) {
         js.get_object_static(&state, "notify")?
     } else {
@@ -206,14 +209,6 @@ fn body<J: Js>(js: J, state: &J::Value, tool: J::Value, deadline: J::Value) -> J
         completed(js, [value, js.undefined(), js.undefined()])
     };
     run().or_else(|e| js.call_static(state, "fault", &[js.caught(e)?]))
-}
-
-pub(super) fn around<J: Js>(js: J, [state, id, deadline]: [J::Value; 3]) -> JsResult<J> {
-    let result = execute(js, [state.clone(), id, deadline])?;
-    if js.is_instance(&result, &live(js, "Promise")?)? {
-        return js.call_static(&result, "then", &[js.entry("tool-outcome", body::outcome)?]);
-    }
-    body::outcome(js, [result, js.undefined(), js.undefined()])
 }
 
 pub(super) fn approval<J: Js>(js: J, [state, call, reason]: [J::Value; 3]) -> JsResult<J> {

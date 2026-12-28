@@ -12,7 +12,6 @@ import type { UserInputBroker } from '../../agent/mode/user-input.ts'
 import type { SpillStore } from '../../agent/tool/output-budget/types.ts'
 import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import type { ToolErrorModelInput } from '../../agent/tool/errors.ts'
-import type { DetachedAroundHandle } from './run-tool-around.ts'
 import type { AdmissionCallbacks } from './run-lifecycle-admission.ts'
 import type { GenerateOptions } from '../../contract/index.ts'
 import type { UsagePolicy } from '../../agent/accounting/report.ts'
@@ -38,12 +37,12 @@ export interface ModelCapabilities {
   conversationId: string
   observation?: (ObservationPort) | undefined
   sealing?: (AbortSignal) | undefined
+  listen?: ((late?: number) => Promise<void>) | undefined
   usagePolicy?: (UsagePolicy) | undefined
   exactStreamLimit?: (boolean) | undefined
   publishEvents?: (boolean) | undefined
 }
 export interface RunCapabilities extends ModelCapabilities {
-  takeDetachedAround?: ((id: number) => DetachedAroundHandle) | undefined
   trailingSchemas?: (number) | undefined
   managedControl?: ((name: string) => ToolDefinition | undefined) | undefined
   lifecycle?: (AdmissionCallbacks) | undefined
@@ -63,6 +62,7 @@ export interface RunCapabilities extends ModelCapabilities {
   requiresReport?: (boolean) | undefined
   forcedSystem?: (string) | undefined
   validateOutput?: ((value: unknown) => void) | undefined
+  finalize?: (import('../../agent/loop/turn/types.ts').TurnFinalize) | undefined
   hooks?: (TurnHooks) | undefined
   spillStore?: (SpillStore) | undefined
   renderToolError?: ((error: ToolErrorModelInput) => string) | undefined

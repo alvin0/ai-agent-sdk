@@ -12,7 +12,7 @@ pub(super) fn create<J: Js>(hooks: Hooks<J>, owner: J::Value, session: J::Value)
     let js = hooks.js;
     js.set_static(&owner, "source", &js.string("startup"))?;
     let inbox = hooks.api("lifecycleInbox", &[])?;
-    let reference = js.new_instance("WeakRef", std::slice::from_ref(&session))?;
+    let reference = crate::js_glue::engine_handles::session_reference(js, &session)?;
     let config = js.get_static(&js.get_static(&session, "options")?, "lifecycleHooks")?;
     let registry = if js.is_undefined(&config) {
         js.undefined()

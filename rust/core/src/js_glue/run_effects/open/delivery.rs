@@ -2,13 +2,17 @@
 //! publication advances the engine. A dropped batch takes the abort path.
 use super::super::TEARDOWN_MS;
 use super::{Js, JsResult, Open};
-use crate::js_glue::promise::{Scope, promise};
+use crate::js_glue::{
+    promise::{Scope, promise},
+    settlement,
+};
 
 struct Turn<J: Js> {
     host: Open<J>,
     session: J::Value,
     effects: J::Value,
     inline: bool,
+    reading: bool,
     sink: bool,
     finished: bool,
     ended: bool,
@@ -22,6 +26,7 @@ pub(super) fn run<J: Js>(host: Open<J>, session: J::Value) -> JsResult<J> {
         sink: js.truthy(&js.get_static(&host.ports, "sink")?),
         host,
         session,
+        reading: false,
         finished: false,
         ended: false,
         reason: "close",
@@ -74,13 +79,27 @@ impl<J: Js> Turn<J> {
             ])?],
         )
     }
+    /// Log the failed hooks of a packet.
+    fn leave(&self, packet: &J::Value) -> JsResult<J, ()> {
+        let js = self.host.js;
+        let failures = js.get_static(packet, "hookFailures")?;
+        if !js.is_undefined(&failures) {
+            js.call_static(&self.effects, "warnHooks", &[failures])?;
+        }
+        Ok(())
+    }
+    fn kind(&self) -> &'static str {
+        if self.inline { "agent" } else { "turn" }
+    }
+    /// The error of a hook that the abort cut off.
+    fn stopped(&self) -> JsResult<J, J::Error> {
+        let js = self.host.js;
+        let reason = js.get_static(&js.get_static(&self.effects, "signal")?, "reason")?;
+        Ok(js.throw(js.construct(&self.port("StreamAbortError")?, &[reason])?))
+    }
     fn verify(&self, packet: &J::Value, exit: &J::Value) -> JsResult<J, ()> {
         let js = self.host.js;
-        js.call_static(
-            &self.effects,
-            "publishDetached",
-            &[js.get_static(packet, "detachedAround")?],
-        )?;
+        self.leave(packet)?;
         match js.text(&js.get_static(exit, "kind")?).as_deref() {
             Some("rethrow") => {
                 let error = js.call_static(
@@ -93,15 +112,35 @@ impl<J: Js> Turn<J> {
             Some("reject" | "typeError") => {
                 Err(js.throw(js.new_instance("TypeError", &[js.get_static(exit, "message")?])?))
             }
+            Some("stopped") => {
+                Err(js.throw(js.construct(&self.port("LifecycleHookStop")?, &[js.get_static(exit, "message")?])?))
+            }
             Some("rangeError") => Err(js.throw(js.new_instance("RangeError", &[js.get_static(exit, "message")?])?)),
+            Some("aborted") if js.truthy(&js.get_static(packet, "hookAborted")?) => Err(self.stopped()?),
             Some("close" | "error" | "aborted") => Ok(()),
             _ => Err(js.error("TypeError", "Unknown turn exit")),
         }
     }
 
-    fn inline_event(&self, mut event: J::Value) -> JsResult<J> {
+    fn inline_event(&mut self, mut event: J::Value, defer: &mut J::Value) -> JsResult<J> {
         let js = self.host.js;
-        if js.equal(&js.get_static(&event, "type")?, &js.string("hook-system-message")) {
+        let kind = js.get_static(&event, "type")?;
+        let event_kind = js.text(&kind);
+        // The agent queue allows one in-flight model read before control reaches the consumer.
+        *defer = match event_kind.as_deref() {
+            Some("step-start") => {
+                self.reading = true;
+                self.resource("opening")?
+            }
+            Some("text-delta") if self.reading => js.number(10.0),
+            Some("text-delta") => js.boolean(true),
+            Some("step-end") => {
+                self.reading = false;
+                js.boolean(false)
+            }
+            _ => js.boolean(false),
+        };
+        if event_kind.as_deref() == Some("hook-system-message") {
             let copy = js.object()?;
             js.spread(&copy, event)?;
             event = copy;
@@ -119,21 +158,34 @@ impl<J: Js> Turn<J> {
         }
         self.host.call("deepFreeze", &[event])
     }
-    async fn emit(&self, scope: &Scope<J>, events: J::Value) -> JsResult<J, bool> {
+    async fn emit(&mut self, scope: &Scope<J>, events: J::Value) -> JsResult<J, bool> {
         let js = self.host.js;
         if js.is_undefined(&events) || !js.truthy(&js.get_static(&events, "length")?) {
             return Ok(true);
         }
+        let mut defer = js.boolean(!self.inline);
         let batch = if self.inline {
             let mut batch = Vec::new();
             for event in js.elements(&events)? {
-                batch.push(self.inline_event(event)?);
+                batch.push(self.inline_event(event, &mut defer)?);
             }
             js.array(&batch)?
         } else {
+            let last = js.call_static(&events, "at", &[js.number(-1.)])?;
+            defer = match js.text(&js.get_static(&last, "type")?).as_deref() {
+                Some("step-start") => js.number(1.),
+                Some("text-delta") => js.number(4.),
+                _ => defer,
+            };
             self.host.call("freezePacket", &[events])?
         };
-        let ack = scope.wait_result(self.host.call("emit", &[batch])).await?;
+        let args = [
+            batch,
+            self.resource("controller")?,
+            defer,
+            js.string(self.stopped_message()),
+        ];
+        let ack = scope.wait_result(self.host.call("emit", &args)).await?;
         Ok(js.truthy(&ack))
     }
 
@@ -177,15 +229,8 @@ impl<J: Js> Turn<J> {
             if self.sink && kind.as_deref() == Some("error") {
                 self.reason = "error";
             }
-            if self.inline
-                && kind.as_deref() == Some("aborted")
-                && js.truthy(&js.get_static(&self.effects, "abortedBeforeModelDispatch")?)
-            {
-                let reason = js.get_static(&js.get_static(&self.effects, "signal")?, "reason")?;
-                return Err(js.throw(js.construct(&self.port("StreamAbortError")?, &[reason])?));
-            }
             if !self.emit(scope, js.get_static(&packet, "events")?).await? {
-                return Ok(());
+                return self.consumer_stopped();
             }
             if js.truthy(&exit) {
                 self.finish(scope, (&packet, &exit), kind.as_deref()).await?;
@@ -222,16 +267,28 @@ impl<J: Js> Turn<J> {
         }
         Ok(())
     }
+    fn consumer_stopped(&self) -> JsResult<J, ()> {
+        let js = self.host.js;
+        let marks = js.get_static(&self.effects, "marks")?;
+        if js.truthy(&js.opt_get_static(&marks, "teardownExpired")?) {
+            let cause = js.new_instance("Error", &[js.string(self.stopped_message())])?;
+            return Err(self.deaf(self.limit()?, cause)?);
+        }
+        Ok(())
+    }
+    fn stopped_message(&self) -> &'static str {
+        if self.inline {
+            "agent event consumer stopped"
+        } else {
+            "turn event consumer stopped"
+        }
+    }
     async fn interrupt(&self, scope: &Scope<J>) -> JsResult<J, ()> {
         let js = self.host.js;
-        if if self.finished {
-            self.inline
-        } else {
-            !js.truthy(&self.resource("started")?)
-        } {
+        if !self.finished && !js.truthy(&self.resource("started")?) {
             return Ok(());
         }
-        let cause = js.new_instance("Error", &[js.string("turn event consumer stopped")])?;
+        let cause = js.new_instance("Error", &[js.string(self.stopped_message())])?;
         js.call_static(&self.resource("controller")?, "abort", std::slice::from_ref(&cause))?;
         if self.finished {
             return Ok(());
@@ -240,35 +297,47 @@ impl<J: Js> Turn<J> {
         let interrupt = scope
             .wait_result(js.call_static(&self.effects, "interruptedModel", std::slice::from_ref(&stamp)))
             .await?;
+        let limit = self.limit()?;
         let meta = js.object()?;
         js.spread(&meta, interrupt.clone())?;
         js.set_static(&meta, "stamp", &stamp)?;
-        let pending = js.call_static(&self.session, "abort", &[meta])?;
-        let packet = scope.wait_result(self.delivery(pending, false)).await?;
-        js.call_static(
-            &self.effects,
-            "publishDetached",
-            &[js.get_static(&packet, "detachedAround")?],
-        )?;
-        if js.truthy(&js.get_static(&interrupt, "teardownExpired")?) {
-            let mut limit = self.host.option("teardownTimeoutMs")?;
-            if js.nullish(&limit) {
-                limit = js.number(TEARDOWN_MS);
-            }
-            let text = js.call_static(
-                &js.array(&[
-                    js.string("turn producer ignored cancellation for more than "),
-                    limit,
-                    js.string("ms"),
-                ])?,
-                "join",
-                &[js.string("")],
-            )?;
-            let error = js.new_instance("Error", &[text, js.record_static(&[("cause", cause)])?])?;
-            js.set_static(&error, "code", &js.string("TURN_TEARDOWN_TIMEOUT"))?;
-            return Err(js.throw(error));
+        let work = self.delivery(js.call_static(&self.session, "abort", &[meta])?, false)?;
+        // The hooks behind the abort can ignore it too.
+        let settled = settlement::wait(js, &js.array(&[work.clone(), limit.clone()])?);
+        let settled = js.truthy(&scope.wait_result(settled).await?);
+        if settled {
+            self.leave(&scope.wait_result(Ok(work)).await?)?;
         }
-        Ok(())
+        if settled && !js.truthy(&js.get_static(&interrupt, "teardownExpired")?) {
+            Ok(())
+        } else {
+            Err(self.deaf(limit, cause)?)
+        }
+    }
+    fn limit(&self) -> JsResult<J> {
+        let js = self.host.js;
+        let limit = self.host.option("teardownTimeoutMs")?;
+        Ok(if js.nullish(&limit) {
+            js.number(TEARDOWN_MS)
+        } else {
+            limit
+        })
+    }
+    fn deaf(&self, limit: J::Value, cause: J::Value) -> JsResult<J, J::Error> {
+        let js = self.host.js;
+        let text = js.call_static(
+            &js.array(&[
+                js.string(&format!("{} producer ignored cancellation for more than ", self.kind())),
+                limit,
+                js.string("ms"),
+            ])?,
+            "join",
+            &[js.string("")],
+        )?;
+        let error = js.new_instance("Error", &[text, js.record_static(&[("cause", cause)])?])?;
+        let code = format!("{}_TEARDOWN_TIMEOUT", self.kind().to_uppercase());
+        js.set_static(&error, "code", &js.string(&code))?;
+        Ok(js.throw(error))
     }
     async fn release(&mut self, scope: &Scope<J>, mut first: Option<J::Value>) -> JsResult<J> {
         let js = self.host.js;
@@ -291,7 +360,7 @@ impl<J: Js> Turn<J> {
         if !js.is_undefined(&release) {
             retain(js.invoke(&release, &js.undefined(), &[]).map(drop))?;
         }
-        retain(js.opt_call(&self.resource("engine")?, "free", &[]).map(drop))?;
+        retain(crate::js_glue::engine_handles::release(js, &self.resource("engine")?))?;
         match first {
             Some(e) => Err(js.throw(e)),
             None => Ok(js.undefined()),

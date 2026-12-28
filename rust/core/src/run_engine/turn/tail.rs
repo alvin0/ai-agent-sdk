@@ -1,7 +1,7 @@
 //! What a model stream delivered around its interruption.
 use super::{Round, chunk::decode_chunk, model_reply::model_finish};
 use crate::{
-    model::{KnownStreamChunk, StreamChunk},
+    model::{FinishReason, StreamChunk},
     run_engine::{AgentRun, CallEnd, Fault, Phase, Step},
 };
 use serde::Deserialize;
@@ -36,19 +36,25 @@ impl AgentRun {
 
 impl Round {
     fn end_call(&mut self, late: Option<StreamChunk>, ended: bool) -> Result<CallEnd, Fault> {
-        let mut last = self.finish.clone();
-        match late {
-            Some(StreamChunk::Known(KnownStreamChunk::Usage { usage, .. })) => self.usage = Some(*usage),
-            Some(StreamChunk::Known(KnownStreamChunk::Finish { reason, .. })) => last = Some(reason),
-            _ => (),
+        if let Some(chunk) = late {
+            self.refuse(chunk);
         }
-        let Some(reason) = last else {
-            return Ok(if ended { CallEnd::Silent } else { CallEnd::CLOSED });
-        };
-        let (reason, failure) = model_finish(Some(reason), None)?;
-        Ok(CallEnd::Closed {
-            finish: Some(reason.kind),
-            failure,
-        })
+        let last = self.refused.finish.as_ref().or(self.finish.as_ref());
+        if last.is_none() && ended {
+            return Ok(CallEnd::Silent);
+        }
+        closed_call(last)
     }
+}
+
+/// The end of a call that the engine closed, perhaps after its finish chunk.
+pub(super) fn closed_call(last: Option<&FinishReason>) -> Result<CallEnd, Fault> {
+    let Some(reason) = last else {
+        return Ok(CallEnd::CLOSED);
+    };
+    let (reason, failure) = model_finish(Some(reason.clone()), None)?;
+    Ok(CallEnd::Closed {
+        finish: Some(reason.kind),
+        failure,
+    })
 }

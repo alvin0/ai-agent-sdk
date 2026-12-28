@@ -52,7 +52,7 @@ mod team_result_tools;
 mod team_results;
 mod team_roster;
 mod team_support;
-pub(super) use team_support::response_failure;
+pub(super) use team_support::{record_wake, response_failure};
 mod team_tools;
 mod team_wait;
 mod team_wake;

@@ -21,6 +21,7 @@ pub(crate) enum Status {
     Cancelled,
 }
 
+#[derive(Clone)]
 pub(crate) struct Report {
     pub(crate) id: SettlementId,
     pub(crate) worker: String,
@@ -66,10 +67,47 @@ pub(crate) struct SettlementQueue {
     pending: BTreeMap<usize, Arc<Report>>,
     reserved: HashMap<SettlementId, (usize, Arc<Report>)>,
     claimed: HashSet<SettlementId>,
+    /// The places of workers that ended a run and work again before the lead was told.
+    held: HashMap<String, usize>,
 }
 
 impl SettlementQueue {
+    /// The next report of this worker takes the place that its last run has earned.
+    pub(crate) fn hold_place(&mut self, worker: &str, order: usize) {
+        self.held.entry(worker.into()).or_insert(order);
+    }
+
+    /// The lead has looked for reports. Nobody keeps an earlier place after that.
+    pub(crate) fn forget_places(&mut self) {
+        self.held.clear();
+    }
+
+    /// Who comes first, a worker with a report or one that works again.
+    fn first(&self) -> Option<&str> {
+        let reports = self.pending.iter().map(|(place, row)| (*place, row.worker.as_str()));
+        let held = self.held.iter().map(|(worker, place)| (*place, worker.as_str()));
+        reports.chain(held).min().map(|(_, worker)| worker)
+    }
+
     pub(crate) fn push(&mut self, order: usize, report: Arc<Report>, reserved: bool) {
+        self.place(order, report, reserved);
+    }
+
+    /// A worker that settles again before its lead was told has one report, in its first place.
+    pub(crate) fn supersede(&mut self, previous: SettlementId, (order, report): (usize, Arc<Report>), reserved: bool) {
+        let place = self
+            .pending
+            .iter()
+            .find_map(|(place, row)| (row.id == previous).then_some(*place));
+        if let Some(place) = place {
+            self.pending.remove(&place);
+            self.claimed.remove(&previous);
+        }
+        self.place(place.unwrap_or(order), report, reserved);
+    }
+
+    fn place(&mut self, order: usize, report: Arc<Report>, reserved: bool) {
+        let order = self.held.remove(&report.worker).map_or(order, |held| held.min(order));
         if reserved {
             self.reserved.insert(report.id, (order, report));
         } else {
@@ -91,8 +129,24 @@ impl SettlementQueue {
         }
     }
 
+    /// Whether a report waits that nobody has read. A claimed one stays queued until the next flush.
     pub(crate) fn pending(&self) -> bool {
-        !self.pending.is_empty()
+        self.pending.values().any(|row| !self.claimed.contains(&row.id))
+    }
+
+    /// The workers whose reports wait for the lead.
+    pub(crate) fn senders(&self) -> impl Iterator<Item = &str> {
+        let unread = self.pending.values().filter(|row| !self.claimed.contains(&row.id));
+        unread.map(|row| row.worker.as_str())
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// The workers that the next notice is about.
+    pub(crate) fn next_workers(&self) -> impl Iterator<Item = &str> {
+        self.pending.values().take(MAX_RESULTS).map(|row| row.worker.as_str())
     }
 
     pub(crate) fn prepare(
@@ -108,10 +162,9 @@ impl SettlementQueue {
             .filter(|row| !self.claimed.contains(&row.id))
             .collect::<Vec<_>>();
         let result = self
-            .pending
-            .first_key_value()
+            .first()
             .filter(|_| !rows.is_empty())
-            .map(|(_, first)| {
+            .map(|first| {
                 let count_value = u32::try_from(count).unwrap_or_default();
                 let budget =
                     crate::interop::managed_settlement_budget(f64::from(message_limit), f64::from(count_value));
@@ -123,7 +176,7 @@ impl SettlementQueue {
                 let text = format_report(&content, remaining, self.pending.len() - count);
                 Ok::<_, serde_json::Error>(Notice {
                     settlements: rows.iter().map(|row| row.id).collect(),
-                    sender: first.worker.clone(),
+                    sender: first.to_owned(),
                     workers: rows.iter().map(|row| row.worker.clone()).collect(),
                     text,
                 })
@@ -133,6 +186,7 @@ impl SettlementQueue {
     }
 
     pub(crate) fn commit(&mut self, count: usize) {
+        self.held.clear();
         for _ in 0..count {
             let Some((_, row)) = self.pending.pop_first() else {
                 break;
@@ -164,19 +218,24 @@ fn compact(report: &Report, maximum: f64) -> serde_json::Result<String> {
     })
 }
 
-pub(crate) fn model_report(
+/// A row of a wait result, as the tools of the legacy surface show it.
+pub(crate) fn wait_row(
     worker: &str,
     status: impl Serialize,
     (text, error, structured): (&str, Option<&str>, Option<&Value>),
     maximum: f64,
 ) -> serde_json::Result<Value> {
     let fields = compact_fields((text, error, structured), maximum)?;
-    let row = serde_json::to_value(CompactReport {
+    serde_json::to_value(CompactReport {
         worker,
         status: &status,
         fields,
-    })?;
-    Ok(super::surface_model::batch::model_result(&row))
+    })
+}
+
+/// The same row for the lean tools.
+pub(crate) fn lean_row(row: &Value) -> Value {
+    super::surface_model::batch::model_result(row)
 }
 
 fn compact_fields<'a>(
@@ -236,6 +295,26 @@ mod tests {
                 .take(&[], 49152)?
                 .is_some_and(|third| third.text.contains("All workers settled"))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_worker_that_settles_again_has_one_report_in_its_first_place() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = SettlementQueue::default();
+        queue.push(1, Arc::new(report(1)), false);
+        queue.push(2, Arc::new(report(2)), false);
+        let again = Report {
+            worker: "worker_1".into(),
+            ..report(3)
+        };
+        queue.supersede(SettlementId(1), (3, Arc::new(again)), false);
+        let notice = queue.take(&[], 49152)?.ok_or("Missing notice")?;
+        assert_eq!(notice.settlements, [SettlementId(3), SettlementId(2)]);
+        assert_eq!(notice.workers, ["worker_1", "worker_2"]);
+        queue.supersede(SettlementId(3), (4, Arc::new(report(4))), true);
+        assert!(queue.take(&[], 49152)?.is_none());
+        queue.release(SettlementId(4));
+        assert!(queue.take(&[], 49152)?.is_some());
         Ok(())
     }
 

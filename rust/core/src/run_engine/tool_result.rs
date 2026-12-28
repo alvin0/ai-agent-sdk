@@ -1,6 +1,7 @@
 use super::{Fault, ToolOutcome, ToolResult, protocol::ToolFailure, wire};
 use crate::model::{ContentBlock, ExtraFields};
-use crate::tool::errors::{DEFAULT_CONTENT_PREFIX, default_rendering};
+use crate::tool::errors::DEFAULT_CONTENT_PREFIX;
+use crate::tool::result::not_lossless;
 use serde_json::{Value, json};
 
 mod budget;
@@ -10,15 +11,38 @@ pub(in crate::run_engine) mod spill;
 
 impl ToolOutcome {
     pub(super) fn project(self, legacy_errors: bool) -> Result<ToolResult, Fault> {
+        if let Some(mut result) = self.supplied {
+            if !legacy_errors {
+                result.accept_rendered_error(None);
+            }
+            return Ok(*result);
+        }
         let authored = self.content.is_some() || self.meta.is_some();
-        let result = self.project_nested(legacy_errors)?;
-        if authored { result.checked() } else { Ok(result) }
+        let object_meta = self.object_meta;
+        let mut result = self.project_nested(legacy_errors)?;
+        if !authored {
+            return Ok(result);
+        }
+        // The host checked the object before toJSON could turn it into a scalar.
+        let meta = object_meta.then(|| result.meta.take());
+        let mut result = result.checked()?;
+        if let Some(value) = meta {
+            result.meta = value;
+        }
+        Ok(result)
     }
 
     /// The result of a nested call stays outside the history. The content that
     /// its tool wrote needs no further check.
     pub(super) fn project_nested(self, legacy_errors: bool) -> Result<ToolResult, Fault> {
+        if let Some(mut result) = self.supplied {
+            if !legacy_errors {
+                result.accept_rendered_error(None);
+            }
+            return Ok(*result);
+        }
         let Self {
+            supplied: _,
             value,
             additional_context,
             concludes_turn,
@@ -31,42 +55,45 @@ impl ToolOutcome {
             rendered_value,
             admitted: _,
             budget_declined: _,
+            object_meta: _,
             unshared: _,
         } = self;
         let error = match (crate::json_graph(0, facts, 0), uncaptured_tool) {
             (1, None) => error,
-            (0, Some(tool)) => Some(ToolFailure {
-                code: "INVALID_TOOL_RESULT".into(),
-                message: format!(
-                    "tool \"{tool}\" returned a value that is not lossless JSON; \
-                     return plain objects, arrays, strings, finite numbers, booleans, or null"
-                ),
-            }),
+            (0, Some(tool)) => {
+                let (code, message) = not_lossless(&tool);
+                Some(ToolFailure {
+                    extra: Default::default(),
+                    code: code.into(),
+                    message,
+                })
+            }
             _ => return Err(Fault::CompletionKind),
         };
         let is_error = error.is_some();
-        let content = if let Some(error) = &error {
-            let text = if legacy_errors {
-                format!("{DEFAULT_CONTENT_PREFIX}{}", error.message)
-            } else {
-                default_rendering(&error.code, &error.message)
-            };
-            vec![text_block(text)]
-        } else if let Some(content) = content {
-            content
-        } else {
-            vec![text_block(render_value(value.as_ref())?)]
+        let content = match (content, &error) {
+            (Some(content), _) => content,
+            (None, Some(error)) => vec![text_block(format!("{DEFAULT_CONTENT_PREFIX}{}", error.message))],
+            (None, None) => vec![text_block(render_value(value.as_ref())?)],
         };
         let meta = render_error.map_or(meta, |error| Some(json!({"renderError": error})));
-        Ok(ToolResult {
+        let mut result = ToolResult {
+            invalid: None,
+            undefined_fields: None,
+            extra: Default::default(),
             is_error,
             error,
-            meta,
-            content,
             value: (!is_error && !rendered_value).then_some(value).flatten(),
+            content,
+            meta,
             additional_context,
             concludes_turn: (!is_error && concludes_turn).then_some(true),
-        })
+        };
+        // The model reads the code of an error too. What a policy wrote for it stays as it is.
+        if !legacy_errors {
+            result.accept_rendered_error(None);
+        }
+        Ok(result)
     }
 }
 
@@ -92,6 +119,7 @@ impl ToolResult {
     fn fits_retention(&self, limit: u64) -> bool {
         let [block] = self.content.as_slice() else { return false };
         if self.error.is_some()
+            || self.extra.is_some()
             || self.meta.is_some()
             || !self.additional_context.is_empty()
             || block.kind != "text"
@@ -135,9 +163,13 @@ impl ToolResult {
         }
         let message = format!("tool result exceeds the {limit}-byte retention limit");
         Ok(Self {
+            invalid: None,
+            undefined_fields: None,
+            extra: Default::default(),
             is_error: true,
             content: vec![text_block(format!("{DEFAULT_CONTENT_PREFIX}{message}"))],
             error: Some(ToolFailure {
+                extra: Default::default(),
                 code: "INVALID_TOOL_RESULT".into(),
                 message,
             }),

@@ -78,6 +78,11 @@ fn unicode_escape(input: &str) -> Option<(u16, &str)> {
     Some((u16::from_str_radix(hex, 16).ok()?, rest))
 }
 
+/// Read JSON of the host. The task that gets the value restores isolated units in what it sends back.
+pub(crate) fn from_host<T: serde::de::DeserializeOwned>(input: &str) -> serde_json::Result<T> {
+    serde_json::from_str(&encode(input))
+}
+
 pub(crate) fn decode(output: String) -> String {
     decode_with(output, false)
 }

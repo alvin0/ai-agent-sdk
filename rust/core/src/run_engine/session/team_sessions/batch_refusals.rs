@@ -14,10 +14,9 @@ pub(super) fn reason(error: &ManagedFault) -> SpawnRejection {
     };
     match code {
         "TEAM_SPAWN_ABORTED" => SpawnRejection::Aborted,
-        "TEAM_CAPACITY" | "TEAM_BATCH_QUEUE_LIMIT" => SpawnRejection::Capacity,
-        "TEAM_WORKER_ALREADY_EXISTS" | "TEAM_DUPLICATE_WORKER" | "TEAM_DUPLICATE_BATCH_ITEM" => {
-            SpawnRejection::Duplicate
-        }
+        "TEAM_CAPACITY" => SpawnRejection::Capacity,
+        "TEAM_BATCH_QUEUE_LIMIT" => SpawnRejection::Queue,
+        "TEAM_WORKER_ALREADY_EXISTS" | "TEAM_DUPLICATE_WORKER" => SpawnRejection::Duplicate,
         _ => SpawnRejection::Invalid,
     }
 }

@@ -1,15 +1,14 @@
 import { constructingWorkers, profileStore } from "./session-bindings.ts"
 import { sessionFlow } from "./session-flow.ts"
-import { entrySnapshot, optionKeys } from "./entry-snapshot.ts"
+import { methodView, entrySnapshot, optionKeys } from "./entry-snapshot.ts"
 import { admissionEvents } from "./run-option-keys.ts"
 import { resolveImageRetention } from "../../agent/history/image-retention.ts"
 import { resolveToolErrorRendering } from "../../agent/tool/errors.ts"
 import type { AgentRuntimeLimits, AgentSessionOptions } from "../../agent/define/session-contract.ts"
 
-import { captureInterceptor } from "./tool-capture.ts"
 
 // These fields are read by name, so an object of a class can give them through its prototype.
-const lifecycleFields = [...admissionEvents, "id", "matcher", "timeoutMs", "onFailure", "async", "handler"]
+export const lifecycleFields = [...admissionEvents, "id", "matcher", "timeoutMs", "onFailure", "async", "handler"]
 const inheritedFields = new Map([
   ["hooks", ["beforeStep", "onRequestError"]],
   ["lifecycleHooks", lifecycleFields],
@@ -25,10 +24,10 @@ const inherited = {
 const invocationKeys = (input: object) => optionKeys(input, ["signal", "onEvent"])
 
 const entryLayout = {
-  elementCapture: new Map([["interceptors", captureInterceptor]]),
+  elementCapture: new Map([["interceptors", methodView]]),
   opaque: new Set(["registry", "history", "approvals", "spillStore", "signal", "userInput", "observation",
     "experimentalCodeMode", "snapshot", "memory", "experimentalPrograms", "observationResource"]),
-  arrays: new Set(["tools"]),
+  arrays: new Set(["tools", "contextSections"]),
   shallow: new Set(["team", "tools", "skills", "interceptors", "runtimeLimits", "contextSections", "compaction",
     "hooks"]),
   members: new Map([["estimator", ["id", "estimate"]]]), inherited,

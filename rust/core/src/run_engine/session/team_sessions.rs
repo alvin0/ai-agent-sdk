@@ -3,6 +3,7 @@ mod batch_refusals;
 mod batch_tool;
 mod commands;
 mod controls;
+pub(in crate::run_engine) use controls::validate_control;
 mod coordinator;
 mod disposal;
 mod failure;
@@ -63,10 +64,15 @@ struct TeamRun {
     // Occupancy covers the host promise as well as the Rust run: there are
     // windows before submission and after publication where only one is live.
     driving: std::collections::BTreeSet<MemberId>,
-    sessions: BTreeMap<MemberId, JsonSession>,
-    deliveries: BTreeMap<MemberId, mailbox::Staged>,
+    // A detached lead is often the only occupied slot in a map node.
+    sessions: BTreeMap<MemberId, Box<JsonSession>>,
     streams: BTreeMap<MemberId, RunEvents>,
     managed: Option<coordinator::Coordinator>,
+    detached_lead: Option<(String, timeline::Timeline)>,
+    /// Lifecycles of earlier leads that wait for their last hook.
+    farewells: Vec<super::lifecycle::Host>,
+    // Removal can precede the SessionEnd callback and its asynchronous receipt.
+    retired: BTreeMap<MemberId, Box<super::lifecycle::Host>>,
     admissions: Vec<coordinator::HostAdmission>,
     newly_ready: Vec<MemberId>,
     activations: Vec<coordinator::followups::Activation>,
@@ -94,6 +100,7 @@ struct TeamRun {
         super::Stamp,
     )>,
     direct_setup_wakes: BTreeMap<(MemberId, crate::run_engine::EffectId), worker_setup::continuations::Released>,
+    held_calls: BTreeMap<crate::run_engine::EffectId, coordinator::public_tools::HeldCall>,
 }
 
 #[derive(Default)]
@@ -149,13 +156,23 @@ impl JsonTeamSessions {
 
     pub fn finish_dispose(&mut self, input: &str) -> Result<String, ManagedFault> {
         let stamp = crate::run_engine::wire::decode(input)?;
-        self.0.finish_dispose()?;
+        self.0.finish_dispose(&stamp)?;
+        let members = self.0.members_view(None)?;
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        // Compact JSON contains no literal newlines. Keep the terminal timeline
-        // encoded until a caller actually reads the detached public snapshot.
+        let closed = owner.take_timeline()?.map_or_else(
+            || "null".to_owned(),
+            |rows| crate::js_json_utf16::decode_with(rows.get().to_owned(), true),
+        );
+        // Compact JSON contains no literal newlines. Keep the final views
+        // encoded until a caller actually reads them.
         let mut packet = owner.final_progress(&stamp)?;
-        packet.push('\n');
-        packet.push_str(&owner.timeline_snapshot(&stamp)?);
+        let timeline = owner.timeline_snapshot(&stamp)?;
+        let retained = owner.timeline.forget_members();
+        let ended = owner.timeline_snapshot(&stamp)?;
+        for view in [timeline, members, owner.mailbox_view()?, closed, ended] {
+            packet.push('\n');
+            packet.push_str(&view);
+        }
         // Only the public rejection template survives a completed disposal.
         // No worker session or WASM handle is needed for a later spawn attempt.
         if owner.timeline.observing() {
@@ -174,8 +191,19 @@ impl JsonTeamSessions {
             }
         }
         packet.push('\n');
-        packet.push_str(&crate::team::host_ports::released().to_string());
-        self.0 = TeamRun::default();
+        let previous = std::mem::take(&mut self.0);
+        let lead = previous
+            .sessions
+            .into_iter()
+            .find(|(member, session)| *member == MemberId::LEAD && session.lifecycle.is_none());
+        let lease = if let Some((id, session)) = lead {
+            self.0.sessions.insert(id, session);
+            self.0.detached_lead = previous.managed.map(|owner| owner.lead_timeline(retained));
+            serde_json::json!({"access":"lead","enqueue":{"action":"accept"},"free":"ignore","lookup":true})
+        } else {
+            crate::team::host_ports::released()
+        };
+        packet.push_str(&lease.to_string());
         Ok(packet)
     }
 
@@ -201,7 +229,7 @@ impl JsonTeamSessions {
             if self.0.sessions.contains_key(&member) || additions.contains_key(&member) {
                 return Err(WireFault::Run(Fault::CompletionOrder));
             }
-            additions.insert(member, JsonSession::from_config(config)?);
+            additions.insert(member, Box::new(JsonSession::from_config(config)?));
         }
         self.0.sessions.append(&mut additions);
         Ok(())
@@ -271,7 +299,7 @@ impl JsonTeamSessions {
         if self.0.managed.is_some() {
             self.0.detach_worker(member)?;
         }
-        self.0.sessions.remove(&member);
+        self.0.retire_session(member);
         self.0.streams.remove(&member);
         self.0
             .wait_claims
@@ -284,11 +312,16 @@ impl JsonTeamSessions {
         self.0
             .sessions
             .get_mut(&id)
+            .map(Box::as_mut)
             .ok_or(WireFault::Run(Fault::CompletionOrder))
     }
 
     fn session(&self, id: MemberId) -> Result<&JsonSession, WireFault> {
-        self.0.sessions.get(&id).ok_or(WireFault::Run(Fault::CompletionOrder))
+        self.0
+            .sessions
+            .get(&id)
+            .map(Box::as_ref)
+            .ok_or(WireFault::Run(Fault::CompletionOrder))
     }
 }
 

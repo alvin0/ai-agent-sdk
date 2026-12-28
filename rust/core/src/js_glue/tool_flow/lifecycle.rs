@@ -22,25 +22,46 @@ fn rows<J: Js>(js: J, [event, rows]: [&J::Value; 2]) -> JsResult<J> {
     }
 }
 
+// Object.entries alone skips lifecycle registrations provided by a class.
+fn event_entries<J: Js>(js: J, source: J::Value) -> JsResult<J> {
+    let object = live(js, "Object")?;
+    let proto = js.call_static(&object, "getPrototypeOf", std::slice::from_ref(&source))?;
+    let fields = if js.nullish(&proto) || js.equal(&proto, &js.get_static(&object, "prototype")?) {
+        source
+    } else {
+        let fields = js.object()?;
+        for name in LIFECYCLE {
+            let value = js.get(&source, name)?;
+            if !js.is_undefined(&value) {
+                js.define(&fields, name, &value)?;
+            }
+        }
+        fields
+    };
+    js.call_static(&object, "entries", &[fields])
+}
+
 pub(super) fn capture<J: Js>(js: J, [sources, _, _]: [J::Value; 3]) -> JsResult<J> {
     let callbacks = js.array(&[])?;
     let metadata = js.array(&[])?;
     for_each(js, &sources, |source| {
-        let entries = js.call_static(&live(js, "Object")?, "entries", &[source])?;
+        let entries = event_entries(js, source)?;
         for_each(js, &entries, |entry| {
             let [event, listed] = js.read_slots(&entry, ["0", "1"])?;
             for_each(js, &rows(js, [&event, &listed])?, |row| {
                 require_destructurable(js, &row, "onFailure", "row")?;
-                let [failure, background, matcher, timeout] =
-                    js.read_slots(&row, ["onFailure", "async", "matcher", "timeoutMs"])?;
+                let [failure, background, matcher, timeout, id] =
+                    js.read_slots(&row, ["onFailure", "async", "matcher", "timeoutMs", "id"])?;
                 js.call_static(&callbacks, "push", &[row])?;
                 let push = js.get_static(&metadata, "push")?;
+                let id = Some(id).filter(|id| js.type_of(id) == Type::String);
                 let data = js.array(&[
                     event.clone(),
                     failure,
                     scalar(js, background)?,
                     scalar(js, matcher)?,
                     timeout,
+                    id.unwrap_or_else(|| js.null()),
                 ])?;
                 js.invoke(&push, &metadata, &[data]).map(drop)
             })
@@ -93,9 +114,6 @@ pub(super) fn inbox<J: Js>(js: J, [state, op, value]: [J::Value; 3]) -> JsResult
 pub(super) fn timing<J: Js>(js: J, [options, _, _]: [J::Value; 3]) -> JsResult<J> {
     require_destructurable(js, &options, "hookTimeoutMs", "options")?;
     let [timeout, teardown] = js.read_slots(&options, ["hookTimeoutMs", "hookTeardownTimeoutMs"])?;
-    if js.is_undefined(&timeout) && js.is_undefined(&teardown) {
-        return Ok(js.undefined());
-    }
     let duration = if js.equal(&timeout, &js.string("auto")) {
         js.undefined()
     } else {

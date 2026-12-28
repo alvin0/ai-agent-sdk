@@ -9,7 +9,8 @@ pub(in crate::run_engine) mod maintenance;
 mod model_failure;
 mod outcome;
 mod pending;
-mod publications;
+mod phases;
+pub(in crate::run_engine) mod publications;
 pub(super) mod supplied;
 
 pub use config::Config;
@@ -19,8 +20,8 @@ pub use effects::{Effect, Launch, ReviewPlan};
 pub use fault::Fault;
 pub use maintenance::Maintenance;
 pub use model_failure::ModelFailure;
-pub use outcome::Outcome;
-pub(super) use outcome::{BudgetTrigger, Reason};
+pub(super) use outcome::{BrokeOff, BudgetTrigger, Reason};
+pub use outcome::{Outcome, Proposed};
 pub(super) use pending::Pending;
 
 pub(super) use publications::HistoryTarget;
@@ -53,6 +54,16 @@ pub struct BatchCall {
     pub(super) tool_name: String,
     pub(super) tool_call_id: String,
     pub(super) is_error: bool,
+}
+
+impl BatchCall {
+    pub(super) fn of(call: &ToolCall, is_error: bool) -> Self {
+        Self {
+            tool_name: call.tool_name.clone(),
+            tool_call_id: call.call_id.clone(),
+            is_error,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -113,9 +124,19 @@ pub enum Completion {
         id: EffectId,
         valid: bool,
     },
+    FinalPrompted {
+        id: EffectId,
+        message: Option<std::sync::Arc<crate::model::Message>>,
+    },
+    FinalConfirmed {
+        id: EffectId,
+        confirmed: bool,
+    },
     CheckpointModel {
         id: EffectId,
         failure: Option<String>,
+        #[serde(default)]
+        diagnostic: Option<super::FailureDiagnostic>,
     },
     Model {
         id: EffectId,
@@ -129,7 +150,10 @@ pub enum Completion {
         id: EffectId,
         close: super::turn::ModelClose,
     },
+    /// The time limit of a call passed. `unheard` says that no callback heard of its result.
     ToolDeadline {
+        #[serde(default)]
+        unheard: bool,
         id: EffectId,
     },
     ToolPrepared {
@@ -144,6 +168,10 @@ pub enum Completion {
         id: EffectId,
         hook: Option<super::lifecycle_hooks::dispatch::Reply>,
         review: Review,
+    },
+    /// The broker has the question. Its answer can come at any time from now on.
+    UserInputOpened {
+        id: EffectId,
     },
     UserInputSettled {
         id: EffectId,
@@ -160,13 +188,11 @@ pub enum Completion {
     ToolCheckpoint {
         id: EffectId,
         failure: Option<String>,
+        #[serde(default)]
+        diagnostic: Option<super::FailureDiagnostic>,
     },
     ToolStarted {
         id: EffectId,
-    },
-    AroundReceived {
-        id: EffectId,
-        receipts: Vec<super::tool_around_wave::Reply>,
     },
     ToolsSettled {
         id: EffectId,
@@ -182,8 +208,12 @@ pub enum Completion {
         id: EffectId,
         #[serde(default)]
         decision: RetryDecision,
+        failure: Option<Box<ModelFailure>>,
         #[serde(default)]
         events: Vec<Maintenance>,
+    },
+    Listened {
+        id: EffectId,
     },
     HookComplete {
         id: EffectId,
@@ -196,6 +226,7 @@ pub enum Completion {
     TerminalDecision {
         id: EffectId,
         decision: Option<super::TerminalDecision>,
+        text: Option<String>,
     },
     Tool {
         id: EffectId,
@@ -206,6 +237,12 @@ pub enum Completion {
         error: u32,
         diagnostic: Option<super::FailureDiagnostic>,
         call_id: Option<String>,
+        /// The run was aborted before this value arrived.
+        #[serde(default)]
+        aborted: bool,
+        /// The run could not prepare its skills.
+        #[serde(default)]
+        skills: bool,
     },
 }
 
@@ -234,8 +271,17 @@ pub struct ToolSettlement {
 pub(super) enum ToolSettlementOutcome {
     TimedOut,
     PipelineTimedOut,
-    Result { result: Box<ToolOutcome> },
+    Result {
+        result: Box<ToolOutcome>,
+    },
+    /// The answer of the callbacks around a body.
+    Returned {
+        result: supplied::Supplied,
+    },
     Fault(super::thrown::Thrown),
+    /// A lifecycle hook stopped the run during a call of this program.
+    #[serde(skip)]
+    Stopped(String),
 }
 
 impl ToolSettlementOutcome {
@@ -262,6 +308,8 @@ impl From<ToolOutcome> for ToolSettlementOutcome {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ToolOutcome {
+    #[serde(skip)]
+    pub(super) supplied: Option<Box<ToolResult>>,
     #[serde(default = "budgeted_default")]
     pub(super) admitted: bool,
     #[serde(skip)]
@@ -275,6 +323,8 @@ pub struct ToolOutcome {
     pub(super) content: Option<Vec<ContentBlock>>,
     #[serde(default, deserialize_with = "present")]
     pub(super) meta: Option<Value>,
+    #[serde(default)]
+    pub(super) object_meta: bool,
     #[serde(default)]
     pub(super) render_error: Option<String>,
     #[serde(default)]
@@ -290,11 +340,12 @@ pub struct ToolOutcome {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[serde(from = "host::Failure")]
 pub struct ToolFailure {
-    pub(super) code: String,
+    #[serde(flatten)]
+    pub(super) extra: Option<Box<crate::model::ExtraFields>>,
     pub(super) message: String,
+    pub(super) code: String,
 }
 
 const fn budgeted_default() -> bool {

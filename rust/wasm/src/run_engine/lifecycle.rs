@@ -4,6 +4,11 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl AgentSessionEngine {
+    #[wasm_bindgen(js_name = reachHistory)]
+    pub fn reach_history(&mut self, event: &str) -> Result<(), JsError> {
+        self.with_journal(|session| session.reach_history(event))
+    }
+
     #[wasm_bindgen(js_name = endLifecycle)]
     pub fn end_lifecycle(&mut self, input: &str) -> Result<String, JsError> {
         self.live_mut()?.end_lifecycle(input).map_err(error)
@@ -17,6 +22,11 @@ impl AgentSessionEngine {
 
 #[wasm_bindgen]
 impl TeamMemberSession {
+    #[wasm_bindgen(js_name = reachHistory)]
+    pub fn reach_history(&self, event: &str) -> Result<(), JsError> {
+        self.0.reach_history(event).map_err(error)
+    }
+
     #[wasm_bindgen(js_name = closedCheckpoint)]
     pub fn closed_checkpoint(&self) -> Result<String, JsError> {
         self.0.closed_checkpoint().map_err(error)

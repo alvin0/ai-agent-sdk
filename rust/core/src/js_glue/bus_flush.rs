@@ -120,9 +120,11 @@ impl<J: Js> Flush<J> {
     async fn deliver(self: &Rc<Self>, scope: &promise::Scope<J>, before: f64) -> JsResult<J> {
         let js = self.js;
         let state = Rc::clone(self);
-        let call = js.function(move |[name, value, _]| state.effect(&js.text(&name).unwrap_or_default(), value))?;
+        let mut callbacks = super::callback::CallbackScope::new(js);
+        let call =
+            callbacks.function(move |[name, value, _]| state.effect(&js.text(&name).unwrap_or_default(), value))?;
         let state = Rc::clone(self);
-        let failure = js.function(move |[value, _, resolve]| state.failure(&value, &resolve))?;
+        let failure = callbacks.function(move |[value, _, resolve]| state.failure(&value, &resolve))?;
         let errors = js.new_instance("Map", &[])?;
         js.call_static(&errors, "set", &[js.string("recordFailure"), failure])?;
         let host = js.record(&[("call", call)])?;

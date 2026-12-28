@@ -1,34 +1,12 @@
 //! Hold timeline rows until the matching member step is published.
 use super::super::mailbox::Record;
+use super::{MemberId, WakeReason, activation::Activation};
 use crate::run_engine::{
     report::{OwnedUsageReport, Status as OperationStatus},
     session::Stamp,
 };
 use serde::Serialize;
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine::session::team_sessions) enum WakeReason {
-    Settlement,
-    Synthesis,
-    Host,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(in crate::run_engine::session::team_sessions) struct Activation {
-    pub(in crate::run_engine::session::team_sessions) source: ActivationKind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(in crate::run_engine::session::team_sessions) sender: Option<String>,
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine::session::team_sessions) enum ActivationKind {
-    Initial,
-    FollowUp,
-    Message,
-}
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -51,6 +29,7 @@ pub(in crate::run_engine::session::team_sessions) enum NoticeRoute {
 pub(in crate::run_engine::session::team_sessions) enum YieldReason {
     Workers,
     Host,
+    Capacity,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -58,6 +37,9 @@ pub(in crate::run_engine::session::team_sessions) enum YieldReason {
 pub(in crate::run_engine::session::team_sessions) enum SpawnRejection {
     Aborted,
     Capacity,
+    /// A batch that does not fit into the free slots and the queue.
+    #[serde(rename = "capacity")]
+    Queue,
     Duplicate,
     Invalid,
     Setup,
@@ -68,6 +50,7 @@ impl SpawnRejection {
         match self {
             Self::Aborted => "TEAM_SPAWN_ABORTED",
             Self::Capacity => "TEAM_WORKER_LIMIT",
+            Self::Queue => "TEAM_BATCH_QUEUE_LIMIT",
             Self::Duplicate => "TEAM_WORKER_ALREADY_EXISTS",
             Self::Invalid => "TEAM_SPAWN_INVALID",
             Self::Setup => "TEAM_SPAWN_SETUP_FAILED",
@@ -99,6 +82,19 @@ pub(in crate::run_engine::session::team_sessions) enum Item {
         budget: &'static str,
         action: &'static str,
         limit: usize,
+    },
+    #[serde(rename = "budget")]
+    RunBudgetExhausted {
+        member: String,
+        budget: &'static str,
+        action: &'static str,
+    },
+    #[serde(rename = "budget")]
+    JoinBudgetExhausted {
+        member: String,
+        budget: &'static str,
+        action: &'static str,
+        limit: u64,
     },
     #[serde(rename = "budget")]
     PeerBudget {
@@ -206,7 +202,8 @@ pub(in crate::run_engine::session::team_sessions) struct Event<'a> {
     r#type: &'static str,
     schema_version: u8,
     team_id: &'a str,
-    depth: u32,
+    #[serde(flatten)]
+    ancestry: &'a super::observe::Ancestry,
     #[serde(flatten)]
     row: &'a Row,
 }
@@ -235,6 +232,8 @@ enum Frame<'a> {
 pub(super) struct Publications {
     enabled: bool,
     pending: Vec<Pending>,
+    /// The tasks of the workers that have not joined the team yet.
+    tasks: BTreeMap<MemberId, Record>,
 }
 
 impl Publications {
@@ -246,6 +245,7 @@ impl Publications {
         self.enabled = enabled;
         if !enabled {
             self.pending.clear();
+            self.tasks.clear();
         }
     }
 
@@ -275,7 +275,26 @@ impl Publications {
         self.pending.push(Pending::Message(record));
     }
 
-    pub(super) fn publish(&mut self, team_id: &str, depth: u32) -> Result<Option<String>, serde_json::Error> {
+    pub(super) fn hold_task(&mut self, id: MemberId, record: Record) {
+        self.tasks.insert(id, record);
+    }
+
+    pub(super) fn joined(&mut self, id: MemberId, member: serde_json::Value) {
+        self.attached(member);
+        if let Some(task) = self.tasks.remove(&id) {
+            self.message(task);
+        }
+    }
+
+    pub(super) fn rejected(&mut self, id: MemberId) {
+        self.tasks.remove(&id);
+    }
+
+    pub(super) fn publish(
+        &mut self,
+        team_id: &str,
+        ancestry: &super::observe::Ancestry,
+    ) -> Result<Option<String>, serde_json::Error> {
         if self.pending.is_empty() {
             return Ok(None);
         }
@@ -287,7 +306,7 @@ impl Publications {
                     r#type: "team-timeline",
                     schema_version: 1,
                     team_id,
-                    depth,
+                    ancestry,
                     row,
                 }),
                 Pending::Attached(member) => Frame::Attached {
@@ -304,7 +323,6 @@ impl Publications {
     }
 }
 
-use super::MemberId;
 impl super::Timeline {
     pub(in crate::run_engine::session::team_sessions) fn model(&mut self, id: MemberId, stamp: &Stamp) {
         if id == MemberId::LEAD
@@ -326,13 +344,21 @@ impl super::Timeline {
         }
         if let Some(member) = self.members.get_mut(&id) {
             member.model_calls += 1;
-            self.emit_member(id, stamp, |member| {
-                member.last_run.as_ref().map(|run_id| Item::ModelRequested {
-                    member: member.name.clone(),
-                    run_id: run_id.clone(),
-                    conversation_id: member.conversation_id.clone(),
-                })
-            });
+            if self.accepted.iter().any(|(accepted, _)| *accepted == id) {
+                self.first_requests.push((id, stamp.clone()));
+            } else {
+                self.model_requested(id, stamp);
+            }
         }
+    }
+
+    pub(super) fn model_requested(&mut self, id: MemberId, stamp: &Stamp) {
+        self.emit_member(id, stamp, |member| {
+            member.last_run.as_ref().map(|run_id| Item::ModelRequested {
+                member: member.name.clone(),
+                run_id: run_id.clone(),
+                conversation_id: member.conversation_id.clone(),
+            })
+        });
     }
 }

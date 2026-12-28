@@ -51,7 +51,8 @@ impl HistoryLog {
                 surface_op: Default::default(),
             })
             .collect();
-        self.append_batch(writes)?;
+        let writes = self.offer(writes, None, false)?;
+        self.append_rows(writes, (false, None), Origin::New)?;
         u32::try_from(self.entries.rows().len()).map_err(|_| WireFault::Run(Fault::IdExhausted))
     }
 
@@ -59,6 +60,7 @@ impl HistoryLog {
         &mut self,
         writes: Vec<Write<HistoryEvent>>,
     ) -> Result<(), WireFault> {
+        let writes = self.offer(writes, None, true)?;
         let orders = writes
             .iter()
             .map(|write| match &write.surface_op {
@@ -74,6 +76,8 @@ impl HistoryLog {
         &mut self,
         writes: Vec<Write<HistoryEvent>>,
     ) -> Result<&[Row<HistoryEvent>], WireFault> {
+        let atomic = writes.len() > 1;
+        let writes = self.offer(writes, None, atomic)?;
         self.append_rows(writes, (false, None), Origin::New)
     }
 
@@ -82,6 +86,10 @@ impl HistoryLog {
         writes: Vec<Write<HistoryEvent>>,
         reserved: Option<ReservedInputs<'_>>,
     ) -> Result<&[Row<HistoryEvent>], WireFault> {
+        if self.caller.is_some() {
+            let writes = self.offer(writes, reserved.map(|r| r.positions), false)?;
+            return self.append_rows(writes, (true, None), Origin::New);
+        }
         self.append_rows(writes, (true, reserved), Origin::New)
     }
 
@@ -192,7 +200,7 @@ impl HistoryLog {
     }
 
     pub(in crate::run_engine) fn commit(&mut self, staged: Vec<Pending>) -> Result<u32, Fault> {
-        if self.drops_images() {
+        if self.caller.is_some() || self.drops_images() {
             return self
                 .append(staged.into_iter().map(|row| row.event).collect())
                 .map_err(|error| match error {
@@ -294,6 +302,14 @@ impl HistoryLog {
         self.entries
             .visible()
             .filter_map(|row| row.event.message().map(|message| EntryView { seq: row.seq, message }))
+    }
+
+    /// The ids of the calls of this history, if its messages do not show all of them.
+    pub(in crate::run_engine) fn hidden_calls(&self) -> std::collections::HashSet<String> {
+        if self.generation() == 0 {
+            return Default::default();
+        }
+        self.identifiers.calls().cloned().collect()
     }
 
     pub(in crate::run_engine) fn generation(&self) -> u32 {

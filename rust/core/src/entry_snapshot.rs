@@ -25,9 +25,6 @@ impl Node {
     pub fn own_keys(&self) -> impl Iterator<Item = &str> {
         self.2.keys().map(String::as_str)
     }
-    pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.own_keys().filter(|key| self.get(key).is_some())
-    }
     pub fn items(&self) -> impl Iterator<Item = Option<&Value>> {
         // Stop at the first guaranteed hole. A sparse array's reported
         // length must never amplify work beyond the captured field count.

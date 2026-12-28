@@ -11,6 +11,8 @@ use serde_json::value::RawValue;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Metadata {
+    #[serde(default)]
+    registry_changed: bool,
     background: Option<engine::lifecycle_hooks::dispatch::Background>,
     estimated_usage: Option<super::usage_policy::Reply>,
     observation: Option<engine::observation::wave::Replies>,
@@ -39,6 +41,7 @@ struct Cancellation {
     provider_sequence: Option<engine::observation::LeaseReceipt>,
     message: Option<String>,
     code: Option<String>,
+    cause_types: Option<Vec<String>>,
     #[serde(default)]
     teardown_expired: bool,
     #[serde(default)]
@@ -46,8 +49,15 @@ struct Cancellation {
     #[serde(default)]
     before_model_dispatch: bool,
     #[serde(default)]
+    performed: bool,
+    #[serde(default)]
+    threw: bool,
+    #[serde(default)]
     event_buffer_overflow: bool,
     host_failure: Option<super::commands::HostError>,
+    deaf_slot: Option<engine::SlotId>,
+    #[serde(default)]
+    caller_aborted: bool,
     tail: Option<engine::turn::StreamTail>,
 }
 
@@ -99,10 +109,15 @@ impl JsonSession {
                     provider_sequence: meta.provider_sequence,
                     message: meta.message,
                     code: meta.code,
+                    cause_types: meta.cause_types,
                     teardown_expired: meta.teardown_expired,
                     sealed: meta.sealed,
+                    performed: meta.performed,
+                    threw: meta.threw,
                     before_model_dispatch: meta.before_model_dispatch,
                     host_failure: meta.host_failure,
+                    deaf_slot: meta.deaf_slot,
+                    caller_aborted: meta.caller_aborted,
                     tail: meta.tail,
                 })
             }
@@ -178,6 +193,7 @@ impl<T> Payload<T> {
         }
         (
             Resume {
+                registry_changed: meta.registry_changed,
                 replies,
                 stamp: Stamp { at, monotonic_ms, work },
                 background: meta.background,
@@ -245,7 +261,7 @@ impl JsonSession {
                     })
                 }));
             }
-            Some(Pending::SettleTools(_)) if let Ok(packet) = serde_json::from_str::<Payload<Settled>>(data) => {
+            Some(Pending::SettleTools(..)) if let Ok(packet) = serde_json::from_str::<Payload<Settled>>(data) => {
                 return Ok(packet.complete(|reply| {
                     Some(Completion::ToolsSettled {
                         id,

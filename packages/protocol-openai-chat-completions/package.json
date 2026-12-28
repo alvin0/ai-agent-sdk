@@ -35,13 +35,18 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "node": {
+        "worker": "./dist-web/index.js",
+        "browser": "./dist-web/index.js",
+        "deno": "./dist-web/index.js",
+        "default": "./dist-node/index.js"
+      },
       "workerd": "./dist-edge/index.js",
       "edge-light": "./dist-edge-light/index.js",
       "worker": "./dist-web/index.js",
       "browser": "./dist-web/index.js",
       "deno": "./dist-web/index.js",
       "bun": "./dist-node/index.js",
-      "node": "./dist-node/index.js",
       "import": "./dist-web/index.js",
       "default": "./dist-web/index.js"
     },

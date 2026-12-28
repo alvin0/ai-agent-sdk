@@ -1,7 +1,7 @@
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
 import { expect, it } from "vitest"
 import { defineTool } from "../../../packages/core/src/agent/tool/definition.ts"
-import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
+import { runAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
 import { toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import type { ToolCallContext, ToolInterceptor } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
 
@@ -33,11 +33,9 @@ it("assimilates an around callback's thenable with one getter read and its origi
     },
   }
   const unexpected = (): never => { throw new Error("unexpected body or failure") }
-  const port = runToolAround([{ around: () => thenable } as unknown as ToolInterceptor], {
-    context: () => ({} as ToolCallContext), execute: unexpected, fault: unexpected, getError: unexpected,
-  })
-  const replies = await port.perform([{ kind: "invoke", policy: 0, invocation: 1, args: 0, slot: 0 }])
-  expect(replies).toMatchObject([{ receipt: { value: { kind: "returned", result } } }])
+  const policies = [{ around: () => thenable } as unknown as ToolInterceptor]
+  const answer = await runAround([0], {} as ToolCallContext, policies, [], unexpected, unexpected)
+  expect(answer).toEqual({ kind: "returned", result })
   expect(trace).toEqual(["then", "bound"])
 })
 
@@ -64,9 +62,14 @@ it("matches the permission result reads in 65bdc1d ToolAuthorization.approve", a
       expect(await port.perform([{ kind: "confirmPermission" }]))
         .toMatchObject([{ kind: "permission", answer: { decision: "allow" } }])
     }
-    expect(trace).toEqual(decision === "deny" ? ["decision", "reason", "by"]
-      : decision === "abort" ? ["decision", "decision", "reason"]
-      : ["decision", "decision", "updatedArgs", ...(decision ? ["updatedArgs", "replace"] : []), "decision"])
+    if (decision === "deny") {
+      expect(trace).toEqual(["decision", "reason", "by"])
+    } else if (decision === "abort") {
+      expect(trace).toEqual(["decision", "decision", "reason"])
+    } else {
+      const replacement = decision ? ["updatedArgs", "replace"] : []
+      expect(trace).toEqual(["decision", "decision", "updatedArgs", ...replacement, "decision"])
+    }
   }
 })
 
@@ -90,7 +93,9 @@ it("posts the original error when materializing the broker answer throws", async
   try {
     expect(await port.perform([{ kind: "broker", args: 0 }])).toMatchObject([{ kind: "brokerStarted" }])
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(await port.perform([{ kind: "awaitBroker" }])).toMatchObject([{ kind: "failure", error: 0, failure: { code: "TOOL_FAILED", message: "bad answer" } }])
+    expect(await port.perform([{ kind: "awaitBroker" }])).toMatchObject([
+      { kind: "failure", error: 0, failure: { code: "TOOL_FAILED", message: "bad answer" } },
+    ])
     expect(errors[0]).toBe(error)
   } finally { spy.mockRestore() }
 })
@@ -110,7 +115,8 @@ it.each([true, false])("relays the initial program abort without AbortSignal.any
   Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined })
   const abort = vi.spyOn(AbortController.prototype, "abort")
   try {
-    const close = toolFlow<(reason: unknown) => void>("attach", programState({} as never, {} as never), { kind: "open", id: 0, descriptors: [] },
+    const close = toolFlow<(reason: unknown) => void>("attach",
+      programState({} as never, {} as never), { kind: "open", id: 0, descriptors: [] },
       { tools: [], signal: parent.signal, errors: [] })
     if (!pre) parent.abort(reason)
     const child = abort.mock.contexts.find(controller => controller !== parent)
@@ -123,7 +129,7 @@ it.each([true, false])("relays the initial program abort without AbortSignal.any
   }
 })
 
-it("captures prototype methods at entry and keeps their receiver", async () => {
+it("looks up prototype methods at each call and keeps their receiver", async () => {
   const trace: unknown[] = []
   class Interceptor {
     name = "bound"
@@ -135,10 +141,11 @@ it("captures prototype methods at entry and keeps their receiver", async () => {
   const source = new Interceptor()
   const item = captureSessionOptions({ registry: {} as never, interceptors: [source] }).interceptors![0]!
   for (let i = 0; i < 2; ++i) await item.permission!({} as ToolCallContext)
-  expect(trace).toHaveLength(3)
+  expect(trace).toHaveLength(4)
   expect(trace[0]).toBe("get")
   expect(trace[1]).toBe(source)
-  expect(trace[2]).toBe(source)
+  expect(trace[2]).toBe("get")
+  expect(trace[3]).toBe(source)
 })
 
 it("captures tool facts once per run and observes replacement identities", () => {

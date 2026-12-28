@@ -34,7 +34,12 @@ impl SharedTeam {
 
     pub fn member(&self, id: f64) -> Result<MemberSession, WireFault> {
         let id = MemberId::from_js(id)?;
-        self.inspect(|team| team.session(id).map(|_| MemberSession { team: self.clone(), id }))
+        self.inspect(|team| {
+            if !team.0.retired.contains_key(&id) {
+                team.session(id)?;
+            }
+            Ok(MemberSession { team: self.clone(), id })
+        })
     }
 }
 
@@ -45,12 +50,20 @@ pub struct MemberSession {
 
 impl MemberSession {
     pub fn end_lifecycle(&self, input: &str) -> Result<String, WireFault> {
-        self.team.update(|team| team.session_mut(self.id)?.end_lifecycle(input))
+        self.team.update(|team| {
+            let Some(mut host) = team.0.retired.remove(&self.id) else {
+                return team.session_mut(self.id)?.end_lifecycle(input);
+            };
+            let result = host.end(input, &mut 0, false)?;
+            if host.is_ending() {
+                team.0.retired.insert(self.id, host);
+            }
+            Ok(result)
+        })
     }
 
     pub fn finish_lifecycle(&self, input: &str) -> Result<String, WireFault> {
-        self.team
-            .update(|team| team.session_mut(self.id)?.finish_lifecycle(input))
+        self.team.update(|team| team.0.finish_lifecycle(self.id, input))
     }
 
     pub fn start_program_child(&self, id: u32, input: &str, stamp: Option<&str>) -> Result<String, WireFault> {
@@ -78,9 +91,8 @@ impl MemberSession {
             .update(|team| team.session_mut(self.id)?.release_program_result(id, input))
     }
 
-    pub fn take_detached_around(&self, id: f64) -> Result<crate::run_engine::Detached, WireFault> {
-        self.team
-            .update(|team| team.session_mut(self.id)?.take_detached_around(id))
+    pub fn reach_history(&self, event: &str) -> Result<(), WireFault> {
+        self.team.update(|team| team.session_mut(self.id)?.reach_history(event))
     }
 
     pub fn history_view(&self, input: &str) -> Result<String, WireFault> {

@@ -24,7 +24,15 @@ const TIMEOUTS: [&str; 5] = [
 /// The options that the host reads from the caller. It ignores all others.
 pub(super) fn names() -> Vec<&'static str> {
     [
-        ["id", "onEvent", "onAgentEvent", "mailboxOverflow"].as_slice(),
+        [
+            "id",
+            "parentTeamId",
+            "depth",
+            "onEvent",
+            "onAgentEvent",
+            "mailboxOverflow",
+        ]
+        .as_slice(),
         &COUNTS,
         &TIMEOUTS,
     ]
@@ -76,10 +84,16 @@ pub(super) fn options(input: &Value) -> Result<Value, Fault> {
                 if !missing {
                     delivery.push(key);
                 }
-                missing || matches!(value.as_str(), Some("reject" | "evict-oldest"))
+                if !missing && !matches!(value.as_str(), Some("reject" | "evict-oldest")) {
+                    return Err(Fault::new(
+                        "TypeError",
+                        "mailboxOverflow must be reject or evict-oldest",
+                    ));
+                }
+                true
             }
             _ => {
-                let known = COUNTS.contains(&key) || TIMEOUTS.contains(&key);
+                let known = COUNTS.contains(&key) || TIMEOUTS.contains(&key) || matches!(key, "depth" | "parentTeamId");
                 if known && !missing && !fields.iter().any(|(_, source)| *source == key) {
                     delivery.push(key);
                 }

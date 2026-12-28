@@ -139,7 +139,7 @@ pub fn policy(
 }
 
 pub fn policy_task(operation: &str, input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
-    let input = serde_json::from_str(input)?;
+    let input = crate::js_json_utf16::from_host(input)?;
     let operation = operation.to_owned();
     Ok(BridgeTask::new(sync, |host, signal| async move {
         match operation.as_str() {

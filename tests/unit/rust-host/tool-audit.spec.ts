@@ -1,4 +1,3 @@
-import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
 import { beforeEach, expect, it } from "vitest"
 import { sourceDiagnostics } from "./source-diagnostics.ts"
 import { effectReceipt } from "../../../packages/core/src/internal/rust-host/run-effect-binding.ts"
@@ -180,7 +179,9 @@ it("accepts with one kind read and keeps a getter throw by identity", async () =
     }),
   }
   const review = () => reviewEffects([0], { isError: false, value: undefined, content: [] }, context, [policy], toolFaultSink(errors), undefined, unexpected)
-  expect((await review()).review).toEqual({ kind: "return", value: { kind: "accept" } })
+  expect((await review()).review).toStrictEqual({ kind: "return", value: {
+    kind: "accepted", result: { isError: false, value: undefined, content: [] }, undefinedFields: [["value"]],
+  } })
   expect((await review()).review).toMatchObject({ kind: "throw", error: 0, failure: { code: "TOOL_FAILED", message: "verdict" } })
   expect(errors[0]).toBe(cause)
   expect(trace).toEqual(["kind", "kind"])
@@ -484,26 +485,6 @@ it("checks every descriptor tag and admits scalar bounds after output capture", 
   expect(Object.hasOwn(defineTool(tool), "timeoutMs")).toBe(false)
 })
 
-it.each([false, true])("frees the detached continuation after mailbox delivery (resume throws %s)", async fail => {
-  const port = runToolAround([], {
-    context: unexpected, getError: unexpected, fault: unexpected,
-    execute: async () => ({ kind: "timedOut" as const }),
-  })
-  const events: unknown[] = []
-  const failure = new Error("resume failed")
-  const task = port.finishDetached({
-    resume(packet) {
-      events.push(JSON.parse(packet))
-      if (fail) throw failure
-      return JSON.stringify({ actions: [], done: true })
-    },
-    free() { events.push("free") },
-  }, { id: 1, actions: [{ kind: "execute", slot: 2, args: 0, invocation: 4 }], done: false }, signal)
-  if (fail) await expect(task).rejects.toBe(failure)
-  else await expect(task).resolves.toBeUndefined()
-  expect(events).toEqual([[{ slot: 2, receipt: { kind: "body", invocation: 4, outcome: { kind: "timedOut" } } }], "free"])
-})
-
 it("captures inherited methods once before schema traversal and preserves their receiver", () => {
   const trace: string[] = []
   const source = {
@@ -552,18 +533,6 @@ it("builds a labeled error with the installed TypeError", () => {
   }
   expect(Object.getPrototypeOf(failure)).toBe(TypeError.prototype)
   expect(String(failure)).toBe("TypeError: policy.rewritesArguments is not a function")
-})
-
-it("labels a non-callable detached resume and frees its handle", async () => {
-  let freed = 0
-  const port = runToolAround([], {
-    context: unexpected, getError: unexpected, fault: unexpected,
-    execute: async () => ({ kind: "timedOut" as const }),
-  })
-  const pending = port.finishDetached({ resume: 42 as never, free() { freed++ } },
-    { id: 1, actions: [{ kind: "execute", slot: 2, args: 0, invocation: 4 }], done: false }, signal)
-  await expect(pending).rejects.toEqual(new TypeError("handle.resume is not a function"))
-  expect(freed).toBe(1)
 })
 
 it.each([null, undefined])("skips listener cleanup for a %s execution signal", execution => {

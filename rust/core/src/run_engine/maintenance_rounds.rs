@@ -50,6 +50,10 @@ impl Maintenance {
         }
     }
 
+    pub(super) const fn is_auto(&self) -> bool {
+        self.config.auto
+    }
+
     /// Begin pressure maintenance before the first model checkpoint of a work step.
     pub(super) fn pressure(&mut self, turn: u32) -> Next {
         if self.pending.is_some() || !self.config.auto || self.state.consume_pressure_cooldown() {

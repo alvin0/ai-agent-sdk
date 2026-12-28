@@ -1,7 +1,7 @@
 //! Program attachments borrow the current tool slot and its checkpoint.
 //! The parent deadline pauses and resumes with human-input waits.
 use super::{Args, Js, JsResult, Run};
-use crate::js_glue::promise::promise;
+use crate::js_glue::{promise::promise, tool_flow::batch};
 impl<J: Js> Run<J> {
     pub(super) fn connect(
         &self,
@@ -43,11 +43,47 @@ impl<J: Js> Run<J> {
             ("wait", bind_pair!(child, program_wait)?),
             ("publication", self.publication()?),
             ("checkpoint", bind_pair!(child, program_checkpoint)?),
+            ("ask", bind_pair!(child, program_ask)?),
         ])?;
         let state = self.host("programState", &[host, call])?;
         let close = crate::js_glue::tool_flow::attach(j, [state, attachment, input])?;
         j.call_static(&j.get_static(&programs, "closes")?, "set", &[slot, close])?;
         Ok(())
+    }
+    /// The slot ends after the nested call that its program left.
+    pub(super) fn joined(&self, slot: &J::Value, task: J::Value) -> JsResult<J> {
+        let j = self.js;
+        let programs = self.field("leases", "programs")?;
+        if j.is_undefined(&programs)
+            || !j.is_instance(&task, &j.global_value("Promise")?)?
+            || !j.truthy(&j.call_static(&j.get_static(&programs, "closes")?, "has", std::slice::from_ref(slot))?)
+        {
+            return Ok(task);
+        }
+        self.child(&[("slot", slot.clone())])?.resume(task, Self::left)
+    }
+    fn left(&self, [outcome, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        if crate::js_glue::tool_flow::fatal(j, &outcome)? {
+            return Ok(outcome);
+        }
+        let calling = batch::close_program(j, &self.get("leases")?, &self.get("slot")?)?;
+        if j.is_undefined(&calling) {
+            return Ok(outcome);
+        }
+        let settled = self.host("settlesWithin", &[calling, self.teardown()?])?;
+        self.child(&[("outcome", outcome)])?.resume(settled, Self::abandoned)
+    }
+    fn abandoned(&self, [settled, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        if j.truthy(&settled) {
+            return self.get("outcome");
+        }
+        let name = j.call_static(&self.field("leases", "names")?, "get", &[self.get("slot")?])?;
+        let stage = j.string("nested call");
+        let error = self.host("stageTeardown", &[self.teardown()?, name, stage, j.undefined()])?;
+        j.write_slot(&self.get("marks")?, "abandoned", &error)?;
+        j.call_static(&self.field("leases", "executionHost")?, "fault", &[error])
     }
     fn publication(&self) -> JsResult<J> {
         let j = self.js;
@@ -60,6 +96,12 @@ impl<J: Js> Run<J> {
             ("observation", observer),
             ("notifyStream", self.direct("notifyProgramStream")?),
         ])
+    }
+    /// The broker of the run answers the questions of a program too.
+    fn program_ask(&self, [question, signal, ..]: Args<J>) -> JsResult<J> {
+        let broker = self.direct("userInput")?;
+        let [request, timeout] = self.js.read_slots(&question, ["request", "timeoutMs"])?;
+        self.host("runUserInputEffect", &[broker, request, timeout, signal])
     }
     fn program_wait(&self, [waiting, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;

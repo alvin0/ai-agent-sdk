@@ -2,6 +2,7 @@
 //! and invokes the selected continuation, including for synchronous failures.
 use super::super::{TEARDOWN_MS, capabilities, hooks};
 use super::{Args, Js, JsResult, Run};
+use crate::js_glue::tool_flow::question;
 
 impl<J: Js> Run<J> {
     fn port(&self, key: &'static str) -> JsResult<J> {
@@ -23,10 +24,15 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let kind = j.text(&self.argument("kind")?).unwrap_or_default();
         match kind.as_str() {
+            "listen" => {
+                self.put("complete", &bind_pair!(self, heard)?)?;
+                // The consumer of a direct turn took the events before this work started.
+                j.opt_call(&self.port("direct")?, "listen", &[])
+            }
             "checkpointModel" | "checkpointTool" => self.checkpoint_issue(kind == "checkpointModel"),
             "beforeStep" | "requestError" | "terminalHook" => self.turn_issue(),
             "afterToolBatch" => {
-                self.put("calls", &self.host("deepFreeze", &[self.argument("calls")?])?)?;
+                self.put("calls", &self.argument("calls")?)?;
                 self.put("complete", &bind_pair!(self, after_batch_done)?)?;
                 self.invoke_hook([
                     bind_pair!(self, after_batch_call)?,
@@ -50,7 +56,15 @@ impl<J: Js> Run<J> {
                 &[self.argument("message")?, self.argument("code")?],
             )?)),
             "model" | "dispatchModel" => self.dispatch_issue(kind == "dispatchModel"),
-            "userInput" => self.user_issue(),
+            "userInput" => {
+                self.put("immediate", &j.boolean(true))?;
+                j.set_static(&self.parent("port")?, "asked", &self.user_issue()?)?;
+                self.receipt("userInputOpened", &[])
+            }
+            "userInputWait" => {
+                self.put("complete", &bind_pair!(self, user_done)?)?;
+                self.port("asked")
+            }
             "renderToolError" => {
                 self.put("immediate", &j.boolean(true))?;
                 hooks::immediate(
@@ -64,6 +78,9 @@ impl<J: Js> Run<J> {
                 Ok(j.undefined())
             }
         }
+    }
+    fn heard(&self, _: Args<J>) -> JsResult<J> {
+        self.receipt("listened", &[])
     }
     fn model_issue(&self, pull: bool) -> JsResult<J> {
         let j = self.js;
@@ -131,7 +148,6 @@ impl<J: Js> Run<J> {
     }
     fn user_issue(&self) -> JsResult<J> {
         let j = self.js;
-        self.put("complete", &bind_pair!(self, user_done)?)?;
         let work = self.port("work")?;
         if j.is_undefined(&work) {
             return self.user_call(std::array::from_fn(|_| j.undefined()));
@@ -145,25 +161,20 @@ impl<J: Js> Run<J> {
         .or_else(|e| j.member_failure(&method, "work.measure", e))
     }
     fn user_call(&self, _: Args<J>) -> JsResult<J> {
+        let request = self.argument("request")?;
+        self.host("deepFreeze", &[self.js.get_static(&request, "questions")?])?;
         self.host(
             "runUserInputEffect",
             &[
                 self.js.get_static(&self.port("direct")?, "userInput")?,
-                self.argument("request")?,
+                request,
                 self.argument("timeoutMs")?,
                 self.port("signal")?,
             ],
         )
     }
-    fn user_done(&self, [mut answer, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        if j.text(&j.get_static(&answer, "kind")?).as_deref() == Some("failed") {
-            // The engine decides whether the thrown value ends the run.
-            let [kind, id, cause] = j.read_slots(&answer, ["kind", "requestId", "cause"])?;
-            let fault = j.invoke(&self.field("handles", "fault")?, &j.undefined(), &[cause])?;
-            let thrown = crate::js_glue::tool_flow::thrown(j, &fault)?;
-            answer = j.record_static(&[("kind", kind), ("requestId", id), ("thrown", thrown)])?;
-        }
+    fn user_done(&self, [answer, ..]: Args<J>) -> JsResult<J> {
+        let answer = question::answer(self.js, [answer, self.field("handles", "fault")?])?;
         self.receipt("userInputSettled", &[("answer", answer)])
     }
     fn maintain_issue(&self) -> JsResult<J> {
@@ -182,7 +193,13 @@ impl<J: Js> Run<J> {
             ("openScope", j.get_static(&model, "beginObservationScope")?),
             ("finishScope", j.get_static(&model, "takeObservationReceipt")?),
         ])?;
-        j.invoke(&maintain, &j.undefined(), &[trigger, input])
+        let team = self.opt("context", "modelTools")?;
+        let tools = if j.is_undefined(&team) {
+            team
+        } else {
+            self.input_schemas(&self.port("request")?, team, &self.source("trailingSchemas")?)?
+        };
+        j.invoke(&maintain, &j.undefined(), &[trigger, input, tools])
     }
     fn maintained(&self, _: Args<J>) -> JsResult<J> {
         self.receipt("maintenanceComplete", &[("failed", self.js.boolean(false))])
@@ -244,6 +261,7 @@ impl<J: Js> Run<J> {
             ],
         )?;
         let task = hooks::start(j, &j.array(&[j.undefined(), host])?)?;
+        j.opt_call(&self.get("context")?, "releaseEvent", &[])?;
         self.put("complete", &j.get_static(&task, "complete")?)?;
         j.get_static(&task, "pending")
     }
@@ -289,7 +307,9 @@ impl<J: Js> Run<J> {
         self.put("complete", &bind_pair!(self, tool_saved)?)?;
         self.put("reject", &bind_pair!(self, tool_rejected)?)?;
         if j.truthy(&timer) {
-            j.call_labeled(&timer, ("read", "timer.read"), &[bind_pair!(self, tool_invoke)?])
+            let invoke = bind_pair!(self, tool_invoke)?;
+            let stage = j.string("checkpoint");
+            j.call_labeled(&timer, ("read", "timer.read"), &[invoke, j.undefined(), stage])
         } else {
             self.tool_invoke([self.port("signal")?, j.undefined(), j.undefined(), j.undefined()])
         }
@@ -337,7 +357,9 @@ impl<J: Js> Run<J> {
         self.receipt("checkpointModel", &[])
     }
     fn model_rejected(&self, [error, ..]: Args<J>) -> JsResult<J> {
-        self.receipt("checkpointModel", &[("failure", self.host("messageOf", &[error])?)])
+        let diagnostic = crate::js_glue::tool_flow::diagnostic(self.js, &error, &self.get("host")?)?;
+        let failure = self.host("messageOf", &[error])?;
+        self.receipt("checkpointModel", &[("failure", failure), ("diagnostic", diagnostic)])
     }
     fn tool_saved(&self, [value, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -366,8 +388,7 @@ impl<J: Js> Run<J> {
                 self.get("handles")?,
                 self.get("effect")?,
                 error,
-                self.field("host", "ToolError")?,
-                self.field("host", "messageOf")?,
+                self.get("host")?,
             ])?,
         )
     }

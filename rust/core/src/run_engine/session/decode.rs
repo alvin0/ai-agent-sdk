@@ -28,6 +28,7 @@ struct Envelope<T> {
 impl<T> Envelope<T> {
     fn complete(self, convert: impl Fn(T) -> Completion) -> Resume {
         Resume {
+            registry_changed: false,
             background: self.background,
             replies: self.replies.into_iter().map(convert).collect(),
             stamp: self.stamp,

@@ -22,15 +22,9 @@ impl Registry {
         self.wave(event, Some(trigger))
     }
 
-    pub(in crate::run_engine) fn settle_compact(
-        &self,
-        wave: Wave,
-        reply: Reply,
-        run: Option<&mut AgentRun>,
-    ) -> Result<Action, Fault> {
+    pub(in crate::run_engine) fn settle_compact(&self, wave: Wave, reply: Reply) -> Result<(Action, Delivery), Fault> {
         let event = wave.event;
         let mut delivery = Delivery::default();
-        delivery.copy_failed = reply.copy_failed;
         let (mut result, _) = self.settle(wave, reply).map_err(|_| Fault::CompletionKind)?;
         let action = if let Some(message) = result.stop.take() {
             Action::Stop(message)
@@ -40,33 +34,37 @@ impl Registry {
             Action::Proceed(result.instructions.join("\n\n"))
         };
         delivery.append(event, result);
-        if let Some(run) = run {
-            let stop = match &action {
-                Action::Stop(message) => Some(message.clone()),
-                _ => None,
-            };
-            run.lifecycle
-                .as_mut()
-                .ok_or(Fault::CompletionOrder)?
-                .compact
-                .push((delivery, stop));
-        }
-        Ok(action)
+        Ok((action, delivery))
     }
 }
 
 impl AgentRun {
-    pub(in crate::run_engine) fn complete_compact_hooks(&mut self, step: &mut Step) -> Result<bool, Fault> {
+    pub(in crate::run_engine) fn keep_compact_hooks(
+        &mut self,
+        mut delivery: Delivery,
+        action: &Action,
+    ) -> Result<(), Fault> {
+        self.account_hooks(std::mem::take(&mut delivery.handled));
+        let stop = match action {
+            Action::Stop(message) => Some(message.clone()),
+            _ => None,
+        };
+        let work = self.lifecycle.as_mut().ok_or(Fault::CompletionOrder)?;
+        work.compact.push((delivery, stop));
+        Ok(())
+    }
+
+    /// What the hooks of a compaction said. The message of the one that stops the run comes back.
+    pub(in crate::run_engine) fn complete_compact_hooks(&mut self, step: &mut Step) -> Result<Option<String>, Fault> {
         let Some(run) = self.lifecycle.as_mut() else {
-            return Ok(false);
+            return Ok(None);
         };
         for (delivery, stop) in std::mem::take(&mut run.compact) {
             self.accept_tool_hooks(step, delivery)?;
-            if let Some(message) = stop {
-                self.stop_from_hook(step, message);
-                return Ok(true);
+            if stop.is_some() {
+                return Ok(stop);
             }
         }
-        Ok(false)
+        Ok(None)
     }
 }

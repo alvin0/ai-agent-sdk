@@ -14,10 +14,7 @@ export async function deliverChild(port: object, name: string, packet: unknown):
   }
   let step = toolFlow<Step>("childStep", host)
   while (!step.done) {
-    let value: unknown
-    try { value = await step.pending }
-    catch (error) { return toolFlow("childFailure", host, error) }
-    step = toolFlow("childStep", host, value, true)
+    step = toolFlow("childStep", host, await step.pending, true)
   }
   return step.value
 }

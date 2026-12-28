@@ -33,7 +33,12 @@ fn diagnostic<J: Js>(js: J, [block, _, _]: [J::Value; 3]) -> JsResult<J> {
 fn accept<J: Js>(js: J, [state, verdict, _]: [J::Value; 3]) -> JsResult<J> {
     let kind = reply::field(js, &verdict, "kind")?;
     if js.equal(&kind, &js.string("accept")) {
-        return returned(js, named(js, label("/reviewDefault/kind"))?);
+        let result = js.get_object_static(&state, "input")?;
+        reply::result(js, &js.get_object_static(&state, "host")?, &result)?;
+        let fields = js.call_static(&state, "undefinedFields", std::slice::from_ref(&result))?;
+        let accepted = js.record_static(&[("kind", js.string("accepted")), ("result", result)])?;
+        optional(js, &accepted, "undefinedFields", fields)?;
+        return returned(js, accepted);
     }
     // Every other word blocks the result.
     let replace = matches(js, &verdict, "kind", "replace")?;
@@ -126,6 +131,7 @@ pub(super) fn start<J: Js>(js: J, [state, _, _]: [J::Value; 3]) -> JsResult<J> {
     }
     let input = continuation(js, js.get_object_static(&state, "result")?)?;
     js.set_static(&state, "input", &input)?;
+    js.set_static(&state, "result", &input)?;
     let context = js.get_object_static(&state, "context")?;
     let policies = js.get_object_static(&state, "policies")?;
     let mut next = js.entry("tool-default-review", |js, _| {

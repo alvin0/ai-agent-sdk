@@ -1,5 +1,6 @@
 //! Open a single body only after preparation and its optional checkpoint.
 use super::{AgentRun, Effect, Fault, HostValueId, SlotId, Step, ToolFailure, ToolOutcome};
+use crate::run_engine::protocol::ReviewPlan;
 
 impl AgentRun {
     // The pending effect authorizes a single synchronous open. Parsing and
@@ -28,7 +29,7 @@ impl AgentRun {
         let start = self.next_id()?;
         let port = self.open_program_tool((slot, start))?.ok_or(Fault::CompletionOrder)?;
         self.combine_settlement(slot)?.ok_or(Fault::CompletionOrder)?;
-        *self.pending.first_mut().ok_or(Fault::CompletionOrder)? = Pending::SettleTools(id);
+        *self.pending.first_mut().ok_or(Fault::CompletionOrder)? = Pending::SettleTools(id, Some(slot));
         Ok(port)
     }
 
@@ -56,22 +57,16 @@ impl AgentRun {
             None
         } else {
             self.charge_tool_budget(slot)?;
-            use crate::run_engine::protocol::ReviewPlan;
-            review = if self.observes_tool_results() {
-                Some(ReviewPlan::Lifecycle)
-            } else if self.config.tool_policy.iter().any(|policy| policy.after) {
-                Some(ReviewPlan::Interceptor)
-            } else {
-                None
-            };
+            let name = self.policy_name(slot)?;
+            let control = self.is_control(&name);
+            review = self.review_plan(control);
             if review.is_some() {
                 self.scheduled()?.post_args.insert(slot, args);
             }
-            self.start_around((slot, args), timeout)?
+            if control { None } else { self.callbacks_around() }
         };
         let settle = if self.message_seed.is_some()
             && self.work_clock.is_none()
-            && around.is_none()
             && !matches!(program, Some(crate::run_engine::program::Attachment::Rejected { .. }))
         {
             self.combine_settlement(slot)?
@@ -80,7 +75,7 @@ impl AgentRun {
         };
         Ok(Effect::StartTool {
             settle,
-            retain: review.map(|plan| matches!(plan, crate::run_engine::protocol::ReviewPlan::Lifecycle)),
+            retain: review.map(|plan| matches!(plan, ReviewPlan::Lifecycle)),
             deadline: timeout,
             action: crate::run_engine::protocol::Launch {
                 program,
@@ -95,11 +90,26 @@ impl AgentRun {
         })
     }
 
+    fn callbacks_around(&self) -> Option<Vec<crate::run_engine::authorization::PolicyId>> {
+        let policies = self.config.tool_policy.iter().filter(|row| row.around);
+        let policies: Vec<_> = policies.map(|row| row.id).collect();
+        (!policies.is_empty()).then_some(policies)
+    }
+
+    fn review_plan(&self, control: bool) -> Option<ReviewPlan> {
+        if self.observes_tool_results() {
+            return Some(ReviewPlan::Lifecycle);
+        }
+        let reviews = !control && self.config.tool_policy.iter().any(|policy| policy.after);
+        reviews.then_some(ReviewPlan::Interceptor)
+    }
+
     // Session effects may perform both operations as one host capability.
     // The standalone scheduler protocol still publishes each transition.
     fn combine_settlement(&mut self, slot: SlotId) -> Result<Option<Vec<SlotId>>, Fault> {
         let scheduled = self.scheduled()?;
-        if scheduled.around.is_some() || !scheduled.queue.drains_on_start() {
+        // A result that is there already goes out before the wait for the body begins.
+        if !scheduled.queue.drains_on_start() || !scheduled.ready_results.is_empty() {
             return Ok(None);
         }
         let super::Action::Publish { slots } = scheduled.queue.started(slot)? else {
@@ -128,6 +138,7 @@ impl AgentRun {
                 slot,
                 ToolOutcome {
                     error: Some(ToolFailure {
+                        extra: Default::default(),
                         code: "CHECKPOINT_FAILED".into(),
                         message: format!("history checkpoint failed: {message}"),
                     }),

@@ -24,17 +24,20 @@ pub(super) fn checkpoint_failure<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let handles = js.get_static(args, "1")?;
     let effect = js.get_static(args, "2")?;
     let cause = js.get_static(args, "3")?;
+    let host = js.get_static(args, "4")?;
     js.call_static(&handles, "forget", &[js.get_static(&effect, "slot")?])?;
-    if js.is_instance(&cause, &js.get_static(args, "4")?)?
+    if js.is_instance(&cause, &js.get_static(&host, "ToolError")?)?
         && js.equal(&js.get_static(&cause, "code")?, &js.string("TOOL_TEARDOWN_TIMEOUT"))
     {
         return Err(js.throw(cause));
     }
-    let failure = js.invoke(&js.get_static(args, "5")?, &js.undefined(), &[cause])?;
+    let diagnostic = crate::js_glue::tool_flow::diagnostic(js, &cause, &host)?;
+    let failure = js.call_static(&host, "messageOf", &[cause])?;
     js.record_static(&[
         ("kind", js.string("toolCheckpoint")),
         ("id", js.get_static(&effect, "id")?),
         ("failure", failure),
+        ("diagnostic", diagnostic),
     ])
 }
 

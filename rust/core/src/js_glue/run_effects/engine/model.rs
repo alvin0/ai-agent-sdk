@@ -1,7 +1,6 @@
 //! Stream ownership and settlement. The registry keeps a failed read attached
 //! until interruption. Direct adapter failures complete synchronously.
 use super::{Args, Js, JsResult, Run};
-use crate::js_glue::promise::{Scope, promise};
 impl<J: Js> Run<J> {
     pub(super) fn close_model(&self, _: Args<J>) -> JsResult<J> {
         self.host("disposeModel", &[self.take("stream")?, self.get("signal")?])
@@ -96,6 +95,7 @@ impl<J: Js> Run<J> {
         self.outcome(
             "interrupt",
             j.record_static(&[
+                ("marks", self.get("marks")?),
                 ("active", self.get("stream")?),
                 ("signal", self.get("signal")?),
                 ("stamp", stamp),
@@ -191,85 +191,65 @@ impl<J: Js> Run<J> {
             ])?,
         )
     }
-    pub(super) fn pull(&self, id: J::Value, ms: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let state = self.state.clone();
-        promise(js, move |scope| async move {
-            let (pull, frame) = Self::new(js, state).begin_pull(ms)?;
-            let (frame, reply) = scope.wait_bound(pull, frame).await?;
-            Self::complete_pull(js, &scope, (frame, reply), id).await
-        })
-    }
-    fn begin_pull(self, ms: J::Value) -> JsResult<J, (J::Value, J::Value)> {
+    /// Only terminal or interrupted pulls need the live stream. Report and
+    /// accounting promises stay on the JS task until the next receipt.
+    pub(super) fn accept_read(&self, [task, value, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
-        let [active, batch, progress] = j.read_slots(&self.state, ["stream", "pullBatch", "pullProgress"])?;
+        let [active, next] = j.read_slots(&task, ["active", "next"])?;
         if j.is_undefined(&active) {
             return Err(j.error("Error", "No model stream is open"));
         }
         let publication = j.get_static(&active, "publication")?;
-        let timing = j.get_static(&publication, "timing")?;
-        let cursor = j.get_static(&active, "cursor")?;
-        let pull = j.call_static(&cursor, "pull", &[batch, progress, j.undefined(), ms])?;
-        Ok((pull, j.array(&[self.state, active, publication, timing])?))
-    }
-    async fn complete_pull(j: J, scope: &Scope<J>, (frame, reply): (J::Value, J::Value), id: J::Value) -> JsResult<J> {
-        let [state, active, publication, timing] = j.read_slots(&frame, ["0", "1", "2", "3"])?;
-        drop(frame);
-        let run = Self::new(j, state);
-        let [chunks, eof, error, wait] = j.read_slots(&reply, ["chunks", "eof", "error", "wait"])?;
-        drop(reply);
-        if !j.equal(&run.get("stream")?, &active) {
-            let reason = run.field("signal", "reason")?;
+        if !j.is_undefined(&next) {
+            j.write_slot(&task, "next", &j.undefined())?;
+            if j.equal(&next, &j.string("record")) {
+                self.put("report", &value)?;
+                return Ok(j.undefined());
+            }
+            return self.read_report(&task, &publication, value);
+        }
+        if !j.equal(&self.get("stream")?, &active) {
+            let reason = self.field("signal", "reason")?;
             return Err(if j.nullish(&reason) {
                 j.error("Error", "Model stream closed")
             } else {
                 j.throw(reason)
             });
         }
+        self.end_read(task, active, publication)
+    }
+    fn end_read(&self, task: J::Value, active: J::Value, publication: J::Value) -> JsResult<J> {
+        let j = self.js;
+        let [id, reply] = j.read_slots(&task, ["id", "reply"])?;
+        let [chunks, eof, error] = j.read_slots(&reply, ["chunks", "eof", "error"])?;
         let registry = j.equal(&j.get_static(&publication, "kind")?, &j.string("registry"));
         if !j.is_undefined(&error) {
+            let reason = j.get_static(&error, "reason")?;
             if registry {
-                return Err(j.throw(j.get_static(&error, "reason")?));
+                return Err(j.throw(reason));
             }
             j.call_static(&active, "dispose", &[])?;
-            return run.failure(id, timing, (j.get_static(&error, "reason")?, chunks));
+            let out = self.failure(id, j.get_static(&publication, "timing")?, (reason, chunks))?;
+            j.write_slot(&task, "completion", &out)?;
+            return Ok(j.undefined());
         }
-        let done = j.truthy(&eof);
-        let out = run.host("completion", &[j.string("model"), id, chunks, eof])?;
-        if done {
-            run.put("stream", &j.undefined())?;
-            j.call_static(&active, "dispose", &[])?;
-            drop(active);
-            run.settle_read(scope, publication, registry).await?;
-        }
-        if !j.is_undefined(&wait) {
-            let row = j.record_static(&[(
-                "callStartedAt",
-                j.get_static(&j.get_static(&timing, "started")?, "monotonicMs")?,
-            )])?;
-            j.spread(&row, wait)?;
-            j.extend(&out, &[("wait", row.clone())])?;
-        }
-        Ok(out)
-    }
-    async fn settle_read(self, scope: &Scope<J>, publication: J::Value, registry: bool) -> JsResult<J, ()> {
-        let j = self.js;
-        let (state, publication, report) = if registry {
+        let out = self.host("completion", &[j.string("model"), id, chunks, eof])?;
+        j.write_slot(&task, "completion", &out)?;
+        self.put("stream", &j.undefined())?;
+        j.call_static(&active, "dispose", &[])?;
+        if registry {
             let report = j.get_static(&j.get_static(&publication, "handle")?, "report")?;
-            let frame = j.array(&[self.state, publication])?;
-            let (frame, report) = scope.wait_bound(report, frame).await?;
-            let [state, publication] = j.read_slots(&frame, ["0", "1"])?;
-            (state, publication, report)
-        } else {
-            (self.state, publication, j.undefined())
-        };
-        let run = Self::new(j, state);
-        let pending = run.finish(&publication, report, j.undefined())?;
-        drop(publication);
-        if j.truthy(&pending) {
-            let (state, report) = scope.wait_bound(pending, run.state).await?;
-            j.write_slot(&state, "report", &report)?;
+            j.extend(&task, &[("next", j.string("report")), ("pending", report)])?;
+            return Ok(j.undefined());
         }
-        Ok(())
+        self.read_report(&task, &publication, j.undefined())
+    }
+    fn read_report(&self, task: &J::Value, publication: &J::Value, report: J::Value) -> JsResult<J> {
+        let j = self.js;
+        let pending = self.finish(publication, report, j.undefined())?;
+        if j.truthy(&pending) {
+            j.extend(task, &[("next", j.string("record")), ("pending", pending)])?;
+        }
+        Ok(j.undefined())
     }
 }

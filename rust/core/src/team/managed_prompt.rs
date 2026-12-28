@@ -41,19 +41,28 @@ pub(crate) fn lead(
     manual: bool,
     (surface, deny_spawn, eager): (Surface, bool, bool),
 ) -> String {
-    let explicit = matches!(delegation, Delegation::Explicit);
-    let guidance = match (surface, deny_spawn, eager) {
-        (Surface::Lean, false, false) => prompt::progressive_lead(explicit, manual),
-        (_, true, _) => depth_limited_lead(manual),
-        (Surface::Lean, false, true) => eager_guidance(&legacy_lead(explicit, manual)),
-        (Surface::Legacy, false, _) => legacy_lead(explicit, manual),
-    };
+    let guidance = lead_guidance(delegation, manual, (surface, deny_spawn, eager));
     match surface {
         Surface::Lean => prompt::attachment(name, true, &guidance),
         Surface::Legacy => {
             let identity = super::member_support::instructions(team, name, true, false);
             format!("{identity} {guidance}")
         }
+    }
+}
+
+pub(crate) fn lead_guidance(
+    delegation: Delegation,
+    manual: bool,
+    (surface, deny_spawn, eager): (Surface, bool, bool),
+) -> String {
+    let explicit = matches!(delegation, Delegation::Explicit);
+    match (surface, deny_spawn, eager) {
+        (Surface::Lean, true, _) => eager_guidance(&depth_limited_lead(manual)),
+        (Surface::Lean, false, false) => prompt::progressive_lead(explicit, manual),
+        (_, true, _) => depth_limited_lead(manual),
+        (Surface::Lean, false, true) => eager_guidance(&legacy_lead(explicit, manual)),
+        (Surface::Legacy, false, _) => legacy_lead(explicit, manual),
     }
 }
 

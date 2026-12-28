@@ -28,7 +28,6 @@ export interface EngineSession extends SessionData, ProgramBinding {
   resumeTurn(kind: number, id: number, data: string): string
 }
 export interface SessionData extends SessionMemoryPort, SessionHistoryPort, CompactionPort {
-  takeDetachedAround?(id: number): DetachedAroundHandle
   endLifecycle?(input: string): string
   finishLifecycle?(receipt: string): string
   snapshot(): string
@@ -81,7 +80,7 @@ export interface TeamEngine extends JoinEngine, ProgressEngine, LinkedTeamEngine
   resumeControl(member: number, input: string): string
   configureManaged(input: string): string
   spawnLocal(input: string): string
-  finishDirectDelivery(packet: string): string
+  stageStart(packet: string): string
   teamMemory(packet: string): string
   boardCommand(packet: string): string
   finishMail(packet: string): string
@@ -115,14 +114,9 @@ export interface TeamEngine extends JoinEngine, ProgressEngine, LinkedTeamEngine
   remove(member: number): void
   free?(): void
 }
-export interface DetachedAroundHandle {
-  resume(input: string): string
-  free?(): void
-}
 export interface TurnEngine extends ProgramBinding {
   endLifecycle?(input: string): string
   finishLifecycle?(receipt: string): string
-  takeDetachedAround?(id: number): DetachedAroundHandle
   attachHistory(history: SessionHistoryPort): void
   inject(input: string): number
   hasUnansweredInput(): boolean

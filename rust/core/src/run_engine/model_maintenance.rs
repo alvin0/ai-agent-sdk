@@ -1,7 +1,10 @@
 //! Hold a model request while the session performs context maintenance effects.
 use super::{
-    AgentRun, CompactionTrigger, Effect, Fault, Pending, Phase, Step,
+    AgentRun, CompactionTrigger, Effect, FailureDiagnostic, Fault, Pending, Phase, Step,
     maintenance_rounds::{Next, Receipt},
+    observation::record::Ended,
+    protocol::ModelFailure,
+    report::Status,
     request_retry::RetryRound,
 };
 
@@ -57,19 +60,47 @@ impl AgentRun {
         }
     }
 
+    /// Count the hook of the SDK that a compaction runs in. An observer has heard of its start.
+    fn leave_maintenance(&mut self, status: Status, error: Option<serde_json::Value>) {
+        self.tallies.hooks.record(status);
+        self.told.maintained = Some(Ended { status, error });
+    }
+
+    /// The compaction runs inside a hook of the SDK. Its own end counts before the abort does.
+    pub(super) fn abort_maintenance_hook(&mut self) {
+        if !matches!(self.phase, Phase::Maintaining(_)) {
+            return;
+        }
+        let error = self.told.cut_off.as_ref().map(FailureDiagnostic::data);
+        self.leave_maintenance(Status::Aborted, error);
+        let receipt = self.maintenance_receipt.take().unwrap_or(Receipt::Skipped);
+        if let Some(state) = &mut self.maintenance {
+            state.complete(receipt);
+            state.cancel();
+        }
+    }
+
     pub(super) fn finish_maintenance(&mut self, step: &mut Step, failed: bool) -> Result<(), Fault> {
         let Phase::Maintaining(goal) = std::mem::replace(&mut self.phase, Phase::Ready) else {
             return Err(Fault::CompletionKind);
         };
 
-        if self.complete_compact_hooks(step)? {
+        if let Some(message) = self.complete_compact_hooks(step)? {
+            if matches!(goal, Continuation::BeforeStep) {
+                self.tallies.memory.forget_last();
+            }
+            let failure = ModelFailure::local(ModelFailure::HOOK_STOP, message.clone());
+            let error = FailureDiagnostic::stopped(&failure).data();
+            self.leave_maintenance(Status::Error, Some(error));
+            self.ledger.fail(Some(ModelFailure::HOOK_STOP));
+            self.stop_from_hook(step, message);
             return Ok(());
         }
         if self.usage_required {
-            return self.stop_for_usage(step, vec![]);
+            return self.stop_for_usage(step);
         }
         if let Some(stop) = self.token_stop.take() {
-            return self.stop_for_token_ceiling(step, vec![], stop);
+            return self.stop_for_token_ceiling(step, stop);
         }
         let fallback = if failed { Receipt::Failed } else { Receipt::Skipped };
         let receipt = self.maintenance_receipt.take().unwrap_or(fallback);
@@ -81,9 +112,25 @@ impl AgentRun {
             .ok_or(Fault::CompletionKind)?;
         match (next, goal) {
             (Next::Compact(trigger), goal) => self.issue_maintenance(step, trigger, goal),
-            (Next::Dispatch, Continuation::BeforeStep) => self.begin_work_step(step),
-            (Next::Dispatch, Continuation::Overflow(round)) => self.dispatch_error_hook(step, *round),
-            (Next::RetryRequest, Continuation::Overflow(round)) => self.dispatch_retry(step, *round),
+            (Next::Dispatch, Continuation::BeforeStep) => {
+                self.project_injected(step);
+                self.begin_work_step(step)
+            }
+            (Next::Dispatch, Continuation::Overflow(round)) if self.config.hooks.on_request_error => {
+                self.dispatch_error_hook(step, *round)
+            }
+            (Next::Dispatch, Continuation::Overflow(round)) => {
+                if self.session_operations {
+                    self.leave_maintenance(Status::Success, None);
+                }
+                self.fail_request(step, *round)
+            }
+            (Next::RetryRequest, Continuation::Overflow(round)) => {
+                if self.session_operations {
+                    self.leave_maintenance(Status::Success, None);
+                }
+                self.dispatch_retry(step, *round)
+            }
             (Next::RetryRequest, Continuation::BeforeStep) => Err(Fault::CompletionKind),
         }
     }

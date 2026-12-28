@@ -75,6 +75,16 @@ impl<J: Js> Flow<J> {
             self.h("captureLifecycle", &[hooks])?
         };
         let options = js.record_static(&[("lifecycle", lifecycle.clone())])?;
+        if js.is_undefined(&restored) {
+            let memory = js.get_static(&js.get_static(owner, "options")?, "memory")?;
+            if !js.nullish(&memory) && !js.truthy(&self.h("callerMemory", std::slice::from_ref(&memory))?) {
+                js.set_static(
+                    &options,
+                    "memory",
+                    &js.call_static(&js.get_static(owner, "memory")?, "snapshot", &[])?,
+                )?;
+            }
+        }
         js.spread(&options, restored)?;
         let config = self.h(
             "sessionConfig",
@@ -87,7 +97,17 @@ impl<J: Js> Flow<J> {
                 options,
             ],
         )?;
-        js.record_static(&[("tools", tools), ("lifecycle", lifecycle), ("configuration", config)])
+        let status = js.get_static(&inputs, "supported")?;
+        if js.type_of(&status) == crate::js_glue::Type::Object && !js.nullish(&status) {
+            js.set_static(&config, "usagePolicy", &js.undefined())?;
+            js.set_static(&config, "ledgerLimits", &js.undefined())?;
+        }
+        js.record_static(&[
+            ("tools", tools),
+            ("lifecycle", lifecycle),
+            ("configuration", config),
+            ("status", status),
+        ])
     }
     pub(super) fn project(&self, tools: &J::Value) -> JsResult<J> {
         self.js

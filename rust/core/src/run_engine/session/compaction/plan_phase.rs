@@ -15,6 +15,7 @@ pub(super) struct Estimate {
     /// have the images that the next request has.
     messages: Vec<Arc<Message>>,
     memory: bool,
+    sequences: Vec<crate::run_engine::history_surface::Sequence>,
 }
 
 impl Estimate {
@@ -45,10 +46,12 @@ impl Estimate {
 impl JsonSession {
     pub(super) fn request_estimate(&self, request: &Request) -> Result<Estimate, WireFault> {
         let memory = self.compaction_memory(&request.id)?;
+        let surface = self.log.caller_surface()?;
+        let sequences = surface.iter().map(|row| row.seq).collect();
         let mut messages = memory
             .iter()
-            .chain(self.log.surface().map(|row| row.message))
             .cloned()
+            .chain(surface.into_iter().map(|row| row.message))
             .collect::<Vec<_>>();
         self.log.show_requested_images(&mut messages).map_err(WireFault::Run)?;
         let row_costs =
@@ -56,6 +59,7 @@ impl JsonSession {
         let total = row_costs.first().copied().ok_or_else(invalid_plan)?;
         Ok(Estimate {
             total,
+            sequences,
             row_costs,
             messages,
             memory: memory.is_some(),
@@ -65,12 +69,12 @@ impl JsonSession {
     pub(super) fn compaction_plan(&self, request: &Request, estimate: &Estimate) -> Result<Option<Plan>, WireFault> {
         let pinned = usize::from(estimate.memory);
         let costs = estimate.row_costs.iter().skip(1 + pinned);
-        let rows = self
-            .log
-            .surface()
+        let rows = estimate
+            .sequences
+            .iter()
             .zip(estimate.messages.iter().skip(pinned).zip(costs))
             .map(|(row, (message, &input_tokens))| Row {
-                sequence: row.seq,
+                sequence: *row,
                 message,
                 input_tokens,
             })

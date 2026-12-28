@@ -69,7 +69,8 @@ function compileWasm(bindgen: string, wasmStage: string, feature?: string): void
   try {
     execute(bindgen, [
       '--target', 'web', '--out-dir', stage, '--out-name', 'sdk',
-      ...(leaf ? ['--remove-name-section'] : []),
+      // The names of the functions are a sixth of the module. Only a stack trace inside Rust shows them.
+      '--remove-name-section',
       resolve(cargoTarget, wasmTarget, wasmProfile, 'ai_agent_sdk_wasm.wasm'),
     ])
     inlineRecordHelpers(stage)

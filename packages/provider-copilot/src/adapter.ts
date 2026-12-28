@@ -113,7 +113,6 @@ function captureOptions(source: object) {
   if ('tokenCache' in options) fields.tokenCache = options.tokenCache
   if ('exchangeMarginMs' in options) fields.exchangeMarginMs = options.exchangeMarginMs
   if ('githubApiBaseUrl' in options) fields.githubApiBaseUrl = options.githubApiBaseUrl
-  if ('models' in options) fields.models = options.models
   if ('maxCatalogBytes' in options) fields.maxCatalogBytes = options.maxCatalogBytes
   if ('maxCatalogModels' in options) fields.maxCatalogModels = options.maxCatalogModels
   if ('maxCatalogChunks' in options) fields.maxCatalogChunks = options.maxCatalogChunks
@@ -145,6 +144,7 @@ function captureOptions(source: object) {
     if (Array.isArray(value)) fields[key] = value.map((row: unknown) => row && typeof row === 'object' ? { ...row } : row)
     else if (value && typeof value === 'object') fields[key] = { ...value }
   }
+  if ('models' in options) Object.defineProperty(fields, 'models', { enumerable: true, get: () => options.models })
   return fields
 }
 function copilotGlue<T>(method: string, args: unknown[], hooks: object): T {

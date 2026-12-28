@@ -1,16 +1,11 @@
 //! Consume the last regular work-step allowance before requesting a tools-off report.
-use super::{AgentRun, Fault, HistoryEvent, ModelStage, Reason, SlotId, Step, ToolOutcome};
+use super::{AgentRun, Fault, HistoryEvent, Reason, SlotId, Step, ToolOutcome};
 use crate::{
     execution::{policy::budget_reminders, reminders::ToolReminderBudget},
     model::{ContentBlock, ExtraFields},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-
-const EMPTY: &str = concat!(
-    "Your last reply contained no answer. Tools are disabled now. Write the answer for the user now, in text, ",
-    "from the evidence already gathered, and state what could not be checked.",
-);
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -40,17 +35,22 @@ impl Budget {
 
 #[derive(Default)]
 pub(super) struct State {
-    forcing: Option<Budget>,
-    trigger: Option<super::protocol::BudgetTrigger>,
+    pub(super) forcing: Option<Budget>,
+    pub(super) trigger: Option<super::protocol::BudgetTrigger>,
     guard: Option<Budget>,
-    retried_empty: bool,
-    declined: bool,
+    pub(super) retried_empty: bool,
     charged: u32,
     thresholds: Vec<f64>,
     sent: f64,
     overdue: f64,
     step_reminder: bool,
     last_tool_notice: Option<String>,
+    /// The last step has run its tools.
+    pub(super) used_tools: bool,
+    /// The step before the next request called tools.
+    pub(super) follows_tools: bool,
+    /// What the loop says about the last batch of tools.
+    pub(super) warnings: Vec<super::loop_guard::Warning>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -99,7 +99,7 @@ impl State {
 impl AgentRun {
     pub(super) fn next_model(&mut self, step: &mut Step) -> Result<(), Fault> {
         if let Some(stop) = self.token_stop.take() {
-            return self.stop_for_token_ceiling(step, vec![], stop);
+            return self.stop_for_token_ceiling(step, stop);
         }
         if self.confirmation_window() {
             return self.continue_confirmation(step);
@@ -120,7 +120,6 @@ impl AgentRun {
         if self.steps != 0 && self.work_time_spent() {
             return self.finish_work_time(step);
         }
-        self.step_budget_notice(step);
         self.model_stage = self.work_stage;
         self.next_request(step, true)
     }
@@ -129,7 +128,7 @@ impl AgentRun {
         self.work_clock.as_ref().is_some_and(super::work_clock::Clock::expired)
     }
 
-    fn finish_work_time(&mut self, step: &mut Step) -> Result<(), Fault> {
+    pub(super) fn finish_work_time(&mut self, step: &mut Step) -> Result<(), Fault> {
         if self.config.tool_budget_policy == ToolBudgetPolicy::Stop {
             self.consider_terminal(
                 step,
@@ -150,18 +149,6 @@ impl AgentRun {
             .is_some_and(|maximum| u64::from(self.work_steps) >= maximum)
     }
 
-    pub(super) fn force_budget_answer(&mut self, step: &mut Step, budget: Budget) -> Result<(), Fault> {
-        self.budget.forcing = Some(budget);
-        self.request_budget_answer(step)
-    }
-
-    fn request_budget_answer(&mut self, step: &mut Step) -> Result<(), Fault> {
-        self.model_stage = ModelStage::ForcedFinal;
-        self.project_injected(step);
-        self.steps = self.steps.checked_add(1).ok_or(Fault::IdExhausted)?;
-        self.resolve_context(step)
-    }
-
     pub(super) fn decline_tool_budget(&mut self, exempt: bool) -> Option<ToolOutcome> {
         if exempt
             || self.config.tool_budget_policy == ToolBudgetPolicy::Continue
@@ -172,7 +159,6 @@ impl AgentRun {
         {
             return None;
         }
-        self.budget.declined = true;
         Some(ToolOutcome {
             content: Some(vec![ContentBlock {
                 kind: "text".into(),
@@ -185,6 +171,17 @@ impl AgentRun {
             budget_declined: true,
             ..ToolOutcome::default()
         })
+    }
+
+    /// Whether a batch asks for more calls than its budget has left. Calls that a policy refuses
+    /// later count too.
+    pub(super) fn exceeds_tool_budget(&self, calls: usize) -> bool {
+        let limit = self
+            .config
+            .max_tool_calls
+            .filter(|_| self.config.tool_budget_policy != ToolBudgetPolicy::Continue);
+        let calls = u32::try_from(calls).unwrap_or(u32::MAX);
+        limit.is_some_and(|limit| f64::from(calls) > (limit - f64::from(self.budget.charged)).max(0.0))
     }
 
     pub(super) fn charge_tool_budget(&mut self, slot: SlotId) -> Result<(), Fault> {
@@ -225,7 +222,13 @@ impl AgentRun {
 
     pub(super) fn continue_after_tool_budget(&mut self, step: &mut Step) -> Result<(), Fault> {
         let guard = self.budget.guard.take();
-        if self.report_reserve_reached && self.token_stop.is_none() && !self.confirmation_window() {
+        if self.usage_required {
+            return self.stop_for_usage(step);
+        }
+        if self.token_stop.is_some() || self.confirmation_window() {
+            return self.next_model(step);
+        }
+        if self.shortage.report {
             let trigger = super::protocol::BudgetTrigger::ReportReserve;
             if self.config.tool_budget_policy == ToolBudgetPolicy::Stop {
                 return self.consider_terminal(
@@ -240,14 +243,7 @@ impl AgentRun {
             self.budget.trigger = Some(trigger);
             return self.force_budget_answer(step, Budget::Tokens);
         }
-        let limit = match (self.budget.declined, guard) {
-            (_, Some(Budget::ToolCallCycle)) => Some(Budget::ToolCallCycle),
-            (true, _) => Some(Budget::ToolCalls),
-            (false, reason) => reason,
-        };
-        self.budget.declined = false;
-        let Some(limit) = limit else {
-            self.tool_budget_notice(step);
+        let Some(limit) = guard else {
             return self.next_model(step);
         };
         if self.config.tool_budget_policy == ToolBudgetPolicy::Stop {
@@ -264,7 +260,7 @@ impl AgentRun {
         }
     }
 
-    fn tool_budget_notice(&mut self, step: &mut Step) {
+    pub(super) fn tool_budget_notice(&mut self, step: &mut Step) {
         let Some(limit) = self.config.max_tool_calls else {
             return;
         };
@@ -306,10 +302,12 @@ impl AgentRun {
         step.history.push(HistoryEvent::User { message });
     }
 
-    pub(super) fn step_budget_notice(&mut self, step: &mut Step) {
+    /// The step of a granted retry does not count as done.
+    pub(super) fn step_budget_notice(&mut self, step: &mut Step, retried: bool) {
         let Some(limit) = self.config.max_turns else { return };
-        let remaining = limit - u64::from(self.work_steps);
-        if !self.budget.step_reminder && self.work_steps > 0 && remaining <= 2 {
+        let done = self.work_steps.saturating_sub(u32::from(retried));
+        let remaining = limit.saturating_sub(u64::from(done));
+        if !self.budget.step_reminder && done > 0 && remaining <= 2 && !self.confirmation_window() {
             self.budget.step_reminder = true;
             self.append_advice(
                 step,
@@ -326,12 +324,6 @@ impl AgentRun {
     }
 
     fn advice(&mut self, producer: &str, text: &str) -> std::sync::Arc<crate::model::Message> {
-        if matches!(
-            producer,
-            "tool-loop-token-guard" | "tool-loop-step-guard" | "tool-loop-budget-guard"
-        ) {
-            self.queue_notice("budget-warning", || text.to_owned());
-        }
         self.message(
             "user",
             vec![ContentBlock {
@@ -340,40 +332,5 @@ impl AgentRun {
             }],
             json!({"kind":"app", "producer": producer}),
         )
-    }
-
-    pub(super) fn finish_budget_answer(&mut self, step: &mut Step) -> Result<(), Fault> {
-        let image = self
-            .history
-            .last()
-            .is_some_and(|message| message.role == "assistant" && super::model_output::has_image(message));
-        let answered = image || !crate::provider_http::policy::js_trim(&self.text).is_empty();
-        if !answered && let Some(stop) = self.token_stop.take() {
-            return self.stop_for_token_ceiling(step, vec![], stop);
-        }
-        if answered || self.budget.retried_empty {
-            return self.consider_terminal(
-                step,
-                Reason::BudgetExhausted {
-                    budget: self.budget.forcing.ok_or(Fault::CompletionKind)?,
-                    forced_final_answer: answered,
-                    trigger: self.budget.trigger,
-                },
-            );
-        }
-        let message = self.message(
-            "user",
-            vec![ContentBlock {
-                kind: "text".into(),
-                fields: ExtraFields::from_iter([("text".into(), json!(EMPTY))]),
-            }],
-            json!({"kind":"app","producer":"forced-answer-empty"}),
-        );
-        step.history.push(HistoryEvent::User {
-            message: message.clone(),
-        });
-        self.history.push(message);
-        self.budget.retried_empty = true;
-        self.request_budget_answer(step)
     }
 }

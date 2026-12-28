@@ -58,6 +58,13 @@ impl Preparing {
             .map_err(|_| WireFault::Run(Fault::CompletionOrder).into())
     }
 
+    pub(in crate::run_engine::session::team_sessions) fn commissioned(
+        &self,
+        member: MemberId,
+    ) -> impl Iterator<Item = MemberId> + '_ {
+        self.barriers.commissioned(member)
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn finish(
         &mut self,
         worker: MemberId,
@@ -131,7 +138,7 @@ impl Pending {
                 legacy,
             } => {
                 let result = match attempts.get(&worker) {
-                    Some(Attempt::Admitted) if legacy => controls::rendered(team.setup_worker_view(worker)?)?,
+                    Some(Attempt::Admitted) if legacy => controls::indented(team.setup_worker_view(worker)?)?,
                     Some(Attempt::Admitted) => include_setup_guidance(team, *admitted)?,
                     Some(Attempt::Failed(message)) => controls::failure("TOOL_FAILED", message.clone()),
                     Some(Attempt::Cancelled) => controls::failure("TOOL_ABORTED", "worker setup cancelled".into()),
@@ -140,17 +147,13 @@ impl Pending {
                 Released::Complete(Box::new(result))
             }
             Continuation::Push(mut batch) => {
-                if attempts.values().any(|attempt| matches!(attempt, Attempt::Admitted)) {
-                    batch.set_guidance(team.take_setup_guidance()?);
-                }
+                batch.set_guidance(team.take_setup_guidance()?);
                 batch.apply_setup(attempts);
                 let result = team.finish_batch(caller, *batch, None)?;
                 Released::Complete(Box::new(result))
             }
             Continuation::Join { mut batch, budget_ms } => {
-                if attempts.values().any(|attempt| matches!(attempt, Attempt::Admitted)) {
-                    batch.set_guidance(team.take_setup_guidance()?);
-                }
+                batch.set_guidance(team.take_setup_guidance()?);
                 batch.apply_setup(attempts);
                 let receipts = captures.ok_or(WireFault::Run(Fault::CompletionOrder))?;
                 Released::Join(Request {
@@ -238,20 +241,34 @@ impl TeamRun {
         attempt: Attempt,
         stamp: &Stamp,
     ) -> Result<(), ManagedFault> {
+        // The replacement joins before the old worker's close is visible.
+        if matches!(attempt, Attempt::Admitted) {
+            self.retire_overflow(stamp)?;
+        }
         let Some((owner, plan)) = self.preparing.finish(worker, attempt) else {
             return Ok(());
         };
         let captures = self.preparing.captures().release(owner);
-        match owner {
+        let (Caller::Managed(member, effect) | Caller::Public(member, effect)) = owner;
+        let released = plan.release(self, (member, effect), (stamp, captures))?;
+        self.release_call(owner, released, stamp);
+        Ok(())
+    }
+
+    /// Give a parked call of a tool its result.
+    pub(in crate::run_engine::session::team_sessions) fn release_call(
+        &mut self,
+        caller: Caller,
+        released: Released,
+        stamp: &Stamp,
+    ) {
+        match caller {
             Caller::Managed(member, effect) => {
-                let released = plan.release(self, (member, effect), (stamp, captures))?;
                 self.setup_wakes.push_back((member, effect, released, stamp.clone()));
             }
             Caller::Public(member, effect) => {
-                let released = plan.release(self, (member, effect), (stamp, captures))?;
                 self.direct_setup_wakes.insert((member, effect), released);
             }
         }
-        Ok(())
     }
 }

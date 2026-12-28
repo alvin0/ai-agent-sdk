@@ -188,19 +188,25 @@ pub fn binding(
     input: &str,
     mut effect: impl FnMut(&str, String) -> Result<String, String>,
 ) -> serde_json::Result<String> {
-    let result = dispatch(operation, &serde_json::from_str(input)?, &mut |kind, input| {
-        let reply = effect(kind, input.to_string()).map_err(|error| Fault::new("Error", error))?;
-        let mut reply: Value = serde_json::from_str(&reply).map_err(|error| Fault::new("Error", error.to_string()))?;
-        if let Some(handle) = reply
-            .get("throw")
-            .and_then(Value::as_u64)
-            .and_then(|id| u32::try_from(id).ok())
-        {
-            return Err(Fault::thrown(handle));
-        }
-        Ok(reply.get_mut("value").map_or(Value::Null, Value::take))
-    });
-    serde_json::to_string(&PolicyReply::from(result))
+    let result = dispatch(
+        operation,
+        &crate::js_json_utf16::from_host(input)?,
+        &mut |kind, input| {
+            let payload = crate::js_json_utf16::decode(input.to_string());
+            let reply = effect(kind, payload).map_err(|error| Fault::new("Error", error))?;
+            let mut reply: Value =
+                crate::js_json_utf16::from_host(&reply).map_err(|error| Fault::new("Error", error.to_string()))?;
+            if let Some(handle) = reply
+                .get("throw")
+                .and_then(Value::as_u64)
+                .and_then(|id| u32::try_from(id).ok())
+            {
+                return Err(Fault::thrown(handle));
+            }
+            Ok(reply.get_mut("value").map_or(Value::Null, Value::take))
+        },
+    );
+    serde_json::to_string(&PolicyReply::from(result)).map(crate::js_json_utf16::decode)
 }
 
 pub(crate) fn string(value: Option<&Value>) -> &str {

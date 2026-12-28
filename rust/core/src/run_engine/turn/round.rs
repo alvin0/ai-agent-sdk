@@ -16,17 +16,25 @@ pub(super) enum Accounted {
     Attempts(Tally),
 }
 
+/// What the chunk said that the run did not take. The provider has billed it all the same.
+#[derive(Default)]
+pub(super) struct Refused {
+    usage: Option<UsageCounters>,
+    pub(super) finish: Option<FinishReason>,
+}
+
 #[derive(Default)]
 pub(in crate::run_engine) struct Round {
     pub(super) blocks: Blocks,
     pub(super) usage: Option<UsageCounters>,
+    pub(super) refused: Refused,
     pub(super) accounted_usage: Option<Accounted>,
     pub(super) finish: Option<FinishReason>,
     pub(super) replay: Option<Value>,
     pub(super) admission: AdmissionState,
     pub(super) reads: Option<super::model_read::ReadGate>,
     marker: crate::run_engine::deep::marker::StreamMarker,
-    last_text: Option<(u32, TextPhase)>,
+    last_text: Option<u32>,
     stage: ModelStage,
 }
 
@@ -44,18 +52,39 @@ impl Round {
         self
     }
 
+    /// Keep the marker of a deep answer in the text.
+    pub(in crate::run_engine) fn literal(mut self, literal: bool) -> Self {
+        self.marker.literal = literal;
+        self
+    }
+
     /// The engine has closed the stream that it refused.
-    pub(super) fn call_end(&self) -> CallEnd {
-        let finish = self.finish.as_ref().map(|reason| reason.kind.clone());
-        match (self.admission.failure(), &finish) {
-            (Some(_), _) => CallEnd::Closed { finish, failure: None },
-            (None, Some(_)) => CallEnd::Finished,
-            (None, None) => CallEnd::Silent,
+    pub(super) fn call_end(&self) -> Result<CallEnd, Fault> {
+        if self.admission.failure().is_some() {
+            return super::tail::closed_call(self.refused.finish.as_ref().or(self.finish.as_ref()));
+        }
+        Ok(if self.finish.is_some() {
+            CallEnd::Finished
+        } else {
+            CallEnd::Silent
+        })
+    }
+
+    /// The last usage that the provider sent, also with a chunk that the run refused.
+    pub(super) fn sent_usage(&self) -> Option<&UsageCounters> {
+        self.refused.usage.as_ref().or(self.usage.as_ref())
+    }
+
+    pub(super) fn refuse(&mut self, chunk: StreamChunk) {
+        match chunk {
+            StreamChunk::Known(KnownStreamChunk::Usage { usage, .. }) => self.refused.usage = Some(*usage),
+            StreamChunk::Known(KnownStreamChunk::Finish { reason, .. }) => self.refused.finish = Some(reason),
+            _ => (),
         }
     }
 
     pub(super) fn record_usage_evidence(&mut self, usage: &mut Usage) -> UsageEvidence {
-        let stream = self.usage.as_ref();
+        let stream = self.refused.usage.as_ref().or(self.usage.as_ref());
         match &mut self.accounted_usage {
             Some(Accounted::Report(reported, exact)) => usage.record(Some(reported), *exact),
             Some(Accounted::Attempts(tally)) => match tally.settle(stream) {
@@ -90,17 +119,22 @@ impl Round {
                     .map_err(|_| Fault::InvalidModelOutput)?
                     .len(),
             };
-            if !self.admission.charge(bytes) || !self.admission.validate(&chunk) {
-                break;
-            }
-            if self.admission.observable(&chunk) {
+            if !self.admission.validate(&chunk) {
+                self.refuse_invalid(chunk);
+            } else if !self.admission.charge(bytes) {
+                self.refuse(chunk);
+            } else if self.admission.observable(&chunk) {
                 self.chunk(chunk, step, emit_events)?;
-            }
-            if self.admission.failure().is_some() {
-                break;
             }
         }
         Ok(())
+    }
+
+    /// An invalid end of the stream tells nothing about the call.
+    fn refuse_invalid(&mut self, chunk: StreamChunk) {
+        if !matches!(chunk, StreamChunk::Known(KnownStreamChunk::Finish { .. })) {
+            self.refuse(chunk);
+        }
     }
 
     fn chunk(&mut self, chunk: StreamChunk, step: &mut Step, emit_events: bool) -> Result<(), Fault> {
@@ -169,7 +203,7 @@ impl Round {
         self.blocks.text(index, ("text", &text), phase);
         if let Some(step) = output {
             let phase = TextPhase::from_chunk(phase);
-            self.last_text = Some((index, phase));
+            self.last_text = Some(index);
             let text = self.marker.push(text);
             if !text.is_empty() {
                 step.events.push(Event::TextDelta { index, text, phase });
@@ -177,16 +211,12 @@ impl Round {
         }
     }
 
-    pub(super) fn finish_text(&mut self, step: &mut Step, complete: bool) {
+    /// The held end of a complete reply, with the index of its text.
+    pub(super) fn take_tail(&mut self, complete: bool) -> Option<(u32, String)> {
         let text = self.marker.finish();
-        if !complete {
-            return;
-        }
-        if !text.is_empty()
-            && let Some((index, phase)) = self.last_text
-        {
-            step.events.push(Event::TextDelta { index, text, phase });
-        }
+        self.last_text
+            .filter(|_| complete && !text.is_empty())
+            .map(|index| (index, text))
     }
 
     fn record_usage(&mut self, step: &mut Step, usage: Box<UsageCounters>, emit_events: bool) {

@@ -49,6 +49,8 @@ mod finalization;
 #[cfg(feature = "wire-gemini-interactions")]
 mod gemini;
 #[cfg(feature = "sdk-runtime")]
+mod heap;
+#[cfg(feature = "sdk-runtime")]
 mod history;
 #[cfg(feature = "sdk-runtime")]
 mod image_retention;

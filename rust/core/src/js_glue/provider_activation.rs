@@ -40,7 +40,7 @@ fn activate<J: Js>(
         ("options", options.clone()),
         ("embedding", js.boolean(embedding)),
     ])?;
-    let start = js.function(move |[provider, installed, index]| {
+    let (start, _scope) = js.scoped_function(move |[provider, installed, index]| {
         start(js, &context, [provider, installed, index])?;
         Ok(js.undefined())
     })?;
@@ -119,8 +119,9 @@ impl<J: Js> Unit<J> {
             ("use", middleware),
         ])?;
         self.setup(freeze(js, registrar)?)?;
-        let host = self.host.clone();
-        js.function(move |_| js.call(&host, "closeGeneration", &[]))
+        super::callback::bind_callback(js, &self.host, move |[host, _, _]| {
+            js.call(&host, "closeGeneration", &[])
+        })
     }
 
     fn install_embedding(&self) -> JsResult<J> {
@@ -160,7 +161,8 @@ fn runtime<J: Js>(js: J, hooks: &J::Value, input: &J::Value) -> JsResult<J> {
         ("shared", shared),
     ])?;
     let (hooks_for, input_for) = (hooks.clone(), input.clone());
-    let step = js.function(move |[kind, _, _]| {
+    // Both installation loops finish before the registrations are returned.
+    let (step, _scope) = js.scoped_function(move |[kind, _, _]| {
         let field = |key: &'static str| js.get_static(&input_for, key);
         if js.text(&kind).as_deref() == Some("generation") {
             let args = [

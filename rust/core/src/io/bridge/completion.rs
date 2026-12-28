@@ -55,14 +55,14 @@ impl BridgeTask {
             .map(|(EffectCompletion { id, reply }, head)| {
                 let reply = match reply {
                     EncodedReply::Json(text) => {
-                        let fields = self.parse_json(&text)?;
+                        let fields = crate::js_json_utf16::from_host(&text)?;
                         Reply::Json(match head {
                             Some((status, body)) => serde_json::json!({"status":status,"headers":fields,"body":body}),
                             None => fields,
                         })
                     }
                     EncodedReply::Bytes(bytes) => Reply::Bytes(bytes),
-                    EncodedReply::Failure(text) => Reply::Failure(self.parse_json(&text)?),
+                    EncodedReply::Failure(text) => Reply::Failure(crate::js_json_utf16::from_host(&text)?),
                     EncodedReply::Unit => Reply::Json(Value::Null),
                 };
                 Ok((id, reply))

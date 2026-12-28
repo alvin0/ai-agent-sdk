@@ -7,7 +7,8 @@ fn malformed(message: impl Into<String>) -> Fault {
 }
 
 pub(super) fn parse(raw: &str) -> Result<Value, Fault> {
-    let value: Value = serde_json::from_str(raw).map_err(|_| malformed("Copilot model catalog is not valid JSON"))?;
+    let value: Value =
+        crate::js_json_utf16::from_host(raw).map_err(|_| malformed("Copilot model catalog is not valid JSON"))?;
     if !value.is_object() {
         return Err(malformed("Copilot model catalog must be a JSON object"));
     }

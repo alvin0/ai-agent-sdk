@@ -1,6 +1,8 @@
 //! Bounded tool repetition state. Action patterns are admitted in model order.
 mod limits;
 mod recovery;
+pub(in crate::run_engine) use recovery::is_reused;
+mod used_calls;
 use super::{Fault, SlotId, ToolCall, ToolId, ToolOutcome, ToolResult, step_budget::Budget};
 use crate::{
     js_json_utf16,
@@ -8,7 +10,10 @@ use crate::{
 };
 pub(super) use limits::Limits;
 use recovery::{Prior, Recovery};
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) struct Key {
@@ -31,6 +36,7 @@ pub(super) struct Guard {
     recovery: Recovery,
     previous: Option<(Key, u32)>,
     cycle: CycleWindow<Vec<Key>>,
+    hidden_calls: HashSet<String>,
 }
 
 pub(super) struct Warning {
@@ -46,6 +52,7 @@ impl Guard {
             recovery: Recovery::default(),
             previous: None,
             cycle: CycleWindow::new(u32::try_from(limits.maximum_cycle_length).unwrap_or(u32::MAX)),
+            hidden_calls: HashSet::new(),
         }
     }
 
@@ -84,7 +91,7 @@ impl Guard {
         warnings
     }
 
-    pub(super) fn round(&mut self, keys: Vec<Key>, (limit, timed_out): (bool, bool)) -> Round {
+    pub(super) fn round(&mut self, keys: Vec<Key>, limit: bool) -> Round {
         let repeated = if limit {
             self.limits
                 .project_repeats(self.previous.as_ref().map(|(key, count)| (key, *count)), &keys)
@@ -99,7 +106,6 @@ impl Guard {
         let cycle = self.cycle.push(keys);
         Round {
             prior,
-            time: limit && timed_out,
             cycle: limit && cycle.is_some_and(|value| self.limits.stops_cycle(value.repetitions)),
             warning: cycle.and_then(|cycle| self.cycle_warning(cycle)),
             repeated,
@@ -117,18 +123,11 @@ impl Guard {
         round: &mut Round,
         slot: SlotId,
         call: &ToolCall,
-        tool: Option<ToolId>,
+        (limited, tool): (bool, Option<ToolId>),
     ) -> Result<Option<ToolOutcome>, Fault> {
-        if round.time && tool.is_some() {
-            return Ok(Some(declined(Budget::Time)?));
-        }
-        if round.cycle && tool.is_some() {
-            return Ok(Some(declined(Budget::ToolCallCycle)?));
-        }
-        if !round.repeated.get(slot.index()).copied().unwrap_or(false) {
-            return Ok(None);
-        }
-        if let Some(id) = tool
+        let repeated = round.repeats(slot.index());
+        if repeated
+            && let Some(id) = tool
             && let Some(result) = Recovery::replay(round.prior.as_deref(), call, id)?
         {
             round
@@ -136,13 +135,20 @@ impl Guard {
                 .push(Key::new(call.tool_name.clone(), &call.raw_arguments));
             return Ok(Some(result));
         }
-        round.denied_repeat = true;
-        Ok(Some(declined(Budget::RepeatedToolCall)?))
+        round.denied_repeat |= repeated;
+        let reason = round
+            .refusal
+            .or(repeated.then_some(Budget::RepeatedToolCall.label()))
+            .filter(|_| limited);
+        reason.map(declined).transpose()
     }
 
     pub(super) fn after(&mut self, round: Round, allow_idle_replan: bool) -> Option<Budget> {
         if round.cycle {
             return Some(Budget::ToolCallCycle);
+        }
+        if round.wall {
+            return Some(Budget::ToolCalls);
         }
         if self.limits.stops_errors(self.errors) {
             return Some(Budget::ConsecutiveToolErrors);
@@ -186,7 +192,10 @@ impl Guard {
 pub(super) struct Round {
     pub(super) warning: Option<Warning>,
     cycle: bool,
-    time: bool,
+    /// The batch asks for more calls than its tool budget has left.
+    wall: bool,
+    /// Why no call of this batch starts that counts against the budgets.
+    refusal: Option<&'static str>,
     repeated: Vec<bool>,
     denied_repeat: bool,
     declined: bool,
@@ -197,6 +206,22 @@ pub(super) struct Round {
 }
 
 impl Round {
+    pub(super) fn repeats(&self, index: usize) -> bool {
+        self.repeated.get(index).copied().unwrap_or(false)
+    }
+
+    /// A spent budget comes before a cycle, and a cycle before missing usage.
+    pub(super) fn weigh(&mut self, spent: Option<Budget>, (wall, usage_required): (bool, bool)) {
+        self.wall = wall;
+        if usage_required || self.cycle || matches!(spent, Some(Budget::Tokens)) {
+            self.prior = None;
+        }
+        self.refusal = spent
+            .or(self.cycle.then_some(Budget::ToolCallCycle))
+            .map(Budget::label)
+            .or(usage_required.then_some("usage-required"));
+    }
+
     pub(super) fn observe(&mut self, admitted: bool, declined: bool, failed: bool) {
         self.dispatched |= admitted;
         self.declined |= declined;
@@ -204,9 +229,8 @@ impl Round {
     }
 }
 
-fn declined(budget: Budget) -> Result<ToolOutcome, Fault> {
-    let reason = serde_json::to_value(budget).map_err(|_| Fault::InvalidConfig)?;
-    let data = crate::agent_loop::schedule_policy::decline(&reason);
+fn declined(reason: &str) -> Result<ToolOutcome, Fault> {
+    let data = crate::agent_loop::schedule_policy::decline(&reason.into());
     let result: ToolResult = serde_json::from_value(data).map_err(|_| Fault::InvalidConfig)?;
     Ok(ToolOutcome {
         content: Some(result.content),

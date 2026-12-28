@@ -1,7 +1,7 @@
 //! Public local roster projection without materializing worker records in JS.
 use super::hosted_peers;
 use super::{Fault, JsonSession, ManagedFault, MemberId, TeamRun, WireFault, decode, encode};
-use crate::run_engine::session::managed_members::MemberView;
+use crate::run_engine::session::managed_members::{MemberView, Worker};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -18,6 +18,49 @@ struct Activity {
     running: Option<bool>,
 }
 
+impl super::Coordinator {
+    pub(super) fn join_team(
+        &mut self,
+        (member, worker): (MemberId, super::WorkerId),
+        agent_id: &str,
+        at: &super::Stamp,
+    ) -> Result<(), ManagedFault> {
+        self.members.join(worker, agent_id.to_owned())?;
+        self.timeline.set_agent(member, agent_id);
+        if self.expects_task(member) {
+            self.announce((member, worker))?;
+            self.timeline.join(member);
+        } else {
+            self.accept_spawn((member, worker), Some(at))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn accept_spawn(
+        &mut self,
+        (member, worker): (MemberId, super::WorkerId),
+        at: Option<&super::Stamp>,
+    ) -> Result<(), ManagedFault> {
+        if self.timeline.preparing(member) {
+            self.announce((member, worker))?;
+        }
+        self.catalog_disclosed = true;
+        let held = self.members.held(worker);
+        self.timeline.accept_spawn(member, at, held);
+        Ok(())
+    }
+
+    /// Observers read about a worker and its task when it joins the team.
+    pub(super) fn announce(&mut self, (member, worker): (MemberId, super::WorkerId)) -> Result<(), ManagedFault> {
+        if self.timeline.observing() {
+            let worker = self.members.worker(worker).ok_or(super::RosterFault::UnknownWorker)?;
+            let view = serde_json::to_value(worker.attached_view()).map_err(WireFault::Output)?;
+            self.timeline.worker_joined(member, view);
+        }
+        Ok(())
+    }
+}
+
 impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn members_view(
         &self,
@@ -28,18 +71,33 @@ impl TeamRun {
             .into_iter()
             .filter_map(|row| row.running.map(|value| (row.id, value)))
             .collect();
+        Ok(encode(&self.roster(None, true, &facts)?)?)
+    }
+
+    fn roster<'a>(
+        &'a self,
+        current: Option<&'a JsonSession>,
+        outcomes: bool,
+        facts: &BTreeMap<hosted_peers::PeerId, bool>,
+    ) -> Result<Vec<PublicMember<'a>>, ManagedFault> {
         let owner = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let mut entries = self
-            .views(None, true)?
+            .views(current, outcomes)?
             .into_iter()
             .map(PublicMember::Managed)
             .collect::<Vec<_>>();
-        entries.extend(owner.hosted.members().map(|(id, peer)| {
+        let mut peers: Vec<_> = owner.hosted.members().collect();
+        peers.sort_by_key(|(_, peer)| peer.remote());
+        entries.extend(peers.into_iter().map(|(id, peer)| {
             let active_send = || owner.linked_sends.active(id).is_some();
             let running = peer_running(peer, active_send, facts.get(&id).copied());
-            PublicMember::Hosted(peer.view(running))
+            let mut view = peer.view(running);
+            if !outcomes {
+                view.outcome = None;
+            }
+            PublicMember::Hosted(view)
         }));
-        Ok(encode(&entries)?)
+        Ok(entries)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn model_roster(
@@ -48,7 +106,7 @@ impl TeamRun {
         session: &JsonSession,
     ) -> Result<serde_json::Value, ManagedFault> {
         let current = (member == MemberId::LEAD).then_some(session);
-        let views = self.views(current, false)?;
+        let views = self.roster(current, false, &BTreeMap::new())?;
         Ok(serde_json::to_value(views).map_err(WireFault::Output)?)
     }
 
@@ -59,28 +117,51 @@ impl TeamRun {
     ) -> Result<Vec<MemberView<'a>>, ManagedFault> {
         let managed = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let lead = supplied_lead
-            .or_else(|| self.sessions.get(&MemberId::LEAD))
+            .or_else(|| self.sessions.get(&MemberId::LEAD).map(Box::as_ref))
             .ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let mut view = MemberView::lead(
-            (
-                &managed.lead_name,
-                &managed.lead_agent_id,
-                managed.lead_conversation_id.as_deref(),
-                managed.lead_description.as_deref(),
-            ),
-            lead.active.is_some() || lead.compaction.is_some() || lead.lifecycle_pending.is_some(),
-        );
-        if include_outcome && let Some(outcome) = managed.lead_outcome_override.as_ref() {
-            view.apply_host_outcome(outcome);
+        let mut view =
+            managed.lead_view(lead.active.is_some() || lead.compaction.is_some() || lead.lifecycle_pending.is_some());
+        if include_outcome {
+            match (&managed.lead_outcome_override, &managed.lead_run.outcome) {
+                (Some(outcome), _) => view.apply_host_outcome(outcome),
+                (None, Some(outcome)) => view.apply_run_outcome(outcome),
+                (None, None) => {}
+            }
         }
         Ok(std::iter::once(view)
             .chain(
                 managed
                     .members
                     .workers()
-                    .filter_map(|worker| worker.member_view(include_outcome)),
+                    .filter(|&(id, _)| {
+                        super::member_id(id).is_ok_and(|member| {
+                            !managed.timeline.awaits_admission(member) && !managed.timeline.detached(member)
+                        })
+                    })
+                    .filter_map(|(_, worker)| worker.member_view(include_outcome)),
             )
             .collect())
+    }
+}
+
+impl super::Coordinator {
+    pub(super) fn attached_workers(&self) -> impl Iterator<Item = &Worker> {
+        self.members
+            .workers()
+            .filter(|&(id, _)| super::member_id(id).is_ok_and(|member| !self.timeline.awaits_admission(member)))
+            .map(|(_, worker)| worker)
+    }
+
+    pub(super) fn lead_view(&self, running: bool) -> MemberView<'_> {
+        MemberView::lead(
+            (
+                &self.lead_name,
+                &self.lead_agent_id,
+                self.lead_conversation_id.as_deref(),
+                self.lead_description.as_deref(),
+            ),
+            (running || self.wakes_lead(), self.lead_run.failure.as_deref()),
+        )
     }
 }
 

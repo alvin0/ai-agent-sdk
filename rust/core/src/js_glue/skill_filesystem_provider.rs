@@ -17,9 +17,36 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: J::Va
     }
 }
 
+fn root_options<J: Js>(js: J, roots: J::Value) -> JsResult<J> {
+    if !js.is_array(&roots)? {
+        return Ok(roots);
+    }
+    let mut result = Vec::new();
+    for root in js.elements(&roots)? {
+        if js.type_of(&root) == Type::Object && !js.nullish(&root) {
+            let [path, source] = js.read_slots(&root, ["path", "source"])?;
+            result.push(js.record_static(&[("path", path), ("source", source)])?);
+        } else {
+            result.push(root);
+        }
+    }
+    js.array(&result)
+}
+
 fn provider<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResult<J> {
     let input = js.object()?;
-    js.spread(&input, options.clone())?;
+    for key in [
+        "id",
+        "cwd",
+        "maxCandidates",
+        "maxRootEntries",
+        "includeProjectAgents",
+        "includeProjectDsh",
+        "includeUserAgents",
+    ] {
+        js.set_static(&input, key, &js.get_static(&options, key)?)?;
+    }
+    js.set_static(&input, "roots", &root_options(js, js.get_static(&options, "roots")?)?)?;
     let config = js.call(&hooks, "policy", &[js.string("config"), input.clone()])?;
     let id = js.get(&config, "id")?;
     let state = js.record(&[

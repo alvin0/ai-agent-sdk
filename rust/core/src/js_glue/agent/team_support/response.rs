@@ -90,7 +90,7 @@ pub(super) fn answered<J: Js>(js: J, member: &J::Value) -> JsResult<J> {
     Ok(js.undefined())
 }
 
-pub(super) fn record_wake<J: Js>(js: J, member: &J::Value, response: &J::Value) -> JsResult<J> {
+pub(in crate::js_glue) fn record_wake<J: Js>(js: J, member: &J::Value, response: &J::Value) -> JsResult<J> {
     js.set(member, "error", &js.undefined())?;
     let error = failure(js, response)?;
     js.set(member, "error", &error)?;

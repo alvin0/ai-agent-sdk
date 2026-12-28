@@ -9,6 +9,7 @@ use crate::run_engine::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::ops::ControlFlow::{self, Break, Continue};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,11 +30,11 @@ pub(super) struct Pending {
 }
 
 impl JsonSession {
-    pub(super) fn resume_usage<T>(
+    pub(super) fn prepare_usage<T>(
         &mut self,
         mut input: Resume,
         emit: impl FnOnce(Publication<'_>) -> Result<T, WireFault>,
-    ) -> Result<T, WireFault> {
+    ) -> Result<ControlFlow<T, Resume>, WireFault> {
         if let Some(reply) = input.estimated_usage.take() {
             if !input.replies.is_empty()
                 || input.model_report.is_some()
@@ -53,7 +54,7 @@ impl JsonSession {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
         let Some((config, report)) = self.config.usage_policy.as_ref().zip(input.model_report.as_ref()) else {
-            return self.resume_run(input, emit);
+            return Ok(Continue(input));
         };
         if !matches!(
             input.replies.as_slice(),
@@ -63,10 +64,10 @@ impl JsonSession {
         }
         active.run.validate(&input.replies).map_err(WireFault::Run)?;
         match config.action(report) {
-            Action::Preserve => self.resume_run(input, emit),
+            Action::Preserve => Ok(Continue(input)),
             Action::Require => {
                 active.require_usage(Requirement::failed(None))?;
-                self.resume_run(input, emit)
+                Ok(Continue(input))
             }
             Action::Estimate { milliseconds } => {
                 active.pending_usage = Some(Box::new(Pending { response: input }));
@@ -75,7 +76,7 @@ impl JsonSession {
                     .as_ref()
                     .and_then(|pending| pending.response.model_report.as_ref())
                     .ok_or(WireFault::Run(Fault::CompletionKind))?;
-                emit(JsonSession::estimation_wave(Request { report, milliseconds }))
+                emit(JsonSession::estimation_wave(Request { report, milliseconds })).map(Break)
             }
         }
     }
@@ -85,7 +86,7 @@ impl JsonSession {
         reply: Reply,
         stamp: Stamp,
         emit: impl FnOnce(Publication<'_>) -> Result<T, WireFault>,
-    ) -> Result<T, WireFault> {
+    ) -> Result<ControlFlow<T, Resume>, WireFault> {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
         let expected = active
             .pending_usage
@@ -101,7 +102,9 @@ impl JsonSession {
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         let estimate = match reply.estimate {
             Estimate::Cancelled { message, code } => {
-                return self.cancel_estimation(response, (message, code, stamp), emit);
+                return self
+                    .cancel_estimation(response, (message, code, stamp), emit)
+                    .map(Break);
             }
             estimate => estimate,
         };
@@ -118,7 +121,7 @@ impl JsonSession {
             current.prepend(deferred);
         }
         response.stamp = stamp;
-        self.resume_run(response, emit)
+        Ok(Continue(response))
     }
 
     fn cancel_estimation<T>(
@@ -150,13 +153,18 @@ impl JsonSession {
             stamp,
             message: Some(message),
             code,
+            cause_types: None,
             model_report: response.model_report,
             model_timing: response.model_timing,
             provider_sequence: response.provider_sequence,
             teardown_expired: false,
             sealed: false,
+            performed: false,
+            threw: false,
             before_model_dispatch: false,
             host_failure: None,
+            deaf_slot: None,
+            caller_aborted: false,
             tail: None,
         })?;
         partial.events.append(&mut terminal.events);

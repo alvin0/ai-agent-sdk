@@ -163,7 +163,11 @@ fn memory_snapshot(memory: &Memory) -> Result<String, WireFault> {
 
 fn memory_remember(memory: &mut Memory, input: &str) -> Result<String, WireFault> {
     let Store { seed, stamp } = decode(input)?;
-    encode(memory.remember(seed, &stamp.at).map_err(WireFault::Run)?)
+    match memory.remember(seed, &stamp.at) {
+        Ok(item) => encode(item),
+        Err(Fault::MemoryCapacity { message }) => encode(&serde_json::json!({"rangeError":message})),
+        Err(fault) => Err(WireFault::Run(fault)),
+    }
 }
 
 fn memory_capture(memory: &mut Memory, input: &str) -> Result<String, WireFault> {

@@ -1,18 +1,23 @@
 //! Pin and resolve worker generations independently of the live roster's current result.
 use super::{
     Generation, ManagedFault, MemberId, TeamRun,
-    wait_receipts::{Frame, Receipts},
+    wait_receipts::{End, Frame, Receipts},
     waits::Request,
     worker_setup::continuations::Released,
 };
 use crate::{
     run_engine::{Fault, session::Stamp, wire::WireFault},
-    team::settlement_queue::Report,
+    team::settlement_queue::{Report, Status as ReportStatus},
 };
 use std::sync::Arc;
 
 pub(super) enum Retirement {
     Settled(Option<Arc<Report>>),
+    /// The result of a run, while the worker runs again for a late message.
+    Interim(Arc<Report>),
+    /// The result of a run for a message, while the worker goes on. The lead reads only the last one.
+    Passed(Arc<Report>, End),
+    Redirected(Arc<Report>),
     Removed,
 }
 
@@ -67,11 +72,16 @@ impl TeamRun {
         retirement: Retirement,
         stamp: Option<&Stamp>,
     ) -> Result<(), ManagedFault> {
-        let (settled, report) = match retirement {
-            Retirement::Settled(report) => (true, report),
-            Retirement::Removed => (false, None),
+        // Only waits already holding this generation see a redirect. It cannot replace the new result.
+        let waits_only = matches!(retirement, Retirement::Redirected(_) | Retirement::Passed(..));
+        let (end, report) = match retirement {
+            Retirement::Redirected(report) => (End::Settled, Some(report)),
+            Retirement::Settled(report) => (End::Settled, report),
+            Retirement::Interim(report) => (End::Interim, Some(report)),
+            Retirement::Passed(report, end) => (end, Some(report)),
+            Retirement::Removed => (End::Removed, None),
         };
-        if settled {
+        if end != End::Removed {
             self.next_settlement = self
                 .next_settlement
                 .checked_add(1)
@@ -80,7 +90,11 @@ impl TeamRun {
         }
         let order = self.next_settlement;
         let evidence = report.as_ref().map(|report| (order, report));
-        let (ready, mut claimed) = self.waits.settle((member, generation), (evidence, settled));
+        let interim = report
+            .as_ref()
+            .filter(|_| end == End::Interim)
+            .map(|report| (order, Arc::clone(report)));
+        let (ready, mut claimed) = self.waits.settle((member, generation), (evidence, end));
         let preparing = self.preparing.captures().accept((member, generation), evidence);
         claimed |= evidence.is_some() && preparing.is_some_and(|caller| caller.owner() == MemberId::LEAD);
         if let Some(stamp) = stamp {
@@ -93,17 +107,21 @@ impl TeamRun {
             return Err(WireFault::Run(Fault::CompletionOrder).into());
         }
         for (caller, request) in self.unregistered_waits() {
-            if let Some(receipts) = &mut request.receipts {
-                let accepted = receipts.accept(
-                    member,
-                    generation,
-                    evidence.map(|(order, report)| (order, Arc::clone(report))),
-                );
-                claimed |= accepted && evidence.is_some() && caller == MemberId::LEAD;
-            }
+            let accepted = request.receive((member, generation), evidence, end);
+            claimed |= accepted && evidence.is_some() && caller == MemberId::LEAD;
         }
-        let Some(report) = report else { return Ok(()) };
-        self.latest_report.insert(
+        if waits_only {
+            return Ok(());
+        }
+        // The lead reads the result of a worker that runs again only if it waits for it. A failure always counts.
+        let counts = |report: &Arc<Report>| end == End::Settled || !matches!(report.status, ReportStatus::Completed);
+        let Some(report) = report.filter(counts) else {
+            if let (Some((order, report)), Some(owner)) = (interim, &mut self.managed) {
+                owner.hold_report_place(&report.worker, order);
+            }
+            return Ok(());
+        };
+        let previous = self.latest_report.insert(
             member,
             Frame {
                 generation,
@@ -114,7 +132,7 @@ impl TeamRun {
         self.managed
             .as_mut()
             .ok_or(WireFault::Run(Fault::InvalidConfig))?
-            .enqueue_report(order, report, claimed);
+            .enqueue_report((order, report), claimed, previous.map(|frame| frame.report.id));
         Ok(())
     }
     pub(super) fn release_wait_reports(&mut self, sender: MemberId, receipts: Option<Receipts>) {

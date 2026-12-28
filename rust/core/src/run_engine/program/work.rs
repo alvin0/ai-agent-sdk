@@ -2,12 +2,15 @@
 mod approval;
 mod call;
 mod ending;
-pub(in crate::run_engine) use approval::Approval;
+mod reply;
+pub(in crate::run_engine) use approval::{Answered, Approval};
 pub(super) use call::Call;
 pub(in crate::run_engine) use call::argument_text;
 pub(in crate::run_engine) use ending::Ending;
+pub(super) use reply::Reply;
 
 use super::{
+    Closed,
     child::{Child, Completion, Config, Effect, Result as ChildResult, Ticket},
     port::{Admit, ChildId, Port, Stop},
     result::{self, Publication},
@@ -23,19 +26,7 @@ use crate::{
     },
     tool_output::schema_tree::captured::Schema,
 };
-use serde::Deserialize;
 use std::{collections::BTreeMap, sync::Arc};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Reply {
-    child: ChildId,
-    ticket: Ticket,
-    pub(super) completion: Completion,
-    generation: Option<Definition>,
-    authority_error: Option<u32>,
-    at: u64,
-}
 
 pub(super) struct GrantedTool {
     pub(super) definition: Option<Definition>,
@@ -63,10 +54,13 @@ pub(super) struct Parent {
 pub(in crate::run_engine) struct Summary {
     /// The calls that the ledger of the run counts.
     pub(in crate::run_engine) started: u32,
-    pub(in crate::run_engine) dispatched: u32,
     pub(in crate::run_engine) charged: u32,
     pub(in crate::run_engine) conclusion: Option<String>,
     pub(in crate::run_engine) fatal: Option<Thrown>,
+    /// Why a lifecycle hook stopped the run during a child.
+    pub(in crate::run_engine) stop: Option<String>,
+    /// The child that ignored the end of its program and still runs.
+    pub(in crate::run_engine) open: Option<String>,
 }
 
 pub(super) struct Work {
@@ -76,10 +70,10 @@ pub(super) struct Work {
     active: Option<Active>,
     remaining: Option<u32>,
     sequence: u32,
-    dispatched: u32,
     charged: u32,
     conclusion: Option<String>,
     fatal: Option<Thrown>,
+    stop: Option<String>,
     ending: Ending,
     pub(super) approval: approval::Wait,
 }
@@ -99,10 +93,10 @@ impl Work {
             remaining,
             active: None,
             sequence: 0,
-            dispatched: 0,
             charged: 0,
             conclusion: None,
             fatal: None,
+            stop: None,
             ending: Ending::failed(None),
             approval: approval::Wait::default(),
         })
@@ -178,74 +172,65 @@ impl Work {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
         if plain.is_some() {
             self.port.dispatch(child_id).map_err(port_fault)?;
-            charge(
-                &mut self.dispatched,
-                &mut self.charged,
-                &mut self.remaining,
-                active.budget_exempt,
-            )?;
+            if !active.budget_exempt {
+                charge(&mut self.charged, &mut self.remaining)?;
+            }
         }
         let step = active.child.start(plain).map_err(WireFault::Run)?;
-        crate::run_engine::wire::encode(&Publication::Step { step })
+        crate::run_engine::wire::encode(&Publication::Step { step: Box::new(step) })
     }
 
-    pub(super) fn resume(&mut self, reply: Reply, store: &mut Store) -> Result<(String, bool), WireFault> {
-        let around = matches!(reply.completion, Completion::Around { .. });
-        let output = self.advance(reply, store)?;
-        let retire = around && !self.active.as_ref().is_some_and(|a| a.child.around_pending());
-        Ok((output, retire))
-    }
-
-    fn advance(&mut self, reply: Reply, store: &mut Store) -> Result<String, WireFault> {
+    pub(super) fn resume(&mut self, reply: Reply, store: &mut Store) -> Result<String, WireFault> {
         let Some(active) = self.active.as_mut() else {
             return Err(WireFault::Run(Fault::CompletionOrder));
         };
-        if active.child.identity() != reply.child || !active.child.accepts(reply.ticket, &reply.completion) {
+        if active.child.identity() != reply.child || !active.child.accepts(reply.ticket, reply.completion.as_ref()) {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
-        self.approval.receive(&reply.completion);
+        if let Some(completion) = &reply.completion {
+            self.approval.receive(completion, reply.closed.is_some());
+        }
         if let Some(error) = reply.authority_error {
             self.authority_failed(error);
             return crate::run_engine::wire::encode(&Publication::Fatal { error });
         }
+        if let Some(closed) = reply.closed {
+            let step = match &reply.fault {
+                None => active.child.cut_off(reply.completion).map_err(WireFault::Run)?,
+                Some(_) => None,
+            };
+            let Some(step) = step else {
+                return self.cut(closed, reply.fault);
+            };
+            return crate::run_engine::wire::encode(&Publication::Step { step: Box::new(step) });
+        }
+        let completion = reply.completion.ok_or(WireFault::Run(Fault::CompletionKind))?;
         if reply.generation != Some(active.definition) {
             let name = active.child.call.tool_name.clone();
             self.active.take();
             self.port.settled(reply.child).map_err(port_fault)?;
             return self.refuse(Stop::StaleDuring(name));
         }
-        if matches!(reply.completion, Completion::Prepared { .. }) && !active.budget_exempt && self.remaining == Some(0)
-        {
+        if matches!(completion, Completion::Prepared { .. }) && !active.budget_exempt && self.remaining == Some(0) {
             self.active.take();
             self.port.settled(reply.child).map_err(port_fault)?;
             return self.refuse(Stop::Budget);
         }
-        let mut step = active
-            .child
-            .resume(reply.ticket, reply.completion)
-            .map_err(WireFault::Run)?;
+        let mut step = active.child.resume(reply.ticket, completion).map_err(WireFault::Run)?;
+        self.approval.finish(step.answered.take());
         self.approval.issue(step.effect.as_mut());
-        let dispatch = match &step.effect {
-            Some(Effect::Execute { .. }) => true,
-            Some(Effect::Around { actions, .. }) => actions
-                .iter()
-                .any(|action| matches!(action, crate::run_engine::tool_around_wave::Action::Execute { .. })),
-            _ => false,
-        };
+        let dispatch = matches!(step.effect, Some(Effect::Execute { .. }));
         let child = step.child;
         if let Some(output) = step.done.take() {
             return self.complete(child, output, (reply.at, store));
         }
         if dispatch {
             self.port.dispatch(child).map_err(port_fault)?;
-            charge(
-                &mut self.dispatched,
-                &mut self.charged,
-                &mut self.remaining,
-                active.budget_exempt,
-            )?;
+            if !active.budget_exempt {
+                charge(&mut self.charged, &mut self.remaining)?;
+            }
         }
-        crate::run_engine::wire::encode(&Publication::Step { step })
+        crate::run_engine::wire::encode(&Publication::Step { step: Box::new(step) })
     }
 
     fn complete(
@@ -334,6 +319,10 @@ impl Work {
         self.fatal.get_or_insert_with(|| Thrown::retained(error, None));
     }
 
+    pub(super) const fn fatal(&self) -> Option<&Thrown> {
+        self.fatal.as_ref()
+    }
+
     pub(super) const fn is_stopped(&self) -> bool {
         self.port.is_stopped()
     }
@@ -341,22 +330,19 @@ impl Work {
     pub(super) fn finish(self) -> Summary {
         Summary {
             started: self.sequence,
-            dispatched: self.dispatched,
             charged: self.charged,
             conclusion: self.conclusion,
             fatal: self.fatal,
+            stop: self.stop,
+            open: self.active.map(|active| active.child.call.call_id),
         }
     }
 }
 
-fn charge(dispatched: &mut u32, charged: &mut u32, remaining: &mut Option<u32>, exempt: bool) -> Result<(), WireFault> {
-    let exhausted = WireFault::Run(Fault::IdExhausted);
-    *dispatched = dispatched.checked_add(1).ok_or(exhausted)?;
-    if !exempt {
-        *charged = charged.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;
-        if let Some(left) = remaining {
-            *left = left.checked_sub(1).ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        }
+fn charge(charged: &mut u32, remaining: &mut Option<u32>) -> Result<(), WireFault> {
+    *charged = charged.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;
+    if let Some(left) = remaining {
+        *left = left.checked_sub(1).ok_or(WireFault::Run(Fault::InvalidConfig))?;
     }
     Ok(())
 }
@@ -379,3 +365,6 @@ fn refusal(refusal: Admit) -> Result<String, WireFault> {
     };
     reject(code, message)
 }
+
+#[cfg(test)]
+mod tests;

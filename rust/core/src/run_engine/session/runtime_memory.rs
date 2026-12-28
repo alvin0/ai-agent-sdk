@@ -1,4 +1,8 @@
 //! Keep the caller's memory-store revision and write eligibility in Rust.
+mod failure;
+pub(super) use failure::Failure;
+pub use failure::FailureFacts;
+
 use crate::run_engine::{
     EffectId, Fault,
     memory::{Restored, Snapshot},
@@ -74,12 +78,14 @@ fn bounded(value: &str, limit: usize) -> bool {
 #[serde(tag = "action", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
     Load {
+        binding_id: String,
         key: String,
         max_items: usize,
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u32>,
     },
     Commit {
+        binding_id: String,
         key: String,
         input: Box<RawValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,60 +115,6 @@ impl TryFrom<String> for Revision {
             Ok(Self(value))
         } else {
             Err(Fault::InvalidMemory)
-        }
-    }
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FailureFacts {
-    caller_aborted: bool,
-    operation_aborted: bool,
-    dispatched: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum Failure {
-    Load,
-    Commit,
-    Aborted,
-    LoadTimeout,
-    CommitTimeout,
-    CommitUnknown,
-}
-
-impl Failure {
-    pub(super) const fn information(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Load => ("MEMORY_LOAD_FAILED", "Memory load did not complete"),
-            Self::Commit => ("MEMORY_COMMIT_FAILED", "Memory commit did not complete"),
-            Self::Aborted => ("RUNTIME_OPERATION_ABORTED", "Memory operation was aborted"),
-            Self::LoadTimeout => ("MEMORY_LOAD_TIMEOUT", "Memory load exceeded its deadline"),
-            Self::CommitTimeout => (
-                "MEMORY_COMMIT_TIMEOUT",
-                "Memory commit exceeded its deadline before dispatch",
-            ),
-            Self::CommitUnknown => (
-                "MEMORY_COMMIT_OUTCOME_UNKNOWN",
-                "Memory commit outcome is unknown after cancellation or deadline",
-            ),
-        }
-    }
-
-    fn for_load(facts: FailureFacts) -> Self {
-        match (facts.operation_aborted, facts.caller_aborted) {
-            (false, _) => Self::Load,
-            (true, false) => Self::LoadTimeout,
-            (true, true) => Self::Aborted,
-        }
-    }
-
-    fn for_commit(facts: FailureFacts) -> Self {
-        match (facts.operation_aborted, facts.dispatched, facts.caller_aborted) {
-            (false, _, _) => Self::Commit,
-            (true, true, _) => Self::CommitUnknown,
-            (true, false, true) => Self::Aborted,
-            (true, false, false) => Self::CommitTimeout,
         }
     }
 }
@@ -285,9 +237,31 @@ impl State {
     }
 }
 
+/// Why the engine refuses the answer of a store, and whether the caller cut it off.
+#[cfg(feature = "js-glue")]
+pub(crate) fn refusal(load: bool, result: &str) -> Option<(&'static str, bool)> {
+    let id = EffectId(0);
+    let refused = |failure: Failure, aborted| Some((failure.information().0, aborted));
+    if load {
+        let reply = serde_json::from_str(result).map(|reply| State::Loading(id).loaded(id, reply));
+        match reply {
+            Ok(Ok(Loaded::Install(_) | Loaded::KeepLocal)) => None,
+            Ok(Ok(Loaded::Failed { failure, aborted })) => refused(failure, aborted),
+            _ => refused(Failure::Load, false),
+        }
+    } else {
+        let reply = serde_json::from_str(result).map(|reply| State::Committing(id).committed(id, reply));
+        match reply {
+            Ok(Ok(Committed::Saved(_))) => None,
+            Ok(Ok(Committed::Failed { failure, aborted })) => refused(failure, aborted),
+            _ => refused(Failure::Commit, false),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Committed, EffectId, Failure, FailureFacts, Fault, Load, Loaded, Revision, Save, State};
+    use super::{Committed, EffectId, Failure, Fault, Load, Loaded, Revision, Save, State};
 
     #[test]
     fn missing_load_uses_create_only_and_cannot_commit_twice() -> Result<(), Box<dyn std::error::Error>> {
@@ -323,40 +297,7 @@ mod tests {
         assert!(Revision::try_from(" ".to_owned()).is_err());
         assert!(Revision::try_from("revision\u{feff}".to_owned()).is_err());
     }
-    #[test]
-    fn memory_cancellation_is_classified_at_the_actual_dispatch_boundary() {
-        for caller in [false, true] {
-            let before = FailureFacts {
-                caller_aborted: caller,
-                operation_aborted: true,
-                dispatched: false,
-            };
-            let after = FailureFacts {
-                dispatched: true,
-                ..before
-            };
-            assert_eq!(
-                Failure::for_commit(before).information().0,
-                if caller {
-                    "RUNTIME_OPERATION_ABORTED"
-                } else {
-                    "MEMORY_COMMIT_TIMEOUT"
-                }
-            );
-            assert_eq!(
-                Failure::for_commit(after).information().0,
-                "MEMORY_COMMIT_OUTCOME_UNKNOWN"
-            );
-            assert_eq!(
-                Failure::for_load(after).information().0,
-                if caller {
-                    "RUNTIME_OPERATION_ABORTED"
-                } else {
-                    "MEMORY_LOAD_TIMEOUT"
-                }
-            );
-        }
-    }
+
     #[test]
     fn malformed_store_data_never_becomes_a_writable_session() -> Result<(), Fault> {
         let mut state = State::default();

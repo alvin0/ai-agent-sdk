@@ -39,6 +39,11 @@ impl Thrown {
         self.disposition == Some(Disposition::Fatal)
     }
 
+    /// A callback ran on for too long after an abort.
+    pub(super) fn ignored_abort(&self) -> bool {
+        self.failure().code == "TOOL_TEARDOWN_TIMEOUT"
+    }
+
     /// A program keeps host details from the code that the model wrote. Only
     /// an error meant for the model becomes a child result.
     pub(super) fn answers_program(&self) -> bool {
@@ -57,9 +62,13 @@ impl Thrown {
     /// A program that ended on this value also ends the call that owns it. The
     /// host reports the value as the cause of a tool error.
     pub(super) fn into_fatal(self) -> Self {
+        let wrapper = FailureDiagnostic::of_tool(self.failure());
         Self {
             disposition: Some(Disposition::Fatal),
-            diagnostic: Some(FailureDiagnostic::of_tool(self.failure())),
+            diagnostic: Some(match self.diagnostic {
+                Some(cause) => wrapper.caused_by(cause),
+                None => wrapper,
+            }),
             ..self
         }
     }
@@ -79,6 +88,7 @@ impl Thrown {
             .clone()
             .or_else(|| self.diagnostic.as_ref().map(FailureDiagnostic::tool_failure))
             .unwrap_or_else(|| ToolFailure {
+                extra: Default::default(),
                 code: "TOOL_FAILED".into(),
                 message: "the tool failed without a message".into(),
             })
@@ -109,11 +119,17 @@ impl Thrown {
 
 /// The result of a call that stopped because an earlier call ended the run.
 pub(super) fn cancelled() -> ToolOutcome {
+    failed("TOOL_ABORTED", "the call was cancelled".into())
+}
+
+/// The result of a call that the run itself lets fail after it started.
+pub(super) fn failed(code: &str, message: String) -> ToolOutcome {
     ToolOutcome {
         admitted: true,
         error: Some(ToolFailure {
-            code: "TOOL_ABORTED".into(),
-            message: "the call was cancelled".into(),
+            extra: Default::default(),
+            code: code.into(),
+            message,
         }),
         ..ToolOutcome::default()
     }

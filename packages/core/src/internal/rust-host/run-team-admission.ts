@@ -15,6 +15,7 @@ const layout = {
   shallow: new Set(["workerSessionOptions", "leadSessionOptions", "progressUpdates", "collaboration", "tools",
     "leadOnlyTools"]),
   inherited: new Map([
+    ["leadSessionOptions", ["hooks", "runtimeLimits", "lifecycleHooks", "tools", "observation"]],
     ["roles", ["name", "description", "whenToUse", "instructions", "tools", "context", "memory"]],
   ]),
   receivers: new Set([""]), descriptors: new Set<PropertyKey>(), symbols: [], brands: [],

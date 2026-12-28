@@ -3,61 +3,20 @@ use super::super::{
     commands::update::present,
     progress::Stop,
     synthesis::{Facts, Step, Synthesis, WakeId},
-    timeline::WakeReason,
+    timeline::{WakeReason, YieldReason},
 };
 use super::{Coordinator, Fault, JsonSession, ManagedFault, MemberId, WireFault, content, decode, encode, member_id};
 use crate::model::{ExtraFields, Message};
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::BTreeSet;
 mod cancel;
 mod host;
+mod invocations;
 mod open;
-use open::Open;
-
-#[derive(Clone, Copy, Deserialize, Eq, PartialEq, serde::Serialize)]
-#[serde(transparent)]
-struct InvocationId(u32);
-
-#[derive(Default)]
-pub(super) struct Invocations {
-    next: u32,
-    active: Option<Invocation>,
-}
-
-struct Invocation {
-    id: InvocationId,
-    synthesis: Synthesis,
-    admitted: BTreeSet<MemberId>,
-    cancelling: Vec<MemberId>,
-    observed_notice_revision: u64,
-    interim: bool,
-    manual: bool,
-    returned: bool,
-    timed_out: bool,
-    failure: Option<String>,
-}
-
-impl Invocations {
-    pub(super) fn active(&self) -> bool {
-        self.active.is_some()
-    }
-
-    pub(super) fn record_outcome(&mut self, outcome: &super::WorkerTerminal) {
-        if let Some(invocation) = &mut self.active {
-            invocation.failure = match &outcome.reason {
-                crate::run_engine::Reason::Error { failure } => Some(failure.message.clone()),
-                _ => None,
-            };
-        }
-    }
-
-    pub(super) fn record(&mut self, member: MemberId) {
-        if let Some(active) = &mut self.active {
-            active.admitted.insert(member);
-        }
-    }
-}
+use cancel::Cause;
+pub(super) use invocations::Invocations;
+use invocations::{Invocation, InvocationId};
+use open::Advance;
 
 // Decode directly to keep precise clock numbers out of serde tagged-enum buffering.
 #[derive(Deserialize)]
@@ -66,7 +25,6 @@ struct End {
     kind: EndKind,
     invocation: InvocationId,
     cancel: Option<bool>,
-    synthesis: Option<String>,
     stamp: Option<super::Stamp>,
 }
 
@@ -76,30 +34,19 @@ enum EndKind {
     Done,
     Closed,
     Timeout,
-    Settled { timeout: bool, failed: bool },
+    Settled { timeout: bool, failed: bool, aborted: bool },
 }
 
 impl End {
     fn settlement(&self) -> Result<Option<(bool, &super::Stamp)>, WireFault> {
         match (&self.kind, self.cancel, self.stamp.as_ref()) {
-            (EndKind::Settled { timeout, failed }, None, Some(stamp)) => Ok(Some((*timeout || *failed, stamp))),
+            (EndKind::Settled { timeout, failed, .. }, None, Some(stamp)) => Ok(Some((*timeout || *failed, stamp))),
             (EndKind::Done, Some(cancel), Some(stamp)) => Ok(Some((cancel, stamp))),
             (EndKind::Timeout, None, Some(stamp)) => Ok(Some((true, stamp))),
-            (EndKind::Closed, None, None) => Ok(None),
+            (EndKind::Closed, None, _) => Ok(None),
             _ => Err(WireFault::Run(Fault::CompletionKind)),
         }
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Advance {
-    open: Option<Open>,
-    #[serde(default)]
-    running: bool,
-    invocation: Option<InvocationId>,
-    wake: Option<WakeId>,
-    stamp: super::Stamp,
 }
 
 #[derive(serde::Serialize)]
@@ -110,6 +57,8 @@ struct Publication<'a> {
     event: Option<super::super::timeline::BudgetEvent<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     timeline: Option<Box<serde_json::value::RawValue>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mail: Vec<super::caller_mail::Send>,
 }
 
 impl JsonTeamSessions {
@@ -117,17 +66,17 @@ impl JsonTeamSessions {
         let end = decode::<End>(input)?;
         let invocation = end.invocation;
         let result = end.settlement()?;
-        let error = end
-            .synthesis
-            .as_ref()
-            .map(|message| format!("Lead synthesis failed: {message}"));
-        let timeout = matches!(end.kind, EndKind::Timeout | EndKind::Settled { timeout: true, .. });
-        let has_input = self
-            .0
-            .sessions
-            .get(&MemberId::LEAD)
-            .is_some_and(JsonSession::has_unanswered_input);
+        let cause = match end.kind {
+            EndKind::Timeout | EndKind::Settled { timeout: true, .. } => Cause::Timeout,
+            EndKind::Settled { aborted: true, .. } => Cause::Abort,
+            _ => Cause::Failure,
+        };
         let managed = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        if managed.lead_join.displaced.remove(&invocation) {
+            return managed.publish_join_end((Vec::new(), None), false);
+        }
+        let lead = self.0.sessions.get(&MemberId::LEAD);
+        let has_input = lead.is_some_and(|lead| managed.owes_answer(lead));
         let active = managed
             .lead_join
             .active
@@ -136,28 +85,33 @@ impl JsonTeamSessions {
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         match result {
             Some((false, stamp)) if active.cancelling.is_empty() => {
-                if active.returned && managed.automatic_lead && managed.timeline.observing() {
-                    managed.timeline.lead_boundary(true, managed.busy_worker_count(), stamp);
+                if active.run && active.returned && managed.automatic_lead {
+                    managed.lead_boundary(true, stamp);
                 }
+                managed.release_lead_end(stamp);
                 managed.lead_join.active = None;
                 managed.finish_progress(stamp, Stop::RunEnded);
                 let wake_lead = std::mem::take(&mut managed.lead_wake_pending) && has_input;
-                managed.publish_join_end((Vec::new(), None), wake_lead, error)
+                managed.publish_join_end((Vec::new(), None), wake_lead)
             }
-            Some((true, stamp)) if active.cancelling.is_empty() => {
-                managed.begin_join_cancel(&mut self.0.setups, stamp, (timeout, error))
-            }
-            None if !active.cancelling.is_empty() => self.finish_join_cancel(),
+            Some((true, stamp)) if active.cancelling.is_empty() => self.0.begin_join_cancel(stamp, cause),
+            None if !active.cancelling.is_empty() => self.finish_join_cancel(end.stamp.as_ref()),
             Some(_) | None => Err(WireFault::Run(Fault::CompletionOrder).into()),
         }
     }
 
     pub fn advance_lead_join(&mut self, input: &str) -> Result<String, ManagedFault> {
-        let advance = decode::<Advance>(input)?;
-        if let Some(open) = advance.open {
-            return self.open_join(open, advance.running);
+        let mut advance = decode::<Advance>(input)?;
+        if let Some(open) = advance.open.take() {
+            return self.open_join(open, advance);
         }
         let managed = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        if advance
+            .invocation
+            .is_some_and(|id| managed.lead_join.displaced.contains(&id))
+        {
+            return host::follow();
+        }
         let lead = self
             .0
             .sessions
@@ -175,15 +129,12 @@ impl Coordinator {
         &mut self,
         (members, removed): (Vec<MemberId>, Option<&[MemberId]>),
         wake_lead: bool,
-        error: Option<String>,
     ) -> Result<String, ManagedFault> {
         #[derive(serde::Serialize)]
         struct EndStep<'a> {
             order: Vec<&'static str>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            error: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            cancel: Option<&'static str>,
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            cancel: bool,
             members: Vec<MemberId>,
             #[serde(skip_serializing_if = "slice_empty")]
             removed: &'a [MemberId],
@@ -208,8 +159,7 @@ impl Coordinator {
                 ("members", closed && !members.is_empty()),
                 ("wakeLead", wake_lead),
             ]),
-            cancel: (!members.is_empty()).then_some(if error.is_some() { "wrapped" } else { "original" }),
-            error,
+            cancel: !closed && !members.is_empty(),
             members,
             removed,
             progress,
@@ -223,12 +173,11 @@ impl Coordinator {
         if !lead_running {
             self.deliver_to_lead(lead, Some(&advance.stamp))?;
         }
-        let pending = self
-            .members
-            .open_ids()
-            .map(member_id)
-            .filter(|member| member.as_ref().map(|n| self.pending(*n)).unwrap_or(true))
-            .collect::<Result<Vec<_>, _>>()?;
+        let pending = self.working()?;
+        let owes_answer = self.owes_answer(lead);
+        // The scheduler of the team starts the run for a message. That needs no automatic coordination.
+        let mailed = self.lead_wake_pending && owes_answer;
+        let sends_report = self.sends_report();
         let active = self
             .lead_join
             .active
@@ -238,23 +187,36 @@ impl Coordinator {
         if let Some(wake) = advance.wake {
             active.synthesis.acknowledge(wake).map_err(WireFault::Run)?;
         }
-        if let Some(message) = active.failure.take() {
-            return Ok(Step::Failed { message });
+        if self.closing && active.run {
+            return Ok(Step::Closed);
+        }
+        // The workers of this round can still give the lead a run that succeeds.
+        let ended = active.round_ended(&pending) && !lead_running && !(owes_answer && (self.automatic_lead || mailed));
+        if ended {
+            active.round = Some(pending.iter().copied().collect());
+        }
+        let settled = self.closing || ended;
+        if let Some(message) = self.lead_join.failure.as_ref().filter(|_| settled) {
+            return Ok(Step::Failed {
+                message: message.clone(),
+            });
         }
         // Closing settles the host capabilities without running more worker
         // turns. Waiting on those same resolved promises would spin forever.
         if self.closing {
             return Ok(Step::Finished);
         }
+        // The lead goes on when the sender of the host has answered.
+        if sends_report {
+            return Ok(Step::WaitForMembers { members: Vec::new() });
+        }
         let step = active
             .synthesis
             .step(Facts {
-                automatic: self.automatic_lead,
+                automatic: self.automatic_lead || mailed,
                 lead_running,
-                // A host-only spawn leaves its report for the next explicit lead request.
-                lead_has_input: (active.returned || !self.lead_driven.is_empty()) && lead.has_unanswered_input(),
-                lead_yielded: self.automatic_lead
-                    && self.last_lead_outcome.as_ref().is_some_and(|outcome| outcome.yielded),
+                lead_has_input: owes_answer,
+                lead_yielded: self.automatic_lead && self.lead_run.yielded,
                 pending,
                 revision: self.lead_received.revision(),
             })
@@ -263,16 +225,12 @@ impl Coordinator {
             add_synthesis_input, ..
         } = step
         {
-            let revision = self.lead_received.revision();
-            let reason = if add_synthesis_input {
-                WakeReason::Synthesis
-            } else if revision != active.observed_notice_revision {
-                WakeReason::Settlement
-            } else {
-                WakeReason::Host
-            };
-            active.observed_notice_revision = revision;
-            self.deliver_lead_wake(lead, reason, &advance.stamp)?;
+            self.lead_run.answered = false;
+            let reason = active.wake_reason(add_synthesis_input, self.lead_received.revision());
+            // The observers have heard about the message already.
+            if !std::mem::take(&mut self.lead_wake_pending) {
+                self.deliver_lead_wake(lead, reason, &advance.stamp)?;
+            }
         }
         Ok(step)
     }
@@ -297,44 +255,47 @@ impl Coordinator {
         Ok(())
     }
 
-    pub(super) fn lead_terminal(&mut self, yielded: bool, stamp: &super::Stamp) {
-        if !self.timeline.observing() {
-            if let Some(invocation) = &mut self.lead_join.active {
-                invocation.returned = true;
-            }
-            return;
-        }
-        let busy = self.busy_worker_count();
-        if yielded {
-            self.timeline.lead_yielded(busy != 0, stamp);
-        }
+    pub(super) fn lead_terminal(&mut self, resolved: bool, stamp: &super::Stamp) {
         if let Some(invocation) = &mut self.lead_join.active
             && !std::mem::replace(&mut invocation.returned, true)
+            && invocation.run
+            && resolved
         {
-            self.timeline.lead_boundary(false, busy, stamp);
+            self.lead_boundary(false, stamp);
         }
     }
 
-    fn busy_worker_count(&self) -> usize {
-        self.members
-            .open_ids()
-            .filter(|&worker| {
-                matches!(
-                    self.members.status(worker),
-                    Some(super::Status::Pending | super::Status::Running)
-                )
-            })
-            .count()
+    fn lead_boundary(&mut self, joined: bool, stamp: &super::Stamp) {
+        if self.timeline.observing() {
+            self.timeline.lead_boundary(joined, self.unsettled_workers(), stamp);
+        } else {
+            self.timeline.record();
+        }
+    }
+
+    /// The workers that have work to do, and the ones that are still being set up.
+    fn unsettled_workers(&self) -> (usize, usize) {
+        let unsettled = self.members.open_ids().filter(|&worker| {
+            matches!(
+                self.members.status(worker),
+                Some(super::Status::Pending | super::Status::Running)
+            )
+        });
+        let (mut busy, mut preparing) = (0, 0);
+        for worker in unsettled {
+            let setup = member_id(worker).is_ok_and(|member| self.timeline.awaits_admission(member));
+            *(if setup { &mut preparing } else { &mut busy }) += 1;
+        }
+        (busy, preparing)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn waiting_for_workers(&self) -> bool {
-        // Settled reports remain queued until the active lead releases
-        // its transcript. A deep self-check here would see the stale input.
-        self.automatic_lead && !self.closing && (self.members.has_unsettled() || self.notices.pending())
+        // A queued report does not count. It starts the next run of the lead after this one.
+        self.automatic_lead && !self.closing && self.members.has_unsettled()
     }
 
     pub(in crate::run_engine::session::team_sessions) fn manage_lead_completion(
-        &self,
+        &mut self,
         lead: &mut JsonSession,
         step: &mut crate::run_engine::Step,
     ) -> Result<(), ManagedFault> {
@@ -344,10 +305,15 @@ impl Coordinator {
         };
         if !self.waiting_for_workers()
             || done.yielded == Some(true)
-            || !matches!(done.reason, Reason::Completed | Reason::BudgetExhausted { .. })
+            || !done.ended_turn
+            || matches!(done.reason, Reason::Aborted)
         {
             return Ok(());
         }
+        let continues = lead
+            .active
+            .as_ref()
+            .is_some_and(|active| active.run.can_continue(&done.reason));
         if let Some(active) = &mut lead.active {
             commit_history(&mut lead.log, active, step)?;
         }
@@ -355,6 +321,11 @@ impl Coordinator {
             && let Some(done) = &mut step.done
         {
             done.yielded = Some(true);
+            self.lead_run.yields = Some(if continues {
+                YieldReason::Workers
+            } else {
+                YieldReason::Capacity
+            });
         }
         Ok(())
     }

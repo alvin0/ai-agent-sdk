@@ -16,6 +16,9 @@ pub struct Config {
     pub(in crate::run_engine) max_turns: Option<u64>,
     #[serde(default)]
     pub(in crate::run_engine) finalize_steps: u8,
+    /// The caller of a turn confirms a forced answer itself. Only these tools run meanwhile.
+    #[serde(default)]
+    pub(in crate::run_engine) finalize_tools: Option<Vec<String>>,
     pub(in crate::run_engine) user_input: Option<crate::run_engine::deep::clarification::Policy>,
     pub(in crate::run_engine) max_tool_calls: Option<f64>,
     pub(in crate::run_engine) max_tool_result_bytes: Option<u64>,
@@ -47,10 +50,7 @@ pub struct Config {
 
 impl Config {
     pub(in crate::run_engine) fn valid(&self) -> bool {
-        !(self.provider.is_empty()
-            || self.model.is_empty()
-            || self.trace_id.is_empty()
-            || self.turn == 0
+        !(self.turn == 0
             || self.finalize_steps > 8
             || self
                 .user_input

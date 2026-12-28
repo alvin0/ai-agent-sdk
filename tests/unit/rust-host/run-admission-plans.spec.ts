@@ -126,9 +126,10 @@ it('opens an inline turn from the captured prompt, limits and callback identity'
   const reads: string[] = []
   const { plan } = admitEntry({
     get system() { reads.push('system'); return 'prompt' },
-    get bounds() { reads.push('bounds'); return { maxSteps: 3, repeatToolLimit: 'auto', maxToolResultTokens: 100 } },
+    // `runAgent` takes its step limit from `maxTurns` and passes over `bounds.maxSteps`.
+    get bounds() { reads.push('bounds'); return { maxSteps: 9, repeatToolLimit: 'auto', maxToolResultTokens: 100 } },
     get toolErrorRendering() { reads.push('render'); return () => 'render' },
-    commentary: 'off',
+    commentary: 'off', maxTurns: 3,
   }, 'Agent')
   expect(reads).toEqual(['system', 'bounds', 'render'])
   expect(plan.execution.config).toMatchObject({

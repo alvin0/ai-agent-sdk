@@ -146,17 +146,26 @@ impl JsonSession {
             .map_err(WireFault::Run)?;
         run.capture_request_catalog = input.capture_request_catalog;
         run.owned_signal = input.owned_signal;
+        run.injected.awaited = self.terminal_only.is_some();
+        run.injected.consumer = input.listens || run.injected.awaited;
+        run.injected.late = false;
+        run.opened.cut_off = input.aborted.is_some();
         run.resolve_program_contexts = input.resolve_program_contexts;
         run.request_limit = input.request_limit.take();
         run.request_images = self.log.image_requests(self.config.images.as_ref())?;
         run.strict_input = std::mem::take(&mut input.strict_input);
         run.maintenance = self.maintenance.take();
+        run.hide_calls(self.log.hidden_calls());
         Ok(run)
     }
 
     pub(super) fn start_owned_effects(
         &mut self,
-        (run, runtime_memory): (&mut AgentRun, &mut super::runtime_memory_port::Run),
+        (run, runtime_memory, observer): (
+            &mut AgentRun,
+            &mut super::runtime_memory_port::Run,
+            Option<&mut super::observe::Run>,
+        ),
         (message, memory_binding): (
             Option<std::sync::Arc<crate::model::Message>>,
             Option<&super::runtime_memory::Binding>,
@@ -165,14 +174,21 @@ impl JsonSession {
     ) -> Result<(Step, Option<Box<source_catalog::Pending>>), WireFault> {
         let lifecycle = input.lifecycle_delivery.take();
         if let Some((host, delivery)) = self.lifecycle.as_mut().zip(lifecycle.as_ref()) {
-            run.lifecycle = Some(host.start_work((&input.run_id, &delivery.conversation_id)));
+            let mut work = host.start_work((&input.run_id, &delivery.conversation_id));
+            work.standalone = self.terminal_only.is_some();
+            run.lifecycle = Some(work);
         }
+        let prompts = lifecycle.as_ref().map_or(0, |delivery| delivery.prompt_waves);
         let events = crate::run_engine::lifecycle_hooks::work::accept_start_context(run, lifecycle, &input.run_id);
+        if let Some(observer) = observer {
+            observer.admission(run, prompts);
+        }
         let result = self.admit_run_effects((run, runtime_memory), (message, memory_binding), input);
         if result.is_err() {
             self.retain_lifecycle_work(run.lifecycle.take());
         }
         let (mut step, pending_tool_sources) = result?;
+        step.opening_events = events.len();
         step.events.splice(..0, events);
         Ok((step, pending_tool_sources))
     }
@@ -221,7 +237,7 @@ impl JsonSession {
         let message = input
             .input
             .take()
-            .map(|message| message.into_message(&input.run_id))
+            .map(|message| message.into_message(&input.run_id, self.log.next_entry()))
             .transpose()
             .map_err(WireFault::Run)?;
         Ok((stream, message))
@@ -247,10 +263,11 @@ mod tests {
             })
             .to_string(),
         )?;
-        let start = |provider| {
+        let start = |limit: Value| {
             json!({
                 "input":"question","runId":"run","traceId":"0123456789abcdef0123456789abcdef",
-                "route":{"provider":provider,"model":"gpt-6-luna"},
+                "route":{"provider":"offline","model":"gpt-6-luna"},
+                "requestLimit":limit,
                 "stamp":{"at":at,"monotonicMs":1},
                 "memoryBinding":{
                     "agentId":"agent","conversationId":"conversation",
@@ -260,10 +277,12 @@ mod tests {
             .to_string()
         };
         assert!(matches!(
-            session.start(&start("")),
+            session.start(&start(
+                json!({"bytes":0,"standard":2,"process":2,"finalAnswer":2,"forcedFinal":2})
+            )),
             Err(WireFault::Run(Fault::InvalidConfig))
         ));
-        let begun: Value = serde_json::from_str(&session.start(&start("offline"))?)?;
+        let begun: Value = serde_json::from_str(&session.start(&start(Value::Null))?)?;
         assert_eq!(begun.pointer("/step/effects/0/action"), Some(&json!("load")));
         assert_eq!(begun.pointer("/step/effects/0/key"), Some(&json!("test")));
         Ok(())

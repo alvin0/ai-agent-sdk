@@ -24,8 +24,8 @@ export function peerMetadata(name: string, session: TeamSessionPort, options?: T
 export function sentMessage(message: AgentMessageRecord): SendAgentMessageResult {
   return {
     messageId: message.id,
-    delivery: message.delivery,
     status: message.status,
+    delivery: message.delivery,
     target: message.target,
     ...(message.result === undefined ? {} : { result: message.result }),
   }
@@ -78,7 +78,15 @@ export function sessionRequest(definition: AgentDefinition, options: AgentInvoca
 }
 export function turnRequest(options: RunTurnOptions, system: string | undefined, tools: ModelToolSchema[] | undefined, signal: AbortSignal): Request {
   return {
-    ...options.config,
+    provider: options.config.provider,
+    model: options.config.model,
+    ...(options.config.reasoningEffort === undefined ? {} : { reasoningEffort: options.config.reasoningEffort }),
+    ...(options.config.temperature === undefined ? {} : { temperature: options.config.temperature }),
+    ...(options.config.topP === undefined ? {} : { topP: options.config.topP }),
+    ...(options.config.maxTokens === undefined ? {} : { maxTokens: options.config.maxTokens }),
+    ...(options.config.contextWindow === undefined ? {} : { contextWindow: options.config.contextWindow }),
+    ...(options.config.inputModalities === undefined ? {} : { inputModalities: [...options.config.inputModalities] }),
+    ...(options.config.stop === undefined ? {} : { stop: [...options.config.stop] }),
     ...(system === undefined ? {} : { system: system }),
     ...(tools === undefined ? {} : { tools: tools }),
     ...(options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),
@@ -91,6 +99,7 @@ export function turnRequest(options: RunTurnOptions, system: string | undefined,
 export function sessionTrace(definition: AgentDefinition, owner: AgentSession, request: Request, forcedSystem: string | undefined, schemas: ToolSchema[]): Trace {
   return {
     agentId: definition.id,
+    agentName: definition.name,
     conversationId: owner.conversationId,
     system: request.system,
     forcedSystem: forcedSystem,

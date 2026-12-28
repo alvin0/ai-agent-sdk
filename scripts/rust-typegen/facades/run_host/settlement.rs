@@ -5,7 +5,7 @@ use super::{Module, quote};
 #[derive(Clone, Copy)]
 enum Resource {
     Pipeline,
-    Execution,
+    Stage,
     Body,
     Stream,
     Hook,
@@ -19,7 +19,7 @@ enum Clock {
 
 const DEADLINES: &[(&str, Resource, Clock)] = &[
     ("pipelineTeardown", Resource::Pipeline, Clock::Teardown),
-    ("executionTeardown", Resource::Execution, Clock::Teardown),
+    ("stageTeardown", Resource::Stage, Clock::Teardown),
     ("bodyTeardown", Resource::Body, Clock::Teardown),
     ("streamTeardown", Resource::Stream, Clock::Teardown),
     ("hookTeardown", Resource::Hook, Clock::Teardown),
@@ -46,7 +46,7 @@ pub(super) fn emit(m: &mut Module) {
     for &(method, resource, clock) in DEADLINES {
         let subject = match resource {
             Pipeline => "tool pipeline",
-            Execution => "tool \"${name}\" execution",
+            Stage => "tool \"${name}\" ${stage}",
             Body => "tool",
             Stream => "model stream",
             Hook => "turn hook '${name}'",
@@ -57,7 +57,7 @@ pub(super) fn emit(m: &mut Module) {
             (Clock::Teardown, _) => "ignored cancellation for more than",
         };
         let warning = match resource {
-            Pipeline | Execution | Body => "; the in-process operation may still be running",
+            Pipeline | Stage | Body => "; the in-process operation may still be running",
             Stream => "; the adapter operation may still be running",
             Hook => "",
         };
@@ -66,14 +66,17 @@ pub(super) fn emit(m: &mut Module) {
             Clock::Execution => "ms: number | undefined",
             Clock::Teardown => "ms: number",
         }];
-        if matches!(resource, Execution | Hook) {
+        if matches!(resource, Stage | Hook) {
             args.push("name: string");
+        }
+        if matches!(resource, Stage) {
+            args.push("stage: string");
         }
         if !matches!(resource, Stream) {
             args.push("cause: unknown");
         }
         let error = match resource {
-            Pipeline | Execution | Body => format!("ToolError.fatal({message}, 'TOOL_TEARDOWN_TIMEOUT', {{ cause }})"),
+            Pipeline | Stage | Body => format!("ToolError.fatal({message}, 'TOOL_TEARDOWN_TIMEOUT', {{ cause }})"),
             Stream => format!("new ModelError({message}, 'MODEL_TEARDOWN_TIMEOUT')"),
             Hook => {
                 let code = quote(match clock {

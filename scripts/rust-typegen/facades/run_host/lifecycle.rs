@@ -36,7 +36,10 @@ pub(super) fn emit(module: &mut Module) {
             "notification",
             vec![field("notificationType", "string"), field("message", "string")],
         ),
-        variant("stopFailure", vec![field("reason", "{ failure: unknown }")]),
+        variant(
+            "stopFailure",
+            vec![field("reason", "{ failure: unknown }"), field("uncoded?", "true")],
+        ),
         variant("stop", stop(field("reason", "unknown"))),
         variant(
             "userPromptSubmit",

@@ -1,6 +1,7 @@
 import { effectReceipt } from "./run-effect-binding.ts"
 import { performWire } from "./host-executor.ts"
 import { timedScope } from "./run-abort-scope.ts"
+import { runStamp } from "./run-model-io.ts"
 import type { HookMessageEvent } from "./agent-hook-registry.ts"
 import type { Accepted, captureLifecycle } from "./run-lifecycle-wave.ts"
 import type { LifecycleAdmission } from "./run-admission-payload.ts"
@@ -17,7 +18,7 @@ export function performLifecycleAdmission(
   awaitForegroundTeardown?: boolean,
 ): Accepted | Promise<Accepted> {
   return effectReceipt("admitWave", registration, effect, signal, override, awaitForegroundTeardown,
-    performWire, { timedScope })
+    performWire, { timedScope, runStamp })
 }
 
 type EndPort = {

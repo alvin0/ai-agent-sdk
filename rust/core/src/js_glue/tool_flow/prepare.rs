@@ -253,16 +253,25 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
     };
     let result = js.record_static(&[("error", detail), ("additionalContext", extra)])?;
     if !cancel {
-        // int32y tool-arguments.ts:48
-        match js.opt_call_labeled(&get("tool")?, ("meta", "tool.meta"), &[js.undefined(), get("args")?]) {
-            Ok(meta) => match reply::authored(js, &host, &meta, None) {
-                Ok(_) => js.extend(&result, &[("meta", meta)])?,
-                Err(error) => reply::unshared(js, (&host, &result), meta, error)?,
-            },
-            Err(error) => {
-                js.caught(error)?;
-            }
-        }
+        failure_metadata(js, &host, (&get("tool")?, get("args")?), &result)?;
     }
     Ok(result)
+}
+
+pub(super) fn failure_metadata<J: Js>(
+    js: J,
+    host: &J::Value,
+    (tool, args): (&J::Value, J::Value),
+    result: &J::Value,
+) -> JsResult<J, ()> {
+    match js.opt_call_labeled(tool, ("meta", "tool.meta"), &[js.undefined(), args]) {
+        Ok(meta) => match reply::authored(js, host, &meta, None) {
+            Ok(_) => js.extend(result, &[("meta", meta)])?,
+            Err(error) => reply::unshared(js, (host, result), meta, error)?,
+        },
+        Err(error) => {
+            js.caught(error)?;
+        }
+    }
+    Ok(())
 }

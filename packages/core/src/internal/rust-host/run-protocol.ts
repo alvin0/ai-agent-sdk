@@ -13,7 +13,6 @@ import type { ToolErrorDisposition } from '../../agent/tool/errors.ts'
 import type { UserInputReceipt } from './run-user-input-effect.ts'
 import type { ToolExecutionResult } from '../../agent/tool/definition.ts'
 import type { ToolErrorModelInput } from '../../agent/tool/errors.ts'
-import type { AroundEffect, AroundReceipt } from './run-tool-around.ts'
 import type { LifecycleAdmission } from './run-lifecycle-admission.ts'
 import type { Wave, Accepted as LifecycleReceipt } from './run-lifecycle-wave.ts'
 import type { Review } from './run-tool-after.ts'
@@ -26,6 +25,7 @@ import type { ModelStage } from './run-model-input.ts'
 import type { ToolDeadline } from './run-tool-deadline.ts'
 import type { PolicyEffect, PolicyReceipt } from './run-tool-policy.ts'
 import type { ModelClosed, ModelCompletion } from './run-engine-model.ts'
+type Fault = RequestErrorContext['failure']
 export type Effect =
   | ({ kind: 'memoryStore' } & MemoryStoreRequest)
   | { kind: 'lifecycleAdmission'; id: number; request: LifecycleAdmission; runId: string; conversationId: string; turn?: number; step?: number }
@@ -41,26 +41,29 @@ export type Effect =
   | { kind: 'dispatchModel'; id: number; request: number }
   | { kind: 'pull'; id: number }
   | { kind: 'validateOutput'; id: number; text: string }
+  | { kind: 'finalPrompt'; id: number; text: string; reason: unknown }
+  | { kind: 'finalConfirmed'; id: number }
   | { kind: 'closeModel'; id: number; abortMessage: string; failure: RequestErrorContext['failure'] }
   | { kind: 'prepareTool'; id: number; slot: number; tool: number; call: ToolCallRequest; turn: number; step: number; pipeline?: ToolDeadline; exclusiveProgram?: true }
   | { kind: 'toolPolicy'; id: number; slot: number; actions: PolicyEffect[] }
-  | { kind: 'toolAfter'; id: number; slot: number; args: number; policies: number[]; result: ToolExecutionResult; hook?: Wave }
+  | { kind: 'toolAfter'; id: number; slot: number; args: number; policies: number[]; result: ToolExecutionResult; hook?: Wave; cut?: true }
   | { kind: 'userInput'; id: number; slot: number; request: UserInputRequest; timeoutMs?: number }
+  | { kind: 'userInputWait'; id: number; slot: number }
   | { kind: 'renderToolError'; id: number; failure: ToolErrorModelInput }
   | { kind: 'spillToolOutput'; id: number; request: { text: string; callId: string; toolName: string } }
   | { kind: 'toolPolicyAbort'; id: number; code: 'TOOL_ABORTED'; slot: number; message: string }
   | { kind: 'checkpointTool'; id: number; slot: number; args: number; call: ToolCallRequest }
-  | { kind: 'startTool'; id: number; retain?: boolean; settle?: number[]; slot: number; args: number; step: number; turn: number; deadline?: ToolDeadline; around?: { action: AroundEffect; fresh: boolean }; action: import('./host-executor.ts').WireAction<'around' | 'launch', [ProgramAttachment?], StartedReceipt> }
-  | { kind: 'continueAround'; id: number; actions: AroundEffect[] }
-  | { kind: 'settleTools'; id: number; slots: number[] }
+  | { kind: 'startTool'; id: number; retain?: boolean; settle?: number[]; slot: number; args: number; step: number; turn: number; deadline?: ToolDeadline; around?: number[]; action: import('./host-executor.ts').WireAction<'around' | 'launch', [ProgramAttachment?], StartedReceipt> }
+  | { kind: 'settleTools'; id: number; slots: number[]; cut?: true }
   | { kind: 'beforeStep'; id: number; stage?: ModelStage; turn: number; step: number; workStep: number; messages: Message[] }
   | { kind: 'requestError'; id: number; turn: number; step: number; consecutiveFailures: number; retries: number; failure: RequestErrorContext['failure'] }
   | { kind: 'terminalRecovery'; id: number; context: Parameters<NonNullable<TurnHooks['onTerminalRecovery']>>[0] }
   | { kind: 'terminalHook'; id: number; hook: 'beforeCompletion' | 'onTurnEnd'; canContinue: boolean }
   | { kind: 'afterToolBatch'; id: number; invoke: boolean; hook?: Wave; calls: Parameters<NonNullable<TurnHooks['afterToolBatch']>>[0] }
+  | { kind: 'listen'; id: number }
   | { kind: 'executeTool'; id: number; slot: number; tool: number; call: ToolCallRequest; step: number; turn: number }
   | { kind: 'execute'; id: number; call: ToolCallRequest; step: number; turn: number }
-export type Control = Extract<Effect, { kind: 'memoryStore' | 'lifecycleAdmission' | 'prepareToolSources' | 'captureModelCatalog' | 'resolveProgramContexts' | 'resolveContext' | 'validateOutput' | 'prepareTool' | 'toolPolicy' | 'toolAfter' | 'toolPolicyAbort' | 'startTool' | 'continueAround' | 'settleTools' | 'terminalRecovery' | 'executeTool' | 'execute' }>
+export type Control = Extract<Effect, { kind: 'memoryStore' | 'lifecycleAdmission' | 'prepareToolSources' | 'captureModelCatalog' | 'resolveProgramContexts' | 'resolveContext' | 'validateOutput' | 'finalPrompt' | 'finalConfirmed' | 'prepareTool' | 'toolPolicy' | 'toolAfter' | 'userInput' | 'toolPolicyAbort' | 'startTool' | 'settleTools' | 'terminalRecovery' | 'executeTool' | 'execute' }>
 export type Completion =
   | MemoryStoreCompletion | ModelCompletion | ModelClosed
   | { kind: 'toolSourcesPrepared'; id: number; snapshot: { tools: ReturnType<typeof toolRegistrations>; references: ToolSourceRunSnapshot['references']; requestLimit?: ReturnType<typeof modelRequestLimit> } }
@@ -70,21 +73,24 @@ export type Completion =
   | { kind: 'contextResolved'; id: number; reply: ContextSectionReply }
   | { kind: 'maintenanceComplete'; id: number; failed: boolean }
   | { kind: 'outputValidated'; id: number; valid: boolean }
+  | { kind: 'finalPrompted'; id: number; message?: unknown }
+  | { kind: 'finalConfirmed'; id: number; confirmed: boolean }
   | { kind: 'checkpointModel'; id: number; failure?: string }
-  | { kind: 'toolDeadline'; id: number }
+  | { kind: 'toolDeadline'; id: number; unheard?: true }
   | { kind: 'toolPrepared'; id: number; preparation: ToolPreparation }
   | { kind: 'toolPolicy'; id: number; receipts: PolicyReceipt[] }
   | { kind: 'toolAfter'; id: number; review: Review; hook?: LifecycleReceipt }
+  | { kind: 'userInputOpened'; id: number }
   | { kind: 'userInputSettled'; id: number; answer: UserInputReceipt }
   | { kind: 'toolErrorRendered'; id: number; text?: string | undefined }
   | { kind: 'toolOutputSpilled'; id: number; record?: { noticeBytes: string; retrieval: string | null; locator: string | null; bytes: number | null } | undefined }
   | { kind: 'toolCheckpoint'; id: number; failure?: string }
   | { kind: 'toolStarted'; id: number }
   | { kind: 'lifecycleAdmission'; id: number; reply: LifecycleReceipt }
-  | { kind: 'aroundReceived'; id: number; receipts: AroundReceipt[] }
   | { kind: 'stepDecision'; id: number; decision: StepDecision | null; events: AgentMaintenanceEvent[] }
-  | { kind: 'retryDecision'; id: number; decision: 'retry' | 'fail'; events: AgentMaintenanceEvent[] }
+  | { kind: 'retryDecision'; id: number; decision: 'retry' | 'fail'; events: AgentMaintenanceEvent[]; failure?: Fault }
   | { kind: 'hookComplete'; id: number; hook?: LifecycleReceipt }
+  | { kind: 'listened'; id: number }
   | { kind: 'terminalRecovered'; id: number; formatted: string | null }
   | { kind: 'terminalDecision'; id: number; decision: TurnEndDecision | null }
   | { kind: 'toolsSettled'; id: number; results: ToolSettlement[] }

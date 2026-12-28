@@ -37,6 +37,9 @@ impl AgentRun {
             .program_budget_remaining()
             .map(|available| available.saturating_sub(u32::from(!registration.budget_exempt)));
         let call = self.scheduled_call_id(slot)?;
+        let place = (self.config.turn, self.steps);
+        let asks = self.deep.as_ref().and(self.config.user_input);
+        let asks = asks.map(|policy| super::Asks { policy, place });
         let Some(programs) = self.programs.as_mut() else {
             return Err(Fault::CompletionOrder);
         };
@@ -53,8 +56,20 @@ impl AgentRun {
                 remaining,
                 max_result_bytes: self.config.max_tool_result_bytes,
                 calls: self.ledger.tool_cap(),
+                asks,
             },
         )
+    }
+
+    /// A nested call waits for no person any more.
+    pub(in crate::run_engine) fn hear_answer(&mut self, answered: &super::Answered) {
+        self.count_wait(&answered.ended);
+        if let Some(run) = &mut self.deep {
+            if answered.heard() {
+                run.answered_clarification();
+            }
+            run.left |= answered.left;
+        }
     }
 
     /// Settle the programs that ended. The run ends if this returns false.
@@ -71,30 +86,29 @@ impl AgentRun {
                 .as_mut()
                 .ok_or(Fault::CompletionOrder)?
                 .finish(result.slot)?;
-            let Some(super::work::Summary {
+            let Some(summary) = counts else {
+                continue;
+            };
+            let super::work::Summary {
                 started,
-                dispatched,
                 charged,
                 conclusion,
                 fatal,
-            }) = counts
-            else {
-                continue;
-            };
+                stop,
+                open,
+            } = summary;
+            self.left_child = open;
             if !self.ledger.start_tools(started) {
                 return Ok(false);
             }
-            self.tool_calls = self.tool_calls.checked_add(dispatched).ok_or(Fault::IdExhausted)?;
+            self.tool_calls = self.tool_calls.checked_add(charged).ok_or(Fault::IdExhausted)?;
             self.charge_program_tools(charged)?;
             if let Some(thrown) = fatal {
                 result.outcome = ToolSettlementOutcome::Fault(thrown);
-                continue;
-            }
-            if let ToolSettlementOutcome::Result { result } = &mut result.outcome
-                && let Some(name) = conclusion.filter(|_| result.error.is_none())
-            {
-                result.concludes_turn = true;
-                self.tool_conclusion.get_or_insert(name);
+            } else if let Some(message) = stop {
+                result.outcome = ToolSettlementOutcome::Stopped(message);
+            } else {
+                self.tool_conclusion = conclusion;
             }
         }
         Ok(true)

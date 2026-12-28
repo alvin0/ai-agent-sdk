@@ -25,18 +25,21 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     if js.text(&backend).as_deref() == Some("native") {
         return js.construct(&binding, &[]);
     }
-    let store = js.object()?;
+    let data = js.array(&[binding, js.object()?])?;
     let state = js.object()?;
-    let scoped = Scoped { js, binding, store };
-    for (name, arity) in METHODS {
-        let scoped = scoped.clone();
-        let method = js.function(move |args| scoped.call(name, args.get(..arity).unwrap_or_default()))?;
-        js.set(&state, name, &method)?;
+    for (index, (name, arity)) in METHODS.into_iter().enumerate() {
+        let method = js.shared(("pressure-state", index), || {
+            js.function(move |[data, a, b]| {
+                let [binding, store] = js.read_slots(&data, ["0", "1"])?;
+                Scoped { js, binding, store }.call(name, [a, b].get(..arity).unwrap_or_default())
+            })
+        })?;
+        let call = js.bind_private(&method, &[js.undefined(), data.clone()])?;
+        js.set(&state, name, &call)?;
     }
     Ok(state)
 }
 
-#[derive(Clone)]
 struct Scoped<J: Js> {
     js: J,
     binding: J::Value,

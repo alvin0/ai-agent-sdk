@@ -1,7 +1,6 @@
 //! Keep accepted worker admissions and dependency readiness in the team handle.
 mod followup;
 mod settlement;
-pub(super) use followup::Followup;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -100,8 +99,21 @@ impl ManagedQueue {
             .is_some_and(|worker| worker.status == Status::Pending && !worker.reserved)
     }
 
+    /// Whether nothing but its setup keeps the worker from its first run.
+    pub(super) fn starts_now(&self, id: WorkerId) -> bool {
+        !self.queued(id) || self.ready_queued.iter().take(self.free()).any(|&next| next == id)
+    }
+
+    /// Whether the worker waits for the result of another one.
+    pub(super) fn held(&self, id: WorkerId) -> bool {
+        self.workers
+            .get(&id)
+            .is_some_and(|worker| !worker.depends_on.is_empty())
+    }
+
+    /// The workers that have a slot. One that waits for another worker has it already.
     pub(super) fn observed_capacity(&self) -> (usize, usize) {
-        (self.running, self.active_limit)
+        (self.running + self.reserved, self.active_limit)
     }
 
     pub(super) fn new(active_limit: usize, queue_limit: usize) -> Result<Self, Fault> {
@@ -160,18 +172,24 @@ impl ManagedQueue {
         })
     }
 
-    pub(super) fn plan_ready_batch(&self, names: &[&str]) -> Result<Vec<AdmissionPlan>, Fault> {
+    /// Whether this many workers fit into the free slots and the queue.
+    pub(super) fn check_batch(&self, requested: usize) -> Result<(), Fault> {
         let queued = self.pending - self.reserved;
         let free = self.free();
-        if names.len().saturating_add(queued) > free.saturating_add(self.queue_limit) {
+        if requested.saturating_add(queued) > free.saturating_add(self.queue_limit) {
             return Err(Fault::BatchCapacity {
                 free,
                 queued,
                 active_limit: self.active_limit,
                 queue_limit: self.queue_limit,
-                requested: names.len(),
+                requested,
             });
         }
+        Ok(())
+    }
+
+    pub(super) fn plan_ready_batch(&self, names: &[&str]) -> Result<Vec<AdmissionPlan>, Fault> {
+        self.check_batch(names.len())?;
         let count = u32::try_from(names.len()).map_err(|_| Fault::IdExhausted)?;
         self.next_worker.checked_add(count).ok_or(Fault::IdExhausted)?;
         let mut seen = BTreeSet::new();

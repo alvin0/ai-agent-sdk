@@ -1,5 +1,4 @@
 //! Expose the program work owned by the active agent session.
-mod question;
 use super::{AgentSessionEngine, JsonSession, TeamMemberSession, error};
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
@@ -13,9 +12,10 @@ impl AgentSessionEngine {
     pub fn start_program_child(&mut self, id: u32, input: &str, stamp: Option<String>) -> Result<String, JsError> {
         self.0
             .as_mut()
-            .map_or_else(JsonSession::closed_program_child, |session| {
-                session.start_program_child(id, input, stamp.as_deref())
-            })
+            .map_or_else(
+                || JsonSession::closed_program_child(None),
+                |session| session.start_program_child(id, input, stamp.as_deref()),
+            )
             .map_err(error)
     }
 
@@ -23,9 +23,10 @@ impl AgentSessionEngine {
     pub fn resume_program_child(&mut self, id: u32, input: &str, stamp: Option<String>) -> Result<String, JsError> {
         self.0
             .as_mut()
-            .map_or_else(JsonSession::closed_program_child, |session| {
-                session.resume_program_child(id, input, stamp.as_deref())
-            })
+            .map_or_else(
+                || JsonSession::closed_program_child(Some(input)),
+                |session| session.resume_program_child(id, input, stamp.as_deref()),
+            )
             .map_err(error)
     }
 

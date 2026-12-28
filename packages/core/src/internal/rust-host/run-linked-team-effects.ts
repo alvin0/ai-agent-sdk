@@ -1,3 +1,4 @@
+import { runStamp } from "./run-engine-model.ts"
 import { finishPeerWake, finishPeerSend } from "./run-team-ports.ts"
 import { peerHost } from "./run-peer-promises.ts"
 import { teamError } from "./run-team-error.ts"
@@ -19,7 +20,7 @@ let callbacks: ReturnType<typeof callbackHost> | undefined
 export function linkedTeamEffects(engine: LinkedTeamEngine, publish: (event: AgentTeamEvent) => void,
   settings: { teamId: string; disposeTimeoutMs?: number | undefined }) {
   const host = { ...(callbacks ??= callbackHost()), ...peerHost(), peerBindings, detachedPeer, finishPeerWake,
-    finishPeerSend, workerCallScope, teamError, waitForHost, sentMessage, deepFreeze, messageOf }
+    finishPeerSend, runStamp, workerCallScope, teamError, waitForHost, sentMessage, deepFreeze, messageOf }
   return requireRustRuntime().coreJsGlue("sessionSetup", ["peers", host, engine, publish, settings]) as
     Pick<ReturnType<typeof peerBindings>, "linkAgent" | "attach" | "detach"> & {
       send(start: LinkedStart, signal?: AbortSignal): Promise<SendAgentMessageResult>

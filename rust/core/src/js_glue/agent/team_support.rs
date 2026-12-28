@@ -1,5 +1,6 @@
 mod response;
 pub(in crate::js_glue) use response::failure as response_failure;
+pub(in crate::js_glue) use response::record_wake;
 
 use super::{Js, JsResult, team_wake_state::Wake};
 

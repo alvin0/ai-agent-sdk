@@ -2,7 +2,7 @@
 use crate::{
     mode::user_input,
     provider_http::policy::js_trim,
-    run_engine::{ToolCall, thrown::Thrown},
+    run_engine::{ToolCall, arguments, protocol::ToolFailure, thrown::Thrown},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -137,12 +137,29 @@ pub(in crate::run_engine) enum Fault {
 }
 
 impl Request {
-    pub(in crate::run_engine) fn admit(call: &ToolCall, (turn, step): (u32, u32)) -> Result<Self, String> {
-        let input: Value = crate::run_engine::wire::decode(&call.raw_arguments).map_err(|error| error.to_string())?;
-        Self::from_args(call.call_id.clone(), (turn, step), &input)
+    pub(super) fn questions(&self) -> &impl Serialize {
+        &self.questions
     }
 
-    pub(super) fn from_args(call_id: String, (turn, step): (u32, u32), input: &Value) -> Result<Self, String> {
+    /// The call and how many questions it asks.
+    pub(in crate::run_engine) fn observation_identity(&self) -> (&str, usize) {
+        (&self.call_id.0, self.questions.len())
+    }
+
+    pub(in crate::run_engine) fn admit(call: &ToolCall, (turn, step): (u32, u32)) -> Result<Self, ToolFailure> {
+        let input = arguments::read(&call.raw_arguments)?;
+        Self::from_args(call.call_id.clone(), (turn, step), &input).map_err(|message| ToolFailure {
+            extra: Default::default(),
+            code: "INVALID_ARGUMENTS".into(),
+            message: format!("invalid arguments: {message}"),
+        })
+    }
+
+    pub(in crate::run_engine) fn from_args(
+        call_id: String,
+        (turn, step): (u32, u32),
+        input: &Value,
+    ) -> Result<Self, String> {
         if !input.is_object() {
             return Err("request_user_input arguments must be an object".into());
         }
@@ -282,7 +299,7 @@ mod tests {
             ] })
             .to_string(),
         };
-        let request = Request::admit(&call, (1, 3))?;
+        let request = Request::admit(&call, (1, 3)).map_err(|failure| failure.message)?;
         let other = Answer::Unanswered {
             request_id: RequestId("different".into()),
         };

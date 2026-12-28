@@ -7,12 +7,7 @@ impl<J: Js> Wake<J> {
             "pending" => Ok(js.boolean(self.wake()?.pending()?)),
             "requested" => self.wake()?.requested(),
             "waitForStart" => self.wait_start(),
-            "waitForIdle" => promise(js, |scope| async move {
-                scope
-                    .wait_result(js.call(&self.member("session")?, "whenIdle", &[self.get("signal")?]))
-                    .await?;
-                Ok(js.undefined())
-            }),
+            "waitForIdle" => js.call(&self.member("session")?, "whenIdle", &[self.get("signal")?]),
             "held" => Ok(js.boolean(!js.is_undefined(&self.member("pendingStart")?))),
             "answered" => self.helper("answeredWake", &[self.get("member")?]),
             "recordAnswered" => {

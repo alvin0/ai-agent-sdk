@@ -2,18 +2,18 @@
 use super::{
     Event as HookEvent,
     admission::{Admission, Delivery, Fault as AdmissionFault, Request},
-    dispatch::{Registry, Reply, Wave},
+    dispatch::{Background, Registry, Reply, Wave},
     prompts::{Inspections, StoredPrompt},
+    session::End,
 };
-use crate::{
-    model::{ContentBlock, ExtraFields},
-    run_engine::{
-        AgentRun, Effect, Event, Fault, HistoryEvent, ModelFailure, Phase, Reason, Step, StepDecision,
-        protocol::HistoryTarget, request_projection::InitialProjection, trace::message_id,
-    },
+use crate::run_engine::{
+    AgentRun, Effect, Event, Fault, HistoryEvent, Phase, Step, StepDecision, observation::hooks::Hook,
+    protocol::HistoryTarget, request_projection::InitialProjection, trace::message_id,
 };
-use serde_json::{Value, json};
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+};
 
 pub(in crate::run_engine) struct Run {
     pub(in crate::run_engine) worker: Option<super::session::Worker>,
@@ -23,31 +23,93 @@ pub(in crate::run_engine) struct Run {
     pub(super) conversation_id: String,
     pub(super) stop_continuations: u8,
     pub(super) worker_stop_step: Option<u32>,
+    /// The turn and the step that began last.
+    pub(in crate::run_engine) begun: Option<(u32, u32)>,
+    /// The run has no session of its own, so its caller ends the lifecycle.
+    pub(in crate::run_engine) standalone: bool,
+    /// The session closes behind this run.
+    pub(in crate::run_engine) once: bool,
+    /// Why the session ended with this run.
+    pub(in crate::run_engine) closed: Option<End>,
+    /// The Stop hooks had their word about the answer of this step.
+    pub(in crate::run_engine) asked_stop: bool,
+    /// The reminders that the hooks know.
+    pub(super) reminded: HashSet<String>,
     pub(super) notices: VecDeque<super::notice::Notice>,
     pub(super) compact: Vec<(Delivery, Option<String>)>,
     pub(super) result_wave: Option<Wave>,
+    /// What a hook said that stops the run at the end of the tool batch.
+    pub(super) stopped: Option<String>,
+    pub(in crate::run_engine) inbox: Inbox,
+}
+
+/// The turn and the step, if there are any.
+type Place = (Option<u32>, Option<u32>);
+
+/// What hooks said that the next request did not carry yet. It outlives the run.
+#[derive(Default)]
+pub(in crate::run_engine) struct Inbox {
+    pub(in crate::run_engine) context: Vec<String>,
+    /// The answers of background hooks, with the place in the run where they came.
+    held: Vec<(Background, Place)>,
+}
+
+impl Inbox {
+    pub(in crate::run_engine) fn hold(&mut self, batch: Background, position: Place) {
+        self.held.push((batch, position));
+    }
 }
 
 pub(in crate::run_engine) enum Next {
     Begin,
-    Dispatch,
     Project {
         initial: InitialProjection,
         decision: Option<StepDecision>,
     },
 }
 
+#[derive(Clone, Copy)]
+enum Inspection {
+    BeforeHook,
+    AfterHook,
+    Projection,
+}
+
 pub(in crate::run_engine) struct Pending {
-    next: Next,
+    inspection: Inspection,
+    pub(super) next: Next,
     row: StoredPrompt,
     waiting: VecDeque<StoredPrompt>,
-    wave: Wave,
+    pub(super) wave: Wave,
+}
+
+impl Pending {
+    pub(in crate::run_engine) const fn projecting(&self) -> bool {
+        matches!(self.inspection, Inspection::Projection)
+    }
 }
 
 impl Run {
+    /// The run ends before its first turn. No hook hears of a turn.
+    pub(in crate::run_engine) fn leave_unstarted(&mut self) {
+        self.begun = None;
+        self.notices.clear();
+    }
+
+    /// The hook of this event did not run, and what follows it does not either.
+    pub(super) fn recall(&mut self, event: super::Event) {
+        self.notices.clear();
+        match event {
+            super::Event::SessionEnd => self.closed = None,
+            super::Event::SubagentStop => self.worker_stop_step = None,
+            _ => {}
+        }
+    }
+
     pub(in crate::run_engine) fn new(
         registry: Arc<Registry>,
         inspected: Inspections,
+        inbox: Inbox,
         (run_id, conversation_id): (&str, &str),
     ) -> Self {
         Self {
@@ -58,34 +120,92 @@ impl Run {
             conversation_id: conversation_id.into(),
             stop_continuations: 0,
             worker_stop_step: None,
+            begun: None,
+            standalone: false,
+            once: false,
+            closed: None,
+            asked_stop: false,
+            reminded: HashSet::new(),
             notices: VecDeque::new(),
             compact: Vec::new(),
             result_wave: None,
+            stopped: None,
+            inbox,
         }
     }
 }
 
 impl AgentRun {
+    /// Keep what background hooks answered until the next request.
+    pub(in crate::run_engine) fn hold_background(&mut self, batch: Background) {
+        let position = (Some(self.config.turn), Some(self.steps));
+        if let Some(run) = self.lifecycle.as_mut() {
+            run.inbox.hold(batch, position);
+        }
+    }
+
+    /// Collect the text that hooks add to the next request.
+    pub(in crate::run_engine) fn take_lifecycle_context(&mut self, step: &mut Step) -> Result<Vec<String>, Fault> {
+        let Some(run) = self.lifecycle.as_mut() else {
+            return Ok(Vec::new());
+        };
+        let held = std::mem::take(&mut run.inbox.held);
+        let (registry, run_id) = (Arc::clone(&run.registry), run.run_id.clone());
+        let conversation_id = run.conversation_id.clone();
+        for (batch, position) in held {
+            let mut delivery = Delivery::default();
+            registry
+                .deliver(batch, &mut delivery)
+                .map_err(|_| Fault::CompletionOrder)?;
+            delivery.conversation_id.clone_from(&conversation_id);
+            step.events.extend(accept_delivery(self, delivery, &run_id, position));
+        }
+        Ok(self
+            .lifecycle
+            .as_mut()
+            .map(|run| std::mem::take(&mut run.inbox.context))
+            .unwrap_or_default())
+    }
+
     pub(in crate::run_engine) fn inspect_lifecycle_prompts(
         &mut self,
         step: &mut Step,
         next: Next,
     ) -> Result<(), Fault> {
+        let inspection = match next {
+            Next::Begin => Inspection::BeforeHook,
+            Next::Project { .. } => Inspection::AfterHook,
+        };
+        self.inspect_prompts(step, next, inspection)
+    }
+
+    fn inspect_prompts(&mut self, step: &mut Step, next: Next, inspection: Inspection) -> Result<(), Fault> {
         let waiting = self.lifecycle.as_ref().and_then(|run| {
             let wave = run.registry.wave(HookEvent::UserPromptSubmit, None)?;
-            Some((wave, run.inspected.pending(&self.history)))
+            let mut waiting = run.inspected.pending(&self.history);
+            if self.reviews_once(&next) && self.steps <= 1 {
+                let fresh = step.injected.as_ref().map_or(0, ExactSizeIterator::len);
+                let known = self.history.len().saturating_sub(fresh);
+                waiting.retain(|row| row.row < known);
+            }
+            Some((wave, waiting))
         });
         if let Some((wave, waiting)) = waiting {
-            return self.begin_prompt_wave(step, next, (wave, waiting));
+            return self.begin_prompt_wave(step, next, (wave, waiting, inspection));
         }
         self.after_prompt_wave(step, next)
+    }
+
+    /// Before the hook of the application the hooks review only the prompts that are there already.
+    fn reviews_once(&self, next: &Next) -> bool {
+        matches!(next, Next::Begin) && self.config.hooks.needs_before_step()
     }
 
     fn begin_prompt_wave(
         &mut self,
         step: &mut Step,
         next: Next,
-        (wave, mut waiting): (Wave, VecDeque<StoredPrompt>),
+        (wave, mut waiting, inspection): (Wave, VecDeque<StoredPrompt>, Inspection),
     ) -> Result<(), Fault> {
         let Some(row) = waiting.pop_front() else {
             return self.after_prompt_wave(step, next);
@@ -103,6 +223,7 @@ impl AgentRun {
             step: Some(self.steps),
         });
         self.phase = Phase::InspectPrompt(Box::new(Pending {
+            inspection,
             next,
             row,
             waiting,
@@ -113,7 +234,7 @@ impl AgentRun {
 
     fn after_prompt_wave(&mut self, step: &mut Step, next: Next) -> Result<(), Fault> {
         match next {
-            Next::Begin | Next::Dispatch => self.dispatch_before_step(step),
+            Next::Begin => self.dispatch_before_step(step),
             Next::Project { initial, decision } => self.finish_before_step(step, initial, decision),
         }
     }
@@ -123,6 +244,7 @@ impl AgentRun {
             return Err(Fault::CompletionKind);
         };
         let Pending {
+            inspection,
             next,
             mut row,
             waiting,
@@ -144,8 +266,11 @@ impl AgentRun {
             Ok(true) => self.apply_prompt_rewrite(step, &mut row, &run_id)?,
             Ok(false) => {}
             Err(AdmissionFault::PromptBlocked(message)) => {
-                let failure = ModelFailure::local("LIFECYCLE_HOOK_STOP", message);
-                self.finish(step, Reason::Error { failure });
+                // The hook of the step counts when it starts the request.
+                if !matches!(next, Next::Project { .. }) {
+                    self.imply_hook(Hook::BeforeStep);
+                }
+                self.stop_inside_hook(step, message);
                 return Ok(());
             }
             Err(AdmissionFault::Lifecycle(_) | AdmissionFault::Registry(_) | AdmissionFault::ReceiptOrder) => {
@@ -155,14 +280,15 @@ impl AgentRun {
         let run = self.lifecycle.as_mut().ok_or(Fault::CompletionOrder)?;
         run.inspected.checked(&row);
         if waiting.is_empty() {
-            let next = if matches!(next, Next::Begin) && !self.config.hooks.needs_before_step() {
-                Next::Dispatch
-            } else {
-                next
+            // Session steering during request projection belongs to the next request.
+            return match inspection {
+                Inspection::BeforeHook if self.reviews_once(&next) => self.after_prompt_wave(step, next),
+                Inspection::BeforeHook => self.inspect_prompts(step, next, Inspection::AfterHook),
+                Inspection::AfterHook => self.inspect_prompts(step, next, Inspection::Projection),
+                Inspection::Projection => self.after_prompt_wave(step, next),
             };
-            return self.inspect_lifecycle_prompts(step, next);
         }
-        self.begin_prompt_wave(step, next, (wave, waiting))
+        self.begin_prompt_wave(step, next, (wave, waiting, inspection))
     }
 
     fn apply_prompt_rewrite(&mut self, step: &mut Step, row: &mut StoredPrompt, run_id: &str) -> Result<(), Fault> {
@@ -199,17 +325,9 @@ pub(in crate::run_engine) fn accept_delivery(
     run_id: &str,
     (turn, step): (Option<u32>, Option<u32>),
 ) -> Vec<Event> {
-    run.hook_operations.record_successes(delivery.successes);
-    for _ in &delivery.failures {
-        run.hook_operations.record(crate::run_engine::report::Status::Error);
-    }
-    for text in std::mem::take(&mut delivery.additional_context) {
-        let block = ContentBlock {
-            kind: "text".into(),
-            fields: ExtraFields::from_iter([("text".into(), Value::String(text))]),
-        };
-        let message = run.message("user", vec![block], json!({"kind":"app","producer":"lifecycle-hooks"}));
-        run.lifecycle_context.push(message);
+    run.account_hooks(std::mem::take(&mut delivery.handled));
+    if let Some(lifecycle) = run.lifecycle.as_mut() {
+        lifecycle.inbox.context.append(&mut delivery.additional_context);
     }
     delivery
         .system_messages

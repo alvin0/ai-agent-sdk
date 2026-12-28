@@ -1,4 +1,5 @@
 //! Typed history capacity and publication. A queued item keeps its validated byte size.
+mod caller;
 pub(super) mod captured;
 pub(in crate::run_engine) mod cursor;
 mod fork;
@@ -74,6 +75,7 @@ pub(super) struct Pending {
 }
 
 pub(super) struct HistoryLog {
+    pub(super) caller: Option<u32>,
     limits: Limits,
     retention: Option<Box<images::Policy>>,
     entries: SurfaceStore<HistoryEvent>,
@@ -127,6 +129,7 @@ impl HistoryLog {
 
     pub(super) fn new(limits: LimitsInput) -> Result<Self, Fault> {
         Ok(Self {
+            caller: None,
             limits: Limits::try_from(limits)?,
             retention: None,
             entries: SurfaceStore::default(),
@@ -170,6 +173,11 @@ impl HistoryLog {
             }));
         }
         Ok(bytes)
+    }
+
+    /// The number of the entry that comes next, as messages of errors count it.
+    pub(super) fn next_entry(&self) -> usize {
+        self.entries.rows().len().saturating_add(1)
     }
 
     pub(super) fn stage_one(&self, event: HistoryEvent) -> Result<Pending, WireFault> {
@@ -251,6 +259,21 @@ impl HistoryLog {
         self.human_turns
             .saturating_add(u32::from(input.is_some_and(human_input)))
             .max(1)
+    }
+
+    /// The tool results that no reply and no input of a person has followed.
+    pub(super) fn recent_tool_results(&self) -> Vec<String> {
+        let mut recent = Vec::new();
+        for row in self.entries.rows().iter().rev() {
+            match &row.event {
+                HistoryEvent::Assistant { .. } => break,
+                HistoryEvent::User { message } if human_input(message) => break,
+                HistoryEvent::ToolResult { call_id, .. } => recent.push(call_id.clone()),
+                _ => {}
+            }
+        }
+        recent.reverse();
+        recent
     }
 
     pub(super) fn has_unanswered_input(&self) -> bool {

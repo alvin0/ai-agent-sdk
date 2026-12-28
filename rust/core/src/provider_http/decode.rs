@@ -25,7 +25,7 @@ pub(super) async fn json_response<H: Host>(
 ) -> Result<Value, Value> {
     let text = read_json_body(&session.request, &endpoint, response, signal).await?;
     let fallback = || format!("{} request to {} failed", session.request.display_name, endpoint.origin);
-    let parsed = serde_json::from_str::<Value>(&text).map_err(|_| {
+    let parsed = crate::js_json_utf16::from_host::<Value>(&text).map_err(|_| {
         let mut failure = error(
             "MALFORMED_RESPONSE",
             format!("{} response body is not valid JSON", session.request.display_name),
@@ -159,6 +159,9 @@ pub(super) async fn stream<H: Host>(
         .then(|| ResponseLog::new(&response.headers));
     let mut events =
         sse_response(session.host, response, limits, signal).map_err(|error| sse_failure(error, &failed))?;
+    if session.request.request_timeout_ms.is_some() {
+        events.use_session_deadline();
+    }
     session.response_log = log;
     let mut output = Output::new(session.request.display_name.clone(), signal, emit);
     if let Some(codec) = &session.request.codec {

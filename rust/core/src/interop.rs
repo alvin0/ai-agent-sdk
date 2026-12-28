@@ -57,6 +57,13 @@ pub struct MailboxBudget {
 }
 
 impl MailboxBudget {
+    pub(crate) fn limit(&self, error: MailboxLimit) -> f64 {
+        match error {
+            MailboxLimit::Bytes => self.max_bytes,
+            MailboxLimit::Messages => self.max_messages,
+        }
+    }
+
     #[must_use]
     pub fn new(max_messages: f64, max_bytes: f64, evict_oldest: bool) -> Self {
         Self {

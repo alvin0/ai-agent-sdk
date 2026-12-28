@@ -17,6 +17,7 @@ use std::{
 
 pub(in crate::run_engine) struct Journal {
     pub(in crate::run_engine) log: Box<HistoryLog>,
+    pub(in crate::run_engine) inspected: crate::run_engine::lifecycle_hooks::prompts::Inspections,
     prefix: Prefix,
 }
 
@@ -63,6 +64,7 @@ impl Journal {
     pub(in crate::run_engine) fn new(limits: LimitsInput) -> Result<Self, Fault> {
         Ok(Self {
             log: Box::new(HistoryLog::new(limits)?),
+            inspected: Default::default(),
             prefix: Prefix::default(),
         })
     }

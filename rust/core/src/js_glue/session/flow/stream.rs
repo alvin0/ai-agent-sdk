@@ -2,7 +2,7 @@ use super::drive::Ready;
 use super::{Flow, Js, JsResult};
 
 impl<J: Js> Flow<J> {
-    pub(super) fn stream(&self, d: &J::Value) -> JsResult<J> {
+    pub(super) fn stream(&self, d: &J::Value, observed: bool) -> JsResult<J> {
         let js = self.js;
         let owner = js.get_static(d, "owner")?;
         let config = js.get_static(d, "configuration")?;
@@ -42,6 +42,7 @@ impl<J: Js> Flow<J> {
                 sealing.clone(),
                 js.boolean(!js.is_undefined(&js.opt_get_static(&config, "prepareTools")?)),
                 track.clone(),
+                js.boolean(observed),
             ],
         )?;
         let tracker = js.opt_get_static(&config, "lifecycleTracker")?;
@@ -51,18 +52,29 @@ impl<J: Js> Flow<J> {
         if js.truthy(&track) {
             self.lifecycle_stream(d, tracker, (&id, &delivery))?;
         }
-        let stream = js.record_static(&[
-            ("events", events.clone()),
-            ("traceId", js.get_static(&ids, "traceId")?),
-            ("reportTraceId", js.get_static(&ids, "reportTraceId")?),
-            ("parentSpanId", js.get_static(&ids, "parentSpanId")?),
-            ("firstModel", js.get_static(&ids, "firstModel")?),
-            ("notify", js.get_static(&delivery, "notify")?),
-            ("sourceSnapshots", js.get_static(&delivery, "sourceSnapshots")?),
-            ("sealing", js.opt_get_static(&sealing, "signal")?),
-        ])?;
+        let stream = self.stream_slots(&events, &sealing, (&ids, &delivery))?;
+
         js.extend(d, &[("stream", stream), ("runId", id)])?;
         self.open_stream(d, &profile, (controller, delivery))
+    }
+    fn stream_slots(
+        &self,
+        events: &J::Value,
+        sealing: &J::Value,
+        (ids, delivery): (&J::Value, &J::Value),
+    ) -> JsResult<J> {
+        let js = self.js;
+        let mut stream = vec![
+            ("events", events.clone()),
+            ("sealing", js.opt_get_static(sealing, "signal")?),
+        ];
+        for key in ["traceId", "reportTraceId", "parentSpanId", "firstModel"] {
+            stream.push((key, js.get_static(ids, key)?));
+        }
+        for key in ["notify", "settled", "sourceSnapshots"] {
+            stream.push((key, js.get_static(delivery, key)?));
+        }
+        js.record_static(&stream)
     }
     fn stream_identity(&self, profile: &J::Value, owner: &J::Value) -> JsResult<J> {
         let js = self.js;
@@ -93,7 +105,7 @@ impl<J: Js> Flow<J> {
         let owner = js.get_static(d, "owner")?;
         let config = js.get_static(d, "configuration")?;
         if self.is(&js.get_static(&grant, "run")?, "tracker", "register")? {
-            let weak = js.new_instance("WeakRef", std::slice::from_ref(&owner))?;
+            let weak = crate::js_glue::engine_handles::session_reference(js, &owner)?;
             js.call_static(&tracker, "add", &[owner, weak.clone()])?;
             js.set_static(
                 &state,

@@ -4,6 +4,8 @@
 use super::{Fields, Module, quote};
 use std::collections::{BTreeMap, BTreeSet};
 enum Shape {
+    /// The host only says that it did the work.
+    Done,
     Value(&'static str),
     Optional(&'static str),
     Spread,
@@ -47,15 +49,25 @@ const OPERATIONS: &[Operation] = &[
     ),
     Operation(
         "execute",
-        &[("args", "number"), ("timeout?", "ToolDeadline")],
+        &[
+            ("args", "number"),
+            ("timeout?", "ToolDeadline"),
+            ("around?", "number[]"),
+        ],
         Wait::Possible,
         &EXECUTED,
     ),
     Operation(
-        "around",
-        &[("actions", "AroundEffect[]"), ("timeout?", "ToolDeadline")],
-        Wait::Possible,
-        &Reply("around", Shape::Value("receipts"), "AroundReceipt[]"),
+        "ask",
+        &[("request", "UserInputRequest"), ("timeoutMs?", "number")],
+        Wait::Sync,
+        &Reply("asked", Shape::Done, "void"),
+    ),
+    Operation(
+        "answer",
+        &[("waits?", "true")],
+        Wait::Approval,
+        &Reply("answered", Shape::Value("answer"), "object"),
     ),
     Operation(
         "review",
@@ -73,6 +85,7 @@ const OPERATIONS: &[Operation] = &[
 impl Reply {
     fn project(&self, value: &str) -> String {
         let detail = match self.1 {
+            Shape::Done => return format!("{{ kind: {} }}", quote(self.0)),
             Shape::Value(field) => format!("{field}: {value}"),
             Shape::Optional(field) => format!("...({value} === undefined ? {{}} : {{ {field}: {value} }})"),
             Shape::Spread => format!("...{value}"),
@@ -83,6 +96,7 @@ impl Reply {
         let tag = quote(self.0);
         let ty = self.2;
         match self.1 {
+            Shape::Done => format!("{{ kind: {tag} }}"),
             Shape::Value(field) => format!("{{ kind: {tag}; {field}: {ty} }}"),
             Shape::Optional(field) => format!("{{ kind: {tag}; {field}?: {ty} }}"),
             Shape::Spread => format!("({{ kind: {tag} }} & {ty})"),
@@ -99,7 +113,7 @@ pub(super) fn emit(m: &mut Module) {
     for (items, path) in [
         (&["ToolOutcome"][..], "./run-program-port.ts"),
         (&["ToolCallRequest"][..], "../../agent/tool/pipeline-contract.ts"),
-        (&["AroundEffect", "AroundReceipt"][..], "./run-tool-around.ts"),
+        (&["UserInputRequest"][..], "../../agent/mode/user-input.ts"),
         (&["ToolDeadline"][..], "./run-tool-deadline.ts"),
         (&["PolicyEffect", "PolicyReceipt"][..], "./run-tool-policy.ts"),
         (&["ToolPreparation"][..], "./run-engine-tools.ts"),
@@ -158,7 +172,12 @@ pub(super) fn emit(m: &mut Module) {
             .collect::<Vec<_>>()
             .join(", ");
         m.line(&format!("    case {}: {{", quote(name)));
-        m.line(&format!("      const value = host.{name}({args})"));
+        let bound = if matches!(reply.1, Shape::Done) {
+            ""
+        } else {
+            "const value = "
+        };
+        m.line(&format!("      {bound}host.{name}({args})"));
         if !matches!(wait, Wait::Sync) {
             m.line("      if (value instanceof Promise) {");
             let source = if matches!(wait, Wait::Approval) {

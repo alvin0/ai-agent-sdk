@@ -3,19 +3,13 @@
 use super::{Js, JsResult};
 
 pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let at = |k| js.get_static(args, k);
-    let registration = at("1")?;
-    let effect = at("2")?;
-    let signal = at("3")?;
-    let identity = at("4")?;
-    let teardown = at("5")?;
+    let [registration, effect, signal, identity, teardown, decoder, ports] =
+        js.read_slots(args, ["1", "2", "3", "4", "5", "6", "7"])?;
     let teardown = if js.is_undefined(&teardown) {
         js.boolean(false)
     } else {
         teardown
     };
-    let decoder = at("6")?;
-    let ports = at("7")?;
     let request = js.get_static(&effect, "request")?;
     let selected = js.object()?;
     let overridden = !js.is_undefined(&identity);
@@ -34,6 +28,10 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
     }
     let wave = js.get_static(&request, "wave")?;
     let payload = payload(js, &request, selected)?;
+    let approval = js.equal(
+        &js.get_static(&payload, "notificationType")?,
+        &js.string("approval-pending"),
+    );
     let parameters = js.record_static(&[
         ("wave", wave),
         ("payload", payload),
@@ -45,7 +43,7 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
             js.get_static(&registration, "completeBackground")?,
         ),
     ])?;
-    super::run(
+    let reply = super::run(
         js,
         &js.array(&[
             js.undefined(),
@@ -54,7 +52,12 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
             decoder,
             ports,
         ])?,
-    )
+    )?;
+    if !approval {
+        return Ok(reply);
+    }
+    // A synchronous notice must leave time for the reader to hear the permission message.
+    js.call_static(&js.global_value("Promise")?, "resolve", &[reply])
 }
 
 fn payload<J: Js>(j: J, request: &J::Value, out: J::Value) -> JsResult<J> {
@@ -70,7 +73,13 @@ fn payload<J: Js>(j: J, request: &J::Value, out: J::Value) -> JsResult<J> {
         }
         Some("stopFailure") => {
             field("reason")?;
-            assign("error", j.get_static(&j.get_static(&p, "reason")?, "failure")?)?;
+            let failure = j.get_static(&j.get_static(&p, "reason")?, "failure")?;
+            let error = if j.truthy(&j.get_static(&p, "uncoded")?) {
+                j.record_static(&[("message", j.get_static(&failure, "message")?)])?
+            } else {
+                failure
+            };
+            assign("error", error)?;
         }
         Some("stop") => {
             field("reason")?;

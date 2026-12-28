@@ -1,4 +1,17 @@
 use super::{Js, JsResult, Live, Scope, from_ref};
+use crate::js_glue::promise::turns::Turns;
+
+/// A message of the host starts a run of an idle worker. Messages that the host sends right after it
+/// join the same run, so the first request waits as long as it took the TypeScript loop to build one.
+const WAKE_TURNS: u32 = 36;
+
+async fn accept_more_mail<J: Js>(job: &Scope<J>) -> JsResult<J, ()> {
+    let turns = Turns::new();
+    for _ in 0..WAKE_TURNS {
+        turns.checkpoint(job).await?;
+    }
+    Ok(())
+}
 
 impl<J: Js> Live<J> {
     pub(super) fn effect_entry(&self, id: &J::Value) -> JsResult<J> {
@@ -20,7 +33,7 @@ impl<J: Js> Live<J> {
     ) -> JsResult<J> {
         let js = self.team.js;
         if js.is_undefined(&generation) {
-            generation = js.get_static(&self.host("queueBindings", &[])?, "firstGeneration")?;
+            generation = js.number(0.);
         }
         let previous = self.effect_entry(&id)?;
         if js.truthy(&previous) {
@@ -33,9 +46,19 @@ impl<J: Js> Live<J> {
                 ])?,
             )?;
         }
-        let entry = self.host("memberEntry", &[generation, previous, port, timeout, prepared])?;
-        self.method("memberEntries", "set", &[id, entry.clone()])?;
-        self.response_promise(&entry)
+        self.notify_change()?;
+        self.host(
+            "memberEntry",
+            &[
+                generation,
+                previous,
+                port,
+                timeout,
+                prepared,
+                self.get("memberEntries")?,
+                id,
+            ],
+        )
     }
     fn response_promise(&self, entry: &J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -69,6 +92,15 @@ impl<J: Js> Live<J> {
         }
         self.empty()
     }
+    async fn begin_wake(&self, job: &Scope<J>, id: &J::Value, signal: &J::Value) -> JsResult<J, ()> {
+        let name = self.name_of(id)?;
+        let hold = self.external_pending(&name)?;
+        if !self.team.js.is_undefined(&hold) {
+            job.wait_result(Ok(self.wait(hold, signal.clone())?)).await?;
+        }
+        self.wake_started(&name)?;
+        accept_more_mail(job).await
+    }
     async fn launch_effect(self, job: Scope<J>, id: J::Value, (entry, port): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.team.js;
         let [response, cancel, prior] = js.read_slots(&entry, ["response", "cancellation", "previous"])?;
@@ -97,10 +129,10 @@ impl<J: Js> Live<J> {
             let resolve = js.get_static(&response, "resolve")?;
             let signal = js.get_static(&active, "signal")?;
             if wake {
-                self.wake_started(&self.name_of(&id)?)?;
+                self.begin_wake(&job, &id, &signal).await?;
             }
             let pending = if ready {
-                self.drive(prepared, port, (signal.clone(), wake))
+                self.start_run(id.clone(), [prepared, port], (signal.clone(), wake))
             } else {
                 self.start_worker(id.clone(), port, (timeout, signal.clone(), wake))
             };
@@ -111,20 +143,59 @@ impl<J: Js> Live<J> {
             } else {
                 result?;
             }
-            js.invoke(&resolve, &response, &[js.undefined()])
+            let resolved = js.invoke(&resolve, &response, &[js.undefined()])?;
+            if wake {
+                self.after_idle(&job).await?;
+            }
+            Ok(resolved)
         }
         .await;
-        let settled = result.or_else(|e| js.call_static(&response, "reject", &[js.caught(e)?]));
+        let settled = result.or_else(|error| self.reject_launch((&id, &entry), &response, error));
         if let Some(scope) = scope {
             js.call_static(&scope, "dispose", &[])?;
         }
         self.forget_effect(&id, &entry)?;
         settled
     }
+    fn reject_launch(&self, key: (&J::Value, &J::Value), response: &J::Value, error: J::Error) -> JsResult<J> {
+        let js = self.team.js;
+        let cause = js.caught(error)?;
+        if let Err(error) = self.fail_start(key.0, key.1, &cause) {
+            js.caught(error)?;
+        }
+        js.call_static(response, "reject", &[cause])
+    }
+    fn fail_start(&self, id: &J::Value, entry: &J::Value, cause: &J::Value) -> JsResult<J> {
+        let js = self.team.js;
+        if self.terminal()? || !js.equal(&self.effect_entry(id)?, entry) {
+            return self.empty();
+        }
+        let generation = js.get_static(entry, "generation")?;
+        let message = self.host("messageOf", from_ref(cause))?;
+        self.method("team", "failStart", &[id.clone(), generation, message])
+    }
+    async fn after_idle(&self, job: &Scope<J>) -> JsResult<J, ()> {
+        let turns = Turns::new();
+        for _ in 0..16 {
+            turns.checkpoint(job).await?;
+        }
+        if !self.terminal()? {
+            self.method("team", "finishMail", &[self.team.js.array(&[])?])?;
+        }
+        Ok(())
+    }
     pub(super) fn cancel_effect(&self, args: &[J::Value]) -> JsResult<J> {
         let id = self.arg(args, 0);
         let reason = self.arg(args, 1);
-        self.task(move |s, job| s.drain_effects(job, id, reason))
+        let js = self.team.js;
+        let end = args.get(2).is_some_and(|flag| js.truthy(flag));
+        let target = id.clone();
+        let pending = self.task(move |s, job| s.drain_effects(job, id, reason))?;
+        if !end {
+            return Ok(pending);
+        }
+        let close = self.bind(&[target], Self::end_member)?;
+        js.call_static(&pending, "then", &[close])
     }
     async fn drain_effects(self, job: Scope<J>, id: J::Value, reason: J::Value) -> JsResult<J> {
         let js = self.team.js;

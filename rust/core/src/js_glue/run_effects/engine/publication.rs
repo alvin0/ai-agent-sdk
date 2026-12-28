@@ -2,7 +2,10 @@
 //! and interrupted model metadata is ready before taking the observation lease.
 use super::{Args, Js, JsResult, Run};
 use crate::js_glue::callback::member;
-use crate::{js_glue::iterable, run_engine::host_plan::receipt_scope};
+use crate::{
+    js_glue::{iterable, session::flow::failure},
+    run_engine::host_plan::receipt_scope,
+};
 impl<J: Js> Run<J> {
     pub(super) fn next_publication(&self) -> JsResult<J> {
         let j = self.js;
@@ -12,9 +15,24 @@ impl<J: Js> Run<J> {
         if !j.is_undefined(&get("modelToolSlots")?) {
             member(j, &effects, "projectProgramTools")?(&[get("modelToolSlots")?])?;
         }
-        member(j, &effects, "publishDetached")?(&[get("detachedAround")?])?;
+        if !j.is_undefined(&get("rootCorrelation")?) {
+            member(j, &effects, "bindRunLogger")?(&[get("rootCorrelation")?])?;
+        }
+        if !j.is_undefined(&get("hookFailures")?) {
+            member(j, &effects, "warnHooks")?(&[get("hookFailures")?])?;
+        }
         if !j.is_undefined(&get("admissionFailure")?) {
             let [message, code, report] = j.read_slots(&get("admissionFailure")?, ["message", "code", "report"])?;
+            let retained = j.get_static(&get("admissionFailure")?, "error")?;
+            if !j.is_undefined(&retained) {
+                let errors = j.get_static(&effects, "errors")?;
+                let reason = j.call_static(&j.global_value("Reflect")?, "get", &[errors, retained])?;
+                return Err(j.throw(failure::reported(j, &self.get("host")?, reason, report)?));
+            }
+            if j.truthy(&j.get_static(&get("admissionFailure")?, "aborted")?) {
+                let reason = j.get_static(&j.get_static(&effects, "signal")?, "reason")?;
+                return Err(j.throw(failure::reported(j, &self.get("host")?, reason, report)?));
+            }
             let object = j.get_static(&j.global()?, "Object")?;
             let assign = member(j, &object, "assign")?;
             let (error, details) = if j.equal(&code, &j.string("LIFECYCLE_HOOK_STOP")) {
@@ -29,9 +47,6 @@ impl<J: Js> Run<J> {
                 )
             };
             return Err(j.throw(assign(&[error, details])?));
-        }
-        if !j.is_undefined(&get("rootCorrelation")?) {
-            member(j, &effects, "bindRunLogger")?(&[get("rootCorrelation")?])?;
         }
         if !j.is_undefined(&get("forgetSpans")?) {
             iterable::for_each(j, &get("forgetSpans")?, |handle| Self::forget_span(j, &effects, handle))?;
@@ -72,9 +87,10 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let effects = self.get("effects")?;
         let stamp = j.call_static(&effects, "stamp", &[])?;
-        if j.is_undefined(&replies) {
+        if j.nullish(&replies) {
             let metadata = j.call_static(&effects, "interruptedModel", std::slice::from_ref(&stamp))?;
             self.put("stamp", &stamp)?;
+            self.put("performed", &j.boolean(!j.is_undefined(&replies)))?;
             return self.resume(metadata, Self::publication_abort);
         }
         let mut scope = "retain";
@@ -111,6 +127,12 @@ impl<J: Js> Run<J> {
         let work = j.get_static(&self.field("publication", "step")?, "effects")?;
         if j.truthy(&j.invoke(&mark, &effects, &[work])?) {
             j.extend(&input, &[("beforeModelDispatch", j.boolean(true))])?;
+        }
+        if j.truthy(&self.get("performed")?) {
+            j.extend(&input, &[("performed", j.boolean(true))])?;
+        }
+        if j.truthy(&j.get_static(&j.get_static(&effects, "marks")?, "threw")?) {
+            j.extend(&input, &[("threw", j.boolean(true))])?;
         }
         j.record_static(&[("kind", j.string("abort")), ("input", input)])
     }

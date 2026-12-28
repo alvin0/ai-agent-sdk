@@ -1,4 +1,5 @@
 mod attributes;
+mod chat;
 mod failure;
 use attributes::Attributes;
 mod tool;
@@ -14,8 +15,9 @@ use super::{Frame, Surface};
 use crate::{
     model::{Message, ToolChoice, UsageCounters},
     run_engine::{
-        Effect, Event, Fault, ModelEnd, ModelFailure, ModelStage, Outcome, Reason, ToolCall, ToolResult,
-        request_trace::{RequestTrace, Summary},
+        BrokeOff, Effect, Event, FailureDiagnostic, Fault, ModelEnd, Outcome, Reason, ToolCall, ToolResult,
+        protocol::publications::Oversized,
+        request_trace::Summary,
         trace::{Kind, SpanRef, Trace},
         wire::WireFault,
     },
@@ -29,6 +31,7 @@ use std::collections::BTreeMap;
 pub(in crate::run_engine) struct Details {
     agent_id: Option<String>,
     agent_name: Option<String>,
+    #[serde(default, deserialize_with = "crate::run_engine::trace::optional_label")]
     pub(super) parent_span_id: Option<String>,
     #[serde(default)]
     pub(in crate::run_engine) surface: Surface,
@@ -83,36 +86,69 @@ pub(super) enum Span<'a> {
 
 pub(in crate::run_engine) struct Facts<'a> {
     pub(in crate::run_engine) at: &'a str,
+    /// How many events come before the start of the run, and how many behind the end of the turn.
+    pub(in crate::run_engine) outside: (usize, usize),
     pub(in crate::run_engine) effects: &'a [Effect],
     pub(in crate::run_engine) model: Option<&'a ModelEnd>,
     pub(in crate::run_engine) assistant: Option<&'a Message>,
     pub(in crate::run_engine) marker_reply: bool,
     pub(in crate::run_engine) host_failure: Option<&'a crate::run_engine::failure_span::HostFailure>,
+    pub(in crate::run_engine) oversized: Option<&'a Oversized>,
 }
 
 pub(super) struct Spans {
     trace: Trace,
     model: String,
     details: Details,
+    base_tools: Option<usize>,
+    begun: bool,
+    /// The consumer knows the end of the turn. The session ends behind it.
+    ended: bool,
+    trace_closed: bool,
     chat: Option<SpanRef>,
     recent_chat: Option<SpanRef>,
+    answer_by_run: bool,
     checkpoint_preview: Option<Box<Summary>>,
     tools: BTreeMap<String, SpanRef>,
     compactions: BTreeMap<String, SpanRef>,
 }
 
 impl Spans {
+    pub(super) fn team_tools(&mut self, names: impl Iterator<Item = String>) {
+        let base = *self.base_tools.get_or_insert(self.details.tools.len());
+        self.details.tools.truncate(base);
+        self.details.tools.extend(names);
+    }
+
     pub(super) fn new(trace: Trace, model: String, details: Details) -> Self {
         Self {
             trace,
             model,
             details,
+            base_tools: None,
+            begun: false,
+            ended: false,
+            trace_closed: false,
             chat: None,
             recent_chat: None,
+            answer_by_run: false,
             checkpoint_preview: None,
             tools: BTreeMap::new(),
             compactions: BTreeMap::new(),
         }
+    }
+
+    /// Whether the run begins with these events. Without `started` it has not begun yet.
+    pub(super) fn begins(&mut self, started: bool) -> bool {
+        started && !std::mem::replace(&mut self.begun, true)
+    }
+
+    pub(super) fn ends(&mut self) -> bool {
+        !std::mem::replace(&mut self.ended, true)
+    }
+
+    pub(super) fn begun(&self) -> bool {
+        self.begun
     }
 
     pub(super) fn root(&self) -> &SpanRef {
@@ -138,9 +174,27 @@ impl Spans {
         }
     }
 
+    pub(super) fn report_end<'a>(&mut self, facts: &Facts<'a>, end: super::TurnEnd<'a>, output: &mut Vec<Frame<'a>>) {
+        if let super::TurnEnd::Notice(outcome) = end
+            && self.begun
+            && super::over_ledger(&outcome.reason).is_none()
+        {
+            self.root_end(facts, outcome, output);
+        }
+    }
+
     pub(super) fn root_end<'a>(&mut self, facts: &Facts<'a>, outcome: &'a Outcome, output: &mut Vec<Frame<'a>>) {
-        let status = match outcome.reason {
+        if std::mem::replace(&mut self.trace_closed, true) {
+            return;
+        }
+        let (reason, thrown) = match &outcome.broke_off {
+            Some(BrokeOff::Ended(reason)) => (reason, None),
+            Some(BrokeOff::Thrown(error)) => (&outcome.reason, Some(error)),
+            None => (&outcome.reason, None),
+        };
+        let status = match reason {
             Reason::Aborted => Status::Aborted,
+            Reason::HostFailure { .. } if outcome.hook_aborted => Status::Aborted,
             Reason::Error { .. }
             | Reason::EventBufferOverflow
             | Reason::HistoryLimit { .. }
@@ -152,12 +206,20 @@ impl Spans {
             | Reason::UsageUnavailable { .. } => Status::Success,
         };
         self.end_chat(facts, output);
-        self.end_active_operations(facts, output);
-        let error = match &outcome.reason {
+        if let Some(call) = &outcome.open_tool {
+            self.tools.remove(call);
+        }
+        self.end_active_operations(facts, reason, output);
+        let error = match reason {
+            _ if thrown.is_some() => thrown.and_then(|error| serde_json::to_value(error).ok()),
+            Reason::Error { failure } if failure.is_thrown() => {
+                serde_json::to_value(FailureDiagnostic::refused(&failure.message)).ok()
+            }
             Reason::Error { failure } => {
                 Some(json!({ "type": "ModelError", "message": failure.message, "code": failure.code }))
             }
             Reason::HostFailure { .. } => host_diagnostic(facts),
+            Reason::HistoryLimit { message } => serde_json::to_value(FailureDiagnostic::full(message)).ok(),
             _ => None,
         };
         let output_text = if facts.marker_reply {
@@ -165,14 +227,16 @@ impl Spans {
         } else {
             &outcome.text
         };
+        // A turn that broke off has no outcome to show.
+        let settled = thrown.is_none() && !reason.is_thrown();
         output.push(Frame::Span(Span::SpanEnd {
             trace: self.root().clone(),
             at: facts.at,
             status,
-            usage: outcome.usage.as_deref(),
+            usage: outcome.usage.as_deref().filter(|_| settled),
             error,
-            output: Some(Output::Root {
-                reason: &outcome.reason,
+            output: settled.then_some(Output::Root {
+                reason,
                 text: output_text,
             }),
         }));
@@ -208,13 +272,28 @@ impl Spans {
         Ok(())
     }
 
+    fn step_trace(&self) -> SpanRef {
+        let chat = self.chat.as_ref().or(self.recent_chat.as_ref());
+        chat.unwrap_or(self.root()).clone()
+    }
+
+    /// An answer that the run wrote itself belongs to no call of a model.
+    fn answer_trace(&self) -> SpanRef {
+        if self.answer_by_run {
+            return self.root().clone();
+        }
+        self.step_trace()
+    }
+
     fn event<'a>(&mut self, event: &'a Event, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) -> Result<(), WireFault> {
         if let Event::ToolResult { call, .. } = event {
             self.end_children(&call.call_id, facts, output);
         }
         let trace = match event {
-            Event::StepStart { turn, step } => self.start_chat((*turn, *step), facts, output)?,
-            Event::ToolCall { call } => self.start_tool(call, facts.at, output)?,
+            Event::StepStart { turn, step, .. } => self.start_chat((*turn, *step), facts, output)?,
+            Event::ToolCall { call, recovered } => {
+                self.start_tool((call, recovered.then_some(true)), facts.at, output)?
+            }
             Event::ToolResult { call, .. } => self.tools.get(&call.call_id).unwrap_or(self.root()).clone(),
             Event::Usage { .. }
             | Event::UsageProgress { .. }
@@ -222,16 +301,14 @@ impl Spans {
             | Event::TextEnd { .. }
             | Event::ReasoningDelta { .. }
             | Event::ImageDelta { .. } => self.chat.as_ref().unwrap_or(self.root()).clone(),
-            Event::StepEnd { .. }
-            | Event::AssistantMessage { .. }
-            | Event::AssistantText { .. }
-            | Event::AssistantReasoning { .. }
-            | Event::AssistantNativeTool { .. } => self
-                .chat
-                .as_ref()
-                .or(self.recent_chat.as_ref())
-                .unwrap_or(self.root())
-                .clone(),
+            Event::StepEnd { .. } => self.step_trace(),
+            Event::AssistantMessage { by_model, .. } => {
+                self.answer_by_run = !by_model;
+                self.answer_trace()
+            }
+            Event::AssistantText { .. } | Event::AssistantReasoning { .. } | Event::AssistantNativeTool { .. } => {
+                self.answer_trace()
+            }
             Event::ApprovalRequest { .. } | Event::TurnStart { .. } => self.root().clone(),
             Event::AssistantReplacement { .. }
             | Event::UserInputRequest { .. }
@@ -242,113 +319,12 @@ impl Spans {
             }
         };
         output.push(Frame::Core { event, trace });
+        if let (Event::StepStart { .. }, Some(request)) = (event, facts.oversized) {
+            self.refuse_chat(&request.failure, facts, output);
+        }
         if let Event::ToolResult { call, result, .. } = event {
             self.end_tool((call, result), facts.at, output);
         }
         Ok(())
-    }
-
-    fn start_chat<'a>(
-        &mut self,
-        (turn, step): (u32, u32),
-        facts: &Facts<'a>,
-        output: &mut Vec<Frame<'a>>,
-    ) -> Result<SpanRef, WireFault> {
-        let trace = self.trace.child(Kind::Chat).map_err(WireFault::Run)?;
-        let (summary, stage) = match facts
-            .effects
-            .iter()
-            .find(|effect| matches!(effect, Effect::Model { .. } | Effect::DispatchModel { .. }))
-        {
-            Some(Effect::Model { messages, stage, .. }) => (self.request_preview(messages, *stage), *stage),
-            Some(Effect::DispatchModel { stage, .. }) => (
-                self.checkpoint_preview
-                    .take()
-                    .ok_or(WireFault::Run(Fault::CompletionKind))?,
-                *stage,
-            ),
-            _ => return Err(WireFault::Run(Fault::CompletionKind)),
-        };
-        let attributes = Attributes::Chat {
-            operation: Kind::Chat,
-            model: self.model.clone(),
-            turn,
-            step,
-            forced_final: stage == ModelStage::ForcedFinal,
-            reasoning: self.details.reasoning_effort.clone(),
-            phase: stage.as_str(),
-        };
-        self.chat = Some(trace.clone());
-        output.push(Frame::Span(Span::SpanStart {
-            trace: trace.clone(),
-            at: facts.at,
-            kind: Kind::Chat,
-            name: format!("chat {}", self.model),
-            attributes,
-            input: Some(Input::Request(summary)),
-        }));
-        Ok(trace)
-    }
-
-    fn request_preview(&self, messages: &crate::run_engine::Messages, stage: ModelStage) -> Box<Summary> {
-        let disabled = ToolChoice::Mode("none".into());
-        let forced = stage == ModelStage::ForcedFinal;
-        let added = (forced && self.details.forced_system.is_none())
-            .then(|| crate::agent_loop::content::forced(self.details.system.as_deref().unwrap_or_default()));
-        let tool_choice = if forced || (stage == ModelStage::Final && !self.details.tools.is_empty()) {
-            Some(&disabled)
-        } else {
-            self.details.tool_choice.as_ref()
-        };
-        Box::new(
-            RequestTrace {
-                system: if forced {
-                    added.as_deref().or(self.details.forced_system.as_deref())
-                } else {
-                    self.details.system.as_deref()
-                },
-                tools: &self.details.tools,
-                tool_choice,
-                messages,
-            }
-            .summary(),
-        )
-    }
-
-    /// End the span of a model call that the run may not have.
-    pub(super) fn refuse_chat<'a>(&mut self, failure: &ModelFailure, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) {
-        let Some(trace) = self.chat.take() else { return };
-        output.push(Frame::Span(Span::SpanEnd {
-            trace,
-            at: facts.at,
-            status: Status::Error,
-            usage: None,
-            output: None,
-            error: Some(failure.span_error()),
-        }));
-    }
-
-    fn end_chat<'a>(&mut self, facts: &Facts<'a>, output: &mut Vec<Frame<'a>>) {
-        let Some(trace) = self.chat.take() else { return };
-        self.recent_chat = Some(trace.clone());
-        let status = match facts.model.map(|end| end.finish.as_str()) {
-            Some("error") => Status::Error,
-            Some("aborted") | None => Status::Aborted,
-            _ => Status::Success,
-        };
-        let summary = facts
-            .assistant
-            .map(|message| model_output::summarize(message, facts.marker_reply));
-        output.push(Frame::Span(Span::SpanEnd {
-            trace,
-            at: facts.at,
-            status,
-            usage: facts.model.and_then(|end| end.usage.as_deref()),
-            output: summary,
-            error: facts
-                .model
-                .and_then(|end| end.failure.as_ref())
-                .map(ModelFailure::span_error),
-        }));
     }
 }

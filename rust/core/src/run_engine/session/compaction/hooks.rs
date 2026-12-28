@@ -10,6 +10,11 @@ use serde::Serialize;
 pub(super) struct Hook {
     wave: Wave,
     trigger: CompactionTrigger,
+    /// Where the run is that compacts its history.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turn: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<u32>,
 }
 
 pub(in crate::run_engine::session) struct PendingHook {
@@ -26,7 +31,13 @@ impl JsonSession {
             CompactionTrigger::Manual => "manual",
         };
         let wave = self.lifecycle.as_ref()?.registry.compact_wave(subject, completed)?;
-        Some(Hook { wave, trigger })
+        let run = self.active.as_ref().map(|active| &active.run);
+        Some(Hook {
+            wave,
+            trigger,
+            turn: run.map(|run| run.config.turn),
+            step: run.map(|run| run.steps),
+        })
     }
 
     pub(super) fn pause_compact(
@@ -58,23 +69,29 @@ impl JsonSession {
         Some(hook)
     }
 
-    pub(super) fn resume_compact_hook(&mut self, id: &str, reply: Reply) -> Result<String, WireFault> {
+    /// Settles the hooks. An abort while they ran keeps the summary from starting.
+    pub(super) fn resume_compact_hook(&mut self, id: &str, reply: Reply, aborted: bool) -> Result<String, WireFault> {
         let invalid = || WireFault::Run(Fault::CompletionOrder);
         if self.compact_hook.as_ref().is_none_or(|pending| pending.id != id) {
             return Err(invalid());
         }
         let pending = self.compact_hook.take().ok_or_else(invalid)?;
         let registry = &self.lifecycle.as_ref().ok_or_else(invalid)?.registry;
-        let run = self.active.as_mut().map(|active| &mut active.run);
-        let action = registry
-            .settle_compact(pending.wave, reply, run)
-            .map_err(WireFault::Run)?;
+        let (action, delivery) = registry.settle_compact(pending.wave, reply).map_err(WireFault::Run)?;
+        if let Some(active) = &mut self.active {
+            active
+                .run
+                .keep_compact_hooks(delivery, &action)
+                .map_err(WireFault::Run)?;
+        } else if let Some(operation) = &mut self.operation {
+            operation.hear(delivery.handled, pending.candidate.is_none());
+        }
         match (action, pending.candidate) {
             (Action::Stop(message), _) => encode(&serde_json::json!({"stop":message})),
-            (Action::Proceed(instructions), Some((request, estimate))) => {
+            (Action::Proceed(instructions), Some((request, estimate))) if !aborted => {
                 self.start_summary(request, estimate, instructions)
             }
-            (Action::Block, _) | (Action::Proceed(_), None) => Ok("null".to_owned()),
+            (Action::Block | Action::Proceed(_), _) => Ok("null".to_owned()),
         }
     }
 }

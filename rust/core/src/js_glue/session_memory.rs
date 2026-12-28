@@ -180,6 +180,15 @@ fn start<J: Js>(js: J, ledger: &J::Value, action: J::Value) -> JsResult<J> {
     )
 }
 
+/// Without a limit of its caller, `render` has the default one.
+pub(super) fn render_limit<J: Js>(js: J, max: J::Value) -> J::Value {
+    if js.is_undefined(&max) {
+        js.number(f64::from(crate::memory::config::DEFAULT_INJECTED))
+    } else {
+        max
+    }
+}
+
 fn render<J: Js>(js: J, memory: J::Value, max: J::Value, (accounting, hooks): (J::Value, J::Value)) -> JsResult<J> {
     let operation = start(js, &accounting, js.string("render"))?;
     let result = (|| {

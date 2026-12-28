@@ -17,13 +17,16 @@ impl<J: Js> Flow<J> {
     pub(super) fn worker_control(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let name = js.get_static(&js.get_static(cell, "member")?, "name")?;
+        if let Some(tool) = self.caller_tool(&js.get_static(cell, "caller")?, args)? {
+            return Ok(tool);
+        }
         let tools = js.invoke(&js.get_static(cell, "controls")?, &js.undefined(), &[name])?;
         self.h(
             "findTool",
             &[tools, args.first().cloned().unwrap_or_else(|| js.undefined())],
         )
     }
-    fn worker_data(&self, cell: &J::Value) -> JsResult<J> {
+    pub(super) fn worker_data(&self, cell: &J::Value) -> JsResult<J> {
         let js = self.js;
         let data = js.get_static(cell, "data")?;
         if !js.nullish(&data) {
@@ -88,6 +91,14 @@ impl<J: Js> Flow<J> {
         let widths = self.h("programRequestWidths", &[limit, request, all, names, js.undefined()])?;
         self.h("combine", &[base, widths])
     }
+    pub(super) fn worker_limit(&self, driver: &J::Value, request: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let bytes = js.get_static(driver, "requestBytes")?;
+        if js.nullish(&bytes) {
+            return Ok(js.undefined());
+        }
+        self.h("modelRequestLimit", &[bytes, request.clone(), js.undefined()])
+    }
     pub(super) fn discover_worker(&self, c: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let flow = Self {
@@ -106,7 +117,7 @@ impl<J: Js> Flow<J> {
                 "system",
                 &flow.worker_system(&owner, &flow.profile(&owner)?, (&transport, &driver))?,
             )?;
-            js.record_static(&[("requestLimit", js.undefined())])
+            js.record_static(&[("requestLimit", flow.worker_limit(&driver, &request)?)])
         })
     }
     pub(super) fn maintain_worker(&self, c: &J::Value, args: &[J::Value]) -> JsResult<J> {
@@ -117,7 +128,7 @@ impl<J: Js> Flow<J> {
         let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| js.undefined());
         let params = js.record_static(&[
             ("trigger", arg(0)),
-            ("tools", tools),
+            ("tools", if js.is_undefined(&arg(2)) { tools } else { arg(2) }),
             ("additionalInstructions", js.get_static(&transport, "instructions")?),
             ("effects", arg(1)),
         ])?;
@@ -127,6 +138,7 @@ impl<J: Js> Flow<J> {
             engine: data,
             invocation: js.object()?,
             policy: compaction,
+            memo: self.model_memo(c)?,
         };
         compaction.maintain(js, signal, params)
     }

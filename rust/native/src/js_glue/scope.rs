@@ -367,3 +367,19 @@ impl Node {
         Ok(Rc::new(move || handle.get()))
     }
 }
+
+pub(super) type Scoped = Rc<dyn Fn([Value; 3]) -> JsResult<Node>>;
+
+/// A host task owns the callback. Keeping the function after the scope closes
+/// must not keep the task's arguments alive through a native reference.
+pub(super) fn scoped_function(js: Node, callback: Scoped) -> JsResult<Node, (Value, Scoped)> {
+    use super::Js;
+    let weak = Rc::downgrade(&callback);
+    let method = js.function(move |args| {
+        let run = weak
+            .upgrade()
+            .ok_or_else(|| js.error("Error", "Callback scope has ended"))?;
+        run(args)
+    })?;
+    Ok((method, callback))
+}

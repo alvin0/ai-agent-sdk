@@ -1,6 +1,6 @@
 //! Resolve the installed program context renderers as a single effect wave.
-use super::{AgentRun, Catalog, ContextWave, Effect, Fault, Phase, Reply, Step, scan};
-use crate::run_engine::{model_catalog, trace};
+use super::{AgentRun, CONTEXT_SECTION_PRODUCER_PREFIX, Catalog, ContextWave, Effect, Fault, Phase, Reply, Step, scan};
+use crate::run_engine::{model_catalog, observation::hooks::Hook, program::context::section_name, trace};
 
 impl AgentRun {
     pub(in crate::run_engine) fn context_catalog(
@@ -69,8 +69,9 @@ impl AgentRun {
             // Reserve the renderer and retraction IDs without allocating
             // requests' message IDs, a context wave, or a reply vector.
             self.next_id()?;
-            for _ in requests {
+            for request in requests {
                 self.next_id()?;
+                self.hear_program(&request.name, &Reply::Retract);
             }
             return self.after_context(step);
         }
@@ -85,6 +86,21 @@ impl AgentRun {
         }
         step.effects.push(Effect::ResolveProgramContexts { id, requests });
         Ok(())
+    }
+
+    fn hear_program(&mut self, name: &str, reply: &Reply) {
+        self.hear_section(section_name(name), reply);
+    }
+
+    /// Each section is a hook of the run, also one that no callback of the application resolves.
+    pub(super) fn hear_section(&mut self, section: String, reply: &Reply) {
+        self.imply_hook(Hook::ContextSection(
+            format!("{CONTEXT_SECTION_PRODUCER_PREFIX}{section}").into(),
+        ));
+        if let Some(failure) = reply.failure() {
+            let error = failure.data();
+            self.fail_implied(failure.code(), error);
+        }
     }
 
     pub(in crate::run_engine) fn program_contexts(
@@ -105,12 +121,14 @@ impl AgentRun {
             self.context = Some(Box::new(ContextWave {
                 catalog: Catalog::default(),
                 nodes: scan(&self.history),
+                programs: vec![],
                 retired: vec![],
                 next: 0,
                 touches: vec![],
             }));
         }
         for (name, reply) in names.into_iter().zip(replies) {
+            self.hear_program(&name, &reply);
             let effect = self.next_id()?;
             let id = trace::message_id(
                 b"agent-sdk context section\0",

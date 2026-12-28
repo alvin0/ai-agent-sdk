@@ -1,7 +1,9 @@
 //! Batch all ready policy receipts for one admitted tool slot.
 use super::{
-    AgentRun, Fault, Reason, SlotId, Step,
+    AgentRun, Fault, SlotId, Step,
     authorization::BrokerAnswer,
+    failure_span::BatchEnd,
+    observation::record::Ended,
     protocol::{Effect as RunEffect, ToolFailure},
     report::Status,
     thrown::Thrown,
@@ -34,6 +36,14 @@ pub(super) enum Transition {
 }
 
 impl ToolPolicy {
+    pub(super) const fn slot(&self) -> SlotId {
+        self.slot
+    }
+
+    pub(super) fn waits_for(&self) -> Option<&super::lifecycle_hooks::dispatch::Wave> {
+        self.gate.hooks.as_ref().and_then(|hooks| hooks.running())
+    }
+
     pub(super) fn take_hook_delivery(&mut self) -> Option<super::lifecycle_hooks::admission::Delivery> {
         self.gate.hooks.as_mut().and_then(|hooks| hooks.take_delivery())
     }
@@ -161,14 +171,14 @@ fn classify(action: Effect) -> Transition {
 
 /// How the wait for the broker ended, if one of these receipts ends it. An
 /// answer that is no decision fails the call, not the wait.
-pub(super) fn broker_status(receipts: &[Receipt]) -> Option<Status> {
+pub(super) fn broker_end(receipts: &[Receipt]) -> Option<Ended> {
     receipts.iter().find_map(|receipt| match receipt {
         Receipt::Broker {
             answer: BrokerAnswer::Abort,
             ..
-        } => Some(Status::Aborted),
-        Receipt::Broker { .. } => Some(Status::Success),
-        Receipt::Failure(_) => Some(Status::Error),
+        } => Some(Status::Aborted.into()),
+        Receipt::Broker { .. } => Some(Status::Success.into()),
+        Receipt::Failure(thrown) => Some(Ended::thrown(thrown.diagnostic.as_ref())),
         _ => None,
     })
 }
@@ -177,8 +187,20 @@ impl AgentRun {
     pub(super) fn close_pending_approval(&mut self, step: &mut Step, aborted: bool) {
         if std::mem::take(&mut self.approval_pending) {
             let status = if aborted { Status::Aborted } else { Status::Unknown };
-            self.approval_operations.record(status);
-            step.approval_end = Some(status);
+            self.end_wait(step, status.into());
+        }
+    }
+
+    /// The run waits for no person any more.
+    pub(super) fn end_wait(&mut self, step: &mut Step, ended: Ended) {
+        self.count_wait(&ended);
+        step.wait_end = Some(ended);
+    }
+
+    pub(super) fn count_wait(&mut self, ended: &Ended) {
+        self.tallies.approvals.record(ended.status);
+        if matches!(ended.status, Status::Error) || ended.error.is_some() {
+            self.ledger.fail(ended.code());
         }
     }
 
@@ -190,17 +212,13 @@ impl AgentRun {
     ) -> Result<(), Fault> {
         let name = self.policy_name(slot)?;
         let hooks = self.lifecycle.as_ref().and_then(|run| run.tool_hooks(&name));
-        let mode = if hooks.as_ref().is_some_and(|hooks| hooks.rewrites()) {
-            Mode::Exclusive
+        let callbacks = if self.is_control(&name) {
+            &[][..]
         } else {
-            mode
+            &self.config.tool_policy
         };
-        let (policy, transition) = ToolPolicy::start(
-            (slot, args),
-            name,
-            (&self.config.tool_policy, self.config.approval_broker),
-            hooks,
-        )?;
+        let (policy, transition) =
+            ToolPolicy::start((slot, args), name, (callbacks, self.config.approval_broker), hooks)?;
         self.scheduled()?.authorization = Some((policy, mode));
         self.advance_authorization(step, slot, transition)
     }
@@ -211,22 +229,32 @@ impl AgentRun {
         slot: SlotId,
         receipts: Vec<Receipt>,
     ) -> Result<(), Fault> {
-        let status = self.approval_pending.then(|| broker_status(&receipts)).flatten();
+        if self.approval_pending
+            && let Some(ended) = broker_end(&receipts)
+        {
+            self.approval_pending = false;
+            self.end_wait(step, ended);
+        }
         let (policy, _) = self.scheduled()?.authorization.as_mut().ok_or(Fault::CompletionKind)?;
         let transition = policy.advance(slot, receipts)?;
         if let Some(delivery) = policy.take_hook_delivery() {
             self.accept_tool_hooks(step, delivery)?;
         }
-        if let Some(status) = status {
-            self.approval_pending = false;
-            self.approval_operations.record(status);
-            step.approval_end = Some(status);
-        }
         self.advance_authorization(step, slot, transition)
     }
 
+    /// A hook that saw an earlier result of the batch stops the run behind the hooks of this call.
+    fn unless_stopped(&self, transition: Transition) -> Transition {
+        let in_hook = matches!(&transition, Transition::Wait(actions)
+            if actions.iter().any(|action| matches!(action, Effect::Hook { wave, .. } if wave.opens_call())));
+        match self.lifecycle_stopped() {
+            Some(message) if !in_hook => Transition::LifecycleStopped(message),
+            _ => transition,
+        }
+    }
+
     fn advance_authorization(&mut self, step: &mut Step, slot: SlotId, transition: Transition) -> Result<(), Fault> {
-        match transition {
+        match self.unless_stopped(transition) {
             Transition::AnnounceApproval(request) => {
                 self.approval_pending = true;
                 if self.config.emit_events {
@@ -254,14 +282,19 @@ impl AgentRun {
                 self.apply_authorization(step, slot, Ok((args, mode)))?;
             }
             Transition::Declined { code, message } => {
-                self.scheduled()?.authorization.take();
+                let (_, mode) = self.scheduled()?.authorization.take().ok_or(Fault::CompletionKind)?;
+                let code = code.into();
                 self.apply_authorization(
                     step,
                     slot,
-                    Err(ToolFailure {
-                        code: code.into(),
-                        message,
-                    }),
+                    Err((
+                        ToolFailure {
+                            extra: Default::default(),
+                            code,
+                            message,
+                        },
+                        mode,
+                    )),
                 )?;
             }
             Transition::Withdrawn(message) => step.effects.push(RunEffect::ToolPolicyAbort {
@@ -270,13 +303,8 @@ impl AgentRun {
                 slot,
                 message,
             }),
-            Transition::LifecycleStopped(message) => self.finish(
-                step,
-                Reason::Error {
-                    failure: super::ModelFailure::local("LIFECYCLE_HOOK_STOP", message),
-                },
-            ),
-            Transition::Failed(thrown) => self.fail_host(step, thrown.ends_run(None)),
+            Transition::LifecycleStopped(message) => self.end_started(step, BatchEnd::Halted(message))?,
+            Transition::Failed(thrown) => self.end_started(step, BatchEnd::Host(thrown.ends_run(None)))?,
         }
         Ok(())
     }

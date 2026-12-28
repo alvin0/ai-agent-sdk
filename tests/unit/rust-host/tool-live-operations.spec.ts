@@ -6,7 +6,7 @@ import { beforeInvocation } from "./tool-engine-entry.ts"
 import { toolPolicyPort } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
 import { toolFaultSink } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import { reviewEffects } from "../../../packages/core/src/internal/rust-host/run-tool-after.ts"
-import { runToolAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
+import { runAround } from "../../../packages/core/src/internal/rust-host/run-tool-around.ts"
 
 beforeEach(sourceDiagnostics)
 
@@ -17,31 +17,23 @@ const effect = {
   kind: "invoke" as const, policy: 0, epoch: 1 as Epoch, invocation: 1, args: 0, review: false, decides: true,
 }
 
-it("looks up Promise.resolve before the around callback and adopts its result once", async () => {
+it("awaits an around callback without the live Promise.resolve", async () => {
   const trace: string[] = []
   const descriptor = Object.getOwnPropertyDescriptor(Promise, "resolve")!
   const result = { value: 1, content: [], isError: false }
-  const policy = {
-    name: "probe",
-    around() {
-      trace.push("hook")
-      Object.defineProperty(Promise, "resolve", descriptor)
-      return result
-    },
-  } as unknown as ToolInterceptor
-  const port = runToolAround([policy], { ...cap, execute: unexpected, fault: unexpected })
+  const policy = { name: "probe", around() { trace.push("hook"); return result } } as unknown as ToolInterceptor
   let task
   try {
     Object.defineProperty(Promise, "resolve", { configurable: true, get() {
       trace.push("resolve")
       return descriptor.value
     } })
-    task = port.perform([{ kind: "invoke", policy: 0, invocation: 1, slot: 0, args: 0 }])
+    task = runAround([0], context, [policy], [], unexpected, unexpected)
   } finally {
     Object.defineProperty(Promise, "resolve", descriptor)
   }
-  expect(await task).toMatchObject([{ receipt: { value: { kind: "returned", result } } }])
-  expect(trace).toEqual(["resolve", "hook"])
+  expect(await task).toEqual({ kind: "returned", result })
+  expect(trace).toEqual(["hook"])
 })
 
 it("reads live Object.assign and Object.hasOwn without swallowing a getter throw", () => {
@@ -80,22 +72,18 @@ it("awaits each denial before reading the next handler and preserves its receive
   expect(trace).toEqual(["called", "done", "get", "bound"])
 })
 
-it("reads around.call once before context and reports the original non-callable value", async () => {
+it("reads around.call once and reports the original non-callable value", async () => {
   const trace: string[] = []
   let fault: unknown
   const around = { get call() {
     trace.push("call")
     return trace.length === 1 ? 0 : () => trace.push("invoked")
   } }
-  const port = runToolAround([{ name: "probe", around } as unknown as ToolInterceptor], {
-    ...cap, execute: unexpected, context() { trace.push("context"); return context },
-    fault(cause) {
-      fault = cause
-      return toolFaultSink([])(cause)
-    },
-  })
-  await port.perform([{ kind: "invoke", policy: 0, invocation: 1, slot: 0, args: 0 }])
-  expect(trace).toEqual(["call", "context"])
+  await runAround([0], context, [{ name: "probe", around } as unknown as ToolInterceptor], [], cause => {
+    fault = cause
+    return toolFaultSink([])(cause)
+  }, unexpected)
+  expect(trace).toEqual(["call"])
   expect(fault).toBeInstanceOf(TypeError)
   expect(String(fault)).toBe("TypeError: hook.call is not a function")
 })
@@ -111,10 +99,9 @@ it("preserves next and defaultReview names, arities and prototypes", async () =>
     after(_call: unknown, _input: unknown, next: () => unknown) { note(next); return next() },
   } as unknown as ToolInterceptor
   await toolPolicyPort([policy], cap).perform([effect])
-  const port = runToolAround([policy], { ...cap, execute: unexpected, fault: unexpected })
-  await port.perform([{ kind: "invoke", policy: 0, invocation: 1, slot: 0, args: 0 }])
+  await runAround([0], context, [policy], [], unexpected, unexpected)
   await reviewEffects([0, 1], result, context, [policy, policy], unexpected, undefined, unexpected)
-  expect(shapes).toEqual([["next", 0, false], ["next", 0, true], ["", 0, false], ["defaultReview", 0, false]])
+  expect(shapes).toEqual([["next", 0, false], ["", 0, false], ["", 0, false], ["defaultReview", 0, false]])
 })
 
 it("caches the denial iterator next method across awaits", async () => {
@@ -148,20 +135,19 @@ it("keeps the packet id, epoch and invocation paired when before reenters synchr
   })
 })
 
-it("retains the original around packet across interleaved slots", async () => {
-  const result = { value: 42, content: [], isError: false as const }
-  const port = runToolAround([{ name: "pass", around(_call, next) { return next() } }], {
-    ...cap, execute: unexpected, fault: unexpected,
-  })
-  const slots = [4, 9]
-  const initial = port.perform(slots.map(slot => ({ kind: "invoke", policy: 0, invocation: slot + 10, slot, args: slot })))
-  expect(initial).toStrictEqual(slots.map((slot, request) => ({
-    slot, receipt: { kind: "next", invocation: slot + 10, request },
-  })))
-  const replies = await port.perform([1, 0].map(request => ({
-    kind: "resolve", slot: slots[request]!, request, value: { kind: "returned", result },
-  })))
-  expect(replies).toStrictEqual([9, 4].map(slot => ({
-    slot, receipt: { kind: "callback", invocation: slot + 10, value: { kind: "returned", result } },
-  })))
+it("runs the body anew for each next() and hands the outer callback the inner answer", async () => {
+  const trace: string[] = []
+  const policies = ["outer", "inner"].map(name => ({ name, async around(_call: unknown, next: () => Promise<unknown>) {
+    const first = await next() as { value: number }
+    if (name === "outer") { trace.push(name + first.value); return first }
+    const second = await next() as { value: number }
+    trace.push(name + first.value + second.value)
+    return second
+  } })) as unknown as ToolInterceptor[]
+  let runs = 0
+  const answer = await runAround([0, 1], context, policies, [], unexpected, () => ({
+    kind: "result", result: { facts: 0, value: ++runs, renderedValue: false, additionalContext: [], concludesTurn: false },
+  } as never))
+  expect(trace).toEqual(["inner12", "outer2"])
+  expect(answer).toMatchObject({ kind: "returned", result: { value: 2, isError: false } })
 })

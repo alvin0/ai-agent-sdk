@@ -16,7 +16,7 @@ pub(in crate::js_glue::session) fn ports<J: Js>(js: J, host: J::Value, state: J:
     let methods = live.callbacks(
         "methods",
         &[
-            ("interruptLeadWait", Live::interrupt_lead),
+            ("interruptWait", Live::interrupt_member),
             ("configure", Live::configure_port),
             ("spawnLocal", Live::spawn_port),
             ("admitWorker", Live::worker_port),
@@ -124,15 +124,11 @@ impl<J: Js> Live<J> {
         self.empty()
     }
     fn admitted_transport(&self, admission: &J::Value) -> JsResult<J> {
-        let js = self.team.js;
-        self.drive_callback(
-            "memberTransport",
-            &[
-                js.get_static(admission, "member")?,
-                js.get_static(admission, "instructions")?,
-                js.get_static(admission, "toolScope")?,
-            ],
-        )
+        let slots = self
+            .team
+            .js
+            .read_slots(admission, ["member", "instructions", "toolScope"])?;
+        self.drive_callback("memberTransport", &slots)
     }
     fn admit_member(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
@@ -210,8 +206,13 @@ impl<J: Js> Live<J> {
             ("reject", self.arg(args, 2)),
         ])?])
     }
-    fn interrupt_lead(&self, _: &[J::Value]) -> JsResult<J> {
-        let parked = self.parked_waiter(self.field("ports", "lead")?)?;
+    /// Without a member this is the wait of the lead.
+    fn interrupt_member(&self, args: &[J::Value]) -> JsResult<J> {
+        let mut member = self.arg(args, 0);
+        if self.team.js.is_undefined(&member) {
+            member = self.field("ports", "lead")?;
+        }
+        let parked = self.parked_waiter(member)?;
         self.team.js.opt_call(&parked, "interrupt", &[])?;
         self.empty()
     }
@@ -221,6 +222,7 @@ impl<J: Js> Live<J> {
             .host("configureManaged", &[self.get("engine")?, self.arg(args, 0)])
             .map_err(|error| type_error(self.team.js, error))?;
         let transport = self.drive_callback("transport", &[self.field("ports", "lead")?])?;
+        crate::js_glue::engine_handles::attach(self.team.js, &self.state, &transport)?;
         self.host("withSlots", &[transport, setup])
     }
     fn spawn_port(&self, args: &[J::Value]) -> JsResult<J> {
@@ -235,6 +237,7 @@ impl<J: Js> Live<J> {
                 self.arg(args, 1),
                 signal.clone(),
                 self.arg(args, 3),
+                self.arg(args, 4),
             ],
         )?;
         let notify = self.get("notify")?;
@@ -248,9 +251,6 @@ impl<J: Js> Live<J> {
                 js.call_labeled(&signal, ("throwIfAborted", "signal?.throwIfAborted"), &[])?;
             }
             return Err(js.throw(self.host("hostError", &[fault])?));
-        }
-        if !js.nullish(&notify) {
-            js.call_static(&notify, "wake", from_ref(&admission))?;
         }
         let transport = self.admitted_transport(&admission)?;
         self.host("merge", &[admission, transport])
@@ -283,6 +283,7 @@ impl<J: Js> Live<J> {
         let packet = self.host("finishDispose", &[self.get("engine")?])?;
         let pair = self.host("split", &[packet])?;
         self.install_lease(self.team.js.get_static(&pair, "0")?)?;
+        crate::js_glue::engine_handles::dispose(self.team.js, &self.state)?;
         self.team.js.get_static(&pair, "1")
     }
     fn admit_batch(&self, args: &[J::Value]) -> JsResult<J> {
@@ -315,7 +316,10 @@ impl<J: Js> Live<J> {
         )?;
         self.method("engine", "clear", &[])?;
         self.install_lease(released)?;
-        js.opt_call(&self.get("engine")?, "free", &[])?;
+        // A retained drive still acquires and releases its slot on the rejected queue.
+        if crate::js_glue::engine_handles::manual(js)? {
+            crate::js_glue::engine_handles::release(js, &self.get("engine")?)?;
+        }
         self.empty()
     }
 }

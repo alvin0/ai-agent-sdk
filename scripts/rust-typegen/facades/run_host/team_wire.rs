@@ -41,6 +41,7 @@ const CASES: &[(&str, &[(&str, Fields)])] = &[
                     ("useLeadTools", "boolean"),
                     ("worker", WORKER),
                     ("toolScope?", "ToolScope"),
+                    ("mail?", "CallerMail"),
                     (
                         "driver",
                         "{ structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }",
@@ -125,13 +126,13 @@ const RECORDS: &[(&str, Fields)] = &[
             ("step", "JoinStep"),
             ("event?", "TeamTimelineEvent"),
             ("timeline?", "TeamTimelineEvent[]"),
+            ("mail?", "CallerMail[]"),
         ],
     ),
     (
         "JoinSettlement",
         &[
-            ("error?", "string"),
-            ("cancel?", "'wrapped' | 'original'"),
+            ("cancel?", "true"),
             ("members", "number[]"),
             ("removed?", "number[]"),
             ("progress?", "ProgressAction[]"),
@@ -219,7 +220,9 @@ const RECORDS: &[(&str, Fields)] = &[
             ("from", "string"),
             ("target", "string"),
             ("message", "string"),
-            ("receipt", RECEIPT),
+            ("receipt?", RECEIPT),
+            ("delivery?", "'quiet' | 'wakeup'"),
+            ("timeoutMs?", "number"),
         ],
     ),
     (
@@ -258,10 +261,9 @@ const RECORDS: &[(&str, Fields)] = &[
     (
         "LocalAdmission",
         &[
-            ("delivery?", RECEIPT),
             (
                 "launch",
-                "{ registration: 'immediate' | 'afterDelivery'; hold?: { op: 'callUser'; key: 'close'; args: [boolean] }; setup: boolean }",
+                "{ hold?: { op: 'callUser'; key: 'close'; args: [boolean] }; setup: boolean }",
             ),
             ("worker", WORKER),
             ("removed?", "number[]"),

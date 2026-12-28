@@ -1,6 +1,7 @@
 //! Tool issue and resume. A prepared argument is a live capability. Retire it
 //! only after the scheduler has committed to the body or the review wave.
 use super::{Args, Js, JsResult, Run};
+use crate::js_glue::tool_flow::{self, batch};
 pub(super) struct Batch<J: Js> {
     tools: J::Value,
     leases: J::Value,
@@ -8,10 +9,10 @@ pub(super) struct Batch<J: Js> {
     host: J::Value,
 }
 impl<J: Js> Run<J> {
-    pub(super) fn execute(&self, effect: &J::Value, batch: &mut Option<Batch<J>>) -> JsResult<J> {
+    /// `indexed` says that the effect names its tool by the place in the catalog.
+    pub(super) fn execute(&self, (effect, indexed): (&J::Value, bool), batch: &mut Option<Batch<J>>) -> JsResult<J> {
         let j = self.js;
         let get = |k| j.get_static(effect, k);
-        let indexed = j.equal(&get("kind")?, &j.string("executeTool"));
         let result = if indexed && j.is_undefined(&self.get("work")?) {
             // Use the captured Reflect.get for the current catalog, as on the instrumented path.
             let tools = self.get("tools")?;
@@ -126,11 +127,14 @@ impl<J: Js> Run<J> {
         if j.equal(&j.opt_get_static(&registered, "name")?, &name()?) {
             return Ok(registered);
         }
-        let control = self.direct("managedControl")?;
-        if j.nullish(&control) {
-            return Ok(j.undefined());
+        let managed = self.direct("managedControl")?;
+        if !j.nullish(&managed) {
+            let control = j.invoke(&managed, &self.parent("direct")?, &[name()?])?;
+            if !j.nullish(&control) {
+                return Ok(control);
+            }
         }
-        j.invoke(&control, &self.parent("direct")?, &[name()?])
+        crate::js_glue::tool_flow::control::tool(j, &name()?)
     }
     pub(super) fn prepare(&self, effect: &J::Value) -> JsResult<J> {
         let j = self.js;
@@ -168,6 +172,8 @@ impl<J: Js> Run<J> {
         {
             return self.exclusive(effect, slot, (tool, &context));
         }
+        let name = j.get_static(&get("call")?, "toolName")?;
+        j.call_static(&self.field("leases", "names")?, "set", &[slot.clone(), name])?;
         let args = self.lease(
             "store",
             &[j.record_static(&[("tool", tool), ("context", context), ("slot", slot)])?],
@@ -248,6 +254,8 @@ impl<J: Js> Run<J> {
             let result = j.record_static(&[("admitted", j.boolean(false)), ("error", error)])?;
             j.record_static(&[("kind", j.string("result")), ("result", result)])?
         } else {
+            let name = j.get_static(&j.get_static(&tool, "tool")?, "name")?;
+            j.call_static(&self.field("leases", "names")?, "set", &[slot.clone(), name])?;
             self.connect(effect, port, (&tool, j.undefined()))?;
             self.lease(
                 "launchTool",
@@ -259,6 +267,7 @@ impl<J: Js> Run<J> {
                 ],
             )?
         };
+        let task = self.joined(&slot, task)?;
         j.call_static(&self.field("leases", "started")?, "set", &[slot.clone(), task])?;
         self.settle(effect, j.array(&[slot])?)
     }
@@ -292,13 +301,26 @@ impl<J: Js> Run<J> {
     }
     pub(super) fn after(&self, effect: &J::Value) -> JsResult<J> {
         let j = self.js;
+        let cut = j.truthy(&j.get_static(effect, "cut")?);
+        let [slot, id] = j.read_slots(effect, ["slot", "id"])?;
+        if !cut && self.is_late(&slot)? {
+            self.lease("retireTimer", &[slot])?;
+            return j.record_static(&[
+                ("kind", j.string("toolDeadline")),
+                ("id", id),
+                ("unheard", j.boolean(true)),
+            ]);
+        }
         let cap = self.lease("capability", &[j.get_static(effect, "args")?])?;
         let context = j.get_static(&cap, "context")?;
         let start = j.get_static(&cap, "startedAt")?;
         let metadata = j.get_static(&cap, "metadata")?;
-        self.lease("forget", &[j.get_static(effect, "slot")?])?;
+        self.lease("forget", &[slot])?;
         let mut result = j.get_static(effect, "result")?;
-        if !j.is_undefined(&metadata) {
+        let live = j.get_static(&cap, "reviewResult")?;
+        if !cut && !j.is_undefined(&live) {
+            result = live;
+        } else if !j.is_undefined(&metadata) {
             result = self.copy(result, &[("meta", metadata)])?;
         }
         let op = self.child(&[
@@ -309,30 +331,61 @@ impl<J: Js> Run<J> {
         ])?;
         self.tool_wave(
             effect,
-            op.bind(|s, _| {
-                s.host(
-                    "reviewEffects",
-                    &[
-                        s.field("effect", "policies")?,
-                        s.get("result")?,
-                        s.get("toolContext")?,
-                        s.policies()?,
-                        s.get("fault")?,
-                        s.field("effect", "hook")?,
-                        s.get("resultWave")?,
-                        s.get("start")?,
-                    ],
-                )
-            })?,
-            (
-                op.bind(|s, [reply, ..]| {
-                    let j = s.js;
-                    let out = j.record_static(&[("kind", j.string("toolAfter")), ("id", s.field("effect", "id")?)])?;
-                    j.spread(&out, reply)?;
-                    Ok(out)
-                })?,
-                j.undefined(),
-            ),
+            op.bind(if cut { Self::review_cut } else { Self::review })?,
+            (op.bind(Self::reviewed)?, j.undefined()),
         )
+    }
+    fn review(&self, _: Args<J>) -> JsResult<J> {
+        self.host(
+            "reviewEffects",
+            &[
+                self.field("effect", "policies")?,
+                self.get("result")?,
+                self.get("toolContext")?,
+                self.policies()?,
+                self.get("fault")?,
+                self.field("effect", "hook")?,
+                self.get("resultWave")?,
+                self.get("start")?,
+            ],
+        )
+    }
+    fn reviewed(&self, [reply, ..]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let out = j.record_static(&[("kind", j.string("toolAfter")), ("id", self.field("effect", "id")?)])?;
+        j.spread(&out, reply)?;
+        Ok(out)
+    }
+    /// The callback did not end within its time.
+    pub(super) fn unfinished(&self, [error, ..]: Args<J>) -> JsResult<J> {
+        let fault = self
+            .js
+            .call_static(&self.field("leases", "executionHost")?, "fault", &[error])?;
+        let review = self
+            .js
+            .record_static(&[("review", tool_flow::refusal(self.js, &fault)?)])?;
+        self.reviewed([review, self.js.undefined(), self.js.undefined(), self.js.undefined()])
+    }
+    /// The batch or the time of the call ends, so a callback gets only the time of its cleanup.
+    fn review_cut(&self, args: Args<J>) -> JsResult<J> {
+        let signal = self.js.get_static(&self.get("toolContext")?, "signal")?;
+        if !self.js.truthy(&self.js.get_static(&signal, "aborted")?) {
+            batch::cut(self.js, &self.state)?;
+        }
+        let review = self.review(args)?;
+        let settled = self.host("settlesWithin", &[review.clone(), self.teardown()?])?;
+        self.child(&[("review", review)])?
+            .resume(settled, |run, [settled, ..]| {
+                let j = run.js;
+                if j.truthy(&settled) {
+                    return run.get("review");
+                }
+                let name = j.get_static(&run.get("toolContext")?, "toolName")?;
+                let stage = j.string(super::linger::FINALIZATION);
+                let reason = j.get_static(&j.get_static(&run.get("toolContext")?, "signal")?, "reason")?;
+                let error = run.host("stageTeardown", &[run.teardown()?, name, stage, reason])?;
+                let fault = j.call_static(&run.field("leases", "executionHost")?, "fault", &[error])?;
+                j.record_static(&[("review", tool_flow::refusal(j, &fault)?)])
+            })
     }
 }

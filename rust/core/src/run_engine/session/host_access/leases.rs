@@ -10,9 +10,8 @@ impl SessionLease {
     fn release(self, reset: bool) -> &'static str {
         match (self.sealed, reset, self.closing, self.active) {
             (true, ..) => "released",
-            (false, true, _, true) => "busy",
             (false, false, true, _) => "join",
-            (false, false, false, true) => "cancel",
+            (false, _, _, true) => "busy",
             _ => "finish",
         }
     }
@@ -105,7 +104,6 @@ pub(crate) fn release_plan([cancel, reset, sealed, closing, active]: [bool; 5]) 
         return if active { "cancel" } else { "released" };
     }
     match release([sealed, reset, closing, active]) {
-        "cancel" => "cancelAndClose",
         "finish" if reset => "reset",
         other => other,
     }
@@ -119,6 +117,6 @@ mod tests {
         assert_eq!(release([true, false, true, true]), "released");
         assert_eq!(release([false, true, true, true]), "busy");
         assert_eq!(release([false, false, true, true]), "join");
-        assert_eq!(release([false, false, false, true]), "cancel");
+        assert_eq!(release([false, false, false, true]), "busy");
     }
 }

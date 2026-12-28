@@ -11,6 +11,10 @@ impl ManagedMembers {
             })
     }
 
+    pub(in crate::run_engine::session) fn check_batch(&self, requested: usize) -> Result<(), Fault> {
+        self.queue.check_batch(requested)
+    }
+
     pub(in crate::run_engine::session) fn admit_ready_batch(
         &mut self,
         registrations: Vec<Registration>,

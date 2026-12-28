@@ -111,7 +111,16 @@ fn child_started<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         output
     } else {
         let status = js.get(&confined, "statusFd")?;
-        js.call(&js.global_value("Reflect")?, "get", &[output, status])?
+        if js.nullish(&output) {
+            let kind = if js.is_undefined(&output) { "undefined" } else { "null" };
+            let fd = js.numeric(&status).unwrap_or_default();
+            return Err(js.error(
+                "TypeError",
+                &format!("Cannot read properties of {kind} (reading '{fd}')"),
+            ));
+        }
+        let boxed = js.invoke(&js.global_value("Object")?, &js.undefined(), &[output])?;
+        js.call(&js.global_value("Reflect")?, "get", &[boxed, status])?
     };
     let raw = js.opt_call(&raw, "toString", &[])?;
     let result = policy(js, "node.childStarted", vec![raw])?;

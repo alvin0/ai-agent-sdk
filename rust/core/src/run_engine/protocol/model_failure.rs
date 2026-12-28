@@ -11,10 +11,21 @@ pub struct ModelFailure {
     provider_retry_after_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
+    /// What else the adapter told about its failure. Readers of the outcome see it.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
+
+const AFTER_FINISH: &str = "model adapter emitted data after its terminal finish chunk";
 
 impl ModelFailure {
     pub(in crate::run_engine) const OVER_LEDGER: &str = "LEDGER_LIMIT_EXCEEDED";
+    /// A lifecycle hook of the application asked the run to stop.
+    pub(in crate::run_engine) const HOOK_STOP: &str = "LIFECYCLE_HOOK_STOP";
+    /// The model called a tool in a request that has none.
+    pub(in crate::run_engine) const DISABLED_CALL: &str = "INVALID_TOOL_CALL";
+    /// A worker did not get the results of its dependencies, so it never started.
+    pub(in crate::run_engine) const HANDOFF: &str = "TEAM_DEPENDENCY_HANDOFF_FAILED";
 
     pub(in crate::run_engine) fn aborted(message: String) -> Self {
         Self::local("ABORTED", message)
@@ -24,12 +35,35 @@ impl ModelFailure {
         Self::local("COMPACTION_FAILED", message.to_owned())
     }
 
+    /// A summary that broke a rule for streams names the summary and not the reply of the run.
+    pub(in crate::run_engine) fn of_summary(self) -> Self {
+        let message = if self.code == "MODEL_RESPONSE_TOO_LARGE" {
+            "compaction summary response exceeded its resource limit"
+        } else if self.message == AFTER_FINISH {
+            "compaction summarizer emitted data after its terminal finish chunk"
+        } else {
+            return self;
+        };
+        Self {
+            message: message.into(),
+            ..self
+        }
+    }
+
     pub(in crate::run_engine) fn checkpoint_failed(message: String) -> Self {
         Self::local("CHECKPOINT_FAILED", format!("history checkpoint failed: {message}"))
     }
 
     pub(in crate::run_engine) fn step_rejected(message: String) -> Self {
         Self::local("STEP_REJECTED", message)
+    }
+
+    /// The provider named no tool, or gave the call no id.
+    pub(in crate::run_engine) fn unusable_call() -> Self {
+        Self::local(
+            Self::DISABLED_CALL,
+            "provider emitted a host tool call with invalid identity, name, or arguments".into(),
+        )
     }
 
     pub(in crate::run_engine) fn invalid_continuation() -> Self {
@@ -49,6 +83,14 @@ impl ModelFailure {
         Self::local("INVALID_RUN_INPUT", message)
     }
 
+    /// A caller sees it as a plain error, without a code.
+    pub(in crate::run_engine) fn is_thrown(&self) -> bool {
+        matches!(
+            &*self.code,
+            "INVALID_TURN_CONTINUATION" | "INVALID_HOST_REPLY" | "INVALID_RUN_INPUT"
+        )
+    }
+
     /// The run needs more than a cap of its ledger allows.
     pub(in crate::run_engine) fn over_ledger(message: String) -> Self {
         Self::local(Self::OVER_LEDGER, message)
@@ -62,16 +104,22 @@ impl ModelFailure {
     }
 
     pub(in crate::run_engine) fn after_finish() -> Self {
-        Self::local(
-            "INVALID_MODEL_STREAM",
-            "model adapter emitted data after its terminal finish chunk".into(),
-        )
+        Self::local("INVALID_MODEL_STREAM", AFTER_FINISH.into())
     }
 
     pub(in crate::run_engine) fn invalid_chunk(kind: &str) -> Self {
         Self::local(
             "INVALID_MODEL_STREAM",
             format!("model adapter emitted an invalid stream chunk: {kind}"),
+        )
+    }
+
+    pub(in crate::run_engine) fn unfinished_block(kind: &str) -> Self {
+        Self::local(
+            "INVALID_MODEL_STREAM",
+            format!(
+                "model adapter emitted an invalid block sequence: cannot assemble incomplete block of type \"{kind}\""
+            ),
         )
     }
 
@@ -84,20 +132,29 @@ impl ModelFailure {
     }
 
     pub(in crate::run_engine) fn span_error(&self) -> serde_json::Value {
-        let mut fields = serde_json::Map::from_iter([
-            ("type".into(), "ModelError".into()),
-            ("message".into(), self.message.clone().into()),
-            ("code".into(), self.code.clone().into()),
-        ]);
-        if let Some(status) = self.status {
-            fields.insert("status".into(), status.into());
-        }
-        fields.into()
+        serde_json::json!({ "type": "ModelError", "message": self.message, "code": self.code })
+    }
+
+    /// The failure as an observed operation tells it. It is a plain object, no error.
+    pub(in crate::run_engine) fn observed(&self) -> serde_json::Value {
+        let own = |key| self.extra.get(key).cloned().unwrap_or_default();
+        let name = Some(own("type")).filter(serde_json::Value::is_string);
+        crate::observation::error::record(&serde_json::json!({
+            "kind": "record",
+            "name": name.unwrap_or_else(|| own("name")),
+            "message": self.message,
+            "code": self.code,
+            "retryable": own("retryable"),
+            "status": self.status,
+        }))
     }
 
     /// What a report tells about the failure that ended its run.
     pub(in crate::run_engine) fn diagnostic(&self) -> serde_json::Value {
         let mut fields = serde_json::Map::from_iter([("code".into(), self.code.clone().into())]);
+        if let Some(retryable) = self.extra.get("retryable").filter(|value| value.is_boolean()) {
+            fields.insert("retryable".into(), retryable.clone());
+        }
         if let Some(status) = self.status {
             fields.insert("status".into(), status.into());
         }
@@ -128,6 +185,7 @@ impl ModelFailure {
             status: None,
             provider_retry_after_ms: None,
             request_id: None,
+            extra: serde_json::Map::new(),
         }
     }
 }

@@ -54,10 +54,13 @@ impl<J: Js> Flow<J> {
             &options,
             ["registry", "trace", "lifecycleHooks", "team", "runtimeLimits"],
         )?;
+        // A trace without an id of its own gets a new one.
+        let trace = js.opt_get_static(&trace, "traceId")?;
+        let trace = if js.nullish(&trace) { js.undefined() } else { trace };
         let view = js.record_static(&[
             ("supported", supported),
             ("registry", registry),
-            ("traceId", js.opt_get_static(&trace, "traceId")?),
+            ("traceId", trace),
             ("lifecycleHooks", hooks),
             ("team", team),
             (

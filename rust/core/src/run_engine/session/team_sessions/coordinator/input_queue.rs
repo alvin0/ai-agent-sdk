@@ -26,7 +26,8 @@ struct Chain<Task> {
 }
 
 struct Job<Task> {
-    audit_bytes: Option<u64>,
+    /// The number of host messages that this task holds, and their size.
+    audit: Option<(usize, u64)>,
     generation: Generation,
     ticket: u64,
     input: Task,
@@ -53,6 +54,11 @@ impl<Task> InputQueue<Task> {
             members: BTreeMap::new(),
             ready: BTreeMap::new(),
         }
+    }
+
+    /// The number of accepted inputs, when there is no room for another one.
+    pub(super) fn full(&self) -> Option<usize> {
+        (self.outstanding >= self.limit).then_some(self.outstanding)
     }
 
     pub(super) fn check_replacement(&self, member: MemberId, current: Generation) -> Result<(), Fault> {
@@ -89,6 +95,18 @@ impl<Task> InputQueue<Task> {
         self.admit(slot, input, Some(bytes))
     }
 
+    /// The last task of a member, when it holds host messages and has not started. One run reads them all.
+    pub(super) fn join_host(&mut self, member: MemberId, bytes: u64) -> Option<&mut Task> {
+        let chain = self.members.get_mut(&member)?;
+        let job = chain.tasks.back_mut()?;
+        let (count, size) = job.audit.as_mut()?;
+        *count += 1;
+        *size += bytes;
+        chain.audit_count += 1;
+        chain.audit_bytes += bytes;
+        Some(&mut job.input)
+    }
+
     pub(super) fn audit_reservations(&self, member: MemberId) -> (usize, u64) {
         self.members
             .get(&member)
@@ -111,7 +129,7 @@ impl<Task> InputQueue<Task> {
         }
         chain.last = Some(generation);
         chain.tasks.push_back(Job {
-            audit_bytes,
+            audit: audit_bytes.map(|bytes| (1, bytes)),
             generation,
             ticket,
             input,
@@ -130,6 +148,10 @@ impl<Task> InputQueue<Task> {
             .get(&member)
             .into_iter()
             .flat_map(|chain| chain.tasks.iter().map(|job| job.generation))
+    }
+
+    pub(super) fn queued(&self, member: MemberId) -> bool {
+        self.generations(member).next().is_some()
     }
 
     pub(super) fn available(&mut self, member: MemberId) {
@@ -160,11 +182,11 @@ impl<Task> InputQueue<Task> {
         }
         let job = chain.tasks.pop_front().ok_or(Fault::Stale)?;
         self.ready.remove(&job.ticket);
-        if let Some(bytes) = job.audit_bytes {
-            chain.audit_count -= 1;
+        if let Some((count, bytes)) = job.audit {
+            chain.audit_count -= count;
             chain.audit_bytes -= bytes;
         }
-        chain.active = Some((generation, job.audit_bytes.is_none()));
+        chain.active = Some((generation, job.audit.is_none()));
         Ok(job.input)
     }
 
@@ -190,7 +212,7 @@ impl<Task> InputQueue<Task> {
         if let Some(job) = chain.tasks.front() {
             self.ready.remove(&job.ticket);
         }
-        self.outstanding -= chain.tasks.len() - chain.audit_count;
+        self.outstanding -= chain.tasks.iter().filter(|job| job.audit.is_none()).count();
         chain.audit_count = 0;
         chain.audit_bytes = 0;
         chain.tasks.drain(..).map(|job| job.generation).collect()

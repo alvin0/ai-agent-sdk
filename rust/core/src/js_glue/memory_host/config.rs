@@ -40,9 +40,9 @@ pub(super) fn resolve<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
     let raw = js.opt_get_static(input, "seed")?;
     let mut items = Vec::new();
     if !js.nullish(&raw) {
-        iterable::for_each(js, &raw, |item| {
+        iterable::walk(js, &raw, Some("((intermediate value) ?? [])"), |item| {
             items.push(item);
-            Ok(())
+            Ok(true)
         })?;
     }
     let mut items = items.into_iter();

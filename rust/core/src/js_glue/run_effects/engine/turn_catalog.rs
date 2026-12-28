@@ -63,6 +63,11 @@ impl<J: Js> Run<J> {
         if j.is_undefined(&bytes) {
             return j.object();
         }
+        // Program facts append the clarification capability after the caller's tools.
+        if j.truthy(&self.get("question")?) {
+            let ask = crate::agent_mode::control_names::REQUEST_USER_INPUT;
+            j.call_static(&names, "push", &[j.string(ask)])?;
+        }
         let state = j.record_static(&[
             ("host", self.field("host", "inputHost")?),
             ("bytes", bytes),
@@ -90,13 +95,8 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let [table, pinned, programs, source] = j.read_slots(&self.state, ["table", "pinned", "programs", "source"])?;
         let program = !j.is_undefined(&programs);
-        let dynamic = if program || !j.truthy(&table) {
-            source
-        } else {
-            j.undefined()
-        };
-        let capture = program || !j.is_undefined(&dynamic);
-        self.put("dynamic", &dynamic)?;
+        let capture = program || (!j.truthy(&table) && !j.nullish(&source));
+        self.put("dynamic", &source)?;
         self.put("requestTools", &pinned)?;
         let mut limit = j.undefined();
         if j.truthy(&pinned) && program {
@@ -110,11 +110,25 @@ impl<J: Js> Run<J> {
         j.record_static(&[
             ("capture", if capture { j.boolean(true) } else { j.undefined() }),
             ("limit", limit),
-            ("source", bind_pair!(self, turn_source)?),
-            ("plainSource", bind_pair!(self, plain_source)?),
+            (
+                "source",
+                if program {
+                    bind_pair!(self, turn_source)?
+                } else {
+                    j.undefined()
+                },
+            ),
+            (
+                "plainSource",
+                if program {
+                    bind_pair!(self, plain_source)?
+                } else {
+                    j.undefined()
+                },
+            ),
             (
                 "captureRequestCatalog",
-                if capture {
+                if capture || j.truthy(&pinned) {
                     bind_pair!(self, capture_request)?
                 } else {
                     j.undefined()
@@ -154,7 +168,7 @@ impl<J: Js> Run<J> {
         if j.truthy(&pinned) {
             let current = self.pin_turn()?;
             self.put("requestTools", &current)?;
-            if j.equal(&current, &pinned) {
+            if j.equal(&current, &pinned) && !j.is_undefined(&self.get("programs")?) {
                 let [tools, schemas, all, widths] =
                     j.read_slots(&self.state, ["catalog", "schemas", "modelTools", "fixedWidths"])?;
                 let result = j.record_static(&[

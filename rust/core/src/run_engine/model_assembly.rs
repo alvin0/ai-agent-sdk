@@ -6,7 +6,7 @@ use crate::{
     model::{ContentBlock, ExtraFields},
 };
 use serde_json::{Value, json};
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Blocks {
@@ -23,7 +23,8 @@ enum PendingBlock {
     Text(Text),
     Reasoning(Text),
     ToolCall(ToolCall),
-    Other,
+    /// Only the adapter knows how to build a block of this type.
+    Other(String),
 }
 
 #[derive(Clone, Copy)]
@@ -71,7 +72,7 @@ impl Blocks {
                 "text" => PendingBlock::Text(Text::default()),
                 "reasoning" => PendingBlock::Reasoning(Text::default()),
                 "tool-call" => PendingBlock::ToolCall(ToolCall::default()),
-                _ => PendingBlock::Other,
+                other => PendingBlock::Other(other.to_owned()),
             };
             Block {
                 completed: None,
@@ -89,7 +90,7 @@ impl Blocks {
         slot.completed.get_or_insert(block);
         // The first complete block is authoritative. Never retain the
         // redundant pending delta accumulator until model teardown.
-        slot.pending = PendingBlock::Other;
+        slot.pending = PendingBlock::Other(String::new());
     }
 
     pub(super) fn text(&mut self, index: u32, (kind, text): (&str, &str), label: Option<&Value>) {
@@ -108,7 +109,7 @@ impl Blocks {
                 pending.append(text);
                 pending.label.observe(label);
             }
-            PendingBlock::ToolCall(_) | PendingBlock::Other => {}
+            PendingBlock::ToolCall(_) | PendingBlock::Other(_) => {}
         }
     }
 
@@ -126,10 +127,15 @@ impl Blocks {
         }
     }
 
-    pub(super) fn has_unfinished_extension(&self) -> bool {
-        self.by_index
-            .values()
-            .any(|block| block.completed.is_none() && matches!(block.pending, PendingBlock::Other))
+    /// The type of the first extension block that has no end.
+    pub(super) fn unfinished_extension(&self) -> Option<&str> {
+        let blocks = self.arrival.iter().filter_map(|index| self.by_index.get(index));
+        blocks
+            .filter(|block| block.completed.is_none())
+            .find_map(|block| match &block.pending {
+                PendingBlock::Other(kind) => Some(kind.as_str()),
+                _ => None,
+            })
     }
 
     fn text_positions(&self) -> (bool, Option<usize>) {
@@ -142,7 +148,17 @@ impl Blocks {
         (tool_call, native)
     }
 
-    pub(super) fn finish(mut self, mode: FinishMode, replay: Option<Value>) -> Result<Assembly, Fault> {
+    pub(super) fn finish(self, mode: FinishMode, replay: Option<Value>) -> Result<Assembly, Fault> {
+        self.finish_after(mode, replay, |_| false)
+    }
+
+    /// `used` finds the call ids that an earlier reply took.
+    pub(super) fn finish_after(
+        mut self,
+        mode: FinishMode,
+        replay: Option<Value>,
+        used: impl Fn(&str) -> bool,
+    ) -> Result<Assembly, Fault> {
         let total = self.arrival.len();
         let (tool_call, native) = if matches!(mode, FinishMode::Complete) {
             (false, None)
@@ -155,11 +171,7 @@ impl Blocks {
         let mut indexes = Vec::with_capacity(total);
         for (position, index) in self.arrival.into_iter().enumerate() {
             let block = self.by_index.remove(&index).ok_or(Fault::InvalidModelOutput)?;
-            if (matches!(mode, FinishMode::Interrupted) && !block.is_textual())
-                || (!matches!(mode, FinishMode::Complete)
-                    && block.completed.is_none()
-                    && matches!(block.pending, PendingBlock::Other))
-            {
+            if matches!(mode, FinishMode::Interrupted) && !block.is_textual() {
                 continue;
             }
             let mut block = block.finish(index)?;
@@ -170,12 +182,9 @@ impl Blocks {
                     .or_insert_with(|| json!("commentary"));
             }
             let include = match mode {
-                FinishMode::Complete => tool_calls.accept(&block),
+                FinishMode::Complete | FinishMode::Failed => tool_calls.accept(&block, &used),
                 FinishMode::Truncated => block.kind != "tool-call",
-                FinishMode::Failed if block.kind == "tool-call" => {
-                    usable_tool_call(&block) && tool_calls.accept(&block)
-                }
-                FinishMode::Interrupted | FinishMode::Failed => block
+                FinishMode::Interrupted => block
                     .fields
                     .get("text")
                     .and_then(Value::as_str)
@@ -196,18 +205,33 @@ impl Blocks {
     }
 }
 
+impl Assembly {
+    pub(super) fn text_phase(&self, index: u32) -> super::TextPhase {
+        let position = self.indexes.iter().position(|&seen| seen == index);
+        position
+            .and_then(|at| self.blocks.get(at))
+            .map_or(super::TextPhase::Unknown, super::turn::closing_phase)
+    }
+
+    /// A failed reply keeps its calls only if the run could have run all of them.
+    pub(super) fn usable_calls(&self) -> bool {
+        let mut calls = self.blocks.iter().filter(|block| block.kind == "tool-call");
+        calls.all(usable_tool_call)
+    }
+}
+
 fn usable_tool_call(block: &ContentBlock) -> bool {
     ["id", "name"].iter().all(|field| {
         block
             .fields
             .get(*field)
             .and_then(Value::as_str)
-            .is_some_and(|value| !value.is_empty())
+            .is_some_and(|value| value.encode_utf16().any(|unit| !is_js_whitespace(unit)))
     })
 }
 
 fn project_replay(mut replay: Option<Value>, mode: FinishMode, total: usize, kept: &[usize]) -> Option<Value> {
-    if matches!(mode, FinishMode::Interrupted | FinishMode::Failed) {
+    if matches!(mode, FinishMode::Interrupted) {
         return None;
     }
     let Some(blocks) = replay
@@ -232,30 +256,23 @@ fn project_replay(mut replay: Option<Value>, mode: FinishMode, total: usize, kep
 
 #[derive(Default)]
 struct ToolCalls {
-    ids: HashMap<String, bool>,
+    ids: HashSet<String>,
     duplicates: Vec<String>,
 }
 
 impl ToolCalls {
-    fn accept(&mut self, block: &ContentBlock) -> bool {
+    fn accept(&mut self, block: &ContentBlock, used: impl Fn(&str) -> bool) -> bool {
         if block.kind != "tool-call" {
             return true;
         }
         let Some(id) = block.fields.get("id").and_then(Value::as_str) else {
             return true;
         };
-        match self.ids.entry(id.to_owned()) {
-            Entry::Vacant(entry) => {
-                entry.insert(false);
-                true
-            }
-            Entry::Occupied(mut entry) => {
-                if !std::mem::replace(entry.get_mut(), true) {
-                    self.duplicates.push(id.to_owned());
-                }
-                false
-            }
+        let accepted = !used(id) && self.ids.insert(id.to_owned());
+        if !accepted {
+            self.duplicates.push(id.to_owned());
         }
+        accepted
     }
 }
 
@@ -284,7 +301,11 @@ impl Label {
 impl Block {
     fn kind_is(&self, kind: &str) -> bool {
         self.completed.as_ref().map_or_else(
-            || kind == "tool-call" && matches!(self.pending, PendingBlock::ToolCall(_)),
+            || match &self.pending {
+                PendingBlock::ToolCall(_) => kind == "tool-call",
+                PendingBlock::Other(own) => own == kind,
+                PendingBlock::Text(_) | PendingBlock::Reasoning(_) => false,
+            },
             |block| block.kind == kind,
         )
     }
@@ -318,7 +339,7 @@ impl Block {
                     ("arguments".into(), json!(call.arguments)),
                 ]),
             }),
-            PendingBlock::Other => Err(Fault::InvalidModelOutput),
+            PendingBlock::Other(_) => Err(Fault::InvalidModelOutput),
         }
     }
 }

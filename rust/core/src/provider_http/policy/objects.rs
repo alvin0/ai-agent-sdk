@@ -24,7 +24,7 @@ pub(crate) fn fits_plain(input: &str, limits: Value) -> bool {
     if input.len() > limits.max_bytes {
         return false;
     }
-    let Ok(value) = serde_json::from_str::<Value>(input) else {
+    let Ok(value) = crate::js_json_utf16::from_host::<Value>(input) else {
         return false;
     };
     fn defined(v: &Value) -> bool {

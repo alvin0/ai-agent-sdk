@@ -22,37 +22,52 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "node": {
+        "worker": "./dist-web/index.js",
+        "browser": "./dist-web/index.js",
+        "deno": "./dist-web/index.js",
+        "default": "./dist-node/index.js"
+      },
       "workerd": "./dist-edge/index.js",
       "edge-light": "./dist-edge-light/index.js",
       "worker": "./dist-web/index.js",
       "browser": "./dist-web/index.js",
       "deno": "./dist-web/index.js",
       "bun": "./dist-node/index.js",
-      "node": "./dist-node/index.js",
       "import": "./dist-web/index.js",
       "default": "./dist-web/index.js"
     },
     "./client": {
       "types": "./dist/client.d.ts",
+      "node": {
+        "worker": "./dist-web/client.js",
+        "browser": "./dist-web/client.js",
+        "deno": "./dist-web/client.js",
+        "default": "./dist-node/client.js"
+      },
       "workerd": "./dist-edge/client.js",
       "edge-light": "./dist-edge-light/client.js",
       "worker": "./dist-web/client.js",
       "browser": "./dist-web/client.js",
       "deno": "./dist-web/client.js",
       "bun": "./dist-node/client.js",
-      "node": "./dist-node/client.js",
       "import": "./dist-web/client.js",
       "default": "./dist-web/client.js"
     },
     "./server": {
       "types": "./dist/server.d.ts",
+      "node": {
+        "worker": "./dist-web/server.js",
+        "browser": "./dist-web/server.js",
+        "deno": "./dist-web/server.js",
+        "default": "./dist-node/server.js"
+      },
       "workerd": "./dist-edge/server.js",
       "edge-light": "./dist-edge-light/server.js",
       "worker": "./dist-web/server.js",
       "browser": "./dist-web/server.js",
       "deno": "./dist-web/server.js",
       "bun": "./dist-node/server.js",
-      "node": "./dist-node/server.js",
       "import": "./dist-web/server.js",
       "default": "./dist-web/server.js"
     },

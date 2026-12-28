@@ -1,38 +1,46 @@
-use super::{Js, JsResult, Type};
+use super::{Js, JsResult, Type, resolver};
+
+/// What a resolver answered.
+pub(super) enum Section<V> {
+    Retract,
+    Unchanged,
+    /// The answer has no text or no revision.
+    Invalid,
+    /// The text has more bytes than a section can hold.
+    TooLarge(f64),
+    Set([(&'static str, V); 2]),
+}
 
 pub(super) fn section<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let request = js.get_static(args, "1")?;
-    let state = js.get_static(args, "2")?;
-    let kind = |name: &str| js.record_static(&[("kind", js.string(name))]);
     if js.is_undefined(&request) {
         return Err(js.error("Error", "Missing context section capability"));
     }
     if js.truthy(&js.get_static(args, "3")?) {
-        return kind("unchanged");
+        return section_reply(js, Section::Unchanged);
     }
-    if js.is_undefined(&state) {
-        return kind("retract");
+    section_reply(js, assess_section(js, &request, &js.get_static(args, "2")?)?)
+}
+
+pub(super) fn section_reply<J: Js>(js: J, section: Section<J::Value>) -> JsResult<J> {
+    let kind = |name: &str| js.record_static(&[("kind", js.string(name))]);
+    match section {
+        Section::Retract => kind("retract"),
+        Section::Unchanged | Section::Invalid | Section::TooLarge(_) => kind("unchanged"),
+        Section::Set(fields) => js.record_static(&[("kind", js.string("set")), ("state", js.record_static(&fields)?)]),
     }
-    if js.type_of(&state) == Type::Null {
+}
+
+pub(super) fn assess_section<J: Js>(js: J, request: &J::Value, state: &J::Value) -> JsResult<J, Section<J::Value>> {
+    if js.is_undefined(state) {
+        return Ok(Section::Retract);
+    }
+    if js.type_of(state) == Type::Null {
         // Every other value without these fields is an invalid state.
         return Err(js.error("TypeError", "Cannot read properties of null (reading 'revision')"));
     }
     // Resolver output can be live. Validation, comparison, measurement and
     // publication each have their own read. Only capture errors are recoverable.
-    let Some((text, revision, equal)) = section_fields(js, &request, &state)? else {
-        return kind("unchanged");
-    };
-    let fields = if equal {
-        [("revision", revision), ("text", text)]
-    } else {
-        [("text", text), ("revision", revision)]
-    };
-    js.record_static(&[("kind", js.string("set")), ("state", js.record_static(&fields)?)])
-}
-
-type SectionFields<V> = Option<(V, V, bool)>;
-
-fn section_fields<J: Js>(js: J, request: &J::Value, state: &J::Value) -> JsResult<J, SectionFields<J::Value>> {
     // A thrown resolver getter preserves the previous section. A failure
     // reading an engine request must still propagate to the caller.
     macro_rules! read {
@@ -41,13 +49,13 @@ fn section_fields<J: Js>(js: J, request: &J::Value, state: &J::Value) -> JsResul
                 Ok(value) => value,
                 Err(e) => {
                     js.caught(e)?;
-                    return Ok(None);
+                    return Ok(Section::Unchanged);
                 }
             }
         };
     }
     if js.type_of(&read!("revision")) != Type::String || js.type_of(&read!("text")) != Type::String {
-        return Ok(None);
+        return Ok(Section::Invalid);
     }
     let current = js.get_static(request, "current")?;
     let prior = js.opt_get_static(&current, "text")?;
@@ -58,29 +66,28 @@ fn section_fields<J: Js>(js: J, request: &J::Value, state: &J::Value) -> JsResul
     };
     if !js.is_undefined(&prior) {
         let compared = read!("revision");
-        if js.equal(
-            &js.opt_get_static(&js.get_static(request, "current")?, "revision")?,
-            &compared,
-        ) {
-            return Ok(None);
+        if js.equal(&js.opt_get_static(&current, "revision")?, &compared) {
+            return Ok(Section::Unchanged);
         }
         let text = read!("text");
         if js.equal(&text, &prior) {
-            return Ok(Some((text, read!("revision"), true)));
+            return Ok(Section::Set([("revision", read!("revision")), ("text", text)]));
         }
     }
     let measured = read!("text");
-    let limit = || -> JsResult<J, f64> { Ok(js.numeric(&js.get_static(request, "maxTextBytes")?).unwrap_or(f64::NAN)) };
-    let length = || -> JsResult<J, f64> {
-        if let Some(units) = js.string_units(&measured) {
-            return Ok(units);
-        }
-        Ok(js.numeric(&js.get_static(&measured, "length")?).unwrap_or(f64::NAN))
+    let limit = js.numeric(&js.get_static(request, "maxTextBytes")?).unwrap_or(f64::NAN);
+    let units = match js.string_units(&measured) {
+        Some(units) => units,
+        None => js.numeric(&js.get_static(&measured, "length")?).unwrap_or(f64::NAN),
     };
-    if length()? > limit()? || (length()? > limit()? / 3.0 && js.utf8_bytes(&measured).unwrap_or_default() > limit()?) {
-        return Ok(None);
+    // A short text cannot be over the limit in any encoding.
+    if units > limit / 3.0 {
+        let bytes = js.utf8_bytes(&measured).unwrap_or(units);
+        if bytes > limit {
+            return Ok(Section::TooLarge(bytes));
+        }
     }
-    Ok(Some((read!("text"), read!("revision"), false)))
+    Ok(Section::Set([("text", read!("text")), ("revision", read!("revision"))]))
 }
 
 fn counters<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
@@ -183,22 +190,30 @@ pub(super) fn program<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     // As in the turn catalog, later entries replace earlier ones for the same name.
     let renderers = js.new_instance("Map", &[js.get_static(args, "2")?])?;
     let freeze = js.get_static(args, "3")?;
+    let reporter = js.get_static(args, "4")?;
+    let limit = js.number(crate::agent_definition::context_constants::MAX_CONTEXT_SECTION_TEXT_BYTES);
+    let rules = js.record_static(&[("current", js.undefined()), ("maxTextBytes", limit)])?;
     let mut replies = Vec::new();
     for request in js.elements(&requests)? {
-        let kind = |name: &str| js.record_static(&[("kind", js.string(name))]);
-        let reply = match render(js, &request, &renderers, &freeze) {
-            Ok(text) if js.type_of(&text) == Type::String => {
-                let state = js.record_static(&[("text", text.clone()), ("revision", text)])?;
-                js.record_static(&[("kind", js.string("set")), ("state", state)])?
-            }
-            Ok(text) if js.is_undefined(&text) => kind("retract")?,
-            Ok(_) => kind("unchanged")?,
-            Err(e) => {
-                js.caught(e)?;
-                kind("unchanged")?
-            }
+        let outcome = match render(js, &request, &renderers, &freeze) {
+            Ok(text) if js.is_undefined(&text) => Ok(text),
+            Ok(text) => Ok(js.record_static(&[("text", text.clone()), ("revision", text)])?),
+            Err(error) => Err(js.caught(error)?),
         };
-        replies.push(reply);
+        let report = if js.is_undefined(&reporter) {
+            None
+        } else {
+            let name = js.text(&js.get_static(&request, "name")?).unwrap_or_default();
+            let id = crate::tool::grant::section_id(name.chars().map(u32::from));
+            let [host, logger, message_of] = js.read_slots(&reporter, ["0", "1", "2"])?;
+            Some(resolver::Report {
+                section: js.record_static(&[("id", js.string(&id))])?,
+                host,
+                logger,
+                message_of,
+            })
+        };
+        replies.push(resolver::answer(js, report.as_ref(), &rules, outcome)?);
     }
     js.array(&replies)
 }
@@ -218,8 +233,6 @@ pub(super) fn before_step<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 pub(super) fn section_context<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let request = js.get_static(args, "1")?;
     let scope = js.get_static(args, "2")?;
-    let freeze = js.get_static(args, "4")?;
-    let frozen = |key| js.invoke(&freeze, &js.undefined(), &[js.get_static(&request, key)?]);
     let scope = if js.nullish(&scope) {
         js.record_static(&[("agentId", js.undefined()), ("conversationId", js.undefined())])?
     } else {
@@ -229,13 +242,16 @@ pub(super) fn section_context<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     js.record_static(&[
         ("signal", js.get_static(args, "3")?),
         ("step", js.get_static(&request, "step")?),
-        ("touches", frozen("touches")?),
+        ("touches", js.get_static(&request, "touches")?),
         (
             "current",
             if js.nullish(&current) {
                 js.undefined()
             } else {
-                js.invoke(&freeze, &js.undefined(), &[current])?
+                js.record_static(&[
+                    ("revision", js.get_static(&current, "revision")?),
+                    ("text", js.get_static(&current, "text")?),
+                ])?
             },
         ),
         ("scope", js.freeze_object(scope)?),

@@ -1,6 +1,6 @@
 //! Sans-IO agent state. Carriers decode a completion batch and serialize one step.
 mod abort;
-mod around_detached;
+mod arguments;
 mod assistant_events;
 mod authorization;
 mod call_config;
@@ -14,20 +14,25 @@ mod continuation;
 mod deep;
 mod deep_prompts;
 mod event_queue;
+mod exchange;
 mod messages;
 pub use messages::Messages;
 mod failure_span;
+mod final_answer;
 mod history_log;
 mod history_pairing;
 mod history_surface;
+mod hook_count;
 pub mod host_executor;
 pub mod host_plan;
 pub mod image_text;
 mod injected;
 mod lifecycle_hooks;
+mod listening;
 mod loop_guard;
 mod maintenance_rounds;
 mod memory;
+mod message_id;
 mod model_assembly;
 mod model_catalog;
 mod model_dispatch;
@@ -49,8 +54,11 @@ mod run_end;
 mod schedule;
 mod session;
 #[cfg(feature = "js-glue")]
-pub(crate) use session::{idle, release_plan};
+pub(crate) use session::{idle, memory_refusal, release_plan};
+#[cfg(feature = "js-glue")]
+pub(crate) use trace::compaction_id;
 mod step_budget;
+pub(crate) mod store_call;
 mod structured_output;
 pub use structured_output::ModelStage;
 mod session_stream;
@@ -60,7 +68,7 @@ mod text;
 mod thrown;
 mod token_budget;
 mod tool_after;
-mod tool_around_wave;
+mod tool_around;
 mod tool_batch;
 mod tool_deadline;
 mod tool_policy;
@@ -75,11 +83,10 @@ mod wire;
 mod work_clock;
 use self::{schedule::ScheduledTools, turn::Round};
 use crate::model::Message;
-pub use around_detached::Detached;
 pub use call_config::call_config_projection;
 use catalog::{ToolCatalog, ToolSurface};
 pub use deep::tool_schema as deep_tool_schema;
-pub use deep::{clarification::tool_schema as user_input_tool_schema, question::ProgramQuestion};
+pub use deep::{clarification::tool_schema as user_input_tool_schema, question::control_arguments};
 pub use event_queue::RunEvents;
 pub use failure_span::Diagnostic as FailureDiagnostic;
 pub use protocol::{
@@ -87,9 +94,10 @@ pub use protocol::{
     Event, Fault, HistoryEvent, ModelEnd, Outcome, ReasoningKind, Step, StepDecision, TextPhase, ToolCall, ToolId,
     ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
 };
-use protocol::{ModelFailure, Pending, Reason};
+use protocol::{BrokeOff, ModelFailure, Pending, Reason};
 pub use session::{JsonHistory, JsonMemory, JsonSession, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam};
 pub use terminal_gate::{Decision as TerminalDecision, Hook as TerminalHook};
+pub use tool_around::{body_result, late_body_result};
 pub use tool_batch::{HostValueId, Mode as ToolMode, SlotId};
 pub(crate) use wire::encoded_bytes;
 pub use wire::{JsonRun, WireFault};
@@ -105,14 +113,21 @@ enum Phase {
     ModelCheckpoint(model_dispatch::Admission),
     CaptureCatalog(Messages),
     ProgramContextCatalog,
-    ProgramContexts { names: Vec<String> },
+    ProgramContexts {
+        names: Vec<String>,
+    },
     Maintaining(model_maintenance::Continuation),
     Model(Box<Round>),
     ValidateOutput(Box<turn::PreparedReply>),
+    /// The caller decides whether an answer needs its word, and then whether it has it.
+    FinalPrompt(Reason),
+    FinalConfirmed(Reason),
     Tools(Vec<ToolCall>),
     ScheduledTools(Box<ScheduledTools>),
     AfterToolBatch(Option<String>),
     TerminalGate(Box<terminal_gate::Gate>),
+    TeamInput(injected::Door),
+    Listening(listening::Moment),
     RequestRetry(Box<request_retry::RetryRound>),
     Finished,
 }
@@ -120,12 +135,13 @@ enum Phase {
 pub struct AgentRun {
     config: Config,
     deep: Option<Box<deep::Run>>,
-    undisclosed_team_controls: bool,
+    /// The last requests that confirm an answer.
+    confirmation: Option<Box<deep::finalization::Window>>,
+    team_controls: crate::team::managed_catalog::Offer,
     context: Option<Box<context_wave::ContextWave>>,
     history: Messages,
     team_memory: Option<crate::team::memory::Summary>,
     memory_prompt: Option<std::sync::Arc<Message>>,
-    lifecycle_context: Vec<std::sync::Arc<Message>>,
     lifecycle: Option<Box<lifecycle_hooks::work::Run>>,
     pending_objective: bool,
     strict_input: model_modality::StrictInput,
@@ -142,8 +158,10 @@ pub struct AgentRun {
     steps: u32,
     work_steps: u32,
     tool_calls: u32,
-    tool_operations: report::OperationTally,
-    hook_operations: report::OperationTally,
+    tallies: report::Tallies,
+    /// The calls that a team saves before they run.
+    dispatched_tools: u64,
+    told: lifecycle_hooks::handled::Told,
     ledger: report::Ledger,
     model_stage: ModelStage,
     /// The stage of each request that is part of the work.
@@ -156,19 +174,20 @@ pub struct AgentRun {
     validate_output: bool,
     maintenance: Option<maintenance_rounds::Maintenance>,
     maintenance_receipt: Option<maintenance_rounds::Receipt>,
-    memory_operations: report::OperationTally,
-    approval_operations: report::OperationTally,
     approval_pending: bool,
     session_operations: bool,
     retries: request_retry::RetryCounts,
     usage: usage::Usage,
     usage_required: bool,
     token_stop: Option<token_budget::Stop>,
-    report_reserve_reached: bool,
+    shortage: token_budget::Shortage,
     pending_token_reminder: Option<String>,
     history_needs_pairing: bool,
     text: text::Text,
     tool_conclusion: Option<String>,
+    /// A nested call that still ran when its program ended the run.
+    left_child: Option<String>,
+    opened: report::Opened,
     pending: Vec<Pending>,
     recent_tool_results: Vec<String>,
     injected: injected::Queue,
@@ -179,17 +198,17 @@ impl AgentRun {
         if !config.valid() {
             return Err(Fault::InvalidConfig);
         }
-        let budget = step_budget::State::new(config.max_tool_calls);
         let model_stage = ModelStage::new(config.structured_output, !tool_catalog.is_empty());
         Ok(Self {
             deep: deep::Run::for_mode(config.mode),
+            confirmation: None,
+            budget: step_budget::State::new(config.max_tool_calls),
             history: std::mem::take(&mut config.history).into(),
             config,
-            undisclosed_team_controls: false,
+            team_controls: crate::team::managed_catalog::Offer::default(),
             context: None,
             team_memory: None,
             memory_prompt: None,
-            lifecycle_context: Vec::new(),
             lifecycle: None,
             pending_objective: false,
             strict_input: model_modality::StrictInput::default(),
@@ -206,12 +225,12 @@ impl AgentRun {
             steps: 0,
             work_steps: 0,
             tool_calls: 0,
-            tool_operations: report::OperationTally::default(),
-            hook_operations: report::OperationTally::default(),
+            tallies: report::Tallies::default(),
+            dispatched_tools: 0,
+            told: lifecycle_hooks::handled::Told::default(),
             ledger: report::Ledger::default(),
             model_stage,
             work_stage: model_stage,
-            budget,
             loop_guard: loop_guard::Guard::new(loop_guard::Limits::default()),
             work_clock: None,
             request_limit: None,
@@ -219,180 +238,22 @@ impl AgentRun {
             validate_output: false,
             maintenance: None,
             maintenance_receipt: None,
-            memory_operations: report::OperationTally::default(),
-            approval_operations: report::OperationTally::default(),
             approval_pending: false,
             session_operations: false,
             retries: request_retry::RetryCounts::default(),
             usage: usage::Usage::default(),
             usage_required: false,
             token_stop: None,
-            report_reserve_reached: false,
+            shortage: token_budget::Shortage::default(),
             pending_token_reminder: None,
             history_needs_pairing: false,
             text: text::Text::default(),
             tool_conclusion: None,
+            left_child: None,
+            opened: report::Opened::default(),
             pending: Vec::new(),
             recent_tool_results: Vec::new(),
             injected: injected::Queue::default(),
         })
-    }
-
-    pub fn start(&mut self) -> Result<Step, Fault> {
-        if !matches!(self.phase, Phase::Ready) {
-            return Err(Fault::AlreadyStarted);
-        }
-        let mut step = Step::default();
-        if self.config.emit_events {
-            step.events.push(Event::TurnStart { turn: self.config.turn });
-        }
-        self.validate_modalities_or_start(&mut step)?;
-        self.publish_with_notices(step)
-    }
-
-    pub fn resume(&mut self, completions: Vec<Completion>) -> Result<Step, Fault> {
-        self.validate(&completions)?;
-        let mut step = Step::default();
-        if self.programs.is_some() && self.deliver_child_hooks(&mut step)? {
-            return self.publish_with_notices(step);
-        }
-        if let Some(failure) = completions.iter().find_map(|reply| match reply {
-            Completion::Failure {
-                error,
-                diagnostic,
-                call_id,
-                ..
-            } => Some((thrown::Thrown::retained(*error, diagnostic.clone()), call_id)),
-            _ => None,
-        }) {
-            self.record_hook(report::Status::Error);
-            match failure {
-                (thrown, Some(id)) => self.fail_tool(&mut step, id, thrown)?,
-                (thrown, None) => self.fail_host(&mut step, thrown.ends_run(None)),
-            }
-            return Ok(step);
-        }
-        let hook_status = match completions.as_slice() {
-            [
-                Completion::CheckpointModel { failure: Some(_), .. }
-                | Completion::ToolCheckpoint { failure: Some(_), .. },
-            ] => report::Status::Error,
-            _ => report::Status::Success,
-        };
-        self.record_hook(hook_status);
-        match self.phase {
-            Phase::Tools(_) => self.tools(&mut step, completions)?,
-            Phase::ScheduledTools(_) => self.continue_tools(&mut step, completions)?,
-            _ => {
-                let reply = completions.into_iter().next().ok_or(Fault::CompletionCount)?;
-                self.resume_single(&mut step, reply)?;
-            }
-        }
-        self.publish_with_notices(step)
-    }
-
-    fn resume_single(&mut self, step: &mut Step, reply: Completion) -> Result<(), Fault> {
-        match (&self.phase, reply) {
-            (Phase::ModelInput(_), Completion::ModelInputResolved { model, modalities, .. }) => {
-                self.model_input_resolved(step, model, modalities)
-            }
-            (Phase::Context, Completion::ContextResolved { id, reply }) => self.accept_context(step, (id, reply)),
-            (Phase::ProgramContextCatalog, Completion::ModelCatalogCaptured { id, snapshot }) => {
-                self.context_catalog(step, (id, snapshot))
-            }
-            (Phase::ProgramContexts { .. }, Completion::ProgramContextsResolved { replies, .. }) => {
-                self.program_contexts(step, replies)
-            }
-            (Phase::CaptureCatalog(_), Completion::ModelCatalogCaptured { id, snapshot }) => {
-                self.apply_model_catalog(step, id, snapshot)
-            }
-            (Phase::ModelCheckpoint(_), Completion::CheckpointModel { id, failure }) => {
-                self.resolve_model_checkpoint(step, id, failure)
-            }
-            (Phase::Notifying(_), Completion::LifecycleAdmission { reply, .. }) => self.accept_notice(step, reply),
-            (Phase::LifecycleStop(_), Completion::LifecycleAdmission { reply, .. }) => {
-                self.lifecycle_stop_receipt(step, reply)
-            }
-            (Phase::InspectPrompt(_), Completion::LifecycleAdmission { reply, .. }) => {
-                self.finish_prompt_wave(step, reply)
-            }
-            (Phase::BeforeStep(_), Completion::StepDecision { decision, events, .. }) => {
-                self.record_maintenance(step, events);
-                self.before_step(step, decision)
-            }
-            (Phase::Maintaining(_), Completion::MaintenanceComplete { failed, .. }) => {
-                self.finish_maintenance(step, failed)
-            }
-            (
-                Phase::Model(_),
-                Completion::Model {
-                    chunks,
-                    eof,
-                    sizes,
-                    wait,
-                    ..
-                },
-            ) => self.model(step, (chunks, sizes), (eof, wait)),
-            (Phase::Model(_), Completion::ModelClosed { close, .. }) => self.model_closed(step, close),
-            (Phase::ValidateOutput(_), Completion::OutputValidated { valid, .. }) => self.output_validated(step, valid),
-            (Phase::RequestRetry(_), Completion::RetryDecision { decision, events, .. }) => {
-                self.record_maintenance(step, events);
-                self.retry_request(step, decision)
-            }
-            (Phase::AfterToolBatch(_), Completion::HookComplete { hook, .. }) => self.after_tool_hook(step, hook),
-            (Phase::TerminalGate(_), Completion::TerminalDecision { decision, .. }) => {
-                self.terminal_decision(step, decision)
-            }
-            _ => Err(Fault::CompletionKind),
-        }
-    }
-
-    fn record_maintenance(&self, step: &mut Step, events: Vec<protocol::Maintenance>) {
-        if self.config.emit_events {
-            step.maintenance = events;
-        }
-    }
-
-    fn record_hook(&mut self, status: report::Status) {
-        if matches!(
-            self.pending.as_slice(),
-            [Pending::BeforeStep(_)
-                | Pending::AfterToolBatch(_)
-                | Pending::RequestError(_)
-                | Pending::CheckpointModel(_)
-                | Pending::CheckpointTool(..)
-                | Pending::TerminalHook(_)]
-        ) {
-            self.hook_operations.record(status);
-        }
-    }
-
-    fn validate(&self, completions: &[Completion]) -> Result<(), Fault> {
-        if matches!(self.phase, Phase::Finished) {
-            return Err(Fault::Finished);
-        }
-        if self.pending.len() != completions.len() || completions.is_empty() {
-            return Err(Fault::CompletionCount);
-        }
-        for (effect, reply) in self.pending.iter().zip(completions) {
-            if effect.id() != reply.id() {
-                return Err(Fault::CompletionOrder);
-            }
-            if !effect.accepts(reply) {
-                return Err(Fault::CompletionKind);
-            }
-        }
-        Ok(())
-    }
-
-    fn publish(&mut self, step: Step) -> Step {
-        self.pending = step.effects.iter().map(Pending::from_effect).collect();
-        step
-    }
-
-    fn next_id(&mut self) -> Result<EffectId, Fault> {
-        let id = EffectId(self.next_id);
-        self.next_id = self.next_id.checked_add(1).ok_or(Fault::IdExhausted)?;
-        Ok(id)
     }
 }

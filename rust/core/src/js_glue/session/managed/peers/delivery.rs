@@ -111,6 +111,7 @@ impl<J: Js> Live<J> {
         let result = js.get_static(&work, "result")?;
         let finish = || {
             self.peer_lookup(&member, false)?;
+            js.set_static(&receipt, "stamp", &self.host("runStamp", &[])?)?;
             let publication = self.host(
                 "finishPeerSend",
                 &[

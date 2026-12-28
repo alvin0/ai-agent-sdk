@@ -23,8 +23,7 @@ fn carried<J: Js>(js: J, [api, owner, policy]: [&J::Value; 3]) -> JsResult<J> {
     Ok(images)
 }
 
-/// Return the shared journal, or nothing when the application changed the
-/// state methods or storage of its History.
+/// Leave overridden methods on the original store and give the run a separate journal.
 pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J> {
     let [owner, constructor] = js.read_slots(args, ["2", "3"])?;
     let histories = js.get_static(api, "histories")?;
@@ -33,12 +32,22 @@ pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J
         return Ok(js.undefined());
     }
     let port = js.get_static(&record, "port")?;
+    if !js.truthy(&js.call_static(api, "ownsHistoryState", std::slice::from_ref(&owner))?) {
+        let entries = js.call_static(&owner, "entries", &[])?;
+        let restored = js.record_static(&[("version", js.number(1.0)), ("entries", entries)])?;
+        let packet = js.record_static(&[
+            ("limits", js.get_static(&record, "limits")?),
+            ("restored", restored),
+            ("callerHistory", js.number(0.0)),
+        ])?;
+        let port = js.construct(&constructor, &[js.stringify(packet)?])?;
+        js.set_static(&port, "callerHistory", &owner)?;
+        return Ok(port);
+    }
     if !js.is_undefined(&port) {
         return Ok(port);
     }
-    if !js.truthy(&js.call_static(api, "ownsHistoryState", std::slice::from_ref(&owner))?)
-        || !js.truthy(&js.opt_get_static(&js.descriptor(&owner, &js.string("host"))?, "writable")?)
-    {
+    if !js.truthy(&js.opt_get_static(&js.descriptor(&owner, &js.string("host"))?, "writable")?) {
         return Ok(js.undefined());
     }
     let limits = js.get_static(&record, "limits")?;

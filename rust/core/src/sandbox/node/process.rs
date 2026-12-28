@@ -19,9 +19,9 @@ fn cpu_time(value: &str) -> f64 {
     let (days, parts) = value.split_once('-').map_or((None, value), |(days, rest)| {
         (Some(days), rest.split('-').next().unwrap_or_default())
     });
-    let duration = parts
-        .split(':')
-        .try_fold(0.0, |total, part| parsed(part).map(|n| total * 60.0 + n));
+    let duration = parts.split(':').try_fold(0.0, |total, part| {
+        parsed(part).filter(|n| !n.is_nan()).map(|n| total * 60.0 + n)
+    });
     let Some(duration) = duration else { return 0.0 };
     let days = days.map_or(0.0, |days| parsed(days).unwrap_or(f64::NAN));
     ((days * 86_400.0 + duration) * 1000.0 + 0.5).floor()

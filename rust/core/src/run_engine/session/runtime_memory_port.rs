@@ -33,6 +33,11 @@ impl Run {
         self.admission.is_some()
     }
 
+    /// How the turn ended whose memory the run stores.
+    pub(super) fn ended_turn(&self) -> Option<&Outcome> {
+        self.terminal.as_ref()
+    }
+
     pub(super) fn saving(&self) -> bool {
         self.terminal.is_some()
     }
@@ -49,6 +54,7 @@ impl Run {
         Ok(store_effect(
             id,
             Request::Load {
+                binding_id: binding.id.clone(),
                 key: binding.key.clone(),
                 max_items,
                 timeout_ms: binding.timeout_ms,
@@ -63,7 +69,7 @@ impl Run {
         required: bool,
     ) -> (Status, Option<Value>) {
         let Some((failure, aborted)) = result else {
-            run.memory_operations.record(Status::Success);
+            run.tallies.memory.record(Status::Success);
             return (Status::Success, None);
         };
         let (code, message) = failure.information();
@@ -74,8 +80,9 @@ impl Run {
             self.failure = Some(failure);
         }
         let status = if aborted { Status::Aborted } else { Status::Error };
-        run.memory_operations.record(status);
-        (status, Some(safe))
+        run.tallies.memory.record(status);
+        // An error that ends the run is told with the run.
+        (status, self.failure.is_none().then_some(safe))
     }
 }
 
@@ -223,6 +230,7 @@ impl JsonSession {
         step.effects.push(Effect::MemoryStore {
             id,
             request: Request::Commit {
+                binding_id: binding.id.clone(),
                 key: binding.key.clone(),
                 input,
                 timeout_ms: binding.timeout_ms,

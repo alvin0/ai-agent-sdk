@@ -1,8 +1,10 @@
 //! Session admission, transcript ownership, and publication.
 mod admission;
+mod caller_memory;
 mod commands;
 mod compaction;
 mod config;
+mod cut_off;
 pub(super) mod decode;
 mod entry;
 mod history;
@@ -32,12 +34,15 @@ pub use recovery_gate::Context as TerminalRecoveryContext;
 mod response;
 mod runtime_memory;
 mod runtime_memory_port;
+#[cfg(feature = "js-glue")]
+pub(crate) use runtime_memory::refusal as memory_refusal;
 pub use runtime_memory::{Load as RuntimeMemoryLoad, Request as RuntimeMemoryRequest, Save as RuntimeMemorySave};
 mod shared_history;
 mod source_catalog;
 pub use shared_history::JsonHistory;
 pub(super) use source_catalog::{Reference as SourceReference, Snapshot as SourceSnapshot};
 mod team_sessions;
+pub(super) use team_sessions::validate_control;
 mod token_admission;
 mod transitions;
 mod turn_receipt;
@@ -62,7 +67,7 @@ pub(super) use response::{PublicOutcome, TurnOutcome};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Stamp {
     pub(super) at: String,
@@ -116,13 +121,13 @@ pub struct JsonSession {
     log: Box<HistoryLog>,
     shared_history: Option<shared_history::Checkpoint>,
     waiting: super::injected::Queue,
-    active: Option<Active>,
+    active: Option<Box<Active>>,
     compaction_stage: compaction::Stage,
     compact_hook: Option<Box<compaction::PendingHook>>,
-    compaction: Option<compaction::ActiveCompaction>,
+    operation: Option<Box<compaction::Manual>>,
+    compaction: Option<Box<compaction::ActiveCompaction>>,
     maintenance: Option<super::maintenance_rounds::Maintenance>,
     next_effect: u32,
-    detached_around: super::around_detached::Transfers,
     team_memory: Option<crate::team::memory::Summary>,
     observe_team: bool,
     terminal_only: Option<bool>,
@@ -138,6 +143,7 @@ impl JsonSession {
     ) -> Result<(HistoryLog, Vec<std::sync::Arc<crate::model::Message>>), WireFault> {
         let mut log = HistoryLog::new(std::mem::take(&mut config.history_limits)).map_err(WireFault::Run)?;
         log.configure_images(config.images.clone())?;
+        log.caller = config.caller_history;
         let restored = config.restored_history.take();
         let history = restored.map(|rows| log.restore(rows)).transpose()?.unwrap_or_default();
         Ok((log, history))
@@ -148,10 +154,7 @@ impl JsonSession {
         let mut memory = memory_storage::initialize(&mut config)?;
         let lifecycle = lifecycle::Host::capture(std::mem::take(&mut config.lifecycle), config.lifecycle_resumed)?;
         let (log, history) = Self::initialize_log(&mut config)?;
-        if let Some((memory, first)) = memory
-            .as_mut()
-            .zip(history.iter().find(|item| super::history_log::human_input(item)))
-        {
+        if let Some((memory, first)) = memory.as_mut().zip(log.first_request()) {
             let at = config
                 .initialized_at
                 .as_deref()
@@ -196,9 +199,9 @@ impl JsonSession {
             active: None,
             compaction_stage: compaction::Stage::default(),
             compact_hook: None,
+            operation: None,
             compaction: None,
             next_effect: 0,
-            detached_around: super::around_detached::Transfers::default(),
             team_memory: None,
             observe_team: false,
             terminal_only: None,
@@ -220,10 +223,13 @@ impl JsonSession {
 
     fn start_run<T>(
         &mut self,
-        input: Start,
+        mut input: Start,
         queue: Option<RunEvents>,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
+        if let Some(callbacks) = input.callback_facts.take() {
+            callbacks.apply(self)?;
+        }
         if self.lifecycle.is_some() {
             return self.begin_lifecycle(input, queue, emit);
         }
@@ -245,23 +251,20 @@ impl JsonSession {
         mut input: Start,
         queue: Option<RunEvents>,
     ) -> Result<(super::Step, Stamp), WireFault> {
-        use super::{session_stream::Surface, token_budget::MissingUsage};
-        let missing_usage = if input.trace_details.surface == Surface::Agent {
-            MissingUsage::Stop
-        } else {
-            MissingUsage::CountKnown
-        };
+        let surface = input.trace_details.surface;
         let (stream, message) = self.admit_start(&mut input, queue)?;
         let memory_binding = self.prepare_memory_binding(input.memory_binding.take())?;
         self.commit_waiting()?;
-        let turn = self.log.turn_with(message.as_deref());
+        let turn = self.log.current_turn(message.as_deref())?;
         let report_trace_id = input.report_trace_id.take().unwrap_or_else(|| input.trace_id.clone());
-        let observation = observe::open_for_start(&mut input, &report_trace_id);
+        let mut observation = observe::open_for_start(&mut input, &report_trace_id);
         let observed = stream.is_some() || observation.is_some();
         let mut run = self.prepare_started_run(&mut input, turn, observed)?;
+        run.told.observed = observation.is_some();
+        run.opened.surface = surface;
         let mut runtime_memory = runtime_memory_port::Run::default();
         let (step, pending_tool_sources) = self.start_owned_effects(
-            (&mut run, &mut runtime_memory),
+            (&mut run, &mut runtime_memory, observation.as_deref_mut()),
             (message, memory_binding.as_ref()),
             &mut input,
         )?;
@@ -271,7 +274,7 @@ impl JsonSession {
         run.history
             .begin_projection(input.retain_messages && !input.encoded_history);
         let committed_messages = run.history.len();
-        self.active = Some(Active {
+        self.active = Some(Box::new(Active {
             run,
             run_id: input.run_id,
             report_trace_id,
@@ -299,10 +302,10 @@ impl JsonSession {
             runtime_memory,
             usage_errors: Vec::new(),
             token_budget: self.config.max_total_tokens.map(|maximum| {
-                super::token_budget::TokenBudget::new(maximum, missing_usage)
+                super::token_budget::TokenBudget::new(maximum, surface.missing_usage())
                     .with_reserve(self.config.final_report_reserve_tokens)
             }),
-        });
+        }));
         Ok((step, input.stamp))
     }
 
@@ -359,6 +362,7 @@ impl JsonSession {
                 max_parallel: self.config.max_parallel,
                 max_turns: self.config.max_turns,
                 finalize_steps: self.config.finalize_steps,
+                finalize_tools: self.config.finalize_tools.clone(),
                 user_input: self.config.user_input,
                 max_tool_calls: self.config.max_tool_calls,
                 max_tool_result_bytes: self.config.max_tool_result_bytes,
@@ -386,10 +390,6 @@ impl JsonSession {
             run
         })
         .map_err(WireFault::Run)
-    }
-
-    pub fn take_detached_around(&mut self, id: f64) -> Result<super::Detached, WireFault> {
-        self.detached_around.claim(id)
     }
 
     pub fn snapshot(&self) -> Result<String, WireFault> {

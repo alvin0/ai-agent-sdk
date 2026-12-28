@@ -106,14 +106,15 @@ impl<J: Js> Flow<J> {
         if js.nullish(&list) {
             list = js.array(&[])?;
         }
+        let mut names = if schemas {
+            self.h("schemaNames", from_ref(&list))?
+        } else {
+            list.clone()
+        };
         if !js.is_undefined(&view.allowed) {
-            let names = if schemas {
-                self.h("schemaNames", from_ref(&list))?
-            } else {
-                list.clone()
-            };
-            let indices = self.visible_controls(&view.allowed, names)?;
-            list = self.h("select", &[list, indices])?;
+            let indices = self.visible_controls(&view.allowed, names.clone())?;
+            list = self.h("select", &[list, indices.clone()])?;
+            names = self.h("select", &[names, indices])?;
         }
         let controls = if schemas {
             js.get_static(&view.controls, "schemas")?
@@ -121,7 +122,15 @@ impl<J: Js> Flow<J> {
             let names = js.call_static(&js.get_static(&view.controls, "byName")?, "keys", &[])?;
             js.call_static(&js.global_value("Array")?, "from", &[names])?
         };
-        js.freeze_object(js.call_static(&js.array(&[list, controls])?, "flat", &[])?)
+        let code = js.call_static(&names, "indexOf", &[js.string("run_code")])?;
+        let groups = if js.numeric(&code).is_some_and(|i| i >= 0.) {
+            let prefix = js.call_static(&list, "slice", &[js.number(0.), code.clone()])?;
+            let suffix = js.call_static(&list, "slice", &[code])?;
+            js.array(&[prefix, controls, suffix])?
+        } else {
+            js.array(&[list, controls])?
+        };
+        js.freeze_object(js.call_static(&groups, "flat", &[])?)
     }
     fn lookup_control(&self, view: View<J::Value>, operation: &str, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;

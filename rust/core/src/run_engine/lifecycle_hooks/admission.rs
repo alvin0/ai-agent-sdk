@@ -22,6 +22,9 @@ enum Payload {
     },
     StopFailure {
         reason: Reason,
+        /// The error itself has no code.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        uncoded: bool,
     },
     Stop {
         reason: Reason,
@@ -68,16 +71,16 @@ struct Pending {
 pub(in crate::run_engine) struct Delivery {
     pub(in crate::run_engine) system_messages: Vec<(Event, String)>,
     pub(in crate::run_engine) additional_context: Vec<String>,
-    pub(in crate::run_engine) failures: Vec<(super::HookId, String)>,
+    /// How the hooks of each event ended.
+    pub(in crate::run_engine) handled: Vec<Vec<super::Record>>,
+    pub(in crate::run_engine) prompt_waves: usize,
     stored: Vec<StoredPrompt>,
     pub(in crate::run_engine) rewritten: bool,
     pub(in crate::run_engine) conversation_id: String,
-    pub(in crate::run_engine) successes: u64,
-    pub(super) copy_failed: bool,
 }
 
 impl Delivery {
-    pub(super) fn append(&mut self, event: Event, result: Resolution) {
+    pub(in crate::run_engine) fn append(&mut self, event: Event, result: Resolution) {
         self.system_messages.extend(
             result
                 .system
@@ -87,8 +90,10 @@ impl Delivery {
         );
         self.additional_context
             .extend(result.context.into_iter().filter(|s| !s.is_empty()));
-        self.failures.extend(result.errors);
-        self.successes = self.successes.saturating_add(result.successes.len() as u64);
+        if event == Event::UserPromptSubmit && !result.handled.is_empty() {
+            self.prompt_waves += 1;
+        }
+        self.handled.push(result.handled);
     }
 }
 
@@ -99,6 +104,8 @@ pub(in crate::run_engine) struct Admission {
     stored: Option<VecDeque<StoredPrompt>>,
     pending: Option<Pending>,
     delivery: Delivery,
+    /// The skills load before the first prompt.
+    prompted: bool,
 }
 
 impl Request {
@@ -112,11 +119,16 @@ impl Request {
         }
     }
 
-    pub(super) fn failure(wave: Wave, reason: Reason) -> Self {
+    pub(super) fn failure(wave: Wave, reason: Reason, uncoded: bool) -> Self {
         Self {
             wave,
-            payload: Payload::StopFailure { reason },
+            payload: Payload::StopFailure { reason, uncoded },
         }
+    }
+
+    /// The hook runs also when the run was cut off.
+    pub(in crate::run_engine) const fn survives_abort(&self) -> bool {
+        matches!(self.wave.event, Event::SubagentStop | Event::SessionEnd)
     }
 
     pub(in crate::run_engine) const fn owns_turn_deadline(&self) -> bool {
@@ -158,6 +170,7 @@ impl Admission {
             stored: None,
             pending: None,
             delivery: Delivery::default(),
+            prompted: false,
         }
     }
 
@@ -183,10 +196,7 @@ impl Admission {
         let Some(wave) = registry.wave(Event::UserPromptSubmit, None) else {
             return Ok(None);
         };
-        let waiting = self.stored.get_or_insert_with(VecDeque::new);
-        if waiting.is_empty() {
-            *waiting = stored();
-        }
+        let waiting = self.stored.get_or_insert_with(stored);
         if let Some(stored) = waiting.pop_front() {
             let payload = Self::prompt_payload(&stored.message);
             return Ok(Some(self.issue(
@@ -204,12 +214,19 @@ impl Admission {
         Ok(None)
     }
 
-    pub(in crate::run_engine) fn background(
-        &mut self,
-        registry: &Registry,
-        batch: super::dispatch::Background,
-    ) -> Result<(), Fault> {
-        registry.deliver(batch, &mut self.delivery).map_err(Fault::Registry)
+    pub(in crate::run_engine) fn starting_worker(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|call| call.request.event == Event::SubagentStart)
+    }
+
+    /// Close an admission that starts no turn. Returns what its hooks did, also those that an
+    /// abort cut off, and whether the run had come to its prompt.
+    pub(in crate::run_engine) fn close(mut self, registry: &Registry) -> (Delivery, bool) {
+        if let Some(pending) = self.pending {
+            self.delivery.handled.push(registry.cut_off(&pending.request));
+        }
+        (self.delivery, self.prompted)
     }
 
     pub(in crate::run_engine) fn settle(
@@ -228,18 +245,24 @@ impl Admission {
         let transition = match pending.command {
             Command::Prepare => self.preparation.settle(session, &result).map_err(Fault::Lifecycle),
             Command::Prompt => {
-                self.delivery.rewritten = Self::rewrite_prompt(self.prompt.as_mut(), &mut result)?;
-                Ok(())
+                let rewritten = Self::rewrite_prompt(self.prompt.as_mut(), &mut result);
+                rewritten.map(|rewritten| self.delivery.rewritten = rewritten)
             }
             Command::StoredPrompt(mut prompt) => {
-                prompt.rewritten =
-                    Self::rewrite_prompt(Some(std::sync::Arc::make_mut(&mut prompt.message)), &mut result)?;
-                self.delivery.stored.push(prompt);
-                Ok(())
+                let message = std::sync::Arc::make_mut(&mut prompt.message);
+                let rewritten = Self::rewrite_prompt(Some(message), &mut result);
+                rewritten.map(|rewritten| {
+                    prompt.rewritten = rewritten;
+                    self.delivery.stored.push(prompt);
+                })
             }
         };
         self.delivery.append(event, result);
         transition
+    }
+
+    pub(in crate::run_engine) fn take_messages(&mut self) -> Vec<(Event, String)> {
+        std::mem::take(&mut self.delivery.system_messages)
     }
 
     pub(in crate::run_engine) fn take_stored(&mut self) -> Vec<StoredPrompt> {
@@ -251,6 +274,7 @@ impl Admission {
     }
 
     fn issue(&mut self, effect: EffectId, command: Command, request: Request) -> Request {
+        self.prompted = !matches!(command, Command::Prepare);
         self.pending = Some(Pending {
             effect,
             command,
@@ -294,90 +318,4 @@ fn prompt_text(message: &Message) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Admission, Fault, Registry, Session, session};
-    use crate::run_engine::EffectId;
-    use serde_json::{Value, json};
-
-    fn startup_registry() -> Result<Registry, Box<dyn std::error::Error>> {
-        let combined = |id, event| {
-            json!({
-                "registration": { "id": id, "event": event, "onFailure": "block", "background": false },
-            })
-        };
-        Registry::capture(serde_json::from_value(json!([
-            combined(0, "SessionStart"),
-            combined(1, "UserPromptSubmit")
-        ]))?)
-        .map_err(|fault| format!("{fault:?}").into())
-    }
-
-    fn reply(id: u32, output: Value) -> Result<super::Reply, serde_json::Error> {
-        serde_json::from_value(json!({
-            "receipts": [{ "id": id, "result": {"kind": "returned", "output": output} }],
-        }))
-    }
-
-    #[test]
-    fn startup_then_prompt_rewrite_preserves_the_surrounding_blocks() -> Result<(), Box<dyn std::error::Error>> {
-        let registry = startup_registry()?;
-        let prepare_message = |blocks| {
-            serde_json::from_value(json!({
-                "role": "user", "source": {"kind": "user"}, "content": blocks,
-            }))
-        };
-        let text = |value| json!({ "type": "text", "text": value });
-        let retained = json!({ "type": "image", "source": { "kind": "url", "url": "https://example.test/image" } });
-        let original = vec![retained.clone(), text("old"), retained.clone(), text("more")];
-        let mut session = Session::default();
-        let prepare = session.prepare(
-            session::Route {
-                provider: "offline".into(),
-                model: "gpt-6-luna".into(),
-            },
-            (None, false),
-        );
-        let mut admission = Admission::new(prepare, Some(prepare_message(original)?));
-        let mut lane = |id| admission.next(&mut session, &registry, (EffectId(id), std::collections::VecDeque::new));
-        let request = serde_json::to_value(lane(7).map_err(|fault| format!("{fault:?}"))?)?;
-        assert_eq!(request.pointer("/payload/intent/source"), Some(&json!("startup")));
-        assert!(matches!(lane(8), Err(Fault::ReceiptOrder)));
-        assert!(matches!(
-            admission.settle(&mut session, &registry, (EffectId(8), reply(0, json!({}))?)),
-            Err(Fault::ReceiptOrder)
-        ));
-        admission
-            .settle(
-                &mut session,
-                &registry,
-                (EffectId(7), reply(0, json!({"additionalContext": "start context"}))?),
-            )
-            .map_err(|fault| format!("{fault:?}"))?;
-        let request = serde_json::to_value(
-            admission
-                .next(&mut session, &registry, (EffectId(8), std::collections::VecDeque::new))
-                .map_err(|fault| format!("{fault:?}"))?,
-        )?;
-        assert_eq!(request.pointer("/payload/prompt"), Some(&json!("old\nmore")));
-        admission
-            .settle(
-                &mut session,
-                &registry,
-                (EffectId(8), reply(1, json!({"updatedPrompt": "new"}))?),
-            )
-            .map_err(|fault| format!("{fault:?}"))?;
-        assert!(
-            admission
-                .next(&mut session, &registry, (EffectId(9), std::collections::VecDeque::new))
-                .map_err(|fault| format!("{fault:?}"))?
-                .is_none()
-        );
-        let (message, delivery) = admission.finish();
-        assert_eq!(delivery.additional_context, ["start context"]);
-        assert_eq!(
-            serde_json::to_value(message)?.get("content"),
-            Some(&Value::Array(vec![retained.clone(), text("new"), retained,]))
-        );
-        Ok(())
-    }
-}
+mod tests;

@@ -104,6 +104,9 @@ pub enum Effect {
         epoch: Epoch,
         invocation: InvocationId,
         policy: PolicyId,
+        /// The `next` of another hook that waits for this one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        request: Option<ContinuationId>,
         args: HostValueId,
         review: bool,
         /// The answer of this hook is the decision of the whole chain.
@@ -332,11 +335,13 @@ impl Gate {
             Next::Invoke {
                 invocation,
                 interceptor,
+                request,
                 ..
             } => Ok(Effect::Invoke {
                 epoch: self.epoch,
                 invocation,
                 policy: interceptor,
+                request,
                 args: self.owner.arguments(),
                 review: self.review,
                 decides: self.chain.as_ref().is_some_and(|chain| chain.is_outermost(invocation)),

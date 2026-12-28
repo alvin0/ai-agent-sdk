@@ -3,14 +3,14 @@ use crate::run_engine::{Fault, SlotId};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Debug, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Work {
     Tool,
     Person,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum Change {
     Start { slot: SlotId, work: Work, at: f64 },
@@ -35,7 +35,7 @@ impl TryFrom<u64> for Limit {
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Sample {
     pub(super) at: f64,

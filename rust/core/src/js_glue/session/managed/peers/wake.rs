@@ -13,6 +13,22 @@ impl<J: Js> Live<J> {
         Ok(())
     }
 
+    async fn run_peer(&self, job: &Scope<J>, target: &J::Value, (name, signal): (&J::Value, &J::Value)) -> JsResult<J> {
+        let js = self.team.js;
+        let options = self.call("wakeInvocation", &[name.clone(), signal.clone()])?;
+        if js.is_undefined(&js.get_static(&options, "onEvent")?) {
+            js.set_static(&options, "onEvent", &js.get_static(&self.team.host, "ignore")?)?;
+        }
+        let session = js.get_static(target, "session")?;
+        let pending = js.call_labeled(&session, ("runPending", "target.session.runPending"), &[options])?;
+        let response = job.wait_result(Ok(pending)).await?;
+        if !self.aborted(signal)? {
+            let member = js.object()?;
+            crate::js_glue::agent::record_wake(js, &member, &response)?;
+            self.peer_outcome(name, js.get_static(&member, "outcome")?)?;
+        }
+        Ok(response)
+    }
     async fn run_wake(self, job: Scope<J>, target: J::Value, wake: J::Value) -> JsResult<J> {
         let js = self.team.js;
         let name = js.get_static(&target, "name")?;
@@ -35,10 +51,7 @@ impl<J: Js> Live<J> {
             if js.equal(&self.policy("teamPortPeerInput", input)?, &js.string("run")) {
                 started = true;
                 self.wake_started(&name)?;
-                let options = self.call("wakeInvocation", &[name.clone(), signal.clone()])?;
-                let session = js.get_static(&target, "session")?;
-                let pending = js.call_labeled(&session, ("runPending", "target.session.runPending"), &[options])?;
-                let response = job.wait_result(Ok(pending)).await?;
+                let response = self.run_peer(&job, &target, (&name, &signal)).await?;
                 self.wake_ended(&job, (name.clone(), self.aborted(&signal)?), Ok(response))
                     .await?;
             }
@@ -48,7 +61,15 @@ impl<J: Js> Live<J> {
         let failure = if let Err(e) = run {
             // A run that ends with an error has no last event.
             self.call("endWake", from_ref(&name))?;
-            self.publish_wake_error(name, [started, self.aborted(&signal)?], &js.caught(e)?)
+            let cause = js.caught(e)?;
+            if started && !self.aborted(&signal)? {
+                let problem = self.host("messageOf", from_ref(&cause))?;
+                self.peer_outcome(
+                    &name,
+                    js.record_static(&[("kind", js.string("failed")), ("message", problem)])?,
+                )?;
+            }
+            self.publish_wake_error(name, [started, self.aborted(&signal)?], &cause)
                 .err()
                 .map(|e| js.caught(e))
                 .transpose()?
@@ -63,6 +84,14 @@ impl<J: Js> Live<J> {
         }
         Ok(js.undefined())
     }
+    fn peer_outcome(&self, name: &J::Value, outcome: J::Value) -> JsResult<J> {
+        self.team.js.call_static(
+            &self.field("settings", "commands")?,
+            "recordMemberOutcome",
+            &[name.clone(), outcome],
+        )
+    }
+
     /// The run that starts now reads every message that has arrived.
     fn absorb_wakes(&self, wake: &J::Value) -> JsResult<J> {
         let js = self.team.js;

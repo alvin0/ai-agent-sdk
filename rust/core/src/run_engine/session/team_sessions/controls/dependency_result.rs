@@ -1,5 +1,5 @@
 use super::{
-    Fault, ManagedFault, MemberId, TeamRun, ToolOutcome, Value, WireFault, failure, invalid, read_arguments, rendered,
+    Fault, ManagedFault, MemberId, TeamRun, ToolOutcome, Value, WireFault, failure, indented, invalid, read_arguments,
 };
 use crate::run_engine::session::managed_members::dependencies::PageFault;
 
@@ -44,7 +44,7 @@ pub(super) fn read(team: &TeamRun, member: MemberId, arguments: &str) -> Result<
         .ok()
         .map_or(Err(PageFault::Uncommissioned), |id| managed.dependency_result(id, page));
     match page {
-        Ok(page) => rendered(serde_json::to_value(page).map_err(WireFault::Output)?),
+        Ok(page) => indented(serde_json::to_value(page).map_err(WireFault::Output)?),
         Err(PageFault::Offset) => Ok(failure(
             "TOOL_FAILED",
             "offset must be a valid character boundary".into(),

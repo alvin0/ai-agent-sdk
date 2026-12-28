@@ -9,13 +9,14 @@ pub(in crate::js_glue::run_effects) fn channel<J: Js>(
     let run = Run::new(js, state.clone());
     run.put("host", ports)?;
     run.put("options", options)?;
+    let receive = if js.is_undefined(&run.get("ledger")?) {
+        state.clone()
+    } else {
+        bind_pair!(run, receive_turn)?
+    };
     run.host(
         "turnChannel",
-        &[
-            run.get("engine")?,
-            bind_pair!(run, start_turn)?,
-            bind_pair!(run, receive_turn)?,
-        ],
+        &[run.get("engine")?, bind_pair!(run, start_turn)?, receive],
     )
 }
 impl<J: Js> Run<J> {

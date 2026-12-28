@@ -102,6 +102,10 @@ fn interrupted<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J> {
         result = seal(js, host, &get("seal")?, result)?;
         if timeout(js, host, &js.get_static(&rejection, "error")?)? {
             js.set_static(&result, "teardownExpired", &js.boolean(true))?;
+            let marks = get("marks")?;
+            if !js.nullish(&marks) {
+                js.set_static(&marks, "teardownExpired", &js.boolean(true))?;
+            }
         }
     }
     js.set_static(&result, "tail", &tail)?;
@@ -158,14 +162,41 @@ fn failure_reason<J: Js>(js: J, host: &J::Value, facts: &J::Value) -> JsResult<J
     } else {
         js.call_static(host, "messageOf", std::slice::from_ref(&reason))?
     };
-    let code = js.call_static(host, "errorCodeOf", &[reason])?;
+    let code = js.call_static(host, "errorCodeOf", std::slice::from_ref(&reason))?;
     let failure = js.record_static(&[("message", message)])?;
     if !js.is_undefined(&code) {
         js.extend(&failure, &[("code", code.clone())])?;
+    }
+    let wrapper = js.new_instance("Error", &[js.string(""), js.record_static(&[("cause", reason)])?])?;
+    let causes = js.get_static(&js.call_static(host, "safeErrorRecord", &[wrapper])?, "causeTypes")?;
+    if !js.is_undefined(&causes) {
+        js.extend(&failure, &[("causeTypes", causes)])?;
     }
     if js.is_undefined(&get("active")?) {
         seal(js, host, &get("seal")?, failure)
     } else {
         Ok(failure)
     }
+}
+
+/// JSON skips prototype getters. Read only the payload of the supplied chunk kind.
+pub(super) fn inherited_chunk<J: Js>(js: J, chunk: J::Value) -> JsResult<J> {
+    let kind = js.get_static(&chunk, "type")?;
+    let keys: &[&str] = match js.text(&kind).as_deref() {
+        Some("block-start") => &["index", "blockType"],
+        Some("text-delta") => &["index", "text", "phase"],
+        Some("reasoning-delta") => &["index", "text", "kind"],
+        Some("image-delta") => &["index", "itemId", "data", "mediaType", "partialIndex"],
+        Some("tool-call-delta") => &["index", "id", "name", "argumentsDelta"],
+        Some("block-end") => &["index", "block"],
+        Some("usage") => &["usage"],
+        Some("usage-progress") => &["usage", "attemptId"],
+        Some("finish") => &["reason", "replayState"],
+        _ => return Ok(chunk),
+    };
+    let data = js.record_static(&[("type", kind)])?;
+    for key in keys {
+        js.set_static(&data, key, &js.get_static(&chunk, key)?)?;
+    }
+    Ok(data)
 }

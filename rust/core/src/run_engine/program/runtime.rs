@@ -8,7 +8,8 @@ use super::{
 };
 use crate::run_engine::model_catalog::CatalogRef;
 use crate::run_engine::{
-    EffectId, Fault, ModelStage, SlotId, ToolId, deep::Mode, tool_deadline::PipelineDeadline, wire::WireFault,
+    EffectId, Fault, ModelStage, SlotId, ToolId, deep::Mode, thrown::Thrown, tool_deadline::PipelineDeadline,
+    wire::WireFault,
 };
 use serde::Serialize;
 
@@ -82,6 +83,7 @@ impl Runtime {
             checkpoint: config.checkpoint,
             legacy_errors: config.legacy_errors,
             timeout: None,
+            asks: config.asks,
         };
         let Some(selected) = self.catalog.program((name, &child_config), config.pipeline) else {
             return Ok(None);
@@ -120,11 +122,7 @@ impl Runtime {
         self.programs.call(id, packet)
     }
 
-    pub(in crate::run_engine) fn resume_child(
-        &mut self,
-        id: EffectId,
-        packet: &str,
-    ) -> Result<(String, bool), WireFault> {
+    pub(in crate::run_engine) fn resume_child(&mut self, id: EffectId, packet: &str) -> Result<String, WireFault> {
         self.programs.resume(id, packet)
     }
 
@@ -160,9 +158,13 @@ impl Runtime {
         self.programs.take_approval(id)
     }
 
-    pub(in crate::run_engine) fn close(&mut self) {
+    pub(in crate::run_engine) fn fatal(&self) -> Option<&Thrown> {
+        self.programs.fatal()
+    }
+
+    pub(in crate::run_engine) fn close(&mut self) -> Option<Summary> {
         self.parent = None;
-        self.programs.close();
+        self.programs.close()
     }
 }
 
@@ -176,6 +178,7 @@ pub(in crate::run_engine) struct ActivationLimits<'a> {
     pub(in crate::run_engine) remaining: Option<u32>,
     pub(in crate::run_engine) max_result_bytes: Option<u64>,
     pub(in crate::run_engine) calls: crate::run_engine::report::ToolCap,
+    pub(in crate::run_engine) asks: Option<child::Asks>,
 }
 
 fn retention_limits() -> Result<Limits, Fault> {

@@ -46,6 +46,20 @@ fn message(followup: bool, tool: Tool) -> Value {
     json!({ "name": tool.name(), "description": description, "parameters": message_schema(&json!(input)) })
 }
 
+/// The members of a collaborating team wake each other with a message.
+pub(super) fn shared_message(pair_limit: u64) -> Value {
+    let description = format!(
+        concat!(
+            "Send attributed context to a collaboration member. Idle recipients start a new turn; ",
+            "busy recipients read it at their next step. Returns acceptance only. ",
+            "At most {} message-triggered turn credits per pair for this team lifetime.",
+        ),
+        pair_limit
+    );
+    let input = json!("Actionable findings or request; avoid acknowledgement loops.");
+    json!({ "name": Tool::Message.name(), "description": description, "parameters": message_schema(&input) })
+}
+
 pub(super) fn worker(limits: WaitLimits, full: bool) -> Vec<(Tool, Value)> {
     let mut tools = vec![
         (Tool::List, roster()),

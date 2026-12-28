@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::convert::Infallible;
 mod answer;
 pub(in crate::run_engine) mod clarification;
-mod finalization;
+pub(in crate::run_engine) mod finalization;
 pub(in crate::run_engine) mod marker;
 pub(super) mod question;
 mod run;
@@ -172,6 +172,10 @@ impl Deep {
         self.completion = None;
     }
 
+    fn refuse_submission(&mut self) {
+        self.candidate = None;
+    }
+
     fn keep_draft(&mut self, text: String, generation: Generation) {
         self.draft = Some(Held {
             value: text,
@@ -229,22 +233,6 @@ impl Deep {
         self.draft.as_ref().map(|held| held.value.as_str())
     }
 
-    pub(super) fn resolve_marker(&self, text: &str) -> String {
-        let marker = crate::agent_mode::control_names::UNCHANGED_ANSWER_MARKER;
-        if js_trim(text) == marker {
-            return self
-                .draft
-                .as_ref()
-                .filter(|_| self.completion.is_some())
-                .map_or_else(String::new, |held| held.value.clone());
-        }
-        if text.contains(marker) {
-            js_trim(&text.replace(marker, "")).to_owned()
-        } else {
-            text.to_owned()
-        }
-    }
-
     pub(super) fn next(&mut self, text: &str, generation: Generation, facts: StopFacts) -> Option<Prompt> {
         let read = |fact| Ok::<_, Infallible>(self.fact(fact, text, &facts));
         match deep_mode_decision(read, f64::from(LIMIT)).unwrap_or_else(|never| match never {}) {
@@ -278,7 +266,7 @@ impl Deep {
                 facts.marker_reply || js_trim(text) == crate::agent_mode::control_names::UNCHANGED_ANSWER_MARKER
             }
             Fact::HasText => !js_trim(text).is_empty(),
-            Fact::UserAborted => false,
+            Fact::UserAborted => facts.left,
             Fact::IncrementAnswers => {
                 self.unverified = self.unverified.saturating_add(1);
                 return f64::from(self.unverified);
@@ -319,6 +307,7 @@ pub(super) struct StopFacts {
     pub(super) completed: bool,
     pub(super) can_continue: bool,
     pub(super) marker_reply: bool,
+    pub(super) left: bool,
 }
 
 #[cfg(test)]

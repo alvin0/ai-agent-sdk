@@ -1,31 +1,47 @@
 use super::super::host_member_outcome::{HostOutcome, HostReport, Status as OutcomeStatus};
 use super::{ManagedMembers, Reason, SettlementId, Status, Worker, WorkerId, WorkerTerminal};
-use crate::{agent_loop::run_errors, team::settlement_queue::Status as ReportStatus};
+use crate::team::settlement_queue::Status as ReportStatus;
 use serde::Serialize;
 use serde_json::Value;
 
 impl WorkerTerminal {
+    /// Whether the caller of the run gets a response. An error or a stop rejects the run.
+    pub(in crate::run_engine::session) fn resolved(&self) -> bool {
+        self.error.is_none() && !matches!(self.reason, Reason::Error { .. } | Reason::Aborted)
+    }
+
+    /// Whether the run gave its caller a response. One with a failed model call does, a stopped one does not.
+    pub(in crate::run_engine::session) fn returned(&self) -> bool {
+        self.error.is_none() && !matches!(self.reason, Reason::Aborted)
+    }
+
+    pub(in crate::run_engine::session) fn failure(&self) -> Option<String> {
+        self.error.clone().or_else(|| match self.reason {
+            Reason::Aborted => Some("Agent run was aborted".into()),
+            _ => self.refused(),
+        })
+    }
+
     pub(in crate::run_engine::session) fn outcome(&self) -> Value {
-        if let Some(error) = &self.error {
-            return serde_json::json!({"kind": "failed", "text": self.text, "message": error});
-        }
-        match &self.reason {
-            Reason::Error { failure } => serde_json::json!({
-                "kind": "failed", "text": self.text, "message": failure.message
-            }),
-            Reason::Aborted => serde_json::json!({
-                "kind": "failed", "text": self.text, "message": "Agent run was aborted", "status": "cancelled"
-            }),
-            Reason::Completed | Reason::ConcludedByTool { .. } if self.completed => {
-                serde_json::json!({"kind": "completed", "text": self.text})
+        let mut outcome = serde_json::Map::new();
+        let Some(message) = self.failure() else {
+            outcome.insert("kind".into(), "completed".into());
+            outcome.insert("text".into(), self.text.as_str().into());
+            outcome.extend(self.structured.clone().map(|value| ("structured".into(), value)));
+            return Value::Object(outcome);
+        };
+        outcome.insert("kind".into(), "failed".into());
+        outcome.insert("message".into(), message.into());
+        if self.resolved() {
+            outcome.extend(self.structured.clone().map(|value| ("structured".into(), value)));
+            if !self.text.is_empty() {
+                outcome.insert("text".into(), self.text.as_str().into());
             }
-            Reason::MaxTokens | Reason::BudgetExhausted { .. } => {
-                serde_json::json!({
-                    "kind": "failed", "text": self.text, "message": "the model stopped at its configured limit"
-                })
-            }
-            _ => serde_json::json!({"kind": "failed", "text": self.text, "message": run_errors::UNKNOWN}),
         }
+        if matches!(self.reason, Reason::Aborted) {
+            outcome.insert("status".into(), "cancelled".into());
+        }
+        Value::Object(outcome)
     }
 }
 
@@ -34,11 +50,12 @@ impl WorkerTerminal {
 pub(in crate::run_engine::session) struct MemberView<'a> {
     name: &'a str,
     agent_id: &'a str,
+    kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     conversation_id: Option<&'a str>,
-    kind: &'static str,
     role: &'static str,
     status: MemberStatus,
+    protocol: &'static str,
     deliveries: [&'static str; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<&'a str>,
@@ -62,6 +79,7 @@ enum MemberStatus {
 enum PublicOutcome<'a> {
     Host(&'a HostOutcome),
     Runtime(MemberOutcome<'a>),
+    Lead(Value),
 }
 
 #[derive(Serialize)]
@@ -73,25 +91,28 @@ enum MemberOutcome<'a> {
         structured: Option<&'a Value>,
     },
     Failed {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        text: Option<&'a str>,
         message: &'a str,
         #[serde(skip_serializing_if = "Option::is_none")]
         status: Option<OutcomeStatus>,
         #[serde(skip_serializing_if = "Option::is_none")]
         structured: Option<&'a Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<&'a str>,
     },
 }
 
 impl<'a> MemberView<'a> {
     pub(in crate::run_engine::session) fn apply_host_outcome(&mut self, outcome: &'a HostOutcome) {
-        self.error = outcome.error();
         self.outcome = Some(PublicOutcome::Host(outcome));
+    }
+
+    pub(in crate::run_engine::session) fn apply_run_outcome(&mut self, outcome: &WorkerTerminal) {
+        self.outcome = Some(PublicOutcome::Lead(outcome.outcome()));
     }
 
     pub(in crate::run_engine::session) fn lead(
         (name, agent_id, conversation_id, description): (&'a str, &'a str, Option<&'a str>, Option<&'a str>),
-        running: bool,
+        (running, error): (bool, Option<&'a str>),
     ) -> Self {
         Self {
             name,
@@ -99,16 +120,67 @@ impl<'a> MemberView<'a> {
             conversation_id,
             kind: "local",
             role: "lead",
-            status: if running {
-                MemberStatus::Running
-            } else {
-                MemberStatus::Idle
+            status: match (error, running) {
+                (Some(_), _) => MemberStatus::Failed,
+                (None, true) => MemberStatus::Running,
+                (None, false) => MemberStatus::Idle,
             },
+            protocol: "in-process",
             deliveries: ["quiet", "wakeup"],
             description,
-            error: None,
+            error,
             outcome: None,
         }
+    }
+}
+
+/// The public view of a worker. The model reads its fields in this order.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkerView<'a> {
+    name: &'a str,
+    agent_id: &'a str,
+    conversation_id: &'a str,
+    task: &'a str,
+    status: Status,
+    context: crate::run_engine::session::managed_request::Context,
+    depends_on: &'a [String],
+    writes: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'a str>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    warnings: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    specialty: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<&'a ResultRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<&'a str>,
+}
+
+impl Serialize for Worker {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let row = &self.registration;
+        let (status, result, error) = match self.late_answer() {
+            Some(previous) => (previous.status, previous.result.as_ref(), previous.error.as_deref()),
+            None => (self.status, self.result.as_ref(), self.error.as_deref()),
+        };
+        WorkerView {
+            name: &row.name,
+            agent_id: &row.agent_id,
+            conversation_id: &row.conversation_id,
+            task: &row.task,
+            status,
+            context: row.context,
+            depends_on: &row.depends_on,
+            writes: &row.writes,
+            role: row.role.as_deref(),
+            warnings: &self.warnings,
+            specialty: row.specialty.as_deref(),
+            result,
+            error,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -118,26 +190,44 @@ impl Worker {
     }
 
     pub(in crate::run_engine::session) fn member_view(&self, include_outcome: bool) -> Option<MemberView<'_>> {
+        (!matches!(self.status, Status::Closed)).then(|| self.view(include_outcome))
+    }
+
+    /// The view of a worker that has just joined. Its first run is not a fact of the roster yet.
+    pub(in crate::run_engine::session) fn attached_view(&self) -> MemberView<'_> {
+        MemberView {
+            status: MemberStatus::Idle,
+            ..self.view(false)
+        }
+    }
+
+    fn view(&self, include_outcome: bool) -> MemberView<'_> {
         let (name, agent_id, conversation_id) = self.registration.identity();
-        let status = match self.status {
-            Status::Completed => MemberStatus::Idle,
-            Status::Pending => MemberStatus::Pending,
-            Status::Running => MemberStatus::Running,
-            Status::Failed => MemberStatus::Failed,
-            Status::Closed => return None,
-        };
-        let error = self.error.as_deref();
         let outcome = self.runtime_outcome();
-        Some(MemberView {
+        let error = match (&self.host_outcome, &outcome) {
+            (Some(outcome), _) => outcome.error(),
+            (None, Some(MemberOutcome::Failed { message, .. })) => Some(*message),
+            (None, _) => None,
+        };
+        // A member that failed is shown so until its next run has succeeded.
+        let status = match self.status {
+            Status::Pending => MemberStatus::Pending,
+            Status::Closed => MemberStatus::Idle,
+            _ if error.is_some() => MemberStatus::Failed,
+            Status::Running => MemberStatus::Running,
+            Status::Completed | Status::Failed => MemberStatus::Idle,
+        };
+        MemberView {
             name,
             agent_id,
             conversation_id: Some(conversation_id),
             role: "peer",
             kind: "local",
             status,
+            protocol: "in-process",
             deliveries: ["quiet", "wakeup"],
             description: self.registration.specialty.as_deref(),
-            error: self.host_outcome.as_ref().map_or(error, HostOutcome::error),
+            error,
             outcome: include_outcome
                 .then(|| {
                     self.host_outcome
@@ -146,16 +236,23 @@ impl Worker {
                         .or(outcome.map(PublicOutcome::Runtime))
                 })
                 .flatten(),
-        })
+        }
     }
 
+    /// What the last finished run has reached. A later run does not hide it.
     fn runtime_outcome(&self) -> Option<MemberOutcome<'_>> {
-        let result = self.result.as_ref();
-        if let Some(message) = self.error.as_deref() {
+        let (result, error, failure_status) = match self.last_run() {
+            Some(previous) => (&previous.result, &previous.error, previous.failure_status),
+            None => (&self.result, &self.error, self.failure_status),
+        };
+        let result = result.as_ref();
+        if let Some(message) = error.as_deref() {
             return Some(MemberOutcome::Failed {
-                text: result.map(|result| result.text.as_str()),
+                text: result
+                    .map(|result| result.text.as_str())
+                    .filter(|text| !text.is_empty()),
                 message,
-                status: self.failure_status,
+                status: failure_status,
                 structured: result.and_then(|result| result.structured.as_ref()),
             });
         }
@@ -169,35 +266,15 @@ impl Worker {
         &self,
         args: &Value,
     ) -> Result<Value, crate::io::bridge::policy::Fault> {
-        let (name, agent_id, conversation_id) = self.registration.identity();
-        let status = match self.status {
-            Status::Completed | Status::Closed => "idle",
-            Status::Pending => "pending",
-            Status::Running => "running",
-            Status::Failed => "failed",
-        };
-        let mut member = serde_json::Map::from_iter([
-            ("name".into(), serde_json::json!(name)),
-            ("agentId".into(), serde_json::json!(agent_id)),
-            ("conversationId".into(), serde_json::json!(conversation_id)),
-            ("kind".into(), serde_json::json!("local")),
-            ("role".into(), serde_json::json!("peer")),
-            ("status".into(), serde_json::json!(status)),
-            ("deliveries".into(), serde_json::json!(["quiet", "wakeup"])),
-        ]);
-        if let Some(specialty) = &self.registration.specialty {
-            member.insert("description".into(), serde_json::json!(specialty));
-        }
+        let unreadable = |error: serde_json::Error| crate::io::bridge::policy::Fault::new("Error", error.to_string());
+        let member = serde_json::to_value(self.view(false)).map_err(unreadable)?;
         if let Some(outcome) = &self.host_outcome {
-            if let Some(error) = outcome.error() {
-                member.insert("error".into(), serde_json::json!(error));
-            }
-            return outcome.page(args, Value::Object(member));
+            return outcome.page(args, member);
         }
-        let outcome = serde_json::to_value(self.runtime_outcome())
-            .map_err(|error| crate::io::bridge::policy::Fault::new("Error", error.to_string()))?;
-        let structured = self.result.as_ref().and_then(|result| result.structured.as_ref());
-        crate::team::result_page::render_value(args, &outcome, Value::Object(member), structured)
+        let outcome = serde_json::to_value(self.runtime_outcome()).map_err(unreadable)?;
+        let result = self.last_run().map_or(&self.result, |previous| &previous.result);
+        let structured = result.as_ref().and_then(|result| result.structured.as_ref());
+        crate::team::result_page::render_value(args, &outcome, member, structured)
     }
 }
 
@@ -220,9 +297,17 @@ impl ManagedMembers {
     }
 
     pub(in crate::run_engine::session) fn result(&self, id: WorkerId) -> Option<&impl Serialize> {
-        self.worker(id)
-            .and_then(|worker| worker.result.as_ref())
-            .or_else(|| self.archive.by_id(id).and_then(|worker| worker.result.as_ref()))
+        self.kept_result(id)
+    }
+
+    /// Which run has given the result that a caller reads now.
+    pub(in crate::run_engine::session) fn result_receipt(&self, id: WorkerId) -> Option<SettlementId> {
+        self.kept_result(id).map(|result| result.receipt)
+    }
+
+    fn kept_result(&self, id: WorkerId) -> Option<&ResultRecord> {
+        let worker = self.worker(id).or_else(|| self.archive.by_id(id))?;
+        worker.result.as_ref().or_else(|| worker.last_run()?.result.as_ref())
     }
 
     pub(in crate::run_engine::session) fn render_wait_report(
@@ -236,13 +321,14 @@ impl ManagedMembers {
         let status = match worker.status {
             Status::Pending | Status::Running | Status::Closed => return Ok(None),
             Status::Completed => ReportStatus::Completed,
+            Status::Failed if matches!(worker.failure_status, Some(OutcomeStatus::Timeout)) => ReportStatus::Timeout,
             Status::Failed => ReportStatus::Failed,
         };
         let (text, structured) = worker
             .result
             .as_ref()
             .map_or(("", None), |result| (result.text.as_str(), result.structured.as_ref()));
-        crate::team::settlement_queue::model_report(
+        crate::team::settlement_queue::wait_row(
             worker.registration.name(),
             status,
             (text, worker.error.as_deref(), structured),
@@ -261,7 +347,7 @@ pub(super) struct ResultRecord {
     pub(super) agent_id: String,
     pub(super) conversation_id: String,
     pub(super) text: String,
+    pub(super) succeeded: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) structured: Option<Value>,
-    pub(super) succeeded: bool,
 }

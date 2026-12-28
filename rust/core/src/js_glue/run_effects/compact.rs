@@ -9,6 +9,8 @@ use std::{
 };
 mod manual;
 mod model;
+mod models;
+mod observed;
 mod receive;
 
 #[derive(Clone)]
@@ -18,6 +20,7 @@ struct Host<J: Js> {
     owner: J::Value,
     engine: J::Value,
     invocation: J::Value,
+    memo: J::Value,
 }
 impl<J: Js> Host<J> {
     fn call(&self, k: &'static str, a: &[J::Value]) -> JsResult<J> {
@@ -58,7 +61,8 @@ impl<J: Js> Host<J> {
         let j = self.j;
         let ms = j.numeric(ms).unwrap_or(f64::NAN);
         let abort = j.function(move |_| {
-            let reason = j.new_instance("Error", &[j.string(&format!("Compaction summary exceeded {ms}ms"))])?;
+            let text = "The operation was aborted due to timeout";
+            let reason = j.new_instance("DOMException", &[j.string(text), j.string("TimeoutError")])?;
             j.call_static(&lifetime, "abort", &[reason])
         })?;
         j.timer(ms, &abort)
@@ -81,6 +85,8 @@ pub(in crate::js_glue) struct Compaction<J: Js> {
     pub engine: J::Value,
     pub invocation: J::Value,
     pub policy: J::Value,
+    /// An object of the session. It keeps what the session learned about its models.
+    pub memo: J::Value,
 }
 impl<J: Js> Compaction<J> {
     fn host(self, j: J) -> (Host<J>, J::Value) {
@@ -90,6 +96,7 @@ impl<J: Js> Compaction<J> {
             owner: self.owner,
             engine: self.engine,
             invocation: self.invocation,
+            memo: self.memo,
         };
         (host, self.policy)
     }
@@ -114,6 +121,7 @@ struct Run<J: Js> {
     policy: J::Value,
     registry: J::Value,
     lifetime: J::Value,
+    parent: J::Value,
     signal: J::Value,
     delivery: J::Value,
     teardown: J::Value,
@@ -133,7 +141,7 @@ impl<J: Js> Host<J> {
             let policy = self.copy(input)?;
             let registry = j.get_static(&self.options()?, "registry")?;
             let lifetime = j.construct(&j.get_static(&j.global()?, "AbortController")?, &[])?;
-            let scope = self.call("runAbortScope", &[lifetime.clone(), parent])?;
+            let scope = self.call("runAbortScope", &[lifetime.clone(), parent.clone()])?;
             let signal = j.get_static(&scope, "signal")?;
             let [ms, teardown] = j.read_slots(&policy, ["summaryTimeoutMs", "teardownTimeoutMs"])?;
             let timeout = if j.is_undefined(&ms) {
@@ -141,7 +149,8 @@ impl<J: Js> Host<J> {
             } else {
                 self.expire(lifetime.clone(), &ms)?
             };
-            let id = self.call("runTraceId", &[])?;
+            let id = j.text(&self.call("runTraceId", &[])?).unwrap_or_default();
+            let id = j.string(&crate::run_engine::compaction_id(&id));
             let effects = j.get_static(&delivery, "effects")?;
             let key = j.record_static(&[
                 (
@@ -159,6 +168,7 @@ impl<J: Js> Host<J> {
                 policy,
                 registry,
                 lifetime,
+                parent,
                 signal,
                 delivery,
                 teardown,
@@ -192,6 +202,22 @@ impl<J: Js> Run<J> {
             j.call_static(&self.effects, "finishScope", &[])
         }
     }
+    /// Names the deadline of the summary when it cut the work off, and not the caller.
+    fn late(&self, reason: J::Value) -> JsResult<J> {
+        let j = self.h.j;
+        let aborted = |signal: &J::Value| Ok(j.truthy(&j.opt_get_static(signal, "aborted")?));
+        let expired = j.opt_get_static(&j.get_static(&self.lifetime, "signal")?, "reason")?;
+        let expired = j.opt_get_static(&expired, "name")?;
+        let stuck = j.opt_get_static(&reason, "code")?;
+        if j.text(&expired).as_deref() != Some("TimeoutError")
+            || aborted(&self.parent)?
+            || j.text(&stuck).as_deref() == Some("MODEL_TEARDOWN_TIMEOUT")
+        {
+            return Ok(reason);
+        }
+        let limit = j.get_static(&self.policy, "summaryTimeoutMs")?;
+        crate::js_glue::compaction_errors::model_timeout_error(j, limit, reason)
+    }
     async fn attempt(&self, s: &Scope<J>) -> JsResult<J> {
         let j = self.h.j;
         let error = match self.select(s).await {
@@ -199,7 +225,7 @@ impl<J: Js> Run<J> {
             Err(e) => e,
         };
         if self.selected.get() {
-            let reason = j.caught(error)?;
+            let reason = self.late(j.caught(error)?)?;
             let sequence = self.finish()?;
             let aborted = j.get_static(&self.signal, "aborted")?;
             let global = j.global()?;
@@ -262,30 +288,18 @@ impl<J: Js> Run<J> {
         let h = &self.h;
         let j = h.j;
         let config = j.call_static(&h.owner, "callConfig", std::slice::from_ref(&h.invocation))?;
-        let resolve = j.get_static(&self.registry, "resolveModelInfo")?;
-        let [p, m] = j.read_slots(&config, ["provider", "model"])?;
-        let base = s
-            .wait_result(Ok(j.invoke(&resolve, &self.registry, &[p, m, self.signal.clone()])?))
-            .await?;
-        let budget = h.call("modelCompactionBudget", &[config.clone(), base.clone()])?;
+        let budget = self.budget(s, &config).await?;
+        j.call_static(&self.signal, "throwIfAborted", &[])?;
+        // A failed budget lookup leaves no pressure threshold to test.
+        if j.is_undefined(&budget) {
+            return Ok(j.null());
+        }
         let route = self.route(&config)?;
         let [provider, model] = j.read_slots(&route, ["provider", "model"])?;
-        let info = if j.truthy(&j.get_static(&route, "resolve")?) {
-            s.wait_result(Ok(j.call_static(
-                &self.registry,
-                "resolveModelInfo",
-                &[provider.clone(), model.clone(), self.signal.clone()],
-            )?))
-            .await?
-        } else {
-            base
-        };
-        let output = j.get_static(&info, "maxOutputTokens")?;
-        let window = if j.is_undefined(&j.get_static(&info, "context")?) {
-            j.undefined()
-        } else {
-            j.get_static(&j.get_static(&info, "context")?, "contextWindow")?
-        };
+        let (info, missing) = self.summary_model(s, [&provider, &model]).await?;
+        // An abort during the lookup ends the summary that has begun by then.
+        let missing = missing.or(j.call_static(&self.signal, "throwIfAborted", &[]).err());
+        let [output, window] = info;
         let instructions = j.get_static(&h.owner, "systemInstructions")?;
         let system = j.invoke(
             &instructions,
@@ -293,7 +307,6 @@ impl<J: Js> Run<J> {
             &[j.get_static(&self.delivery, "additionalInstructions")?],
         )?;
         let tools = h.tools(j.get_static(&self.delivery, "tools")?)?;
-        j.call_static(&self.signal, "throwIfAborted", &[])?;
         let head = j.record_static(&[
             ("id", self.id.clone()),
             ("provider", provider),
@@ -309,9 +322,14 @@ impl<J: Js> Run<J> {
             self.key.clone(),
             j.array(&[head, self.policy.clone(), limits])?,
         )?;
-        self.request(s, [selection, route, tools]).await
+        self.request(s, [selection, route, tools], missing).await
     }
-    async fn request(&self, s: &Scope<J>, [selection, route, tools]: [J::Value; 3]) -> JsResult<J> {
+    async fn request(
+        &self,
+        s: &Scope<J>,
+        [selection, route, tools]: [J::Value; 3],
+        missing: Option<J::Error>,
+    ) -> JsResult<J> {
         let h = &self.h;
         let j = h.j;
         if self.is(&selection, "op", "finish")? {
@@ -321,9 +339,12 @@ impl<J: Js> Run<J> {
         if self.is(&request, "next", "before")? {
             let packet = self.hook(s, request, j.undefined()).await?;
             if self.is(&packet, "op", "finish")? {
+                self.hear(s).await?;
+                j.call_static(&self.signal, "throwIfAborted", &[])?;
                 return Ok(j.null());
             }
             request = self.receive(s, packet, None).await?;
+            self.hear(s).await?;
         }
         if self.is(&request, "next", "stop")? {
             return h.error("LifecycleHookStop", &[j.get_static(&request, "stop")?]);
@@ -332,6 +353,9 @@ impl<J: Js> Run<J> {
         self.notify(&request)?;
         if self.is(&request, "next", "return")? {
             return Ok(j.null());
+        }
+        if let Some(error) = missing {
+            return Err(error);
         }
         self.prepare(s, [route, request, tools]).await
     }

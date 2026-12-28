@@ -20,7 +20,14 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "lifecycleRegistry" => lifecycle::registry(js, &instance, params, &extra),
         "lifecycleScope" => lifecycle::scope(js, &instance, params, &extra),
         "synthesisGuard" => synthesis_guard(js, &instance, params, &extra),
-        "property" | "optionalCall" | "assign" => member(js, (action.as_str(), &instance), params, &extra),
+        "disposeGuard" => {
+            // The guard remains readable through the original facade.
+            if super::engine_handles::manual(js)? {
+                super::engine_handles::release(js, &js.get_static(&instance, "guard")?)?;
+            }
+            Ok(js.undefined())
+        }
+        "property" | "assign" => member(js, (action.as_str(), &instance), params, &extra),
         method => {
             let field = js.text(&extra).unwrap_or_default();
             if field == "sessionHost" {
@@ -78,9 +85,5 @@ fn member<J: Js>(js: J, (action, instance): (&str, &J::Value), params: Vec<J::Va
     }
     let target = js.get(instance, &field)?;
     let name = js.text(&first).unwrap_or_default();
-    if action == "property" {
-        js.get(&target, &name)
-    } else {
-        js.opt_invoke(&target, js.opt_get(&target, &name)?, &[])
-    }
+    js.get(&target, &name)
 }

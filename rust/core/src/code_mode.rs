@@ -20,17 +20,14 @@ pub fn integer(value: &Value, minimum: f64) -> Option<f64> {
 }
 
 pub fn call_json(operation: &str, args: &str) -> Result<String, String> {
-    if matches!(operation, "normalize" | "sourceFits" | "quickJsPlan" | "output") {
-        let args: Vec<Value> = serde_json::from_str(&js_json_utf16::encode(args)).map_err(|error| error.to_string())?;
-        let output = dispatch(operation, &args, true)?.to_string();
-        return Ok(if operation == "output" {
-            js_json_utf16::decode_with(output, true)
-        } else {
-            output
-        });
-    }
-    let args: Vec<Value> = serde_json::from_str(args).map_err(|error| error.to_string())?;
-    call(operation, &args).map(|value| value.to_string())
+    let args: Vec<Value> = js_json_utf16::from_host(args).map_err(|error| error.to_string())?;
+    let output = dispatch(operation, &args, true)?.to_string();
+    // The runner decodes the plan of a program itself.
+    Ok(if matches!(operation, "normalize" | "quickJsPlan") {
+        output
+    } else {
+        js_json_utf16::decode_with(output, true)
+    })
 }
 
 pub fn call(operation: &str, args: &[Value]) -> Result<Value, String> {
@@ -39,6 +36,11 @@ pub fn call(operation: &str, args: &[Value]) -> Result<Value, String> {
 
 fn dispatch(operation: &str, args: &[Value], encoded: bool) -> Result<Value, String> {
     let arg = |index| args.get(index).unwrap_or(&Value::Null);
+    let text = if encoded {
+        declarations::Text::JavaScript
+    } else {
+        declarations::Text::Unicode
+    };
     match operation {
         "defaults" => Ok(defaults()),
         "quickJsOptions" => quickjs_options(arg(0), arg(1), arg(2)),
@@ -51,9 +53,9 @@ fn dispatch(operation: &str, args: &[Value], encoded: bool) -> Result<Value, Str
         ))),
         "sourceFits" => Ok(json!(fits(arg(0), arg(1), encoded))),
         "mcpDescriptionBudget" => Ok(json!(16_384i64 - arg(0).as_i64().unwrap_or_default())),
-        "render" => declarations::render(arg(0), arg(1)).map(Value::String),
+        "render" => declarations::render(arg(0), arg(1), text).map(Value::String),
         // The host builds the error of the kind this reply names.
-        "renderTypes" => Ok(match declarations::render(arg(0), arg(1)) {
+        "renderTypes" => Ok(match declarations::render(arg(0), arg(1), text) {
             Ok(text) => json!({ "text": text }),
             Err(message) => json!({ "rangeError": message }),
         }),

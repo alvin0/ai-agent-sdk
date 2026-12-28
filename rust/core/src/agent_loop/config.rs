@@ -117,6 +117,15 @@ fn validate(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     ))
 }
 
+/// Check the limits of a direct run. Its caller has looked at the reminders.
+pub(crate) fn admit(given: serde_json::Map<String, Value>, reminders: bool) -> Result<(), Fault> {
+    let mut limits = defaults();
+    if let Some(fields) = limits.as_object_mut() {
+        fields.extend(given);
+    }
+    validate(&limits, &mut |_, _| Ok(json!(reminders))).map(drop)
+}
+
 fn snapshot(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut config = Vec::new();
     for key in ["provider", "model"] {

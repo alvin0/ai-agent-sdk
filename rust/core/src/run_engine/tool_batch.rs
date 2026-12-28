@@ -35,20 +35,45 @@ enum Phase {
 
 #[derive(Debug)]
 pub(super) enum Action {
-    Prepare { slot: SlotId, call: ToolCall },
-    Start { slot: SlotId, args: HostValueId },
-    Execute { slot: SlotId, tool: ToolId },
-    Local { slot: SlotId },
-    Publish { slots: Vec<SlotId> },
+    Prepare {
+        slot: SlotId,
+        call: ToolCall,
+    },
+    /// The calls before a held one have settled.
+    Resume {
+        slot: SlotId,
+    },
+    Start {
+        slot: SlotId,
+        args: HostValueId,
+    },
+    Execute {
+        slot: SlotId,
+        tool: ToolId,
+    },
+    Local {
+        slot: SlotId,
+    },
+    Publish {
+        slots: Vec<SlotId>,
+    },
     Finished,
 }
 
 #[derive(Debug)]
 pub(super) enum Preparation {
-    Allowed { args: HostValueId, mode: Mode },
-    Exclusive { tool: ToolId },
+    Allowed {
+        args: HostValueId,
+        mode: Mode,
+    },
+    Exclusive {
+        tool: ToolId,
+    },
     Local,
-    Declined,
+    /// The body never runs. The call still takes its place in the order of its mode.
+    Declined {
+        mode: Mode,
+    },
 }
 
 enum Body {
@@ -66,6 +91,7 @@ struct Prepared {
 pub(super) struct ToolBatch {
     queued: VecDeque<(SlotId, ToolCall)>,
     ready: Option<Prepared>,
+    held: Option<SlotId>,
     phase: Phase,
     running: Vec<SlotId>,
     parallel_limit: usize,
@@ -96,6 +122,7 @@ impl ToolBatch {
         Ok(Self {
             queued,
             ready: None,
+            held: None,
             phase: Phase::Ready,
             running: Vec::new(),
             parallel_limit,
@@ -125,6 +152,10 @@ impl ToolBatch {
                 Body::Local => Action::Local { slot: ready.slot },
             });
         }
+        if let Some(slot) = self.held.take() {
+            self.phase = Phase::Preparing(slot);
+            return Ok(Action::Resume { slot });
+        }
         if let Some((slot, call)) = self.queued.pop_front() {
             self.phase = Phase::Preparing(slot);
             return Ok(Action::Prepare { slot, call });
@@ -138,12 +169,7 @@ impl ToolBatch {
     }
 
     pub(super) fn prepared(&mut self, slot: SlotId, result: Preparation) -> Result<Action, Fault> {
-        let Phase::Preparing(expected) = self.phase else {
-            return Err(Fault::WrongPhase);
-        };
-        if expected != slot {
-            return Err(Fault::SlotMismatch);
-        }
+        self.expect_preparing(slot)?;
         self.phase = Phase::Ready;
         match result {
             Preparation::Allowed { args, mode } => {
@@ -170,10 +196,31 @@ impl ToolBatch {
                 });
                 self.next()
             }
-            Preparation::Declined => {
+            Preparation::Declined { mode } => {
+                self.exclusive |= mode == Mode::Exclusive;
                 self.running.push(slot);
                 self.next()
             }
+        }
+    }
+
+    /// Do calls before the one in preparation still run?
+    pub(super) fn occupied(&self) -> bool {
+        !self.running.is_empty()
+    }
+
+    /// An exclusive call waits until the calls before it have settled. It keeps its preparation.
+    pub(super) fn hold(&mut self, slot: SlotId) -> Result<Action, Fault> {
+        self.expect_preparing(slot)?;
+        self.held = Some(slot);
+        Ok(self.publish())
+    }
+
+    fn expect_preparing(&self, slot: SlotId) -> Result<(), Fault> {
+        match self.phase {
+            Phase::Preparing(expected) if expected == slot => Ok(()),
+            Phase::Preparing(_) => Err(Fault::SlotMismatch),
+            _ => Err(Fault::WrongPhase),
         }
     }
 
@@ -195,17 +242,29 @@ impl ToolBatch {
         self.next()
     }
 
+    /// The first results are published. The calls behind them go on.
     pub(super) fn published(&mut self, slots: &[SlotId]) -> Result<Action, Fault> {
         if self.phase != Phase::Settling {
             return Err(Fault::WrongPhase);
         }
-        if slots != self.running {
+        if !self.running.starts_with(slots) {
             return Err(Fault::SlotMismatch);
         }
-        self.running.clear();
+        self.running.drain(..slots.len());
+        if !self.running.is_empty() {
+            return Ok(self.publish());
+        }
         self.exclusive = false;
         self.phase = Phase::Ready;
         self.next()
+    }
+
+    /// The run ends in front of a call. Returns the calls that still have to settle.
+    pub(super) fn close(&mut self) -> Option<Action> {
+        self.queued.clear();
+        self.ready = None;
+        self.held = None;
+        (!self.running.is_empty()).then(|| self.publish())
     }
 
     pub(super) fn unannounced(&mut self) -> impl Iterator<Item = ToolCall> + '_ {

@@ -71,7 +71,7 @@ fn failed_setup_does_not_claim_a_detached_peers_result() -> Result<(), Box<dyn s
         .and_then(|peer| peer.outcome.as_mut())
         .ok_or("retained outcome")?;
     let claim = outcome.take_report(0, "a", 1024.0)?.ok_or("unclaimed result")?;
-    assert_eq!(claim.get("result"), Some(&json!("archived prior evidence")));
+    assert_eq!(claim.get("text"), Some(&json!("archived prior evidence")));
     assert!(outcome.take_report(0, "a", 1024.0)?.is_none());
     Ok(())
 }

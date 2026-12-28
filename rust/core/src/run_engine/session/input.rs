@@ -2,10 +2,13 @@ use super::{JsonSession, RunEvents, Stamp, Start, WireFault};
 use crate::{
     history::content::validate_message,
     model::{ContentBlock, ExtraFields, Message},
-    run_engine::{Fault, ModelFailure, Step, report::Ledger},
+    run_engine::{
+        Fault, ModelFailure, Step,
+        report::{Ledger, OperationTally},
+    },
 };
-use serde::{Deserialize, Deserializer, de::IgnoredAny};
-use serde_json::json;
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const NO_USER_MESSAGE: &str = "agent input message must have role user";
@@ -15,7 +18,7 @@ const NO_USER_MESSAGE: &str = "agent input message must have role user";
 pub(super) enum Input {
     Text(String),
     Message(Box<Message>),
-    Other(IgnoredAny),
+    Other(Value),
     #[serde(skip_deserializing)]
     Captured(Arc<Message>),
     /// Why the value cannot start a run.
@@ -29,32 +32,40 @@ pub(super) fn present<'de, D: Deserializer<'de>>(decoder: D) -> Result<Option<In
 }
 
 impl Input {
-    pub(super) fn into_message(self, run_id: &str) -> Result<Arc<Message>, Fault> {
+    /// The message becomes this `entry` of the history.
+    pub(super) fn into_message(self, run_id: &str, entry: usize) -> Result<Arc<Message>, Fault> {
         match self {
             Self::Text(text) => Ok(input_message(text, run_id).into()),
             Self::Message(message) if message.role == "user" => {
                 let value = serde_json::to_value(&message).map_err(|_| Fault::InvalidInputMessage)?;
-                validate_message(&value, "agent input", &mut |_, _| Ok(())).map_err(|failure| {
-                    Fault::InvalidHistoryContent {
-                        message: failure.message,
-                    }
-                })?;
+                check_entry(&value, entry)?;
                 Ok(message.into())
             }
             Self::Captured(message) => Ok(message),
             Self::Refused(message) => Err(Fault::InvalidHistoryContent { message }),
+            Self::Other(value) if value.get("role").is_some_and(|role| role == "user") => {
+                check_entry(&value, entry)?;
+                Err(Fault::InvalidInputMessage)
+            }
             Self::Message(_) | Self::Other(_) => Err(Fault::InvalidInputMessage),
         }
     }
 }
 
+fn check_entry(value: &Value, entry: usize) -> Result<(), Fault> {
+    let path = format!("history entry {entry} user.message");
+    validate_message(value, &path, &mut |_, _| Ok(())).map_err(|failure| Fault::InvalidHistoryContent {
+        message: failure.message,
+    })
+}
+
 impl Start {
     /// Check the input of the caller. A refused input stays in place.
-    pub(super) fn admit_message(&mut self) -> bool {
+    pub(super) fn admit_message(&mut self, entry: usize) -> bool {
         let Some(input) = self.input.take() else {
             return true;
         };
-        let checked = match input.into_message(&self.run_id) {
+        let checked = match input.into_message(&self.run_id, entry) {
             Ok(message) => Input::Captured(message),
             Err(Fault::InvalidHistoryContent { message }) => Input::Refused(message),
             Err(_) => Input::Refused(NO_USER_MESSAGE.into()),
@@ -73,14 +84,21 @@ impl JsonSession {
             return self.start_run_step(input, queue);
         };
         input.input = None;
-        let (_, stamp) = self.start_run_step(input, queue)?;
-        self.refuse_run(failure, stamp)
+        let delivery = input.lifecycle_delivery.as_ref();
+        let mut hooks = OperationTally::default();
+        for hook in delivery.iter().flat_map(|delivery| delivery.handled.iter().flatten()) {
+            hooks.record(hook.ended.status);
+        }
+        let (mut opened, stamp) = self.start_run_step(input, queue)?;
+        let said = opened.opening_events;
+        opened.events.truncate(said);
+        self.refuse_run(failure, (hooks, opened.events), stamp)
     }
 
     /// Why a run cannot start: its input is no user message, or its ledger has
     /// no room for a run.
     fn refused_start(&self, input: &mut Start) -> Option<ModelFailure> {
-        if input.admit_message() {
+        if input.admit_message(self.log.next_entry()) {
             let mut ledger = Ledger::new(self.config.ledger_limits);
             ledger.check_size(0);
             return ledger.take_refusal().map(ModelFailure::over_ledger);
@@ -133,7 +151,7 @@ mod tests {
             (json!(null), role),
             (json!(5), role),
             (json!({"role":"assistant","content":content}), role),
-            (message, "agent input.id must be a non-empty string"),
+            (message, "history entry 1 user.message.id must be a non-empty string"),
         ] {
             let ended: Value = serde_json::from_str(&start(input)?)?;
             assert_eq!(ended.pointer("/failure/kind"), Some(&json!("invalid-reply")), "{ended}");

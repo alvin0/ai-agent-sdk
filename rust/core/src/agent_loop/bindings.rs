@@ -8,20 +8,20 @@ use serde_json::Value;
 pub fn task(operation: &str, input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
     Ok(match operation {
         "loopProgramChild" => {
-            let config = serde_json::from_str(input)?;
+            let config = crate::js_json_utf16::from_host(input)?;
             BridgeTask::new(sync, move |host, signal| async move {
                 super::program_child::run(&host, &config, &signal).await
             })
         }
         "loopOutput" => {
-            let config = serde_json::from_str(input)?;
+            let config = crate::js_json_utf16::from_host(input)?;
             BridgeTask::new(sync, move |host, signal| async move {
                 super::output::bound(&host, &config, &signal).await
             })
         }
         "loopSlot" => super::slot::task(input, sync)?,
         "loopRetryWait" => {
-            let config = serde_json::from_str(input)?;
+            let config = crate::js_json_utf16::from_host(input)?;
             BridgeTask::new(sync, move |host, signal| async move {
                 super::retry::wait(&host, &config, &signal).await
             })

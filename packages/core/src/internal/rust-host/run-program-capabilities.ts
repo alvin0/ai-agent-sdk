@@ -4,14 +4,22 @@ import { isGeneratedControl } from "../../agent/tool/generated-control.ts"
 import type { ProgramGrant, ExperimentalProgramGrant } from "../../agent/tool/nested.ts"
 import { grantConstraints, inheritedHidden, inheritedScope, sourceOfTool,
   usesDefaultProgramSource } from "../../agent/tool/program-grant.ts"
-import { entrySnapshot } from "./entry-snapshot.ts"
+import { methodView, entrySnapshot } from "./entry-snapshot.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 
-import { captureInterceptor } from "./tool-capture.ts"
 
+import { lifecycleFields } from "./run-engine.ts"
+
+const sections = ["id", "resolve", "retractionText"]
+const turn = new Map([["contextSections", sections]])
+const agent = new Map([...turn, ["lifecycleHooks", lifecycleFields]])
+// Only the hooks read directly by a wrapper survive its object spread.
+const scoped = new Map([...agent, ["hooks", ["beforeStep", "afterToolBatch", "onTurnEnd", "beforeCompletion"]]])
+const deep = new Map([...agent, ["hooks", ["onTurnEnd"]]])
 const layout = {
+  live: (value: object, names?: readonly string[]) => names === lifecycleFields && "handler" in value,
   tagFunctions: true,
-  elementCapture: new Map([["interceptors", captureInterceptor]]),
+  elementCapture: new Map([["interceptors", methodView]]),
   opaque: new Set(["registry", "tools", "history", "approvals", "logger", "accounting", "spillStore", "signal",
     "userInput"]),
   shallow: new Set(["interceptors"]),
@@ -28,7 +36,13 @@ interface Admission {
 }
 export function captureTurn(input: import("../../agent/loop/turn/types.ts").RunTurnOptions | import(
   "../../agent/mode/run-agent.ts").RunAgentOptions, purpose: "Turn" | "Agent") {
-  return entrySnapshot(input, purpose, layout)
+  const scope = ("lifecycleHooks" in input && input.lifecycleHooks !== undefined)
+    || ("lifecycleScope" in input && input.lifecycleScope !== undefined)
+  const basic = scope ? scoped : agent
+  const agentFields = "mode" in input && typeof input.mode === "string" && input.mode.startsWith("deep")
+    ? deep : basic
+  const inherited = purpose === "Turn" ? turn : agentFields
+  return entrySnapshot(input, purpose, { ...layout, inherited })
 }
 export function admitEntry<T extends object>(input: T, purpose: "Turn" | "Agent" | "Grants" | "Programs") {
   const { value, packet } = entrySnapshot(input, purpose, layout)

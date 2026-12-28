@@ -13,9 +13,13 @@ pub(super) struct Opening {
     team: Option<Team>,
 }
 impl Opening {
+    pub(super) fn attaches_team(&self) -> bool {
+        self.team.is_some()
+    }
+
     pub(super) fn resolve(&self) -> config::Open<'_> {
         config::Open {
-            profile: self.profile.resolve(),
+            profile: self.profile.resolve_for(self.team.is_some()),
             attachment: self.attachment.resolve(),
             team: self.team.as_ref().map(Team::resolve),
             managed: self.team.as_ref().map(|_| self.profile.managed()),
@@ -183,7 +187,7 @@ fn errors() -> Value {
         "managed": error("Missing managed team session"),
         "compact": error("cannot compact an agent session while a run is active"),
         "reset": error("cannot reset an agent session while a run is active"),
-        "closing": error("Agent session closed"),
+        "close": error("cannot close an agent session while a run is active"),
         "continuation": error("Missing detached tool continuation binding"),
         "logger": error("runtime tool source logger is unavailable"),
     })
@@ -209,7 +213,7 @@ mod tests {
             r#"{"profile":{"mode":"basic","broker":true,"skills":0,"managed":false,"team":false,
             "code":true,"sessionCode":false,"additional":true,"array":true,
             "turns":3,"calls":"auto","overridePolicy":false,"disabled":false,
-            "observation":false,"noop":false,"around":[],"retained":false,
+            "observation":false,"noop":false,"retained":false,
             "native":0,"agent":"example","instructions":0}}"#,
         );
         let decoded = resolved.and_then(|text| decode::<Value>(&text));

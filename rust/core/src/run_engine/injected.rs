@@ -1,5 +1,5 @@
 use crate::model::Message;
-use crate::run_engine::{AgentRun, Fault, HistoryEvent, Phase, Step};
+use crate::run_engine::{AgentRun, Fault, HistoryEvent, Phase, Reason, Step};
 use crate::session::{PendingInput, SessionInputAdmission};
 use serde_json::Value;
 use std::sync::Arc;
@@ -10,6 +10,26 @@ pub(in crate::run_engine) struct Queue {
     entries: Vec<Arc<Message>>,
     row_bytes: Vec<u64>,
     bytes: u64,
+    team_waits: bool,
+    team_meets: bool,
+    /// The consumer of the events can add input or stop the run at each event.
+    pub(in crate::run_engine) consumer: bool,
+    /// The run is a direct turn. It goes on only after the consumer took an event.
+    pub(in crate::run_engine) awaited: bool,
+    /// The input of the next request is complete. What comes now waits for the request behind it.
+    pub(in crate::run_engine) late: bool,
+    /// The last reply called no tools and nothing answered its end, so its round is still open.
+    pub(in crate::run_engine) open: bool,
+}
+
+/// A place where a run takes the input of its team before it goes on.
+pub(in crate::run_engine) enum Door {
+    Request,
+    TurnEnd {
+        reason: Reason,
+        previous_history: usize,
+        can_continue: bool,
+    },
 }
 
 impl Queue {
@@ -49,7 +69,12 @@ impl Queue {
     }
 
     pub(in crate::run_engine) fn extending(&self) -> bool {
-        self.admission.pending() == PendingInput::Extending
+        !self.late && self.admission.pending() == PendingInput::Extending
+    }
+
+    /// Whether the team stops the run before its turn ends.
+    pub(in crate::run_engine) fn team_listens(&self) -> bool {
+        self.team_waits || self.team_meets
     }
 
     pub(in crate::run_engine) fn clear(&mut self) {
@@ -62,15 +87,115 @@ impl Queue {
 
 impl AgentRun {
     pub(super) fn input_is_parked(&self) -> bool {
+        if let Phase::InspectPrompt(pending) = &self.phase {
+            return pending.projecting();
+        }
+        if matches!(self.phase, Phase::BeforeStep(_)) {
+            return self.injected.open;
+        }
         matches!(
             self.phase,
             Phase::Model(_)
                 | Phase::ModelCheckpoint(_)
+                | Phase::RequestRetry(_)
                 | Phase::CaptureCatalog(_)
                 | Phase::TerminalGate(_)
+                | Phase::LifecycleStop(_)
+                | Phase::TeamInput(Door::TurnEnd { .. })
+                | Phase::Listening(_)
                 | Phase::Tools(_)
                 | Phase::ScheduledTools(_)
         )
+    }
+
+    /// The team has input for this run, so the run stops at its next door. A run that
+    /// meets its team stops before it ends in any case.
+    pub(super) fn expect_team_input(&mut self, waits: bool, meets: bool) {
+        self.injected.team_waits = waits;
+        self.injected.team_meets = meets;
+    }
+
+    /// Whether the turn that stopped at its end can continue.
+    pub(super) fn ending_door(&self) -> Option<bool> {
+        match self.phase {
+            Phase::TeamInput(Door::TurnEnd { can_continue, .. }) => Some(can_continue),
+            _ => None,
+        }
+    }
+
+    /// The budget that ended the turn, while the run waits at its end.
+    pub(super) fn ending_budget(&self) -> Option<&'static str> {
+        match &self.phase {
+            Phase::TeamInput(Door::TurnEnd { reason, .. }) => reason.budget(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn takes_team_input(&self) -> bool {
+        matches!(self.phase, Phase::TeamInput(_))
+    }
+
+    pub(super) fn stop_before_request(&mut self) -> bool {
+        let stops = std::mem::take(&mut self.injected.team_waits);
+        if stops {
+            self.phase = Phase::TeamInput(Door::Request);
+        }
+        stops
+    }
+
+    pub(super) fn close_turn(&mut self, step: &mut Step, reason: Reason, can_continue: bool) -> Result<(), Fault> {
+        let takes = std::mem::take(&mut self.injected.team_waits) && can_continue;
+        let meets = std::mem::take(&mut self.injected.team_meets) && !matches!(reason, Reason::Aborted);
+        if takes || meets {
+            self.phase = Phase::TeamInput(Door::TurnEnd {
+                reason,
+                previous_history: self.history.len(),
+                can_continue,
+            });
+            return Ok(());
+        }
+        self.after_turn_end(step, reason, (can_continue, false))
+    }
+
+    fn resume_after_input(&mut self, step: &mut Step, answered: bool) -> Result<(), Fault> {
+        if answered {
+            self.next_model(step)
+        } else {
+            self.continue_with_input(step)
+        }
+    }
+
+    pub(super) fn leave_door(&mut self, mut step: Step) -> Result<Step, Fault> {
+        match std::mem::replace(&mut self.phase, Phase::Ready) {
+            Phase::TeamInput(Door::Request) => self.begin_work_step(&mut step)?,
+            Phase::TeamInput(Door::TurnEnd {
+                reason,
+                previous_history,
+                can_continue,
+            }) => {
+                // Behind a message that already waits, the input of the team waits too.
+                let answered = self.history.len() > previous_history;
+                if !can_continue || !(answered || self.injected.extending()) {
+                    self.after_turn_end(&mut step, reason, (can_continue, false))?;
+                } else if !self.deep_follow_up(&mut step, &reason, true)? {
+                    self.resume_after_input(&mut step, answered)?;
+                }
+            }
+            _ => return Err(Fault::CompletionKind),
+        }
+        self.publish_with_notices(step)
+    }
+
+    /// Whether the run waits for its host between the end of a round and the next request.
+    pub(super) fn waits_before_request(&self) -> bool {
+        let maintains = self
+            .maintenance
+            .as_ref()
+            .is_some_and(super::maintenance_rounds::Maintenance::is_auto);
+        (maintains && self.history.len() > 1)
+            || self.lifecycle.is_some()
+            || self.context.is_some()
+            || self.resolve_program_contexts
     }
 
     pub(super) fn project_injected(&mut self, step: &mut Step) {
@@ -92,13 +217,25 @@ fn digits(seq: u64) -> u64 {
     seq.checked_ilog10().map_or(1, |power| u64::from(power) + 1)
 }
 
+pub(super) fn from_user(message: &Message) -> bool {
+    message
+        .extra
+        .get("source")
+        .and_then(|source| source.get("kind"))
+        .and_then(Value::as_str)
+        == Some("user")
+}
+
 fn extends_round(message: &Message) -> bool {
     let Some(source) = message.extra.get("source") else {
         return false;
     };
     match source.get("kind").and_then(Value::as_str) {
         Some("user") => true,
-        Some("app") => source.get("producer").and_then(Value::as_str) == Some("managed-team"),
+        Some("app") => matches!(
+            source.get("producer").and_then(Value::as_str),
+            Some("managed-team" | "managed-team-settlement")
+        ),
         _ => false,
     }
 }
@@ -123,6 +260,11 @@ mod tests {
         let mut queue = Queue::default();
         queue.append(message(json!({ "kind": "app", "producer": "telemetry" })), 100, 1)?;
         assert!(!queue.extending());
+        for producer in ["managed-team", "managed-team-settlement"] {
+            let mut queue = Queue::default();
+            queue.append(message(json!({ "kind": "app", "producer": producer })), 200, 1)?;
+            assert!(queue.extending());
+        }
         queue.append(message(json!({ "kind": "app", "producer": "managed-team" })), 200, 2)?;
         assert!(queue.extending());
         assert_eq!(queue.bytes(), 300);

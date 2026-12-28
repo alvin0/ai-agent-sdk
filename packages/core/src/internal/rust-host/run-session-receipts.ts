@@ -42,16 +42,18 @@ function submit(session: SessionRunPort, receipt: SessionReceipt): Work<Publicat
 // Only the discriminants cross back into Rust. Payloads, callbacks and
 // potentially large model chunks remain in their original JS objects.
 export function completeBatch(
-  this: RunEffects, packet: Publication, replies: Completion[] | undefined,
+  this: RunEffects, packet: Publication, replies: Completion[] | null | undefined,
 ): Work<SessionReceipt> {
   const effects = this
   const stamp = effects.stamp()
-  if (replies === undefined) {
+  if (!replies) {
     const pending = effects.interruptedModel(stamp)
     const abort = (metadata: Omit<SessionAbort, "stamp">): SessionReceipt => ({
       kind: "abort", input: {
         stamp, ...metadata, providerSequence: effects.takeObservationReceipt(),
         ...(effects.markModelDispatchAbort(packet.step.effects) ? { beforeModelDispatch: true as const } : {}),
+        ...(replies === null ? { performed: true as const } : {}),
+        ...(effects.marks.threw ? { threw: true as const } : {}),
       },
     })
     return pending instanceof Promise ? pending.then(abort) : abort(pending)

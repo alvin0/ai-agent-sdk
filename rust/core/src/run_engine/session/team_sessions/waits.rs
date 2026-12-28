@@ -1,5 +1,8 @@
 //! Suspend a team-local tool slot without creating an internal JavaScript promise.
-use super::{Generation, MemberId, wait_receipts::Receipts};
+use super::{
+    Generation, MemberId,
+    wait_receipts::{End, Receipts},
+};
 use crate::{
     run_engine::protocol::EffectId,
     team::settlement_queue::{Report, SettlementId},
@@ -26,9 +29,30 @@ pub(super) struct Request {
     pub(super) receipts: Option<Receipts>,
 }
 
+impl Request {
+    /// A batch takes the first result of a worker. Any other wait also takes the results of the runs after it.
+    pub(super) fn receive(
+        &mut self,
+        (member, generation): (MemberId, Generation),
+        evidence: Option<(usize, &Arc<Report>)>,
+        end: End,
+    ) -> bool {
+        let goes_on = end == End::Interim && self.batch.is_none();
+        let evidence = evidence.map(|(order, report)| (order, Arc::clone(report)));
+        self.receipts.as_mut().is_some_and(|receipts| {
+            if goes_on {
+                receipts.add(member, generation, evidence)
+            } else {
+                receipts.accept(member, generation, evidence)
+            }
+        })
+    }
+}
+
 pub(super) struct Compatibility {
     /// The names of the targets. A worker can leave the team during the wait.
     pub(super) names: Vec<String>,
+    pub(super) peers: Vec<(u32, bool)>,
     pub(super) opened_at: f64,
     pub(super) timeout_ms: Option<f64>,
 }
@@ -82,7 +106,7 @@ impl Waits {
     pub(super) fn settle(
         &mut self,
         (target, generation): (MemberId, Generation),
-        (evidence, settled): (Option<(usize, &Arc<Report>)>, bool),
+        (evidence, end): (Option<(usize, &Arc<Report>)>, End),
     ) -> (Vec<(MemberId, Request)>, bool) {
         let mut ready = Vec::new();
         let mut lead_waiting = false;
@@ -91,16 +115,11 @@ impl Waits {
             let Some(wait) = self.parked.get_mut(&sender) else {
                 continue;
             };
-            let waiting = if let Some(receipts) = &mut wait.request.receipts {
-                let accepted = receipts.accept(
-                    target,
-                    generation,
-                    evidence.map(|(index, report)| (index, Arc::clone(report))),
-                );
-                lead_waiting |= accepted && evidence.is_some() && sender == MemberId::LEAD;
-                receipts.outstanding_for(target)
-            } else {
-                !settled
+            let accepted = wait.request.receive((target, generation), evidence, end);
+            lead_waiting |= accepted && evidence.is_some() && sender == MemberId::LEAD;
+            let waiting = match &wait.request.receipts {
+                Some(receipts) => receipts.outstanding_for(target),
+                None => end != End::Settled,
             };
             if waiting {
                 suspended.insert(sender);
@@ -196,7 +215,7 @@ impl Waits {
 
 #[cfg(test)]
 mod tests {
-    use super::{EffectId, Fault, Generation, MemberId, Request, Waits};
+    use super::{EffectId, End, Fault, Generation, MemberId, Request, Waits};
     use std::collections::BTreeMap;
 
     fn request(effect: u32, targets: &[u32]) -> Request {
@@ -221,17 +240,19 @@ mod tests {
             );
             assert!(
                 waits
-                    .settle((MemberId(first), Generation::default()), (None, true))
+                    .settle((MemberId(first), Generation::default()), (None, End::Settled))
                     .0
                     .is_empty()
             );
             assert!(
                 waits
-                    .settle((MemberId(second), Generation::default()), (None, true))
+                    .settle((MemberId(second), Generation::default()), (None, End::Settled))
                     .0
                     .is_empty()
             );
-            let ready = waits.settle((MemberId(third), Generation::default()), (None, true)).0;
+            let ready = waits
+                .settle((MemberId(third), Generation::default()), (None, End::Settled))
+                .0;
             assert!(matches!(ready.as_slice(), [(MemberId(0), request)] if
                 request.effect == EffectId(4) && request.targets == [MemberId(1), MemberId(2), MemberId(3)]));
             assert!(waits.dependents.is_empty());
@@ -262,11 +283,11 @@ mod tests {
         assert!(waits.expire(MemberId(0), EffectId(4), 100.0).is_some());
         assert!(
             waits
-                .settle((MemberId(1), Generation::default()), (None, true))
+                .settle((MemberId(1), Generation::default()), (None, End::Settled))
                 .0
                 .is_empty()
         );
-        let (ready, _) = waits.settle((MemberId(2), Generation::default()), (None, true));
+        let (ready, _) = waits.settle((MemberId(2), Generation::default()), (None, End::Settled));
         assert!(matches!(ready.as_slice(), [(MemberId(1), request)] if request.effect == EffectId(3)));
         assert!(waits.parked.is_empty());
         assert!(waits.dependents.is_empty());

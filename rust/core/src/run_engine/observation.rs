@@ -1,8 +1,9 @@
 //! The run retains span identities and delivery evidence. Host effects invoke the observer.
 mod events;
 mod fallback;
-mod hooks;
+pub(in crate::run_engine) mod hooks;
 mod receipts;
+pub(in crate::run_engine) mod record;
 mod sequence;
 pub(super) mod wave;
 
@@ -107,6 +108,8 @@ struct Span {
 }
 
 type SpanFields = Map<String, Value>;
+/// A span that ends, what it says and whether it ends the run.
+type Closing = (SpanHandle, Status, SpanFields, bool);
 
 pub(super) struct Observation {
     resource: Arc<Resource>,
@@ -303,17 +306,17 @@ impl Observation {
             .collect())
     }
 
-    fn close_batch(
-        &mut self,
-        entries: Vec<(SpanHandle, Status, SpanFields, bool)>,
-        stamp: &Stamp,
-        actions: &mut Vec<Action>,
-    ) -> Result<(), Fault> {
+    fn close_batch(&mut self, entries: Vec<Closing>, stamp: &Stamp, actions: &mut Vec<Action>) -> Result<(), Fault> {
+        self.close_each(entries.into_iter().map(|entry| (entry, stamp)).collect(), actions)
+    }
+
+    /// End spans that each have their own time.
+    fn close_each(&mut self, entries: Vec<(Closing, &Stamp)>, actions: &mut Vec<Action>) -> Result<(), Fault> {
         if entries.is_empty() {
             return Ok(());
         }
         let mut pending = Vec::with_capacity(entries.len());
-        for (span, status, mut data, terminal) in entries {
+        for ((span, status, mut data, terminal), stamp) in entries {
             let duration_ms = self.elapsed(span, stamp)?;
             let action = self.end(span, status, stamp)?;
             data.insert("status".into(), json!(status));

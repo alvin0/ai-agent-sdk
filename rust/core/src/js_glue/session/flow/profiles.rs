@@ -12,10 +12,7 @@ impl<J: Js> Flow<J> {
             ("turn", limit("maxTurnDurationMs")?),
             ("tool", limit("maxToolDurationMs")?),
             ("model", limit("modelTimeoutMs")?),
-            (
-                "spill",
-                js.boolean(!js.is_undefined(&js.get_static(options, "spillStore")?)),
-            ),
+            ("spill", js.boolean(js.truthy(&js.get_static(options, "spillStore")?))),
             ("overflow", limit("toolResultOverflow")?),
         ])
     }
@@ -29,16 +26,19 @@ impl<J: Js> Flow<J> {
         let limits = option("eventBufferLimits")?;
         let observation = option("observation")?;
         let compaction = option("compaction")?;
+        let code = option("experimentalCodeMode")?;
+        let enabled = js.truthy(&field("experimentalCodeMode")?) && !js.equal(&code, &js.boolean(false));
         let registry = if js.truthy(&original) {
             js.get_static(&original, "tools")?
         } else {
             tools.clone()
         };
         let present = |v: &J::Value| js.boolean(!js.is_undefined(v));
+        let given = |v: &J::Value| js.boolean(!js.nullish(v));
         let length = |k| js.get_static(&field(k)?, "length");
         js.record_static(&[
             ("registryArray", js.boolean(js.is_array(&registry)?)),
-            ("trace", present(&js.opt_get_static(&option("trace")?, "traceId")?)),
+            ("trace", given(&js.opt_get_static(&option("trace")?, "traceId")?)),
             ("mode", field("mode")?),
             ("managed", present(&original)),
             ("broker", present(&option("userInput")?)),
@@ -48,8 +48,8 @@ impl<J: Js> Flow<J> {
             ("name", js.opt_get_static(&team, "name")?),
             ("role", js.opt_get_static(&team, "role")?),
             ("agentType", js.opt_get_static(&team, "agentType")?),
-            ("code", js.boolean(js.truthy(&field("experimentalCodeMode")?))),
-            ("sessionCode", js.boolean(js.truthy(&option("experimentalCodeMode")?))),
+            ("code", js.boolean(enabled)),
+            ("sessionCode", js.boolean(js.truthy(&code))),
             ("additional", present(&tools)),
             ("array", js.boolean(js.is_array(&tools)?)),
             ("turns", field("maxTurns")?),
@@ -66,7 +66,6 @@ impl<J: Js> Flow<J> {
                 "noop",
                 js.boolean(js.equal(&observation, &js.get_static(&self.host, "noop")?)),
             ),
-            ("around", self.h("aroundFlags", from_ref(options))?),
             ("retained", present(&option("imageRetention")?)),
             ("native", length("nativeTools")?),
             ("agent", field("id")?),
@@ -111,12 +110,16 @@ impl<J: Js> Flow<J> {
         }
         Ok(())
     }
-    pub(super) fn replace_profile(&self, owner: &J::Value, original: J::Value) -> JsResult<J> {
+    pub(super) fn replace_profile(&self, owner: &J::Value, original: J::Value, eager: J::Value) -> JsResult<J> {
         let js = self.js;
         self.map("managedOptions", "set", &[js.get_static(owner, "options")?, original])?;
         let profile = js.get_static(&self.map("profiles", "get", from_ref(owner))?, "value")?;
         let options = js.get_static(owner, "options")?;
         let replacement = self.map("replacements", "get", from_ref(owner))?;
+        let tail = js.get_static(&js.get_static(&replacement, "bindings")?, "trailingSchemas")?;
+        if js.type_of(&tail) == crate::js_glue::Type::Object {
+            js.set_static(&tail, "eager", &eager)?;
+        }
         let value = self.h("combine", &[profile, replacement])?;
         self.save_profile(owner, options, value)?;
         self.map("replacements", "delete", from_ref(owner))

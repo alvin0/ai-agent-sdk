@@ -1,6 +1,6 @@
 //! Publish one ordered batch. Stage worker terminals until all members have
 //! advanced, then use the coordinator's admitted policy without a host pause.
-use super::{JsonTeamSessions, ManagedFault, WireFault};
+use super::{Command, JsonTeamSessions, ManagedFault, WireFault};
 
 impl JsonTeamSessions {
     pub fn apply(&mut self, input: &str) -> Result<String, ManagedFault> {
@@ -15,6 +15,9 @@ impl JsonTeamSessions {
         for (index, command) in commands.into_iter().enumerate() {
             if index != 0 {
                 output.push(',');
+            }
+            if let (Command::Start { member, input }, Some(managed)) = (&command, self.0.managed.as_mut()) {
+                managed.note_start(*member, input.input.is_some());
             }
             ready.extend(self.apply_command(command, &mut output, staged.then_some(&mut terminals))?);
             ready.append(&mut self.0.newly_ready);

@@ -171,7 +171,7 @@ impl Memory {
         let stored = self
             .capacity
             .check(released, f64::from(width), false)
-            .map_err(|_| Fault::InvalidMemory)?;
+            .map_err(|error| self.capacity_fault(error, &id))?;
         let position = if let Some(row) = previous {
             row.position
         } else {
@@ -196,6 +196,18 @@ impl Memory {
         }
         let row = self.rows.entry(id).insert_entry(record);
         Ok(row.into_mut())
+    }
+
+    fn capacity_fault(&self, error: crate::memory::MemoryCapacityError, id: &str) -> Fault {
+        let limits = serde_json::json!({
+            "maxItems":self.config.max_items, "maxItemChars":self.config.max_item_chars,
+            "maxStoredChars":self.config.max_stored_chars
+        });
+        let result = crate::memory::records::validation::capacity(error.code(), &limits, &id.into(), false);
+        match result {
+            Err(error) => Fault::MemoryCapacity { message: error.message },
+            Ok(()) => Fault::InvalidMemory,
+        }
     }
 
     pub(super) fn remember(&mut self, seed: Seed, at: &str) -> Result<&Item, Fault> {
@@ -229,7 +241,14 @@ impl Memory {
             return Ok(None);
         }
         let text = self.render(f64::from(max_injected_chars))?;
-        Ok(Some(Message {
+        Ok(Self::prompt(id, text))
+    }
+
+    pub(super) fn prompt(id: String, text: String) -> Option<Message> {
+        if text.is_empty() {
+            return None;
+        }
+        Some(Message {
             role: "user".into(),
             content: vec![ContentBlock {
                 kind: "text".into(),
@@ -239,7 +258,7 @@ impl Memory {
                 ("id".into(), json!(id)),
                 ("source".into(), json!({"kind":"app", "producer":"agent-task-memory"})),
             ]),
-        }))
+        })
     }
 
     pub(super) fn render(&self, max_chars: f64) -> Result<String, Fault> {

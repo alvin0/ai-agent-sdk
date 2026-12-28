@@ -24,6 +24,12 @@ impl ManagedQueue {
             }
         }
         worker.status = status;
+        self.release(id);
+        Ok(())
+    }
+
+    /// The workers that wait for this one go on, unless they also wait for others.
+    pub(in crate::run_engine::session) fn release(&mut self, id: WorkerId) {
         for dependent in self.dependents.remove(&id).into_iter().flatten() {
             let ready = self.workers.get_mut(&dependent).and_then(|worker| {
                 (worker.depends_on.remove(&id) && worker.depends_on.is_empty() && worker.status == Status::Pending)
@@ -33,7 +39,17 @@ impl ManagedQueue {
                 self.ready_queue(reserved).insert(dependent);
             }
         }
-        Ok(())
+    }
+
+    /// A worker that has not started waits for this producer again.
+    pub(in crate::run_engine::session) fn hold(&mut self, waiting: WorkerId, producer: WorkerId) {
+        let Some(worker) = self.workers.get_mut(&waiting) else {
+            return;
+        };
+        worker.depends_on.insert(producer);
+        self.ready_reserved.remove(&waiting);
+        self.ready_queued.remove(&waiting);
+        self.dependents.entry(producer).or_default().insert(waiting);
     }
 
     /// Retire one activation and preserve the address and its dependents for its replacement.

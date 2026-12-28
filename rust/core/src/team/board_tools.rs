@@ -20,6 +20,9 @@ pub(crate) fn parse(operation: &Value, host: &mut Effect<'_>) -> Result<Value, F
         "create" => has_only(FIELDS, &[]),
         _ => has_only(FIELDS, UPDATE_FIELDS),
     };
+    if !keys.is_array() {
+        return Err(Fault::new("TypeError", "task arguments must be an object"));
+    }
     if !allowed {
         return Err(Fault::new("TypeError", "unknown task argument"));
     }

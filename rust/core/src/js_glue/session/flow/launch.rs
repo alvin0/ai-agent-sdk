@@ -1,4 +1,5 @@
 use super::{Flow, Js, JsResult};
+use crate::js_glue::Type;
 use crate::js_glue::run_effects::compact::Compaction;
 
 impl<J: Js> Flow<J> {
@@ -32,10 +33,14 @@ impl<J: Js> Flow<J> {
         (config, public): (J::Value, bool),
     ) -> JsResult<J> {
         let js = self.js;
-        let call = if public && js.is_undefined(&invocation) {
-            js.object()?
-        } else {
-            invocation
+        let call = match (public, js.type_of(&invocation)) {
+            (false, _) | (_, Type::Object | Type::Function) => invocation,
+            (_, Type::Null) => {
+                let message = js.string("Cannot read properties of null (reading 'signal')");
+                let error = js.new_instance("TypeError", &[message])?;
+                return js.call_static(&js.global_value("Promise")?, "reject", &[error]);
+            }
+            _ => js.object()?,
         };
         let entry = self.enter(
             &owner,
@@ -76,6 +81,10 @@ impl<J: Js> Flow<J> {
         if !public {
             return Ok(done);
         }
+        self.compact_result(done)
+    }
+    fn compact_result(&self, done: J::Value) -> JsResult<J> {
+        let js = self.js;
         js.call_static(
             &done,
             "then",
@@ -105,16 +114,21 @@ impl<J: Js> Flow<J> {
     fn compact_start(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         if self.flag(&js.get_static(&js.get_static(d, "grant")?, "run")?, "discovery")? {
-            self.h(
-                "follow",
-                &[
-                    self.bind(d, Self::discover)?,
-                    self.bind(d, |f, d, args| {
-                        f.discovered(&f.js.get_static(d, "state")?)?;
-                        f.compact_ready(d, args)
-                    })?,
-                ],
-            )
+            let ready = self.bind(d, |f, d, args| {
+                f.discovered(&f.js.get_static(d, "state")?)?;
+                f.compact_ready(d, args)
+            })?;
+            if js.is_undefined(&js.get_static(d, "configuration")?) {
+                return self.h("follow", &[self.bind(d, Self::discover)?, ready]);
+            }
+            // The run of a runtime reports the failure.
+            let skills = self.h("adopt", &[self.bind(d, Self::discover)?])?;
+            let refused = self.bind(d, |f, d, args| {
+                let error = args.first().cloned().unwrap_or_else(|| f.js.undefined());
+                f.js.set_static(d, "refused", &f.js.record_static(&[("error", error)])?)?;
+                f.compact_ready(d, &[])
+            })?;
+            js.call_static(&skills, "then", &[ready, refused])
         } else {
             self.h("adopt", &[self.bind(d, Self::compact_ready)?])
         }
@@ -133,12 +147,17 @@ impl<J: Js> Flow<J> {
         if !js.is_undefined(&config) {
             js.extend(&options, &[("configuration", config.clone())])?;
         }
+        let refused = js.get_static(d, "refused")?;
+        if !js.is_undefined(&refused) {
+            js.extend(&options, &[("refused", refused)])?;
+        }
         let compaction = Compaction {
             api: self.host.clone(),
             owner,
             engine,
             invocation: js.get_static(d, "invocation")?,
             policy,
+            memo: self.model_memo(&state)?,
         };
         compaction.manual(js, js.get_static(d, "schemas")?, options)
     }
@@ -181,15 +200,19 @@ impl<J: Js> Flow<J> {
             ],
         )?;
         if !run {
-            return self.stream(&entry);
+            return self.stream(&entry, false);
         }
         let plan = js.get_static(&js.get_static(&entry, "grant")?, "run")?;
         if self.is(&js.get_static(&plan, "launch")?, "key", "observe")? {
+            let mut observer = js.get_static(&js.get_static(&entry, "invocation")?, "onEvent")?;
+            if js.nullish(&observer) {
+                observer = js.get_static(&js.get_static(&owner, "options")?, "onEvent")?;
+            }
             return self.h(
                 "consumeWithObserver",
                 &[
-                    self.stream(&entry)?,
-                    js.get_static(&js.get_static(&entry, "invocation")?, "onEvent")?,
+                    self.stream(&entry, true)?,
+                    observer,
                     self.field(&owner, "observerTimeout")?,
                 ],
             );

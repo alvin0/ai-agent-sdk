@@ -37,5 +37,6 @@ export function joinPublication(packet: JoinPublication, sinks: LeadJoinCapabili
   for (const column of packet.order) switch (column) {
     case 'timeline': for (const value of packet.timeline!) sinks.publish(value); break
     case 'event': sinks.publish(packet.event!); break
+    case 'mail': sinks.mail(packet); break
   }
 }

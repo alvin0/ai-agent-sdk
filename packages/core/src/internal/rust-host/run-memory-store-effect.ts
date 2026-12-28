@@ -6,6 +6,7 @@ import type { MemoryStore } from "../../agent/memory/persistence-types.ts"
 import type { SdkLogger } from "../../logging/types.ts"
 import { deepFreeze } from "../../primitives/freeze.ts"
 import { timedScope } from "./run-abort-scope.ts"
+import { beginCoreCapabilityOperation } from "../../platform/capability-operation.ts"
 import type { RuntimeSessionConfiguration } from "./agent-session-runtime-binding.ts"
 
 export function ownedMemoryStore(configuration?: RuntimeSessionConfiguration) {
@@ -24,5 +25,6 @@ export function performMemoryStore(
   caller: AbortSignal,
   logger: SdkLogger,
 ): Promise<MemoryStoreCompletion> {
-  return effectReceipt("performMemory", request, store, caller, logger, performWire, { timedScope, deepFreeze })
+  return effectReceipt("performMemory", request, store, caller, logger, performWire, { timedScope, deepFreeze,
+    beginCoreCapabilityOperation })
 }

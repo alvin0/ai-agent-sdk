@@ -22,16 +22,20 @@ pub(in crate::run_engine) enum Pending {
     SpillToolOutput(EffectId),
     ToolErrorRendered(EffectId),
     UserInput(EffectId, SlotId),
+    UserInputWait(EffectId, SlotId),
     StartTool(EffectId, SlotId),
     ExecuteTool(EffectId, SlotId),
-    SettleTools(EffectId),
-    ContinueAround(EffectId),
+    /// The slot is of a body that starts with this effect.
+    SettleTools(EffectId, Option<SlotId>),
     BeforeStep(EffectId),
     ValidateOutput(EffectId),
+    FinalPrompt(EffectId),
+    FinalConfirmed(EffectId),
     RequestError(EffectId),
     TerminalRecovery(EffectId),
     TerminalHook(EffectId),
     AfterToolBatch(EffectId),
+    Listen(EffectId),
 }
 
 impl Pending {
@@ -62,20 +66,26 @@ impl Pending {
             Effect::SpillToolOutput { id, .. } => Self::SpillToolOutput(*id),
             Effect::RenderToolError { id, .. } => Self::ToolErrorRendered(*id),
             Effect::UserInput { id, slot, .. } => Self::UserInput(*id, *slot),
+            Effect::UserInputWait { id, slot } => Self::UserInputWait(*id, *slot),
             Effect::CheckpointTool { id, slot, .. } => Self::CheckpointTool(*id, *slot),
             Effect::StartTool {
-                id, settle: Some(_), ..
-            } => Self::SettleTools(*id),
+                id,
+                slot,
+                settle: Some(_),
+                ..
+            } => Self::SettleTools(*id, Some(*slot)),
             Effect::StartTool { id, slot, .. } => Self::StartTool(*id, *slot),
             Effect::ExecuteTool { id, slot, .. } => Self::ExecuteTool(*id, *slot),
-            Effect::ContinueAround { id, .. } => Self::ContinueAround(*id),
-            Effect::SettleTools { id, .. } => Self::SettleTools(*id),
+            Effect::SettleTools { id, .. } => Self::SettleTools(*id, None),
             Effect::RequestError { id, .. } => Self::RequestError(*id),
             Effect::ValidateOutput { id, .. } => Self::ValidateOutput(*id),
+            Effect::FinalPrompt { id, .. } => Self::FinalPrompt(*id),
+            Effect::FinalConfirmed { id } => Self::FinalConfirmed(*id),
             Effect::BeforeStep { id, .. } => Self::BeforeStep(*id),
             Effect::TerminalRecovery { id, .. } => Self::TerminalRecovery(*id),
             Effect::TerminalHook { id, .. } => Self::TerminalHook(*id),
             Effect::AfterToolBatch { id, .. } => Self::AfterToolBatch(*id),
+            Effect::Listen { id } => Self::Listen(*id),
             Effect::Execute { id, call, .. } => Self::Tool(*id, call.clone()),
         }
     }
@@ -109,17 +119,20 @@ impl Pending {
                 | (Self::ToolAfter(..), Completion::ToolAfter { .. })
                 | (Self::SpillToolOutput(_), Completion::ToolOutputSpilled { .. })
                 | (Self::ToolErrorRendered(_), Completion::ToolErrorRendered { .. })
-                | (Self::UserInput(..), Completion::UserInputSettled { .. })
+                | (Self::UserInput(..), Completion::UserInputOpened { .. })
+                | (Self::UserInputWait(..), Completion::UserInputSettled { .. })
                 | (Self::CheckpointTool(..), Completion::ToolCheckpoint { .. })
                 | (Self::StartTool(..), Completion::ToolStarted { .. })
                 | (Self::ExecuteTool(..), Completion::Tool { .. })
-                | (Self::SettleTools(_), Completion::ToolsSettled { .. })
-                | (Self::ContinueAround(_), Completion::AroundReceived { .. })
+                | (Self::SettleTools(..), Completion::ToolsSettled { .. })
                 | (Self::AfterToolBatch(_), Completion::HookComplete { .. })
+                | (Self::Listen(_), Completion::Listened { .. })
                 | (Self::TerminalRecovery(_), Completion::TerminalRecovered { .. })
                 | (Self::TerminalHook(_), Completion::TerminalDecision { .. })
                 | (Self::RequestError(_), Completion::RetryDecision { .. })
                 | (Self::ValidateOutput(_), Completion::OutputValidated { .. })
+                | (Self::FinalPrompt(_), Completion::FinalPrompted { .. })
+                | (Self::FinalConfirmed(_), Completion::FinalConfirmed { .. })
                 | (Self::BeforeStep(_), Completion::StepDecision { .. })
                 | (Self::Maintain(..), Completion::MaintenanceComplete { .. })
                 | (_, Completion::Failure { .. })
@@ -147,17 +160,20 @@ impl Pending {
             | Self::SpillToolOutput(id)
             | Self::ToolErrorRendered(id)
             | Self::UserInput(id, _)
+            | Self::UserInputWait(id, _)
             | Self::CheckpointTool(id, _)
             | Self::StartTool(id, _)
             | Self::ExecuteTool(id, _)
-            | Self::SettleTools(id)
-            | Self::ContinueAround(id)
+            | Self::SettleTools(id, _)
             | Self::ValidateOutput(id)
+            | Self::FinalPrompt(id)
+            | Self::FinalConfirmed(id)
             | Self::BeforeStep(id)
             | Self::RequestError(id)
             | Self::TerminalRecovery(id)
             | Self::TerminalHook(id)
-            | Self::AfterToolBatch(id) => *id,
+            | Self::AfterToolBatch(id)
+            | Self::Listen(id) => *id,
         }
     }
 }

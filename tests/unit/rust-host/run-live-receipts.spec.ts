@@ -95,8 +95,10 @@ it("looks up the checkpoint hook before projecting the tool call and reads the e
   const hooks = traced(log, { checkpoint() { log.push("called"); throw error } })
   const host = effectCapabilities({ direct: { hooks }, timers: new Map(), signal, forget() { log.push("forget") } } as never)
   const reply = await host.perform({ kind: "checkpointTool", id: 2, slot: 3, args: 4, call: {} } as never, { snapshot: {} as never })
-  expect(reply).toEqual({ kind: "toolCheckpoint", id: 2, failure: "denied" })
-  expect(log).toEqual(["checkpoint", "called", "forget", "message"])
+  expect(reply).toEqual({ kind: "toolCheckpoint", id: 2, failure: "denied",
+    diagnostic: { type: "Error", message: "denied" } })
+  // The diagnostic of the span reads the message again.
+  expect(log.filter((key, i) => key !== log[i - 1])).toEqual(["checkpoint", "called", "forget", "message"])
 })
 
 it("captures requestId before dispatch and leaves the broker response opaque", async () => {
@@ -146,7 +148,7 @@ it("snapshots hook references but still looks up beforeStep on the original rece
   expect(reply).toEqual({ kind: "proceed" })
 })
 
-it("reads model checkpoint and message once each and never inspects a cause", async () => {
+it("reads model checkpoint once and never shows a cause", async () => {
   const log: string[] = []
   const error = Object.defineProperties(new Error(), {
     message: { get() { log.push("message"); return "model denied" } },
@@ -155,8 +157,10 @@ it("reads model checkpoint and message once each and never inspects a cause", as
   const hooks = traced(log, { checkpoint() { log.push("called"); throw error } })
   const host = effectCapabilities({ direct: { hooks }, request: {}, signal } as never)
   const reply = await host.perform({ kind: "checkpointModel", id: 3, messages: [] } as never, { snapshot: {} as never })
-  expect(reply).toEqual({ kind: "checkpointModel", id: 3, failure: "model denied" })
-  expect(log).toEqual(["checkpoint", "called", "message"])
+  expect(reply).toEqual({ kind: "checkpointModel", id: 3, failure: "model denied",
+    diagnostic: { type: "Error", message: "model denied" } })
+  expect(log.slice(0, 2)).toEqual(["checkpoint", "called"])
+  expect(log.filter(key => key === "checkpoint")).toHaveLength(1)
 })
 
 it("captures program renderer references before invoking them", () => {

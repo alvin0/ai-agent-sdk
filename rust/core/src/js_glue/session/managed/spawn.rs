@@ -1,7 +1,7 @@
 use super::{Js, JsResult, Live, Scope, from_ref};
 
 impl<J: Js> Live<J> {
-    fn admit_spawn(&self, args: &[J::Value]) -> JsResult<J, [J::Value; 3]> {
+    fn admit_spawn(&self, args: &[J::Value]) -> JsResult<J, [J::Value; 2]> {
         let request = self.arg(args, 0);
         let signal = self.arg(args, 1);
         let js = self.team.js;
@@ -10,81 +10,69 @@ impl<J: Js> Live<J> {
             self.reject_spawn(&terminal, request.clone())?;
         }
         self.signal()?;
-        let send = self.field("surface", "sendMessage")?;
-        let custom = !js.equal(&send, &self.get("sendMessage")?);
         let entry = self.method(
             "team",
             "spawnLocal",
-            &[request, self.host("runStamp", &[])?, signal.clone(), js.boolean(custom)],
+            &[
+                request,
+                self.host("runStamp", &[])?,
+                signal.clone(),
+                self.get("hostSends")?,
+                self.lead_run()?,
+            ],
         )?;
-        Ok([entry, send, signal])
+        Ok([entry, signal])
     }
     pub(super) fn spawn(&self, args: &[J::Value]) -> JsResult<J> {
-        let [entry, send, signal] = self.admit_spawn(args)?;
+        let [entry, signal] = self.admit_spawn(args)?;
         let js = self.team.js;
         let [worker, id, plan] = js.read_slots(&entry, ["worker", "member", "launch"])?;
-        let registration = js.text(&js.get_static(&plan, "registration")?);
-        if registration.as_deref() == Some("immediate") {
-            self.attach(
-                id.clone(),
-                worker.clone(),
-                (entry.clone(), js.get_static(&entry, "timeoutMs")?),
-            )?;
-        }
+        self.attach(
+            id.clone(),
+            worker.clone(),
+            (entry.clone(), js.get_static(&entry, "timeoutMs")?),
+        )?;
         self.timeline(&js.get_static(&entry, "timeline")?)?;
-        let delivery = registration.as_deref() == Some("afterDelivery");
+        self.wakes(&entry)?;
         self.task(move |s, mut job| async move {
             let js = s.team.js;
-            let failed = if delivery {
-                job.wait_result(Ok(s.deliver(entry.clone(), send, signal.clone())?))
-                    .await?
-            } else {
-                js.undefined()
-            };
-            if !js.is_undefined(&failed) {
-                return s.frozen(failed);
-            }
-            if delivery {
-                s.signal()?;
-                s.attach(
-                    id.clone(),
-                    worker.clone(),
-                    (entry.clone(), js.get_static(&entry, "timeoutMs")?),
-                )?;
-            }
             let hold = js.get_static(&plan, "hold")?;
-            if js.truthy(&hold) {
-                s.mark_hold(&job, (&id, &worker), hold).await?;
-            }
             let setup = if js.truthy(&js.get_static(&plan, "setup")?) {
-                s.ensure(&[id, signal.clone()])?
+                s.ensure(&[id.clone(), signal.clone()])?
             } else {
                 js.undefined()
             };
             s.activate_all(&js.get_static(&entry, "ready")?)?;
             drop((plan, entry));
-            if !js.truthy(&setup) {
-                return s.frozen(worker);
+            let joined = if js.truthy(&setup) {
+                job.channel = s.team.completions.clone();
+                let joined = s.await_setup(&job, setup, (&id, signal)).await?;
+                job.channel = None;
+                joined
+            } else {
+                s.frozen(worker.clone())?
+            };
+            if js.truthy(&hold) {
+                s.mark_hold(&job, (&id, &worker), hold).await?;
             }
-            job.channel = s.team.completions.clone();
-            s.await_setup(&job, setup, (worker, signal)).await
+            Ok(joined)
         })
     }
-    async fn await_setup(
-        &self,
-        job: &Scope<J>,
-        setup: J::Value,
-        (worker, signal): (J::Value, J::Value),
-    ) -> JsResult<J> {
+    async fn await_setup(&self, job: &Scope<J>, setup: J::Value, (id, signal): (&J::Value, J::Value)) -> JsResult<J> {
         let js = self.team.js;
         let result = async {
             let prepared = job.wait_result(Ok(setup)).await?;
             self.frozen(js.get_static(&prepared, "worker")?)
         }
         .await;
-        if result.is_err() && js.equal(&js.opt_get_static(&signal, "aborted")?, &js.boolean(true)) {
-            let close = self.close_worker(&[js.get_static(&worker, "name")?, js.get_static(&signal, "reason")?])?;
-            job.wait_result(Ok(close)).await?;
+        if result.is_err() {
+            self.signal()?;
+        }
+        // A worker that got no task has left the team already.
+        if result.is_err() && self.aborted(&signal)? && !js.is_undefined(&self.slot(id)?) {
+            // The worker is not in the team yet, so only its id can address it.
+            let close = self.start_close(id.clone(), js.undefined(), js.get_static(&signal, "reason")?)?;
+            job.wait_result(Ok(self.closed_in_time(close)?)).await?;
         }
         result
     }
@@ -100,6 +88,12 @@ impl<J: Js> Live<J> {
     }
     async fn mark_hold(&self, job: &Scope<J>, (id, worker): (&J::Value, &J::Value), hold: J::Value) -> JsResult<J> {
         let js = self.team.js;
+        let name = js.get_static(worker, "name")?;
+        let status = js.get_static(&js.get_static(&self.lookup(&name)?, "worker")?, "status")?;
+        if !js.equal(&status, &js.string("pending")) {
+            // The setup took longer than the workers that this one waits for.
+            return self.empty();
+        }
         let until = self.hold(id)?;
         let done = self.bind(from_ref(id), |s, a| s.release(&s.arg(a, 0)))?;
         let pending = self.pending(id)?;
@@ -110,7 +104,7 @@ impl<J: Js> Live<J> {
             let surface = self.get("surface")?;
             // int32y run-managed-team.ts:339
             let mark = js.get_static(&surface, "markPending")?;
-            js.invoke(&mark, &surface, &[js.get_static(worker, "name")?, until])
+            js.invoke(&mark, &surface, &[name.clone(), until])
                 .or_else(|e| js.member_failure(&mark, "surface.markPending", e))
         };
         if let Err(error) = mark() {
@@ -118,7 +112,7 @@ impl<J: Js> Live<J> {
             if js.truthy(&js.get_static(&js.get_static(&hold, "args")?, "0")?) {
                 self.release(id)?;
             }
-            let close = self.close_worker(&[js.get_static(worker, "name")?, cause.clone()])?;
+            let close = self.close_worker(&[name, cause.clone()])?;
             job.wait_result(Ok(close)).await?;
             return Err(js.throw(cause));
         }

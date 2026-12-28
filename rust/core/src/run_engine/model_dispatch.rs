@@ -1,9 +1,10 @@
 //! Dispatch and checkpoint phases for one model request.
 use super::Messages;
-use super::{AgentRun, Effect, EffectId, Event, Fault, ModelFailure, Phase, Round, Step, model_assembly};
+use super::{AgentRun, Effect, EffectId, Event, Fault, ModelFailure, ModelStage, Phase, Round, Step, model_assembly};
 
 use super::Pending;
 use super::host_executor::{HostAction, HostOperation};
+use super::protocol::publications::Oversized;
 
 /// A checkpoint can reject an already oversized request. Keep the deferred
 /// limit failure until the exact checkpoint ticket returns. The host holds
@@ -29,6 +30,8 @@ pub(super) enum Receipt {
 pub(super) enum Dispatch {
     Direct(EffectId, Messages),
     Saved(EffectId),
+    /// The request is too large. The host of a checkpoint already has its messages.
+    Oversized(ModelFailure, Option<Messages>),
     Reject(ModelFailure),
 }
 
@@ -53,12 +56,18 @@ impl HostOperation for Admission {
                     *self = Self::Waiting(id, limit);
                     Effect((id, messages))
                 } else {
-                    Finish(limit.map_or(Dispatch::Direct(id, messages), Dispatch::Reject))
+                    Finish(match limit {
+                        Some(failure) => Dispatch::Oversized(failure, Some(messages)),
+                        None => Dispatch::Direct(id, messages),
+                    })
                 }
             }
             (Self::Waiting(ticket, limit), Receipt::Checkpoint { request, failure }) if ticket == request => {
-                let error = failure.map(ModelFailure::checkpoint_failed).or(limit);
-                Finish(error.map_or(Dispatch::Saved(request), Dispatch::Reject))
+                Finish(match (failure, limit) {
+                    (Some(failure), _) => Dispatch::Reject(ModelFailure::checkpoint_failed(failure)),
+                    (None, Some(failure)) => Dispatch::Oversized(failure, None),
+                    (None, None) => Dispatch::Saved(request),
+                })
             }
             _ => Throw(Fault::CompletionKind),
         }
@@ -87,6 +96,18 @@ impl AgentRun {
             Ok(())
         } else {
             self.dispatch_captured_model(step, messages)
+        }
+    }
+
+    /// A reply follows tool results only if no input of a person came between.
+    pub(super) fn forget_answered_tools(&mut self) {
+        let is_tool = |message: &crate::model::Message| {
+            let source = message.extra.get("source").and_then(|source| source.get("kind"));
+            source.is_some_and(|kind| kind == "tool")
+        };
+        let mut later = self.history.iter().rev().take_while(|message| !is_tool(message));
+        if later.any(|message| super::history_log::human_input(message)) {
+            self.recent_tool_results.clear();
         }
     }
 
@@ -153,6 +174,16 @@ impl AgentRun {
                 request,
                 stage,
             },
+            HostAction::Finish(Dispatch::Oversized(failure, messages)) => {
+                self.announce_step(step);
+                self.emit_step_end(step);
+                step.oversized = Some(Box::new(Oversized {
+                    failure: failure.clone(),
+                    stage,
+                    messages,
+                }));
+                return self.reject_model_request(step, failure);
+            }
             HostAction::Finish(Dispatch::Reject(error)) => {
                 return self.reject_model_request(step, error);
             }
@@ -162,28 +193,42 @@ impl AgentRun {
         Ok(())
     }
 
-    fn reject_model_request(&mut self, step: &mut Step, failure: ModelFailure) -> Result<(), Fault> {
+    pub(super) fn reject_model_request(&mut self, step: &mut Step, failure: ModelFailure) -> Result<(), Fault> {
         let draft = model_assembly::Assembly {
             blocks: vec![],
             indexes: vec![],
             replay: None,
             duplicate_ids: vec![],
         };
+        self.injected.open = false;
         self.project_injected(step);
-        self.review_request_error(step, failure, (draft, None))
+        let round = super::request_retry::RetryRound {
+            failure,
+            draft,
+            usage: None,
+        };
+        self.review_failed_round(step, round)
     }
 
     fn start_model(&mut self, step: &mut Step, effect: Effect) {
-        let round = Round::new(self.config.model_limits).with_model_stage(self.model_stage);
+        let round = Round::new(self.config.model_limits)
+            .with_model_stage(self.model_stage)
+            .literal(self.opened.surface.shows_literal_text());
         step.model_wait_ms = round.read_start_delay();
+        self.injected.open = true;
         self.phase = Phase::Model(Box::new(round));
+        self.announce_step(step);
+        step.effects.push(effect);
+    }
+
+    pub(super) fn announce_step(&self, step: &mut Step) {
         if self.config.emit_events {
             step.events.push(Event::StepStart {
                 turn: self.config.turn,
                 step: self.steps,
+                forced_final: (self.model_stage == ModelStage::ForcedFinal).then_some(true),
             });
         }
-        step.effects.push(effect);
     }
 }
 
@@ -214,7 +259,21 @@ mod tests {
         let failure = ModelFailure::response_limit("body".into());
         assert!(matches!(
             Admission::New(Some(failure)).resume(request()),
-            HostAction::Finish(Dispatch::Reject(_))
+            HostAction::Finish(Dispatch::Oversized(_, Some(_)))
+        ));
+    }
+
+    #[test]
+    fn checkpoint_keeps_the_oversized_request_messages() {
+        let mut admission = Admission::New(Some(ModelFailure::response_limit("body".into())));
+        checkpoint(&mut admission);
+        let receipt = Receipt::Checkpoint {
+            request: EffectId(2),
+            failure: None,
+        };
+        assert!(matches!(
+            admission.resume(receipt),
+            HostAction::Finish(Dispatch::Oversized(_, None))
         ));
     }
 

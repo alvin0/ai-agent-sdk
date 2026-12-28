@@ -1,5 +1,5 @@
 import { bindHandleMethods } from "./bind-handle-methods.ts"
-import { freezePacket, parseFrozen } from "./freeze-packet.ts"
+import { freezeHistoryPacket, parseFrozen } from "./freeze-packet.ts"
 import { History } from "../../agent/history/history.ts"
 import type { HistorySurfaceNode } from "../../agent/history/project.ts"
 import type { HistoryEntry } from "../../agent/history/types.ts"
@@ -9,7 +9,7 @@ type Published = { published: HistoryEntry[]; contiguous: number }
 // Each of these visits every row. Keep the loops in JS: a long history would
 // otherwise cross into Rust several times for each row.
 export const linkedHistoryHost = {
-  History, bindHandleMethods, freezePacket, parseFrozen,
+  History, bindHandleMethods, freezePacket: freezeHistoryPacket, parseFrozen,
   accept(state: Published, rows: readonly HistoryEntry[]) {
     const { published } = state
     const result = rows.map(row => published[row.seq - 1] ??= row)

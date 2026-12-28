@@ -148,7 +148,7 @@ fn nonempty<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 pub(super) fn parse(raw: &str) -> (Option<String>, String) {
-    let Ok(parsed) = serde_json::from_str::<Value>(raw) else {
+    let Ok(parsed) = crate::js_json_utf16::from_host::<Value>(raw) else {
         return (None, raw.chars().take(2048).collect());
     };
     let error = parsed.get("error").unwrap_or(&parsed);

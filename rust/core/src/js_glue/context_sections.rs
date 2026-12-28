@@ -53,7 +53,17 @@ fn section<J: Js>(js: J, input: &J::Value, error_class: &J::Value) -> JsResult<J
 fn sections<J: Js>(js: J, input: &J::Value, error_class: &J::Value) -> JsResult<J> {
     let absent = js.is_undefined(input);
     if !js.nullish(input) && !js.is_array(input)? {
-        return Err(js.error("TypeError", "contextSections.map is not a function"));
+        let source = js.global_call("Object", std::slice::from_ref(input))?;
+        let iterator = js.get_static(&js.global_value("Symbol")?, "iterator")?;
+        if !js.truthy(&js.call_static(&js.global_value("Reflect")?, "has", &[source, iterator])?) {
+            return Err(js.error("TypeError", "contextSections.map is not a function"));
+        }
+        let list = js.array(&[])?;
+        super::iterable::walk(js, input, Some("contextSections"), |value| {
+            js.call_static(&list, "push", &[value])?;
+            Ok(true)
+        })?;
+        return sections(js, &list, error_class);
     }
     let mut index = 0;
     let captured = js.array(&[])?;

@@ -26,6 +26,16 @@ pub(super) enum Operation {
     Replace(Replacement),
 }
 
+impl Operation {
+    /// The one message that this operation replaces.
+    pub(super) fn rewrites(&self) -> Option<Sequence> {
+        match self {
+            Self::Append(_) => None,
+            Self::Replace(replacement) => replacement.singleton_target(),
+        }
+    }
+}
+
 impl Default for Operation {
     fn default() -> Self {
         Self::Append(Append::Append)

@@ -1,5 +1,9 @@
 //! Validate a runtime callback catalog before admitting its input or starting the adapter.
-use crate::run_engine::{AgentRun, Fault, ToolCatalog, protocol::ToolRegistration, wire::WireFault};
+use super::Active;
+use crate::run_engine::{
+    AgentRun, FailureDiagnostic, Fault, ToolCatalog, observation::record::Ended, protocol::ToolRegistration,
+    report::Status, wire::WireFault,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -119,13 +123,21 @@ impl JsonSession {
                 error,
                 diagnostic,
                 call_id: None,
+                aborted,
+                skills,
                 ..
             } => {
                 let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
                 active.pending_tool_sources.take();
+                if skills {
+                    active.fail_skills(aborted, diagnostic.as_ref());
+                }
                 let mut step = Step::default();
                 let failure = Thrown::retained(error, diagnostic).ends_run(None);
                 active.run.fail_host(&mut step, failure);
+                if skills {
+                    return active.run.publish_with_notices(step).map_err(WireFault::Run);
+                }
                 Ok(step)
             }
             _ => Err(WireFault::Run(Fault::CompletionKind)),
@@ -159,6 +171,20 @@ impl JsonSession {
             self.active = Some(active);
         }
         step
+    }
+}
+
+impl Active {
+    /// The list of the skills did not come. The run ends without a turn.
+    fn fail_skills(&mut self, aborted: bool, diagnostic: Option<&FailureDiagnostic>) {
+        let status = if aborted { Status::Aborted } else { Status::Error };
+        self.run.opened.skills = Some(status);
+        if let Some(observation) = &mut self.observation {
+            observation.fail_skills(Ended {
+                status,
+                ..Ended::thrown(diagnostic)
+            });
+        }
     }
 }
 

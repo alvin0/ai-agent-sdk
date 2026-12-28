@@ -1,3 +1,5 @@
+use super::super::{Messages, ModelStage};
+pub use super::phases::{ReasoningKind, TextPhase};
 use super::{Effect, Maintenance, ModelFailure, Outcome, ToolCall, ToolFailure};
 use crate::model::{ContentBlock, Message, UsageCounters};
 use serde::{Deserialize, Serialize};
@@ -24,6 +26,9 @@ pub struct Step {
     pub(in crate::run_engine) marker_reply: bool,
     #[serde(skip)]
     pub(in crate::run_engine) implicit_before_step: bool,
+    /// The reply of a request that nothing publishes as a message yet.
+    #[serde(skip)]
+    pub(in crate::run_engine) reply: Option<std::sync::Arc<Message>>,
     /// The output is still to be validated. Its span ends with the reply.
     #[serde(skip)]
     pub(in crate::run_engine) unvalidated: bool,
@@ -32,14 +37,32 @@ pub struct Step {
     #[serde(rename = "modelWaitMs", skip_serializing_if = "Option::is_none")]
     pub(in crate::run_engine) model_wait_ms: Option<f64>,
     pub done: Option<Outcome>,
+    /// How many of the first events come before the start of the run.
+    #[serde(skip)]
+    pub(in crate::run_engine) opening_events: usize,
+    /// How many of the last events come behind the end of the turn.
+    #[serde(skip)]
+    pub(in crate::run_engine) closing_events: usize,
+    /// The abort reached a hook of the turn.
+    #[serde(skip)]
+    pub(in crate::run_engine) cut_off_hook: bool,
     #[serde(skip)]
     pub(in crate::run_engine) host_failure: Option<super::super::failure_span::HostFailure>,
     #[serde(skip)]
+    pub(in crate::run_engine) oversized: Option<Box<Oversized>>,
+    #[serde(skip)]
     pub(in crate::run_engine) candidate: Option<Outcome>,
     #[serde(skip)]
-    pub(in crate::run_engine) approval_end: Option<crate::run_engine::report::Status>,
-    #[serde(rename = "detachedAround", skip_serializing_if = "Option::is_none")]
-    pub(in crate::run_engine) detached_around: Option<crate::run_engine::around_detached::Ticket>,
+    /// How the wait for a person ended.
+    pub(in crate::run_engine) wait_end: Option<crate::run_engine::observation::record::Ended>,
+}
+
+/// A request over the limit. It opens its step, but no model call.
+#[derive(Debug)]
+pub(in crate::run_engine) struct Oversized {
+    pub(in crate::run_engine) failure: ModelFailure,
+    pub(in crate::run_engine) stage: ModelStage,
+    pub(in crate::run_engine) messages: Option<Messages>,
 }
 
 #[derive(Debug)]
@@ -55,6 +78,14 @@ pub struct ModelEnd {
     pub(in crate::run_engine) finish: String,
     pub(in crate::run_engine) authoritative: bool,
     pub(in crate::run_engine) usage: Option<Box<UsageCounters>>,
+    /// The counters as the provider sent them.
+    #[serde(skip)]
+    pub(in crate::run_engine) streamed: Option<Box<UsageCounters>>,
+    /// What is wrong with the usage that the stream sent.
+    pub(in crate::run_engine) usage_fault: Option<&'static str>,
+    /// Why the run cannot use the reply. The model call itself ended well.
+    #[serde(skip)]
+    pub(in crate::run_engine) rejected: Option<ModelFailure>,
     #[serde(skip)]
     pub(in crate::run_engine) failure: Option<ModelFailure>,
     #[serde(skip)]
@@ -113,6 +144,8 @@ pub enum Event {
     StepStart {
         turn: u32,
         step: u32,
+        #[serde(rename = "forcedFinal", skip_serializing_if = "Option::is_none")]
+        forced_final: Option<bool>,
     },
     StepEnd {
         turn: u32,
@@ -159,6 +192,9 @@ pub enum Event {
     },
     AssistantMessage {
         message: std::sync::Arc<Message>,
+        /// Otherwise the run wrote the answer itself or put an earlier one back.
+        #[serde(skip)]
+        by_model: bool,
     },
     AssistantText {
         #[serde(flatten)]
@@ -176,14 +212,22 @@ pub enum Event {
     },
     ToolCall {
         call: ToolCall,
+        /// The run answers the call with an earlier result. Only the span of the call tells it.
+        #[serde(skip)]
+        recovered: bool,
     },
     ToolResult {
         call: ToolCall,
         result: std::sync::Arc<ToolResult>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        undefined_fields: Option<std::sync::Arc<Vec<Vec<String>>>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         dispatched: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         declined: Option<bool>,
+        /// The run reused the result of an earlier call with the same arguments.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recovered: Option<bool>,
     },
 }
 
@@ -215,14 +259,6 @@ impl ContentTiming {
             (true, true) => Self::BetweenTools,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum TextPhase {
-    Commentary,
-    FinalAnswer,
-    Unknown,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -291,6 +327,8 @@ pub enum HistoryEvent {
         call_id: String,
         message: std::sync::Arc<Message>,
         result: std::sync::Arc<ToolResult>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        undefined_fields: Option<std::sync::Arc<Vec<Vec<String>>>>,
     },
 }
 
@@ -316,49 +354,27 @@ pub enum CompactionBackoff {
     UnreachableThreshold,
 }
 
-impl TextPhase {
-    pub(in crate::run_engine) fn from_chunk(phase: Option<&Value>) -> Self {
-        match phase.and_then(Value::as_str) {
-            Some("commentary") => Self::Commentary,
-            Some("final-answer") => Self::FinalAnswer,
-            _ => Self::Unknown,
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ReasoningKind {
-    Summary,
-    Content,
-    Unknown,
-}
-
-impl ReasoningKind {
-    pub(in crate::run_engine) fn from_chunk(kind: Option<&Value>) -> Self {
-        match kind.and_then(Value::as_str) {
-            Some("summary") => Self::Summary,
-            Some("content") => Self::Content,
-            _ => Self::Unknown,
-        }
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct ToolResult {
+    #[serde(skip)]
+    pub(in crate::run_engine) invalid: Option<String>,
+    #[serde(skip)]
+    pub(in crate::run_engine) undefined_fields: Option<std::sync::Arc<Vec<Vec<String>>>>,
+    #[serde(flatten, deserialize_with = "super::supplied::extensions")]
+    pub(in crate::run_engine) extra: Option<Box<crate::model::ExtraFields>>,
     pub(in crate::run_engine) is_error: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(in crate::run_engine) error: Option<ToolFailure>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(in crate::run_engine) meta: Option<Value>,
-    pub(in crate::run_engine) content: Vec<ContentBlock>,
     #[serde(
         default,
         deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub(in crate::run_engine) value: Option<Value>,
+    pub(in crate::run_engine) content: Vec<ContentBlock>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::run_engine) meta: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(in crate::run_engine) additional_context: Vec<ContentBlock>,
     #[serde(skip_serializing_if = "Option::is_none")]

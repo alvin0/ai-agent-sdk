@@ -1,20 +1,24 @@
 //! Build a manual operation's terminal record from the model report and clocks.
-use super::{Fault, JsonSession, ModelRecord, Stamp, WireFault, encode};
+use super::{Fault, JsonSession, ModelRecord, Stamp, WireFault, encode, operation::Manual};
 use crate::run_engine::{
     ModelFailure, Reason,
+    observation::record::Ended,
     report::{
         Delivery, DeliveryBoundary, DeliveryMode, OperationCounts, RunReport, Status, UsageReport, usage_diagnostics,
     },
     usage::Usage,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Terminal {
     trace_id: String,
     started: Stamp,
-    status: Option<Status>,
+    /// The caller cut off the operation. It may still have finished.
+    #[serde(default)]
+    aborted: bool,
     caught: Option<Caught>,
     code: Option<String>,
     observation: Option<Observation>,
@@ -31,13 +35,22 @@ struct Observation {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Caught {
-    aborted: bool,
     empty: bool,
+    /// What an observer may read of the error.
+    error: Option<Value>,
+}
+
+/// An operation whose report waits for its observer.
+pub(super) struct Finished {
+    pub(super) id: String,
+    pub(super) ended: Stamp,
+    pub(super) terminal: Terminal,
+    pub(super) calls: Vec<ModelRecord>,
 }
 
 #[derive(Serialize)]
-struct Outcome<'a> {
-    report: &'a serde_json::value::RawValue,
+struct Outcome {
+    report: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<Diagnostic>,
 }
@@ -61,100 +74,116 @@ impl From<ModelFailure> for Diagnostic {
     }
 }
 
-impl Terminal {
-    fn classification(&self) -> Result<(Status, Option<ModelFailure>), WireFault> {
-        match (self.status, self.caught.as_ref()) {
-            (status, None) => Ok((status.unwrap_or(Status::Success), None)),
-            (None, Some(error)) if error.aborted => Ok((
-                Status::Aborted,
-                Some(ModelFailure::local(
-                    "RUNTIME_OPERATION_ABORTED",
-                    "Runtime operation was aborted".into(),
-                )),
-            )),
-            (None, Some(error)) => Ok((
-                Status::Error,
-                error.empty.then(|| ModelFailure::summary_failure("Compaction failed")),
-            )),
-            _ => Err(WireFault::Run(Fault::CompletionKind)),
+impl JsonSession {
+    pub(super) fn manual_terminal(&mut self, finished: Finished) -> Result<String, WireFault> {
+        if self.active.is_some() || self.compaction.is_some() {
+            return Err(WireFault::Run(Fault::CompletionOrder));
         }
+        let Some(operation) = self.operation.as_deref_mut() else {
+            return finished.outcome(&Manual::default(), None);
+        };
+        let stamp = finished.ended.clone();
+        let actions = operation.finish(finished, &stamp)?;
+        self.answer_operation(&actions, &[])
     }
 }
 
-impl JsonSession {
-    pub(super) fn manual_terminal(
-        &self,
-        (run_id, ended): (&str, &Stamp),
-        terminal: &Terminal,
-        calls: &[ModelRecord],
-    ) -> Result<String, WireFault> {
-        let (status, failure) = terminal.classification()?;
-        let code = if matches!(status, Status::Aborted) && terminal.caught.is_some() {
-            Some("RUNTIME_OPERATION_ABORTED")
-        } else {
-            terminal.code.as_deref()
-        };
-        if self.active.is_some()
-            || self.compaction.is_some()
-            || !matches!(status, Status::Success | Status::Error | Status::Aborted)
-        {
-            return Err(WireFault::Run(Fault::CompletionOrder));
+impl Finished {
+    pub(super) fn completed(&self) -> bool {
+        self.terminal.caught.is_none()
+    }
+
+    /// How the compaction itself ended. An abort may come after it.
+    pub(super) fn observed(&self) -> Ended {
+        match &self.terminal.caught {
+            None => Status::Success.into(),
+            Some(caught) => Ended {
+                status: self.terminal.failed(),
+                error: caught.error.clone(),
+            },
         }
+    }
+
+    /// Every call of the operation shares its delivery.
+    pub(super) fn deliver(&mut self, delivery: &Delivery) {
+        for call in &mut self.calls {
+            call.delivery.clone_from(delivery);
+        }
+    }
+
+    pub(super) fn outcome(&self, operation: &Manual, observed: Option<Delivery>) -> Result<String, WireFault> {
+        encode(&Outcome {
+            report: self.report(operation, observed)?,
+            failure: self.terminal.failure().map(Diagnostic::from),
+        })
+    }
+
+    pub(super) fn report(&self, operation: &Manual, observed: Option<Delivery>) -> Result<Value, WireFault> {
+        let Self {
+            id,
+            ended,
+            terminal,
+            calls,
+        } = self;
         let mut usage = Usage::default();
         for report in calls {
             usage.record(Some(&report.reported), report.authoritative);
         }
         let evidence = usage.finish();
         let usage = UsageReport::new(&evidence, calls);
-        let counts = OperationCounts::maintenance(calls, status);
-        let (reason, abort) = match status {
-            Status::Success => (Reason::Completed, None),
-            Status::Aborted => (Reason::Aborted, code),
-            Status::Error => (
-                Reason::Error {
-                    failure: ModelFailure::local(code.unwrap_or("COMPACTION_FAILED"), "Agent operation failed".into()),
-                },
-                None,
-            ),
-            Status::Rejected | Status::Unknown => return Err(WireFault::Run(Fault::CompletionKind)),
+        // A failed compaction fails its run too, with the same code.
+        let code = Some(terminal.code.as_deref().unwrap_or("OPERATION_FAILED"));
+        let rows = match (terminal.caught.is_some(), terminal.aborted) {
+            (true, _) => &[code, code][..],
+            (false, true) => &[code][..],
+            (false, false) => &[],
         };
-        let errors = terminal_errors(calls, &usage, &reason, (code, abort));
-        let delivery = terminal.delivery(calls)?;
-        let report = RunReport {
+        let errors = usage_diagnostics((calls, operation.ledger.failures()), &usage, &Reason::Completed, rows);
+        let hooks = operation.hooks.clone();
+        let counts = match operation.refused {
+            Some(status) => OperationCounts::unprepared(hooks, status),
+            None => OperationCounts::before_turn(hooks, true).maintenance(calls, self.observed().status),
+        };
+        serde_json::to_value(RunReport {
             kind: "run-terminal-record",
-            run_id,
+            run_id: id,
             trace_id: &terminal.trace_id,
             started_at: &terminal.started.at,
             ended_at: &ended.at,
             duration_ms: (ended.monotonic_ms - terminal.started.monotonic_ms).max(0.0),
-            status,
+            status: terminal.status(),
             usage,
             model_calls: calls,
             tool_source_snapshots: &[],
             operation_counts: counts,
             errors,
-            delivery,
-        };
-        if terminal.status.is_some() {
-            return encode(&report);
-        }
-        let raw = serde_json::value::to_raw_value(&report).map_err(WireFault::Output)?;
-        encode(&Outcome {
-            report: &raw,
-            failure: failure.map(Diagnostic::from),
+            delivery: terminal.delivery(observed)?,
         })
+        .map_err(WireFault::Output)
     }
 }
 
 impl Terminal {
-    fn delivery(&self, calls: &[ModelRecord]) -> Result<Delivery, WireFault> {
-        let mut delivery = self
-            .observation
-            .as_ref()
-            .map_or_else(Delivery::disabled, |policy| Delivery::observed(policy.mode));
-        for call in calls {
-            delivery.absorb(&call.delivery);
+    fn failed(&self) -> Status {
+        if self.aborted { Status::Aborted } else { Status::Error }
+    }
+
+    pub(super) fn status(&self) -> Status {
+        if self.aborted || self.caught.is_some() {
+            self.failed()
+        } else {
+            Status::Success
         }
+    }
+
+    /// The error in place of a thrown nothing.
+    fn failure(&self) -> Option<ModelFailure> {
+        let caught = self.caught.as_ref()?;
+        caught.empty.then(|| ModelFailure::summary_failure("Compaction failed"))
+    }
+
+    fn delivery(&self, observed: Option<Delivery>) -> Result<Delivery, WireFault> {
+        let mut delivery = observed.unwrap_or_else(Delivery::disabled);
         if let Some(policy) = &self.observation {
             // A getter may change mode between admission and publication.
             // Derive the requested boundary from the admission-time sample.
@@ -171,24 +200,4 @@ impl Terminal {
         }
         Ok(delivery)
     }
-}
-
-fn terminal_errors(
-    calls: &[ModelRecord],
-    usage: &UsageReport<'_>,
-    reason: &Reason,
-    (code, abort): (Option<&str>, Option<&str>),
-) -> serde_json::Value {
-    let mut errors = usage_diagnostics(calls, usage, reason, abort);
-    if let Some(code) = code
-        && let Some(rows) = errors.as_array_mut()
-        && let Some(index) = rows
-            .iter()
-            .rposition(|row| row.get("code").and_then(serde_json::Value::as_str) == Some(code))
-        && let Some(tail) = rows.get_mut(index..)
-    {
-        // The public manual-operation error uses the last recorded diagnostic.
-        tail.rotate_left(1);
-    }
-    errors
 }
