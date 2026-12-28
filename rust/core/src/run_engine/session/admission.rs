@@ -155,6 +155,18 @@ impl JsonSession {
         run.request_images = self.log.image_requests(self.config.images.as_ref())?;
         run.strict_input = std::mem::take(&mut input.strict_input);
         run.maintenance = self.maintenance.take();
+        if let Some(state) = &mut run.maintenance {
+            let key = input.pressure.take().filter(|_| {
+                self.config.caller_history.is_none()
+                    && self.config.caller_memory.is_none()
+                    && self.lifecycle.is_none()
+                    && run.config.provider == self.config.provider
+                    && run.config.model == self.config.model
+                    && !input.native_tools
+                    && !run.capture_request_catalog
+            });
+            state.pressure_window.start(key);
+        }
         run.hide_calls(self.log.hidden_calls());
         Ok(run)
     }

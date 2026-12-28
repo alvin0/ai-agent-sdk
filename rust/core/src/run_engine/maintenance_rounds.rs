@@ -35,11 +35,63 @@ enum Pending {
     Overflow,
 }
 
+#[derive(Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PressureKey {
+    system: Option<String>,
+    limit: Option<f64>,
+}
+
+#[derive(Default)]
+pub(super) struct Window {
+    key: Option<PressureKey>,
+    margin: Option<f64>,
+}
+
+impl Window {
+    pub(super) fn start(&mut self, key: Option<PressureKey>) {
+        if self.key != key {
+            self.margin = None;
+        }
+        self.key = key;
+    }
+
+    pub(super) fn remember(&mut self, margin: Option<f64>) {
+        self.margin = self.key.as_ref().and(margin);
+    }
+
+    pub(super) fn below(&self, history: &super::Messages) -> bool {
+        let Some(mut remaining) = self.margin else { return false };
+        // A UTF-8 byte bounds a UTF-16 unit. Each text block rounds up
+        // independently. Keep other block kinds on the exact estimator.
+        for message in history.projected() {
+            remaining -= 4.;
+            for block in &message.content {
+                let cost = text_cost(&block.kind, block.fields.get("text"));
+                remaining -= cost.unwrap_or(f64::INFINITY);
+            }
+            if remaining <= 0. {
+                return false;
+            }
+        }
+        remaining > 0.
+    }
+}
+
+fn text_cost(kind: &str, value: Option<&serde_json::Value>) -> Option<f64> {
+    if kind != "text" {
+        return None;
+    }
+    let bytes = u32::try_from(value?.as_str()?.len()).ok()?;
+    Some(f64::from(bytes.div_ceil(4)) + 2.)
+}
+
 pub(super) struct Maintenance {
     config: Config,
     state: CompactionState,
     pending: Option<Pending>,
     pub(super) budget_known: bool,
+    pub(super) pressure_window: Window,
 }
 
 impl Maintenance {
@@ -49,6 +101,7 @@ impl Maintenance {
             state: CompactionState::default(),
             pending: None,
             budget_known: false,
+            pressure_window: Window::default(),
         }
     }
 

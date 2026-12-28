@@ -16,6 +16,7 @@ pub(super) struct Start {
     pub(super) caller_tools: Option<Vec<CallerTool>>,
     pub(super) callback_facts: Option<super::lifecycle::Bindings>,
     pub(super) model_host: Option<ModelHost>,
+    pub(super) pressure: Option<engine::maintenance_rounds::PressureKey>,
     #[serde(default, deserialize_with = "super::input::present")]
     pub(super) input: Option<Input>,
     pub(super) lifecycle: Option<super::lifecycle::Identity>,

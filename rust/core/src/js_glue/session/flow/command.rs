@@ -71,6 +71,10 @@ impl<J: Js> Flow<J> {
             ])?;
             fields.push(("route", route));
         }
+        if facts == [false; 3] && js.is_undefined(&callbacks) && frame.setup.caller.is_none() {
+            let [system, limit] = js.read_slots(request, ["system", "maxTokens"])?;
+            fields.push(("pressure", js.record_static(&[("system", system), ("limit", limit)])?));
+        }
         let publish = self.flag(run, "publish")?;
         if publish {
             if !js.nullish(&frame.setup.stream) {

@@ -23,6 +23,14 @@ impl AgentRun {
             .as_mut()
             .map_or(Next::Dispatch, |state| state.pressure(self.config.turn));
         if let Next::Compact(trigger) = next {
+            if !self.injected.consumer
+                && let Some(state) = &mut self.maintenance
+                && state.pressure_window.below(&self.history)
+            {
+                state.complete(Receipt::Skipped);
+                self.project_injected(step);
+                return Ok(false);
+            }
             self.issue_maintenance(step, trigger, Continuation::BeforeStep)?;
             return Ok(true);
         }

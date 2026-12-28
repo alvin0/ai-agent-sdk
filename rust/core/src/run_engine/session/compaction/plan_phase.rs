@@ -19,9 +19,28 @@ pub(super) struct Estimate {
 }
 
 impl Estimate {
-    pub(super) fn triggered(&self, request: &Request) -> bool {
-        request.trigger != CompactionTrigger::Pressure
-            || resolve_compaction_budget(self.budget(request)).is_some_and(|[threshold, _]| self.total >= threshold)
+    pub(super) fn triggered(&self, request: &Request, session: &mut JsonSession) -> bool {
+        if request.trigger != CompactionTrigger::Pressure {
+            return true;
+        }
+        let threshold = resolve_compaction_budget(self.budget(request)).map(|[limit, _]| limit);
+        if let Some(state) = session
+            .active
+            .as_mut()
+            .and_then(|active| active.run.maintenance.as_mut())
+        {
+            let fixed = self.total - self.row_costs.iter().skip(1).sum::<f64>();
+            let memory = session
+                .memory_policy
+                .map_or(0., |p| f64::from(p.max_injected_chars) + 16.);
+            let valid = request.limits.context.is_some()
+                && request.tools.is_empty()
+                && request.provider == session.config.provider
+                && request.model == session.config.model;
+            let margin = threshold.filter(|_| valid).map(|limit| limit - fixed - memory);
+            state.pressure_window.remember(margin);
+        }
+        threshold.is_some_and(|limit| self.total >= limit)
     }
 
     /// What a summary of this plan reads.

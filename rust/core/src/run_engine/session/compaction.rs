@@ -136,7 +136,7 @@ impl JsonSession {
             return encode(&Option::<SummaryRequest>::None);
         }
         let estimate = self.request_estimate(&request)?;
-        if !estimate.triggered(&request) {
+        if !estimate.triggered(&request, self) {
             return encode(&Option::<SummaryRequest>::None);
         }
         if let Some(hook) = self.compact_wave(request.trigger, false) {
