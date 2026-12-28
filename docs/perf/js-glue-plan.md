@@ -1,6 +1,6 @@
 # Shrinking `js_glue`
 
-Decided by the user on 2026-12-28. It comes before the full gate and the release.
+Decided by the maintainer on 2026-12-28. The same day the goal changed: see [rust-core-first.md](../plans/rust-core-first.md). The aim is not fewer lines here, but a core that a Rust application uses without JavaScript. This file keeps the stages, the measurements and what happens to each part. The classes A to D and the rules that exist only in `js_glue` are in [architecture-audit.md](architecture-audit.md).
 
 `rust/core/src/js_glue` is Rust code that drives live JavaScript objects field by field. It has about 166,000 of the 334,000 lines of Rust in the core that are not type declarations. Two costs come from it:
 
@@ -24,13 +24,13 @@ The user's own functions (tools, hooks, event listeners, a custom `fetch`, an ow
 | G1b | A delta with a listener or a stream reader | about 40 µs per delta, 0.1.19 needs about 5 | done on 2026-12-28 |
 | G2 | Hooks: interceptors, `around`, lifecycle hooks, turn hooks, the events of a tool call, and the start of parallel tools | about 400 calls for one interceptor. A stop at one narrow moment could still start the second of two parallel tools | done on 2026-12-28 |
 | G3 | Observation and `AgentRuntime` | 1.7 to 2.5 times the CPU of 0.1.19 | done on 2026-12-28, two goals missed |
-| G4 | Creating a session, direct runs, and a request with tools that is read as a stream | fixed cost of every small request | next |
-| G5 | Other paths that are slower than 0.1.19: `embedMany`, starting a runtime, provider plugins, MCP calls, `defineAgent` | 2 to 5 times the time of 0.1.19, and up to 72,000 calls for one `embedMany`. JSON and the A2A stream, slow in [final-benchmark.md](final-benchmark.md), are as fast as 0.1.19 now | open |
-| G6 and later | Everything else in `js_glue`, family by family. See [The rest](#the-rest) | reuse by other languages, and smaller costs outside the measured paths | open |
+| G4 | Creating a session, direct runs, and a request with tools that is read as a stream | fixed cost of every small request | at work. Closes at a consistent point, the rest goes to phase 2 |
+| G5 | Other paths that are slower than 0.1.19: `embedMany`, starting a runtime, provider plugins, MCP calls, `defineAgent` | 2 to 5 times the time of 0.1.19, and up to 72,000 calls for one `embedMany` | paused. Becomes slices of phase 3 |
+| The rest | See [The rest](#the-rest) | rules that a Rust application needs | slices of phases 1 to 4 |
 
 A single tool call is already faster than in 0.1.19 and is not a stage of its own.
 
-The user widened the goal on 2026-12-28: `js_glue` goes away completely, and the host-neutral code is optimized after that. What stays is a binding layer that calls the user's functions and holds live objects. It contains no rule and no flow of the SDK.
+What stays at the end is a binding layer that calls the user's functions and holds live objects. It contains no rule and no flow of the SDK. The core is optimized at the same time, not after it.
 
 ## Measurements
 
@@ -111,4 +111,21 @@ Lines in `js_glue` after stage G3, tests included:
 | Skills | 4,342 |
 | Total | 154,556 |
 
-Order of work: first the paths of every request (G4, G5), then code that nobody calls any more, then the families above from the largest to the smallest. A first search found 48 operations whose name occurs nowhere else in the sources. The stages of the families do not need a CPU goal for each row. They must not add calls to a measured path, and they must keep the behaviour of 0.1.19.
+Every part is sorted before it moves:
+
+| Class | Share (estimate) | What happens |
+|---|---:|---|
+| A business logic | 25% | moves into the core, with a test in the Rust SDK |
+| B operations of a runtime | 40% | stays in the binding. Shrinks when the core takes typed data instead of asking for properties |
+| C compatibility of the TypeScript SDK | 20% | stays in the binding, apart from B |
+| D dead or duplicate | 15% | is removed after a check, in small commits |
+
+Order of work:
+
+1. **Dead code** that has no caller: the old turn loop and the old managed team in `agent`, unused operations.
+2. **Phase 1:** the rules that a Rust application needs for one agent: request of a stage, order of a model call, end of a run, waiting after an abort, precedence of options.
+3. **Phase 2:** compaction limit, approval, nested calls, the live team, the runtime, durable operations and spill.
+4. **Phase 3:** failover, retry options, plugins, login, MCP, A2A, embedding.
+5. **Phase 4:** journals, skills, decision, what is left.
+
+A slice must not add calls to a measured path without a reason, and it keeps the behaviour of 0.1.19.

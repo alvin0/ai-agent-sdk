@@ -5,6 +5,15 @@ model and tool decisions, memory policies and stream processing. Both bindings c
 process. A Rust application can depend directly on the crate and supply its own host.
 [Shared core](../rust/core/src/lib.rs) · [JavaScript entry points](../packages/core/package.json)
 
+**Where this goes.** The core is becoming an SDK that a Rust application uses without JavaScript, and the
+TypeScript SDK becomes one binding of it. The plan is in [rust-core-first.md](plans/rust-core-first.md), the
+acceptance in [rust-standalone-acceptance.md](plans/rust-standalone-acceptance.md).
+
+What a Rust application has today: the engine for runs, sessions, teams, tools, history and memory, the codecs
+of the providers, and a Tokio host in `rust/host`. What it does not have yet: typed agents, sessions, models and
+tools, and the loop that performs the effects of the engine. The engine takes and returns JSON text, and the only
+complete loop is part of the JavaScript binding. The sections below describe that binding.
+
 ## Ownership in a turn
 
 The Core agent starts one Rust lifecycle task per turn. Rust requests named host operations to
@@ -12,7 +21,7 @@ start the turn, read a model round, dispatch tools, run completion hooks, and pu
 It also orders recovery, failure reporting, and cleanup. JavaScript awaits the original callback or
 iterator and returns the feedback for the next transition. Messages, stream events, and tool results
 stay in their original JavaScript representation. Host exceptions use the task's error handles.
-[Turn lifecycle](../rust/core/src/agent_loop/mod.rs) · [Host adapter](../packages/core/src/agent/loop/turn/rust-lifecycle.ts)
+[Turn lifecycle](../rust/core/src/agent_loop/mod.rs) · [Host adapter](../rust/core/src/js_glue/session/flow.rs)
 
 | Area | Shared decisions and state | Host responsibilities |
 | --- | --- | --- |

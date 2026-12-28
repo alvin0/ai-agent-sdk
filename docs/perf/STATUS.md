@@ -1,28 +1,53 @@
 # Migration status
 
-Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.md](progress.md).
+Rules: [WORKFLOW.md](WORKFLOW.md). Goal and phases: [rust-core-first.md](../plans/rust-core-first.md). Audit: [architecture-audit.md](architecture-audit.md). Log: [progress.md](progress.md).
 
-## Current base (2026-12-25)
+## State on 2026-12-29
 
-| | |
+Phase 0 (audit) is being closed, phase 1 (Rust SDK foundation) is next. Last accepted stage: G3 (`fa9a1da6`). Stage G4 is at work and closes at a consistent point; it starts nothing new.
+
+| Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU | WASM CPU | Remaining work |
+|---|---|---|---|---|---|---|
+| Runs and turns | engine only | the loop that performs effects, end of a run | kept | no tool 1.04×, one tool 1.09× | 1.34×, 1.20× | typed API, driver in Rust |
+| Streaming of a run | engine only | queue for the consumer | kept | 1.46× | 1.60× | G4, then typed stream |
+| Direct run | engine only | opening and closing | kept | 1.35× | 1.48× | G4 |
+| Tools, permission, approval | engine only | approval broker, durable operations, spill store | kept | 3×4 0.80×, 8×12 0.37× | 0.75×, 0.43× | typed tool, brokers in the core |
+| Sessions | engine only | options, failure mapping, teardown | kept | not measured apart | – | typed session |
+| History, memory, compaction | engine only | public classes keep their own rows, time limit of the summary | kept | see final-benchmark.md | – | typed stores, remove the second implementation |
+| Teams | engine only | the live team: wakes, set-up, close | kept | about 1.0–1.1× (rough) | – | drive members in Rust |
+| Model call, retry, failover | parts | order of a call, options, failover rules | kept | – | – | a model trait |
+| Protocol codecs | yes, JSON in and out | – | kept | SSE event 0.5–1.0× | 0.7–1.1× | typed request and chunks |
+| Providers, login, registry | parts | set-up, login, catalog, plugins | kept | – | – | provider trait, one constructor per vendor |
+| Embedding | parts | provider objects, cache lease | kept | `embedMany` slower, open | – | embedder trait |
+| `AgentRuntime` | no | `composition` reads properties of objects | kept | 1.36× | 1.53× | typed options, runtime in Rust |
+| Observation, journals | parts | exporters, advanced journal | kept | with an exporter 1.19× | 1.67× | cheaper privacy filter, one journal |
+| MCP, A2A, sandbox, skills, decision, code mode | parts | session pool, catalog swap, admission of skills | kept | – | – | phase 3 and 4 |
+
+CPU is the new version divided by 0.1.19, below 1 is faster. Source: [js-glue-plan.md](js-glue-plan.md#measurements), one quiet run after G3. Runs on a busy machine gave up to 1.45× for the exporter and 1.9× for `AgentRuntime`. "Parity kept" means the suites and 796 upgrade tests that also pass on 0.1.19; the full gate has not run since int59.
+
+| Number | Value |
 |---|---|
-| Last committed integration | int59 |
-| Next | nothing in the plan. Open for the maintainer: push and release, and the trial `int60-dispatch` (see [final-benchmark.md](final-benchmark.md#what-is-left)) |
-| Debt (primary) | **566** (int58: 545; int57: 521; int55: 537; int53: 1,984). Target: ≤571, reached |
-| Handwritten core TS (secondary) | 6,562 (int58: 6,360; int57: 6,001; int55: 5,921; int53: 6,451; int32y: 11,976). int58 splits long functions and lines for the lint rules. int59 adds host functions that read or write several fields in one call |
+| Modules that pass the acceptance of the Rust SDK | **0 of 14**: the consumer does not exist yet |
+| Modules whose rules run in Rust without JavaScript types | 8 (7 of them without a typed API), 5 in parts, 1 not |
+| Business rules still in `js_glue` | about 36,000 lines; the 40 most important are in the audit |
+| Lines of `js_glue` (information) | 154,556 |
 | Core ABI | 996 |
+| Core TS outside the allowlist (information) | 563 |
 
-## Plan: one lane, in sequence
+**Open regressions against 0.1.19:** stream with a tool, direct run, `AgentRuntime`, exporter, creating a session, `defineAgent`, `embedMany`, start of a runtime.
+
+**Risks:** see the audit. **Memory and allocations** are not measured per workload yet; the committed benchmark will do it.
+
+**Questions to the maintainer:** none that stops the work. For the release: how to publish (proposal: 0.1.19 stays `latest`, the Rust version goes to `next`), the size of the Edge build (about 10 MB compressed), hosts without WebAssembly.
+
+## History of the plan until 2026-12-28
 
 | Step | Content | State |
 |---|---|---|
-| 0 | Stop the parallel lanes. opt-3 kept as a WIP bundle; runtime-10 cancelled; opt-1c reduced to the template-clone record and the helper packaging | done |
-| 1 | Close int33h: opt-1c, the abandoned-run retention fix (runtime-10a), 20 s timeouts for tests that only fail under load, quiet smoke, full gate, local commit | done: gate int53 |
-| 2 | Speed up the agent/team loop, at most 2 days | done: gate int54 |
-| 3 | Convert the remaining debt until debt ≤571 ([classification](slices/step3-classification.md)) | done: gate int54, one gate for steps 2 and 3 |
-| 5 | int60: make the behaviour differences equal that reviews of teams, sessions and observers found, see [callback-parity.md](callback-parity.md) | in work |
-| 6 | int61, before the release: compare the whole SDK with the published 0.1.19 for users who upgrade: public surface and types, the packages outside core, the 0.1.19 tests unchanged, data written by 0.1.19, install with and without the native package, mixed versions, errors and defaults, package size. Every difference is fixed, or listed for the maintainer to decide. The maintainer set this step on 2026-12-26. Since 2026-12-27 Codex writes the code in batches: up63 to up69 are in the tree (up65: subclasses, remote members, live registries, replaced callbacks, memory after close; up66: a worker that cannot start, Jest and Vitest realms, bundles, start of WebAssembly, order of events and callbacks, cost per request; up67: engines released too early on WebAssembly, `session.history` in listeners, stops at the start of a turn and in approvals; up68: growth of the WebAssembly memory and what a finished request leaves there; up69: what an abort leaves behind, at every event of a run, and the report that lost the tokens of a finished model call; 760 upgrade tests pass on 0.1.19 and on the new version, native and WebAssembly). On 2026-12-28 the maintainer put the reduction of `js_glue` before the full gate and the release, see [js-glue-plan.md](js-glue-plan.md). Next: checks on the release build, documents, final gate | in work |
-| 4 | Final benchmarks, documentation, clean-up | done on 2026-12-25 with int59: [final-benchmark.md](final-benchmark.md). It was reopened on 2026-12-24. int55 closed it too early: generated TypeScript still held decisions, and some rows reached the 2.0× limit. int57 moved the decisions, int58 makes the CI checks pass, int59 brings the median of every row below 2.0×. |
+| 0–4 | One lane, less TypeScript, speed of the agent and team loop, final benchmark | done with int59 on 2026-12-25 |
+| 5 | int60: equal behaviour found by reviews, see [callback-parity.md](callback-parity.md) | done in the batches up63 to up69 |
+| 6 | int61: comparison of the whole SDK with the published 0.1.19 for users who upgrade. The fixes are in the tree. Checks on the release build, the upgrade guide and the final gate belong to phase 5 now | moved to phase 5 |
+| G1–G3 | Network, events, hooks, tools, observation out of `js_glue`, see [js-glue-plan.md](js-glue-plan.md) | done on 2026-12-28 |
 
 ## Quiet smoke of int59 (2026-12-25)
 
@@ -66,6 +91,8 @@ This is the third start of the gate. The first two stopped in the CI checks and 
 
 ## Decisions
 
+- 2026-12-28: the maintainer changed the goal. The Rust core has to work without JavaScript, the TypeScript SDK becomes one binding, and the number of TypeScript lines is no measure any more. Stage G4 was told to close at a consistent point. The prepared stages for the rest of `js_glue` are paused and will be written again as vertical slices. See [rust-core-first.md](../plans/rust-core-first.md).
+- 2026-12-28: the maintainer asked for a commit after every part that works.
 - 2026-12-25: the decision of 2026-12-24 to accept five rows without a margin is withdrawn. int59 makes these rows faster instead (fewer calls between Rust and the JS host).
 - 2026-12-25: the gate builds the seven small WASM packages in two lanes, each with its own cargo target directory. The maintainer asked for a shorter gate. The files are the same as with one lane.
 - 2026-12-25: the reviewer stopped the first gate of int59, because a script had found options that Rust did not read (methods of a class) and events that a team sent twice. The fixes were worth another gate: an application gets no error in these cases. The second gate stopped at a format check, and review 22 came in at the same time, so its four fixes went in before the third gate.
