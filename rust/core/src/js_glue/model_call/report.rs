@@ -234,8 +234,8 @@ impl<J: Js> Call<J> {
         let js = self.js;
         let port = self.get("port")?;
         let receipt = if js.truthy(&js.get_static(&port, "checkpoint")?) {
-            let payload = event.clone();
-            let callback = js.function(move |_| js.call_static(&port, "checkpoint", std::slice::from_ref(&payload)))?;
+            let invoke = js.get_static(&self.host, "checkpoint")?;
+            let callback = js.bind_private(&invoke, &[js.undefined(), port, event.clone()])?;
             scope
                 .wait_result(self.hook("observationAsyncEffect", &[js.string("checkpoint"), callback]))
                 .await?
@@ -243,7 +243,7 @@ impl<J: Js> Call<J> {
             freeze(
                 js,
                 js.record_static(&[
-                    ("eventId", js.get_static(&event, "eventId")?),
+                    ("eventId", js.get_static(&event, "0")?),
                     ("status", js.string("rejected")),
                     ("durable", js.boolean(false)),
                     ("boundary", js.string("none")),
@@ -251,7 +251,7 @@ impl<J: Js> Call<J> {
                 ])?,
             )?
         };
-        self.hook("validateCaptureReceipt", &[receipt, js.get_static(&event, "eventId")?])
+        self.hook("validateCaptureReceipt", &[receipt, js.get_static(&event, "0")?])
     }
 
     fn checkpoint_error(&self, tracker: &J::Value, error: J::Error, audit: bool) -> JsResult<J, bool> {

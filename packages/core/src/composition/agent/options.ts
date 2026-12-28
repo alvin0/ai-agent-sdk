@@ -12,6 +12,7 @@ import { captureMemoryBinding } from '../memory/definition.ts'
 import { captureRuntimeSkillSources } from '../skill-provider/definition.ts'
 import { resolveImageRetention } from '../../agent/history/image-retention.ts'
 import { resolveToolErrorRendering } from '../../agent/tool/errors.ts'
+import { readDataFields } from '../../internal/rust-host/plain.ts'
 import { arrayData, objectValue, optionalAbortSignal, ownData } from '../common/data.ts'
 import { captureApprovalBroker, captureInterceptors, captureLifecycleHookOptions, captureRuntimeContextSections, captureSpillStore, captureTurnHooks, captureUsagePolicy, captureUserInputBroker } from './policy.ts'
 import type { RuntimeAgentInvocationOptions, RuntimeAgentSessionOptions } from './types.ts'
@@ -28,7 +29,7 @@ export interface CapturedInvocationOptions {
   readonly includeTraceEvents?: boolean;
   readonly onEvent?: NonNullable<RuntimeAgentInvocationOptions['onEvent']>;
 }
-const hooks = { arrayData, objectValue, ownData, optionalAbortSignal, captureSessionCodeMode, captureGrantList, captureOutputFormat, captureAdditionalInstructions, captureToolDefinitions, resolveAgentModel, captureToolSources, captureMemoryBinding, captureRuntimeSkillSources, resolveImageRetention, resolveToolErrorRendering, captureApprovalBroker, captureInterceptors, captureLifecycleHookOptions, captureRuntimeContextSections, captureSpillStore, captureTurnHooks, captureUsagePolicy, captureUserInputBroker }
+const hooks = { arrayData, objectValue, ownData, readDataFields, optionalAbortSignal, captureSessionCodeMode, captureGrantList, captureOutputFormat, captureAdditionalInstructions, captureToolDefinitions, resolveAgentModel, captureToolSources, captureMemoryBinding, captureRuntimeSkillSources, resolveImageRetention, resolveToolErrorRendering, captureApprovalBroker, captureInterceptors, captureLifecycleHookOptions, captureRuntimeContextSections, captureSpillStore, captureTurnHooks, captureUsagePolicy, captureUserInputBroker }
 export function captureRuntimeSessionOptions(input: unknown): RuntimeAgentSessionOptions {
   return requireCompositionRuntime().coreJsGlue('compositionAgentOptions', ['session', input, hooks]) as RuntimeAgentSessionOptions
 }

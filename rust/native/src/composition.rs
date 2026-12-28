@@ -3,7 +3,7 @@ use napi::bindgen_prelude::Result;
 use napi_derive::napi;
 
 #[napi]
-pub struct CompositionQueue(Queue);
+pub struct CompositionQueue(pub(crate) Queue);
 
 #[napi]
 impl CompositionQueue {

@@ -31,18 +31,21 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         js,
         input,
         intrinsics,
+
         values: js.call_static(&js.global_value("Object")?, "create", &[js.null()])?,
     };
-    if let Some(error) = validate_compaction_config(|fact, fallback| state.read(fact, fallback))? {
+    let defaults = js.is_undefined(&state.input) && state.original_numbers()?;
+    if let Some(error) = validate_compaction_config(|fact, fallback| state.read(fact, fallback, defaults))? {
         let (class, message) = error_details(error);
         return Err(js.error(class, message));
     }
-    let result = js.object()?;
+    let mut fields = Vec::new();
     for key in FIELDS {
         if key != "summaryTimeoutMs" || js.has(&state.values, key)? {
-            js.set(&result, key, &js.get_static(&state.values, key)?)?;
+            fields.push((key, js.get_static(&state.values, key)?));
         }
     }
+    let result = js.record_static(&fields)?;
     let captured = js.get_static(args, "2")?;
     if !js.is_undefined(&captured) {
         let frozen = js.call_static(&js.global_value("Object")?, "freeze", &[result])?;
@@ -64,7 +67,26 @@ struct Config<J: Js> {
 }
 
 impl<J: Js> Config<J> {
-    fn read(&self, fact: Fact, fallback: f64) -> JsResult<J, f64> {
+    fn original_numbers(&self) -> JsResult<J, bool> {
+        let js = self.js;
+        let descriptor = js.get_static(&self.intrinsics, "descriptor")?;
+        let own = |owner: J::Value, key: &str| {
+            let field = js.invoke(&descriptor, &js.undefined(), &[owner, js.string(key)])?;
+            js.opt_get_static(&field, "value")
+        };
+        let number = js.get_static(&self.intrinsics, "number")?;
+        if !js.equal(&own(js.global_value("globalThis")?, "Number")?, &number) {
+            return Ok(false);
+        }
+        for key in ["isFinite", "isSafeInteger"] {
+            if !js.equal(&own(number.clone(), key)?, &js.get_static(&self.intrinsics, key)?) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn read(&self, fact: Fact, fallback: f64, defaults: bool) -> JsResult<J, f64> {
         let js = self.js;
         let present = match fact {
             Fact::HasRetainRatio => Some("retainRatio"),
@@ -75,7 +97,9 @@ impl<J: Js> Config<J> {
             _ => None,
         };
         if let Some(key) = present {
-            return Ok(f64::from(!js.is_undefined(&js.opt_get_static(&self.input, key)?)));
+            return Ok(f64::from(
+                !defaults && !js.is_undefined(&js.opt_get_static(&self.input, key)?),
+            ));
         }
         if matches!(fact, Fact::CompareRatios) {
             let retain = js.get_static(&self.values, "retainRatio")?;
@@ -86,7 +110,11 @@ impl<J: Js> Config<J> {
         let key = FIELDS
             .get(fact as usize - Fact::Auto as usize)
             .ok_or_else(|| js.error("Error", "Unknown compaction configuration fact"))?;
-        let raw = js.opt_get_static(&self.input, key)?;
+        let raw = if defaults {
+            js.undefined()
+        } else {
+            js.opt_get_static(&self.input, key)?
+        };
         let value = if js.nullish(&raw) && !fallback.is_nan() {
             if matches!(fact, Fact::Auto) {
                 js.boolean(fallback != 0.0)
@@ -101,6 +129,7 @@ impl<J: Js> Config<J> {
             Fact::Auto => Ok(0.0),
             Fact::Provider | Fact::Model | Fact::Effort => self.text_fact(&value),
             Fact::MaxInputTokens | Fact::RetainTokens if js.is_undefined(&value) => Ok(f64::NEG_INFINITY),
+            _ if defaults => Ok(fallback),
             Fact::ThresholdRatio | Fact::RetainRatio => self.number_fact(&value, fact, "isFinite"),
             _ => self.number_fact(&value, fact, "isSafeInteger"),
         }

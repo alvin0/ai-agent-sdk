@@ -18,6 +18,7 @@ pub(super) fn rust_host_composition_values(module: &mut Module) {
         &[Binding::Value("requireCompositionRuntime")],
         "./composition.ts",
     );
+    link(module, false, &[Binding::Value("readDataFields")], "./plain.ts");
     module.item::<Decl<10>>();
     module.item::<Decl<11>>();
     module.link("export type", &["Properties"], None);
@@ -25,6 +26,7 @@ pub(super) fn rust_host_composition_values(module: &mut Module) {
         module,
         "hooks",
         &[
+            ("readDataFields", Packet::Argument("readDataFields")),
             ("arrayData", Packet::Argument("arrayData")),
             ("objectValue", Packet::Argument("objectValue")),
             ("ownData", Packet::Argument("ownData")),

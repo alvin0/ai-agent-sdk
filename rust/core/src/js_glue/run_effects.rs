@@ -4,7 +4,6 @@ mod accounting;
 mod capabilities;
 pub(super) mod compact;
 mod control;
-mod diagnostics;
 pub(super) mod embedding;
 mod engine;
 pub(super) use engine::{root_correlation, sources};
@@ -39,9 +38,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("usage") => receipts::usage(js, args),
         Some("question") => question::run(js, args),
         Some("admitWave") => lifecycle::admission::admit(js, args),
-        Some("localRing") => diagnostics::bind(js, args),
-        Some("localWriter") => diagnostics::writer(js, args),
-        Some("localObservation") => diagnostics::local(js, args),
         Some("sectionContext") => receipts::section_context(js, args),
         Some("resolveSection") => resolver::resolve(js, args),
         Some("unknownHost") => Err(js.error("TypeError", "Unknown run host kind")),

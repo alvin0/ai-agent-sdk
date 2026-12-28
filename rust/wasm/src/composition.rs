@@ -2,7 +2,7 @@ use ai_agent_sdk_core::composition::{Attempt, Queue};
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 
 #[wasm_bindgen]
-pub struct CompositionQueue(Queue);
+pub struct CompositionQueue(pub(crate) Queue);
 
 #[wasm_bindgen]
 impl CompositionQueue {

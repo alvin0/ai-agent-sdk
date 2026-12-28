@@ -1,5 +1,5 @@
 use super::{Js, JsResult, Type, options, policy, session_config::hook};
-use crate::js_glue::{callback::callback_with, session::freeze};
+use crate::js_glue::session::freeze;
 use serde_json::{Value, json};
 
 pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -7,88 +7,59 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let input = js.get_static(args, "1")?;
     let invocation = js.text(&kind).as_deref() == Some("invocation");
     let hooks = js.get_static(args, if invocation { "3" } else { "2" })?;
-    let (operation, context, callbacks) = if invocation {
+    if js.is_undefined(&input)
+        || (js.type_of(&input) == Type::Object
+            && js.truthy(&js.call_static(&hooks, "readDataFields", std::slice::from_ref(&input))?))
+    {
+        return freeze(js, js.object()?);
+    }
+    let (operation, selection, context) = if invocation {
         let selection = js.get_static(args, "2")?;
         let present = !js.is_undefined(&selection);
-        (
-            "invocationOptions",
-            js.boolean(present),
-            invocation_callbacks(js, &hooks, selection)?,
-        )
+        ("invocationOptions", selection, js.boolean(present))
     } else {
-        ("sessionOptions", js.undefined(), session_callbacks(js, &hooks)?)
+        ("sessionOptions", js.undefined(), js.undefined())
     };
-    let args = js.array(&[js.string(operation), input, callbacks, context, js.undefined(), hooks])?;
+    let args = js.array(&[js.string(operation), input, selection, context, js.undefined(), hooks])?;
     options::capture(js, &args)
 }
 
-fn invocation_callbacks<J: Js>(js: J, hooks: &J::Value, selection: J::Value) -> JsResult<J> {
-    let context = js.array(&[hooks.clone(), selection])?;
-    let model = callback_with(js, &context, |js, context, args| {
-        hook(
-            js,
-            &js.get_static(&context, "0")?,
-            "resolveAgentModel",
-            &[js.get_static(&context, "1")?, argument(js, args)],
-        )
-    })?;
-    let structured = callback_with(js, hooks, |js, hooks, args| {
-        StructuredOutput::new(js, &hooks).capture(argument(js, args))
-    })?;
-    js.record_static(&[
-        ("structuredOutput", structured),
-        ("signal", js.get_static(hooks, "optionalAbortSignal")?),
-        (
-            "additionalInstructions",
-            js.get_static(hooks, "captureAdditionalInstructions")?,
-        ),
-        ("model", model),
-    ])
-}
-
-fn session_callbacks<J: Js>(js: J, hooks: &J::Value) -> JsResult<J> {
-    let callbacks = js.object()?;
-    for (field, helper) in [
-        ("approvals", "captureApprovalBroker"),
-        ("spillStore", "captureSpillStore"),
-        ("userInput", "captureUserInputBroker"),
-        ("interceptors", "captureInterceptors"),
-        ("contextSections", "captureRuntimeContextSections"),
-        ("hooks", "captureTurnHooks"),
-        ("usagePolicy", "captureUsagePolicy"),
-        ("imageRetention", "resolveImageRetention"),
-        ("toolErrorRendering", "resolveToolErrorRendering"),
-        ("memory", "captureMemoryBinding"),
-        ("experimentalCodeMode", "captureSessionCodeMode"),
-    ] {
-        js.set_static(&callbacks, field, &js.get_static(hooks, helper)?)?;
+pub(super) fn field<J: Js>(
+    js: J,
+    hooks: &J::Value,
+    key: &str,
+    (selection, input): (&J::Value, J::Value),
+) -> JsResult<J> {
+    if js.is_undefined(&input) {
+        return Ok(input);
     }
-    for (field, helper) in [
-        ("tools", "captureToolDefinitions"),
-        ("toolSources", "captureToolSources"),
-        ("experimentalPrograms", "captureGrantList"),
-        ("skills", "captureRuntimeSkillSources"),
-    ] {
-        let callback = callback_with(js, hooks, move |js, hooks, args| {
-            let value = argument(js, args);
-            if js.is_undefined(&value) {
-                Ok(value)
-            } else {
-                hook(js, &hooks, helper, &[value])
-            }
-        })?;
-        js.set_static(&callbacks, field, &callback)?;
-    }
-    let lifecycle = callback_with(js, hooks, |js, hooks, args| {
-        let captured = hook(js, &hooks, "captureLifecycleHookOptions", &[argument(js, args)])?;
-        js.get_static(&captured, "lifecycleHooks")
-    })?;
-    js.set_static(&callbacks, "lifecycleHooks", &lifecycle)?;
-    Ok(callbacks)
-}
-
-fn argument<J: Js>(js: J, args: &[J::Value]) -> J::Value {
-    args.first().cloned().unwrap_or_else(|| js.undefined())
+    let helper = match key {
+        "structuredOutput" => return StructuredOutput::new(js, hooks).capture(input),
+        "model" => return hook(js, hooks, "resolveAgentModel", &[selection.clone(), input]),
+        "lifecycleHooks" => {
+            let captured = hook(js, hooks, "captureLifecycleHookOptions", &[input])?;
+            return js.get_static(&captured, "lifecycleHooks");
+        }
+        "signal" => "optionalAbortSignal",
+        "additionalInstructions" => "captureAdditionalInstructions",
+        "approvals" => "captureApprovalBroker",
+        "spillStore" => "captureSpillStore",
+        "userInput" => "captureUserInputBroker",
+        "interceptors" => "captureInterceptors",
+        "contextSections" => "captureRuntimeContextSections",
+        "hooks" => "captureTurnHooks",
+        "usagePolicy" => "captureUsagePolicy",
+        "imageRetention" => "resolveImageRetention",
+        "toolErrorRendering" => "resolveToolErrorRendering",
+        "memory" => "captureMemoryBinding",
+        "experimentalCodeMode" => "captureSessionCodeMode",
+        "tools" => "captureToolDefinitions",
+        "toolSources" => "captureToolSources",
+        "experimentalPrograms" => "captureGrantList",
+        "skills" => "captureRuntimeSkillSources",
+        _ => return Err(js.error("TypeError", "Unknown runtime option")),
+    };
+    hook(js, hooks, helper, &[input])
 }
 
 struct StructuredOutput<'a, J: Js> {

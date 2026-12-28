@@ -187,28 +187,6 @@ pub(in crate::facades) fn pull_async_iterator(module: &mut Module, name: &str, s
     module.line("}");
 }
 
-pub(in crate::facades) fn member_effect(
-    module: &mut Module,
-    name: &str,
-    signature: Signature,
-    bridge: &str,
-    operation: &str,
-    method: &str,
-) {
-    let args = signature.arguments();
-    let params = signature.parameters(module);
-    let mut names = args.splitn(2, ", ");
-    let receiver = names.next().unwrap_or_default();
-    let rest = names.next().unwrap_or_default();
-    if bridge.is_empty() {
-        module.line(&format!("const {name} = ({params}) => {receiver}.{method}({rest})"));
-        return;
-    }
-    module.line(&format!(
-        "const {name} = ({params}) => {bridge}({}, () => {receiver}.{method}({rest}))",
-        quote(operation)
-    ));
-}
 
 pub(in crate::facades) fn scalar_policy(
     module: &mut Module,

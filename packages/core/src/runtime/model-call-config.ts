@@ -10,6 +10,8 @@ import { safeErrorRecord, type ObservationEvent } from '../observation/event.ts'
 import { NOOP_OBSERVATION_PORT, createCoreSpan, type DeliveryMode, type ObservationPort, type ObservationSpan } from '../observation/port.ts'
 import { scopeFor, validParent, type DeliveryTracker } from './model-call-support.ts'
 import type { CreateModelCallHandleOptions } from './model-call-handle.ts'
+import { captureObservation, checkpointObservation } from '../internal/rust-host/observation.ts'
+import { entropySource } from '../internal/rust-host/platform-effects.ts'
 interface ModelCallHost {
   readonly input: CreateModelCallHandleOptions;
   readonly scope: ObservationRunScope;
@@ -27,9 +29,7 @@ interface ModelCallHost {
   readonly effectiveContext: ModelInvocationContext;
 }
 
-const captureObservation = (port: ObservationPort, event: ObservationEvent) => port.capture(event)
-import { entropySource } from '../internal/rust-host/platform-effects.ts'
-const hooks = { captureObservation, ModelCallAttempts, deepFreeze, entropySource, safeErrorRecord, NOOP_OBSERVATION_PORT, createCoreSpan, scopeFor, validParent }
+const hooks = { captureObservation, checkpointObservation, ModelCallAttempts, deepFreeze, entropySource, safeErrorRecord, NOOP_OBSERVATION_PORT, createCoreSpan, scopeFor, validParent }
 export function captureModelCall(input: CreateModelCallHandleOptions): ModelCallHost {
   return requireRustRuntime().coreJsGlue('captureModelCall', [input, hooks]) as ModelCallHost
 }

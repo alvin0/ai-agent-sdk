@@ -3,7 +3,9 @@
 import { requireRustRuntime } from '../../../internal/rust-runtime/index.ts'
 import { DeliveryDataError } from './data-error.ts'
 export { DeliveryDataError } from './data-error.ts'
-const host = { DeliveryDataError }
+import { observationPacket } from '../../../internal/rust-host/plain.ts'
+import { deepFreeze } from '../../../primitives/freeze.ts'
+const host = { DeliveryDataError, observationPacket, deepFreeze }
 export function deliveryData<T>(operation: string, ...args: unknown[]): T {
   return requireRustRuntime().coreJsGlue('terminalAccounting', [operation, host, ...args]) as T
 }

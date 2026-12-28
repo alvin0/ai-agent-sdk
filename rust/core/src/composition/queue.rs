@@ -1,5 +1,6 @@
 mod entries;
 mod local;
+mod work;
 
 use crate::delivery::{DeliveryAdmission, DeliveryQueueBudget, InvalidDeliveryBudget};
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
@@ -29,6 +30,7 @@ pub struct Queue {
     critical_rejected: u64,
     closed: bool,
     local: Option<Box<local::Local>>,
+    work: Box<work::Worker>,
 }
 
 impl Queue {
@@ -57,6 +59,7 @@ impl Queue {
             critical_rejected: 0,
             closed: false,
             local: None,
+            work: Box::new(work::Worker::new(limits)),
         })
     }
 
@@ -67,6 +70,9 @@ impl Queue {
     }
 
     pub fn apply(&mut self, operation: &str, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
+        if let Some(op) = operation.strip_prefix("delivery.") {
+            return self.delivery(op, input);
+        }
         Ok(match operation {
             "initializeLocal" => self.initialize_local(input)?,
             "localReference" => self.local_reference(input)?,
@@ -95,6 +101,25 @@ impl Queue {
             "insert" => self.insert(input)?,
             _ => return Err(InvalidDeliveryBudget),
         })
+    }
+
+    fn delivery(&mut self, op: &str, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
+        let mut result = self
+            .work
+            .command(op, input, (&self.entries, &self.budget, self.closed))?;
+        match op {
+            "begin" => self.publish_local(&mut result)?,
+            "assign" => self.update("protect", input.as_array().ok_or(InvalidDeliveryBudget)?)?,
+            "settle" => self.update(
+                "remove",
+                result
+                    .get("settled")
+                    .and_then(Value::as_array)
+                    .ok_or(InvalidDeliveryBudget)?,
+            )?,
+            _ => {}
+        }
+        Ok(result)
     }
 
     fn begin_admission(&mut self, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
@@ -175,6 +200,7 @@ impl Queue {
         match operation {
             "remove" => {
                 if let Some((entry, protected)) = self.entries.remove(id) {
+                    self.release_local(id);
                     self.budget.remove(entry.bytes, protected)?;
                 }
             }
@@ -195,6 +221,7 @@ impl Queue {
 
     fn evict(&mut self, id: u64) -> Result<(), InvalidDeliveryBudget> {
         let (entry, protected) = self.entries.remove(id).ok_or(InvalidDeliveryBudget)?;
+        self.release_local(id);
         self.budget.remove(entry.bytes, protected)?;
         match entry.priority {
             Priority::Verbose => Self::increment(&mut self.evicted_verbose),

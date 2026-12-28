@@ -11,19 +11,40 @@ type Fields = Record<string, unknown>
 type EventHost = { scope: { nextSequence(): number; monotonicMs(): number }; input: { resource: unknown } }
 type AttemptRow = { attemptInput: Fields; attemptSpan: { correlation: { spanId: string } }; attemptId: string; attemptNumber: number; attemptStartedAt: string }
 function attemptStart(input: Fields, host: EventHost, eventId: string, correlation: unknown, at: string, attemptNumber: unknown, dispatchState: unknown) {
-  return deepFreeze({ schemaVersion: 1, eventId, sequence: host.scope.nextSequence(),
-    name: 'sdk.provider.attempt', phase: 'start', occurredAt: at, monotonicMs: host.scope.monotonicMs(),
-    priority: 'critical', resource: host.input.resource, correlation, data: { provider: input['provider'], model: input['model'], attemptNumber, method: input['method'], origin: input['origin'], dispatchState } })
+  return [eventId, host.scope.nextSequence(), 'sdk.provider.attempt', 'start', at,
+    host.scope.monotonicMs(), host.input.resource, correlation,
+    {
+      provider: input['provider'],
+      model: input['model'],
+      attemptNumber,
+      method: input['method'],
+      origin: input['origin'],
+      dispatchState,
+    }]
 }
 function retryEvent(input: Fields, host: EventHost, eventId: string, correlation: unknown) {
-  return deepFreeze({ schemaVersion: 1, eventId, sequence: host.scope.nextSequence(),
-    name: 'sdk.provider.retry.scheduled', phase: 'point', occurredAt: new Date().toISOString(), monotonicMs: host.scope.monotonicMs(),
-    priority: 'critical', resource: host.input.resource, correlation, data: { nextAttemptNumber: input['nextAttemptNumber'], delayMs: input['delayMs'], failureCode: input['failureCode'] } })
+  return [eventId, host.scope.nextSequence(), 'sdk.provider.retry.scheduled', 'point', new Date().toISOString(),
+    host.scope.monotonicMs(), host.input.resource, correlation,
+    {
+      nextAttemptNumber: input['nextAttemptNumber'],
+      delayMs: input['delayMs'],
+      failureCode: input['failureCode'],
+    }]
 }
 function attemptEnd(input: Fields, host: EventHost, eventId: string, correlation: unknown, row: AttemptRow, at: string, durationMs: unknown, coverage: unknown, reported: object, error: object | undefined) {
-  return deepFreeze({ schemaVersion: 1, eventId, sequence: host.scope.nextSequence(),
-    name: 'sdk.provider.attempt', phase: 'end', occurredAt: at, monotonicMs: host.scope.monotonicMs(),
-    priority: 'critical', resource: host.input.resource, correlation, data: { status: input['status'], durationMs, origin: row.attemptInput['origin'], dispatchState: input['dispatchState'], coverage, reported: { ...reported }, ...(input['httpStatus'] === undefined ? {} : { httpStatus: input['httpStatus'] }), ...(input['providerRequestId'] === undefined ? {} : { providerRequestId: input['providerRequestId'] }), ...(error === undefined ? {} : { error: { ...error } }) } })
+  return [eventId, host.scope.nextSequence(), 'sdk.provider.attempt', 'end', at,
+    host.scope.monotonicMs(), host.input.resource, correlation,
+    {
+      status: input['status'],
+      durationMs,
+      origin: row.attemptInput['origin'],
+      dispatchState: input['dispatchState'],
+      coverage,
+      reported: { ...reported },
+      ...(input['httpStatus'] === undefined ? {} : { httpStatus: input['httpStatus'] }),
+      ...(input['providerRequestId'] === undefined ? {} : { providerRequestId: input['providerRequestId'] }),
+      ...(error === undefined ? {} : { error: { ...error } }),
+    }]
 }
 function attemptReport(input: Fields, row: AttemptRow, at: string, durationMs: number, firstOutputMs: number | undefined, coverage: unknown, reported: unknown, error: object | undefined) {
   return deepFreeze({ attemptId: row.attemptId, spanId: row.attemptSpan.correlation.spanId, attemptNumber: row.attemptNumber, status: input['status'], startedAt: row.attemptStartedAt, endedAt: at, durationMs, ...(firstOutputMs === undefined ? {} : { firstOutputMs }), dispatchState: input['dispatchState'], coverage, reported, origin: row.attemptInput['origin'], ...(input['httpStatus'] === undefined ? {} : { httpStatus: input['httpStatus'] }), ...(input['providerRequestId'] === undefined ? {} : { providerRequestId: input['providerRequestId'] }), ...(error === undefined ? {} : { error }) })

@@ -165,6 +165,7 @@ impl AgentRun {
     ) -> Result<Transition, Fault> {
         Ok(Transition::host(Effect::PrepareTool {
             exclusive_program,
+            mode: self.rewrites_arguments(&call.tool_name).then_some(Mode::Exclusive),
             pipeline,
             id: self.next_id()?,
             slot,
@@ -257,11 +258,17 @@ impl AgentRun {
         self.tool_catalog.get(name).is_some_and(|tool| tool.local)
     }
 
+    fn rewrites_arguments(&self, name: &str) -> bool {
+        self.lifecycle
+            .as_ref()
+            .and_then(|run| run.tool_hooks(name))
+            .is_some_and(|hooks| hooks.rewrites())
+    }
+
     /// A call that cannot run is exclusive, and so is a call with a hook that can replace its arguments.
     pub(super) fn preparation_mode(&self, name: &str, preparation: &ToolPreparation) -> Mode {
-        let hooks = self.lifecycle.as_ref().and_then(|run| run.tool_hooks(name));
         match preparation {
-            ToolPreparation::Ready { mode, .. } if !hooks.is_some_and(|hooks| hooks.rewrites()) => *mode,
+            ToolPreparation::Ready { mode, .. } if !self.rewrites_arguments(name) => *mode,
             ToolPreparation::Ready { .. } | ToolPreparation::Failed { .. } => Mode::Exclusive,
         }
     }

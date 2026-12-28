@@ -100,6 +100,8 @@ pub enum Effect {
         #[serde(rename = "exclusiveProgram", skip_serializing_if = "std::ops::Not::not")]
         exclusive_program: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
+        mode: Option<engine::tool_batch::Mode>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pipeline: Option<engine::tool_deadline::ToolDeadline>,
         id: EffectId,
         slot: SlotId,

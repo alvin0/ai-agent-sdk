@@ -4,7 +4,6 @@ pub(super) mod author;
 mod catalog;
 mod credential_definition;
 mod delivery;
-mod diagnostics;
 mod embedding_input;
 mod embedding_manager;
 mod embedding_observation;
@@ -25,14 +24,12 @@ mod owner;
 mod preflight;
 mod provider_definition;
 mod provider_preflight;
-mod queue;
 mod registry_stream;
 mod session;
 mod session_binding;
 mod session_config;
 mod session_events;
 mod session_results;
-mod store;
 mod team;
 mod tool_snapshot;
 
@@ -45,10 +42,7 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionSession" => session::create(js, args, js.get(args, "4")?),
         "compositionTeam" => team::create(js, args),
         "compositionDelivery" => delivery::dispatch(js, args),
-        "compositionQueue" => queue::create(js, args),
-        "compositionQueueStore" => store::create(js, args),
         "compositionRegistryStream" => registry_stream::create(js, args),
-        "compositionDiagnosticRing" => diagnostics::create(js, args),
         "compositionOperations" => operations::create(js, args),
         "compositionOptions" => options::capture(js, args),
         "compositionObservationPort" => observation_port::create(js, args),

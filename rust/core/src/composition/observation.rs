@@ -74,6 +74,28 @@ pub(crate) fn health(input: &Value) -> Value {
     })})
 }
 
+pub(crate) fn snapshot(input: &Value) -> Value {
+    let queue = input.get("queue").unwrap_or(&Value::Null);
+    let delivery = input.get("delivery").unwrap_or(&Value::Null);
+    let state = health(input);
+    let failures = |key: &str| input.pointer(key).and_then(Value::as_f64).unwrap_or_default();
+    let exporters = super::observation_counter(failures("/delivery/exporterFailures"), failures("/stagingFailures"));
+    let mut snapshot = json!({"state":state.get("state"),"queuedEvents":queue.get("queuedItems"),
+        "queuedBytes":queue.get("queuedBytes"),"accepted":queue.get("accepted"),"exported":delivery.get("exported"),
+        "droppedVerbose":queue.get("evictedVerbose"),"droppedNormal":queue.get("evictedNormal"),
+        "criticalRejected":queue.get("criticalRejected"),"processorFailures":input.get("processorFailures"),
+        "exporterFailures":exporters, "flushTimeouts":delivery.get("flushTimeouts")});
+    let Some(fields) = snapshot.as_object_mut() else {
+        return snapshot;
+    };
+    for (owner, key) in [(delivery, "lastExportAt"), (&state, "lastFailure")] {
+        if let Some(value) = owner.get(key).filter(|value| !value.is_null()) {
+            fields.insert(key.into(), value.clone());
+        }
+    }
+    snapshot
+}
+
 pub(super) fn terminal_delivery(input: &Value) -> PolicyResult {
     let prior = input.get("prior").unwrap_or(&Value::Null);
     let terminal = input.get("terminal").unwrap_or(&Value::Null);

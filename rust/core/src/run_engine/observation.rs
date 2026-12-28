@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 
-pub(super) use events::{Action, Correlation, Name, Phase, Resource, SpanHandle};
+pub(super) use events::{Action, Correlation, Event, Name, Phase, Resource, SpanHandle};
 pub(super) use receipts::CaptureReply;
 use receipts::{CaptureTicket, Tracker};
 use sequence::Sequence;

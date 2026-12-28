@@ -10,8 +10,8 @@ pub(super) fn emit(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
+        &[Value("observationQueue")],
+        "../internal/rust-host/leaf.ts",
     );
     link(
         module,
@@ -93,5 +93,5 @@ pub(super) fn emit(module: &mut Module) {
             ),
         ],
     }
-    .emit(module);
+    .bind_host(module);
 }

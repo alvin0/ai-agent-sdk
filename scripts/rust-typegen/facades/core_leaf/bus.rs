@@ -6,7 +6,7 @@ use super::forward::{
     Forward,
     Slot::{Ref, Text, Undefined},
     Target::Glue,
-    callback, generic, required, union,
+    callback, generic, required,
 };
 use crate::render::MemberFormat;
 
@@ -163,88 +163,6 @@ pub(super) fn helpers(module: &mut Module) {
     .emit(module);
 }
 
-pub(super) fn delivery(module: &mut Module) {
-    link(module, false, &[Value("observationTimestamp"), Value(RUNTIME)], HOST);
-    link(module, false, &[Value("deepFreeze")], "../primitives/freeze.ts");
-    link(module, false, &[Value("createOperationId")], "../observation/index.ts");
-    link(
-        module,
-        false,
-        &[
-            Value("deadlineSignal"),
-            Value("isTimeoutAbort"),
-            Value("raceAbort"),
-            Value("safeFailure"),
-        ],
-        "./bus-helpers.ts",
-    );
-    crate::contracts::observability::bus_delivery::emit(module);
-    hooks(
-        module,
-        "hooks",
-        &[
-            "observationTimestamp",
-            "deepFreeze",
-            "createOperationId",
-            "deadlineSignal",
-            "isTimeoutAbort",
-            "raceAbort",
-            "safeFailure",
-        ],
-    );
-    let mut flush = Forward::new(
-        "flushBus",
-        vec![
-            required("resources", "DeliveryResources"),
-            Parameter::required("targetIds", applied("ReadonlySet", vec![named("string")])),
-            required("timeoutMs", "number"),
-            required("control", "FlushControl"),
-        ],
-        applied("Promise", vec![named("FlushOutcome")]),
-        super::forward::Target::RuntimeHooks {
-            accessor: RUNTIME,
-            family: "busFlush",
-            hooks: "hooks",
-            runtime_hook: "observationTask",
-            missing_sdk_glue: None,
-        },
-        vec![
-            Text("flush"),
-            Ref("resources"),
-            Ref("targetIds"),
-            Ref("timeoutMs"),
-            Ref("control"),
-        ],
-    );
-    flush.defaults = vec![("control", super::forward::Slot::EmptyObject)];
-    flush.emit(module);
-    let registrations = || {
-        Parameter::required(
-            "registrations",
-            super::forward::array("ObservationExporterRegistration", true),
-        )
-    };
-    let pacing = || Parameter::required("pacing", applied("ExporterPacing", vec![named("string")]));
-    for (name, name_param, ty, result) in [
-        (
-            "stepExporterIds",
-            "pressured",
-            "boolean",
-            super::forward::array("string", false),
-        ),
-        ("pausedResumeAt", "queue", "BusQueue", union(&["number", "undefined"])),
-    ] {
-        Forward::new(
-            name,
-            vec![registrations(), pacing(), required(name_param, ty)],
-            result,
-            Glue(RUNTIME, "busFlush"),
-            vec![Text(name), Ref("registrations"), Ref("pacing"), Ref(name_param)],
-        )
-        .emit(module);
-    }
-}
-
 pub(super) fn bus(module: &mut Module) {
     for (path, bindings) in [
         (
@@ -254,7 +172,7 @@ pub(super) fn bus(module: &mut Module) {
         (
             HOST,
             &[
-                "observationEffect",
+                "bindBus",
                 "observationPolicy",
                 "observationTimestamp",
                 RUNTIME,
@@ -271,7 +189,7 @@ pub(super) fn bus(module: &mut Module) {
             ],
         ),
         ("./logger.ts", &["createBusLogger"]),
-        ("./privacy.ts", &["sanitizeObservationEvent", "serializedEventBytes"]),
+        ("./privacy.ts", &["sanitizeObservationEvent", "serializedEventBytes", "usesDefaultEventSerializer"]),
         (
             "./bus-helpers.ts",
             &[
@@ -280,18 +198,13 @@ pub(super) fn bus(module: &mut Module) {
                 "safeFailure",
                 "requiredBoundary",
                 "deadlineSignal",
+                "isTimeoutAbort",
                 "raceAbort",
                 "publicFlushResult",
                 "sameEnvelope",
             ],
         ),
-        ("./bus-delivery.ts", &["flushBus", "pausedResumeAt", "stepExporterIds"]),
-        (
-            "../primitives/background-drain.ts",
-            &["BackgroundDrain", "DRAIN_POLICY", "ExporterPacing"],
-        ),
         ("../platform/adapter.ts", &["systemMonotonicNow"]),
-        ("./bus-queue.ts", &["BusQueue"]),
     ] {
         let imports = bindings.iter().map(|name| Value(name)).collect::<Vec<_>>();
         link(module, false, &imports, path);
@@ -311,7 +224,7 @@ pub(super) fn bus(module: &mut Module) {
         "busOptions",
         "validateRegistrations",
         "observationPolicy",
-        "observationEffect",
+        "bindBus",
         "observationTimestamp",
         "deepFreeze",
         "createCoreSpan",
@@ -321,21 +234,16 @@ pub(super) fn bus(module: &mut Module) {
         "createBusLogger",
         "sanitizeObservationEvent",
         "serializedEventBytes",
+        "usesDefaultEventSerializer",
         "busResource",
         "eventIdOf",
         "safeFailure",
         "requiredBoundary",
         "deadlineSignal",
+        "isTimeoutAbort",
         "raceAbort",
         "publicFlushResult",
         "sameEnvelope",
-        "flushBus",
-        "pausedResumeAt",
-        "stepExporterIds",
-        "BackgroundDrain",
-        "DRAIN_POLICY",
-        "ExporterPacing",
-        "BusQueue",
     ]
     .into_iter()
     .map(HookValue)

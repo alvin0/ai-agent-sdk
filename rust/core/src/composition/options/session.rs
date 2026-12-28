@@ -1,7 +1,6 @@
 use super::{Fields, Options, absent, invalid, positive, put};
 use crate::io::bridge::{PolicyEffect, PolicyResult};
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 const SESSION: &[&str] = &[
     "conversationId",
@@ -50,10 +49,7 @@ pub(in crate::composition) fn session(input: &Value, host: &mut PolicyEffect<'_>
         return port.record(output);
     }
     port.keys(1, SESSION, "Runtime session options contain unsupported fields")?;
-    let read = SESSION
-        .iter()
-        .map(|&key| port.read(1, key, false).map(|slot| (key, slot)));
-    let slots: HashMap<_, _> = read.collect::<Result<_, _>>()?;
+    let slots = port.project(1, SESSION)?;
     for key in [
         "conversationId",
         "skillCwd",
@@ -95,7 +91,7 @@ pub(in crate::composition) fn session(input: &Value, host: &mut PolicyEffect<'_>
     port.record(output)
 }
 
-fn session_callbacks(port: &mut Options<'_, '_>, slots: &HashMap<&str, u64>, output: &mut Fields) -> Result<(), Value> {
+fn session_callbacks(port: &mut Options<'_, '_>, slots: &Fields, output: &mut Fields) -> Result<(), Value> {
     for (key, kind, message) in [
         (
             "strictSkillCandidates",
@@ -113,8 +109,8 @@ fn session_callbacks(port: &mut Options<'_, '_>, slots: &HashMap<&str, u64>, out
     Ok(())
 }
 
-fn slot(slots: &HashMap<&str, u64>, key: &str) -> u64 {
-    slots.get(key).copied().unwrap_or_default()
+fn slot(slots: &Fields, key: &str) -> u64 {
+    slots.get(key).and_then(Value::as_u64).unwrap_or_default()
 }
 
 pub(in crate::composition) fn invocation(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {

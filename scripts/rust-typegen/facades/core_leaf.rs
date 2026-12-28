@@ -93,7 +93,6 @@ pub(super) const OUTPUTS: Registry = &[
     ("packages/core/src/observability/bus-helpers.ts", bus::helpers),
     ("packages/core/src/observability/bus.ts", bus::bus),
     ("packages/core/src/observability/logger.ts", bus_views::logger),
-    ("packages/core/src/observability/bus-delivery.ts", bus::delivery),
     ("packages/core/src/primitives/background-drain.ts", drain::emit),
     ("packages/core/src/platform/resources.ts", platform::resources),
     ("packages/core/src/platform/config.ts", platform::config),

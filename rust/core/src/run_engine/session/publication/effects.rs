@@ -100,6 +100,10 @@ pub(super) fn notification(
     }
     let surface = active.stream.as_ref()?.surface;
     let inline = surface != Surface::Agent;
+    // runAgent starts the first classifier before handing out the last assistant part.
+    if surface == Surface::AgentInline && run.classifying_group() && !events.is_empty() {
+        return Some("offer");
+    }
     if offers(run, events, effects, surface) {
         return Some(match effects.first() {
             _ if inline => "offer",

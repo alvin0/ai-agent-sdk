@@ -3,12 +3,13 @@
 import type { PolicyFault } from './policy.ts'
 import { arrayData, objectValue, ownData } from '../../capability/common/data.ts'
 import { requireCompositionRuntime } from './composition.ts'
+import { readDataFields } from './plain.ts'
 type Captures = Readonly<Record<string, (value: unknown, receiver: object) => unknown>>
 
 type Properties = Readonly<Record<string, number>>
 
 export type { Properties }
-const hooks = { arrayData, objectValue, ownData }
+const hooks = { readDataFields, arrayData, objectValue, ownData }
 /** Serialize property facts and keep opaque values in the calling realm. */
 export function compositionOptions<T>(operation: string, input: unknown, captures: Captures = {}, context?: unknown, rehydrate?: (fault: PolicyFault) => unknown): T {
   return requireCompositionRuntime().coreJsGlue('compositionOptions', [operation, input, captures, context, rehydrate, hooks]) as T

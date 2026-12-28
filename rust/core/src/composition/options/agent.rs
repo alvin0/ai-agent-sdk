@@ -268,7 +268,7 @@ fn slot(fields: &Fields, key: &str) -> u64 {
 }
 
 impl Options<'_, '_> {
-    fn project(&mut self, parent: u64, fields: &[&str]) -> Result<Fields, Value> {
+    pub(super) fn project(&mut self, parent: u64, fields: &[&str]) -> Result<Fields, Value> {
         self.host("readMany", json!([parent, fields]))?
             .as_object()
             .map(|properties| {

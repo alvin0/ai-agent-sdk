@@ -27,3 +27,8 @@ export function prepareDeliveryEvent(
   return requireRustRuntime().coreJsGlue('terminalAccounting', ['prepareEvent', hooks, input, resource,
     content]) as ObservationEvent
 }
+
+export function registerPreparedEvent(event: ObservationEvent, content: 'none' | 'metadata', bytes: number) {
+  hooks.prepared.set(event, { resource: event.resource, content, bytes, defaultSerialization: true })
+  return event
+}

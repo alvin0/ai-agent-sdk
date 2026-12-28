@@ -1,20 +1,48 @@
+import type { EngineSession } from "./run-ports.ts"
+import type { SessionStart } from "./run-commands.ts"
+import { decodeRunPublication } from "./run-engine-history-packet.ts"
+import { recordReceiver } from "./observation.ts"
 import { toolContract } from "./tool-host-contract.ts"
 import { toolPolicy } from "../../agent/tool/rust-tool.ts"
 import { performWire } from "./host-executor.ts"
 import type { ObservationStart, ObservationAction, ObservationReply } from "./run-receipts.ts"
 export type { ObservationStart, SequenceReceipt, ProviderScope, ObservationAction,
   ObservationReply } from "./run-receipts.ts"
-import type { CorrelationContext, ObservationPort, ObservationResource,
+import type { CorrelationContext, ObservationEvent, ObservationPort, ObservationResource,
   ObservationSpan } from "../../observation/index.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
 import { SDK_VERSION, deepFreeze } from "../../primitives/index.ts"
 import { captureLocalObservationEvents } from "./local-observation.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 
+const resident = new WeakSet<ObservationStart>()
+const sources = new WeakMap<object, EngineSession>()
+
+export function encodeSessionStart(input: SessionStart) {
+  const { observation } = input
+  if (observation && resident.has(observation)) {
+    return JSON.stringify({ ...input, observation: { ...observation, resident: true }, retainMessages: true })
+  }
+  return JSON.stringify({ ...input, retainMessages: true })
+}
+
+export function sessionDecoder(engine: EngineSession) {
+  return (packet: string) => {
+    const result = decodeRunPublication(packet)
+    result.observations?.forEach(action => {
+      if (action.kind === "capture" && "ticket" in action.event) sources.set(action.event, engine)
+    })
+    return result
+  }
+}
+
 export function observationStart(
   port: ObservationPort, resource: ObservationResource | undefined, agentId: string, conversationId: string,
 ): ObservationStart {
-  return effectReceipt("observationStart", port, resource, agentId, conversationId, SDK_VERSION, safeErrorRecord)
+  const start = effectReceipt<ObservationStart>("observationStart",
+    port, resource, agentId, conversationId, SDK_VERSION, safeErrorRecord)
+  if (recordReceiver(port)) resident.add(start)
+  return start
 }
 
 export function observationReceipts(replies: readonly ObservationReply[]) {
@@ -43,10 +71,22 @@ function captured(eventId: string, value: unknown): ObservationReply {
 }
 
 function capture(port: ObservationPort, action: Extract<ObservationAction, { kind: "capture" }>) {
-  const event = deepFreeze(action.event)
-  const { eventId } = event
+  const { eventId } = action.event
+  let event = action.event
+  if ("ticket" in event) {
+    const engine = sources.get(event)!
+    sources.delete(event)
+    const receiver = recordReceiver(port)
+    if (receiver) {
+      const receipt = receiver.take(engine, eventId, action.checkpoint)
+      if (!(receipt instanceof Promise)) return captured(eventId, receipt)
+      return receipt.then(result => captured(eventId, result), error => failed(action, error))
+    }
+    event = JSON.parse(engine.readRecord(eventId)) as ObservationEvent
+  }
+  deepFreeze(event)
   if (!action.checkpoint) {
-    const local = captureLocalObservationEvents(port, [event])
+    const local = "ticket" in action.event ? undefined : captureLocalObservationEvents(port, [event])
     return captured(eventId, local ? local[0] : performWire({ op: "callUser", key: "capture", args: [event] }, port))
   }
   if (port.checkpoint === undefined) return captured(eventId, { eventId, ...toolContract().observation.unavailable })

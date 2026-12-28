@@ -94,10 +94,8 @@ fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         | "providerBridgeFactory" => internal::dispatch(js, method, args),
         "adapterDefaults"
         | "messageLeaf"
-        | "busFlush"
         | "busHelpers"
         | "capabilityOperation"
-        | "backgroundDrain"
         | "observationPrivacy"
         | "runtimeResources"
         | "retryPolicy"
@@ -157,7 +155,6 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "idleTimer" => super::idle_timer::create,
         "projectBlockKinds" => super::block_projection::project,
         "observationExporter" => super::observation_exporter::create,
-        "observationQueue" => super::observation_queue::create,
         "observationContext" => super::observation_context::dispatch,
         "observationProjection" => super::observation_projection::project,
         "newBusLogger" => bus_logger::create,

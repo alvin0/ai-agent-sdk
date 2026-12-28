@@ -170,7 +170,7 @@ fn required_boundary(input: &Value) -> Value {
     })
 }
 
-fn flush(input: &Value) -> Value {
+pub(super) fn flush(input: &Value) -> Value {
     let failed = input.get("failed") == Some(&Value::Bool(true));
     let timed_out = input.get("timedOut") == Some(&Value::Bool(true));
     let entries = input

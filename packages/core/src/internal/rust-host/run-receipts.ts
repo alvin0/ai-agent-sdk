@@ -37,7 +37,7 @@ export interface ProviderScope {
 export type ObservationAction =
   | { kind: 'open'; handle: number; input: OpenObservationSpanInput }
   | { kind: 'end'; handle: number; status: OperationStatus; endedAt: string; monotonicMs: number }
-  | { kind: 'capture'; event: ObservationEvent; checkpoint: boolean }
+  | { kind: 'capture'; event: ObservationEvent | { ticket: true; eventId: string }; checkpoint: boolean }
 export type ObservationReply =
   | { kind: 'open'; handle: number; correlation: CorrelationContext; traceparent: string }
   | { kind: 'end'; handle: number }

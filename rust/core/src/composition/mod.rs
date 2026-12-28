@@ -36,14 +36,12 @@ mod session_events;
 mod structured_output;
 mod tool_source;
 
-#[cfg(feature = "js-glue")]
 pub(crate) use common::counter as observation_counter;
 
 use crate::io::bridge::{PolicyEffect, PolicyResult, run_policy};
 use serde_json::Value;
 
 pub use checkpoint::{Attempt, run_checkpoint};
-#[cfg(feature = "js-glue")]
 pub(crate) use checkpoint::{boundary_rank, open_status};
 pub use embedding_state::EmbeddingState;
 pub use exporter::{run_exporters, task};
@@ -109,6 +107,7 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
         "terminalDelivery" => observation::terminal_delivery(input),
         "observationMode" => observation::mode(input),
         "observationHealth" => Ok(observation::health(input)),
+        "observationSnapshot" => Ok(observation::snapshot(input)),
         "providerMetadata" => provider::metadata(input, effect),
         "providerPreflight" => provider::preflight(input, effect),
         "captureModelTarget" => provider::capture_target(input, effect),

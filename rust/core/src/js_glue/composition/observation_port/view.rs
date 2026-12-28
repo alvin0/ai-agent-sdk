@@ -35,41 +35,14 @@ impl<J: Js> Port<J> {
         let delivery = self.call("scheduler", "health", &[])?;
         let processor_failures = self.get("processorFailures")?;
         let staging_failures = self.get("stagingFailureCount")?;
-        let health = observation::health(&json!({
-            "queue": from_host(js, queue.clone())?, "delivery": from_host(js, delivery.clone())?,
-            "processorFailures": from_host(js, processor_failures.clone())?,
-            "stagingFailures": from_host(js, staging_failures.clone())?, "sealed": self.flag("sealed")?,
+        let health = observation::snapshot(&json!({
+            "queue": from_host(js, queue)?, "delivery": from_host(js, delivery)?,
+            "processorFailures": from_host(js, processor_failures)?,
+            "stagingFailures": from_host(js, staging_failures)?, "sealed": self.flag("sealed")?,
         }));
-        let result = js.record(&[
-            (
-                "state",
-                js.string(
-                    health
-                        .get("state")
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or_default(),
-                ),
-            ),
-            ("queuedEvents", js.get(&queue, "queuedItems")?),
-            ("queuedBytes", js.get(&queue, "queuedBytes")?),
-            ("accepted", js.get(&queue, "accepted")?),
-            ("exported", js.get(&delivery, "exported")?),
-            ("droppedVerbose", js.get(&queue, "evictedVerbose")?),
-            ("droppedNormal", js.get(&queue, "evictedNormal")?),
-            ("criticalRejected", js.get(&queue, "criticalRejected")?),
-            ("processorFailures", processor_failures),
-            (
-                "exporterFailures",
-                self.sum(&js.get(&delivery, "exporterFailures")?, &staging_failures),
-            ),
-            ("flushTimeouts", js.get(&delivery, "flushTimeouts")?),
-        ])?;
-        let last_export = js.get(&delivery, "lastExportAt")?;
-        if !js.is_undefined(&last_export) {
-            js.define(&result, "lastExportAt", &last_export)?;
-        }
-        if let Some(failure) = health.get("lastFailure").filter(|failure| !failure.is_null()) {
-            js.define(&result, "lastFailure", &freeze(js, to_host(js, failure)?)?)?;
+        let result = to_host(js, &health)?;
+        if health.get("lastFailure").is_some() {
+            freeze(js, js.get(&result, "lastFailure")?)?;
         }
         js.define(&result, "integrationEvidence", &self.integration_snapshot()?)?;
         freeze(js, result)

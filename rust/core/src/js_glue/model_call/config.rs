@@ -39,7 +39,6 @@ pub(in crate::js_glue) fn capture<J: Js>(js: J, input: J::Value, hooks: J::Value
         scope,
     };
     let span = config.span(&port, &tracker, &arguments)?;
-    let make = config.make_event(input.clone(), arguments.scope.clone(), span.clone())?;
     let capture = config.capture_event(port.clone(), tracker.clone())?;
     let host = js.record_static(&[
         ("input", input.clone()),
@@ -51,7 +50,9 @@ pub(in crate::js_glue) fn capture<J: Js>(js: J, input: J::Value, hooks: J::Value
         ("runId", arguments.run_id),
         ("modelCallId", arguments.call_id),
         ("capture", capture),
+        ("checkpoint", js.get_static(&config.hooks, "checkpointObservation")?),
     ])?;
+    let make = config.make_event(host.clone())?;
     config.publish(host, make, (arguments.started_at, started_monotonic))
 }
 
@@ -182,62 +183,53 @@ impl<J: Js> Config<J> {
         self.hook("openContainedSpan", &[port.clone(), input, tracker.clone()])
     }
 
-    fn make_event(&self, input: J::Value, scope: J::Value, span: J::Value) -> JsResult<J> {
+    fn make_event(&self, host: J::Value) -> JsResult<J> {
         let js = self.js;
-        let config = Self {
-            js,
-            hooks: self.hooks.clone(),
-        };
-        let create = js.function5(move |[input, scope, span, phase, data]| {
-            let event = js.record_static(&[
-                ("schemaVersion", js.number(1.0)),
-                ("eventId", config.hook("createOperationId", &[])?),
-                ("sequence", js.call_static(&scope, "nextSequence", &[])?),
-                ("name", js.string("sdk.model.call")),
-                ("phase", phase),
-                ("occurredAt", config.timestamp()?),
-                ("monotonicMs", js.call_static(&scope, "monotonicMs", &[])?),
-                ("priority", js.string("critical")),
-                ("resource", js.get_static(&input, "resource")?),
-                ("correlation", js.get_static(&span, "correlation")?),
-                ("data", data),
-            ])?;
-            config.hook("deepFreeze", &[event])
+        let create = js.function5(move |[hooks, host, phase, data, _]| {
+            let config = Self { js, hooks };
+            let scope = js.get_static(&host, "scope")?;
+            js.array(&[
+                config.hook("createOperationId", &[])?,
+                js.call_static(&scope, "nextSequence", &[])?,
+                js.string("sdk.model.call"),
+                phase,
+                config.timestamp()?,
+                js.call_static(&scope, "monotonicMs", &[])?,
+                js.get_static(&js.get_static(&host, "input")?, "resource")?,
+                js.get_static(&js.get_static(&host, "span")?, "correlation")?,
+                data,
+            ])
         })?;
-        js.bind_private(&create, &[js.undefined(), input, scope, span])
+        js.bind_private(&create, &[js.undefined(), self.hooks.clone(), host])
     }
 
     fn capture_event(&self, port: J::Value, tracker: J::Value) -> JsResult<J> {
         let js = self.js;
-        let config = Self {
-            js,
-            hooks: self.hooks.clone(),
-        };
-        js.function(move |[event, _, _]| {
-            let result = config.deliver(&port, &tracker, &event);
-            if let Err(error) = result {
+        let capture = js.function5(move |[hooks, port, tracker, event, _]| {
+            let config = Self { js, hooks };
+            if let Err(error) = config.deliver(&port, &tracker, &event) {
                 let old = js.numeric(&js.get_static(&tracker, "rejected")?).unwrap_or(f64::NAN);
-                let count = u8::from(config.is(&js.get_static(&event, "priority")?, "critical"));
-                js.set_static(&tracker, "rejected", &js.number(old + f64::from(count)))?;
+                js.set_static(&tracker, "rejected", &js.number(old + 1.0))?;
                 config.save_error(&tracker, error)?;
             }
             Ok(js.undefined())
-        })
+        })?;
+        js.bind_private(&capture, &[js.undefined(), self.hooks.clone(), port, tracker])
     }
 
     fn deliver(&self, port: &J::Value, tracker: &J::Value, event: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let raw = self.hook("captureObservation", &[port.clone(), event.clone()])?;
-        let receipt = super::super::observation_port::validated_receipt(js, &raw, &js.get_static(event, "eventId")?)?;
-        if self.is(&js.get_static(event, "priority")?, "critical") {
-            let accepted = receipt.get("status").and_then(serde_json::Value::as_str) == Some("accepted");
-            let boundary = receipt
-                .get("boundary")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("none");
-            super::support::account(js, tracker, accepted, &js.string(boundary))?;
+        if js.equal(port, &js.get_static(&self.hooks, "NOOP_OBSERVATION_PORT")?) {
+            return super::support::account(js, tracker, false, &js.string("none"));
         }
-        Ok(())
+        let raw = self.hook("captureObservation", &[port.clone(), event.clone()])?;
+        let receipt = super::super::observation_port::validated_receipt(js, &raw, &js.get_static(event, "0")?)?;
+        let accepted = receipt.get("status").and_then(serde_json::Value::as_str) == Some("accepted");
+        let boundary = receipt
+            .get("boundary")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("none");
+        super::support::account(js, tracker, accepted, &js.string(boundary))
     }
 
     fn save_error(&self, tracker: &J::Value, error: J::Error) -> JsResult<J, ()> {

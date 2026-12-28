@@ -61,16 +61,15 @@ impl LeafAssembler {
 
 #[napi]
 pub struct LeafObservationQueue {
-    queue: ai_agent_sdk_core::leaf::observation_queue::ObservationQueue,
+    pub(crate) queue: ai_agent_sdk_core::observability::pipeline::Pipeline,
 }
 
 #[napi]
 impl LeafObservationQueue {
     #[napi(constructor)]
     pub fn new(events: f64, bytes: f64, batch_items: f64, batch_bytes: f64) -> Result<Self> {
-        let queue =
-            ai_agent_sdk_core::leaf::observation_queue::ObservationQueue::new(events, bytes, batch_items, batch_bytes)
-                .map_err(binding_error)?;
+        let queue = ai_agent_sdk_core::observability::pipeline::Pipeline::new(events, bytes, batch_items, batch_bytes)
+            .map_err(binding_error)?;
         Ok(Self { queue })
     }
 

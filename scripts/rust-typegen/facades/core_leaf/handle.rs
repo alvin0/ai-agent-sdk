@@ -61,6 +61,14 @@ pub(super) struct BoundClass {
 
 impl BoundClass {
     pub(super) fn emit(self, module: &mut Module) {
+        self.render(module, false);
+    }
+
+    pub(super) fn bind_host(self, module: &mut Module) {
+        self.render(module, true);
+    }
+
+    fn render(self, module: &mut Module, host:bool) {
         let generic = crate::render::facade_generics(&self.generic, &mut module.counts);
         let interfaces = self
             .interfaces
@@ -80,10 +88,11 @@ impl BoundClass {
         }
         let ty = self.binding.render(&mut module.counts, 0, 0);
         let slots = self.slots.into_iter().map(Slot::render).collect::<Vec<_>>().join(", ");
-        let init = format!(
-            "requireRustRuntime().coreJsGlue({}, [{slots}]) as {ty}",
-            quote(self.operation)
-        );
+        let init = if host {
+            format!("{}({slots}) as {ty}", self.operation)
+        } else {
+            format!("requireRustRuntime().coreJsGlue({}, [{slots}]) as {ty}",quote(self.operation))
+        };
         if let Some(params) = self.constructor {
             let params = super::forward::parameters(params, &self.constructor_defaults, module);
             let params = if self.readonly_param.is_some() {

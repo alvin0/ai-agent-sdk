@@ -44,7 +44,7 @@ export type Effect =
   | { kind: 'finalPrompt'; id: number; text: string; reason: unknown }
   | { kind: 'finalConfirmed'; id: number }
   | { kind: 'closeModel'; id: number; abortMessage: string; failure: RequestErrorContext['failure'] }
-  | { kind: 'prepareTool'; id: number; slot: number; tool: number; call: ToolCallRequest; turn: number; step: number; pipeline?: ToolDeadline; exclusiveProgram?: true }
+  | { kind: 'prepareTool'; id: number; slot: number; tool: number; call: ToolCallRequest; turn: number; step: number; pipeline?: ToolDeadline; exclusiveProgram?: true; mode?: 'exclusive' }
   | { kind: 'toolPolicy'; id: number; slot: number; actions: PolicyEffect[] }
   | { kind: 'toolAfter'; id: number; slot: number; args: number; policies: number[]; result: ToolExecutionResult; hook?: Wave; cut?: true }
   | { kind: 'userInput'; id: number; slot: number; request: UserInputRequest; timeoutMs?: number }

@@ -12,8 +12,8 @@ pub(super) fn emit(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
+        &[Value("backgroundDrain")],
+        "../internal/rust-host/leaf.ts",
     );
     emit_frozen_table(
         module,
@@ -49,7 +49,7 @@ pub(super) fn emit(module: &mut Module) {
             Method::new("succeed", vec![], named("void")),
         ],
     }
-    .emit(module);
+    .bind_host(module);
     let iterable = || applied("Iterable", vec![named("Key")]);
     let key = || required("key", "Key");
     BoundClass {
@@ -81,7 +81,7 @@ pub(super) fn emit(module: &mut Module) {
             Method::new("delivered", vec![key()], named("void")),
         ],
     }
-    .emit(module);
+    .bind_host(module);
     BoundClass {
         name: "BackgroundDrain",
         generic: vec![generic("Targets", None)],
@@ -110,5 +110,5 @@ pub(super) fn emit(module: &mut Module) {
             Method::new("stop", vec![], named("void")),
         ],
     }
-    .emit(module);
+    .bind_host(module);
 }

@@ -1,6 +1,7 @@
 mod call_config;
 mod disposal;
 mod lifecycle;
+mod observation;
 mod programs;
 mod team_catalog;
 pub use call_config::{call_config_projection, transport_attempt};

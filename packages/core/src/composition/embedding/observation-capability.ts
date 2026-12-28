@@ -1,5 +1,6 @@
 import { entropyRow } from '../../internal/rust-host/platform-effects.ts'
-import { flatRecord } from '../../internal/rust-host/plain.ts'
+import { recordReceiver, hostEvent, type ObservationFields } from '../../internal/rust-host/observation.ts'
+import { flatRecord, observationPacket } from '../../internal/rust-host/plain.ts'
 import { captureLocalObservationEvents, localObservationWriter } from '../../internal/rust-host/local-observation.ts'
 import type { ObservationEvent } from '../../observation/event.ts'
 import type { CaptureReceipt, ObservationPort } from '../../observation/port.ts'
@@ -15,4 +16,9 @@ export function embeddingDelivery(local?: LocalCapture) {
     effectReceipt<void>('embedding', 'captureEvent', embeddingHooks, local, port, event, supplied)
 }
 
-export const captureEmbeddingEvent = embeddingDelivery(captureLocalObservationEvents)
+const deliver = embeddingDelivery(captureLocalObservationEvents)
+export function captureEmbeddingEvent(port: ObservationPort, fields: ObservationFields, supplied: unknown) {
+  const receiver = recordReceiver(port)
+  if (receiver && observationPacket(fields) && receiver.send(fields)) return
+  deliver(port, hostEvent(fields), supplied)
+}

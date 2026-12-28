@@ -165,7 +165,7 @@ export function prepare(run: OpenRun, effect: Action<"prepareTool">): Reply {
   leases.forget(slot)
   const signal = leases.timers.get(slot)?.signal ?? leases.toolSignal()
   const context = { ...run.logContext, ...call, turn, step, signal, tool: tool.tool, args: tool.args }
-  const mode = run.mode(context, tool)
+  const mode = effect.mode ?? run.mode(context, tool)
   if (effect.exclusiveProgram && (mode === false || mode === "exclusive")) {
     return run.exclusive(effect, slot, tool, context)
   }

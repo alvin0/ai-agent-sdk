@@ -43,16 +43,55 @@ fn replays_recorded_agent_option_capture() -> Result<(), Box<dyn Error>> {
             _ => return Err("unknown structured output fixture scenario".into()),
         }
     }
+    let mut projections = Vec::new();
     let result = dispatch(
         "sessionOptions",
         &json!({"present": true}),
         &mut |effect, payload| match effect {
             "keys" => Ok(json!([])),
-            "read" | "capture" => Ok(json!(0)),
+            "readMany" => {
+                projections.push(payload);
+                Ok(json!({}))
+            }
+            "capture" => Ok(json!(0)),
             "record" => Ok(payload),
             _ => Err(json!("unexpected session options effect")),
         },
     );
+    assert_eq!(projections, [session_projection()]);
     assert_eq!(result.as_ref().ok(), fixture.pointer("/session/result"));
     Ok(())
+}
+
+fn session_projection() -> Value {
+    json!([
+        1,
+        [
+            "conversationId",
+            "tools",
+            "toolSources",
+            "skills",
+            "memory",
+            "skillCwd",
+            "userInput",
+            "approvals",
+            "spillStore",
+            "experimentalCodeMode",
+            "experimentalPrograms",
+            "interceptors",
+            "contextSections",
+            "hooks",
+            "lifecycleHooks",
+            "usagePolicy",
+            "historyLimits",
+            "imageRetention",
+            "toolErrorRendering",
+            "strictSkillCandidates",
+            "onSkillDiagnostic",
+            "ledgerLimits",
+            "eventBufferLimits",
+            "runtimeLimits",
+            "compaction"
+        ]
+    ])
 }

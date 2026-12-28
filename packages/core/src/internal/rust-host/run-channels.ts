@@ -2,7 +2,7 @@
 
 import type { SessionRunPort, SessionCommand, Publication } from './run-commands.ts'
 import type { EngineSession, TurnEngine, TeamEngine, RunEventsHandle } from './run-ports.ts'
-import { decodeRunPublication } from './run-engine-history-packet.ts'
+import { sessionDecoder, encodeSessionStart } from './run-observation-effects.ts'
 import { awaitingBatch } from './run-engine-stream.ts'
 import { encodeTurn, sessionReads } from './run-session-receipts.ts'
 import { requireRustRuntime } from '../rust-runtime/index.ts'
@@ -17,9 +17,10 @@ export function encodeCommands(commands: readonly unknown[], refuse: Refuse): st
   return `[${commands.map(command => encodeReplies(command, refuse)).filter(Boolean).join()}]`
 }
 export function sessionChannel(engine: EngineSession, events?: RunEventsHandle): SessionRunPort {
+  const decodeRunPublication = sessionDecoder(engine)
   return {
     start(input) {
-      const encoded = JSON.stringify({ ...input, retainMessages: true })
+      const encoded = encodeSessionStart(input)
       const queue = events?.attached
       if (queue) return decodeRunPublication(engine.startAttached(encoded, queue.maxEvents, queue.maxBytes))
       if (events) return decodeRunPublication(engine.startStream(encoded, events))

@@ -48,6 +48,7 @@ pub(in crate::js_glue) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         let method = port.callback(move |port, args| port.dispatch(name, args))?;
         property(js, &owner, name, ("value", method))?;
     }
+    port.connect(&owner)?;
     if port.inactive()? {
         js.call(&port.hook_value("inactiveObservationPorts")?, "add", &[owner])?;
     }
@@ -127,7 +128,9 @@ impl<J: Js> Port<J> {
         match name {
             "openSpan" => self.open_span(arg(0)),
             "capture" => self.capture(arg(0)),
-            "checkpoint" | "checkpointTerminal" => self.checkpoint(arg(0), arg(1), name == "checkpointTerminal"),
+            "checkpoint" | "checkpointTerminal" => {
+                self.checkpoint(arg(0), arg(1), (name == "checkpointTerminal", None))
+            }
             "admitTerminal" => self.call("store", "admitRunRecord", &[arg(0)]),
             "flush" => self.call("scheduler", "flush", &[self.deadline()?, arg(0)]),
             "flushUntil" => self.call("scheduler", "flush", &[arg(0)]),
@@ -172,14 +175,27 @@ impl<J: Js> Port<J> {
         freeze(js, js.call(&js.global_value("Array")?, "from", &[input])?)
     }
 
+    fn connect(&self, owner: &J::Value) -> JsResult<J, ()> {
+        let checkpoint = self.callback(|port, args| {
+            let arg = |i| args.get(i).cloned().unwrap_or_else(|| port.js.undefined());
+            let input = arg(0);
+            let admission = port.js.get(&input, "admission")?;
+            let signal = arg(1);
+            port.checkpoint(input, signal, (false, Some(admission)))
+        })?;
+        self.hook(
+            "connectLocalQueue",
+            &[owner.clone(), self.get("scheduler")?, self.get("store")?, checkpoint],
+        )?;
+        Ok(())
+    }
+
     fn inactive(&self) -> JsResult<J, bool> {
+        Ok(!self.flag("retain")? && self.js.is_undefined(&self.get("spanBackend")?) && self.direct()?)
+    }
+
+    fn direct(&self) -> JsResult<J, bool> {
         let js = self.js;
-        if self.flag("retain")?
-            || !self.equals(&js.get(&self.get("owner")?, "mode")?, "operational")
-            || !js.is_undefined(&self.get("spanBackend")?)
-        {
-            return Ok(false);
-        }
         for key in ["processors", "redactors"] {
             if self.number(&js.get(&self.get(key)?, "length")?) != 0.0 {
                 return Ok(false);
@@ -254,6 +270,12 @@ impl<J: Js> Port<J> {
             None => Ok(port.js.undefined()),
         })?;
         let staging = self.construct("DeliveryStaging", &[registrations.clone(), failed])?;
+        for hook in js.elements(&js.get(&staging, "hooks")?)? {
+            if !js.is_undefined(&js.get(&hook, "invoke")?) {
+                self.set("stage", js.boolean(true))?;
+                break;
+            }
+        }
         let eviction = self.callback(|port, args| match args.first() {
             Some(entry) => port.evicted(entry),
             None => Ok(port.js.undefined()),
@@ -281,7 +303,7 @@ impl<J: Js> Port<J> {
                 js.set(&diagnostics, key, &js.get(&options, source)?)?;
             }
         }
-        if self.inactive()? {
+        if self.direct()? && !self.flag("stage")? {
             let local = self.hook(
                 "bindLocalDiagnostics",
                 &[

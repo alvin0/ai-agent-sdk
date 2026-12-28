@@ -117,11 +117,24 @@ pub(crate) fn bytes(value: &Value) -> usize {
     crate::run_engine::encoded_bytes(&js_json_utf16::decode_with(value.to_string(), true))
 }
 
-fn sanitize(event: &Value, content: &str, operation: &str) -> Result<Value, Fault> {
+pub(crate) fn sanitize(event: &Value, content: &str, operation: &str) -> Result<Value, Fault> {
     let mut tree = Tree(vec![Some(event)]);
     super::privacy::sanitize(operation, &json!({"content":content,"source":0}), &mut |op, input| {
         tree.effect(op, input)
     })
+}
+
+/// Model and attempt producers pass the live fields without constructing a host event.
+pub(crate) fn project(input: Value) -> Option<Value> {
+    let Value::Array(fields) = input else {
+        return Some(input);
+    };
+    let [id, sequence, name, phase, at, clock, resource, correlation, data]: [Value; 9] = fields.try_into().ok()?;
+    Some(
+        json!({"schemaVersion":1,"eventId":id,"sequence":sequence,"name":name,"phase":phase,
+        "occurredAt":at,"monotonicMs":clock,"priority":"critical","resource":resource,
+        "correlation":correlation,"data":data}),
+    )
 }
 
 pub(crate) fn prepare(event: &Value, content: &str, resource: &Value) -> Option<(Value, usize)> {

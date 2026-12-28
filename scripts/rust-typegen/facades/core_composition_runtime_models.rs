@@ -1299,27 +1299,15 @@ pub(in crate::facades) fn emit_runtime_model_call_config(module: &mut Module) {
         &[Ty("CreateModelCallHandleOptions")],
         "./model-call-handle.ts",
     );
-    module.item::<ModelCallHost>();
-    core_composition_shapes::member_effect(
-        module,
-        "captureObservation",
-        Signature::new(
-            vec![
-                Parameter::required("port", named("ObservationPort")),
-                Parameter::required("event", named("ObservationEvent")),
-            ],
-            named("void"),
-        ),
-        "",
-        "capture",
-        "capture",
-    );
+    link(module, false, &[Val("captureObservation"), Val("checkpointObservation")], "../internal/rust-host/observation.ts");
     link(module, false, &[Val("entropySource")], "../internal/rust-host/platform-effects.ts");
+    module.item::<ModelCallHost>();
     hooks(
         module,
         "hooks",
         &[
             "captureObservation",
+            "checkpointObservation",
             "ModelCallAttempts",
             "deepFreeze",
             "entropySource",

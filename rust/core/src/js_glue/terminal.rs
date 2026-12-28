@@ -127,10 +127,37 @@ impl<J: Js> Delivery<J> {
             if js.is_undefined(&sources) {
                 sources = js.array(&[])?;
             }
-            let (record, bytes) = Projection(self).terminal(input, &sources)?;
+            let (record, bytes) = match self.project_packet(hooks, input, &sources)? {
+                Some(result) => result,
+                None => Projection(self).terminal(input, &sources)?,
+            };
             js.call_static(&prepared(js, hooks)?, "set", &[record.clone(), js.number(bytes)])?;
             Ok(record)
         })
+    }
+
+    fn project_packet(
+        &self,
+        hooks: &J::Value,
+        input: &J::Value,
+        sources: &J::Value,
+    ) -> JsResult<J, Option<(J::Value, f64)>> {
+        use crate::accounting::terminal::prepare_terminal;
+        let js = self.js;
+        // The source array can also occur inside the report. Snapshot the two roots independently.
+        let packet = |value: &J::Value| -> JsResult<J, Option<serde_json::Value>> {
+            let raw = js.call_static(hooks, "observationPacket", std::slice::from_ref(value))?;
+            Ok(js.text(&raw).and_then(|text| serde_json::from_str(&text).ok()))
+        };
+        let Some(report) = packet(input)? else { return Ok(None) };
+        let Some(sources) = packet(sources)? else {
+            return Ok(None);
+        };
+        let Ok((record, bytes)) = prepare_terminal(&report, &sources) else {
+            return Ok(None);
+        };
+        let value = js.parse(js.string(&record.to_string()))?;
+        Ok(Some((js.call_static(hooks, "deepFreeze", &[value])?, bytes)))
     }
 
     fn prepared_bytes(&self, hooks: &J::Value, input: J::Value) -> JsResult<J> {

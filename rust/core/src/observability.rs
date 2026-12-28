@@ -5,6 +5,7 @@ pub mod companion;
 mod effects;
 mod flush;
 mod logger;
+pub mod pipeline;
 mod project_host;
 mod projection;
 mod shutdown;
@@ -53,7 +54,7 @@ pub(crate) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
         "processor" | "redactor" | "openSpan" | "health" | "spanEnd" | "stage" | "capture" => {
             return host(operation, input.clone());
         }
-        "busCapture" | "busEnqueue" | "busStage" | "busApplyProcessors" | "busHealth" => {
+        "busApplyProcessors" | "busHealth" => {
             return capture::dispatch(operation, input, host);
         }
         "busOptions" | "busRegistrations" | "busProcessors" | "busRedactors" => {

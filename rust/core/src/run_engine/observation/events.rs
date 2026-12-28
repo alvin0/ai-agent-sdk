@@ -138,7 +138,7 @@ enum Priority {
 #[serde(rename_all = "camelCase")]
 pub(in crate::run_engine) struct Event {
     schema_version: u8,
-    pub(super) event_id: String,
+    pub(in crate::run_engine) event_id: String,
     sequence: Cursor,
     name: Name,
     phase: Phase,
@@ -206,6 +206,11 @@ pub(in crate::run_engine) enum Action {
         status: crate::run_engine::report::Status,
         ended_at: String,
         monotonic_ms: f64,
+    },
+    #[serde(rename = "capture")]
+    Retained {
+        event: Value,
+        checkpoint: bool,
     },
     Capture {
         event: Box<Event>,

@@ -227,7 +227,7 @@ impl Channel {
             }
             Self::Session if command == "start" => {
                 m.line("    start(input) {");
-                m.line("      const encoded = JSON.stringify({ ...input, retainMessages: true })");
+                m.line("      const encoded = encodeSessionStart(input)");
                 m.line("      const queue = events?.attached");
                 for (test, call) in [
                     ("queue", "startAttached(encoded, queue.maxEvents, queue.maxBytes)"),
@@ -280,7 +280,11 @@ pub(super) fn channels(m: &mut Module) {
         &["EngineSession", "TurnEngine", "TeamEngine", "RunEventsHandle"],
         "./run-ports.ts",
     );
-    m.import("import", &["decodeRunPublication"], "./run-engine-history-packet.ts");
+    m.import(
+        "import",
+        &["sessionDecoder", "encodeSessionStart"],
+        "./run-observation-effects.ts",
+    );
     m.import("import", &["awaitingBatch"], "./run-engine-stream.ts");
     m.import("import", &["encodeTurn", "sessionReads"], "./run-session-receipts.ts");
     m.import("import", &["requireRustRuntime"], "../rust-runtime/index.ts");
@@ -296,6 +300,9 @@ pub(super) fn channels(m: &mut Module) {
     m.line("}");
     for channel in [Channel::Session, Channel::Turn, Channel::Team] {
         m.line(&format!("export function {}: SessionRunPort {{", channel.signature()));
+        if matches!(channel, Channel::Session) {
+            m.line("  const decodeRunPublication = sessionDecoder(engine)");
+        }
         m.line("  return {");
         for (name, _) in RECORDS {
             if let Some(command) = name.strip_prefix("Session") {

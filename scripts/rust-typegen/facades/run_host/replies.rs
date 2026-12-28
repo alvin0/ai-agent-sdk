@@ -163,7 +163,10 @@ pub(super) fn emit(m: &mut Module) {
                 request: "capture",
                 reply: "capture",
                 identity: &[],
-                input: &[("event", "ObservationEvent"), ("checkpoint", "boolean")],
+                input: &[
+                    ("event", "ObservationEvent | { ticket: true; eventId: string }"),
+                    ("checkpoint", "boolean"),
+                ],
                 output: &[
                     ("eventId", "string"),
                     (

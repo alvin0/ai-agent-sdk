@@ -15,7 +15,7 @@ function proxyDetector() {
 }
 export const isProxy = proxyDetector()
 
-type Walk = { seen: Set<object>; nested?: string | null | undefined }
+type Walk = { seen: Set<object>; json?: boolean; nested?: string | null | undefined }
 const refused = Symbol()
 
 function plainScalar(value: unknown): boolean {
@@ -38,11 +38,15 @@ function ownItem(value: object, key: string | symbol, index?: string): unknown {
 
 const readable = (value: object) => !!isProxy && !isProxy(value)
 
+function acceptsNull(walk: Walk, value: unknown) {
+  return walk.nested !== undefined || (walk.json === true && value === null)
+}
+
 // A flat record can contain null or undefined scalar slots and one declared
 // subrecord. JSON snapshots require a stricter, lossless representation.
 function plain(value: unknown, depth: number, walk: Walk): boolean {
   const { seen, nested } = walk
-  if (nested !== undefined && value == null) return true
+  if (value == null) return acceptsNull(walk, value)
   if (typeof value !== 'object') return plainScalar(value)
   if (!value || !readable(value) || seen.has(value) || depth > 32) return false
   seen.add(value)
@@ -58,7 +62,7 @@ function plainArray(value: readonly unknown[], depth: number, walk: Walk): boole
     const key = keys[i]!
     if (key === 'length') continue
     const item = ownItem(value, key, String(i))
-    if (item !== undefined && (item === refused || !plain(item, depth + 1, walk))) return false
+    if ((walk.json || item !== undefined) && (item === refused || !plain(item, depth + 1, walk))) return false
   }
   return true
 }
@@ -84,6 +88,27 @@ export function snapshotPlain(value: unknown, fields?: string[]): string | undef
   const walk = { seen: new Set<object>(), nested: fields ? null : undefined }
   return plain(value, 0, walk) && !fields?.some(key => key in Object.prototype)
     ? JSON.stringify(value, fields) : undefined
+}
+
+const { stringify } = JSON
+
+export function observationPacket(value: unknown): string | undefined {
+  if (stringify !== JSON.stringify) return
+  return plain(value, 0, { seen: new Set(), json: true }) ? stringify(value) : undefined
+}
+
+// Read a consecutive group of descriptors in the order requested by Rust.
+export function readDataFields(value: object, keys?: string[]) {
+  if (!readable(value)) return
+  if (keys === undefined) return Object.getPrototypeOf(value) === Object.prototype && !Reflect.ownKeys(value).length
+  const entries: unknown[] = []
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (!descriptor) continue
+    if (!('value' in descriptor)) return
+    if (descriptor.value !== undefined) entries.push(key, descriptor.value)
+  }
+  return entries
 }
 
 type Packet = [Record<string, unknown>, boolean, [string, number, string][]?]

@@ -2,15 +2,13 @@
 
 import type { ObservationBoundary } from '../../observation/index.ts'
 import { RuntimeResources } from '../../platform/resources.ts'
-import { requireAgentRuntime } from '../../internal/rust-host/agent-policy.ts'
+import { bindQueue } from '../../internal/rust-host/local-observation.ts'
 import { createDeliveryBatch } from '../delivery/batch.ts'
 import { DeliveryCheckpoint, type BatchCheckpointReport } from '../delivery/checkpoint.ts'
 import type { RuntimeObservationResource } from '../delivery/resource.ts'
 import type { RuntimeObservationExporterRegistration } from '../exporter/types.ts'
 import type { DeliveryQueueStore } from './store.ts'
-import { selectBatch } from './select-batch.ts'
-import { saturatingCounterAdd } from '../common/counter.ts'
-import { BackgroundDrain, DRAIN_POLICY, ExporterPacing, type BackgroundDrainRequest } from '../../primitives/background-drain.ts'
+import { BackgroundDrain, DRAIN_POLICY, type BackgroundDrainRequest } from '../../primitives/background-drain.ts'
 export interface QueueFlushReport {
   readonly status: 'complete' | 'required-complete' | 'incomplete' | 'timed-out' | 'aborted' | 'closed';
   readonly requiredComplete: boolean;
@@ -44,6 +42,6 @@ export interface DeliveryQueueScheduler {
 }
 export class DeliveryQueueScheduler {
   constructor(store: DeliveryQueueStore, resource: RuntimeObservationResource, registrations: readonly RuntimeObservationExporterRegistration[], runtime: RuntimeResources | DeliverySchedulerRuntime) {
-    requireAgentRuntime().coreJsGlue('compositionQueue', [this, store, resource, registrations, runtime, { RuntimeResources, createDeliveryBatch, DeliveryCheckpoint, selectBatch, saturatingCounterAdd, BackgroundDrain, ExporterPacing, ...DELIVERY_DRAIN_POLICY }])
+    bindQueue(this, store, resource, registrations, runtime, { RuntimeResources, createDeliveryBatch, DeliveryCheckpoint, BackgroundDrain, ...DELIVERY_DRAIN_POLICY })
   }
 }

@@ -65,10 +65,17 @@ impl<J: Js> Port<J> {
         })
     }
 
-    pub(super) fn checkpoint(self, input: J::Value, signal: J::Value, terminal: bool) -> JsResult<J> {
+    pub(super) fn checkpoint(
+        self,
+        input: J::Value,
+        signal: J::Value,
+        (terminal, captured): (bool, Option<J::Value>),
+    ) -> JsResult<J> {
         let js = self.js;
         promise(js, move |scope| async move {
-            let admission = if terminal {
+            let admission = if let Some(admission) = captured {
+                admission
+            } else if terminal {
                 self.call("owner", "admitTerminal", std::slice::from_ref(&input))?
             } else {
                 self.admit_event(input.clone())?

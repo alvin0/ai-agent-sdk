@@ -1,4 +1,4 @@
-//! Operational observation without exporters. Both paths share the queue and its close state.
+//! Runtime observation. Diagnostics and delivery share the queue and its close state.
 use super::{InvalidDeliveryBudget, Queue};
 use crate::{
     composition::observation_port::{Admission, checkpoint},
@@ -8,7 +8,12 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+};
+
+type Record = Arc<serde_json::value::RawValue>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -26,7 +31,7 @@ struct Config {
 #[serde(untagged)]
 enum Stored {
     Reference(u64),
-    Event(Box<serde_json::value::RawValue>),
+    Event(Record),
 }
 
 pub(super) struct Local {
@@ -35,6 +40,7 @@ pub(super) struct Local {
     events: VecDeque<Stored>,
     next: u64,
     retired: u64,
+    queued: HashMap<u64, (Record, u32, Option<f64>)>,
 }
 
 impl Local {
@@ -66,8 +72,7 @@ impl Local {
 impl Queue {
     pub(super) fn initialize_local(&mut self, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
         let config: Config = serde_json::from_value(input.clone()).map_err(|_| InvalidDeliveryBudget)?;
-        if self.retain || self.closed || self.local.is_some() || !matches!(config.content.as_str(), "none" | "metadata")
-        {
+        if self.closed || self.local.is_some() || !matches!(config.content.as_str(), "none" | "metadata") {
             return Err(InvalidDeliveryBudget);
         }
         let budget = DiagnosticRingBudget::new(config.max_events, config.max_bytes)?;
@@ -77,6 +82,7 @@ impl Queue {
             events: VecDeque::new(),
             next: 0,
             retired: 0,
+            queued: HashMap::new(),
         }));
         Ok(Value::Null)
     }
@@ -106,13 +112,21 @@ impl Queue {
     /// An empty response means the entire packet needs descriptor-aware capture.
     /// Complete privacy processing before mutating either budget.
     pub fn capture_local(&mut self, packet: &str) -> Result<String, InvalidDeliveryBudget> {
+        let retain = self.retain;
         let config = &self.ring()?.config;
         let Ok(events) = serde_json::from_str::<Vec<Value>>(&js_json_utf16::encode(packet)) else {
             return Ok(String::new());
         };
         let Some(batch) = events
-            .iter()
-            .map(|event| prepare(event, &config.content, &config.resource))
+            .into_iter()
+            .map(|event| {
+                let event = crate::observation::local::project(event)?;
+                // Log eviction reports integration evidence from host descriptors.
+                if retain && event.get("name").is_some_and(|name| name == "sdk.log") {
+                    return None;
+                }
+                prepare(&event, &config.content, &config.resource)
+            })
             .collect::<Option<Vec<_>>>()
         else {
             return Ok(String::new());
@@ -124,10 +138,18 @@ impl Queue {
         Ok(js_json_utf16::decode_with(Value::Array(receipts).to_string(), true))
     }
 
+    pub fn capture_record(&mut self, event: &Value) -> Result<String, InvalidDeliveryBudget> {
+        let config = &self.ring()?.config;
+        let (event, size) = prepare(event, &config.content, &config.resource).ok_or(InvalidDeliveryBudget)?;
+        let receipt = self.local_receipt(event, size)?;
+        Ok(js_json_utf16::decode_with(receipt.to_string(), true))
+    }
+
     fn local_receipt(&mut self, event: Value, size: usize) -> Result<Value, InvalidDeliveryBudget> {
         let id = event.get("eventId").cloned().ok_or(InvalidDeliveryBudget)?;
         let length = u32::try_from(size).map_err(|_| InvalidDeliveryBudget)?;
-        let admission = if self.closed {
+        let mut evicted = Vec::new();
+        let mut admission = if self.closed {
             json!({"status":"closed","reason":"closed"})
         } else {
             self.begin_admission(&json!({"kind":"event","id":id,
@@ -135,13 +157,21 @@ impl Queue {
                 "priority":event.get("priority"),"bytes":length,
                 "envelope":self.local.as_ref().ok_or(InvalidDeliveryBudget)?.config.envelope}))?
         };
+        while let Some(key) = admission.get("evict") {
+            evicted.push(key.clone());
+            let entry = admission.get_mut("entry").ok_or(InvalidDeliveryBudget)?.take();
+            admission = self.insert(&entry)?;
+            admission
+                .as_object_mut()
+                .ok_or(InvalidDeliveryBudget)?
+                .insert("entry".into(), entry);
+        }
         let status = admission
             .get("status")
             .and_then(Value::as_str)
             .ok_or(InvalidDeliveryBudget)?;
         if status == "accepted" {
-            let encoded = serde_json::value::to_raw_value(&event).map_err(|_| InvalidDeliveryBudget)?;
-            self.ring()?.record(Stored::Event(encoded), f64::from(length))?;
+            self.record(&event, length, &admission)?;
         }
         let result = checkpoint(
             false,
@@ -159,6 +189,64 @@ impl Queue {
                 .ok_or(InvalidDeliveryBudget)?
                 .insert("reason".into(), json!(reason));
         }
+        if self.retain {
+            return Ok(json!({"receipt":out, "evicted":evicted, "eventId":id, "admission":admission}));
+        }
         Ok(out)
+    }
+
+    fn record(&mut self, event: &Value, bytes: u32, admission: &Value) -> Result<(), InvalidDeliveryBudget> {
+        let encoded: Record = serde_json::value::to_raw_value(event)
+            .map_err(|_| InvalidDeliveryBudget)?
+            .into();
+        let retain = self.retain;
+        let ring = self.ring()?;
+        let recorded = ring.record(Stored::Event(encoded.clone()), f64::from(bytes))?;
+        if retain {
+            let id = admission
+                .pointer("/entry/ordinal")
+                .and_then(Value::as_u64)
+                .ok_or(InvalidDeliveryBudget)?;
+            let slot = recorded.then(|| {
+                ring.budget.counters().get(1).copied().unwrap_or_default()
+                    + u32::try_from(ring.events.len()).map_or(f64::INFINITY, f64::from)
+                    - 1.0
+            });
+            ring.queued.insert(id, (encoded, bytes, slot));
+        }
+        Ok(())
+    }
+
+    pub(super) fn release_local(&mut self, id: u64) {
+        if let Some(local) = &mut self.local {
+            local.queued.remove(&id);
+        }
+    }
+
+    pub(super) fn publish_local(&self, result: &mut Value) -> Result<(), InvalidDeliveryBudget> {
+        let Some(local) = &self.local else { return Ok(()) };
+        let [_, first, _] = local.budget.counters();
+        for batch in result
+            .get_mut("batches")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            let events = batch
+                .get_mut("events")
+                .and_then(Value::as_array_mut)
+                .ok_or(InvalidDeliveryBudget)?;
+            for id in events {
+                *id = match id.as_u64().and_then(|key| local.queued.get(&key)) {
+                    Some((event, bytes, slot)) => json!([event, bytes, slot.filter(|n| *n >= first)]),
+                    None => continue,
+                };
+            }
+            batch
+                .as_object_mut()
+                .ok_or(InvalidDeliveryBudget)?
+                .insert("first".into(), json!(first));
+        }
+        Ok(())
     }
 }

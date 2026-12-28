@@ -901,36 +901,17 @@ pub(in crate::facades) fn emit_composition_embedding_retry_host(module: &mut Mod
 // Ordered host reads for observation packets. Rust chooses the phase, privacy
 // projection, parent, delivery and error policy. The host only samples its
 // clock and entropy, advances the supplied scope and attaches opaque values.
-fn observation_packets(module:&mut Module) {
-    link(module,false,&[Ty("ObservationRunScope")],"../../observation/context.ts");
-    let scope = "scope: ObservationRunScope";
-    let wall = "new Date().toISOString()";
-    let elapsed = "scope.monotonicMs()";
-    let packets: [(&str, String, &[(&str,&str)]); 2] = [
-        ("sampleSpan", format!("{scope}, name: string, runId: string, correlation: object"), &[
-            ("name","name"), ("runId","runId"), ("correlation","correlation"),
-            ("startedAt",wall), ("monotonicMs",elapsed),
-        ]),
-        ("sampleEvent", String::from("scope: ObservationRunScope, hooks: { captureEmbeddingEvent: typeof captureEmbeddingEvent }, port: ObservationPort, supplied: unknown, resource: ObservationResource, name: string, phase: string, correlation: object, data: object, schemaVersion: number, priority: string"), &[
-            ("schemaVersion","schemaVersion"), ("eventId","createOperationId()"), ("sequence","scope.nextSequence()"),
-            ("name","name"), ("phase","phase"), ("occurredAt",wall), ("monotonicMs",elapsed),
-            ("priority","priority"), ("resource","resource"),
-            ("correlation","correlation"), ("data","data"),
-        ]),
-    ];
-    for (name,params,fields) in packets {
-        module.line(&format!("function {name}({params}) {{"));
-        if name=="sampleEvent" {
-            module.line("  hooks.captureEmbeddingEvent(port, deepFreeze({");
-        } else {
-            module.line("  return {");
-        }
-        for (key,expr) in fields {
-            module.line(&format!("    {key}: {expr},"));
-        }
-        module.line(if name=="sampleEvent" {"  } as ObservationEvent), supplied)"}else{"  }"});
-        module.line("}");
-    }
+fn observation_packets(module: &mut Module) {
+    link(module, false, &[Ty("ObservationRunScope")], "../../observation/context.ts");
+    module.line("function sampleSpan(scope: ObservationRunScope, name: string, runId: string, correlation: object) {");
+    module.line("  return { name, runId, correlation, startedAt: new Date().toISOString(),");
+    module.line("    monotonicMs: scope.monotonicMs() }");
+    module.line("}");
+    module.line("function sampleEvent(scope: ObservationRunScope, port: ObservationPort, supplied: unknown,");
+    module.line("  resource: ObservationResource, name: string, phase: string, correlation: object, data: object) {");
+    module.line("  captureEmbeddingEvent(port, [createOperationId(), scope.nextSequence(), name, phase,");
+    module.line("    new Date().toISOString(), scope.monotonicMs(), resource, correlation, data], supplied)");
+    module.line("}");
 }
 
 pub(in crate::facades) fn emit_composition_embedding_observation_host(module: &mut Module) {
@@ -951,7 +932,7 @@ pub(in crate::facades) fn emit_composition_embedding_observation_host(module: &m
     link(
         module,
         false,
-        &[Ty("ObservationResource"), Ty("ObservationEvent")],
+        &[Ty("ObservationResource")],
         "../../observation/event.ts",
     );
     link(
@@ -1020,7 +1001,6 @@ pub(in crate::facades) fn emit_composition_embedding_observation_host(module: &m
             "createCoreSpan",
             "NOOP_OBSERVATION_PORT",
             "isInactiveObservationPort",
-            "captureEmbeddingEvent",
             "embeddingHooks",
             "hostBatch",
             "snapshotPlain",

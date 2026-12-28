@@ -396,32 +396,12 @@ pub(in crate::facades) fn emit_composition_diagnostics_config(module: &mut Modul
 }
 
 pub(in crate::facades) fn emit_composition_diagnostics_ring(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(module, false, &[Ty("ObservationEvent")], "../../observation/index.ts");
-    link(
-        module,
-        false,
-        &[Val("serializedEventBytes")],
-        "../../observation/privacy.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("isPreparedEvent"), Val("reusablePreparedEventBytes")],
-        "../delivery/event.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("count"), Val("DeliveryDataError")],
-        "../delivery/data.ts",
-    );
-    link(module, false, &[Val("DIAGNOSTIC_LIMITS")], "./config.ts");
+    link(module,false,&[Val("bindDiagnostics")],"../../internal/rust-host/composition.ts");
+    link(module,false,&[Ty("ObservationEvent")],"../../observation/index.ts");
+    link(module,false,&[Val("serializedEventBytes")],"../../observation/privacy.ts");
+    link(module,false,&[Val("isPreparedEvent"),Val("reusablePreparedEventBytes")],"../delivery/event.ts");
+    link(module,false,&[Val("count"),Val("DeliveryDataError")],"../delivery/data.ts");
+    link(module,false,&[Val("DIAGNOSTIC_LIMITS")],"./config.ts");
     declare_interface(
         module,
         true,
@@ -512,27 +492,9 @@ pub(in crate::facades) fn emit_composition_diagnostics_ring(module: &mut Module)
                 named("void"),
             ),
             parameter_properties: &[],
-            load: Some("requireCompositionRuntime"),
-            initializer: Initializer::Receiver(Call::Glue {
-                loader: "runtime",
-                loaded: true,
-                family: "compositionDiagnosticRing",
-                operation: None,
-                nested: false,
-                hooks: Some(core_composition_shapes::Hooks::Inline(&[
-                    core_composition_shapes::HostHook::Property(
-                        "DiagnosticRingBudget",
-                        "runtime",
-                        "DiagnosticRingBudget",
-                    ),
-                    core_composition_shapes::HostHook::Link(Hook::Value("serializedEventBytes")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("isPreparedEvent")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("reusablePreparedEventBytes")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("count")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DeliveryDataError")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DIAGNOSTIC_LIMITS")),
-                ])),
-            }),
+            load:None,
+            initializer:Initializer::Receiver(Call::Configure("bindDiagnostics",
+                "{ serializedEventBytes, isPreparedEvent, reusablePreparedEventBytes, count, DeliveryDataError, DIAGNOSTIC_LIMITS }")),
             methods: vec![],
         }
         .emit(module);
@@ -1072,7 +1034,7 @@ pub(in crate::facades) fn emit_composition_observation_health(module: &mut Modul
 }
 
 pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module) {
-    link(module, false, &[Val("bindLocalDiagnostics")], "../../internal/rust-host/local-observation.ts");
+    link(module, false, &[Val("bindLocalDiagnostics"), Val("connectLocalQueue")], "../../internal/rust-host/local-observation.ts");
     link(module, false, &[Val("inactiveObservationPorts")], "../../internal/rust-host/inactive-observation.ts");
     link(
         module,
@@ -1564,6 +1526,7 @@ pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module)
                 nested: false,
                 hooks: Some(core_composition_shapes::Hooks::Inline(&[
                     core_composition_shapes::HostHook::Link(Hook::Value("bindLocalDiagnostics")),
+                    core_composition_shapes::HostHook::Link(Hook::Value("connectLocalQueue")),
                     core_composition_shapes::HostHook::Link(Hook::Value("inactiveObservationPorts")),
                     core_composition_shapes::HostHook::Link(Hook::Value("createCoreSpan")),
                     core_composition_shapes::HostHook::Link(Hook::Value("snapshotObservationSpan")),
@@ -1624,8 +1587,8 @@ pub(in crate::facades) fn emit_composition_queue_scheduler(module: &mut Module) 
     link(
         module,
         false,
-        &[Val("requireAgentRuntime")],
-        "../../internal/rust-host/agent-policy.ts",
+        &[Val("bindQueue")],
+        "../../internal/rust-host/local-observation.ts",
     );
     link(module, false, &[Val("createDeliveryBatch")], "../delivery/batch.ts");
     link(
@@ -1647,15 +1610,12 @@ pub(in crate::facades) fn emit_composition_queue_scheduler(module: &mut Module) 
         "../exporter/types.ts",
     );
     link(module, false, &[Ty("DeliveryQueueStore")], "./store.ts");
-    link(module, false, &[Val("selectBatch")], "./select-batch.ts");
-    link(module, false, &[Val("saturatingCounterAdd")], "../common/counter.ts");
     link(
         module,
         false,
         &[
             Val("BackgroundDrain"),
             Val("DRAIN_POLICY"),
-            Val("ExporterPacing"),
             Ty("BackgroundDrainRequest"),
         ],
         "../../primitives/background-drain.ts",
@@ -1869,23 +1829,10 @@ pub(in crate::facades) fn emit_composition_queue_scheduler(module: &mut Module) 
             ),
             parameter_properties: &[],
             load: None,
-            initializer: Initializer::Receiver(Call::Glue {
-                loader: "requireAgentRuntime",
-                loaded: false,
-                family: "compositionQueue",
-                operation: None,
-                nested: false,
-                hooks: Some(core_composition_shapes::Hooks::Inline(&[
-                    core_composition_shapes::HostHook::Link(Hook::Value("RuntimeResources")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("createDeliveryBatch")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DeliveryCheckpoint")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("selectBatch")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("saturatingCounterAdd")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("BackgroundDrain")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("ExporterPacing")),
-                    core_composition_shapes::HostHook::Spread("DELIVERY_DRAIN_POLICY"),
-                ])),
-            }),
+            initializer: Initializer::Receiver(Call::Configure(
+                "bindQueue",
+                "{ RuntimeResources, createDeliveryBatch, DeliveryCheckpoint, BackgroundDrain, ...DELIVERY_DRAIN_POLICY }",
+            )),
             methods: vec![],
         }
         .emit(module);
@@ -1893,61 +1840,18 @@ pub(in crate::facades) fn emit_composition_queue_scheduler(module: &mut Module) 
 }
 
 pub(in crate::facades) fn emit_composition_queue_store(module: &mut Module) {
-    link(module, false, &[Val("retainLocalQueue")], "../../internal/rust-host/local-observation.ts");
     use crate::contracts::composition::queue::store::{
         DeliveryQueueOptions, DeliveryQueueStore, DeliveryQueueStoreFields, DeliveryQueueStoreHooks,
     };
     use crate::render::RecordShape;
-    use core_composition_shapes::{Class, Hooks, HostHook, Initializer, Method, MethodCall};
+    use core_composition_shapes::{Class, Initializer, Method, MethodCall};
+    link(module,false,&[Val("bindStore")],"../../internal/rust-host/local-observation.ts");
     link(module, false, &[Ty("ObservationEvent")], "../../observation/index.ts");
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("prepareDeliveryEvent"), Val("preparedEventBytes")],
-        "../delivery/event.ts",
-    );
-    link(
-        module,
-        false,
-        &[Ty("RuntimeObservationResource")],
-        "../delivery/resource.ts",
-    );
-    link(module, false, &[Val("DeliveryDataError")], "../delivery/data.ts");
-    link(
-        module,
-        false,
-        &[Val("preparedTerminalBytes")],
-        "../delivery/terminal.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("deliveryBatchEnvelopeBytes")],
-        "../delivery/batch.ts",
-    );
-    link(
-        module,
-        false,
-        &[Ty("RunTerminalRecord")],
-        "../exporter/delivery-types.ts",
-    );
+    link(module, false, &[Ty("RuntimeObservationResource")], "../delivery/resource.ts");
+    link(module, false, &[Ty("RunTerminalRecord")], "../exporter/delivery-types.ts");
     link(module, false, &[Ty("DeliveryStaging")], "../delivery/staging.ts");
-    link(
-        module,
-        false,
-        &[
-            Ty("DeliveryQueueEntry"),
-            Ty("DeliveryQueueSnapshot"),
-            Ty("QueueAdmission"),
-        ],
-        "./types.ts",
-    );
+    link(module,false,&[Ty("DeliveryQueueEntry"),Ty("DeliveryQueueSnapshot"),Ty("QueueAdmission")],"./types.ts");
+    link(module,false,&[Val("preparedTerminalBytes")],"../delivery/terminal.ts");
     module.item::<DeliveryQueueOptions>();
     module.item::<DeliveryQueueStoreHooks>();
     module.item::<DeliveryQueueStore>();
@@ -1968,23 +1872,8 @@ pub(in crate::facades) fn emit_composition_queue_store(module: &mut Module) {
             ],
             named("void"),
         ),
-        load: Some("requireCompositionRuntime"),
-        initializer: Initializer::Receiver(Call::Glue {
-            loader: "runtime",
-            loaded: true,
-            family: "compositionQueueStore",
-            operation: None,
-            nested: false,
-            hooks: Some(Hooks::Inline(&[
-                HostHook::Property("CompositionQueue", "runtime", "CompositionQueue"),
-                HostHook::Link(Hook::Value("retainLocalQueue")),
-                HostHook::Link(Hook::Value("prepareDeliveryEvent")),
-                HostHook::Link(Hook::Value("preparedEventBytes")),
-                HostHook::Link(Hook::Value("DeliveryDataError")),
-                HostHook::Link(Hook::Value("preparedTerminalBytes")),
-                HostHook::Link(Hook::Value("deliveryBatchEnvelopeBytes")),
-            ])),
-        }),
+        load: None,
+        initializer: Initializer::Receiver(Call::Configure("bindStore","preparedTerminalBytes")),
         methods: vec![Method {
             name: "admitRunRecord",
             signature: Signature::new(

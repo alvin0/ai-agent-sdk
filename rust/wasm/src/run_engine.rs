@@ -1,5 +1,6 @@
 mod call_config;
 mod lifecycle;
+mod observation;
 mod programs;
 mod shared_history;
 pub(crate) use shared_history::ModelBody;

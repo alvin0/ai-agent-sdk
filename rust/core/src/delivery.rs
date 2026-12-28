@@ -5,6 +5,7 @@ mod budget;
 mod checkpoint;
 pub mod constants;
 mod diagnostics;
+pub(crate) mod pacing;
 pub(crate) mod scheduler;
 
 pub use batch::{delivery_batch_prefix, standalone_delivery_batch_prefix};

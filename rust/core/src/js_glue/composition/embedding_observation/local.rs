@@ -12,6 +12,43 @@ pub(super) fn apply<J: Js>(js: J, queue: &Queue, key: &str, value: J::Value) -> 
     to_host(js, &result)
 }
 impl<J: Js> Observer<J> {
+    pub(super) fn queue_span(
+        &self,
+        name: &str,
+        phase: &str,
+        (data, correlation): (&J::Value, &J::Value),
+    ) -> JsResult<J, bool> {
+        let js = self.js;
+        let writer = js.get_static(&self.hooks, "localWriter")?;
+        if js.is_undefined(&writer) {
+            return Ok(false);
+        }
+        let caps = js.get_static(&self.hooks, "embeddingHooks")?;
+        if !crate::js_glue::run_effects::embedding::observation::local_data(js, &caps, data, correlation.clone())? {
+            js.call_static(&writer, "release", &[])?;
+            return Ok(false);
+        }
+        let fields = js.array(&[
+            self.hook("createOperationId", &[])?,
+            js.call_static(&self.scope, "nextSequence", &[])?,
+            js.string(name),
+            js.string(phase),
+            timestamp(js)?,
+            self.monotonic()?,
+            js.null(),
+            correlation.clone(),
+            data.clone(),
+        ])?;
+        let event = crate::observation::local::project(from_host(js, fields)?)
+            .ok_or_else(|| js.error("TypeError", "Invalid embedding observation"))?;
+        js.call_static(&writer, "reserve", &[])?;
+        self.local.borrow_mut().apply("localEvent", event);
+        if name == "sdk.embedding.call" && phase == "end" {
+            js.call_static(&writer, "release", &[])?;
+        }
+        Ok(true)
+    }
+
     fn sample(&self, record: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         js.set_static(record, "time", &self.monotonic()?)?;
@@ -110,33 +147,9 @@ pub(super) fn install<J: Js>(
         return Ok(hooks);
     }
     js.set_static(&state, "writer", &writer)?;
-    let capture = capture_callback(js, &state, queue)?;
     let result = js.object()?;
     js.spread(&result, hooks)?;
-    js.set_static(&result, "captureEmbeddingEvent", &capture)?;
     js.set_static(&result, "localWriter", &writer)?;
     js.set_static(&result, "entropyRow", &js.get_static(&caps, "entropyRow")?)?;
     Ok(result)
-}
-
-fn capture_callback<J: Js>(js: J, state: &J::Value, queue: &Queue) -> JsResult<J> {
-    use crate::js_glue::callback::bind_callback;
-    let pending = queue.clone();
-    bind_callback(js, state, move |[data, _, event]| {
-        let writer = js.get_static(&data, "writer")?;
-        let caps = js.get_static(&js.get_static(&data, "hooks")?, "embeddingHooks")?;
-        if !crate::js_glue::run_effects::embedding::observation::local_data(js, &caps, &event)? {
-            js.call_static(&writer, "release", &[])?;
-            js.call_static(&js.get_static(&data, "port")?, "capture", &[event])?;
-        } else {
-            js.call_static(&writer, "reserve", &[])?;
-            apply(js, &pending, "localEvent", event.clone())?;
-            if js.equal(&js.get_static(&event, "name")?, &js.string("sdk.embedding.call"))
-                && js.equal(&js.get_static(&event, "phase")?, &js.string("end"))
-            {
-                js.call_static(&writer, "release", &[])?;
-            }
-        }
-        Ok(js.undefined())
-    })
 }

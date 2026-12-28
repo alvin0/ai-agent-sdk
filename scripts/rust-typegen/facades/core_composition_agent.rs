@@ -860,6 +860,7 @@ pub(in crate::facades) fn emit_composition_agent_options(module: &mut Module) {
     ] {
         link(module, false, &[Val(name)], path);
     }
+    link(module, false, &[Val("readDataFields")], "../../internal/rust-host/plain.ts");
     link(
         module,
         false,
@@ -945,6 +946,7 @@ pub(in crate::facades) fn emit_composition_agent_options(module: &mut Module) {
             "arrayData",
             "objectValue",
             "ownData",
+            "readDataFields",
             "optionalAbortSignal",
             "captureSessionCodeMode",
             "captureGrantList",

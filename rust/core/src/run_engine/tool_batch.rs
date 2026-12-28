@@ -17,7 +17,7 @@ impl SlotId {
 #[serde(transparent)]
 pub struct HostValueId(u32);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     Exclusive,

@@ -23,9 +23,9 @@ pub(super) enum Priority {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Entry {
-    ordinal: u64,
-    kind: Kind,
-    id: Arc<str>,
+    pub(super) ordinal: u64,
+    pub(super) kind: Kind,
+    pub(super) id: Arc<str>,
     run_id: Arc<str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sequence: Option<f64>,
@@ -112,6 +112,10 @@ impl Entries {
                 protected: false,
             },
         );
+    }
+
+    pub(super) fn entry(&self, id: u64) -> Option<&Entry> {
+        self.active.get(&id).map(|row| &row.entry)
     }
 
     pub(super) fn contains(&self, id: u64) -> bool {

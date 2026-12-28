@@ -2,7 +2,7 @@
 
 import { requireCompositionRuntime } from '../../internal/rust-host/composition.ts'
 import { createObservationRunScope, createOperationId } from '../../observation/context.ts'
-import type { ObservationResource, ObservationEvent } from '../../observation/event.ts'
+import type { ObservationResource } from '../../observation/event.ts'
 import { type ObservationPort, createCoreSpan, NOOP_OBSERVATION_PORT } from '../../observation/port.ts'
 import { isInactiveObservationPort, captureEmbeddingEvent, embeddingHooks } from './observation-capability.ts'
 import { hostBatch } from '../../internal/rust-host/host-batch.ts'
@@ -14,35 +14,20 @@ import type { EmbeddingCallObservation, EmbeddingCallObservationFacts, Embedding
 import { embeddingState } from './state.ts'
 import type { ObservationRunScope } from '../../observation/context.ts'
 function sampleSpan(scope: ObservationRunScope, name: string, runId: string, correlation: object) {
-  return {
-    name: name,
-    runId: runId,
-    correlation: correlation,
-    startedAt: new Date().toISOString(),
-    monotonicMs: scope.monotonicMs(),
-  }
+  return { name, runId, correlation, startedAt: new Date().toISOString(),
+    monotonicMs: scope.monotonicMs() }
 }
-function sampleEvent(scope: ObservationRunScope, hooks: { captureEmbeddingEvent: typeof captureEmbeddingEvent }, port: ObservationPort, supplied: unknown, resource: ObservationResource, name: string, phase: string, correlation: object, data: object, schemaVersion: number, priority: string) {
-  hooks.captureEmbeddingEvent(port, deepFreeze({
-    schemaVersion: schemaVersion,
-    eventId: createOperationId(),
-    sequence: scope.nextSequence(),
-    name: name,
-    phase: phase,
-    occurredAt: new Date().toISOString(),
-    monotonicMs: scope.monotonicMs(),
-    priority: priority,
-    resource: resource,
-    correlation: correlation,
-    data: data,
-  } as ObservationEvent), supplied)
+function sampleEvent(scope: ObservationRunScope, port: ObservationPort, supplied: unknown,
+  resource: ObservationResource, name: string, phase: string, correlation: object, data: object) {
+  captureEmbeddingEvent(port, [createOperationId(), scope.nextSequence(), name, phase,
+    new Date().toISOString(), scope.monotonicMs(), resource, correlation, data], supplied)
 }
 const anonymous: ObservationResource = Object.freeze({
   'sdkName': 'ai-agent-sdk',
   'sdkVersion': SDK_VERSION,
   'runtime': 'unknown',
 })
-const hooks = { anonymous, sampleSpan, sampleEvent, createObservationRunScope, createOperationId, createCoreSpan, NOOP_OBSERVATION_PORT, isInactiveObservationPort, captureEmbeddingEvent, embeddingHooks, hostBatch, snapshotPlain, deepFreeze, safeEmbeddingFailure }
+const hooks = { anonymous, sampleSpan, sampleEvent, createObservationRunScope, createOperationId, createCoreSpan, NOOP_OBSERVATION_PORT, isInactiveObservationPort, embeddingHooks, hostBatch, snapshotPlain, deepFreeze, safeEmbeddingFailure }
 export function observeEmbeddingCall(facts: EmbeddingCallObservationFacts, dependencies: EmbeddingObservationDependencies, state: ReturnType<typeof embeddingState> = embeddingState()): EmbeddingCallObservation {
   return requireCompositionRuntime().coreJsGlue('compositionEmbeddingObservation', [facts, dependencies, state, hooks]) as EmbeddingCallObservation
 }

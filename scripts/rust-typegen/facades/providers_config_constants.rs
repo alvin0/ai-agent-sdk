@@ -75,7 +75,14 @@ pub(super) fn delivery_data(module: &mut Module) {
     );
     link(module, false, &[Value("DeliveryDataError")], "./data-error.ts");
     link(module, true, &[Value("DeliveryDataError")], "./data-error.ts");
-    module.line("const host = { DeliveryDataError }");
+    link(
+        module,
+        false,
+        &[Value("observationPacket")],
+        "../../../internal/rust-host/plain.ts",
+    );
+    link(module, false, &[Value("deepFreeze")], "../../../primitives/freeze.ts");
+    module.line("const host = { DeliveryDataError, observationPacket, deepFreeze }");
     let value = &[("value", "unknown")];
     let scalar = |name, result| terminal(name, value, result, name);
     let generic = Surface::new(

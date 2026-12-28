@@ -1,5 +1,5 @@
 use super::{Js, JsResult, Type, capture_effects_with, from_host, scalar, to_host};
-use crate::js_glue::{leaf_effect::freeze, sync_policy::slot};
+use crate::js_glue::{capability_data, leaf_effect::freeze, sync_policy::slot};
 use serde_json::{Map, Value, json};
 
 pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -20,6 +20,7 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let mut values = Options {
         js,
         api: js.get(args, "5")?,
+        session: matches!(operation.as_str(), "invocationOptions" | "sessionOptions"),
         values: vec![js.undefined(), input],
         captures,
     };
@@ -51,6 +52,7 @@ fn rehydrate<J: Js>(js: J, fault: &Value, rebuild: &J::Value, team: bool) -> J::
 struct Options<J: Js> {
     js: J,
     api: J::Value,
+    session: bool,
     values: Vec<J::Value>,
     captures: J::Value,
 }
@@ -74,7 +76,7 @@ impl<J: Js> Options<J> {
     }
 
     fn object(&self, slot: &Value) -> JsResult<J> {
-        self.js.call_static(&self.api, "objectValue", &[self.get(slot)])
+        capability_data::valid_object(self.js, self.get(slot))
     }
 
     fn effect(&mut self, kind: &str, payload: Value) -> JsResult<J, Value> {
@@ -120,11 +122,7 @@ impl<J: Js> Options<J> {
         let js = self.js;
         let arg = |index| slot(payload, index);
         let retained = match kind {
-            "read" => js.call_static(
-                &self.api,
-                "ownData",
-                &[self.object(arg(0))?, self.property_key(arg(1))?, to_host(js, arg(2))?],
-            )?,
+            "read" => capability_data::own_data(js, self.object(arg(0))?, self.property_key(arg(1))?, arg(2) == true)?,
             "method" => self.callback(
                 "method",
                 js.record_static(&[("key", self.property_key(arg(1))?), ("required", to_host(js, arg(2))?)])?,
@@ -156,6 +154,9 @@ impl<J: Js> Options<J> {
 
     fn callback(&self, key: &str, value: J::Value, receiver: J::Value) -> JsResult<J> {
         let js = self.js;
+        if self.session {
+            return super::agent_options::field(js, &self.api, key, (&self.captures, value));
+        }
         let callback = js.get(&self.captures, key)?;
         if js.type_of(&callback) != Type::Function {
             let message = if key == "method" {
@@ -172,12 +173,16 @@ impl<J: Js> Options<J> {
         let js = self.js;
         let source = self.object(slot)?;
         let mut fields = Map::new();
+        let rows = js.call_static(&self.api, "readDataFields", &[source.clone(), to_host(js, keys)?])?;
+        if !js.is_undefined(&rows) {
+            let mut values = js.elements(&rows)?.into_iter();
+            while let (Some(key), Some(value)) = (values.next(), values.next()) {
+                fields.insert(js.text(&key).unwrap_or_default(), self.retain(value));
+            }
+            return Ok(Value::Object(fields));
+        }
         for key in keys.as_array().into_iter().flatten() {
-            let value = js.call_static(
-                &self.api,
-                "ownData",
-                &[source.clone(), self.property_key(key)?, js.boolean(false)],
-            )?;
+            let value = capability_data::own_data(js, source.clone(), self.property_key(key)?, false)?;
             if let Some(key) = key.as_str().filter(|_| !js.is_undefined(&value)) {
                 fields.insert(key.to_owned(), self.retain(value));
             }
@@ -186,13 +191,13 @@ impl<J: Js> Options<J> {
     }
 
     fn record(&self, payload: &Value) -> JsResult<J> {
-        let js = self.js;
-        let mut entries = Vec::new();
-        for (key, slot) in payload.as_object().into_iter().flatten() {
-            entries.push(js.array(&[js.string(key), self.get(slot)])?);
-        }
-        let record = js.call_static(&js.global_value("Object")?, "fromEntries", &[js.array(&entries)?])?;
-        freeze(js, record)
+        let entries = payload
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(key, slot)| (key.as_str(), self.get(slot)))
+            .collect::<Vec<_>>();
+        freeze(self.js, self.js.record(&entries)?)
     }
 }
 

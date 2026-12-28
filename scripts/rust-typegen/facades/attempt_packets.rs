@@ -96,13 +96,15 @@ impl Layout {
                 } else {
                     "at"
                 };
-                module.line("  return deepFreeze({ schemaVersion: 1, eventId, sequence: host.scope.nextSequence(),");
                 module.line(&format!(
-                    "    name: '{name}', phase: '{phase}', occurredAt: {at}, monotonicMs: host.scope.monotonicMs(),"
+                    "  return [eventId, host.scope.nextSequence(), '{name}', '{phase}', {at},"
                 ));
-                module.line(&format!(
-                    "    priority: 'critical', resource: host.input.resource, correlation, data: {{ {data} }} }})"
-                ));
+                module.line("    host.scope.monotonicMs(), host.input.resource, correlation,");
+                module.line("    {");
+                for field in fields {
+                    module.line(&format!("      {field},"));
+                }
+                module.line("    }]");
             }
         }
         module.line("}");

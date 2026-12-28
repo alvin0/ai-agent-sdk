@@ -1,6 +1,7 @@
 //! Pause a session publication while a user observation wave is outstanding.
 mod compaction;
 pub(super) mod program;
+mod resident;
 
 use super::{JsonSession, Stamp, publication::Publication, response};
 use crate::run_engine::{
@@ -21,12 +22,15 @@ use serde_json::{Map, Value};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Start {
     observer: Config,
+    #[serde(default)]
+    resident: bool,
     agent_id: String,
     conversation_id: String,
 }
 
 pub(super) struct Run {
     observer: Observation,
+    records: Option<resident::Records>,
     wave: Wave,
     initial: StartNames,
     paused: Option<Pending>,
@@ -58,6 +62,7 @@ impl Run {
                 (run_id.to_owned(), trace_id.to_owned()),
                 stamp.monotonic_ms,
             ),
+            records: start.resident.then(resident::Records::default),
             wave: Wave::default(),
             initial: StartNames {
                 agent_id: start.agent_id,
@@ -115,9 +120,15 @@ impl Run {
         replies: Replies,
         stamp: &Stamp,
     ) -> Result<(Vec<Action>, Vec<SpanHandle>), WireFault> {
-        self.wave
+        let next = self
+            .wave
             .receive(&mut self.observer, replies, stamp)
-            .map_err(observation_fault)
+            .map_err(observation_fault)?;
+        // A callback may report failure before taking its record.
+        if let Some(records) = &mut self.records {
+            *records = resident::Records::default();
+        }
+        Ok(next)
     }
 
     pub(super) fn opening(&self) -> bool {
@@ -329,6 +340,7 @@ impl JsonSession {
                 )
             });
         }
+        let actions = resident::retain(&mut run.records, actions)?;
         run.paused = Some(pending);
         let opening = run.wave.opening();
         let trace_id = self

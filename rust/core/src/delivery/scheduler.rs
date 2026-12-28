@@ -1,9 +1,9 @@
-const RESET_BACKOFF: u8 = 1;
-const REMEMBER_FAILURE: u8 = 2;
-const RECORD_FAILURE: u8 = 4;
-const SETTLE_FAILED: u8 = 8;
-const SETTLE_IF_PRESSURED: u8 = 16;
-const INSPECT_DEFERRED: u8 = 32;
+pub(crate) const RESET_BACKOFF: u8 = 1;
+pub(crate) const REMEMBER_FAILURE: u8 = 2;
+pub(crate) const RECORD_FAILURE: u8 = 4;
+pub(crate) const SETTLE_FAILED: u8 = 8;
+pub(crate) const SETTLE_IF_PRESSURED: u8 = 16;
+pub(crate) const INSPECT_DEFERRED: u8 = 32;
 
 /// Decisions for bounded exporter eligibility, retained-work retries, and acknowledgment
 /// settlement. One finite table lets hosts evaluate their opaque entries and observe their
@@ -12,7 +12,7 @@ pub fn delivery_scheduler_policies() -> Vec<u8> {
     let exporter: [u8; 16] = std::array::from_fn(exporter_eligibility);
     let retry: [u8; 4] = std::array::from_fn(retry_action);
     let mut rows = serde_json::Map::new();
-    for (status, name) in [
+    for name in [
         "complete",
         "partial",
         "failed",
@@ -20,11 +20,9 @@ pub fn delivery_scheduler_policies() -> Vec<u8> {
         "aborted",
         "closed",
         "deferred",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let actions: [u8; 8] = std::array::from_fn(|facts| settlement(status, facts));
+    ] {
+        let actions: [u8; 8] =
+            std::array::from_fn(|facts| settlement_action(name, facts & 1 != 0, facts & 2 != 0, facts & 4 != 0));
         rows.insert(name.into(), serde_json::json!(actions));
     }
     serde_json::json!({"exporter": exporter, "retry": retry, "settlement": rows})
@@ -47,15 +45,12 @@ pub(crate) fn retry_action(facts: usize) -> u8 {
     }
 }
 
-pub(crate) fn settlement(status: usize, facts: usize) -> u8 {
-    let best_effort = facts & 1 != 0;
-    let background = facts & 2 != 0;
-    let tentative = facts & 4 != 0;
+pub(crate) fn settlement_action(status: &str, best_effort: bool, background: bool, tentative: bool) -> u8 {
     match status {
-        0 | 1 => RESET_BACKOFF, // Complete or partial acknowledgment.
-        2 | 3 => failure_actions(best_effort, background, tentative),
-        4 | 5 if best_effort && !background => SETTLE_FAILED,
-        6 => INSPECT_DEFERRED,
+        "complete" | "partial" => RESET_BACKOFF,
+        "failed" | "timed-out" => failure_actions(best_effort, background, tentative),
+        "aborted" | "closed" if best_effort && !background => SETTLE_FAILED,
+        "deferred" => INSPECT_DEFERRED,
         _ => 0,
     }
 }

@@ -28,6 +28,9 @@ export interface EngineSession extends SessionData, ProgramBinding {
   resumeTurn(kind: number, id: number, data: string): string
   resumeBody(feed: object, times: number[], bytes?: Uint8Array): string
   resumeText(index: number, text: string, times: number[]): string
+  readRecord(id: string): string
+  captureBus(queue: object, packet: string): string
+  captureLocal(queue: object, id: string): string
 }
 export interface SessionData extends SessionMemoryPort, SessionHistoryPort, CompactionPort {
   endLifecycle?(input: string): string

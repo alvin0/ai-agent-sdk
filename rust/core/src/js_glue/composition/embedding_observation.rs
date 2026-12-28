@@ -277,11 +277,13 @@ impl<J: Js> Span<J> {
         let js = self.js;
         let observer = &self.observer;
         let deliver = || {
+            if observer.queue_span(span_name(self.kind), phase, (&data, &correlation))? {
+                return Ok(js.undefined());
+            }
             observer.hook(
                 "sampleEvent",
                 &[
                     observer.scope.clone(),
-                    observer.hooks.clone(),
                     observer.port.clone(),
                     observer.supplied.clone(),
                     observer.resource.clone(),
@@ -289,8 +291,6 @@ impl<J: Js> Span<J> {
                     js.string(phase),
                     correlation,
                     data,
-                    js.number(1.0),
-                    js.string("critical"),
                 ],
             )
         };
