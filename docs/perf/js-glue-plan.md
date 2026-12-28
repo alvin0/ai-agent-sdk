@@ -21,30 +21,34 @@ The user's own functions (tools, hooks, event listeners, a custom `fetch`, an ow
 | Stage | Part | Why |
 |---|---|---|
 | G1 | Network and events: the way of a chunk from the socket to the listener | the largest cost per token |
-| G2 | Hooks: interceptors, `around`, lifecycle hooks, turn hooks, and the events of a tool call | about 400 calls for one interceptor |
-| G3 | Observation and `AgentRuntime` | 2.5 times the CPU of 0.1.19 |
+| G2 | Hooks: interceptors, `around`, lifecycle hooks, turn hooks, the events of a tool call, and the start of parallel tools | about 400 calls for one interceptor. A stop at one narrow moment can still start the second of two parallel tools |
+| G3 | Observation and `AgentRuntime` | about twice the CPU of 0.1.19 |
 | G4 | Creating a session, and direct runs | fixed cost of every small request |
 
 A single tool call is already faster than in 0.1.19 and is not a stage of its own.
 
 ## Measurements
 
-`c70-areas.mjs` measures the cost of one unit by difference, for example a run with 600 deltas against a run without. CPU is native. The calls are counted on WebAssembly, in both directions. "Before" is the build of 2026-12-28 04:52, measured while other work ran on the machine. The final values come from a quiet machine.
+`c70-areas.mjs` measures the cost of one unit by difference, for example a run with 600 deltas against a run without. Times are CPU in microseconds. Calls are counted on WebAssembly in both directions. "Before" is the build of 2026-12-28 04:52, measured on a quiet machine at 10:23. "≈0" means that the cost is smaller than the noise of the method, which is about 50 µs for hooks.
 
-| Part | Unit | 0.1.19 µs | Before µs | Calls to JS before | Calls to Rust before |
-|---|---|---:|---:|---:|---:|
-| Network | one SSE event of OpenAI, `run` | 99 | 838 | 176 | 16 |
-| Network | one SSE event of OpenAI, `stream` | 85 | 680 | 166 | 15 |
-| Network | one chunk of an own adapter | 19 | 38 | 30 | 4 |
-| Event | one text delta to `onEvent` | 5 | 65 | 17 | 2 |
-| Hook | one `before` or `after` of an interceptor | 28 | 360 | 398 | 13 |
-| Hook | one `beforeStep` or `afterToolBatch` | 295 | 535 | 181 | 10 |
-| Hook | one lifecycle hook of a tool | 415 | 587 | 427 | 15 |
-| Tool | one tool call | 794 | 104 | 166 | 13 |
-| Request | no tool | 5,242 | 5,283 | 3,255 | 144 |
-| Request | one tool | 9,241 | 10,951 | 5,549 | 268 |
-| Request | one tool, `stream` | 8,410 | 13,751 | 6,879 | 362 |
-| Request | one tool, observation | 10,270 | 26,816 | 22,605 | 804 |
-| Request | `AgentRuntime` with OpenAI, no tool | 9,995 | 25,436 | 18,061 | 816 |
-| Request | direct run, one tool | 4,688 | 6,519 | 2,776 | 137 |
-| Request | 8 steps with 12 tools | 97,022 | 46,209 | 36,818 | 2,488 |
+| Part | Unit | 0.1.19 | Before, native | 0.1.19, second run | Before, WASM | Calls to JS | Calls to Rust |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Tool | one tool call | 428 | 128 | 562 | 238 | 166 | 13 |
+| Tool | one tool call, stream read | 310 | 305 | 388 | 254 | 463 | 27 |
+| Hook | interceptor before or after | ≈0 | 241 | 22 | 413 | 398 | 13 |
+| Hook | lifecycle Pre/PostToolUse | 171 | 350 | 172 | 420 | 427 | 15 |
+| Hook | around interceptor | ≈0 | 288 | ≈0 | 313 | 569 | 17 |
+| Hook | beforeStep or afterToolBatch | ≈0 | 364 | 92 | 361 | 181 | 10 |
+| Event | text delta to onEvent | 5 | 45 | 4 | 37 | 17 | 2 |
+| Event | text delta to a stream reader | 1 | 40 | 3 | 36 | 17 | 2 |
+| Network | chunk of an own adapter | 17 | 17 | 15 | 12 | 30 | 4 |
+| Network | SSE event of OpenAI, run | 57 | 193 | 47 | 209 | 176 | 16 |
+| Network | SSE event of OpenAI, stream | 38 | 161 | 38 | 162 | 166 | 156 |
+| Request | no tool | 2,723 | 2,592 | 2,562 | 2,944 | 3,255 | 144 |
+| Request | one tool | 3,825 | 4,865 | 3,619 | 4,954 | 5,549 | 268 |
+| Request | one tool, stream | 4,371 | 6,132 | 4,246 | 6,303 | 6,879 | 362 |
+| Request | one tool, observation | 6,696 | 14,065 | 6,397 | 16,507 | 22,605 | 804 |
+| Request | 3 steps x 4 tools | 12,058 | 9,015 | 12,217 | 9,955 | 11,092 | 599 |
+| Request | 8 steps x 12 tools | 68,217 | 28,477 | 61,748 | 29,604 | 36,818 | 2,488 |
+| Request | runtime, OpenAI, no tool | 7,456 | 14,093 | 7,882 | 18,761 | 18,061 | 816 |
+| Request | direct turn, one tool | 2,029 | 2,988 | 2,224 | 3,740 | 2,776 | 137 |
