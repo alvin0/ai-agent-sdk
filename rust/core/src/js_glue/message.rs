@@ -5,11 +5,6 @@ use std::{cell::RefCell, rc::Rc};
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get(args, "0")?).unwrap_or_default();
     let input = js.get(args, "1")?;
-    if operation == "freeze" {
-        let cloned = js.global_call("structuredClone", &[input])?;
-        let frozen = js.invoke(&js.get(args, "2")?, &js.undefined(), &[cloned])?;
-        return js.invoke(&js.get(args, "3")?, &js.undefined(), &[frozen]);
-    }
     let output = js.text(&js.get(args, "2")?).unwrap_or_default();
     let state = Message {
         js,

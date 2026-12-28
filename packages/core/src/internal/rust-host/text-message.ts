@@ -1,5 +1,5 @@
 import { rememberDetachedMessage } from '../../message/detached.ts'
-import type { UserMessage } from '../../message/message.ts'
+import type { Message, UserMessage } from '../../message/message.ts'
 import { deepFreeze } from '../../primitives/freeze.ts'
 
 /** Materialize the portable text shape with a fresh host identity. */
@@ -11,4 +11,14 @@ export function textMessageView(
   const block = Object.freeze({ type, text: typeof text === 'string' ? text : deepFreeze(structuredClone(text)) })
   const content = Object.freeze([block])
   return rememberDetachedMessage(Object.freeze({ role, content, source: Object.freeze({ kind }), id }))
+}
+
+export function detachMessage<T extends Message>(message: T): T {
+  return rememberDetachedMessage(deepFreeze(structuredClone(message)))
+}
+
+export function userMessageView<T extends Omit<UserMessage, 'id' | 'role'>>(
+  input: T, role: 'user', randomId: () => string,
+) {
+  return detachMessage({ ...input, role, id: randomId() as UserMessage["id"] })
 }

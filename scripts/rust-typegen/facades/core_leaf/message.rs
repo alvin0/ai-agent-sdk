@@ -5,7 +5,7 @@ use super::super::{
 use super::forward::{
     Forward,
     Slot::{Ref, Text},
-    Target::{Call, Glue},
+    Target::Call,
     array, generic, required,
 };
 use crate::render::literal;
@@ -16,31 +16,24 @@ pub(super) fn message(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
-    );
-    link(
-        module,
-        false,
         &[Value(MESSAGE_POLICY)],
         "../internal/rust-host/message.ts",
     );
     link(module, false, &[Value("systemRandomId")], "../platform/adapter.ts");
-    link(module, false, &[Value("deepFreeze")], "../primitives/freeze.ts");
-    link(module, false, &[Value("rememberDetachedMessage")], "./detached.ts");
+    link(
+        module,
+        false,
+        &[Value("textMessageView"), Value("userMessageView"), Value("detachMessage")],
+        "../internal/rust-host/text-message.ts",
+    );
     crate::contracts::message::value::emit(module);
 
     let mut freeze = Forward::new(
         "freezeMessage",
         vec![required("message", "T")],
         named("T"),
-        Glue("requireRustRuntime", "messageLeaf"),
-        vec![
-            Text("freeze"),
-            Ref("message"),
-            Ref("deepFreeze"),
-            Ref("rememberDetachedMessage"),
-        ],
+        Call("detachMessage"),
+        vec![Ref("message")],
     );
     freeze.generic = vec![generic("T", Some("Message"))];
     freeze.comments = &["Detach and deep-freeze a message whose identity already exists."];
@@ -83,7 +76,6 @@ pub(super) fn message(module: &mut Module) {
     }
 
     let [block, origin, role] = super::constants::TEXT_SHAPE;
-    link(module, false, &[Value("textMessageView")], "../internal/rust-host/text-message.ts");
     Forward::new(
         "createTextMessage",
         vec![required("text", "string")],
@@ -103,6 +95,16 @@ pub(super) fn message(module: &mut Module) {
 }
 
 fn constructor(name: &'static str, param: Parameter, ty: Type, value: &'static str) -> Forward {
+    if name == "createUserMessage" {
+        let [_, _, role] = super::constants::TEXT_SHAPE;
+        return Forward::new(
+            name,
+            vec![param],
+            ty,
+            Call("userMessageView"),
+            vec![Ref(value), Text(role), Ref("systemRandomId")],
+        );
+    }
     Forward::new(
         name,
         vec![param],
