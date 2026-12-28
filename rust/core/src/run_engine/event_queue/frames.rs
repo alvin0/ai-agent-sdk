@@ -91,3 +91,21 @@ impl EventQueue {
         })
     }
 }
+
+impl super::RunEvents {
+    // For a waiting attached reader only the charge must survive until the
+    // next acknowledgement. A constrained frame still needs attached_frames.
+    pub(in crate::run_engine) fn reserve_frame(&self, width: usize) -> Result<bool, WireFault> {
+        let mut queue = self.0.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        if !queue.attached || queue.closed || queue.stored_count != 0 {
+            return Ok(false);
+        }
+        if queue.limit.max_events == 0 || width > queue.limit.max_bytes {
+            return Ok(false);
+        }
+        queue.stored_count = 1;
+        queue.stored_bytes = width;
+        queue.exact_bytes = Some(width);
+        Ok(true)
+    }
+}

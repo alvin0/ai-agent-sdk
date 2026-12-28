@@ -339,6 +339,17 @@ fn starts_broker(actions: &[crate::run_engine::tool_policy::Effect]) -> bool {
     matches!(actions, [crate::run_engine::tool_policy::Effect::Broker { .. }])
 }
 
+pub(super) fn count_checkpoints(active: &mut super::Active, effects: &[Effect]) {
+    if let Some(team) = &mut active.team_reporting
+        && effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Model { .. } | Effect::DispatchModel { .. }))
+        && !active.run.config.hooks.checkpoints_model()
+    {
+        team.model_checkpoints += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{super::super::commands::ModelHost, Plan};

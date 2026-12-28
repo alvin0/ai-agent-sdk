@@ -62,16 +62,15 @@ struct Cancellation {
     tail: Option<engine::turn::StreamTail>,
 }
 
-// The reader is waiting and this is the sole reply. Keep the original
-// chunk slice for the same byte charge and open-field decoder as a full turn.
-fn single_read(id: EffectId, body: &str) -> Result<Resume, WireFault> {
-    type Row<'a> = ([&'a RawValue; 1], Option<engine::turn::ReadReceipt>, String, f64);
-    let (chunks, wait, at, now): Row<'_> = serde_json::from_str(body).map_err(WireFault::Input)?;
-    let payload = Payload((), Vec::new(), at, now, None, Metadata::default(), true);
-    Ok(payload
-        .complete(|()| Some(decode::model_chunks(id, &chunks, false, wait)))
-        .0)
+#[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]
+fn read(completion: Completion, now: f64) -> Resume {
+    Payload((), Vec::new(), String::new(), now, None, Metadata::default(), true)
+        .complete(|()| Some(completion))
+        .0
 }
+
+#[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]
+mod body;
 
 impl super::Active {
     /// Keep why the engine refused a reply of the host.
@@ -82,10 +81,6 @@ impl super::Active {
 
 impl JsonSession {
     fn accept_turn(&mut self, id: EffectId, data: &str) -> Result<String, WireFault> {
-        if let Some(body) = data.strip_prefix('^') {
-            let receipt = single_read(id, body)?;
-            return self.accept_resume(receipt, true, true);
-        }
         let (receipt, waiting) = self.turn_input(id, data)?;
         self.accept_resume(receipt, waiting, false)
     }
@@ -115,7 +110,7 @@ impl JsonSession {
                     return self.finish_step(
                         step,
                         ((&[], &[]), stamp, engine::event_queue::Delivery::default()),
-                        |p| p.encode(),
+                        super::publication::packet,
                     );
                 }
                 self.accept_abort(AbortStep {

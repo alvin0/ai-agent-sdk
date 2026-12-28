@@ -160,7 +160,7 @@ impl JsonSession {
             input.trace_details.surface = Surface::Turn;
         }
         self.with_history(Some(history), |session| {
-            session.start_run(input, Some(events), |packet| packet.encode())
+            session.start_run(input, Some(events), super::publication::packet)
         })
     }
 

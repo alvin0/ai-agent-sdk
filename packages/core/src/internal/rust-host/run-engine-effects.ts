@@ -6,8 +6,9 @@ import { toolRegistrations } from "./run-registrations.ts"
 import { performMemoryStore } from "./run-memory-store-effect.ts"
 import { effectReceipt, methodBinder } from "./run-effect-binding.ts"
 import { resolveProgramContexts } from "./run-program-contexts.ts"
-import { completeBatch } from "./run-session-receipts.ts"
-import { applyEffects } from "./run-effect-driver.ts"
+import { completeBatch, ReadStamp } from "./run-session-receipts.ts"
+import type { Publication, SessionReceipt } from "./run-commands.ts"
+import { applyEffects, Reactions } from "./run-effect-driver.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
@@ -65,7 +66,7 @@ interface RunState extends Model, Pick<EffectLease, "observer"> {
 }
 
 function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: () => ReturnType<typeof workStamp>,
-  publicationScope: (tags: string) => "retain" | "sequence" | "model") {
+  publicationScope: (tags: string) => "retain" | "sequence" | "model", read: boolean) {
   const { errors, reports, perform, runSignal: signal, observer, bindRunLogger, beginObservationScope,
     takeObservationReceipt, estimateUsage, resume, projectProgramTools, retireToolTimers,
     markModelDispatchAbort, interruptedModel, warnHooks, closeRun: close } = state
@@ -74,6 +75,15 @@ function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: ()
   let prior: string | undefined
   let lease: ReturnType<typeof publicationScope>
   const port = { errors, reports, perform, signal, observer, bindRunLogger, modelHost, stamp,
+    attachRead(consume?: import("./http-effects.ts").ConsumeBody) {
+      if (read && consume && !state.direct?.lifecycle) {
+        Object.assign(state, { body: consume })
+        const idle = new ReadStamp()
+        port.readStamp = () => idle
+      }
+    },
+    reactions: new Reactions<Effect, Completion, SessionReceipt, Publication>(),
+    readStamp: stamp,
     publicationScope(tags: string) {
       if (tags !== prior) {
         lease = publicationScope(tags)
@@ -181,7 +191,8 @@ export function runEffects(
     logContext: undefined, model: undefined as unknown,
     work: undefined, observer: undefined, observed: undefined, fault: undefined, leases: undefined,
     timers: undefined, retireTimer: undefined, forget: undefined, capabilities: undefined, issueCapability: undefined,
-    pullBatch: undefined, pullWindow: undefined, pullProgress: undefined, stream: undefined, report: undefined,
+    pullBatch: undefined, pullWindow: undefined, pullProgress: undefined, body: undefined,
+    stream: undefined, report: undefined,
     timing: undefined, accountingStop: undefined, policy: undefined,
   }
   run.model = run

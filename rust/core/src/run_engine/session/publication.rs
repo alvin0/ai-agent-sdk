@@ -14,7 +14,7 @@ use crate::run_engine::{
     history_log::Snapshot,
     lifecycle_hooks::handled::Warning as HookFailure,
     observation::{Action, ProviderContext, SpanHandle},
-    session_stream::{EventBatch, Facts as SpanFacts, TurnEnd},
+    session_stream::{Delta, EventBatch, Facts as SpanFacts, TurnEnd},
     wire::WireFault,
 };
 use effects::{Effects, model_messages};
@@ -67,6 +67,8 @@ pub(super) struct Publication<'a> {
     #[serde(skip)]
     events: Option<EncodedEvents>,
     #[serde(skip)]
+    delta: Option<Delta<'a>>,
+    #[serde(skip)]
     body: Option<Box<crate::run_engine::terminal_packet::Body>>,
     #[serde(rename = "eventAdmission", skip_serializing_if = "Option::is_none")]
     admission: Option<Box<Admission>>,
@@ -102,7 +104,42 @@ pub(super) struct AdmissionFailure {
     pub(super) error: Option<u32>,
 }
 
+type OpenDelivery<'a> = (Delivery, Option<(&'a Event, bool)>);
+
+fn send_open<'a>(
+    active: &Active,
+    step: &Step,
+    batch: EventBatch<'a>,
+    (at, prior): (&str, bool),
+) -> Result<OpenDelivery<'a>, WireFault> {
+    let Some(stream) = &active.stream else {
+        return Ok((Delivery::default(), None));
+    };
+    let told = active.run.told_end().map(|outcome| public_outcome(active, outcome));
+    let end = active.run.reporting_end().map_or(TurnEnd::Open, TurnEnd::Notice);
+    let end = told.as_ref().map_or(end, TurnEnd::Told);
+    let mut facts = span_facts(step, (at, batch.1));
+    facts.host_failure = facts.host_failure.or_else(|| active.run.reported_failure());
+    let delta = if prior { None } else { stream.delta(batch, end, &facts)? };
+    let delivery = if let Some((_, true)) = delta {
+        Delivery {
+            ready: true,
+            ..Delivery::default()
+        }
+    } else {
+        stream.send(batch, (active.run.opened.events, end), &facts)?
+    };
+    Ok((delivery, delta))
+}
+
 mod encode;
+pub(super) mod packet;
+
+// A single emitter keeps the generic publication path shared across commands.
+pub(super) fn packet(value: Publication<'_>) -> Result<String, WireFault> {
+    value.encode()
+}
+
 impl JsonSession {
     pub(super) fn observation_wave<'a>(
         &'a self,
@@ -216,32 +253,22 @@ impl JsonSession {
             step = active.run.publish_with_notices(step).map_err(WireFault::Run)?;
         }
         active.run.history.publish(&mut step.effects);
-        count_checkpoints(active, &step.effects);
+        effects::count_checkpoints(active, &step.effects);
         let events = std::mem::take(&mut step.events);
         let maintenance = std::mem::take(&mut step.maintenance);
         let at = stamp.at.as_str();
         let publish_sources = std::mem::take(&mut active.publish_source_snapshots);
         if step.done.is_none() {
             response::settle_told_end(active);
-            let started = active.run.opened.events;
-            let sent = active.stream.as_ref().map_or(Ok(Delivery::default()), |stream| {
-                let told = active.run.told_end().map(|outcome| public_outcome(active, outcome));
-                let end = active.run.reporting_end().map_or(TurnEnd::Open, TurnEnd::Notice);
-                let mut facts = span_facts(&step, (at, &events));
-                facts.host_failure = facts.host_failure.or_else(|| active.run.reported_failure());
-                stream.send(
-                    (&maintenance, &events),
-                    (started, told.as_ref().map_or(end, TurnEnd::Told)),
-                    &facts,
-                )
-            });
+            let sent = send_open(active, &step, (&maintenance, &events), (at, prior.ready));
             match sent {
-                Ok(ready) => {
+                Ok((ready, delta)) => {
                     let failures = active.run.told.take_warnings();
                     let notification = effects::notification(active, &step.effects, &events);
                     let heard = effects::unheard(&step.effects, &events, active, notification);
                     let handoff = crate::run_engine::abort_moment::handoff(&active.run, &step.effects);
                     let mut packet = self.publication(&step, None, prior.then(ready));
+                    packet.delta = packet::attach(self.active.as_deref(), delta);
                     packet.events_ready |= notification.is_some();
                     packet.notification = notification;
                     packet.hook_failures = failures;
@@ -365,16 +392,5 @@ pub(super) fn span_facts<'a>(step: &'a Step, (at, events): (&'a str, &'a [Event]
         marker_reply: step.marker_reply,
         host_failure: step.host_failure.as_ref(),
         oversized: step.oversized.as_deref(),
-    }
-}
-
-fn count_checkpoints(active: &mut super::Active, effects: &[Effect]) {
-    if let Some(team) = &mut active.team_reporting
-        && effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Model { .. } | Effect::DispatchModel { .. }))
-        && !active.run.config.hooks.checkpoints_model()
-    {
-        team.model_checkpoints += 1;
     }
 }

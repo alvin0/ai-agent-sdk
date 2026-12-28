@@ -16,9 +16,9 @@ impl JsonSession {
 
     pub(super) fn accept_abort(&mut self, receipt: AbortStep) -> Result<String, WireFault> {
         if self.admitting() {
-            return self.abort_lifecycle(receipt, |value| value.encode());
+            return self.abort_lifecycle(receipt, publication::packet);
         }
-        self.abort_run(receipt, |value| value.encode())
+        self.abort_run(receipt, publication::packet)
     }
 
     fn abort_run<T>(

@@ -165,6 +165,10 @@ function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Hando
     await result.catch(() => undefined)
     queue(state, "done", cancel)
   }
+  function wait(resolve: () => void) {
+    if (state.events.attached) state.wake = resolve
+    else queue(state, "wait", resolve)
+  }
   return runEventIterator({
     handoff, receipt: state.receipt,
     // Disposal also aborts the scope. The queue has already committed its final packet.
@@ -175,10 +179,7 @@ function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Hando
       queue(state, "observe", remaining)
     },
     read: () => read(state),
-    wait: () => new Promise<void>(resolve => {
-      if (state.events.attached) state.wake = resolve
-      else queue(state, "wait", resolve)
-    }),
+    wait: () => new Promise<void>(wait),
     finish: () => drain(false),
     stop: () => drain(true),
   })

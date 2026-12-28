@@ -3,6 +3,9 @@ use ai_agent_sdk_core::run_engine::{JsonHistory, JsonSession, WireFault};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
+pub struct ModelBody(pub(crate) ai_agent_sdk_core::provider_http::Feed);
+
+#[wasm_bindgen]
 pub struct RunHistoryHandle(JsonHistory);
 
 impl RunHistoryHandle {
@@ -109,6 +112,16 @@ impl AgentSessionEngine {
         self.0 = Some(session);
         self.1 = Some(history.shared());
         Ok(output)
+    }
+
+    #[wasm_bindgen(js_name = resumeText)]
+    pub fn resume_text(&mut self, index: u32, text: String, times: &[f64]) -> Result<String, JsError> {
+        self.with_journal(|session| session.resume_text(index, text, times))
+    }
+
+    #[wasm_bindgen(js_name = resumeBody)]
+    pub fn resume_body(&mut self, feed: &ModelBody, times: &[f64], bytes: Option<Vec<u8>>) -> Result<String, JsError> {
+        self.with_journal(|session| session.resume_body(&feed.0, bytes, times))
     }
 
     #[wasm_bindgen(js_name = resumeTurn)]

@@ -22,17 +22,20 @@ impl JsonSession {
             stream.request_batch()?;
         }
         if self.admitting() {
-            return self.resume_lifecycle(input, |value| value.encode());
+            return self.resume_lifecycle(input, publication::packet);
         }
         if input.observation.is_some() {
-            return self.apply_observation(input, |value| value.encode());
+            return self.apply_observation(input, publication::packet);
         }
-        match self.prepare_usage(input, |value| value.encode())? {
-            std::ops::ControlFlow::Break(result) => Ok(result),
-            std::ops::ControlFlow::Continue(input) => {
-                self.resume_run(input, |value| if short { value.encode_pull() } else { value.encode() })
-            }
+        let input = match self.prepare_usage(input, publication::packet)? {
+            std::ops::ControlFlow::Break(result) => return Ok(result),
+            std::ops::ControlFlow::Continue(input) => input,
+        };
+        if !short {
+            return self.resume_run(input, publication::packet);
         }
+        let quiet = self.active.as_ref().is_some_and(|active| active.stream.is_none());
+        self.resume_run(input, |value| value.encode_pull(quiet))
     }
 
     pub(super) fn apply_observation<T>(

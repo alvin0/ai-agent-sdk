@@ -55,6 +55,27 @@ pub(super) struct StreamDelivery {
     mode: super::deep::Mode,
     pub(super) surface: Surface,
     spans: RefCell<Spans>,
+    template: RefCell<Option<Template>>,
+}
+
+struct Template {
+    trace: SpanRef,
+    index: u32,
+    phase: super::TextPhase,
+    fixed: usize,
+}
+
+pub(super) struct Delta<'a> {
+    pub event: &'a Event,
+    pub stream: &'a StreamDelivery,
+    pub reserved: bool,
+}
+
+pub(super) fn string_bytes(text: &str) -> Result<usize, WireFault> {
+    if text.bytes().all(|c| c >= 32 && c != b'"' && c != b'\\') {
+        return Ok(text.len() + 2);
+    }
+    Ok(serde_json::to_string(text).map_err(WireFault::Output)?.len())
 }
 
 /// How much of the end of a run its consumer hears.
@@ -136,11 +157,62 @@ impl StreamDelivery {
         let trace = Trace::admit(trace_id, span_id, details.parent_span_id.take())?;
         Ok(Self {
             queue,
+            template: RefCell::default(),
             max_turns,
             mode,
             surface: details.surface,
             spans: RefCell::new(Spans::new(trace, model, details)),
         })
+    }
+
+    pub(super) fn remember(&self, event: &Event, bytes: usize) -> Result<(), WireFault> {
+        if let Event::TextDelta { index, phase, text } = event {
+            let fixed = bytes.saturating_sub(2 + string_bytes(text)?);
+            self.template.replace(Some(Template {
+                trace: self.spans.borrow().model_trace(),
+                index: *index,
+                phase: *phase,
+                fixed,
+            }));
+        }
+        Ok(())
+    }
+
+    pub(super) fn encode_event(&self, event: &Event) -> Result<String, WireFault> {
+        let frame = Frame::Core {
+            event,
+            trace: self.spans.borrow().model_trace(),
+        };
+        serde_json::to_string(&[frame]).map_err(WireFault::Output)
+    }
+
+    pub(super) fn delta<'a>(
+        &self,
+        batch: EventBatch<'a>,
+        end: TurnEnd<'_>,
+        facts: &Facts<'_>,
+    ) -> Result<Option<(&'a Event, bool)>, WireFault> {
+        let Some(Frame::Core { event, trace }) = text_frame(&self.spans.borrow(), batch, end, facts) else {
+            return Ok(None);
+        };
+        let Event::TextDelta { index, phase, text } = event else {
+            return Ok(None);
+        };
+        if text.contains(crate::js_json_utf16::MARKER) {
+            return Ok(None);
+        }
+        let template = self.template.borrow();
+        let reserved = if let Some(block) = template.as_ref()
+            && block.trace == trace
+            && block.index == *index
+            && block.phase == *phase
+        {
+            self.queue
+                .reserve_frame(block.fixed.saturating_add(string_bytes(text)?))?
+        } else {
+            false
+        };
+        Ok(Some((event, reserved)))
     }
 
     pub(super) fn request_batch(&self) -> Result<(), WireFault> {

@@ -72,7 +72,7 @@ impl<J: Js> Run<J> {
                     &j.array(&[j.undefined(), self.get("effect")?, self.port("direct")?])?,
                 )
             }
-            "pull" | "closeModel" => self.model_issue(kind == "pull"),
+            "closeModel" => self.model_issue(),
             _ => {
                 self.put("immediate", &j.boolean(true))?;
                 Ok(j.undefined())
@@ -82,16 +82,9 @@ impl<J: Js> Run<J> {
     fn heard(&self, _: Args<J>) -> JsResult<J> {
         self.receipt("listened", &[])
     }
-    fn model_issue(&self, pull: bool) -> JsResult<J> {
+    fn model_issue(&self) -> JsResult<J> {
         let j = self.js;
         let model = self.port("model")?;
-        // run-effect-capabilities.ts: model.pull / model.closeForFailure
-        if pull {
-            let method = j.get_static(&model, "pull")?;
-            return j
-                .invoke(&method, &model, &[self.get("id")?, self.opt("context", "modelWaitMs")?])
-                .or_else(|e| j.member_failure(&method, "model.pull", e));
-        }
         let method = j.get_static(&model, "closeForFailure")?;
         let message = self.argument("abortMessage")?;
         let ms = self.source("modelTeardownMs")?;

@@ -8,6 +8,9 @@ use napi::{
 use napi_derive::napi;
 
 #[napi]
+pub struct ModelBody(pub(crate) ai_agent_sdk_core::provider_http::Feed);
+
+#[napi]
 pub struct RunHistoryHandle(Option<JsonHistory>);
 
 impl RunHistoryHandle {
@@ -133,6 +136,17 @@ impl AgentSessionEngine {
         self.0 = Some(session);
         self.1 = Some(history.active()?.clone());
         Ok(output)
+    }
+
+    #[napi]
+    pub fn resume_text(&mut self, index: u32, text: String, times: Vec<f64>) -> Result<String> {
+        self.with_journal(|session| session.resume_text(index, text, &times))
+    }
+
+    #[napi]
+    pub fn resume_body(&mut self, feed: &ModelBody, times: Vec<f64>, bytes: Option<Unknown<'_>>) -> Result<String> {
+        let data = bytes.map(crate::js_glue::body_bytes).transpose()?;
+        self.with_journal(|session| session.resume_body(&feed.0, data, &times))
     }
 
     #[napi]

@@ -210,3 +210,22 @@ fn deferred_queue_recovers_individual_charges_in_reader_order() -> Result<(), Bo
     assert_eq!(next.admission.ok_or("missing bounded delivery")?.reads, [0, 1, 2]);
     Ok(())
 }
+
+#[test]
+fn a_reserved_frame_counts_until_acknowledged() -> Result<(), Box<dyn std::error::Error>> {
+    let queue = RunEvents::attached(2., 8.)?;
+    assert!(!queue.reserve_frame(9)?);
+    assert!(queue.reserve_frame(8)?);
+    assert!(!queue.reserve_frame(1)?);
+    let next = queue.publish_batch(&[1], (false, BatchMode::Buffered), Some(""))?;
+    let admission = next
+        .admission
+        .ok_or("unacknowledged frame should consume the byte budget")?;
+    assert_eq!(admission.prior, 1);
+    assert_eq!(admission.reads, vec![1]);
+    queue.request_batch()?;
+    assert!(queue.reserve_frame(7)?);
+    let next = queue.publish_batch(&[1], (false, BatchMode::Buffered), Some(""))?;
+    assert!(next.admission.is_none());
+    Ok(())
+}

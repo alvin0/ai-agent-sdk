@@ -11,6 +11,18 @@ pub struct ReadReceipt {
     wake_at: Option<f64>,
 }
 
+#[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]
+impl ReadReceipt {
+    pub(in crate::run_engine) fn completed(call_started_at: f64, opened_at: f64, now: f64) -> Self {
+        Self {
+            call_started_at,
+            opened_at,
+            last_read_at: Some(now),
+            wake_at: None,
+        }
+    }
+}
+
 pub(super) enum NextRead {
     Wait { delay_ms: f64 },
     TimeLimit { cause: Cause, limit_ms: u32 },

@@ -90,6 +90,7 @@ export interface SessionAbort {
   modelReport?: RunEffects['modelReport']
 }
 export interface SessionRunPort {
+  body?: import('./http-effects.ts').ConsumeBody
   start(input: SessionStart): Publication | Promise<Publication>
   resume(input: SessionResume): Publication | Promise<Publication>
   abort(input: SessionAbort): Publication | Promise<Publication>

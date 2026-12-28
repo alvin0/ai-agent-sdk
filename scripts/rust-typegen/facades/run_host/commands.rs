@@ -179,6 +179,7 @@ pub(super) fn emit(m: &mut Module) {
         m.line("}");
     }
     m.line("export interface SessionRunPort {");
+    m.line("  body?: import('./http-effects.ts').ConsumeBody");
     for method in methods {
         m.line(&method);
     }
@@ -239,28 +240,27 @@ impl Channel {
                 return;
             }
             Self::Session | Self::Turn => {
-                let (receive, waiting) = match self {
-                    Self::Session => ("decodeRunPublication(", "events !== undefined && awaitingBatch(events)"),
-                    _ => ("receive(() => ", "false"),
+                let receive = match self {
+                    Self::Session => "decodeRunPublication(",
+                    _ => "receive(() => ",
                 };
-                if command == "resume" {
-                    let read = match self {
-                        Self::Session => "decodeTurn(decodeRunPublication, ",
-                        _ => receive,
-                    };
-                    m.line("    resume: ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) =>");
-                    m.line(&format!(
-                        "      {read}engine.resumeTurn(0, id, encodeTurn(encodeReplies, first, ["
-                    ));
-                    m.line(&format!(
-                        "        rest, stamp.at, stamp.monotonicMs, stamp.work, meta, {waiting},"
-                    ));
-                    m.line("      ]))),");
-                } else {
+                if command != "resume" {
                     m.line(&format!(
                         "    abort: ({{ stamp, ...meta }}) => {receive}engine.resumeTurn("
                     ));
                     m.line("      1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta]))),");
+                } else if matches!(self, Self::Session) {
+                    m.line("    ...sessionReads(engine, events, decodeRunPublication,");
+                    m.line("      ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) =>");
+                    m.line("        decodeRunPublication(engine.resumeTurn(0, id, encodeTurn(encodeReplies, first, [");
+                    m.line("          rest, stamp.at, stamp.monotonicMs, stamp.work, meta,");
+                    m.line("          events !== undefined && awaitingBatch(events),");
+                    m.line("        ])))),");
+                } else {
+                    m.line("    resume: ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) =>");
+                    m.line("      receive(() => engine.resumeTurn(0, id, encodeTurn(encodeReplies, first, [");
+                    m.line("        rest, stamp.at, stamp.monotonicMs, stamp.work, meta, false,");
+                    m.line("      ]))),");
                 }
                 return;
             }
@@ -282,7 +282,7 @@ pub(super) fn channels(m: &mut Module) {
     );
     m.import("import", &["decodeRunPublication"], "./run-engine-history-packet.ts");
     m.import("import", &["awaitingBatch"], "./run-engine-stream.ts");
-    m.import("import", &["encodeTurn", "decodeTurn"], "./run-model-cursor.ts");
+    m.import("import", &["encodeTurn", "sessionReads"], "./run-session-receipts.ts");
     m.import("import", &["requireRustRuntime"], "../rust-runtime/index.ts");
     m.line("/** Takes a command of a batch that cannot be encoded because user code threw. */");
     m.line("export type Refuse = (member: number, error: unknown) => void");

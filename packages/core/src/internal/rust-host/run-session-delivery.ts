@@ -2,7 +2,7 @@ import type { SessionDelivery } from "./run-leases.ts"
 import type {
   Publication, RunEffects, SessionReceipt, SessionRunPort, SessionStart, TerminalPublication,
 } from "./run-commands.ts"
-import { submitSession } from "./run-session-receipts.ts"
+import { sessionWriter } from "./run-session-receipts.ts"
 import { leavePublication, nextSessionCommand } from "./run-publication.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import { executionHost } from "./run-engine-tools.ts"
@@ -42,7 +42,7 @@ export function performPublication(
 export function advanceRunSession(
   session: SessionRunPort, publication: Publication, effects: RunEffects,
 ): Publication | Promise<Publication> {
-  return submitSession(session, nextSessionCommand(publication, effects))
+  return sessionWriter(session)(nextSessionCommand(publication, effects))
 }
 
 /** The reader has received the delivery: the run ends, or its next work starts. */
@@ -58,6 +58,7 @@ function admitted(packet: Publication, host: SessionDelivery): TerminalPublicati
 }
 
 export async function deliverSession(host: SessionDelivery): Promise<TerminalPublication> {
+  const submit = sessionWriter(host.session)
   for (;;) {
     try {
       const packet: Publication = host.pending instanceof Promise ? await host.pending : host.pending
@@ -71,7 +72,7 @@ export async function deliverSession(host: SessionDelivery): Promise<TerminalPub
       const output = performPublication(packet, host.effects, host.publish)
       if (output === undefined) throw new Error("Standalone session unexpectedly parked")
       if ("response" in output) return output
-      host.pending = submitSession(host.session, output)
+      host.pending = submit(output)
     } catch (error) {
       // An exchange that breaks midway leaves the engine with an open run.
       host.pending = effectReceipt("recoverSession", host, error, executionHost)
@@ -87,5 +88,6 @@ export function driveRunSession(
   publish: (publication: Publication) => void,
   initial?: Publication,
 ): Promise<TerminalPublication> {
+  effects.attachRead?.(session.body)
   return deliverSession({ kind: "session", session, effects, publish, pending: initial ?? session.start(input) })
 }

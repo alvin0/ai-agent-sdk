@@ -2,12 +2,14 @@ import type { GenerateOptions } from "../../contract/index.ts"
 import type { ModelCallHandle } from "../../observation/report.ts"
 import type { StreamChunk } from "../../stream/index.ts"
 import type { AttemptUsageReport } from "../../observation/usage.ts"
-import { runModelCursor, type BodyChunks } from "./run-model-cursor.ts"
+import { runModelCursor } from "./run-model-cursor.ts"
+import type { BodyChunks } from "./run-session-receipts.ts"
 
 type TransportReceipt = { attempts: AttemptUsageReport[]; open: (object | null)[]; dispatched: boolean;
   declared: boolean; retry?: import("../../runtime/model-stream.ts").RuntimeAdapterRegistration["retryPolicy"] }
 type ReadReceipt = { callStartedAt: number; openedAt: number; lastReadAt?: number; wakeAt?: number }
 export type ModelCompletion = {
+  ready?: string
   kind: "model"; id: number; chunks: StreamChunk[] | BodyChunks; eof: boolean; wait?: ReadReceipt
 }
 export type ModelClosed = { kind: "modelClosed"; id: number; close:
@@ -63,6 +65,7 @@ type ReadTask = {
 }
 
 export interface ReadPort {
+  body?: import("./http-effects.ts").ConsumeBody
   stream?: OpenStream
   pullBatch?: number
   pullWindow?: Parameters<OpenStream["cursor"]["pull"]>[0]
@@ -73,8 +76,14 @@ export interface ReadPort {
 
 function completion(id: number, active: OpenStream, reply: NonNullable<ReadTask["reply"]>): ModelCompletion {
   const result: ModelCompletion = { kind: "model", id, chunks: reply.body ?? reply.chunks, eof: false }
+  if (reply.ready !== undefined) result.ready = reply.ready
   if (reply.wait) result.wait = { callStartedAt: active.publication.timing.started.monotonicMs, ...reply.wait }
   return result
+}
+
+function bodyGrant(port: ReadPort, active: OpenStream | undefined, id: number) {
+  if (active && port.body) return { consume: port.body, id, start: active.publication.timing.started.monotonicMs }
+  return undefined
 }
 
 // Rust grants each read. Only the iterator promise and its ordinary data receipt
@@ -83,7 +92,9 @@ export function bindRead(port: ReadPort) {
   port.pull = async (id, waitMs) => {
     const active = port.stream
     const window = port.pullWindow ?? port.pullBatch!
-    const reply = active && await active.cursor.pull(window, port.pullProgress!, undefined, waitMs)
+    const grant = bodyGrant(port, active, id)
+    const reply = active && await active.cursor.pull(window, port.pullProgress!, undefined, waitMs, grant)
+    if (grant) id = grant.id
     if (active && reply && !reply.eof && !reply.error && port.stream === active) {
       return completion(id, active, reply)
     }

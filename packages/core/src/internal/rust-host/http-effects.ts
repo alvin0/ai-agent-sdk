@@ -1,3 +1,5 @@
+import { bodyResponse } from "./freeze-packet.ts"
+
 // Delegate demand, IteratorClose and concurrent next()/return() ordering to
 // the host's async generator. The provider operation owns all stream policy.
 type Dispatch = { close(): unknown } | { source: AsyncIterable<unknown>; teardown: AbortController; label: string }
@@ -29,8 +31,11 @@ export function forwardHttpStream(
 }
 
 type Reader = ReadableStreamDefaultReader<Uint8Array>
-type Answer = string | number | undefined | [Reader, number]
-const body = { demand: 0, bytes: 1, end: 2, fail: 3, wake: 4 } as const
+export type ConsumeBody = (feed: object, bytes: Uint8Array | undefined, read: BodyRead, opened: number) => string
+export type BodyRead = { id: number; start: number; consume: ConsumeBody; wait?: { openedAt: number; wakeAt?: number } }
+type Feed = { free?(): void }
+type Answer = string | number | undefined | [Reader, number, Feed]
+const body = { demand: 0, bytes: 1, end: 2, fail: 3, wake: 4, resume: 5 } as const
 type Advance = (op: typeof body[keyof typeof body], value: unknown, now: number) => Answer
 const generatorNext = (async function* () {})().next
 const bodies = new WeakMap<object, { advanceBody: Advance }>()
@@ -49,13 +54,6 @@ function idleTimer(advance: Advance) {
   return { arm, close() { if (timer !== undefined) clearTimeout(timer) } }
 }
 
-async function readBody(reader: Reader, advance: Advance) {
-  let result
-  try { result = await reader.read() }
-  catch (error) { return advance(body.fail, error, performance.now()) }
-  return advance(result.done ? body.end : body.bytes, result.value, performance.now())
-}
-
 export function bodyPackets(source: AsyncIterator<unknown>) {
   const port = bodies.get(source)
   if (!port || source.next !== generatorNext) return
@@ -64,15 +62,32 @@ export function bodyPackets(source: AsyncIterator<unknown>) {
   const advance: Advance = (op, value, now) => send?.(op, value, now)
   const timer = idleTimer(advance)
   let reader: Reader
+  let feed: Feed | undefined
+
+  function step(read?: BodyRead, bytes?: Uint8Array) {
+    const wait = read?.wait
+    if (!send || !feed || !read || !wait || wait.wakeAt !== undefined) {
+      return advance(bytes === undefined ? body.demand : body.bytes, bytes, performance.now())
+    }
+    const reply = read.consume(feed, bytes, read, wait.openedAt)
+    if (!reply) return advance(body.resume, undefined, performance.now())
+    return bodyResponse(reply)
+  }
+  async function readBody(read?: BodyRead) {
+    let result
+    try { result = await reader.read() }
+    catch (error) { return advance(body.fail, error, performance.now()) }
+    return result.done ? advance(body.end, undefined, performance.now()) : step(read, result.value)
+  }
   return {
-    close() { send = undefined; timer.close() },
-    async read() {
-      let answer = advance(body.demand, undefined, performance.now())
+    close() { send = undefined; timer.close(); feed?.free?.(); feed = undefined },
+    async read(read?: BodyRead) {
+      let answer = step(read)
       for (;;) {
         if (typeof answer === "string" || answer === undefined) return answer
-        if (Array.isArray(answer)) [reader, answer] = answer
+        if (Array.isArray(answer)) [reader, answer, feed] = answer
         timer.arm(answer)
-        answer = await readBody(reader, advance)
+        answer = await readBody(read)
       }
     },
   }

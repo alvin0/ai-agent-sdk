@@ -95,3 +95,38 @@ it("rejects observation failures by identity and never reads the chunk again", a
   await expect(cursor.pull(3, 1)).rejects.toBe(reason)
   expect(reads).toBe(1)
 })
+
+it.each([false, true])("reads a user delta once before encoding it, extension %s", async extended => {
+  const { fixture, round, say } = await import("./upgrade-fixture")
+  const f = await fixture()
+  const reads: string[] = []
+  let count = 0
+  const delta = new Proxy({
+    type: "text-delta" as const, index: 0,
+    get text() { reads.push("getter"); return ++count === 1 ? "A" : "B" },
+    ...(extended ? { extra: 42 } : {}),
+  }, {
+    get(target, key, receiver) {
+      reads.push("get " + String(key))
+      return Reflect.get(target, key, receiver)
+    },
+    has(target, key) { reads.push("has " + String(key)); return Reflect.has(target, key) },
+    ownKeys(target) { reads.push("keys"); return Reflect.ownKeys(target) },
+    getOwnPropertyDescriptor(target, key) {
+      reads.push("desc " + String(key))
+      return Reflect.getOwnPropertyDescriptor(target, key)
+    },
+  })
+  f.model.stream = async function* (): ReturnType<typeof f.model.stream> {
+    yield { type: "block-start", index: 0, blockType: "text" }
+    yield { type: "text-delta", index: 0, text: "!" }
+    yield delta
+    yield* round([say("!A")])
+  }
+  await f.run()
+  expect(f.events.flatMap(event => event.type === "text-delta" ? [event.text] : [])).toEqual(["!", "A"])
+  expect(reads).toEqual([
+    "get then", "get then", "get type", "get then", "desc type", "keys", "desc type", "get type",
+    "desc index", "get index", "desc text", "get text", "getter", ...(extended ? ["desc extra", "get extra"] : []),
+  ])
+})

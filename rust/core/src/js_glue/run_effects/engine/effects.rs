@@ -20,6 +20,7 @@ impl<J: Js> Run<J> {
                 self.model_host(plan.model.as_ref())?,
                 sample,
                 super::publication::classifier(j)?,
+                j.boolean(!plan.measure),
             ],
         )
     }

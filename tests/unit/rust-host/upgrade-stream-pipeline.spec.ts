@@ -1,71 +1,16 @@
 import { expect, it, vi } from "vitest"
 import {
-  createAgentRuntime, type RuntimeAgentRunEvent, type RuntimeAgentSession,
+  createAgentRuntime, defineAgent, ModelRegistry, ToolCallId, type RuntimeAgentRunEvent, type RuntimeAgentSession,
+  type StreamChunk,
 } from "@alvin0/ai-agent-sdk-core"
 import { openAiPlugin } from "@alvin0/ai-agent-sdk-provider-openai"
 import { anthropicPlugin } from "@alvin0/ai-agent-sdk-provider-anthropic"
 import { geminiPlugin } from "@alvin0/ai-agent-sdk-provider-gemini"
+import { answer, round, say, Script, sleep, tool } from "./upgrade-fixture"
+import { frames, letters, protocols, text, type Protocol } from "./upgrade-stream-pipeline-fixture"
 
-const text = "Aé🦋"
-const letters = [...text]
 const tokens = { inputTokens: 3, outputTokens: 2, totalTokens: 5 }
 const encoder = new TextEncoder()
-const protocols = ["responses", "chat", "anthropic", "gemini"] as const
-type Protocol = typeof protocols[number]
-
-function responses() {
-  const item = { type: "message", id: "i", role: "assistant", status: "completed",
-    content: [{ type: "output_text", text, annotations: [] }] }
-  return [
-    { type: "response.output_item.added", output_index: 0, item: { type: "message", id: "i" } },
-    ...letters.map(delta => ({ type: "response.output_text.delta", item_id: "i", output_index: 0,
-      content_index: 0, delta })),
-    { type: "response.output_item.done", output_index: 0, item },
-    { type: "response.completed", response: { id: "r", status: "completed", output: [item],
-      usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } },
-  ]
-}
-
-function chat() {
-  return [
-    ...letters.map(content => ({ choices: [{ index: 0, delta: { content } }] })),
-    { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-    { choices: [], usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } },
-    "[DONE]",
-  ]
-}
-
-function anthropic() {
-  return [
-    { type: "message_start", message: { id: "i", role: "assistant", usage: { input_tokens: 3, output_tokens: 0 } } },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    ...letters.map(text => ({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } })),
-    { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 2 } },
-    { type: "message_stop" },
-  ]
-}
-
-function gemini() {
-  return [
-    { event_type: "step.start", index: 0, step: { type: "model_output" } },
-    ...letters.map(text => ({ event_type: "step.delta", index: 0, delta: { type: "text", text } })),
-    { event_type: "step.stop", index: 0 },
-    { event_type: "interaction.completed", interaction: { status: "completed",
-      usage: { total_input_tokens: 3, total_output_tokens: 2, total_tokens: 5 } } },
-  ]
-}
-
-function frames(protocol: Protocol) {
-  const events = { responses, chat, anthropic, gemini }[protocol]()
-  return events.map(value => {
-    if (typeof value === "string") return "data: [DONE]\r\n\r\n"
-    const type = "type" in value ? value.type : undefined
-    const name = "event_type" in value ? value.event_type : type
-    const header = name === undefined ? "" : `event: ${name}\r\n`
-    return `${header}data: ${JSON.stringify(value)}\r\n\r\n`
-  })
-}
 
 function fixture(protocol: Protocol) {
   const lines = frames(protocol)
@@ -285,4 +230,145 @@ it("cancels an outstanding read before a late body reply can reach the observer"
     settle({ done: true, value: undefined })
     await runtime.close()
   }
+})
+
+function scripted(script: Script) {
+  const registry = new ModelRegistry()
+  registry.registerAdapter(["p"], script)
+  return defineAgent({ id: "a", instructions: "Test", provider: "p", model: "gpt-6-luna", tools: [tool()] })
+    .createSession({ registry })
+}
+
+type Session = ReturnType<typeof scripted>
+type Event = Awaited<ReturnType<Session["stream"]>> extends AsyncIterable<infer E> ? E : never
+
+const pieces = ["é", "a\n", "🌱", '"b"', "e\u0301", "\u0000", "z"]
+function openText(): StreamChunk[] {
+  return [{ type: "block-start", index: 0, blockType: "text" },
+    ...pieces.map(text => ({ type: "text-delta" as const, index: 0, text })),
+    ...round([say(pieces.join(""))])]
+}
+
+function checkDeltas(events: Event[]) {
+  const deltas = events.filter(event => event.type === "text-delta")
+  const trace = deltas[0]!.trace
+  expect(Object.keys(trace).sort()).toEqual(["parentSpanId", "spanId", "traceId"])
+  expect(deltas).toStrictEqual(pieces.map(text => ({ type: "text-delta", index: 0, text, phase: "unknown", trace })))
+  expect(new Set(deltas).size).toBe(pieces.length)
+  expect(new Set(deltas.map(event => event.trace)).size).toBe(pieces.length)
+  expect(deltas.every(event => Object.isFrozen(event) && Object.isFrozen(event.trace))).toBe(true)
+}
+
+it("leaves all retained listener events and their individual frozen traces intact", async () => {
+  const session = scripted(new Script([openText()]))
+  const saved: Event[] = [], copies: Event[] = []
+  try {
+    await session.run("hi", { onEvent(event) { saved.push(event); copies.push(structuredClone(event)) } })
+    expect(saved).toStrictEqual(copies)
+    checkDeltas(saved)
+  } finally { await session.close() }
+})
+
+it("keeps an in-progress block independent of a listener installed after its first delta", async () => {
+  const script = new Script([openText()], true)
+  const session = scripted(script)
+  const options: { onEvent?: (event: Event) => void } = {}
+  const seen: Event[] = []
+  script.beforeChunk = chunk => {
+    if (chunk.type === "text-delta" && chunk.text === pieces[1]) options.onEvent = event => { seen.push(event) }
+  }
+  try {
+    expect((await session.run("hi", options)).text).toBe(pieces.join(""))
+    expect(options.onEvent).toBeDefined()
+    expect(seen).toEqual([])
+  } finally { await session.close() }
+})
+
+it("keeps all the deltas of a slow reader even when the model finishes first", async () => {
+  const session = scripted(new Script([openText()]))
+  const stream = session.stream("hi")
+  const saved: Event[] = []
+  try {
+    for await (const event of stream) {
+      saved.push(event)
+      if (event.type === "text-delta") await sleep(3)
+    }
+    expect((await stream.result).text).toBe(pieces.join(""))
+    checkDeltas(saved)
+  } finally { await session.close() }
+})
+
+it("preserves the indices and phases of two concurrently open blocks", async () => {
+  const chunks: StreamChunk[] = [
+    { type: "block-start", index: 0, blockType: "text" },
+    { type: "block-start", index: 1, blockType: "text" },
+  ]
+  for (const text of letters) {
+    chunks.push({ type: "text-delta", index: 0, text, phase: "commentary" })
+    chunks.push({ type: "text-delta", index: 1, text: text + "!", phase: "final-answer" })
+  }
+  const session = scripted(new Script([[...chunks, ...round([say(text, "commentary"),
+    say(letters.map(c => c + "!").join(""), "final-answer")])]]))
+  const seen: unknown[] = []
+  try {
+    await session.run("hi", { onEvent(event) {
+      if (event.type === "text-delta") seen.push([event.index, event.text, event.phase])
+    } })
+    expect(seen).toEqual(letters.flatMap(c => [[0, c, "commentary"], [1, c + "!", "final-answer"]]))
+  } finally { await session.close() }
+})
+
+it("delivers reasoning and assembles tool arguments without leaking argument deltas", async () => {
+  const script = new Script([[
+    { type: "block-start", index: 0, blockType: "reasoning" },
+    { type: "reasoning-delta", index: 0, text: "one", kind: "summary" },
+    { type: "reasoning-delta", index: 0, text: "two", kind: "summary" },
+    { type: "block-end", index: 0, block: { type: "reasoning", text: "onetwo", kind: "summary" } },
+    { type: "tool-call-delta", index: 1, id: ToolCallId("c"), name: "t", argumentsDelta: '{"q":' },
+    { type: "tool-call-delta", index: 1, id: ToolCallId("c"), argumentsDelta: '123}' },
+    { type: "finish", reason: { kind: "tool-calls" } },
+  ], answer()])
+  const session = scripted(script)
+  const seen: Event[] = []
+  try {
+    await session.run("hi", { onEvent(event) { seen.push(event) } })
+    expect(seen.flatMap(e => e.type === "reasoning-delta" ? [[e.index, e.text, e.reasoningKind]] : []))
+      .toEqual([[0, "one", "summary"], [0, "two", "summary"]])
+    expect(seen.map(event => event.type)).not.toContain("tool-call-delta")
+    expect(script.requests[1]?.messages.flatMap(message => message.content))
+      .toContainEqual(expect.objectContaining({ type: "tool-call", name: "t", id: "c", arguments: '{"q":123}' }))
+  } finally { await session.close() }
+})
+
+it("discards a body publication when abort closes the cursor between promise reactions", async () => {
+  const stop = new AbortController()
+  const lines = frames("responses").map(frame => encoder.encode(frame))
+  const seen: string[] = []
+  const fetch = async () => {
+    let index = 0
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await sleep(0)
+        if (index === lines.length) return controller.close()
+        controller.enqueue(lines[index++]!)
+        if (index === 4) {
+          await undefined
+          await undefined
+          stop.abort()
+        }
+      },
+    }, { highWaterMark: 0 })
+    return new Response(body, { headers: { "content-type": "text/event-stream" } })
+  }
+  const runtime = await createAgentRuntime({ providers: [openAiPlugin({ apiKey: "fixture", fetch })] })
+  try {
+    const agent = runtime.agent({ id: "a", instructions: "Test", model: { provider: "openai", id: "gpt-6-luna" } })
+    const session = agent.createSession({})
+    const pending = session.run("hi", { signal: stop.signal, onEvent(event) {
+      if (event.type === "assistant-delta") seen.push(event.text)
+    } })
+    await expect(pending).rejects.toThrow()
+    await session.close()
+    expect(seen).toEqual(["A", "é"])
+  } finally { await runtime.close() }
 })

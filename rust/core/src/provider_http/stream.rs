@@ -2,6 +2,69 @@
 //! translator, limits and attempt evidence for the lifetime of the exchange.
 use crate::io::bridge::{BridgeTask, Effect, Op, Step};
 use serde_json::Value;
+use std::{
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
+};
+
+/// The executor can cancel a suspended body independently of its current reader.
+pub struct Feed {
+    stream: Weak<RefCell<Option<Stream>>>,
+    sample: Rc<Cell<Option<f64>>>,
+}
+
+impl Feed {
+    pub(crate) fn new(stream: &Rc<RefCell<Option<Stream>>>, sample: &Rc<Cell<Option<f64>>>) -> Self {
+        Self {
+            stream: Rc::downgrade(stream),
+            sample: Rc::clone(sample),
+        }
+    }
+
+    pub(crate) fn advance(&self, bytes: Option<Vec<u8>>, now: f64) -> Packet {
+        let Some(owner) = self.stream.upgrade() else {
+            return Packet::External;
+        };
+        let Ok(mut slot) = owner.try_borrow_mut() else {
+            return Packet::External;
+        };
+        let Some(stream) = slot.as_mut() else {
+            return Packet::External;
+        };
+        self.sample.set(Some(now));
+        let response = if let Some(bytes) = bytes {
+            stream.bytes(Some(bytes), now)
+        } else {
+            stream.demand(None, now)
+        };
+        self.sample.set(None);
+        response
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Command {
+    Demand,
+    Bytes,
+    End,
+    Fail,
+    Wake,
+    Resume,
+}
+
+impl Command {
+    pub(crate) fn parse(code: Option<f64>) -> Option<Self> {
+        match code? {
+            0. => Some(Self::Demand),
+            1. => Some(Self::Bytes),
+            2. => Some(Self::End),
+            3. => Some(Self::Fail),
+            4. => Some(Self::Wake),
+            5. => Some(Self::Resume),
+            _ => None,
+        }
+    }
+}
 
 pub(crate) enum Packet {
     Read { body: u32, delay: Option<u32> },

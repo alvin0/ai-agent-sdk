@@ -2,6 +2,7 @@ mod call_config;
 mod lifecycle;
 mod programs;
 mod shared_history;
+pub(crate) use shared_history::ModelBody;
 mod shared_memory;
 mod team_catalog;
 

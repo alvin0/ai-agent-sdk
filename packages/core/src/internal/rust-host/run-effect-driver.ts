@@ -22,6 +22,10 @@ function performAll<E, T, C>(effects: readonly E[], perform: Perform<E, T, C>, c
     : effects.map(effect => perform(effect, context))
 }
 
+function immediate<T>(replies: Work<T>[]) {
+  return replies.length === 1 ? !(replies[0] instanceof Promise) : replies.every(reply => !(reply instanceof Promise))
+}
+
 /** Feed one issued batch back to the engine, preserving its order and interruption point. */
 export function applyEffects<Effect, Completion, Publication, Context = undefined>(
   signal: AbortSignal,
@@ -29,6 +33,7 @@ export function applyEffects<Effect, Completion, Publication, Context = undefine
   perform: Perform<Effect, Completion, Context>,
   apply: Receiver<Completion, Publication, Context>,
   context?: Context,
+  reactions?: Reactions<Effect, Completion, Publication, Context>,
 ): Publication | Promise<Publication> {
   if (signal.aborted) {
     const settled = perform.linger?.(effects)
@@ -36,37 +41,72 @@ export function applyEffects<Effect, Completion, Publication, Context = undefine
     return deliver(apply, undefined, context)
   }
   const replies = performAll(effects, perform, context)
-  if (replies.length === 1 ? !(replies[0] instanceof Promise) : replies.every(reply => !(reply instanceof Promise))) {
+  if (immediate(replies)) {
     const settled = signal.aborted ? perform.linger?.(effects, replies) : undefined
     if (settled) return settled.then(() => deliver(apply, null, context))
     return deliver(apply, signal.aborted ? null : replies as Completion[], context)
   }
-  return new Promise<Publication>((resolve, reject) => {
-    let waiting = true
-    const claim = () => {
-      if (!waiting) return false
-      waiting = false
-      signal.removeEventListener("abort", abort)
-      return true
-    }
-    const send = (completed?: Completion[]) => {
-      if (!claim()) return
-      try {
-        resolve(deliver(apply, signal.aborted ? null : completed, context))
-      } catch (error) {
-        reject(error)
-      }
-    }
-    const abort = () => {
-      const settled = perform.linger?.(effects, replies)
-      if (!settled) queueMicrotask(() => send())
-      else if (claim()) settled.then(() => resolve(deliver(apply, null, context))).catch(reject)
-    }
-    signal.addEventListener("abort", abort, { once: true })
-    const fail = (error: unknown) => { if (claim()) reject(error) }
+  const waiter = reactions ?? new Reactions<Effect, Completion, Publication, Context>()
+  return waiter.wait({ signal, effects, perform, apply, context, replies })
+}
+
+interface Batch<E, T, R, C> {
+  signal: AbortSignal
+  effects: readonly E[]
+  perform: Perform<E, T, C>
+  apply: Receiver<T, R, C>
+  context: C | undefined
+  replies: Work<T>[]
+}
+
+// A serial run reuses its promise handlers. An interrupted operation can still
+// settle later, so retire its handlers when the signal fires.
+export class Reactions<E, T, R, C> {
+  private current: Batch<E, T, R, C> | undefined
+  private resolve!: (value: Work<R>) => void
+  private reject!: (error: unknown) => void
+  private retired = false
+
+  wait(batch: Batch<E, T, R, C>): Promise<R> {
+    if (this.current || this.retired) return new Reactions<E, T, R, C>().wait(batch)
+    this.current = batch
+    return new Promise<R>(this.start)
+  }
+  private start = (resolve: (value: Work<R>) => void, reject: (error: unknown) => void) => {
+    this.resolve = resolve
+    this.reject = reject
+    const { signal, replies } = this.current!
+    signal.addEventListener("abort", this.abort, { once: true })
     const first = replies[0]
-    if (replies.length === 1 && first instanceof Promise) void first.then(reply => send([reply]), fail)
-    else void Promise.all(replies).then(send, fail)
-    if (signal.aborted) abort()
-  })
+    if (replies.length === 1 && first instanceof Promise) void first.then(this.one, this.fail)
+    else void Promise.all(replies).then(this.send, this.fail)
+    if (signal.aborted) this.abort()
+  }
+  private claim() {
+    const batch = this.current
+    if (!batch) return
+    this.current = undefined
+    batch.signal.removeEventListener("abort", this.abort)
+    return batch
+  }
+  private one = (reply: T) => this.send([reply])
+  private send = (completed?: T[]) => {
+    const batch = this.claim()
+    if (!batch) return
+    const { resolve, reject } = this
+    try {
+      resolve(deliver(batch.apply, batch.signal.aborted ? null : completed, batch.context))
+    } catch (error) { reject(error) }
+  }
+  private fail = (error: unknown) => { if (this.claim()) this.reject(error) }
+  private abort = () => {
+    const batch = this.current
+    if (!batch) return
+    this.retired = true
+    const settled = batch.perform.linger?.(batch.effects, batch.replies)
+    if (!settled) queueMicrotask(this.send)
+    else if (this.claim()) {
+      settled.then(() => this.resolve(deliver(batch.apply, null, batch.context))).catch(this.reject)
+    }
+  }
 }

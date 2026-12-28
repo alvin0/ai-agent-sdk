@@ -5,6 +5,7 @@ mod programs;
 mod team_catalog;
 pub use call_config::{call_config_projection, transport_attempt};
 mod shared_history;
+pub(crate) use shared_history::ModelBody;
 pub use shared_history::history_admission;
 mod shared_memory;
 

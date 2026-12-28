@@ -209,16 +209,16 @@ impl JsonSession {
     }
 
     pub fn start(&mut self, input: &str) -> Result<String, WireFault> {
-        self.start_run(decode(input)?, None, |value| value.encode())
+        self.start_run(decode(input)?, None, publication::packet)
     }
 
     pub fn start_attached(&mut self, input: &str, max_events: f64, max_bytes: f64) -> Result<String, WireFault> {
         let queue = RunEvents::attached(max_events, max_bytes).map_err(WireFault::Run)?;
-        self.start_run(decode(input)?, Some(queue), |value| value.encode())
+        self.start_run(decode(input)?, Some(queue), publication::packet)
     }
 
     pub fn start_stream(&mut self, input: &str, queue: &RunEvents) -> Result<String, WireFault> {
-        self.start_run(decode(input)?, Some(queue.clone()), |value| value.encode())
+        self.start_run(decode(input)?, Some(queue.clone()), publication::packet)
     }
 
     fn start_run<T>(

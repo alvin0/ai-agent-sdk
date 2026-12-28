@@ -2,7 +2,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TextPhase {
     Commentary,

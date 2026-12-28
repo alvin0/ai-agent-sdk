@@ -3,7 +3,7 @@ import { LifecycleHookStop } from "./agent-hook-stop.ts"
 import { AgentRunError } from "../../agent/accounting/error.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 import type { Publication, RunEffects, SessionReceipt } from "./run-commands.ts"
-import { deliverObservation, deliverEstimate } from "./run-session-receipts.ts"
+import { completeBatch, deliverObservation, deliverEstimate } from "./run-session-receipts.ts"
 import { applyEffects } from "./run-effect-driver.ts"
 import type { Completion, Effect } from "./run-protocol.ts"
 
@@ -23,6 +23,11 @@ function bindPublication(publication: Batch, effects: RunEffects): void {
   for (const handle of publication.forgetSpans) effects.observer?.forgetSpan(handle)
 }
 
+function resumePublication(effects: RunEffects, packet: Publication, classify: RunEffects["publicationScope"]) {
+  return effects.resume<SessionReceipt>(packet.step.effects,
+    replies => completeBatch.call(effects, packet, replies, classify), packet)
+}
+
 export function nextSessionCommand(publication: Batch, effects: RunEffects): SessionReceipt | Promise<SessionReceipt> {
   const action = publication.dispatch
   if (action === undefined) {
@@ -30,7 +35,8 @@ export function nextSessionCommand(publication: Batch, effects: RunEffects): Ses
     // live, member-before-argument path and its original exception precedence.
     return effectReceipt("publication",
       { publication, effects,
-        host: { AgentRunError, LifecycleHookStop, deliverObservation, deliverEstimate, diagnosticErrorCode } })
+        host: { AgentRunError, LifecycleHookStop, deliverObservation, deliverEstimate, diagnosticErrorCode,
+          resumePublication } })
   }
   bindPublication(publication, effects)
   if (action === "observe") return deliverObservation(publication.observations!, effects)
@@ -42,5 +48,5 @@ export function nextSessionCommand(publication: Batch, effects: RunEffects): Ses
   }
   const perform = action === "capability" ? effects.issueCapability : effects.perform
   return applyEffects<Effect, Completion, SessionReceipt, Publication>(effects.signal, publication.step.effects,
-    perform, effects, publication)
+    perform, effects, publication, effects.reactions)
 }

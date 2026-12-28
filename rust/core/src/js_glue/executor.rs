@@ -33,7 +33,7 @@ pub(super) struct Running<J: Js> {
     wire: Option<(J::Value, J::Value)>,
     retry: Option<(super::composition::RetryJob<J>, J::Value)>,
     channel: Option<Rc<super::promise::Channel<J>>>,
-    owned: RefCell<Option<crate::provider_http::stream::Stream>>,
+    owned: Rc<RefCell<Option<crate::provider_http::stream::Stream>>>,
     provider: Option<super::provider::Operation<J>>,
     outlet: Option<setup::Outlet<J>>,
     host: J::Value,

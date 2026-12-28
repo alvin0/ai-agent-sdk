@@ -1,6 +1,6 @@
 //! Publish in order. In particular a model EOF outranks a sequence drain,
 //! and interrupted model metadata is ready before taking the observation lease.
-use super::{Args, Js, JsResult, Run};
+use super::{Js, JsResult, Run};
 use crate::js_glue::callback::member;
 use crate::{
     js_glue::{iterable, session::flow::failure},
@@ -60,9 +60,7 @@ impl<J: Js> Run<J> {
         if !j.is_undefined(&get("providerScope")?) {
             member(j, &effects, "beginObservationScope")?(&[get("providerScope")?])?;
         }
-        let resume = j.get_static(&effects, "resume")?;
-        let work = j.get_static(&get("step")?, "effects")?;
-        j.invoke(&resume, &effects, &[work, bind_pair!(self, publication_reply)?, packet])
+        self.host("resumePublication", &[effects, packet, classifier(j)?])
     }
     fn forget_span(j: J, effects: &J::Value, handle: J::Value) -> JsResult<J, ()> {
         let observer = j.get_static(effects, "observer")?;
@@ -70,71 +68,6 @@ impl<J: Js> Run<J> {
             j.call_static(&observer, "forgetSpan", &[handle])?;
         }
         Ok(())
-    }
-    fn next_scope(j: J, scope: &'static str, reply: &J::Value) -> JsResult<J, &'static str> {
-        if scope == "model" {
-            return Ok(scope);
-        }
-        let kind = |name| -> JsResult<J, bool> { Ok(j.equal(&j.get_static(reply, "kind")?, &j.string(name))) };
-        let closed = kind("modelClosed")?;
-        let eof = !closed && kind("model")? && j.truthy(&j.get_static(reply, "eof")?);
-        let drain = scope == "sequence";
-        let maintenance = !closed && !eof && !drain && kind("maintenanceComplete")?;
-        let failed = !closed && !eof && !drain && !maintenance && kind("failure")?;
-        Ok(receipt_scope([false, drain, closed, eof, maintenance, failed]))
-    }
-    fn publication_reply(&self, [replies, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        let effects = self.get("effects")?;
-        let stamp = j.call_static(&effects, "stamp", &[])?;
-        if j.nullish(&replies) {
-            let metadata = j.call_static(&effects, "interruptedModel", std::slice::from_ref(&stamp))?;
-            self.put("stamp", &stamp)?;
-            self.put("performed", &j.boolean(!j.is_undefined(&replies)))?;
-            return self.resume(metadata, Self::publication_abort);
-        }
-        let mut scope = "retain";
-        iterable::for_each(j, &replies, |reply| {
-            scope = Self::next_scope(j, scope, &reply)?;
-            Ok(())
-        })?;
-        let mut input = vec![
-            ("replies", replies),
-            ("stamp", stamp),
-            ("background", j.call_static(&effects, "takeBackground", &[])?),
-        ];
-        if scope != "retain" {
-            input.push((
-                "providerSequence",
-                j.call_static(&effects, "takeObservationReceipt", &[])?,
-            ));
-        }
-        if scope == "model" {
-            for key in ["modelReport", "modelTiming", "accountingStop"] {
-                input.push((key, j.get_static(&effects, key)?));
-            }
-        }
-        j.record_static(&[("kind", j.string("resume")), ("input", j.record_static(&input)?)])
-    }
-    fn publication_abort(&self, [metadata, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        let effects = self.get("effects")?;
-        let input = j.record_static(&[("stamp", self.get("stamp")?)])?;
-        j.spread(&input, metadata)?;
-        let sequence = j.call_static(&effects, "takeObservationReceipt", &[])?;
-        j.extend(&input, &[("providerSequence", sequence)])?;
-        let mark = j.get_static(&effects, "markModelDispatchAbort")?;
-        let work = j.get_static(&self.field("publication", "step")?, "effects")?;
-        if j.truthy(&j.invoke(&mark, &effects, &[work])?) {
-            j.extend(&input, &[("beforeModelDispatch", j.boolean(true))])?;
-        }
-        if j.truthy(&self.get("performed")?) {
-            j.extend(&input, &[("performed", j.boolean(true))])?;
-        }
-        if j.truthy(&j.get_static(&j.get_static(&effects, "marks")?, "threw")?) {
-            j.extend(&input, &[("threw", j.boolean(true))])?;
-        }
-        j.record_static(&[("kind", j.string("abort")), ("input", input)])
     }
 }
 

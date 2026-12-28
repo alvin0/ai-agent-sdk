@@ -1,31 +1,9 @@
 use super::{Js, JsResult, Running, setup::Outlet};
 use crate::{
     js_glue::host_effects::body::Body,
-    provider_http::stream::{Packet, encode_chunk},
+    provider_http::stream::{Command, Packet, encode_chunk},
 };
 use std::rc::Rc;
-
-#[derive(Clone, Copy, PartialEq)]
-enum Command {
-    Demand,
-    Bytes,
-    End,
-    Fail,
-    Wake,
-}
-
-impl Command {
-    fn parse(code: Option<f64>) -> Option<Self> {
-        match code? {
-            0. => Some(Self::Demand),
-            1. => Some(Self::Bytes),
-            2. => Some(Self::End),
-            3. => Some(Self::Fail),
-            4. => Some(Self::Wake),
-            _ => None,
-        }
-    }
-}
 
 impl<J: Js> Running<J> {
     pub(in crate::js_glue) fn bind_stream(self: &Rc<Self>, source: &J::Value) -> JsResult<J, ()> {
@@ -52,6 +30,10 @@ impl<J: Js> Running<J> {
             return Ok(js.undefined());
         };
         if self.disposed.get() || out.signal.borrow().is_some() {
+            return Ok(js.undefined());
+        }
+        if op == Command::Resume {
+            self.wake()?;
             return Ok(js.undefined());
         }
         let error = if op == Command::Fail {
@@ -88,7 +70,7 @@ impl<J: Js> Running<J> {
         };
         port.sample.set(None);
         drop(owned);
-        self.reply_packet(out, response)
+        self.reply_packet(out, port, response)
     }
 
     pub(super) fn reading_body(&self) -> bool {
@@ -119,7 +101,12 @@ impl<J: Js> Running<J> {
         Ok(id.filter(|id| self.pending_emits.borrow_mut().remove(id)))
     }
 
-    fn reply_packet(&self, out: &Outlet<J>, response: Packet) -> JsResult<J> {
+    fn reply_packet(
+        &self,
+        out: &Outlet<J>,
+        port: &crate::js_glue::provider::Operation<J>,
+        response: Packet,
+    ) -> JsResult<J> {
         let js = self.js;
         match response {
             Packet::Read { body, delay } => {
@@ -131,7 +118,8 @@ impl<J: Js> Running<J> {
                 let Some(Body::Stream(reader)) = bodies.get(&body) else {
                     return Err(js.error("Error", "Missing provider reader"));
                 };
-                js.array(&[reader.reader.clone(), wait])
+                let feed = js.model_body(crate::provider_http::Feed::new(&self.owned, &port.sample))?;
+                js.array(&[reader.reader.clone(), wait, feed])
             }
             Packet::Chunk(chunk) => Ok(js.string(&crate::js_json_utf16::decode(encode_chunk(&chunk)))),
             Packet::External => {

@@ -1,5 +1,5 @@
 import type { HandoffReceipt } from "./run-engine-stream.ts"
-import { freezePacket, restoreFields } from "./freeze-packet.ts"
+import { freezePacket, isPrepared, restoreFields } from "./freeze-packet.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
 
 type Item = IteratorResult<AgentRunEvent, unknown>
@@ -22,21 +22,24 @@ const end = (): Item => ({ done: true, value: undefined })
 
 /** Run one operation at a time, in the order of the calls. */
 function serialWork() {
-  const queue = { pending: undefined as Promise<unknown> | undefined, schedule }
-  function track(operation: Work): Promise<Item> {
-    if (!(operation instanceof Promise)) return Promise.resolve(operation)
-    queue.pending = operation
-    const release = () => { if (queue.pending === operation) queue.pending = undefined }
-    void operation.then(release, release)
-    return operation
-  }
-  function schedule(operation: () => Work): Promise<Item> {
-    if (queue.pending !== undefined) return track(queue.pending.then(operation, operation))
+  const queue = { pending: undefined as Promise<Item> | undefined, begin, release, schedule }
+  function begin(operation: () => Work): Work {
     try {
-      return track(operation())
+      const result = queue.pending ? queue.pending.then(operation, operation) : operation()
+      if (result instanceof Promise) queue.pending = result
+      return result
     } catch (error) {
       return Promise.reject(error)
     }
+  }
+  function release(operation: Work) {
+    if (queue.pending === operation) queue.pending = undefined
+  }
+  function schedule(operation: () => Work) {
+    const pending = Promise.resolve(begin(operation))
+    const done = () => release(pending)
+    void pending.then(done, done)
+    return pending
   }
   return queue
 }
@@ -70,8 +73,10 @@ function eventReader(port: DeliveryPort) {
       return port.finish().then(end)
     }
     batch = typeof packet === "string" ? JSON.parse(packet) as AgentRunEvent[] : packet
-    for (const item of batch) restoreFields(item)
-    freezePacket(batch)
+    if (!isPrepared(batch)) {
+      for (const item of batch) restoreFields(item)
+      freezePacket(batch)
+    }
     index = 0
     return next()
   }
@@ -118,7 +123,13 @@ export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<Agen
       // Buffered events need no scheduling closure. Never overtake a
       // pending read, return or throw, even after a batch becomes visible.
       const value = work.pending === undefined ? reader.buffered() : undefined
-      const item: Item = value === undefined ? await work.schedule(pull) : { done: false, value }
+      let item: Item
+      if (value === undefined) {
+        // next already waits for this operation. Release it in the same reaction.
+        const pending = work.begin(pull)
+        try { item = await pending }
+        finally { work.release(pending) }
+      } else item = { done: false, value }
       const handoff = port.handoff
       if (handoff && !item.done) {
         receipt?.sent(item.value.type)

@@ -26,6 +26,8 @@ export interface EngineSession extends SessionData, ProgramBinding {
   startAttached(input: string, events: number, bytes: number): string
   startStream(input: string, events: RunEventsHandle): string
   resumeTurn(kind: number, id: number, data: string): string
+  resumeBody(feed: object, times: number[], bytes?: Uint8Array): string
+  resumeText(index: number, text: string, times: number[]): string
 }
 export interface SessionData extends SessionMemoryPort, SessionHistoryPort, CompactionPort {
   endLifecycle?(input: string): string

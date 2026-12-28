@@ -19,7 +19,7 @@ mod scope;
 mod task;
 
 use ai_agent_sdk_core::js_glue::{Js, JsResult, SharedKey, Type};
-pub(super) use bytes::{inspect_f64_packet, push_sse_chunk};
+pub(super) use bytes::{body_bytes, inspect_f64_packet, push_sse_chunk};
 use napi::{
     JsValue,
     bindgen_prelude::{Error, Uint8ArraySlice, Unknown},
@@ -58,16 +58,16 @@ impl Js for Node {
     type Callback = scope::Scoped;
     type Value = Value;
     type Error = JsError;
-
+    fn model_body(self, feed: ai_agent_sdk_core::provider_http::Feed) -> JsResult<Self> {
+        bytes::body(self, feed)
+    }
     fn global(self) -> JsResult<Self> {
         self.root(self.env().get_global()?.to_unknown())
     }
-
     fn nested<T>(self, work: impl FnOnce() -> T) -> T {
         let (_, _frame) = Self::enter(self.0);
         work()
     }
-
     fn undefined(self) -> Value {
         Value::Undefined
     }
@@ -83,7 +83,6 @@ impl Js for Node {
     fn string(self, value: &str) -> Value {
         Value::Text(Rc::from(value))
     }
-
     fn freeze_object(self, value: Value) -> JsResult<Self> {
         if matches!(self.type_of(&value), Type::Object | Type::Function) {
             let raw = self.raw(&value)?;

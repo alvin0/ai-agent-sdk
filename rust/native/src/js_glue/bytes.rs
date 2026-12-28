@@ -38,6 +38,19 @@ pub(crate) fn inspect_f64_packet(
     js.return_to_js(frame, run())
 }
 
+pub(super) fn body(js: Node, feed: ai_agent_sdk_core::provider_http::Feed) -> JsResult<Node> {
+    use napi::bindgen_prelude::JavaScriptClassExt;
+    let env = js.env();
+    js.root(crate::run_engine::ModelBody(feed).into_instance(&env)?.to_unknown())
+}
+
+pub(crate) fn body_bytes(source: Unknown<'_>) -> napi::Result<Vec<u8>> {
+    let (js, _frame) = Node::enter(source.value().env);
+    js.root(source)
+        .and_then(|value| js.copy_effect_bytes(&value))
+        .map_err(|_| napi::Error::from_reason("Invalid body bytes"))
+}
+
 enum TypedCopy {
     Bytes,
     Float64,

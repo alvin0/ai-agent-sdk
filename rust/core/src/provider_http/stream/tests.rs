@@ -170,3 +170,52 @@ fn emits_integral_chat_indices() {
         "text-delta\n{\"type\":\"text-delta\",\"index\":0}"
     );
 }
+
+#[test]
+fn a_body_read_and_an_adapter_share_the_published_block() -> Result<(), Error> {
+    use crate::run_engine::JsonSession;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    let mut task = responses()?;
+    let mut chunks = Vec::new();
+    let first = opening(&mut task, &mut chunks)?;
+    let mut stream = Stream::new(task);
+    assert!(matches!(stream.demand(Some(first), 1.), Packet::Read { .. }));
+    let owner = Rc::new(RefCell::new(Some(stream)));
+    let feed = super::Feed::new(&owner, &Rc::new(Cell::new(None)));
+    let mut session = JsonSession::new(
+        &json!({
+            "provider":"offline","model":"gpt-6-luna","maxParallel":1,"tools":[],"modelLimits":{"deadlines":{}}
+        })
+        .to_string(),
+    )?;
+    let input = json!({
+        "runId":"test","traceId":"1234567890abcdef1234567890abcdef","spanId":"1234567890abcdef",
+        "stamp":{"at":"2026-12-28T00:00:00.000Z","monotonicMs":1}
+    });
+    session.start_attached(&input.to_string(), 100., 1_000_000.)?;
+    let id = u32::try_from(chunks.len())?;
+    let mut packet = String::new();
+    for (n, chunk) in chunks.into_iter().enumerate() {
+        let ordinal = u32::try_from(n)?;
+        if let Some(text) = chunk.get("text").and_then(Value::as_str) {
+            packet = session.resume_text(0, text.to_owned(), &[f64::from(ordinal), 1., 2., 2.])?;
+        } else {
+            let wait = json!({"callStartedAt":1, "openedAt":2, "lastReadAt":2});
+            let reply = json!({"kind":"model", "chunks":[chunk], "eof":false, "wait":wait});
+            let receipt = json!([reply, [], "2026-12-28T00:00:00.000Z", 2, null, {}, true]);
+            packet = session.advance_turn(0, ordinal, &receipt.to_string())?;
+        }
+    }
+    assert!(packet.starts_with('^') && packet.contains(r#""text":"A""#));
+    let data = frame(json!({"type":"response.output_text.delta","output_index":0,
+        "content_index":0,"item_id":"i","delta":"é\n\"𐐀"}));
+    let times = [f64::from(id), 1., 3., 4., 1.];
+    assert!(session.resume_body(&feed, None, &[0., 1., 3., 4., 1.]).is_err());
+    let repeat = session.resume_body(&feed, Some(data), &times)?;
+    assert_eq!(repeat, format!("+{},600000\né\n\"𐐀", id + 1));
+    Ok(())
+}

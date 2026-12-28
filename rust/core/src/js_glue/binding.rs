@@ -17,7 +17,7 @@ pub trait Js: Copy + 'static {
     type Value: Clone + 'static;
     type Error: 'static;
     type Callback: 'static;
-
+    fn model_body(self, feed: crate::provider_http::Feed) -> JsResult<Self>;
     fn member_diagnostic(self, install: Option<Self::Value>) -> Option<Self::Value>;
     fn call_labeled(self, target: &Self::Value, (key, label): Member, args: &[Self::Value]) -> JsResult<Self> {
         let method = self.get_static(target, key)?;

@@ -60,6 +60,7 @@ impl<'a> Publication<'a> {
             snapshot: None,
             turn_outcome: None,
             events: None,
+            delta: None,
             body: None,
             admission: None,
             events_ready: false,

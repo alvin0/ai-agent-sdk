@@ -61,6 +61,16 @@ impl Js for Web {
     type Error = JsValue;
     type Callback = Closure<Callback>;
 
+    fn model_body(self, feed: ai_agent_sdk_core::provider_http::Feed) -> JsResult<Self> {
+        #[cfg(feature = "sdk-runtime")]
+        return Ok(JsValue::from(crate::run_engine::ModelBody(feed)).into());
+        #[cfg(not(feature = "sdk-runtime"))]
+        {
+            drop(feed);
+            Ok(self.undefined())
+        }
+    }
+
     fn member_diagnostic(self, install: Option<Value>) -> Option<Value> {
         DIAGNOSTIC.with(|slot| match install {
             Some(value) => slot.replace(Some(value)),

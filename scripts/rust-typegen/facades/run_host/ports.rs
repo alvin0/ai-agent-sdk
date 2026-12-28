@@ -39,6 +39,8 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
             "startAttached",
             "startStream",
             "resumeTurn",
+            "resumeBody",
+            "resumeText",
         ],
     ),
     (
@@ -169,6 +171,9 @@ fn js_type(source: &str) -> &'static str {
         "Option<String>" => "string | null | undefined",
         "u32" | "f64" => "number",
         "bool" => "boolean",
+        "ModelBody" => "object",
+        "Unknown<'_>" | "Vec<u8>" => "Uint8Array",
+        "Vec<f64>" | "[f64]" => "number[]",
         "()" => "void",
         "TeamMemberSession" => "SessionData",
         "RunEventsHandle" => "RunEventsHandle",
