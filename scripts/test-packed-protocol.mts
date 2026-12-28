@@ -124,7 +124,7 @@ function testStrictLocal(standards: string, addon: string): void {
   const native = prepareConsumer('native', 'standards', [coreTarball, protocolTarball, addon])
   assertFixture(nodeEvidence(process.execPath, native), 'Node native', 'native')
   assertFixture(nodeEvidence('bun', native), 'Bun native', 'native')
-  const withoutWasm = ['--no-experimental-require-module']
+  const withoutWasm = ['--no-expose-wasm']
   assert.throws(() => nodeEvidence(process.execPath, standards, withoutWasm),
     error => error instanceof Error
       && /ModelError\]?: /.test(error.message)
