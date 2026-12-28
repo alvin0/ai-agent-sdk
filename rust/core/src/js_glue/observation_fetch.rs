@@ -15,7 +15,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResul
     let at = |index: &'static str| js.get_static(&inputs, index);
     match action.as_str() {
         "resolveOptions" => resolve_options(js, &hooks, &at("0")?),
-        "sendBatch" => send_batch(js, hooks, [at("0")?, at("1")?, at("2")?]),
         "exporterId" => exporter_id(js, &hooks, &at("0")?),
         "exportBatch" => {
             let (options, batch, signal) = (at("0")?, at("1")?, at("2")?);
@@ -151,13 +150,6 @@ fn exporter_id<J: Js>(js: J, hooks: &J::Value, options: &J::Value) -> JsResult<J
     let id = if js.nullish(&id) { js.string("fetch") } else { id };
     runtime_policy(js, hooks, ("fetch.id", id.clone()), &[])?;
     Ok(id)
-}
-
-/// Sends one batch through the Rust retry task; each attempt is one guarded POST.
-fn send_batch<J: Js>(js: J, hooks: J::Value, values: [J::Value; 3]) -> JsResult<J> {
-    promise(js, move |scope| async move {
-        freeze(js, scope.wait_result(start_send(js, hooks, values)).await?)
-    })
 }
 
 /// The admitted send's frozen task result, or the frozen refusal.

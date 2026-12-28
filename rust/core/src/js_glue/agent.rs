@@ -56,7 +56,6 @@ mod team_wait;
 mod team_wake;
 mod team_wake_state;
 mod team_work;
-mod team_worker_session;
 mod team_write_scopes;
 mod terminal_answer;
 mod tool_call_host;
@@ -157,7 +156,6 @@ fn team_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> J
         "teamWake" => team_wake::run(js, args, hooks),
         "teamWriteScopes" => team_write_scopes::dispatch(js, args, hooks),
         "teamWork" => team_work::dispatch(js, args, hooks),
-        "teamWorkerSession" => team_worker_session::dispatch(js, args, hooks),
         "teamSupport" => team_support::dispatch(js, args, hooks),
         "teamHelpers" => team_helpers::dispatch(js, args, hooks),
         _ => Err(js.error("TypeError", "Unknown Core agent JavaScript bridge method")),

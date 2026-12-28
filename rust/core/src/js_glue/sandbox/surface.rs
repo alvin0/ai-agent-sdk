@@ -1,7 +1,7 @@
 //! Universal sandbox facades: approval tokens, policy resolution and the
 //! in-process path fence. Policy decisions stay in the portable dispatcher,
 //! reached through the package's `call` hook.
-use super::{Js, JsResult, freeze, promise};
+use super::{Js, JsResult, promise};
 use crate::js_glue::{Type, callback::bind_callback};
 
 struct Surface<J: Js> {
@@ -17,7 +17,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: J::Va
         "isApproval" => at("0").and_then(|value| surface.is_approval(&value).map(|known| js.boolean(known))),
         "approvalSpent" => at("0").and_then(|value| surface.spent(&value)),
         "requireApproval" => (|| surface.require(at("0")?, at("1")?))(),
-        "resolvePolicy" => (|| surface.resolve(&at("0")?, &at("1")?))(),
         "narrowPolicy" => (|| surface.narrow(at("0")?, at("1")?))(),
         "confiningPolicy" => at("0").and_then(|policy| {
             let confined = surface.hook("isConfinedMode", &[js.get(&policy, "mode")?])?;
@@ -139,74 +138,6 @@ impl<J: Js> Surface<J> {
             js.set(&token, "spent", &js.boolean(true))?;
         }
         Ok(approval)
-    }
-
-    fn mode_input(&self, value: J::Value) -> JsResult<J> {
-        self.hook("modeInput", &[value])
-    }
-
-    fn entries(&self, entries: J::Value) -> JsResult<J> {
-        let js = self.js;
-        if js.nullish(&entries) {
-            return Ok(js.undefined());
-        }
-        let copy = js.function(move |[entry, _, _]| {
-            js.record(&[("path", js.get(&entry, "path")?), ("access", js.get(&entry, "access")?)])
-        })?;
-        js.call(&entries, "map", &[copy])
-    }
-
-    fn resolve(&self, request: &J::Value, defaults: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let approval = js.get(request, "approval")?;
-        let approval = if js.is_undefined(&approval) {
-            approval
-        } else {
-            self.require(approval, js.undefined())?
-        };
-        let approved_network = if js.is_undefined(&approval) {
-            js.undefined()
-        } else {
-            js.get(&approval, "network")?
-        };
-        let network = |source: &J::Value| -> JsResult<J> {
-            if js.nullish(&approved_network) {
-                self.mode_input(js.get(source, "network")?)
-            } else {
-                Ok(js.undefined())
-            }
-        };
-        let session_mode = self.mode_input(js.get(request, "sessionMode")?)?;
-        let input = js.record(&[
-            ("sessionMode", session_mode.clone()),
-            ("mode", self.mode_input(js.get(request, "mode")?)?),
-            ("cwd", js.get(request, "cwd")?),
-            ("entries", self.entries(js.get(request, "entries")?)?),
-            ("network", network(request)?),
-            ("sessionId", js.get(request, "sessionId")?),
-        ])?;
-        let mode = if js.nullish(&session_mode) {
-            self.mode_input(js.get(defaults, "mode")?)?
-        } else {
-            js.undefined()
-        };
-        let config = js.record(&[
-            ("mode", mode),
-            ("workspaceRoot", js.get(defaults, "workspaceRoot")?),
-            ("entries", self.entries(js.get(defaults, "entries")?)?),
-            ("baseline", js.get(defaults, "baseline")?),
-            ("network", network(defaults)?),
-        ])?;
-        let mut args = vec![js.string("resolveSandboxPolicy"), input, config];
-        if !js.is_undefined(&approval) {
-            args.push(js.record(&[
-                ("mode", js.get(&approval, "mode")?),
-                ("network", approved_network.clone()),
-                ("entries", js.get(&approval, "entries")?),
-            ])?);
-        }
-        let resolved = self.hook("call", &args)?;
-        freeze(js, resolved)
     }
 
     fn narrow(&self, policy: J::Value, mode: J::Value) -> JsResult<J> {

@@ -7,43 +7,6 @@ fn display<J: Js>(js: J, value: J::Value) -> JsResult<J, String> {
     Ok(js.text(&string(js, value)?).unwrap_or_default())
 }
 
-/// A reused tool-call id was dropped; tell the model why.
-pub(super) fn duplicate_ids<J: Js>(js: J, options: &J::Value, ids: &J::Value, hooks: &J::Value) -> JsResult<J> {
-    if js.is_undefined(ids) {
-        return Ok(js.undefined());
-    }
-    let mut quoted = Vec::new();
-    for id in js.elements(ids)? {
-        quoted.push(display(js, id)?);
-    }
-    let text = crate::agent_loop::round::duplicate_call_notice(quoted.iter().map(String::as_str));
-    append_note(js, options, hooks, ("tool-loop-duplicate-guard", &text))?;
-    Ok(js.undefined())
-}
-
-/// Without a hard cycle limit, the reminder repeats at each multiple of its threshold.
-pub(super) fn tool_cycle<J: Js>(js: J, [options, cycle, warning_at]: [J::Value; 3], hooks: &J::Value) -> JsResult<J> {
-    if js.is_undefined(&cycle) {
-        return Ok(js.undefined());
-    }
-    let repetitions = js.get(&cycle, "repetitions")?;
-    let due = match (js.numeric(&repetitions), js.numeric(&warning_at)) {
-        (Some(count), Some(every)) => count % every == 0.0,
-        _ => false,
-    };
-    if !due {
-        return Ok(js.undefined());
-    }
-    let text = format!(
-        "Tool-use pattern repeated {} times across {} step(s). Reassess the approach and identify concrete new \
-         evidence before continuing.",
-        display(js, repetitions)?,
-        display(js, js.get(&cycle, "period")?)?
-    );
-    append_note(js, &options, hooks, ("tool-loop-cycle-guard", &text))?;
-    Ok(js.undefined())
-}
-
 /// Emit the turn's `invoke_agent` span start.
 pub(super) fn span_start<J: Js>(js: J, [options, emit, root, started]: [J::Value; 4]) -> JsResult<J> {
     promise(js, move |scope| async move {

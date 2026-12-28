@@ -79,17 +79,9 @@ impl<J: Js> Decision<J> {
                 Ok(js.undefined())
             }
             "abortable" => self.abortable(first, second()),
-            "cancelReason" => self.cancel_reason(&first),
-            "normalizedSignal" => self.normalized_signal(first),
-            "forwardAbort" => self.forward_abort(&first, &second()),
             "snapshotJson" => self.snapshot_json(first, second()),
-            "freezeJson" => self.freeze_json(first),
-            "snapshotModel" => self.snapshot_model(first),
             "snapshotInput" => self.snapshot_input(first, second()),
-            "bindInput" => self.bind_input(first, second()),
             "validateResult" => self.validate_result(first, second(), (third(), false)),
-            "adapterResult" => self.validate_result(first, second(), (js.undefined(), true)),
-            "adoptResult" => self.adopt_result(first, second(), third()),
             _ => self
                 .surface(name, args)
                 .unwrap_or_else(|| Err(js.error("TypeError", "Unknown decision JavaScript operation"))),

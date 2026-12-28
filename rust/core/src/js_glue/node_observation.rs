@@ -31,7 +31,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResul
             let effect = js.function(move |[effect, value, _]| parse_effect(js, &effect, value))?;
             runtime_policy(js, &hooks, ("journal.runtimeRead", facts), &[effect])
         }
-        "optionEffects" => option_effects(js, &hooks, at("0")?, at("1")?),
         "runtimeOptions" => {
             let result = option_effects(js, &hooks, js.string("journal.runtimeOptions"), at("0")?)?;
             freeze(js, js.get(&result, "supportedBoundaries")?)?;

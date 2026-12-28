@@ -13,12 +13,10 @@ pub fn core_glue<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
     match method {
         "toolFlow" => super::tool_flow::install(js),
         "descriptorGraph" => super::descriptor_graph::dispatch(js, &args),
-        "freezeGraph" => super::deep_freeze::freeze(js, js.get_static(&args, "0")?),
         "unexpectedAgentEffect" => {
             let kind = js.text(&js.get_static(&args, "0")?).unwrap_or_default();
             Err(js.error("Error", &format!("Unexpected Rust effect '{kind}'")))
         }
-        "publishedMemory" => super::session_memory::published(js, &args),
         "traceIndexReleased" => Err(js.error("Error", "Trace index has been released")),
         "missingToolCallback" => Err(js.error("Error", "Tool task completed without invoking its callback")),
         "compositionAgentAuthor" => composition::author::author(js, &args),
@@ -86,7 +84,6 @@ fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         | "sessionOptions"
         | "sessionRuntimeBinding"
         | "embeddingValidation"
-        | "jsonData"
         | "programWaits"
         | "sessionRunOptions"
         | "iterateRustTask"
@@ -135,11 +132,6 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "runEffects" => super::run_effects::dispatch,
         "replyPacket" => super::reply_packet::encode,
         "runEventBuffer" => event_buffer::open,
-        "streamConsumer" => event_buffer::consumer,
-        "streamClosing" => event_buffer::closing,
-        "streamTail" => event_buffer::tail,
-        "streamDrain" => event_buffer::drain,
-        "streamWindow" => event_buffer::window,
         "capabilityData" => super::capability_data::dispatch,
         "callConfigEquals" => super::call_config::equal,
         "httpAttribution" => super::attribution::dispatch,

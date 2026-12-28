@@ -13,13 +13,6 @@ use super::{
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: J::Value) -> JsResult<J> {
     let at = |index: &'static str| js.get_static(inputs, index);
     match action {
-        "segmentLines" => {
-            let values = [at("0")?, at("1")?];
-            let runtime = js.truthy(&at("2")?);
-            promise(js, move |scope| async move {
-                segment_lines(js, &scope, &hooks, (values, runtime)).await
-            })
-        }
         "recover" => {
             let input = at("0")?;
             promise(js, move |scope| async move {

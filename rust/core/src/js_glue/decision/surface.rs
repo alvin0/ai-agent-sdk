@@ -1,4 +1,4 @@
-use super::{Decision, argument, default};
+use super::{Decision, argument};
 use crate::js_glue::{Js, JsResult, Type, promise::promise};
 
 impl<J: Js> Decision<J> {
@@ -17,12 +17,6 @@ impl<J: Js> Decision<J> {
                 };
                 Err(self.error(&js.text(&at(0)).unwrap_or_default(), code))
             }
-            "identifierPolicy" => {
-                let response = default(js, at(2), || js.boolean(false));
-                js.array(&[at(0), at(1), response])
-                    .and_then(|input| self.policy("identifier", input))
-            }
-            "adapterList" => js.array(&[]).and_then(|models| self.resolved(models)),
             "adapterResolve" => js
                 .record(&[("provider", at(0)), ("id", at(1)), ("name", at(1))])
                 .and_then(|model| self.resolved(model)),

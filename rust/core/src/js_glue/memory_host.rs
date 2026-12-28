@@ -24,7 +24,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match name.as_str() {
         "config" => config::resolve(js, &value),
         "limits" => config::limits(js, &value),
-        "seedRecords" => config::seed_records(js, &value, &api),
         "seed" => seed_field(js, &value, &js.text(&api).unwrap_or_default()),
         "admit" => admit(js, &api, &value),
         "create" => create(js, value, api),

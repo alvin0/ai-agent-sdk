@@ -11,8 +11,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResu
     let operation = js.text(&js.get(args, "0")?).unwrap_or_default();
     let [a, b, c, d] = slots(js, args)?;
     match operation.as_str() {
-        "duplicateIds" => notes::duplicate_ids(js, &a, &b, &hooks),
-        "toolCycle" => notes::tool_cycle(js, [a, b, c], &hooks),
         "spanStart" => notes::span_start(js, [a, b, c, d]),
         "interruption" => notes::interruption(js, &a, &b, &hooks),
         "noticeAppender" => notes::notice_appender(js, a, hooks),
