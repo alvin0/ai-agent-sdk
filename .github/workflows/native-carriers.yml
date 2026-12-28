@@ -6,6 +6,9 @@ on:
       sdk-archives:
         type: string
         default: ''
+      linux-x64-artifacts:
+        type: string
+        default: ''
       upload-carriers:
         type: boolean
         default: false
@@ -67,8 +70,20 @@ jobs:
               cp "/tmp/build/$SDK_NATIVE_TARGET/release/libai_agent_sdk_native.so" /carrier/sdk.node
             '
 
+      - name: Get the CI Linux x64 GNU build
+        if: inputs.linux-x64-artifacts != '' && matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: ${{ inputs.linux-x64-artifacts }}
+          path: ${{ runner.temp }}
+
+      - name: Restore the Linux x64 GNU carrier
+        if: inputs.linux-x64-artifacts != '' && matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: tar -xzf "$RUNNER_TEMP/sdk-rust-artifacts.tgz" rust/npm/linux-x64-gnu/sdk.node
+
       - name: Build the carrier on its host
-        if: ${{ !endsWith(matrix.target, '-musl') }}
+        if: ${{ !endsWith(matrix.target, '-musl') && (inputs.linux-x64-artifacts == '' || matrix.target != 'x86_64-unknown-linux-gnu') }}
         shell: bash
         run: node scripts/build-rust-artifacts.mts --native-only "$SDK_NATIVE_TARGET"
 

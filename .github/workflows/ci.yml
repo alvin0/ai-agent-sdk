@@ -12,7 +12,44 @@ env:
   TURBO_TELEMETRY_DISABLED: '1'
 
 jobs:
+  rust-artifacts:
+    # Match the oldest Linux x64 GNU runner in the carrier matrix.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 22.18.0
+
+      - name: Install the Rust and WASM build tools
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown
+          rustup override set 1.99.1
+          cargo install --locked wasm-bindgen-cli --version 0.2.130 --bin wasm-bindgen
+
+      - name: Build and archive Rust runtime artifacts
+        run: |
+          node scripts/build-rust-artifacts.mts
+          tar -czf "$RUNNER_TEMP/sdk-rust-artifacts.tgz" target/sdk-wasm \
+            target/sdk-wasm-protocol-* target/sdk-wasm-{a2a,mcp,sandbox} rust/npm/linux-x64-gnu/sdk.node
+
+      - name: Stage Rust runtime artifacts
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: sdk-rust-artifacts
+          path: ${{ runner.temp }}/sdk-rust-artifacts.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   boundary-build:
+    needs: rust-artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -38,6 +75,15 @@ jobs:
       - name: Frozen dependency install
         run: pnpm install --frozen-lockfile
 
+      - name: Get Rust runtime artifacts
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: sdk-rust-artifacts
+          path: ${{ runner.temp }}
+
+      - name: Restore Rust runtime artifacts
+        run: tar -xzf "$RUNNER_TEMP/sdk-rust-artifacts.tgz"
+
       - name: Verify ESLint enforcement
         run: pnpm test:lint
 
@@ -53,6 +99,7 @@ jobs:
         run: pnpm lint:code
 
   functional:
+    needs: rust-artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -85,11 +132,10 @@ jobs:
       - name: Frozen dependency install
         run: pnpm install --frozen-lockfile
 
-      - name: Install the Rust and WASM build tools
+      - name: Install Rust for the facade drift check
         run: |
-          rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown
+          rustup toolchain install 1.99.1 --profile minimal
           rustup override set 1.99.1
-          cargo install --locked wasm-bindgen-cli --version 0.2.130 --bin wasm-bindgen
 
       - name: Install Bun
         run: |
@@ -104,8 +150,17 @@ jobs:
       - name: Check public type and runtime facade drift
         run: node scripts/generate-public-types.mjs --check
 
-      - name: Build runtime artifacts
-        run: node scripts/build-rust-artifacts.mts && pnpm workspace:build && pnpm build:cli
+      - name: Get Rust runtime artifacts
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: sdk-rust-artifacts
+          path: ${{ runner.temp }}
+
+      - name: Restore Rust runtime artifacts
+        run: tar -xzf "$RUNNER_TEMP/sdk-rust-artifacts.tgz"
+
+      - name: Build workspace and CLI
+        run: pnpm workspace:build && pnpm build:cli
       - name: Archive compiled workspace for forced backend tests
         run: |
           tar -czf "$RUNNER_TEMP/sdk-rust-unit-build.tgz" dist-cli \
@@ -276,6 +331,10 @@ jobs:
   rust-quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [workspace, core, wasm]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -293,6 +352,7 @@ jobs:
           rustup override set 1.99.1
 
       - name: Rust architecture and formatting gates
+        if: matrix.check == 'workspace'
         run: |
           node scripts/check-rust-boundaries.mjs
           node --test scripts/test-rust-boundaries.mjs
@@ -300,23 +360,43 @@ jobs:
           rustfmt --edition 2024 --check scripts/rust-typegen/main.rs rust/core/src/public_types/support/symbols.rs
 
       - name: Rust host lint and tests
+        if: matrix.check == 'workspace'
         run: |
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
 
       - name: WASM target lint and test compilation
+        if: matrix.check == 'workspace'
         run: |
           cargo clippy --locked -p ai-agent-sdk-core -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --all-targets -- -D warnings
           cargo test --locked -p ai-agent-sdk-core -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --no-run
-          for feature in wire-responses wire-openai-chat-completions wire-anthropic-messages \
-            wire-gemini-interactions companion-a2a companion-mcp companion-sandbox; do
-            cargo clippy --locked -p ai-agent-sdk-wasm --target wasm32-unknown-unknown \
-              --no-default-features --features "$feature" --all-targets -- -D warnings
-            cargo test --locked -p ai-agent-sdk-wasm --target wasm32-unknown-unknown \
-              --no-default-features --features "$feature" --no-run
+
+      - name: Lint each feature in isolation
+        if: matrix.check != 'workspace'
+        shell: bash
+        env:
+          CRATE: ${{ matrix.check }}
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          package="ai-agent-sdk-$CRATE"
+          args=(-p "$package" --no-default-features)
+          if [[ "$CRATE" == wasm ]]; then
+            args+=(--target wasm32-unknown-unknown)
+          fi
+          features=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er --arg package "$package" '.packages[] | select(.name == $package) | .features | keys[]')
+          # Include the bare crate. The workspace build unifies features across dependents.
+          for feature in '' $features; do
+            echo "Checking $package with ${feature:-no features}"
+            cargo clippy --locked "${args[@]}" --features "$feature" --all-targets -- -D warnings
+            if [[ "$CRATE" == wasm ]]; then
+              cargo test --locked "${args[@]}" --features "$feature" --no-run
+            fi
           done
 
       - name: Rust dependency policy and advisories
+        if: matrix.check == 'workspace'
         run: |
           cargo install --locked cargo-deny --version 0.20.2
           cargo deny --locked check
@@ -327,14 +407,16 @@ jobs:
     uses: ./.github/workflows/native-carriers.yml
     with:
       sdk-archives: sdk-native-check
+      linux-x64-artifacts: sdk-rust-artifacts
 
   deterministic:
     if: always()
-    needs: [boundary-build, functional, rust-backends, supply-chain, rust-quality, native-carriers]
+    needs: [rust-artifacts, boundary-build, functional, rust-backends, supply-chain, rust-quality, native-carriers]
     runs-on: ubuntu-latest
     steps:
       - name: Require all independent gates
         env:
+          ARTIFACTS: ${{ needs.rust-artifacts.result }}
           BOUNDARY: ${{ needs.boundary-build.result }}
           FUNCTIONAL: ${{ needs.functional.result }}
           RUST_BACKENDS: ${{ needs.rust-backends.result }}
@@ -342,7 +424,8 @@ jobs:
           RUST_QUALITY: ${{ needs.rust-quality.result }}
           NATIVE_CARRIERS: ${{ needs.native-carriers.result }}
         run: |
-          test "$BOUNDARY" = success && test "$FUNCTIONAL" = success &&
+          test "$ARTIFACTS" = success &&
+            test "$BOUNDARY" = success && test "$FUNCTIONAL" = success &&
             test "$RUST_BACKENDS" = success &&
             test "$SUPPLY_CHAIN" = success && test "$RUST_QUALITY" = success &&
             test "$NATIVE_CARRIERS" = success
