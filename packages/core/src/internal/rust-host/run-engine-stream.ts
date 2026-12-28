@@ -1,3 +1,4 @@
+import { deepFreeze } from "../../primitives/index.ts"
 import { deferred } from "./executor.ts"
 import type { Publication } from "./run-host-executor.ts"
 import type { RunEventsHandle } from "./run-ports.ts"
@@ -38,6 +39,16 @@ export function streamDelivery(
     sourceSnapshots: (references: readonly ToolSourceRunReference[]) => queue<void>(state, "sources", references),
     settled: Object.assign((late?: number) => settled(state, late), { handoff }),
     closingEvent: (event: AgentRunEvent) => queue<void>(state, "closing", event),
+  }
+}
+
+export function publisher(stream?: Pick<ReturnType<typeof streamDelivery>, "notify" | "sourceSnapshots">,
+  lease?: { bound: boolean }) {
+  return (packet: Publication) => {
+    if (lease) lease.bound = true
+    if (packet.toolSourceSnapshots !== undefined) stream?.sourceSnapshots?.(deepFreeze(packet.toolSourceSnapshots))
+    if (packet.eventsReady) return stream?.notify(packet.events, packet)
+    return undefined
   }
 }
 

@@ -8,17 +8,14 @@ use crate::{
 };
 
 impl<J: Js> Context<J> {
-    pub(super) fn project(&self, event: &J::Value) -> JsResult<J, Option<J::Value>> {
+    pub(super) fn project(&self, event: &J::Value, kind: &str) -> JsResult<J, Option<J::Value>> {
         let js = self.js;
-        let kind = js.get_static(event, "type")?;
-        let kind = js.text(&kind).unwrap_or_default();
-        let result = match kind.as_str() {
+        let result = match kind {
             "span-start" | "span-end" => {
                 return Ok(js
                     .truthy(&js.get_static(&self.options, "includeTraceEvents")?)
                     .then(|| event.clone()));
             }
-            "text-delta" => self.text_delta(event)?,
             "assistant-message" => js.record(&[
                 ("type", js.string("assistant-message")),
                 (
@@ -52,8 +49,8 @@ impl<J: Js> Context<J> {
                     js.get_static(&self.options, "nativeProvider")?,
                 ],
             )?,
-            "tool-call" | "tool-result" => self.tool(event, &kind)?,
-            _ => return self.interaction(event, &kind),
+            "tool-call" | "tool-result" => self.tool(event, kind)?,
+            _ => return self.interaction(event, kind),
         };
         Ok(Some(result))
     }
@@ -103,26 +100,6 @@ impl<J: Js> Context<J> {
             "concat",
             &[js.get_static(trace, "spanId")?, js.string(":"), index],
         )
-    }
-
-    fn text_delta(&self, event: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let phase = js.get_static(event, "phase")?;
-        let kind = if js.equal(&phase, &js.string("commentary")) {
-            "commentary-delta"
-        } else {
-            "assistant-delta"
-        };
-        js.record(&[
-            ("type", js.string(kind)),
-            ("text", js.get_static(event, "text")?),
-            ("index", js.get_static(event, "index")?),
-            ("phase", js.get_static(event, "phase")?),
-            (
-                "blockId",
-                self.block_id(&js.get_static(event, "trace")?, js.get_static(event, "index")?)?,
-            ),
-        ])
     }
 
     fn tool(&self, event: &J::Value, kind: &str) -> JsResult<J> {

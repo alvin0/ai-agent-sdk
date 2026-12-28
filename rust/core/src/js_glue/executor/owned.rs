@@ -15,9 +15,11 @@ impl<J: Js> Running<J> {
 
     pub(super) fn abort_task(&self, reason: J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        if let Some(task) = self.owned.borrow().as_ref() {
+        if let Some(stream) = self.owned.borrow().as_ref() {
             let text = js.text(&reason).unwrap_or_default();
-            task.abort_json(&text)
+            stream
+                .task
+                .abort_json(&text)
                 .map_err(|error| js.error("Error", &error.to_string()))?;
         } else {
             js.call_static(&self.task, "abort", &[reason])?;
@@ -27,7 +29,7 @@ impl<J: Js> Running<J> {
 
     pub(super) fn request_body(&self, id: u32) -> JsResult<J> {
         let js = self.js;
-        let body = self.owned.borrow().as_ref().map(|task| task.request_body(id));
+        let body = self.owned.borrow().as_ref().map(|stream| stream.task.request_body(id));
         match body {
             Some(Some(bytes)) => js.own_bytes(bytes),
             Some(None) => Ok(js.null()),
@@ -45,12 +47,14 @@ impl<J: Js> Running<J> {
             .collect::<JsResult<J, Vec<_>>>()?;
         let (step, join) = {
             let mut owned = self.owned.borrow_mut();
-            let task = owned
+            let stream = owned
                 .as_mut()
                 .ok_or_else(|| js.error("Error", "Rust task has already been disposed"))?;
-            task.apply_wave(completions)
+            stream
+                .task
+                .apply_wave(completions)
                 .map_err(|error| js.error("Error", &error.to_string()))?;
-            (task.poll(), task.utf16_transport())
+            (stream.external(), stream.task.utf16_transport())
         };
         let finished = step.done.is_some();
         let operations = step.ops.into_iter().map(|op| Operation::owned(op, join)).collect();

@@ -20,7 +20,8 @@ import { streamAdapter } from "../../runtime/model-stream.ts"
 import { deepFreeze } from "../../primitives/freeze.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import {
-  attachModel, disposeModel, runStamp, type ModelClosed, type ModelCompletion, type ModelTiming, type OpenStream,
+  attachModel, disposeModel, returnStream, runStamp, type ModelClosed, type ModelCompletion, type ModelTiming,
+  type OpenStream,
 } from "./run-model-io.ts"
 export { runStamp, type ModelCompletion, type ModelClosed } from "./run-model-io.ts"
 
@@ -79,8 +80,8 @@ export function modelPorts() {
     completion: (kind: string, id: number, chunks: unknown[], eof: boolean) => ({ kind, id, chunks, eof }),
     registryStream: (kind: string, handle: object, request: object, timing: object) =>
       ({ kind, handle, request, timing }),
-    returnStream: (active: OpenStream) => active.iterator.return?.(),
-    deferReturn: (active: OpenStream) => Promise.resolve().then(() => active.iterator.return?.()),
+    returnStream,
+    deferReturn: (active: OpenStream) => Promise.resolve().then(() => returnStream(active)),
   }
 }
 

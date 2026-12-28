@@ -2,12 +2,14 @@ import type { GenerateOptions } from "../../contract/index.ts"
 import type { ModelCallHandle } from "../../observation/report.ts"
 import type { StreamChunk } from "../../stream/index.ts"
 import type { AttemptUsageReport } from "../../observation/usage.ts"
-import { runModelCursor } from "./run-model-cursor.ts"
+import { runModelCursor, type BodyChunks } from "./run-model-cursor.ts"
 
 type TransportReceipt = { attempts: AttemptUsageReport[]; open: (object | null)[]; dispatched: boolean;
   declared: boolean; retry?: import("../../runtime/model-stream.ts").RuntimeAdapterRegistration["retryPolicy"] }
 type ReadReceipt = { callStartedAt: number; openedAt: number; lastReadAt?: number; wakeAt?: number }
-export type ModelCompletion = { kind: "model"; id: number; chunks: StreamChunk[]; eof: boolean; wait?: ReadReceipt }
+export type ModelCompletion = {
+  kind: "model"; id: number; chunks: StreamChunk[] | BodyChunks; eof: boolean; wait?: ReadReceipt
+}
 export type ModelClosed = { kind: "modelClosed"; id: number; close:
   { status: "closed" } | { status: "teardownTimedOut"; milliseconds: number } }
 
@@ -33,11 +35,16 @@ export function attachModel(source: AsyncIterable<StreamChunk>, controller: Abor
     publication }
 }
 
+export function returnStream(active: OpenStream) {
+  const close = () => active.iterator.return?.()
+  return active.cursor.host.pending?.then(close, close) ?? close()
+}
+
 export async function disposeModel(active: OpenStream | undefined, signal: AbortSignal) {
   if (!active) return
   active.cursor.close(signal.reason)
   try {
-    const cleanup = active.iterator.return?.()
+    const cleanup = returnStream(active)
     // A blocked iterator may queue return behind next.
     if (signal.aborted) void Promise.resolve(cleanup).catch(() => {})
     else await cleanup
@@ -64,6 +71,12 @@ export interface ReadPort {
   pull(id: number, waitMs?: number): Promise<ModelCompletion>
 }
 
+function completion(id: number, active: OpenStream, reply: NonNullable<ReadTask["reply"]>): ModelCompletion {
+  const result: ModelCompletion = { kind: "model", id, chunks: reply.body ?? reply.chunks, eof: false }
+  if (reply.wait) result.wait = { callStartedAt: active.publication.timing.started.monotonicMs, ...reply.wait }
+  return result
+}
+
 // Rust grants each read. Only the iterator promise and its ordinary data receipt
 // need to cross an await here. Return ownership on close, failure or cancellation.
 export function bindRead(port: ReadPort) {
@@ -72,9 +85,7 @@ export function bindRead(port: ReadPort) {
     const window = port.pullWindow ?? port.pullBatch!
     const reply = active && await active.cursor.pull(window, port.pullProgress!, undefined, waitMs)
     if (active && reply && !reply.eof && !reply.error && port.stream === active) {
-      const result: ModelCompletion = { kind: "model", id, chunks: reply.chunks, eof: false }
-      if (reply.wait) result.wait = { callStartedAt: active.publication.timing.started.monotonicMs, ...reply.wait }
-      return result
+      return completion(id, active, reply)
     }
     const task: ReadTask = { id, active, reply }
     port.acceptRead(task)

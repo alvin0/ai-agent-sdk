@@ -151,8 +151,8 @@ impl<J: Js> Running<J> {
         match port.local(callback, value) {
             Ok(None) => return Ok(false),
             Ok(Some(reply)) => {
-                if let Some(task) = self.owned.borrow().as_ref() {
-                    task.complete_json(op.id, reply);
+                if let Some(stream) = self.owned.borrow().as_ref() {
+                    stream.task.complete_json(op.id, reply);
                     self.local_reply.set(true);
                 }
             }

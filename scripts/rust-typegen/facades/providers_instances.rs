@@ -49,12 +49,9 @@ pub(super) fn hook_session(module: &mut Module) {
         "../accounting/contracts.ts",
     );
     link(module, false, &[Type("AgentSession")], "../define/session.ts");
-    link(
-        module,
-        false,
-        &[Type("CollaborationTask")],
-        "../team/collaboration-types.ts",
-    );
+    module.line("type LifecycleTask = {");
+    module.line("  readonly id: string; readonly title: string; readonly notes: string; readonly owner?: string");
+    module.line("}");
     link(
         module,
         false,
@@ -142,7 +139,7 @@ pub(super) fn hook_session(module: &mut Module) {
     ];
     let task = &[
         ("action", "string"),
-        ("task", "CollaborationTask"),
+        ("task", "LifecycleTask"),
         ("signal", "AbortSignal"),
     ];
     let finish = &[("threw", "boolean"), ("failed", "boolean"), ("oneShot", "boolean")];

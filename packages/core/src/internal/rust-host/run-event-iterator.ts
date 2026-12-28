@@ -147,3 +147,54 @@ export function runEventIterator(port: DeliveryPort): AsyncIterableIterator<Agen
   }
   return iterator
 }
+
+type Source = AsyncIterable<AgentRunEvent> & { runId: string; traceId: string; abort(): void }
+type Frame = { options: object; hooks: object; event: unknown }
+type Project = (kind: string | undefined, phase: unknown, frame: Frame) => object | string | undefined
+type Delta = Extract<AgentRunEvent, { type: "text-delta" }>
+
+function content(projection: string | object, value: unknown) {
+  if (typeof projection !== "string") return projection
+  const { text, index, phase, trace } = value as Delta
+  return { type: projection, text, index, phase, blockId: `${trace.spanId}:${index}` }
+}
+
+// Native async generators serialize next, return and throw, including a return during an outstanding read.
+async function* projectEvents(source: Source, report: Promise<object>, project: Project, frame: Frame) {
+  let completed = false, sequence = 0
+  function envelope(projection: string | object) {
+    return Object.freeze({ runId: source.runId, traceId: source.traceId, sequence: ++sequence, schemaVersion: 1,
+      ...content(projection, frame.event) })
+  }
+  try {
+    for await (const event of source) {
+      frame.event = event
+      const projected = project(event.type, "phase" in event ? event.phase : undefined, frame)
+      if (projected !== undefined) yield envelope(projected)
+    }
+    frame.event = await report
+    yield envelope(project(undefined, false, frame)!)
+    completed = true
+  } catch {
+    frame.event = await report
+    yield envelope(project(undefined, true, frame)!)
+    completed = true
+  } finally {
+    if (!completed) source.abort()
+  }
+}
+
+export function runtimeEvents([source, report, result, options, hooks]:
+  [Source, Promise<object>, Promise<object>, object, object], project: Project) {
+  let iterated = false
+  return Object.freeze({ runId: source.runId, report, result, abort: () => source.abort(),
+    [Symbol.asyncIterator]() {
+      if (iterated) return unavailable()
+      iterated = true
+      return projectEvents(source, report, project, { options, hooks, event: undefined })
+    },
+  })
+}
+async function* unavailable(): AsyncGenerator<never> {
+  throw new Error("A runtime run handle can only be iterated once")
+}

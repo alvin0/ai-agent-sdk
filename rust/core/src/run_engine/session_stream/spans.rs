@@ -272,6 +272,10 @@ impl Spans {
         Ok(())
     }
 
+    pub(super) fn model_trace(&self) -> SpanRef {
+        self.chat.as_ref().unwrap_or(self.root()).clone()
+    }
+
     fn step_trace(&self) -> SpanRef {
         let chat = self.chat.as_ref().or(self.recent_chat.as_ref());
         chat.unwrap_or(self.root()).clone()
@@ -300,7 +304,7 @@ impl Spans {
             | Event::TextDelta { .. }
             | Event::TextEnd { .. }
             | Event::ReasoningDelta { .. }
-            | Event::ImageDelta { .. } => self.chat.as_ref().unwrap_or(self.root()).clone(),
+            | Event::ImageDelta { .. } => self.model_trace(),
             Event::StepEnd { .. } => self.step_trace(),
             Event::AssistantMessage { by_model, .. } => {
                 self.answer_by_run = !by_model;

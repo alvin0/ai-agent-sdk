@@ -1,5 +1,62 @@
 use super::{Fault, Publication, WireFault, model_messages};
 impl Publication<'_> {
+    // All engine, admission and queue decisions have run. Only a plain
+    // pull with no side effects can omit the publication envelope.
+    pub(in crate::run_engine::session) fn encode_pull(self) -> Result<String, WireFault> {
+        let Self {
+            step:
+                super::Effects {
+                    effects: [effect @ super::Effect::Pull { .. }],
+                    plan: None,
+                    sideband: None,
+                },
+            model_wait_ms: Some(delay),
+            events_ready: true,
+            events: Some(ref events),
+            admission_failure: None,
+            model_tool_slots: None,
+            retire_tool_timers: [],
+            hook_timing: None,
+            finalizing: false,
+            failure: None,
+            hook_aborted: false,
+            response: None,
+            turn_exit: None,
+            turn_pull: false,
+            snapshot: None,
+            turn_outcome: None,
+            heard: None,
+            handoff: None,
+            notification: None,
+            body: None,
+            admission: None,
+            encoded_history: _,
+            tool_source_snapshots: None,
+            provider_scope: None,
+            observation_opening: false,
+            observation_trace_id: None,
+            root_correlation: None,
+            estimate_usage: None,
+            ref hook_failures,
+            ref observations,
+            ref forget_spans,
+        } = self
+        else {
+            return self.encode();
+        };
+        if !hook_failures.is_empty() || !observations.is_empty() || !forget_spans.is_empty() {
+            return self.encode();
+        }
+        let mut packet = serde_json::to_string(&(effect, delay, self.dispatch())).map_err(WireFault::Output)?;
+        packet.reserve(events.as_json().len() + 3);
+        packet.insert(0, '^');
+        packet.pop();
+        packet.push(',');
+        packet.push_str(events.as_json());
+        packet.push(']');
+        Ok(crate::js_json_utf16::decode_with(packet, true))
+    }
+
     pub(in crate::run_engine::session) fn encode(mut self) -> Result<String, WireFault> {
         let messages = self
             .encoded_history

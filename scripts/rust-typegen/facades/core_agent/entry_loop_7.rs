@@ -52,60 +52,12 @@ pub(super) fn emitter(event: &'static str) -> Type {
     )
 }
 
-/// `Awaited<ReturnType<typeof modelRound>>`.
-pub(super) fn round_result() -> Type {
-    applied("Awaited", vec![applied("ReturnType", vec![Type::Query("modelRound")])])
-}
-
 pub(super) fn reason() -> Type {
     Type::Indexed(Box::new(named("TurnOutcome")), Box::new(literal("reason")))
 }
 
 fn options() -> Parameter {
     Parameter::required("options", named("RunTurnOptions"))
-}
-
-pub(super) fn loop_turn_tool_warnings(module: &mut Module) {
-    ts_link!(module, mixed [[agentGlue]] from "../../mode/glue.ts");
-    ts_link!(module, mixed [[createUserMessage]] from "../../../message/index.ts");
-    ts_link!(module, type_only [[RunTurnOptions]] from "./types.ts");
-    ts_link!(module, type_only [[modelRound]] from "./model-round.ts");
-    module.line("type ToolSuffixCycle = { readonly period: number; readonly repetitions: number }");
-    hooks(module, TableForm::Record, &["createUserMessage"]);
-    let dropped = Type::Indexed(Box::new(round_result()), Box::new(literal("droppedDuplicateCalls")));
-    forward(
-        module,
-        ("warnDuplicateToolIds", &[]),
-        (vec![options(), Parameter::required("ids", dropped)], named("void")),
-        &[
-            Slot::Label("turnSupport"),
-            Slot::Packet(&[Slot::Label("duplicateIds"), Slot::Value("options"), Slot::Value("ids")]),
-            Slot::Value("hooks"),
-        ],
-    );
-    let cycle = Type::Union(vec![named("ToolSuffixCycle"), named("undefined")]);
-    forward(
-        module,
-        ("warnToolCycle", &[]),
-        (
-            vec![
-                options(),
-                Parameter::required("projectedCycle", cycle),
-                Parameter::required("warningAt", named("number")),
-            ],
-            named("void"),
-        ),
-        &[
-            Slot::Label("turnSupport"),
-            Slot::Packet(&[
-                Slot::Label("toolCycle"),
-                Slot::Value("options"),
-                Slot::Value("projectedCycle"),
-                Slot::Value("warningAt"),
-            ]),
-            Slot::Value("hooks"),
-        ],
-    );
 }
 
 pub(super) fn loop_turn_context(module: &mut Module) {
@@ -149,82 +101,6 @@ pub(super) fn loop_turn_context(module: &mut Module) {
             Slot::Capture("hooks", &[]),
         ],
     );
-}
-
-pub(super) fn loop_turn_round_commit(module: &mut Module) {
-    ts_link!(module, mixed [[agentGlue]] from "../../mode/glue.ts");
-    ts_link!(module, type_only [[AgentEvent], [TurnOutcome]] from "../types.ts");
-    ts_link!(module, type_only [[ModelRoundPhase], [RunTurnOptions]] from "./types.ts");
-    ts_link!(module, type_only [[modelRound]] from "./model-round.ts");
-    ts_link!(module, mixed [[emitAssistantContent], [recordAssistant], [textOf]] from "./content.ts");
-    ts_link!(module, mixed [[accountingUsageStop]] from "./usage-stop.ts");
-    module.item::<Round>();
-    hooks(
-        module,
-        TableForm::Record,
-        &["recordAssistant", "emitAssistantContent", "textOf", "accountingUsageStop"],
-    );
-    forward(
-        module,
-        ("roundPhase", &[]),
-        (
-            vec![options(), Parameter::required("dedicatedFinalOutput", named("boolean"))],
-            named("ModelRoundPhase"),
-        ),
-        &[
-            Slot::Label("turnSupport"),
-            Slot::Packet(&[
-                Slot::Label("roundPhase"),
-                Slot::Value("options"),
-                Slot::Value("dedicatedFinalOutput"),
-            ]),
-            Slot::Value("hooks"),
-        ],
-    );
-    forward(
-        module,
-        ("roundUsageStop", &[]),
-        (
-            vec![options(), Parameter::required("round", named("Round"))],
-            Type::Union(vec![reason(), named("undefined")]),
-        ),
-        &[
-            Slot::Label("turnSupport"),
-            Slot::Packet(&[Slot::Label("usageStop"), Slot::Value("options"), Slot::Value("round")]),
-            Slot::Value("hooks"),
-        ],
-    );
-    let ctx = Type::Object(vec![
-        field("options", named("RunTurnOptions"), false, false, &[]),
-        field("emit", emitter("AgentEvent"), false, false, &[]),
-        field("text", named("string"), false, false, &[]),
-    ]);
-    forward(
-        module,
-        ("commitModelRound", &[]),
-        (
-            vec![Parameter::required("ctx", ctx), Parameter::required("round", named("Round"))],
-            promise(named("string")),
-        ),
-        &[
-            Slot::Label("turnSupport"),
-            Slot::Packet(&[Slot::Label("commit"), Slot::Value("ctx"), Slot::Value("round")]),
-            Slot::Value("hooks"),
-        ],
-    );
-}
-
-struct Round;
-impl Declaration for Round {
-    fn declaration() -> Item {
-        Item::Alias {
-            exported: false,
-            name: "Round",
-            docs: &[],
-            generic: vec![],
-            ty: round_result(),
-        }
-    }
 }
 
 struct FinalizedAnswer;

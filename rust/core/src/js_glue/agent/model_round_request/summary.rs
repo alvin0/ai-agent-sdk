@@ -1,4 +1,4 @@
-use super::{Js, JsResult, Round, Scope};
+use super::{Js, JsResult, Round};
 
 impl<J: Js> Round<J> {
     pub(super) fn summary(&self, request: J::Value, retention: J::Value) -> JsResult<J> {
@@ -85,65 +85,5 @@ impl<J: Js> Round<J> {
             _ => {}
         }
         Ok(preview)
-    }
-
-    pub(super) async fn emit_start(
-        &self,
-        scope: &Scope<J>,
-        [context, request, retention]: [J::Value; 3],
-    ) -> JsResult<J> {
-        let js = self.js;
-        let emit = js.get(&context, "emit")?;
-        let turn = js.get(&context, "turn")?;
-        let step = js.get(&context, "step")?;
-        let trace = js.get(&context, "trace")?;
-        let forced = js.get(&context, "forcedFinal")?;
-        let attrs = self.request_attributes(&context, &[turn.clone(), step.clone(), forced.clone()])?;
-        let options = js.get(&context, "options")?;
-        let config = js.get(&options, "config")?;
-        let name = self.string_prefix("chat ", js.get(&config, "model")?)?;
-        let event = js.record(&[
-            ("type", js.string("span-start")),
-            ("trace", trace.clone()),
-            ("at", self.hook("now", &[])?),
-            ("name", name),
-            ("kind", js.string("chat")),
-            ("attributes", attrs),
-            ("input", self.summary(request, retention)?),
-        ])?;
-        scope.wait_result(js.invoke(&emit, &js.undefined(), &[event])).await?;
-        let start = js.record(&[
-            ("type", js.string("step-start")),
-            ("turn", turn),
-            ("step", step),
-            ("trace", trace),
-        ])?;
-        if js.truthy(&forced) {
-            js.define(&start, "forcedFinal", &js.boolean(true))?;
-        }
-        scope.wait_result(js.invoke(&emit, &js.undefined(), &[start])).await?;
-        Ok(js.undefined())
-    }
-
-    pub(super) fn string_prefix(&self, prefix: &str, value: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let string = js.get(&js.global_value("String")?, "prototype")?;
-        js.invoke(&js.get(&string, "concat")?, &js.string(prefix), &[value])
-    }
-
-    fn request_attributes(&self, context: &J::Value, [turn, step, forced]: &[J::Value; 3]) -> JsResult<J> {
-        let js = self.js;
-        let config = js.get(&js.get(context, "options")?, "config")?;
-        let attrs = js.record(&[
-            ("gen_ai.operation.name", js.string("chat")),
-            ("gen_ai.request.model", js.get(&config, "model")?),
-        ])?;
-        let effort = js.get(&config, "reasoningEffort")?;
-        self.if_present(&attrs, "gen_ai.request.reasoning_effort", effort)?;
-        js.define(&attrs, "turn", turn)?;
-        js.define(&attrs, "step", step)?;
-        js.define(&attrs, "forcedFinal", forced)?;
-        js.define(&attrs, "phase", &js.get(context, "phase")?)?;
-        Ok(attrs)
     }
 }

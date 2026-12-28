@@ -4,8 +4,8 @@ import { agentGlue } from '../../mode/glue.ts'
 import { detachedFrozen } from '../../../primitives/index.ts'
 import type { ToolDefinition, ToolExecutionResult } from '../../tool/definition.ts'
 import type { ToolCatalog } from '../../tool/registry.ts'
-import type { modelRound } from './model-round.ts'
-type Call = Awaited<ReturnType<typeof modelRound>>['calls'][number]
+import type { RoundResult } from './types.ts'
+type Call = RoundResult['calls'][number]
 
 type Success = {
   readonly callId: string;

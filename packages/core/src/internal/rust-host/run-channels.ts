@@ -4,6 +4,7 @@ import type { SessionRunPort, SessionCommand, Publication } from './run-commands
 import type { EngineSession, TurnEngine, TeamEngine, RunEventsHandle } from './run-ports.ts'
 import { decodeRunPublication } from './run-engine-history-packet.ts'
 import { awaitingBatch } from './run-engine-stream.ts'
+import { encodeTurn, decodeTurn } from './run-model-cursor.ts'
 import { requireRustRuntime } from '../rust-runtime/index.ts'
 /** Takes a command of a batch that cannot be encoded because user code threw. */
 export type Refuse = (member: number, error: unknown) => void
@@ -24,15 +25,23 @@ export function sessionChannel(engine: EngineSession, events?: RunEventsHandle):
       if (events) return decodeRunPublication(engine.startStream(encoded, events))
       return decodeRunPublication(engine.start(encoded))
     },
-    resume: ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) => decodeRunPublication(engine.resumeTurn(0, id, encodeReplies([first, rest, stamp.at, stamp.monotonicMs, stamp.work, meta, events !== undefined && awaitingBatch(events)]))),
-    abort: ({ stamp, ...meta }) => decodeRunPublication(engine.resumeTurn(1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta]))),
+    resume: ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) =>
+      decodeTurn(decodeRunPublication, engine.resumeTurn(0, id, encodeTurn(encodeReplies, first, [
+        rest, stamp.at, stamp.monotonicMs, stamp.work, meta, events !== undefined && awaitingBatch(events),
+      ]))),
+    abort: ({ stamp, ...meta }) => decodeRunPublication(engine.resumeTurn(
+      1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta]))),
   }
 }
 export function turnChannel(engine: TurnEngine, start: SessionRunPort['start'], receive: (apply: () => string) => Publication): SessionRunPort {
   return {
     start,
-    resume: ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) => receive(() => engine.resumeTurn(0, id, encodeReplies([first, rest, stamp.at, stamp.monotonicMs, stamp.work, meta, false]))),
-    abort: ({ stamp, ...meta }) => receive(() => engine.resumeTurn(1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta]))),
+    resume: ({ stamp, replies: [{ id, ...first } = { id: 0 }, ...rest], ...meta }) =>
+      receive(() => engine.resumeTurn(0, id, encodeTurn(encodeReplies, first, [
+        rest, stamp.at, stamp.monotonicMs, stamp.work, meta, false,
+      ]))),
+    abort: ({ stamp, ...meta }) => receive(() => engine.resumeTurn(
+      1, 0, JSON.stringify([stamp.at, stamp.monotonicMs, stamp.work, meta]))),
   }
 }
 export function teamChannel(engine: TeamEngine, member: number, send: (command: SessionCommand & { member: number }) => Promise<Publication>, events?: RunEventsHandle): SessionRunPort {

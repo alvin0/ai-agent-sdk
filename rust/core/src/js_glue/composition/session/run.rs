@@ -14,12 +14,22 @@ struct Started<J: Js> {
 
 struct LegacyInvocation<'a, J: Js> {
     input: J::Value,
+    silent: bool,
     options: &'a J::Value,
     output: &'a J::Value,
 }
 
 impl<J: Js> Session<J> {
     pub(super) fn stream(self: &Rc<Self>, session: J::Value, input: J::Value, options: J::Value) -> JsResult<J> {
+        self.open_stream(session, input, (options, false))
+    }
+
+    fn open_stream(
+        self: &Rc<Self>,
+        session: J::Value,
+        input: J::Value,
+        (options, silent): (J::Value, bool),
+    ) -> JsResult<J> {
         let js = self.js;
         self.assert_open()?;
         let input = match js.type_of(&input) {
@@ -30,11 +40,16 @@ impl<J: Js> Session<J> {
             _ => return Err(js.error("TypeError", "Runtime input must be text or a user message")),
         };
         let options = self.capture(options)?;
-        let started = self.start(session, input, &options)?;
+        let started = self.start(session, (input, silent), &options)?;
         self.handle(started, &options)
     }
 
-    fn start(self: &Rc<Self>, session: J::Value, input: J::Value, options: &J::Value) -> JsResult<J, Started<J>> {
+    fn start(
+        self: &Rc<Self>,
+        session: J::Value,
+        (input, silent): (J::Value, bool),
+        options: &J::Value,
+    ) -> JsResult<J, Started<J>> {
         let js = self.js;
         let operation = self.begin()?;
         let lease = match self
@@ -50,6 +65,7 @@ impl<J: Js> Session<J> {
         let output = js.object()?;
         let invocation = LegacyInvocation {
             input,
+            silent,
             options,
             output: &output,
         };
@@ -67,7 +83,12 @@ impl<J: Js> Session<J> {
     fn open_legacy(
         &self,
         session: J::Value,
-        LegacyInvocation { input, options, output }: LegacyInvocation<'_, J>,
+        LegacyInvocation {
+            input,
+            silent,
+            options,
+            output,
+        }: LegacyInvocation<'_, J>,
         lease: &J::Value,
     ) -> JsResult<J> {
         let js = self.js;
@@ -85,6 +106,14 @@ impl<J: Js> Session<J> {
             if !js.is_undefined(&value) {
                 js.define(&invocation, key, &js.get(options, key)?)?;
             }
+        }
+        if silent {
+            let descriptor = js.record_static(&[("value", js.boolean(true))])?;
+            js.call_static(
+                &js.global_value("Object")?,
+                "defineProperty",
+                &[invocation.clone(), js.string("silentRuntimeRun"), descriptor],
+            )?;
         }
         self.hook(
             "streamRuntimeSession",
@@ -221,7 +250,8 @@ impl<J: Js> Session<J> {
         promise(js, |scope| async move {
             state.assert_open()?;
             let options = state.capture(raw)?;
-            let handle = state.stream(session, input, options.clone())?;
+            let silent = js.is_undefined(&js.get(&options, "onEvent")?);
+            let handle = state.open_stream(session, input, (options.clone(), silent))?;
             let observed = Consumer {
                 session: &state,
                 handle: &handle,
@@ -252,7 +282,7 @@ impl<J: Js> Session<J> {
         promise(js, |scope| async move {
             state.assert_open()?;
             let options = state.capture(raw)?;
-            let started = state.start(session, js.undefined(), &options)?;
+            let started = state.start(session, (js.undefined(), false), &options)?;
             let handle = state.handle(started, &options)?;
             let result = js.get(&handle, "result")?;
             Consumer {
@@ -277,7 +307,7 @@ impl<J: Js> Session<J> {
             } else {
                 js.record_static(&[("signal", signal)])?
             };
-            let started = state.start(session, js.undefined(), &options)?;
+            let started = state.start(session, (js.undefined(), false), &options)?;
             Consumer {
                 session: &state,
                 handle: &started.legacy,

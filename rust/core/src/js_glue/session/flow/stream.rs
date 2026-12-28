@@ -2,7 +2,7 @@ use super::drive::Ready;
 use super::{Flow, Js, JsResult};
 
 impl<J: Js> Flow<J> {
-    pub(super) fn stream(&self, d: &J::Value, observed: bool) -> JsResult<J> {
+    pub(super) fn stream(&self, d: &J::Value, (observed, silent): (bool, bool)) -> JsResult<J> {
         let js = self.js;
         let owner = js.get_static(d, "owner")?;
         let config = js.get_static(d, "configuration")?;
@@ -52,6 +52,7 @@ impl<J: Js> Flow<J> {
         if js.truthy(&track) {
             self.lifecycle_stream(d, tracker, (&id, &delivery))?;
         }
+        let events = if silent { js.undefined() } else { events };
         let stream = self.stream_slots(&events, &sealing, (&ids, &delivery))?;
 
         js.extend(d, &[("stream", stream), ("runId", id)])?;

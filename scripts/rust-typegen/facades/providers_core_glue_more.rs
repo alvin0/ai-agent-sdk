@@ -413,53 +413,6 @@ pub(super) fn rust_observation_host(module: &mut Module) {
     agent_plain("teamObservation", "connectObservation", params, "ObservationBinding").emit(module);
 }
 
-pub(super) fn request_retry(module: &mut Module) {
-    link(module, false, &[Value("agentGlue")], "../../mode/glue.ts");
-    link(module, false, &[Type("TurnOutcome")], "../types.ts");
-    link(module, false, &[Type("modelRound")], "./model-round.ts");
-    link(module, false, &[Value("accountingUsageStop")], "./usage-stop.ts");
-    link(module, false, &[Value("runOptionalHook")], "./hooks.ts");
-    link(
-        module,
-        false,
-        &[Value("MAX_FREE_REQUEST_RETRIES"), Type("FinalRoundContext")],
-        "./final-round.ts",
-    );
-    verbatim(
-        module,
-        "type Round = Awaited<ReturnType<typeof modelRound>>
-type RetryContext = {
-  finalContext: FinalRoundContext; workSteps: () => number; limit: number; commitRound: () => Promise<void>
-}",
-    );
-    hooks(
-        module,
-        &["accountingUsageStop", "runOptionalHook", "MAX_FREE_REQUEST_RETRIES"],
-    );
-    let retry = |name, params, result, errored| {
-        agent_plain("workRequestRetry", name, params, result).layout(&[Slot::Raw(errored), Slot::Params], Some("hooks"))
-    };
-    let round = ("round", "Round");
-    let step = ("step", "number");
-    surfaces(
-        module,
-        vec![
-            retry(
-                "requestRetryDecision",
-                &[("ctx", "FinalRoundContext"), round, step],
-                "Promise<unknown>",
-                "false",
-            ),
-            retry(
-                "retryErroredRound",
-                &[("retry", "RetryContext"), round, step],
-                "Promise<TurnOutcome['reason'] | 'retry'>",
-                "true",
-            ),
-        ],
-    );
-}
-
 pub(super) fn team_mailbox(module: &mut Module) {
     link(module, false, &[Type("AgentMessageRecord")], "./types.ts");
     link(module, false, &[Value("deepCloneFreeze")], "./common.ts");

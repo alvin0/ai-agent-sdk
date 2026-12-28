@@ -7,7 +7,7 @@ use super::{super::Request, error};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::provider_http) struct Codec {
-    id: String,
+    pub(in crate::provider_http) id: String,
     #[serde(default)]
     options: Value,
 }

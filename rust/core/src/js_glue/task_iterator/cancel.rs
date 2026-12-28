@@ -57,10 +57,10 @@ impl<J: Js> IteratorState<J> {
                 } else {
                     reason
                 };
-                slot.replace(Some(reason));
+                slot.replace(Some(reason.clone()));
                 let driver = self.driver.borrow().upgrade();
                 if let Some(driver) = driver {
-                    driver.wake()?;
+                    driver.cancel_provider(&reason)?;
                 }
                 Ok(js.undefined())
             }

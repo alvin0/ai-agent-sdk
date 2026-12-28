@@ -104,6 +104,8 @@ impl<J: Js> Attempts<J> {
             }
             return Err(js.error("Error", "Unknown provider attempt"));
         };
+        let awaiting = self.ledger.borrow().awaiting();
+        js.set_static(&self.state, "awaitingFirstOutput", &js.boolean(awaiting))?;
         let row = &self.state(&format!("row{number}"))?;
         let ended = timestamp(js)?;
         let now = self.hook("nowMonotonic", &[])?;

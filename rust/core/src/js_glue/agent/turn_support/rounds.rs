@@ -1,96 +1,11 @@
-//! Round phase, usage stops, round commits and finalized-answer restoration.
+//! Finalized-answer restoration.
 
-use super::{Js, JsResult, blank, optional, or};
+use super::{Js, JsResult, blank, optional};
 use crate::{
     execution::finalization::{FinalizedAnswerAction, finalized_answer_action},
     js_glue::promise::{Scope, promise},
 };
 
-pub(super) fn phase<J: Js>(js: J, options: &J::Value, dedicated: &J::Value) -> JsResult<J> {
-    if js.truthy(dedicated) {
-        return Ok(js.string("process"));
-    }
-    let format = js.get(options, "outputFormat")?;
-    let json = js.equal(&optional(js, &format, "type")?, &js.string("json_schema"));
-    Ok(js.string(if json { "final" } else { "standard" }))
-}
-
-/// A mandatory accounting stop first, then a round's own usage failures.
-pub(super) fn usage_stop<J: Js>(js: J, options: &J::Value, round: &J::Value, hooks: &J::Value) -> JsResult<J> {
-    let mandatory = js.call(hooks, "accountingUsageStop", &[js.get(options, "accounting")?])?;
-    if !js.is_undefined(&mandatory) {
-        return Ok(mandatory);
-    }
-    if js.truthy(&js.get(round, "usageRequired")?) {
-        let failure = js.record(&[
-            (
-                "message",
-                js.string("provider usage is required by the configured run policy"),
-            ),
-            ("code", js.string("USAGE_REQUIRED")),
-        ])?;
-        return js.record(&[("kind", js.string("error")), ("failure", failure)]);
-    }
-    if js.truthy(&js.get(round, "usageUnavailable")?) {
-        let report = js.get(round, "report")?;
-        let id = or(js, optional(js, &report, "modelCallId")?, js.string("unknown"));
-        return js.record(&[("kind", js.string("usage-unavailable")), ("modelCallId", id)]);
-    }
-    Ok(js.undefined())
-}
-
-fn finish_kind<J: Js>(js: J, round: &J::Value) -> JsResult<J, Option<String>> {
-    Ok(js.text(&js.get(&js.get(round, "finish")?, "kind")?))
-}
-
-/// Record and emit a round's assistant message; failed reasoning keeps an earlier answer.
-pub(super) fn commit<J: Js>(js: J, ctx: J::Value, round: J::Value, hooks: J::Value) -> JsResult<J> {
-    promise(js, move |scope| async move {
-        commit_round(js, &scope, [ctx, round, hooks]).await
-    })
-}
-
-async fn commit_round<J: Js>(js: J, scope: &Scope<J>, [ctx, round, hooks]: [J::Value; 3]) -> JsResult<J> {
-    if js.is_undefined(&js.get(&round, "message")?) {
-        let stopped = finish_kind(js, &round)?.as_deref() == Some("stop");
-        return if stopped {
-            Ok(js.string(""))
-        } else {
-            js.get(&ctx, "text")
-        };
-    }
-    let history = js.get(&js.get(&ctx, "options")?, "history")?;
-    js.call(&hooks, "recordAssistant", &[history, assistant_entry(js, &round)?])?;
-    let event = js.record(&[
-        ("type", js.string("assistant-message")),
-        ("message", js.get(&round, "message")?),
-        ("trace", js.get(&round, "trace")?),
-    ])?;
-    scope.wait_result(js.call(&ctx, "emit", &[event])).await?;
-    let emitted = js.call(&hooks, "emitAssistantContent", &[round.clone(), js.get(&ctx, "emit")?]);
-    scope.wait_result(emitted).await?;
-    let content = js.get(&js.get(&round, "message")?, "content")?;
-    let text = js.call(&hooks, "textOf", &[content])?;
-    let failed = matches!(finish_kind(js, &round)?.as_deref(), Some("error" | "aborted"));
-    if !failed || !blank(&js.text(&text).unwrap_or_default()) {
-        return Ok(text);
-    }
-    js.get(&ctx, "text")
-}
-
-fn assistant_entry<J: Js>(js: J, round: &J::Value) -> JsResult<J> {
-    let entry = js.record(&[("kind", js.string("assistant")), ("message", js.get(round, "message")?)])?;
-    if finish_kind(js, round)?.as_deref() == Some("aborted") {
-        js.define(&entry, "interrupted", &js.boolean(true))?;
-    }
-    let usage = js.get(round, "usage")?;
-    if !js.is_undefined(&usage) {
-        js.define(&entry, "usage", &usage)?;
-    }
-    Ok(entry)
-}
-
-/// Keep a confirmed finalized answer, otherwise restore the forced one.
 pub(super) fn preserve<J: Js>(js: J, ctx: J::Value, hooks: J::Value) -> JsResult<J> {
     promise(js, move |scope| async move {
         let confirmed = confirm(js, &ctx)?;

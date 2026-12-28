@@ -350,6 +350,9 @@ impl<J: Js> Flow<J> {
                 request_facts::owner_rules(js)?,
             ],
         )?;
+        if !js.nullish(&setup.stream) && js.is_undefined(&js.get_static(&setup.stream, "events")?) {
+            js.set_static(&slots, "publishEvents", &js.boolean(false))?;
+        }
         let callbacks = self.callbacks(d, frame)?;
         if !callbacks.is_empty() {
             js.extend(&slots, &callbacks)?;

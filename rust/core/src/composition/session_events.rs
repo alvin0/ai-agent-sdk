@@ -1,3 +1,11 @@
+pub fn delta_type(phase: Option<&str>) -> &'static str {
+    if phase == Some("commentary") {
+        "commentary-delta"
+    } else {
+        "assistant-delta"
+    }
+}
+
 pub fn tool_result_status(is_error: bool, declined: bool, code: Option<&str>) -> &'static str {
     if !is_error {
         return if declined { "declined" } else { "completed" };

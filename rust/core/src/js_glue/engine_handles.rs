@@ -102,7 +102,7 @@ pub(super) fn mark_close<J: Js>(js: J, pair: &J::Value) -> JsResult<J, ()> {
 
 // A lifecycle tracker deletes the entry on close even without weak references.
 pub(super) fn session_reference<J: Js>(js: J, owner: &J::Value) -> JsResult<J> {
-    if !manual(js)? || js.type_of(&js.global_value("WeakRef")?) == Type::Function {
+    if js.type_of(&js.global_value("WeakRef")?) == Type::Function {
         return js.new_instance("WeakRef", std::slice::from_ref(owner));
     }
     let prototype = js.get_static(&js.global_value("Object")?, "prototype")?;

@@ -10,7 +10,7 @@ Updated at each integration. Rules: [WORKFLOW.md](WORKFLOW.md). Log: [progress.m
 | Next | nothing in the plan. Open for the maintainer: push and release, and the trial `int60-dispatch` (see [final-benchmark.md](final-benchmark.md#what-is-left)) |
 | Debt (primary) | **566** (int58: 545; int57: 521; int55: 537; int53: 1,984). Target: ≤571, reached |
 | Handwritten core TS (secondary) | 6,562 (int58: 6,360; int57: 6,001; int55: 5,921; int53: 6,451; int32y: 11,976). int58 splits long functions and lines for the lint rules. int59 adds host functions that read or write several fields in one call |
-| Core ABI | 992 |
+| Core ABI | 993 |
 
 ## Plan: one lane, in sequence
 

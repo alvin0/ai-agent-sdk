@@ -15,6 +15,8 @@ mod logs;
 mod plan;
 pub mod policy;
 mod session;
+#[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]
+pub(crate) mod stream;
 pub(crate) mod taxonomy;
 
 use crate::{

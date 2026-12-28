@@ -8,7 +8,7 @@ use crate::run_engine::{self as engine, Completion, EffectId, Fault, report::Mod
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Metadata {
     #[serde(default)]
@@ -62,6 +62,17 @@ struct Cancellation {
     tail: Option<engine::turn::StreamTail>,
 }
 
+// The reader is waiting and this is the sole reply. Keep the original
+// chunk slice for the same byte charge and open-field decoder as a full turn.
+fn single_read(id: EffectId, body: &str) -> Result<Resume, WireFault> {
+    type Row<'a> = ([&'a RawValue; 1], Option<engine::turn::ReadReceipt>, String, f64);
+    let (chunks, wait, at, now): Row<'_> = serde_json::from_str(body).map_err(WireFault::Input)?;
+    let payload = Payload((), Vec::new(), at, now, None, Metadata::default(), true);
+    Ok(payload
+        .complete(|()| Some(decode::model_chunks(id, &chunks, false, wait)))
+        .0)
+}
+
 impl super::Active {
     /// Keep why the engine refused a reply of the host.
     pub(super) fn refuse(&mut self, fault: &WireFault) {
@@ -71,8 +82,12 @@ impl super::Active {
 
 impl JsonSession {
     fn accept_turn(&mut self, id: EffectId, data: &str) -> Result<String, WireFault> {
+        if let Some(body) = data.strip_prefix('^') {
+            let receipt = single_read(id, body)?;
+            return self.accept_resume(receipt, true, true);
+        }
         let (receipt, waiting) = self.turn_input(id, data)?;
-        self.accept_resume(receipt, waiting)
+        self.accept_resume(receipt, waiting, false)
     }
 
     pub fn advance_turn(&mut self, kind: u32, id: u32, data: &str) -> Result<String, WireFault> {
@@ -241,7 +256,9 @@ impl JsonSession {
                 }));
             }
             Some(Pending::Model(_)) if let Ok(packet) = serde_json::from_str::<Payload<Model<'_>>>(data) => {
-                return Ok(packet.complete(|reply| Some(decode::model_chunks(id, reply.chunks, reply.eof, reply.wait))));
+                return Ok(
+                    packet.complete(|reply| Some(decode::model_chunks(id, &reply.chunks, reply.eof, reply.wait)))
+                );
             }
             Some(Pending::ExecuteTool(..) | Pending::Tool(..))
                 if let Ok(packet) = serde_json::from_str::<Payload<Tool>>(data) =>
@@ -300,7 +317,7 @@ mod tests {
         let protected = crate::js_json_utf16::encode(&input);
         let Payload(reply, ..) = serde_json::from_str::<Payload<Model<'_>>>(&protected)?;
         assert!(reply.chunks.iter().any(|chunk| chunk.get().contains("0.000001")));
-        let Completion::Model { chunks, sizes, .. } = decode::model_chunks(EffectId(1), reply.chunks, true, None)
+        let Completion::Model { chunks, sizes, .. } = decode::model_chunks(EffectId(1), &reply.chunks, true, None)
         else {
             return Err(serde::de::Error::custom("expected a model completion"));
         };

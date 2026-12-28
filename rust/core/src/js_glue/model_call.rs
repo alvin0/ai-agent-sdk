@@ -134,13 +134,11 @@ impl<J: Js> Call<J> {
         )
     }
 
-    fn record_chunk(&self, chunk: &J::Value) -> JsResult<J, ()> {
+    fn record_chunk(&self, chunk: &J::Value, kind: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let accounting = self.get("accounting")?;
         if (self.first_output.get().is_none() || js.truthy(&js.get_static(&accounting, "awaitingFirstOutput")?))
-            && js
-                .text(&js.get_static(chunk, "type")?)
-                .is_some_and(|kind| call_output(&kind))
+            && js.text(kind).is_some_and(|kind| call_output(&kind))
         {
             let now = self.now()?;
             if self.first_output.get().is_none() {
@@ -148,11 +146,11 @@ impl<J: Js> Call<J> {
             }
             js.call_static(&accounting, "markFirstOutput", &[js.number(now)])?;
         }
-        if self.is(&js.get_static(chunk, "type")?, "usage") {
+        if self.is(kind, "usage") {
             self.usage.replace(Some(js.get_static(chunk, "usage")?));
             js.call_static(&accounting, "recordUsage", &[js.get_static(chunk, "usage")?])?;
         }
-        if self.is(&js.get_static(chunk, "type")?, "finish") {
+        if self.is(kind, "finish") {
             let reason = js.get_static(&js.get_static(chunk, "reason")?, "kind")?;
             self.reason.replace(Some(reason));
             let status = self.hook("finishStatus", std::slice::from_ref(chunk))?;

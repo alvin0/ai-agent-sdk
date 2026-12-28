@@ -5,8 +5,6 @@ use crate::render::{Argument, Declaration, Item, Member, MemberFormat};
 pub(super) fn loop_turn_model_round_result(module: &mut Module) {
     ts_link!(module, type_only [[ModelFailure]] from "../../../errors/index.ts");
     ts_link!(module, type_only [[FinishReason]] from "../../../stream/index.ts");
-    ts_link!(module, type_only [[RoundResult]] from "./types.ts");
-    ts_link!(module, type_only [[ModelRoundContext], [ModelStreamResult]] from "./model-round-types.ts");
     ts_link!(module, mixed [[roundResultBridge]] from "./model-round-result-bindings.ts");
     emit_forward(
         module,
@@ -38,91 +36,6 @@ pub(super) fn loop_turn_model_round_result(module: &mut Module) {
             result: ResultMode::Return,
         },
     );
-    emit_forward(
-        module,
-        Forward {
-            name: "finishModelRound",
-            docs: &[],
-            signature: Signature {
-                params: vec![
-                    Parameter::required("context", named("ModelRoundContext")),
-                    Parameter::required("stream", named("ModelStreamResult")),
-                ],
-                generic: vec![],
-                result: applied("Promise", vec![named("RoundResult")]),
-            },
-            exported: true,
-            asynchronous: false,
-            endpoint: Endpoint::Bridge("roundResultBridge"),
-            construct: false,
-            arguments: &[Slot::Label("finish"), Slot::Value("context"), Slot::Value("stream")],
-            result: ResultMode::Return,
-        },
-    );
-}
-
-pub(super) fn loop_turn_model_round_stream(module: &mut Module) {
-    ts_link!(module, type_only [[GenerateOptions]] from "../../../contract/index.ts");
-    ts_link!(module, mixed [
-        [isDetachedPlainSnapshot], [sealDetachedPlainSnapshot]
-    ] from "../../../primitives/snapshot.ts");
-    ts_link!(module, mixed [[StreamAbortError]] from "./cancellation.ts");
-    ts_link!(module, mixed [[BlockAssembler]] from "../../../stream/index.ts");
-    ts_link!(module, mixed [[createRustHost], [runRustTask]] from "../../../internal/rust-host/index.ts");
-    ts_link!(module, mixed [[requireRustRuntime]] from "../../../internal/rust-runtime/index.ts");
-    ts_link!(module, mixed [[snapshotUnsettledModelCall]] from "../../../runtime/model-call-runtime.ts");
-    ts_link!(module, mixed [[positiveFinite], [positiveSafeInteger], [timerMs]] from "./config.ts");
-    ts_link!(module, mixed [[serializedBytes], [messageOf]] from "./common.ts");
-    ts_link!(module, mixed [[settleModelRead]] from "./model-read-host.ts");
-    ts_link!(module, mixed [[createStreamChunkValidator]] from "./validation.ts");
-    ts_link!(module, mixed [[agentGlue]] from "../../mode/glue.ts");
-    ts_link!(module, type_only [[ModelRoundContext], [ModelStreamResult]] from "./model-round-types.ts");
-    emit_hooks(
-        module,
-        "host",
-        &[
-            Hook::Value("isDetachedPlainSnapshot"),
-            Hook::Value("sealDetachedPlainSnapshot"),
-            Hook::Value("StreamAbortError"),
-            Hook::Value("BlockAssembler"),
-            Hook::Value("createRustHost"),
-            Hook::Value("runRustTask"),
-            Hook::Value("requireRustRuntime"),
-            Hook::Value("snapshotUnsettledModelCall"),
-            Hook::Value("positiveFinite"),
-            Hook::Value("positiveSafeInteger"),
-            Hook::Value("timerMs"),
-            Hook::Value("serializedBytes"),
-            Hook::Value("messageOf"),
-            Hook::Value("createStreamChunkValidator"),
-            Hook::Value("settleModelRead"),
-        ],
-    );
-    emit_forward(
-        module,
-        Forward {
-            name: "streamModelRound",
-            docs: &[],
-            signature: Signature {
-                params: vec![
-                    Parameter::required("context", named("ModelRoundContext")),
-                    Parameter::required("requestBase", named("GenerateOptions")),
-                ],
-                generic: vec![],
-                result: applied("Promise", vec![named("ModelStreamResult")]),
-            },
-            exported: true,
-            asynchronous: false,
-            endpoint: Endpoint::Bridge("agentGlue"),
-            construct: false,
-            arguments: &[
-                Slot::Label("modelRoundStream"),
-                Slot::Packet(&[Slot::Value("context"), Slot::Value("requestBase")]),
-                Slot::Value("host"),
-            ],
-            result: ResultMode::Return,
-        },
-    );
 }
 
 pub(super) fn loop_turn_repeat_recovery(module: &mut Module) {
@@ -130,7 +43,7 @@ pub(super) fn loop_turn_repeat_recovery(module: &mut Module) {
     ts_link!(module, mixed [[detachedFrozen]] from "../../../primitives/index.ts");
     ts_link!(module, type_only [[ToolDefinition], [ToolExecutionResult]] from "../../tool/definition.ts");
     ts_link!(module, type_only [[ToolCatalog]] from "../../tool/registry.ts");
-    ts_link!(module, type_only [[modelRound]] from "./model-round.ts");
+    ts_link!(module, type_only [[RoundResult]] from "./types.ts");
     struct Call;
     impl Declaration for Call {
         fn declaration() -> Item {
@@ -141,10 +54,7 @@ pub(super) fn loop_turn_repeat_recovery(module: &mut Module) {
                 generic: vec![],
                 ty: Type::Indexed(
                     Box::new(Type::Indexed(
-                        Box::new(applied(
-                            "Awaited",
-                            vec![applied("ReturnType", vec![Type::Query("modelRound")])],
-                        )),
+                        Box::new(named("RoundResult")),
                         Box::new(crate::render::literal("calls")),
                     )),
                     Box::new(named("number")),

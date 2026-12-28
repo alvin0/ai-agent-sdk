@@ -61,7 +61,6 @@
         mod entry_loop_3;
         mod entry_loop_4;
         mod entry_loop_5;
-        mod entry_loop_6;
         mod entry_loop_7;
         mod entry_loop_8;
         mod entry_loop_9;
@@ -118,20 +117,13 @@
             "loop/turn/budget-reminders.ts" => entry_loop_1::loop_turn_budget_reminders,
             "loop/turn/content.ts" => entry_loop_9::loop_turn_content,
             "loop/turn/context.ts" => entry_loop_7::loop_turn_context,
-            "loop/turn/dispatch-scheduler.ts" => entry_loop_8::loop_turn_dispatch_scheduler,
-            "loop/turn/exhaustion.ts" => entry_loop_8::loop_turn_exhaustion,
             "loop/turn/finalized-answer.ts" => entry_loop_7::loop_turn_finalized_answer,
             "loop/turn/finalize-window.ts" => entry_loop_3::loop_turn_finalize_window,
             "loop/turn/model-round-result.ts" => entry_loop_4::loop_turn_model_round_result,
-            "loop/turn/model-round-stream.ts" => entry_loop_4::loop_turn_model_round_stream,
             "loop/turn/repeat-recovery.ts" => entry_loop_4::loop_turn_repeat_recovery,
-            "loop/turn/round-commit.ts" => entry_loop_7::loop_turn_round_commit,
-            "loop/turn/round-decision.ts" => entry_loop_5::loop_turn_round_decision,
             "loop/turn/terminal-answer.ts" => entry_loop_9::loop_turn_terminal_answer,
             "loop/turn/tool-budget-reminders.ts" => entry_loop_5::loop_turn_tool_budget_reminders,
             "loop/turn/tool-progress.ts" => entry_loop_8::loop_turn_tool_progress,
-            "loop/turn/tool-warnings.ts" => entry_loop_7::loop_turn_tool_warnings,
-            "loop/turn/work-step.ts" => entry_loop_6::loop_turn_work_step,
             "memory/compaction-prefix.ts" => entry_memory::memory_compaction_prefix,
             "memory/context-optimizer.ts" => entry_memory::memory_context_optimizer,
             "memory/index.ts" => entry_memory::memory_index,

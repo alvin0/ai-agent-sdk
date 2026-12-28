@@ -113,7 +113,7 @@ and keeps the compiled module on `process`, so every realm of the process compil
 into one file uses a gzip copy behind a literal CommonJS import that bundlers relocate with the application.
 [Node loader](../scripts/rust-build/loaders/node.mjs) · [Native ABI](../rust/native/src/lib.rs)
 
-Core requires revision 992 for the current private bindings. Responses and Gemini Interactions require
+Core requires revision 993 for the current private bindings. Responses and Gemini Interactions require
 revision 4, Chat Completions revision 5, Anthropic Messages revision 3, A2A revision 907, MCP revision 904
 and Sandbox revision 906. The numbers stand in `native_sdk_abi` and in `scripts/rust-build/common.mts`, which must agree.
 The revision check selects the packaged WASM when the same-version carrier has a mismatched ABI. Each package

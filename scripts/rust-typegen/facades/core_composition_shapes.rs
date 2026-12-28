@@ -253,7 +253,6 @@ pub(super) enum HostHook {
     ),
     Property(&'static str, &'static str, &'static str),
     AsyncGeneratorPrototype(&'static str),
-    GeneratorFunctionPrototype(&'static str),
 }
 
 pub(super) enum Hooks {
@@ -263,6 +262,10 @@ pub(super) enum Hooks {
 
 impl Hooks {
     fn render(self) -> String {
+        self.separated(", ")
+    }
+
+    fn separated(self, separator: &str) -> String {
         let fields = match self {
             Self::Reference(name) => return name.to_owned(),
             Self::Inline(fields) => fields,
@@ -284,14 +287,16 @@ impl Hooks {
                 HostHook::AsyncGeneratorPrototype(key) => {
                     format!("{key}: Object.getPrototypeOf(Object.getPrototypeOf((async function* () {{}})()))")
                 }
-                HostHook::GeneratorFunctionPrototype(key) => {
-                    format!("{key}: Object.getPrototypeOf((async function* () {{}}).prototype)")
-                }
             })
             .collect::<Vec<_>>()
-            .join(", ");
+            .join(separator);
         format!("{{ {fields} }}")
     }
+}
+
+pub(super) fn multiline_hooks(module: &mut Module, name: &str, hooks: &'static [HostHook]) {
+    let object = Hooks::Inline(hooks).separated(",\n  ");
+    module.line(&format!("const {name} = {object}"));
 }
 
 pub(super) fn host_hooks(module: &mut Module, name: &str, hooks: &'static [HostHook]) {

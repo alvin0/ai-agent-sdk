@@ -163,13 +163,11 @@ impl StreamDelivery {
             .spans
             .try_borrow_mut()
             .map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        if let Some(frame) = text_frame(&spans, events, end, facts) {
+            return self.queue.publish_batch(&[frame], (false, self.batch_mode()), Some(""));
+        }
         let maintenance = events.0;
-        // What comes before the start of the run belongs to no span.
-        let early = match (spans.begun(), started) {
-            (true, _) => 0,
-            (false, true) => facts.outside.0.min(events.1.len()),
-            (false, false) => events.1.len(),
-        };
+        let early = first_traced(spans.begun(), started, facts.outside.0, events.1.len());
         let (early, events) = events.1.split_at(early);
         output.extend(early.iter().map(Frame::Untraced));
         let refused = outcome.is_some_and(|outcome| refused(&outcome.turn.facts.reason));
@@ -223,6 +221,41 @@ impl StreamDelivery {
     const fn batch_mode(&self) -> BatchMode {
         self.surface.batch_mode()
     }
+}
+
+// Events before the start of a run belong to no span.
+fn first_traced(begun: bool, started: bool, outside: usize, count: usize) -> usize {
+    match (begun, started) {
+        (true, _) => 0,
+        (false, true) => outside.min(count),
+        (false, false) => count,
+    }
+}
+
+// An open chat continuing with a pull has no span boundaries to emit.
+fn text_frame<'a>(spans: &Spans, batch: EventBatch<'a>, end: TurnEnd<'_>, facts: &Facts<'_>) -> Option<Frame<'a>> {
+    let ([], [event @ Event::TextDelta { .. }]) = batch else {
+        return None;
+    };
+    if !spans.begun() || !matches!(end, TurnEnd::Open) {
+        return None;
+    }
+    let Facts {
+        effects: [super::Effect::Pull { .. }],
+        outside: (0, 0),
+        model: None,
+        assistant: None,
+        host_failure: None,
+        oversized: None,
+        ..
+    } = facts
+    else {
+        return None;
+    };
+    Some(Frame::Core {
+        event,
+        trace: spans.model_trace(),
+    })
 }
 
 /// The last word of a session comes behind the end of its last run.

@@ -165,6 +165,7 @@ impl<J: Js> Flow<J> {
         let super::Launch {
             invocation,
             run,
+            silent,
             instructions,
             config,
         } = launch;
@@ -200,8 +201,12 @@ impl<J: Js> Flow<J> {
             ],
         )?;
         if !run {
-            return self.stream(&entry, false);
+            return self.stream(&entry, (false, silent));
         }
+        self.start_run(owner, entry)
+    }
+    fn start_run(&self, owner: J::Value, entry: J::Value) -> JsResult<J> {
+        let js = self.js;
         let plan = js.get_static(&js.get_static(&entry, "grant")?, "run")?;
         if self.is(&js.get_static(&plan, "launch")?, "key", "observe")? {
             let mut observer = js.get_static(&js.get_static(&entry, "invocation")?, "onEvent")?;
@@ -211,7 +216,7 @@ impl<J: Js> Flow<J> {
             return self.h(
                 "consumeWithObserver",
                 &[
-                    self.stream(&entry, true)?,
+                    self.stream(&entry, (true, false))?,
                     observer,
                     self.field(&owner, "observerTimeout")?,
                     entry,

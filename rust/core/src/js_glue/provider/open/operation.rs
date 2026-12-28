@@ -10,6 +10,8 @@ use crate::{
 pub(in crate::js_glue) struct Operation<J: Js> {
     state: Rc<Open<J>>,
     copilot: Option<super::copilot::Dispatch<J>>,
+    pub(in crate::js_glue) sample: Rc<std::cell::Cell<Option<f64>>>,
+    pub(in crate::js_glue) packets: bool,
     timer: J::Value,
     capture: J::Value,
     pub(in crate::js_glue) channel: Option<Rc<crate::js_glue::promise::Channel<J>>>,
@@ -26,8 +28,12 @@ pub(super) fn bind<J: Js>(
     let timer = js.get_static(api, "waitForTimer")?;
     let capture = js.get_static(api, "captureHttpHeaders")?;
     let start = || {
-        let (task, copilot) = plan.start((sync(js), body), caller.clone())?;
+        let sample = Rc::default();
+        let packets = plan.operation.as_ref().is_ok_and(|op| op.packets());
+        let (task, copilot) = plan.start((sync(js, Rc::clone(&sample)), body), caller.clone())?;
         let port = Operation {
+            packets,
+            sample,
             copilot,
             state: Rc::clone(&state),
             timer,
@@ -50,7 +56,7 @@ pub(super) fn bind<J: Js>(
     ])
 }
 
-fn sync<J: Js>(js: J) -> SyncEffects {
+fn sync<J: Js>(js: J, sample: Rc<std::cell::Cell<Option<f64>>>) -> SyncEffects {
     let clock = move |name| {
         js.global_value(name)
             .and_then(|clock| js.call_static(&clock, "now", &[]))
@@ -60,7 +66,7 @@ fn sync<J: Js>(js: J) -> SyncEffects {
     };
     SyncEffects {
         now: Box::new(move || clock("Date")),
-        monotonic: Box::new(move || clock("performance")),
+        monotonic: Box::new(move || sample.get().unwrap_or_else(|| clock("performance"))),
         random: Box::new(move |out| {
             let bytes = host_effects::random(js, js.string(&out.len().to_string()))
                 .and_then(|v| js.copy_effect_bytes(&v))
@@ -83,6 +89,13 @@ impl<J: Js> Operation<J> {
     ) -> JsResult<J, Option<serde_json::Value>> {
         let Some(dispatch) = &self.copilot else { return Ok(None) };
         dispatch.advance(&self.state, name, value)
+    }
+
+    pub(in crate::js_glue) fn interrupt(&self, reason: &J::Value) -> JsResult<J, ()> {
+        self.state
+            .js
+            .call_static(&self.state.teardown, "abort", std::slice::from_ref(reason))?;
+        Ok(())
     }
 
     pub(in crate::js_glue) async fn sleep(&self, scope: &Scope<J>, ms: J::Value, signal: &J::Value) -> JsResult<J> {

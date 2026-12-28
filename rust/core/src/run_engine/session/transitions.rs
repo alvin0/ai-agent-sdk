@@ -9,10 +9,10 @@ impl JsonSession {
 
     pub fn resume_stream(&mut self, input: &str, waiting: bool) -> Result<String, WireFault> {
         let input = decode::resume(input, self.expected())?;
-        self.accept_resume(input, waiting)
+        self.accept_resume(input, waiting, false)
     }
 
-    pub(super) fn accept_resume(&mut self, input: Resume, waiting: bool) -> Result<String, WireFault> {
+    pub(super) fn accept_resume(&mut self, input: Resume, waiting: bool, short: bool) -> Result<String, WireFault> {
         if input.registry_changed
             && let Some(active) = self.active.as_mut()
         {
@@ -29,7 +29,9 @@ impl JsonSession {
         }
         match self.prepare_usage(input, |value| value.encode())? {
             std::ops::ControlFlow::Break(result) => Ok(result),
-            std::ops::ControlFlow::Continue(input) => self.resume_run(input, |value| value.encode()),
+            std::ops::ControlFlow::Continue(input) => {
+                self.resume_run(input, |value| if short { value.encode_pull() } else { value.encode() })
+            }
         }
     }
 

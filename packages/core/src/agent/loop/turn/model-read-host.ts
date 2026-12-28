@@ -1,17 +1,27 @@
-/** Attach the host promise and expose its reject function to the Rust abort listener. */
-export function settleModelRead<T>(
-  state: { reject: ((reason: unknown) => void) | undefined }, pending: Promise<T>,
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    state.reject = reject
+import type { StreamChunk } from "../../../stream/index.ts"
+import { readAdapterItem } from "../../../runtime/model-stream-host.ts"
+
+export type ModelRead = {
+  packetSource?: AsyncIterator<StreamChunk> | undefined
+  record(value: unknown, kind?: string, terminal?: object): StreamChunk
+}
+
+export function adapterRead(iterator: AsyncIterator<StreamChunk>, source: AsyncIterator<StreamChunk>,
+  slots: ModelRead) {
+  let ended = false
+  async function read(): Promise<IteratorResult<StreamChunk>> {
+    if (ended) return iterator.next()
     try {
-      void pending.then(
-        value => { state.reject = undefined; resolve(value) },
-        error => { state.reject = undefined; reject(error) },
-      )
-    } catch (error) {
-      state.reject = undefined
-      reject(error)
+      const item = await readAdapterItem(source)
+      ended = item.done || item.failed
+      const value = item.done || item.failed
+        ? slots.record(undefined, undefined, item) : slots.record(item.value, item.value.type)
+      if (item.done) return iterator.next()
+      return { done: false, value: await value }
+    } catch (reason) {
+      ended = true
+      return iterator.throw!(reason)
     }
-  })
+  }
+  return read
 }

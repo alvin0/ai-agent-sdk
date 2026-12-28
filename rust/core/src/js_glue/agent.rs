@@ -31,8 +31,6 @@ mod program_grant;
 mod program_results;
 mod progress;
 mod repeat_recovery;
-mod request_retry;
-mod round_decision;
 mod session_support;
 mod spill_read;
 mod spill_store;
@@ -75,7 +73,6 @@ mod turn_state;
 mod turn_support;
 mod user_input;
 mod user_input_tool;
-mod work_step;
 
 use super::{Js, JsResult, Type};
 
@@ -112,7 +109,6 @@ fn general_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -
         "memorySpillStore" => spill_store::create(js, &js.get(&args, "0")?, hooks),
         "programResults" => program_results::dispatch(js, &args, &hooks),
         "programRun" => instances::program(js, &args, hooks),
-        "modelRoundStream" => loop_tools::stream_round(js, &args, hooks),
         "toolRender" | "toolExecutionMode" | "toolCapture" | "toolCaptureList" => {
             tool_definition::dispatch(js, method, &args, hooks)
         }
@@ -175,9 +171,6 @@ fn turn_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> J
         "openFinalizeWindow" => finalize_window::open(js, &js.get(&args, "0")?, &hooks),
         "turnBudgetReminder" => budget_reminders::turn(js, &js.get(&args, "0")?, &hooks),
         "toolBudgetReminder" => budget_reminders::tool(js, &js.get(&args, "0")?),
-        "workRequestRetry" => request_retry::dispatch(js, &args, hooks),
-        "workRoundDecision" => round_decision::dispatch(js, &args, hooks),
-        "workStep" => work_step::dispatch(js, &args, hooks),
         "terminalAnswer" => terminal_answer::dispatch(js, &args, hooks),
         "turnConfig" => turn_config::dispatch(js, &args, &hooks),
         "turnState" => turn_state::create(js, &args, hooks),

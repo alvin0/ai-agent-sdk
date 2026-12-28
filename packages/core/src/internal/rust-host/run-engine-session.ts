@@ -59,7 +59,7 @@ import { memoryHandles } from "./run-memory-handle.ts"
 import { linkedMemory, callerMemory } from "./run-engine-memory.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"
 import { runEffects } from "./run-engine-effects.ts"
-import { streamDelivery } from "./run-engine-stream.ts"
+import { publisher, streamDelivery } from "./run-engine-stream.ts"
 import { admissionHost } from "./run-engine.ts"
 import { sessionHooks as hookFacts } from "./run-hook-facts.ts"
 import { toolPolicyRegistrations } from "./run-registrations.ts"
@@ -245,7 +245,7 @@ function capabilities() {
     ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
     isGeneratedControl, registryTable, spillReader, callerJournal, sharedRunHistory, memoryHandles, linkedMemory,
     linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
-    runAbortScope, streamDelivery, consumeWithObserver, prepareSkills,
+    runAbortScope, publisher, streamDelivery, consumeWithObserver, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
     sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable,
     programRequestWidths, markValidatedControl, admitEntry,

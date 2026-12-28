@@ -3,16 +3,11 @@
 use crate::public_types::contracts::agent::r#loop::event_types::AgentEvent;
 use crate::public_types::contracts::agent::r#loop::event_types::AgentMaintenanceEvent;
 use crate::public_types::contracts::agent::r#loop::event_types::TurnOutcome;
-use crate::public_types::contracts::agent::r#loop::turn::types::RoundResult;
 use crate::public_types::contracts::agent::r#loop::turn::types::RunTurnOptions;
 use crate::public_types::contracts::agent::trace::types::TraceRef;
 use crate::public_types::contracts::observation::report::ModelCallReport;
 use crate::public_types::*;
 schema_ref!(host RequestRetryState => "RequestRetryState");
-
-alias! {
-    internal FinalRound = RoundResult;
-}
 
 record! {
     internal inline data FinalRoundContextPart2PositionResultShape {
@@ -61,11 +56,10 @@ publish_schema! {
     emit {
         link(type_only [[ModelCallReport]] from "../../../observation/index.ts");
         link(type_only [[TraceRef]] from "../../trace/trace.ts");
-        link(type_only [[AgentEvent], [AgentMaintenanceEvent], [ExhaustedBudget], [TurnOutcome]] from "../types.ts");
+        link(type_only [[AgentEvent], [AgentMaintenanceEvent], [TurnOutcome]] from "../types.ts");
         link(type_only [[RequestRetryState]] from "./request-round.ts");
-        link(type_only [[RoundResult], [RunTurnOptions]] from "./types.ts");
+        link(type_only [[RunTurnOptions]] from "./types.ts");
         section();
-        item(FinalRound);
         item(FinalRoundContext);
     }
 }

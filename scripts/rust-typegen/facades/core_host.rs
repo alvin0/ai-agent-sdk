@@ -220,10 +220,6 @@ pub(super) const OUTPUTS: Registry = &[
         "packages/core/src/internal/rust-host/composition-values.ts",
         rust_host_composition_values,
     ),
-    (
-        "packages/core/src/internal/rust-host/final-round.ts",
-        rust_host_final_round,
-    ),
     ("packages/core/src/internal/rust-host/index.ts", rust_host_index),
     (
         "packages/core/src/internal/rust-host/memory-records.ts",

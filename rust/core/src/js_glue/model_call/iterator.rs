@@ -38,6 +38,7 @@ pub(super) fn create<J: Js>(call: Rc<Call<J>>) -> JsResult<J> {
     let prototype = js.get_static(&call.hooks, "asyncGeneratorPrototype")?;
     let active = js.get_static(&call.hooks, "activeIterators")?;
     let iterator = build(js, Some(Rc::clone(&call)), prototype, false)?;
+    call.hook("registerModelRead", &[iterator.clone(), call.hooks.clone()])?;
     let weak = Rc::downgrade(&call);
     let snapshot = js.function(move |_| {
         weak.upgrade()
@@ -201,7 +202,7 @@ impl<J: Js> Iterator<J> {
         Ok(())
     }
 
-    async fn next(&self, scope: &Scope<J>, call: &Call<J>) -> JsResult<J, (J::Value, bool)> {
+    async fn next(&self, scope: &Scope<J>, call: &Rc<Call<J>>) -> JsResult<J, (J::Value, bool)> {
         let js = self.js;
         let iterator = self.source.borrow().clone();
         let Some(iterator) = iterator else {
@@ -223,10 +224,40 @@ impl<J: Js> Iterator<J> {
             self.exhausted.set(true);
             return Ok((js.undefined(), true));
         };
-        call.record_chunk(&chunk)?;
+        let opening = call.first_output.get().is_none();
+        call.record_chunk(&chunk, &js.get_static(&chunk, "type")?)?;
+        if opening
+            && call.first_output.get().is_some()
+            && let Some(Source::Adapter(cursor)) = self.source.borrow().as_ref()
+            && let Some(source) = cursor.iterator.borrow().as_ref()
+        {
+            let record = record(js, Rc::downgrade(call), Rc::downgrade(cursor))?;
+            js.extend(&call.hooks, &[("packetSource", source.clone()), ("record", record)])?;
+        }
         let chunk = scope.wait_result(Ok(chunk)).await?;
         Ok((chunk, false))
     }
+}
+
+fn record<J: Js>(
+    js: J,
+    call: std::rc::Weak<Call<J>>,
+    cursor: std::rc::Weak<crate::js_glue::model_stream::Cursor<J>>,
+) -> JsResult<J> {
+    js.function(move |[value, kind, terminal]| {
+        let (Some(call), Some(cursor)) = (call.upgrade(), cursor.upgrade()) else {
+            return Ok(js.undefined());
+        };
+        if js.is_undefined(&terminal) {
+            call.record_chunk(&value, &kind)?;
+            return Ok(value);
+        }
+        let Some(chunk) = cursor.accept(&terminal)? else {
+            return Ok(js.undefined());
+        };
+        call.record_chunk(&chunk, &js.get_static(&chunk, "type")?)?;
+        Ok(chunk)
+    })
 }
 
 fn item<J: Js>(js: J, value: J::Value, done: bool) -> JsResult<J> {

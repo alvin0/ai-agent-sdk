@@ -2355,21 +2355,7 @@ pub(super) fn quickjs_index(module: &mut Module) {
     module.line("}");
 }
 
-fn final_field(name: &'static str, params: Params<'static>, result: &'static str, slots: &'static [Slot]) -> Surface {
-    Surface::new(name, params, result, "")
-        .bridge("", "driveFinalField")
-        .layout(slots, None)
-        .flat()
-        .operation("")
-}
-
 pub(super) fn final_round(module: &mut Module) {
-    header(
-        module,
-        &[],
-        &[(&["driveFinalField"], "../../../internal/rust-host/final-round.ts")],
-        &[],
-    );
     let parts = parts(module, crate::contracts::agent::r#loop::turn::final_round::emit);
     place(module, &parts, &[0]);
     module.line("");
@@ -2379,51 +2365,6 @@ pub(super) fn final_round(module: &mut Module) {
     ));
     module.line("");
     place(module, &parts, &[1]);
-    const CTX: (&str, &str) = ("ctx", "FinalRoundContext");
-    surfaces(
-        module,
-        vec![
-            final_field(
-                "retryFinalRound",
-                &[CTX, ("first", "FinalRound"), ("phase", "'final' | 'forced-final'")],
-                "Promise<FinalRound>",
-                &[
-                    Slot::Raw("ctx"),
-                    Slot::Raw("'retry-final'"),
-                    Slot::Raw("phase"),
-                    Slot::Raw("first"),
-                    Slot::Raw("undefined"),
-                    Slot::Raw("'final'"),
-                ],
-            ),
-            final_field(
-                "forceAnswer",
-                &[CTX, ("exhausted", "ExhaustedBudget"), ("reserveTrigger", "boolean")],
-                "Promise<TurnOutcome['reason']>",
-                &[
-                    Slot::Raw("ctx"),
-                    Slot::Raw("'force-final'"),
-                    Slot::Raw("'forced-final'"),
-                    Slot::Raw("undefined"),
-                    Slot::Raw("{ exhausted, reserveTrigger }"),
-                    Slot::Raw("'reason'"),
-                ],
-            ),
-            final_field(
-                "finalizeStructuredOutput",
-                &[CTX],
-                "Promise<TurnOutcome['reason']>",
-                &[
-                    Slot::Raw("ctx"),
-                    Slot::Raw("'structured-final'"),
-                    Slot::Raw("'final'"),
-                    Slot::Raw("undefined"),
-                    Slot::Raw("undefined"),
-                    Slot::Raw("'reason'"),
-                ],
-            ),
-        ],
-    );
 }
 
 fn registry(
@@ -2708,52 +2649,6 @@ fn core_call(name: &'static str, params: Params<'static>, result: &'static str, 
         .bridge("requireRustRuntime", "coreJsGlue")
         .operation(operation)
         .layout(&[Slot::Params, Slot::Raw("hooks()")], None)
-}
-
-pub(super) fn model_round(module: &mut Module) {
-    header(
-        module,
-        &[],
-        &[
-            (
-                &["createRustHost", "runRustTask"],
-                "../../../internal/rust-host/index.ts",
-            ),
-            (&["requireRustRuntime"], "../../../internal/rust-runtime/index.ts"),
-            (&["createRoundContext", "requestEffects"], "./model-round-request.ts"),
-            (&["streamModelRound"], "./model-round-stream.ts"),
-            (&["finishModelRound"], "./model-round-result.ts"),
-        ],
-        &[
-            (&["RoundResult"], "./types.ts"),
-            (&["ModelRoundInput"], "./model-round-types.ts"),
-        ],
-    );
-    module.line("");
-    hook_factory(
-        module,
-        &[
-            "requireRustRuntime",
-            "createRustHost",
-            "runRustTask",
-            "createRoundContext",
-            "requestEffects",
-            "streamModelRound",
-            "finishModelRound",
-        ],
-    );
-    surfaces(
-        module,
-        vec![
-            core_call(
-                "modelRound",
-                &[("input", "ModelRoundInput")],
-                "Promise<RoundResult>",
-                "modelRound",
-            )
-            .docs(&["Run one bounded model request, preserving hook, stream and accounting order."]),
-        ],
-    );
 }
 
 pub(super) fn evidence_reducer(module: &mut Module) {
@@ -4033,21 +3928,12 @@ pub(super) fn verbatim_core_agent_memory_compaction_config(module: &mut Module) 
 
 pub(super) fn turn_request_round(module: &mut Module) {
     for line in [
-        "import { requireRustRuntime } from '../../../internal/rust-runtime/index.ts'",
-        "import { modelRound } from './model-round.ts'",
-        "",
         "export interface RequestRetryState {",
         "  reconcileProgramContext?: (step: number) => Promise<void>",
         "  consecutiveFailures: number",
         "  grantedRetries: number",
         "}",
         "",
-        "const hooks = () => ({ modelRound })",
-        "export function requestModelRound(",
-        "  state: RequestRetryState, input: Parameters<typeof modelRound>[0]",
-        "): ReturnType<typeof modelRound> {",
-        "  return requireRustRuntime().coreJsGlue('turnHelpers', ['requestRound', [state, input], hooks()]) as ReturnType<typeof modelRound>",
-        "}",
     ] {
         module.line(line);
     }

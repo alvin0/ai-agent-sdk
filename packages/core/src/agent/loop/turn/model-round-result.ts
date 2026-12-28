@@ -2,12 +2,7 @@
 
 import type { ModelFailure } from '../../../errors/index.ts'
 import type { FinishReason } from '../../../stream/index.ts'
-import type { RoundResult } from './types.ts'
-import type { ModelRoundContext, ModelStreamResult } from './model-round-types.ts'
 import { roundResultBridge } from './model-round-result-bindings.ts'
 export function resolveFinish(providerFinish: FinishReason, invalidCall: ModelFailure | undefined, stripped: boolean): FinishReason {
   return roundResultBridge('resolve', providerFinish, invalidCall, stripped)
-}
-export function finishModelRound(context: ModelRoundContext, stream: ModelStreamResult): Promise<RoundResult> {
-  return roundResultBridge('finish', context, stream)
 }

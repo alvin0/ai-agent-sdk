@@ -1,11 +1,9 @@
-mod model_stream;
 mod program;
 mod slot;
 
 use super::{Js, JsResult};
 use crate::js_glue::{Type, promise::Scope};
 
-pub(super) use model_stream::dispatch as stream_round;
 pub(super) use program::dispatch as program_run;
 pub(super) use slot::dispatch as scheduled_slot;
 

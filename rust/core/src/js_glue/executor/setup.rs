@@ -6,6 +6,7 @@ use std::rc::Weak;
 type Cancel<V> = Rc<RefCell<Option<V>>>;
 
 pub(super) struct Outlet<J: Js> {
+    pub linked: Cell<bool>,
     pub signal: Cancel<J::Value>,
     pub receiver: Weak<IteratorState<J>>,
 }
@@ -22,6 +23,7 @@ pub(in crate::js_glue) fn prepare_provider<J: Js>(
     running.channel = provider.channel.clone();
     running.provider = Some(provider);
     running.outlet = Some(Outlet {
+        linked: Cell::default(),
         signal,
         receiver: Rc::downgrade(state),
     });
@@ -41,7 +43,7 @@ pub(super) fn owned<J: Js>(js: J, task: BridgeTask) -> JsResult<J, Running<J>> {
         retry: None,
         lease: task.lease_callbacks,
         wire: None,
-        owned: RefCell::new(Some(task)),
+        owned: RefCell::new(Some(crate::provider_http::stream::Stream::new(task))),
         host: js.undefined(),
         task: js.undefined(),
         options: js.undefined(),
@@ -112,7 +114,7 @@ pub(in crate::js_glue) fn prepare<J: Js>(
         lease,
         wire,
         channel,
-        owned: RefCell::new(owned),
+        owned: RefCell::new(owned.map(crate::provider_http::stream::Stream::new)),
         host,
         redirect,
         emit_one,

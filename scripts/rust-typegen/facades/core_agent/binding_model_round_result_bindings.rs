@@ -5,16 +5,7 @@ use crate::render::Generic;
 
 pub(super) fn emit(module: &mut Module) {
     ts_link!(module, mixed [[agentPolicy]] from "../../../internal/rust-host/agent-policy.ts");
-    ts_link!(module, mixed [[UNCHANGED_ANSWER_MARKER]] from "../control-text.ts");
-    ts_link!(module, mixed [
-        [BlockProjection], [RoundPhasePolicy], [planBlockProjection], [roundCommentaryEnd]
-    ] from "../../../stream/block-projection.ts");
     ts_link!(module, mixed [[agentGlue]] from "../../mode/glue.ts");
-    ts_link!(module, mixed [[messageOf], [now]] from "./common.ts");
-    ts_link!(module, mixed [
-        [classifyTextPhases], [dropDuplicateToolCalls], [invalidHostToolCall], [contentTiming], [createAssistant],
-        [textOf]
-    ] from "./content.ts");
     emit_table(
         module,
         "roundResultHost",
@@ -22,19 +13,6 @@ pub(super) fn emit(module: &mut Module) {
         TableForm::Factory,
         vec![
             Capability::Binding("agentPolicy"),
-            Capability::Binding("planBlockProjection"),
-            Capability::Binding("roundCommentaryEnd"),
-            Capability::Binding("messageOf"),
-            Capability::Binding("now"),
-            Capability::Binding("classifyTextPhases"),
-            Capability::Binding("dropDuplicateToolCalls"),
-            Capability::Binding("invalidHostToolCall"),
-            Capability::Binding("contentTiming"),
-            Capability::Binding("createAssistant"),
-            Capability::Binding("textOf"),
-            Capability::Alias("unchangedMarker", "UNCHANGED_ANSWER_MARKER"),
-            Capability::Property("truncated", "BlockProjection", "Truncated"),
-            Capability::Property("includeBoundary", "RoundPhasePolicy", "includeBoundary"),
         ],
     );
     emit_forward(

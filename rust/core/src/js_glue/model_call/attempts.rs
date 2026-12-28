@@ -10,7 +10,10 @@ type AttemptCallback<J> = fn(&Attempts<J>, <J as Js>::Value, <J as Js>::Value) -
 
 pub(in crate::js_glue) fn create<J: Js>(js: J, host: J::Value, hooks: J::Value) -> JsResult<J> {
     let lifecycle = Shared::default();
-    let state = js.record_static(&[("declared", js.boolean(false))])?;
+    let state = js.record_static(&[
+        ("declared", js.boolean(false)),
+        ("awaitingFirstOutput", js.boolean(false)),
+    ])?;
     let start = start_callback(js, Rc::clone(&lifecycle))?;
     let callbacks = |ledger: Shared, method: AttemptCallback<J>| {
         js.function5(move |[state, host, hooks, a, b]| {
@@ -30,8 +33,9 @@ pub(in crate::js_glue) fn create<J: Js>(js: J, host: J::Value, hooks: J::Value) 
     let end = callbacks(Rc::clone(&lifecycle), |a, row, input| a.end(&row, &input))?;
     let record_usage = callbacks(Rc::clone(&lifecycle), |a, usage, _| a.record_usage(usage))?;
     let output = Rc::clone(&lifecycle);
-    let mark_output = js.function5(move |[_, _, _, time, _]| {
+    let mark_output = js.function5(move |[state, _, _, time, _]| {
         output.borrow_mut().output(js.numeric(&time).unwrap_or(f64::NAN));
+        js.set_static(&state, "awaitingFirstOutput", &js.boolean(false))?;
         Ok(js.undefined())
     })?;
     let retry = callbacks(Rc::clone(&lifecycle), |a, input, _| a.retry(&input))?;
@@ -54,16 +58,6 @@ pub(in crate::js_glue) fn create<J: Js>(js: J, host: J::Value, hooks: J::Value) 
         let bound = js.bind_private(&function, &args)?;
         js.set(&state, key, &bound)?;
     }
-    let getter = js.function(move |_| Ok(js.boolean(lifecycle.borrow().awaiting())))?;
-    js.call_static(
-        &js.global_value("Object")?,
-        "defineProperty",
-        &[
-            state.clone(),
-            js.string("awaitingFirstOutput"),
-            js.record_static(&[("get", getter)])?,
-        ],
-    )?;
     Ok(state)
 }
 
@@ -207,6 +201,7 @@ impl<J: Js> Attempts<J> {
         js.set(&self.state, &format!("row{ordinal}"), &row)?;
         let started = js.numeric(&clock).unwrap_or(f64::NAN);
         self.ledger.borrow_mut().admit(ordinal, started);
+        js.set_static(&self.state, "awaitingFirstOutput", &js.boolean(true))?;
         freeze(
             js,
             js.record_static(&[

@@ -1184,10 +1184,6 @@ pub(super) const OUTPUTS: Registry = &[
         forwarders::compaction_state,
     ),
     (
-        "packages/core/src/agent/loop/turn/model-round.ts",
-        forwarders::model_round,
-    ),
-    (
         "packages/core/src/agent/tool/evidence-reducer.ts",
         forwarders::evidence_reducer,
     ),
@@ -1439,10 +1435,6 @@ pub(super) const OUTPUTS: Registry = &[
     (
         "packages/core/src/agent/team/rust-observation-host.ts",
         core_glue_more::rust_observation_host,
-    ),
-    (
-        "packages/core/src/agent/loop/turn/request-retry.ts",
-        core_glue_more::request_retry,
     ),
     (
         "packages/core/src/agent/team/team-mailbox.ts",

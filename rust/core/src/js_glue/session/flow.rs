@@ -5,6 +5,7 @@ use crate::js_glue::{Js, JsResult, Type};
 struct Launch<V> {
     invocation: V,
     run: bool,
+    silent: bool,
     instructions: V,
     config: V,
 }
@@ -106,6 +107,7 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
             owner,
             a,
             Launch {
+                silent: method == "runtimeStream" && flow.flag(&b, "silentRuntimeRun")?,
                 invocation: b,
                 run: method == "run",
                 instructions: arg(if method == "runtimeStream" { 3 } else { 2 }),

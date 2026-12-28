@@ -203,6 +203,9 @@ fn methods<J: Js>(
     consumer_reason: J::Value,
 ) -> JsResult<J> {
     let result = js.object()?;
+    if let Some(driver) = state.driver.borrow().upgrade() {
+        driver.bind_stream(&result)?;
+    }
     let identity = super::session::bound(js, &result, "valueOf", &[])?;
     iterator_method(js, &result, identity)?;
     // Queue even reentrant pulls from an acknowledgement or then getter.
@@ -290,6 +293,18 @@ impl<J: Js> IteratorState<J> {
             driver.acknowledge(emission.id)?;
         }
         Ok(())
+    }
+
+    pub(super) fn transfer(&self) -> JsResult<J, Option<u32>> {
+        let Some(current) = self.current.borrow().as_ref().map(|item| item.id.clone()) else {
+            return Ok(None);
+        };
+        if self.js.is_undefined(&current) {
+            return Ok(None);
+        }
+        let id = super::executor_codec::effect_id(self.js, &current)?;
+        self.current.take();
+        Ok(Some(id))
     }
 
     fn acknowledge_current(&self) -> JsResult<J, ()> {

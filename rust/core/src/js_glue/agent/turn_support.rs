@@ -1,6 +1,5 @@
-//! Turn-loop helpers: history notes, round commits, tool progress and dispatch.
+//! Turn-loop helpers: history notes, tool progress and answer restoration.
 
-mod dispatch;
 mod notes;
 mod progress;
 mod rounds;
@@ -18,13 +17,8 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResu
         "interruption" => notes::interruption(js, &a, &b, &hooks),
         "noticeAppender" => notes::notice_appender(js, a, hooks),
         "contextSections" => notes::context_sections(js, a, b, hooks),
-        "roundPhase" => rounds::phase(js, &a, &b),
-        "usageStop" => rounds::usage_stop(js, &a, &b, &hooks),
-        "commit" => rounds::commit(js, a, b, hooks),
         "preserve" => rounds::preserve(js, a, hooks),
         "toolProgress" => progress::record(js, [a, b, c, d], hooks),
-        "exhaustion" => progress::exhaustion(js, a, hooks),
-        "dispatchTools" => dispatch::tools(js, [a, b, c, d], hooks),
         _ => Err(js.error("TypeError", "Unknown turn support operation")),
     }
 }

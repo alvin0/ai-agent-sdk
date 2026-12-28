@@ -17,7 +17,7 @@ pub(in crate::js_glue) enum Body<V> {
 /// reader and cancellation hook on the JS side so cycles remain collectible.
 #[derive(Clone)]
 pub(in crate::js_glue) struct Reader<V> {
-    reader: V,
+    pub(in crate::js_glue) reader: V,
     cancelled: V,
     cursor: Rc<Cursor<V>>,
 }

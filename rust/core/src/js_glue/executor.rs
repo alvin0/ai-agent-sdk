@@ -4,6 +4,7 @@ mod errors;
 mod fetch;
 mod owned;
 mod setup;
+mod stream;
 pub(super) use setup::{prepare, prepare_provider};
 
 use super::{
@@ -32,7 +33,7 @@ pub(super) struct Running<J: Js> {
     wire: Option<(J::Value, J::Value)>,
     retry: Option<(super::composition::RetryJob<J>, J::Value)>,
     channel: Option<Rc<super::promise::Channel<J>>>,
-    owned: RefCell<Option<BridgeTask>>,
+    owned: RefCell<Option<crate::provider_http::stream::Stream>>,
     provider: Option<super::provider::Operation<J>>,
     outlet: Option<setup::Outlet<J>>,
     host: J::Value,
@@ -140,6 +141,19 @@ impl<J: Js> Running<J> {
         result
     }
 
+    async fn signal_cancellation(&self, scope: &Scope<J>, signal: &J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let reason = match &self.outlet {
+            Some(outlet) => outlet.signal.borrow().clone().unwrap_or_else(|| js.undefined()),
+            None => js.get(signal, "reason")?,
+        };
+        // Fetch sees cancellation synchronously. Reader teardown follows the pending read reaction.
+        if self.reading_body() {
+            scope.wait_result(Ok(js.undefined())).await?;
+        }
+        self.abort_task(self.error_json(reason, None)?)
+    }
+
     async fn drive(self: &Rc<Self>, scope: &Scope<J>, signal: &J::Value) -> JsResult<J> {
         let js = self.js;
         let mut signalled = false;
@@ -148,11 +162,7 @@ impl<J: Js> Running<J> {
             let aborted = self.aborted(signal)?;
             if aborted && !signalled {
                 signalled = true;
-                let reason = match &self.outlet {
-                    Some(outlet) => outlet.signal.borrow().clone().unwrap_or_else(|| js.undefined()),
-                    None => js.get(signal, "reason")?,
-                };
-                self.abort_task(self.error_json(reason, None)?)?;
+                self.signal_cancellation(scope, signal).await?;
             }
             if let Some(done) = self.poll_step()? {
                 return self.finish_step(scope, done).await;

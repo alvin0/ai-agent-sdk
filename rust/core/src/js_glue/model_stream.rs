@@ -28,19 +28,18 @@ pub(super) fn open<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 impl<J: Js> ModelStream<J> {
     pub(super) async fn start(self, scope: &promise::Scope<J>) -> JsResult<J, Cursor<J>> {
         let js = self.js;
-        let call = self;
-        let (iterator, failure, signal) = match call.prepare(scope).await {
-            Ok(iterator) => (Some(iterator), None, call.signal()?),
+        let (iterator, failure, signal) = match self.prepare(scope).await {
+            Ok(iterator) => (Some(iterator), None, self.signal()?),
             Err(error) => {
                 let error = js.caught(error)?;
-                let signal = call.signal()?;
-                let failure = call.failure(error, signal.clone())?;
+                let signal = self.signal()?;
+                let failure = self.failure(error, signal.clone())?;
                 (None, Some(failure), signal)
             }
         };
         Ok(Cursor {
             signal,
-            stream: call,
+            stream: self,
             iterator: RefCell::new(iterator),
             failure: RefCell::new(failure),
         })
@@ -232,14 +231,13 @@ impl<J: Js> ModelStream<J> {
 
     fn validate_tools(&self, options: &J::Value, model: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        if js.is_undefined(&js.get_static(model, "nativeTools")?) {
-            return Ok(());
+        if !js.is_undefined(&js.get_static(model, "nativeTools")?) {
+            let tools = js.get_static(options, "tools")?;
+            if !js.nullish(&tools) {
+                return super::iterable::for_each(js, &tools, |tool| self.validate_tool(&tool, model));
+            }
         }
-        let tools = js.get_static(options, "tools")?;
-        if js.nullish(&tools) {
-            return Ok(());
-        }
-        super::iterable::for_each(js, &tools, |tool| self.validate_tool(&tool, model))
+        Ok(())
     }
 
     fn validate_tool(&self, tool: &J::Value, model: &J::Value) -> JsResult<J, ()> {
@@ -299,7 +297,7 @@ pub(super) struct Cursor<J: Js> {
     failure: RefCell<Option<J::Value>>,
     stream: ModelStream<J>,
     signal: J::Value,
-    iterator: RefCell<Option<J::Value>>,
+    pub(super) iterator: RefCell<Option<J::Value>>,
 }
 
 impl<J: Js> delegate::Producer<J> for Cursor<J> {
@@ -331,25 +329,27 @@ impl<J: Js> delegate::Producer<J> for Cursor<J> {
 
 impl<J: Js> Cursor<J> {
     pub(super) async fn next(&self, scope: &promise::Scope<J>) -> JsResult<J, Option<J::Value>> {
-        let js = self.stream.js;
-        let iterator = self.iterator.borrow().clone();
-        let Some(iterator) = iterator else {
+        let Some(iterator) = self.iterator.borrow().clone() else {
             return Ok(self.failure.take());
         };
         let pending = self.stream.hook("readAdapterItem", &[iterator]);
-        let next = match scope.wait_result(pending).await {
-            Ok(next) => next,
+        match scope.wait_result(pending).await {
+            Ok(next) => self.accept(&next),
             Err(error) => {
                 self.close(scope).await?;
-                return Err(error);
+                Err(error)
             }
-        };
-        if js.truthy(&js.get_static(&next, "done")?) {
+        }
+    }
+
+    pub(super) fn accept(&self, next: &J::Value) -> JsResult<J, Option<J::Value>> {
+        let js = self.stream.js;
+        if js.truthy(&js.get_static(next, "done")?) {
             self.iterator.take();
             return Ok(None);
         }
-        let value = js.get_static(&next, "value")?;
-        if js.truthy(&js.get_static(&next, "failed")?) {
+        let value = js.get_static(next, "value")?;
+        if js.truthy(&js.get_static(next, "failed")?) {
             self.iterator.take();
             return self.stream.failure(value, self.signal.clone()).map(Some);
         }

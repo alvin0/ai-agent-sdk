@@ -51,7 +51,7 @@ pub use memory::run as run_memory;
 pub use queue::Queue;
 pub use runtime::{close as close_runtime, startup as start_runtime};
 pub use session::admit_runtime_session;
-pub use session_events::tool_result_status;
+pub use session_events::{delta_type, tool_result_status};
 
 pub fn binding(
     operation: &str,

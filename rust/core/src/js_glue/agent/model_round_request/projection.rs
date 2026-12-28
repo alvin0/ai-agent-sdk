@@ -1,4 +1,4 @@
-use super::{Js, JsResult, Round, overlay};
+use super::{Js, JsResult, Round};
 
 impl<J: Js> Round<J> {
     pub(super) fn live_messages(&self, context: &J::Value) -> JsResult<J> {
@@ -67,76 +67,6 @@ impl<J: Js> Round<J> {
         })?;
         let map = js.bind_private(&map, &[js.undefined(), proposed, messages])?;
         self.hook("normalizeToolPairing", &[js.call(&plan, "map", &[map])?])
-    }
-
-    pub(super) fn project_request(&self, context: J::Value, decision: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let messages = self.project_decision(context.clone(), decision)?;
-        let options = js.get(&context, "options")?;
-        let retention = self.hook(
-            "imageRetentionForRun",
-            &[options.clone(), js.get(&options, "imageRetention")?],
-        )?;
-        let result = js.object()?;
-        if js.is_undefined(&retention) {
-            js.set(&result, "request", &self.request(&context, messages)?)?;
-        } else {
-            let projection = self.hook("retainLatestImagesInMessages", &[messages, retention])?;
-            js.set(
-                &result,
-                "request",
-                &self.request(&context, js.get(&projection, "messages")?)?,
-            )?;
-            js.set(&result, "imageRetention", &js.get(&projection, "metrics")?)?;
-        }
-        Ok(result)
-    }
-
-    fn request(&self, context: &J::Value, messages: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let options = js.get(context, "options")?;
-        let forced = js.get(context, "forcedFinal")?;
-        let final_output = js.truthy(&js.get(context, "finalOutput")?);
-        let system = self.hook("systemText", &[options.clone(), forced])?;
-        let format = self.output_format(&options, final_output)?;
-        let request = overlay(js, js.get(&options, "config")?, &[("messages", messages)])?;
-        if js.truthy(&js.get(&system, "length")?) {
-            js.set(&request, "system", &system)?;
-        }
-        self.with_tools(&options, final_output, &request)?;
-        for policy in ["imagePolicy", "documentPolicy"] {
-            self.if_present(&request, policy, js.get(&options, policy)?)?;
-        }
-        self.if_present(&request, "outputFormat", format)?;
-        Ok(request)
-    }
-
-    fn output_format(&self, options: &J::Value, final_output: bool) -> JsResult<J> {
-        let js = self.js;
-        if !final_output && self.tagged(&js.get(options, "outputFormat")?, "type", "json_schema")? {
-            return js.record(&[("type", js.string("text"))]);
-        }
-        js.get(options, "outputFormat")
-    }
-
-    fn with_tools(&self, options: &J::Value, final_output: bool, request: &J::Value) -> JsResult<J, ()> {
-        let js = self.js;
-        let choice = if final_output {
-            js.string("none")
-        } else {
-            js.get(options, "toolChoice")?
-        };
-        let schemas = self.hook("modelToolSchemas", &[js.get(options, "tools")?, choice.clone()])?;
-        let native = js.get(options, "nativeTools")?;
-        let native = if js.nullish(&native) { js.array(&[])? } else { native };
-        let tools = self.concat_arrays(schemas, native)?;
-        if js.truthy(&js.get(&tools, "length")?) {
-            js.set(request, "tools", &tools)?;
-            self.if_present(request, "toolChoice", choice)?;
-        } else if !final_output || !js.truthy(&js.opt_get(&js.get(options, "experimentalPrograms")?, "length")?) {
-            self.if_present(request, "toolChoice", js.get(options, "toolChoice")?)?;
-        }
-        Ok(())
     }
 
     fn concat_arrays(&self, left: J::Value, right: J::Value) -> JsResult<J> {

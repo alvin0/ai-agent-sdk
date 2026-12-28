@@ -131,12 +131,12 @@ fn model(
         wait,
     }: Model<'_>,
 ) -> Completion {
-    model_chunks(id, chunks, eof, wait)
+    model_chunks(id, &chunks, eof, wait)
 }
 
 pub(super) fn model_chunks(
     id: EffectId,
-    chunks: Vec<&RawValue>,
+    chunks: &[&RawValue],
     eof: bool,
     wait: Option<crate::run_engine::turn::ReadReceipt>,
 ) -> Completion {

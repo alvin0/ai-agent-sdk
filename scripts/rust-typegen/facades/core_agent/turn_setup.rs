@@ -89,21 +89,6 @@ pub(super) fn emit_request(module: &mut Module) {
             applied("Record", vec![named("string"), named("unknown")]),
         ),
         (
-            "createRoundContext",
-            "context",
-            vec![Parameter::required("input", named("ModelRoundInput"))],
-            named("ModelRoundContext"),
-        ),
-        (
-            "requestEffects",
-            "effects",
-            vec![
-                context(),
-                Parameter::required("record", callback("result", "RoundResult", named("void"))),
-            ],
-            named("RequestEffects"),
-        ),
-        (
             "projectDecision",
             "project",
             vec![
@@ -111,16 +96,6 @@ pub(super) fn emit_request(module: &mut Module) {
                 Parameter::required("decision", Type::Union(vec![named("StepDecision"), named("undefined")])),
             ],
             Type::Array(Box::new(named("Message")), true),
-        ),
-        (
-            "emitRoundStart",
-            "emit",
-            vec![
-                context(),
-                Parameter::required("requestBase", named("GenerateOptions")),
-                metrics(),
-            ],
-            applied("Promise", vec![named("void")]),
         ),
     ] {
         Function {

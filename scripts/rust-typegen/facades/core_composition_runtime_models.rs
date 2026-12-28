@@ -1575,6 +1575,7 @@ pub(in crate::facades) fn emit_runtime_model_call_support(module: &mut Module) {
 pub(in crate::facades) fn emit_runtime_model_call_runtime(module: &mut Module) {
     use core_composition_shapes::{Class, HostHook, Initializer, Method, MethodCall, Slot};
     for (name, path) in [
+        ("registerModelRead", "../internal/rust-host/run-model-cursor.ts"),
         ("observationAsyncEffect", "../internal/rust-host/observation.ts"),
         ("requireRustRuntime", "../internal/rust-runtime/index.ts"),
         ("requireModelRuntime", "./require-runtime.ts"),
@@ -1597,10 +1598,11 @@ pub(in crate::facades) fn emit_runtime_model_call_runtime(module: &mut Module) {
     );
     link(module, false, &[Val("NOOP_OBSERVATION_PORT"), Val("disabledDeliverySummary")], "../observation/port.ts");
     link(module, false, &[Ty("captureModelCall")], "./model-call-config.ts");
-    core_composition_shapes::host_hooks(
+    core_composition_shapes::multiline_hooks(
         module,
         "hooks",
         &[
+            HostHook::Link(Hook::Value("registerModelRead")),
             HostHook::Link(Hook::Value("observationAsyncEffect")),
             HostHook::Link(Hook::Value("trackUsageReportRow")),
             HostHook::Link(Hook::Value("deepFreeze")),

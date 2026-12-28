@@ -368,6 +368,7 @@ pub(in crate::facades) fn emit_composition_agent_session_config(module: &mut Mod
 }
 
 pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Module) {
+    link(module, false, &[Val("runtimeEvents")], "../../internal/rust-host/run-event-iterator.ts");
     alias(
         module,
         "import",
@@ -400,7 +401,7 @@ pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Mod
         &[
             core_composition_shapes::HostHook::Link(Hook::Value("freezeMessage")),
             core_composition_shapes::HostHook::Link(Hook::Value("projectNativeToolEvent")),
-            core_composition_shapes::HostHook::GeneratorFunctionPrototype("asyncGeneratorPrototype"),
+            core_composition_shapes::HostHook::Link(Hook::Value("runtimeEvents")),
         ],
     );
     Call::Glue {

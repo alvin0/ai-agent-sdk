@@ -3,36 +3,16 @@
 import type { GenerateOptions } from '../../../contract/index.ts'
 import type { Message } from '../../../message/index.ts'
 import type { ImageRetentionMetrics } from '../../history/image-retention.ts'
-import type { ModelRoundContext, ModelRoundInput } from './model-round-types.ts'
-import type { RoundResult, RunTurnOptions } from './types.ts'
+import type { ModelRoundContext } from './model-round-types.ts'
+import type { RunTurnOptions } from './types.ts'
 import { roundRequestBridge } from './model-round-request-bindings.ts'
 type StepDecision = Exclude<Awaited<ReturnType<NonNullable<NonNullable<RunTurnOptions['hooks']>['beforeStep']>>>, {
   readonly kind: 'reject';
 }>
 
-interface RequestEffects {
-  stopped(): boolean;
-  beforeStep(): Promise<boolean>;
-  rejected(): void;
-  project(): Promise<void>;
-  checkpoint(): Promise<boolean>;
-  releaseBoundary(): void;
-  startRound(): Promise<void>;
-  readonly request: GenerateOptions;
-}
-
 export function requestSummary(request: GenerateOptions, imageRetention?: ImageRetentionMetrics): Record<string, unknown> {
   return roundRequestBridge('summary', request, imageRetention)
 }
-export function createRoundContext(input: ModelRoundInput): ModelRoundContext {
-  return roundRequestBridge('context', input)
-}
-export function requestEffects(context: ModelRoundContext, record: (result: RoundResult) => void): RequestEffects {
-  return roundRequestBridge('effects', context, record)
-}
 export function projectDecision(context: ModelRoundContext, decision: StepDecision | undefined): readonly Message[] {
   return roundRequestBridge('project', context, decision)
-}
-export function emitRoundStart(context: ModelRoundContext, requestBase: GenerateOptions, imageRetention?: ImageRetentionMetrics): Promise<void> {
-  return roundRequestBridge('emit', context, requestBase, imageRetention)
 }

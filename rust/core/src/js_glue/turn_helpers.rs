@@ -1,7 +1,7 @@
-//! Small turn-loop helpers: the retry state around a model round, the
+//! Small turn-loop helpers: the
 //! accounting usage stop, public run events and runtime error shapes.
 
-use super::{Js, JsResult, Type, promise::promise};
+use super::{Js, JsResult, Type};
 use crate::permission::{PostToolPolicy, approval_policy, post_tool_policy};
 
 const USAGE_REQUIRED: &str = "USAGE_REQUIRED";
@@ -13,7 +13,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let at = |index: usize| input.get(index).cloned().unwrap_or_else(|| js.undefined());
     let hooks = js.get_static(args, "2")?;
     match operation.as_str() {
-        "requestRound" => request_round(js, hooks, at(0), at(1)),
         "usageStop" => usage_stop(js, &at(0)),
         "withoutRunReport" => without_run_report(js, at(0)),
         "codedError" => {
@@ -47,36 +46,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "approval" => Ok(js.number(f64::from(approval_policy(&label(js, &at(0))) as u32))),
         _ => Err(js.error("TypeError", "Unknown turn helper operation")),
     }
-}
-
-fn resolved<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call(&js.global_value("Promise")?, "resolve", &[value])
-}
-
-/// Reconcile program context, run the round, and track consecutive failures.
-fn request_round<J: Js>(js: J, hooks: J::Value, state: J::Value, input: J::Value) -> JsResult<J> {
-    promise(js, move |scope| async move {
-        let reconcile = js.get_static(&state, "reconcileProgramContext")?;
-        if !js.nullish(&reconcile) {
-            let step = js.numeric(&js.get_static(&input, "step")?).unwrap_or(f64::NAN);
-            let pending = js.invoke(&reconcile, &state, &[js.number(step - 1.0)])?;
-            scope.wait_result(resolved(js, pending)).await?;
-        }
-        let round = js.call(&hooks, "modelRound", std::slice::from_ref(&input))?;
-        let round = scope.wait_result(resolved(js, round)).await?;
-        let kind = js.text(&js.get_static(&js.get_static(&round, "finish")?, "kind")?);
-        match kind.as_deref() {
-            Some("error") => {
-                let failures = js
-                    .numeric(&js.get_static(&state, "consecutiveFailures")?)
-                    .unwrap_or(f64::NAN);
-                js.set_static(&state, "consecutiveFailures", &js.number(failures + 1.0))?;
-            }
-            Some("aborted") => {}
-            _ => js.set_static(&state, "consecutiveFailures", &js.number(0.0))?,
-        }
-        Ok(round)
-    })
 }
 
 /// Maintenance and main model calls share mandatory usage policy, not token caps.

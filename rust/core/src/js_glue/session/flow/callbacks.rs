@@ -173,35 +173,15 @@ impl<J: Js> Flow<J> {
     pub(super) fn publisher(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J> {
         let js = self.js;
         let stream = &frame.setup.stream;
-        if !js.is_undefined(&frame.extras.binding) {
-            self.bind(d, |f, d, args| {
-                let [state, stream] = f.js.read_slots(d, ["state", "stream"])?;
-                f.js.set_static(&state, "bound", &f.js.boolean(true))?;
-                f.publish(&stream, args)
-            })
-        } else if js.nullish(stream) {
-            js.get_static(&self.host, "ignore")
+        if js.is_undefined(&frame.extras.binding) && js.nullish(stream) {
+            return js.get_static(&self.host, "ignore");
+        }
+        let lease = if js.is_undefined(&frame.extras.binding) {
+            js.undefined()
         } else {
-            self.bind(stream, Self::publish)
-        }
-    }
-    fn publish(&self, stream: &J::Value, args: &[J::Value]) -> JsResult<J> {
-        let js = self.js;
-        let p = args.first().cloned().unwrap_or_else(|| js.undefined());
-        if !js.is_undefined(&js.get_static(&p, "toolSourceSnapshots")?) {
-            let source = js.opt_get_static(stream, "sourceSnapshots")?;
-            if !js.nullish(&source) {
-                js.invoke(
-                    &source,
-                    stream,
-                    &[self.h("deepFreeze", &[js.get_static(&p, "toolSourceSnapshots")?])?],
-                )?;
-            }
-        }
-        if self.flag(&p, "eventsReady")? && !js.nullish(stream) {
-            return js.call_static(stream, "notify", &[js.get_static(&p, "events")?, p]);
-        }
-        Ok(js.undefined())
+            js.get_static(d, "state")?
+        };
+        self.h("publisher", &[stream.clone(), lease])
     }
 }
 

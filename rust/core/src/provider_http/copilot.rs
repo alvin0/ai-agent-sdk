@@ -67,6 +67,18 @@ impl Session {
 }
 
 impl Operation {
+    pub(crate) fn packets(&self) -> bool {
+        use crate::wire::protocol_constants::{
+            ANTHROPIC_MESSAGES, GEMINI_INTERACTIONS, OPENAI_CHAT_COMPLETIONS, OPENAI_RESPONSES,
+        };
+        self.request.codec.as_ref().is_some_and(|codec| {
+            matches!(
+                codec.id.as_str(),
+                OPENAI_RESPONSES | OPENAI_CHAT_COMPLETIONS | ANTHROPIC_MESSAGES | GEMINI_INTERACTIONS
+            )
+        })
+    }
+
     pub(crate) fn flags(&self) -> (bool, bool) {
         (self.request.admission, self.request.error_code)
     }

@@ -12,7 +12,7 @@ pub(crate) const fn delivery_turns(runtime: bool) -> (f64, f64) {
 pub(crate) const AGENT_CALL: f64 = 0.0;
 
 // runtimeHandle awaits the final report, projects usage and yields it through the async iterator.
-pub(crate) const RUNTIME_DELIVERY: u8 = 4;
+pub(crate) const RUNTIME_DELIVERY: u8 = 5;
 
 // Let the listener react while beforeSessionStep awaits maintenance and the user callback.
 pub(super) fn handoff(run: &AgentRun, effects: &[super::Effect]) -> Option<u8> {
