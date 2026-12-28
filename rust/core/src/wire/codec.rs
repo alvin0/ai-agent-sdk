@@ -9,7 +9,6 @@ mod json;
 ))]
 pub(super) use crate::js_json::syntax;
 #[cfg(any(
-    feature = "decision",
     feature = "wire-anthropic-messages",
     feature = "wire-gemini-interactions",
     feature = "wire-openai-chat-completions",

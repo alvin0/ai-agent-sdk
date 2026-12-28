@@ -1,5 +1,5 @@
 use crate::js_json::write_value;
-use serde_json::{Number, Value};
+use serde_json::Value;
 
 /// Write wire values in the same key order and number format as
 /// JSON.stringify, escaping isolated UTF-16 units on the way back to the host.
@@ -42,7 +42,7 @@ pub(crate) fn stringify_decision(value: &Value) -> String {
 pub(in crate::wire) fn stringify_with(
     value: &Value,
     join_surrogates: bool,
-    format_number: fn(&Number) -> String,
+    format_number: fn(&serde_json::Number) -> String,
 ) -> String {
     let mut json = String::new();
     write_value(value, &mut json, format_number);
@@ -54,7 +54,7 @@ pub(in crate::wire) fn stringify_with(
     feature = "wire-anthropic-messages",
     feature = "wire-gemini-interactions"
 ))]
-pub(in crate::wire) fn number_text(number: &Number) -> String {
+pub(in crate::wire) fn number_text(number: &serde_json::Number) -> String {
     let Some(number) = number.as_f64() else {
         return "null".into();
     };

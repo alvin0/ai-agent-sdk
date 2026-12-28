@@ -47,6 +47,7 @@ pub mod observation;
 pub mod observation_keys;
 pub mod permission;
 pub mod protocol;
+pub mod protocol_ids;
 pub mod public_types;
 pub mod registry_topology;
 pub mod repetition;

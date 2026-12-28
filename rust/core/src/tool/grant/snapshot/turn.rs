@@ -147,6 +147,7 @@ fn request_limits(root: &Node) -> Result<(), Fault> {
 }
 
 /// Mode checks precede agent-start. Other admission errors follow it.
+#[cfg(feature = "js-glue")]
 pub(crate) fn refusal(packet: &str) -> Option<Value> {
     let input: Input = serde_json::from_str(&crate::js_json_utf16::encode(packet)).ok()?;
     if input.purpose != Purpose::Agent {

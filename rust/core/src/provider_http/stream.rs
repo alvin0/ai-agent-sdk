@@ -42,6 +42,7 @@ impl Feed {
     }
 }
 
+#[cfg(feature = "js-glue")]
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Command {
     Demand,
@@ -52,6 +53,7 @@ pub(crate) enum Command {
     Resume,
 }
 
+#[cfg(feature = "js-glue")]
 impl Command {
     pub(crate) fn parse(code: Option<f64>) -> Option<Self> {
         match code? {
@@ -103,6 +105,7 @@ impl Stream {
         }
     }
 
+    #[cfg(feature = "js-glue")]
     pub(crate) fn reading(&self) -> bool {
         self.read.is_some()
     }
@@ -134,6 +137,7 @@ impl Stream {
         self.after_read(read, now)
     }
 
+    #[cfg(feature = "js-glue")]
     pub(crate) fn fail(&mut self, error: Value, now: f64) -> Packet {
         let Some(read) = self.read.take() else {
             return Packet::External;

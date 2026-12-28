@@ -38,7 +38,7 @@ impl Codec {
         match self.id.as_str() {
             "antigravity" => Ok(Translator::Antigravity(provider_antigravity::Translator::default())),
             #[cfg(feature = "wire-responses")]
-            crate::wire::protocol_constants::OPENAI_RESPONSES => {
+            crate::protocol_ids::OPENAI_RESPONSES => {
                 let format = self
                     .options
                     .get("outputFormat")
@@ -52,22 +52,20 @@ impl Codec {
                 ))
             }
             #[cfg(feature = "wire-openai-chat-completions")]
-            crate::wire::protocol_constants::OPENAI_CHAT_COMPLETIONS => {
-                Ok(Translator::Chat(crate::wire::chat::Translator::new(
-                    name,
-                    crate::wire::chat::StreamOptions {
-                        json_output: Some(self.json_output()),
-                        think_tags: self.options.get("thinkTags").and_then(Value::as_bool),
-                        model: Some(request.model.clone()),
-                    },
-                )))
-            }
+            crate::protocol_ids::OPENAI_CHAT_COMPLETIONS => Ok(Translator::Chat(crate::wire::chat::Translator::new(
+                name,
+                crate::wire::chat::StreamOptions {
+                    json_output: Some(self.json_output()),
+                    think_tags: self.options.get("thinkTags").and_then(Value::as_bool),
+                    model: Some(request.model.clone()),
+                },
+            ))),
             #[cfg(feature = "wire-anthropic-messages")]
-            crate::wire::protocol_constants::ANTHROPIC_MESSAGES => Ok(Translator::Anthropic(
+            crate::protocol_ids::ANTHROPIC_MESSAGES => Ok(Translator::Anthropic(
                 crate::wire::anthropic::Translator::with_json_output(name, self.json_output()),
             )),
             #[cfg(feature = "wire-gemini-interactions")]
-            crate::wire::protocol_constants::GEMINI_INTERACTIONS => {
+            crate::protocol_ids::GEMINI_INTERACTIONS => {
                 Ok(Translator::Gemini(crate::wire::gemini::Translator::new(name)))
             }
             _ => Err(error(

@@ -11,6 +11,8 @@ mod schema;
 mod companion_outputs;
 mod facades;
 mod projection;
+#[path = "../../rust/core/src/protocol_ids.rs"]
+mod protocol_ids;
 mod render;
 pub use projection::*;
 mod types;

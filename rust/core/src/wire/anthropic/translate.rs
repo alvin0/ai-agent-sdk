@@ -21,7 +21,6 @@ pub struct Translator {
     json_output: bool,
     saw_answer: bool,
     terminal: bool,
-    terminal_error: Option<WireError>,
 }
 
 impl Translator {
@@ -43,7 +42,6 @@ impl Translator {
             json_output,
             saw_answer: false,
             terminal: false,
-            terminal_error: None,
         }
     }
 
@@ -75,8 +73,11 @@ impl Translator {
     }
 
     pub fn finish(&mut self) -> Result<Vec<Value>, WireError> {
-        if let Some(error) = &self.terminal_error {
-            return Err(error.clone());
+        if self.terminal && self.entries.is_empty() {
+            return Err(WireError::new(
+                ModelErrorCode::EmptyResponse,
+                format!("{} returned a response with no content", self.display_name),
+            ));
         }
         if self.terminal {
             return Ok(Vec::new());
@@ -179,12 +180,7 @@ impl Translator {
         if let Some(usage) = self.usage.report() {
             chunks.push(json!({ "type": "usage", "usage": usage }));
         }
-        if self.entries.is_empty() {
-            self.terminal_error = Some(WireError::new(
-                ModelErrorCode::EmptyResponse,
-                format!("{} returned a response with no content", self.display_name),
-            ));
-        } else {
+        if !self.entries.is_empty() {
             chunks.push(json!({ "type": "finish", "reason": finish_reason(self.stop.as_deref()) }));
         }
         chunks

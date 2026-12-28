@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 // The reader waits for the first adapter next(), then for one outstanding read.
 // runtimeHandle adds an async iterator in front of the consumer.
+#[cfg(feature = "js-glue")]
 pub(crate) const fn delivery_turns(runtime: bool) -> (f64, f64) {
     if runtime { (12.0, 5.0) } else { (9.0, 4.0) }
 }
@@ -12,6 +13,7 @@ pub(crate) const fn delivery_turns(runtime: bool) -> (f64, f64) {
 pub(crate) const AGENT_CALL: f64 = 0.0;
 
 // runtimeHandle awaits the final report, projects usage and yields it through the async iterator.
+#[cfg(feature = "js-glue")]
 pub(crate) const RUNTIME_DELIVERY: u8 = 5;
 
 // Let the listener react while beforeSessionStep awaits maintenance and the user callback.
