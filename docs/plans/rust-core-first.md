@@ -107,7 +107,7 @@ Each slice is one or a few commits that can be read and taken back on their own.
 |---|---|---|
 | 0 Architecture audit | which modules are independent, which rules sit in the wrong layer, duplicates and dead code, CI from a clean checkout, one set of benchmarks | in work |
 | 1 Rust SDK foundation | typed public API, host interface, the loop that performs effects, a consumer crate, an agent from start to end in Rust. See [rust-standalone-acceptance.md](rust-standalone-acceptance.md) | next |
-| 2 Critical runtime | model call and small requests (stage G4), session, `AgentRuntime`, direct runs, streaming, speed of observation | open |
+| 2 Critical runtime | session, `AgentRuntime`, direct runs, streaming, speed of observation | open |
 | 3 Providers and integration | embedding, registry, start of providers, MCP, A2A, network | open |
 | 4 The rest of `js_glue` | the remaining families, duplicates, size of the binaries | open |
 | 5 Release readiness | full regression, acceptance of the Rust SDK, native and WebAssembly, compatibility, performance and memory, installation of the packages, real applications | open |

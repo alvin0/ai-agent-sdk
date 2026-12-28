@@ -24,7 +24,7 @@ The user's own functions (tools, hooks, event listeners, a custom `fetch`, an ow
 | G1b | A delta with a listener or a stream reader | about 40 µs per delta, 0.1.19 needs about 5 | done on 2026-12-28 |
 | G2 | Hooks: interceptors, `around`, lifecycle hooks, turn hooks, the events of a tool call, and the start of parallel tools | about 400 calls for one interceptor. A stop at one narrow moment could still start the second of two parallel tools | done on 2026-12-28 |
 | G3 | Observation and `AgentRuntime` | 1.7 to 2.5 times the CPU of 0.1.19 | done on 2026-12-28, two goals missed |
-| G4 | Creating a session, direct runs, and a request with tools that is read as a stream | fixed cost of every small request | at work. Closes at a consistent point, the rest goes to phase 2 |
+| G4 | Model calls, direct runs, and a request with tools that is read as a stream | fixed cost of every small request | done on 2026-12-29. Creating a session was tried and taken back, it moves to phase 2 |
 | G5 | Other paths that are slower than 0.1.19: `embedMany`, starting a runtime, provider plugins, MCP calls, `defineAgent` | 2 to 5 times the time of 0.1.19, and up to 72,000 calls for one `embedMany` | paused. Becomes slices of phase 3 |
 | The rest | See [The rest](#the-rest) | rules that a Rust application needs | slices of phases 1 to 4 |
 
@@ -34,31 +34,31 @@ What stays at the end is a binding layer that calls the user's functions and hol
 
 ## Measurements
 
-`c70-areas.mjs` measures the cost of one unit by difference, for example a run with 600 deltas against a run without. Times are CPU in microseconds, on a quiet machine. Calls are counted on WebAssembly. "Before" is the build of 2026-12-28 04:52, "Now" the build after stage G3, one run with 15 rounds for each backend. "0.1.19" is the mean of two earlier runs. "≈0" means that the cost is smaller than the noise of the method, which is about 50 µs for hooks. Single runs of a tool call or a hook on WASM differ by up to 200 µs.
+`c70-areas.mjs` measures the cost of one unit by difference, for example a run with 600 deltas against a run without. Times are CPU in microseconds, on a quiet machine. Calls are counted on WebAssembly. "Before" is the build of 2026-12-28 04:52, "Now" the build after stage G4, one run with 15 rounds for each backend on 2026-12-29 at 02:05. "0.1.19" is from the same runs. "≈0" means that the cost is smaller than the noise of the method, which is about 50 µs for hooks. Single runs of a tool call or a hook on WASM differ by up to 200 µs.
 
-Other projects use the same machine. Further runs after G3 were disturbed and are not in the table. In them the native ratio to 0.1.19 was 1.2 to 1.45 for the request with observation and 1.5 to 1.9 for the runtime, so 1.26 and 1.34 from the quiet run are the lower end.
+Other projects use the same machine, but it was quiet for these runs (load about 1). A second native run gave the same picture: no tool 0.80 times the CPU of 0.1.19 (first run 0.77), one tool 0.91 (0.83), stream 1.13 (1.23), observation 1.24 (1.16), 3 x 4 tools 0.61 (0.59), 8 x 12 tools 0.32 (0.32), runtime 1.46 (1.34), direct 1.05 (1.00).
 
 | Part | Unit | 0.1.19 | Before, native | Now, native | 0.1.19, second run | Before, WASM | Now, WASM | Calls to JS | Calls to Rust |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Tool | one tool call | 569 | 120 | 78 | 408 | 129 | 256 | 166 → 50 | 13 → 6 |
-| Tool | one tool call, stream read | 392 | 269 | 224 | 440 | 258 | 282 | 463 → 321 | 27 → 18 |
-| Hook | interceptor before or after | ≈0 | 217 | 108 | ≈0 | 268 | 167 | 398 → 11 | 13 → 2 |
-| Hook | lifecycle Pre/PostToolUse | 232 | 340 | 151 | 182 | 421 | 243 | 427 → 14 | 15 → 3 |
-| Hook | around interceptor | ≈0 | 224 | 119 | ≈0 | 236 | 145 | 569 → 25 | 17 → 3 |
-| Hook | beforeStep or afterToolBatch | 219 | 352 | 222 | 155 | 344 | 425 | 181 → 0 | 10 → 2 |
-| Event | text delta to onEvent | 3 | 45 | 14 | 4 | 37 | 23 | 17 → 1 | 2 → 1 |
-| Event | text delta to a stream reader | 1 | 40 | 15 | 2 | 36 | 13 | 17 → 1 | 2 → 1 |
-| Network | chunk of an own adapter | 16 | 17 | 7 | 15 | 12 | 12 | 30 → 8 | 4 → 1 |
-| Network | SSE event of OpenAI, run | 47 | 193 | 24 | 42 | 209 | 28 | 176 → 1 | 16 → 2 |
-| Network | SSE event of OpenAI, stream | 38 | 161 | 39 | 37 | 162 | 39 | 166 → 3 | 156 → 3 |
-| Request | no tool | 2,373 | 2,592 | 2,474 | 2,199 | 2,944 | 2,949 | 3,255 → 3,082 | 144 → 132 |
-| Request | one tool | 4,099 | 4,865 | 4,469 | 3,840 | 4,954 | 4,613 | 5,549 → 5,121 | 268 → 243 |
-| Request | one tool, stream | 4,113 | 6,132 | 6,021 | 3,968 | 6,303 | 6,346 | 6,879 → 6,224 | 362 → 321 |
-| Request | one tool, observation | 6,554 | 14,065 | 7,801 | 6,078 | 16,507 | 10,133 | 22,605 → 5,754 | 804 → 353 |
-| Request | 3 steps x 4 tools | 11,079 | 9,015 | 8,904 | 11,119 | 9,955 | 8,326 | 11,092 → 9,136 | 599 → 481 |
-| Request | 8 steps x 12 tools | 63,761 | 28,477 | 23,473 | 59,713 | 29,604 | 25,527 | 36,818 → 24,488 | 2,488 → 1,742 |
-| Request | runtime, OpenAI, no tool | 7,196 | 14,093 | 9,802 | 7,424 | 18,761 | 11,361 | 18,061 → 7,905 | 816 → 436 |
-| Request | direct turn, one tool | 2,219 | 2,988 | 3,006 | 2,286 | 3,740 | 3,394 | 2,776 → 2,633 | 137 → 130 |
+| Tool | one tool call | 422 | 120 | 109 | 513 | 129 | 176 | 166 → 23 | 13 → 2 |
+| Tool | one tool call, stream read | 359 | 269 | 203 | 471 | 258 | 327 | 463 → 218 | 27 → 12 |
+| Hook | interceptor before or after | 56 | 217 | 82 | 16 | 268 | 114 | 398 → 11 | 13 → 2 |
+| Hook | lifecycle Pre/PostToolUse | 177 | 340 | 143 | 211 | 421 | 241 | 427 → 14 | 15 → 3 |
+| Hook | around interceptor | 132 | 224 | 100 | 24 | 236 | 101 | 569 → 25 | 17 → 3 |
+| Hook | beforeStep or afterToolBatch | 110 | 352 | 268 | 204 | 344 | 325 | 181 → 0 | 10 → 2 |
+| Event | text delta to onEvent | 3 | 45 | 12 | 3 | 37 | 12 | 17 → 1 | 2 → 1 |
+| Event | text delta to a stream reader | 1 | 40 | 12 | ≈0 | 36 | 12 | 17 → 1 | 2 → 1 |
+| Network | chunk of an own adapter | 18 | 17 | 5 | 16 | 12 | 5 | 30 → 0 | 4 → 0 |
+| Network | SSE event of OpenAI, run | 38 | 193 | 20 | 38 | 209 | 24 | 176 → 1 | 16 → 2 |
+| Network | SSE event of OpenAI, stream | 35 | 161 | 40 | 36 | 162 | 39 | 166 → 3 | 156 → 3 |
+| Request | no tool | 2,688 | 2,592 | 2,082 | 2,516 | 2,944 | 2,286 | 3,255 → 2,011 | 144 → 107 |
+| Request | one tool | 4,283 | 4,865 | 3,557 | 3,659 | 4,954 | 4,152 | 5,549 → 2,996 | 268 → 194 |
+| Request | one tool, stream | 4,024 | 6,132 | 4,958 | 3,996 | 6,303 | 5,923 | 6,879 → 3,883 | 362 → 263 |
+| Request | one tool, observation | 5,983 | 14,065 | 6,944 | 5,705 | 16,507 | 9,019 | 22,605 → 3,748 | 804 → 316 |
+| Request | 3 steps x 4 tools | 11,399 | 9,015 | 6,685 | 10,421 | 9,955 | 7,321 | 11,092 → 4,585 | 599 → 342 |
+| Request | 8 steps x 12 tools | 58,132 | 28,477 | 18,490 | 56,713 | 29,604 | 22,190 | 36,818 → 9,857 | 2,488 → 825 |
+| Request | runtime, OpenAI, no tool | 6,898 | 14,093 | 9,264 | 7,348 | 18,761 | 11,165 | 18,061 → 6,477 | 816 → 417 |
+| Request | direct turn, one tool | 2,300 | 2,988 | 2,312 | 2,252 | 3,740 | 2,594 | 2,776 → 1,343 | 137 → 103 |
 
 Calls of an SSE event with a stream reader include clean-up after the run in the first count.
 
@@ -95,9 +95,20 @@ Calls of an SSE event with a stream reader include clean-up after the run in the
 - 9,254 tests pass on native and on WASM, 796 upgrade tests pass on 0.1.19, and the comparison probes have the same results as before or fewer differences.
 - Goals that were missed: 6,000 calls for a request of `AgentRuntime` (7,905), and 1.2 times the CPU of 0.1.19 for both rows. About 47 % of the CPU that an exporter adds is the privacy filter in Rust, which builds JSON values and drops them again. This is work for the optimization after `js_glue` is gone.
 
+## Stage G4
+
+- The plan, the attempts, the usage and the report of a model call are in Rust without JavaScript objects (`runtime/model_port`). `js_glue/model_call` and `js_glue/model_stream` are gone. A test in plain Rust goes from the plan to the report.
+- A run far below its limit skips the check for compaction without asking JavaScript. A direct run takes one decision per publication. The handle and the timers of a stream belong to its reader.
+- 27 operations without a caller are gone.
+- A request without a tool makes 2,011 calls to JavaScript (before this stage: 3,082), a direct run 1,343 (2,633).
+- Against 0.1.19 on native: a simple request, a request with one tool and a direct run take at most 1.05 times the CPU. 3 steps with 4 tools are 1.6 to 1.7 times as fast, 8 steps with 12 tools 3.1 times. A stream with a tool (1.13 to 1.23), an exporter (1.16 to 1.24) and `AgentRuntime` (1.34 to 1.46) still cost more.
+- `js_glue` has 150,819 lines (before: 154,556). Core WASM: 28,728,762 bytes (before: 28,876,648). Debt: 563.
+- 9,268 tests pass on native and on WASM, 810 upgrade tests pass on 0.1.19, and the comparison probes have the same results as before or fewer differences.
+- Taken back because the behaviour moved: one plan for creating a session (453 calls stay), and one packet for the first row of a history.
+
 ## The rest
 
-Lines in `js_glue` after stage G3, tests included:
+Lines in `js_glue` after stage G3, tests included. Stage G4 took 3,737 lines from the model calls, runs and unused operations:
 
 | Family | Lines |
 |---|---:|
