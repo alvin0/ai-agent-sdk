@@ -130,6 +130,14 @@ impl ToolBatch {
         })
     }
 
+    /// Preview up to the parallel limit without admitting another slot.
+    pub(super) fn sibling(&self, count: usize) -> Option<(SlotId, ToolCall)> {
+        if count >= self.parallel_limit {
+            return None;
+        }
+        self.queued.get(count.checked_sub(1)?).cloned()
+    }
+
     pub(super) fn next(&mut self) -> Result<Action, Fault> {
         if self.phase != Phase::Ready {
             return Err(Fault::WrongPhase);

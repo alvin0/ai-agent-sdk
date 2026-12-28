@@ -35,14 +35,6 @@ impl<J: Js> Run<J> {
         self.attach_logger(correlation)?;
         Ok(self.js.undefined())
     }
-    pub(super) fn logger_context(&self, _: Args<J>) -> JsResult<J> {
-        if self.js.is_undefined(&self.opt("logContext", "logger")?) {
-            self.js.object()
-        } else {
-            self.js
-                .record_static(&[("logger", self.field("logContext", "logger")?)])
-        }
-    }
 }
 
 pub(in crate::js_glue) fn root_correlation<J: Js>(j: J, direct: &J::Value) -> JsResult<J> {

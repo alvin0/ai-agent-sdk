@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest"
 import { sourceDiagnostics } from "./source-diagnostics.ts"
-import { effectReceipt } from "../../../packages/core/src/internal/rust-host/run-effect-binding.ts"
+import { resultFields } from "../../../packages/core/src/internal/rust-host/run-lifecycle-wave.ts"
 import { defineTool, type ToolDefinition } from "../../../packages/core/src/agent/tool/definition.ts"
 import { ToolRegistry } from "../../../packages/core/src/agent/tool/registry.ts"
 import { dispatchToolCall, prepareToolCall, type ToolCallRequest, type ToolInterceptor } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
@@ -224,11 +224,9 @@ it("forwards unparsed program values and reads a parser once with its receiver",
 })
 
 it("constructs post-tool error and duration fields only when present on the Rust wave", () => {
-  const project = (result: object, start?: number) => effectReceipt<Record<string, unknown>>(
-    "resultWave", { lifecycle: {} }, {}, {
-      fields: { toolCallId: call.callId, result }, toolClock: { start, end: 23.5 },
-    }, signal, unexpected, (_callbacks: unknown, { payload }: { payload: object }) => payload,
-  )
+  const project = (result: object, start?: number) => resultFields({
+    fields: { toolCallId: call.callId, result }, toolClock: { start, end: 23.5 },
+  })
   const error = { code: "denied", message: "unavailable" }
   const failed = { isError: true, error }
   const payload = project(failed, 4)

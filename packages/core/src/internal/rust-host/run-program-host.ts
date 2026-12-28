@@ -5,7 +5,8 @@ import { createApprovalRequest } from "../../agent/tool/approval.ts"
 import type { ToolCallRequest } from "../../agent/tool/pipeline-contract.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { reviewEffects } from "./run-tool-after.ts"
-import { toolFaultSink, nestedHost, parseJson } from "./run-engine-tools.ts"
+import { prepareCall } from "./run-tool-handles.ts"
+import { toolFaultSink, nestedHost } from "./run-engine-tools.ts"
 import { runAround } from "./run-tool-around.ts"
 import { runToolDeadline } from "./run-tool-deadline.ts"
 import { toolPolicyPort } from "./run-tool-policy.ts"
@@ -29,7 +30,7 @@ export interface ProgramsHost {
 /** JS references for a single attachment, retained by the child callbacks. */
 export function programState(host: ProgramsHost, parent: ToolCallRequest) {
   return {
-    host, parent, captured, parseJson, createApprovalRequest, toolFaultSink,
+    host, parent, captured, prepareCall, createApprovalRequest, toolFaultSink,
     executionHost: nestedHost, runToolDeadline, toolPolicyPort, runAround,
     reviewEffects, runProgramPort, attachNestedToolPort, settlesWithin, stageTeardown,
     index: (tools: readonly ToolDefinition[]) => new Map(tools.map((tool, index) => [tool.name, index])),

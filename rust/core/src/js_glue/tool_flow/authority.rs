@@ -111,7 +111,7 @@ pub(super) fn replace<J: Js>(js: J, [state, id, value]: [J::Value; 3]) -> JsResu
 pub(super) fn prepare<J: Js>(js: J, [state, index, call]: [J::Value; 3]) -> JsResult<J> {
     let read = |k| js.get_object_static(&state, k);
     let raw = at(js, &read("tools")?, &index)?;
-    let prepared = prepare::call(js, [call.clone(), raw, js.get_static(&state, "parseJson")?])?;
+    let prepared = js.call_static(&state, "prepareCall", &[call.clone(), raw])?;
     if js.has(&prepared, "error")? {
         return js.record_static(&[
             ("kind", js.string("failed")),

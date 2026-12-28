@@ -165,42 +165,8 @@ impl<J: Js> Scope<J> {
         poll_fn(|_| if ready.get() { Poll::Ready(()) } else { Poll::Pending }).await;
         Ok(())
     }
-
-    /// Carry the suspended frame as a JS bound argument. Only the reaction owns
-    /// that edge while pending, so an unreachable promise/run cycle is collectible.
-    pub async fn wait_bound(&self, value: J::Value, frame: J::Value) -> JsResult<J, (J::Value, J::Value)> {
-        let reply = Rc::new(RefCell::new(None));
-        self.bind_frame(value, frame, Rc::clone(&reply))?;
-        poll_fn(|_| reply.take().map_or(Poll::Pending, Poll::Ready)).await
-    }
-    fn bind_frame(&self, value: J::Value, frame: J::Value, reply: FrameReply<J>) -> JsResult<J, ()> {
-        let js = self.js;
-        let job = self
-            .job
-            .upgrade()
-            .ok_or_else(|| js.error("Error", "No JavaScript job to resume"))?;
-        let pending = Rc::new(Cell::new(Some((job, reply))));
-        let success = Rc::clone(&pending);
-        let resolve = js.function(move |[owner, value, _]| {
-            if let Some((job, reply)) = success.take() {
-                reply.replace(Some(Ok((owner, value))));
-                job.poll();
-            }
-            Ok(js.undefined())
-        })?;
-        let fulfilled = js.bind_private(&resolve, &[js.undefined(), frame])?;
-        let rejected = js.function(move |[reason, ..]| {
-            if let Some((job, reply)) = pending.take() {
-                reply.replace(Some(Err(js.throw(reason))));
-                job.poll();
-            }
-            Ok(js.undefined())
-        })?;
-        js.observe_promise(value, [fulfilled, rejected])
-    }
 }
 
-type FrameReply<J> = Rc<RefCell<Option<JsResult<J, (<J as Js>::Value, <J as Js>::Value)>>>>;
 type Reply<J> = Rc<RefCell<Option<JsResult<J>>>>;
 
 pub(super) fn start<J, F, Fut>(js: J, run: F, finish: impl FnOnce(JsResult<J>) + 'static)

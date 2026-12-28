@@ -1,98 +1,15 @@
 use super::*;
-fn resolve<J: Js>(js: J, owner: J::Value, values: &[J::Value]) -> JsResult<J> {
-    let [epoch, request, verdict] = values else {
-        return Err(js.error("TypeError", "resolve"));
-    };
-    let pending = take(js, &owner, request.clone(), epoch.clone())?;
-    if matches(js, verdict, "kind", "failure")? {
-        return reject(js, &owner, &pending, verdict);
-    }
-    let value = if matches(js, verdict, "kind", "returned")? {
-        let handle = js.get_static(verdict, "handle")?;
-        at(js, &js.get_static(&owner, "verdicts")?, &handle)?
-    } else if matches(js, verdict, "kind", "decision")? {
-        js.get_static(verdict, "value")?
-    } else {
-        before::invalid(js)?
-    };
-    js.call_static(&pending, "resolve", &[value])
-}
-
-fn tool_facts<J: Js>(js: J, fields: &J::Value, call: &J::Value) -> JsResult<J, ()> {
-    for (field, fact) in [("toolCallId", "callId"), ("toolName", "toolName"), ("args", "args")] {
-        js.extend(fields, &[(field, js.get_static(call, fact)?)])?;
-    }
-    optional(js, fields, "parentCallId", js.get_static(call, "parentCallId")?)
-}
-
-fn hook_fields<J: Js>(js: J, [owner, action, fields, call]: [&J::Value; 4], event: &str) -> JsResult<J, ()> {
-    let read = |key| js.get_object_static(action, key);
-    let notice = read("notice")?;
-    if js.nullish(&notice) {
-        tool_facts(js, fields, call)?;
-        if event == label("/payloadRaw/0") {
-            js.extend(fields, &[("rawArguments", js.get_static(call, "rawArguments")?)])?;
-        }
-        for name in ["reason", "by"] {
-            let value = read(name)?;
-            // A callback can give `null` as its reason. The hook gets it as it is.
-            let live = name == "reason" && event == "PermissionRequest";
-            let value = if live {
-                approval::reason(js, owner, value)?
-            } else {
-                value
-            };
-            if !js.is_undefined(&value) && (live || !js.nullish(&value)) {
-                js.extend(fields, &[(name, value)])?;
-            }
-        }
-    } else {
-        for name in ["notificationType", "message"] {
-            js.extend(fields, &[(name, js.get_static(&notice, name)?)])?;
-        }
-    }
-    Ok(())
-}
 
 fn hook<J: Js>(js: J, owner: J::Value, action: &J::Value) -> JsResult<J> {
-    let read = |key| js.get_object_static(action, key);
-    let (wave, args) = (read("wave")?, read("args")?);
-    let cap = js.get_static(&owner, "cap")?;
-    let host = js.get_static(&cap, "lifecycle")?;
-    if js.is_undefined(&host) {
-        return Err(js.error("Error", missing("hook")));
-    }
-    let call = js.call_static(&cap, "context", std::slice::from_ref(&args))?;
-    let fields = js.record_static(&[
-        ("turn", js.get_static(&call, "turn")?),
-        ("step", js.get_static(&call, "step")?),
-    ])?;
-    optional(js, &fields, "runId", js.get_static(&host, "runId")?)?;
-    optional(js, &fields, "conversationId", js.get_static(&host, "conversationId")?)?;
-    let event = js.text(&js.get_static(&wave, "event")?).unwrap_or_default();
-    hook_fields(js, [&owner, action, &fields, &call], &event)?;
-    let retained = js.get_static(&owner, "retained")?;
-    js.set_static(&retained, "length", &js.number(0.))?;
-    js.set_static(&owner, "hookArgs", &args)?;
-    let registration = js.get_static(&host, "registration")?;
-    let retain = bind_shared(js, "tool-retain", &retained, |js, [rows, v, _]| {
-        let id = js.get_static(&rows, "length")?;
-        js.call_static(&rows, "push", &[v])?;
-        Ok(id)
-    })?;
-    let request = js.record_static(&[
-        ("wave", wave),
-        ("payload", fields),
-        ("foreground", js.get_static(&call, "signal")?),
-        ("background", js.get_static(&registration, "signal")?),
-        ("retain", retain),
-        (
-            "completeBackground",
-            js.get_static(&registration, "completeBackground")?,
-        ),
-    ])?;
-    let reply = js.call_static(&owner, "fire", &[js.get_static(&registration, "callbacks")?, request])?;
-    if event != "PermissionRequest" {
+    let event = js.get_static(&js.get_static(action, "wave")?, "event")?;
+    let permission = js.equal(&event, &js.string("PermissionRequest"));
+    let raw = js.equal(&event, &js.string(label("/payloadRaw/0")));
+    let reply = js.call_static(
+        &owner,
+        "fire",
+        &[action.clone(), js.boolean(raw), js.boolean(permission)],
+    )?;
+    if !permission {
         return Ok(reply);
     }
     // The reader hears the pending call between the permission hook and the broker.
@@ -141,8 +58,6 @@ pub(super) fn perform<J: Js>(js: J, [owner, actions, _]: [J::Value; 3]) -> JsRes
     for (kind, action) in work {
         let read = |key| js.get_object_static(action, key);
         let launch = || match kind.as_str() {
-            "invoke" => invocation::start(js, &owner, action),
-            "resolve" => resolve(js, owner.clone(), &[read("epoch")?, read("request")?, read("verdict")?]),
             "permission" | "notifyDenial" => {
                 let name = if kind == "permission" { "permission" } else { "deny" };
                 let task = js.call_static(&owner, name, std::slice::from_ref(action))?;

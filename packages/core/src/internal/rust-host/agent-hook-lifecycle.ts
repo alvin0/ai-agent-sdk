@@ -12,7 +12,20 @@ import { agentPolicy } from './agent-policy.ts'
 type Binding = <T>(name: string, ...args: unknown[]) => T
 
 let binding: Binding | undefined
-const bridge: Binding = (name, ...args) => (binding ??= requireRustRuntime().coreJsGlue('hookLifecycleFactory', [{ agentDefinitionTask, agentPolicy, captureResumedObjective, finishWorkerLifecycle, inspectPendingPrompts, submitPrompt, discardLifecycleInbox, hookStopped, lifecycleInbox, LifecycleRegistry, LifecycleScope }]) as Binding)(name, ...args)
+const bridge: Binding = (name, ...args) =>
+  (binding ??= requireRustRuntime().coreJsGlue('hookLifecycleFactory', [{
+    agentDefinitionTask,
+    agentPolicy,
+    captureResumedObjective,
+    finishWorkerLifecycle,
+    inspectPendingPrompts,
+    submitPrompt,
+    discardLifecycleInbox,
+    hookStopped,
+    lifecycleInbox,
+    LifecycleRegistry,
+    LifecycleScope,
+  }]) as Binding)(name, ...args)
 export function sessionLifecycle(session: object): SessionLifecycle | undefined {
   return bridge('sessionLifecycle', session)
 }

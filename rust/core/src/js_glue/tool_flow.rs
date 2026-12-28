@@ -9,10 +9,6 @@ mod authority;
 mod child;
 pub(super) mod control;
 mod deadline;
-mod hook_time;
-mod invocation;
-mod late_chain;
-pub(super) mod leases;
 mod lifecycle;
 mod program;
 pub(super) mod question;
@@ -71,16 +67,12 @@ fn live<J: Js>(js: J, key: &'static str) -> JsResult<J> {
     js.get_static(&js.global()?, key)
 }
 
-mod around;
 pub(super) mod batch;
-mod before;
 mod body;
 mod policy;
 mod prepare;
-pub(super) use prepare::call as prepare_call;
 mod reply;
-pub(super) use reply::{diagnostic, ending, fatal, refusal, refused};
-mod review;
+pub(super) use reply::{diagnostic, ending, fatal, refused};
 mod server;
 mod single;
 pub(super) mod spill;
@@ -89,22 +81,25 @@ pub(super) use body::classify;
 pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
     let api = operations(js)?;
     for (name, entry) in [
+        (
+            "leaseStore",
+            js.entry("lease-store", |js, [s, value, _]| js.call_static(&s, "store", &[value]))?,
+        ),
+        (
+            "leaseCapability",
+            js.entry("lease-capability", |js, [s, id, _]| {
+                js.call_static(&s, "capability", &[id])
+            })?,
+        ),
         ("registerHooks", js.entry("register-hooks", lifecycle::capture)?),
-        ("hookInbox", js.entry("hook-inbox", lifecycle::inbox)?),
         ("childStep", js.entry("child-step", child::drive)?),
-        ("timerOpen", js.entry("timer-open", setup::timer)?),
-        ("timerArm", js.entry("timer-arm", setup::arm)?),
-        ("timerWait", js.entry("timer-wait", setup::wait)?),
-        ("timerDispose", js.entry("timer-dispose", setup::dispose)?),
         ("hookTiming", js.entry("hook-timing", lifecycle::timing)?),
-        ("timedHook", js.entry("timed-hook", hook_time::timed)?),
         ("dispatchCapture", js.entry("dispatch-capture", setup::capture)?),
         ("defaults", js.entry("registry-defaults-capture", setup::defaults)?),
         (
             "prepareEffects",
             js.function5(move |input| prepare::effects(js, input))?,
         ),
-        ("prepareCall", js.entry("prepare-call", prepare::call)?),
         ("fault", js.entry("tool-fault", reply::fault)?),
         ("singlePrepare", js.entry("single-prepare", single::prepare)?),
     ] {
@@ -115,11 +110,6 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
 
 fn operations<J: Js>(js: J) -> JsResult<J> {
     js.record_static(&[
-        ("leaseStore", js.entry("lease-store", leases::store)?),
-        ("leaseCapability", js.entry("lease-capability", leases::capability)?),
-        ("leaseRelease", js.entry("lease-release", leases::release)?),
-        ("policySetup", js.entry("policy-setup", invocation::setup)?),
-        ("policyClose", js.entry("policy-close", invocation::close)?),
         ("programOpen", js.entry("program-open", program::open)?),
         ("programStart", js.entry("program-start", program::start)?),
         ("programLoad", js.entry("program-load", program::load)?),
@@ -133,28 +123,44 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("programAdmission", js.entry("program-admission", admission::admit)?),
         ("authorityParse", js.entry("authority-parse", authority::parse)?),
         ("capture", js.entry("tool-capture", capture)?),
-        ("timerFire", js.entry("tool-timer-fire", deadline::fire)?),
-        ("timerCheck", js.entry("tool-timer-check", deadline::check)?),
-        ("timerRead", js.entry("tool-timer-read", deadline::read)?),
-        ("timerRace", js.entry("tool-timer-race", deadline::race)?),
-        ("timerFinish", js.entry("tool-timer-finish", deadline::finish)?),
         ("request", js.entry("tool-request", approval::request)?),
         ("deny", js.entry("tool-deny", approval::deny)?),
         ("perform", js.entry("tool-policy-wave", policy::perform)?),
         ("permission", js.entry("tool-permission", approval::permission)?),
         ("broker", js.entry("tool-broker", approval::receipt)?),
-        ("around", js.entry("tool-around", around::start)?),
+        (
+            "bodyResult",
+            js.entry("tool-body-result", |js, [json, timed, _]| {
+                use crate::run_engine::{body_result, late_body_result};
+                let read = if js.truthy(&timed) {
+                    late_body_result
+                } else {
+                    body_result
+                };
+                let text = read(&js.text(&json).unwrap_or_default()).map_err(|e| js.error("Error", &e.to_string()))?;
+                js.parse(js.string(&text))
+            })?,
+        ),
         ("deadline", js.entry("tool-deadline", deadline::drive)?),
         ("capability", js.entry("tool-capability", batch::capability)?),
         ("link", js.entry("tool-link", batch::link)?),
         ("execute", js.entry("tool-execute", body::execute)?),
+        ("renderBody", js.entry("tool-render", body::render)?),
+        ("bodyFailed", js.entry("tool-body-failed", prepare::failed)?),
         ("add", js.entry("tool-add", body::add)?),
         ("classify", js.entry("tool-classify", body::classify)?),
         ("outcome", js.entry("tool-outcome", body::outcome)?),
-        ("review", js.entry("tool-review", review::start)?),
         (
-            "before",
-            js.entry("tool-before", |js, [state, _, _]| before::before(js, &state))?,
+            "authored",
+            js.entry("tool-authored", |js, [host, content, meta]| {
+                reply::authored(js, &host, &meta, Some(content))
+            })?,
+        ),
+        (
+            "hookFault",
+            js.entry("hook-fault", |js, [owner, cause, _]| {
+                reply::hook_fault(js, &owner, cause)
+            })?,
         ),
     ])
 }
@@ -175,10 +181,6 @@ fn promise<J: Js>(js: J, value: J::Value) -> JsResult<J> {
     js.call_static(&live(js, "Promise")?, "resolve", &[value])
 }
 
-fn assign<J: Js>(js: J, values: &[J::Value]) -> JsResult<J> {
-    js.call_static(&live(js, "Object")?, "assign", values)
-}
-
 fn at<J: Js>(js: J, array: &J::Value, key: &J::Value) -> JsResult<J> {
     let n = js
         .numeric(key)
@@ -196,26 +198,6 @@ fn optional<J: Js>(js: J, target: &J::Value, key: &str, value: J::Value) -> JsRe
 fn send<J: Js>(js: J, owner: &J::Value, value: J::Value) -> JsResult<J> {
     js.call_static(&js.get_static(owner, "mailbox")?, "post", &[value])
 }
-fn reject<J: Js>(js: J, owner: &J::Value, pending: &J::Value, reply: &J::Value) -> JsResult<J> {
-    let cause = js.call_static(
-        &js.get_static(owner, "cap")?,
-        "getError",
-        &[js.get_static(reply, "error")?],
-    )?;
-    js.call_static(pending, "reject", &[cause])
-}
-
-fn take<J: Js>(js: J, owner: &J::Value, request: J::Value, scope: J::Value) -> JsResult<J> {
-    let waiting = js.get_object_static(owner, "waiting")?;
-    let key = std::slice::from_ref(&request);
-    let row = js.call_static(&waiting, "get", key)?;
-    if js.is_undefined(&row) || !js.equal(&js.get_object_static(&row, "scope")?, &scope) {
-        return Err(js.error("Error", missing("continuation")));
-    }
-    js.call_static(&waiting, "delete", key)?;
-    Ok(row)
-}
-
 fn capture<J: Js>(js: J, [source, _, _]: [J::Value; 3]) -> JsResult<J> {
     let row = js.record_static(&[("name", js.get_static(&source, "name")?)])?;
     for key in ["rewritesArguments", "before", "permission", "denied", "around", "after"] {

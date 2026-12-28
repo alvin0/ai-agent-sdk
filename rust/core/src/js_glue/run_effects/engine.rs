@@ -19,7 +19,6 @@ macro_rules! bind_pair {
     }};
 }
 
-mod around;
 mod batch;
 mod catalog;
 mod config;
@@ -120,7 +119,7 @@ impl<J: Js> Run<J> {
         j.invoke(&self.field("host", key)?, &j.undefined(), args)
     }
     fn lease(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
-        crate::js_glue::tool_flow::leases::dispatch(self.js, self.get("leases")?, key, args)
+        self.js.call_static(&self.get("leases")?, key, args)
     }
     fn call(&self, key: &'static str, args: &[J::Value]) -> JsResult<J> {
         self.js.invoke(&self.get(key)?, &self.js.undefined(), args)

@@ -34,7 +34,6 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("interrupted", carrier!(j, interrupt)),
         ("close", carrier!(j, close_model)),
         ("bindRunLogger", carrier!(j, bind_run_logger)),
-        ("loggerContext", carrier!(j, logger_context)),
         ("warnHooks", carrier!(j, warn_hooks)),
         (
             "teardown",
@@ -43,8 +42,12 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("entered", carrier!(j, entered)),
         ("failed", carrier!(j, failed)),
         ("remember", carrier!(j, checkpoint)),
-        ("perform", carrier!(j, perform)),
-        ("performWave", carrier!(j, issue_wave)),
+        ("issueOther", carrier!(j, perform)),
+        ("mode", carrier!(j, mode)),
+        ("executed", carrier!(j, executed)),
+        ("control", carrier!(j, control_tool)),
+        ("settle", carrier!(j, settle_group)),
+        ("joinProgram", carrier!(j, join_program)),
         ("linger", carrier!(j, linger)),
         ("estimateUsage", carrier!(j, estimate)),
         ("projectProgramTools", carrier!(j, project)),
@@ -66,8 +69,10 @@ fn long<J: Js>(j: J) -> JsResult<J> {
     };
     j.record_static(&[
         ("dispatch", carrier(Run::dispatch)?),
+        ("exclusive", carrier(Run::exclusive)?),
+        ("attach", carrier(Run::attach_program)?),
+        ("timedLaunch", carrier(Run::timed_launch)?),
         ("closeForFailure", carrier(Run::close_failure)?),
-        ("resultWave", carrier(Run::result_wave)?),
         ("resume", carrier(Run::resume_effects)?),
     ])
 }

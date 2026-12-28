@@ -123,7 +123,7 @@ fn run<J: Js>(js: J, [s, tool, _]: [J::Value; 3]) -> JsResult<J> {
     let [turn, step] = js.read_slots(&position, ["turn", "step"])?;
     body::run(
         js,
-        prepare::Prepared::Object(tool),
+        tool,
         js.get_static(&s, "executionHost")?,
         [
             turn,
@@ -147,7 +147,7 @@ fn deadline<J: Js>(js: J, [s, tool, limit]: [J::Value; 3]) -> JsResult<J> {
         let [turn, step] = js.read_slots(&position, ["turn", "step"])?;
         body::run(
             js,
-            prepare::Prepared::Object(tool),
+            tool,
             js.get_static(&s, "executionHost")?,
             [turn, step, signal, expired, position, js.string("caller")],
         )

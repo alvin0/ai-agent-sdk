@@ -164,59 +164,6 @@ pub(super) fn effects<J: Js>(js: J, [options, tool, request, build, hooks]: [J::
     js.record_static(&[("options", options), ("context", context), ("mode", mode)])
 }
 
-pub(super) enum Prepared<V> {
-    Ready([V; 3]),
-    Object(V),
-}
-
-pub(in crate::js_glue) fn call<J: Js>(js: J, input: [J::Value; 3]) -> JsResult<J> {
-    match prepare(js, input)? {
-        Prepared::Ready([call, tool, args]) => js.record_static(&[("call", call), ("tool", tool), ("args", args)]),
-        Prepared::Object(error) => Ok(error),
-    }
-}
-
-pub(super) fn prepare<J: Js>(js: J, [request, tool, parse_json]: [J::Value; 3]) -> JsResult<J, Prepared<J::Value>> {
-    let reject = |key, detail| {
-        js.record_static(&[("error", js.record_static(&[(key, detail)])?)])
-            .map(Prepared::Object)
-    };
-    if js.is_undefined(&tool) {
-        return reject("missing", js.get_static(&request, "toolName")?);
-    }
-    let decode = || {
-        // int32y tool-arguments.ts:24
-        let text = js.call_labeled(
-            &js.get_static(&request, "rawArguments")?,
-            ("trim", "call.rawArguments.trim"),
-            &[],
-        )?;
-        let raw = if js.truthy(&text) {
-            text
-        } else {
-            js.string(label("/emptyArguments"))
-        };
-        // int32y tool-arguments.ts:25
-        js.invoke(&parse_json, &js.undefined(), &[raw])
-    };
-    let value = match decode() {
-        Ok(value) => value,
-        Err(error) => return reject("decode", message(js, js.caught(error)?)?),
-    };
-    let parse = || {
-        if js.truthy(&js.get_static(&tool, "parse")?) {
-            // int32y tool-arguments.ts:30
-            js.call_labeled(&tool, ("parse", "tool.parse"), &[value])
-        } else {
-            Ok(value)
-        }
-    };
-    match parse() {
-        Ok(args) => Ok(Prepared::Ready([request, tool, args])),
-        Err(error) => reject("parse", message(js, js.caught(error)?)?),
-    }
-}
-
 pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J> {
     let get = |key| js.get_static(&api, key);
     let host = get("host")?;

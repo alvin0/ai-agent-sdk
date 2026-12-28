@@ -3,8 +3,8 @@
 use super::{Js, JsResult};
 
 pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let [registration, effect, signal, identity, teardown, decoder, ports] =
-        js.read_slots(args, ["1", "2", "3", "4", "5", "6", "7"])?;
+    let [registration, effect, signal, identity, teardown, launch] =
+        js.read_slots(args, ["1", "2", "3", "4", "5", "6"])?;
     let teardown = if js.is_undefined(&teardown) {
         js.boolean(false)
     } else {
@@ -43,15 +43,10 @@ pub(in crate::js_glue::run_effects) fn admit<J: Js>(js: J, args: &J::Value) -> J
             js.get_static(&registration, "completeBackground")?,
         ),
     ])?;
-    let reply = super::run(
-        js,
-        &js.array(&[
-            js.undefined(),
-            js.get_static(&registration, "callbacks")?,
-            parameters,
-            decoder,
-            ports,
-        ])?,
+    let reply = js.invoke(
+        &launch,
+        &js.undefined(),
+        &[js.get_static(&registration, "callbacks")?, parameters],
     )?;
     if !approval {
         return Ok(reply);

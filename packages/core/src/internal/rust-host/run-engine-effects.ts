@@ -18,7 +18,6 @@ import { estimatorPorts, type UsageEstimation, type UsageReceipt } from "./run-u
 import { programState } from "./run-program-host.ts"
 import { captured as immutableTools } from "../../agent/tool/callback-binding.ts"
 import { programToolFacts } from "./run-program-capabilities.ts"
-import { parseJson } from "./run-engine-tools.ts"
 import { workStamp } from "./run-work-clock.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
 import { invokeTimedHook } from "./run-hook-timing.ts"
@@ -72,8 +71,7 @@ function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: ()
     markModelDispatchAbort, interruptedModel, warnHooks, closeRun: close } = state
   Object.assign(perform, { wave: state.performWave, linger: state.linger })
   Object.assign(state.issueCapability, { linger: state.linger })
-  let prior: string | undefined
-  let lease: ReturnType<typeof publicationScope>
+  const scopes = new Map<string, ReturnType<typeof publicationScope>>()
   const port = { errors, reports, perform, signal, observer, bindRunLogger, modelHost, stamp,
     attachRead(consume?: import("./http-effects.ts").ConsumeBody) {
       if (read && consume && !state.direct?.lifecycle) {
@@ -85,10 +83,10 @@ function effectView(state: RunState, modelHost: ModelHost | undefined, stamp: ()
     reactions: new Reactions<Effect, Completion, SessionReceipt, Publication>(),
     readStamp: stamp,
     publicationScope(tags: string) {
-      if (tags !== prior) {
-        lease = publicationScope(tags)
-        prior = tags
-      }
+      const existing = scopes.get(tags)
+      if (existing) return existing
+      const lease = publicationScope(tags)
+      if (scopes.size < 16) scopes.set(tags, lease)
       return lease
     },
     beginObservationScope, takeObservationReceipt, estimateUsage, resume,
@@ -173,7 +171,7 @@ const openPorts = () => ({
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
   toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
   deepFreeze, messageOf, ToolError, runUserInputEffect, reviewEffects, estimatorPorts, programState, immutableTools,
-  programToolFacts, parseJson, runPipelineTimer, invokeTimedHook,
+  programToolFacts, runPipelineTimer, invokeTimedHook,
 })
 let ports: ReturnType<typeof openPorts> | undefined
 

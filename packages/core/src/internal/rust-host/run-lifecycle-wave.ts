@@ -4,8 +4,8 @@ export type { Wave, Receipt, Accepted } from "./run-receipts.ts"
 import type { LifecycleHooksConfig } from "./agent-hook-registry.ts"
 import { captureHookSources } from "./agent-hooks.ts"
 import type { HookBaseInput, HookEventName, HookRegistration } from "../../agent/hooks/types.ts"
-import { effectReceipt } from "./run-effect-binding.ts"
-import { performWire } from "./host-executor.ts"
+import { toolPolicy } from "../../agent/tool/rust-tool.ts"
+import { toolContract, missing } from "./tool-host-contract.ts"
 import { timedScope } from "./run-abort-scope.ts"
 import { runStamp } from "./run-model-io.ts"
 
@@ -34,18 +34,178 @@ export function captureLifecycle(config: LifecycleHooksConfig) {
 }
 
 export function lifecycleInstance({ callbacks, metadata }: Registration) {
-  const state = { ready: undefined, controller: undefined, closed: false }
+  let ready: Receipt[] | undefined
+  let controller: AbortController | undefined
+  let closed = false
   return {
     callbacks, metadata,
-    get signal(): AbortSignal | undefined { return toolFlow("hookInbox", state, "signal") },
-    completeBackground(receipt: Receipt) { toolFlow("hookInbox", state, "complete", receipt) },
-    drain(): Receipt[] | undefined { return toolFlow("hookInbox", state, "drain") },
-    close() { toolFlow("hookInbox", state, "close") },
+    get signal(): AbortSignal | undefined {
+      if (!closed) controller ??= new AbortController()
+      return controller?.signal
+    },
+    completeBackground(receipt: Receipt) {
+      if (!closed) (ready ??= []).push(receipt)
+    },
+    drain() {
+      const batch = ready
+      ready = undefined
+      return batch
+    },
+    close() {
+      closed = true
+      controller?.abort()
+      ready = undefined
+    },
   }
+}
+
+type Ticket = { index: number; parent: "foreground" | "background"; race: "signal" | "timeout"
+  channel: "foreground" | "background" }
+type Launch = Pick<Accepted, "background" | "unmatched"> & { selected: Ticket[]; error?: string }
+type Retain = Parameters["retain"]
+
+function plan(callbacks: readonly CapturedRegistration[], parameters: Parameters) {
+  const { handlers, subject } = parameters.wave
+  const matches = handlers.filter(row => row.matchRegex).map(({ id }) => {
+    const matcher = callbacks[id]!.matcher as RegExp
+    return new RegExp(matcher.source, matcher.flags).test(subject!)
+  })
+  const result = toolPolicy<Launch>("hookLaunch", { handlers, matches,
+    foregroundAborted: parameters.foreground.aborted, hasBackground: parameters.background !== undefined,
+    awaitForegroundTeardown: Boolean(parameters.awaitForegroundTeardown) })
+  if (result.error) throw new TypeError(result.error)
+  return result
 }
 
 export function performLifecycleWave(
   callbacks: readonly CapturedRegistration[], parameters: Parameters,
 ): Accepted | Promise<Accepted> {
-  return effectReceipt("wave", callbacks, parameters, performWire, { timedScope, runStamp })
+  const { selected, unmatched, background } = plan(callbacks, parameters)
+  const inputs: Payload[] = []
+  try {
+    for (const _ of selected) inputs.push(structuredClone(inputs[0] ?? parameters.payload))
+  } catch { return { unmatched, background: [], receipts: [], copyFailed: true } }
+  const foreground: (Receipt | Promise<Receipt>)[] = []
+  selected.forEach((ticket, index) => {
+    const row = parameters.wave.handlers[ticket.index]!
+    const value = invoke(parameters, ticket, callbacks[row.id]!, inputs[index]!)
+    if (ticket.channel === "foreground") foreground.push(value)
+    else if (value instanceof Promise) void value.then(parameters.completeBackground)
+    else parameters.completeBackground(value)
+  })
+  const finish = (receipts: Receipt[]) => ({ unmatched, background, receipts })
+  return foreground.some(value => value instanceof Promise) ? Promise.all(foreground).then(finish) :
+    finish(foreground as Receipt[])
+}
+
+function invoke(parameters: Parameters, ticket: Ticket, registration: CapturedRegistration, input: Payload) {
+  const row = parameters.wave.handlers[ticket.index]!
+  const parent = parameters[ticket.parent]!
+  const scope = timedScope(parent, row.timeoutMs)
+  const { signal, timeout, close } = scope
+  const started = runStamp()
+  const expired = {}
+  function finish(value: unknown, threw = false): Receipt {
+    const output = threw || signal.aborted ? undefined : project(value, row.fields, parameters.retain)
+    const window = [started, runStamp()]
+    const result = { kind: "observed" as const, returned: !threw && value !== expired, threw,
+      timedOut: timeout.aborted, aborted: parent.aborted, label: undefined, output, window }
+    return { id: row.id, result }
+  }
+  function failed() { return finish(undefined, true) }
+  try {
+    parameters.foreground.throwIfAborted()
+    signal.throwIfAborted()
+    input.hookEventName = parameters.wave.event
+    input.signal = signal
+    const value = registration.handler(input as never)
+    if (typeof (value as PromiseLike<unknown> | undefined)?.then === "function") {
+      const cancellation = scope.cancellation(() => expired, scope[ticket.race])
+      return Promise.race([value, cancellation]).then(answer => finish(answer)).catch(failed).finally(close)
+    }
+    const receipt = finish(value)
+    close()
+    return receipt
+  } catch {
+    close()
+    return failed()
+  }
+}
+
+function project(output: unknown, fields: readonly string[], retain: Retain) {
+  const result: Record<string, unknown> = {}
+  if (output === undefined) return result
+  if (typeof output !== "object" || output === null || Array.isArray(output)) {
+    throw new TypeError(toolContract().invalidHookOutput)
+  }
+  for (const name of fields) {
+    if (!Object.hasOwn(output, name)) continue
+    const value: unknown = Reflect.get(output, name)
+    if (value !== undefined) result[name] = field(name, value, retain)
+  }
+  return result
+}
+
+function field(name: string, value: unknown, retain: Retain) {
+  if (name !== "updatedArgs" && name !== "updatedResult") {
+    return typeof value === "string" || typeof value === "boolean" ? value : null
+  }
+  const blocks = name === "updatedResult"
+  const data = blocks ? structuredClone(value) : value
+  JSON.stringify(data)
+  return { handle: retain(data), shape: shape(data, retain, new Set()), ...(blocks && { blocks: data }) }
+}
+
+function shape(value: unknown, retain: Retain, ancestors: Set<object>): object {
+  if (value === null) return { kind: "null" }
+  const kind = typeof value
+  switch (kind) {
+    case "undefined": return { kind }
+    case "boolean":
+    case "string": return { kind, value }
+    case "number": return { kind, value: Object.is(value, -0) ? "-0" : String(value) }
+    case "object": return objectShape(value as object, retain, ancestors)
+    default: return { kind: "opaque", handle: retain(value) }
+  }
+}
+
+function objectShape(value: object, retain: Retain, ancestors: Set<object>) {
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto === Date.prototype) return { kind: "date", value: String(Date.prototype.getTime.call(value)) }
+  const array = Array.isArray(value)
+  if (!array && proto !== null && proto !== Object.prototype) return { kind: "opaque", handle: retain(value) }
+  if (ancestors.has(value)) throw new TypeError(toolContract().invalidHookOutput)
+  ancestors.add(value)
+  const pairs = Object.keys(value).map(key => [key, shape(Reflect.get(value, key), retain, ancestors)])
+  const entries = Object.fromEntries(pairs)
+  ancestors.delete(value)
+  return array ? { kind: "array", length: value.length, entries } :
+    { kind: "object", nullPrototype: proto === null, entries }
+}
+
+type ToolPayload = { fields: { result: import("../../agent/tool/definition.ts").ToolExecutionResult }
+  toolClock: { start?: number; end?: number } }
+
+export function resultFields(source: Payload) {
+  if (source.toolClock === undefined) return { ...source }
+  const { fields, toolClock: { start, end } } = source as ToolPayload
+  const { result } = fields
+  return { ...fields, ...(result.isError && { error: result.error }),
+    ...(typeof start === "number" && typeof end === "number" && { durationMs: end - start }) }
+}
+
+export function resultPort(run: { marks: { reached: boolean }
+  direct: import("./run-capabilities.ts").RunCapabilities | undefined }) {
+  return (wave: Wave, source: Payload, foreground: AbortSignal) => {
+    run.marks.reached = true
+    const direct = run.direct
+    const life = direct?.lifecycle
+    if (!life) missing("resultWave")
+    const identity = direct.lifecycleIdentity ?? { conversationId: direct.conversationId, runId: direct.runId }
+    const payload = { ...resultFields(source), ...(identity.conversationId !== undefined && identity) }
+    let handle = 0
+    return performLifecycleWave(life.callbacks, { wave, payload: payload as Payload, foreground,
+      background: life.signal ?? foreground,
+      retain: () => handle++, completeBackground: life.completeBackground })
+  }
 }

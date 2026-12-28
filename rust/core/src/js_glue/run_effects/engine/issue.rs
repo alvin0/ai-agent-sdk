@@ -30,17 +30,6 @@ impl<J: Js> Run<J> {
                 j.opt_call(&self.port("direct")?, "listen", &[])
             }
             "checkpointModel" | "checkpointTool" => self.checkpoint_issue(kind == "checkpointModel"),
-            "beforeStep" | "requestError" | "terminalHook" => self.turn_issue(),
-            "afterToolBatch" => {
-                self.put("calls", &self.argument("calls")?)?;
-                self.put("complete", &bind_pair!(self, after_batch_done)?)?;
-                self.invoke_hook([
-                    bind_pair!(self, after_batch_call)?,
-                    j.undefined(),
-                    j.undefined(),
-                    j.undefined(),
-                ])
-            }
             "maintain" => self.maintain_issue(),
             "spillToolOutput" => self.spill_issue(),
             "resolveModelInput" => {
@@ -234,49 +223,6 @@ impl<J: Js> Run<J> {
         } else {
             self.host("invokeTimedHook", &[signal, timing, callback])
         }
-    }
-    fn turn_issue(&self) -> JsResult<J> {
-        let j = self.js;
-        let host = self.host("events", &[])?;
-        let [effect, context, snapshot] = j.read_slots(&self.state, ["effect", "context", "snapshot"])?;
-        j.extend(
-            &host,
-            &[
-                ("effect", effect),
-                ("context", context),
-                ("snapshot", snapshot),
-                ("direct", self.port("direct")?),
-                ("signal", self.port("signal")?),
-                ("logger", self.port("loggerContext")?),
-                ("invoke", bind_pair!(self, invoke_hook)?),
-                ("entered", self.field("handles", "entered")?),
-                ("deepFreeze", self.field("host", "deepFreeze")?),
-            ],
-        )?;
-        let task = hooks::start(j, &j.array(&[j.undefined(), host])?)?;
-        j.opt_call(&self.get("context")?, "releaseEvent", &[])?;
-        self.put("complete", &j.get_static(&task, "complete")?)?;
-        j.get_static(&task, "pending")
-    }
-    fn after_batch_call(&self, [signal, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        hooks::batch(
-            j,
-            &j.array(&[
-                j.undefined(),
-                self.get("handles")?,
-                self.get("effect")?,
-                self.get("calls")?,
-                signal,
-            ])?,
-        )
-    }
-    fn after_batch_done(&self, [hook, ..]: Args<J>) -> JsResult<J> {
-        let out = self.receipt("hookComplete", &[])?;
-        if !self.js.is_undefined(&hook) {
-            self.js.extend(&out, &[("hook", hook.clone())])?;
-        }
-        Ok(out)
     }
     fn checkpoint_issue(&self, model: bool) -> JsResult<J> {
         let j = self.js;

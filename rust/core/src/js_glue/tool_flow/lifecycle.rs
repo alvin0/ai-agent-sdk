@@ -70,47 +70,6 @@ pub(super) fn capture<J: Js>(js: J, [sources, _, _]: [J::Value; 3]) -> JsResult<
     js.record_static(&[("callbacks", callbacks), ("metadata", metadata)])
 }
 
-pub(super) fn inbox<J: Js>(js: J, [state, op, value]: [J::Value; 3]) -> JsResult<J> {
-    let get = |k| js.get_object_static(&state, k);
-    let set = |k, v| js.write_slot(&state, k, &v);
-    match js.text(&op).as_deref() {
-        Some("signal") => {
-            let mut controller = get("controller")?;
-            if !js.truthy(&get("closed")?) && js.is_undefined(&controller) {
-                controller = js.new_instance("AbortController", &[])?;
-                set("controller", controller.clone())?;
-            }
-            js.opt_get_static(&controller, "signal")
-        }
-        Some("complete") => {
-            if !js.truthy(&get("closed")?) {
-                let mut ready = get("ready")?;
-                if js.is_undefined(&ready) {
-                    ready = js.array(&[])?;
-                    set("ready", ready.clone())?;
-                }
-                js.call_static(&ready, "push", &[value])?;
-            }
-            Ok(js.undefined())
-        }
-        Some("drain") => {
-            let ready = get("ready")?;
-            set("ready", js.undefined())?;
-            Ok(ready)
-        }
-        _ => {
-            set("closed", js.boolean(true))?;
-            let controller = get("controller")?;
-            if !js.nullish(&controller) {
-                // run-lifecycle-wave.ts close
-                js.call_labeled(&controller, ("abort", "controller?.abort"), &[])?;
-            }
-            set("ready", js.undefined())?;
-            Ok(js.undefined())
-        }
-    }
-}
-
 pub(super) fn timing<J: Js>(js: J, [options, _, _]: [J::Value; 3]) -> JsResult<J> {
     require_destructurable(js, &options, "hookTimeoutMs", "options")?;
     let [timeout, teardown] = js.read_slots(&options, ["hookTimeoutMs", "hookTeardownTimeoutMs"])?;

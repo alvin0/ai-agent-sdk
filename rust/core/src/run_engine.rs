@@ -24,6 +24,7 @@ mod history_log;
 mod history_pairing;
 mod history_surface;
 mod hook_count;
+pub(crate) mod hook_port;
 pub mod host_executor;
 pub mod host_plan;
 pub mod image_text;

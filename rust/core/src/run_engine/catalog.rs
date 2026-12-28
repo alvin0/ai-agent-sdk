@@ -6,6 +6,8 @@ use std::{collections::HashMap, sync::Arc};
 pub(super) struct Registration {
     pub(super) id: ToolId,
     pub(super) classify: bool,
+    /// A name-only registration uses the original alternating prepare/start protocol.
+    pub(super) callback: bool,
     pub(super) awaits_person: bool,
     pub(super) timeout: Option<super::tool_deadline::BodyDeadline>,
     pub(super) max_output_tokens: Option<super::tool_result::TokenLimit>,
@@ -65,6 +67,7 @@ impl AgentRun {
         Ok(place.insert(Registration {
             id,
             classify: false,
+            callback: false,
             awaits_person: false,
             timeout: None,
             max_output_tokens: None,
@@ -99,6 +102,7 @@ impl AgentRun {
         registrations: Vec<ToolRegistration>,
     ) -> Result<(), Fault> {
         for (index, registration) in (first_id..).zip(registrations) {
+            let callback = matches!(registration, ToolRegistration::Callback(_));
             let descriptor = registration.descriptor();
             let id = ToolId(u32::try_from(index).map_err(|_| Fault::InvalidConfig)?);
             if descriptor.name.is_empty()
@@ -108,6 +112,7 @@ impl AgentRun {
                         Registration {
                             id,
                             classify: descriptor.classify,
+                            callback,
                             awaits_person: descriptor.awaits_person,
                             timeout: descriptor.timeout,
                             max_output_tokens: descriptor.max_output_tokens,

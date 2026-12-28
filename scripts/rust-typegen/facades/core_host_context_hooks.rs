@@ -149,41 +149,7 @@ pub(super) fn rust_host_agent_hook_adapters(module: &mut Module) {
     link(
         module,
         false,
-        &[Binding::Value("normalizeToolPairing")],
-        "../../agent/history/normalize.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("TurnHooks")],
-        "../../agent/loop/event-types.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("AgentRunEvent")],
-        "../../agent/mode/run-agent.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("ToolInterceptor")],
-        "../../agent/tool/pipeline-contract.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Value("DEFAULT_STOP_HOOK_CONTINUATION_LIMIT")],
-        "../../agent/hooks/types.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            Binding::Value("hookContext"),
-            Binding::Value("hookStopped"),
-            Binding::Type("LifecycleScope"),
-        ],
+        &[Binding::Value("hookStopped"), Binding::Type("LifecycleScope")],
         "./agent-hook-registry.ts",
     );
     module.item::<Decl<0>>();
@@ -198,36 +164,10 @@ pub(super) fn rust_host_agent_hook_adapters(module: &mut Module) {
             ("agentPolicy", Packet::Argument("agentPolicy")),
             ("agentDefinitionTask", Packet::Argument("agentDefinitionTask")),
             ("createUserMessage", Packet::Argument("createUserMessage")),
-            ("normalizeToolPairing", Packet::Argument("normalizeToolPairing")),
-            ("hookContext", Packet::Argument("hookContext")),
             ("hookStopped", Packet::Argument("hookStopped")),
-            (
-                "continuationLimit",
-                Packet::Argument("DEFAULT_STOP_HOOK_CONTINUATION_LIMIT"),
-            ),
         ])],
         &["name", "args"],
         true,
-    );
-    forward(
-        module,
-        "lifecycleInterceptor",
-        FunctionKind::Sync,
-        Signature::new(
-            vec![
-                Parameter::required("scope", named("LifecycleScope")),
-                Parameter::required("hasApprover", named("boolean")),
-            ],
-            named("ToolInterceptor"),
-        ),
-        vec![],
-        &[],
-        Invoke::Local("bridge"),
-        &[
-            Packet::Operation("interceptor"),
-            Packet::Argument("scope"),
-            Packet::Argument("hasApprover"),
-        ],
     );
     forward(
         module,
@@ -275,16 +215,6 @@ pub(super) fn rust_host_agent_hook_adapters(module: &mut Module) {
     );
     forward(
         module,
-        "hasPendingPrompts",
-        FunctionKind::Sync,
-        Signature::new(vec![Parameter::required("history", named("History"))], named("boolean")),
-        vec![],
-        &[],
-        Invoke::Local("bridge"),
-        &[Packet::Operation("pending"), Packet::Argument("history")],
-    );
-    forward(
-        module,
         "inspectPendingPrompts",
         FunctionKind::Sync,
         Signature::new(
@@ -307,30 +237,6 @@ pub(super) fn rust_host_agent_hook_adapters(module: &mut Module) {
     );
     forward(
         module,
-        "lifecycleTurnHooks",
-        FunctionKind::Sync,
-        Signature::new(
-            vec![
-                Parameter::required("scope", named("LifecycleScope")),
-                Parameter::required("user", Type::Union(vec![named("TurnHooks"), named("undefined")])),
-                Parameter::required("history", named("History")),
-                Parameter::required("deepReady", Type::Callback(vec![], Box::new(named("boolean")))),
-            ],
-            named("TurnHooks"),
-        ),
-        vec![],
-        &[],
-        Invoke::Local("bridge"),
-        &[
-            Packet::Operation("turnHooks"),
-            Packet::Argument("scope"),
-            Packet::Argument("user"),
-            Packet::Argument("history"),
-            Packet::Argument("deepReady"),
-        ],
-    );
-    forward(
-        module,
         "finishWorkerLifecycle",
         FunctionKind::Sync,
         Signature::new(
@@ -347,26 +253,6 @@ pub(super) fn rust_host_agent_hook_adapters(module: &mut Module) {
             Packet::Operation("finishWorker"),
             Packet::Argument("scope"),
             Packet::Argument("text"),
-        ],
-    );
-    forward(
-        module,
-        "notifyFromEvent",
-        FunctionKind::Sync,
-        Signature::new(
-            vec![
-                Parameter::required("scope", named("LifecycleScope")),
-                Parameter::required("event", named("AgentRunEvent")),
-            ],
-            Type::Apply("Promise", vec![named("void")]),
-        ),
-        vec![],
-        &[],
-        Invoke::Local("bridge"),
-        &[
-            Packet::Operation("notify"),
-            Packet::Argument("scope"),
-            Packet::Argument("event"),
         ],
     );
 }

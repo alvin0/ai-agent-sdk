@@ -2,8 +2,10 @@ use super::super::{Module, link};
 
 pub(super) fn hooks_adapters(module: &mut Module) {
     ts_link!(module, mixed_export [
-        [appendInspectedPrompt], [finishWorkerLifecycle], [hasPendingPrompts], [inspectPendingPrompts],
-       [lifecycleInterceptor], [lifecycleTurnHooks], [notifyFromEvent], [submitPrompt]
+        [appendInspectedPrompt], [finishWorkerLifecycle]
+    ] from "../../internal/rust-host/agent-hook-adapters.ts");
+    ts_link!(module, mixed_export [
+        [inspectPendingPrompts], [submitPrompt]
     ] from "../../internal/rust-host/agent-hook-adapters.ts");
 }
 

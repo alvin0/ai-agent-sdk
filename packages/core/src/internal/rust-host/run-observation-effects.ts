@@ -1,8 +1,10 @@
-import { performWire, type WireAction } from "./host-executor.ts"
+import { toolContract } from "./tool-host-contract.ts"
+import { toolPolicy } from "../../agent/tool/rust-tool.ts"
+import { performWire } from "./host-executor.ts"
 import type { ObservationStart, ObservationAction, ObservationReply } from "./run-receipts.ts"
 export type { ObservationStart, SequenceReceipt, ProviderScope, ObservationAction,
   ObservationReply } from "./run-receipts.ts"
-import type { ObservationEvent, ObservationPort, ObservationResource,
+import type { CorrelationContext, ObservationPort, ObservationResource,
   ObservationSpan } from "../../observation/index.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
 import { SDK_VERSION, deepFreeze } from "../../primitives/index.ts"
@@ -16,27 +18,83 @@ export function observationStart(
 }
 
 export function observationReceipts(replies: readonly ObservationReply[]) {
-  return effectReceipt<{
-    spans: Extract<ObservationReply, { handle: number }>[]
-    captures: Extract<ObservationReply, { eventId: string }>[]
-  }>("observationReceipts", replies)
+  return { spans: replies.filter(reply => "handle" in reply), captures: replies.filter(reply => "eventId" in reply) }
 }
 
-// A private diagnostics port can receive the already detached event directly.
-// Other ports still see the ordinary call with its original receiver.
-function observe(action: WireAction, port: object) {
-  if (action.op === "callUser" && action.key === "capture") {
-    const local = captureLocalObservationEvents(port, action.args as readonly ObservationEvent[])
-    if (local) return local[0]
+function failed(action: ObservationAction, cause: unknown): ObservationReply {
+  const error = safeErrorRecord(cause)
+  return action.kind === "capture"
+    ? { kind: "capture-failed", eventId: action.event.eventId, error }
+    : { kind: "span-failed", handle: action.handle, error }
+}
+
+function captured(eventId: string, value: unknown): ObservationReply {
+  if (typeof value !== "object" || !value) return { kind: "capture", eventId, receipt: null }
+  const text = (v: unknown) => typeof v === "string" ? v : null
+  try {
+    const { eventId: id, status, durable, boundary, reason } = value as Record<string, unknown>
+    return { kind: "capture", eventId, receipt: {
+      eventId: text(id), status: text(status), durable: typeof durable === "boolean" ? durable : null,
+      boundary: text(boundary), reason: reason === undefined ? undefined : text(reason),
+    } }
+  } catch {
+    return { kind: "capture-failed", eventId, error: toolContract().observation.unreadable }
   }
-  return performWire(action, port)
 }
 
-export function runObservationEffects(port: ObservationPort) {
-  const spans = new Map<number, ObservationSpan["end"]>()
-  const host = { spans, port, deepFreeze, safeErrorRecord, performWire: observe }
-  function dispatch(actions: readonly ObservationAction[]): ObservationReply[] | Promise<ObservationReply[]> {
-    return actions.length ? effectReceipt("observe", host, actions) : []
+function capture(port: ObservationPort, action: Extract<ObservationAction, { kind: "capture" }>) {
+  const event = deepFreeze(action.event)
+  const { eventId } = event
+  if (!action.checkpoint) {
+    const local = captureLocalObservationEvents(port, [event])
+    return captured(eventId, local ? local[0] : performWire({ op: "callUser", key: "capture", args: [event] }, port))
+  }
+  if (port.checkpoint === undefined) return captured(eventId, { eventId, ...toolContract().observation.unavailable })
+  const pending = performWire({ op: "callUser", key: "checkpoint", args: [event] }, port)
+  return Promise.resolve(pending).then(value => captured(eventId, value), error => failed(action, error))
+}
+
+function open(port: ObservationPort, action: Extract<ObservationAction, { kind: "open" }>,
+  spans: Map<number, ObservationSpan["end"]>): ObservationReply {
+  const { input, handle } = action
+  const spec = toolContract().observation
+  if (spans.has(handle)) throw new Error(spec.duplicate)
+  if (input.parent != null) deepFreeze(input.parent)
+  const span = performWire<ObservationSpan>({ op: "callUser", key: "openSpan", args: [input] }, port)
+  const { correlation: live, traceparent, end } = span
+  if (typeof end !== "function" || typeof traceparent !== "string") throw new TypeError(spec.invalid)
+  const fields = spec.keys.map(key => {
+    const value = live[key]
+    return value == null || typeof value === "string" ? value : false
+  })
+  const correlation = toolPolicy<CorrelationContext | null>("spanFields", fields)
+  if (!correlation) throw new TypeError(spec.invalid)
+  spans.set(handle, end.bind(span))
+  return { kind: "open", handle, correlation, traceparent }
+}
+
+export function runObservationEffects(port: ObservationPort, spans = new Map<number, ObservationSpan["end"]>()) {
+  function one(action: ObservationAction): ObservationReply | Promise<ObservationReply> {
+    try {
+      if (action.kind === "capture") return capture(port, action)
+      if (action.kind === "open") return open(port, action, spans)
+      const end = spans.get(action.handle)
+      spans.delete(action.handle)
+      end?.(action.status, action.endedAt, action.monotonicMs)
+      return { kind: "end", handle: action.handle }
+    } catch (error) { return failed(action, error) }
+  }
+  function dispatch(actions: readonly ObservationAction[]) {
+    const replies: ObservationReply[] = []
+    function advance(): ObservationReply[] | Promise<ObservationReply[]> {
+      while (replies.length < actions.length) {
+        const reply = one(actions[replies.length]!)
+        if (reply instanceof Promise) return reply.then(done => { replies.push(done); return advance() })
+        replies.push(reply)
+      }
+      return replies
+    }
+    return advance()
   }
   return { dispatch, forgetSpan: (handle: number) => spans.delete(handle) }
 }

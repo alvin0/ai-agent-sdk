@@ -15,7 +15,6 @@ pub fn core_glue<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
         "toolFlow" => super::tool_flow::install(js),
         "descriptorGraph" => super::descriptor_graph::dispatch(js, &args),
         "freezeGraph" => super::deep_freeze::freeze(js, js.get_static(&args, "0")?),
-        "detachedSnapshot" => super::graph_snapshot::detach(js, &args),
         "unexpectedAgentEffect" => {
             let kind = js.text(&js.get_static(&args, "0")?).unwrap_or_default();
             Err(js.error("Error", &format!("Unexpected Rust effect '{kind}'")))

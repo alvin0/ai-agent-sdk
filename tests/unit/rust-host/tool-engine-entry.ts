@@ -1,5 +1,6 @@
 import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
-import { executionHost, parseJson, type ToolReply } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
+import { prepareCall } from "../../../packages/core/src/internal/rust-host/run-tool-handles.ts"
+import { executionHost, type ToolReply } from "../../../packages/core/src/internal/rust-host/run-engine-tools.ts"
 import type { ToolCallRequest } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
 import type { ToolDefinition, ToolRunContext } from "../../../packages/core/src/agent/tool/definition.ts"
 
@@ -8,7 +9,7 @@ type PreparedTool<C = ToolCallRequest> =
   | { error: NonNullable<ToolReply["error"]> }
 
 export function prepare(call: ToolCallRequest, tool?: ToolDefinition): PreparedTool {
-  return toolFlow("prepareCall", call, tool, parseJson)
+  return prepareCall(call, tool)
 }
 
 export function execute(
@@ -20,11 +21,4 @@ export function execute(
 }
 
 import { beforeState } from "../../../packages/core/src/internal/rust-host/run-tool-policy.ts"
-import type { ToolCallContext } from "../../../packages/core/src/agent/tool/pipeline-contract.ts"
-import type { Verdict } from "../../../packages/core/src/internal/rust-host/run-interceptors.ts"
-
-export function beforeInvocation(...args: Parameters<typeof beforeState>) {
-  return toolFlow<{ input: ToolCallContext; finish(verdict: Verdict): { verdict: Verdict; updated?: number } }>(
-    "before", beforeState(...args),
-  )
-}
+export const beforeInvocation = beforeState

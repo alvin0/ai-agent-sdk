@@ -25,8 +25,11 @@ pub(super) fn unheard(
         Effect::Listen { .. } => None,
         // An opening can wait for setup, but never across the checkpoint before dispatch.
         Effect::CheckpointModel { .. } | Effect::CheckpointTool { .. } => Some(0),
+        Effect::PrepareTool { .. } if run.classifying_group() => None,
         Effect::PrepareTool { call, .. } if is_program(run, call) => Some(0),
         Effect::AfterToolBatch { .. } if !events.is_empty() => Some(1),
+        // The first before callback enters on the opening span, ahead of its reader's next reaction.
+        effect if opens_interceptor(effect, notification, announced) => Some(2),
         _ if notification == Some("hold") => Some(0),
         Effect::RequestError { .. } | Effect::Model { .. } | Effect::DispatchModel { .. } => Some(1),
         Effect::ToolPolicy { actions, .. } if ahead(actions, run.config.approval_broker) => None,
@@ -55,6 +58,13 @@ pub(super) fn unheard(
         Effect::Pull { .. } | Effect::Maintain { .. } => None,
         _ => (!events.is_empty()).then_some(1),
     }
+}
+
+fn opens_interceptor(effect: &Effect, notification: Option<&str>, announced: bool) -> bool {
+    use crate::run_engine::tool_policy::Effect::Invoke;
+    announced
+        && notification == Some("hold")
+        && matches!(effect, Effect::ToolPolicy { actions, .. } if matches!(actions.first(), Some(Invoke { .. })))
 }
 
 // The parent call must precede any events emitted by a nested tool.
@@ -181,10 +191,13 @@ fn offers(
         Some(Event::ToolCall { .. }) => match effects.first() {
             Some(Effect::ExecuteTool { .. }) => surface == Surface::Agent,
             // An exclusive body can start with the last result of the preceding parallel group.
-            Some(Effect::StartTool { .. }) => {
-                surface == Surface::Agent && events.iter().any(|event| matches!(event, Event::ToolResult { .. }))
+            Some(Effect::StartTool { slot, .. }) => {
+                surface == Surface::Agent
+                    && (run.prepared_ahead(*slot)
+                        || events.iter().any(|event| matches!(event, Event::ToolResult { .. })))
             }
-            Some(Effect::PrepareTool { .. }) => {
+            // A preclassified call can open straight into its policy. Keep the same listener boundary.
+            Some(Effect::PrepareTool { .. } | Effect::ToolPolicy { .. }) => {
                 surface == Surface::Agent || run.config.tool_policy.iter().any(|policy| policy.before)
             }
             _ => false,

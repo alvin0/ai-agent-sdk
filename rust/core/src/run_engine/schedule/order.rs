@@ -19,7 +19,15 @@ impl AgentRun {
         slot: SlotId,
         call: ToolCall,
     ) -> Result<Transition, Fault> {
+        if let Some(preparation) = self.scheduled()?.group.take(slot) {
+            return self.admit_group_member(step, (slot, call), preparation);
+        }
         if !self.scheduled()?.queue.occupied() {
+            if let Some(tool) = self.preview_tool(&call, true) {
+                self.scheduled()?.group.first = Some((slot, call.clone()));
+                let (_, pipeline) = self.call_deadlines(slot, tool)?;
+                return self.ask_host((slot, call), tool.id, (pipeline, false));
+            }
             return self.open_call(step, slot, call);
         }
         // Only a classified tool can run beside the calls before it, and only the host
@@ -37,6 +45,27 @@ impl AgentRun {
         };
         let (_, pipeline) = self.call_deadlines(slot, tool)?;
         self.ask_host((slot, call), tool.id, (pipeline, false))
+    }
+
+    pub(super) fn admit_group_member(
+        &mut self,
+        step: &mut Step,
+        (slot, call): (SlotId, ToolCall),
+        preparation: ToolPreparation,
+    ) -> Result<Transition, Fault> {
+        if self.scheduled()?.queue.occupied() {
+            self.scheduled()?.deferred = Some(Deferred {
+                call,
+                preparation: None,
+            });
+        } else {
+            let refused = self.announce_call(step, slot, &call)?;
+            self.scheduled()?.refused = refused;
+        }
+        if let Some(preparation) = self.admit_preparation(step, slot, preparation)? {
+            self.apply_preparation(step, slot, preparation)?;
+        }
+        Ok(Transition::Published)
     }
 
     /// The calls before a held one have settled.
@@ -67,9 +96,8 @@ impl AgentRun {
             return Ok(Some(preparation));
         }
         let scheduled = self.scheduled()?;
-        // The time limit of a call begins with the call, so a call with a timer is
-        // prepared again.
-        if !scheduled.pipeline.remove(&slot) {
+        // A preview's timer starts on its first admitted operation.
+        if scheduled.group.current == Some(slot) || !scheduled.pipeline.remove(&slot) {
             deferred.preparation = Some(preparation);
         }
         scheduled.deferred = Some(deferred);
@@ -129,7 +157,7 @@ impl AgentRun {
         self.ask_host((slot, call), tool.id, (pipeline, program))
     }
 
-    fn ask_host(
+    pub(super) fn ask_host(
         &mut self,
         (slot, call): (SlotId, ToolCall),
         tool: ToolId,
@@ -148,7 +176,12 @@ impl AgentRun {
     }
 
     /// Publish the call. Return the answer of a limit that refuses it.
-    fn announce_call(&mut self, step: &mut Step, slot: SlotId, call: &ToolCall) -> Result<Option<ToolOutcome>, Fault> {
+    pub(super) fn announce_call(
+        &mut self,
+        step: &mut Step,
+        slot: SlotId,
+        call: &ToolCall,
+    ) -> Result<Option<ToolOutcome>, Fault> {
         announce_tool(step, call, self.config.emit_events);
         let tool = self.offered_tool(&call.tool_name);
         self.scheduled()?.calls.insert(slot, call.clone());
@@ -195,7 +228,7 @@ impl AgentRun {
         })
     }
 
-    fn offered_tool(&self, name: &str) -> Option<Registration> {
+    pub(super) fn offered_tool(&self, name: &str) -> Option<Registration> {
         self.tool_catalog
             .get(name)
             .copied()
@@ -206,7 +239,7 @@ impl AgentRun {
         self.lifecycle.is_some() || !self.config.tool_policy.is_empty() || self.config.approval_broker
     }
 
-    fn call_deadlines(
+    pub(super) fn call_deadlines(
         &mut self,
         slot: SlotId,
         tool: Registration,

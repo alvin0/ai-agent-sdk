@@ -24,9 +24,53 @@ export function sealDetachedPlainSnapshot<T extends object>(copy: T): T {
   return copy
 }
 
-/** Detach a value while preserving identity edges and host-only types. */
+function objectToCopy(node: unknown): node is object {
+  return node !== null && typeof node === "object" && !detached.has(node)
+}
+
+const cloneRequired = Symbol()
+let depth: number | undefined
+
+/** Copy the live graph in one pass. Only completed copies acquire the detached brand. */
 export function detachedFrozen<T>(value: T): T {
-  return requireRustRuntime().coreJsGlue('detachedSnapshot', [
-    value, detached, deepFreeze, (item: unknown) => typeof item,
-  ]) as T
+  const limit = depth ??= requireRustRuntime().jsonGraph(2, 0, 0)
+  const copies = new Map<object, object>()
+  function visit(node: unknown, level: number): unknown {
+    if (typeof node === "symbol" || typeof node === "function") throw cloneRequired
+    if (!objectToCopy(node)) return node
+    const prior = copies.get(node)
+    if (prior) return prior
+    if (level > limit) throw cloneRequired
+    const proto: unknown = Object.getPrototypeOf(node)
+    if (Array.isArray(node)) return array(node, proto, level)
+    if (proto !== null && proto !== Object.prototype) throw cloneRequired
+    return record(node, level)
+  }
+  function record(node: object, level: number) {
+    const copy = {}
+    copies.set(node, copy)
+    for (const key of Object.keys(node)) {
+      const item = visit(Reflect.get(node, key), level + 1)
+      if (key === "__proto__") {
+        Object.defineProperty(copy, key, { value: item, writable: true, enumerable: true, configurable: true })
+      } else Reflect.set(copy, key, item)
+    }
+    return copy
+  }
+  function array(node: unknown[], proto: unknown, level: number) {
+    if (proto !== Array.prototype || Object.keys(node).length !== node.length) throw cloneRequired
+    const copy = new Array<unknown>(node.length)
+    copies.set(node, copy)
+    for (let i = 0; i < node.length; i++) copy[i] = visit(node[i], level + 1)
+    return copy
+  }
+  try {
+    const output = visit(value, 1)
+    for (const copy of copies.values()) sealDetachedPlainSnapshot(copy)
+    return output as T
+  } catch (error) {
+    if (error !== cloneRequired) throw error
+    const clone = structuredClone(value)
+    return value !== null && typeof value === "object" ? deepFreeze(clone) : clone
+  }
 }

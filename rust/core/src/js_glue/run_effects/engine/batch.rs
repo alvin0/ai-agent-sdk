@@ -129,34 +129,4 @@ impl<J: Js> Run<J> {
         let [id, results] = j.read_slots(&self.state, ["id", "results"])?;
         j.record_static(&[("kind", j.string("toolsSettled")), ("id", id), ("results", results)])
     }
-    pub(super) fn tool_wave(&self, effect: &J::Value, run: J::Value, callbacks: (J::Value, J::Value)) -> JsResult<J> {
-        let j = self.js;
-        self.ensure_batch()?;
-        let (accept, hold) = callbacks;
-        let [slot, id, kind] = j.read_slots(effect, ["slot", "id", "kind"])?;
-        let timer = self.timer(&slot)?;
-        if j.is_undefined(&timer) || j.truthy(&j.get_static(effect, "cut")?) {
-            let value = j.invoke(&run, &j.undefined(), &[])?;
-            return if j.is_instance(&value, &j.get_static(&j.global()?, "Promise")?)? {
-                j.call_static(&value, "then", &[accept])
-            } else {
-                j.invoke(&accept, &j.undefined(), &[value])
-            };
-        }
-        let failed = if j.equal(&kind, &j.string("toolAfter")) {
-            self.child(&[("effect", effect.clone())])?.bind(Self::unfinished)?
-        } else {
-            self.catch_tool(id.clone())?
-        };
-        let state = j.record_static(&[
-            ("owner", self.state.clone()),
-            ("slot", slot),
-            ("id", id),
-            ("kind", kind),
-            ("accept", accept),
-            ("hold", hold),
-            ("failed", failed),
-        ])?;
-        batch::wave(j, [timer, run, state])
-    }
 }

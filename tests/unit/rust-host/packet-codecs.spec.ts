@@ -1,3 +1,4 @@
+import { runObservationEffects } from '../../../packages/core/src/internal/rust-host/run-observation-effects.ts'
 import { expect, it } from 'vitest'
 import { ManagedWorkerScheduling } from '../../../packages/core/src/agent/team/managed-scheduling-host.ts'
 import { defineTool } from '../../../packages/core/src/agent/tool/definition.ts'
@@ -104,12 +105,8 @@ it('reads a span method’s own bind getter once and retains its receiver', () =
       }
     },
   })
-  const host = {
-    spans, port: {}, performWire: () => span,
-    deepFreeze: (value: unknown) => value,
-    safeErrorRecord: (error: unknown) => { throw error },
-  }
-  requireRustRuntime().coreJsGlue('runEffects', ['observe', host, [{ kind: 'open', handle: 1, input: {} }]])
+  const port = runObservationEffects({ openSpan: () => span } as never, spans)
+  port.dispatch([{ kind: 'open', handle: 1, input: {} as never }])
   expect(reads).toEqual([span.end, span.end, span])
   expect(spans.get(1)).toBe(bound)
 })

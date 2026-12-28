@@ -1,5 +1,6 @@
 //! Translate the ordered tool scheduler into host effect batches.
 mod cancelled;
+mod group;
 mod guards;
 mod launch;
 mod local;
@@ -25,6 +26,7 @@ pub(super) struct ScheduledTools {
     /// Another call can run beside the controls of the team, so the host runs them as well.
     beside: bool,
     queue: ToolBatch,
+    group: group::Group,
     calls: BTreeMap<SlotId, ToolCall>,
     ready_results: BTreeMap<SlotId, ToolSettlementOutcome>,
     publishing: Vec<SlotId>,
@@ -119,6 +121,7 @@ impl AgentRun {
             single,
             beside,
             queue,
+            group: group::Group::default(),
             calls: BTreeMap::new(),
             ready_results: BTreeMap::new(),
             publishing: Vec::new(),

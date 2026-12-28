@@ -1,14 +1,15 @@
 import { requireToolRuntime } from "../../agent/tool/rust-tool.ts"
+import { toolPolicy } from "../../agent/tool/rust-tool.ts"
+import type { PreToolDecision, PostToolDecision } from "../../agent/tool/pipeline-contract.ts"
 
-type Entries = Record<"policySetup" | "policyClose" | "leaseStore" | "leaseCapability" | "leaseRelease" | "classify"
-  | "execute" | "add" | "outcome" | "review" | "before" | "around" | "deadline" | "capability" | "link"
-  | "prepareEffects" | "prepareCall" | "fault" | "singlePrepare"
+type Entries = Record<"hookFault" | "authored" | "leaseStore" | "leaseCapability" | "classify"
+  | "renderBody" | "bodyFailed" | "execute" | "add" | "outcome" | "bodyResult" | "deadline" | "capability" | "link"
+  | "prepareEffects" | "fault" | "singlePrepare"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
-  | "registerHooks" | "hookInbox" | "childStep" | "authorityGeneration" | "attach" | "programFacts"
+  | "registerHooks" | "childStep" | "authorityGeneration" | "attach" | "programFacts"
     | "programAdmission" | "authorityParse" | "capture"
-  | "timerOpen" | "timerArm" | "timerWait" | "timerDispose" | "hookTiming" | "timedHook" | "dispatchCapture"
+  | "hookTiming" | "dispatchCapture"
     | "defaults"
-  | "timerFire" | "timerCheck" | "timerRead" | "timerRace" | "timerFinish"
   | "request" | "deny" | "perform" | "broker" | "permission", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()
 
@@ -25,3 +26,35 @@ export function toolEntries(): Entries {
 export function toolFlow<T>(method: keyof Entries, a?: unknown, b?: unknown, c?: unknown): T {
   return toolEntries()[method](a, b, c) as T
 }
+
+
+interface Contract {
+  observation: {
+    keys: (keyof import("../../observation/index.ts").CorrelationContext)[]
+    duplicate: string
+    invalid: string
+    unavailable: { status: string; durable: boolean; boundary: string; reason: string }
+    unreadable: import("../../observation/index.ts").SafeErrorRecord
+  }
+  emptyArguments: string
+  emptyMessage: string
+  policyComplete: string
+  hookTimeout: { message: string; name: string }
+  stepPhase: Record<string, string>
+  limit: number
+  lossy: [string, string]
+  invalidContent: string
+  invalidHookOutput: string
+  missing: Record<string, string>
+  invalidReplacement: PreToolDecision
+  reviewDefault: PostToolDecision
+  callbacks: {
+    admittedFailure: false; replacementVerdict: { kind: "invalidArguments" }; emptyBlock: string; invalidAround: string
+  }
+}
+let contract: Contract | undefined
+export function toolContract() {
+  return contract ??= toolPolicy<Contract>("hostContract", {})
+}
+
+export function missing(key: string): never { throw new Error(toolContract().missing[key]) }

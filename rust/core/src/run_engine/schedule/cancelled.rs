@@ -10,6 +10,17 @@ use crate::run_engine::{
     tool_after::{PostBatch, ResultRow, Stage},
 };
 
+impl super::group::Group {
+    fn cancel_stage(&mut self, step: &mut Step, call: &ToolCall, emit: bool) -> Stage {
+        if self.announces(call) {
+            announce_tool(step, call, emit);
+            Stage::Cut
+        } else {
+            Stage::Unheard
+        }
+    }
+}
+
 impl AgentRun {
     /// The abort can come before the host started the pending call, or after it.
     pub(in crate::run_engine) fn place_pending_tool(&mut self, performed: bool) {
@@ -100,6 +111,7 @@ impl AgentRun {
         let policies = self.review_policies();
         let catalog = std::sync::Arc::clone(&self.tool_catalog);
         let legacy_errors = self.config.legacy_tool_errors;
+        let emit = self.config.emit_events;
         let shown = cancelled().project(legacy_errors)?;
         let plain = cancelled().project(true)?;
         let scheduled = self.scheduled()?;
@@ -112,6 +124,7 @@ impl AgentRun {
         }
         let mut rows = Vec::new();
         let mut unheard = Vec::new();
+        unheard.extend(scheduled.group.first.take().map(|(_, call)| call));
         unheard.extend(scheduled.deferred.take().map(|deferred| deferred.call));
         if let Some((mut post, action)) = scheduled.post.take() {
             rows = post.cut_off(performed);
@@ -132,8 +145,10 @@ impl AgentRun {
             rows.push(row);
         }
         if !ends {
-            let unheard = unheard.into_iter();
-            rows.extend(unheard.map(|call| ResultRow::cut(call, false, Stage::Unheard, shown.clone())));
+            rows.extend(unheard.into_iter().map(|call| {
+                let stage = scheduled.group.cancel_stage(step, &call, emit);
+                ResultRow::cut(call, false, stage, shown.clone())
+            }));
         }
         for row in &mut rows {
             if row.stage == Stage::Open {

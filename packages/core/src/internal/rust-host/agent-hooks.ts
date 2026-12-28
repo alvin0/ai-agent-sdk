@@ -31,7 +31,14 @@ import { createUserMessage, type UserMessage } from '../../message/index.ts'
 import { agentPolicy, requireAgentRuntime } from './agent-policy.ts'
 import { agentDefinitionTask } from './agent-definition-task.ts'
 let binding: Binding | undefined
-const bridge: Binding = (name, ...args) => (binding ??= requireAgentRuntime().coreJsGlue('hookScopeFactory', [{ agentPolicy, agentDefinitionTask, createUserMessage, validateDetachedContent, errorCodeOf }]) as Binding)(name, ...args)
+const bridge: Binding = (name, ...args) =>
+  (binding ??= requireAgentRuntime().coreJsGlue('hookScopeFactory', [{
+    agentPolicy,
+    agentDefinitionTask,
+    createUserMessage,
+    validateDetachedContent,
+    errorCodeOf,
+  }]) as Binding)(name, ...args)
 export function captureHookSources(config: LifecycleHooksConfig): readonly HooksConfig[] {
   return bridge('capture', config)
 }

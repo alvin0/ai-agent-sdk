@@ -69,7 +69,6 @@ mod evidence_reduce;
 mod executor;
 mod executor_codec;
 mod failover;
-mod graph_snapshot;
 mod handles;
 mod history_host;
 mod history_journal;

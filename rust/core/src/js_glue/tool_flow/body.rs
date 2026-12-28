@@ -1,4 +1,3 @@
-use super::prepare::Prepared;
 use super::*;
 
 pub(in crate::js_glue) fn classify<J: Js>(js: J, [tool, args, _]: [J::Value; 3]) -> JsResult<J> {
@@ -35,7 +34,7 @@ pub(super) fn add<J: Js>(js: J, [input, _, _]: [J::Value; 3]) -> JsResult<J> {
     }
 }
 
-fn render<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
+pub(super) fn render<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
     let fields = js.read_slots(&state, ["expired", "host", "tool", "args"])?;
     finish(js, state, value, fields)
 }
@@ -107,89 +106,11 @@ fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, 
 }
 
 pub(super) fn execute<J: Js>(js: J, [prepared, frame, host]: [J::Value; 3]) -> JsResult<J> {
-    run(
-        js,
-        Prepared::Object(prepared),
-        host,
-        js.read_slots(&frame, ["0", "1", "2", "3", "4", "5"])?,
-    )
+    js.call_static(&host, "execute", &[prepared, frame])
 }
 
-pub(super) fn run<J: Js>(
-    js: J,
-    prepared: Prepared<J::Value>,
-    host: J::Value,
-    [turn, step, signal, expired, run, caller]: [J::Value; 6],
-) -> JsResult<J> {
-    let [call, tool, args] = match prepared {
-        Prepared::Ready(fields) => fields,
-        Prepared::Object(prepared) if js.has(&prepared, "error")? => {
-            let output = js.object()?;
-            js.spread(&output, prepared)?;
-            js.set_static(&output, "admitted", &js.boolean(flag("/callbacks/admittedFailure")))?;
-            return Ok(output);
-        }
-        Prepared::Object(prepared) => js.read_slots(&prepared, ["call", "tool", "args"])?,
-    };
-    let any = js.get_static(&live(js, "AbortSignal")?, "any")?;
-    let body = if js.type_of(&any) == Type::Function && !js.equal(&caller, &js.string("caller")) {
-        // run-engine-tools.ts port.isolate reads the live member again.
-        js.call_static(&host, "isolate", std::slice::from_ref(&signal))?
-    } else {
-        signal.clone()
-    };
-    let state = js.call_static(&host, "state", &[js.boolean(false)])?;
-    // Only suspended or failed calls need a heap frame visible to a later entry.
-    let retain = || -> JsResult<J, ()> {
-        js.extend(
-            &state,
-            &[
-                ("host", host.clone()),
-                ("tool", tool.clone()),
-                ("args", args.clone()),
-                ("signal", signal.clone()),
-                ("expired", expired.clone()),
-            ],
-        )
-    };
-    let launch = || -> JsResult<J, (J::Value, bool)> {
-        let value = js.call_static(
-            &host,
-            "invoke",
-            &[state.clone(), call, tool.clone(), args.clone(), body, run, turn, step],
-        )?;
-        if js.type_of(&value) == Type::Object && js.has(&value, "then")? {
-            retain()?;
-            return Ok((adopt(js, &state, value)?, true));
-        }
-        Ok((value, false))
-    };
-    match launch() {
-        Ok((pending, true)) => Ok(pending),
-        Ok((value, false)) => finish(js, state, value, [expired, host, tool, args]),
-        Err(error) => {
-            let cause = js.caught(error)?;
-            retain()?;
-            fail(js, [state, cause, js.undefined()])
-        }
-    }
-}
-
-fn fail<J: Js>(js: J, [state, cause, _]: [J::Value; 3]) -> JsResult<J> {
-    prepare::failed(js, [cause, state, js.undefined()])
-}
-
-fn adopt<J: Js>(js: J, state: &J::Value, value: J::Value) -> JsResult<J> {
-    let pending = promise(js, value)?;
-    let then = js.get_static(&pending, "then")?;
-    js.invoke(
-        &then,
-        &pending,
-        &[
-            bind_shared(js, "body-render", state, render)?,
-            bind_shared(js, "body-fail", state, fail)?,
-        ],
-    )
+pub(super) fn run<J: Js>(js: J, prepared: J::Value, host: J::Value, frame: [J::Value; 6]) -> JsResult<J> {
+    execute(js, [prepared, js.array(&frame)?, host])
 }
 
 fn value_facts<J: Js>(js: J, host: &J::Value, value: &J::Value) -> JsResult<J, u32> {

@@ -1,3 +1,4 @@
+import { executeBody } from "./run-tool-handles.ts"
 import { toolFlow } from "./tool-host-contract.ts"
 import type { ToolFault } from "./run-protocol.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
@@ -6,6 +7,10 @@ import type { ToolCallRequest } from "../../agent/tool/pipeline-contract.ts"
 import type { ToolDefinition, ToolRunContext } from "../../agent/tool/definition.ts"
 import type { ContentBlock } from "../../message/index.ts"
 import type { JsonObject, JsonValue } from "../../primitives/index.ts"
+import { ToolError } from "../../agent/tool/errors.ts"
+import { toolPolicy } from "../../agent/tool/rust-tool.ts"
+import { reflection } from "../../primitives/json-check.ts"
+import { detachedFrozen } from "../../primitives/snapshot.ts"
 
 export type ToolPreparation =
   | { kind: "ready"; args: number; mode: "parallel" | "exclusive" | boolean }
@@ -28,16 +33,12 @@ export type ToolReply = {
   unshared?: Omit<ToolFault, "kind">
 }
 
-import { ToolError } from "../../agent/tool/errors.ts"
-import { toolPolicy } from "../../agent/tool/rust-tool.ts"
-import { reflection } from "../../primitives/json-check.ts"
-import { detachedFrozen } from "../../primitives/snapshot.ts"
 
 export function parseJson(text: string): unknown { return JSON.parse(text) }
 
 type BodyState = { additionalContext: ContentBlock[]; concludesTurn: boolean }
 export const executionHost = {
-  reflection, ToolError, toolPolicy, detachedFrozen, safeErrorRecord,
+  execute: executeBody, reflection, ToolError, toolPolicy, detachedFrozen, safeErrorRecord,
   isolate: (signal: AbortSignal) => AbortSignal.any([signal]),
   state(concludesTurn: boolean): BodyState { return { additionalContext: [], concludesTurn } },
   result({ additionalContext, concludesTurn }: BodyState, facts: number, value: unknown, renderedValue: boolean) {

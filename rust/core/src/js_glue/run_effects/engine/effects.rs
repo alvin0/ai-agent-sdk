@@ -119,7 +119,7 @@ impl<J: Js> Run<J> {
         let first = j.get_static(&effects, "0")?;
         let plan = j.opt_get_static(&j.opt_get_static(&context, "step")?, "plan")?;
         if j.equal(&plan, &j.string("commit")) && !j.is_undefined(&first) {
-            let reply = self.perform([first, context, j.undefined(), j.undefined()])?;
+            let reply = self.call("perform", &[first, context])?;
             return self.child(&[("apply", apply)])?.resume(reply, Self::commit);
         }
         let mut signal = self.get("runSignal")?;
@@ -141,28 +141,7 @@ impl<J: Js> Run<J> {
         }
         let timed = !j.is_undefined(&j.opt_get_static(&context, "hookTiming")?);
         if timed || late {
-            if timed
-                && (j.is_undefined(&first)
-                    || j.numeric(&j.get_static(&effects, "length")?) != Some(1.0)
-                    || !j.equal(
-                        &j.get_static(&first, "id")?,
-                        &j.get_static(&j.get_static(&context, "hookTiming")?, "id")?,
-                    ))
-            {
-                return Err(j.error("Error", "Invalid hook timer effect"));
-            }
-            if !late && j.truthy(&j.get_static(&signal, "aborted")?) {
-                return j.invoke(&apply, &j.undefined(), &[j.undefined()]);
-            }
-            let task = j.call_static(
-                &j.global_value("Promise")?,
-                "resolve",
-                &[self.perform([first.clone(), context, j.undefined(), j.undefined()])?],
-            )?;
-            let next = self
-                .child(&[("apply", apply), ("activeSignal", signal), ("effect", first)])?
-                .bind(Self::hook_reply)?;
-            return j.call_static(&task, "then", &[next]);
+            return self.call("resumeHook", &[effects, apply, context, signal, j.boolean(late)]);
         }
         self.host("applyEffects", &[signal, effects, self.get("perform")?, apply, context])
     }
@@ -173,104 +152,18 @@ impl<J: Js> Run<J> {
         self.child(&[("effect", effect), ("apply", apply), ("context", context)])?
             .resume(ended, |run, _| {
                 let [effect, context] = run.js.read_slots(&run.state, ["effect", "context"])?;
-                let reply = run.perform([effect, context, run.js.undefined(), run.js.undefined()])?;
+                let reply = run.call("perform", &[effect, context])?;
                 run.resume(reply, Self::commit)
             })
     }
     fn commit(&self, [reply, ..]: Args<J>) -> JsResult<J> {
         self.call("apply", &[self.js.array(&[reply])?])
     }
-    fn hook_reply(&self, [reply, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        let aborted = j.truthy(&self.field("activeSignal", "aborted")?);
-        let marks = self.get("marks")?;
-        let failed = j.equal(&j.get_static(&reply, "kind")?, &j.string("failure"));
-        if aborted && failed && !j.truthy(&j.get_static(&marks, "reached")?) {
-            // The hooks behind this callback do not start.
-            j.write_slot(&marks, "threw", &j.boolean(true))?;
-        }
-        // The turn goes on after an error of onRequestError. Its own abort ends the turn.
-        let ends_turn = !j.equal(&self.field("effect", "kind")?, &j.string("requestError"));
-        let deaf = aborted
-            && ends_turn
-            && j.equal(&j.get_static(&reply, "kind")?, &j.string("failure"))
-            && j.equal(
-                &j.get_static(&j.get_static(&reply, "diagnostic")?, "code")?,
-                &j.string("HOOK_TEARDOWN_TIMEOUT"),
-            );
-        if deaf {
-            j.set_static(&reply, "aborted", &j.boolean(true))?;
-        }
-        let result = if !aborted || deaf {
-            j.array(&[reply])?
-        } else if !failed && j.equal(&j.get_static(&reply, "kind")?, &j.string("stepDecision")) {
-            // The hook returned before the stop reached its receipt.
-            j.null()
-        } else {
-            j.undefined()
-        };
-        self.call("apply", &[result])
-    }
-    // The scheduler owns the wave boundary. Never collect handles for later
-    // rows up front: a synchronous callback can replace a catalog entry.
-    pub(super) fn issue_wave(&self, [effects, context, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        let len = j.numeric(&j.get_object_static(&effects, "length")?).unwrap_or_default();
-        let mut replies = Vec::new();
-        let mut batch = None;
-        let mut index = 0_u32;
-        while f64::from(index) < len {
-            let effect = if index == 0 {
-                j.get_object_static(&effects, "0")?
-            } else {
-                j.get(&effects, &index.to_string())?
-            };
-            replies.push(self.issue_row(effect, context.clone(), &mut batch)?);
-            index += 1;
-        }
-        j.array(&replies)
-    }
     pub(super) fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
-        self.issue_row(effect, context, &mut None)
-    }
-    fn issue_row(
-        &self,
-        effect: J::Value,
-        context: J::Value,
-        batch: &mut Option<super::tools::Batch<J>>,
-    ) -> JsResult<J> {
         let j = self.js;
-        match self.issue(&effect, context, batch) {
-            Ok(value) => Ok(value),
-            Err(error) => {
-                *batch = None;
-                let cause = j.caught(error)?;
-                self.failed([j.get_static(&effect, "id")?, cause, j.undefined(), j.undefined()])
-            }
-        }
-    }
-    fn issue(&self, effect: &J::Value, context: J::Value, batch: &mut Option<super::tools::Batch<J>>) -> JsResult<J> {
-        let j = self.js;
+        let effect = &effect;
         let get = |k| j.get_static(effect, k);
-        let policy = j.truthy(&self.get("policy")?);
-        if policy {
-            *batch = None;
-        }
-        if policy
-            && !matches!(
-                j.text(&get("kind")?).as_deref(),
-                Some("toolPolicy" | "lifecycleAdmission")
-            )
-        {
-            self.close_policy()?;
-            self.put("policy", &j.undefined())?;
-            self.put("issueCapability", &self.field("capabilities", "perform")?)?;
-        }
         let kind = j.text(&get("kind")?);
-        if kind.as_deref() == Some("executeTool") && !policy {
-            return self.execute((effect, true), batch);
-        }
-        *batch = None;
         match kind.as_deref() {
             Some("resolveProgramContexts") => j.record_static(&[
                 ("kind", j.string("programContextsResolved")),
@@ -295,15 +188,11 @@ impl<J: Js> Run<J> {
             Some("terminalRecovery" | "validateOutput" | "finalPrompt" | "finalConfirmed") => {
                 hooks::immediate(j, &j.array(&[j.undefined(), effect.clone(), self.parent("direct")?])?)
             }
-            Some("prepareTool") => self.prepare(effect),
-            Some("toolPolicy") => self.policy_wave(effect),
-            Some("toolAfter") => self.after(effect),
             Some("toolPolicyAbort") => Err(j.throw(j.call_static(
                 &self.field("host", "ToolError")?,
                 "fatal",
                 &[get("message")?, get("code")?],
             )?)),
-            Some("startTool") => self.start_tool(effect, context),
             kind => self.issue_host(effect, context, kind),
         }
     }
@@ -378,7 +267,6 @@ impl<J: Js> Run<J> {
             }
             Some("captureModelCatalog") => self.catalog(effect),
             Some("prepareToolSources") => self.prepare_sources(effect),
-            Some(kind @ ("executeTool" | "execute")) => self.execute((effect, kind == "executeTool"), &mut None),
             Some("settleTools") => self.settle(effect, j.get_static(effect, "slots")?),
             _ => j.call_static(&self.get("capabilities")?, "perform", &[effect.clone(), context]),
         }

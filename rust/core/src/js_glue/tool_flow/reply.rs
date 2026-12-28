@@ -4,10 +4,7 @@
 use super::*;
 pub(super) use crate::js_glue::hook_decision::field;
 
-const LOSSY: [&str; 2] = [
-    "tool result could not be detached as lossless structured data",
-    "INVALID_TOOL_RESULT",
-];
+use crate::tool::host::LOSSY;
 
 fn is_text<J: Js>(js: J, block: &J::Value) -> JsResult<J, bool> {
     Ok(js.equal(&field(js, block, "type")?, &js.string("text")))
@@ -47,14 +44,6 @@ fn nested<J: Js>(js: J, host: &J::Value) -> JsResult<J, bool> {
 }
 
 /// A failure with one text block can hold the default text of its error.
-fn default_text<J: Js>(js: J, content: &J::Value) -> JsResult<J, bool> {
-    if js.nullish(content) || !js.is_array(content)? {
-        return Ok(false);
-    }
-    let [length, block] = js.read_slots(content, ["length", "0"])?;
-    Ok(js.numeric(&length) == Some(1.0) && !js.nullish(&block) && is_text(js, &block)?)
-}
-
 /// A result must survive a structured copy and its trip through JSON.
 fn detach<J: Js>(js: J, host: &J::Value, value: &J::Value) -> JsResult<J, ()> {
     let copy = || {
@@ -66,19 +55,6 @@ fn detach<J: Js>(js: J, host: &J::Value, value: &J::Value) -> JsResult<J, ()> {
     let [message, code] = LOSSY.map(|text| js.string(text));
     let class = js.get_static(host, "ToolError")?;
     Err(js.throw(js.call_static(&class, "fatal", &[message, code, cause])?))
-}
-
-/// Check the result that an `around` hook returned.
-pub(super) fn result<J: Js>(js: J, host: &J::Value, value: &J::Value) -> JsResult<J, ()> {
-    let failed = js.truthy(&field(js, value, "isError")?);
-    let content = field(js, value, "content")?;
-    if failed && default_text(js, &content)? {
-        field(js, &field(js, value, "error")?, "message")?;
-    }
-    if !nested(js, host)? {
-        blocks(js, &content)?;
-    }
-    detach(js, host, value)
 }
 
 /// Check the metadata and the content that user code wrote for a result.
@@ -290,11 +266,6 @@ pub(super) fn relabel<J: Js>(js: J, fault: &J::Value, kind: &str) -> JsResult<J>
     let receipt = named(js, kind)?;
     js.copy_except(&receipt, fault, &["kind"])?;
     Ok(receipt)
-}
-
-/// The answer of a review whose callback threw.
-pub(in crate::js_glue) fn refusal<J: Js>(js: J, fault: &J::Value) -> JsResult<J> {
-    relabel(js, fault, "throw")
 }
 
 /// Did the callback of this review throw?

@@ -19,18 +19,7 @@ impl Packet {
             Self::Argument(name) => (*name).to_owned(),
             Self::Operation(name) => quote(name),
             Self::Property(object, name) => format!("{object}.{name}"),
-            Self::Hooks(fields) => {
-                let fields = fields
-                    .iter()
-                    .map(|(key, value)| match value {
-                        Self::Argument(name) if key == name => (*key).to_owned(),
-                        Self::Spread(_) => value.render(),
-                        _ => format!("{key}: {}", value.render()),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("{{ {fields} }}")
-            }
+            Self::Hooks(fields) => format!("{{ {} }}", hook_fields(fields, ", ")),
             Self::List(items) => format!("[{}]", arguments(items)),
             Self::Spread(name) => format!("...{name}"),
             Self::Intrinsic(path) => path.join("."),
@@ -38,6 +27,18 @@ impl Packet {
             Self::Factory(name) => format!("{name}()"),
         }
     }
+}
+
+fn hook_fields(fields: &[(&str, Packet)], separator: &str) -> String {
+    fields
+        .iter()
+        .map(|(key, value)| match value {
+            Packet::Argument(name) if key == name => (*key).to_owned(),
+            Packet::Spread(_) => value.render(),
+            _ => format!("{key}: {}", value.render()),
+        })
+        .collect::<Vec<_>>()
+        .join(separator)
 }
 
 pub(super) fn arguments(values: &[Packet]) -> String {
@@ -124,7 +125,6 @@ pub(super) fn cached_factory(
     params: &[&str],
     rest: bool,
 ) {
-    let factory = Invoke::Factory(runtime, operation, ty).render(values);
     let mut params = params.to_vec();
     let variadic;
     if rest && let Some(last) = params.last_mut() {
@@ -133,9 +133,20 @@ pub(super) fn cached_factory(
     }
     let args = params.join(", ");
     module.line(&format!("let {slot}: {ty} | undefined"));
-    module.line(&format!(
-        "const {entry}: {ty} = ({args}) => ({slot} ??= {factory})({args})"
-    ));
+    if let [Packet::Hooks(fields)] = values {
+        module.line(&format!("const {entry}: {ty} = ({args}) =>"));
+        module.line(&format!(
+            "  ({slot} ??= {runtime}().coreJsGlue({}, [{{",
+            quote(operation)
+        ));
+        module.line(&format!("    {},", hook_fields(fields, ",\n    ")));
+        module.line(&format!("  }}]) as {ty})({args})"));
+    } else {
+        let factory = Invoke::Factory(runtime, operation, ty).render(values);
+        module.line(&format!(
+            "const {entry}: {ty} = ({args}) => ({slot} ??= {factory})({args})"
+        ));
+    }
 }
 
 pub(super) fn constant_hooks(module: &mut Module, name: &str, fields: &'static [(&'static str, Packet)], fresh: bool) {

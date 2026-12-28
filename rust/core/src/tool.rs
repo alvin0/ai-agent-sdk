@@ -69,6 +69,14 @@ pub fn task(callback: &str, sync: bridge::SyncEffects) -> Option<bridge::BridgeT
 pub fn policy(operation: &str, input: &Value) -> Value {
     match operation {
         "hostContract" => host::contract(),
+        "hookInterrupted" => crate::run_engine::hook_port::interrupted(input),
+        "spanFields" => crate::run_engine::hook_port::span_fields(input),
+        "readHook" => crate::run_engine::hook_port::read(input),
+        "pipeline" => crate::run_engine::hook_port::pipeline(input),
+        "hookDeadline" => crate::run_engine::hook_port::deadline(input),
+        "hookRetry" => crate::run_engine::hook_port::retry(input),
+        "hookLaunch" => crate::run_engine::hook_port::launch(input),
+        "detachedBefore" => crate::run_engine::hook_port::detached(input),
         "definitionError" => json!({"message":definition::INVALID_TOOL_MESSAGE,"code":limits::INVALID_TOOL}),
         "expiryReason" => {
             if field(input, "body") == true {

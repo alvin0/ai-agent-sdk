@@ -1,8 +1,7 @@
 pub(super) mod lifecycle;
 mod prompt;
 pub(super) mod scope;
-mod tool;
-mod turn;
+mod worker;
 
 use super::{Js, JsResult, agent::overlay, callback::CallbackScope, promise::promise};
 
@@ -25,7 +24,6 @@ pub(super) fn factory<J: Js>(js: J, api: J::Value) -> JsResult<J> {
         &[
             ("inspected", js.new_instance("WeakMap", &[])?),
             ("workerStops", js.new_instance("WeakSet", &[])?),
-            ("continuedWorkers", js.new_instance("WeakSet", &[])?),
         ],
     )?;
     super::callback::callback_with(js, &api, dispatch)
@@ -44,12 +42,9 @@ fn dispatch<J: Js>(js: J, api: J::Value, args: &[J::Value]) -> JsResult<J> {
     let third = || argument(3);
     match name.as_str() {
         "append" => hooks.append(&first, second(), third()),
-        "pending" => Ok(js.boolean(!hooks.pending(&first)?.is_empty())),
         "submit" => hooks.submit(second(), third()),
         "inspect" => hooks.inspect(second(), third()),
-        "interceptor" => hooks.interceptor(second()),
-        "turnHooks" => hooks.turn_hooks(second(), third(), argument(4)),
-        "finishWorker" | "notify" => hooks.notify(name == "finishWorker", second()),
+        "finishWorker" => hooks.finish_worker(second()),
         _ => Err(js.error("TypeError", "Unknown lifecycle hook adapter operation")),
     }
 }

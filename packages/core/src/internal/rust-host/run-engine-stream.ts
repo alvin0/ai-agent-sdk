@@ -123,17 +123,29 @@ function read(state: Delivery) {
 
 const unread = ({ published, buffered }: Delivery) => (published?.length ?? 0) + (buffered?.() ?? 0)
 
+// Returning an iterator closes the reader before the next callback can enter.
+function allowance(state: Delivery, late: number) {
+  return late === 2 && !state.receipt?.observed ? 0 : late
+}
+
+function inFlight(state: Delivery, late: number, now: number) {
+  return late > 0 && now + Number(state.pendingEvent !== undefined) <= late
+}
+
 /** Give a consumer that reacts at once its turn. A slow one never holds the run, nor do the last `late` events. */
 async function settled(state: Delivery, late = 0) {
+  late = allowance(state, late)
   state.beforeListen?.()
   let left = -1
   for (let idle = 0; idle < 32 && !state.wake && !state.stopped; idle++) {
     const now = unread(state)
-    if (late > 0 && now + Number(state.pendingEvent !== undefined) <= late) idle = 32
+    if (inFlight(state, late, now)) idle = 32
     if (now !== left) idle = 0
     left = now
     await undefined
   }
+  // With the opening span and its held call in flight, yield through delivery of the span.
+  if (late === 2) await undefined
   state.afterListen?.()
 }
 

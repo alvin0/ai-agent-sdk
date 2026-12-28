@@ -180,12 +180,7 @@ fn execute<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
         position,
         js.string("caller"),
     ];
-    body::run(
-        js,
-        prepare::Prepared::Object(prepared),
-        js.get_static(&host, "executionHost")?,
-        frame,
-    )
+    body::run(js, prepared, js.get_static(&host, "executionHost")?, frame)
 }
 
 fn finish<J: Js>(js: J, state: &J::Value, completion: &J::Value) -> JsResult<J> {
