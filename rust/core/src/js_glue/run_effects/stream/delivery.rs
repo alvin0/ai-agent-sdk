@@ -1,40 +1,14 @@
-use super::{Js, JsResult, Queue, failure, rejected};
-use crate::js_glue::{callback::bind_callback, event_buffer};
+use super::{Js, JsResult, Queue, failure};
+use crate::js_glue::event_buffer;
 
 impl<J: Js> Queue<J> {
     pub(super) fn delivery(&self, op: Option<&str>, args: &J::Value) -> JsResult<J> {
         let j = self.j;
         let input = j.get_static(args, "3")?;
         match op {
-            Some("awaiting") => self.awaiting(),
-            Some("open") => self.open(&input),
-            Some("expose") => self.expose(args, input),
-            Some("sources") => {
-                let sources = self.get("sources")?;
-                if !j.is_undefined(&sources) {
-                    return j.call_static(&sources, "resolve", &[input]);
-                }
-                Ok(j.undefined())
-            }
             Some("abort") => self.abort(&input, args),
             Some("seal") => self.seal(&input, args),
             Some("iterator") => self.iterator(input),
-            Some("observe") => {
-                self.set("buffered", &input)?;
-                if j.truthy(&j.get_static(&self.events, "attached")?) {
-                    let object = j.get_static(&j.global()?, "Object")?;
-                    let assign = j.get_static(&object, "assign")?;
-                    j.invoke(
-                        &assign,
-                        &object,
-                        &[
-                            j.get_static(&self.events, "attached")?,
-                            j.record_static(&[("buffered", input)])?,
-                        ],
-                    )?;
-                }
-                Ok(j.undefined())
-            }
             Some("drain") => {
                 if j.truthy(&input) {
                     self.stop(args)?;
@@ -64,51 +38,6 @@ impl<J: Js> Queue<J> {
             }
         }
         Ok(j.undefined())
-    }
-
-    fn awaiting(&self) -> JsResult<J> {
-        let j = self.j;
-        let queue = j.get_static(&self.events, "attached")?;
-        if !j.truthy(&queue) {
-            return self.reader("has");
-        }
-        let drained = j.get_static(&queue, "drained")?;
-        if !j.truthy(&drained) {
-            return Ok(drained);
-        }
-        Ok(j.boolean(!j.truthy(&j.opt_call_labeled(&queue, ("buffered", "queue.buffered"), &[])?)))
-    }
-
-    fn open(&self, wait: &J::Value) -> JsResult<J> {
-        let j = self.j;
-        let sources = if j.truthy(wait) {
-            j.invoke(&self.get("deferred")?, &j.undefined(), &[])?
-        } else {
-            j.undefined()
-        };
-        // streamDelivery supplies a fresh owner. Keep its capabilities on that same object.
-        j.extend(
-            &self.state,
-            &[
-                ("sources", sources),
-                ("readable", j.boolean(true)),
-                ("terminalBatch", j.string("null")),
-                ("opened", j.boolean(false)),
-                ("disposed", j.boolean(false)),
-                ("stopped", j.boolean(false)),
-            ],
-        )?;
-        j.extend(
-            &self.state,
-            &[
-                ("published", j.undefined()),
-                ("closing", j.undefined()),
-                ("wake", j.undefined()),
-                ("failure", j.undefined()),
-                ("buffered", j.undefined()),
-            ],
-        )?;
-        Ok(self.state.clone())
     }
 
     fn window(&self, args: &J::Value, batch: &J::Value) -> JsResult<J> {
@@ -188,80 +117,5 @@ impl<J: Js> Queue<J> {
             &j.undefined(),
             &[self.state.clone(), result, handoff],
         )
-    }
-
-    fn settlement(&self, failed: bool) -> JsResult<J> {
-        let j = self.j;
-        bind_callback(j, &self.state, move |[state, reason, _]| {
-            let events = j.get_static(&state, "events")?;
-            let queue = Queue { j, state, events };
-            if failed {
-                queue.set("failure", &j.record_static(&[("reason", reason)])?)?;
-            }
-            queue.settle(failed)
-        })
-    }
-
-    fn expose(&self, args: &J::Value, id: J::Value) -> JsResult<J> {
-        let j = self.j;
-        let [trace, result] = j.read_slots(args, ["4", "5"])?;
-        let owner = j.record_static(&[
-            ("terminal", j.boolean(false)),
-            ("report", j.undefined()),
-            ("AgentRunError", self.get("AgentRunError")?),
-        ])?;
-        let then = j.get_static(&result, "then")?;
-        let ok = bind_callback(j, &owner, move |[owner, response, _]| {
-            j.set_static(&owner, "terminal", &j.boolean(true))?;
-            j.get_static(&response, "report")
-        })?;
-        let fail = bind_callback(j, &owner, move |[owner, error, _]| {
-            j.set_static(&owner, "terminal", &j.boolean(true))?;
-            rejected(
-                j,
-                &j.array(&[j.undefined(), error, j.get_static(&owner, "AgentRunError")?])?,
-            )
-        })?;
-        let report = j.invoke(&then, &result, &[ok, fail])?;
-        j.set_static(&owner, "report", &report)?;
-        let then = j.get_static(&result, "then")?;
-        let settled = j.invoke(&then, &result, &[self.settlement(false)?, self.settlement(true)?])?;
-        let snapshots = self.snapshots(&report)?;
-        let fields = j.record_static(&[
-            ("runId", id),
-            ("traceId", trace),
-            ("result", result),
-            ("report", report),
-            ("eventsSettled", settled),
-            ("toolSourceSnapshots", snapshots),
-        ])?;
-        j.invoke(
-            &self.get("handle")?,
-            &j.undefined(),
-            &[self.state.clone(), owner, fields],
-        )
-    }
-
-    fn snapshots(&self, report: &J::Value) -> JsResult<J> {
-        let j = self.j;
-        let sources = self.get("sources")?;
-        let snapshots = if j.is_undefined(&sources) {
-            j.call_static(
-                report,
-                "then",
-                &[j.function(move |[record, _, _]| j.get_static(&record, "toolSourceSnapshots"))?],
-            )?
-        } else {
-            let promise = j.get_static(&sources, "promise")?;
-            let then = j.get_static(report, "then")?;
-            let resolve = bind_callback(j, &sources, move |[sources, record, _]| {
-                let method = j.get_static(&sources, "resolve")?;
-                j.invoke(&method, &sources, &[j.get_static(&record, "toolSourceSnapshots")?])
-            })?;
-            j.invoke(&then, report, &[resolve, j.get_static(&sources, "reject")?])?;
-            promise
-        };
-        j.call_static(&snapshots, "catch", &[j.function(move |_| Ok(j.undefined()))?])?;
-        Ok(snapshots)
     }
 }

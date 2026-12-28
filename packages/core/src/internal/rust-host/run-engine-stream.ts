@@ -28,15 +28,17 @@ export function streamDelivery(
   events: RunEventsHandle, controller: AbortController, sealing?: AbortController, waitsForSources?: boolean,
   waitsForEnd?: boolean, observed?: boolean,
 ) {
-  const state = queue<Delivery>({ events, controller, sealing, readers, waitsForEnd, observed, deferred, windows,
-    handle, iterate, unavailable, AgentRunError, diagnosticErrorCode }, "open", waitsForSources)
+  const sources = waitsForSources ? deferred<readonly ToolSourceRunReference[]>() : undefined
+  const state: Delivery = Object.assign({ controller, events, readable: true, disposed: false, published: undefined,
+    wake: undefined }, { sealing, readers, waitsForEnd, observed, windows, hold, iterate, unavailable,
+    diagnosticErrorCode, terminalBatch: "null", opened: false, stopped: false, closing: undefined })
   const handoff = state.receipt = new HandoffReceipt(observed === true, sealing !== undefined)
   return {
     notify: (batch?: AgentRunEvent[], packet?: Publication & { notification?: string }) =>
       notify(state, packet?.notification ?? state.notification ?? "notify", batch, packet),
     expose: (runId: string, traceId: string, result: Promise<AgentResponse>) =>
-      queue<RuntimeSessionRunHandle>(state, "expose", runId, traceId, result),
-    sourceSnapshots: (references: readonly ToolSourceRunReference[]) => queue<void>(state, "sources", references),
+      expose(state, { runId, traceId, result }, sources),
+    sourceSnapshots: (references: readonly ToolSourceRunReference[]) => sources?.resolve(references),
     settled: Object.assign((late?: number) => settled(state, late), { handoff }),
     closingEvent: (event: AgentRunEvent) => queue<void>(state, "closing", event),
   }
@@ -162,13 +164,50 @@ async function windows(state: object, batch: AgentRunEvent[], packet: Publicatio
   }
 }
 
-function handle(state: object, owner: object, fields: { result: Promise<AgentResponse> }) {
-  return Object.freeze({
-    ...fields,
-    abort(reason?: unknown) { queue(state, "abort", owner, reason) },
-    seal: () => queue(state, "seal", owner),
-    [Symbol.asyncIterator]() { return queue(state, "iterator", fields.result) },
+type Snapshots = readonly ToolSourceRunReference[]
+
+function expose(state: Delivery, fields: { runId: string; traceId: string; result: Promise<AgentResponse> },
+  sources?: ReturnType<typeof deferred<Snapshots>>): RuntimeSessionRunHandle {
+  const { result } = fields
+  const owner = { terminal: false }
+  const report = result.then(value => {
+    owner.terminal = true
+    return value.report
+  }, error => {
+    owner.terminal = true
+    return effectReceipt<AgentResponse["report"]>("rejectedReport", error, AgentRunError)
   })
+  Object.assign(owner, { report })
+  const finish = () => queue<void>(state, "settle")
+  const eventsSettled = result.then(finish, reason => {
+    Object.assign(state, { failure: { reason } })
+    finish()
+  })
+  const toolSourceSnapshots = sources?.promise ?? report.then(value => value.toolSourceSnapshots)
+  if (sources) void report.then(value => sources.resolve(value.toolSourceSnapshots), sources.reject)
+  void toolSourceSnapshots.catch(() => undefined)
+  return Object.freeze({
+    ...fields, report, eventsSettled, toolSourceSnapshots,
+    abort(reason?: unknown) { queue(state, "abort", owner, reason) },
+    seal: () => queue<typeof report>(state, "seal", owner),
+    [Symbol.asyncIterator]() { return queue<AsyncIterator<AgentRunEvent>>(state, "iterator", result) },
+  })
+}
+
+// Keep the timer and its callback with the consumer. Rust grants the grace period.
+function hold(state: Delivery, call: AgentRunEvent, turns?: number) {
+  const release = () => {
+    if (state.pendingEvent === call) queue(state, "announce")
+  }
+  Object.assign(state, { pendingEvent: call, notification: "pending" })
+  if (turns === undefined) state.afterListen = () => queueMicrotask(release)
+  else state.afterListen = () => {
+    Reflect.deleteProperty(state, "afterListen")
+    state.beforeListen = release
+    let tick = Promise.resolve()
+    for (let i = 0; i < turns; i++) tick = tick.then()
+    return tick.then(release)
+  }
 }
 
 function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Handoff) {
@@ -188,7 +227,8 @@ function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Hando
       state.disposed ? batch : queue<AgentRunEvent[]>(state, "interrupted", event, batch, index),
     observeBuffer(remaining, current) {
       Object.assign(state.controller, { current })
-      queue(state, "observe", remaining)
+      state.buffered = remaining
+      if (state.events.attached) Object.assign(state.events.attached, { buffered: remaining })
     },
     read: () => read(state),
     wait: () => new Promise<void>(wait),

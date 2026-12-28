@@ -1,5 +1,4 @@
 use super::{Js, JsResult, Queue};
-use crate::js_glue::callback::bind_callback;
 
 impl<J: Js> Queue<J> {
     pub(super) fn publish_batch(&self, batch: J::Value, op: &str) -> JsResult<J> {
@@ -43,39 +42,9 @@ impl<J: Js> Queue<J> {
     // still let the consumer see the call, even if it waits for that very event.
     fn hold(&self, call: J::Value, batch: bool) -> JsResult<J, ()> {
         let j = self.j;
-        let data = j.array(&[self.state.clone(), call.clone()])?;
-        let release = bind_callback(j, &data, move |[data, _, _]| {
-            let [state, call] = j.read_slots(&data, ["0", "1"])?;
-            let events = j.get_static(&state, "events")?;
-            let queue = Queue { j, state, events };
-            if j.equal(&queue.get("pendingEvent")?, &call) {
-                queue.release(&call)?;
-            }
-            Ok(j.undefined())
-        })?;
-        self.set("pendingEvent", &call)?;
-        self.set("notification", &j.string("pending"))?;
-        // The lifecycle adapter starts as the reader takes the last span, after the result.
-        if batch {
-            let handoff = bind_callback(j, &release, move |[event, ..]| {
-                j.microtask(&event)?;
-                Ok(j.undefined())
-            })?;
-            return self.set("afterListen", &handoff);
-        }
-        let data = j.array(&[self.state.clone(), release])?;
-        let schedule = bind_callback(j, &data, move |[data, _, _]| {
-            let [state, release] = j.read_slots(&data, ["0", "1"])?;
-            j.set_static(&state, "afterListen", &j.undefined())?;
-            j.set_static(&state, "beforeListen", &release)?;
-            // Start the grace period only after earlier events have been heard.
-            let mut turn = j.call_static(&j.global_value("Promise")?, "resolve", &[])?;
-            for _ in 0..32 {
-                turn = j.call_static(&turn, "then", &[])?;
-            }
-            j.call_static(&turn, "then", &[release])
-        })?;
-        self.set("afterListen", &schedule)
+        let grace = if batch { j.undefined() } else { j.number(32.) };
+        j.invoke(&self.get("hold")?, &j.undefined(), &[self.state.clone(), call, grace])?;
+        Ok(())
     }
 
     pub(super) fn announce(&self) -> JsResult<J, ()> {
