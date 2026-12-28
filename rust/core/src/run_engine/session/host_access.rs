@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(super) mod config;
+mod pull;
 #[derive(Deserialize)]
 pub(super) struct Opening {
     profile: Profile,
@@ -33,6 +34,8 @@ use config::{Attachment, Profile};
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
     Profile(Box<Profile>),
+    Pull(pull::Pull),
+    Stop(pull::Stop),
     Open(Box<Opening>),
     HistoryFailure { serialized: bool },
 
@@ -118,6 +121,8 @@ impl Snapshot {
 impl Request {
     fn packet(self) -> Result<String, WireFault> {
         let reply = match self {
+            Self::Pull(input) => input.plan(),
+            Self::Stop(input) => input.plan(),
             Self::Profile(p) => return encode(&p.resolve()),
             Self::Open(open) => return encode(&open.resolve()),
             Self::HistoryFailure { serialized } => {

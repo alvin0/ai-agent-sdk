@@ -3,7 +3,6 @@
 use super::{Js, JsResult, Type};
 use crate::js_glue::tool_flow::spill::with_reader;
 mod bind;
-mod delivery;
 
 mod prepare;
 struct Hooks<V> {
@@ -256,6 +255,18 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             }
             Err(js.throw(reason))
         }
-        Ok(session) => delivery::run(operation, session),
+        Ok(session) => {
+            let stopped = if js.truthy(&operation.flag("inline")?) {
+                "agent event consumer stopped"
+            } else {
+                "turn event consumer stopped"
+            };
+            operation.save("stopped", js.string(stopped))?;
+            let release = js.entry("turn.release", |js, [engine, _, _]| {
+                crate::js_glue::engine_handles::release(js, &engine)?;
+                Ok(js.undefined())
+            })?;
+            operation.call("deliver", &[operation.resources.clone(), session, release])
+        }
     }
 }
