@@ -15,7 +15,6 @@ mod progress;
 mod public;
 mod roster;
 pub(super) mod setup;
-mod spawn;
 mod start;
 mod wait;
 mod wakes;
@@ -135,7 +134,10 @@ impl<J: Js> Team<J> {
                 state: js.get_static(&state, "live")?,
             };
             let result = if name == "spawn" {
-                live.spawn(args)
+                live.host(
+                    "spawnWorker",
+                    &[live.state.clone(), live.arg(args, 0), live.arg(args, 1)],
+                )
             } else {
                 live.await_worker(args)
             };

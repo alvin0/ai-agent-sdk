@@ -2,7 +2,7 @@ import { awaitProviderEffect } from "./http-effects.ts"
 import { trackHost } from "./host-executor.ts"
 import { captureManaged, openManaged } from "./run-team-admission.ts"
 import { stageStart, sendMail, beginHostWait } from "./run-team-ports.ts"
-import { membersView, messagesView, workersView, terminalView, timelineView, rejectedSpawnView,
+import { membersView, messagesView, workersView, terminalView, timelineView,
   workerResult } from "./run-team-views.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
@@ -32,6 +32,7 @@ import { driveManagedMember } from "./drive-managed-member.ts"
 import { memberHost } from "./run-team-member-effects.ts"
 import { receiverHandles } from "./run-team-receiver.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
+import { spawnWorker } from "./run-team-spawn.ts"
 import { runControl } from "./run-team-control.ts"
 import { waitHost } from "./run-team-waits.ts"
 import { agentPolicy } from "./agent-policy.ts"
@@ -74,7 +75,7 @@ function capabilities() {
     ...callbackHost(), awaitProviderEffect, describeMethods, teamCollections,
     AgentTeam, AgentSdkError, requireRustRuntime, captureManaged, openManaged, driveManagedMember,
     ...receiverHandles(), ownedActions, reusable, managed, queueBindings, agentPolicy, freezePacket, runStamp,
-    membersView, workersView, messagesView, terminalView, timelineView, rejectedSpawnView, workerResult,
+    membersView, workersView, messagesView, terminalView, timelineView, spawnWorker, workerResult,
     memoryHost, teamObservers, ...memberHost, ...progressHost, leadLayers, ...waitHost, runControl,
     callerJournal, callerMemory,
     teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, workerLimits, runTraceId,

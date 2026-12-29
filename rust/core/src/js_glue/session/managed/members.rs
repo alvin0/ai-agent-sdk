@@ -109,11 +109,6 @@ impl<J: Js> Live<J> {
             !snapshot.get(index).is_some_and(same) && !snapshot.iter().any(same)
         }))
     }
-    pub(super) fn hold(&self, id: &J::Value) -> JsResult<J> {
-        let held = Deferred::new(self.team.js)?;
-        self.method("holds", "set", &[id.clone(), held.resolve])?;
-        Ok(held.promise)
-    }
     /// Join the given tasks with every control operation still running.
     pub(super) fn settle(&self, mut tasks: Vec<J::Value>) -> JsResult<J> {
         tasks.extend(self.spread(&self.get("controls")?)?);

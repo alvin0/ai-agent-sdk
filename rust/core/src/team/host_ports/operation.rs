@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Operation {
+    SetupFailure {
+        aborted: bool,
+        attached: bool,
+    },
     Control {
         member: u32,
         tool: String,
@@ -42,6 +46,7 @@ pub(crate) enum Operation {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub(crate) enum Action {
+    CancelSetup,
     Closed,
     Store,
     Change { lead: bool, create: bool },
@@ -61,6 +66,11 @@ impl Operation {
     /// Decide which callback may run or which competing receipt to publish.
     pub(crate) fn resolve(self) -> Action {
         match self {
+            Self::SetupFailure {
+                aborted: true,
+                attached: true,
+            } => Action::CancelSetup,
+            Self::SetupFailure { .. } => Action::Throw,
             Self::Control { closed: true, .. } => Action::Closed,
             Self::Control {
                 member,

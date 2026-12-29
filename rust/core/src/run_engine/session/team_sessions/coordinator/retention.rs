@@ -25,8 +25,8 @@ impl TeamRun {
         member: MemberId,
         stamp: &super::Stamp,
         error: ManagedFault,
-    ) -> Result<String, ManagedFault> {
-        use crate::run_engine::{session::managed_queue::Status, wire::encode};
+    ) -> Result<super::super::batch_refusals::Refusal, ManagedFault> {
+        use crate::run_engine::session::managed_queue::Status;
         let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let worker = super::worker_id(member)?;
         let (busy, limit) = owner.observation_capacity();
@@ -52,9 +52,7 @@ impl TeamRun {
             ManagedFault::Roster { code, message } => (code, message, false),
             other => return Err(other),
         };
-        Ok(encode(&super::super::batch_refusals::refusal(
-            code, message, argument, timeline,
-        ))?)
+        Ok(super::super::batch_refusals::refusal(code, message, argument, timeline))
     }
 
     pub(in crate::run_engine::session::team_sessions) fn retire_overflow(

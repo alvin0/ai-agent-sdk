@@ -4,6 +4,7 @@ use super::{Fault, ManagedFault, MemberId, Serialize, Status, TeamRun, WireFault
 #[derive(Serialize)]
 struct View<'a> {
     active: bool,
+    hold: bool,
     lease: &'static str,
     member: MemberId,
     worker: &'a Worker,
@@ -22,6 +23,7 @@ impl TeamRun {
                     member,
                     worker,
                     active,
+                    hold: managed.members.status(id) == Some(Status::Pending),
                     lease: crate::run_engine::team_decisions::worker_lease([awaited, false]),
                 }
             });

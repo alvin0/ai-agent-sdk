@@ -57,6 +57,18 @@ impl<J: Js> Live<J> {
         self.callbacks(
             "connection",
             &[
+                ("attach", |s, a| {
+                    let entry = s.arg(a, 0);
+                    let [id, worker, timeout] = s.team.js.read_slots(&entry, ["member", "worker", "timeoutMs"])?;
+                    s.attach(id, worker, (entry, timeout))
+                }),
+                ("lookup", |s, a| s.lookup(&s.arg(a, 0))),
+                ("release", |s, a| s.release(&s.arg(a, 0))),
+                ("closeWorker", Self::close_worker),
+                ("cancelSetup", |s, a| {
+                    let close = s.start_close(s.arg(a, 0), s.team.js.undefined(), s.arg(a, 1))?;
+                    s.closed_in_time(close)
+                }),
                 ("ensure", Self::ensure),
                 ("ready", Self::ready_effect),
                 ("cancel", Self::cancel_effect),

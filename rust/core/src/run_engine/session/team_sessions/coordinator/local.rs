@@ -29,24 +29,7 @@ struct SpawnLocal {
     running: bool,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Open<'a> {
-    member: MemberId,
-    ready: Vec<MemberId>,
-    launch: launch::Launch,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    removed: Vec<MemberId>,
-    instructions: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tool_scope: Option<super::roles::Scope>,
-    worker: &'a Worker,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    timeout_ms: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    timeline: Option<Box<serde_json::value::RawValue>>,
-}
-
+mod admission;
 mod launch;
 mod names;
 mod view;
@@ -82,8 +65,10 @@ impl SpawnLocal {
 
 impl super::super::JsonTeamSessions {
     pub fn spawn_local(&mut self, input: &str) -> Result<String, ManagedFault> {
-        match self.0.spawn_local(input) {
-            Ok(output) => Ok(output),
+        let open =
+            SpawnLocal::admit(input).and_then(|(request, stamp, flags)| self.0.open_worker(request, stamp, flags));
+        match open {
+            Ok(output) => Ok(encode(&output)?),
             Err(error) => self.0.publish_spawn_refusal(input, error),
         }
     }
@@ -154,60 +139,6 @@ impl TeamRun {
             self.retire_overflow(stamp)?;
         }
         Ok((result, member))
-    }
-
-    pub(in crate::run_engine) fn spawn_local(&mut self, input: &str) -> Result<String, ManagedFault> {
-        let (request, stamp, [intercept, running]) = SpawnLocal::admit(input)?;
-        let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        if intercept {
-            managed.use_host_sender();
-        }
-        let lead = self
-            .sessions
-            .get(&MemberId::LEAD)
-            .ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let (registration, session, initial, tool_scope) = managed.local_worker(request, stamp.at.clone(), lead)?;
-        let instructions = managed.worker_instructions(&registration)?;
-        let context = registration.context();
-        let id = managed.members.admit(registration, AdmissionKind::Direct)?;
-        let member = member_id(id)?;
-        managed.attach_worker(
-            (member, id),
-            (&stamp.at, Some(context)),
-            running || lead.active.is_some() || managed.wakes_lead(),
-        )?;
-        if let Err(error) = managed.publish_task(member, initial) {
-            return self.reject_delivery(member, &stamp, error);
-        }
-        self.sessions.insert(member, Box::new(session));
-        managed.timeline.start_spawn(member, Some(&stamp));
-        if !managed.worker_factory_effects {
-            managed.accept_spawn((member, id), Some(&stamp))?;
-        }
-        let ready = managed.ready(Some(&stamp))?;
-        if !managed.worker_factory_effects {
-            self.retire_overflow(&stamp)?;
-        }
-        let removed = std::mem::take(&mut self.removed);
-        let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let timeline = managed.take_timeline()?;
-        let worker = managed.members.worker(id).ok_or(RosterFault::UnknownWorker)?;
-        Ok(encode(&Open {
-            launch: launch::Launch::new(
-                managed.collaboration.is_some()
-                    && managed.members.status(id) == Some(Status::Pending)
-                    && !ready.contains(&member),
-                managed.worker_factory_effects,
-            ),
-            member,
-            ready,
-            removed,
-            instructions,
-            tool_scope,
-            worker,
-            timeout_ms: managed.worker_timeout_ms,
-            timeline,
-        })?)
     }
 }
 
