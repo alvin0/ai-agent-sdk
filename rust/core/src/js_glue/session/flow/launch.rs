@@ -60,7 +60,7 @@ impl<J: Js> Flow<J> {
             let controller = js.new_instance("AbortController", &[])?;
             self.scope(&entry, &controller)?;
             let tools = self.select(js.get_static(&state, "toolSlots")?, &js.get_static(&state, "tools")?)?;
-            let [schemas, ..] = self.surface(&owner, &self.profile(&owner)?, (&tools, js.undefined()))?;
+            let [schemas, ..] = self.surface(&owner, &self.profile(&owner)?, &tools)?;
             js.set_static(&entry, "schemas", &schemas)?;
             let pending = self.later(self.bind(&entry, Self::compact_start)?)?;
             let done = js.call_static(

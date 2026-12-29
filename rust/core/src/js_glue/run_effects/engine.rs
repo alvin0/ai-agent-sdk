@@ -21,7 +21,6 @@ macro_rules! bind_pair {
 
 mod batch;
 mod catalog;
-mod config;
 mod cursor;
 mod dispatch;
 mod effects;
@@ -212,7 +211,9 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
     let run = Run::new(js, state);
     match key {
         Some(op @ ("injectTurn" | "hasTurnInput" | "snapshotTurnInput")) => run.followup(op),
-        Some("sessionConfig") => run.session_config(),
+        Some("sessionImages") => {
+            crate::js_glue::image_retention_options::engine_images(js, &run.state, &js.get_static(args, "2")?)
+        }
         Some("endLifecycle") => run.end_lifecycle(),
         Some("publication") => run.next_publication(),
         Some("issue") => run.issue_capability(),

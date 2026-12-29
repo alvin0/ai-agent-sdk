@@ -1,7 +1,6 @@
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { teamError, type TeamFault } from "./run-team-error.ts"
-import { constructingWorkers, profileStore, workerProfiles } from "./session-bindings.ts"
-import { sessionFlow } from "./session-flow.ts"
+import { constructingWorkers, profileFacts, workerProfiles } from "./session-bindings.ts"
 import { methodView, entrySnapshot, optionKeys } from "./entry-snapshot.ts"
 import { admissionEvents } from "./run-option-keys.ts"
 import { resolveImageRetention } from "../../agent/history/image-retention.ts"
@@ -39,15 +38,9 @@ const entryLayout = {
   descriptors: new Set<PropertyKey>(), symbols: [],
   brands: [(value: object) => value instanceof RegExp],
 }
-const admitted = new WeakMap<object, object>()
-// A grant belongs to an idle session lease and one method. A different
-// options object, busy lease or nonempty invocation always enters admission.
-const permits = new WeakMap<object, { options: AgentSessionOptions; method: string; grant: object }>()
-export function admissionHost(): object {
-  return {
-    ...profileStore(), admitted, permits, constructingWorkers, entryLayout, entrySnapshot, invocationKeys,
-    sessionInputs,
-  }
+const admitted = new WeakMap<object, ReturnType<typeof sessionInputs>>()
+export function capturedInputs(options: AgentSessionOptions) {
+  return admitted.get(options) ?? sessionInputs(options)
 }
 
 interface OptionPlan<T> {
@@ -97,7 +90,7 @@ function normalized(options: AgentSessionOptions, plan: OptionPlan<unknown>): Ag
 export function captureSessionEntry<T>(input: AgentSessionOptions, create?: (view: AgentSessionOptions) => object) {
   const definition = constructingWorkers.get(input)
   const { packet, value } = entrySnapshot(input, (view: AgentSessionOptions) => {
-    const worker = definition && sessionFlow(profileStore, "profileFacts", definition, view)
+    const worker = definition && profileFacts(definition, view)
     if (create) return { create: { options: create(view), worker } }
     return worker ? { worker } : "options"
   }, entryLayout)
@@ -112,7 +105,54 @@ export function captureSessionOptions(input: AgentSessionOptions): AgentSessionO
   return captureSessionEntry(input).options
 }
 
+type Runtime = ReturnType<typeof requireRustRuntime> & { deepToolSchema?: unknown; userInputToolSchema?: unknown }
+type Definition = import("../../agent/define/session.ts").AgentSession["definition"]
+type Invocation = import("../../agent/define/session-contract.ts").AgentInvocationOptions
+
+export interface Grant {
+  open?: import("./session-opening.ts").Open
+  reusable?: boolean
+  busy?: "busy" | "compact" | import("./session-bindings.ts").Diagnostic
+  history: boolean
+  memory: boolean
+  run: import("./session-bindings.ts").RunBinding
+}
+
+function dynamicTeam(options: AgentSessionOptions) {
+  return options.team?.team.filterCatalog !== undefined
+}
+
+function capabilities(options: AgentSessionOptions, dynamic: boolean, runtime: Runtime) {
+  return {
+    deep: typeof runtime.deepToolSchema === "function", input: typeof runtime.userInputToolSchema === "function",
+    broker: options.userInput !== undefined, dynamic,
+  }
+}
+
 // Managed open bundles both member snapshots into its existing receipt.
 export function memberSessionSnapshot(input: AgentSessionOptions): unknown {
-  return sessionFlow(admissionHost, "memberSnapshot", input)
+  const runtime = requireRustRuntime()
+  const { packet } = entrySnapshot(input, (view: AgentSessionOptions) => ({
+    member: capabilities(view, dynamicTeam(view), runtime),
+  }), entryLayout)
+  return JSON.parse(packet)
+}
+
+export function operationExtras(options: AgentSessionOptions, invocation: Invocation) {
+  return { dynamic: dynamicTeam(options), keys: invocationKeys(invocation) }
+}
+
+// Capture the caller's references once. Rust sees the immutable graph plus current lease facts.
+export function admitInvocation(definition: Definition, options: AgentSessionOptions, input: Invocation,
+  runtime: Runtime, lease?: object, extras = operationExtras(options, input)) {
+  const programs = options.experimentalPrograms !== undefined
+  const supported = admitted.get(options)?.supported ?? admission(
+    entrySnapshot(options, "support", entryLayout).packet).supported
+  const facts = { ...lease, programs, supported, mode: definition.mode,
+    ...capabilities(options, extras.dynamic, runtime) }
+  const { packet, value } = entrySnapshot(input, { invocation: facts }, entryLayout, extras.keys)
+  const grant = JSON.parse(runtime.admitSessionEntry(packet)) as (Grant & { error?: TeamFault }) | null
+  if (grant?.error) throw teamError(grant.error)
+  if (grant) return { grant, invocation: value }
+  return undefined
 }

@@ -30,7 +30,7 @@ impl<J: Js> Flow<J> {
     pub(super) fn catalog(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let source = if self.is(&js.get_static(d, "context")?, "programSource", "live")? {
-            self.registered(&js.get_static(d, "owner")?)?
+            self.h("registeredTools", &[js.get_static(d, "owner")?])?
         } else {
             js.get_static(d, "tools")?
         };
@@ -51,7 +51,7 @@ impl<J: Js> Flow<J> {
         } else {
             js.array(&[question])?
         };
-        self.project_program(d, catalog, (tools, extra))
+        self.h("projectProgram", &[d.clone(), catalog, tools, extra])
     }
     fn program_tools(&self, d: &J::Value, source: &J::Value, runtime: &J::Value) -> JsResult<J> {
         let js = self.js;
@@ -116,7 +116,7 @@ impl<J: Js> Flow<J> {
             offset = js.get_static(d, "staticSchemaCount")?;
         }
         let mut splice = vec![offset, js.number(0.)];
-        splice.extend(js.elements(&self.project(&runtime)?)?);
+        splice.extend(js.elements(&self.h("projectTools", std::slice::from_ref(&runtime))?)?);
         js.call_static(&js.get_static(d, "schemas")?, "splice", &splice)?;
         js.call_static(&model, "splice", &splice)?;
         js.set_static(&js.get_static(d, "request")?, "tools", &model)?;

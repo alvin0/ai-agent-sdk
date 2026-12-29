@@ -1,3 +1,4 @@
+import { memoryHandles } from "./run-memory-handle.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import type { SessionMemoryPort } from "./run-ports.ts"
 import { parseFrozen } from "./freeze-packet.ts"
@@ -18,4 +19,23 @@ const memoryMethods = [
 
 export function callerMemory(owner: unknown) {
   return owner instanceof AgentMemory && memoryMethods.some(key => owner[key] !== AgentMemory.prototype[key])
+}
+
+type MemoryHandle = new (packet: string) => SessionMemoryPort
+
+/** Replace an unmodified, writable record store with one shared handle. A caller override stays live. */
+export function sharedMemory(memory: AgentMemory, Handle: MemoryHandle) {
+  if (callerMemory(memory)) return { callerMemory: memory }
+  const existing = memoryHandles.get(memory)
+  if (existing) return existing
+  const descriptor = Object.getOwnPropertyDescriptor(memory, "records")
+  if (!descriptor?.writable) return
+  const records = descriptor.value as { snapshot?(details: boolean): { config?: object } } | undefined
+  if (typeof records?.snapshot !== "function") return
+  const receipt = records.snapshot(true)
+  if (receipt.config === undefined) return
+  const handle = new Handle(JSON.stringify({ at: runStamp().at, ...receipt }))
+  linkedMemory(handle, () => undefined, memory, memory.items())
+  memoryHandles.set(memory, handle)
+  return handle
 }

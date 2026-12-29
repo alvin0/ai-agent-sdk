@@ -40,32 +40,6 @@ pub(super) fn structured<J: Js>(js: J, format: &J::Value) -> JsResult<J, bool> {
     Ok(js.equal(&kind, &js.string("json_schema")))
 }
 
-const GUARDS: [(&str, &str); 7] = [
-    ("consecutiveToolErrorWarningAt", "errorWarning"),
-    ("repeatToolWarningAt", "repeatWarning"),
-    ("toolCycleWarningAt", "cycleWarning"),
-    ("maxToolCycleLength", "maximumCycleLength"),
-    ("maxConsecutiveToolErrors", "errors"),
-    ("repeatToolLimit", "repeats"),
-    ("toolCycleLimit", "cycles"),
-];
-
-/// The guard thresholds of a session. A limit of "auto" keeps the default.
-pub(super) fn guards<J: Js>(js: J, limits: &J::Value) -> JsResult<J> {
-    let values = js.read_slots(limits, GUARDS.map(|(key, _)| key))?;
-    let auto = js.string("auto");
-    let fields: Vec<_> = GUARDS
-        .into_iter()
-        .zip(values)
-        .enumerate()
-        .map(|(index, ((_, name), value))| {
-            let kept = index < 4 || !js.equal(&value, &auto);
-            (name, if kept { value } else { js.undefined() })
-        })
-        .collect();
-    js.record_static(&fields)
-}
-
 /// The rules that the options and limits of a session switch on. Each letter is
 /// the kind of one value: the renderer, the turn time, the token limit, the
 /// ledger, the stream events and the response bytes. "-" is null.

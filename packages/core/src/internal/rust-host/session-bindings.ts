@@ -2,7 +2,6 @@ import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import type { AgentSession } from "../../agent/define/session.ts"
 import type { AgentSessionOptions } from "../../agent/define/session-contract.ts"
 import { NOOP_OBSERVATION_PORT } from "../../observation/index.ts"
-import { sessionFlow } from "./session-flow.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 
 // Only serializable snapshots enter these calls. The profile is private to
@@ -62,13 +61,30 @@ export interface RunBinding {
   }
 }
 
+interface SystemSpec { external: boolean; source: string; forced: boolean; placeholder: string }
 interface Profile {
+  catalog: string
+  system: SystemSpec
+  supplied: SystemSpec
+  broker: boolean
+  skills: boolean
+  skillControls?: boolean
+  compaction: "definition" | "session" | "disabled"
+  busy: Diagnostic
   retained: boolean
-  execution: { maxTurns?: number }
-  surface: {
-    trailing: number
-    question: ("chosen" | "question")[]
+  execution: {
+    maxTurns?: number
+    maxToolCalls?: number
+    maxTotalTokens?: number
+    maxToolDuration?: number
+    maxTurnDurationMs?: number
+    maxParallel: number
+    modelTimeout?: number
+    useToolScheduler: boolean
+    spillToolOutput: boolean
+    finalizeSteps?: number
   }
+  surface: import("./session-projection.ts").Surface
   bindings: { trailingSchemas: number }
 }
 
@@ -85,10 +101,68 @@ function installedProfile(owner: AgentSession) {
   const kept = profiles.get(owner)
   return kept?.options === owner.options ? kept?.value : undefined
 }
-export function profileStore() {
-  return { replacements, profiles, installedProfile, managedOptions, workerProfiles, sessionBinding,
-    noop: NOOP_OBSERVATION_PORT }
+
+/** When a getter returns a different object on each call, read each limit at its own capture point. */
+function profileLimits(options: AgentSessionOptions) {
+  return {
+    parallel: options.runtimeLimits?.maxParallelToolCalls, finalize: options.runtimeLimits?.finalizeSteps,
+    total: options.runtimeLimits?.maxTotalTokens, turn: options.runtimeLimits?.maxTurnDurationMs,
+    tool: options.runtimeLimits?.maxToolDurationMs, model: options.runtimeLimits?.modelTimeoutMs,
+    spill: !!options.spillStore, overflow: options.runtimeLimits?.toolResultOverflow,
+  }
 }
+
+function catalogFacts(definition: Definition, options: AgentSessionOptions,
+  tools: AgentSessionOptions["tools"], team: AgentSessionOptions["team"]) {
+  return {
+    broker: options.userInput !== undefined, skills: definition.skills.length, addedSkills: options.skills?.length,
+    team: team !== undefined, name: team?.name, role: team?.role, agentType: team?.agentType,
+    additional: tools !== undefined, array: Array.isArray(tools),
+    turns: definition.maxTurns, calls: definition.maxToolCalls,
+  }
+}
+
+export function profileFacts(definition: Definition, options: AgentSessionOptions) {
+  const original = managedOptions.get(options)
+  const { tools, team, eventBufferLimits, observation, compaction, experimentalCodeMode } = options
+  const code = !!definition.experimentalCodeMode
+  const registryArray = Array.isArray(original ? original.tools : tools)
+  return {
+    registryArray, trace: options.trace?.traceId != null, mode: definition.mode, managed: original !== undefined,
+    ...catalogFacts(definition, options, tools, team),
+    code, disableCode: experimentalCodeMode === false, sessionCode: !!experimentalCodeMode,
+    limits: profileLimits(options), defaultDisabled: definition.compaction === false,
+    overridePolicy: compaction !== undefined, disabled: compaction === false, observation: observation !== undefined,
+    noop: observation === NOOP_OBSERVATION_PORT, retained: options.imageRetention !== undefined,
+    native: definition.nativeTools.length, agent: definition.id, instructions: definition.instructions.length,
+    maxEvents: eventBufferLimits?.maxEvents, maxBytes: eventBufferLimits?.maxBytes,
+    observerTimeout: options.runtimeLimits?.observerTimeoutMs,
+  }
+}
+
 export function sessionProfile(owner: AgentSession): Profile {
-  return sessionFlow(profileStore, "profile", owner)
+  const installed = installedProfile(owner)
+  if (installed) return installed
+  const { options } = owner
+  const value = workerProfiles.get(options) ?? sessionBinding<Profile>({
+    profile: profileFacts(owner.definition, owner.options),
+  })
+  profiles.set(owner, { options, value })
+  return value
+}
+
+export function installProfile(owner: AgentSession, opened: { profile: Profile; managed?: Partial<Profile> }) {
+  profiles.set(owner, { options: owner.options, value: opened.profile })
+  if (opened.managed) replacements.set(owner, opened.managed)
+}
+
+export function replaceProfile(owner: AgentSession, original: AgentSessionOptions, eager: unknown) {
+  managedOptions.set(owner.options, original)
+  const { value } = profiles.get(owner)!
+  const options = owner.options
+  const replacement = replacements.get(owner)!
+  const tail = replacement.bindings!.trailingSchemas
+  if (typeof tail === "object") Object.assign(tail, { eager })
+  profiles.set(owner, { options, value: { ...value, ...replacement } })
+  replacements.delete(owner)
 }

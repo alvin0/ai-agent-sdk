@@ -17,6 +17,8 @@ pub(in crate::run_engine::session) struct Profile {
     added_skills: Option<usize>,
     team: bool,
     code: bool,
+    #[serde(default)]
+    disable_code: bool,
     session_code: bool,
     additional: bool,
     array: bool,
@@ -176,7 +178,7 @@ impl Profile {
                 usize::from(self.mode != "basic")
                     + usize::from(broker)
                     + usize::from(self.limits.spill)
-                    + usize::from(self.code),
+                    + usize::from(self.code && !self.disable_code),
             ),
         }
     }
@@ -205,7 +207,12 @@ impl Profile {
     pub(super) fn resolve_for(&self, lead: bool) -> Resolved<'_> {
         let broker = self.mode != "basic" && self.broker;
         let skills = self.skills > 0 || self.added_skills.unwrap_or_default() > 0;
-        let catalog = if self.code || self.session_code || self.team || skills || (self.additional && !self.array) {
+        let catalog = if (self.code && !self.disable_code)
+            || self.session_code
+            || self.team
+            || skills
+            || (self.additional && !self.array)
+        {
             "effective"
         } else if self.array {
             "extended"

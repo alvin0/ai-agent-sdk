@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { projectCallable } from '../../../packages/core/src/internal/rust-host/run-engine-session.ts'
-import { profileStore } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
-import { sessionFlow } from '../../../packages/core/src/internal/rust-host/session-flow.ts'
+import { profileFacts } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
+import { restoreSession } from '../../../packages/core/src/internal/rust-host/session-opening.ts'
+import { projectSurface } from '../../../packages/core/src/internal/rust-host/session-projection.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
 
 function session(host: object) {
@@ -22,20 +23,17 @@ it('defaults only an undefined includeSkills and uses JS truthiness otherwise', 
 
 it('reads activated once and throws on a missing length receiver after creating the session', () => {
   const reads: string[] = []
-  const call = session({
-    admitInvocation: () => true,
-    validateSessionSnapshot() { reads.push('validate') },
-  })
+  const validate = () => { reads.push('validate') }
   const snapshot = {
     get skills() {
       reads.push('skills')
       return { get activated() { reads.push('activated'); return undefined } }
     },
   }
-  expect(() => call('restore', { id: 'agent', skillOptions: {} }, { snapshot }, () => {
+  expect(() => restoreSession({ id: 'agent', skillOptions: {} } as never, { snapshot } as never, () => {
     reads.push('create')
-    return {}
-  })).toThrow(new TypeError("Cannot read properties of undefined (reading 'length')"))
+    return {} as never
+  }, validate)).toThrow(new TypeError("Cannot read properties of undefined (reading 'length')"))
   expect(reads).toEqual(['validate', 'create', 'skills', 'activated'])
 })
 
@@ -47,14 +45,13 @@ it('uses the admitted schema sections, runtime boundary and model order', () => 
     model: ['native', 'schemas'],
   }
   const schema = (name: string) => { reads.push(name); return name }
-  const call = session({
-    sessionProfile: () => ({ surface, interactive: true }),
+  const effects = {
     handles: (values: string[]) => values.slice(),
     projectCallable, toolSchema: schema,
     selfCheckSchema: () => schema('check'),
     clarificationSchema: (interactive: boolean) => schema(interactive ? 'ask' : 'none'),
-  })
-  const result = call('surface', {}, ['a', 'b'], ['native'])
+  }
+  const result = projectSurface(surface as never, true, ['a', 'b'] as never, ['native'] as never, effects as never)
   expect(reads).toEqual(['ask', 'a', 'b', 'check'])
   expect(result).toEqual({ schemas: reads, staticSchemaCount: 1, modelTools: ['native', ...reads] })
 })
@@ -70,16 +67,16 @@ it('projects one ordered receipt even for large catalogs and stops at the first 
     },
   }))
   let packets = 0
-  const call = session({
-    sessionProfile: () => ({ surface: { schemas: ['callable'], runtimeAfter: 'callable', model: ['schemas'] } }),
+  const surface = { schemas: ['callable'], runtimeAfter: 'callable', model: ['schemas'] }
+  const effects = {
     toolSchema: (tool: typeof tools[number]) => tool.name,
     projectCallable(batch: typeof tools, schema: (tool: typeof tools[number]) => string) {
       packets++
       return projectCallable(batch, schema)
     },
-  })
+  }
   let caught: unknown
-  try { call('surface', {}, tools, []) } catch (error) { caught = error }
+  try { projectSurface(surface as never, false, tools as never, [], effects as never) } catch (error) { caught = error }
   expect(caught).toBe(failure)
   expect(packets).toBe(1)
   expect(reads).toEqual(['name 0', 'name 1', 'name 2'])
@@ -105,7 +102,7 @@ it('re-reads each runtime limit in order and stops on the original throwing gett
   const definition = { skills: [], get mode() { reads.push('mode'); return 'basic' } }
   let caught: unknown
   try {
-    sessionFlow(profileStore, 'profileFacts', definition, options)
+    profileFacts(definition as never, options as never)
   } catch (error) { caught = error }
   expect(caught).toBe(failure)
   expect(reads).toEqual(['tools', 'team', 'mode', 'limits', 'maxParallelToolCalls',

@@ -8,7 +8,6 @@ import { freezePacket } from "./freeze-packet.ts"
 import { AgentRunError } from "../../agent/accounting/error.ts"
 import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
 import { AgentSdkError } from "../../errors/agent-sdk-error.ts"
-import type { AgentCompactionConfig } from "../../agent/memory/compaction-config.ts"
 import { expireReleaseActive, type SessionTransport } from "./run-leases.ts"
 export type { SessionTransport } from "./run-leases.ts"
 import type { AdmissionCallbacks } from "./run-lifecycle-admission.ts"
@@ -19,13 +18,11 @@ export { experimentalSessionRunning, experimentalSessionIdle, trackSessionObserv
   resetExperimentalSession, cancelOwnedSession } from "./session-release.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
-import { hostError, sessionDiagnostics } from "./session-bindings.ts"
+import { hostError, sessionDiagnostics, sessionProfile, sessionBinding } from "./session-bindings.ts"
 import { sessionChannel } from "./run-channels.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
 import { sessionRequest, toolSchema, sessionTrace, invocationContext } from "./run-request.ts"
-import { sessionConfig } from "./run-configuration.ts"
 import type { EngineSession } from "./run-ports.ts"
-import { captureResumedSkillActivations } from "./agent-session-skills.ts"
 import { prepareSkills } from "./agent-session-skills.ts"
 import { admitEntry } from "./run-program-capabilities.ts"
 import { programGenerations } from "./run-program-host.ts"
@@ -36,18 +33,16 @@ import { ownedMemoryStore } from "./run-memory-store-effect.ts"
 import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration,
   RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
-import { isGeneratedControl, markValidatedControl } from "../../agent/tool/generated-control.ts"
+import { markValidatedControl } from "../../agent/tool/generated-control.ts"
 
-import { registryTable } from "./run-catalog-capabilities.ts"
 import type { AgentDefinition } from "../../agent/define/definition.ts"
-import { validateSessionSnapshot } from "../../agent/define/session/validation.ts"
 import type { AgentSession } from "../../agent/define/session.ts"
 import { resolveCompactionConfig } from "../../agent/memory/compaction-config.ts"
 import type { CompactionResult } from "../../agent/memory/compaction.ts"
 import { AgentMemory } from "../../agent/memory/memory.ts"
 import { canonicalHistoryEntries, History } from "../../agent/history/history.ts"
-import type { AgentInvocationOptions, AgentInput, AgentResponse, AgentResumeSessionOptions, AgentSessionOptions,
-  AgentSessionSnapshot, AgentSessionTeamPort } from "../../agent/define/session-contract.ts"
+import type { AgentInvocationOptions, AgentInput, AgentResponse, AgentSessionOptions,
+  AgentSessionSnapshot } from "../../agent/define/session-contract.ts"
 
 import { observationScope, observationStart, runObservationEffects } from "./run-observation-effects.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
@@ -56,20 +51,23 @@ import { deepFreeze } from "../../primitives/index.ts"
 import { agentPolicy } from "./agent-policy.ts"
 import { linkedHistoryHost } from "./run-engine-history.ts"
 import { snapshotHooks } from "./run-turn-snapshot.ts"
-import { callerHistorySnapshot, callerJournal, sharedRunHistory } from "./run-history-handle.ts"
-import { memoryHandles } from "./run-memory-handle.ts"
+import { callerHistorySnapshot, callerJournal } from "./run-history-handle.ts"
 import { linkedMemory, callerMemory } from "./run-engine-memory.ts"
 import { consumeWithObserver } from "./run-engine-observer.ts"
 import { runEffects } from "./run-engine-effects.ts"
 import { publisher, streamDelivery } from "./run-engine-stream.ts"
-import { admissionHost } from "./run-engine.ts"
+import { capturedInputs } from "./run-engine.ts"
+import { enterSession } from "./session-admission.ts"
+import { registeredTools, selectTools } from "./session-catalog.ts"
+import { projectProgram, projectSurface, projectTools } from "./session-projection.ts"
+export { ownedSessionBroker, maintenanceConfig, managedSkills, captureWorkerSession } from "./session-catalog.ts"
+export { attachTeamSession, exposeTeamSessionOptions, restoreExperimentalSession } from "./session-opening.ts"
 import { sessionHooks as hookFacts } from "./run-hook-facts.ts"
 import { toolPolicyRegistrations } from "./run-registrations.ts"
 import { captureLifecycle, performLifecycleWave } from "./run-lifecycle-wave.ts"
 import { driveRunSession, openRunObservation } from "./run-host-executor.ts"
 import { historyPacketMarker } from "./run-engine-history-packet.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
-import { clarificationSchema, selfCheckSchema } from "./run-engine-schema.ts"
 import { runStamp } from "./run-model-io.ts"
 import { runModelCursor } from "./run-model-cursor.ts"
 import { applyEffects } from "./run-effect-driver.ts"
@@ -97,7 +95,7 @@ export const historyExposed = new WeakSet<AgentSession>()
 export const closed = new WeakSet<AgentSession>()
 
 /** What a session is busy with, one bit each. Only Rust says what that means for the next operation. */
-function standing(owner: AgentSession, { sealed, active }: SessionState) {
+export function standing(owner: AgentSession, { sealed, active }: SessionState) {
   return Number(Boolean(sealed)) | Number(active !== undefined) << 1 | Number(closed.has(owner)) << 2
     | Number(observerRuns.has(owner)) << 3
 }
@@ -228,15 +226,13 @@ function capabilities() {
       expireReleaseActive(state)
     },
     AgentMemory, callerMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
-    observerRuns, standing, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
-    ...admissionHost(),
-    validateSessionSnapshot, captureResumedSkillActivations, captureLifecycle, sessionConfig,
-    ownedSessionBroker, maintenanceConfig, managedSkills, sessionSystemInstructions, resolveCompactionConfig,
-    isGeneratedControl, registryTable, spillReader, callerJournal, sharedRunHistory, memoryHandles, linkedMemory,
+    hostError, sessionDiagnostics, capturedInputs, enterSession, sessionProfile, sessionBinding,
+    registeredTools, selectTools, projectProgram, projectSurface, projectTools,
+    sessionSystemInstructions, resolveCompactionConfig, spillReader, callerJournal, linkedMemory,
     linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
     runAbortScope, publisher, streamDelivery, consumeWithObserver, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
-    sessionRequest, sessionTrace, invocationContext, selfCheckSchema, clarificationSchema, handles, projectCallable,
+    sessionRequest, sessionTrace, invocationContext, handles, projectCallable,
     programRequestWidths, markValidatedControl, admitEntry,
     programGenerations, modelRequestLimit,
     ownedMemoryStore, observationStart, runObservationEffects, observationScope, safeErrorRecord,
@@ -262,7 +258,7 @@ function capabilities() {
   }
 }
 
-function handles<T>(items: readonly T[]) {
+export function handles<T>(items: readonly T[]) {
   const values = new Array<T>(items.length)
   for (let i = 0; i < values.length; i++) values[i] = items[i]!
   return values
@@ -296,33 +292,8 @@ function transport(engine: EngineSession): SessionTransport {
   }
 }
 
-export function ownedSessionBroker(owner: AgentSession): AgentSessionOptions["userInput"] {
-  return flow("broker", owner)
-}
-export function maintenanceConfig(owner: AgentSession): { auto: AgentCompactionConfig["auto"]; pressureRetries: number;
-  overflowRetries: number } | undefined {
-  return flow("maintenance", owner)
-}
-export function managedSkills(owner: AgentSession, tools: readonly ToolDefinition[]): (string | null)[] | undefined {
-  return flow("skills", owner, tools)
-}
 export function sessionHooks(lead: AgentSession): SessionState["lifecycle"] {
-  return flow("hooks", lead)
-}
-export function captureWorkerSession(owner: AgentSession, restored?: CapturedState): { tools: readonly ToolDefinition[];
-  lifecycle: SessionState["lifecycle"]; configuration: ReturnType<typeof sessionConfig> } {
-  return flow("capture", owner, restored)
-}
-export function restoreExperimentalSession(definition: AgentDefinition, options: AgentResumeSessionOptions,
-  create: (options: AgentSessionOptions) => AgentSession): AgentSession | undefined {
-  return flow("restore", definition, options, create)
-}
-export function attachTeamSession(owner: AgentSession, admit: (configuration: unknown) => SessionTransport): void {
-  return flow("attach", owner, admit)
-}
-export function exposeTeamSessionOptions(owner: AgentSession, team: AgentSessionTeamPort, name: string,
-  instructions: string): void {
-  return flow("expose", owner, team, name, instructions)
+  return states.get(lead)?.lifecycle
 }
 export function experimentalSessionCompact(owner: AgentSession,
   invocation?: AgentInvocationOptions): Promise<CompactionResult | null> {

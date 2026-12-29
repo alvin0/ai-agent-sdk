@@ -25,26 +25,22 @@ type Transition<J> = fn(&Flow<J>, &<J as Js>::Value, &[<J as Js>::Value]) -> JsR
 
 mod admission;
 mod callbacks;
+mod carriers;
 mod catalog;
 mod command;
 mod drive;
-mod entry;
 pub(in crate::js_glue) mod failure;
 mod finish;
 mod join;
 mod launch;
 mod linked;
 mod member;
-mod opening;
-mod profiles;
 mod program_catalog;
-mod projection;
 mod share;
 mod skills;
 mod storage;
 pub(in crate::js_glue) use storage::refused_entry;
 mod stream;
-mod tools;
 
 pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     js.variadic(&js.get_static(args, "0")?, |js, host, args| {
@@ -66,35 +62,28 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
     let b = arg(1);
     match method.as_str() {
         "finishDrive" => flow.finish_drive(owner, args),
-        "inputs" | "memberSnapshot" | "retain" | "invocation" => flow.entry(&method, owner, args),
         "reachHistory" => flow.reach_history(&owner).map(|()| js.undefined()),
         "releaseHandle" => release_handle(js, owner, a),
-        "profileFacts" => flow.profile_facts(&owner, &a),
-        "profile" => flow.resolve_profile(&owner),
+        "mirrorHistory" => flow.history(&owner, &a, &b),
+        "mirrorMemory" => flow.memory(&owner, &a, &b),
+        "transport" => flow.make_transport(owner, a),
+        "render" => flow.render(&owner, &a, (b, &arg(2))),
+        "forced" => super::without_tools(js, &owner),
+        "spillReader" => crate::js_glue::tool_flow::spill::with_reader(js, &flow.host, owner, a),
         "member" => flow.member(owner, args),
         "linkedMemory" => flow.linked_memory(owner),
         "instructions" => flow.instructions(&owner, a),
         "synthesis" => flow.synthesis(owner, a, b),
         "teamPorts" => super::managed::ports::ports(js, flow.host, owner),
         "teamCatalog" => flow.team_catalog(owner, a),
-        "broker" => flow.broker(&owner, &flow.profile(&owner)?),
         "compaction" => flow.compaction(&owner, &flow.profile(&owner)?),
-        "maintenance" => flow.maintenance(&owner),
         "system" => flow.system(
             &owner,
             &flow.profile(&owner)?,
             (a, js.is_undefined(&b) || js.truthy(&b)),
         ),
-        "skills" => flow.skills(&owner, &a),
-        "select" => flow.select(a, &owner),
-        "hooks" => js.opt_get_static(&flow.state(&owner)?, "lifecycle"),
         "inherit" => inherited_tools(js, &flow.host, &owner),
-        "surface" => flow.surface_packet(&owner, (&a, b)),
         "stores" => flow.stores(&owner, a, b),
-        "capture" => flow.capture(&owner, a),
-        "attach" => flow.attach(&owner, a),
-        "restore" => flow.restore(owner, a, b),
-        "expose" => flow.expose(owner, a, (b, arg(2))),
         "history" | "memory" | "unanswered" | "inject" => flow.storage(&method, owner, a),
         "compact" | "runtimeCompact" => flow.compact(owner, a, (b, method == "compact")),
         "runtimeStream" if js.is_undefined(&js.get_static(&owner, "definition")?) => Ok(js.undefined()),
@@ -114,14 +103,6 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
 }
 
 impl<J: Js> Flow<J> {
-    fn surface_packet(&self, owner: &J::Value, args: (&J::Value, J::Value)) -> JsResult<J> {
-        let [schemas, count, model] = self.surface(owner, &self.profile(owner)?, args)?;
-        self.js.record_static(&[
-            ("schemas", schemas),
-            ("staticSchemaCount", count),
-            ("modelTools", model),
-        ])
-    }
     fn bind(&self, state: &J::Value, resume: Transition<J>) -> JsResult<J> {
         self.js.bind_shared_slots(
             ("session.flow", resume as usize),
@@ -153,12 +134,10 @@ impl<J: Js> Flow<J> {
         self.map("states", "get", std::slice::from_ref(owner))
     }
     fn profile(&self, owner: &J::Value) -> JsResult<J> {
-        let find = self.js.get_static(&self.host, "installedProfile")?;
-        if self.js.is_undefined(&find) {
-            self.h("sessionProfile", std::slice::from_ref(owner))
-        } else {
-            self.installed_profile(owner, &find)
-        }
+        self.h("sessionProfile", std::slice::from_ref(owner))
+    }
+    fn session_inputs(&self, options: &J::Value) -> JsResult<J> {
+        self.h("capturedInputs", std::slice::from_ref(options))
     }
     fn field(&self, owner: &J::Value, key: &'static str) -> JsResult<J> {
         self.js.get_static(&self.profile(owner)?, key)
@@ -195,19 +174,6 @@ impl<J: Js> Flow<J> {
             ),
             _ => Ok(js.boolean(false)),
         }
-    }
-    fn maintenance(&self, owner: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let profile = self.profile(owner)?;
-        if self.is(&profile, "compaction", "disabled")? {
-            return Ok(js.undefined());
-        }
-        let policy = self.compaction(owner, &profile)?;
-        js.record_static(&[
-            ("auto", js.boolean(js.truthy(&js.get_static(&policy, "auto")?))),
-            ("pressureRetries", js.get_static(&policy, "compactionRetries")?),
-            ("overflowRetries", js.get_static(&policy, "maxOverflowRetries")?),
-        ])
     }
     fn system(&self, owner: &J::Value, profile: &J::Value, (instructions, skills): (J::Value, bool)) -> JsResult<J> {
         let js = self.js;

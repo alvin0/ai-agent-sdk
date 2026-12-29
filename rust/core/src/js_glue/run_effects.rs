@@ -84,7 +84,7 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
         Some(
             "cursor" | "releaseEffects" | "issue" | "pinTurn" | "bindEffects" | "modelInput" | "requestLimit"
-            | "programWidths" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionConfig"
+            | "programWidths" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionImages"
             | "endLifecycle" | "publication",
         ) => engine::start(js, args, key),
         Some("streamQueue") => stream::queue(js, args),

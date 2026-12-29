@@ -105,7 +105,7 @@ impl<J: Js> Flow<J> {
         let profile = self.profile(&owner)?;
         let trace = js.get_static(&inputs, "traceId")?;
         let selected = self.select(js.get_static(&state, "toolSlots")?, &tools)?;
-        let [schemas, count, model_tools] = self.surface(&owner, &profile, (&selected, js.undefined()))?;
+        let [schemas, count, model_tools] = self.surface(&owner, &profile, &selected)?;
         let managed = js.get_static(&state, "managedConfiguration")?;
         let (caller, source) = if js.nullish(&managed) {
             (None, &options)
