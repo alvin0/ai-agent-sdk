@@ -251,3 +251,30 @@ impl Team {
             .unwrap_or_default()
     }
 }
+
+/// The aggregate bill for the lead and all admitted members, including closed workers.
+#[derive(Clone, Debug)]
+pub struct TeamUsage {
+    /// Reported counters across all completed and interrupted runs.
+    pub usage: crate::run_engine::agent::Usage,
+    /// True when every included attempt has complete provider accounting.
+    /// If false, the known counters remain useful, but may omit charges.
+    /// Do not use a partial total as the final price of the team's work.
+    pub authoritative: bool,
+}
+
+impl Team {
+    /// Account for each member once, even when a handle outlives its worker.
+    pub fn total_usage(&self) -> TeamUsage {
+        let report = self.state.0.managed.as_ref().and_then(|owner| owner.timeline.total());
+        if let Some(report) = report {
+            let (usage, authoritative) = report.counters();
+            return TeamUsage { usage, authoritative };
+        }
+        let empty = crate::run_engine::usage::Usage::default().finish();
+        TeamUsage {
+            usage: (&empty.reported).into(),
+            authoritative: empty.authoritative,
+        }
+    }
+}

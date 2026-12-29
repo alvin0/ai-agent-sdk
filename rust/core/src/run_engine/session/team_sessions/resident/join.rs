@@ -53,7 +53,7 @@ impl Team {
             }
             Step::Closed => {
                 end.packet = Err(Error::Cancelled {
-                    reason: "team closed".into(),
+                    reason: super::super::DISPOSED.into(),
                 });
                 batch.dispatches.push(end);
             }

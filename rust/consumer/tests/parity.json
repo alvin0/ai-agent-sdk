@@ -1,4 +1,155 @@
 {
+  "delegation": {
+    "success": {
+      "result": "lead done",
+      "called": [
+        "alpha",
+        "beta"
+      ],
+      "stopped": [],
+      "members": [
+        {
+          "name": "lead",
+          "tokens": 124,
+          "calls": 4
+        },
+        {
+          "name": "alpha",
+          "tokens": 62,
+          "calls": 2
+        },
+        {
+          "name": "beta",
+          "tokens": 62,
+          "calls": 2
+        }
+      ],
+      "total": 248
+    },
+    "failure": {
+      "result": "lead done",
+      "called": [
+        "alpha",
+        "beta"
+      ],
+      "stopped": [],
+      "members": [
+        {
+          "name": "lead",
+          "tokens": 124,
+          "calls": 4
+        },
+        {
+          "name": "alpha",
+          "tokens": 62,
+          "calls": 2
+        },
+        {
+          "name": "beta",
+          "tokens": 31,
+          "calls": 2
+        }
+      ],
+      "total": 217
+    },
+    "tool": {
+      "result": "lead done",
+      "called": [
+        "alpha",
+        "beta"
+      ],
+      "stopped": [],
+      "members": [
+        {
+          "name": "lead",
+          "tokens": 124,
+          "calls": 4
+        },
+        {
+          "name": "alpha",
+          "tokens": 62,
+          "calls": 2
+        },
+        {
+          "name": "beta",
+          "tokens": 62,
+          "calls": 2
+        }
+      ],
+      "total": 248
+    },
+    "cancel": {
+      "result": "stop",
+      "called": [
+        "alpha",
+        "beta"
+      ],
+      "stopped": [
+        "alpha",
+        "beta"
+      ],
+      "members": [
+        {
+          "name": "lead",
+          "tokens": 93,
+          "calls": 3
+        },
+        {
+          "name": "alpha",
+          "tokens": 31,
+          "calls": 1
+        },
+        {
+          "name": "beta",
+          "tokens": 31,
+          "calls": 1
+        }
+      ],
+      "total": 155
+    },
+    "close": {
+      "result": "managed agent team disposed",
+      "called": [
+        "alpha",
+        "beta"
+      ],
+      "stopped": [
+        "alpha",
+        "beta"
+      ],
+      "members": [
+        {
+          "name": "lead",
+          "tokens": 93,
+          "calls": 3
+        },
+        {
+          "name": "alpha",
+          "tokens": 31,
+          "calls": 1
+        },
+        {
+          "name": "beta",
+          "tokens": 31,
+          "calls": 1
+        }
+      ],
+      "total": 155
+    },
+    "budget": {
+      "result": "",
+      "called": [],
+      "stopped": [],
+      "members": [
+        {
+          "name": "lead",
+          "tokens": 31,
+          "calls": 1
+        }
+      ],
+      "total": 31
+    }
+  },
   "answer": {
     "events": [
       "agent-start",

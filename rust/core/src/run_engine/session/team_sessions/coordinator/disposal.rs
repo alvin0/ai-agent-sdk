@@ -22,7 +22,14 @@ impl TeamRun {
             );
             self.setups.cancel(member);
             managed.members.begin_close(worker)?;
-            if managed.timeline.joined(member) {
+            // An admitted run with no producer can settle immediately. A live
+            // producer still owes its terminal report. Keep it attached until
+            // finish_dispose observes that cancellation has settled.
+            let active = self
+                .sessions
+                .get(&member)
+                .is_some_and(|row| row.active.is_some() || row.compaction.is_some());
+            if !active && managed.timeline.joined(member) {
                 managed.publish_detach(member, stamp)?;
                 managed.timeline.detach(member);
             }
@@ -41,6 +48,7 @@ impl TeamRun {
         if !managed.closing {
             return Err(WireFault::Run(Fault::CompletionOrder).into());
         }
+        managed.publish_lead_end(stamp);
         for worker in managed.members.open_ids().collect::<Vec<_>>() {
             let member = member_id(worker)?;
             managed.close_member(member, Some(stamp))?;

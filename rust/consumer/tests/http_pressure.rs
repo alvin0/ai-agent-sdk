@@ -1,7 +1,9 @@
 //! Exercise a real socket with a stalled reader, without relying on process-wide thread counts.
 mod loopback;
+#[path = "loopback/thread.rs"]
+mod thread;
 use ai_agent_sdk::{
-    Cancel, Chunk, Error, Model, ModelRequest,
+    Cancel, Chunk, Error, Model, ModelRequest, ModelStream,
     core::run_engine::{
         ModelStage,
         agent::{Definition, RequestTemplate},
@@ -12,6 +14,7 @@ use std::{
     sync::{Arc, Weak},
     time::Duration,
 };
+use thread::stopped;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -38,12 +41,6 @@ fn request(cancel: Cancel) -> Result<ModelRequest, Error> {
     Ok(template.request(ModelStage::Standard, Default::default(), cancel))
 }
 
-thread_local! {
-    // Keep the test marker alive until the provider thread exits, including
-    // the time spent draining any remaining tasks after the provider drops.
-    static WORKER: std::cell::OnceCell<Arc<()>> = const { std::cell::OnceCell::new() };
-}
-
 struct Probe {
     model: HttpModel,
     peer: TcpListener,
@@ -53,12 +50,9 @@ struct Probe {
 async fn probe() -> Result<Probe, Box<dyn std::error::Error>> {
     let peer = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/stream", peer.local_addr()?);
-    let guard = Arc::new(());
-    let alive = Arc::downgrade(&guard);
+    let (register, alive) = thread::marker();
     let model = HttpModel::for_protocol(ModelProtocol::ChatCompletions, &url, move || {
-        WORKER.with(|worker| {
-            worker.get_or_init(|| guard.clone());
-        });
+        register();
         async { Ok("local".into()) }
     })?;
     let model = model.with_retry(Retry {
@@ -68,16 +62,6 @@ async fn probe() -> Result<Probe, Box<dyn std::error::Error>> {
         max_delay_ms: 1,
     });
     Ok(Probe { model, peer, alive })
-}
-
-async fn stopped(alive: Weak<()>) -> Test {
-    timeout(BOUND, async {
-        while alive.upgrade().is_some() {
-            sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await?;
-    Ok(())
 }
 
 #[tokio::test]
@@ -128,6 +112,23 @@ enum End {
     Idle,
 }
 
+async fn verify_failure(stream: &mut ModelStream, end: End) -> Test {
+    let error = timeout(BOUND, stream.next())
+        .await?
+        .ok_or("missing failure")?
+        .err()
+        .ok_or("stale buffered output")?;
+    match end {
+        End::Cancel => assert!(matches!(error, Error::Cancelled { reason } if reason == "stop")),
+        _ => assert!(
+            matches!(error,Error::Model{ref code,..} if code=="TIMEOUT"),
+            "{error:?}"
+        ),
+    }
+    assert!(timeout(BOUND, stream.next()).await?.is_none());
+    Ok(())
+}
+
 async fn exercise(end: End, full: bool) -> Test {
     let Probe { mut model, peer, alive } = probe().await?;
     if end == End::Attempt {
@@ -157,22 +158,11 @@ async fn exercise(end: End, full: bool) -> Test {
         timeout(BOUND, server).await???;
     } else {
         timeout(BOUND, server).await???;
-        let error = timeout(BOUND, stream.next())
-            .await?
-            .ok_or("missing failure")?
-            .err()
-            .ok_or("stale buffered output")?;
-        match end {
-            End::Cancel => assert!(matches!(error, Error::Cancelled { reason } if reason == "stop")),
-            _ => assert!(
-                matches!(error,Error::Model{ref code,..} if code=="TIMEOUT"),
-                "{error:?}"
-            ),
-        }
-        assert!(timeout(BOUND, stream.next()).await?.is_none());
+        verify_failure(&mut stream, end).await?;
         drop(stream);
     }
-    stopped(alive).await
+    stopped(alive).await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -224,7 +214,18 @@ async fn last_model_handle_can_drop_while_the_reader_owns_the_request() -> Test 
     assert_eq!(text, "AAA");
     timeout(BOUND, server).await???;
     drop(stream);
-    stopped(alive).await
+    stopped(alive).await?;
+    Ok(())
+}
+
+async fn consume_finish(stream: &mut ModelStream) -> Test {
+    loop {
+        let chunk = timeout(BOUND, stream.next()).await?.ok_or("missing finish")??;
+        if matches!(chunk, Chunk::Finish(_)) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 async fn pause_in_complete_body(after_finish: bool) -> Test {
@@ -246,12 +247,7 @@ async fn pause_in_complete_body(after_finish: bool) -> Test {
     drop(model);
     timeout(BOUND, server).await???;
     if after_finish {
-        loop {
-            let chunk = timeout(BOUND, stream.next()).await?.ok_or("missing finish")??;
-            if matches!(chunk, Chunk::Finish(_)) {
-                break;
-            }
-        }
+        consume_finish(&mut stream).await?;
     }
     sleep(Duration::from_millis(900)).await;
     assert!(matches!(
@@ -259,7 +255,8 @@ async fn pause_in_complete_body(after_finish: bool) -> Test {
         Some(Err(Error::Model { code, .. })) if code == "TIMEOUT"
     ));
     drop(stream);
-    stopped(alive).await
+    stopped(alive).await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -272,8 +269,9 @@ async fn idle_deadline_after_finish() -> Test {
     pause_in_complete_body(true).await
 }
 
-async fn bill_after_pause(after_usage: bool) -> Test {
-    use ai_agent_sdk::{Agent, Event, Runtime};
+type Peer = tokio::task::JoinHandle<std::io::Result<TcpListener>>;
+
+async fn cached_response() -> Result<(HttpModel, Peer), Box<dyn std::error::Error>> {
     let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!("http_usage.json"))?;
     let body = rows
         .iter()
@@ -299,10 +297,19 @@ async fn bill_after_pause(after_usage: bool) -> Test {
         loopback::reply(socket, &body).await?;
         Ok::<_, std::io::Error>(listener)
     });
-    let runtime = Runtime::builder().model_provider("local", model).build()?;
-    let agent = Agent::builder("caller").model("local", "gpt-6-luna").build()?;
-    let mut session = runtime.session(&agent).open()?;
-    let mut reader = session.stream("hi");
+    Ok((model, server))
+}
+
+fn verify_report(runtime: &ai_agent_sdk::Runtime, report: &ai_agent_sdk::Report) {
+    assert_eq!(report.attempts.len(), 1);
+    assert_eq!(report.usage.total_tokens, Some(31));
+    assert_eq!(report.attempts.first().map(|row| row.usage), Some(report.usage));
+    assert!(!report.authoritative);
+    assert_eq!(runtime.usage().tokens, report.usage);
+}
+
+async fn consume_until_pause(reader: &mut ai_agent_sdk::Run<'_>, after_usage: bool) -> Test {
+    use ai_agent_sdk::Event;
     loop {
         let event = reader.next().await.ok_or("missing billed row")??;
         if matches!(event, Event::Usage(_)) || !after_usage && matches!(event, Event::TextDelta { .. }) {
@@ -310,6 +317,17 @@ async fn bill_after_pause(after_usage: bool) -> Test {
             break;
         }
     }
+    Ok(())
+}
+
+async fn bill_after_pause(after_usage: bool) -> Test {
+    use ai_agent_sdk::{Agent, Runtime};
+    let (model, server) = cached_response().await?;
+    let runtime = Runtime::builder().model_provider("local", model).build()?;
+    let agent = Agent::builder("caller").model("local", "gpt-6-luna").build()?;
+    let mut session = runtime.session(&agent).open()?;
+    let mut reader = session.stream("hi");
+    consume_until_pause(&mut reader, after_usage).await?;
     let listener = server.await??;
     sleep(Duration::from_millis(900)).await;
     let result = reader.finish().await;
@@ -318,12 +336,7 @@ async fn bill_after_pause(after_usage: bool) -> Test {
         "{result:?}"
     );
     assert!(timeout(Duration::from_millis(80), listener.accept()).await.is_err());
-    let report = session.last_report().ok_or("missing report")?;
-    assert_eq!(report.attempts.len(), 1);
-    assert_eq!(report.usage.total_tokens, Some(31));
-    assert_eq!(report.attempts.first().map(|row| row.usage), Some(report.usage));
-    assert!(!report.authoritative);
-    assert_eq!(runtime.usage().tokens, report.usage);
+    verify_report(&runtime, session.last_report().ok_or("missing report")?);
     runtime.close(BOUND).await;
     Ok(())
 }

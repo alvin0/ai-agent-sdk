@@ -6,6 +6,9 @@ mod controls;
 pub(in crate::run_engine) use controls::validate_control;
 mod coordinator;
 mod disposal;
+
+/// Cancellation reason for work interrupted by team disposal.
+pub(super) const DISPOSED: &str = "managed agent team disposed";
 mod failure;
 mod local_loop;
 mod mailbox;

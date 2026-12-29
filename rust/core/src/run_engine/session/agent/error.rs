@@ -1,10 +1,39 @@
 //! Errors crossing the application boundary.
 use std::{fmt, time::Duration};
 
+/// A team or worker handle can no longer be used for the requested operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum TeamError {
+    /// The team has been closed.
+    Closed,
+    /// The owner of the team has been dropped.
+    Dropped,
+    /// A worker was removed or its name was reused for another generation.
+    Detached,
+    /// The supplied handle belongs to another team.
+    ForeignWorker,
+}
+
+impl fmt::Display for TeamError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Closed => super::super::team_sessions::DISPOSED,
+            Self::Dropped => "team dropped",
+            Self::Detached => "worker is no longer attached",
+            Self::ForeignWorker => "worker is no longer attached to this team",
+        })
+    }
+}
+
+impl std::error::Error for TeamError {}
+
 /// A configuration error, host failure or interrupted operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
+    /// A team operation used a handle that is no longer valid.
+    Team(TeamError),
     /// The agent or session could not be opened.
     Config { message: String },
     /// Provider failure with retry metadata retained.
@@ -76,6 +105,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Team(reason) => reason.fmt(f),
             Self::Config { message } | Self::Host { message } => f.write_str(message),
             Self::Cancelled { reason } => f.write_str(reason),
             Self::Model { code, message, .. } | Self::Tool { code, message } | Self::Limit { code, message } => {

@@ -40,7 +40,7 @@ struct Closing {
 impl From<Capabilities> for Closing {
     fn from(host: Capabilities) -> Self {
         Self {
-            reason: (!host.supplied).then_some("managed agent team disposed"),
+            reason: (!host.supplied).then_some(super::DISPOSED),
             stop_progress: host.progress,
             end_members: host.worker_lifecycle || host.factory,
             propagate: "transport",

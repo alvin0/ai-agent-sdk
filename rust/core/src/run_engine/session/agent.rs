@@ -38,7 +38,7 @@ pub use crate::run_engine::step_budget::Budget;
 pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
-pub use error::Error;
+pub use error::{Error, TeamError};
 pub use options::SessionOptions;
 pub use output::{End, EndReason, Event, Report, Response};
 pub use ports::{

@@ -30,7 +30,7 @@ pub async fn request(socket: &mut TcpStream, path: &str) -> io::Result<serde_jso
 }
 
 /// Return one response and close the connection.
-pub async fn reply(mut socket: TcpStream, data: &str) -> io::Result<()> {
+pub async fn reply(mut socket: impl tokio::io::AsyncWrite + Unpin, data: &str) -> io::Result<()> {
     let headers = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
         data.len()

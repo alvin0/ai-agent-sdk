@@ -10,12 +10,40 @@ use resident::Member;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-pub use resident::{Delivery, Limits, MemberUsage, Task};
+pub use crate::core::run_engine::agent::TeamError;
+pub use resident::{Delivery, Limits, MemberUsage, Task, TeamUsage};
 pub use result::Worker;
 
 /// A team with one lead and a reusable worker template.
 /// A failed worker returns its own error and leaves the lead running.
 /// Dropping this owner stops its work without waiting. Use [Team::close] to await teardown.
+///
+/// The lead can request workers using the managed tools in its model input.
+/// Use [Team::spawn] to delegate explicitly. Each worker owns an independent
+/// session. [Worker::result] does not borrow the team lock while waiting.
+///
+/// ```
+/// use ai_agent_sdk::{Agent, Chunk, Error, Finish, ModelRequest, Team, model_stream, team::Task};
+///
+/// # #[tokio::main(flavor = "current_thread")]
+/// # async fn main() -> Result<(), Error> {
+/// let agent = Agent::builder("reader").model("local", "gpt-6-luna").build()?;
+/// let session = || agent.session().model_provider("local", |_: ModelRequest| {
+///     model_stream([Chunk::text_end(0, "checked"), Chunk::usage(5, 2), Chunk::Finish(Finish::Stop)])
+/// });
+/// let team = Team::builder(session(), session()).open()?;
+/// let worker = team.spawn(Task {
+///     name: "review".into(),
+///     task: "Check the plan".into(),
+///     ..Task::default()
+/// }).await?;
+/// let answer = worker.result().await?;
+/// assert_eq!(answer.text, "checked");
+/// team.close().await?;
+/// assert_eq!(team.total_usage().await.usage.total_tokens, Some(7));
+/// # Ok(())
+/// # }
+/// ```
 pub struct Team {
     inner: Arc<Mutex<Driver>>,
 }
@@ -124,6 +152,12 @@ impl Team {
     /// Model usage by member across completed runs, including retained closed members.
     pub async fn usage(&self) -> Vec<MemberUsage> {
         self.inner.lock().await.core.usage()
+    }
+
+    /// Usage across the lead and all workers, including failed and cancelled runs.
+    /// The final counters remain available after [Team::close].
+    pub async fn total_usage(&self) -> TeamUsage {
+        self.inner.lock().await.core.total_usage()
     }
 
     /// Retained workers in admission order.

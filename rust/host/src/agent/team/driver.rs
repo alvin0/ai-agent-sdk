@@ -74,7 +74,7 @@ impl Driver {
 
     pub(super) fn check(&self) -> Result<(), Error> {
         if self.closed {
-            return Err(Error::host("team closed"));
+            return Err(Error::Team(super::TeamError::Closed));
         }
         Ok(())
     }
@@ -331,17 +331,20 @@ impl Driver {
 
     pub(super) fn attached(&self, worker: &Worker) -> Result<Member, Error> {
         self.check()?;
+        if !self.owner.ptr_eq(&worker.team) {
+            return Err(Error::Team(super::TeamError::ForeignWorker));
+        }
         let member = self
             .core
             .member(&worker.name)
             .filter(|id| id.same_session(worker.member))
-            .ok_or_else(|| Error::host("worker is no longer attached"))?;
+            .ok_or(Error::Team(super::TeamError::Detached))?;
         if !self
             .results
             .get(&member)
             .is_some_and(|tx| tx.subscribe().same_channel(&worker.rx))
         {
-            return Err(Error::host("worker is no longer attached to this team"));
+            return Err(Error::Team(super::TeamError::Detached));
         }
         Ok(member)
     }
@@ -365,7 +368,7 @@ impl Driver {
         self.closed = true;
         for member in self.active.keys().copied().collect::<Vec<_>>() {
             if self.active.contains_key(&member) {
-                let batch = self.interrupt(member, "team closed".into()).await?;
+                let batch = self.interrupt(member, super::TeamError::Closed.to_string()).await?;
                 self.drive(batch).await?;
             }
         }

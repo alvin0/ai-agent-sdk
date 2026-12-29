@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct Timeline {
     pub(super) ancestry: observe::Ancestry,
     members: BTreeMap<MemberId, Box<Member>>,
+    retired: Option<Box<OwnedUsageReport>>,
     sequence: u64,
     origin: f64,
     publication: publications::Publications,
@@ -185,6 +186,7 @@ impl Timeline {
     pub(super) fn new(origin: f64) -> Self {
         Self {
             members: BTreeMap::new(),
+            retired: None,
             sequence: 0,
             origin,
             ancestry: observe::Ancestry::default(),
@@ -203,8 +205,7 @@ impl Timeline {
             Role::Lead => State::Idle,
             Role::Peer => State::Pending,
         };
-        self.members
-            .retain(|_, member| member.attached || member.name != identity.name);
+        self.retire_name(identity.name);
         self.members.insert(
             id,
             Box::new(Member {

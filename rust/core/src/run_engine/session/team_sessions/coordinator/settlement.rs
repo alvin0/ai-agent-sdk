@@ -56,14 +56,25 @@ impl super::Coordinator {
             }
         }
         let shared = self.collaboration.is_some() && self.lead_join.active() && !self.lead_run.woken;
-        if member == MemberId::LEAD && shared && terminal.aborted() {
+        if member == MemberId::LEAD && (shared || self.closing) && terminal.aborted() {
             self.lead_run.held = Some(terminal);
         } else {
             self.timeline.finish(member, terminal, stamp);
         }
+        if self.closing && self.lead_run.held.is_some() {
+            self.release_lead_end(stamp);
+        }
     }
 
     pub(super) fn release_lead_end(&mut self, stamp: &Stamp) {
+        // Disposal joins every producer, including those outside this join.
+        // Publish the lead after their last bill, before the host detaches them.
+        if !self.closing || !self.timeline.active_workers() {
+            self.publish_lead_end(stamp);
+        }
+    }
+
+    pub(super) fn publish_lead_end(&mut self, stamp: &Stamp) {
         if let Some(terminal) = self.lead_run.held.take() {
             self.timeline.finish(MemberId::LEAD, terminal, stamp);
         }

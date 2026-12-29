@@ -5,6 +5,12 @@ use crate::run_engine::session::host_member_outcome::Status as OutcomeStatus;
 use serde_json::value::RawValue;
 
 impl Timeline {
+    pub(in crate::run_engine::session::team_sessions) fn active_workers(&self) -> bool {
+        self.members
+            .iter()
+            .any(|(id, row)| *id != MemberId::LEAD && row.attached && row.active_runs > 0)
+    }
+
     /// The team is gone, so its last snapshot names no members.
     pub(in crate::run_engine::session::team_sessions) fn forget_members(&mut self) -> Option<super::Member> {
         let lead = self.members.remove(&MemberId::LEAD).map(|member| *member);

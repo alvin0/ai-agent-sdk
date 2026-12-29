@@ -27,7 +27,7 @@ impl Worker {
 
     /// Send a message from the lead to this worker, optionally waking it after it finished.
     pub async fn send(&self, message: impl Into<String>, delivery: super::Delivery) -> Result<(), Error> {
-        let team = self.team.upgrade().ok_or_else(|| Error::host("team dropped"))?;
+        let team = self.team.upgrade().ok_or(Error::Team(super::TeamError::Dropped))?;
         let mut owner = team.lock().await;
         owner.attached(self)?;
         let now = owner.now();
