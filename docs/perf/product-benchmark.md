@@ -71,3 +71,53 @@ Commit `e5168068`, release build, six workloads, native, same baseline and machi
 - The slice changed `embedMany`: 256 texts went from 4.92 to 0.90 times the CPU of 0.1.19 in a steady process, 3 texts from 2.64 to 1.23. The other rows should be equal to the run above. They are, within the spread of the blocks, except one-tool (1.30 before, 1.06 now). Only small shared rules changed there, so read it as noise until the next run.
 - Peak RSS stays above 0.1.19: 1.22 to 1.39 times in these six rows.
 - Raw samples are in `/tmp/claude-0/s/763907077471/scratchpad/bench5/native.json` on the measurement host.
+
+## Release build of 046cac90 (2026-12-30, 00:11 UTC+7)
+
+Commit `046cac90`, release build of all binaries, same baseline and machine. The Rust SDK alone was measured as a separate subject for the first time. It uses no Node.js, N-API or WebAssembly.
+
+**Native against 0.1.19, valid run**: 8 workloads, peak one-minute load 1.91, mean other busy cores 0.37.
+
+| Workload | CPU young | CPU steady | Throughput young | Throughput steady | p95 ms young | p95 ms steady | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| simple | 0.50 [0.44–0.56] | 0.74 [0.45–1.00] | 1.75 [1.61–1.95] | 1.12 [0.72–1.63] | 3.76 → 1.66 | 1.96 → 2.96 | 1.24 |
+| one-tool | 0.56 [0.50–0.60] | 0.56 [0.47–0.65] | 1.63 [1.52–1.83] | 1.58 [1.46–1.77] | 6.21 → 3.84 | 3.28 → 2.31 | 1.20 |
+| stream-reader | 1.01 [0.98–1.04] | 0.88 [0.83–0.93] | 0.93 [0.90–0.96] | 1.01 [0.95–1.06] | 12.50 → 14.17 | 12.76 → 12.26 | 1.29 |
+| steps-3x4 | 0.58 [0.55–0.61] | 0.40 [0.38–0.43] | 2.00 [1.87–2.15] | 2.21 [2.03–2.37] | 13.96 → 8.51 | 16.61 → 5.10 | 1.08 |
+| create-session | 0.31 [0.19–0.76] | 0.77 [0.51–1.11] | 1.94 [1.06–2.75] | 1.33 [0.91–2.03] | 0.08 → 0.04 | 0.04 → 0.03 | 1.14 |
+| direct | 1.18 [1.09–1.24] | 1.46 [1.26–1.65] | 0.81 [0.78–0.89] | 0.66 [0.63–0.72] | 3.91 → 4.71 | 1.90 → 3.31 | 1.18 |
+| runtime-http | 0.96 [0.94–0.99] | 1.20 [1.07–1.33] | 1.04 [1.01–1.08] | 0.89 [0.81–0.98] | 8.67 → 8.17 | 6.29 → 8.76 | 1.21 |
+| start-runtime | 1.84 [1.69–2.02] | 2.44 [1.52–4.19] | 0.53 [0.50–0.58] | 0.48 [0.38–0.68] | 2.02 → 3.74 | 1.57 → 3.38 | 1.21 |
+
+p95 is the elapsed time of one operation, 0.1.19 → workspace.
+
+- Within the [targets](../../scripts/perf/product/targets.json) in both plans: simple request, one tool, streaming, 3 steps with 4 tools. The 2.00 of 3 steps with 4 tools in the young plan is exactly the limit.
+- Not settled: `runtime-http`. This run gives 0.96 young and 1.20 steady against a limit of 1.10. The blocks of the steady plan range from 1.07 to 1.33.
+- Outside: `start-runtime`, and the peak RSS of every row. `direct` has no target and is slower than 0.1.19.
+- p95 got worse in the steady plan for the simple request (1.96 → 2.96 ms), `runtime-http` and `direct`, although the mean of the simple request is better.
+- The steady plan spreads widely, because a single garbage collection moves the mean of a block. Medians of several runs come with the next harness.
+
+**Two runs before it were invalid** and have no numbers here: all 18 native workloads and all 18 WASM workloads, both with a peak load of 2.24 against the limit of 2.0. Therefore there is no valid WASM measurement of this commit yet, and none of `steps-8x12`, `observation`, `team-3`, `agents-100`, embedding and cold start on native.
+
+**The Rust SDK alone**: `cargo bench --bench product` of [rust/consumer](../../rust/consumer/README.md), three runs, each workload in its own process, at least 40 operations and 3 s of warm-up, 25 batches.
+
+| Workload | CPU µs per operation, median [runs] | Operations per s | p95 µs of the batch means | Peak RSS MB | Allocations per operation |
+|---|---:|---:|---:|---:|---:|
+| simple | 53.6 [53.5–53.7] | 18,657 | 54.1 | 6.8 | 311 |
+| one-tool | 110.9 [110–111.4] | 9,017 | 113.4 | 7 | 572 |
+| stream-reader | 2494.3 [2466.3–2569.2] | 401 | 2618 | 7 | 9,347 |
+| steps-3x4 | 416.7 [412.4–418.8] | 2,399 | 428.9 | 7.2 | 2,369 |
+| steps-8x12 | 2600.5 [2514.3–2732.1] | 385 | 3099.1 | 7.8 | 14,853 |
+| create-session | 2 [2–2] | 500,000 | 2.1 | 5.3 | 28 |
+
+The model and the tools are mocks in Rust, on one Tokio thread. The shapes are those of the TypeScript harness, but the mocks are different programs, so the two tables are not divided by each other. `runtime-http`, start and teams are not part of this benchmark yet.
+
+Commands:
+
+```sh
+node scripts/perf/product/run.mjs native <npm 0.1.19> <release build of 046cac90> native.json \
+  simple one-tool stream-reader steps-3x4 create-session direct runtime-http start-runtime
+cargo bench --locked --manifest-path rust/consumer/Cargo.toml --bench product
+```
+
+Raw samples of the valid runs: [raw/2026-12-30-046cac90](raw/2026-12-30-046cac90).

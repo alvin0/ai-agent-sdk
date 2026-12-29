@@ -28,6 +28,20 @@ The other 10,900 lines are shared helpers of the binding (values, errors, calls)
 
 So roughly 36,000 lines hold rules that belong in the core, and 21,000 lines can go after a check. The remaining 86,000 lines are work of a binding. They shrink when the core stops asking for single properties, not by being moved.
 
+### Second count, evening of 2026-12-29
+
+After stage G4 and the lanes S1, S2, T1 and T2, each file was sorted by its main role. The classes are again estimates, and a file counts as a whole, so the numbers are not directly comparable with the table above.
+
+| Class | Lines at `d040d150` | Largest groups |
+|---|---:|---|
+| A business logic | 19,296 | agent 3,545, session 2,843, provider 2,013, journal 1,090, mcp 808, a2a_executor 495, skills about 1,070, root files 5,615 |
+| B operations of a runtime | 65,744 | root files 13,049, agent 8,502, provider 5,625, composition 5,392, session 4,692 |
+| C compatibility of the TypeScript SDK | 34,424 | root files 13,311, provider 6,265, agent 3,788, host_helpers 1,920 |
+| D dead or duplicate | 10,017 | agent 7,474, ledger 877, root files 1,285 |
+| **Together** | **129,481** | |
+
+Of the rules in the table below, those of phase 1 have moved, also the time limit of a summary, approvals, drain and close of a runtime, the plugin transaction and the prepared call. The live team is in work. Phase 3 and 4 follow.
+
 ## Rules that exist only in `js_glue`
 
 Grouped by the phase that moves them. Paths are relative to `rust/core/src/js_glue`.

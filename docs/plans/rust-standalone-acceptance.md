@@ -47,16 +47,27 @@ The consumer has a benchmark for the workloads of the plan (simple request, one 
 |---|---|---|---|
 | 1 | Create an agent and a session | `agent.rs`, `ports.rs` | passes |
 | 2 | A request to a mock model | `agent.rs`, `ports.rs` | passes |
-| 3 | Streaming | `agent.rs`, `scenarios.rs`, `resume.rs` | passes |
+| 3 | Streaming | `agent.rs`, `scenarios.rs`, `resume.rs` | in part: order, a slow reader and a reader that stops early pass with a mock model. With `HttpModel` a slow reader holds back the deadline of the attempt (finding 3) |
 | 4 | One tool | `agent.rs` | passes |
 | 5 | Several tools at the same time | `scenarios.rs` | passes |
 | 6 | An agent with several steps | `scenarios.rs` | passes |
-| 7 | History and memory | `snapshot.rs` | in part. A session is saved and restored with its history and task memory. Compaction and a store of the application have no typed API yet |
+| 7 | History and memory | `snapshot.rs` | passes: append, snapshot, restore, a shared store with time limits, `Session::compact`. Compaction that starts by itself under pressure is open for Rust |
 | 8 | Cancellation and time limits | `scenarios.rs`, `resume.rs`, `deadlines.rs` | passes |
-| 9 | Retry and recovery | `retry.rs`, `rust/host/tests/runtime_http.rs` | in part. The application decides about a failed request, and the HTTP provider repeats after a 429. Failover between models is missing |
-| 10 | Several agents | – | open |
-| 11 | Observation and token accounting | `rust/host/tests/runtime.rs` | in part. The report of a run and the runtime have the usage, and an observer of the runtime gets events in order. Spans of single model and tool calls are missing |
+| 9 | Retry and recovery | `retry.rs`, `failover.rs`, `http.rs`, `http_attempts.rs`, `rust/host/tests/runtime_http.rs` | in part: the application decides about a failed request, the HTTP provider repeats after a 429, and a route changes to the next model. The four failover cases are recorded on 0.1.19. Every HTTP attempt is billed, also one that breaks or times out (`http_attempts.rs`, recorded on 0.1.19). Open: the deadline of an attempt while the reader is slow (finding 3) |
+| 10 | Several agents | `team.rs`, `team_close.rs` | in part: a lead that delegates, two workers in parallel, mail, a worker that fails, a deadline, cancellation, close and drop pass with a mock model. Workers that run tools, usage of the whole team and a team over HTTP are open (finding 4) |
+| 11 | Observation and token accounting | `http_usage.rs`, `usage_projection.rs`, `rust/host/tests/runtime.rs`, `runtime_spans.rs` | **passes** since `adb1002b`: an observer gets events in order, `observe_calls` adds a span for each model and tool call, and six counters of the provider reach the report, the budget and the runtime. A counter that was not sent stays absent. 25 cases over four wire formats and 3 cases of broken attempts share one fixture with 0.1.19 |
 
 The files are in `rust/consumer/tests`. The same cases run on TypeScript in `tests/unit/rust-host/rust-standalone.spec.ts`, and both compare with the observations of 0.1.19 in `parity.json`. `scripts/check-rust-standalone.sh` builds and tests the consumer with a restricted `PATH` and checks the dependency graph. Embeddings are a module of their own: their scenarios are in `rust/host/tests/embedding.rs` and use public items only.
 
 The first numbers of the consumer's benchmark come from a busy machine: a simple request 55 µs of CPU, one tool 113 µs, 8 steps with 12 tools 2.8 ms, peak memory about 7 MB. They get their place in [STATUS.md](../perf/STATUS.md) after a quiet run.
+
+### Which test runs where
+
+Checked on 2026-12-30 against the list of tests that Cargo executes, not against the names of files. The jobs have run locally only, because nothing is pushed.
+
+| Command | CI job | Executes |
+|---|---|---|
+| `scripts/check-rust-standalone.sh` | `workspace` | all tests of `rust/consumer` with a restricted `PATH`, and the check of the dependency graph |
+| `cargo test -p ai-agent-sdk` | `workspace` | the host with default features. 15 files are behind a feature and report "running 0 tests" |
+| `cargo test --workspace --features ai-agent-sdk/companion-sandbox` | `workspace` | adds the 6 files of the sandbox |
+| `python3 scripts/check-rust-test-targets.py` | `workspace`, and before a release | the core, the host and the consumer with all features. It compares the list of test files with the tests that ran and fails when a file has none. Until 2026-12-29 no job ran `runtime_http.rs`, `runtime_protocols.rs`, 5 files `mcp_*` and 2 files `a2a_*` (finding 2) |

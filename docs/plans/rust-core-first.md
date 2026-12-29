@@ -106,11 +106,24 @@ Each slice is one or a few commits that can be read and taken back on their own.
 | Phase | Content | State |
 |---|---|---|
 | 0 Architecture audit | which modules are independent, which rules sit in the wrong layer, duplicates and dead code, CI from a clean checkout, one set of benchmarks | done on 2026-12-29, see [architecture-audit.md](../perf/architecture-audit.md) |
-| 1 Rust SDK foundation | typed public API, host interface, the loop that performs effects, a consumer crate, an agent from start to end in Rust. See [rust-standalone-acceptance.md](rust-standalone-acceptance.md) | 7 of 11 scenarios pass, 3 in part |
-| 2 Critical runtime | session, `AgentRuntime`, direct runs, streaming, speed of observation | in work: session, stream, direct runs and observation are driven by packets, the start of a runtime, hooks, approvals and stores are open |
-| 3 Providers and integration | embedding, registry, start of providers, MCP, A2A, network | embedding done, the HTTP call of a provider done, the rest open |
+| 1 Rust SDK foundation | typed public API, host interface, the loop that performs effects, a consumer crate, an agent from start to end in Rust. See [rust-standalone-acceptance.md](rust-standalone-acceptance.md) | 8 of 11 scenarios pass, 3 in part (3, 9, 10). See the findings below. Open as well: compaction that starts by itself in `Session::run` |
+| 2 Critical runtime | session, `AgentRuntime`, direct runs, streaming, speed of observation | in work: sessions, streams, direct runs, hooks, approvals, stores, compaction, observation, start and close of a runtime are driven by packets. Workers and teams are driven by typed operations. Open: the CPU of start, HTTP and direct runs |
+| 3 Providers and integration | embedding, registry, start of providers, MCP, A2A, network | embedding, the HTTP call of a provider and failover done. In work: registry, logins, journal, MCP and skills |
 | 4 The rest of `js_glue` | the remaining families, duplicates, size of the binaries | open |
 | 5 Release readiness | full regression, acceptance of the Rust SDK, native and WebAssembly, compatibility, performance and memory, installation of the packages, real applications | open |
+
+## Findings that come first
+
+Set by the maintainer on 2026-12-29. No further migration before they are closed.
+
+| # | Finding | What was confirmed in the code | State |
+|---|---|---|---|
+| 1 | Token accounting | The typed usage of the Rust SDK carries input and output only. The total of the provider, cache read, cache write and reasoning tokens are lost, a missing counter becomes 0, and a token budget counts too little with cached prompts. TypeScript keeps all counters, but charged four cases of broken attempts differently from 0.1.19 | fixed on both sides: six optional counters, provider totals kept, every physical attempt billed, 28 cases on one fixture for 0.1.19 and Rust. Commits `f703fd0e` and `adb1002b` |
+| 2 | Rust CI | 9 test files of the host run in no job, see [rust-standalone-acceptance.md](rust-standalone-acceptance.md) | fixed: CI and the release run all features of the core, the host and the consumer, and a script fails when a test file executes no test. It found one stale test of the core. Commit `244d8b28`. Not yet run on GitHub |
+| 3 | Streaming | `HttpModel` waits for the reader inside the loop that also handles deadlines, so a slow reader holds back the deadline of an attempt. The TypeScript SDK has two smaller differences from 0.1.19 of the same kind | in work |
+| 4 | A team in Rust only | `Team` is public and has eight tests with a mock model. Missing: workers that run tools, usage of the whole team, a team over HTTP | in work |
+| 5 | Performance evidence | the last valid benchmark was older than the code, and the Rust SDK alone was not part of the harness | one valid native run and three runs of the Rust SDK for `046cac90`, see [product-benchmark.md](../perf/product-benchmark.md). Open: WASM, repeated runs, peak memory |
+| 6 | Documents | claims in the acceptance table were not all backed by a test that CI executes | corrected, repeated after each finding |
 
 ## Progress report
 

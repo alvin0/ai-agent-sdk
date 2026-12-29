@@ -2,6 +2,36 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Correctness findings 1 and 2 — token accounting and Rust CI (2026-12-30)
+
+- **Range:** `f703fd0e` to `adb1002b`, four commits. Core ABI 1034 → 1035.
+- **Token accounting:** a cached Anthropic prompt was billed with 5 tokens instead of 23 in the Rust SDK, because its usage had only input and output. It has six optional counters now, for four wire formats. Every HTTP attempt is billed, also one that breaks or times out. In TypeScript four cases of broken attempts were charged to the wrong attempt.
+- **Rust CI:** nine test files of the host ran in no job. A script now compares the test files with the tests that ran.
+- **Check:** optimized build of native and WASM, 17 static checks, the core, host and consumer tests, 957 of 957 `upgrade-*` tests on native. The full suites and a release build follow after finding 4.
+
+## Phase 2, lanes S1 to S2 and T1 to T2 — sessions, provider calls and the start of a runtime (2026-12-29)
+
+- **Range:** `daa50f85` to `ea49410f`, one commit per accepted part. Core ABI 1006 → 1025.
+- **Method:** two lanes with files of their own. The reviewer reads each part, stacks it on the merged tree, and commits it after build, static checks, the cargo tests of the host and all `upgrade-*` specs on an add-on of the merged tree. The last check has 879 of 879 tests in 127 files. The specs also pass on the published 0.1.19.
+- **Sessions:** a TypeScript driver performs what Rust decides, for runs, streams, tool waves, direct turns, hooks, approvals, questions, checkpoints, the task store and summaries. Rust applications get `before_step`, `before_tool`, `approve`, `after_tool_batch`, `MemoryStore` and `Session::compact`.
+- **Runtime and providers:** admission, routes, observation batches, start, close and the HTTP call work on typed plans. Credentials stay in the host.
+- **Removed:** the old session seal, ledger compaction, turn progress and the second set of team executors (2,173 lines). Their assertions run on the engine now.
+- **Calls over the boundary**, WASM, both directions, measured in the lanes:
+
+| Operation | Before S1 and T1 | Now |
+|---|---:|---:|
+| create a session | 620 | 9 |
+| simple request | 2,364 | 132 |
+| one tool | 3,613 | 374 |
+| direct run | 2,611 | 366 |
+| 3 steps × 4 tools | 5,400 | 764 |
+| start and close a runtime | 4,363 (before P4) | 2,173 |
+| request through a runtime over HTTP | 2,938 (before P1) | 1,640 |
+
+- **CPU against 0.1.19**, native, three alternating pairs on a shared machine with a fast build, so only a direction: simple 0.83×, one tool 0.81×, 3 × 4 tools 0.55×, direct run 1.60×, creating a session 1.62×. The start of a runtime (4.0×), HTTP (1.42×) and observation (1.41×) are from single measurements of T2 before its last parts.
+- **`js_glue`** (information): 135,324 → about 127,800 lines. By the main role of each file, about 19,300 hold rules, 65,700 effects of a runtime, 34,400 compatibility of the TypeScript API and 10,000 are obsolete.
+- **Not done yet:** the full native and WASM suites on a release build of the merged tree, Clippy for the workspace, each feature alone, and a quiet benchmark. The last full suites are from `e5168068` (9,302 tests on each backend).
+
 ## Step 4 closed — final benchmark on int59 (2026-12-25)
 
 - **Build:** int59 `fea0ddfc`. No code change after the gate.
