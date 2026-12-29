@@ -11,10 +11,12 @@ acceptance in [rust-standalone-acceptance.md](plans/rust-standalone-acceptance.m
 
 What a Rust application has today in `ai-agent-sdk` (`rust/host`): typed agents, sessions, streams, models and
 tools with budgets, time limits, cancellation and a decision about failed requests, a session that can be saved and
-restored, a `Runtime` that several agents share, with model routes, total usage and an observer, an HTTP provider for
-the OpenAI Responses format (feature `wire-responses`) with retry, and typed embeddings. All of it runs on Tokio. What
-it does not have yet: hooks and approvals, stores, compaction, teams, failover and the other wire formats. The sections below describe the JavaScript
-binding. Embeddings are its first part that works as a thin binding: TypeScript reads the input once, the engine
+restored, hooks, approvals, a store and compaction on request, a `Team` with a lead and workers that call tools, a
+`Runtime` that several agents share, with model routes, failover, total usage, an observer and spans, an HTTP provider
+for four wire formats (one feature each) with retry, and typed embeddings. All of it runs on Tokio.
+[The team example](../rust/consumer/examples/team.rs) needs no network. What it does not have yet: compaction that
+starts by itself, a spill store for large tool results, and the logins of Codex and Copilot. The sections below
+describe the JavaScript binding. Embeddings are its first part that works as a thin binding: TypeScript reads the input once, the engine
 decides, TypeScript performs. Creation, run and stream of a session and the HTTP call of a provider follow the same
 pattern since 2026-12-29.
 

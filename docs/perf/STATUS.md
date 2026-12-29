@@ -14,7 +14,7 @@ The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP 
 | Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept | 3×4 0.58 / 0.40× | no valid run | spill store for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.31 / 0.77× | no valid run | – |
 | History, memory, compaction | in part: compaction on request | public classes keep their own rows | kept | see final-benchmark.md | – | compaction that starts by itself for Rust |
-| Teams | **yes** with a mock model | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | no valid run | no valid run | finding 4: workers with tools, usage of the team, a team over HTTP |
+| Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | no valid run | no valid run | linked and remote members |
 | Model call, retry, failover | **yes** for four wire formats | the binding performs the request | kept | – | – | – |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
@@ -28,10 +28,10 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: the valid n
 
 | Number | Value |
 |---|---|
-| Scenarios of the [acceptance](../plans/rust-standalone-acceptance.md) | 10 of 11 pass, one in part (10) |
+| Scenarios of the [acceptance](../plans/rust-standalone-acceptance.md) | 11 of 11 pass |
 | Tests of the Rust host that no CI job ran | 9 files until finding 2, 0 after it |
-| Upgrade tests that also pass on 0.1.19 | 968 of 968 at `e92c77e2`, native, optimized build without the release profile. 907 of 907 on the release build of `046cac90` |
-| Full suites on the release build of `046cac90` | 9,372 of 9,387 pass, 11 fail, 4 are skipped, the same on native and WASM. One failure is a real difference (a tool list with a wrong type is accepted), two are robustness of a snapshot of declarations, eight test internals that have changed. Fixed in `b957fd6e`, checked file by file. The next run of the full suites follows with the next release build |
+| Upgrade tests that also pass on 0.1.19 | 976 of 976 on the release build of `3b7e32cb`, native. The lane ran the same files on WASM |
+| Full suites on the release build of `3b7e32cb` | 9,453 pass, 0 fail, 4 are skipped, the same on native and WASM. On `046cac90` 11 failed: one real difference (a tool list with a wrong type was accepted), two from the order of private imports in declarations, eight that checked old internals. All are fixed |
 | Core ABI | 1035 since `f703fd0e` |
 | Lines of `js_glue` (information) | 122,752 (150,819 before the new direction) |
 
