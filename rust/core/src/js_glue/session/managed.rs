@@ -12,7 +12,6 @@ mod lifetime;
 mod mail;
 mod members;
 pub(super) mod peers;
-pub(super) mod ports;
 mod progress;
 mod public;
 mod roster;

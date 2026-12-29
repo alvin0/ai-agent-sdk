@@ -8,15 +8,6 @@ pub fn peer_start([attached, pending, draining, remote]: [bool; 4]) -> &'static 
     }
 }
 
-pub fn spawn([fault, aborted, argument]: [bool; 3]) -> &'static str {
-    match (fault, aborted, argument) {
-        (false, _, _) => "admit",
-        (true, true, _) => "abort",
-        (true, _, true) => "invalid",
-        (true, _, _) => "failed",
-    }
-}
-
 pub fn control_entry([aborted, batch]: [bool; 2]) -> &'static str {
     match (aborted, batch) {
         (true, true) => "recordAbort",

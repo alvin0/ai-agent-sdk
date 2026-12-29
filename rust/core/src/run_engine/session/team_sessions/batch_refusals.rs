@@ -82,10 +82,7 @@ impl TeamRun {
                 timeline = owner.take_timeline()?;
             }
         }
-        Ok(encode(&serde_json::json!({
-            "fault": {"code":code, "message":message, "argument":argument},
-            "timeline":timeline,
-        }))?)
+        Ok(encode(&refusal(code, message, argument, timeline))?)
     }
 
     pub(super) fn reject_batch(&mut self, attempts: Vec<Attempt>, reason: SpawnRejection, stamp: &Stamp) {
@@ -100,5 +97,42 @@ impl TeamRun {
                 );
             }
         }
+    }
+}
+
+/// A refused spawn carries the same host diagnostic before and after reservation.
+#[derive(serde::Serialize)]
+pub(super) struct Refusal {
+    fault: Diagnostic,
+    timeline: Option<Box<serde_json::value::RawValue>>,
+}
+
+#[derive(serde::Serialize)]
+struct Diagnostic {
+    code: &'static str,
+    message: String,
+    argument: bool,
+    name: &'static str,
+    abort: bool,
+}
+
+/// Bind cancellation to the original caller signal before materializing an error.
+pub(super) fn refusal(
+    code: &'static str,
+    message: String,
+    argument: bool,
+    timeline: Option<Box<serde_json::value::RawValue>>,
+) -> Refusal {
+    let abort = code == "TEAM_SPAWN_ABORTED";
+    let name = if argument && !abort { "TypeError" } else { "Error" };
+    Refusal {
+        fault: Diagnostic {
+            code,
+            message,
+            argument,
+            name,
+            abort,
+        },
+        timeline,
     }
 }

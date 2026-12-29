@@ -3,7 +3,6 @@
 mod delivery;
 mod facade;
 mod leases;
-pub(crate) use leases::released;
 mod policy;
 pub(crate) use policy::{control_exit, control_receipt};
 mod worker;
@@ -58,7 +57,6 @@ pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
                 _ => Value::Null,
             });
         }
-        "teamPortLaunch" => return Ok(json!(input != true)),
         "teamPortCancel" => {
             let started: Vec<bool> = decode(input)?;
             return Ok(json!(
@@ -70,7 +68,6 @@ pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
             ));
         }
         "teamPortQueues" => return Ok(leases::queues()),
-        "teamPortLease" => return leases::admit(input),
         "teamPortCollision" => return leases::collision(input),
         "teamPortBatch" => return leases::check(input),
         "teamPortControl" | "teamPortMember" | "teamPortQuiet" => {
@@ -90,11 +87,6 @@ pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
         }
         "teamPortDeadline" => policy::deadline_result(decode(input)?),
         "teamPortInterrupt" => policy::wait_outcome(decode(input)?),
-        "teamPortSpawn" => {
-            let disposition = policy::spawn([true, input["code"] == "TEAM_SPAWN_ABORTED", input["argument"] == true]);
-            return Ok(json!({"abort":disposition=="abort","message":input["message"],
-                "kind":if disposition=="invalid" {"TypeError"}else{"Error"}}));
-        }
         name if name.starts_with("teamPortPeer") => return peer(name, input),
         _ => return Err(Fault::new("TypeError", "Unknown team port operation")),
     };
@@ -239,21 +231,6 @@ mod tests {
         assert_eq!(
             dispatch("teamPortCancel", &json!([false, true, true, false]))?,
             json!([0, 3])
-        );
-        assert!(
-            dispatch(
-                "teamPortLease",
-                &json!({"operation":"register","previous":2,"generation":1})
-            )
-            .is_err()
-        );
-        assert_eq!(
-            dispatch(
-                "teamPortLease",
-                &json!({"operation":"ready","attached":true,
-            "started":false,"aborted":true})
-            )?,
-            json!(false)
         );
         Ok(())
     }

@@ -1,9 +1,8 @@
-import { callbackHost } from "./run-managed-team.ts"
-import { nextSessionCommand } from "./run-host-executor.ts"
 import { sessionFlow } from "./session-flow.ts"
-import { hostError } from "./session-bindings.ts"
-import { agentPolicy } from "./agent-policy.ts"
-import { queueBindings } from "./run-team-setup-batch.ts"
+import { sessionBinding } from "./session-bindings.ts"
+import { teamError } from "./run-team-error.ts"
+import { parkDrive, type Parked, type Cancel } from "./run-team-park.ts"
+import { queueBindings, type TeamLease } from "./run-team-setup-batch.ts"
 import { sessionPublication, type UpdateSinks } from "./run-team-publication.ts"
 import { teamChannel } from "./run-channels.ts"
 import { teamCommands } from "./run-team-commands.ts"
@@ -11,7 +10,7 @@ import type { TeamEngine } from "./run-ports.ts"
 import type { AgentTeamEvent } from "../../agent/team/types.ts"
 import type { ProgressAction } from "./run-team-progress.ts"
 import type { ManagedAgentSpawnRequest } from "../../agent/team/managed-types.ts"
-import { type Publication, type SessionRunPort } from "./run-host-executor.ts"
+import { type SessionRunPort } from "./run-host-executor.ts"
 import type { SessionTransport } from "./run-engine-session.ts"
 import type { RunEventsHandle } from "./run-engine-stream.ts"
 import { teamControlEffects, type ControlStep } from "./run-team-grants.ts"
@@ -21,7 +20,7 @@ import { applyTeam, configureManaged, admitLocal, admitSession, beginDispose, fi
 import { memberQueue } from "./run-team-setup-batch.ts"
 import { runStamp } from "./run-engine-effects.ts"
 
-import type { Command, LocalWakes, HostAdmission, Update, Admission, LocalAdmission } from "./run-team-wire.ts"
+import type { Redirect, LocalWakes, HostAdmission, Update, Admission, LocalAdmission } from "./run-team-wire.ts"
 export type { TeamActivation, CallerMail, LocalWakes, HostAdmission } from "./run-team-wire.ts"
 
 export type { TeamEngine } from "./run-ports.ts"
@@ -34,7 +33,7 @@ export function teamSessionPorts(
   engine: TeamEngine,
   ready?: (member: number) => void,
   admit?: (description: HostAdmission, transport: MemberEffectTransport) => void,
-  cancelMember?: (member: number, reason?: unknown) => Promise<void>,
+  cancelMember?: Cancel,
   advanceProgress?: (effects: readonly ProgressAction[]) => void,
   notify?: {
     persistence?: import("./run-team-memory.ts").MemoryHost["persistence"]
@@ -46,12 +45,8 @@ export function teamSessionPorts(
   const persistence = notify?.persistence
   const ports = queueBindings()
   const queue = memberQueue<Waiter>(publishBatch, ports.member)
-  const state = { engine, notify, ports, queue, persistence, methods: undefined as unknown as SessionMethods,
-    add: (waiter: Waiter) => queue.add(waiter.command.member, waiter), enqueue: undefined as unknown as (
-      waiter: Waiter) => void, cancelMember, admit, publishUpdate,
-    drives: undefined as ReturnType<typeof memberDrives> | undefined }
-  const actions = sessionFlow<Actions>(portHost, "teamPorts", state)
-  const { deliver } = state.drives = memberDrives(engine, state, actions.park, persistence)
+  const bound = drives(engine, queue, cancelMember, persistence)
+  const { deliver } = bound.members
   function publishBatch(batch: Map<number, Waiter>) {
     const refuse = (member: number, error: unknown) => {
       batch.get(member)?.reject(error)
@@ -60,7 +55,7 @@ export function teamSessionPorts(
     publishUpdate(applyTeam(engine, Array.from(batch.values(), waiter => waiter.command), refuse), batch)
   }
   const sinks: Omit<UpdateSinks, "reply"> = {
-    resume: actions.resume, admit: actions.admitMember, redirect: actions.redirect,
+    ...bound.dispatch(admit),
     timeline: events => notify?.timeline(events), progress: actions => advanceProgress?.(actions),
     ready: member => ready?.(member), wake: update => notify?.wake(update),
   }
@@ -87,7 +82,7 @@ export function teamSessionPorts(
     const input = { message, stamp: runStamp() }
     publishExternal(engine.apply(JSON.stringify([{ kind: "failStart", member, generation, input }])))
   }
-  return { ...teamCommands(engine, publishExternal), workerSetup, ...state.methods,
+  return { ...teamCommands(engine, publishExternal), workerSetup, ...sessionMethods(bound, publishUpdate, notify),
     executeControl, detachWorker, failStart }
 }
 
@@ -104,26 +99,140 @@ type SessionMethods = {
   remove(member: number): void
   free(): void
 }
-type Actions = Pick<UpdateSinks, "resume" | "redirect"> & {
-  park: Parameters<typeof memberDrives>[2]
-  admitMember: UpdateSinks["admit"]
+
+type Decision = "proceed" | "keep" | { release: TeamLease }
+
+function permit(drive: object) {
+  const result = sessionBinding<Decision | { error: string }>({ drive })
+  if (typeof result === "object" && "error" in result) throw new Error(result.error)
+  return result
 }
 
-function portHost() {
+const handles = () => ({})
+type Queue = ReturnType<typeof memberQueue<Waiter>>
+type Delivery = Pick<UpdateSinks, "resume" | "admit" | "redirect">
+type AdmissionSink = Parameters<typeof teamSessionPorts>[2]
+
+function drives(engine: TeamEngine, queue: Queue, cancel: Cancel | undefined,
+  persistence: Parameters<typeof memberDrives>[3]) {
+  const parked = new Map<number, Parked>()
+  const state = { parked, queue, cancel, persistence }
+  const ports = queueBindings()
+  let lease = ports.active
+  function enqueue(waiter: Waiter) {
+    const gate = lease.enqueue
+    if (gate.action === "reject") return waiter.reject(new Error(gate.message))
+    queue.add(waiter.command.member, waiter)
+  }
+  const members = memberDrives(engine, { enqueue }, frame => parkDrive(state, frame), persistence)
+  function attached(operation: string, member: number) {
+    return permit({ [operation]: { attached: lease.lookup && engine.hasMember(member) } })
+  }
+  function redirect(receipt: Redirect) {
+    if (!cancel) throw new Error(ports.missing.redirect)
+    const { member, retiring: generation } = receipt
+    const reject = (error: unknown) => parked.get(member)?.reject(error)
+    void cancel(member, new Error(ports.redirect)).then(() => {
+      if (attached("redirect", member) === "keep") return
+      const input = { receipt, stamp: runStamp() }
+      enqueue({ command: { kind: "redirectReceipt", member, generation, input }, resolve() {}, reject })
+    }, reject)
+  }
+  function dispatch(admit: AdmissionSink): Delivery {
+    return {
+      redirect,
+      resume(member, publication) {
+        const waiter = parked.get(member)
+        if (!waiter) throw new Error(ports.missing.resume)
+        members.deliver(waiter, publication)
+      },
+      admit(value) {
+        if (!admit) throw new Error(ports.missing.admit)
+        admit(value, members.memberTransport(value.member, value.instructions, value.toolScope))
+      },
+    }
+  }
+  function access() {
+    if (lease.access === "reject") throw new Error(lease.message)
+  }
+  return { members, attached, enqueue, parked, dispatch, access, engine, queue,
+    lease: () => lease, install(next: TeamLease) { lease = next } }
+}
+
+type Drives = ReturnType<typeof drives>
+
+function local({ access, engine, members }: Drives, notify: Parameters<typeof teamSessionPorts>[5]) {
+  const spawn: SessionMethods["spawnLocal"] = (request, stamp, signal, intercept, running) => {
+    access()
+    const row = admitLocal(engine, request, stamp, signal, intercept, running)
+    if ("fault" in row) {
+      if (row.timeline != null) notify?.timeline(row.timeline)
+      if (row.fault.abort) signal?.throwIfAborted()
+      throw teamError(row.fault)
+    }
+    return { ...row, ...members.memberTransport(row.member, row.instructions, row.toolScope) }
+  }
+  return spawn
+}
+
+function configure(engine: TeamEngine, configuration: unknown) {
+  try { return configureManaged(engine, configuration) }
+  catch (error) { throw new TypeError((error as Error).message) }
+}
+
+function sessionMethods(bound: Drives, publish: (packet: Update) => void,
+  notify: Parameters<typeof teamSessionPorts>[5]): SessionMethods {
+  const { access, engine, queue, parked, members, enqueue, attached, install, lease } = bound
+  const owner = { engine }
+  const ports = queueBindings()
   return {
-    ...callbackHost(), nextSessionCommand, stopTimer: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
-    timer: (run: () => void, delay: number) => setTimeout(run, Math.ceil(delay)), agentPolicy, hostError,
-    configureManaged, admitLocal, admitSession, beginDispose, finishDispose, runStamp,
-    merge: (a: object, b: object) => ({ ...a, ...b }),
-    withSlots: (a: object, b: ReturnType<typeof configureManaged>) => ({ ...a, ...b, toolSlots: b.toolScope?.slots }),
-    channel: (engine: TeamEngine, member: number, send: (command: Command, resolve: (publication: Publication) => void,
-      reject: Waiter["reject"]) => void, events?: RunEventsHandle) =>
-      teamChannel(engine, member, command => new Promise((resolve, reject) => send(command, resolve, reject)), events),
-    split(packet: string) {
-      const boundary = packet.lastIndexOf("\n")
-      return [JSON.parse(packet.slice(boundary + 1)), packet.slice(0, boundary)]
+    interruptWait(member = ports.lead) { parked.get(member)?.interrupt() },
+    configure(configuration) {
+      access()
+      const setup = configure(engine, configuration)
+      const transport = members.transport(ports.lead)
+      sessionFlow(handles, "teamAttach", owner, transport)
+      return { ...transport, ...setup, toolSlots: setup.toolScope?.slots }
     },
-    admit: (engine: TeamEngine, batch: unknown) => engine.admit(JSON.stringify(batch)),
-    ignore() {},
+    spawnLocal: local(bound, notify),
+    admitWorker(input) {
+      access()
+      const admission = admitSession(engine, input)
+      return { ...admission, ...members.transport(admission.member) }
+    },
+    beginDispose(supplied) {
+      const packet = beginDispose(engine, { supplied })
+      return { plan: packet.value, publish: () => publish(packet) }
+    },
+    finishDispose() {
+      const packet = finishDispose(engine)
+      const boundary = packet.lastIndexOf("\n")
+      install(JSON.parse(packet.slice(boundary + 1)) as TeamLease)
+      sessionFlow(handles, "teamDispose", owner)
+      return packet.slice(0, boundary)
+    },
+    admit(batch) {
+      access()
+      engine.admit(JSON.stringify(batch))
+    },
+    port(member, events) {
+      attached("port", member)
+      return teamChannel(engine, member, command => new Promise((resolve, reject) => {
+        attached("send", command.member)
+        enqueue({ command, resolve, reject })
+      }), events)
+    },
+    remove(member) {
+      permit({ remove: { busy: engine.driveBusy(member), pending: queue.pending.has(member) } })
+      engine.remove(member)
+    },
+    free() {
+      if (lease().free === "ignore") return
+      const result = permit({ free: { busy: engine.driveBusy(), pending: queue.pending.size } })
+      if (typeof result !== "object") return
+      engine.clear()
+      install(result.release)
+      sessionFlow(handles, "teamFree", engine)
+    },
   }
 }

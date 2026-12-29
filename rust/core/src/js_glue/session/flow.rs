@@ -68,7 +68,9 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "linkedMemory" => flow.linked_memory(owner),
         "instructionPlan" => instructions(js, &owner),
         "synthesis" => flow.synthesis(owner, a, b),
-        "teamPorts" => super::managed::ports::ports(js, flow.host, owner),
+        "teamAttach" => crate::js_glue::engine_handles::attach(js, &owner, &a).map(|()| js.undefined()),
+        "teamDispose" => crate::js_glue::engine_handles::dispose(js, &owner).map(|()| js.undefined()),
+        "teamFree" => crate::js_glue::engine_handles::free_team(js, &owner).map(|()| js.undefined()),
         "teamCatalog" => flow.team_catalog(owner, a),
         "compaction" => flow.compaction(&owner, &flow.profile(&owner)?),
         "system" => flow.system(

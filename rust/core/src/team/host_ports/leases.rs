@@ -4,7 +4,7 @@ use super::{Fault, Value, decode, json};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
-const UNAVAILABLE: &str = "Member is unavailable or already has a run command";
+use crate::team::drive::{Lease, UNAVAILABLE};
 
 /// The options of a managed team. The host reads them by name, also from a prototype.
 const MANAGED: &[&str] = &[
@@ -51,11 +51,6 @@ const MANAGED: &[&str] = &[
     "onWorkerEvent",
 ];
 
-pub(crate) fn released() -> Value {
-    json!({"access":"reject","message":"Team session ports closed",
-           "enqueue":{"action":"reject","message":UNAVAILABLE},"free":"ignore","lookup":false})
-}
-
 pub(super) fn collision(input: &Value) -> Result<Value, Fault> {
     #[derive(Deserialize)]
     struct Collision<'a> {
@@ -85,7 +80,7 @@ pub(super) fn queues() -> Value {
                     "name":"TimeoutError","code":"TEAM_WORKER_TIMEOUT"},
         "member":{"drain":true,"channel":"member"},
         "setup":{"drain":false,"channel":"setup"},
-        "active":{"access":"allow","enqueue":{"action":"accept"},"free":"release","lookup":true},
+        "active":Lease::active(),
         "facade":{
             "invalid":"Invalid managed team configuration","command":"Unknown managed team command",
             "setup":"Missing worker setup capability","followup":"Missing worker follow-up capability",
@@ -123,57 +118,6 @@ pub(super) fn queues() -> Value {
         "teamOptions":super::delivery::names(),
         "managedOptions":MANAGED
     })
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "operation", rename_all = "camelCase")]
-enum Lease {
-    Register {
-        previous: u32,
-        generation: u32,
-    },
-    Ready {
-        attached: bool,
-        started: Option<bool>,
-        aborted: Option<bool>,
-    },
-    Port {
-        attached: bool,
-    },
-    Send {
-        attached: bool,
-    },
-    Redirect {
-        attached: bool,
-    },
-    Free {
-        pending: usize,
-        busy: bool,
-    },
-    Remove {
-        pending: bool,
-        busy: bool,
-    },
-}
-
-pub(super) fn admit(input: &Value) -> Result<Value, Fault> {
-    let message = match decode::<Lease>(input)? {
-        // A run that answers a late message has the generation of the run before it.
-        Lease::Register { previous, generation } if previous > generation => "Stale member capability",
-        Lease::Ready { attached: false, .. }
-        | Lease::Ready {
-            started: Some(true), ..
-        } => "Unknown or started Rust member effect",
-        Lease::Ready { aborted, .. } => return Ok(json!(aborted != Some(true))),
-        Lease::Port { attached: false } => "Unknown team member",
-        Lease::Send { attached: false } => UNAVAILABLE,
-        Lease::Redirect { attached } => return Ok(json!(attached)),
-        Lease::Free { pending, busy } if busy || pending != 0 => "Team has pending work",
-        Lease::Free { .. } => return Ok(released()),
-        Lease::Remove { pending, busy } if busy || pending => "Member has pending work",
-        _ => return Ok(Value::Null),
-    };
-    Err(Fault::new("Error", message))
 }
 
 #[derive(Deserialize)]

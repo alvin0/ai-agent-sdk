@@ -52,10 +52,9 @@ impl TeamRun {
             ManagedFault::Roster { code, message } => (code, message, false),
             other => return Err(other),
         };
-        Ok(encode(&serde_json::json!({
-            "fault": {"code": code, "message": message, "argument": argument},
-            "timeline": timeline,
-        }))?)
+        Ok(encode(&super::super::batch_refusals::refusal(
+            code, message, argument, timeline,
+        ))?)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn retire_overflow(

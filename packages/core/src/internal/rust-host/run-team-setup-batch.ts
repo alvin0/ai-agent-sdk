@@ -1,12 +1,22 @@
 import { agentPolicy } from "./agent-policy.ts"
 
 type QueueBinding = { drain: boolean; channel: string }
+export type TeamLease = {
+  access: "allow" | "lead" | "reject"
+  message?: string
+  enqueue: { action: "accept" } | { action: "reject"; message: string }
+  free: "release" | "ignore"
+  lookup: boolean
+}
 type Bindings = {
   deadline: { name: string; message: string; code: string }
   settleWait: boolean; absentDelivery: object; teamOptions: string[]; managedOptions: string[]
   setupWait: "all" | "any"
   facade: { detached: string }
-  missing: Record<"cancel" | "setup", string>
+  missing: Record<"cancel" | "setup" | "redirect" | "admit" | "resume", string>
+  active: TeamLease
+  lead: number
+  redirect: string
   catalog: { block: "text"; emptyResult: null }
   member: QueueBinding; setup: QueueBinding
   firstGeneration: number

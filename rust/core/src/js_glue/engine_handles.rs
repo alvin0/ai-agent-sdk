@@ -59,6 +59,13 @@ pub(super) fn manual<J: Js>(js: J) -> JsResult<J, bool> {
     Ok(manual)
 }
 
+pub(super) fn free_team<J: Js>(js: J, engine: &J::Value) -> JsResult<J, ()> {
+    if manual(js)? {
+        release(js, engine)?;
+    }
+    Ok(())
+}
+
 // A detached lead still drives the team queue. Without a finalizer, close
 // and disposal each give up one owner. Reset transfers the lead's ownership.
 pub(super) fn attach<J: Js>(js: J, state: &J::Value, transport: &J::Value) -> JsResult<J, ()> {

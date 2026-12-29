@@ -6,7 +6,6 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
     match operation {
         op if op.starts_with("teamPort") => super::host_ports::dispatch(op, input),
         "teamHookLaunch" => super::host_receipts::launch(input, host),
-        "teamParked" => super::host_receipts::parked(input),
         "teamDriveBusy" => Err(Fault::new("Error", "Team member already has an active run")),
         "teamManagedBatchReserve" => super::managed_batch::reserve(input, host),
         "teamManagedBatchSettlement" => Ok(super::managed_batch::settlement(input)),

@@ -20,7 +20,7 @@ export function admitSession(engine: TeamEngine, input: unknown) {
   return JSON.parse(engine.admitWorker(JSON.stringify(input))) as Admission
 }
 export function admitLocal(engine: TeamEngine, request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal, intercept?: () => boolean, running?: boolean) {
-  return JSON.parse(engine.spawnLocal(JSON.stringify({ request, stamp, aborted: signal?.aborted, intercept: intercept?.(), running }))) as LocalAdmission | { fault: { code: string; message: string; argument: boolean }; timeline?: AgentTeamEvent[] | null }
+  return JSON.parse(engine.spawnLocal(JSON.stringify({ request, stamp, aborted: signal?.aborted, intercept: intercept?.(), running }))) as LocalAdmission | { fault: { code: string; message: string; name: string; argument: boolean; abort: boolean }; timeline?: AgentTeamEvent[] | null }
 }
 export function reserveSetups(engine: TeamEngine, publish: <T>(packet: string) => T) {
   return bindSetupReceipts<{ member: number; stamp: Stamp; source: WorkerSetupRequest['select']['key']; lead: string; worker: string | undefined }, WorkerSetupRequest>(inputs => publish(engine.beginWorkerSetups(JSON.stringify(inputs))))

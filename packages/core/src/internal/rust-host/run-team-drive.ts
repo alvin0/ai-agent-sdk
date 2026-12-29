@@ -24,11 +24,11 @@ export type Waiter = {
   idle?(remaining: number | null): void
 }
 
-type Parked = Omit<Waiter, "command"> & { interrupt?(): void }
+import type { Park } from "./run-team-park.ts"
 type Ports = {
   engine: TeamEngine
   state: { enqueue(waiter: Waiter): void }
-  parkDrive: (...args: unknown[]) => void
+  parkDrive: (frame: Park) => void
   persistence: MemoryHost["persistence"]
 }
 type Address = { member: number; generation?: number | undefined }
@@ -123,5 +123,5 @@ export function memberDrives(
     return { engine: engine.member(member), drive: memberDrive(member) as SessionTransport["drive"] }
   }
 
-  return { parked: new Map<number, Parked>(), deliver, transport, memberTransport }
+  return { deliver, transport, memberTransport }
 }

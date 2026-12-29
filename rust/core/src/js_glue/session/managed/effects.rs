@@ -37,14 +37,10 @@ impl<J: Js> Live<J> {
         }
         let previous = self.effect_entry(&id)?;
         if js.truthy(&previous) {
-            self.policy(
-                "teamPortLease",
-                js.record_static(&[
-                    ("operation", js.string("register")),
-                    ("previous", js.get_static(&previous, "generation")?),
-                    ("generation", generation.clone()),
-                ])?,
-            )?;
+            let ordinal = |v| crate::js_glue::executor_codec::effect_id(js, v);
+            let old = js.get_static(&previous, "generation")?;
+            crate::team::drive::register(ordinal(&old)?, ordinal(&generation)?)
+                .map_err(|message| js.error("Error", message))?;
         }
         self.notify_change()?;
         self.host(
@@ -70,14 +66,9 @@ impl<J: Js> Live<J> {
         let entry = self.effect_entry(&id)?;
         let port = js.opt_get_static(&entry, "execute")?;
         if !js.truthy(&port) {
-            return self.policy(
-                "teamPortLease",
-                js.record_static(&[
-                    ("operation", js.string("ready")),
-                    ("attached", js.boolean(!js.is_undefined(&entry))),
-                    ("started", js.boolean(true)),
-                ])?,
-            );
+            return crate::team::drive::ready(!js.is_undefined(&entry), true, false)
+                .map(|v| js.boolean(v))
+                .map_err(|message| js.error("Error", message));
         }
         js.set_static(&entry, "execute", &js.undefined())?;
         self.task(move |s, mut job| {
@@ -114,7 +105,9 @@ impl<J: Js> Live<J> {
         let mut scope = None;
         let result = async {
             let aborted = || js.get_static(&js.get_static(&cancel, "signal")?, "aborted");
-            if js.truthy(&aborted()?) && !js.truthy(&self.policy("teamPortLaunch", aborted()?)?) {
+            if !crate::team::drive::ready(true, false, js.truthy(&aborted()?))
+                .map_err(|message| js.error("Error", message))?
+            {
                 return js.call_static(&response, "resolve", &[js.undefined()]);
             }
             let [mut timeout, prepared, wake] = js.read_slots(&entry, ["timeoutMs", "prepared", "wake"])?;

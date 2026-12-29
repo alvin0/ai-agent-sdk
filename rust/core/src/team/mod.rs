@@ -15,6 +15,7 @@ pub mod guidance_text;
 pub(crate) mod memory;
 pub use board::Board;
 mod delegation;
+pub(crate) mod drive;
 pub mod join;
 mod lifecycle;
 mod managed_batch;

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { runCallbacks, type Boundary } from '../../../packages/core/src/internal/rust-host/host-callbacks.ts'
+import { sessionBinding } from '../../../packages/core/src/internal/rust-host/session-bindings.ts'
 import { agentPolicy } from '../../../packages/core/src/internal/rust-host/agent-policy.ts'
 
 function fixture(k: string, args: unknown[], ticket: unknown, signal: boolean) {
@@ -20,13 +21,16 @@ it('releases a cancelled worker before rethrowing its original rejection', async
     controller.abort()
     throw failure
   }, { action: { op: 'throw', key: 'original' }, checkAbort: false })).rejects.toBe(failure)
-  expect(replies).toEqual([{ ticket: { cancel: 5 }, reply: { key: 'cancel', value: { failed: true, aborted: true, value: undefined } } }])
+  expect(replies).toEqual([{ ticket: { cancel: 5 },
+      reply: { key: 'cancel', value: { failed: true, aborted: true, value: undefined } } }])
 })
 
 it('reports failed wait before rejecting, even when a callback throws undefined', async () => {
   const { run, replies } = fixture('wait', [[2], null], { wait: 4 }, true)
-  await expect(run(() => Promise.reject(undefined), { action: { op: 'throw', key: 'original' }, checkAbort: false })).rejects.toBeUndefined()
-  expect(replies).toEqual([{ ticket: { wait: 4 }, reply: { key: 'wait', value: { failed: true, aborted: false, value: undefined } } }])
+  await expect(run(() => Promise.reject(undefined),
+    { action: { op: 'throw', key: 'original' }, checkAbort: false })).rejects.toBeUndefined()
+  expect(replies).toEqual([{ ticket: { wait: 4 },
+      reply: { key: 'wait', value: { failed: true, aborted: false, value: undefined } } }])
 })
 
 it('preserves the Rust result of a cancelled setup only when explicitly directed', async () => {
@@ -40,13 +44,14 @@ it('preserves the Rust result of a cancelled setup only when explicitly directed
     }, { action: { op: 'finish', value: 'released' }, checkAbort: !preserve })
     if (preserve) await expect(result).resolves.toBe('released')
     else await expect(result).rejects.toBe(reason)
-    expect(replies).toEqual([{ ticket: { prepare: 3 }, reply: { key: 'prepare', value: { failed: true, aborted: true, value: undefined } } }])
+    expect(replies).toEqual([{ ticket: { prepare: 3 },
+      reply: { key: 'prepare', value: { failed: true, aborted: true, value: undefined } } }])
   }
 })
 
 it('keeps real completions ahead of steering and delivery behind an outstanding transport', () => {
   const parked = (source: string, pending?: string, aborted = false) =>
-    agentPolicy('teamParked', { source, pending, aborted })
+    sessionBinding({ drive: { claim: { source, pending, aborted } } })
   expect(parked('interrupt', 'resume')).toBe('keep')
   expect(parked('abort', 'resume', true)).toBe('keep')
   expect(parked('interrupt', 'waitTimer', true)).toBe('keep')

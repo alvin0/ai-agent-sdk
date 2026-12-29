@@ -36,6 +36,7 @@ enum Request {
     Profile(Box<Profile>),
     Configure(Box<super::agent::SessionOptions>),
     Compaction(super::agent::options::Compaction),
+    Drive(crate::team::drive::Request),
     Pull(pull::Pull),
     Stop(pull::Stop),
     Open(Box<Opening>),
@@ -124,6 +125,7 @@ impl Snapshot {
 impl Request {
     fn packet(self) -> Result<String, WireFault> {
         let reply = match self {
+            Self::Drive(input) => return encode(&input.resolve()),
             Self::Pull(input) => input.plan(),
             Self::Stop(input) => input.plan(),
             Self::Compaction(policy) => json!(policy.source()),

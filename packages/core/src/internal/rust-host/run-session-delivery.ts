@@ -12,7 +12,8 @@ type Work<T> = T | Promise<T>
 // One wave per ready member. Never await an unrelated member inside the
 // batch, or issue a second command before its consumer accepts the first.
 export interface Waiting {
-  route: "persist" | "cancel" | "listen"
+  route: "persist" | "cancel" | "dismiss" | "listen"
+  dismissal?: { cancellation: number; targets: number[] }
   memory?: import("./run-team-memory.ts").MemoryCall
   effect: number
   delayMs: number | null

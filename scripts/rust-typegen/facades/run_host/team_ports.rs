@@ -62,9 +62,10 @@ const CALLS: &[Call] = &[
             ("intercept", "intercept?.()"),
             ("running", "running"),
         ]),
-        Read(
-            "LocalAdmission | { fault: { code: string; message: string; argument: boolean }; timeline?: AgentTeamEvent[] | null }",
-        ),
+        Read(concat!(
+            "LocalAdmission | { fault: { code: string; message: string; name: string; ",
+            "argument: boolean; abort: boolean }; timeline?: AgentTeamEvent[] | null }"
+        )),
     ),
     Call(
         "Team",

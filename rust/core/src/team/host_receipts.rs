@@ -67,50 +67,9 @@ pub(crate) fn launch(input: &Value, host: &mut Effect<'_>) -> Result<Value, Faul
     Ok(json!({"selected":selected,"unmatched":unmatched,"background":background}))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Source {
-    Timer,
-    Interrupt,
-    Abort,
-}
-
-#[derive(Deserialize)]
-struct Parked {
-    source: Source,
-    aborted: bool,
-    pending: Option<String>,
-}
-
-// One reply slot per parked member. A timer never replaces a queued reply.
-// Steering or abort can displace the timer but never an actual completion.
-pub(super) fn parked(input: &Value) -> Result<Value, Fault> {
-    let Parked {
-        source,
-        aborted,
-        pending,
-    } = Parked::deserialize(input).map_err(|_| Fault::new("TypeError", "Invalid parked member receipt"))?;
-    let result = match (source, pending.as_deref()) {
-        (Source::Timer, None) => "timer",
-        (Source::Abort, None | Some("waitTimer")) => "abort",
-        (Source::Interrupt, None | Some("waitTimer")) if !aborted => "interrupt",
-        _ => "keep",
-    };
-    Ok(json!(result))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Fault, json, launch, parked};
-
-    #[test]
-    fn parked_completion_owns_the_slot() -> Result<(), Fault> {
-        for source in ["timer", "interrupt", "abort"] {
-            let input = json!({"source":source, "pending":"resume", "aborted":false});
-            assert_eq!(parked(&input)?, "keep");
-        }
-        Ok(())
-    }
+    use super::{Fault, json, launch};
 
     #[test]
     fn select_in_registration_order_and_choose_scope_from_wave_facts() -> Result<(), Fault> {

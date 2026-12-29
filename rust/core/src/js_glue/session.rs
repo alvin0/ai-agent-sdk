@@ -21,18 +21,6 @@ pub(in crate::js_glue) fn without_tools<J: Js>(js: J, system: &J::Value) -> JsRe
     }
 }
 
-/// The engine cannot read an option of a wrong type. Its caller gets the same
-/// error on each target.
-fn type_error<J: Js>(js: J, error: J::Error) -> J::Error {
-    let refused = js
-        .caught(error)
-        .and_then(|cause| js.named_error("TypeError", js.get_static(&cause, "message")?));
-    match refused {
-        Ok(refused) => js.throw(refused),
-        Err(error) => error,
-    }
-}
-
 pub(super) fn factory<J: Js>(js: J, hooks: J::Value) -> JsResult<J> {
     // The host owns the live receiver and its forwarding accessors. Install
     // the Rust operation methods once, without a proxy trap per field.

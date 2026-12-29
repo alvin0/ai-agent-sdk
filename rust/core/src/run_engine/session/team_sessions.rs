@@ -199,11 +199,11 @@ impl JsonTeamSessions {
         let lease = if let Some((id, session)) = lead {
             self.0.sessions.insert(id, session);
             self.0.detached_lead = previous.managed.map(|owner| owner.lead_timeline(retained));
-            serde_json::json!({"access":"lead","enqueue":{"action":"accept"},"free":"ignore","lookup":true})
+            crate::team::drive::Lease::detached()
         } else {
-            crate::team::host_ports::released()
+            crate::team::drive::Lease::released()
         };
-        packet.push_str(&lease.to_string());
+        packet.push_str(&crate::run_engine::wire::encode(&lease)?);
         Ok(packet)
     }
 
