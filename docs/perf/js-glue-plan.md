@@ -101,6 +101,7 @@ Calls of an SSE event with a stream reader include clean-up after the run in the
 - A run far below its limit skips the check for compaction without asking JavaScript. A direct run takes one decision per publication. The handle and the timers of a stream belong to its reader.
 - 27 operations without a caller are gone.
 - A request without a tool makes 2,011 calls to JavaScript (before this stage: 3,082), a direct run 1,343 (2,633).
+- **Correction:** the comparison below was made with a TypeScript SDK that V8 had not optimized yet. [product-benchmark.md](product-benchmark.md) has the numbers for a young and a steady process, and they are worse for small requests.
 - Against 0.1.19 on native: a simple request, a request with one tool and a direct run take at most 1.05 times the CPU. 3 steps with 4 tools are 1.6 to 1.7 times as fast, 8 steps with 12 tools 3.1 times. A stream with a tool (1.13 to 1.23), an exporter (1.16 to 1.24) and `AgentRuntime` (1.34 to 1.46) still cost more.
 - `js_glue` has 150,819 lines (before: 154,556). Core WASM: 28,728,762 bytes (before: 28,876,648). Debt: 563.
 - 9,268 tests pass on native and on WASM, 810 upgrade tests pass on 0.1.19, and the comparison probes have the same results as before or fewer differences.

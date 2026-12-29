@@ -4,26 +4,26 @@ Rules: [WORKFLOW.md](WORKFLOW.md). Goal and phases: [rust-core-first.md](../plan
 
 ## State on 2026-12-29
 
-Phase 0 (audit) is being closed, phase 1 (Rust SDK foundation) is next. Last accepted stage: G4.
+Phase 0 (audit, CI from a clean checkout, benchmark) is done. Phase 1 (Rust SDK foundation) is at work in lane R1. Last accepted stage: C1.
 
-| Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU | WASM CPU | Remaining work |
+| Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU, young / steady | Remaining work |
 |---|---|---|---|---|---|---|
-| Runs and turns | engine only | the loop that performs effects, end of a run | kept | no tool 0.77–0.80×, one tool 0.83–0.91× | 0.91×, 1.13× | typed API, driver in Rust |
-| Streaming of a run | engine only | queue for the consumer | kept | 1.13–1.23× | 1.48× | typed stream |
-| Direct run | engine only | opening | kept | 1.00–1.05× | 1.15× | typed entry |
-| Tools, permission, approval | engine only | approval broker, durable operations, spill store | kept | 3×4 0.59–0.61×, 8×12 0.32× | 0.70×, 0.39× | typed tool, brokers in the core |
-| Sessions | engine only | options, failure mapping, teardown | kept | not measured apart | – | typed session |
+| Runs and turns | engine only | the loop that performs effects, end of a run | kept | no tool 0.76 / 0.92×, one tool 0.99 / 1.30× | 3.6 / 1.9×, 2.0 / 1.3× | typed API, driver in Rust |
+| Streaming of a run | engine only | queue for the consumer | kept | 0.92–1.03 / 0.87–0.92× | 1.3–1.6 / 1.0× | typed stream |
+| Direct run | engine only | opening | kept | 1.51 / 2.75× | 3.3 / 3.2× | typed entry |
+| Tools, permission, approval | engine only | approval broker, durable operations, spill store | kept | 3×4 0.71 / 0.70×, 8×12 0.37 / 0.31× | 1.6 / 0.9×, 0.5 / 0.4× | typed tool, brokers in the core |
+| Sessions | engine only | options, failure mapping, teardown | kept | create 1.25 / 8.1× | 4.0 / 9.1× | typed session |
 | History, memory, compaction | engine only | public classes keep their own rows, time limit of the summary | kept | see final-benchmark.md | – | typed stores, remove the second implementation |
-| Teams | engine only | the live team: wakes, set-up, close | kept | about 1.0–1.1× (rough) | – | drive members in Rust |
+| Teams | engine only | the live team: wakes, set-up, close | kept | 3 workers 0.61 / 0.86× | 1.4 / 1.0× | drive members in Rust |
 | Model call, retry, failover | parts | order of a call, options, failover rules | kept | – | – | a model trait |
 | Protocol codecs | yes, JSON in and out | – | kept | SSE event 0.5–1.2× | 0.6–1.1× | typed request and chunks |
 | Providers, login, registry | parts | set-up, login, catalog, plugins | kept | – | – | provider trait, one constructor per vendor |
-| Embedding | parts | provider objects, cache lease | kept | `embedMany` slower, open | – | embedder trait |
-| `AgentRuntime` | no | `composition` reads properties of objects | kept | 1.34–1.46× | 1.52× | typed options, runtime in Rust |
-| Observation, journals | parts | exporters, advanced journal | kept | with an exporter 1.16–1.24× | 1.58× | cheaper privacy filter, one journal |
+| Embedding | parts | provider objects, cache lease | kept | 3 texts 1.5 / 2.6×, 256 texts 3.6 / 4.9× | 3.8 / 3.5×, 3.1 / 3.1× | embedder trait |
+| `AgentRuntime` | no | `composition` reads properties of objects | kept | request 1.33 / 1.73×, start 3.4 / 7.7× | 3.7 / 2.2×, 8.5 / 5.8× | typed options, runtime in Rust |
+| Observation, journals | parts | exporters, advanced journal | kept | with an exporter 1.21 / 1.39× | 2.1 / 1.8× | cheaper privacy filter, one journal |
 | MCP, A2A, sandbox, skills, decision, code mode | parts | session pool, catalog swap, admission of skills | kept | – | – | phase 3 and 4 |
 
-CPU is the new version divided by 0.1.19, below 1 is faster. Source: [js-glue-plan.md](js-glue-plan.md#measurements), two quiet runs on native and one on WASM after G4. "Parity kept" means the suites and 810 upgrade tests that also pass on 0.1.19; the full gate has not run since int59.
+CPU is the new version divided by 0.1.19, below 1 is faster. Source: [product-benchmark.md](product-benchmark.md) of 2026-12-29, only the SSE row is from [js-glue-plan.md](js-glue-plan.md#measurements). "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. The full WASM run was above the load limit (2.17 against 2.0), so its numbers are a guide. "Parity kept" means the suites and 810 upgrade tests that also pass on 0.1.19; the full gate has not run since int59.
 
 | Number | Value |
 |---|---|
@@ -34,11 +34,26 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: [js-glue-pl
 | Core ABI | 997 |
 | Core TS outside the allowlist (information) | 563 |
 
-**Against the targets** (≤1.1× the CPU, ≥2× the throughput, native): simple request, one tool and direct run meet it, 8 steps with 12 tools meet it (3.1× as fast). 3 steps with 4 tools are 1.6 to 1.7× as fast. Not met: stream with a tool, `AgentRuntime`, exporter.
+**Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native):
 
-**Other open regressions:** creating a session, `defineAgent`, `embedMany`, start of a runtime, text deltas with a listener (12 µs against 3 µs or less), `beforeStep` and `afterToolBatch`.
+| Target | Young | Steady |
+|---|---|---|
+| Simple request ≤1.1× | 0.76×, met | 0.92×, met |
+| One tool ≤1.1× | 0.99×, met | 1.30×, **not met** |
+| Streaming ≤1.1× | 0.92–1.03×, met | 0.87–0.92×, met |
+| `AgentRuntime` ≤1.1× | 1.33×, **not met** | 1.73×, **not met** |
+| Multi-step, 3 steps × 4 tools ≥2× | 1.5×, **not met** | 1.3×, **not met** |
+| Many tools, 8 steps × 12 tools ≥2× | 2.6×, met | 2.9×, met |
+| Memory ≤1.0×: peak RSS | 1.07–1.41×, **not met** in 17 of 18 workloads | – |
+| Memory: anonymous pages at the end | 0.51–1.34× | 0.60–1.15× |
 
-**Risks:** see the audit. **Memory and allocations** are not measured per workload yet; the committed benchmark will do it.
+The peak RSS contains the mapped add-on (59 MB on disk, about 20 MB more file pages than 0.1.19).
+
+**Correction of 2026-12-29:** the numbers reported until stage G4 compared with a TypeScript SDK that V8 had not optimized yet. In a process that runs for some seconds TypeScript needs about half the time for a small request, and the Rust version stays nearly the same, because its time goes into the calls over the boundary (3,000 for a request with one tool, 6,500 through `AgentRuntime`). The row "direct" of the older probe is also another entry point (one turn) than `runAgent`, which costs 2.75×.
+
+**Other open regressions, steady:** `runAgent`, creating a session (0.18 ms against 0.02 ms), start of a runtime (8.4 ms against 1.1 ms), `embedMany` (256 texts: 11.3 ms against 2.3 ms), exporter. An adapter with its own `resolveModel` makes a session with 3 runs × 4 tools 1.4 times (young) to 2.1 times (steady) as expensive as one that inherits it.
+
+**Risks:** see the audit. CI ran green locally from a clean checkout, not yet on GitHub (nothing is pushed). Two tests of the forced backend suites fail now and then under load and pass alone: a WASM property test with a limit of 5 seconds, and a check for a marker number that can also appear in a duration.
 
 **Questions to the maintainer:** none that stops the work. For the release: how to publish (proposal: 0.1.19 stays `latest`, the Rust version goes to `next`), the size of the Edge build (about 10 MB compressed), hosts without WebAssembly.
 
@@ -49,6 +64,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: [js-glue-pl
 | 0–4 | One lane, less TypeScript, speed of the agent and team loop, final benchmark | done with int59 on 2026-12-25 |
 | 5 | int60: equal behaviour found by reviews, see [callback-parity.md](callback-parity.md) | done in the batches up63 to up69 |
 | 6 | int61: comparison of the whole SDK with the published 0.1.19 for users who upgrade. The fixes are in the tree. Checks on the release build, the upgrade guide and the final gate belong to phase 5 now | moved to phase 5 |
+| C1 | CI builds the Rust artifacts once, each feature compiles alone, benchmark of whole requests | done on 2026-12-29 |
 | G1–G4 | Network, events, hooks, tools, observation, model calls and direct runs out of `js_glue`, see [js-glue-plan.md](js-glue-plan.md) | done on 2026-12-29 |
 
 ## Quiet smoke of int59 (2026-12-25)

@@ -58,7 +58,7 @@ For the TypeScript SDK the engine produces error text itself, in dot form (`port
 - **Baselines.** TypeScript 0.1.19 is the product baseline. int32y and the last integration show regressions of the engineering.
 - **Targets on native against 0.1.19:** simple request, one tool, streaming and `AgentRuntime` ≤1.1× the CPU; agents with several steps and many tool calls ≥2× the throughput; memory not above TypeScript for the same work. They become a gate after several stable runs. WASM and the Rust SDK get baselines from measurements.
 - **Regression limit (blocking).** No workload gets slower than 1.15× the previous accepted state on the same machine without an explanation that the reviewer accepts. A threshold is never loosened to pass.
-- **Every benchmark** is committed with source and fixtures, prints its environment, warm-up and rounds, keeps the raw results, checks that the outputs are equal, and reports CPU time, elapsed time and network time apart.
+- **Every benchmark** is committed with source and fixtures, prints its environment, warm-up and rounds, keeps the raw results, checks that the outputs are equal, and reports CPU time, elapsed time and network time apart. The comparison with 0.1.19 is `scripts/perf/product`, for a young and a steady process. A target is met only when both states meet it.
 - **Every slice** also looks at allocations, peak memory, serialization, cloning, calls between Rust and JavaScript, start time, p50/p95/p99, and the size and linear memory of WASM. A profile comes before an optimization.
 - **Calls between Rust and JavaScript** are counted for the fixed workloads. A slice that raises them on a measured path says why.
 
