@@ -7,6 +7,7 @@ mod tools;
 mod work;
 
 use crate::core::run_engine::agent::{self, Definition, RequestTemplate};
+use crate::runtime::Gate;
 use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool};
 use std::{collections::HashMap, sync::Arc};
 
@@ -44,6 +45,7 @@ impl Agent {
         SessionBuilder {
             agent: self.clone(),
             providers: HashMap::new(),
+            owner: None,
             on_error: None,
             limits: Limits::default(),
             memory: None,
@@ -112,6 +114,7 @@ impl AgentBuilder {
 
 /// A set of host resources for one session.
 pub struct SessionBuilder {
+    owner: Option<Arc<Gate>>,
     agent: Agent,
     providers: HashMap<String, Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
@@ -122,6 +125,15 @@ pub struct SessionBuilder {
 }
 
 impl SessionBuilder {
+    /// Install a shared provider before applying conversation-specific overrides.
+    pub(crate) fn managed(mut self, owner: Arc<Gate>, provider: Option<Arc<dyn Model>>) -> Self {
+        self.owner = Some(owner);
+        if let Some(model) = provider {
+            self.providers.insert(self.agent.provider().to_owned(), model);
+        }
+        self
+    }
+
     /// Register a provider by the route used in the definition.
     pub fn model_provider(mut self, provider: impl Into<String>, model: impl Model + 'static) -> Self {
         self.providers.insert(provider.into(), Arc::new(model));
@@ -154,12 +166,16 @@ impl SessionBuilder {
 
     /// Resolve the provider and allocate the conversation.
     pub fn open(mut self) -> Result<Session, Error> {
+        if let Some(owner) = &self.owner {
+            owner.check()?;
+        }
         let mut settings = self.agent.definition.resolve(self.limits, self.memory)?;
         settings.on_request_error = self.on_error.is_some();
         let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;
         let state = agent::Session::open(&definition, self.clock.now())?;
         let resources = Resources {
+            owner: self.owner,
             tools: self.agent.tools,
             clock: self.clock,
             random: self.random,
@@ -172,6 +188,7 @@ impl SessionBuilder {
 }
 
 struct Resources {
+    owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,
     model: Arc<dyn Model>,
     on_error: Option<retry::Handler>,

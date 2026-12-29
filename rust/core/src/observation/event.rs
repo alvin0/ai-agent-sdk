@@ -79,43 +79,114 @@ impl RunStatus {
     }
 }
 
-/// Complete a run span from the session's single terminal report. The host supplies
-/// the start and end samples, span identity and two independent delivery IDs.
-pub fn run_observations(
-    report: &Report,
-    status: RunStatus,
-    [start, end]: [&Moment; 2],
-    [span, opened, closed]: [String; 3],
-) -> Option<[ObservationEvent; 2]> {
-    let resource = json!({"sdkName":"ai-agent-sdk","sdkVersion":env!("CARGO_PKG_VERSION"),"runtime":"unknown"});
-    let correlation = json!({
-        "traceId":report.trace_id, "spanId":span, "parentSpanId":null, "runId":report.run_id
-    });
-    let prepare = |id: String, sequence: u32, phase: &str, sample: &Moment, data: Value| {
+/// Token evidence already reported by the embedding driver.
+#[derive(Default)]
+pub struct EmbeddingSummary {
+    /// Input tokens reported for the call, if known.
+    pub input_tokens: Option<u64>,
+    /// Total tokens reported for the call, if known.
+    pub total_tokens: Option<u64>,
+    /// Batch attempts including retries.
+    pub provider_attempts: u32,
+    /// Number of completed batches.
+    pub batches: u32,
+}
+
+/// Identity of a span retained between its independent start and terminal observations.
+pub struct RuntimeSpan {
+    name: &'static str,
+    correlation: Value,
+    started: f64,
+}
+
+impl RuntimeSpan {
+    /// Use the same IDs as the session, including the caller-supplied trace.
+    pub fn run(input: &crate::run_engine::agent::RunInput) -> Self {
+        Self {
+            name: "sdk.agent.run",
+            correlation: json!({
+                "traceId":input.trace_id, "spanId":input.span_id, "parentSpanId":null, "runId":input.run_id
+            }),
+            started: input.started.elapsed_ms,
+        }
+    }
+
+    /// Open one logical embedding operation, independent of physical batch attempts.
+    pub fn embedding([run, trace, span]: [String; 3], sample: &Moment) -> Self {
+        Self {
+            name: "sdk.embedding.call",
+            correlation: json!({"traceId":trace,"spanId":span,"parentSpanId":null,"runId":run}),
+            started: sample.elapsed_ms,
+        }
+    }
+
+    /// Produce the first event before starting work.
+    pub fn start(&self, id: String, sample: &Moment) -> Option<ObservationEvent> {
+        self.prepare(id, sample, None)
+    }
+
+    /// Build the terminal event from the final report, if one was produced.
+    pub fn finish_run(
+        self,
+        id: String,
+        sample: &Moment,
+        outcome: (RunStatus, Option<&Report>),
+    ) -> Option<ObservationEvent> {
+        let (status, report) = outcome;
+        let mut data = self.terminal(status, sample);
+        if let Some(report) = report {
+            data.insert("durationMs".into(), json!(report.duration_ms));
+            data.insert("usage".into(), json!(report.usage));
+            data.insert("authoritative".into(), json!(report.authoritative));
+            let counts = json!({"modelCalls":report.model_calls,"toolCalls":report.tool_calls});
+            data.insert("operationCounts".into(), counts);
+        }
+        self.prepare(id, sample, Some(data))
+    }
+
+    /// Summarize an embedding. No input text, provider payload or vector is retained.
+    pub fn finish_embedding(
+        self,
+        id: String,
+        sample: &Moment,
+        outcome: (RunStatus, Option<EmbeddingSummary>),
+    ) -> Option<ObservationEvent> {
+        let (status, report) = outcome;
+        let mut data = self.terminal(status, sample);
+        if let Some(usage) = report {
+            data.insert("providerAttempts".into(), json!(usage.provider_attempts));
+            data.insert("batchCount".into(), json!(usage.batches));
+            data.insert(
+                "usage".into(),
+                json!({"inputTokens":usage.input_tokens,"totalTokens":usage.total_tokens}),
+            );
+        }
+        self.prepare(id, sample, Some(data))
+    }
+
+    fn terminal(&self, status: RunStatus, sample: &Moment) -> Map<String, Value> {
+        Map::from_iter([
+            ("completed".into(), json!(matches!(status, RunStatus::Success))),
+            ("status".into(), json!(status.label())),
+            ("durationMs".into(), json!((sample.elapsed_ms - self.started).max(0.0))),
+        ])
+    }
+
+    fn prepare(&self, id: String, sample: &Moment, data: Option<Map<String, Value>>) -> Option<ObservationEvent> {
+        let resource = json!({"sdkName":"ai-agent-sdk","sdkVersion":env!("CARGO_PKG_VERSION"),"runtime":"unknown"});
+        let (sequence, phase) = if data.is_some() { (2, "end") } else { (1, "start") };
         let event = local::project(json!([
             id,
             sequence,
-            "sdk.agent.run",
+            self.name,
             phase,
             sample.at,
             sample.elapsed_ms,
             resource,
-            correlation,
-            data
+            self.correlation,
+            data.unwrap_or_default()
         ]))?;
         let (prepared, _) = local::prepare(&event, "metadata", &resource)?;
         serde_json::from_value(prepared).ok()
-    };
-    let summary = json!({
-        "completed":matches!(status, RunStatus::Success),
-        "status":status.label(),
-        "durationMs":report.duration_ms,
-        "usage":report.usage,
-        "authoritative":report.authoritative,
-        "operationCounts":{"modelCalls":report.model_calls,"toolCalls":report.tool_calls},
-    });
-    Some([
-        prepare(opened, 1, "start", start, json!({}))?,
-        prepare(closed, 2, "end", end, summary)?,
-    ])
+    }
 }

@@ -4,6 +4,7 @@ use crate::{
     Cancel, Error, Event, Response,
     core::run_engine::agent::{Packet, RunInput},
 };
+use crate::{core::observation::RunStatus, runtime::Permit};
 use std::collections::VecDeque;
 
 /// One conversation. Move it between tasks or await one invocation at a time.
@@ -40,6 +41,7 @@ pub struct Run<'s> {
     result: Option<Result<Response, Error>>,
     delivered: bool,
     work: Work,
+    permit: Option<Permit>,
 }
 
 impl<'s> Run<'s> {
@@ -54,6 +56,7 @@ impl<'s> Run<'s> {
             result: None,
             delivered: false,
             work: Work::default(),
+            permit: None,
         }
     }
 
@@ -89,6 +92,9 @@ impl<'s> Run<'s> {
                     self.result = Some(Err(error));
                 }
             }
+            if !self.active {
+                self.settle();
+            }
         }
     }
 
@@ -103,6 +109,7 @@ impl<'s> Run<'s> {
     async fn advance(&mut self) -> Result<Packet, Error> {
         let host = &self.session.resources;
         if let Some(text) = self.input.take() {
+            self.permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
             let input = RunInput {
                 text,
                 run_id: host.identity::<16>()?,
@@ -112,6 +119,10 @@ impl<'s> Run<'s> {
                 stream: self.streaming,
             };
             self.signals.start(host.requests.timeout())?;
+            if let Some(permit) = &mut self.permit {
+                self.signals.local = permit.signal();
+                permit.start_run(&input);
+            }
             return self.session.state.start_with_signal(input, self.signals.reason());
         }
         let receipts = tokio::select! {
@@ -120,6 +131,20 @@ impl<'s> Run<'s> {
             batch = self.work.perform(host, &self.signals) => batch?,
         };
         self.session.state.resume(receipts)
+    }
+
+    fn settle(&mut self) {
+        let Some(permit) = self.permit.take() else { return };
+        let status = match self.result.as_ref() {
+            Some(Ok(_)) => RunStatus::Success,
+            Some(Err(Error::Cancelled { .. })) | None => RunStatus::Aborted,
+            Some(Err(_)) => RunStatus::Error,
+        };
+        permit.finish_run(
+            self.session.last_report(),
+            status,
+            self.session.resources.clock.as_ref(),
+        );
     }
 
     fn interrupt(&mut self, reason: String) {
@@ -140,5 +165,6 @@ impl Drop for Run<'_> {
         if self.active {
             self.interrupt("run dropped".into());
         }
+        self.settle();
     }
 }

@@ -1,21 +1,23 @@
 //! Each observer has a bounded, independent mailbox. A stalled consumer can
-//! lose whole spans but cannot block a run or prevent another sink receiving it.
+//! lose an event but cannot block a run or prevent another sink receiving it.
 use crate::{
     Clock, Error, Moment, Report,
     agent::clock::System,
     core::{
         leaf::identifier::random_draw,
-        observation::{RunStatus, run_observations},
+        observation::{EmbeddingSummary, RunStatus, RuntimeSpan},
+        run_engine::agent::RunInput,
     },
 };
 use std::sync::{
     Arc,
+    atomic::{AtomicU64, Ordering},
     mpsc::{Receiver, SyncSender, sync_channel},
 };
 
 pub use crate::core::observation::{Correlation, ObservationEvent, ObservationPhase};
 
-/// Receives completed spans in start/end order on an isolated worker.
+/// Receives start and terminal events in publication order on an isolated worker.
 /// Delivery is best effort. Return an error to reject an event without stopping the worker.
 pub trait Observer: Send + 'static {
     /// Process one privacy-filtered event.
@@ -31,10 +33,8 @@ where
     }
 }
 
-type Span = Arc<[ObservationEvent; 2]>;
-
 pub(super) struct Observers {
-    senders: Vec<SyncSender<Span>>,
+    senders: Vec<SyncSender<Arc<ObservationEvent>>>,
     clock: System,
 }
 
@@ -45,7 +45,7 @@ impl Observers {
         }
         let mut senders = Vec::with_capacity(observers.len());
         for observer in observers {
-            let (sender, receiver) = sync_channel::<Span>(64);
+            let (sender, receiver) = sync_channel::<Arc<ObservationEvent>>(64);
             std::thread::Builder::new()
                 .name("sdk-observer".into())
                 .spawn(move || listen(observer, receiver))
@@ -57,34 +57,65 @@ impl Observers {
             clock: System::default(),
         })))
     }
+}
+pub(super) struct Active {
+    observers: Arc<Observers>,
+    span: RuntimeSpan,
+    terminal_id: String,
+}
 
-    pub(super) fn sample(&self) -> Moment {
-        self.clock.now()
+impl Observers {
+    pub(super) fn run(self: &Arc<Self>, input: &RunInput, lost: &AtomicU64) -> Option<Active> {
+        self.open(RuntimeSpan::run(input), &input.started, lost)
     }
 
-    pub(super) fn publish(&self, report: &Report, status: RunStatus, start: &Moment) {
-        let Some(ids) = identities() else { return };
-        if let Some(events) = run_observations(report, status, [start, &self.clock.now()], ids) {
-            let span = Arc::new(events);
-            for sender in &self.senders {
-                let _ = sender.try_send(span.clone());
+    pub(super) fn embedding(self: &Arc<Self>, lost: &AtomicU64) -> Option<Active> {
+        let sample = self.clock.now();
+        let ids = [draw::<16>()?, draw::<16>()?, draw::<8>()?];
+        self.open(RuntimeSpan::embedding(ids, &sample), &sample, lost)
+    }
+
+    fn open(self: &Arc<Self>, span: RuntimeSpan, sample: &Moment, lost: &AtomicU64) -> Option<Active> {
+        let event = span.start(draw::<16>()?, sample)?;
+        let terminal_id = draw::<16>()?;
+        self.publish(event, lost);
+        Some(Active {
+            observers: self.clone(),
+            span,
+            terminal_id,
+        })
+    }
+
+    fn publish(&self, event: ObservationEvent, lost: &AtomicU64) {
+        let shared = Arc::new(event);
+        for sender in &self.senders {
+            if sender.try_send(shared.clone()).is_err() {
+                let _ = lost.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(1)));
             }
         }
     }
 }
 
-fn listen(mut observer: Box<dyn Observer>, receiver: Receiver<Span>) {
-    for span in receiver {
-        for event in span.iter() {
-            let _ = observer.observe(event);
+impl Active {
+    pub(super) fn run(self, clock: &dyn Clock, outcome: (RunStatus, Option<&Report>), lost: &AtomicU64) {
+        if let Some(event) = self.span.finish_run(self.terminal_id, &clock.now(), outcome) {
+            self.observers.publish(event, lost);
+        }
+    }
+
+    pub(super) fn embedding(self, outcome: (RunStatus, Option<EmbeddingSummary>), lost: &AtomicU64) {
+        let sample = self.observers.clock.now();
+        if let Some(event) = self.span.finish_embedding(self.terminal_id, &sample, outcome) {
+            self.observers.publish(event, lost);
         }
     }
 }
 
-fn identities() -> Option<[String; 3]> {
-    Some([draw::<8>()?, draw::<16>()?, draw::<16>()?])
+fn listen(mut observer: Box<dyn Observer>, receiver: Receiver<Arc<ObservationEvent>>) {
+    for event in receiver {
+        let _ = observer.observe(&event);
+    }
 }
-
 fn draw<const N: usize>() -> Option<String> {
     for attempt in 1..=u32::MAX {
         let mut bytes = [0; N];

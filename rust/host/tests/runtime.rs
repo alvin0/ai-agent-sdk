@@ -59,7 +59,7 @@ async fn shares_providers_and_adds_only_known_usage() -> Test {
         .embedding_provider("local", Vectors(embeddings.clone()))
         .build()?;
     for name in ["one", "two", "one"] {
-        let mut session = runtime.session(&agent(name)?)?;
+        let mut session = runtime.session(&agent(name)?).open()?;
         assert_eq!(session.run("message").await?.text, name);
         assert!(!session.history().is_empty());
         let handle = runtime.embedding_model("local", name)?;
@@ -85,7 +85,7 @@ fn rejects_duplicate_and_missing_routes() -> Test {
     assert!(matches!(builder.build(), Err(Error::Config { .. })));
     assert!(Runtime::builder().model_provider(" ", model).build().is_err());
     let runtime = Runtime::builder().build()?;
-    assert!(runtime.session(&agent("test")?).is_err());
+    assert!(runtime.session(&agent("test")?).open().is_err());
     assert!(runtime.embedding_model("local", "test").is_err());
     Ok(())
 }
@@ -117,7 +117,7 @@ async fn isolates_blocked_and_failing_observers_and_preserves_span_order() -> Te
             Err(Error::host("offline observer"))
         })
         .build()?;
-    let mut session = runtime.session(&agent("one")?)?;
+    let mut session = runtime.session(&agent("one")?).open()?;
     let response = session.run("private prompt").await?;
     let start = tokio::time::timeout(Duration::from_secs(2), received.recv())
         .await?
@@ -207,7 +207,7 @@ async fn deadline_aborts_a_tool_and_an_embedding_and_denies_later_calls() -> Tes
         })
         .embedding_provider("local", waiting)
         .build()?;
-    let mut session = runtime.session(&agent)?;
+    let mut session = runtime.session(&agent).open()?;
     let model = runtime.embedding_model("local", "m")?;
     let stop = async {
         tokio::join!(tool_ready.notified(), started.notified());
@@ -227,7 +227,7 @@ async fn deadline_aborts_a_tool_and_an_embedding_and_denies_later_calls() -> Tes
     let report = session.last_report().ok_or("missing report")?;
     assert_eq!(runtime.usage().total_tokens, report.usage.total_tokens);
     assert_eq!(runtime.usage().runs, 1);
-    assert!(runtime.session(&agent).is_err());
+    assert!(runtime.session(&agent).open().is_err());
     assert!(session.run("denied").await.is_err());
     assert_eq!(runtime.usage().runs, 1);
     Ok(())
@@ -251,7 +251,7 @@ async fn dropping_a_turn_publishes_one_report_and_releases_admission() -> Test {
             ])
         })
         .build()?;
-    let mut session = runtime.session(&agent)?;
+    let mut session = runtime.session(&agent).open()?;
     tokio::select! {
         result = session.run("test") => return Err(format!("premature settlement: {result:?}").into()),
         () = started.notified() => (),
@@ -299,7 +299,7 @@ async fn a_second_turn_on_the_same_session_counts_once() -> Test {
             ])
         })
         .build()?;
-    let mut session = runtime.session(&agent("chat")?)?;
+    let mut session = runtime.session(&agent("chat")?).open()?;
     let first = session.run("start").await?;
     let second = session.run("follow up").await?;
     assert_ne!(first.report.run_id, second.report.run_id);
@@ -318,7 +318,7 @@ async fn closing_releases_an_idle_observer_even_if_session_handles_survive() -> 
             Ok(())
         })
         .build()?;
-    let mut session = runtime.session(&agent("chat")?)?;
+    let mut session = runtime.session(&agent("chat")?).open()?;
     runtime.close(Duration::ZERO).await;
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await?,
@@ -339,8 +339,8 @@ async fn two_named_routes_select_distinct_providers() -> Test {
         })
         .build()?;
     let other = Agent::builder("second").model("other", "chat").build()?;
-    let mut a = runtime.session(&agent("first")?)?;
-    let mut b = runtime.clone().session(&other)?;
+    let mut a = runtime.session(&agent("first")?).open()?;
+    let mut b = runtime.clone().session(&other).open()?;
     let (first, second) = tokio::join!(a.run("q"), b.run("q"));
     assert_eq!(first?.text, "first");
     assert_eq!(second?.text, "second");
@@ -362,3 +362,6 @@ fn duplicate_embedding_routes_do_not_start_observer_workers() {
     assert!(matches!(result, Err(Error::Config { .. })));
     assert_eq!(receiver.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
+
+#[path = "runtime/observers.rs"]
+mod observers;

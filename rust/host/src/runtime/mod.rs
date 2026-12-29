@@ -3,12 +3,10 @@ mod gate;
 mod observer;
 mod provider;
 
-use crate::{
-    Agent, EmbeddingProvider, Error, Message, Model, Moment, Report, Response, Session, core::observation::RunStatus,
-};
-use gate::Gate;
+use crate::{Agent, EmbeddingProvider, Error, Model, SessionBuilder};
+pub(crate) use gate::{Gate, Permit};
 use observer::Observers;
-use provider::{Providers, SharedEmbedding, SharedModel};
+use provider::{Providers, SharedEmbedding};
 use std::{sync::Arc, time::Duration};
 
 pub use crate::core::composition::{CloseReport, RuntimeUsage};
@@ -18,7 +16,7 @@ pub use provider::RuntimeEmbedding;
 /// A set of reusable providers and observers. Routes are fixed at build time.
 #[derive(Default)]
 pub struct RuntimeBuilder {
-    models: Providers<SharedModel>,
+    models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
     observers: Vec<Box<dyn Observer>>,
     failure: Option<Error>,
@@ -27,7 +25,7 @@ pub struct RuntimeBuilder {
 impl RuntimeBuilder {
     /// Register a model provider for every agent using this route.
     pub fn model_provider(mut self, route: impl Into<String>, model: impl Model + 'static) -> Self {
-        if let Err(error) = self.models.register(route.into(), SharedModel(Arc::new(model))) {
+        if let Err(error) = self.models.register(route.into(), Arc::new(model)) {
             self.failure.get_or_insert(error);
         }
         self
@@ -41,7 +39,7 @@ impl RuntimeBuilder {
         self
     }
 
-    /// Add an independent, best-effort observer of completed run spans.
+    /// Add an independent, best-effort observer of span events.
     pub fn observer(mut self, observer: impl Observer) -> Self {
         self.observers.push(Box::new(observer));
         self
@@ -62,7 +60,7 @@ impl RuntimeBuilder {
 }
 
 struct Inner {
-    models: Providers<SharedModel>,
+    models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
     gate: Arc<Gate>,
 }
@@ -79,18 +77,17 @@ impl Runtime {
         RuntimeBuilder::default()
     }
 
-    /// Open an independent conversation on an existing route.
-    pub fn session(&self, agent: &Agent) -> Result<RuntimeSession, Error> {
-        self.inner.gate.check()?;
-        let route = agent.provider();
-        let mut builder = agent.session();
-        if let Some(provider) = self.inner.models.resolve(route) {
-            builder = builder.model_provider(route, provider.clone());
-        }
-        Ok(RuntimeSession {
-            inner: self.inner.clone(),
-            session: builder.open()?,
-        })
+    /// Configure a normal session with this runtime's provider and admission gate.
+    /// A session opened after the runtime has started closing is rejected.
+    pub fn session(&self, agent: &Agent) -> SessionBuilder {
+        let provider = self.inner.models.resolve(agent.provider()).cloned();
+        agent.session().managed(self.inner.gate.clone(), provider)
+    }
+
+    /// Number of events refused by full or disconnected observer mailboxes.
+    /// An event refused by two sinks counts twice.
+    pub fn lost_observations(&self) -> u64 {
+        self.inner.gate.lost()
     }
 
     /// Sum of the session reports received so far, including incomplete runs.
@@ -103,67 +100,5 @@ impl Runtime {
     /// still publish their terminal report after cancellation has been signalled.
     pub async fn close(&self, limit: Duration) -> CloseReport {
         self.inner.gate.close(limit).await
-    }
-}
-
-/// A conversation whose runs participate in the runtime's admission and usage.
-pub struct RuntimeSession {
-    inner: Arc<Inner>,
-    session: Session,
-}
-
-impl RuntimeSession {
-    /// Run one turn. Dropping the future releases admission and retains its report.
-    pub async fn run(&mut self, input: impl Into<String>) -> Result<Response, Error> {
-        let permit = self.inner.gate.acquire()?;
-        let mut invocation = Invocation {
-            previous: self.session.last_report().map(|report| report.run_id.clone()),
-            session: &mut self.session,
-            owner: &self.inner,
-            observed: permit.observers.as_ref().map(|sink| (sink.as_ref(), sink.sample())),
-            status: RunStatus::Aborted,
-        };
-        let result = invocation.session.run_with_cancel(input, permit.signal()).await;
-        invocation.status = match &result {
-            Ok(_) => RunStatus::Success,
-            Err(Error::Cancelled { .. }) => RunStatus::Aborted,
-            Err(_) => RunStatus::Error,
-        };
-        result
-    }
-
-    /// Borrow the committed messages between runs.
-    pub fn history(&self) -> &[Arc<Message>] {
-        self.session.history()
-    }
-
-    /// Last settled run, including failure and cancellation.
-    pub fn last_report(&self) -> Option<&Report> {
-        self.session.last_report()
-    }
-}
-
-// Session::run_with_cancel drops its Run first. A new interruption report
-// therefore participates in exactly the same aggregation as a successful run.
-struct Invocation<'a> {
-    previous: Option<String>,
-    session: &'a mut Session,
-    owner: &'a Inner,
-    observed: Option<(&'a Observers, Moment)>,
-    status: RunStatus,
-}
-
-impl Drop for Invocation<'_> {
-    fn drop(&mut self) {
-        let Some(report) = self.session.last_report() else {
-            return;
-        };
-        if self.previous.as_ref() == Some(&report.run_id) {
-            return;
-        }
-        self.owner.gate.record(report);
-        if let Some((sink, start)) = &self.observed {
-            sink.publish(report, self.status, start);
-        }
     }
 }

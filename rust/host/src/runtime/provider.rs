@@ -1,6 +1,6 @@
 use super::{Gate, Runtime};
 use crate::{
-    EmbeddingModel, EmbeddingProvider, Error, Model, ModelRequest, ModelStream, Purpose,
+    EmbeddingModel, EmbeddingProvider, Error, Purpose,
     core::composition::{RegistrationError, RouteMap},
     embedding::{
         BatchResult, CallOptions, Cancellation, Embedding, EmbeddingBatch, EmbeddingError, EmbeddingMany, ProviderError,
@@ -34,15 +34,6 @@ impl<T> Providers<T> {
 
     pub(super) fn resolve(&self, route: &str) -> Option<&T> {
         self.members.get(self.routes.slot(route)?)
-    }
-}
-
-#[derive(Clone)]
-pub(super) struct SharedModel(pub(super) Arc<dyn Model>);
-
-impl Model for SharedModel {
-    fn stream(&self, request: ModelRequest) -> ModelStream {
-        self.0.stream(request)
     }
 }
 
@@ -118,11 +109,14 @@ impl RuntimeEmbedding {
         texts: impl IntoIterator<Item = impl Into<Arc<str>>>,
         purpose: Purpose,
     ) -> Result<EmbeddingMany, EmbeddingError> {
-        let permit = self.gate.acquire().map_err(|_| cancelled())?;
+        let mut permit = self.gate.acquire().map_err(|_| cancelled())?;
+        permit.start_embedding();
         let options = CallOptions {
             cancel: permit.signal(),
             ..CallOptions::default()
         };
-        self.model.embed_with(texts, purpose, options).await
+        let result = self.model.embed_with(texts, purpose, options).await;
+        permit.finish_embedding(&result);
+        result
     }
 }

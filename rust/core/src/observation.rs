@@ -3,7 +3,7 @@ pub mod constants;
 pub(crate) mod error;
 mod error_host;
 mod event;
-pub use event::{Correlation, ObservationEvent, ObservationPhase, RunStatus, run_observations};
+pub use event::{Correlation, EmbeddingSummary, ObservationEvent, ObservationPhase, RunStatus, RuntimeSpan};
 pub(crate) mod local;
 mod privacy;
 mod span;

@@ -1,6 +1,15 @@
 //! No mutex guard or permit registration crosses a user callback.
-use super::{CloseReport, Observers, RuntimeUsage};
+use super::{CloseReport, Observers, RuntimeUsage, observer::Active};
 use crate::{Cancel, Error, Report, core::composition::Admission};
+use crate::{
+    Clock,
+    core::{
+        observation::{EmbeddingSummary, RunStatus},
+        run_engine::agent::RunInput,
+    },
+    embedding::{EmbeddingError, EmbeddingMany},
+};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
@@ -17,7 +26,9 @@ struct State {
     permits: HashMap<u64, Cancel>,
 }
 
-pub(super) struct Gate {
+/// Admission and completion shared by all resources of one runtime.
+pub(crate) struct Gate {
+    lost: AtomicU64,
     state: Mutex<State>,
     drained: Notify,
     closed: watch::Sender<Option<CloseReport>>,
@@ -26,6 +37,7 @@ pub(super) struct Gate {
 impl Gate {
     pub(super) fn new(observers: Option<Arc<Observers>>) -> Self {
         Self {
+            lost: AtomicU64::default(),
             state: Mutex::new(State {
                 observers,
                 ..State::default()
@@ -47,14 +59,21 @@ impl Gate {
         self.lock().usage.record(report);
     }
 
-    pub(super) fn check(&self) -> Result<(), Error> {
+    /// Count events refused by observers.
+    pub(super) fn lost(&self) -> u64 {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    /// Refuse creation of new resources after close.
+    pub(crate) fn check(&self) -> Result<(), Error> {
         if !self.lock().admission.accepting() {
             return Err(closed());
         }
         Ok(())
     }
 
-    pub(super) fn acquire(&self) -> Result<Permit<'_>, Error> {
+    /// Register an operation and its deadline signal.
+    pub(crate) fn acquire(self: &Arc<Self>) -> Result<Permit, Error> {
         let mut state = self.lock();
         let id = state.next.checked_add(1).ok_or_else(closed)?;
         if !state.admission.acquire() {
@@ -64,7 +83,9 @@ impl Gate {
         let cancel = Cancel::new();
         state.permits.insert(id, cancel.clone());
         Ok(Permit {
-            gate: self,
+            gate: self.clone(),
+            observed: None,
+            run_id: None,
             id,
             cancel,
             observers: state.observers.clone(),
@@ -127,21 +148,78 @@ fn closed() -> Error {
     }
 }
 
-pub(super) struct Permit<'a> {
-    gate: &'a Gate,
+/// A single admitted operation, released on every terminal path.
+pub(crate) struct Permit {
+    gate: Arc<Gate>,
     id: u64,
     cancel: Cancel,
-    pub(super) observers: Option<Arc<Observers>>,
+    observers: Option<Arc<Observers>>,
+    observed: Option<Active>,
+    run_id: Option<String>,
 }
 
-impl Permit<'_> {
-    pub(super) fn signal(&self) -> Cancel {
+impl Permit {
+    /// Return the cancellation token owned by this operation.
+    pub(crate) fn signal(&self) -> Cancel {
         self.cancel.clone()
+    }
+
+    /// Publish the opening event before invoking any model.
+    pub(crate) fn start_run(&mut self, input: &RunInput) {
+        self.run_id = Some(input.run_id.clone());
+        self.observed = self
+            .observers
+            .take()
+            .and_then(|sinks| sinks.run(input, &self.gate.lost));
+    }
+
+    /// Account for this operation once and publish the final event.
+    pub(crate) fn finish_run(mut self, report: Option<&Report>, status: RunStatus, clock: &dyn Clock) {
+        let current = report.filter(|report| self.run_id.as_ref() == Some(&report.run_id));
+        if let Some(report) = current {
+            self.gate.record(report);
+        }
+        if let Some(active) = self.observed.take() {
+            active.run(clock, (status, current), &self.gate.lost);
+        }
+    }
+
+    /// Publish the opening event before entering the embedding driver.
+    pub(super) fn start_embedding(&mut self) {
+        self.observed = self.observers.take().and_then(|sinks| sinks.embedding(&self.gate.lost));
+    }
+
+    /// Publish the sanitized result of the entire batch.
+    pub(super) fn finish_embedding(mut self, result: &Result<EmbeddingMany, EmbeddingError>) {
+        let Some(active) = self.observed.take() else { return };
+        let outcome = match result {
+            Ok(value) => {
+                let usage = &value.usage;
+                let tokens = usage.tokens.as_ref();
+                (
+                    RunStatus::Success,
+                    Some(EmbeddingSummary {
+                        input_tokens: tokens.and_then(|u| u.input_tokens),
+                        total_tokens: tokens.and_then(|u| u.total_tokens),
+                        provider_attempts: usage.provider_attempts,
+                        batches: usage.batches,
+                    }),
+                )
+            }
+            Err(EmbeddingError::Cancelled(_)) => (RunStatus::Aborted, None),
+            Err(_) => (RunStatus::Error, None),
+        };
+        active.embedding(outcome, &self.gate.lost);
     }
 }
 
-impl Drop for Permit<'_> {
+impl Drop for Permit {
     fn drop(&mut self) {
+        if self.run_id.is_none()
+            && let Some(active) = self.observed.take()
+        {
+            active.embedding((RunStatus::Aborted, None), &self.gate.lost);
+        }
         let wake = {
             let mut state = self.gate.lock();
             state.permits.remove(&self.id);
