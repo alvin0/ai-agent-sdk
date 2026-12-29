@@ -6,8 +6,9 @@ export { DeliveryDataError } from './data-error.ts'
 import { observationPacket } from '../../../internal/rust-host/plain.ts'
 import { deepFreeze } from '../../../primitives/freeze.ts'
 const host = { DeliveryDataError, observationPacket, deepFreeze }
+import { deliveryHost } from './terminal-host.ts'
 export function deliveryData<T>(operation: string, ...args: unknown[]): T {
-  return requireRustRuntime().coreJsGlue('terminalAccounting', [operation, host, ...args]) as T
+  return deliveryHost(operation, host, ...args) as T
 }
 export function count(value: unknown): number {
   return requireRustRuntime().coreJsGlue('terminalAccounting', ['count', host, value]) as number

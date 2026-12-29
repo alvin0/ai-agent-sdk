@@ -10,6 +10,7 @@ import { appendQuery } from '../common/request-path.ts'
 import { mergeRequestBody } from '../common/body-merge.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import { configuredConnection } from './installed.ts'
+import { configuredCodec, configuredClassifier } from './codec-host.ts'
 import { HttpCatalog, catalogHooks } from './catalog.ts'
 import { snapshotConfiguration } from './installed.ts'
 import type { HttpProviderOptions } from './http-options.ts'
@@ -58,10 +59,10 @@ class ConfiguredHttpAdapter<Dialect extends object> extends HttpModelAdapter {
     return configured('configuredBody', this, [request])
   }
   [adapterErrorCode](): HttpProviderOptions<Dialect>['errorCode'] {
-    return configured('configuredClassifier', this, [])
+    return configuredClassifier(hooks, this)
   }
   [adapterCodec](request: ProviderRequest): unknown {
-    return configured('configuredCodec', this, [request])
+    return configuredCodec(hooks, this, request)
   }
   protected override translate(events: AsyncIterable<SseEvent>, request: ProviderRequest): AsyncGenerator<ProviderProtocolChunk> {
     return configured('configuredTranslate', this, [events, request])

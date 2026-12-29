@@ -19,6 +19,14 @@ pub fn prepare_terminal(report: &Value, sources: &Value) -> Result<(Value, f64),
     Ok((record.ok_or(InvalidDeliveryData)?, bytes))
 }
 
+#[cfg(feature = "js-glue")]
+/// Validate a plain delivery summary with the same projection used for live descriptors.
+pub(crate) fn delivery_packet(text: &str) -> Option<String> {
+    let value = serde_json::from_str(text).ok()?;
+    let record = Projection(Json).delivery(&Some(value)).ok()??;
+    serde_json::to_string(&record).ok()
+}
+
 pub(crate) fn terminal_errors(
     errors: Vec<Value>,
     calls: Vec<Value>,

@@ -1,4 +1,4 @@
-use super::{Js, JsResult, Type, session::freeze};
+use super::{Js, JsResult, Type};
 use crate::accounting::terminal::{COVERAGE_KEYS, Data, Field, Projection};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -16,9 +16,10 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&operation);
     match operation.as_deref() {
         Some("terminal") => data.prepare(&hooks, &input, second()?),
-        Some("preparedBytes") => data.prepared_bytes(&hooks, input),
-        Some("isPrepared") => js.call_static(&prepared(js, &hooks)?, "has", &[input]),
-        Some("withDelivery") => data.with_delivery(&hooks, input, &second()?),
+        Some("deliveryPacket") => Ok(js
+            .text(&input)
+            .and_then(|text| crate::accounting::terminal::delivery_packet(&text))
+            .map_or_else(|| js.undefined(), |text| js.string(&text))),
         Some("modelCall") => projection.model_call(
             &input,
             [&second()?, &third()?],
@@ -31,15 +32,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("supportErrors") => data.support_errors(&input, &second()?, &third()?),
         _ => data.convert(operation.as_deref(), input, args),
     }
-}
-
-fn prepared<J: Js>(js: J, hooks: &J::Value) -> JsResult<J> {
-    let mut registry = js.get_static(hooks, "prepared")?;
-    if js.is_undefined(&registry) {
-        registry = js.new_instance("WeakMap", &[])?;
-        js.set(hooks, "prepared", &registry)?;
-    }
-    Ok(registry)
 }
 
 struct Delivery<J: Js> {
@@ -59,8 +51,7 @@ impl<J: Js> Delivery<J> {
                 Some(result) => result,
                 None => Projection(self).terminal(input, &sources)?,
             };
-            js.call_static(&prepared(js, hooks)?, "set", &[record.clone(), js.number(bytes)])?;
-            Ok(record)
+            js.array(&[record, js.number(bytes)])
         })
     }
 
@@ -86,30 +77,6 @@ impl<J: Js> Delivery<J> {
         };
         let value = js.parse(js.string(&record.to_string()))?;
         Ok(Some((js.call_static(hooks, "deepFreeze", &[value])?, bytes)))
-    }
-
-    fn prepared_bytes(&self, hooks: &J::Value, input: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let value = js.call_static(&prepared(js, hooks)?, "get", &[input])?;
-        if js.is_undefined(&value) {
-            Err(self.invalid())
-        } else {
-            Ok(value)
-        }
-    }
-
-    fn with_delivery(&self, hooks: &J::Value, record: J::Value, delivery: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let registered = js.call_static(&prepared(js, hooks)?, "has", std::slice::from_ref(&record))?;
-        if !js.truthy(&registered) {
-            return Err(self.invalid());
-        }
-        self.normalized(|| {
-            let result = js.object()?;
-            js.spread(&result, record)?;
-            js.set(&result, "delivery", &Projection(self).delivery(delivery)?)?;
-            freeze(js, result)
-        })
     }
 
     fn support_errors(&self, errors: &J::Value, calls: &J::Value, options: &J::Value) -> JsResult<J> {

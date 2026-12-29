@@ -4,7 +4,7 @@ mod date;
 mod exchange;
 pub use date::http_date_ms;
 #[cfg(feature = "js-glue")]
-pub(crate) use exchange::binding::Completion;
+pub(crate) use exchange::binding::{Completion, GenerationPlan};
 #[cfg(feature = "wire-responses")]
 mod model;
 #[cfg(feature = "wire-responses")]

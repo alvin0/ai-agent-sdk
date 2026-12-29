@@ -617,14 +617,14 @@ pub(in crate::facades) fn emit_composition_agent_session_value(module: &mut Modu
     link(
         module,
         false,
-        &[
-            Val("codeOf"),
-            Val("diagnosticCause"),
-            Val("runtimeFailure"),
-            Val("runtimeReport"),
-            Val("runtimeResult"),
-        ],
+        &[Val("codeOf"), Val("runtimeFailure")],
         "./session-results.ts",
+    );
+    link(
+        module,
+        false,
+        &[Val("connectRun"), Val("consumeRuntimeRun")],
+        "./session-connect.ts",
     );
     link(module, false, &[Val("runtimeHandle")], "./session-events.ts");
     link(
@@ -663,9 +663,8 @@ pub(in crate::facades) fn emit_composition_agent_session_value(module: &mut Modu
             Hook::Value("streamPendingRuntimeSession"),
             Hook::Value("isJsonValue"),
             Hook::Value("detachedFrozen"),
-            Hook::Value("diagnosticCause"),
-            Hook::Value("runtimeReport"),
-            Hook::Value("runtimeResult"),
+            Hook::Value("connectRun"),
+            Hook::Value("consumeRuntimeRun"),
             Hook::Value("runtimeHandle"),
             Hook::Value("codeOf"),
             Hook::Value("runtimeFailure"),

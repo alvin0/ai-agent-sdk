@@ -231,16 +231,6 @@ pub(super) fn window<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     Ok(js.undefined())
 }
 
-// Consumer admission is synchronous, but the rejection belongs to the
-// returned iterator's first pull, not the call to Symbol.asyncIterator.
-pub(super) fn consumer<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    if js.truthy(&js.get_static(args, "0")?) {
-        Ok(js.string("an agent run handle can only be iterated once"))
-    } else {
-        Ok(js.undefined())
-    }
-}
-
 pub(super) fn closing<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let queue = js.get_static(args, "1")?;
     if js.truthy(&js.get_static(args, "0")?) {
@@ -252,17 +242,6 @@ pub(super) fn closing<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     }
     js.call_static(&queue, "push", &[event])?;
     Ok(queue)
-}
-
-// The retained queue can outlive the underlying run. Drain any encoded
-// tail before the closing events. Return the original JS batch by identity.
-pub(super) fn tail<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let batch = js.get_static(args, "0")?;
-    let closing = js.get_static(args, "1")?;
-    if js.equal(&batch, &js.string("null")) && !js.is_undefined(&closing) {
-        return Ok(closing);
-    }
-    Ok(batch)
 }
 
 pub(super) fn drain<J: Js>(js: J, args: &J::Value) -> JsResult<J> {

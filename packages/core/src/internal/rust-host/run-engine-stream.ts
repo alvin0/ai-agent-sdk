@@ -30,7 +30,7 @@ export function streamDelivery(
 ) {
   const sources = waitsForSources ? deferred<readonly ToolSourceRunReference[]>() : undefined
   const state: Delivery = Object.assign({ controller, events, readable: true, disposed: false, published: undefined,
-    wake: undefined }, { sealing, readers, waitsForEnd, observed, windows, hold, iterate, unavailable,
+    wake: undefined }, { sealing, readers, waitsForEnd, observed, windows, hold,
     diagnosticErrorCode, terminalBatch: "null", opened: false, stopped: false, closing: undefined })
   const handoff = state.receipt = new HandoffReceipt(observed === true, sealing !== undefined)
   return {
@@ -82,6 +82,13 @@ export class HandoffReceipt {
 }
 
 interface Delivery {
+  sealing?: AbortController | undefined
+  observed?: boolean | undefined
+  waitsForEnd?: boolean | undefined
+  opened: boolean
+  closing: AgentRunEvent[] | undefined
+  terminalBatch: string
+  failure?: { reason: unknown }
   receipt?: HandoffReceipt
   controller: AbortController
   events: RunEventsHandle
@@ -113,14 +120,54 @@ function notify(state: Delivery, op: string, batch?: AgentRunEvent[], packet?: P
 
 function read(state: Delivery) {
   const slot = state.events.attached
-  if (slot && state.published !== undefined) {
+  if (state.published !== undefined) {
     const batch = state.published
     state.published = undefined
-    slot.drained = true
+    if (slot) slot.drained = true
     return batch
   }
-  if (slot && !state.disposed && !state.readable) return ""
-  return queue<string | AgentRunEvent[]>(state, "read")
+  if (state.disposed) return tail(state)
+  if (!state.readable) return ""
+  state.readable = false
+  const value = state.events.take()
+  return state.waitsForEnd && value === "null" ? "" : value
+}
+
+// Preserve the original batch identity. Already committed events precede closing events.
+function tail(state: Delivery) {
+  if (state.terminalBatch === "null" && state.closing !== undefined) {
+    const batch = state.closing
+    state.closing = undefined
+    return batch
+  }
+  const batch = state.terminalBatch
+  state.terminalBatch = "null"
+  return batch
+}
+
+function dispose(state: Delivery) {
+  if (state.disposed) return
+  try {
+    if (state.failure !== undefined) state.events.close(false)
+    state.terminalBatch = state.events.take() || "null"
+  } finally {
+    if (state.pendingEvent !== undefined) queue(state, "announce")
+    state.disposed = true
+    state.events.free?.()
+    if (!state.events.attached) readers.delete(state.events)
+    state.readable = true
+    const wake = state.wake
+    state.wake = undefined
+    wake?.()
+  }
+}
+
+function consumer(state: Delivery, result: Promise<AgentResponse>) {
+  const handoff = effectReceipt<Handoff | string>("streamHandoff", state.opened,
+    !state.observed && state.sealing !== undefined)
+  if (typeof handoff === "string") return unavailable(handoff)
+  state.opened = true
+  return iterate(state, result, handoff)
 }
 
 const unread = ({ published, buffered }: Delivery) => (published?.length ?? 0) + (buffered?.() ?? 0)
@@ -178,7 +225,7 @@ function expose(state: Delivery, fields: { runId: string; traceId: string; resul
     return effectReceipt<AgentResponse["report"]>("rejectedReport", error, AgentRunError)
   })
   Object.assign(owner, { report })
-  const finish = () => queue<void>(state, "settle")
+  const finish = () => dispose(state)
   const eventsSettled = result.then(finish, reason => {
     Object.assign(state, { failure: { reason } })
     finish()
@@ -190,7 +237,7 @@ function expose(state: Delivery, fields: { runId: string; traceId: string; resul
     ...fields, report, eventsSettled, toolSourceSnapshots,
     abort(reason?: unknown) { queue(state, "abort", owner, reason) },
     seal: () => queue<typeof report>(state, "seal", owner),
-    [Symbol.asyncIterator]() { return queue<AsyncIterator<AgentRunEvent>>(state, "iterator", result) },
+    [Symbol.asyncIterator]() { return consumer(state, result) },
   })
 }
 
@@ -212,9 +259,9 @@ function hold(state: Delivery, call: AgentRunEvent, turns?: number) {
 
 function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Handoff) {
   async function drain(cancel: boolean) {
-    queue(state, "drain", cancel)
+    if (cancel) queue(state, "stop")
     await result.catch(() => undefined)
-    queue(state, "done", cancel)
+    if (state.failure !== undefined) queue(state, "done", cancel)
   }
   function wait(resolve: () => void) {
     if (state.events.attached) state.wake = resolve

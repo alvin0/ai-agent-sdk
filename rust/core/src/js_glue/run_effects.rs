@@ -28,7 +28,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("releaseTurn") => turn_ports::release(js, args),
         Some("constructRegistry") => projection::registry(js, args),
         Some("observationStart") => observation::start(js, args),
-        Some("observationScope") => observation::scope(js, args),
         Some("turnEvents") => accounting::publish(js, args),
         Some("turnFailure") => accounting::fail(js, args),
         Some("section") => receipts::section(js, args),
@@ -40,7 +39,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("checkpointDiagnostic") => {
             super::tool_flow::diagnostic(js, &js.get_static(args, "1")?, &js.get_static(args, "2")?)
         }
-        Some("openObservation") => observation::open_run(js, args),
         Some("programContexts") => receipts::program(js, args),
         Some("beforeStep") => receipts::before_step(js, args),
         Some("missingArgument") => Err(js.error(
@@ -66,6 +64,7 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
             | "leadSchemas" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionImages"
             | "publication",
         ) => engine::start(js, args, key),
+        Some("streamHandoff") => stream::handoff(js, args),
         Some("streamQueue") => stream::queue(js, args),
         Some("rejectedReport") => stream::rejected(js, args),
         Some(key @ ("abortStream" | "sealStream" | "stopStream")) => stream::failure(js, args, key),

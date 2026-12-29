@@ -159,6 +159,16 @@ pub(crate) fn prepare(event: &Value, content: &str, resource: &Value) -> Option<
     general(event, content, resource)
 }
 
+/// Validate a pipeline record and compute its size once before deciding admission.
+pub(crate) fn capture(event: &Value, content: &str) -> Result<(Value, usize), Fault> {
+    if let Some(row) = super::privacy::projection::bus(event) {
+        return Ok(row);
+    }
+    let sanitized = sanitize(event, content, "sanitizeEvent")?;
+    let size = bytes(&sanitized);
+    Ok((sanitized, size))
+}
+
 fn general(event: &Value, content: &str, resource: &Value) -> Option<(Value, usize)> {
     let mut delivery = sanitize(event, content, "sanitizeDeliveryEvent").ok()?;
     let stable = delivery.get("stable") == Some(&Value::Bool(true));
@@ -200,6 +210,37 @@ mod tests {
                     text(prepare(&event, content, &resource)),
                     text(general(&event, content, &resource))
                 );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn flat_envelopes_match_sanitization_including_resource_order() -> Result<(), &'static str> {
+        let resource = json!({"runtimeId":"rt","sdkName":"ai-agent-sdk","runtime":"node","sdkVersion":"1",
+            "serviceVersion":"v","serviceName":"service"});
+        for data in [
+            json!({"provider":"local","size":5}),
+            json!({"error":{"code":500}}),
+            json!({"auth":"Bearer test"}),
+            json!({"content":"hello"}),
+            json!({"headers":{"authorization":"x"}}),
+        ] {
+            let event = json!({"schemaVersion":1,"eventId":"b123456789abcdef0123456789abcdef",
+                "sequence":1,"name":"sdk.model.call","phase":"start","occurredAt":"2026-05-01T11:00:00.000Z",
+                "monotonicMs":1.5,"priority":"critical","resource":resource,"correlation":{
+                "traceId":"b123456789abcdef0123456789abcdef","spanId":"0123456789abcdef",
+                "parentSpanId":null,"runId":"run-b"},"data":data});
+            if data.get("size").is_some() {
+                assert!(super::super::privacy::projection::bus(&event).is_some());
+            }
+            for content in ["none", "metadata", "redacted"] {
+                let full = sanitize(&event, content, "sanitizeEvent").map_err(|_| "full")?;
+                let (row, size) = capture(&event, content).map_err(|_| "packet")?;
+                assert_eq!((row.to_string(), size), (full.to_string(), bytes(&full)));
+                let local = prepare(&event, content, &resource).ok_or("local")?;
+                let slow = general(&event, content, &resource).ok_or("general")?;
+                assert_eq!((local.0.to_string(), local.1), (slow.0.to_string(), slow.1));
             }
         }
         Ok(())

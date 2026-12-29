@@ -68,10 +68,46 @@ fn check_resource(event: &Value, resource: &Value) -> Option<()> {
 }
 
 pub(in crate::observation) fn prepare(event: &Value, resource: &Value) -> Option<(Value, usize)> {
-    if !matches!(
-        event.get("name")?.as_str()?,
-        "sdk.embedding.batch" | "sdk.embedding.call"
-    ) || !super::super::local::canonical_date(event.get("occurredAt")?.as_str()?)
+    if event.is_object() && defer(event, resource) {
+        let mut output = event.clone();
+        output.as_object_mut()?.insert("resource".into(), resource.clone());
+        let size = bytes(&output);
+        return (size <= MAX_BYTES).then_some((output, size));
+    }
+    check_resource(event, resource)?;
+    flat(event, resource.clone())
+}
+
+// A bus admits a sanitized resource, while the local report retains the supplied resource.
+// Keep the same field order and omission of non-string optional names as State::resource.
+pub(in crate::observation) fn bus(event: &Value) -> Option<(Value, usize)> {
+    let resource = event.get("resource")?;
+    let version = resource.get("sdkVersion")?.as_str()?;
+    let runtime = resource.get("runtime")?;
+    if resource.get("sdkName")? != "ai-agent-sdk"
+        || version.is_empty()
+        || version.len() > MAX_STRING
+        || !matches!(runtime.as_str()?, "browser" | "edge" | "node" | "unknown")
+    {
+        return None;
+    }
+    let mut output = Map::with_capacity(5);
+    output.insert("sdkName".into(), "ai-agent-sdk".into());
+    output.insert("sdkVersion".into(), version.into());
+    for key in ["serviceName", "serviceVersion"] {
+        if let Some(text) = resource.get(key).and_then(Value::as_str) {
+            if text.len() > MAX_STRING {
+                return None;
+            }
+            output.insert(key.into(), text.into());
+        }
+    }
+    output.insert("runtime".into(), runtime.clone());
+    flat(event, Value::Object(output))
+}
+
+fn flat(event: &Value, resource: Value) -> Option<(Value, usize)> {
+    if !super::super::local::canonical_date(event.get("occurredAt")?.as_str()?)
         || event.get("schemaVersion")?.as_u64() != Some(1)
         || !valid_id(event.get("eventId")?, 32)
         || !delivery_correlation(event)
@@ -80,13 +116,13 @@ pub(in crate::observation) fn prepare(event: &Value, resource: &Value) -> Option
     {
         return None;
     }
-    check_resource(event, resource)?;
     discriminators(event.get("name")?, event.get("phase")?, event.get("priority")?).ok()?;
     clock(event.get("sequence")?, event.get("monotonicMs")?).ok()?;
     let mut output = Map::with_capacity(11);
     for key in ENVELOPE {
         output.insert(key.to_owned(), event.get(key)?.clone());
     }
+    output.insert("resource".into(), resource);
     let output = Value::Object(output);
     let size = bytes(&output);
     (size <= MAX_BYTES).then_some((output, size))

@@ -6,6 +6,8 @@ mod rows;
 
 use crate::accounting::MAX_SAFE_INTEGER;
 
+#[cfg(feature = "js-glue")]
+pub(crate) use format::delivery_packet;
 pub use format::{InvalidDeliveryData, prepare_terminal};
 pub(crate) use format::{safe_record_error, terminal_errors};
 

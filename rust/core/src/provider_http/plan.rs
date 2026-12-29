@@ -77,6 +77,12 @@ impl From<Facts> for Request {
     }
 }
 
+/// Typed binding input. No generic request tree is needed to decode an adapter plan.
+#[cfg(feature = "js-glue")]
+pub(super) fn generation(text: &str) -> serde_json::Result<Request> {
+    crate::js_json_utf16::from_host::<Facts>(text).map(Request::from)
+}
+
 /// Materialize the pipeline from bounded connection facts and host capabilities.
 pub(super) fn decode(mut input: Value) -> serde_json::Result<Request> {
     match input.as_object_mut().and_then(|fields| fields.remove("bridgeRequest")) {

@@ -121,10 +121,10 @@ impl Pipeline {
         if self.closing {
             return Ok(json!({"receipt":capture::rejected(field(event,"eventId"), "closed")}));
         }
-        let Ok(event) = local::sanitize(event, &self.content, "sanitizeEvent") else {
+        let Ok((event, size)) = local::capture(event, &self.content) else {
             return Ok(json!({"inspect":event}));
         };
-        let bytes = u32::try_from(local::bytes(&event)).map_err(|_| invalid())?;
+        let bytes = u32::try_from(size).map_err(|_| invalid())?;
         self.enqueue(event, &ids, (f64::from(bytes), false))
     }
 

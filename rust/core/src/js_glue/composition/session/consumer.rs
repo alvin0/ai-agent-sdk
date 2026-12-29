@@ -20,7 +20,7 @@ impl<J: Js> Consumer<'_, J> {
         scope.wait_result(Ok(result)).await
     }
 
-    pub(super) async fn consume(&self, scope: &Scope<J>) -> JsResult<J, ()> {
+    fn listen(&self, name: &str) -> JsResult<J> {
         let js = self.session.js;
         let plan = match self.mode.bounded() {
             Some(report) => js.record_static(&[
@@ -33,7 +33,15 @@ impl<J: Js> Consumer<'_, J> {
             None => js.undefined(),
         };
         let args = [self.handle.clone(), self.options.clone(), plan];
-        scope.wait_result(self.session.hook("consumeRunEvents", &args)).await?;
+        self.session.hook(name, &args)
+    }
+
+    pub(super) fn run(&self) -> JsResult<J> {
+        self.listen("consumeRuntimeRun")
+    }
+
+    pub(super) async fn consume(&self, scope: &Scope<J>) -> JsResult<J, ()> {
+        scope.wait_result(self.listen("consumeRunEvents")).await?;
         Ok(())
     }
 }

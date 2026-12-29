@@ -1,13 +1,19 @@
 //! Keep each attempt in a single closure. The host owns fetch, promises and byte buffers.
 
 use super::{Js, JsResult, errors, open};
-use crate::provider_http::call::{Completion, Exchange};
+use crate::provider_http::call::{Completion, Exchange, GenerationPlan};
 use std::cell::RefCell;
 
 pub(super) fn bind<J: Js>(js: J, input: J::Value) -> JsResult<J> {
     let facts = js.text(&input).unwrap_or_default();
-    let sync = open::operation::sync(js, Default::default());
-    let exchange = Exchange::capture(&facts, sync).map_err(|error| js.error("Error", &error.to_string()))?;
+    let plan = GenerationPlan::capture(&facts).map_err(|error| js.error("Error", &error.to_string()))?;
+    let reusable = js.boolean(plan.reusable());
+    let selected = js.parse(js.string(&serde_json::json!(open::host::SELECTED).to_string()))?;
+    let start = js.function(move |_| attempt(js, plan.start(open::operation::sync(js, Default::default()))))?;
+    js.record_static(&[("reusable", reusable), ("selected", selected), ("start", start)])
+}
+
+fn attempt<J: Js>(js: J, exchange: Exchange) -> JsResult<J> {
     let exchange = RefCell::new(exchange);
     js.function(move |[receipt, data, _]| {
         let input = js.text(&receipt).unwrap_or_default();
@@ -34,7 +40,7 @@ pub(super) fn response<J: Js>(js: J, [response, url, signal]: [J::Value; 3], hoo
     if js.truthy(&js.get_static(&signal, "aborted")?) || host_effects::redirect(js, &response, &url)? {
         return host_effects::rejected_response(js, &response, &js.get_static(hooks, "RedirectError")?, &signal);
     }
-    js.parse(js.string(&serde_json::json!(open::host::SELECTED).to_string()))
+    Ok(js.undefined())
 }
 
 pub(super) fn error<J: Js>(js: J, hooks: &J::Value, [input, resolved, _]: [J::Value; 3]) -> JsResult<J> {

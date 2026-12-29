@@ -18,6 +18,7 @@ type Connection = {
 }
 type Wire = { encoded?: string }
 type Config = {
+  adapter: object
   connection: Connection
   provider: string
   model: string
@@ -81,15 +82,37 @@ function attempts(config: Config) {
   return { start, end }
 }
 
+type Address = { url: string; origin: string }
+type Route = {
+  base: string; path: string; allow: boolean; address: Address; ctor: unknown; join: Config['endpoint']
+}
+const routes = new WeakMap<object, Route>()
+
+function address(config: Config, base: string, path: string, allow: boolean) {
+  const ctor: unknown = Object.getOwnPropertyDescriptor(globalThis, 'URL')?.value
+  const previous = routes.get(config.adapter)
+  if (previous && previous.base === base && previous.path === path && previous.allow === allow
+    && previous.join === config.endpoint && previous.ctor === ctor) return previous.address
+  const url = config.endpoint(base, path, allow)
+  const address = { url: url.href, origin: url.origin }
+  rememberRoute(config.adapter, { base, path, allow, address, ctor, join: config.endpoint })
+  return address
+}
+
+function rememberRoute(adapter: object, route: Route) {
+  const { ctor, base, path, allow } = route
+  if (typeof ctor === 'function' && typeof base === 'string' && typeof path === 'string'
+    && typeof allow === 'boolean' && !/[?#]/u.test(route.address.url)) routes.set(adapter, route)
+}
+
 function endpoint(config: Config) {
   const { connection } = config
-  const url = config.endpoint(connection.baseUrl, config.path, connection.allowInsecureHttp ?? false)
-  const result = { url: url.href, origin: url.origin }
+  const result = address(config, connection.baseUrl, config.path, connection.allowInsecureHttp ?? false)
   if (!config.redactQueryUrl) return result
   return { ...result, logUrl: config.redactQueryUrl(result.url, connection.sensitiveQueryParamNames) }
 }
 
-function http(bridge: Bridge, config: Config, teardown: AbortController) {
+function http(bridge: Bridge, config: Config, teardown: AbortController, names: readonly string[]) {
   const connection = config.connection
   const { start, end } = attempts(config)
   let encoded: string | undefined
@@ -101,7 +124,7 @@ function http(bridge: Bridge, config: Config, teardown: AbortController) {
       method: work.method, headers: connection.headers, redirect: 'manual', signal: fuse(signal),
       ...(encoded === undefined ? {} : { body: encoded }),
     })
-    const names = bridge('exchangeHead', [response, work.url, signal], { RedirectError }) as string[]
+    bridge('exchangeHead', [response, work.url, signal], { RedirectError })
     const status = response.status
     const headers = captureHttpHeaders(response.headers, names)
     const stream = response.body
@@ -252,6 +275,19 @@ function cancel(controllers: Map<number, AbortController>, id: number, reason?: 
   controller?.abort(reason)
 }
 
+type Plan = { reusable: boolean; start(): Advance; selected: readonly string[] }
+const plans = new WeakMap<object, { packet: string; bridge: Bridge; plan: Plan }>()
+
+// Capture the options on every request, including callbacks which can change
+// the wire policy. Only an identical packet can reuse a validated Rust plan.
+function prepare(adapter: object, bridge: Bridge, hooks: object, packet: string) {
+  const last = plans.get(adapter)
+  if (last?.bridge === bridge && last.packet === packet) return last.plan
+  const plan = bridge('generationExchange', [packet], hooks) as Plan
+  if (plan.reusable) plans.set(adapter, { packet, bridge, plan })
+  return plan
+}
+
 /** Bind the captured codec, endpoint and hooks to an exchange for this physical attempt. */
 export function openExchange(bridge: Bridge, hooks: object, config: Config, pipeline: object) {
   const { displayName: label, provider, model, connection, context, errorCode, transportLimits } = config
@@ -266,8 +302,9 @@ export function openExchange(bridge: Bridge, hooks: object, config: Config, pipe
     pipeline, transportLimits, admission: context?.startProviderAttempt !== undefined,
     errorCode: errorCode !== undefined,
     logRequest: config.logRequest !== undefined }
-  const advance = bridge('generationExchange', [stringify({ bridgeRequest: facts })], hooks) as Advance
-  const source = stream({ advance, network: http(bridge, config, teardown), faults: errors(bridge, hooks),
-    teardown, label, signal })
+  const plan = prepare(config.adapter, bridge, hooks, stringify(facts))
+  const advance = plan.start()
+  const network = http(bridge, config, teardown, plan.selected)
+  const source = stream({ advance, network, faults: errors(bridge, hooks), teardown, label, signal })
   return { source, signal, teardown, label }
 }

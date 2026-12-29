@@ -31,5 +31,16 @@ async function deliverRun(host: never) {
 /** Open the run observation synchronously before exposing the public stream handle. */
 export function openRunObservation(session: SessionRunPort, input: SessionStart, effects: RunEffects): [
   SessionStart["reportTraceId"], Publication] {
-  return effectReceipt("openObservation", session, input, effects, nextSessionCommand)
+  const Pending = Promise
+  let packet = session.start(input)
+  if (packet instanceof Pending) throw new Error("An observed session must open synchronously")
+  while (packet.observationOpening === true) {
+    const command = nextSessionCommand(packet, effects)
+    if (command instanceof Pending || command.kind !== "resume") {
+      throw new Error("The run observation cannot wait during stream admission")
+    }
+    packet = session.resume(command.input)
+    if (packet instanceof Pending) throw new Error("An observed session must admit its receipt synchronously")
+  }
+  return [packet.observationTraceId ?? packet.rootCorrelation?.traceId ?? input.reportTraceId, packet]
 }

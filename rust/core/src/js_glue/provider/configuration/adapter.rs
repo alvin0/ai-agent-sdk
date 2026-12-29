@@ -86,11 +86,9 @@ impl<J: Js> Adapter<'_, J> {
                     Ok(code)
                 }
             }
-            "configuredClassifier" => self.classifier(),
             "configuredPath" => self.path(&first),
             "configuredBody" => self.body(&first),
             "configuredEncodedBody" => self.encoded_body(&first),
-            "configuredCodec" => self.codec(first),
             "configuredTranslate" => js.call(
                 &js.get_static(&self.options, "protocol")?,
                 "translate",
@@ -247,56 +245,6 @@ impl<J: Js> Adapter<'_, J> {
             js.define(&host, "catalogHooks", &js.get_static(self.hooks, "catalogHooks")?)?;
         }
         js.call_static(self.hooks, "configuredConnection", &[host, provider, input])
-    }
-
-    fn classifier(&self) -> JsResult<J> {
-        let js = self.js;
-        let options = self.options.clone();
-        let classify = js.get_static(&options, "errorCode")?;
-        if js.is_undefined(&classify) {
-            return Ok(classify);
-        }
-        js.function(move |[status, detail, _]| js.invoke(&classify, &options, &[status, detail]))
-    }
-
-    fn codec(&self, request: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let translate = js.get_static(&self.receiver, "translate")?;
-        let prototype = js.get_static(self.hooks, "configuredPrototype")?;
-        if !js.equal(&translate, &js.get_static(&prototype, "translate")?) {
-            return Ok(js.undefined());
-        }
-        let translate = js.get(&js.get_static(&self.options, "protocol")?, "translate")?;
-        let marker = super::super::http_surface::marker_of(js, &translate, self.hooks)?;
-        let codec = if js.type_of(&marker) == Type::Function {
-            js.invoke(&marker, &js.undefined(), &[request.clone(), self.dialect.clone()])?
-        } else {
-            marker
-        };
-        if js.is_undefined(&codec) {
-            return Ok(codec);
-        }
-        let dialect = js.get_static(&codec, "dialect")?;
-        let options = js.get_static(&request, "options")?;
-        js.record_static(&[
-            ("id", js.get_static(&codec, "id")?),
-            (
-                "dialect",
-                if js.nullish(&dialect) {
-                    self.dialect.clone()
-                } else {
-                    dialect
-                },
-            ),
-            (
-                "options",
-                js.record_static(&[
-                    ("outputFormat", js.get_static(&options, "outputFormat")?),
-                    ("tools", js.get_static(&options, "tools")?),
-                    ("thinkTags", js.get_static(&codec, "thinkTags")?),
-                ])?,
-            ),
-        ])
     }
 }
 

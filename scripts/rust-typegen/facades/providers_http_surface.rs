@@ -773,6 +773,12 @@ pub(super) fn http_provider(module: &mut Module) {
     link(
         module,
         false,
+        &[Value("configuredCodec"), Value("configuredClassifier")],
+        "./codec-host.ts",
+    );
+    link(
+        module,
+        false,
         &[Value("HttpCatalog"), Value("catalogHooks")],
         "./catalog.ts",
     );
@@ -930,7 +936,7 @@ pub(super) fn http_provider(module: &mut Module) {
                 "",
                 "[adapterErrorCode]",
                 Signature::new(vec![], named("HttpProviderOptions<Dialect>['errorCode']")),
-                "return configured('configuredClassifier', this, [{args}])",
+                "return configuredClassifier(hooks, this)",
             ),
             method(
                 "",
@@ -939,7 +945,7 @@ pub(super) fn http_provider(module: &mut Module) {
                     vec![Parameter::required("request", named("ProviderRequest"))],
                     named("unknown"),
                 ),
-                "return configured('configuredCodec', this, [{args}])",
+                "return configuredCodec(hooks, this, {args})",
             ),
             method(
                 "protected override ",

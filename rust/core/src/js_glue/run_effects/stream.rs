@@ -45,9 +45,7 @@ pub(super) fn queue<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
     let events = j.get_static(&state, "events")?;
     let q = Queue { j, state, events };
     match j.text(&operation).as_deref() {
-        Some("read") => q.read(),
         Some("interrupted") => q.interrupted(args),
-        Some("settle") => q.settle(!j.is_undefined(&q.get("failure")?)),
         Some("stop") => q.stop(args),
         Some("wait") => {
             if !j.truthy(&j.get_static(&q.events, "attached")?) {
@@ -146,51 +144,18 @@ impl<J: Js> Queue<J> {
         j.call_static(&self.events, "close", &[j.boolean(true)])?;
         self.notify(j.undefined())
     }
-    fn settle(&self, failed: bool) -> JsResult<J> {
-        let j = self.j;
-        if j.truthy(&self.get("disposed")?) {
-            return Ok(j.undefined());
-        }
-        let result = (|| {
-            if failed {
-                j.call_static(&self.events, "close", &[j.boolean(false)])?;
-            }
-            let tail = j.call_static(&self.events, "take", &[])?;
-            self.set("terminalBatch", &if j.truthy(&tail) { tail } else { j.string("null") })
-        })();
-        self.announce()?;
-        self.set("disposed", &j.boolean(true))?;
-        j.opt_call_labeled(&self.events, ("free", "events.free"), &[])?;
-        self.notify(j.undefined())?;
-        result?;
-        Ok(j.undefined())
+}
+/// The runtime forwards events through another iterator, changing the delay before a pull.
+pub(super) fn handoff<J: Js>(j: J, args: &J::Value) -> JsResult<J> {
+    let [opened, runtime] = j.read_slots(args, ["1", "2"])?;
+    if j.truthy(&opened) {
+        return Ok(j.string("an agent run handle can only be iterated once"));
     }
-    fn read(&self) -> JsResult<J> {
-        let j = self.j;
-        let batch = self.get("published")?;
-        if !j.is_undefined(&batch) {
-            self.set("published", &j.undefined())?;
-            self.drained(true)?;
-            return Ok(batch);
-        }
-        if !j.truthy(&self.get("disposed")?) {
-            if !j.truthy(&self.get("readable")?) {
-                return Ok(j.string(""));
-            }
-            self.set("readable", &j.boolean(false))?;
-            let value = j.call_static(&self.events, "take", &[])?;
-            if j.truthy(&self.get("waitsForEnd")?) && j.equal(&value, &j.string("null")) {
-                return Ok(j.string(""));
-            }
-            return Ok(value);
-        }
-        let batch =
-            crate::js_glue::event_buffer::tail(j, &j.array(&[self.get("terminalBatch")?, self.get("closing")?])?)?;
-        if j.type_of(&batch) == super::Type::String {
-            self.set("terminalBatch", &j.string("null"))?;
-        } else {
-            self.set("closing", &j.undefined())?;
-        }
-        Ok(batch)
-    }
+    let (opening, reading) = crate::run_engine::abort_moment::delivery_turns(j.truthy(&runtime));
+    j.record_static(&[
+        ("start", j.string("step-start")),
+        ("opening", j.number(opening)),
+        ("delta", j.string("text-delta")),
+        ("reading", j.number(reading)),
+    ])
 }

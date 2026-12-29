@@ -8,13 +8,6 @@ impl<J: Js> Queue<J> {
         match op {
             Some("abort") => self.abort(&input, args),
             Some("seal") => self.seal(&input, args),
-            Some("iterator") => self.iterator(input),
-            Some("drain") => {
-                if j.truthy(&input) {
-                    self.stop(args)?;
-                }
-                Ok(j.undefined())
-            }
             Some("done") => self.done(input),
             Some("window") => self.window(args, &input),
             Some("publish") => {
@@ -93,29 +86,5 @@ impl<J: Js> Queue<J> {
             j.call_static(&self.get("controller")?, "abort", &[error])?;
         }
         j.get_static(owner, "report")
-    }
-
-    fn iterator(&self, result: J::Value) -> JsResult<J> {
-        let j = self.j;
-        let message = event_buffer::consumer(j, &j.array(&[self.get("opened")?])?)?;
-        if !j.is_undefined(&message) {
-            return j.invoke(&self.get("unavailable")?, &j.undefined(), &[message]);
-        }
-        self.set("opened", &j.boolean(true))?;
-        // The runtime forwards these events through one more async iterator.
-        let direct = j.is_undefined(&self.get("sealing")?);
-        let observed = j.truthy(&self.get("observed")?);
-        let (opening, reading) = crate::run_engine::abort_moment::delivery_turns(!observed && !direct);
-        let handoff = j.record_static(&[
-            ("start", j.string("step-start")),
-            ("opening", j.number(opening)),
-            ("delta", j.string("text-delta")),
-            ("reading", j.number(reading)),
-        ])?;
-        j.invoke(
-            &self.get("iterate")?,
-            &j.undefined(),
-            &[self.state.clone(), result, handoff],
-        )
     }
 }

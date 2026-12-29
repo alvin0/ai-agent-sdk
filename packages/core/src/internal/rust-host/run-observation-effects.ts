@@ -150,9 +150,21 @@ export function runObservationEffects(port: ObservationPort, spans = new Map<num
 }
 
 export function observationScope(nextSequence: number, origin: number) {
-  return effectReceipt<{ scope: { nextSequence(): number; monotonicMs(): number }; close(): number }>(
-    "observationScope", nextSequence, origin,
-  )
+  let value = nextSequence
+  let closed = false
+  const scope = Object.freeze({
+    nextSequence() {
+      if (closed) throw new RangeError("observation sequence is closed")
+      if (!Number.isSafeInteger(value)) throw new RangeError("observation sequence exhausted")
+      return value++
+    },
+    monotonicMs() {
+      const now = performance.now()
+      const elapsed = typeof now === "number" && typeof origin === "number" ? now - origin : NaN
+      return elapsed < 0 ? 0 : elapsed
+    },
+  })
+  return { scope, close() { closed = true; return value } }
 }
 
 type Physical = Span & { capture(event: ObservationFields): void }

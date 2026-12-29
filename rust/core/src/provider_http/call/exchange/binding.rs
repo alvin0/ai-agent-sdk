@@ -108,13 +108,29 @@ pub(crate) enum Completion {
     },
 }
 
-impl Exchange {
-    /// Start one previously admitted binding request. Each attempt retains its own encoded body in the host.
-    pub(crate) fn capture(text: &str, sync: SyncEffects) -> serde_json::Result<Self> {
-        let request = plan::decode(crate::js_json_utf16::from_host(text)?)?;
-        Ok(ProviderCall::bound(request, None).start(sync))
+/// A validated plan can be used concurrently. Mutable stream state belongs to the attempt.
+pub(crate) struct GenerationPlan(std::rc::Rc<crate::provider_http::Request>);
+
+impl GenerationPlan {
+    /// Validate the complete current snapshot, including limits and codec settings.
+    pub(crate) fn capture(text: &str) -> serde_json::Result<Self> {
+        Ok(Self(plan::generation(text)?.into()))
     }
 
+    /// Retain neither request logging material nor tool or output schemas.
+    pub(crate) fn reusable(&self) -> bool {
+        !self.0.log_request
+            && self.0.headers.iter().all(|(_, value)| value.is_empty())
+            && self.0.codec.as_ref().is_some_and(|codec| codec.reusable())
+    }
+
+    /// Create an independent decoder and request deadline for this physical attempt.
+    pub(crate) fn start(&self, sync: SyncEffects) -> Exchange {
+        ProviderCall::bound(self.0.clone(), None).start(sync)
+    }
+}
+
+impl Exchange {
     /// Settle one action, then publish all work made ready by the same poll.
     pub(crate) fn advance(
         &mut self,

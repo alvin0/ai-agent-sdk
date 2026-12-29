@@ -168,7 +168,7 @@ class GenerationStream {
     if (route === 'exchange') {
       const transportLimits = resolveTransportLimits(request.connection)
       const logs = logHooks(adapter, options, data, { logging, logResponse })
-      Object.assign(config, { endpoint: endpointUrl, transportLimits, ...logs })
+      Object.assign(config, { adapter, endpoint: endpointUrl, transportLimits, ...logs })
       return api.exchange(bridgeHooks, config, pipeline)
     }
     if (direct(logging, translator, logResponse)) {

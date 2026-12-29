@@ -85,14 +85,16 @@ pub(super) fn delivery_data(module: &mut Module) {
     module.line("const host = { DeliveryDataError, observationPacket, deepFreeze }");
     let value = &[("value", "unknown")];
     let scalar = |name, result| terminal(name, value, result, name);
+    link(module, false, &[Value("deliveryHost")], "./terminal-host.ts");
     let generic = Surface::new(
         "deliveryData",
         &[("operation", "string"), ("...args", "unknown[]")],
         "T",
         "",
     )
-    .bridge("requireRustRuntime", "coreJsGlue")
-    .operation("terminalAccounting")
+    .bridge("", "deliveryHost")
+    .operation("")
+    .flat()
     .layout(&[Slot::Raw("operation"), Slot::Raw("host"), Slot::Raw("...args")], None)
     .generic();
     surfaces(

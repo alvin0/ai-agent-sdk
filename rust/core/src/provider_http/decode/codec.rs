@@ -37,6 +37,16 @@ impl Codec {
         Self { id, options }
     }
 
+    /// Per-call schema and tool data must not extend their lifetime to that of the adapter.
+    #[cfg(feature = "js-glue")]
+    pub(in crate::provider_http) fn reusable(&self) -> bool {
+        self.options.get("outputFormat").is_none()
+            && self
+                .options
+                .get("tools")
+                .is_none_or(|tools| tools.as_array().is_some_and(Vec::is_empty))
+    }
+
     pub(super) fn translator(&self, request: &Request) -> Result<Translator, Value> {
         let _ = &self.options;
         let name = &request.display_name;

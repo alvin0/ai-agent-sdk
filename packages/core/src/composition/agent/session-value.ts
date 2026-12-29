@@ -15,7 +15,8 @@ import { finalizeRuntimeRunReport } from '../observation/final-report.ts'
 import type { BoundRuntimeAgentDefinition } from './definition.ts'
 import { captureInvocationOptions } from './options.ts'
 import { createConfiguredSession, type RuntimeSessionContext } from './session-config.ts'
-import { codeOf, diagnosticCause, runtimeFailure, runtimeReport, runtimeResult } from './session-results.ts'
+import { codeOf, runtimeFailure } from './session-results.ts'
+import { connectRun, consumeRuntimeRun } from './session-connect.ts'
 import { runtimeHandle } from './session-events.ts'
 import type { RuntimeAgentSession, RuntimeAgentSessionOptions } from './types.ts'
 import type { TeamSessionPort } from '../../agent/team/contracts.ts'
@@ -31,9 +32,8 @@ const hooks = {
   streamPendingRuntimeSession,
   isJsonValue,
   detachedFrozen,
-  diagnosticCause,
-  runtimeReport,
-  runtimeResult,
+  connectRun,
+  consumeRuntimeRun,
   runtimeHandle,
   codeOf,
   runtimeFailure,

@@ -3,8 +3,8 @@ use super::{
     consumer::{Consumer, Observation},
     default_record, model_overlay,
 };
-use crate::js_glue::{callback::bind_callback, promise::promise, session::bound};
-use std::{cell::RefCell, rc::Rc};
+use crate::js_glue::{callback::bind_callback, promise::promise};
+use std::rc::Rc;
 
 struct Started<J: Js> {
     legacy: J::Value,
@@ -159,76 +159,25 @@ impl<J: Js> Session<J> {
         output: J::Value,
     ) -> JsResult<J, Started<J>> {
         let js = self.js;
-        let signal = js.get(&lease, "signal")?;
-        let abort = self.abort_listener(&legacy, &signal)?;
-        let sealed = js.get(&lease, "whenSealed")?;
-        let sealing = js.call(&sealed, "then", &[bound(js, &legacy, "seal", &[])?])?;
-        let ignore = js.function(move |_| Ok(js.undefined()))?;
-        js.call(&sealing, "catch", std::slice::from_ref(&ignore))?;
-        let report = self.hook(
-            "runtimeReport",
-            &[
-                self.host.clone(),
-                js.get(&legacy, "report")?,
-                js.get(&legacy, "toolSourceSnapshots")?,
-                signal.clone(),
-            ],
-        )?;
-        let output = bind_callback(js, &output, move |[output, _, _]| js.get(&output, "value"))?;
-        let internal_result = self.hook("runtimeResult", &[js.get(&legacy, "result")?, report.clone(), output])?;
-        let promise_class = js.global_value("Promise")?;
-        let events = js.call(
-            &promise_class,
-            "race",
-            &[js.array(&[js.get(&legacy, "eventsSettled")?, sealed])?],
-        )?;
-        let pending = js.call(
-            &promise_class,
-            "allSettled",
-            &[js.array(&[events, internal_result.clone(), report.clone()])?],
-        )?;
-        let active = RefCell::new(Some((Rc::clone(self), operation, lease, signal, abort)));
-        let release = js.function(move |_| {
-            let Some((state, operation, lease, signal, abort)) = active.take() else {
-                return Ok(js.undefined());
-            };
-            js.unlisten(&signal, &abort)?;
-            js.call(&lease, "settle", &[])?;
+        let state = Rc::clone(self);
+        let finish = bind_callback(js, &operation, move |[operation, _, _]| {
             state.finish(&operation)?;
             Ok(js.undefined())
         })?;
-        // The final usage event belongs to the lease until the runtime iterator returns it.
-        let mut delivered = pending;
-        for _ in 0..crate::run_engine::abort_moment::RUNTIME_DELIVERY {
-            delivered = js.call_static(&delivered, "then", &[])?;
-        }
-        let released = js.call_static(&delivered, "then", &[release])?;
-        let value = bind_callback(js, &internal_result, |[result, _, _]| Ok(result))?;
-        let result = js.call(&released, "then", &[value])?;
-        js.call(&result, "catch", std::slice::from_ref(&ignore))?;
-        js.call(&report, "catch", &[ignore])?;
-        Ok(Started { legacy, report, result })
-    }
-
-    fn abort_listener(&self, legacy: &J::Value, signal: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let abort = bound(js, legacy, "abort", &[])?;
-        let captures = js.record_static(&[
-            ("signal", signal.clone()),
-            ("diagnostic", js.get_object_static(&self.hooks, "diagnosticCause")?),
-            ("abort", abort),
+        let facts = js.record_static(&[
+            ("host", self.host.clone()),
+            ("lease", lease),
+            ("legacy", legacy.clone()),
+            ("output", output),
+            (
+                "turns",
+                js.number(f64::from(crate::run_engine::abort_moment::RUNTIME_DELIVERY)),
+            ),
+            ("finish", finish),
         ])?;
-        let callback = bind_callback(js, &captures, move |[captures, _, _]| {
-            let reason = js.get(&js.get(&captures, "signal")?, "reason")?;
-            let diagnostic = js.get(&captures, "diagnostic")?;
-            let cause = js.invoke(&diagnostic, &js.undefined(), &[reason])?;
-            js.invoke(&js.get(&captures, "abort")?, &js.undefined(), &[cause])
-        })?;
-        js.listen(signal, &callback)?;
-        if self.aborted(signal)? {
-            js.invoke(&callback, &js.undefined(), &[])?;
-        }
-        Ok(callback)
+        let attached = self.hook("connectRun", &[facts])?;
+        let [report, result] = js.read_slots(&attached, ["report", "result"])?;
+        Ok(Started { legacy, report, result })
     }
 
     fn handle(&self, started: Started<J>, options: &J::Value) -> JsResult<J> {
@@ -245,35 +194,23 @@ impl<J: Js> Session<J> {
     }
 
     pub(super) fn run(self: &Rc<Self>, session: J::Value, input: J::Value, raw: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let state = Rc::clone(self);
-        promise(js, |scope| async move {
-            state.assert_open()?;
-            let options = state.capture(raw)?;
-            let silent = js.is_undefined(&js.get(&options, "onEvent")?);
-            let handle = state.open_stream(session, input, (options.clone(), silent))?;
-            let observed = Consumer {
-                session: &state,
+        let start = || {
+            self.assert_open()?;
+            let options = self.capture(raw)?;
+            let silent = self.js.is_undefined(&self.js.get(&options, "onEvent")?);
+            let handle = self.open_stream(session, input, (options.clone(), silent))?;
+            Consumer {
+                session: self,
                 handle: &handle,
                 options: &options,
                 mode: Observation::Run,
             }
-            .consume(&scope)
-            .await;
-            state.reject_observer_failure(observed)?;
-            scope.wait_result(js.get(&handle, "result")).await
-        })
-    }
-
-    fn reject_observer_failure(&self, result: JsResult<J, ()>) -> JsResult<J, ()> {
-        let Err(error) = result else { return Ok(()) };
-        let js = self.js;
-        let error = js.caught(error)?;
-        let code = self.hook("codeOf", std::slice::from_ref(&error))?;
-        if js.equal(&code, &js.string(Observation::FAILURE)) {
-            return Err(js.throw(error));
+            .run()
+        };
+        match start() {
+            Ok(pending) => Ok(pending),
+            Err(error) => crate::js_glue::promise::adopt(self.js, || Err(error)),
         }
-        Ok(())
     }
 
     pub(super) fn run_pending(self: &Rc<Self>, session: J::Value, raw: J::Value) -> JsResult<J> {
