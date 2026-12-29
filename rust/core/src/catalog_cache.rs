@@ -9,14 +9,20 @@ enum LastGood {
     Expires(f64),
 }
 
-/// Decisions refer to the host's existing immutable snapshots.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum CacheAction {
-    Refresh,
-    Good,
-    Latest,
+mod actions;
+
+macro_rules! declare_actions {
+    ($($name:ident = $tag:literal),*) => {
+        /// Decisions refer to the host's existing immutable snapshots.
+        #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+        #[repr(u32)]
+        pub enum CacheAction {
+            $($name = $tag,)*
+        }
+    };
 }
+
+actions::catalog_actions!(declare_actions);
 
 #[derive(Debug)]
 pub struct CatalogCache {

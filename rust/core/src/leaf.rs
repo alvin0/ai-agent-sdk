@@ -45,6 +45,7 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         "integrationStart" | "integrationAttempt" | "integrationFinish" | "integrationCode" | "integrationScope" => {
             integration::dispatch(operation, input, host)
         }
+        "compositionText" | "compositionLength" => capability_data::check(operation, input),
         "utf8Bytes" => Ok(json!(
             crate::js_json_utf16::text_size(input.as_str().unwrap_or_default()).1
         )),

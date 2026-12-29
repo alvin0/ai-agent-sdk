@@ -226,22 +226,22 @@ fn provider_activation_failure_matches_the_typescript_recording() -> Result<(), 
     let failure = fixture
         .get("failed")
         .ok_or_else(|| io::Error::other("Missing activation fixture"))?;
-    let input = json!({"action":"activationFailure","input":{"id":"provider-1","code":"CAPABILITY_STARTUP_FAILED"}});
-    let result = dispatch("providerActivation", &input, &mut |action, _| {
-        let report = |index| {
-            failure
-                .pointer(&format!("/cleanup/{index}"))
-                .cloned()
-                .unwrap_or_default()
-        };
-        Ok(match action {
-            "currentCleanup" => report(0),
-            "beginRollback" => json!(1),
-            "rollback" => report(1),
-            _ => Value::Null,
-        })
-    })
-    .map_err(fault)?;
+    let input = json!({"action":"activationFailure","input":{
+        "id":"provider-1","code":"CAPABILITY_STARTUP_FAILED","aborted":false,"count":1
+    }});
+    let plan = dispatch("providerActivation", &input, &mut |_, _| Ok(Value::Null)).map_err(fault)?;
+    let order = plan.get("order").and_then(Value::as_array).ok_or("missing rollback")?;
+    assert_eq!(order, &vec![json!(0)]);
+    let mut result = plan.get("failure").cloned().ok_or("missing failure")?;
+    let mut cleanup = vec![failure.pointer("/cleanup/0").ok_or("missing partial cleanup")?];
+    for index in order {
+        let row = index.as_u64().ok_or("missing index")? + 1;
+        cleanup.push(failure.pointer(&format!("/cleanup/{row}")).ok_or("missing cleanup")?);
+    }
+    result
+        .as_object_mut()
+        .ok_or("not a failure")?
+        .insert("cleanup".into(), json!(cleanup));
     for key in ["component", "failureCode", "reason", "stage", "cleanup"] {
         assert_eq!(result.get(key), failure.get(key));
     }

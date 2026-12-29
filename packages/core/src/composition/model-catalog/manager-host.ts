@@ -8,7 +8,7 @@ import type { RuntimeResources } from '../../platform/resources.ts'
 import { NOT_APPLICABLE_USAGE_COVERAGE } from '../../support-safe/error.ts'
 import type { RuntimeOperations } from '../lifecycle/operations.ts'
 import type { RuntimeProviderInfo } from '../provider/types.ts'
-import { MODEL_CATALOG_ERROR_CODES } from './config.ts'
+import { MODEL_CATALOG_ACTION, MODEL_CATALOG_ERROR_CODES } from './config.ts'
 import { captureCatalogOptions, captureCatalogRoute, resolveCatalogPolicy } from './options.ts'
 import type {
   CatalogGeneration, ModelCatalogPolicy, RuntimeModelCatalogSnapshot,
@@ -105,12 +105,11 @@ export class RuntimeModelCatalog {
         if (!lease.publish(() => { published = this.publishSuccess(entry, provider, generation,
           now) })) throw cancelled()
         return published
-      } catch (error) {
+      } catch {
         if (lease.signal.aborted) throw cancelled()
         const now = this.resources.platform.wallNow()
         let published!: RuntimeModelCatalogSnapshot
         if (!lease.publish(() => { published = this.publishFailure(entry, provider, now) })) throw cancelled()
-        void error
         return published
       }
     })
@@ -171,10 +170,9 @@ export class RuntimeModelCatalog {
   }
 }
 
-// Numeric tags are the CatalogCache::reuse ABI.
 function reuse(entry: CacheEntry, action: number) {
-  if (action === 1) return entry.lastGood
-  if (action === 2) return entry.latest
+  if (action === MODEL_CATALOG_ACTION.Good) return entry.lastGood
+  if (action === MODEL_CATALOG_ACTION.Latest) return entry.latest
   return undefined
 }
 

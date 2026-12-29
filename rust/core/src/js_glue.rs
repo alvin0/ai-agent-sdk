@@ -135,7 +135,6 @@ mod privacy;
 mod program_waits;
 mod promise;
 mod provider;
-mod provider_activation;
 mod quickjs;
 mod registry_plugin;
 mod registry_prepared;

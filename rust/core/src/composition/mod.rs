@@ -69,11 +69,7 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
     match operation {
         "agentAuthorRoute" => author::route(effect),
         "agentStructuredOutput" => structured_output::capture(effect),
-        "providerActivation" => activation::dispatch(
-            input.get("action").and_then(Value::as_str).unwrap_or_default(),
-            input.get("input").unwrap_or(&Value::Null),
-            effect,
-        ),
+        "providerActivation" => activation::dispatch(input),
         "boundedDeadline" => bounded::dispatch(input, effect),
         "exporterIdentities" => exporter::identities(effect),
         "exporterMetadata" => exporter::metadata(effect, input),

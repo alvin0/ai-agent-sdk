@@ -82,9 +82,8 @@ pub fn provider_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Val
     ) {
         return antigravity_http::dispatch(js, method, args, hooks);
     }
-    match method {
-        "preparedHttp" => return adapter::driver(js, &args, hooks),
-        _ => {}
+    if method == "preparedHttp" {
+        return adapter::driver(js, &args, hooks);
     }
     dispatch(js, method, packet(js, method, &args)?, hooks)
 }

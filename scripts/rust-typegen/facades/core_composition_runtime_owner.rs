@@ -654,7 +654,20 @@ pub(in crate::facades) fn emit_composition_memory_types(module: &mut Module) {
     link(module, true, &[], "../../agent/memory/persistence-types.ts");
 }
 
+#[path = "../../../rust/core/src/catalog_cache/actions.rs"]
+mod catalog_actions;
+
 pub(in crate::facades) fn emit_composition_model_catalog_config(module: &mut Module) {
+    macro_rules! tags {
+        ($($name:ident = $tag:literal),*) => {
+            core_composition_shapes::frozen_number_defaults(
+                module,
+                "MODEL_CATALOG_ACTION",
+                [$( (stringify!($name), $tag, false) ),*].into_iter(),
+            );
+        };
+    }
+    catalog_actions::catalog_actions!(tags);
     core_composition_shapes::frozen_number_defaults(
         module,
         "MODEL_CATALOG_DEFAULTS",

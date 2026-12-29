@@ -28,3 +28,23 @@ pub fn array_length(length: f64, maximum: f64) -> Result<f64, Fault> {
     }
     Ok(length)
 }
+
+/// Evaluate a bounded host field without retaining the object or its property descriptor.
+pub(super) fn check(kind: &str, input: &serde_json::Value) -> Result<serde_json::Value, Fault> {
+    let number = |value: &serde_json::Value| {
+        value
+            .as_f64()
+            .or_else(|| value.as_str()?.parse::<f64>().ok())
+            .unwrap_or(f64::NAN)
+    };
+    let maximum = input.get(1).map_or(f64::NAN, number);
+    let value = input.get(0);
+    if kind == "compositionText" {
+        bounded_text(value.and_then(serde_json::Value::as_str), maximum)?;
+        return Ok(serde_json::Value::Null);
+    }
+    Ok(serde_json::json!(array_length(
+        value.map_or(f64::NAN, number),
+        maximum
+    )?))
+}

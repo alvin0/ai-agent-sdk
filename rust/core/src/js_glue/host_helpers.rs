@@ -8,7 +8,6 @@ mod facts;
 mod inspect;
 pub(super) use inspect::error_policy;
 pub(super) mod integration;
-mod json;
 mod mcp_bridge;
 mod model_input;
 mod node_bridge;
@@ -38,8 +37,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "routeStore" => routes::store(js, at("0")?, at("1")?, hooks),
         "admitTool" => definition::admit(js, at("0")?, at("1")?, hooks),
         "toolSchema" => schema::capture(js, [at("0")?, at("1")?], None, &hooks),
-        "jsonValue" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], false),
-        "jsonObject" => json::snapshot(js, [at("0")?, at("1")?, at("2")?], true),
         "validateErrorFacts" => facts::validate(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?, at("4")?]),
         "assignErrorFacts" => facts::assign(js, [at("0")?, at("1")?, at("2")?]),
         "operationCounts" => facts::operation_counts(js, &hooks, at("0")?, at("1")?),

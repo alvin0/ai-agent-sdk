@@ -2959,16 +2959,22 @@ pub(super) fn cli_usage(module: &mut Module) {
 
 fn activation(name: &'static str, params: Params<'static>, action: &'static str) -> Surface {
     Surface::new(name, params, "readonly ProviderRegistration[]", action)
-        .bridge("requireCompositionRuntime", "coreJsGlue")
-        .operation("providerActivation")
-        .layout(&[Slot::Action, Slot::Packed, Slot::Raw("hooks()")], None)
+        .bridge("", action)
+        .operation("")
+        .layout(&[Slot::Params], None)
+        .flat()
 }
 
 pub(super) fn provider_activation(module: &mut Module) {
     let parts = parts(module, crate::contracts::composition::provider::activation::emit);
     place(module, &parts, &[0]);
-    module.line("import { installProviders, ProviderActivationHost, type ProviderActivationOptions } from './activation-host.ts'");
-    module.line("import { requireCompositionRuntime } from '../../internal/rust-host/composition.ts'");
+    link(
+        module,
+        false,
+        &[Type("ProviderActivationOptions")],
+        "./activation-host.ts",
+    );
+    link(module, false, &[Value("generation")], "./activation-driver.ts");
     module.line("");
     link(
         module,
@@ -2985,7 +2991,6 @@ pub(super) fn provider_activation(module: &mut Module) {
     module.line("");
     place(module, &parts, &[3]);
     module.line("");
-    hook_factory(module, &["installProviders", "ProviderActivationHost"]);
     surfaces(
         module,
         vec![activation(
@@ -3005,16 +3010,7 @@ pub(super) fn embedding_activation_host(module: &mut Module) {
     header(
         module,
         &[],
-        &[
-            (
-                &["installProviders", "ProviderActivationHost"],
-                "../provider/activation-host.ts",
-            ),
-            (
-                &["requireCompositionRuntime"],
-                "../../internal/rust-host/composition.ts",
-            ),
-        ],
+        &[(&["embedding"], "../provider/activation-driver.ts")],
         &[
             (&["SdkLogger"], "../../logging/types.ts"),
             (&["ProviderActivationOptions"], "../provider/activation-host.ts"),
@@ -3024,7 +3020,6 @@ pub(super) fn embedding_activation_host(module: &mut Module) {
         ],
     );
     module.line("");
-    hook_factory(module, &["installProviders", "ProviderActivationHost"]);
     surfaces(
         module,
         vec![activation(
@@ -3044,16 +3039,7 @@ pub(super) fn embedding_activation(module: &mut Module) {
     header(
         module,
         &[],
-        &[
-            (
-                &["compositionPolicy", "requireCompositionRuntime"],
-                "../../internal/rust-host/composition.ts",
-            ),
-            (
-                &["installProviders", "ProviderActivationHost"],
-                "../provider/activation-host.ts",
-            ),
-        ],
+        &[(&["runtime"], "../provider/activation-driver.ts")],
         &[(
             &["ProviderActivationDeadlines", "ProviderRegistration"],
             "../provider/activation.ts",
@@ -3069,10 +3055,6 @@ pub(super) fn embedding_activation(module: &mut Module) {
     );
     place(module, &parts, &[2]);
     place(module, &parts, &[3]);
-    hook_factory(
-        module,
-        &["compositionPolicy", "installProviders", "ProviderActivationHost"],
-    );
     surfaces(
         module,
         vec![activation(

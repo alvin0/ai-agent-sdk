@@ -158,49 +158,15 @@ pub(super) fn registry_support(module: &mut Module) {
 }
 
 pub(super) fn json_snapshot(module: &mut Module) {
-    link(module, false, &[Type("JsonObject"), Type("JsonValue")], "./json.ts");
     link(
         module,
-        false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
-    );
-    verbatim(
-        module,
-        "export interface JsonSnapshotLimits {
-  readonly maxObjectFields: number
-  readonly maxArrayItems: number
-  readonly maxDepth: number
-  readonly maxNodes: number
-  readonly maxKeyBytes: number
-  readonly maxBytes: number
-}
-
-/**
- * Decides one bound in place of the plain `observed <= maximum` comparison.
- * `kind` is 1 for array lengths and 0 for every other bound.
- */
-type CheckBound = (kind: 0 | 1, observed: number, maximum: number) => boolean",
-    );
-    let params = &[
-        ("value", "unknown"),
-        ("limits", "JsonSnapshotLimits"),
-        ("bound?", "CheckBound"),
-    ];
-    let plain = |name, result, action| {
-        Surface::new(name, params, result, action)
-            .bridge("requireRustRuntime", "coreJsGlue")
-            .operation("hostHelpers")
-            .layout(&[Slot::Action, Slot::Packed, Slot::Raw("{}")], None)
-    };
-    surfaces(
-        module,
-        vec![
-            plain("snapshotJsonObject", "Readonly<JsonObject>", "jsonObject")
-                .docs(&["Clone bounded lossless JSON without invoking accessors or serialization hooks."]),
-            plain("snapshotJsonValue", "JsonValue", "jsonValue")
-                .docs(&["Clone any bounded lossless JSON value, including primitive and array locators."]),
+        true,
+        &[
+            Type("JsonSnapshotLimits"),
+            Value("snapshotJsonObject"),
+            Value("snapshotJsonValue"),
         ],
+        "./json-snapshot-host.ts",
     );
 }
 

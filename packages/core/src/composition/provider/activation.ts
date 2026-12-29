@@ -5,8 +5,8 @@ import type { ModelProviderRegistrar } from '../../plugin/provider-plugin.ts'
 import type { ModelRegistry } from '../../runtime/registry.ts'
 import type { RuntimeComponentCloseReport } from '../common/errors.ts'
 import type { CapturedProvider } from './types.ts'
-import { installProviders, ProviderActivationHost, type ProviderActivationOptions } from './activation-host.ts'
-import { requireCompositionRuntime } from '../../internal/rust-host/composition.ts'
+import type { ProviderActivationOptions } from './activation-host.ts'
+import { generation } from './activation-driver.ts'
 
 export { asynchronous, closeRow, providerClaimError, providerLifecycleError, type CleanupCode } from './activation-host.ts'
 
@@ -33,7 +33,6 @@ export interface SharedProviderActivation {
   readonly installed: ProviderRegistration[];
 }
 
-const hooks = () => ({ installProviders, ProviderActivationHost })
 export function activateProviders(registry: ModelRegistry, providers: readonly CapturedProvider[], logger: SdkLogger, options: ProviderActivationOptions = {}): readonly ProviderRegistration[] {
-  return requireCompositionRuntime().coreJsGlue('providerActivation', ['generation', [registry, providers, logger, options], hooks()]) as readonly ProviderRegistration[]
+  return generation(registry, providers, logger, options) as readonly ProviderRegistration[]
 }

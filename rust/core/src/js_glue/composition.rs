@@ -1,4 +1,3 @@
-mod activation;
 pub(super) mod author;
 mod credential_definition;
 mod delivery;
@@ -33,7 +32,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionObservationExtensions" | "compositionIntegrationCompleteness" => {
             observation_extensions::dispatch(js, method, args)
         }
-        "compositionProviderActivation" => activation::dispatch(js, args),
         "compositionMemoryRun" => memory_run::create(js, args),
         "compositionMemoryKey" => memory_identity::key(js, args),
         "compositionMemoryResume" => memory_identity::resume(js, args),
