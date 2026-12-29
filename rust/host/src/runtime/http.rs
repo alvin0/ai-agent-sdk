@@ -11,7 +11,7 @@ use crate::{
         provider_http::call::{self, ProviderCall},
     },
 };
-use reqwest::{Client, Url, redirect::Policy};
+use reqwest::Url;
 use std::{future::Future, pin::Pin, rc::Rc, sync::Arc, task::Poll, time::Duration};
 use tokio::{
     runtime::Builder,
@@ -55,6 +55,8 @@ struct Provider {
 }
 
 /// A streaming HTTP provider with an asynchronous credential.
+/// System certificates are read once per process and shared with other SDK clients.
+/// Restart the process to pick up changes to the system trust store.
 /// Give the complete endpoint URL, including its path. Redirects are disabled.
 /// By default there is no SDK deadline for connection, response headers, or a
 /// whole attempt. The system TCP timeout still applies. The first SSE bytes
@@ -95,10 +97,7 @@ impl HttpModel {
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
         let target = validate(protocol, endpoint)?;
-        let client = Client::builder()
-            .redirect(Policy::none())
-            .build()
-            .map_err(|_| Error::host("Unable to initialize the HTTP client"))?;
+        let client = crate::client::new().map_err(|_| Error::host("Unable to initialize the HTTP client"))?;
         let runtime = Builder::new_current_thread()
             .enable_all()
             .build()

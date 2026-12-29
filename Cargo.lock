@@ -20,6 +20,7 @@ dependencies = [
  "getrandom 0.4.3",
  "libc",
  "reqwest",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "tokio",

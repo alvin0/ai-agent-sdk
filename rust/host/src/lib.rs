@@ -36,10 +36,11 @@ pub use runtime::{Observer, Runtime};
 pub mod embedding;
 pub use embedding::{EmbeddingModel, EmbeddingProvider, Purpose};
 
+mod client;
 mod node;
 
 use core::io::{AbortSignal, ByteStream, Host, HostError, HttpRequest, HttpResponse, LogLevel, Value};
-use reqwest::{Client, Method, redirect::Policy};
+use reqwest::{Client, Method};
 use std::{
     collections::HashMap,
     future::Future,
@@ -53,6 +54,8 @@ type Callback = Box<dyn Fn(Value, AbortSignal) -> CallbackFuture>;
 
 /// A reusable HTTP client and local callback registry. Run its futures on a
 /// current-thread Tokio runtime or a `LocalSet`.
+/// System certificates are read once per process and shared with other SDK clients.
+/// Restart the process to pick up changes to the system trust store.
 pub struct TokioHost {
     client: Client,
     callbacks: HashMap<String, Callback>,
@@ -62,12 +65,9 @@ pub struct TokioHost {
 }
 
 impl TokioHost {
+    /// Create a host with its own connection pool and no redirects.
     pub fn new() -> Result<Self, HostError> {
-        let client = Client::builder()
-            .redirect(Policy::none())
-            .build()
-            .map_err(network_error)?;
-        Ok(Self::from_client(client))
+        client::new().map(Self::from_client)
     }
 
     fn from_client(client: Client) -> Self {

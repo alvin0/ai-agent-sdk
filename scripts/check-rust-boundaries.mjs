@@ -31,7 +31,7 @@ const policies = new Map([
   ['ai-agent-sdk', {
     directory: 'host',
     dependencies: new Map([[core, null], ['getrandom', null], ['reqwest', null], ['serde', 'dev'], ['serde_json', null], ['tokio', [null, 'dev']],
-      ['base64', null], ['libc', null]]),
+      ['base64', null], ['libc', null], ['rustls-native-certs', null]]),
   }],
   ['ai-agent-sdk-native', {
     directory: 'native',
