@@ -136,3 +136,8 @@ mod tests {
         assert!(failure.dispatch().is_none());
     }
 }
+
+// A single emitter keeps the generic publication path shared across commands.
+pub(in crate::run_engine::session) fn packet(value: Publication<'_>) -> Result<String, WireFault> {
+    value.encode()
+}

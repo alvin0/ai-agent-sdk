@@ -1,3 +1,4 @@
+pub(super) mod handoff;
 mod program;
 mod spans;
 mod typed;

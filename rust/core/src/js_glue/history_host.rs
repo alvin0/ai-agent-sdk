@@ -19,14 +19,11 @@ struct History<J: Js> {
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.get_static(args, "0")?;
     let api = js.get_static(args, "1")?;
-    if js.equal(&action, &js.string("open")) {
-        return initial::open(js, &api, js.read_slots(args, ["2", "3", "4", "5"])?);
+    if js.equal(&action, &js.string("materialize")) {
+        return initial::materialize(js, &api, js.get_static(args, "2")?);
     }
     if js.equal(&action, &js.string("share")) {
         return shared::share(js, &api, args);
-    }
-    if js.equal(&action, &js.string("captureFirst")) {
-        return initial::capture(js, &api, js.get_static(args, "2")?);
     }
     if js.equal(&action, &js.string("replay")) {
         return replay(js, &api, &js.get_static(args, "2")?);

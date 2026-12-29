@@ -85,6 +85,7 @@ impl EventQueue {
         }
         Ok(Delivery {
             typed: Vec::new(),
+            inline: None,
             ready: true,
             batch: Some(batch),
             body,
@@ -108,5 +109,19 @@ impl super::RunEvents {
         queue.stored_bytes = width;
         queue.exact_bytes = Some(width);
         Ok(true)
+    }
+}
+
+impl Delivery {
+    pub(in crate::run_engine) fn then(mut self, next: Self) -> Self {
+        self.typed.extend(next.typed);
+        Self {
+            typed: self.typed,
+            inline: next.inline.or(self.inline),
+            ready: self.ready || next.ready,
+            body: next.body.or(self.body),
+            admission: next.admission.or(self.admission),
+            batch: EncodedEvents::join(self.batch, next.batch),
+        }
     }
 }

@@ -10,7 +10,52 @@ use std::{
 // The journal, the projection and public events share one immutable body.
 // Only an edit of a row copies it.
 #[derive(Clone, Default, Debug)]
-pub struct Messages(Arc<Vec<Arc<Message>>>, Option<usize>, Option<Box<Prompt>>);
+pub struct Messages(Arc<Transcript>, Option<usize>, Option<Box<Prompt>>);
+
+// The application can pin a request while a later turn appends. Keep one width
+// on that exact immutable projection. The memory prompt is measured separately.
+#[derive(Clone, Default, Debug)]
+struct Transcript {
+    rows: Vec<Arc<Message>>,
+    prefix: (usize, u64),
+    width: OnceLock<u64>,
+}
+
+fn message_width(message: &Message) -> Result<u64, super::Fault> {
+    let size = super::wire::message_bytes(&message).map_err(|_| super::Fault::InvalidModelOutput)?;
+    u64::try_from(size).map_err(|_| super::Fault::InvalidModelOutput)
+}
+
+impl Transcript {
+    fn push(&mut self, message: Arc<Message>) {
+        if let Some(width) = self.width.take() {
+            self.prefix = (self.rows.len(), width);
+        }
+        self.rows.push(message);
+    }
+
+    // Stop at the first oversized message. A partial check cannot become a
+    // complete width and is never carried over to a later, larger request.
+    fn fits(&self, limit: u64) -> Result<bool, super::Fault> {
+        if let Some(bytes) = self.width.get() {
+            return Ok(*bytes <= limit);
+        }
+        let (count, mut bytes) = self.prefix;
+        if bytes > limit {
+            return Ok(false);
+        }
+        let tail = self.rows.get(count..).ok_or(super::Fault::InvalidModelOutput)?;
+        for (offset, message) in tail.iter().enumerate() {
+            let comma = u64::from(count != 0 || offset != 0);
+            bytes = bytes.saturating_add(comma).saturating_add(message_width(message)?);
+            if bytes > limit {
+                return Ok(false);
+            }
+        }
+        let _ = self.width.set(bytes);
+        Ok(true)
+    }
+}
 
 // The memory prompt has a different id on each request. It must not
 // invalidate an otherwise append-only journal. Only consumers requiring a
@@ -23,7 +68,14 @@ struct Prompt {
 
 impl From<Vec<Arc<Message>>> for Messages {
     fn from(messages: Vec<Arc<Message>>) -> Self {
-        Self(Arc::new(messages), None, None)
+        Self(
+            Arc::new(Transcript {
+                rows: messages,
+                ..Transcript::default()
+            }),
+            None,
+            None,
+        )
     }
 }
 
@@ -38,7 +90,7 @@ impl Deref for Messages {
     fn deref(&self) -> &Self::Target {
         match &self.2 {
             Some(prompt) => prompt.joined.get_or_init(|| self.projected().cloned().collect()),
-            None => &self.0,
+            None => &self.0.rows,
         }
     }
 }
@@ -48,13 +100,18 @@ impl DerefMut for Messages {
         self.1 = self.1.map(|_| 0);
         if let Some(prompt) = self.2.take() {
             let Prompt { message, joined } = *prompt;
-            self.0 = Arc::new(
-                joined
-                    .into_inner()
-                    .unwrap_or_else(|| std::iter::once(message).chain(self.0.iter().cloned()).collect()),
-            );
+            let rows = joined
+                .into_inner()
+                .unwrap_or_else(|| std::iter::once(message).chain(self.0.rows.iter().cloned()).collect());
+            self.0 = Arc::new(Transcript {
+                rows,
+                ..Transcript::default()
+            });
         }
-        Arc::make_mut(&mut self.0)
+        let transcript = Arc::make_mut(&mut self.0);
+        transcript.prefix = (0, 0);
+        transcript.width.take();
+        &mut transcript.rows
     }
 }
 
@@ -65,6 +122,17 @@ impl serde::Serialize for Messages {
 }
 
 impl Messages {
+    pub(super) fn fits_request(&self, mut remaining: u64) -> Result<bool, super::Fault> {
+        if let Some(prompt) = &self.2 {
+            let head = message_width(&prompt.message)?.saturating_add(u64::from(!self.0.rows.is_empty()));
+            let Some(tail) = remaining.checked_sub(head) else {
+                return Ok(false);
+            };
+            remaining = tail;
+        }
+        self.0.fits(remaining)
+    }
+
     pub(super) fn begin_projection(&mut self, enabled: bool) {
         self.1 = enabled.then_some(self.1.unwrap_or_default());
     }
@@ -81,7 +149,7 @@ impl Messages {
     }
 
     pub(super) fn projected(&self) -> impl DoubleEndedIterator<Item = &Arc<Message>> + Clone {
-        self.2.iter().map(|head| &head.message).chain(self.0.iter())
+        self.2.iter().map(|head| &head.message).chain(self.0.rows.iter())
     }
 
     pub(super) fn projected_len(&self) -> usize {
@@ -89,7 +157,7 @@ impl Messages {
     }
 
     pub(super) fn len(&self) -> usize {
-        self.0.len() + usize::from(self.2.is_some())
+        self.0.rows.len() + usize::from(self.2.is_some())
     }
 
     // Appends leave every previously delivered message intact. All other
@@ -110,7 +178,7 @@ impl Messages {
         if let [super::Effect::Model { messages, .. }] = effects {
             if Arc::ptr_eq(&messages.0, &self.0) {
                 messages.1 = Some(*retained);
-                *retained = self.0.len();
+                *retained = self.0.rows.len();
             } else {
                 // A hook, pruning or pairing created a separate projection.
                 messages.1 = None;
@@ -132,7 +200,7 @@ pub(super) fn model<S: serde::Serializer>(rows: &Messages, serializer: S) -> Res
     }
     let prefix = rows.1.filter(|n| *n > 0);
     let (head, history) = match (&rows.2, rows.1) {
-        (Some(prompt), Some(_)) => (std::slice::from_ref(&prompt.message), rows.0.as_slice()),
+        (Some(prompt), Some(_)) => (std::slice::from_ref(&prompt.message), rows.0.rows.as_slice()),
         _ => (&[][..], rows.as_slice()),
     };
     Projection {
@@ -161,6 +229,35 @@ mod tests {
         }];
         rows.publish(&mut effects);
         serde_json::to_value(effects)
+    }
+
+    #[test]
+    fn width_follows_pinned_rows_appends_and_live_edits() -> Result<(), Box<dyn std::error::Error>> {
+        let row = |text| {
+            serde_json::from_value::<Arc<Message>>(json!({
+                "role":"user","content":[{"type":"text","text":text}]
+            }))
+        };
+        let verify = |messages: &Messages| -> Result<(), Box<dyn std::error::Error>> {
+            let width = u64::try_from(super::super::wire::encode(messages)?.len() - 2)?;
+            assert!(!messages.fits_request(width - 1)?);
+            assert!(messages.fits_request(width)?);
+            assert!(!messages.fits_request(width - 1)?);
+            Ok(())
+        };
+        let mut history = Messages::from(vec![row("🦋")?]);
+        verify(&history)?;
+        let old = history.clone();
+        history.push(row("second")?);
+        history.push(row("third")?);
+        assert_eq!(history.0.prefix.0, 1);
+        verify(&history)?;
+        verify(&old)?;
+        verify(&history.clone().with_prompt(Some(&row("new prompt")?)))?;
+        history.pop();
+        assert_eq!(history.0.prefix, (0, 0));
+        verify(&history)?;
+        Ok(())
     }
 
     #[test]

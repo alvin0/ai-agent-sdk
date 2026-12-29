@@ -10,10 +10,15 @@ impl StreamDelivery {
         answer: Option<&str>,
     ) -> Result<Delivery, WireFault> {
         if !self.typed {
-            if answer.is_none() {
-                return self.queue.publish(frames, closing, self.batch_mode());
+            let mut delivery = if answer.is_none() {
+                self.queue.publish(frames, closing, self.batch_mode())?
+            } else {
+                self.queue.publish_batch(frames, (closing, self.batch_mode()), answer)?
+            };
+            if self.surface == super::Surface::AgentInline && !closing && delivery.batch.is_some() {
+                delivery.inline = super::handoff::Grant::frames(frames);
             }
-            return self.queue.publish_batch(frames, (closing, self.batch_mode()), answer);
+            return Ok(delivery);
         }
         Ok(Delivery {
             typed: frames.iter().map(project).collect(),

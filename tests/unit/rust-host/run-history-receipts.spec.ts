@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { captureFirst } from '../../../packages/core/src/internal/rust-host/history-host.ts'
 import { createTextMessage } from '../../../packages/core/src/message/message.ts'
 import { ModelRegistry } from '@alvin0/ai-agent-sdk-core'
 import { History } from '../../../packages/core/src/agent/history/history.ts'
@@ -8,7 +9,6 @@ it('distinguishes unsupported first writes from carrier and packet failures', ()
   type Factory = { new (packet: string, receipt: object): object; captureFirst?(packet: string): unknown }
   const runtime = requireRustRuntime() as unknown as { RunHistoryHandle: Factory }
   const factory = runtime.RunHistoryHandle
-  const captureFirst = (ctor: typeof factory, packet: string) => requireRustRuntime().coreJsGlue('historyHost', ['captureFirst', ctor, packet])
   expect(captureFirst(factory, '[{},0,0,{}]') == null).toBe(true)
   expect(() => captureFirst(factory, '[')).toThrow()
   const failure = new Error('carrier fault')

@@ -16,42 +16,17 @@ pub(super) struct Pull {
 }
 
 impl Pull {
-    fn handoff(&mut self) -> Value {
-        if !self.inline {
-            return match self.events.last().map(String::as_str) {
+    pub(super) fn plan(mut self) -> Value {
+        let (handoff, project) = if self.inline {
+            crate::run_engine::session_stream::handoff::Grant::receipt(&self.events, &mut self.reading)
+        } else {
+            let handoff = match self.events.last().map(String::as_str) {
                 Some("step-start") => json!(1),
                 Some("text-delta") => json!(4),
                 _ => Value::Bool(true),
             };
-        }
-        let mut defer = Value::Bool(false);
-        for event in &self.events {
-            defer = match event.as_str() {
-                "step-start" => {
-                    self.reading = true;
-                    json!("opening")
-                }
-                "text-delta" if self.reading => json!(10),
-                "text-delta" | "assistant-message" | "span-end" => Value::Bool(true),
-                "tool-call" => json!(crate::run_engine::abort_moment::AGENT_CALL),
-                "step-end" => {
-                    self.reading = false;
-                    Value::Bool(false)
-                }
-                _ => Value::Bool(false),
-            };
-        }
-        defer
-    }
-
-    pub(super) fn plan(mut self) -> Value {
-        let handoff = self.handoff();
-        let project: Vec<_> = self
-            .events
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| (self.inline && e == "hook-system-message").then_some(i))
-            .collect();
+            (handoff, Vec::new())
+        };
         let exit = self.exit.as_deref();
         let fault = match exit {
             Some("aborted") if self.hook_aborted => Some("aborted"),

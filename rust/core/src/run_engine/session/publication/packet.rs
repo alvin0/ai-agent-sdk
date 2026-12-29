@@ -52,6 +52,7 @@ impl Publication<'_> {
             response: None,
             turn_exit: None,
             turn_pull: false,
+            grant: None,
             snapshot: None,
             turn_outcome: None,
             heard: None,

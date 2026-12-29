@@ -57,6 +57,7 @@ impl<'a> Publication<'a> {
             response: None,
             turn_exit: None,
             turn_pull: false,
+            grant: None,
             snapshot: None,
             turn_outcome: None,
             events: None,

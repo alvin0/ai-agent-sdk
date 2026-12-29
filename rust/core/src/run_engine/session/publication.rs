@@ -52,6 +52,8 @@ pub(super) struct Publication<'a> {
     turn_exit: Option<turn::Exit<'a>>,
     #[serde(rename = "turnPull", skip_serializing_if = "std::ops::Not::not")]
     turn_pull: bool,
+    #[serde(rename = "turnGrant", skip_serializing_if = "Option::is_none")]
+    grant: Option<crate::run_engine::session_stream::handoff::Grant>,
     #[serde(skip_serializing_if = "Option::is_none")]
     snapshot: Option<Snapshot<'a>>,
     #[serde(rename = "turnOutcome", skip_serializing_if = "Option::is_none")]
@@ -138,10 +140,7 @@ fn send_open<'a>(
 mod encode;
 pub(super) mod packet;
 
-// A single emitter keeps the generic publication path shared across commands.
-pub(super) fn packet(value: Publication<'_>) -> Result<String, WireFault> {
-    value.encode()
-}
+pub(super) use encode::packet;
 
 impl JsonSession {
     pub(super) fn observation_wave<'a>(
@@ -227,10 +226,11 @@ impl JsonSession {
             snapshot,
             turn_outcome,
             events_ready: self.terminal_only.is_none() && delivery.ready,
-            // Only a direct iterator must yield before the next resume.
-            // A sink consumes the same batch inline. Terminal dispositions
-            // already end delivery on both paths.
+            // Only a direct iterator yields before a nonterminal resume. Sinks consume the batch inline.
             turn_pull: self.terminal_only.is_some() && step.done.is_none() && delivery.batch.is_some(),
+            grant: delivery
+                .inline
+                .filter(|_| self.terminal_only.is_some() && step.done.is_none()),
             events: delivery.batch,
             typed: delivery.typed,
             body: delivery.body,

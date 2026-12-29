@@ -22,15 +22,30 @@ export const callerJournal = (owner: History) =>
   owner instanceof History && stateMethods.some((method, index) => owner[method] !== implementations[index])
 
 const hooks = {
-  ...linkedHistoryHost, histories, imagePlaceholderHandle, resolveImageRetention,
-  ownsHistoryState: (owner: History) => !callerJournal(owner),
+  ...linkedHistoryHost, imagePlaceholderHandle, resolveImageRetention,
   isLossless: (value: object) =>
     isLosslessJsonValue(value) || isLosslessHistoryClone(value, historyJournalHooks.cloneForIndexing),
 }
 
-/** Rust decides whether a caller's History can share its journal with a run. */
+/** Own method overrides and non-writable hosts stay attached to the original object. */
 export function sharedRunHistory(owner: History, create: new (config: string) =>
   SessionHistoryPort): SessionHistoryPort | undefined {
-  return requireAgentRuntime().coreJsGlue("historyHost", ["share", hooks, owner, create]) as SessionHistoryPort
-    | undefined
+  const runtime = requireAgentRuntime()
+  const record = histories.get(owner)
+  if (!record) return
+  const port = record.port
+  if (callerJournal(owner)) {
+    return runtime.coreJsGlue("historyHost", ["share", hooks, owner, create, record.limits, true]) as SessionHistoryPort
+  }
+  if (port !== undefined) return port
+  if (!Object.getOwnPropertyDescriptor(owner, "host")?.writable) return
+  const { limits } = record
+  const policy = owner.imageRetentionPolicy()
+  const { initial } = record
+  record.initial = undefined
+  const shared = runtime.coreJsGlue("historyHost", [
+    "share", hooks, owner, create, limits, false, policy, initial,
+  ]) as SessionHistoryPort | undefined
+  if (shared !== undefined) record.port = shared
+  return shared
 }

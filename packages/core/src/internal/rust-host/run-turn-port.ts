@@ -102,6 +102,11 @@ interface Decision {
   reason: "close" | "error"
   fault: string | null
 }
+interface Grant extends Pick<Decision, "handoff" | "project" | "finished"> {
+  count: number
+  reading?: boolean
+  finish?: false
+}
 interface Stop {
   abort: boolean; interrupt: boolean; error: boolean; stopped: string; timeout: number; message: string; code: string
 }
@@ -121,7 +126,7 @@ function verify(packet: Publication, effects: RunEffects, fault: Decision["fault
   }
 }
 
-function project(turn: Turn, events: AgentRunEvent[], plan: Decision) {
+function project(turn: Turn, events: AgentRunEvent[], plan: Decision | Grant) {
   for (const index of plan.project) {
     const event = { ...events[index]! }
     Reflect.deleteProperty(event, "runId")
@@ -163,7 +168,13 @@ function reader(turn: Turn, failures: unknown[]) {
   let ended = false
   const stop = () => sessionBinding<Stop>({ stop: { inline, timeout: turn.options.teardownTimeoutMs,
     started: Boolean(turn.started), finished, aborted: effects.signal.aborted, failed: failures.length > 0 } })
-  function review(packet: Publication & { hookAborted?: boolean }) {
+  function review(packet: Publication & { hookAborted?: boolean; turnGrant?: Grant }) {
+    const grant = packet.turnGrant
+    // An earlier queued event can be prepended to this publication.
+    if (grant && grant.count === packet.events?.length) {
+      reading = grant.reading ?? reading
+      return grant
+    }
     const plan = sessionBinding<Decision>({ pull: { inline, sink, reading,
       events: packet.events?.map(e => e.type) ?? [],
       exit: packet.turnExit?.kind, hookAborted: packet.hookAborted,
@@ -173,7 +184,7 @@ function reader(turn: Turn, failures: unknown[]) {
     if (plan.failed) reason = plan.reason
     return plan
   }
-  function emit(events: AgentRunEvent[], plan: Decision) {
+  function emit(events: AgentRunEvent[], plan: Decision | Grant) {
     const handoff = plan.handoff === "opening" ? turn.opening : plan.handoff
     return host.emit(project(turn, events, plan), controller, handoff, turn.stopped)
   }

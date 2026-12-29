@@ -16,9 +16,14 @@ import { cloneHistoryValue, excludeHostClone, freezeDetachedHistory, historyJour
 import { cloneAndMeasureHistoryCandidate, historyTextReader, measureHistoryCandidate, onlyAppends,
   readHistorySizes } from './history-batch.ts'
 import type { History } from '../../agent/history/history.ts'
+import type { SessionHistoryPort } from './run-ports.ts'
 
 /** Host state Rust keeps for each public History without extending its life. */
-export const histories = new WeakMap<History, { limits: ResolvedHistoryLimits }>()
+export const histories = new WeakMap<History, {
+  limits: ResolvedHistoryLimits
+  initial?: { journal: Journal; rows: Row[] } | undefined
+  port?: SessionHistoryPort
+}>()
 
 const hooks = () => ({ ...graphHooks, histories, bindHandleMethods, agentPolicy, deepFreeze,
   captureFailure,
@@ -39,10 +44,17 @@ let host: ReturnType<typeof hooks> | undefined
 export type HistoryHost = Pick<History, 'append' | 'appendBatch' | 'entries' | 'messages' | 'surface' | 'generation'
   | 'snapshot' | 'configureImageRetention' | 'imageRetentionPolicy' | 'imageRetentionSnapshot' | 'recordImageRetention'>
 
-type Admission = { limits: ResolvedHistoryLimits; generation: number; error?: Parameters<typeof hostError>[0] }
+type Admission = {
+  limits: ResolvedHistoryLimits
+  generation: number
+  first: number
+  afterFirst: number
+  surface: Surface
+  error?: Parameters<typeof hostError>[0]
+}
 type Runtime = ReturnType<typeof requireAgentRuntime> & {
   historyAdmission(input: string): string
-  RunHistoryHandle: unknown
+  RunHistoryHandle: Factory<Journal>
 }
 let defaults: Admission | undefined
 
@@ -55,10 +67,135 @@ function admit(values: readonly unknown[]): Admission {
   return plan
 }
 
-function journal(owner: History, plan: Admission) {
-  const runtime = requireAgentRuntime() as Runtime
-  return runtime.coreJsGlue('historyHost',
-    ['open', host ??= hooks(), owner, plan, plan.limits, runtime.RunHistoryHandle]) as HistoryHost
+type Captured = ReturnType<typeof graphHooks.captureGraph>
+type Journal = Parameters<typeof graphHooks.admitRow>[0] & SessionHistoryPort & { free?(): void }
+
+type Factory<T> = { new (packet: string, receipt: object): T; captureFirst?(packet: string): unknown }
+
+/** WASM returns a nullable handle. The native constructor reports unsupported input through its receipt. */
+export function captureFirst<T>(factory: Factory<T>, packet: string): T | undefined {
+  if (factory.captureFirst) return factory.captureFirst(packet) as T | undefined
+  const receipt = Object.create(null) as { unsupported?: boolean }
+  const handle = new factory(packet, receipt)
+  return receipt.unsupported ? undefined : handle
+}
+
+type Materialized = HistoryHost & { hydrate(payload: unknown): History }
+type Row = HistoryEntry
+type Surface = Row['surfaceOp']
+
+function detached(source: Row): Row {
+  try { return structuredClone(source) }
+  catch (original) {
+    let encoded
+    try { encoded = JSON.stringify(source) }
+    catch (cause) { return captureFailure(false, original, { cause }) }
+    return captureFailure(encoded !== undefined, original)
+  }
+}
+
+/** The first append owns a candidate Rust journal. If a callback reenters this history,
+ * transfer the already cloned row to the full host without visiting its getters again. */
+class InitialHistory implements HistoryHost {
+  private readonly api = host ??= hooks()
+  private readonly runtime = requireAgentRuntime() as Runtime
+  private readonly handle = this.runtime.RunHistoryHandle
+  private readonly transfer: { seed?: [Row, number] } = {}
+  private current?: Materialized
+  private readonly view = { rows: [] as Row[], cached: undefined as readonly Row[] | undefined }
+  private journal: Journal | undefined
+  private reading = false
+  private seq: number
+  private bytes = 0
+
+  constructor(private readonly owner: History, private readonly plan: Admission) {
+    this.seq = plan.first
+  }
+
+  private open() {
+    if (this.current) return this.current
+    const { rows } = this.view
+    const state = { owner: this.owner, limits: this.plan.limits, rows, transfer: this.transfer, bytes: this.bytes }
+    const current = this.runtime.coreJsGlue('historyHost', ['materialize', this.api, state]) as Materialized
+    this.journal = undefined
+    rows.length = 0
+    this.view.cached = undefined
+    this.current = current
+    return current
+  }
+
+  private admit(captured: Captured) {
+    if (!this.journal) return this.first(captured)
+    const encoded = graphHooks.admitRow(this.journal, captured)
+    if (!encoded) return false
+    const reply = JSON.parse(encoded) as [number, number] | null
+    if (!reply) return false
+    ;[this.seq, this.bytes] = reply
+    return true
+  }
+
+  private first({ packet, facts, arrays }: Captured) {
+    const input = `[${JSON.stringify(this.plan.limits)},${facts},${arrays},${packet}]`
+    const journal = captureFirst(this.handle, input)
+    if (!journal) return false
+    this.journal = journal
+    this.seq = this.plan.afterFirst
+    this.bytes = historyByteLength(packet)
+    histories.get(this.owner)!.initial = { journal, rows: this.view.rows }
+    return true
+  }
+
+  private forward(row: Row, packet: string) {
+    const active = this.open()
+    this.transfer.seed = [row, historyByteLength(packet)]
+    return active.append(row.event, row.surfaceOp)
+  }
+
+  private capture(event: HistoryEvent, surfaceOp: Surface) {
+    let captured = graphHooks.capturePlain(this.seq, event, surfaceOp)
+    if (!captured) {
+      const row = detached({ seq: this.seq, event, surfaceOp })
+      const packet = serializedHistory(row)
+      if (this.current) return this.forward(row, packet)
+      captured = graphHooks.captureGraph(row, packet)
+    }
+    if (!this.current && this.admit(captured)) return graphHooks.publishRow(this.view, captured)
+    return this.forward(captured.row, captured.packet)
+  }
+
+  append(event: HistoryEvent, surfaceOp = this.plan.surface) {
+    if (this.reading || this.current || !this.api.intrinsicHosts()) return this.open().append(event, surfaceOp)
+    this.reading = true
+    try { return this.capture(event, surfaceOp) }
+    finally { this.reading = false }
+  }
+
+  entries() {
+    if (this.current) return this.current.entries()
+    if (this.view.cached) return this.view.cached
+    const entries = graphHooks.snapshot(this.view.rows)
+    if (Object.freeze === graphHooks.freeze) this.view.cached = entries
+    return entries
+  }
+
+  generation() { return this.current?.generation() ?? this.plan.generation }
+  imageRetentionPolicy() { return this.current?.imageRetentionPolicy() }
+  imageRetentionSnapshot() { return this.current?.imageRetentionSnapshot() }
+  appendBatch(...args: Parameters<History['appendBatch']>) { return this.open().appendBatch(...args) }
+  configureImageRetention(...args: Parameters<History['configureImageRetention']>) {
+    this.open().configureImageRetention(...args)
+  }
+  recordImageRetention(...args: Parameters<History['recordImageRetention']>) {
+    this.open().recordImageRetention(...args)
+  }
+  messages() { return this.open().messages() }
+  surface() { return this.open().surface() }
+  snapshot() { return this.open().snapshot() }
+  hydrate(payload: unknown) { return this.open().hydrate(payload) }
+}
+
+function journal(owner: History, plan: Admission): HistoryHost {
+  return new InitialHistory(owner, plan)
 }
 
 // The initial view can be read and shared before there is a journal. Only a mutation needs the write port.

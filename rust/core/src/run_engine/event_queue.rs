@@ -21,24 +21,12 @@ pub(super) enum PushFault {
 
 #[derive(Default)]
 pub(super) struct Delivery {
+    pub(super) inline: Option<super::session_stream::handoff::Grant>,
     pub(super) typed: Vec<super::agent::Event>,
     pub(super) ready: bool,
     pub(super) batch: Option<EncodedEvents>,
     pub(super) body: Option<Box<Body>>,
     pub(super) admission: Option<Box<Admission>>,
-}
-
-impl Delivery {
-    pub(super) fn then(mut self, next: Self) -> Self {
-        self.typed.extend(next.typed);
-        Self {
-            typed: self.typed,
-            ready: self.ready || next.ready,
-            body: next.body.or(self.body),
-            admission: next.admission.or(self.admission),
-            batch: EncodedEvents::join(self.batch, next.batch),
-        }
-    }
 }
 
 pub(super) struct EncodedEvents(String);

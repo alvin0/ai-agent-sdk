@@ -1,9 +1,5 @@
 //! Measure the Rust transcript against the model request descriptor's fixed fields.
-use crate::{
-    model::Message,
-    run_engine::{Fault, ModelFailure, ModelStage, wire},
-};
-
+use super::{Fault, Messages, ModelFailure, ModelStage};
 use serde::Deserialize;
 
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
@@ -88,11 +84,7 @@ impl Limit {
             .all(|bytes| (1..=MAX_SAFE_INTEGER).contains(&bytes))
     }
 
-    pub(super) fn check(
-        &self,
-        stage: ModelStage,
-        messages: &[std::sync::Arc<Message>],
-    ) -> Result<Option<ModelFailure>, Fault> {
+    pub(super) fn check(&self, stage: ModelStage, messages: &Messages) -> Result<Option<ModelFailure>, Fault> {
         let fixed = match stage {
             ModelStage::Standard => self.standard,
             ModelStage::Process => self.process,
@@ -103,16 +95,7 @@ impl Limit {
         if fixed > limit {
             return Ok(Some(oversized(limit)));
         }
-        let mut bytes = fixed;
-        for (index, message) in messages.iter().enumerate() {
-            let size = wire::message_bytes(message).map_err(|_| Fault::InvalidModelOutput)?;
-            let weight = u64::try_from(size).unwrap_or(u64::MAX);
-            bytes = bytes.saturating_add(weight).saturating_add(u64::from(index != 0));
-            if bytes > limit {
-                return Ok(Some(oversized(limit)));
-            }
-        }
-        Ok(None)
+        Ok((!messages.fits_request(limit - fixed)?).then(|| oversized(limit)))
     }
 }
 
@@ -125,7 +108,9 @@ fn oversized(limit: u64) -> ModelFailure {
 
 #[cfg(test)]
 mod tests {
-    use super::{CatalogWidth, Limit, Message, ModelStage};
+    use super::{CatalogWidth, Limit, Messages, ModelStage};
+    use crate::model::Message;
+    use crate::run_engine::wire;
     use serde_json::json;
 
     #[test]
@@ -140,9 +125,9 @@ mod tests {
         let exact = serde_json::from_value::<CatalogWidth>(widths.clone())?
             .selected(serde_json::from_value(base.clone())?, &[1])?;
         assert_eq!(exact.standard, expected);
-        assert!(exact.check(ModelStage::Standard, &[])?.is_none());
+        assert!(exact.check(ModelStage::Standard, &Messages::default())?.is_none());
         let all = serde_json::from_value::<CatalogWidth>(widths)?.selected(serde_json::from_value(base)?, &[0, 1])?;
-        assert!(all.check(ModelStage::Standard, &[])?.is_some());
+        assert!(all.check(ModelStage::Standard, &Messages::default())?.is_some());
         Ok(())
     }
 
@@ -153,7 +138,8 @@ mod tests {
             {"role": "assistant", "content": [{"type": "text", "text": "Checked."}]},
         ]);
         let input: Vec<std::sync::Arc<Message>> = serde_json::from_value(objects)?;
-        let width = super::wire::encode(&input)?.len();
+        let input = Messages::from(input);
+        let width = wire::encode(&input)?.len();
         for skipped in [0, 1] {
             let bytes = u64::try_from(width + 50 - 2 - skipped)?;
             let limit = Limit {
@@ -172,7 +158,6 @@ mod tests {
 
     #[test]
     fn admission_tracks_prompt_changes_and_pinned_projections() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::run_engine::Messages;
         let row = |text| {
             serde_json::from_value::<std::sync::Arc<Message>>(json!({
                 "role":"user", "content":[{"type":"text", "text":text}]
@@ -188,7 +173,7 @@ mod tests {
             forced_final: 50,
         };
         // The fixed request already accounts for the two array delimiters.
-        let exact = u64::try_from(super::wire::encode(&first)?.len())? + limit.standard - 2;
+        let exact = u64::try_from(wire::encode(&first)?.len())? + limit.standard - 2;
         limit.bytes = Some(exact);
         assert!(limit.check(ModelStage::Standard, &first)?.is_none());
         let longer = history.clone().with_prompt(Some(&row("brief🦋")?));
