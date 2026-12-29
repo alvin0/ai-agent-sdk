@@ -4,44 +4,45 @@ Rules: [WORKFLOW.md](WORKFLOW.md). Goal and phases: [rust-core-first.md](../plan
 
 ## State on 2026-12-29
 
-Phase 0 (audit, CI from a clean checkout, benchmark) is done. Phase 1 (Rust SDK foundation) is at work in lane R1. Last accepted stage: C1.
+Phase 0 is done. Phase 1 has its first two results: a Rust application can run agents and compute embeddings without JavaScript (lanes R1 and E1, commits `22f5684e` to `e5168068`). Phase 2 is at work in two lanes: S1 rebuilds the run of a session as a thin TypeScript binding, T1 does the same for `AgentRuntime` and gives Rust applications a shared runtime. Last accepted stage: E1.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU, young / steady | Remaining work |
 |---|---|---|---|---|---|---|
-| Runs and turns | engine only | the loop that performs effects, end of a run | kept | no tool 0.76 / 0.92×, one tool 0.99 / 1.30× | 3.6 / 1.9×, 2.0 / 1.3× | typed API, driver in Rust |
-| Streaming of a run | engine only | queue for the consumer | kept | 0.92–1.03 / 0.87–0.92× | 1.3–1.6 / 1.0× | typed stream |
+| Runs and turns | **yes**, with budgets, time limits and cancellation | the TypeScript binding still runs its loop in `js_glue` | kept | no tool 0.91 / 0.92×, one tool 0.99 / 1.06× | 3.6 / 1.9×, 2.0 / 1.3× | thin binding (S1) |
+| Streaming of a run | **yes** | queue for the consumer | kept | 0.92–1.03 / 0.87–0.92× | 1.3–1.6 / 1.0× | thin binding (S1) |
 | Direct run | engine only | opening | kept | 1.51 / 2.75× | 3.3 / 3.2× | typed entry |
-| Tools, permission, approval | engine only | approval broker, durable operations, spill store | kept | 3×4 0.71 / 0.70×, 8×12 0.37 / 0.31× | 1.6 / 0.9×, 0.5 / 0.4× | typed tool, brokers in the core |
-| Sessions | engine only | options, failure mapping, teardown | kept | create 1.25 / 8.1× | 4.0 / 9.1× | typed session |
+| Tools, permission, approval | tools yes, approval no | approval broker, durable operations, spill store | kept | 3×4 0.71 / 0.70×, 8×12 0.37 / 0.31× | 1.6 / 0.9×, 0.5 / 0.4× | approval and spill store for Rust |
+| Sessions | in part: no restore, no store | options, teardown | kept | create 1.67 / 7.7× | 4.0 / 9.1× | snapshot and restore, thin binding (S1) |
 | History, memory, compaction | engine only | public classes keep their own rows, time limit of the summary | kept | see final-benchmark.md | – | typed stores, remove the second implementation |
 | Teams | engine only | the live team: wakes, set-up, close | kept | 3 workers 0.61 / 0.86× | 1.4 / 1.0× | drive members in Rust |
-| Model call, retry, failover | parts | order of a call, options, failover rules | kept | – | – | a model trait |
+| Model call, retry, failover | in part: a model trait, a decision after a failed request | retry inside a provider, failover | kept | – | – | a typed provider call (T1) |
 | Protocol codecs | yes, JSON in and out | – | kept | SSE event 0.5–1.2× | 0.6–1.1× | typed request and chunks |
 | Providers, login, registry | parts | set-up, login, catalog, plugins | kept | – | – | provider trait, one constructor per vendor |
-| Embedding | parts | provider objects, cache lease | kept | 3 texts 1.5 / 2.6×, 256 texts 3.6 / 4.9× | 3.8 / 3.5×, 3.1 / 3.1× | embedder trait |
-| `AgentRuntime` | no | `composition` reads properties of objects | kept | request 1.33 / 1.73×, start 3.4 / 7.7× | 3.7 / 2.2×, 8.5 / 5.8× | typed options, runtime in Rust |
-| Observation, journals | parts | exporters, advanced journal | kept | with an exporter 1.21 / 1.39× | 2.1 / 1.8× | cheaper privacy filter, one journal |
+| Embedding | **yes** | none in a decision: facts of texts and vectors go in, effects come out | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.76 / 1.23×, 256 texts 0.83 / 0.90× | no valid run yet | cost of observation for a small call (T1) |
+| `AgentRuntime` | no | `composition` reads properties of objects | kept | request 1.37 / 1.65×, start 3.4 / 7.7× | 3.7 / 2.2×, 8.5 / 5.8× | runtime in Rust, thin binding (T1) |
+| Observation, journals | parts | exporters, advanced journal | kept | with an exporter 1.21 / 1.39× | 2.1 / 1.8× | observers for Rust, cheaper queue (T1), one journal |
 | MCP, A2A, sandbox, skills, decision, code mode | parts | session pool, catalog swap, admission of skills | kept | – | – | phase 3 and 4 |
 
-CPU is the new version divided by 0.1.19, below 1 is faster. Source: [product-benchmark.md](product-benchmark.md) of 2026-12-29, only the SSE row is from [js-glue-plan.md](js-glue-plan.md#measurements). "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. The full WASM run was above the load limit (2.17 against 2.0), so its numbers are a guide. "Parity kept" means the suites and 810 upgrade tests that also pass on 0.1.19; the full gate has not run since int59.
+CPU is the new version divided by 0.1.19, below 1 is faster. Source: [product-benchmark.md](product-benchmark.md) of 2026-12-29. The rows simple, one tool, create session, runtime request and embedding are from the native run at 11:05, the other rows from the run of the night before. Only the SSE row is from [js-glue-plan.md](js-glue-plan.md#measurements). "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. The full WASM run was above the load limit (2.17 against 2.0), so its numbers are a guide. "Parity kept" means the suites and 827 upgrade tests that also pass on 0.1.19; the full gate has not run since int59.
 
 | Number | Value |
 |---|---|
-| Modules that pass the acceptance of the Rust SDK | **0 of 14**: the consumer does not exist yet |
-| Modules whose rules run in Rust without JavaScript types | 8 (7 of them without a typed API), 5 in parts, 1 not |
+| Modules that meet all five conditions of the plan | **1 of 14**: embedding |
+| Modules that a Rust application can use | 3 fully (runs, streaming, embedding), 4 in part (tools, sessions, model call, codecs) |
+| Scenarios of the [acceptance](../plans/rust-standalone-acceptance.md) | 7 of 11 pass (1–6 and 8), 2 in part (9, 11), 2 open (7, 10) |
 | Business rules still in `js_glue` | about 36,000 lines; the 40 most important are in the audit |
-| Lines of `js_glue` (information) | 150,819 |
-| Core ABI | 997 |
+| Lines of `js_glue` (information) | 148,540 (150,819 before). Business rules for embedding in it: 4,283 lines before, 0 now |
+| Core ABI | 998 |
 | Core TS outside the allowlist (information) | 563 |
 
 **Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native):
 
 | Target | Young | Steady |
 |---|---|---|
-| Simple request ≤1.1× | 0.76×, met | 0.92×, met |
-| One tool ≤1.1× | 0.99×, met | 1.30×, **not met** |
+| Simple request ≤1.1× | 0.91×, met | 0.92×, met |
+| One tool ≤1.1× | 0.99×, met | 1.06×, met, but the four blocks spread from 0.83 to 1.53 and the run before gave 1.30 |
 | Streaming ≤1.1× | 0.92–1.03×, met | 0.87–0.92×, met |
-| `AgentRuntime` ≤1.1× | 1.33×, **not met** | 1.73×, **not met** |
+| `AgentRuntime` ≤1.1× | 1.37×, **not met** | 1.65×, **not met** |
 | Multi-step, 3 steps × 4 tools ≥2× | 1.5×, **not met** | 1.3×, **not met** |
 | Many tools, 8 steps × 12 tools ≥2× | 2.6×, met | 2.9×, met |
 | Memory ≤1.0×: peak RSS | 1.07–1.41×, **not met** in 17 of 18 workloads | – |
@@ -51,7 +52,11 @@ The peak RSS contains the mapped add-on (59 MB on disk, about 20 MB more file pa
 
 **Correction of 2026-12-29:** the numbers reported until stage G4 compared with a TypeScript SDK that V8 had not optimized yet. In a process that runs for some seconds TypeScript needs about half the time for a small request, and the Rust version stays nearly the same, because its time goes into the calls over the boundary (3,000 for a request with one tool, 6,500 through `AgentRuntime`). The row "direct" of the older probe is also another entry point (one turn) than `runAgent`, which costs 2.75×.
 
-**Other open regressions, steady:** `runAgent`, creating a session (0.18 ms against 0.02 ms), start of a runtime (8.4 ms against 1.1 ms), `embedMany` (256 texts: 11.3 ms against 2.3 ms), exporter. An adapter with its own `resolveModel` makes a session with 3 runs × 4 tools 1.4 times (young) to 2.1 times (steady) as expensive as one that inherits it.
+**Embeddings after E1:** 256 texts need 1.9 ms instead of 11.3 ms, against 2.2 ms in 0.1.19. The calls from Rust to JavaScript for one batch fell from 71,422 to 246, and 208 of these are the shared admission of the runtime, which T1 replaces.
+
+**Rust alone:** the consumer's benchmark gives 55 µs of CPU for a simple request, 113 µs with one tool, 2.8 ms for 8 steps with 12 tools and about 7 MB of peak memory. The machine was busy, and the process is not the one of the Node.js benchmark, so this is no speed-up against 0.1.19.
+
+**Other open regressions, steady:** `runAgent`, creating a session (0.18 ms against 0.02 ms), start of a runtime (8.4 ms against 1.1 ms), `embedMany` with 3 texts (0.75 ms against 0.61 ms), exporter. An adapter with its own `resolveModel` makes a session with 3 runs × 4 tools 1.4 times (young) to 2.1 times (steady) as expensive as one that inherits it.
 
 **Risks:** see the audit. CI ran green locally from a clean checkout, not yet on GitHub (nothing is pushed). Two tests of the forced backend suites fail now and then under load and pass alone: a WASM property test with a limit of 5 seconds, and a check for a marker number that can also appear in a duration.
 

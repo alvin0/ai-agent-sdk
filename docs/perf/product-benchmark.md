@@ -54,3 +54,20 @@ Workspace / npm, with the range of paired block ratios in brackets. CPU is mean 
 | embedMany-256 | WASM repeat | 3.11 [2.44–3.58] | 3.13 [2.85–3.47] | 0.32 [0.30–0.35] | 0.29 [0.28–0.30] | 2.53 [2.46–2.57] | 1.23 [1.18–1.27] |
 
 All table rows used Node defaults. WASM measured agents-100 first with 5 s after each of its 16 timing processes. These 80 seconds count toward the total duration. Earlier WASM attempts exceeded the 2.0 load limit at 2.42, 2.19 and 2.60. Raw samples are in `/tmp/claude-0/s/208457560084/scratchpad/codex/ci1/out/steady-native.json`, `/tmp/claude-0/s/208457560084/scratchpad/codex/ci1/out/steady-wasm.json` and `/tmp/claude-0/s/208457560084/scratchpad/codex/ci1/out/wasm-embeddings.json` on the measurement host.
+
+## After the embedding slice (2026-12-29, 11:05 UTC+7)
+
+Commit `e5168068`, release build, six workloads, native, same baseline and machine. The run is valid: peak one-minute load 1.57, mean other busy cores 0.27, 188.7 s. A WASM run right after it is invalid (peak load 5.5, another user's browser tests), so it has no numbers here.
+
+| Workload | CPU young | CPU steady | Throughput young | Throughput steady | Anon steady |
+|---|---:|---:|---:|---:|---:|
+| simple | 0.91 [0.84–1.00] | 0.92 [0.67–1.48] | 0.95 [0.86–1.03] | 0.91 [0.68–1.07] | 0.62 [0.61–0.64] |
+| one-tool | 0.99 [0.86–1.10] | 1.06 [0.83–1.53] | 0.98 [0.93–1.03] | 0.84 [0.66–0.96] | 0.63 [0.60–0.71] |
+| embedMany-3 | 0.76 [0.67–0.90] | 1.23 [0.92–1.51] | 1.07 [0.90–1.18] | 0.84 [0.78–1.01] | 0.96 [0.95–0.98] |
+| embedMany-256 | 0.83 [0.77–0.93] | 0.90 [0.81–0.96] | 1.24 [1.14–1.34] | 1.07 [1.03–1.13] | 0.73 [0.72–0.75] |
+| create-session | 1.67 [1.25–6.39] | 7.70 [6.40–8.27] | 0.35 [0.14–0.45] | 0.13 [0.12–0.15] | 1.12 [1.11–1.13] |
+| runtime-http | 1.37 [1.28–1.42] | 1.65 [1.50–1.87] | 0.68 [0.66–0.73] | 0.60 [0.54–0.66] | 0.75 [0.72–0.76] |
+
+- The slice changed `embedMany`: 256 texts went from 4.92 to 0.90 times the CPU of 0.1.19 in a steady process, 3 texts from 2.64 to 1.23. The other rows should be equal to the run above. They are, within the spread of the blocks, except one-tool (1.30 before, 1.06 now). Only small shared rules changed there, so read it as noise until the next run.
+- Peak RSS stays above 0.1.19: 1.22 to 1.39 times in these six rows.
+- Raw samples are in `/tmp/claude-0/s/763907077471/scratchpad/bench5/native.json` on the measurement host.

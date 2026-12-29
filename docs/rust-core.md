@@ -9,10 +9,12 @@ process. A Rust application can depend directly on the crate and supply its own 
 TypeScript SDK becomes one binding of it. The plan is in [rust-core-first.md](plans/rust-core-first.md), the
 acceptance in [rust-standalone-acceptance.md](plans/rust-standalone-acceptance.md).
 
-What a Rust application has today: the engine for runs, sessions, teams, tools, history and memory, the codecs
-of the providers, and a Tokio host in `rust/host`. What it does not have yet: typed agents, sessions, models and
-tools, and the loop that performs the effects of the engine. The engine takes and returns JSON text, and the only
-complete loop is part of the JavaScript binding. The sections below describe that binding.
+What a Rust application has today in `ai-agent-sdk` (`rust/host`): typed agents, sessions, streams, models and
+tools with budgets, time limits, cancellation and a decision about failed requests, and typed embeddings. All of it
+runs on Tokio. What it does not have yet: restore and compaction of a session, stores, teams, observers, real HTTP
+providers with their retry, and a runtime that several agents share. The sections below describe the JavaScript
+binding. Embeddings are its first part that works as a thin binding: TypeScript reads the input once, the engine
+decides, TypeScript performs. The run of a session follows.
 
 ## Ownership in a turn
 
@@ -87,7 +89,7 @@ The companion protocols still use separate builds.
 | Cloudflare Workers | The `workerd` condition imports a compiled WebAssembly module as an asset and passes it to wasm-bindgen's synchronous initializer. |
 | Browser, Deno and generic ESM | The web facade inflates an embedded gzip copy of the WASM with `DecompressionStream` and instantiates it when the host permits compilation. Deno reads the binary file when it has permission. A page whose CSP lacks `'wasm-unsafe-eval'`, or an engine without WebAssembly, cannot run the SDK: the first call reports "requires a Rust runtime". |
 | Next.js Edge | The `edge-light` condition imports the precompiled Rust WASM with `?module` and instantiates it synchronously. Initialization failure aborts package loading. |
-| Rust | Add a path dependency on `rust/core`. Use `host::run_turn` with an async host callback, or use `execution::TurnDriver` to integrate with a host-owned event loop. |
+| Rust | Add a dependency on `ai-agent-sdk` (`rust/host`). `Agent::builder` and `EmbeddingModel::builder` run on Tokio, see the crate documentation and [the consumer](../rust/consumer/README.md). A host with an event loop of its own uses the typed session or the embedding engine of `rust/core`. |
 
 ### Who releases an engine
 
@@ -122,7 +124,7 @@ and keeps the compiled module on `process`, so every realm of the process compil
 into one file uses a gzip copy behind a literal CommonJS import that bundlers relocate with the application.
 [Node loader](../scripts/rust-build/loaders/node.mjs) · [Native ABI](../rust/native/src/lib.rs)
 
-Core requires revision 997 for the current private bindings. Responses and Gemini Interactions require
+Core requires revision 998 for the current private bindings. Responses and Gemini Interactions require
 revision 4, Chat Completions revision 5, Anthropic Messages revision 3, A2A revision 907, MCP revision 904
 and Sandbox revision 906. The numbers stand in `native_sdk_abi` and in `scripts/rust-build/common.mts`, which must agree.
 The revision check selects the packaged WASM when the same-version carrier has a mismatched ABI. Each package
@@ -271,9 +273,10 @@ Sandbox policy, path handling, fence decisions and command classification run in
 sandbox-node package continues to run the platform isolation mechanisms. Responses, Chat
 Completions, Anthropic Messages and Gemini Interactions
 serialize requests and translate SSE frames in Rust. Their JavaScript facades rehydrate chunks and errors
-and manage the async iterators. The Rust embedding task holds the input positions and orders vector
-references while the host reads provider arrays and proxies. Numeric validation uses typed arrays, and
-the public vectors retain their original JavaScript values and precision.
+and manage the async iterators. The embedding engine plans the batches, keeps
+the order, retries and decides from facts about texts and vectors. The host reads the arrays of a provider once.
+The public vectors retain their original JavaScript values and precision.
+[Embedding engine](../rust/core/src/embedding/engine.rs) · [Embedding binding](../packages/core/src/composition/embedding/call-loop.ts)
 [Responses translator](../rust/core/src/wire/responses/translate.rs) · [MCP runtime](../packages/mcp/src/client/runtime-helpers.ts)
 
 The baseline and migrated Next.js Edge full-agent probe both encountered an unavailable

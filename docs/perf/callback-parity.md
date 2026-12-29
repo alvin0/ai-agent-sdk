@@ -106,6 +106,13 @@ An option can be an object of a class. Its methods and accessors are then on the
 
 `class-options.spec.ts`, `team-observers.spec.ts` and `team-wakes.spec.ts` hold these rules, and pass on the TypeScript sources too.
 
+## Embeddings
+
+Since the embedding slice (2026-12-29) TypeScript reads the vectors and options once and hands facts to the core. Results, errors, events, retries and the order of calls are equal to 0.1.19 in 426 tests on each backend and 827 tests that also pass on 0.1.19. Two differences are left, and an application can only see them with a getter or a `Proxy` of its own:
+
+- A model handle reads each vector of a provider once. 0.1.19 read some fields again in each phase. A `Proxy` that counts the reads, or gives another value the second time, shows it. The check of a batch outside a model handle still reads in phases.
+- A cached entry that belongs to another embedding space is refused as before, but a getter on its `values` may run first.
+
 ## Teams
 
 Reviews of managed teams found differences that the generator can't produce. Most of them are as old as int32y, the base of the migration. int60 and int61 compare managed teams with TypeScript in scripts that run the same story on both sides and compare the model requests, the results, the events and the errors. The last of these scripts makes up random stories on a virtual clock. Of its last 3,400 stories 117 differ, and each of them belongs to a row of this table.
