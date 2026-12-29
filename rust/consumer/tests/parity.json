@@ -2223,5 +2223,98 @@
     "message": "model stream exceeded 15ms",
     "modelCalls": 1,
     "total": 0
+  },
+  "retry": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      }
+    ],
+    "executions": [],
+    "text": "21 C",
+    "reason": {
+      "kind": "completed"
+    },
+    "steps": 2,
+    "toolCalls": 0,
+    "usage": {
+      "inputTokens": 7,
+      "outputTokens": 3,
+      "totalTokens": 10
+    },
+    "modelCalls": 2
   }
 }

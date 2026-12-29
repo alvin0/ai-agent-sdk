@@ -7,9 +7,12 @@ use std::sync::Arc;
 
 /// Any answer other than `retry` lets the request fail.
 #[derive(Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RetryDecision {
+    /// Keep the failure, including its partial output and usage.
     #[default]
     Fail,
+    /// Ask the engine to repeat the request within the remaining budget.
     Retry,
 }
 

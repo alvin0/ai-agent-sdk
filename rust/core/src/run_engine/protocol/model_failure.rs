@@ -190,6 +190,12 @@ impl ModelFailure {
     }
 }
 
+impl From<ModelFailure> for crate::run_engine::agent::Error {
+    fn from(failure: ModelFailure) -> Self {
+        failure.to_error()
+    }
+}
+
 impl ModelFailure {
     pub(in crate::run_engine) fn to_error(&self) -> crate::run_engine::agent::Error {
         use crate::run_engine::agent::Error;

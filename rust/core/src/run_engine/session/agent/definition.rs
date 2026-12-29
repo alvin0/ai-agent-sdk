@@ -87,6 +87,8 @@ pub struct Definition {
     pub limits: Limits,
     /// Whether to include task memory. Defaults to enabled.
     pub memory: Option<bool>,
+    /// The host provides a decision after an eligible failed model request.
+    pub on_request_error: bool,
 }
 
 impl Definition {
@@ -133,6 +135,10 @@ impl Definition {
             tools: self.tools.iter().map(ToolSchema::register).collect(),
             memory: self.memory.unwrap_or(true).then(Default::default),
             initialized_at: Some(at),
+            hooks: crate::run_engine::protocol::HookConfig {
+                on_request_error: self.on_request_error,
+                ..Default::default()
+            },
             use_tool_scheduler: profile.scheduled,
             legacy_tool_errors: profile.legacy_errors,
             custom_tool_errors: profile.render_errors,

@@ -1,6 +1,7 @@
 //! Builders capture resources. The core validates definitions and selects all work.
 mod cancellation;
 mod clock;
+mod retry;
 mod run;
 mod tools;
 mod work;
@@ -9,6 +10,7 @@ use crate::core::run_engine::agent::{self, Definition, RequestTemplate};
 use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool};
 use std::{collections::HashMap, sync::Arc};
 
+pub use retry::RequestError;
 pub use run::{Run, Session};
 
 type Tools = HashMap<String, Arc<dyn Tool>>;
@@ -37,6 +39,7 @@ impl Agent {
         SessionBuilder {
             agent: self.clone(),
             providers: HashMap::new(),
+            on_error: None,
             limits: Limits::default(),
             memory: None,
             clock: Arc::new(clock::System::default()),
@@ -106,6 +109,7 @@ impl AgentBuilder {
 pub struct SessionBuilder {
     agent: Agent,
     providers: HashMap<String, Arc<dyn Model>>,
+    on_error: Option<retry::Handler>,
     limits: Limits,
     memory: Option<bool>,
     clock: Arc<dyn Clock>,
@@ -145,7 +149,9 @@ impl SessionBuilder {
 
     /// Resolve the provider and allocate the conversation.
     pub fn open(mut self) -> Result<Session, Error> {
-        let definition = Arc::new(self.agent.definition.resolve(self.limits, self.memory)?);
+        let mut settings = self.agent.definition.resolve(self.limits, self.memory)?;
+        settings.on_request_error = self.on_error.is_some();
+        let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;
         let state = agent::Session::open(&definition, self.clock.now())?;
         let resources = Resources {
@@ -153,6 +159,7 @@ impl SessionBuilder {
             clock: self.clock,
             random: self.random,
             model,
+            on_error: self.on_error,
             requests: RequestTemplate::new(definition)?,
         };
         Ok(Session { state, resources })
@@ -162,6 +169,7 @@ impl SessionBuilder {
 struct Resources {
     tools: Arc<Tools>,
     model: Arc<dyn Model>,
+    on_error: Option<retry::Handler>,
     requests: RequestTemplate,
     clock: Arc<dyn Clock>,
     random: Arc<dyn Random>,

@@ -19,6 +19,7 @@ use crate::{
 };
 use std::sync::Arc;
 
+pub use crate::run_engine::protocol::RetryDecision;
 pub use crate::run_engine::step_budget::Budget;
 pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;

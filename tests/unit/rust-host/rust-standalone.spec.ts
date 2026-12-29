@@ -75,11 +75,12 @@ const batches: Record<string, string[]> = {
   parallel: ["abcXd"], many: ["ab", "cd"], step: ["a"], calls: ["ab"], tokens: ["a"],
   tool: ["a"], timeout: ["a"],
 }
-const scenarios = [...Object.keys(batches), "before", "text", "failed", "model-time"]
+const scenarios = [...Object.keys(batches), "before", "text", "failed", "model-time", "retry"]
 
 function plannedModel(name: string) {
   const first = (batches[name] ?? []).map(ids => batch(...[...ids].map(id => call(id, id === "X" ? "x" : "t"))))
   if (name === "failed") first.push(fail())
+  if (name === "retry") first.push([{ type: "usage", usage: { inputTokens: 2, outputTokens: 1 } }, ...fail(true)])
   return new class extends Script {
     override async *stream(request: GenerateOptions): AsyncGenerator<StreamChunk> {
       const initial = !this.requests.length
@@ -119,6 +120,17 @@ it.each(scenarios)("shares requests, events, outcome, history and accounting for
   })
   const session = agent.createSession({
     registry: registryFor(model),
+    ...name === "retry" ? {
+      hooks: {
+        async onRequestError({ failure, retries, consecutiveFailures }: {
+          failure: { code: string }, retries: number, consecutiveFailures: number,
+        }) {
+          expect([failure.code, retries, consecutiveFailures]).toEqual(["SERVER", 0, 1])
+          await sleep(1)
+          return "retry" as const
+        },
+      },
+    } : {},
     runtimeLimits: {
       maxParallelToolCalls: 2,
       ...name === "tokens" ? { maxTotalTokens: 7 } : {},
@@ -152,7 +164,8 @@ it.each(scenarios)("shares requests, events, outcome, history and accounting for
   try {
     const result = await invoke()
     if ("error" in result || name === "step") await session.run("Again")
-    expect({ events, requests: model.requests.map(requestView), executions, ...result }).toEqual(expected[name])
+    const observation = { events, requests: model.requests.map(requestView), executions, ...result }
+    expect(observation).toEqual(expected[name])
   } finally {
     await session.close()
   }

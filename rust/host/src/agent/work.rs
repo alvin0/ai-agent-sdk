@@ -1,5 +1,5 @@
 //! Store the current batch, started work and partial receipts across polls of the reader.
-use super::{Resources, cancellation::Signals, tools::Group};
+use super::{Resources, cancellation::Signals, retry, tools::Group};
 use crate::{
     Cancel, Error, ModelStream, PreparedTool,
     core::run_engine::{
@@ -25,6 +25,7 @@ pub(super) struct Work {
 pub(super) enum Pending {
     Read(EffectId, f64, Option<Instant>),
     Execute(EffectId, PreparedTool),
+    Review(EffectId, retry::Review),
     Started(EffectId),
     Settle(EffectId, Vec<SlotId>),
 }
@@ -68,6 +69,12 @@ impl Work {
                     self.read(read, host).await?
                 }
                 Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),
+                Pending::Review(id, review) => Completion::RetryDecision {
+                    id: *id,
+                    decision: review.as_mut().await,
+                    failure: None,
+                    events: Vec::new(),
+                },
                 Pending::Started(id) => self.tools.started(*id).await,
                 Pending::Settle(id, slots) => self.tools.settle(*id, slots).await?,
             },
@@ -100,6 +107,28 @@ impl Work {
                 self.model = Some(host.model.stream(request));
             }
             Effect::Pull { id } => self.start_read(id, host)?,
+            Effect::RequestError {
+                id,
+                step,
+                turn,
+                failure,
+                consecutive_failures,
+                retries,
+            } => {
+                let handler = host
+                    .on_error
+                    .as_ref()
+                    .ok_or_else(|| Error::host("missing request error handler"))?;
+                let review = handler(retry::RequestError {
+                    step,
+                    turn,
+                    failure: failure.into(),
+                    consecutive_failures,
+                    retries,
+                    cancel,
+                });
+                self.waiting = Some(Pending::Review(id, review));
+            }
             Effect::CloseModel { id, .. } => {
                 self.model = None;
                 self.replies.push(Completion::closed(id));
