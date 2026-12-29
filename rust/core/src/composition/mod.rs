@@ -1,6 +1,10 @@
 //! Portable decisions and host-effect sequences for composed runtimes.
 
 mod activation;
+mod admission;
+mod routes;
+pub use admission::{Admission, CloseReport, RuntimeUsage};
+pub use routes::{RegistrationError, RouteMap};
 pub(crate) mod author;
 mod bounded;
 mod checkpoint;

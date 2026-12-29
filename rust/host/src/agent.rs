@@ -1,6 +1,6 @@
 //! Builders capture resources. The core validates definitions and selects all work.
 mod cancellation;
-mod clock;
+pub(crate) mod clock;
 mod retry;
 mod run;
 mod tools;
@@ -23,6 +23,11 @@ pub struct Agent {
 }
 
 impl Agent {
+    /// Resolve a runtime route without copying every registered provider.
+    pub(crate) fn provider(&self) -> &str {
+        &self.definition.provider
+    }
+
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {

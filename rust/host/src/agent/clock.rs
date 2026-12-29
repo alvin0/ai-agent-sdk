@@ -2,7 +2,7 @@ use crate::{Clock, Error, Moment, Random};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
-pub(super) struct System(Instant);
+pub(crate) struct System(Instant);
 
 impl Default for System {
     fn default() -> Self {

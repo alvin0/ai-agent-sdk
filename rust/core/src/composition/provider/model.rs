@@ -1,9 +1,9 @@
 use super::super::bounded_text;
+use crate::composition::RouteMap;
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 use crate::leaf::capability_constants::{MODEL_DEFAULT_AMBIGUOUS, MODEL_DEFAULT_MISSING, MODEL_ROUTE_UNAVAILABLE};
-use crate::registry_topology::{ModelConfiguration, ModelSelection};
+use crate::registry_topology::ModelSelection;
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 pub(in crate::composition) fn capture_target(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
     let keys = effect("keys", Value::Null)?;
@@ -30,30 +30,16 @@ pub(in crate::composition) fn resolve_target(input: &Value, effect: &mut PolicyE
     let route = target
         .and_then(|target| target.get("provider"))
         .or_else(|| input.get("defaultProvider"));
-    let mut owners = Vec::new();
-    let mut tokens = HashMap::new();
+    let mut routes = RouteMap::default();
     for (ordinal, provider) in (1..).zip(providers) {
-        for route in array(provider.get("routes")).iter().filter_map(Value::as_str) {
-            owners.push(ordinal);
-            tokens.insert(route, u32::try_from(owners.len()).unwrap_or_default());
-        }
+        let aliases = array(provider.get("routes")).iter().filter_map(Value::as_str);
+        routes.aliases(ordinal, aliases);
     }
-    let token = |value: Option<&Value>| {
-        value
-            .and_then(Value::as_str)
-            .map_or(0, |route| tokens.get(route).copied().unwrap_or(u32::MAX))
-    };
-    let defaults: Vec<_> = providers
-        .iter()
-        .map(|row| token(row.pointer("/defaultModel/provider")))
-        .collect();
-    let configuration = ModelConfiguration {
-        owner_by_route: &owners,
-        defaults_by_owner: &defaults,
-        default_route: token(route),
-    };
+    for provider in providers {
+        routes.default_model(provider.pointer("/defaultModel/provider").and_then(Value::as_str));
+    }
     let explicit_id = target.and_then(|target| target.get("id")).is_some();
-    match configuration.select(0, explicit_id) {
+    match routes.select(route.and_then(Value::as_str), explicit_id) {
         ModelSelection::Explicit => Ok(target.cloned().unwrap_or_default()),
         ModelSelection::ProviderDefault { owner } => {
             let index = usize::try_from(owner.saturating_sub(1)).ok();

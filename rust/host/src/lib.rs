@@ -18,6 +18,7 @@
 pub use ai_agent_sdk_core as core;
 
 mod agent;
+pub mod runtime;
 pub use agent::{Agent, AgentBuilder, RequestError, Run, Session, SessionBuilder};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::agent::{
@@ -26,6 +27,7 @@ pub use core::run_engine::agent::{
     ToolContext, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::{ToolMode, ToolResult};
+pub use runtime::{Observer, Runtime};
 
 pub mod embedding;
 pub use embedding::{EmbeddingModel, EmbeddingProvider, Purpose};
