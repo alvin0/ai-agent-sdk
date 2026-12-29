@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Receipt {
+    late: Option<super::host::Late>,
     setting: Option<super::host::Setting>,
     routing: Option<super::host::Routing>,
     prepared: Option<super::host::Prepared>,
@@ -73,6 +74,9 @@ impl JsonSession {
     }
 
     fn apply_compaction(&mut self, receipt: Receipt) -> Result<String, WireFault> {
+        if let Some(late) = receipt.late {
+            return late.diagnostic();
+        }
         if receipt.aborted && receipt.failure.is_none() && receipt.hook.is_none() {
             return Err(WireFault::Run(Fault::CompletionKind));
         }

@@ -167,6 +167,10 @@ pub(super) struct Routing {
     observed: bool,
     teardown: String,
     #[serde(default)]
+    bytes: u64,
+    #[serde(default)]
+    chunks: u64,
+    #[serde(default)]
     missing: bool,
     #[serde(default)]
     limited: bool,
@@ -175,6 +179,7 @@ pub(super) struct Routing {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Route<'a> {
+    window: Window,
     id: String,
     refresh: bool,
     skip: bool,
@@ -189,11 +194,46 @@ struct Route<'a> {
     teardown: (String, &'static str),
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Window {
+    size: u32,
+    read_bytes: u64,
+    read_chunks: u64,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Late {
+    name: Option<String>,
+    code: Option<String>,
+    parent: bool,
+    limit: String,
+}
+
+impl Late {
+    pub(super) fn diagnostic(&self) -> Result<String, WireFault> {
+        if self.name.as_deref() != Some("TimeoutError")
+            || self.parent
+            || self.code.as_deref() == Some("MODEL_TEARDOWN_TIMEOUT")
+        {
+            return Ok(String::from("null"));
+        }
+        let message = format!("compaction model operation exceeded {}ms", self.limit);
+        encode(&serde_json::json!({"message":message,"code":"MODEL_TIMEOUT"}))
+    }
+}
+
 impl Routing {
     pub(super) fn resolve(self, seed: &str) -> Result<String, WireFault> {
         let provider = self.summarization_provider.as_ref().unwrap_or(&self.provider);
         let model = self.summarization_model.as_ref().unwrap_or(&self.model);
         encode(&Route {
+            // Through the first refused chunk. Reading further can commit usage before cancellation.
+            window: Window {
+                size: 32,
+                read_bytes: self.bytes.saturating_add(1),
+                read_chunks: self.chunks.saturating_add(1),
+            },
             id: crate::run_engine::trace::compaction_id(seed),
             // A manual request rechecks metadata even after a successful budget lookup.
             refresh: self.trigger == CompactionTrigger::Manual,

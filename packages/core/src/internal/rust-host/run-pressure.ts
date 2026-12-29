@@ -10,7 +10,7 @@ import { modelCompactionBudget } from "../../agent/memory/compaction-budget.ts"
 import { runTraceId } from "./run-entropy.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { runStamp } from "./run-model-io.ts"
-import { flow } from "./run-engine-session.ts"
+import { resumeSummary, type Action } from "./run-summary.ts"
 
 type Maintain = NonNullable<RunCapabilities["maintain"]>
 type Info = Awaited<ReturnType<ModelRegistry["resolveModelInfo"]>>
@@ -36,7 +36,12 @@ interface Host {
   policy: AgentCompactionConfig
 }
 
-interface Route {
+export interface SummaryRoute {
+  window: { size: number; readBytes: number; readChunks: number }
+  collect: boolean
+  collectCleanup: boolean
+  teardown: [string, string]
+  reasoningEffort?: Config["reasoningEffort"]
   id: string
   provider: string
   model: string
@@ -45,8 +50,20 @@ interface Route {
   remember: boolean
 }
 
-type Run = ReturnType<typeof open>
-type Model = Pick<Route, "provider" | "model">
+export interface PressureRun extends Host {
+  registry: ModelRegistry
+  lifetime: AbortController
+  scope: ReturnType<typeof runAbortScope>
+  signal: AbortSignal
+  timeout: ReturnType<typeof setTimeout> | undefined
+  seed: ReturnType<typeof runTraceId>
+  key: { observer: boolean; scope: boolean; hooks: boolean }
+  effects: Delivery["effects"]
+  teardown: AgentCompactionConfig["teardownTimeoutMs"]
+}
+
+type Run = PressureRun
+type Model = Pick<SummaryRoute, "provider" | "model">
 type Config = ReturnType<AgentSession["callConfig"]>
 
 export function pressureCallback(drive: Prepared): Maintain {
@@ -60,7 +77,7 @@ export function pressureCallback(drive: Prepared): Maintain {
   }
 }
 
-function open(host: Host) {
+function open(host: Host): PressureRun {
   const policy = { ...host.policy }
   const registry = host.owner.options.registry
   const lifetime = new AbortController()
@@ -95,17 +112,18 @@ async function budget(run: Run, config: Config) {
   return run.memo.budget = { key, value }
 }
 
-function route(run: Run, { provider, model }: Config, missing: boolean): Route {
+function route(run: Run, { provider, model }: Config, missing: boolean): SummaryRoute {
   const { engine, key, policy, delivery, effects, teardown, seed } = run
   const { summarizationProvider, summarizationModel, summarizationEffort } = policy
   const routing = { provider, model, trigger: delivery.trigger, summarizationProvider, summarizationModel,
     summarizationEffort, teardown: String(teardown), report: delivery.summaryReport !== undefined,
+    bytes: policy.maxSummaryResponseBytes, chunks: policy.maxSummaryStreamEvents,
     observed: effects?.observer !== undefined, missing, limited: policy.maxInputTokens !== undefined }
   const value = { id: seed, stamp: runStamp(), routing }
-  return (JSON.parse(engine.commitCompaction(JSON.stringify({ key, value }))) as { value: Route }).value
+  return (JSON.parse(engine.commitCompaction(JSON.stringify({ key, value }))) as { value: SummaryRoute }).value
 }
 
-async function summaryModel(run: Run, route: Route) {
+async function summaryModel(run: Run, route: SummaryRoute) {
   let info: Info | undefined
   let missing: { reason: unknown } | undefined
   try { info = await metadata(run, route, route.refresh) }
@@ -134,9 +152,9 @@ async function select(run: Run) {
   const head = { id, provider, model, system, tools, trigger: delivery.trigger, stamp: runStamp() }
   const limits = { budget: "value" in receipt ? receipt.value : null, output, contextWindow }
   const packet = JSON.stringify({ key, value: [head, policy, limits] })
-  const selection = JSON.parse(engine.selectCompaction(packet)) as { op: string }
+  const selection = JSON.parse(engine.selectCompaction(packet)) as Action
   if (selection.op === "finish") return null
-  return flow<Promise<unknown>>("resumeCompaction", { ...run, id, selection, route: plan, tools, missing })
+  return resumeSummary({ ...run, id, selection, route: plan, tools, missing })
 }
 
 /** One linked timer covers both model lookups and the selected summary. */

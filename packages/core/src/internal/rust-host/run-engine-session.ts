@@ -1,6 +1,5 @@
 import { questionTool } from "./run-user-input-effect.ts"
 import { PreparationGrant } from "./run-guard-limits.ts"
-import { requestTool } from "./run-engine-model.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { memberRequest, memberTrace } from "./run-request.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
@@ -42,7 +41,7 @@ import { canonicalHistoryEntries, History } from "../../agent/history/history.ts
 import type { AgentInvocationOptions, AgentInput, AgentResponse, AgentSessionOptions,
   AgentSessionSnapshot } from "../../agent/define/session-contract.ts"
 
-import { observationScope, observationStart, runObservationEffects } from "./run-observation-effects.ts"
+import { observationStart, runObservationEffects } from "./run-observation-effects.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
 import { memberIdentity, runSpanId, runTraceId, turnIdentity } from "./run-entropy.ts"
 import { deepFreeze } from "../../primitives/index.ts"
@@ -60,19 +59,13 @@ export { ownedSessionBroker, maintenanceConfig, managedSkills, captureWorkerSess
 export { attachTeamSession, exposeTeamSessionOptions, restoreExperimentalSession } from "./session-opening.ts"
 import { sessionHooks as hookFacts } from "./run-hook-facts.ts"
 import { toolPolicyRegistrations } from "./run-registrations.ts"
-import { captureLifecycle, performLifecycleWave } from "./run-lifecycle-wave.ts"
+import { captureLifecycle } from "./run-lifecycle-wave.ts"
 import { driveRunSession, openRunObservation } from "./run-host-executor.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { runStamp } from "./run-model-io.ts"
-import { runModelCursor } from "./run-model-cursor.ts"
-import { applyEffects } from "./run-effect-driver.ts"
-import { estimateUsage } from "./run-usage-estimator.ts"
-import { retainSummaryReplay } from "./encoded-run-history.ts"
 import { LifecycleHookStop } from "./agent-hook-stop.ts"
+import { manualCompaction } from "./run-manual.ts"
 import { runCompaction } from "./run-pressure.ts"
-import { snapshotUnsettledModelCall } from "../../runtime/model-call-runtime.ts"
-import { waitForSettlement } from "../../async/index.ts"
-import { ModelError } from "../../errors/model-error.ts"
 
 export type { SessionData } from "./run-ports.ts"
 
@@ -228,11 +221,11 @@ function capabilities() {
     handles, projectCallable,
     programRequestWidths, questionTool, admitEntry,
     programGenerations, modelRequestLimit,
-    observationStart, runObservationEffects, observationScope, safeErrorRecord,
+    observationStart, runObservationEffects, safeErrorRecord,
     deepFreeze,
-    runStamp, runModelCursor, applyEffects, estimateUsage, retainSummaryReplay, LifecycleHookStop, performLifecycleWave,
-    runCompaction, snapshotUnsettledModelCall, waitForSettlement, ModelError,
-    memberRequest, memberTrace, requestTool, queueBindings, openWorkerObservation, freezePacket,
+    runStamp, LifecycleHookStop,
+    manualCompaction, runCompaction,
+    memberRequest, memberTrace, queueBindings, openWorkerObservation, freezePacket,
     AgentSdkError, AgentRunError,
     StreamAbortError,
     findTool: (tools: ToolDefinition[], name: string) => tools.find(tool => tool.name === name),

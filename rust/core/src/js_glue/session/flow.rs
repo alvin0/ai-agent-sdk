@@ -80,7 +80,6 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "stores" => flow.stores(&owner, a, b),
         "history" | "memory" | "unanswered" | "inject" => flow.storage(&method, owner, a),
         "compact" | "runtimeCompact" => flow.compact(owner, a, (b, method == "compact")),
-        "resumeCompaction" => crate::js_glue::run_effects::compact::resume(js, flow.host, owner),
         "bindCallbacks" => flow.bind_callbacks(&owner, &a),
         "captureSources" => flow.capture_sources(&owner, &a).map(|()| js.undefined()),
         _ => Err(js.error("TypeError", "Unknown session operation")),

@@ -66,20 +66,6 @@ pub(super) fn scope<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     js.record_static(&[("scope", scope), ("close", close)])
 }
 
-pub(super) fn receipts<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let mut spans = Vec::new();
-    let mut captures = Vec::new();
-    for reply in js.elements(&js.get_static(args, "1")?)? {
-        if js.has(&reply, "handle")? {
-            spans.push(reply.clone());
-        }
-        if js.has(&reply, "eventId")? {
-            captures.push(reply);
-        }
-    }
-    js.record_static(&[("spans", js.array(&spans)?), ("captures", js.array(&captures)?)])
-}
-
 /// Stream admission cannot cross an asynchronous boundary.
 pub(super) fn open_run<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let session = js.get_static(args, "1")?;
