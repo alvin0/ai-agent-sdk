@@ -27,6 +27,14 @@ impl Pipeline {
             "select" => self.queue.dispatch("batch", &input),
             "batch" => self.batch(&input),
             "ack" | "settle" | "shed" => self.complete(command, &input),
+            "accepted" => Ok(json!(super::super::flush::accepted(field(&input, "batch"), &input))),
+            "failurePlan" => Ok(failure_plan(&input)),
+            "shutdownOrder" => shutdown_order(&input),
+            "shutdownFailure" => {
+                let mut result = input;
+                super::super::shutdown::fail(&mut result);
+                Ok(result)
+            }
             "outcome" => self.outcome(input),
             "before" => Ok(field(&self.counters, "exported").clone()),
             _ => Err(invalid()),
@@ -143,10 +151,19 @@ impl Pipeline {
     }
 
     fn outcome(&mut self, mut input: Value) -> Outcome {
+        let summary = super::super::flush::summary(
+            field(&input, "failed") == true,
+            field(&input, "timedOut") == true,
+            field(&input, "skipped").clone(),
+            field(&input, "progressed") == true,
+        );
         let pending = self.queue.dispatch("targetPending", &json!([input.get("targets")]))?;
         let exported = field(&self.counters, "exported").as_u64().ok_or_else(invalid)?;
         let before = field(&input, "before").as_u64().ok_or_else(invalid)?;
         let map = input.as_object_mut().ok_or_else(invalid)?;
+        if let Value::Object(fields) = summary {
+            map.extend(fields);
+        }
         map.insert("pending".into(), pending);
         map.insert("exportedEvents".into(), json!(exported.saturating_sub(before)));
         map.insert(
@@ -155,4 +172,21 @@ impl Pipeline {
         );
         Ok(bus::flush(&input))
     }
+}
+
+fn failure_plan(input: &Value) -> Value {
+    let plan = crate::delivery::delivery_failure_action(
+        field(input, "requirement") == "best-effort",
+        field(input, "background") == true,
+        field(input, "tentative") == true,
+    );
+    json!({"record":plan.record, "settle":plan.settle, "whenPressured":plan.when_pressured})
+}
+
+fn shutdown_order(input: &Value) -> Outcome {
+    let count = input
+        .as_array()
+        .and_then(|rows| u64::try_from(rows.len()).ok())
+        .ok_or_else(invalid)?;
+    Ok(json!(super::super::shutdown::order(count).collect::<Vec<_>>()))
 }

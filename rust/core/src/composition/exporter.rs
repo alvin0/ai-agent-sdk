@@ -126,7 +126,6 @@ pub fn task(operation: &str, input: &str, sync: SyncEffects) -> serde_json::Resu
     let input = crate::js_json_utf16::from_host(input)?;
     Ok(BridgeTask::new(sync, move |host, signal| async move {
         match operation.as_str() {
-            "deliveryCheckpoint" => super::run_checkpoint(&host, &input, &signal).await,
             "runtimeClose" => super::close_runtime(&host, &signal).await,
             "runtimeStartup" => super::start_runtime(&host, &signal).await,
             "memoryPersistence" => super::run_memory(&host, &input, &signal).await,

@@ -184,20 +184,39 @@ pub(super) fn closed(input: &Value) -> Value {
     )
 }
 
+fn count(input: Option<u64>) -> Result<u64, Value> {
+    input
+        .filter(|count| *count <= 128)
+        .ok_or_else(|| policy_fault("TypeError", "Invalid checkpoint exporter count"))
+}
+
+fn delivered(index: impl serde::Serialize, reply: &Value) -> Value {
+    let registration = reply.get(0).unwrap_or(&Value::Null);
+    let delivery = reply.get(1).cloned().unwrap_or_default();
+    row(index, registration, delivery)
+}
+
+pub(super) fn finish(input: &Value) -> PolicyResult {
+    let rows = input.get("rows").and_then(Value::as_array);
+    count(rows.and_then(|rows| u64::try_from(rows.len()).ok()))?;
+    let rows = rows
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, reply)| delivered(i, reply));
+    Ok(report(rows.collect(), input.get("sealed") == Some(&Value::Bool(true))))
+}
+
+/// Run the exporter callbacks supplied by a Rust host, preserving registration order.
 pub async fn run_checkpoint(host: &impl Host, input: &Value, signal: &AbortSignal) -> PolicyResult {
     let mut reports = Vec::new();
-    let count = input
-        .as_u64()
-        .filter(|count| *count <= 128)
-        .ok_or_else(|| policy_fault("TypeError", "Invalid checkpoint exporter count"))?;
+    let count = count(input.as_u64())?;
     for index in 0..count {
         let reply = host
             .call("checkpoint", json!(["attempt", index]), signal)
             .await
             .map_err(callback_error)?;
-        let registration = reply.get(0).unwrap_or(&Value::Null);
-        let delivery = reply.get(1).cloned().unwrap_or_default();
-        reports.push(row(index, registration, delivery));
+        reports.push(delivered(index, &reply));
     }
     let sealed = host
         .call("checkpoint", json!(["sealed"]), signal)

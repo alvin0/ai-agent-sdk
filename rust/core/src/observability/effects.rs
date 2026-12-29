@@ -36,8 +36,6 @@ pub fn task(operation: &str, input: &str, effects: SyncEffects) -> serde_json::R
             }
             "journal.commit" => super::companion::commit(&host, &signal).await,
             "export" => export(&host, input, &signal).await,
-            "flush" => super::flush(&host, &input, &signal).await,
-            "shutdown" => super::shutdown(&host, &input, &signal).await,
             "streamPull" | "streamTeardown" => crate::leaf::stream::watch(&host, &operation, &input, &signal).await,
             _ => Err(HostError::Other("unknown observability task".into())),
         }

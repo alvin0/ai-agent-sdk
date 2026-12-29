@@ -91,6 +91,7 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
         "deliveryStageFailure" => delivery_validation::stage_failure(input, effect),
         "checkpointValidate" => checkpoint::validate(input, effect),
         "checkpointClosed" => Ok(checkpoint::closed(input)),
+        "checkpointFinish" => checkpoint::finish(input),
         "checkpointReportStatus" => Ok(checkpoint::report_status(input)),
         "checkpointWeakerBoundary" => Ok(checkpoint::weaker_boundary(input)),
         "deliveryBatch" => delivery::batch(input, effect),

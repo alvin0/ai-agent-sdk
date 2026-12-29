@@ -27,10 +27,23 @@ pub async fn run(host: &impl Host, input: &Value, signal: &AbortSignal) -> Resul
         )
         .await?;
     result?;
-    Ok(json!({
-        "failed": !flush.failures.is_empty(), "timedOut": flush.timed_out || timeout == Value::Bool(true),
-        "paced": !flush.failures.is_empty(), "skipped": flush.skipped, "progressed": flush.progressed,
-    }))
+    Ok(summary(
+        !flush.failures.is_empty(),
+        flush.timed_out || timeout == Value::Bool(true),
+        json!(flush.skipped),
+        flush.progressed,
+    ))
+}
+
+pub(super) fn summary(failed: bool, timed_out: bool, skipped: Value, progressed: bool) -> Value {
+    json!({
+        "failed": failed, "timedOut": timed_out,
+        "paced": failed, "skipped": skipped, "progressed": progressed,
+    })
+}
+
+pub(super) fn accepted(batch: &Value, reply: &Value) -> bool {
+    reply.get("batchId") == Some(batch) && reply.get("accepted") == Some(&Value::Bool(true))
 }
 
 struct Flush<'a, H> {
@@ -103,7 +116,7 @@ impl<H: Host> Flush<'_, H> {
     async fn export(&mut self, id: &str) -> Result<bool, HostError> {
         let batch = self.effect("createBatch", Value::Null).await?;
         let (error, invalid) = match self.effect("export", Value::Null).await {
-            Ok(reply) if reply.get("batchId") == Some(&batch) && reply.get("accepted") == Some(&Value::Bool(true)) => {
+            Ok(reply) if accepted(&batch, &reply) => {
                 return Ok(true);
             }
             Ok(_) => (Value::Null, true),

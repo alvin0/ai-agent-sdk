@@ -1,4 +1,4 @@
-import { compositionPolicy, compositionTask, requireCompositionRuntime } from '../../internal/rust-host/composition.ts'
+import { compositionPolicy, requireCompositionRuntime } from '../../internal/rust-host/composition.ts'
 import type { CancellationScope, RuntimeResources } from '../../platform/resources.ts'
 import { deepFreeze } from '../../primitives/freeze.ts'
 import { arrayData } from '../common/data.ts'
@@ -109,15 +109,16 @@ export function bindCheckpoint(batch: ObservationDeliveryBatch, source: readonly
       const closed = compositionPolicy<BatchCheckpointReport>('checkpointClosed', registrations.map(metadata))
       return Promise.resolve(deepFreeze(closed))
     }
-    async function execute(input: unknown) {
-      const [operation, index] = input as [string, number]
-      if (operation === 'sealed') return !lease.isOpen()
-      const attempt = attempts[index]!
-      const result = defer?.(index) === true ? attempt.current() : await attempt.send(deadline, caller)
-      return [metadata(registrations[index]!), result]
+    async function execute() {
+      const rows = []
+      for (const [index, attempt] of attempts.entries()) {
+        const result = defer?.(index) === true ? attempt.current() : await attempt.send(deadline, caller)
+        rows.push([metadata(registrations[index]!), result])
+      }
+      const input = { rows, sealed: !lease.isOpen() }
+      return deepFreeze(compositionPolicy<BatchCheckpointReport>('checkpointFinish', input))
     }
-    const work = compositionTask<BatchCheckpointReport>('deliveryCheckpoint', attempts.length, 'checkpoint', execute)
-    pending = work.then(deepFreeze).finally(() => { pending = undefined })
+    pending = execute().finally(() => { pending = undefined })
     return pending
   }
   return { run, seal }
