@@ -1,64 +1,196 @@
-//! Bind a single live team capability. Only coordinator data enters the tuple.
-use super::{Control, Fault, Value, decode, json, policy};
-use crate::run_engine::host_executor::{HostAction, HostOperation, WireAction};
-enum Request<'a> {
-    Member([bool; 2]),
-    Quiet([bool; 2]),
-    Control(Control<'a>),
-}
-struct Managed<'a>(Request<'a>);
-type Call = WireAction<&'static str, Vec<bool>>;
-impl HostOperation for Managed<'_> {
-    type Receipt = ();
-    type Effect = Call;
-    type Output = ();
-    type Error = Call;
-    fn resume(&mut self, (): ()) -> HostAction<Call, (), Call> {
-        let action = match &self.0 {
-            Request::Member(facts) => Call::call(policy::member_route(*facts), vec![]),
-            Request::Quiet(facts) => Call::call(
-                match facts {
-                    [true, _] => "dispose",
-                    [_, true] => "mail",
-                    _ => "begin",
-                },
-                vec![],
-            ),
-            Request::Control(c) => match route(c.tool, [c.closed, c.store, c.board]) {
-                Route::Closed => return HostAction::Throw(Call::Throw { key: "closed" }),
-                Route::Store => Call::call("store", vec![]),
-                Route::Change => Call::call("change", vec![c.member == 0, c.tool == "taskCreate"]),
-                Route::Execute => Call::call("execute", vec![c.member == 0]),
-            },
-        };
-        HostAction::Effect(action)
-    }
-}
-pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
-    let request = match operation {
-        "teamPortMember" => Request::Member(decode(input)?),
-        "teamPortQuiet" => Request::Quiet(decode(input)?),
-        _ => Request::Control(decode(input)?),
-    };
-    Ok(match Managed(request).resume(()) {
-        HostAction::Effect(action) | HostAction::Throw(action) => json!(action),
-        HostAction::Finish(()) => Value::Null,
-    })
+//! One decision for each live control effect, including the receipt from
+//! a competing clock or interrupt. Member names and errors stay with the host.
+use serde::{Deserialize, Serialize};
+
+/// Facts supplied by the owner of the live controls.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Operation {
+    Control {
+        member: u32,
+        tool: String,
+        closed: bool,
+        store: bool,
+        board: bool,
+    },
+    Cancelled {
+        tool: String,
+    },
+    Setups {
+        pending: usize,
+        delivering: bool,
+    },
+    Wait {
+        available: Vec<bool>,
+        timing: Option<f64>,
+    },
+    Deadline {
+        expired: bool,
+        cancelled: bool,
+        own: bool,
+    },
+    Interrupt {
+        interrupted: bool,
+        aborted: bool,
+        threw: bool,
+        own: bool,
+    },
 }
 
-#[derive(PartialEq, Eq)]
-pub(crate) enum Route {
+/// A waiting host invokes callbacks in target order, even when it only
+/// needs one of them to finish.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub(crate) enum Action {
     Closed,
     Store,
-    Change,
-    Execute,
+    Change { lead: bool, create: bool },
+    Execute { lead: bool },
+    Abort,
+    RecordAbort,
+    Setups,
+    Delivery,
+    Complete,
+    Select { indices: Vec<usize>, delay: Option<f64> },
+    Throw,
+    Interrupted,
+    TimedOut,
 }
-pub(crate) fn route(tool: &str, [closed, store, board]: [bool; 3]) -> Route {
+
+impl Operation {
+    /// Decide which callback may run or which competing receipt to publish.
+    pub(crate) fn resolve(self) -> Action {
+        match self {
+            Self::Control { closed: true, .. } => Action::Closed,
+            Self::Control {
+                member,
+                tool,
+                store,
+                board,
+                ..
+            } => route(member, &tool, store, board),
+            Self::Cancelled { tool } if tool == "spawnBatch" => Action::RecordAbort,
+            Self::Cancelled { .. } => Action::Abort,
+            Self::Setups {
+                pending: 0,
+                delivering: true,
+            } => Action::Delivery,
+            Self::Setups { pending: 0, .. } => Action::Complete,
+            Self::Setups { .. } => Action::Setups,
+            Self::Wait { available, timing } => select(available, timing),
+            Self::Deadline {
+                expired: true,
+                cancelled: false,
+                own: true,
+            } => Action::TimedOut,
+            Self::Deadline { .. } => Action::Throw,
+            Self::Interrupt {
+                interrupted: true,
+                aborted: false,
+                threw,
+                own,
+            } if !threw || own => Action::Interrupted,
+            Self::Interrupt { threw: true, .. } => Action::Throw,
+            Self::Interrupt { .. } => Action::Complete,
+        }
+    }
+}
+
+fn route(member: u32, tool: &str, store: bool, board: bool) -> Action {
+    let lead = member == 0;
     match tool {
-        _ if closed => Route::Closed,
-        "memoryRead" | "memoryNote" if store => Route::Store,
-        key if store && key.starts_with("board") => Route::Store,
-        "taskCreate" | "taskUpdate" if board => Route::Change,
-        _ => Route::Execute,
+        "memoryRead" | "memoryNote" if store => Action::Store,
+        key if store && key.starts_with("board") => Action::Store,
+        "taskCreate" | "taskUpdate" if board => Action::Change {
+            lead,
+            create: tool == "taskCreate",
+        },
+        _ => Action::Execute { lead },
+    }
+}
+
+fn select(available: Vec<bool>, timing: Option<f64>) -> Action {
+    let indices: Vec<_> = available
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, live)| live.then_some(i))
+        .collect();
+    // The timer must be a positive whole number of milliseconds.
+    let delay = timing
+        .filter(|_| !indices.is_empty())
+        .map(|ms| (ms + 0.5).floor().max(1.0));
+    Action::Select { indices, delay }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, Operation};
+
+    #[test]
+    fn cancellation_beats_a_simultaneous_deadline() {
+        for cancelled in [true, false] {
+            let expiry = Operation::Deadline {
+                expired: true,
+                cancelled,
+                own: true,
+            };
+            assert_eq!(
+                expiry.resolve(),
+                if cancelled { Action::Throw } else { Action::TimedOut }
+            );
+        }
+        let other = Operation::Deadline {
+            expired: true,
+            cancelled: false,
+            own: false,
+        };
+        assert_eq!(other.resolve(), Action::Throw);
+    }
+
+    #[test]
+    fn only_the_steering_error_is_an_interrupt() {
+        let interrupt = |own| {
+            Operation::Interrupt {
+                interrupted: true,
+                aborted: false,
+                threw: true,
+                own,
+            }
+            .resolve()
+        };
+        assert_eq!(interrupt(true), Action::Interrupted);
+        assert_eq!(interrupt(false), Action::Throw);
+    }
+
+    #[test]
+    fn batches_record_an_aborted_spawn() {
+        let cancel = |tool: &str| Operation::Cancelled { tool: tool.to_owned() }.resolve();
+        assert_eq!(cancel("spawnBatch"), Action::RecordAbort);
+        assert_eq!(cancel("taskCreate"), Action::Abort);
+    }
+
+    #[test]
+    fn a_deadline_needs_a_live_target() {
+        let wait = |available| {
+            Operation::Wait {
+                available,
+                timing: Some(0.1),
+            }
+            .resolve()
+        };
+        assert_eq!(
+            wait(vec![false]),
+            Action::Select {
+                indices: vec![],
+                delay: None
+            }
+        );
+        assert_eq!(
+            wait(vec![false, true, true]),
+            Action::Select {
+                indices: vec![1, 2],
+                delay: Some(1.0)
+            }
+        );
     }
 }

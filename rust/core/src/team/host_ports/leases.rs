@@ -103,7 +103,7 @@ pub(super) fn queues() -> Value {
         "firstGeneration":0,
         "lead":0,
         "settleWait":true,
-        "setupWait":"all",
+        "steering":"Team lead received steering",
         "memberHost":{
             "emptyNative":[], "overlay":false,
             "failure":{"cancelled":"reported","published":"reported","unpublished":"cause"},

@@ -1,6 +1,5 @@
 use super::{Js, JsResult, Live, from_ref};
 use crate::js_glue::promise::adopt;
-use crate::team::host_ports::{Route, route};
 
 impl<J: Js> Live<J> {
     pub(super) fn controls(&self) -> JsResult<J, ()> {
@@ -253,70 +252,9 @@ impl<J: Js> Live<J> {
         })
     }
     fn control(&self, a: &[J::Value]) -> JsResult<J> {
-        let js = self.team.js;
-        let tool = js.text(&self.arg(a, 1)).unwrap_or_default();
-        let action = route(
-            &tool,
-            [
-                self.terminal()?,
-                !js.is_undefined(&self.get("memory")?),
-                !js.is_undefined(&self.get("board")?),
-            ],
-        );
-        if action == Route::Closed {
-            return js.call_static(
-                &js.global_value("Promise")?,
-                "reject",
-                &[js.get_static(&self.stopped()?, "reason")?],
-            );
-        }
-        let scope = self.host("controlScope", &[self.arg(a, 3), self.stopped()?])?;
-        let operation = self.execute_control(a, action, js.get_static(&scope, "signal")?)?;
-        self.method("controls", "add", from_ref(&operation))?;
-        let cleanup = self.bind(&[operation.clone(), scope], |s, a| {
-            s.method("controls", "delete", &[s.arg(a, 0)])?;
-            s.team.js.call_static(&s.arg(a, 1), "dispose", &[])?;
-            s.empty()
-        })?;
-        js.call_static(&operation, "finally", &[cleanup])
-    }
-    fn execute_control(&self, a: &[J::Value], action: Route, signal: J::Value) -> JsResult<J> {
-        let js = self.team.js;
-        let id = self.arg(a, 0);
-        let tool = self.arg(a, 1);
-        let request = self.arg(a, 2);
-        let lead = js.equal(&id, &js.number(0.0));
-        match action {
-            Route::Store => self.method("memory", "control", &[id, tool, request, signal]),
-            Route::Change => {
-                let name = if lead {
-                    self.get("leadName")?
-                } else {
-                    js.get_static(&js.get_static(&self.slot(&id)?, "worker")?, "name")?
-                };
-                self.method(
-                    "board",
-                    "change",
-                    &[
-                        name,
-                        js.boolean(js.equal(&tool, &js.string("taskCreate"))),
-                        request,
-                        signal,
-                    ],
-                )
-            }
-            _ => {
-                let mut wait = self.arg(a, 4);
-                if lead {
-                    wait = self.method("waits", "interruptibleWait", &[wait])?;
-                }
-                self.method(
-                    "team",
-                    "executeControl",
-                    &[id, tool, request, signal, wait, self.arg(a, 5)],
-                )
-            }
-        }
+        let mut args = vec![self.state.clone()];
+        args.extend_from_slice(a);
+        self.host("runControl", &args)
     }
     pub(super) fn consolidate(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;

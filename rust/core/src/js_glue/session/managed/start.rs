@@ -75,7 +75,7 @@ impl<J: Js> Live<J> {
         self.put("effects", bound.clone())?;
         let ensure = js.get_static(&bound, "ensure")?;
         self.put("ensureSetup", ensure)?;
-        let waits = self.control_waits()?;
+        let waits = self.host("controlWaits", from_ref(&self.state))?;
         self.put("steer", js.get_static(&waits, "steer")?)?;
         self.put("waits", waits.clone())?;
         let notify = js.record_static(&[

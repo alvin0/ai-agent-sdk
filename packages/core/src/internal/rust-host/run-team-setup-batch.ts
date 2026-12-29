@@ -11,7 +11,7 @@ export type TeamLease = {
 type Bindings = {
   deadline: { name: string; message: string; code: string }
   settleWait: boolean; absentDelivery: object; teamOptions: string[]; managedOptions: string[]
-  setupWait: "all" | "any"
+  steering: string
   facade: { detached: string }
   missing: Record<"cancel" | "setup" | "redirect" | "admit" | "resume", string>
   active: TeamLease

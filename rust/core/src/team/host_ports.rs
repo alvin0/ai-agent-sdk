@@ -19,19 +19,9 @@ fn decode<'a, T: Deserialize<'a>>(input: &'a Value) -> Result<T, Fault> {
     T::deserialize(input).map_err(|_| Fault::new("TypeError", "Invalid team host receipt"))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Control<'a> {
-    member: u32,
-    tool: &'a str,
-    board: bool,
-    store: bool,
-    closed: bool,
-}
-
-mod operation;
+pub(crate) mod operation;
 #[cfg(feature = "js-glue")]
-pub(crate) use operation::{Route, route};
+pub(crate) use policy::member_route;
 #[derive(Deserialize)]
 struct PeerStart<'a> {
     effect: Option<&'a str>,
@@ -41,56 +31,34 @@ struct PeerStart<'a> {
 }
 
 pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
-    let result = match operation {
-        name if name.starts_with("teamPortFacade") => return facade::dispatch(name, input),
-        name if name.starts_with("teamPortWorker") => return worker::dispatch(name, input),
-        "teamPortStore" => {
-            return Ok(json!({"open":input==true,"snapshot":{"action":"snapshot"},
-            "member":0,"tool":"memoryNote"}));
-        }
-        "teamPortDelivery" => return delivery::options(input),
-        "teamPortTask" => {
-            return Ok(match input.as_str() {
-                Some("taskCreate") => json!("create"),
-                Some("taskUpdate") => json!("update"),
-                Some("taskList") => json!("list"),
-                _ => Value::Null,
-            });
-        }
+    match operation {
+        name if name.starts_with("teamPortFacade") => facade::dispatch(name, input),
+        name if name.starts_with("teamPortWorker") => worker::dispatch(name, input),
+        "teamPortStore" => Ok(json!({"open":input==true,"snapshot":{"action":"snapshot"},
+            "member":0,"tool":"memoryNote"})),
+        "teamPortDelivery" => delivery::options(input),
+        "teamPortTask" => Ok(match input.as_str() {
+            Some("taskCreate") => json!("create"),
+            Some("taskUpdate") => json!("update"),
+            Some("taskList") => json!("list"),
+            _ => Value::Null,
+        }),
         "teamPortCancel" => {
             let started: Vec<bool> = decode(input)?;
-            return Ok(json!(
+            Ok(json!(
                 started
                     .into_iter()
                     .enumerate()
                     .filter_map(|(i, s)| (!s).then_some(i))
                     .collect::<Vec<_>>()
-            ));
+            ))
         }
-        "teamPortQueues" => return Ok(leases::queues()),
-        "teamPortCollision" => return leases::collision(input),
-        "teamPortBatch" => return leases::check(input),
-        "teamPortControl" | "teamPortMember" | "teamPortQuiet" => {
-            return operation::dispatch(operation, input);
-        }
-        "teamPortAbort" => policy::control_entry([true, input == "spawnBatch"]),
-        "teamPortSteer" => "Team lead received steering",
-        "teamPortControlWait" => {
-            let (deadline, available): (bool, Vec<bool>) = decode(input)?;
-            let indices: Vec<_> = available
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &live)| live.then_some(i))
-                .collect();
-            return Ok(json!({"indices":indices, "mode":"any",
-                "clock":policy::control_wait([deadline,!indices.is_empty()])}));
-        }
-        "teamPortDeadline" => policy::deadline_result(decode(input)?),
-        "teamPortInterrupt" => policy::wait_outcome(decode(input)?),
-        name if name.starts_with("teamPortPeer") => return peer(name, input),
-        _ => return Err(Fault::new("TypeError", "Unknown team port operation")),
-    };
-    Ok(json!(result))
+        "teamPortQueues" => Ok(leases::queues()),
+        "teamPortCollision" => leases::collision(input),
+        "teamPortBatch" => leases::check(input),
+        name if name.starts_with("teamPortPeer") => peer(name, input),
+        _ => Err(Fault::new("TypeError", "Unknown team port operation")),
+    }
 }
 
 pub(crate) fn failure_class(code: &str) -> &'static str {

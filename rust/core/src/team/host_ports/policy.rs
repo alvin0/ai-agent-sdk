@@ -8,14 +8,6 @@ pub fn peer_start([attached, pending, draining, remote]: [bool; 4]) -> &'static 
     }
 }
 
-pub fn control_entry([aborted, batch]: [bool; 2]) -> &'static str {
-    match (aborted, batch) {
-        (true, true) => "recordAbort",
-        (true, false) => "abort",
-        (false, _) => "start",
-    }
-}
-
 /// Cancellation must release the close reservation even on failure. Other
 /// waits distinguish a failed user wait from an aborted command.
 pub fn control_receipt([close, setup, failed, aborted, interrupted, timeout]: [bool; 6]) -> &'static str {
@@ -52,14 +44,8 @@ pub fn control_error([invalid, team]: [bool; 2]) -> &'static str {
     }
 }
 
-pub fn wait_outcome([interrupted, aborted, threw, own_reason]: [bool; 4]) -> &'static str {
-    match (interrupted && !aborted, threw, own_reason) {
-        (true, false, _) | (true, true, true) => "interrupted",
-        (_, true, _) => "throw",
-        _ => "resume",
-    }
-}
-
+/// A lead can also have a live external handle. Its own session takes precedence.
+#[cfg(feature = "js-glue")]
 pub fn member_route([lead, hosted]: [bool; 2]) -> &'static str {
     match (lead, hosted) {
         (true, _) => "lead",
@@ -68,27 +54,12 @@ pub fn member_route([lead, hosted]: [bool; 2]) -> &'static str {
     }
 }
 
-/// The wait deadline owns a rejection only if neither the original signal
-/// nor a newer worker task superseded that exact deadline.
-pub fn deadline_result([expired, cancelled, own]: [bool; 3]) -> &'static str {
-    if expired && !cancelled && own {
-        "timedOut"
-    } else {
-        "throw"
-    }
-}
-
-pub fn control_wait([deadline, pending]: [bool; 2]) -> &'static str {
-    if deadline && pending { "deadline" } else { "observe" }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn abort_and_error_precedence() {
-        assert_eq!(control_entry([true, true]), "recordAbort");
         assert_eq!(control_exit([true, true, true]), "publish");
         assert_eq!(control_exit([false, true, true]), "abort");
         for setup in [true, false] {

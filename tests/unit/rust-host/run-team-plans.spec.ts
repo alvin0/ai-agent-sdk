@@ -1,6 +1,8 @@
-import { linkedTeamEffects, type LinkedStart } from "../../../packages/core/src/internal/rust-host/run-linked-team-effects.ts"
+import {
+  linkedTeamEffects, type LinkedStart,
+} from "../../../packages/core/src/internal/rust-host/run-linked-team-effects.ts"
 import { teamDeliveryConfig } from "../../../packages/core/src/internal/rust-host/run-team-delivery-config.ts"
-import { managedTeamGlue } from "../../../packages/core/src/internal/rust-host/run-managed-team.ts"
+import { controlWaits } from "../../../packages/core/src/internal/rust-host/run-team-waits.ts"
 import { captureManaged } from '../../../packages/core/src/internal/rust-host/run-team-admission.ts'
 import { expect, it, vi } from 'vitest'
 import * as policies from '../../../packages/core/src/internal/rust-host/agent-policy.ts'
@@ -11,9 +13,22 @@ import {
   controlScope, memberCallScope, peerScope, workerAdmissionScope, workerCallScope,
 } from '../../../packages/core/src/internal/rust-host/run-team-scopes.ts'
 import { sessionPublication } from '../../../packages/core/src/internal/rust-host/run-team-publication.ts'
-import { bindSetupReceipts, checkAddresses, memberQueue, queueBindings } from '../../../packages/core/src/internal/rust-host/run-team-setup-batch.ts'
+import {
+  bindSetupReceipts, checkAddresses, memberQueue, queueBindings,
+} from '../../../packages/core/src/internal/rust-host/run-team-setup-batch.ts'
 import { teamObservers } from '../../../packages/core/src/internal/rust-host/run-team-observers.ts'
 import type { Update } from '../../../packages/core/src/internal/rust-host/run-team-wire.ts'
+
+function expectedAccess(flag: (bit: number) => boolean) {
+  if (flag(5) || flag(3)) return 'own'
+  return flag(4) ? 'strip' : 'inherit'
+}
+
+function expectedDefinition(flag: (bit: number) => boolean, access: string) {
+  if (access === 'strip') return 'strip'
+  if (flag(3) && flag(1)) return 'override'
+  return flag(2) && flag(0) ? 'reuse' : 'clone'
+}
 
 it('admits one worker definition and option snapshot for all access combinations', () => {
   for (let mask = 0; mask < 64; mask++) {
@@ -28,11 +43,10 @@ it('admits one worker definition and option snapshot for all access combinations
       get tools() { trace.push('options.tools'); return flag(3) ? [] : undefined },
     } as unknown as Parameters<typeof overlayFacts>[3]
     const source = flag(5) ? 'factory' : 'lead'
-    const expected = flag(5) || flag(3) ? 'own' : flag(4) ? 'strip' : 'inherit'
-    const definition = expected === 'strip' ? 'strip'
-      : flag(3) && flag(1) ? 'override'
-      : flag(2) && flag(0) ? 'reuse' : 'clone'
-    expect(agentPolicy('teamPortWorkerOverlay', overlayFacts(source, !flag(4), def, options))).toMatchObject({ access: expected, definition })
+    const expected = expectedAccess(flag)
+    const definition = expectedDefinition(flag, expected)
+    expect(agentPolicy('teamPortWorkerOverlay', overlayFacts(source, !flag(4), def, options)))
+      .toMatchObject({ access: expected, definition })
     expect(trace).toEqual(['options.tools', 'definition.tools'])
   }
 })
@@ -69,10 +83,12 @@ it('does not publish a partial batch for duplicate or unknown addresses', async 
     })
     const receipts = await Promise.allSettled([submit({ member: 1 }), submit({ member: 2 })])
     for (const receipt of receipts) {
-      expect(receipt).toMatchObject({ status: 'rejected', reason: { message: 'Invalid Rust worker setup receipt batch' } })
+      expect(receipt)
+      .toMatchObject({ status: 'rejected', reason: { message: 'Invalid Rust worker setup receipt batch' } })
     }
   }
-  expect(() => checkAddresses(new Map([[1, true]]), [[2, false]], false)).toThrow('Invalid Rust team publication address')
+  expect(() => checkAddresses(new Map([[1, true]]), [[2, false]], false))
+    .toThrow('Invalid Rust team publication address')
 })
 
 it('honors the reentrant drain mode for member commands and the microtask break for setup', async () => {
@@ -155,8 +171,10 @@ it('gives a wake no observer without a team observer', () => {
   expect(wakeInvocation('lead')).toEqual({})
 })
 
-function setupSettlement(result: object, prepared: boolean, thrown: boolean, aborted: boolean, timer: boolean) {
-  return agentPolicy<{ action: { key: string } }>('teamPortWorkerResult', { ...result, prepared, thrown, aborted, timer })
+function setupSettlement(result: object, ...facts: [boolean, boolean, boolean, boolean]) {
+  const [prepared, thrown, aborted, timer] = facts
+  return agentPolicy<{ action: { key: string } }>('teamPortWorkerResult',
+    { ...result, prepared, thrown, aborted, timer })
 }
 
 it('keeps stale, timeout, user failure and cancelled peer settlements distinct', () => {
@@ -181,13 +199,15 @@ it('keeps exact hook truthiness and strict false for worker inheritance', () => 
   expect(workerGuards(lead, undefined)(undefined).unsharedHooks).toEqual(['zero', 'nan'])
   for (const inherit of [0n, large, -large]) {
     const definition = { id: 'w' } as Parameters<typeof overlayFacts>[2]
-    expect(agentPolicy('teamPortWorkerOverlay', overlayFacts('lead', inherit as unknown as boolean, definition, {}))).toMatchObject({ access: 'inherit' })
+    expect(agentPolicy('teamPortWorkerOverlay', overlayFacts('lead', inherit as unknown as boolean, definition, {})))
+      .toMatchObject({ access: 'inherit' })
   }
 })
 
 it('selects an available timer reason before a factory throw, and abort before a lost reservation', () => {
   const failed = { kind: 'failed', message: 'deadline', expired: true } as const
-  expect(setupSettlement(failed, true, true, true, true)).toMatchObject({ action: { op: 'throw', key: 'timer' }, release: true })
+  expect(setupSettlement(failed, true, true, true, true))
+      .toMatchObject({ action: { op: 'throw', key: 'timer' }, release: true })
   expect(setupSettlement(failed, true, true, true, false)).toMatchObject({
     action: { op: 'throw', key: 'timeout' }, errorName: 'TimeoutError', message: 'deadline',
   })
@@ -196,7 +216,8 @@ it('selects an available timer reason before a factory throw, and abort before a
 
 it('reads delivery entries once and binds only Rust-selected observer handles', () => {
   const read = vi.fn(() => 32)
-  const team = Object.create({ maxMembers: 3 }, { maxMessageBytes: { get: read } }) as Parameters<typeof teamDeliveryConfig>[0]
+  const team = Object.create({ maxMembers: 3 }, { maxMessageBytes: { get: read } }) as
+    Parameters<typeof teamDeliveryConfig>[0]
   expect(teamDeliveryConfig(team)).toMatchObject({ messageByteLimit: 32, delivery: { maxMembers: 3 } })
   expect(read).toHaveBeenCalledTimes(1)
   expect(teamDeliveryConfig(null as never)).toBeUndefined()
@@ -220,11 +241,10 @@ it('waits for all setup receipts but races only live named wait callbacks in tar
   const capabilities = new Map([[2, { worker: { name: 'second' } }], [3, { worker: { name: 'third' } }]])
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
-  const waits = managedTeamGlue<{
-    waitForSetups(ids: number[], signal: AbortSignal): Promise<void>
-    publicWaitMember(callback: (name: string) => Promise<void>): (ids: number[], ms: null, signal: AbortSignal) => Promise<void>
-  }>("managedFlow", ["waits", { ensureSetup: (id: number) => id === 2 ? pending : Promise.reject(new Error("setup")),
-    capabilities, ignore() {}, steering: undefined }])
+  const waits = controlWaits({
+    ensureSetup: id => id === 2 ? pending : Promise.reject(new Error("setup")),
+    capabilities,
+  })
   const done = vi.fn()
   const setups = waits.waitForSetups([1, 2], signal).then(done)
   const seen: string[] = []
@@ -253,10 +273,12 @@ it('refuses to unlink a peer while it sends and unlinks it afterwards', async ()
     linkPeer: () => '[1,{}]', unlinkPeer: vi.fn(() => '[]'),
     finishLinkedSend: vi.fn(() => JSON.stringify({ completion: 'rejectResult', error: 'settled' })),
   }
-  const links = linkedTeamEffects(engine as unknown as Parameters<typeof linkedTeamEffects>[0], () => {}, { teamId: 't' })
+  const links = linkedTeamEffects(engine as unknown as
+    Parameters<typeof linkedTeamEffects>[0], () => {}, { teamId: 't' })
   let complete!: () => void
   const request = new Promise<void>(resolve => { complete = resolve })
-  const detach = links.linkAgent({ name: 'peer', transport: { send: () => request } } as unknown as Parameters<typeof links.linkAgent>[0])
+  const detach = links.linkAgent({ name: 'peer', transport: { send: () => request } } as unknown as
+    Parameters<typeof links.linkAgent>[0])
   const send = links.send({ kind: 'linked', peer: 1, sendId: 8, timeoutMs: null,
     ready: { id: 8, peer: 1, kind: 'linked', input: {} } } as LinkedStart)
   expect(detach).toThrow("cannot unlink running A2A member 'peer'")
@@ -286,10 +308,12 @@ it('settles the ready delivery when starting a co-published wake throws', async 
   const engine = {
     linkPeer: () => '[1,{}]',
     finishLinkedSend: vi.fn()
-      .mockReturnValueOnce(JSON.stringify({ completion: 'rejectResult', error: 'first', wake: { peer: 1 }, ready: ready(9) }))
+      .mockReturnValueOnce(JSON.stringify({ completion: 'rejectResult', error: 'first',
+         wake: { peer: 1 }, ready: ready(9) }))
       .mockReturnValueOnce(JSON.stringify({ completion: 'rejectResult', error: 'second' })),
   }
-  const links = linkedTeamEffects(engine as unknown as Parameters<typeof linkedTeamEffects>[0], () => {}, { teamId: 't' })
+  const links = linkedTeamEffects(engine as unknown as
+    Parameters<typeof linkedTeamEffects>[0], () => {}, { teamId: 't' })
   const send = vi.fn(async () => undefined)
   links.linkAgent({ name: 'peer', transport: { send } } as unknown as Parameters<typeof links.linkAgent>[0])
   const dispatch = policies.agentPolicy
@@ -336,7 +360,8 @@ it('keeps peer transport entry synchronous and rejects with the exact thrown cau
   const pending = links.send({ kind: 'linked', peer: 1, sendId: 8, timeoutMs: null,
     get ready() { trace.push('ready'); return ready },
   } as unknown as LinkedStart)
-  expect(trace).toEqual(['member-linked', 'ready', 'ready', 'member-run-start', 'text', 'transport', 'threw', 'true', 'member-run-error'])
+  expect(trace).toEqual(['member-linked', 'ready', 'ready', 'member-run-start', 'text', 'transport',
+     'threw', 'true', 'member-run-error'])
   await expect(pending).rejects.toBe(failure)
   await links.whenIdle('peer')
   await expect(links.whenIdle('missing', AbortSignal.abort(failure))).rejects.toBe(failure)

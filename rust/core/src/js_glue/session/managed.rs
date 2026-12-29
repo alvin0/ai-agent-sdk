@@ -6,7 +6,6 @@ mod caller;
 mod close;
 mod configuration;
 mod control;
-mod control_wait;
 mod effects;
 mod lifetime;
 mod mail;
@@ -45,13 +44,6 @@ pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J>
             host,
             completions: completions.clone(),
         };
-        if js.equal(op, &js.string("waits")) {
-            return Live {
-                team,
-                state: owner.clone(),
-            }
-            .control_waits();
-        }
         if js.equal(op, &js.string("init")) {
             return team.init(owner, rest.first().cloned().unwrap_or_else(|| js.undefined()));
         }

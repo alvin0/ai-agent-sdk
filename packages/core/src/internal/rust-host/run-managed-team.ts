@@ -32,6 +32,7 @@ import { driveManagedMember } from "./drive-managed-member.ts"
 import { memberHost } from "./run-team-member-effects.ts"
 import { receiverHandles } from "./run-team-receiver.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
+import { runControl } from "./run-team-control.ts"
 import { waitHost } from "./run-team-waits.ts"
 import { agentPolicy } from "./agent-policy.ts"
 import { callerJournal } from "./run-history-handle.ts"
@@ -74,7 +75,8 @@ function capabilities() {
     AgentTeam, AgentSdkError, requireRustRuntime, captureManaged, openManaged, driveManagedMember,
     ...receiverHandles(), ownedActions, reusable, managed, queueBindings, agentPolicy, freezePacket, runStamp,
     membersView, workersView, messagesView, terminalView, timelineView, rejectedSpawnView, workerResult,
-    memoryHost, teamObservers, ...memberHost, ...progressHost, leadLayers, ...waitHost, callerJournal, callerMemory,
+    memoryHost, teamObservers, ...memberHost, ...progressHost, leadLayers, ...waitHost, runControl,
+    callerJournal, callerMemory,
     teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, workerLimits, runTraceId,
     controlGrants, attached, leadSynthesis, teamBoard, sessionHooks, exposeTeamSessionOptions,
     ...workerSetupHost(), workerCallScope, workerAdmissionScope, controlScope,

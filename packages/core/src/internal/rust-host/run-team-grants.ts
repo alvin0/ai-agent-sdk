@@ -1,3 +1,4 @@
+import { sessionBinding } from "./session-bindings.ts"
 import { agentPolicy } from "./agent-policy.ts"
 import type { AgentTeam } from '../../agent/team/team.ts'
 import type { TeamEngine } from './run-ports.ts'
@@ -52,7 +53,9 @@ export function teamControlEffects(engine: TeamEngine, publish: (encoded: string
   prepare?: (targets: readonly number[], signal: AbortSignal) => Promise<void>): Run {
   return (member, tool, args, signal, wait, publicTools) => {
     try {
-      const entry = signal.aborted ? agentPolicy<string>("teamPortAbort", tool) : undefined
+      const entry = signal.aborted ? sessionBinding<{ kind: "abort" | "recordAbort" }>({
+        operation: { cancelled: { tool } },
+      }).kind : undefined
       if (entry === "abort") signal.throwIfAborted()
       const packet = publish(engine.startControl(member, JSON.stringify({
         tool, public: publicTools, arguments: args, aborted: entry === "recordAbort" || undefined, stamp: runStamp(),

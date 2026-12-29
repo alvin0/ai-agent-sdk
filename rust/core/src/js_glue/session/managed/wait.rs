@@ -12,13 +12,10 @@ impl<J: Js> Live<J> {
     pub(super) fn route(&self, name: &J::Value) -> JsResult<J, &'static str> {
         let lead = self.lead(name)?;
         let hosted = self.team.js.truthy(&self.method("linked", "has", from_ref(name))?);
-        Ok(if lead {
-            "lead"
-        } else if hosted {
-            "hosted"
-        } else {
-            "worker"
-        })
+        Ok(crate::team::host_ports::member_route([lead, hosted]))
+    }
+    pub(super) fn wait_effect(&self, pending: J::Value, options: J::Value) -> JsResult<J> {
+        self.host("waitEffect", &[pending, options])
     }
     pub(super) fn idle(&self, a: &[J::Value]) -> JsResult<J> {
         let name = self.arg(a, 0);
