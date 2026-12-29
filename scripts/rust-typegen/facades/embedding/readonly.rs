@@ -4,6 +4,12 @@ use crate::render::Type;
 
 pub(super) fn profile(module: &mut Module) {
     rust_runtime(module);
+    link(
+        module,
+        false,
+        &[Value("readSpace"), Value("readProfile")],
+        "./profile-transport.ts",
+    );
     crate::contracts::embedding::profile::emit(module);
     let profile = |label| Parameter::required(label, named("EmbeddingProfile"));
     export(
@@ -42,7 +48,7 @@ pub(super) fn profile(module: &mut Module) {
 }
 
 pub(super) fn catalog(module: &mut Module) {
-    rust_runtime(module);
+    link(module, false, &[Value("descriptor")], "./profile-transport.ts");
     crate::contracts::embedding::catalog::emit(module);
     let unknown = applied("EmbeddingCapability", vec![named("never")]);
     let state = Constant::Record(vec![("state", Constant::Text("unknown"))]).freeze();
@@ -149,11 +155,25 @@ fn export(
         comments,
         overloads: vec![],
         signature: Signature::new(params, result),
-        body: Body::CoreGlue {
-            family: "embeddingFacade",
-            operation,
-            extra,
-            wrap,
+        body: match operation {
+            "embeddingProfile" => Body::Forward {
+                entry: "readProfile",
+                extra,
+            },
+            "embeddingSpace" => Body::Forward {
+                entry: "readSpace",
+                extra,
+            },
+            "unknownEmbeddingModel" => Body::Forward {
+                entry: "descriptor",
+                extra,
+            },
+            _ => Body::CoreGlue {
+                family: "embeddingFacade",
+                operation,
+                extra,
+                wrap,
+            },
         },
     }
     .emit(module);

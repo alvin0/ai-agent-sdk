@@ -210,18 +210,33 @@ fn replays_registry_publication_and_cache_invalidation() -> TestResult {
         updates.push(state.apply("routes", Value::Null));
     }
     assert_eq!(Some(&json!(updates)), expected.get("updates"));
-    let key = json!("fixture:fixture-model");
-    state.apply("remember", key.clone());
-    assert_eq!(
-        json!(!state.apply("lookup", key.clone()).is_null()),
-        field(&expected, "cached")
-    );
+    let options = json!([
+        "fixture",
+        "fixture-model",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+    ]);
+    let lookup = |state: &mut EmbeddingState| {
+        serde_json::from_value::<(String, Option<u32>)>(state.apply("find", options.clone()))
+    };
+    let (key, initial) = lookup(&mut state)?;
+    assert_eq!(initial, None);
+    let (slot, _): (u32, u32) = serde_json::from_value(state.apply("remember", json!(key)))?;
+    let (reused_key, cached) = lookup(&mut state)?;
+    assert_eq!(reused_key, key);
+    assert_eq!(cached, Some(slot));
+    assert_eq!(json!(cached.is_some()), field(&expected, "cached"));
     assert_eq!(Some(&state.apply("size", Value::Null)), expected.get("size"));
     state.apply("clear", Value::Null);
-    assert_eq!(
-        json!(state.apply("lookup", key).is_null()),
-        field(&expected, "invalidated")
-    );
+    let (cleared_key, cleared) = lookup(&mut state)?;
+    assert_eq!(cleared_key, key);
+    assert_eq!(json!(cleared.is_none()), field(&expected, "invalidated"));
     state.apply("publish", json!([]));
     assert_eq!(Some(&state.apply("routes", Value::Null)), expected.get("final"));
     Ok(())

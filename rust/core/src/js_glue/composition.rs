@@ -4,10 +4,7 @@ pub(super) mod author;
 mod catalog;
 mod credential_definition;
 mod delivery;
-mod embedding_input;
-mod embedding_manager;
 mod embedding_observation;
-mod embedding_registry;
 mod exporter_lifecycle;
 mod failover;
 mod logger;
@@ -64,11 +61,8 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionCredentialDefinition" => credential_definition::capture(js, args),
         "compositionExporterLifecycle" => exporter_lifecycle::create(js, args),
         "compositionEmbeddingObservation" => embedding_observation::create(js, args),
-        "compositionEmbeddingRegistry" => embedding_registry::create(js, args),
-        "compositionEmbeddingManager" => embedding_manager::create(js, args),
         "compositionExporterPreflight" => preflight::exporters(js, args),
         "compositionProviderPreflight" => provider_preflight::dispatch(js, args),
-        "compositionEmbeddingInput" => embedding_input::dispatch(js, args),
         "compositionOwner" | "createCompositionOwner" => owner::dispatch(js, method, args),
         "captureTeamOptions" => capture_team_options(js, &js.get(args, "0")?),
         _ => Err(js.error("TypeError", "Unknown Core JavaScript glue method")),

@@ -24,6 +24,15 @@ fn embedding_profile_usage() -> TestResult {
         let input = field(&row, "input");
         let output = match operation {
             "unknownEmbeddingModel" => unknown_model(input)?,
+            "embeddingProfile" => {
+                let captured = profile_facts(input);
+                let output = leaf::dispatch(operation, &captured, &mut unused)?;
+                let lazy = leaf::dispatch(operation, &Value::Null, &mut |kind, value| {
+                    embedding_effect(input, kind, &value)
+                })?;
+                assert_parity(&lazy, field(&row, "value"));
+                output
+            }
             "embeddingUsage" => {
                 let counters = [field(input, "inputTokens"), field(input, "totalTokens")];
                 let fields = counters.map(counter_fact);
@@ -36,6 +45,25 @@ fn embedding_profile_usage() -> TestResult {
         assert_parity(&output, field(&row, "value"));
     }
     Ok(())
+}
+
+// A replay row contains the host's original model and request. The bulk binding passes
+// only the captured fields. The callback-based leaf reads them with a null packet.
+fn profile_facts(input: &Value) -> Value {
+    let model = field(input, "model");
+    let mut facts = field(input, "options").as_object().cloned().unwrap_or_default();
+    for key in ["provider", "id", "modelRevision"] {
+        if let Some(value) = model.get(key) {
+            facts.insert(key.to_owned(), value.clone());
+        }
+    }
+    for key in ["compatibilityIdentity", "representation", "defaultDimensions"] {
+        let capability = field(model, key);
+        if field(capability, "state") == "supported" {
+            facts.insert(key.to_owned(), field(capability, "value").clone());
+        }
+    }
+    Value::Object(facts)
 }
 
 fn counter_fact(value: &Value) -> Value {

@@ -173,13 +173,11 @@ impl<J: Js> Harness<J> {
     }
 
     fn accounted(&self, usage: &J::Value, count: f64) -> JsResult<J, ()> {
-        let total = self.number(usage, "inputsFromCache")? + self.number(usage, "inputsFromProvider")?;
-        self.ensure(
-            total == count,
-            &format!(
-                "usage accounts for {total} inputs in a call of {count}; cache and provider counts must sum to the call"
-            ),
-        )
+        self.case.protect(crate::testkit::embedding_evidence::accounted(
+            self.number(usage, "inputsFromCache")?,
+            self.number(usage, "inputsFromProvider")?,
+            count,
+        ))
     }
 
     fn same_vector(&self, actual: J::Value, expected: J::Value) -> JsResult<J> {

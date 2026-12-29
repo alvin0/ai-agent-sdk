@@ -10,6 +10,7 @@ pub struct EmbeddingState {
     topology: Value,
     listeners: Vec<u32>,
     handles: HandleCache,
+    caching: bool,
     keys: HashMap<String, u32>,
     slots: HashMap<u32, String>,
     ended: BTreeSet<u32>,
@@ -27,6 +28,7 @@ impl EmbeddingState {
     pub fn new(capacity: u32) -> Self {
         Self {
             handles: HandleCache::new(capacity),
+            caching: capacity != 0,
             ..Self::default()
         }
     }
@@ -39,11 +41,10 @@ impl EmbeddingState {
 
     pub fn apply(&mut self, operation: &str, input: Value) -> Value {
         match operation {
-            "localBatchStart" => self.local.open(input),
-            "localBatchEnd" => self.local.close(input),
-            "localEvent" => self.local.push(input),
+            "localCallStart" => self.local.open(input, "call"),
+            "localBatchStart" => self.local.open(input, "batch"),
+            "localSpanEnd" => self.local.close(input),
             "localPacket" => self.local.packet(input),
-            "localDrain" => self.local.drain(),
             "allocate" => {
                 self.sequence += 1;
                 json!(self.sequence)
@@ -52,13 +53,7 @@ impl EmbeddingState {
                 self.registry(operation, input)
             }
             "size" => json!(self.keys.len()),
-            "lookup" => {
-                let id = input.as_str().and_then(|key| self.keys.get(key)).copied();
-                if let Some(id) = id {
-                    self.handles.touch(id);
-                }
-                json!(id)
-            }
+            "find" => self.find(&input),
             "remember" => self.remember(&input),
             "clear" => {
                 self.handles.clear();
@@ -161,6 +156,20 @@ impl EmbeddingState {
         if !self.active_batches.contains(&slot) {
             self.active_batches.push(slot);
         }
+    }
+
+    fn find(&mut self, fields: &Value) -> Value {
+        let key = self
+            .caching
+            .then(|| super::embedding_manager::key(fields).ok())
+            .flatten()
+            .filter(|key| !key.is_null())
+            .map(|key| key.to_string());
+        let id = key.as_ref().and_then(|key| self.keys.get(key)).copied();
+        if let Some(id) = id {
+            self.handles.touch(id);
+        }
+        json!([key, id])
     }
 
     fn remember(&mut self, input: &Value) -> Value {

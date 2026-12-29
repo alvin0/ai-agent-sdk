@@ -4,12 +4,7 @@ use crate::js_glue::callback::member;
 fn flat<J: Js>(j: J, caps: &J::Value, value: J::Value) -> JsResult<J, bool> {
     Ok(j.truthy(&j.call_static(caps, "flatRecord", &[value, j.string("reported")])?))
 }
-pub(in crate::js_glue) fn local_data<J: Js>(
-    j: J,
-    caps: &J::Value,
-    data: &J::Value,
-    correlation: J::Value,
-) -> JsResult<J, bool> {
+fn local_data<J: Js>(j: J, caps: &J::Value, data: &J::Value, correlation: J::Value) -> JsResult<J, bool> {
     let own = |key| -> JsResult<J, bool> {
         Ok(
             j.truthy(&member(j, &j.get_static(&j.global()?, "Object")?, "hasOwn")?(&[

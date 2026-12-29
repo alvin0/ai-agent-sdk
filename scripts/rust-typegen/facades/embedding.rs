@@ -85,6 +85,10 @@ fn error(module: &mut Module) {
     }
     module.item::<Code>();
     module.item::<Options>();
+    error_class(module);
+}
+
+fn error_class(module: &mut Module) {
     let mut properties = vec![Member {
         name: "failure",
         optional: false,
@@ -139,20 +143,14 @@ fn request(module: &mut Module) {
 mod defaults;
 
 fn limits(module: &mut Module) {
-    use super::{Body, Function, Parameter, Signature, applied};
-    use crate::render::{Argument, Type as TsType};
+    use crate::render::Argument;
     link(
         module,
         false,
         &[Value("leafPolicy"), Value("numberFact")],
         "../internal/rust-host/leaf.ts",
     );
-    link(
-        module,
-        false,
-        &[Value("resolveNumericCapabilities")],
-        "../internal/rust-host/capability-facts.ts",
-    );
+    link(module, false, &[Value("readLimits")], "./profile-transport.ts");
     link(module, false, &[Type("ResolvedEmbeddingModelInfo")], "./catalog.ts");
     module.module_docs(&["Safe fallback batch bounds when model capabilities are unknown."]);
     super::emit_frozen_table(
@@ -171,7 +169,7 @@ fn limits(module: &mut Module) {
                 .collect::<Vec<_>>();
             members.push(super::field(
                 "estimateTokens",
-                TsType::Callback(
+                crate::render::Type::Callback(
                     vec![Argument {
                         name: "text",
                         rest: false,
@@ -195,6 +193,11 @@ fn limits(module: &mut Module) {
         }
     }
     module.item::<Limits>();
+    limit_functions(module)
+}
+
+fn limit_functions(module: &mut Module) {
+    use super::{Body, Function, Parameter, Signature, applied};
     Function {
         name: "estimateTokens",
         comments: &["Shared token estimate for batching and input-length checks."],
@@ -231,11 +234,9 @@ fn limits(module: &mut Module) {
             ],
             named("ResolvedEmbeddingBatchLimits"),
         ),
-        body: Body::CaptureLimits {
-            operation: "embeddingLimits",
-            model: "model",
-            overrides: "overrides",
-            callback: "estimateTokens",
+        body: Body::Forward {
+            entry: "readLimits",
+            extra: &["estimateTokens"],
         },
     }
     .emit(module);

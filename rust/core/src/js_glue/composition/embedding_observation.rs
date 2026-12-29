@@ -1,5 +1,4 @@
 mod attempt;
-mod local;
 mod registers;
 mod span;
 
@@ -40,10 +39,7 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let inactive = hook(js, &hooks, "isInactiveObservationPort", from_ref(&port))?;
     let inactive = js.truthy(&inactive)
         && !(js.truthy(&port) && js.type_of(&port) == Type::Object && js.has(&port, "diagnostics")?);
-    let queue = local::Queue::default();
-    let hooks = local::install(js, hooks, (&port, &resource, &supplied), &queue)?;
     let owner = Observer {
-        local: queue,
         js,
         hooks,
         scope,
@@ -54,6 +50,10 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         port,
         inactive,
     };
+    let parent = js.get_static(args, "4")?;
+    if !js.is_undefined(&parent) {
+        return crate::js_glue::promise::adopt(js, || owner.start_attempt(parent, &facts));
+    }
     owner.call(facts)
 }
 
@@ -67,7 +67,6 @@ fn timestamp<J: Js>(js: J) -> JsResult<J> {
 
 #[derive(Clone)]
 struct Observer<J: Js> {
-    local: local::Queue,
     hooks: J::Value,
     inactive: bool,
     scope: J::Value,
@@ -120,7 +119,7 @@ impl<J: Js> Observer<J> {
         let call = self.open("call", facts, (correlation, parent))?;
         let correlation = call.correlation()?;
         let context = self.context(correlation.clone())?;
-        let begin = self.batch_factory((call_id, correlation), &context)?;
+        let begin = self.batch_factory((call_id, correlation))?;
         // This closure is the span's only terminal capability. Keep its
         // once flag here instead of allocating a host slot and re-entering
         // the embedding state binding to claim it on each end.
@@ -277,9 +276,6 @@ impl<J: Js> Span<J> {
         let js = self.js;
         let observer = &self.observer;
         let deliver = || {
-            if observer.queue_span(span_name(self.kind), phase, (&data, &correlation))? {
-                return Ok(js.undefined());
-            }
             observer.hook(
                 "sampleEvent",
                 &[

@@ -8,18 +8,10 @@ pub(super) const CONFIGURATION: &str = crate::embedding::errors::CONFIGURATION_I
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     match operation {
-        "embeddingConcurrency" => match input.as_f64() {
-            Some(value) if usable_limit(value) => Ok(input.clone()),
-            _ if input.is_null() => Ok(json!(DEFAULT_EMBEDDING_CONCURRENCY)),
-            _ => Err(configuration("embedding concurrency must be a positive integer")),
-        },
+        "embeddingConcurrency" => concurrency(input),
+        "embeddingHandleDefaults" => defaults(input, host),
+        "embeddingCacheCandidate" => Ok(candidate(input)),
         "embeddingCacheOptions" => cache_options(host),
-        "embeddingFallback" => fallback(host),
-        "embeddingPreparedIdentity" => prepared_identity(input, host),
-        "embeddingIdentifier" => {
-            let field = input.get("field").and_then(Value::as_str).unwrap_or_default();
-            identifier(input.get("value").cloned().unwrap_or_default(), field)
-        }
         "embeddingPluginDefinition" => definition(host),
         "embeddingPluginSelection" => selection(input, host),
         "embeddingMethods" => methods(host),
@@ -79,11 +71,7 @@ fn identifier(value: Value, field: &str) -> PolicyResult {
     }
 }
 
-fn fallback(host: &mut PolicyEffect<'_>) -> PolicyResult {
-    let mut identity = host("compatibilityIdentity", Value::Null)?;
-    if !identity.is_null() {
-        identity = identifier(identity, "compatibilityIdentity")?;
-    }
+fn fallback(mut identity: Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     let extent = host("fallback", Value::Null)?;
     if extent.is_null() {
         return Ok(identity);
@@ -115,20 +103,58 @@ fn fallback(host: &mut PolicyEffect<'_>) -> PolicyResult {
     Ok(identity)
 }
 
-fn prepared_identity(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    let Some(expected) = input.get("identity").and_then(Value::as_str) else {
-        return Ok(Value::Null);
-    };
-    if host("matches", json!(expected))? != true {
-        let route = input.get("route").and_then(Value::as_str).unwrap_or_default();
-        let identity = host("actual", Value::Null)?;
-        let actual = identity.as_str().unwrap_or_default();
-        return Err(configuration(format!(
-            "embedding fallback group declares compatibility identity \"{expected}\" \
-             but route \"{route}\" resolved \"{actual}\""
-        )));
+fn concurrency(input: &Value) -> PolicyResult {
+    match input.as_f64() {
+        Some(value) if usable_limit(value) => Ok(input.clone()),
+        _ if input.is_null() => Ok(json!(DEFAULT_EMBEDDING_CONCURRENCY)),
+        _ => Err(configuration("embedding concurrency must be a positive integer")),
     }
-    Ok(Value::Null)
+}
+
+fn defaults(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
+    let value = |key: &str| input.get(key).cloned().unwrap_or_default();
+    if !matches!(value("batchLimits").as_str(), Some("undefined" | "object")) {
+        return Err(configuration("`batchLimits` must be an object when it is provided"));
+    }
+    let provider = identifier(value("provider"), "provider")?;
+    let model = identifier(value("model"), "model")?;
+    let limit = concurrency(&value("concurrency"))?
+        .as_f64()
+        .unwrap_or_default()
+        .min(f64::from(u32::MAX));
+    if value("cache") == true {
+        cache_options(&mut |key, _| host("cache", json!(key)))?;
+    }
+    let mut identity = value("compatibilityIdentity");
+    if !identity.is_null() {
+        identity = identifier(identity, "compatibilityIdentity")?;
+    }
+    if value("fallback") == true {
+        identity = fallback(identity, host)?;
+    }
+    let truncation = input
+        .get("truncation")
+        .filter(|value| !value.is_null())
+        .cloned()
+        .unwrap_or_else(|| json!("reject"));
+    let mut output = json!({"provider":provider,"model":model,"truncation":truncation,"concurrency":limit});
+    if let Some(record) = output.as_object_mut().filter(|_| !identity.is_null()) {
+        record.insert("identity".into(), identity);
+    }
+    Ok(output)
+}
+
+fn candidate(input: &Value) -> Value {
+    let facts = crate::embedding::engine::VectorFacts {
+        index: 0.,
+        width: input.get("width").and_then(Value::as_f64),
+        invalid: input
+            .get("invalid")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok()),
+        truncated: false,
+    };
+    json!(facts.cacheable(input.get("dimensions").and_then(Value::as_f64).unwrap_or_default()))
 }
 
 fn text(value: Value, limit: usize) -> PolicyResult {

@@ -81,7 +81,7 @@ pub fn embedding_space_id(words: &[u16]) -> Option<Vec<u16>> {
     Some(render(components, words.len()))
 }
 
-pub(super) fn canonical_space(fields: [&str; 6], post_revision: Option<&str>) -> String {
+pub(crate) fn canonical_space(fields: [&str; 6], post_revision: Option<&str>) -> String {
     let fields = fields.map(|s| s.encode_utf16().collect::<Vec<_>>());
     let revision = post_revision.map(|s| s.encode_utf16().collect::<Vec<_>>());
     let mut components = fields.each_ref().map(|units| Component {

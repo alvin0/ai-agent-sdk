@@ -1,5 +1,6 @@
 use super::{Harness, Js, JsResult, Scope};
-use crate::testkit::embedding_checks as policy;
+use crate::testkit::embedding_checks;
+use crate::testkit::embedding_evidence;
 
 impl<J: Js> Harness<J> {
     pub(super) async fn abort(&self, scope: &Scope<J>) -> JsResult<J, ()> {
@@ -18,14 +19,15 @@ impl<J: Js> Harness<J> {
                 self.timed(scope, self.case.dispatch_barrier(&candidate)?).await?;
                 js.call(&controller, "abort", &[])?;
                 let failure = self.outcome(scope, call, Some("an aborted embedding call")).await?;
-                self.case.protect(policy::abort_code(&self.code(failure)?, false))?;
+                self.case
+                    .protect(embedding_checks::abort_code(&self.code(failure)?, false))?;
                 let dispatches = self.dispatches(&candidate)?;
                 let (indexes, _owner) = js.scoped_function(move |[row, _, _]| {
                     js.call(&js.global_value("Array")?, "from", &[js.get(&row, "itemIndexes")?])
                 })?;
                 let items = js.call(&dispatches, "flatMap", &[indexes])?;
                 let sent = js.new_instance("Set", &[items])?;
-                self.case.protect(policy::abort_dispatch(
+                self.case.protect(embedding_checks::abort_dispatch(
                     self.number(&sent, "size")?,
                     js.numeric(&count).unwrap_or(f64::NAN),
                     self.count(&dispatches)?,
@@ -62,7 +64,8 @@ impl<J: Js> Harness<J> {
             !js.is_undefined(&failure),
             "an embedding call resolved after the runtime closed",
         )?;
-        self.case.protect(policy::abort_code(&self.code(failure)?, true))?;
+        self.case
+            .protect(embedding_checks::abort_code(&self.code(failure)?, true))?;
         self.ensure(
             self.case.count(&self.case.snapshot(&candidate)?, "cleanupCalls", 1.0)?,
             "embedding provider cleanup count is not one",
@@ -84,24 +87,20 @@ impl<J: Js> Harness<J> {
             !js.is_undefined(&summary),
             "the close report carries no summary for the embedding operation kind",
         )?;
-        self.ensure(
-            self.number(&summary, "activeAtClose")? >= 1.0,
-            "the in-flight embedding call was not counted at close",
-        )?;
+        self.case
+            .protect(embedding_evidence::in_flight(self.number(&summary, "activeAtClose")?))?;
         for row in js.elements(&operations)? {
-            self.ensure(
-                self.number(&row, "settled")? + self.number(&row, "unsettled")?
-                    == self.number(&row, "activeAtClose")?,
-                &format!(
-                    "the close summary for \"{}\" does not balance against activeAtClose",
-                    self.case.string(js.get(&row, "kind")?)?
-                ),
-            )?;
+            self.case.protect(embedding_evidence::close_summary(
+                self.number(&row, "settled")?,
+                self.number(&row, "unsettled")?,
+                self.number(&row, "activeAtClose")?,
+                &self.case.string(js.get(&row, "kind")?)?,
+            ))?;
         }
-        self.ensure(
-            self.number(&summary, "aborted")? == self.number(&summary, "activeAtClose")?,
-            "a live embedding call survived close without being aborted",
-        )
+        self.case.protect(embedding_evidence::closed(
+            self.number(&summary, "aborted")?,
+            self.number(&summary, "activeAtClose")?,
+        ))
     }
 
     pub(super) async fn retry(&self, scope: &Scope<J>, timeout: bool) -> JsResult<J, ()> {
@@ -123,20 +122,18 @@ impl<J: Js> Harness<J> {
     fn retry_dispatches(&self, candidate: &J::Value) -> JsResult<J, ()> {
         let js = self.case.js;
         let dispatches = self.dispatches(candidate)?;
-        self.ensure(
-            self.count(&dispatches)? >= 2.0,
-            "the retry scenario spent a single attempt, so no retry was exercised",
-        )?;
+        self.case
+            .protect(embedding_evidence::attempts(self.count(&dispatches)?))?;
         let mut rows = Vec::new();
         for row in js.elements(&dispatches)? {
             let indexes = js.call(&js.global_value("Array")?, "from", &[js.get(&row, "itemIndexes")?])?;
             let joined = js.call(&indexes, "join", &[js.string(",")])?;
             rows.push((self.case.string(joined)?, !js.truthy(&js.get(&row, "failed")?)));
         }
-        self.case.protect(policy::retry_groups(&rows))?;
+        self.case.protect(embedding_checks::retry_groups(&rows))?;
         let expected = js.get(candidate, "expectedAttempts")?;
         if !js.is_undefined(&expected) {
-            self.case.protect(policy::retry_count(
+            self.case.protect(embedding_checks::retry_count(
                 self.count(&dispatches)?,
                 js.numeric(&expected).unwrap_or(f64::NAN),
             ))?;
@@ -159,6 +156,6 @@ impl<J: Js> Harness<J> {
             .iter()
             .map(|event| self.case.string(js.get(&js.get(event, "data")?, "dispatchState")?))
             .collect::<JsResult<J, Vec<_>>>()?;
-        self.case.protect(policy::dispatch_states(&states))
+        self.case.protect(embedding_checks::dispatch_states(&states))
     }
 }

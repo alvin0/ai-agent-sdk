@@ -3,10 +3,14 @@ import { captureNativeTools, captureToolChoice } from '../../../../packages/core
 import { createRuntimeLogger } from '../../../../packages/core/src/composition/logging/logger.ts'
 import { runtimeHandle } from '../../../../packages/core/src/composition/agent/session-events.ts'
 import { runtimeResult } from '../../../../packages/core/src/composition/agent/session-results.ts'
-import { createRuntimeAgent, runtimeOwnsAgent } from '../../../../packages/core/src/composition/agent/session-binding.ts'
+import { createRuntimeAgent,
+  runtimeOwnsAgent } from '../../../../packages/core/src/composition/agent/session-binding.ts'
 import { createConfiguredSession } from '../../../../packages/core/src/composition/agent/session-config.ts'
-import { attachRuntimeSession, runtimeSessionConfiguration } from '../../../../packages/core/src/internal/rust-host/agent-session-runtime-binding.ts'
-import { captureEmbeddingItems, captureFallbackIdentity } from '../../../../packages/core/src/composition/embedding/input-host.ts'
+import {
+  attachRuntimeSession, runtimeSessionConfiguration,
+} from '../../../../packages/core/src/internal/rust-host/agent-session-runtime-binding.ts'
+import { handleDefaults } from '../../../../packages/core/src/composition/embedding/options-transport.ts'
+import { captureEmbeddingItems } from '../../../../packages/core/src/composition/embedding/input-host.ts'
 import { defineModelProviderPlugin } from '../../../../packages/core/src/composition/provider/definition.ts'
 import { failoverProviderPlugin } from '../../../../packages/core/src/composition/provider/failover.ts'
 import { ModelAdapter } from '../../../../packages/core/src/contract/adapter.ts'
@@ -14,7 +18,7 @@ import { CLOSED_RUNTIME_LOGGER } from '../../../../packages/core/src/logging/typ
 import { createRuntimePlatform } from '../../../../packages/core/src/platform/adapter.ts'
 import { RuntimeResources } from '../../../../packages/core/src/platform/resources.ts'
 
-export async function replayCompositionGlue(): Promise<Record<string, unknown>> {
+async function replayCatalog() {
   let now = 1000
   let calls = 0
   const platform = { ...createRuntimePlatform(), wallNow: () => now, monotonicNow: () => now,
@@ -51,6 +55,10 @@ export async function replayCompositionGlue(): Promise<Record<string, unknown>> 
   now++
   logger.child({ branch: 2 }).error('failed')
 
+  return { catalog: { fresh, reused, stale, backedOff, unavailable, calls }, events }
+}
+
+function captureTools() {
   const nativeInput = [
     { type: 'native', name: 'web-search', allowedDomains: ['example.com'], userLocation: { city: 'Hanoi' },
       searchContentTypes: ['text', 'image'] },
@@ -59,6 +67,10 @@ export async function replayCompositionGlue(): Promise<Record<string, unknown>> 
   let invalid: unknown
   try { captureNativeTools([{ type: 'native', name: 'web-search', maxUses: -1 }]) }
   catch (error) { const e = error as Error & { code?: string }; invalid = { message: e.message, code: e.code } }
+  return { nativeInput, invalid }
+}
+
+async function replayEvents() {
   let aborts = 0
   const source = {
     runId: 'run', traceId: 'trace', abort() { aborts++ },
@@ -85,6 +97,10 @@ export async function replayCompositionGlue(): Promise<Record<string, unknown>> 
     completed: true, reason: { kind: 'stop' },
   } }) as never, Promise.resolve(finalReport) as never, () => ({ answer: 1 }))
 
+  return { sessionEvents: { projected, repeated, aborts }, result }
+}
+
+function replayFailover() {
   const order: string[] = []
   class Adapter extends ModelAdapter { async *stream(): AsyncIterable<never> {} }
   const member = (id: string) => defineModelProviderPlugin({ id, displayName: id, routes: [id], setup(registrar) {
@@ -95,10 +111,21 @@ export async function replayCompositionGlue(): Promise<Record<string, unknown>> 
   const failover = failoverProviderPlugin({ id: 'failover', defaultModel: 'gpt-6-luna',
     members: [{ plugin: member('one') }, { plugin: member('two') }] })
   const cleanup = failover.setup({ logger: CLOSED_RUNTIME_LOGGER,
-    registerAdapter(routes: readonly string[]) { order.push(...routes); return Object.assign(() => {}, { replace() {} }) },
+    registerAdapter(routes: readonly string[]) {
+      order.push(...routes)
+      return Object.assign(() => {}, { replace() {} })
+    },
     use() { return () => {} },
   } as never)
   cleanup?.()
+  return { order, routes: failover.routes, defaultModel: failover.defaultModel }
+}
+
+export async function replayCompositionGlue(): Promise<Record<string, unknown>> {
+  const { catalog, events } = await replayCatalog()
+  const { nativeInput, invalid } = captureTools()
+  const { sessionEvents, result } = await replayEvents()
+  const failover = replayFailover()
   const sessionOrder: string[] = []
   const session = { lifecycle: { registry: {}, trackIn() { sessionOrder.push('track') } } }
   attachRuntimeSession(session as never, undefined as never, undefined as never, {
@@ -117,17 +144,17 @@ export async function replayCompositionGlue(): Promise<Record<string, unknown>> 
   const configuration = runtimeSessionConfiguration(session as never)
   const agent = createRuntimeAgent(sessionHost as never, definition as never)
   const embeddingValues = ['plain', [{ type: 'text', text: 'Xin chào' }]]
-  return { catalog: { fresh, reused, stale, backedOff, unavailable, calls }, events,
-    sessionEvents: { projected, repeated, aborts }, result,
+  return { catalog, events, sessionEvents, result,
     sessionConfig: { order: sessionOrder, overrides, forwarded: JSON.parse(JSON.stringify(forwarded)) as unknown,
       observerTimeoutMs: configured.observerTimeoutMs,
       provider: configuration?.provider, model: configuration?.model, maxTokens: configuration?.maxTokens,
       oneShot: configuration?.oneShot, owned: runtimeOwnsAgent(sessionHost as never, agent),
       foreign: runtimeOwnsAgent({} as never, agent) },
-    failover: { order, routes: failover.routes, defaultModel: failover.defaultModel },
-    embeddingInput: { items: captureEmbeddingItems(embeddingValues), identity: captureFallbackIdentity({
+    failover,
+    embeddingInput: { items: captureEmbeddingItems(embeddingValues), identity: handleDefaults({
+      provider: 'fixture', model: 'first',
       fallback: [{ model: 'other', compatibilityIdentity: 'same-space' }],
-    } as never) },
+    }).identity },
     native: { input: nativeInput, tools: captureNativeTools(nativeInput),
       choice: captureToolChoice({ type: 'native', name: 'web-search' }), invalid } }
 }

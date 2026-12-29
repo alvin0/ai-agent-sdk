@@ -12,7 +12,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get(args, "0")?).unwrap_or_default();
     let value = js.get(args, "1")?;
     match operation.as_str() {
-        "embeddingProfile" => default_profile(js, value, &js.get(args, "2")?),
         "embeddingSpace" => space(js, &[value], &operation),
         "embeddingSpaces" => space(js, &[value, js.get(args, "2")?], &operation),
         "embeddingUsage" => {
@@ -25,34 +24,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         }
         "hasEmbeddingUsage" => has_usage(js, &value),
         "usageEvidence" => decode(js, usage_evidence(js, &value)?),
-        "unknownEmbeddingModel" => unknown_model(js, value, js.get(args, "2")?, &js.get(args, "3")?),
         _ => Err(js.error("TypeError", "Unknown embedding facade operation")),
-    }
-}
-
-fn default_profile<J: Js>(js: J, model: J::Value, request: &J::Value) -> JsResult<J> {
-    let output = run(js, (leaf::dispatch, "embeddingProfile", &Value::Null), |kind, field| {
-        let field = field.as_str().unwrap_or_default();
-        match (kind, field) {
-            ("model", "modelRevision") => Ok(json!(!js.is_undefined(&js.get(&model, field)?))),
-            ("model", "modelRevisionValue") => optional(js, js.get(&model, "modelRevision")?),
-            ("model", _) => text(js, js.call(&js.string(""), "concat", &[js.get(&model, field)?])?),
-            ("request", _) => optional(js, js.get(request, field)?),
-            ("supported", _) => Ok(json!(
-                js.equal(&js.get(&js.get(&model, field)?, "state")?, &js.string("supported"))
-            )),
-            ("declared", _) => optional(js, js.get(&js.get(&model, field)?, "value")?),
-            _ => Err(js.error("Error", "Unknown embedding profile effect")),
-        }
-    })?;
-    decode(js, output)
-}
-
-fn optional<J: Js>(js: J, value: J::Value) -> JsResult<J, Value> {
-    if js.is_undefined(&value) {
-        Ok(Value::Null)
-    } else {
-        encode(js, value)
     }
 }
 
@@ -141,12 +113,6 @@ fn usage_evidence<J: Js>(js: J, value: &J::Value) -> JsResult<J, Value> {
     }
     let fact = |key| counter(js, value, key).map(|v| v.map_or(Value::Null, leaf::retry::number_fact));
     Ok(json!({"input":fact("inputTokens")?,"total":fact("totalTokens")?}))
-}
-
-fn unknown_model<J: Js>(js: J, provider: J::Value, model: J::Value, capabilities: &J::Value) -> JsResult<J> {
-    let result = js.record(&[("provider", provider), ("id", model.clone()), ("name", model)])?;
-    js.spread(&result, capabilities.clone())?;
-    Ok(result)
 }
 
 fn policy<J: Js>(js: J, operation: &str, input: &Value) -> JsResult<J> {

@@ -14,21 +14,16 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
                 js.record(&[("provider", provider), ("id", model.clone()), ("name", model)])?,
             )
         }
-        "embeddingModel" => {
-            let model = js.get(args, "3")?;
-            let unknown = js.get(args, "4")?;
-            resolve(js, js.invoke(&unknown, &js.undefined(), &[provider, model])?)
-        }
         "catalog" => {
             let options = js.get(args, "3")?;
             promise::promise(js, |scope| async move {
                 catalog(js, &scope, &adapter, (provider, &options)).await
             })
         }
-        "prepare" | "prepareEmbedding" => {
+        "prepare" => {
             let args = args.clone();
             promise::promise(js, |scope| async move {
-                prepare(js, &scope, (&mode, &args), (&adapter, provider)).await
+                prepare(js, &scope, &args, (&adapter, provider)).await
             })
         }
         _ => Err(js.error("TypeError", "Unknown adapter default operation")),
@@ -80,39 +75,20 @@ async fn catalog<J: Js>(
 async fn prepare<J: Js>(
     js: J,
     scope: &promise::Scope<J>,
-    (kind, args): (&str, &J::Value),
+    args: &J::Value,
     (adapter, provider): (&J::Value, J::Value),
 ) -> JsResult<J> {
-    let embedding = kind == "prepareEmbedding";
     let model = js.get(args, "3")?;
     let signal = js.get(args, "4")?;
     let context = js.get(args, "5")?;
-    let resolve = if embedding {
-        "resolveEmbeddingModel"
-    } else {
-        "resolveModel"
-    };
+    let resolve = "resolveModel";
     let model = callback::call_value(js, scope, resolve, || {
         js.call_static(adapter, resolve, &[provider, model, signal])
     })
     .await?;
     let result = js.record(&[("model", model.clone())])?;
-    if embedding {
-        let options = js.get(args, "6")?;
-        let hooks = js.get(args, "7")?;
-        let profile = js.call_static(adapter, "embeddingProfile", &[model.clone(), options.clone()])?;
-        js.define(&result, "profile", &profile)?;
-        let space = js.call_static(&hooks, "deriveSpaceId", &[profile])?;
-        js.define(&result, "spaceId", &space)?;
-        let limits = js.call_static(
-            &hooks,
-            "resolveBatchLimits",
-            &[model, js.get_static(&options, "limits")?],
-        )?;
-        js.define(&result, "limits", &limits)?;
-    }
     let state = js.record(&[("adapter", adapter.clone()), ("context", context)])?;
-    let method = if embedding { "embedBatch" } else { "stream" };
+    let method = "stream";
     let dispatch = callback::bind_callback(js, &state, move |[state, input, invocation]| {
         let adapter = js.get_static(&state, "adapter")?;
         let context = if js.is_undefined(&invocation) {
@@ -123,9 +99,5 @@ async fn prepare<J: Js>(
         js.call_static(&adapter, method, &[input, context])
     })?;
     js.define(&result, method, &dispatch)?;
-    if embedding {
-        effect::freeze(js, result)
-    } else {
-        Ok(result)
-    }
+    Ok(result)
 }

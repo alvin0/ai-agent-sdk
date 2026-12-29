@@ -393,6 +393,6 @@ impl<J: Js> Case<J> {
         ))?;
         let message = self.string(support::property(js, &failure, "message")?)?;
         let sentinel = self.string(js.get(&self.hooks, "failureSentinel")?)?;
-        self.check(Check::Private, !message.contains(&sentinel))
+        self.protect(crate::testkit::embedding_evidence::failure(&message, &sentinel))
     }
 }

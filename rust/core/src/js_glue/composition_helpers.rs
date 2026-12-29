@@ -6,7 +6,6 @@ mod agent_definition;
 mod batch;
 mod definitions;
 mod delivery;
-mod embedding;
 mod identity;
 mod limiter;
 mod model;
@@ -36,11 +35,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "toolSources" => definitions::tool_sources(js, &hooks, at("0")?),
         "toolSourceError" => definitions::tool_source_error(js, &hooks, &at("0")?),
         "selectBatch" => batch::select(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?]),
-        "handleOptions" => embedding::handle_options(js, &hooks, at("0")?),
-        "configurationError" => embedding::configuration_error(js, &hooks, at("0")?),
-        "cacheKey" => embedding::cache_key(js, &hooks, at("0")?),
-        "cacheRead" => embedding::cache_read(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?]),
-        "cacheWrite" => embedding::cache_write(js, [at("0")?, at("1")?, at("2")?]),
         "captureModelTarget" => model::capture_target(js, &hooks, at("0")?, at("1")?),
         "resolveAgentModel" => model::resolve(js, &hooks, at("0")?, at("1")?),
         "providerTopology" => model::topology(js, &hooks, &at("0")?),

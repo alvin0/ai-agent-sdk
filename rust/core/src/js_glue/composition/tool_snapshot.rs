@@ -1,4 +1,4 @@
-use super::{embedding_input, from_host, scalar, session_config::hook, to_host};
+use super::{capture_effects_with, from_host, scalar, session_config::hook, to_host};
 use crate::js_glue::{Js, JsResult, session::freeze};
 use serde_json::{Value, json};
 use std::slice::from_ref;
@@ -24,9 +24,14 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         references: Vec::new(),
     };
     let exception = js.get(&capture.hooks, "toolSourceError")?;
-    let result = embedding_input::policy((js, &exception), "toolSourceSnapshots", &input, |kind, payload| {
-        capture.effect(kind, payload)
-    });
+    let result = capture_effects_with::<J>(
+        |host| crate::composition::dispatch("toolSourceSnapshots", &input, host),
+        |kind, payload| capture.effect(kind, payload),
+        |value| match to_host(js, value).and_then(|value| js.invoke(&exception, &js.undefined(), &[value])) {
+            Ok(error) => js.throw(error),
+            Err(error) => error,
+        },
+    );
     if let Err(error) = result {
         return capture.failure(error);
     }

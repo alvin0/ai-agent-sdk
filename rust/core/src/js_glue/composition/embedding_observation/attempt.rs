@@ -9,19 +9,7 @@ use crate::js_glue::{
 };
 
 impl<J: Js> Observer<J> {
-    pub(super) fn batch_factory(
-        &self,
-        (call_id, correlation): (J::Value, J::Value),
-        context: &J::Value,
-    ) -> JsResult<J> {
-        let js = self.js;
-        let hooks = self.hooks.clone();
-        let writer = js.get_static(&hooks, "localWriter")?;
-        if !js.is_undefined(&writer) {
-            return self.bind([context.clone(), writer], |owner, [context, writer], [facts, _]| {
-                owner.local_batch(context, writer, facts)
-            });
-        }
+    pub(super) fn batch_factory(&self, (call_id, correlation): (J::Value, J::Value)) -> JsResult<J> {
         self.bind([call_id, correlation], |observer, [id, parent], [facts, _]| {
             let correlation = observer.js.record_static(&[("modelCallId", id)])?;
             observer.open("batch", facts, (correlation, parent))?.batch()
@@ -63,7 +51,7 @@ impl<J: Js> Observer<J> {
         ))
     }
 
-    fn start_attempt(&self, parent: J::Value, input: &J::Value) -> JsResult<J> {
+    pub(super) fn start_attempt(&self, parent: J::Value, input: &J::Value) -> JsResult<J> {
         let js = self.js;
         let number = self.state("attempt", js.undefined())?;
         let id = self.hook("createOperationId", &[])?;

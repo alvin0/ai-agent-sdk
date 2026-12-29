@@ -4,8 +4,6 @@ use crate::render::Docs;
 pub(super) enum Argument {
     Receiver,
     Name(&'static str),
-    Element(&'static str, u8),
-    Hooks(&'static [&'static str]),
 }
 
 pub(super) enum MethodBody {
@@ -15,6 +13,7 @@ pub(super) enum MethodBody {
         require: &'static str,
     },
     Forward(&'static str),
+    ForwardSelf(&'static str),
     Glue {
         entry: &'static str,
         operation: &'static str,
@@ -72,11 +71,9 @@ pub(super) fn emit_documented(module: &mut Module, comments: Docs, name: &str, m
                 continue;
             }
             MethodBody::Forward(entry) => format!("{entry}({args})"),
+            MethodBody::ForwardSelf(entry) => format!("{entry}(this, {args})"),
             MethodBody::Glue { entry, operation, args } => {
-                let args = std::iter::once(quote(operation))
-                    .chain(args.iter().map(argument))
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let args = packet(operation, &args);
                 format!("{entry}({args})")
             }
             MethodBody::Binding {
@@ -84,10 +81,7 @@ pub(super) fn emit_documented(module: &mut Module, comments: Docs, name: &str, m
                 operation,
                 args,
             } => {
-                let args = std::iter::once(quote(operation))
-                    .chain(args.iter().map(argument))
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let args = packet(operation, &args);
                 format!(
                     "requireRustRuntime().coreJsGlue({}, [{args}]) as {result}",
                     quote(family)
@@ -105,7 +99,12 @@ fn argument(arg: &Argument) -> String {
     match arg {
         Argument::Receiver => "this".to_owned(),
         Argument::Name(name) => (*name).to_owned(),
-        Argument::Element(name, index) => format!("{name}[{index}]"),
-        Argument::Hooks(hooks) => format!("{{ {} }}", hooks.join(", ")),
     }
+}
+
+fn packet(operation: &str, args: &[Argument]) -> String {
+    std::iter::once(quote(operation))
+        .chain(args.iter().map(argument))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

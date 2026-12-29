@@ -25,7 +25,6 @@ impl<J: Js> Observer<J> {
     ) -> JsResult<J> {
         let js = self.js;
         let inactive = self.inactive;
-        let local = self.local.clone();
         let extra: Vec<_> = extra.into_iter().collect();
         let count = extra.len();
         let mut registers = vec![
@@ -44,7 +43,6 @@ impl<J: Js> Observer<J> {
             let owner = Self {
                 js,
                 inactive,
-                local: local.clone(),
                 hooks,
                 scope: scope.clone(),
                 supplied: supplied.clone(),

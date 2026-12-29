@@ -50,7 +50,8 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         )),
         "capabilityStart" | "capabilityEnd" | "capabilityErrorStatus" => platform::dispatch(operation, input, host),
         crate::embedding::errors::VALIDATION_OPERATION => embedding::dispatch(operation, input, host),
-        "embeddingProfile"
+        "embeddingUnlisted"
+        | "embeddingProfile"
         | "embeddingLimits"
         | "embeddingUnknownCapabilities"
         | "embeddingSpace"

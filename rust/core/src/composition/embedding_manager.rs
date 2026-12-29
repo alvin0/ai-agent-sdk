@@ -10,9 +10,20 @@ pub(super) fn capacity(input: &Value) -> PolicyResult {
         return Ok(json!(64));
     }
     if input.as_f64().is_some_and(|limit| limit >= 0.0 && limit.fract() == 0.0) {
+        if input.as_f64().is_some_and(|n| n > f64::from(u32::MAX)) {
+            return Ok(json!(u32::MAX));
+        }
         return Ok(input.clone());
     }
     Err(configuration("`maxCachedHandles` must be a non-negative integer"))
+}
+
+pub(super) fn fallback_entry(kind: &Value) -> PolicyResult {
+    if kind == "object" {
+        Ok(Value::Null)
+    } else {
+        Err(configuration("each `fallback` entry must be an object"))
+    }
 }
 
 pub(super) fn capture(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
@@ -124,38 +135,4 @@ fn valid_cache(value: &Value) -> bool {
 
 fn valid_fallback(value: &Value) -> bool {
     value.as_array().is_some_and(|rows| rows.iter().all(valid_cache))
-}
-
-pub(super) fn capture_key(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    let mut fields = input.as_array().cloned().unwrap_or_default();
-    for name in ["dimensions", "truncation", "expectedSpace", "concurrency"] {
-        fields.push(host("value", json!(name))?);
-    }
-    let mut limits = Value::Null;
-    if host("present", json!("batchLimits"))? == true {
-        limits = json!([
-            host("limit", json!("maxItems"))?,
-            host("limit", json!("maxTokens"))?,
-            host("limit", json!("maxBytes"))?,
-            host("limit", json!("estimateTokens"))?,
-        ]);
-    }
-    fields.push(limits);
-    fields.push(if host("present", json!("cache"))? == true {
-        host("cache", Value::Null)?
-    } else {
-        Value::Null
-    });
-    fields.push(host("value", json!("compatibilityIdentity"))?);
-    fields.push(if host("present", json!("fallback"))? == true {
-        host("fallback", Value::Null)?
-    } else {
-        Value::Null
-    });
-    let key = key(&Value::Array(fields))?;
-    Ok(if key.is_null() {
-        Value::Null
-    } else {
-        json!(key.to_string())
-    })
 }

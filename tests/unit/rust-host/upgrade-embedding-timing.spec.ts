@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { EmbeddingBatchRequest } from '../../../packages/core/src/embedding/request.ts'
 import { createEmbeddingModelHandle } from '../../../packages/core/src/composition/embedding/handle.ts'
 import type { EmbeddingOperationScheduler } from '../../../packages/core/src/composition/embedding/handle-types.ts'
+import { captureHandleOptions } from '../../../packages/core/src/composition/embedding/manager-options.ts'
 import * as observation from '../../../packages/core/src/composition/embedding/observation.ts'
 import type { EmbeddingCacheEntry } from '../../../packages/core/src/embedding/handle.ts'
-import type { PreparedEmbeddingCall } from '../../../packages/core/src/embedding/adapter.ts'
+import { EmbeddingAdapter, type PreparedEmbeddingCall } from '../../../packages/core/src/embedding/adapter.ts'
 import { EmbeddingError } from '../../../packages/core/src/embedding/errors.ts'
 import { FakeEmbeddingAdapter, fakeEmbeddingModel, supported } from '../../fixtures/embedding/fake-adapter.ts'
 
@@ -56,32 +58,37 @@ function observe(trace: string[]) {
   }))
 }
 
+async function captureTiming(concurrency: number) {
+  const trace: string[] = []
+  observe(trace)
+  const model = fakeEmbeddingModel('fake', 'm', { maxInputTokens: supported(9) })
+  const adapter = new FakeEmbeddingAdapter({ dimensions: 2, model })
+  const prepare = adapter.prepareEmbeddingCall.bind(adapter)
+  vi.spyOn(adapter, 'prepareEmbeddingCall').mockImplementation(async (...args) => {
+    trace.push('prepare')
+    const snapshot = await prepare(...args)
+    return { ...snapshot, async embedBatch(batch) {
+      const index = batch.items[0]!.index
+      trace.push('send ' + index)
+      return { vectors: [{ index, values: [index, 1] }] }
+    } }
+  })
+  const handle = createEmbeddingModelHandle({
+    operations, adapter, options: { ...common, concurrency,
+      batchLimits: { maxItems: 1, estimateTokens(text) { trace.push('estimate ' + text); return 1 } },
+      cache: { scope: 'test', store: {
+        get() { trace.push('get'); return undefined },
+        set(_, entry) { trace.push('set ' + entry.values[0]) },
+      } },
+    },
+  })
+  await handle.embedMany({ purpose, values: ['a', 'b', 'c'] }).then(() => trace.push('resolved'))
+  return trace
+}
+
 it.each([1, 2])('orders reads, estimator lookahead, dispatch, writes and observation at concurrency %i',
   async concurrency => {
-    const trace: string[] = []
-    observe(trace)
-    const model = fakeEmbeddingModel('fake', 'm', { maxInputTokens: supported(9) })
-    const adapter = new FakeEmbeddingAdapter({ dimensions: 2, model })
-    const prepare = adapter.prepareEmbeddingCall.bind(adapter)
-    vi.spyOn(adapter, 'prepareEmbeddingCall').mockImplementation(async (...args) => {
-      trace.push('prepare')
-      const snapshot = await prepare(...args)
-      return { ...snapshot, async embedBatch(batch) {
-        const index = batch.items[0]!.index
-        trace.push('send ' + index)
-        return { vectors: [{ index, values: [index, 1] }] }
-      } }
-    })
-    const handle = createEmbeddingModelHandle({
-      operations, adapter, options: { ...common, concurrency,
-        batchLimits: { maxItems: 1, estimateTokens(text) { trace.push('estimate ' + text); return 1 } },
-        cache: { scope: 'test', store: {
-          get() { trace.push('get'); return undefined },
-          set(_, entry) { trace.push('set ' + entry.values[0]) },
-        } },
-      },
-    })
-    await handle.embedMany({ purpose, values: ['a', 'b', 'c'] }).then(() => trace.push('resolved'))
+    const trace = await captureTiming(concurrency)
     if (concurrency === 1) expect(trace).toMatchInlineSnapshot(`
       [
         "prepare",
@@ -277,4 +284,68 @@ it('captures provider counters in dispatch order after both writes, retaining ad
   expect(Object.keys(result.usage)).toEqual([
     'status', 'tokens', 'batches', 'batchesWithUsage', 'providerAttempts', 'inputsFromCache', 'inputsFromProvider',
   ])
+})
+
+it('observes newly installed metadata hooks and retains the bounds of each default generation', async () => {
+  const widths: number[] = []
+  const adapter = new class extends EmbeddingAdapter {
+    async embedBatch({ items }: EmbeddingBatchRequest) {
+      widths.push(items.length)
+      return { vectors: items.map(({ index }) => ({ index, values: [11, 16] })) }
+    }
+  }()
+  const build = (maxItems: number) => createEmbeddingModelHandle({
+    operations, adapter, options: { ...common, concurrency: 1, batchLimits: { maxItems } },
+  })
+  const first = build(2)
+  const other = build(3)
+  const args = { purpose, values: ['a', 'b', 'c'] } as const
+  const original = await first.embedMany(args)
+  await other.embedMany(args)
+  const profile = adapter.embeddingProfile
+  adapter.embeddingProfile = (model, options) => ({ ...profile(model, options), compatibilityIdentity: 'changed' })
+  const changed = await first.embedMany(args)
+  adapter.embeddingProfile = profile
+  const again = await first.embedMany(args)
+  expect(widths).toEqual([2, 1, 3, 2, 1, 2, 1])
+  expect(again.space).toEqual(original.space)
+  expect(changed.space).not.toEqual(original.space)
+})
+
+it('hands the manager’s frozen limit snapshot to each preparation hook', async () => {
+  const options = captureHandleOptions({ ...common, batchLimits: { maxItems: 2 } })
+  const adapter = new FakeEmbeddingAdapter({ dimensions: 2 })
+  const prepare = vi.spyOn(adapter, 'prepareEmbeddingCall')
+  const handle = createEmbeddingModelHandle({ operations, adapter, options })
+  await handle.embed({ purpose, value: 'a' })
+  await handle.embed({ purpose, value: 'b' })
+  expect(prepare).toHaveBeenCalledTimes(2)
+  for (const [, , call] of prepare.mock.calls) {
+    expect(Object.isFrozen(call.limits)).toBe(true)
+    expect(call.limits).toBe(options.batchLimits)
+  }
+})
+
+it('keeps the first protocol fault or the original thrown getter during validation', async () => {
+  const thrown = new Error('getter')
+  const adapter = new FakeEmbeddingAdapter({ dimensions: 2 })
+  const handle = createEmbeddingModelHandle({ operations, adapter, options: common })
+  const run = () => handle.embedMany({ values: ['a', 'b'], purpose })
+  const dispatch = vi.spyOn(adapter, 'embedBatch')
+  const valid = { index: 0, values: [1, 2] }
+  const unreadable = { get index(): number { throw thrown }, values: [1, 2] }
+  dispatch.mockResolvedValueOnce({ vectors: [{ ...valid, index: 9 }, unreadable] })
+  await expect(run()).rejects.toMatchObject({ code: 'EMBEDDING_VECTOR_INDEX_INVALID' })
+  dispatch.mockResolvedValueOnce({ vectors: [valid, unreadable] })
+  await expect(run()).rejects.toBe(thrown)
+  dispatch.mockResolvedValueOnce({ vectors: [
+    valid, { index: 0, get values(): number[] { throw thrown } },
+  ] })
+  await expect(run()).rejects.toMatchObject({ code: 'EMBEDDING_VECTOR_INDEX_INVALID' })
+  dispatch.mockResolvedValueOnce({ vectors: [
+    { index: 0, values: [1] }, { index: 1, values: [1, 2], get truncated(): boolean { throw thrown } },
+  ] })
+  await expect(run()).rejects.toMatchObject({
+    code: 'EMBEDDING_VECTOR_DIMENSIONS_MISMATCH', itemIndexes: [0], limit: 2,
+  })
 })

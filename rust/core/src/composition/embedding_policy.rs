@@ -6,9 +6,8 @@ pub(super) fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect
     match operation {
         "embeddingConcurrency"
         | "embeddingCacheOptions"
-        | "embeddingFallback"
-        | "embeddingIdentifier"
-        | "embeddingPreparedIdentity"
+        | "embeddingHandleDefaults"
+        | "embeddingCacheCandidate"
         | "embeddingPluginDefinition"
         | "embeddingPlannerBounds"
         | "embeddingIterator"
@@ -27,9 +26,9 @@ pub(super) fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect
             effect("embedding", Value::Null)
         }
         "embeddingUsageAggregate" => embedding_usage::aggregate(effect),
-        "embeddingManagerKey" => embedding_manager::capture_key(input, effect),
         "embeddingMissing" => embedding_registry::missing(effect),
         "embeddingHandleCapacity" => embedding_manager::capacity(input),
+        "embeddingFallbackEntry" => embedding_manager::fallback_entry(input),
         "embeddingHandleOptions" => embedding_manager::capture(input, effect),
         "embeddingHandleKey" => embedding_manager::key(input),
         "embeddingModels" => embedding_registry::models(effect),

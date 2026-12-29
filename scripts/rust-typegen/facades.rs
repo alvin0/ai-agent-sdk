@@ -234,11 +234,9 @@ enum Body {
         operation: &'static str,
         packet: PolicyPacket,
     },
-    CaptureLimits {
-        operation: &'static str,
-        model: &'static str,
-        overrides: &'static str,
-        callback: &'static str,
+    Forward {
+        entry: &'static str,
+        extra: &'static [&'static str],
     },
     Construct(&'static str),
     ReceiverGlue {
@@ -281,18 +279,20 @@ impl Function {
         let args = signature.arguments();
         let result = signature.result.render(&mut module.counts, 0, 0);
         let signature = signature.render(module);
-        if let Body::Stream(stream) = body {
-            module.line(&format!("export async function* {name}{signature} {{"));
-            stream.emit(module);
-            module.line("}");
-            return;
-        }
-        let prefix = if matches!(body, Body::AsyncGlue { .. }) {
-            "async "
-        } else {
-            ""
+        let prefix = match &body {
+            Body::Stream(_) => "async function*",
+            Body::AsyncGlue { .. } => "async function",
+            _ => "function",
         };
-        let expression = match body {
+        module.line(&format!("export {prefix} {name}{signature} {{"));
+        body.emit(module, args, &result);
+        module.line("}");
+    }
+}
+
+impl Body {
+    fn emit(self, module: &mut Module, args: String, result: &str) {
+        let expression = match self {
             Body::CoreGlue {
                 family,
                 operation,
@@ -335,37 +335,34 @@ impl Function {
             Body::ReceiverGlue { entry, operation } => {
                 format!("return {entry}({}, undefined, [{args}])", quote(operation))
             }
-            Body::Policy { operation, packet } => match packet {
-                PolicyPacket::Argument(value) => format!("return leafPolicy({}, {value})", quote(operation)),
-                PolicyPacket::NumberList(values) => {
-                    let packet = values
-                        .iter()
-                        .map(|value| format!("numberFact({value})"))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    format!("return leafPolicy({}, [{packet}])", quote(operation))
-                }
-                PolicyPacket::Number(value) => {
-                    format!("return Number(leafPolicy({}, numberFact({value})))", quote(operation))
-                }
-            },
-            Body::CaptureLimits {
-                operation,
-                model,
-                overrides,
-                callback,
-            } => {
-                let callback_key = quote(callback);
-                let operation = quote(operation);
-                format!(
-                    "return resolveNumericCapabilities({operation}, {model}, {overrides}, {callback_key}, {callback})"
-                )
+            Body::Policy { operation, packet } => packet.expression(operation),
+            Body::Forward { entry, extra } => {
+                let mut values = vec![args];
+                values.extend(extra.iter().map(|field| (*field).to_owned()));
+                format!("return {entry}({})", values.join(", "))
             }
-            Body::Stream(_) => return,
+            Body::Stream(stream) => return stream.emit(module),
         };
-        module.line(&format!("export {prefix}function {name}{signature} {{"));
         module.line(&format!("  {expression}"));
-        module.line("}");
+    }
+}
+
+impl PolicyPacket {
+    fn expression(self, operation: &str) -> String {
+        match self {
+            PolicyPacket::Argument(value) => format!("return leafPolicy({}, {value})", quote(operation)),
+            PolicyPacket::NumberList(values) => {
+                let packet = values
+                    .iter()
+                    .map(|value| format!("numberFact({value})"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("return leafPolicy({}, [{packet}])", quote(operation))
+            }
+            PolicyPacket::Number(value) => {
+                format!("return Number(leafPolicy({}, numberFact({value})))", quote(operation))
+            }
+        }
     }
 }
 

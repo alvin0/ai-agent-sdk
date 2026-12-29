@@ -1,4 +1,5 @@
 use super::{Harness, Js, JsResult, Scope};
+use crate::testkit::embedding_evidence;
 
 impl<J: Js> Harness<J> {
     pub(super) async fn cache(&self, scope: &Scope<J>) -> JsResult<J, ()> {
@@ -18,19 +19,14 @@ impl<J: Js> Harness<J> {
                     )
                     .await?;
                 let usage = js.get(&first, "usage")?;
-                self.ensure(
-                    self.number(&usage, "inputsFromCache")? == 0.0,
-                    "the first call reported cache hits against an empty cache",
-                )?;
-                self.ensure(
-                    self.number(&usage, "inputsFromProvider")? == count,
-                    "the first call did not send every input to the provider",
-                )?;
+                self.case
+                    .protect(embedding_evidence::cold_cache(self.number(&usage, "inputsFromCache")?))?;
+                self.case.protect(embedding_evidence::first_dispatch(
+                    self.number(&usage, "inputsFromProvider")?,
+                    count,
+                ))?;
                 let written = self.count(&js.call(&store, "written", &[])?)?;
-                self.ensure(
-                    written == count,
-                    &format!("the cache stored {written} entries for {count} inputs"),
-                )?;
+                self.case.protect(embedding_evidence::writes(written, count))?;
                 let (repeat, dispatched) = self
                     .cached_call(
                         scope,
@@ -38,11 +34,9 @@ impl<J: Js> Harness<J> {
                         (regular.clone(), inputs.clone(), "purpose"),
                     )
                     .await?;
-                self.ensure(
-                    self.number(&js.get(&repeat, "usage")?, "inputsFromCache")? == count,
-                    "an identical repeat call did not hit the cache for every input",
-                )?;
-                self.ensure(dispatched == 0.0, "a fully cached call still reached the provider")?;
+                let hits = self.number(&js.get(&repeat, "usage")?, "inputsFromCache")?;
+                self.case
+                    .protect(embedding_evidence::warm_cache(hits, dispatched, count))?;
                 self.ensure(
                     self.same_embeddings(js.get(&repeat, "embeddings")?, js.get(&first, "embeddings")?)?,
                     "the cached vectors differ from the ones the call first published",
@@ -167,10 +161,10 @@ impl<J: Js> Harness<J> {
                 self.case
                     .protect(crate::testkit::embedding_checks::space_code(&code, fallback))?;
                 if let Some(before) = before {
-                    return self.ensure(
-                        self.count(&self.dispatches(&candidate)?)? == before,
-                        "an incompatible embedding space still reached the provider",
-                    );
+                    return self.case.protect(embedding_evidence::incompatible(
+                        before,
+                        self.count(&self.dispatches(&candidate)?)?,
+                    ));
                 }
                 self.no_fallback(scope, (runtime, &candidate), &inputs).await
             })
@@ -203,8 +197,10 @@ impl<J: Js> Harness<J> {
         let foreign = js.get(candidate, "foreignModel")?;
         let (unauthorized, _owner) = js.scoped_function(move |[row, _, _]| {
             let selected = js.get(&row, "model")?;
-            Ok(js
-                .boolean(!js.equal(&selected, &model) && (js.is_undefined(&foreign) || !js.equal(&selected, &foreign))))
+            Ok(js.boolean(embedding_evidence::unexpected_model(
+                js.equal(&selected, &model),
+                !js.is_undefined(&foreign) && js.equal(&selected, &foreign),
+            )))
         })?;
         let dispatch = js.call(&self.dispatches(candidate)?, "find", &[unauthorized])?;
         self.ensure(

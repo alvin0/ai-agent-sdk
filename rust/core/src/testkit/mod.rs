@@ -1,6 +1,7 @@
 pub mod copilot_conformance;
 pub mod embedding_case;
 pub mod embedding_checks;
+pub mod embedding_evidence;
 mod scripting;
 mod suite;
 

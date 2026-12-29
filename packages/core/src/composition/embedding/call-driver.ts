@@ -1,16 +1,25 @@
-import type { PreparedEmbeddingCall } from '../../embedding/adapter.ts'
+import { EmbeddingAdapter, type PreparedEmbeddingCall } from '../../embedding/adapter.ts'
 import type { EmbedManyInput, EmbedOneInput, EmbeddingModelHandle } from '../../embedding/handle.ts'
 import type { EmbeddingSpaceId } from '../../embedding/profile.ts'
-import { effectReceipt } from '../../internal/rust-host/run-effect-binding.ts'
-import { resolveEmbeddingCache } from './cache.ts'
+import { bindPreparation } from '../../embedding/prepare-fixed.ts'
 import { terminal } from './call-batch.ts'
 import { runPrepared } from './call-loop.ts'
-import type { Call, Defaults } from './call-packet.ts'
-import type { EmbeddingHandleDependencies } from './handle-types.ts'
-import { captureEmbeddingItems, embeddingFault } from './input-host.ts'
-import { resolveEmbeddingConcurrency } from './limiter.ts'
-import { embeddingConfigurationError } from './manager-options.ts'
+import type { Call } from './call-packet.ts'
+import type { EmbeddingHandleDependencies, EmbeddingHandleOptions } from './handle-types.ts'
+import { captureEmbeddingItems } from './input-host.ts'
+import { handleDefaults } from './options-transport.ts'
 import { beginEmbeddingCallObservation } from './observation.ts'
+
+const methods = {
+  prepareEmbeddingCall: EmbeddingAdapter.prototype.prepareEmbeddingCall,
+  resolveEmbeddingModel: EmbeddingAdapter.prototype.resolveEmbeddingModel,
+  embeddingProfile: EmbeddingAdapter.prototype.embeddingProfile,
+}
+
+function captureLimits(limits: EmbeddingHandleOptions['batchLimits']) {
+  if (typeof limits !== 'object' || limits === null || Object.isFrozen(limits)) return limits
+  return { ...limits }
+}
 
 function snapshot(source: PreparedEmbeddingCall): PreparedEmbeddingCall {
   const { profile, spaceId, model, limits } = source
@@ -23,14 +32,12 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
     truncation: requested, concurrency: parallelism, compatibilityIdentity, fallback } = source
   const options = { provider: route, model: name, dimensions, expectedSpace, truncation: requested,
     concurrency: parallelism, compatibilityIdentity, fallback,
-    batchLimits: typeof batchLimits === 'object' && batchLimits !== null ? { ...batchLimits } : batchLimits,
+    batchLimits: captureLimits(batchLimits),
     cache: storage == null ? storage : { scope: storage.scope, store: storage.store },
   }
-  const defaults = effectReceipt<Defaults>(
-    'embedding', 'defaults', options, resolveEmbeddingConcurrency, embeddingConfigurationError, embeddingFault,
-    resolveEmbeddingCache,
-  )
+  const defaults = handleDefaults(options)
   const { provider, model } = defaults
+  const prepare = bindPreparation(adapter, methods)
   async function execute(purpose: EmbedOneInput['purpose'], values: EmbedManyInput['values'],
     signal: AbortSignal | undefined, expected: EmbeddingSpaceId | undefined) {
     const items = captureEmbeddingItems(values)
@@ -40,7 +47,7 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
     try {
       const config = signal === undefined ? {} : { signal }
       const outcome = await operations.execute('embedding-call', config, async lease => {
-        const prepared = await adapter.prepareEmbeddingCall(provider, model, {
+        const prepared = await prepare(provider, model, {
           ...dimensions === undefined ? {} : { dimensions },
           ...options.batchLimits === undefined ? {} : { limits: options.batchLimits },
         }, lease.signal, observation.context)

@@ -569,10 +569,10 @@ describe('Feature: embedding-support, Property 45: Trace và error không chứa
       const width = 2 + intBelow(rng, 3)
       const itemCount = 1 + intBelow(rng, 5)
       const marker = `ZQSECRET${seed.toString(16)}TEXT`
-      // Large distinctive integers: `JSON.stringify` renders them exactly, so a
-      // substring search for a vector element cannot be defeated by formatting.
+      // Negative integers cannot be substrings of elapsed time values.
+      // JSON.stringify renders them exactly for the privacy assertion.
       const base = 811_000_000 + (run * 10_000)
-      const vectorValues = Array.from({ length: width }, (_value, index) => base + (index * 7) + 1)
+      const vectorValues = Array.from({ length: width }, (_value, index) => -(base + (index * 7) + 1))
       const markers: Markers = {
         text: marker,
         vectors: vectorValues.map(value => String(value)),

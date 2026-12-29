@@ -1,5 +1,9 @@
 use crate::{
-    embedding::{default_token_estimate, defaults, profile, usable_limit, usage},
+    embedding::{
+        default_token_estimate, defaults,
+        engine::{Limits, Profile},
+        profile, usable_limit, usage,
+    },
     io::bridge::policy::{Effect, Fault},
     js_json_utf16::{from_units, text_size, units},
 };
@@ -9,7 +13,19 @@ use super::retry::{number_fact, read_number};
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
+        "embeddingUnlisted" => Ok(unlisted(input)),
+        "embeddingProfile" if input.is_object() => Ok(resolve_profile(input)),
         "embeddingProfile" => default_profile(host),
+        "embeddingSpace" if input.is_array() => space(input),
+        "embeddingLimits" if input.is_array() => {
+            let bound = |i: usize| input.get(i).and_then(Value::as_f64);
+            let declared = Limits {
+                items: bound(0),
+                tokens: bound(1),
+                bytes: bound(2),
+            };
+            Ok(json!(Limits::default().resolve(declared)))
+        }
         "embeddingLimits" => limits(host),
         "embeddingUnknownCapabilities" => Ok(json!(defaults::CAPABILITY_KEYS)),
         "embeddingSpace" => profile::embedding_space_id(&space_packet(0, host)?)
@@ -38,42 +54,61 @@ fn number_at(value: &Value, index: usize) -> f64 {
     value.get(index).map_or(f64::NAN, read_number)
 }
 
-fn default_profile(host: &mut Effect<'_>) -> Result<Value, Fault> {
-    let provider = host("model", json!("provider"))?;
-    let id = host("model", json!("id"))?;
-    let (provider, id) = (provider.as_str().unwrap_or_default(), id.as_str().unwrap_or_default());
-    let model_identity = json!(format!("{provider}:{id}"));
-    let identity = capability(host, "compatibilityIdentity")?.unwrap_or_else(|| model_identity.clone());
-    let representation = capability(host, "representation")?.unwrap_or_else(|| json!("dense-float32"));
-    let declared = capability(host, "defaultDimensions")?;
-    let mut output = Map::from_iter([("modelIdentity".into(), model_identity)]);
-    let present = host("model", json!("modelRevision"))?;
-    if present != Value::Bool(false) {
-        output.insert("modelRevision".into(), host("model", json!("modelRevisionValue"))?);
+fn space(input: &Value) -> Result<Value, Fault> {
+    let field = |index: usize| input.get(index).and_then(Value::as_str).ok_or_else(invalid_packet);
+    let post = input.get(5).and_then(Value::as_str).unwrap_or("none");
+    let revision = input.get(6).and_then(Value::as_str);
+    let fields = [field(0)?, field(1)?, field(2)?, field(3)?, post, field(4)?];
+    Ok(json!(profile::canonical_space(fields, revision)))
+}
+
+fn resolve_profile(input: &Value) -> Value {
+    let text = |key: &str| input.get(key).and_then(Value::as_str).unwrap_or_default();
+    let profile = Profile::new(text("provider"), text("id"));
+    let declared = |key: &str| input.get(key).filter(|v| !v.is_null()).cloned();
+    let mut result = Map::from_iter([("modelIdentity".into(), json!(profile.model_identity))]);
+    if let Some(revision) = input.get("modelRevision") {
+        result.insert("modelRevision".into(), revision.clone());
     }
-    let requested = host("request", json!("dimensions"))?;
-    let dimensions = non_null(requested)
-        .or(declared.and_then(non_null))
+    let width = declared("dimensions")
+        .or_else(|| declared("defaultDimensions"))
         .unwrap_or_else(|| json!(0));
-    output.extend([
-        ("dimensions".into(), dimensions),
-        ("representation".into(), representation),
-        ("normalization".into(), json!("unknown")),
-    ]);
-    for key in ["documentRecipeRevision", "queryRecipeRevision"] {
-        output.insert(key.into(), revision(host, key)?);
+    result.insert("dimensions".into(), width);
+    for (key, default) in [
+        ("representation", profile.representation),
+        ("normalization", profile.normalization),
+        ("documentRecipeRevision", profile.document_recipe_revision),
+        ("queryRecipeRevision", profile.query_recipe_revision),
+        ("compatibilityIdentity", profile.compatibility_identity),
+        ("profileRevision", profile.profile_revision),
+    ] {
+        result.insert(key.into(), declared(key).unwrap_or(Value::String(default)));
     }
-    output.insert("compatibilityIdentity".into(), identity);
-    output.insert("profileRevision".into(), revision(host, "profileRevision")?);
-    Ok(Value::Object(output))
+    Value::Object(result)
 }
 
-fn revision(host: &mut Effect<'_>, name: &str) -> Result<Value, Fault> {
-    Ok(non_null(host("request", json!(name))?).unwrap_or_else(|| json!("1")))
-}
-
-fn non_null(value: Value) -> Option<Value> {
-    (!value.is_null()).then_some(value)
+fn default_profile(host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let mut facts = Map::new();
+    for key in ["provider", "id"] {
+        facts.insert(key.into(), host("model", json!(key))?);
+    }
+    for key in ["compatibilityIdentity", "representation", "defaultDimensions"] {
+        if let Some(value) = capability(host, key)? {
+            facts.insert(key.into(), value);
+        }
+    }
+    if host("model", json!("modelRevision"))? != Value::Bool(false) {
+        facts.insert("modelRevision".into(), host("model", json!("modelRevisionValue"))?);
+    }
+    for key in [
+        "dimensions",
+        "documentRecipeRevision",
+        "queryRecipeRevision",
+        "profileRevision",
+    ] {
+        facts.insert(key.into(), host("request", json!(key))?);
+    }
+    Ok(resolve_profile(&Value::Object(facts)))
 }
 
 fn capability(host: &mut Effect<'_>, name: &str) -> Result<Option<Value>, Fault> {
@@ -143,4 +178,20 @@ fn append_field(words: &mut Vec<u16>, flags: &mut u16, position: usize, field: V
 
 fn invalid_packet() -> Fault {
     Fault::new("Error", "Invalid embedding profile wire data")
+}
+
+/// Resolve the handle's built-in adapter generation using the SDK catalog defaults.
+fn unlisted(input: &Value) -> Value {
+    let number = |name: &str| input.get(name).and_then(Value::as_f64);
+    let requested = Limits {
+        items: number("maxItems"),
+        tokens: number("maxTokens"),
+        bytes: number("maxBytes"),
+    };
+    let [items, tokens, bytes] = requested.resolve(Limits::default());
+    let text = |key: &str| input.get(key).and_then(Value::as_str).unwrap_or_default();
+    let mut profile = Profile::new(text("provider"), text("id"));
+    profile.dimensions = number("dimensions").unwrap_or_default();
+    let bounds = json!({"maxItems":items,"maxTokens":tokens,"maxBytes":bytes});
+    json!({"profile":resolve_profile(input),"spaceId":profile.space(),"limits":bounds})
 }

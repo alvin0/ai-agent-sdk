@@ -67,12 +67,12 @@ export class Results {
   }
 
   sent(ticket: Send, result: EmbeddingBatchResult) {
-    const { flow, packed } = this.port
+    const { flow, packed, call } = this.port
     const vectors = result.vectors
     const usage = result.usage === undefined ? undefined : result.usage
     if (result.providerRequestId !== undefined) void result.providerRequestId
     const warnings = [...result.warnings ?? []]
-    const { rows, values } = captureRows(vectors, ticket.indexes.length)
+    const { rows, values } = captureRows(vectors, ticket.indexes, call.dimensions)
     this.replies[ticket.id] = { values, usage, warnings }
     const effect = this.port.receive(flow.sent(ticket.id, words(packed, rows)))
     return { effect, rows }

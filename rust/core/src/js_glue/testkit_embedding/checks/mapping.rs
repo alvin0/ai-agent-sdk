@@ -1,5 +1,6 @@
 use super::{Harness, Js, JsResult, Scope};
-use crate::testkit::embedding_checks as policy;
+use crate::testkit::embedding_checks;
+use crate::testkit::embedding_evidence;
 
 impl<J: Js> Harness<J> {
     pub(super) async fn mapping(&self, scope: &Scope<J>) -> JsResult<J, ()> {
@@ -13,10 +14,8 @@ impl<J: Js> Harness<J> {
                 let vectors = js.get(&result, "embeddings")?;
                 let expected_count = self.count(&inputs)?;
                 let actual_count = self.count(&vectors)?;
-                self.ensure(
-                    actual_count == expected_count,
-                    &format!("a reordered response yielded {actual_count} vectors for {expected_count} inputs"),
-                )?;
+                self.case
+                    .protect(embedding_evidence::reordered(actual_count, expected_count))?;
                 self.ensure(
                     js.is_undefined(&js.get(&js.get(&result, "profile")?, "postProcessing")?),
                     "embedding-reordered-response must declare no post-processing, \
@@ -25,7 +24,7 @@ impl<J: Js> Harness<J> {
                 let produced = self
                     .case
                     .effect(js.get(&candidate, "control")?, "providerVectors", Vec::new())?;
-                self.case.protect(policy::mapped_vector_count(
+                self.case.protect(embedding_checks::mapped_vector_count(
                     self.number(&produced, "size")?,
                     expected_count,
                 ))?;
@@ -101,22 +100,16 @@ impl<J: Js> Harness<J> {
         let (success, _owner) =
             js.scoped_function(move |[row, _, _]| Ok(js.boolean(!js.truthy(&js.get(&row, "failed")?))))?;
         let succeeded = js.call(&dispatches, "filter", &[success])?;
-        self.ensure(
-            self.count(&succeeded)? >= 2.0,
-            "the batching corpus was sent as a single batch, so no bound was exercised",
-        )?;
+        self.case
+            .protect(embedding_evidence::batches(self.count(&succeeded)?))?;
         let mut seen = Vec::new();
         for row in js.elements(&succeeded)? {
             let indexes = js.get(&row, "itemIndexes")?;
             let size = self.count(&indexes)?;
             let max_items = self.number(&limits, "maxItems")?;
-            self.ensure(size >= 1.0, "a batch was dispatched carrying no item")?;
-            self.ensure(
-                size <= max_items,
-                &format!("a batch carried {size} items, over the declared bound of {max_items}"),
-            )?;
+            let measure = self.case.protect(embedding_evidence::batch(size, max_items))?;
             let indexes = js.elements(&indexes)?;
-            if size > 1.0 {
+            if measure {
                 self.batch_payload(&inputs, &indexes, &limits)?;
             }
             seen.extend(indexes);
@@ -126,28 +119,24 @@ impl<J: Js> Harness<J> {
             .iter()
             .map(|value| js.numeric(value).unwrap_or(f64::NAN))
             .collect::<Vec<_>>();
-        self.case.protect(policy::batch_placements(&seen_numbers, count))
+        self.case
+            .protect(embedding_checks::batch_placements(&seen_numbers, count))
     }
 
     fn batch_payload(&self, inputs: &J::Value, indexes: &[J::Value], limits: &J::Value) -> JsResult<J, ()> {
         let js = self.case.js;
-        let (mut tokens, mut bytes) = (0.0, 0.0);
-        for index in indexes {
-            let key = self.case.string(index.clone())?;
-            let size = js.utf8_bytes(&js.get(inputs, &key)?).unwrap_or_default();
-            tokens += (size / 4.0).ceil();
-            bytes += size;
-        }
-        let max_tokens = self.number(limits, "maxTokens")?;
-        let max_bytes = self.number(limits, "maxBytes")?;
-        self.ensure(
-            tokens <= max_tokens,
-            &format!("a multi-item batch estimated {tokens} tokens, over the declared bound of {max_tokens}"),
-        )?;
-        self.ensure(
-            bytes <= max_bytes,
-            &format!("a multi-item batch carried {bytes} content bytes, over the declared bound of {max_bytes}"),
-        )
+        let sizes = indexes
+            .iter()
+            .map(|index| {
+                let key = self.case.string(index.clone())?;
+                Ok(js.utf8_bytes(&js.get(inputs, &key)?).unwrap_or_default())
+            })
+            .collect::<JsResult<J, Vec<_>>>()?;
+        self.case.protect(embedding_evidence::payload(
+            &sizes,
+            self.number(limits, "maxTokens")?,
+            self.number(limits, "maxBytes")?,
+        ))
     }
 
     pub(super) fn batch_memory(&self) -> JsResult<J, ()> {
@@ -159,27 +148,15 @@ impl<J: Js> Harness<J> {
         let inputs = js.get(&evidence, "inputs")?;
         let corpus_bytes = self.number(&evidence, "corpusBytes")?;
         let peak = self.number(&snapshot, "peakInFlight")?;
-        self.ensure(peak >= 1.0, "fixture reported no in-flight attempt at all")?;
-        self.ensure(
-            peak <= concurrency,
-            &format!("{peak} attempts were in flight at once, over the configured bound of {concurrency}"),
-        )?;
-        let window = concurrency * self.number(&limits, "maxItems")?;
-        let count = self.count(&inputs)?;
-        self.ensure(
-            window < count,
-            &format!(
-                "the in-flight window of {window} items covers the whole corpus of {count}, so boundedness is untested"
-            ),
-        )?;
-        let peak_bytes = self.number(&snapshot, "peakInFlightBytes")?;
-        self.ensure(peak_bytes > 0.0, "fixture reported no in-flight payload bytes")?;
-        self.ensure(
-            peak_bytes < corpus_bytes,
-            &format!(
-                "peak in-flight payload of {peak_bytes} bytes reached the whole corpus of {corpus_bytes}; \
-                      memory of one logical call must not scale with the corpus"
-            ),
-        )
+        self.case.protect(embedding_evidence::peak(peak, concurrency))?;
+        self.case.protect(embedding_evidence::window(
+            concurrency,
+            self.number(&limits, "maxItems")?,
+            self.count(&inputs)?,
+        ))?;
+        self.case.protect(embedding_evidence::memory(
+            self.number(&snapshot, "peakInFlightBytes")?,
+            corpus_bytes,
+        ))
     }
 }

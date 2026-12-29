@@ -1,4 +1,5 @@
 import type { EmbeddingVector } from './result.ts'
+import { requireEmbeddingRuntime } from './rust.ts'
 
 export type Values = readonly number[]
 
@@ -13,28 +14,45 @@ export function scan(values: Values, copy?: number[]): number {
   return -1
 }
 
-export function captureRows(vectors: readonly EmbeddingVector[], expected: number) {
-  const count = vectors.length
-  const rows = new Float64Array(count * 4)
-  const values: Values[] = []
-  if (count !== expected) return { rows, values }
-  // Keep the references so even a single-use iterator can supply the ordered reads.
-  const entries: EmbeddingVector[] = []
-  for (const vector of vectors) {
-    const index = vector.index
-    rows[entries.length * 4] = typeof index === 'number' ? index : NaN
-    entries.push(vector)
-  }
+function coordinates(entries: EmbeddingVector[], rows: Float64Array, values: Values[]) {
   for (const vector of entries) {
     const offset = values.length * 4
     const data = vector.values
-    values.push(data)
     const array = Array.isArray(data)
     rows[offset + 1] = array ? data.length : -1
     rows[offset + 2] = array ? scan(data) : -1
-    if (!array || rows[offset + 2]! >= 0) return { rows, values }
+    values.push(data)
+    if (!array || rows[offset + 2]! >= 0) return
   }
   for (let i = 0; i < entries.length; i++) rows[i * 4 + 3] = Number(entries[i]!.truncated === true)
+}
+
+export function captureRows(vectors: readonly EmbeddingVector[], expected: readonly number[], dimensions?: number) {
+  const count = vectors.length
+  const rows = new Float64Array(count * 4)
+  const values: Values[] = []
+  if (count !== expected.length) return { rows, values }
+  // Keep the references so even a single-use iterator can supply the ordered reads.
+  const entries: EmbeddingVector[] = []
+  try {
+    for (const vector of vectors) {
+      const index = vector.index
+      rows[entries.length * 4] = typeof index === 'number' ? index : NaN
+      entries.push(vector)
+    }
+    coordinates(entries, rows, values)
+  } catch (error) {
+    // Only a throwing getter or iterator needs an intermediate verdict. If Rust
+    // rejects a previous phase, submit those facts through normal settlement.
+    const runtime = requireEmbeddingRuntime()
+    const indexes = Float64Array.from(entries, (_, i) => rows[i * 4]!)
+    if (!runtime.embeddingVectorIndexes(Float64Array.from(expected), indexes)) return { rows, values }
+    if (values.length === count && dimensions !== undefined) {
+      const widths = Float64Array.from(values, (_, i) => rows[i * 4 + 1]!)
+      if (runtime.embeddingWidthMismatch(widths, dimensions) != null) return { rows, values }
+    }
+    throw error
+  }
   return { rows, values }
 }
 
