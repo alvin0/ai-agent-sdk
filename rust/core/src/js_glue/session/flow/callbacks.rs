@@ -1,4 +1,3 @@
-use super::drive::Prepared;
 use super::{Flow, Js, JsResult};
 use crate::js_glue::run_effects::compact::Compaction;
 
@@ -168,40 +167,52 @@ impl<J: Js> Flow<J> {
         ])?;
         compaction.maintain(js, signal, delivery)
     }
-    // Choose the packet consumer once per drive. A run with no stream and no
-    // memory lease has nothing to do for a packet.
-    pub(super) fn publisher(&self, d: &J::Value, frame: &Prepared<J::Value>) -> JsResult<J> {
+    pub(super) fn bind_callbacks(&self, d: &J::Value, slots: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let stream = &frame.setup.stream;
-        if js.is_undefined(&frame.extras.binding) && js.nullish(stream) {
-            return js.get_static(&self.host, "ignore");
+        let [grant, programs, profile, prepare] = js.read_slots(d, ["grant", "programs", "profile", "prepare"])?;
+        let run = js.get_static(&grant, "run")?;
+        let programs = !js.is_undefined(&programs);
+        let callbacks: [(&str, bool, super::Transition<J>); 5] = [
+            ("managedControl", self.flag(&run, "managed")?, Self::control),
+            ("captureRequestCatalog", programs, Self::catalog),
+            ("discoverSkills", self.flag(&run, "discovery")?, Self::skills_start),
+            ("prepareToolSources", !js.is_undefined(&prepare), Self::tool_sources),
+            (
+                "maintain",
+                !self.is(&profile, "compaction", "disabled")?,
+                Self::maintain,
+            ),
+        ];
+        for (name, enabled, callback) in callbacks {
+            if enabled {
+                js.set_static(slots, name, &self.bind(d, callback)?)?;
+            }
         }
-        let lease = if js.is_undefined(&frame.extras.binding) {
-            js.undefined()
-        } else {
-            js.get_static(d, "state")?
-        };
-        self.h("publisher", &[stream.clone(), lease])
+        if programs {
+            let binding = js.get_static(&js.get_static(d, "state")?, "engine")?;
+            let host = js.record_static(&[
+                ("question", js.get_static(d, "question")?),
+                ("binding", binding),
+                ("generation", self.h("programGenerations", &[])?),
+                ("source", self.bind(d, Self::source)?),
+            ])?;
+            js.set_static(slots, "programHost", &host)?;
+        }
+        Ok(js.undefined())
     }
-}
-
-impl<J: Js> Flow<J> {
-    pub(super) fn capture_sources(
-        &self,
-        d: &J::Value,
-        setup: &super::drive::Setup<J::Value>,
-        slots: &J::Value,
-    ) -> JsResult<J, ()> {
+    pub(super) fn capture_sources(&self, d: &J::Value, slots: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        if js.truthy(&js.get_static(&setup.options, "spillStore")?) {
+        if js.truthy(&js.get_static(&js.get_static(&js.get_static(d, "owner")?, "options")?, "spillStore")?) {
             let n = js.numeric(&js.get_static(d, "staticSchemaCount")?).unwrap_or_default();
             // Keep the full static count for the program catalog's control suffix.
             js.set_static(d, "runtimeOffset", &js.number(n - 1.))?;
         }
-        if js.truthy(&js.get_static(&setup.state, "lifecycle")?) || self.flag(&setup.profile, "skills")? {
+        if js.truthy(&js.get_static(&js.get_static(d, "state")?, "lifecycle")?)
+            || self.flag(&js.get_static(d, "profile")?, "skills")?
+        {
             // The logger freezes its correlation. The capability bag contains borrowed host objects.
             let correlation = crate::js_glue::run_effects::root_correlation(js, slots)?;
-            let logger = js.call_static(&setup.config, "logger", &[correlation])?;
+            let logger = js.call_static(&js.get_static(d, "configuration")?, "logger", &[correlation])?;
             let snapshot = self.source_snapshot(d, logger)?;
             js.set_static(d, "sourceSnapshot", &snapshot)?;
         }
@@ -237,5 +248,19 @@ impl<J: Js> Flow<J> {
         let name = args.first().cloned().unwrap_or_else(|| js.undefined());
         let tool = self.h("findTool", &[tools, name])?;
         Ok((!js.is_undefined(&tool)).then_some(tool))
+    }
+}
+
+impl<J: Js> Flow<J> {
+    pub(super) fn request_limit(&self, d: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        self.h(
+            "modelRequestLimit",
+            &[
+                js.get_static(&js.get_static(d, "inputs")?, "maxModelRequestBytes")?,
+                js.get_static(d, "request")?,
+                js.get_static(d, "forced")?,
+            ],
+        )
     }
 }

@@ -45,7 +45,7 @@ export function streamDelivery(
 }
 
 export function publisher(stream?: Pick<ReturnType<typeof streamDelivery>, "notify" | "sourceSnapshots">,
-  lease?: { bound: boolean }) {
+  lease?: { bound?: boolean }) {
   return (packet: Publication) => {
     if (lease) lease.bound = true
     if (packet.toolSourceSnapshots !== undefined) stream?.sourceSnapshots?.(deepFreeze(packet.toolSourceSnapshots))

@@ -1,4 +1,4 @@
-interface RunAbortScope {
+export interface RunAbortScope {
   signal: AbortSignal
   dispose(): void
 }

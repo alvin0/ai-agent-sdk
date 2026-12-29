@@ -110,6 +110,9 @@ type Definition = import("../../agent/define/session.ts").AgentSession["definiti
 type Invocation = import("../../agent/define/session-contract.ts").AgentInvocationOptions
 
 export interface Grant {
+  strictInput?: { image?: boolean; document?: boolean }
+  independent: boolean
+  track: boolean
   open?: import("./session-opening.ts").Open
   reusable?: boolean
   busy?: "busy" | "compact" | import("./session-bindings.ts").Diagnostic

@@ -52,6 +52,17 @@ export function captureLimit(value: unknown): readonly unknown[] {
 
 // Only the success disposition escapes the Rust admission and drive path.
 export interface RunBinding {
+  model: boolean
+  identity: string
+  probeHistory: boolean
+  publish: boolean
+  format: string
+  refresh: boolean
+  managed: boolean
+  memory: string
+  discovery: boolean
+  launch: { key: string }
+  tracker: string
   success: {
     lease: "close" | "keep" | "unconfigured"
     caller: boolean
@@ -62,7 +73,18 @@ export interface RunBinding {
 }
 
 interface SystemSpec { external: boolean; source: string; forced: boolean; placeholder: string }
-interface Profile {
+export interface Profile {
+  interactive: boolean
+  instructionId?: string
+  worker?: { agentId: string; agentType: string }
+  observed: boolean
+  hasNativeTools: boolean
+  refresh: string
+  maxEvents: number
+  maxBytes: number
+  observerTimeout: number
+  opening: string
+  notification: string | null
   catalog: string
   system: SystemSpec
   supplied: SystemSpec
@@ -85,7 +107,7 @@ interface Profile {
     finalizeSteps?: number
   }
   surface: import("./session-projection.ts").Surface
-  bindings: { trailingSchemas: number }
+  bindings: { instructions: string; programSource: string; trailingSchemas: number; streamIdentity: string }
 }
 
 const managedOptions = new WeakMap<AgentSessionOptions, AgentSessionOptions>()

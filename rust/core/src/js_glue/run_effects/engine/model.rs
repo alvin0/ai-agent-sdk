@@ -52,13 +52,6 @@ impl<J: Js> Run<J> {
             ),
         ])
     }
-    pub(super) fn logger(&self, [logger, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        if j.is_undefined(&self.get("record")?) {
-            self.put("context", &self.copy(self.get("context")?, &[("logger", logger)])?)?;
-        }
-        Ok(j.undefined())
-    }
     fn outcome(&self, key: &str, facts: J::Value) -> JsResult<J> {
         let j = self.js;
         super::super::model::outcome(

@@ -2,13 +2,6 @@
 //! JS objects bound to the callback, never to a Rust closure or global.
 use crate::js_glue::{Js, JsResult, Type};
 
-struct Launch<V> {
-    invocation: V,
-    run: bool,
-    silent: bool,
-    instructions: V,
-    config: V,
-}
 struct Operation<'a, V> {
     op: &'a str,
     config: &'a V,
@@ -27,12 +20,10 @@ mod admission;
 mod callbacks;
 mod carriers;
 mod catalog;
-mod command;
-mod drive;
+mod compaction;
 pub(in crate::js_glue) mod failure;
 mod finish;
 mod join;
-mod launch;
 mod linked;
 mod member;
 mod program_catalog;
@@ -40,7 +31,6 @@ mod share;
 mod skills;
 mod storage;
 pub(in crate::js_glue) use storage::refused_entry;
-mod stream;
 
 pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     js.variadic(&js.get_static(args, "0")?, |js, host, args| {
@@ -86,18 +76,10 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "stores" => flow.stores(&owner, a, b),
         "history" | "memory" | "unanswered" | "inject" => flow.storage(&method, owner, a),
         "compact" | "runtimeCompact" => flow.compact(owner, a, (b, method == "compact")),
-        "runtimeStream" if js.is_undefined(&js.get_static(&owner, "definition")?) => Ok(js.undefined()),
-        "runtimeStream" | "stream" | "run" => flow.launch(
-            owner,
-            a,
-            Launch {
-                silent: method == "runtimeStream" && flow.flag(&b, "silentRuntimeRun")?,
-                invocation: b,
-                run: method == "run",
-                instructions: arg(if method == "runtimeStream" { 3 } else { 2 }),
-                config: arg(if method == "runtimeStream" { 2 } else { 3 }),
-            },
-        ),
+        "bindCallbacks" => flow.bind_callbacks(&owner, &a),
+        "captureSources" => flow.capture_sources(&owner, &a).map(|()| js.undefined()),
+        "questionTool" => crate::js_glue::tool_flow::question::tool(js, &flow.host, [owner, a]),
+        "finishPrepared" => flow.settle_drive(&owner, (&a, &b), || flow.invoke_run(&arg(2))),
         _ => Err(js.error("TypeError", "Unknown session operation")),
     }
 }
@@ -135,12 +117,6 @@ impl<J: Js> Flow<J> {
     }
     fn profile(&self, owner: &J::Value) -> JsResult<J> {
         self.h("sessionProfile", std::slice::from_ref(owner))
-    }
-    fn session_inputs(&self, options: &J::Value) -> JsResult<J> {
-        self.h("capturedInputs", std::slice::from_ref(options))
-    }
-    fn field(&self, owner: &J::Value, key: &'static str) -> JsResult<J> {
-        self.js.get_static(&self.profile(owner)?, key)
     }
     fn flag(&self, v: &J::Value, key: &'static str) -> JsResult<J, bool> {
         Ok(self.js.truthy(&self.js.opt_get_static(v, key)?))

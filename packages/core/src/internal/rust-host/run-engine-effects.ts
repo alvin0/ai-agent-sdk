@@ -34,7 +34,6 @@ export type { HookContext } from "./run-callbacks.ts"
 import type { CorrelationContext } from "../../observation/context.ts"
 
 type Model = EffectLease["model"]
-type Effects = ReturnType<typeof effectView>
 
 type Perform = (effect: Effect, context?: HookContext) => Completion | Promise<Completion>
 type ModelHost = Record<"accounting" | "native" | "report" | "policy" | "observer" | "checked", true | undefined>
@@ -165,7 +164,7 @@ function openRun(run: OpenRun & ReadPort, own: boolean,
 
 // The ports hold no run data, so all runs share them. The first run makes them.
 const openPorts = () => ({
-  ...effectPorts(), methodBinder, effectView, runFacts, openRun, performWire, admitLifecycle,
+  ...effectPorts(), methodBinder, performWire, admitLifecycle,
   toolContext: (run: object, call: object) => ({ ...run, ...call }),
   deleteTools(target: { tools?: unknown }) { delete target.tools },
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
@@ -174,6 +173,63 @@ const openPorts = () => ({
   programToolFacts, runPipelineTimer, invokeTimedHook,
 })
 let ports: ReturnType<typeof openPorts> | undefined
+
+type BoundRun = RunState & OpenRun & ReadPort & import("./run-effect-ports.ts").OpenRun
+type Check = (tokens: unknown, window: unknown, image: unknown, document: unknown) => boolean
+type Issue = Parameters<ReturnType<typeof effectPorts>["openTools"]>[2]
+type Plan = {
+  programs: boolean
+  ownContext: boolean
+  bindLogger: boolean
+  measure: boolean
+  observe: boolean
+  batch: number
+  ahead: string | null
+  progress: number | null
+  model: Omit<Record<keyof ModelHost, boolean>, "checked"> | null
+}
+
+type Binding = [string, Issue, Parameters<typeof effectView>[3], Check | undefined]
+
+function modelHost(request: OpenRun["request"], model: Plan["model"], check?: Check): ModelHost | undefined {
+  if (!model) return
+  const { accounting, native, report, policy, observer } = model
+  // A logger can replace limits before the check. Delay this second read until after opening all ports.
+  const checked = check?.(request.maxTokens, request.contextWindow, request.imagePolicy, request.documentPolicy)
+  return { accounting: accounting || undefined, native: native || undefined, report: report || undefined,
+    policy: policy || undefined, observer: observer || undefined, checked: checked || undefined }
+}
+
+function bindLog(run: BoundRun, plan: Plan) {
+  run.bindRunLogger = correlation => {
+    const logger = run.direct?.logger?.(correlation)
+    if (logger === undefined || run.logContext === undefined) return
+    run.logContext = { ...run.logContext, logger }
+    if (plan.ownContext) run.context = { ...run.context, logger }
+  }
+  run.warnHooks = failures => {
+    const logger = run.logContext?.logger
+    if (logger === undefined) return
+    for (const failure of failures) logger.warn("Lifecycle hook failed", failure as Parameters<typeof logger.warn>[1])
+  }
+  if (!plan.bindLogger) return
+  const { traceId, parentSpanId: spanId, runId, conversationId, conversationId: sessionId } = run.direct!
+  run.bindRunLogger({ traceId, spanId, parentSpanId: null, runId, conversationId, sessionId })
+}
+
+function openEffects(value: OpenRun, ports: ReturnType<typeof effectPorts>) {
+  const [data, issue, classify, check] = effectReceipt<Binding>("bindEffects", value, runFacts(value))
+  const plan = JSON.parse(data) as Plan
+  const run = value as BoundRun
+  if (plan.measure) run.work = ports.runWorkClock()
+  if (plan.observe) run.observer = ports.runObservationEffects(run.direct!.observation!)
+  const batch = plan.ahead === null ? plan.batch : { size: plan.batch, ahead: plan.ahead, index: 0 }
+  openRun(run, plan.ownContext, batch, plan.progress ?? false)
+  bindLog(run, plan)
+  ports.openTools(run, plan.programs, issue)
+  const stamp = plan.measure ? run.work!.sample : runStamp
+  return effectView(run, modelHost(run.request, plan.model, check), stamp, classify, !plan.measure)
+}
 
 export function runEffects(
   registry: EffectLease["registry"], request: EffectLease["request"],
@@ -194,5 +250,5 @@ export function runEffects(
     timing: undefined, accountingStop: undefined, policy: undefined,
   }
   run.model = run
-  return effectReceipt<Effects>("bindEffects", run)
+  return openEffects(run, run.host)
 }

@@ -30,8 +30,7 @@ import { spillReader } from "./run-spill-reader.ts"
 import { messageOwners, modelRequestLimit, programRequestWidths } from "./run-model-input.ts"
 import { sessionSystemInstructions } from "./agent-session-system-instructions.ts"
 import { ownedMemoryStore } from "./run-memory-store-effect.ts"
-import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration,
-  RuntimeSessionRunHandle } from "./agent-session-runtime-binding.ts"
+import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration } from "./agent-session-runtime-binding.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { markValidatedControl } from "../../agent/tool/generated-control.ts"
 
@@ -53,9 +52,9 @@ import { linkedHistoryHost } from "./run-engine-history.ts"
 import { snapshotHooks } from "./run-turn-snapshot.ts"
 import { callerHistorySnapshot, callerJournal } from "./run-history-handle.ts"
 import { linkedMemory, callerMemory } from "./run-engine-memory.ts"
-import { consumeWithObserver } from "./run-engine-observer.ts"
+export { experimentalSessionRun, experimentalSessionStream, streamOwnedRuntimeSession } from "./session-launch.ts"
 import { runEffects } from "./run-engine-effects.ts"
-import { publisher, streamDelivery } from "./run-engine-stream.ts"
+import { publisher } from "./run-engine-stream.ts"
 import { capturedInputs } from "./run-engine.ts"
 import { enterSession } from "./session-admission.ts"
 import { registeredTools, selectTools } from "./session-catalog.ts"
@@ -165,7 +164,7 @@ function refreshCallbacks(drive: PreparedDrive) {
 }
 
 /** Copy the slots of a run in one step. Rust adds the callbacks that the run needs. */
-function runSlots(drive: PreparedDrive,
+export function runSlots(drive: PreparedDrive,
   traceId: RunCapabilities["traceId"], parentSpanId: RunCapabilities["parentSpanId"],
   memory: { store: RunCapabilities["memoryStore"] } | undefined, observation: RunCapabilities["observation"],
   userInput: RunCapabilities["userInput"], rules: Rules): RunCapabilities {
@@ -230,7 +229,7 @@ function capabilities() {
     registeredTools, selectTools, projectProgram, projectSurface, projectTools,
     sessionSystemInstructions, resolveCompactionConfig, spillReader, callerJournal, linkedMemory,
     linkedHistoryHost, expireReleaseActive, expireReleaseEffects, diagnosticErrorCode, agentPolicy,
-    runAbortScope, publisher, streamDelivery, consumeWithObserver, prepareSkills,
+    runAbortScope, publisher, prepareSkills,
     runTraceId, runSpanId, memberIdentity, driveIdentity, toolSchema,
     sessionRequest, sessionTrace, invocationContext, handles, projectCallable,
     programRequestWidths, markValidatedControl, admitEntry,
@@ -252,9 +251,6 @@ function capabilities() {
     ignore() {},
     async adopt(call: () => unknown) { return call() },
     async follow(start: () => unknown, resume: () => unknown) { await start(); return resume() },
-    queue(attached: object, empty: string) {
-      return { attached, take: () => empty, close() {} }
-    },
   }
 }
 
@@ -270,7 +266,7 @@ export function projectCallable<T, S>(tools: readonly T[], schema: (tool: T) => 
   return result
 }
 
-function driveIdentity() {
+export function driveIdentity() {
   const ids = turnIdentity()
   return { traceId: ids.runId, reportTraceId: ids.traceId, parentSpanId: ids.spanId, firstModel: ids.firstModel }
 }
@@ -302,22 +298,6 @@ export function experimentalSessionCompact(owner: AgentSession,
 export function compactOwnedRuntimeSession(owner: AgentSession, invocation: AgentInvocationOptions,
   configuration?: RuntimeSessionConfiguration): Promise<RuntimeCompactionOutcome> {
   return flow("runtimeCompact", owner, invocation, configuration)
-}
-export function experimentalSessionRun(owner: AgentSession, input: AgentInput | undefined,
-  invocation: AgentInvocationOptions): Promise<AgentResponse> {
-  return flow("run", owner, input, invocation)
-}
-
-export function streamOwnedRuntimeSession(owner: AgentSession, input: AgentInput | undefined,
-  invocation: AgentInvocationOptions,
-  configuration: RuntimeSessionConfiguration | undefined, additionalInstructions?: string): RuntimeSessionRunHandle
-    | undefined {
-  return flow("runtimeStream", owner, input, invocation, configuration, additionalInstructions)
-}
-export function experimentalSessionStream(owner: AgentSession, input: AgentInput | undefined,
-  invocation?: AgentInvocationOptions, additionalInstructions?: string,
-  configuration?: RuntimeSessionConfiguration): RuntimeSessionRunHandle {
-  return flow("stream", owner, input, invocation, additionalInstructions, configuration)
 }
 export function experimentalSessionHistory(owner: AgentSession): History | undefined {
   return flow("history", owner)

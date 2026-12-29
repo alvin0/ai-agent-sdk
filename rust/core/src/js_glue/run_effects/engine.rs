@@ -2,7 +2,6 @@
 //! Bound functions retain their receiver through JS so cycles stay traceable.
 //! No callback captures a native strong reference to the state it serves.
 use super::{Js, JsResult, TEARDOWN_MS};
-use crate::run_engine::host_plan::{EffectProfile, effect_entry};
 use std::cell::OnceCell;
 // Private callbacks with up to two arguments share one carrier function
 // per method. Only the JS bind retains this run, so abandoned cycles stay
@@ -35,6 +34,7 @@ pub(in crate::js_glue) use logger::root_correlation;
 mod memory;
 mod methods;
 mod model;
+mod packet;
 mod ports;
 mod program;
 mod publication;
@@ -164,21 +164,6 @@ impl<J: Js> Run<J> {
     fn teardown(&self) -> JsResult<J> {
         self.option("toolTeardownMs", self.js.number(TEARDOWN_MS))
     }
-    /// The host opens the record of a run with all its slots.
-    fn setup(&self) -> JsResult<J> {
-        let j = self.js;
-        let facts = self.host("runFacts", std::slice::from_ref(&self.state))?;
-        let plan = effect_entry(crate::js_glue::descriptor_graph::word(j.numeric(&facts)));
-        if !plan.signal {
-            return Err(j.error("Error", "Run effects require a cancellation signal"));
-        }
-        self.setup_ports(&plan)?;
-        self.effects(&plan)
-    }
-}
-fn progress<J: Js>(j: J, p: &EffectProfile) -> J::Value {
-    p.progress
-        .map_or_else(|| j.boolean(false), |value| j.number(f64::from(value)))
 }
 /// What can add tools or context to a turn after its start.
 pub(in crate::js_glue) fn sources<J: Js>(
@@ -223,6 +208,6 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("requestLimit") => run.measure_request(&run.get("base")?),
         Some("programWidths") => run.program_widths(),
         Some("linkedMemory") => run.linked_memory(),
-        _ => run.setup(),
+        _ => run.bind_effects(js.get_static(args, "2")?),
     }
 }

@@ -27,7 +27,21 @@ interface Operation {
 }
 
 // A permit is a Rust grant keyed by its inputs. Never retain an invocation or a caller's signal.
-const permits = new WeakMap<SessionState, { options: AgentSessionOptions; method: string; grant: Grant }>()
+interface Permit {
+  options: AgentSessionOptions
+  history: History
+  method: string
+  grant: Grant
+  lease: number
+}
+const permits = new WeakMap<SessionState, Permit>()
+
+function leaseKey(state: SessionState) {
+  const { team, bound, tracking, externalTeamInstructions, lifecycle, hasSkills, pendingSkills } = state
+  return Number(!!team) | Number(!!bound) << 1 | Number(tracking !== undefined) << 2
+    | Number(!!externalTeamInstructions) << 3 | Number(!!lifecycle) << 4 | Number(hasSkills) << 5
+    | Number(pendingSkills !== undefined) << 6
+}
 
 export function opening(owner: AgentSession, sharedHistory: boolean, memoryIdentity: boolean,
   restored: boolean, team?: object) {
@@ -45,7 +59,8 @@ function permit({ owner, state, config, instructions, options, method }: Operati
   if (config !== undefined || instructions !== undefined || !state) return
   const prior = permits.get(state)
   if (prior?.options !== options || prior.method !== method) return
-  if (standing(owner, state) === 0 && owner.currentHistory instanceof History) return prior.grant
+  if (prior.lease !== leaseKey(state)) return
+  if (standing(owner, state) === 0 && prior.history === owner.currentHistory) return prior.grant
   return undefined
 }
 
@@ -98,6 +113,11 @@ function openState({ owner, state, options }: Operation, grant: Grant, runtime: 
   return state ?? beginSession(owner, grant.open!, { engine: runtime.AgentSessionEngine, memory, history })
 }
 
+function remember({ owner, options, method }: Operation, state: SessionState, grant: Grant) {
+  if (!Object.isFrozen(options)) return
+  permits.set(state, { options, method, grant, lease: leaseKey(state), history: owner.currentHistory })
+}
+
 function reusable(extras: ReturnType<typeof operationExtras>) {
   return !extras.dynamic && !extras.keys.length
 }
@@ -120,6 +140,6 @@ export function enterSession(owner: AgentSession, input: AgentInvocationOptions,
   if (grant.busy) return { denial: busyError(owner, grant.busy) }
   const state = openState(operation, grant, runtime)
   if (!state) return
-  if (grant.reusable) permits.set(state, { options, method, grant })
+  if (grant.reusable) remember(operation, state, grant)
   return { ...entry, state }
 }

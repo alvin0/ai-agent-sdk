@@ -33,8 +33,6 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("takeObservationReceipt", carrier!(j, end)),
         ("interrupted", carrier!(j, interrupt)),
         ("close", carrier!(j, close_model)),
-        ("bindRunLogger", carrier!(j, bind_run_logger)),
-        ("warnHooks", carrier!(j, warn_hooks)),
         (
             "teardown",
             j.entry("run.teardown", |js, [state, ..]| Run::new(js, state).teardown())?,

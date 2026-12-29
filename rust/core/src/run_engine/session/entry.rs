@@ -25,6 +25,7 @@ type Input = Snapshot<Purpose>;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Purpose {
+    Prepare(super::agent::options::drive::Preparation),
     Release(super::host_access::Release),
     ManagedTeam,
     ManagedOpen(Value),
@@ -243,6 +244,9 @@ impl Invocation {
 }
 
 fn admit(input: &Input) -> Result<String, Fault> {
+    if let Purpose::Prepare(facts) = &input.purpose {
+        return Ok(facts.resolve().to_string());
+    }
     if let Purpose::Release(release) = &input.purpose {
         return Ok(release.resolve().to_string());
     }

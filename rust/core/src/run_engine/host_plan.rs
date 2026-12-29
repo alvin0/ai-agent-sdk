@@ -1,5 +1,7 @@
 //! Admission between host effects. Capabilities are observations of JS
 //! identity and presence. Only the plan decides what the host may do next.
+/// Open the model and tool effect ports.
+pub mod binding;
 #[path = "host_lifetimes.rs"]
 pub mod lifetimes;
 #[path = "host_steps.rs"]
@@ -24,6 +26,7 @@ include!("host_facts.rs");
 
 /// What the engine learns about the host of the model calls. `limited` says
 /// that the request sets a limit or an input policy.
+#[derive(serde::Serialize)]
 pub struct ModelFacts {
     pub accounting: bool,
     pub native: bool,

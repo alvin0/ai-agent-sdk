@@ -1,62 +1,12 @@
 //! An issued batch can complete on the caller's stack. Only a hook timer
 //! always schedules a reaction. An issued commit keeps its receipt on abort.
 use super::super::{TEARDOWN_MS, hooks, resolver};
-use super::{Args, EffectProfile, Js, JsResult, Run};
-use crate::{model_limits::fits_default_model, run_engine::host_plan::ModelFacts};
+use super::{Args, Js, JsResult, Run};
 impl<J: Js> Run<J> {
-    pub(super) fn effects(&self, plan: &EffectProfile) -> JsResult<J> {
-        let j = self.js;
-        // Both private clock samplers are receiver-independent. Capture the
-        // selected handle, not a trampoline that re-reads the run on every step.
-        let sample = if plan.measure {
-            self.field("work", "sample")?
-        } else {
-            self.field("host", "runStamp")?
-        };
-        self.host(
-            "effectView",
-            &[
-                self.state.clone(),
-                self.model_host(plan.model.as_ref())?,
-                sample,
-                super::publication::classifier(j)?,
-                j.boolean(!plan.measure),
-            ],
-        )
-    }
     pub(super) fn interrupt_model(&self, [stamp, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let timeout = self.option("modelTeardownMs", j.number(TEARDOWN_MS))?;
         self.interrupt([stamp, timeout, j.undefined(), j.undefined()])
-    }
-    fn model_host(&self, facts: Option<&ModelFacts>) -> JsResult<J> {
-        let j = self.js;
-        let Some(facts) = facts else {
-            return Ok(j.undefined());
-        };
-        let on = |fact| if fact { j.boolean(true) } else { j.undefined() };
-        j.record_static(&[
-            ("accounting", on(facts.accounting)),
-            ("native", on(facts.native)),
-            ("report", on(facts.report)),
-            ("policy", on(facts.policy)),
-            ("observer", on(facts.observer)),
-            ("checked", on(facts.limited && self.needs_checks()?)),
-        ])
-    }
-    /// An adapter without model metadata can only refuse a call for its output
-    /// limit or for an input policy that isn't one of the two public values.
-    fn needs_checks(&self) -> JsResult<J, bool> {
-        let j = self.js;
-        let [tokens, window, image, document] = j.read_slots(
-            &self.get("request")?,
-            ["maxTokens", "contextWindow", "imagePolicy", "documentPolicy"],
-        )?;
-        let unknown = |policy: &J::Value| {
-            !j.is_undefined(policy) && !matches!(j.text(policy).as_deref(), Some("strict" | "project"))
-        };
-        let refused = !j.nullish(&tokens) && !fits_default_model(j.numeric(&tokens), j.numeric(&window));
-        Ok(refused || unknown(&image) || unknown(&document))
     }
     pub(super) fn estimate(&self, [input, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;

@@ -1,5 +1,6 @@
 //! Session options are resolved before opening resources. Missing options inherit.
 pub(crate) mod creation;
+pub(crate) mod drive;
 mod runtime;
 use super::Limits;
 use serde::Deserialize;
