@@ -119,26 +119,3 @@ pub(super) fn publish<J: Js>(
     }
     Ok(js.undefined())
 }
-
-pub(in crate::js_glue::provider) fn openai<J: Js>(
-    js: J,
-    runtime: &J::Value,
-    config: J::Value,
-    composed: bool,
-) -> JsResult<J> {
-    let methods = js.get_static(runtime, "configuredMethods")?;
-    let hooks = js.get_static(&methods, "hooks")?;
-    let input = if composed {
-        super::super::runtime::validate_provider(js, config, runtime)?
-    } else {
-        config
-    };
-    let receiver = js.call_static(&hooks, "allocate", &[])?;
-    let options = if composed {
-        js.call_static(runtime, "installedSnapshot", from_ref(&input))?
-    } else {
-        js.call_static(&hooks, "snapshotConfiguration", from_ref(&input))?
-    };
-    publish(js, (&receiver, &hooks), (&input, options), false)?;
-    Ok(receiver)
-}

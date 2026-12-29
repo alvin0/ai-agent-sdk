@@ -31,44 +31,16 @@ fn adapter(module: &mut Module) {
     link(
         module,
         false,
-        &[
-            Value("createHttpProvider"),
-            Value("createRuntimeHttpProvider"),
-            Value("endpointHeaders"),
-            Value("FieldFallbackAdapter"),
-        ],
-        "@alvin0/ai-agent-sdk-provider-http",
-    );
-    link(
-        module,
-        false,
-        &[
-            Value("createOpenAiChatCompletionsProtocol"),
-            Value("openAiChatCompletionsProtocol"),
-        ],
-        "@alvin0/ai-agent-sdk-protocol-openai-chat-completions",
-    );
-    link(
-        module,
-        false,
-        &[Value("ModelError"), Type("ModelAdapter"), Type("ModelProviderPlugin")],
+        &[Type("ModelAdapter"), Type("ModelProviderPlugin")],
         "@alvin0/ai-agent-sdk-core",
     );
     link(
         module,
         false,
-        &[
-            Value("defineModelProviderPlugin"),
-            Type("ComposableModelProviderPlugin"),
-        ],
+        &[Type("ComposableModelProviderPlugin")],
         "@alvin0/ai-agent-sdk-core/provider",
     );
-    link(
-        module,
-        false,
-        &[Value("openAiResponsesProtocol")],
-        "@alvin0/ai-agent-sdk-protocol-responses",
-    );
+    link(module, false, &[Value("generation")], "./generation.ts");
     link(
         module,
         false,
@@ -78,19 +50,6 @@ fn adapter(module: &mut Module) {
             Type("OpenAiPluginOptions"),
         ],
         "./adapter-types.ts",
-    );
-    link(module, false, &[Value("OPENAI_BASE_URL")], "./constants.ts");
-    link(
-        module,
-        false,
-        &[Value("OpenAiDualApiAdapter"), Value("openAiGlue")],
-        "./dual-api.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("policy"), Value("openAiRuntime")],
-        "./runtime.ts",
     );
     link(module, true, &[Value("OPENAI_BASE_URL")], "./constants.ts");
     link(
@@ -132,7 +91,7 @@ fn adapter(module: &mut Module) {
         &["compat"],
     );
     let dispatch = |operation| Body::Snapshot {
-        entry: "openAiGlue",
+        entry: "generation",
         operation,
     };
     Function {
@@ -169,25 +128,7 @@ fn adapter(module: &mut Module) {
         body: dispatch("openAiPlugin"),
     }
     .emit(module);
-    hooks(
-        module,
-        "hooks",
-        &[
-            "ModelError",
-            "defineModelProviderPlugin",
-            "createHttpProvider",
-            "createRuntimeHttpProvider",
-            "endpointHeaders",
-            "FieldFallbackAdapter",
-            "createOpenAiChatCompletionsProtocol",
-            "openAiChatCompletionsProtocol",
-            "openAiResponsesProtocol",
-            "OPENAI_BASE_URL",
-            "OpenAiDualApiAdapter",
-            "openAiRuntime",
-            "policy",
-        ],
-    );
+    hooks(module, "hooks", &[]);
 }
 
 pub(super) fn family(plugin: &'static str) -> TsType {

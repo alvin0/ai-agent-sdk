@@ -123,6 +123,18 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
 
 fn configuration(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
     match operation {
+        "definitionRoutes" => provider::definition_routes(input),
+        "definitionTarget" => provider::definition_target(input),
+        "runtimeCloseOrder" => Ok(serde_json::json!(runtime::order(input.clone())?)),
+        "runtimeCloseExpired" => Ok(Value::Bool(runtime::expired(input))),
+        "startupAdmission" => Ok(runtime::admit(input).unwrap_or(Value::Null)),
+        "startupFailure" => Ok(serde_json::json!({"failureCode":"CAPABILITY_STARTUP_FAILED",
+            "stage":"activation","reason":"failed"})),
+        "startupRollback" => Ok(Value::Array(
+            runtime::rollback(input.as_u64().unwrap_or_default())
+                .map(Value::from)
+                .collect(),
+        )),
         "providerMetadata" => provider::metadata(input, effect),
         "providerPreflight" => provider::preflight(input, effect),
         "captureModelTarget" => provider::capture_target(input, effect),

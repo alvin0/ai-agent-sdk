@@ -12,6 +12,7 @@ pub(crate) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
         "embeddingDecode" => embedding::decode(input),
         "embeddingCredential" => embedding::credential(input),
         "embeddingIdentity" => Ok(json!(format!("openai:{}", string(Some(input))))),
+        "generationDefaults" => Ok(json!({"api": default_api(), "displayName": "OpenAI", "family": "openai"})),
         "generationDialect" => dialect(input, host),
         "generationRoutes" => routes(input, host),
         "generationKey" => prompt_key(host),
@@ -121,12 +122,16 @@ fn validate_reasoning(host: &mut Host<'_>) -> Result<(), Fault> {
     Ok(())
 }
 
+fn default_api() -> Value {
+    json!("responses")
+}
+
 fn routes(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     let default = input
         .get(0)
         .filter(|value| !value.is_null())
         .cloned()
-        .unwrap_or_else(|| json!("responses"));
+        .unwrap_or_else(default_api);
     let count = input.get(1).and_then(Value::as_u64).unwrap_or_default();
     for index in 0..count {
         let api = host.call("api", json!(index))?;

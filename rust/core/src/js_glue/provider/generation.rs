@@ -1,6 +1,5 @@
 pub(super) mod dual;
 mod gemini;
-mod openai;
 
 use super::values::freeze;
 use crate::js_glue::{Js, JsResult, callback::callback_with};
@@ -9,9 +8,7 @@ use std::slice::from_ref;
 pub(super) fn dispatch<J: Js>(js: J, method: &str, options: J::Value, hooks: J::Value) -> JsResult<J> {
     match method {
         "geminiAdapter" => gemini::adapter(js, &hooks, &options, false),
-        "geminiPlugin" => gemini::plugin(js, &hooks, options),
-        "openAiAdapter" => openai::adapter(js, &hooks, &options, false),
-        _ => openai::plugin(js, &hooks, options),
+        _ => gemini::plugin(js, &hooks, options),
     }
 }
 

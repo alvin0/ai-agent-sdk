@@ -1,3 +1,5 @@
+#[path = "composition_options_parity/owner.rs"]
+mod owner;
 #[path = "composition_options_parity/packet.rs"]
 mod packet;
 
@@ -161,7 +163,7 @@ fn runtime_capture_options_match_the_typescript_recording() -> Result<(), Box<dy
         };
         let input = row.get("input").cloned().unwrap_or_default();
         let result = if operation == "runtimeOptions" {
-            run(operation, input, json!(false))
+            owner::capture(input)
         } else {
             packet::capture(operation, &input)
         };

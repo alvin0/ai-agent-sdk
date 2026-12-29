@@ -111,10 +111,14 @@ impl Scan {
         if provider.is_null() {
             return Self::invalid(effect, index, INVALID, whole);
         }
-        let (result, first) = self.claim(index, operation == 2, &provider)?;
+        self.register(index, operation == 2, &provider)
+    }
+
+    fn register(&mut self, index: u32, embedding: bool, provider: &Value) -> Result<Option<Value>, Value> {
+        let (result, first) = self.claim(index, embedding, provider)?;
         Ok(match result {
             0 => {
-                let indexes = if operation == 2 {
+                let indexes = if embedding {
                     &mut self.embedding
                 } else {
                     &mut self.generation
@@ -129,7 +133,7 @@ impl Scan {
                 Some(first),
             )),
             _ => {
-                let code = if operation == 2 {
+                let code = if embedding {
                     "PROVIDER_OPERATION_CONFLICT"
                 } else {
                     "PROVIDER_ROUTE_CONFLICT"
@@ -212,4 +216,42 @@ fn fault(code: &str, conflict: Option<Value>, aggregate: Option<&[Value]>) -> Va
         fields.insert("aggregate".into(), json!(aggregate));
     }
     Value::Object(fields)
+}
+
+/// A plugin's declaration owns these claims before setup can run.
+pub(super) fn definition_routes(input: &Value) -> PolicyResult {
+    let routes = input.as_array().map_or(&[][..], Vec::as_slice);
+    let mut seen = std::collections::HashSet::new();
+    if routes.is_empty() || routes.iter().any(|route| !seen.insert(route.as_str())) {
+        return Err(crate::io::bridge::policy_fault(
+            "TypeError",
+            "Provider route claims must be non-empty and unique",
+        ));
+    }
+    Ok(Value::Null)
+}
+
+/// A default must belong to a route of this plugin.
+pub(super) fn definition_target(input: &Value) -> PolicyResult {
+    let target = input.get("provider");
+    if input
+        .get("routes")
+        .and_then(Value::as_array)
+        .is_some_and(|rows| rows.iter().any(|row| Some(row) == target))
+    {
+        return Ok(Value::Null);
+    }
+    Err(crate::io::bridge::policy_fault(
+        "TypeError",
+        "Provider default model route is not claimed",
+    ))
+}
+
+/// Frozen generation plugins have already passed the field checks. A conflicting
+/// claim needs the full identity sweep so the caller receives every diagnostic.
+pub(super) fn installed(rows: &[Value]) -> bool {
+    let mut scan = Scan::default();
+    rows.iter().enumerate().all(|(index, provider)| {
+        u32::try_from(index).is_ok_and(|index| matches!(scan.register(index, false, provider), Ok(None)))
+    })
 }

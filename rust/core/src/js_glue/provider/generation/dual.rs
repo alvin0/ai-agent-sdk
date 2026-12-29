@@ -1,5 +1,9 @@
-use super::{default, freeze, openai::policy};
+use super::{default, freeze};
 use crate::js_glue::{Js, JsResult, callback::callback_with, iterable, promise::promise};
+
+fn policy<J: Js>(js: J, hooks: &J::Value, operation: &str, [input, effects]: [J::Value; 2]) -> JsResult<J> {
+    js.call(hooks, "policy", &[js.string(operation), input, effects])
+}
 
 pub(in crate::js_glue::provider) fn bind<J: Js>(js: J, state: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let state = js.array(&[state.clone(), hooks.clone()])?;

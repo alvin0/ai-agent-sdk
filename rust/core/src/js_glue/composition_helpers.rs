@@ -12,7 +12,6 @@ mod native_event;
 mod plugin;
 mod preflight;
 pub(super) mod public_message;
-mod startup;
 mod team_options;
 
 use super::{Js, JsResult};
@@ -39,7 +38,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "providerTopology" => model::topology(js, &hooks, &at("0")?),
         "nativeToolEvent" => native_event::native_tool_event(js, &hooks, at("0")?, at("1")?),
         "agentIdentity" => identity::assert_snapshot(js, &hooks, at("0")?),
-        "runtimeStartup" => startup::activate(js, &hooks, [at("0")?, at("1")?, at("2")?]),
         "finalReport" => delivery::final_report(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?]),
         "runBatch" => limiter::run_batch(js, &hooks, [at("0")?, at("1")?, at("2")?]),
         "teamOptions" => team_options::capture(js, &hooks, at("0")?),

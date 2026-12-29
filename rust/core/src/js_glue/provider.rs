@@ -95,7 +95,7 @@ fn dispatch<J: Js>(js: J, method: &str, args: [J::Value; 3], hooks: J::Value) ->
             let [options, _, _] = args;
             anthropic::dispatch(js, method, options, hooks)
         }
-        "geminiAdapter" | "geminiPlugin" | "openAiAdapter" | "openAiPlugin" => {
+        "geminiAdapter" | "geminiPlugin" => {
             let [options, _, _] = args;
             generation::dispatch(js, method, options, hooks)
         }

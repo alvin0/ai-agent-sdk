@@ -22,11 +22,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             let conflict = js.get_static(args, "4")?;
             preflight_failure(js, &first, js.record(&[("code", code), ("conflict", conflict)])?)
         }
-        "checkAbort" if !js.nullish(&second) && js.truthy(&js.get_static(&second, "aborted")?) => {
-            let failure = preflight_failure(js, &first, js.record(&[("aborted", js.boolean(true))])?)?;
-            Err(js.throw(failure))
-        }
-        "checkAbort" => Ok(js.undefined()),
         _ => Err(js.error("TypeError", "Unknown construction error operation")),
     }
 }

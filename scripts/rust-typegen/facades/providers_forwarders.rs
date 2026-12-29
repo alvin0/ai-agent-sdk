@@ -596,41 +596,21 @@ pub(super) fn startup(module: &mut Module) {
         module,
         &[],
         &[
-            (
-                &["compositionSteps", "requireCompositionRuntime"],
-                "../internal/rust-host/composition.ts",
-            ),
+            (&["startupHost"], "./startup-host.ts"),
             (&["RuntimeResources"], "../platform/resources.ts"),
-            (&["timeoutValue"], "../platform/config.ts"),
-            (
-                &["AgentRuntimeConstructionError", "checkPreflightAbort"],
-                "./common/errors.ts",
-            ),
             (&["RuntimeExporters"], "./exporter/lifecycle.ts"),
-            (&["activateRuntimeProviders"], "./embedding/activation.ts"),
             (&["EmbeddingRegistry"], "./embedding/registry.ts"),
         ],
         &[],
     );
     let parts = parts(module, crate::contracts::composition::startup::emit);
     place(module, &parts, &[0, 1, 2]);
-    hook_factory(
-        module,
-        &[
-            "compositionSteps",
-            "timeoutValue",
-            "AgentRuntimeConstructionError",
-            "checkPreflightAbort",
-            "RuntimeExporters",
-            "activateRuntimeProviders",
-            "EmbeddingRegistry",
-        ],
-    );
     surfaces(module, vec![
-        Surface::new("activateRuntimeCapabilities", &[("plan", "RuntimeCapabilityPlan"), ("dependencies", "CapabilityStartupDependencies"), ("options", "CapabilityStartupOptions")], "Promise<ActivatedRuntimeCapabilities>", "runtimeStartup")
-            .bridge("requireCompositionRuntime", "coreJsGlue")
-            .operation("compositionHelpers")
-            .layout(&[Slot::Action, Slot::Packed, Slot::Raw("hooks()")], None)
+        Surface::new("activateRuntimeCapabilities", &[
+            ("plan", "RuntimeCapabilityPlan"), ("dependencies", "CapabilityStartupDependencies"),
+            ("options", "CapabilityStartupOptions")], "Promise<ActivatedRuntimeCapabilities>", "runtimeStartup")
+            .bridge("", "startupHost").operation("").flat()
+            .layout(&[Slot::Params], None)
             .docs(&["Transactional inner startup; the composition root supplies its canonical registry, logger and resources."]),
     ]);
 }
@@ -2808,6 +2788,7 @@ pub(super) fn construction_errors(module: &mut Module) {
         module,
         &[],
         &[
+            (&["checkStartupSignal"], "./abort-host.ts"),
             (&["compositionPolicy"], "../../internal/rust-host/composition.ts"),
             (&["requireRustRuntime"], "../../internal/rust-runtime/index.ts"),
         ],
@@ -2863,9 +2844,10 @@ pub(super) fn construction_errors(module: &mut Module) {
                 "void",
                 "checkAbort",
             )
-            .bridge("requireRustRuntime", "coreJsGlue")
-            .operation("constructionErrors")
-            .layout(&[Slot::Action, Slot::Raw("hooks()"), Slot::Params], None),
+            .bridge("", "checkStartupSignal")
+            .operation("")
+            .flat()
+            .layout(&[Slot::Raw("AgentRuntimeConstructionError"), Slot::Params], None),
         ],
     );
 }

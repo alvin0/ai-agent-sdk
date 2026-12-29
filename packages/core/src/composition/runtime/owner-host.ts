@@ -1,4 +1,4 @@
-import { compositionPolicy, compositionSteps, install } from '../../internal/rust-host/composition.ts'
+import { compositionPolicy, install } from '../../internal/rust-host/composition.ts'
 import { ModelRegistry } from '../../runtime/registry.ts'
 import { EmbeddingRegistry } from '../embedding/registry.ts'
 import { RuntimeEmbedding } from '../embedding/manager.ts'
@@ -7,7 +7,7 @@ import { createRuntimePlatform, type RuntimePlatform } from '../../platform/adap
 import { RuntimeResources } from '../../platform/resources.ts'
 import { createRuntimeResource } from '../delivery/resource.ts'
 import { RuntimeObservationPort, type RuntimeDiagnosticSnapshot } from '../observation/port.ts'
-import { preflightRuntimeCapabilities } from '../preflight.ts'
+import { prepareOwner } from './options-host.ts'
 import { providerTopology } from '../provider/model-selection.ts'
 import type { ProviderRegistration } from '../provider/activation.ts'
 import type { RuntimeProviderInfo } from '../provider/types.ts'
@@ -19,7 +19,7 @@ import type { QuiescenceReport } from '../lifecycle/types.ts'
 import type { RuntimeComponentCloseReport } from '../common/errors.ts'
 import type { SdkLogger } from '../../logging/types.ts'
 import type { RuntimeLoggerContext } from '../logging/logger.ts'
-import { captureCloseSignal, captureRuntimeOwnerOptions } from './config.ts'
+import { captureCloseSignal, type CapturedRuntimeOwnerOptions } from './config.ts'
 import type { RuntimeCloseReport, RuntimeCompositionView, RuntimeOwnerOptions } from './types.ts'
 import { bindRuntimeAgentDefinition } from '../agent/definition.ts'
 import { createRuntimeAgent } from '../agent/session.ts'
@@ -138,40 +138,32 @@ export class RuntimeCompositionOwner implements RuntimeCompositionView {
 
   private async finishClose(quiescence: Promise<QuiescenceReport>): Promise<RuntimeCloseReport> {
     const { operations, observation, sessionLifecycles, resources } = this
-    let deadlineAt: number, until: number
-    let teams: RuntimeTeamRegistration[]
-    let components!: RuntimeComponentCloseReport[]
     const now = () => this.#platform.monotonicNow()
-    await compositionSteps('runtimeClose', {
-      quiescence: () => quiescence.then(() => null),
-      disposeEmbeddings: () => {
-        this.#embeddings.dispose()
-        this.#catalogs.dispose()
-      },
-      closingComponents: () => {
-        deadlineAt = operations.closeDeadlineAt()
-        teams = [...this.teams]
-        components = [...this.closedTeams]
-        return { teams: teams.length, sessions: sessionLifecycles.size, providers: this.#providersOwned.length }
-      },
-      closeTeam: async (index: number) => { components.push(await teams[index]!.closeForRuntime(deadlineAt)) },
-      closeSessions: () => {
-        const pending = sessionLifecycles.close()
-        return atDeadline(resources, deadlineAt, () => pending).catch(() => undefined)
-      },
-      closeClock: () => [now(), deadlineAt],
-      providerTimedOut: (index: number) => { components.push(timedOutProvider(index)) },
-      closeProvider: (index: number) => {
-        components.push(this.#providersOwned[index]!.close({ at: deadlineAt, now }))
-      },
-      observationDeadline: () => { until = observation.observationDeadline(deadlineAt) },
-      flushObservation: async () => { await observation.flushUntil(until) },
-      sealObservation: () => observation.seal(),
-      closeExporters: async () => { components.push(...await this.#exporters.close(until)) },
-      finishClose: () => operations.finishClose(),
+    const drained = await quiescence
+    this.#embeddings.dispose()
+    this.#catalogs.dispose()
+    const deadlineAt = operations.closeDeadlineAt()
+    const teams = [...this.teams]
+    const components = [...this.closedTeams]
+    const order = compositionPolicy<{ teams: number[]; sessions: boolean; providers: number[] }>('runtimeCloseOrder', {
+      teams: teams.length, sessions: sessionLifecycles.size, providers: this.#providersOwned.length,
     })
+    for (const index of order.teams) components.push(await teams[index]!.closeForRuntime(deadlineAt))
+    if (order.sessions) {
+      const pending = sessionLifecycles.close()
+      await atDeadline(resources, deadlineAt, () => pending).catch(() => undefined)
+    }
+    for (const index of order.providers) {
+      const expired = compositionPolicy<boolean>('runtimeCloseExpired', [now(), deadlineAt])
+      components.push(expired ? timedOutProvider(index) : this.#providersOwned[index]!.close({ at: deadlineAt, now }))
+    }
+    const until = observation.observationDeadline(deadlineAt)
+    await observation.flushUntil(until)
+    observation.seal()
+    components.push(...await this.#exporters.close(until))
+    operations.finishClose()
     return Object.freeze({
-      state: 'closed', ...await quiescence,
+      state: 'closed', ...drained,
       components: Object.freeze(components), observationHealth: observation.health(),
     })
   }
@@ -191,9 +183,7 @@ export async function startOwner(
   host: typeof globalThis,
 ): Promise<RuntimeCompositionOwner> {
   const platform = createRuntimePlatform(host)
-  const options = captureRuntimeOwnerOptions(input)
-  const plan = preflightRuntimeCapabilities(options.providers, options.observability.exporters,
-    options.defaultProvider, options.signal)
+  const { options, plan } = prepareOwner(input)
   const resources = new RuntimeResources(platform)
   let observation: RuntimeObservationPort | undefined
   try {
@@ -228,7 +218,7 @@ function timedOutProvider(index: number): RuntimeComponentCloseReport {
       message: 'Provider cleanup did not start before the runtime close deadline' }) })
 }
 
-function observationOptions(options: ReturnType<typeof captureRuntimeOwnerOptions>) {
+function observationOptions(options: CapturedRuntimeOwnerOptions) {
   const config = options.observability
   return Object.fromEntries(Object.entries({
     mode: config.mode,

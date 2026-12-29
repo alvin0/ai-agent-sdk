@@ -692,67 +692,9 @@ pub(in crate::facades) fn emit_composition_model_catalog_manager(module: &mut Mo
 pub(in crate::facades) fn emit_composition_provider_definition(module: &mut Module) {
     link(
         module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(module, false, &[Val("COMPOSITION_LIMITS")], "../common/config.ts");
-    link(
-        module,
-        false,
-        &[
-            Val("arrayData"),
-            Val("boundedText"),
-            Val("capturedMethod"),
-            Val("objectValue"),
-            Val("ownData"),
-        ],
-        "../common/data.ts",
-    );
-    link(module, false, &[Val("captureModelTarget")], "./model-selection.ts");
-    link(
-        module,
-        false,
-        &[
-            Val("PROVIDER_PLUGIN_API_VERSION"),
-            Ty("ComposableModelProviderPlugin"),
-            Ty("ModelProviderPluginDefinition"),
-        ],
-        "./types.ts",
-    );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "COMPOSITION_LIMITS",
-            "arrayData",
-            "boundedText",
-            "capturedMethod",
-            "objectValue",
-            "ownData",
-            "captureModelTarget",
-            "PROVIDER_PLUGIN_API_VERSION",
-        ],
-    );
-    Call::Glue {
-        loader: "requireCompositionRuntime",
-        loaded: false,
-        family: "compositionProviderDefinition",
-        operation: None,
-        nested: false,
-        hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-    }
-    .emit(
-        module,
-        "defineModelProviderPlugin",
-        &["Create an inert plugin wrapper; setup and cleanup remain deferred to runtime activation."],
-        Signature::new(
-            vec![Parameter::required(
-                "definition",
-                named("ModelProviderPluginDefinition"),
-            )],
-            named("ComposableModelProviderPlugin"),
-        ),
+        true,
+        &[Val("defineModelProviderPlugin")],
+        "./definition-host.ts",
     );
 }
 
@@ -1087,12 +1029,7 @@ pub(in crate::facades) fn emit_composition_provider_types(module: &mut Module) {
 }
 
 pub(in crate::facades) fn emit_composition_runtime_config(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Val("captureCodeProvider")],
-        "../../agent/tool/code-mode.ts",
-    );
+    link(module, true, &[Val("captureRuntimeOwnerOptions")], "./options-host.ts");
     link(module, false, &[Ty("DeliveryMode")], "../../observation/index.ts");
     link(
         module,
@@ -1106,16 +1043,6 @@ pub(in crate::facades) fn emit_composition_runtime_config(module: &mut Module) {
         false,
         &[Ty("RuntimeOwnerObservabilityOptions"), Ty("RuntimeOwnerOptions")],
         "./types.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            Val("captureOpenSpan"),
-            Val("captureProcessors"),
-            Val("captureRedactors"),
-        ],
-        "../observation/extensions.ts",
     );
     core_composition_shapes::frozen_number_defaults(
         module,
@@ -1168,34 +1095,6 @@ pub(in crate::facades) fn emit_composition_runtime_config(module: &mut Module) {
             ),
         ],
     );
-    {
-        use core_composition_shapes::{Hooks, HostHook};
-        Call::Capture {
-            entry: "compositionOptions",
-            operation: "runtimeOptions",
-            hooks: Hooks::Inline(&[
-                HostHook::Link(Hook::Alias("experimentalCodeMode", "captureCodeProvider")),
-                HostHook::Link(Hook::Alias("signal", "optionalAbortSignal")),
-                HostHook::Link(Hook::Alias("processors", "captureProcessors")),
-                HostHook::Link(Hook::Alias("redactors", "captureRedactors")),
-                HostHook::Forward(
-                    "openSpan",
-                    "captureOpenSpan",
-                    &["value", "receiver"],
-                    &["receiver", "value"],
-                ),
-            ]),
-        }
-        .emit(
-            module,
-            "captureRuntimeOwnerOptions",
-            &[],
-            Signature::new(
-                vec![Parameter::required("input", named("unknown"))],
-                named("CapturedRuntimeOwnerOptions"),
-            ),
-        );
-    }
     Call::Capture {
         entry: "compositionOptions",
         operation: "closeSignal",

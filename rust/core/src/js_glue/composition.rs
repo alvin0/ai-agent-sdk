@@ -9,7 +9,6 @@ mod native_tools;
 mod observation_extensions;
 mod options;
 mod preflight;
-mod provider_definition;
 mod provider_preflight;
 mod registry_stream;
 mod session;
@@ -40,7 +39,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionSessionEvents" => session_events::handle(js, args),
         "compositionSessionResults" => session_results::dispatch(js, args),
         "compositionFailoverProvider" => failover::create(js, args),
-        "compositionProviderDefinition" => provider_definition::capture(js, args),
         "compositionCredentialDefinition" => credential_definition::capture(js, args),
         "compositionEmbeddingObservation" => embedding_observation::create(js, args),
         "compositionExporterPreflight" => preflight::exporters(js, args),

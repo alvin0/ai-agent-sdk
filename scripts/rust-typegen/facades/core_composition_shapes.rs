@@ -241,12 +241,6 @@ pub(super) enum HostHook {
     Link(Hook),
     Spread(&'static str),
     FrozenValues(&'static str, &'static str),
-    Forward(
-        &'static str,
-        &'static str,
-        &'static [&'static str],
-        &'static [&'static str],
-    ),
     Property(&'static str, &'static str, &'static str),
     AsyncGeneratorPrototype(&'static str),
 }
@@ -274,9 +268,6 @@ impl Hooks {
                 HostHook::Link(Hook::Text(key, value)) => format!("{key}: {}", quote(value)),
                 HostHook::Spread(value) => format!("...{value}"),
                 HostHook::FrozenValues(key, table) => format!("{key}: Object.freeze(Object.values({table}))"),
-                HostHook::Forward(key, function, params, args) => {
-                    format!("{key}: ({}) => {function}({})", params.join(", "), args.join(", "))
-                }
                 HostHook::Property(key, value, property) => format!("{key}: {value}.{property}"),
                 HostHook::AsyncGeneratorPrototype(key) => {
                     format!("{key}: Object.getPrototypeOf(Object.getPrototypeOf((async function* () {{}})()))")
@@ -287,7 +278,6 @@ impl Hooks {
         format!("{{ {fields} }}")
     }
 }
-
 
 pub(super) fn host_hooks(module: &mut Module, name: &str, hooks: &'static [HostHook]) {
     module.line(&format!("const {name} = {}", Hooks::Inline(hooks).render()));

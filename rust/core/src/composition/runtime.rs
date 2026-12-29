@@ -30,17 +30,16 @@ pub async fn close(host: &impl Host, signal: &AbortSignal) -> PolicyResult {
     let ends = step(host, signal, "quiescence", Value::Null).await?;
     step(host, signal, "disposeEmbeddings", Value::Null).await?;
     let rows = step(host, signal, "closingComponents", Value::Null).await?;
-    let plan: ClosePlan =
-        serde_json::from_value(rows).map_err(|_| policy_fault("TypeError", "Invalid closing components"))?;
-    for index in (0..plan.teams).rev() {
+    let plan = order(rows)?;
+    for index in plan.teams {
         step(host, signal, "closeTeam", json!(index)).await?;
     }
-    if plan.sessions != 0 {
+    if plan.sessions {
         step(host, signal, "closeSessions", Value::Null).await?;
     }
-    for index in (0..plan.providers).rev() {
+    for index in plan.providers {
         let clock = step(host, signal, "closeClock", Value::Null).await?;
-        let expired = deadline_reached(&clock, 0, 1);
+        let expired = expired(&clock);
         let action = if expired { "providerTimedOut" } else { "closeProvider" };
         step(host, signal, action, json!(index)).await?;
     }
@@ -62,13 +61,10 @@ pub async fn startup(host: &impl Host, signal: &AbortSignal) -> PolicyResult {
         let status = step(host, signal, "ready", Value::Null).await?;
         if status.is_null() {
             let admission = step(host, signal, "startupAdmission", Value::Null).await?;
-            if admission.get(0) == Some(&Value::Bool(true)) {
-                json!({"failureCode": "CAPABILITY_STARTUP_ABORTED", "stage": "activation", "reason": "aborted"})
-            } else if deadline_reached(&admission, 1, 2) {
-                json!({"failureCode": "CAPABILITY_STARTUP_TIMEOUT", "stage": "activation", "reason": "timed-out"})
-            } else {
+            let Some(failure) = admit(&admission) else {
                 return Ok(Value::Null);
-            }
+            };
+            failure
         } else {
             status
         }
@@ -84,7 +80,7 @@ pub async fn startup(host: &impl Host, signal: &AbortSignal) -> PolicyResult {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    for index in (0..count).rev() {
+    for index in rollback(count) {
         cleanup.push(step(host, signal, "rollbackProvider", json!(index)).await?);
     }
     let exporters = step(host, signal, "rollbackExporters", Value::Null).await?;
@@ -109,4 +105,43 @@ async fn step(host: &impl Host, signal: &AbortSignal, kind: &str, payload: Value
     host.call("composition", json!([kind, payload]), signal)
         .await
         .map_err(callback_error)
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct CloseOrder {
+    teams: Vec<u32>,
+    sessions: bool,
+    providers: Vec<u32>,
+}
+
+fn reverse(count: u32) -> Vec<u32> {
+    (0..count).rev().collect()
+}
+
+pub(super) fn order(rows: Value) -> Result<CloseOrder, Value> {
+    let plan: ClosePlan =
+        serde_json::from_value(rows).map_err(|_| policy_fault("TypeError", "Invalid closing components"))?;
+    Ok(CloseOrder {
+        teams: reverse(plan.teams),
+        sessions: plan.sessions != 0,
+        providers: reverse(plan.providers),
+    })
+}
+
+pub(super) fn expired(clock: &Value) -> bool {
+    deadline_reached(clock, 0, 1)
+}
+
+pub(super) fn rollback(count: u64) -> impl Iterator<Item = u64> {
+    (0..count).rev()
+}
+
+pub(super) fn admit(admission: &Value) -> Option<Value> {
+    if admission.get(0) == Some(&Value::Bool(true)) {
+        Some(json!({"failureCode":"CAPABILITY_STARTUP_ABORTED","stage":"activation","reason":"aborted"}))
+    } else if deadline_reached(admission, 1, 2) {
+        Some(json!({"failureCode":"CAPABILITY_STARTUP_TIMEOUT","stage":"activation","reason":"timed-out"}))
+    } else {
+        None
+    }
 }

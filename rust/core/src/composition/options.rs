@@ -9,7 +9,7 @@ mod team;
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 use serde_json::{Value, json};
 
-pub(super) use self::runtime::{close, owner};
+pub(super) use self::runtime::close;
 pub(super) use agent::{
     author as agent_author, bind as agent_bind, clone as agent_clone, provider_options as agent_provider_options,
 };
@@ -25,16 +25,20 @@ struct Options<'a, 'b> {
     host: &'a mut PolicyEffect<'b>,
 }
 
+fn verify_keys(keys: &Value, allowed: &[&str], message: &str) -> Result<(), Value> {
+    if keys.as_array().is_none_or(|keys| {
+        keys.iter()
+            .any(|key| key.as_str().is_none_or(|key| !allowed.contains(&key)))
+    }) {
+        return Err(invalid(message));
+    }
+    Ok(())
+}
+
 impl Options<'_, '_> {
     fn keys(&mut self, slot: u64, allowed: &[&str], message: &str) -> Result<(), Value> {
         let keys = self.host("keys", json!(slot))?;
-        if keys.as_array().is_none_or(|keys| {
-            keys.iter()
-                .any(|key| key.as_str().is_none_or(|key| !allowed.contains(&key)))
-        }) {
-            return Err(invalid(message));
-        }
-        Ok(())
+        verify_keys(&keys, allowed, message)
     }
 
     fn host(&mut self, operation: &str, payload: Value) -> PolicyResult {
@@ -101,7 +105,10 @@ pub(super) fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect
         "catalogPolicy" => catalog_policy(effect),
         "catalogRoute" => catalog_route(input),
         "invocationOptions" => invocation(input, effect),
-        "runtimeOptions" => owner(input, effect),
+        "runtimeKeys" => runtime::keys(input),
+        "runtimeStart" => runtime::start(input),
+        "runtimeDelivery" => runtime::delivery(input),
+        "runtimeBound" => runtime::bound(input),
         "closeSignal" => close(input, effect),
         "memoryStore" => memory_store(input, effect),
         "memoryBinding" => memory_binding(effect),
