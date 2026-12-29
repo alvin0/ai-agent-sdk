@@ -262,7 +262,7 @@ async fn compare(name: &'static str) -> Test {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn concurrent_and_exclusive() -> Test {
     compare("parallel").await
 }
@@ -302,12 +302,12 @@ async fn cancel_inside_tool() -> Test {
     compare("tool").await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn tool_deadline() -> Test {
     compare("timeout").await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn model_deadline() -> Test {
     compare("model-time").await
 }
@@ -340,7 +340,7 @@ async fn drop_reader_during_text() -> Test {
     reused(case, "text").await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drop_run_during_tool() -> Test {
     let mut case = Case::new("abandon")?;
     assert!(
@@ -352,7 +352,7 @@ async fn drop_run_during_tool() -> Test {
     reused(case, "tool").await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pending_read_can_be_cancelled_without_leaking_work() -> Test {
     let mut case = Case::new("abandon")?;
     let signal = Cancel::new();

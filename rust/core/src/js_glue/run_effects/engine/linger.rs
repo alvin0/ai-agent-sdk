@@ -2,17 +2,20 @@
 use super::{Args, Js, JsResult, Run};
 use crate::js_glue::tool_flow;
 
-const AUTHORIZATION: &str = "authorization";
-pub(super) const EXECUTION: &str = "execution";
-pub(super) const FINALIZATION: &str = "finalization";
+use crate::run_engine::settlement::{Activity, Outstanding, ToolStage};
 
-/// The part of a tool call that an effect belongs to.
-fn stage(kind: &str) -> Option<&'static str> {
+const AUTHORIZATION: &str = ToolStage::Authorization.kind();
+pub(super) const EXECUTION: &str = ToolStage::Execution.kind();
+
+fn activity(kind: &str) -> Activity {
     match kind {
-        "toolPolicy" => Some(AUTHORIZATION),
-        "prepareTool" | "startTool" | "executeTool" | "execute" | "settleTools" => Some(EXECUTION),
-        "toolAfter" => Some(FINALIZATION),
-        _ => None,
+        "model" | "dispatchModel" => Activity::Dispatch,
+        "pull" | "closeModel" => Activity::Stream,
+        "maintain" => Activity::Maintenance,
+        "toolPolicy" => Activity::Tool(ToolStage::Authorization),
+        "prepareTool" | "startTool" | "executeTool" | "execute" | "settleTools" => Activity::Tool(ToolStage::Execution),
+        "toolAfter" => Activity::Tool(ToolStage::Finalization),
+        _ => Activity::Other,
     }
 }
 
@@ -25,25 +28,18 @@ impl<J: Js> Run<J> {
         let replies = if started { replies } else { j.array(&[])? };
         for effect in j.elements(&effects)? {
             let kind = j.text(&j.get_static(&effect, "kind")?).unwrap_or_default();
-            if !started && matches!(kind.as_str(), "model" | "dispatchModel") {
-                let timing = self.direct_timing(self.take("first")?)?;
-                self.put("unsent", &timing)?;
-                return Ok(j.undefined());
+            match activity(&kind).outstanding(started, || self.asks())? {
+                Outstanding::Unsent => {
+                    let timing = self.direct_timing(self.take("first")?)?;
+                    self.put("unsent", &timing)?;
+                }
+                Outstanding::None => (),
+                Outstanding::Model => self.put("lastRead", &j.get_static(&replies, "0")?)?,
+                Outstanding::Maintenance => return self.outlast(&replies),
+                Outstanding::Tool(stage) => return self.linger_for(stage.kind(), effect, &replies),
+                Outstanding::Continue => continue,
             }
-            if !started && (kind != "toolPolicy" || !self.asks()?) {
-                return Ok(j.undefined());
-            }
-            if matches!(kind.as_str(), "model" | "dispatchModel" | "pull" | "closeModel") {
-                // EOF can detach the iterator before the abort takes its receipt.
-                self.put("lastRead", &j.get_static(&replies, "0")?)?;
-                return Ok(j.undefined());
-            }
-            if kind == "maintain" {
-                return self.outlast(&replies);
-            }
-            if let Some(stage) = stage(&kind) {
-                return self.linger_for(stage, effect, &replies);
-            }
+            return Ok(j.undefined());
         }
         Ok(j.undefined())
     }

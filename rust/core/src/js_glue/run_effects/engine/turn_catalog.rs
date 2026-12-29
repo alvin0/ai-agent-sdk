@@ -95,11 +95,16 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let [table, pinned, programs, source] = j.read_slots(&self.state, ["table", "pinned", "programs", "source"])?;
         let program = !j.is_undefined(&programs);
-        let capture = program || (!j.truthy(&table) && !j.nullish(&source));
+        let plan = crate::run_engine::stage_request::CatalogPlan::new(
+            program,
+            j.truthy(&pinned),
+            || j.truthy(&table),
+            || !j.nullish(&source),
+        );
         self.put("dynamic", &source)?;
         self.put("requestTools", &pinned)?;
         let mut limit = j.undefined();
-        if j.truthy(&pinned) && program {
+        if plan.measure_pinned {
             let widths = self.catalog_widths(self.get("request")?, self.get("modelTools")?, &self.get("catalog")?)?;
             limit = j.get_static(&widths, "requestLimit")?;
             self.put("fixedWidths", &widths)?;
@@ -108,7 +113,7 @@ impl<J: Js> Run<J> {
             limit = self.request_limit(self.get("request")?)?;
         }
         j.record_static(&[
-            ("capture", if capture { j.boolean(true) } else { j.undefined() }),
+            ("capture", if plan.capture { j.boolean(true) } else { j.undefined() }),
             ("limit", limit),
             (
                 "source",
@@ -128,7 +133,7 @@ impl<J: Js> Run<J> {
             ),
             (
                 "captureRequestCatalog",
-                if capture || j.truthy(&pinned) {
+                if plan.refresh {
                     bind_pair!(self, capture_request)?
                 } else {
                     j.undefined()

@@ -120,6 +120,8 @@ pub(in crate::run_engine::session) fn owned(
         effects: value.step.effects.to_vec(),
         events: value.typed,
         model_wait_ms: value.model_wait_ms,
-        end: value.response.map(agent::End::capture),
+        end: value
+            .response
+            .map(|response| agent::End::capture(response, value.failure.as_ref())),
     })
 }

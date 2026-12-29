@@ -22,13 +22,6 @@ macro_rules! layout {
 }
 include!("host_facts.rs");
 
-fn pack<const N: usize>(flags: [bool; N]) -> u32 {
-    flags
-        .into_iter()
-        .rev()
-        .fold(0, |value, flag| (value << 1) | u32::from(flag))
-}
-
 /// What the engine learns about the host of the model calls. `limited` says
 /// that the request sets a limit or an input policy.
 pub struct ModelFacts {
@@ -84,12 +77,75 @@ pub fn team_close_default(queue: f64) -> u32 {
     }
 }
 
+/// These are properties of the issued batch, independent of the identities
+/// of the JS functions. In particular the commit receipt survives abort.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Plan {
+    Commit,
+    Cleanup,
+    /// The abort came first, and the callback still hears about it.
+    Late,
+    Adapter,
+    Transport,
+    AdapterOrTransport,
+}
+
+#[cfg(any(test, feature = "js-glue"))]
+impl Plan {
+    /// Available sources, in lookup order, for a request with or without a model name.
+    pub(crate) fn sources(plan: Option<Self>, named: bool) -> [bool; 2] {
+        [
+            named && matches!(plan, Some(Self::Adapter | Self::AdapterOrTransport)),
+            matches!(plan, Some(Self::Transport | Self::AdapterOrTransport)),
+        ]
+    }
+}
+
+/// Selection order for a model stream. A missing transport falls back to the registry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelRoute {
+    /// Direct adapter with its own observation context.
+    Adapter,
+    /// Look up a transport registration before using the registry.
+    Transport,
+    /// The registry handles the entire call.
+    Registry,
+}
+
+impl ModelRoute {
+    /// Inspect observation scope only for an otherwise eligible transport.
+    pub fn select<E>(
+        [direct, adapter, transport]: [bool; 3],
+        observed: impl FnOnce() -> Result<bool, E>,
+    ) -> Result<Self, E> {
+        Ok(match (direct, adapter, transport) {
+            (true, true, _) => Self::Adapter,
+            (true, false, true) if !observed()? => Self::Transport,
+            _ => Self::Registry,
+        })
+    }
+
+    /// Resolve the optional registration without a second lookup.
+    pub fn resolve(self, available: impl FnOnce() -> bool) -> Self {
+        match self {
+            Self::Transport if !available() => Self::Registry,
+            route => route,
+        }
+    }
+}
+
+/// Preserve the existing numeric projection for low-level callers.
 pub fn model_entry(bits: u32) -> u32 {
     let f = ModelEntry::from(bits);
-    pack([
-        f.direct && f.adapter,
-        f.direct && !f.adapter && f.transport && !f.observer && !f.scope,
-    ])
+    let selected = ModelRoute::select([f.direct, f.adapter, f.transport], || {
+        Ok::<_, std::convert::Infallible>(f.observer || f.scope)
+    });
+    match selected {
+        Ok(ModelRoute::Adapter) => 1,
+        Ok(ModelRoute::Transport) => 2,
+        Ok(ModelRoute::Registry) => 0,
+    }
 }
 
 /// The system text can pass through unchanged when neither a team nor an
@@ -143,5 +199,30 @@ mod tests {
         for n in [0.0, 1024.0] {
             assert_eq!(team_close_default(n), 30000);
         }
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::{ModelRoute, Plan};
+
+    #[test]
+    fn resolution_skips_lookups_that_cannot_change_the_route() -> Result<(), String> {
+        let unused = || Err(String::from("unexpected observation read"));
+        let both = Some(Plan::AdapterOrTransport);
+        assert_eq!(Plan::sources(both, false), [false, true]);
+        assert_eq!(Plan::sources(both, true), [true, true]);
+        assert_eq!(Plan::sources(None, true), [false, false]);
+        assert_eq!(ModelRoute::select([false, true, true], unused)?, ModelRoute::Registry);
+        assert_eq!(ModelRoute::select([true, true, true], unused)?, ModelRoute::Adapter);
+        let fallback = [true, false, true];
+        assert_eq!(
+            ModelRoute::select(fallback, || Ok::<_, String>(true))?,
+            ModelRoute::Registry
+        );
+        let route = ModelRoute::select(fallback, || Ok::<_, String>(false))?;
+        assert_eq!(route.resolve(|| false), ModelRoute::Registry);
+        assert_eq!(route.resolve(|| true), ModelRoute::Transport);
+        Ok(())
     }
 }

@@ -2,7 +2,7 @@
 use super::Active;
 use crate::{
     accounting::policy::UsageDiagnostic,
-    agent_loop::run_errors,
+    agent_loop::run_errors::{self, Cause, Diagnosis},
     run_engine::{FailureDiagnostic, ModelFailure, Reason},
 };
 use serde::Serialize;
@@ -84,5 +84,47 @@ impl<'a> TerminalFault<'a> {
             Self::UsageRequired => UsageDiagnostic::Required.message(),
         }
         .to_owned()
+    }
+}
+
+impl TerminalFault<'_> {
+    fn diagnosis(&self) -> Diagnosis {
+        match self {
+            Self::HistoryLimit { .. } => Diagnosis::HistoryLimit,
+            Self::HostFailure { .. } => Diagnosis::HostFailure,
+            Self::Memory { .. } => Diagnosis::Memory,
+            Self::LedgerLimit { .. } => Diagnosis::LedgerLimit,
+            Self::RuntimeAborted => Diagnosis::RuntimeAborted,
+            Self::EventBufferOverflow => Diagnosis::EventBufferOverflow,
+            Self::InvalidContinuation => Diagnosis::InvalidContinuation,
+            Self::InvalidReply { .. } => Diagnosis::InvalidReply,
+            Self::ProgramToolChoice { .. } => Diagnosis::ProgramToolChoice,
+            Self::LifecycleStopped { .. } => Diagnosis::LifecycleStopped,
+            Self::AuditUnavailable => Diagnosis::AuditUnavailable,
+            Self::UsageRequired => Diagnosis::UsageRequired,
+        }
+    }
+
+    pub(in crate::run_engine::session) fn error(&self) -> crate::run_engine::agent::Error {
+        use crate::run_engine::agent::Error;
+        match self.diagnosis().cause() {
+            Cause::Capacity => Error::limit("HISTORY_LIMIT", self.message(None)),
+            Cause::Fixed(_, reason) if matches!(self, Self::RuntimeAborted) => {
+                Error::Cancelled { reason: reason.into() }
+            }
+            Cause::Fixed(code, text) => Error::limit(code, text),
+            Cause::Diagnostic(code, text) if matches!(self, Self::UsageRequired) => Error::model(code, text),
+            Cause::Diagnostic(code, text) => Error::host(format!("{code}: {text}")),
+            Cause::Reported => match self {
+                Self::LedgerLimit { code, message } => Error::limit(*code, *message),
+                Self::Memory { code, message } => Error::host(format!("{code}: {message}")),
+                _ => Error::host(self.message(None)),
+            },
+            Cause::Invalid(text) => Error::config(text.map(str::to_owned).unwrap_or_else(|| self.message(None))),
+            Cause::Stop => Error::Cancelled {
+                reason: self.message(None),
+            },
+            Cause::Retained => Error::host(self.message(None)),
+        }
     }
 }

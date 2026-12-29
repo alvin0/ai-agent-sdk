@@ -2,6 +2,7 @@
 //! during a synchronous transition. Neither Rust nor the shared entry keeps
 //! a reference to the frame while the promise is pending.
 use super::{Flow, Js, JsResult, failure};
+use crate::run_engine::settlement::{Decision, terminal};
 
 #[derive(Clone, Copy)]
 #[repr(u8)]
@@ -127,15 +128,16 @@ impl<J: Js> Drive<J> {
             Stage::FailureEnd => self.release(result.and_then(|_| self.report_failure())),
             Stage::LeaseEnd | Stage::LeaseEndFailed => self.close(matches!(stage, Stage::LeaseEndFailed), result),
             Stage::Close | Stage::CloseFailed | Stage::CloseAfterEndError => {
-                let answer = match result {
-                    Err(e) => self.cleanup_error(e),
-                    Ok(_) if matches!(stage, Stage::CloseAfterEndError) => {
-                        self.get("saved").and_then(|v| self.cleanup_error(self.js.throw(v)))
-                    }
-                    Ok(_) if matches!(stage, Stage::CloseFailed) => {
-                        self.get("saved").and_then(|v| Err(self.js.throw(v)))
-                    }
-                    Ok(_) => self.get("terminal"),
+                let action = terminal(
+                    matches!(stage, Stage::CloseFailed),
+                    matches!(stage, Stage::CloseAfterEndError),
+                    result.is_err(),
+                );
+                let answer = match action {
+                    Decision::Close => result.or_else(|error| self.cleanup_error(error)),
+                    Decision::Release => self.get("saved").and_then(|v| self.cleanup_error(self.js.throw(v))),
+                    Decision::Failure => self.get("saved").and_then(|v| Err(self.js.throw(v))),
+                    Decision::Answer => self.get("terminal"),
                 };
                 self.finish(answer);
             }

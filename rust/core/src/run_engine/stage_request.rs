@@ -17,3 +17,97 @@ impl ModelStage {
         }
     }
 }
+
+/// Location of the skill schemas inside the fixed part of a lead request.
+pub struct LeadLayout {
+    /// Number of fixed schemas following the skills.
+    pub after: usize,
+    /// Number of consecutive skill schemas.
+    pub skills: usize,
+    /// Whether the close control is already disclosed.
+    pub eager: bool,
+}
+
+impl LeadLayout {
+    /// Keep the initial spawn controls before the skills, with other dynamic tools after them.
+    pub fn merge<T, E>(
+        self,
+        mut fixed: Vec<T>,
+        dynamic: Vec<T>,
+        mut name: impl FnMut(&T) -> Result<Option<String>, E>,
+    ) -> Result<Vec<T>, E> {
+        let mut leading = 0;
+        for tool in &dynamic {
+            match name(tool)?.as_deref() {
+                Some("spawn_agent" | "spawn_agents") => leading += 1,
+                Some("close_agent") if self.eager || leading == 0 => leading += 1,
+                _ => break,
+            }
+        }
+        let tail = fixed.len().saturating_sub(self.after);
+        let start = tail.saturating_sub(self.skills);
+        let mut tools = dynamic.into_iter();
+        let controls = tools.by_ref().take(leading).collect::<Vec<_>>();
+        fixed.splice(tail..tail, tools);
+        fixed.splice(start..start, controls);
+        Ok(fixed)
+    }
+}
+
+/// How a turn obtains tool registrations and accounts for program schemas.
+pub struct CatalogPlan {
+    /// Resolve the current catalog before building a request.
+    pub capture: bool,
+    /// Reuse the existing program widths when the pinned catalog is unchanged.
+    pub measure_pinned: bool,
+    /// Recheck the selected catalog when the next model step starts.
+    pub refresh: bool,
+}
+
+impl CatalogPlan {
+    /// Select the least work that preserves disclosure and source updates.
+    pub fn new(programs: bool, pinned: bool, table: impl FnOnce() -> bool, source: impl FnOnce() -> bool) -> Self {
+        let capture = programs || (!table() && source());
+        Self {
+            capture,
+            measure_pinned: programs && pinned,
+            refresh: capture || pinned,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CatalogPlan, LeadLayout};
+
+    #[test]
+    fn disclosure_stops_at_the_first_regular_tool() -> Result<(), String> {
+        for eager in [false, true] {
+            let layout = LeadLayout {
+                after: 1,
+                skills: 1,
+                eager,
+            };
+            let dynamic = vec!["spawn_agent", "close_agent", "read", "never"];
+            let schemas = layout.merge(vec!["base", "skill", "tail"], dynamic, |name| match *name {
+                "never" => Err("unnecessary name read".to_owned()),
+                other => Ok(Some(other.to_owned())),
+            })?;
+            let (first, second) = if eager {
+                ("close_agent", "skill")
+            } else {
+                ("skill", "close_agent")
+            };
+            assert_eq!(schemas, ["base", "spawn_agent", first, second, "read", "never", "tail"]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn catalog_capture_distinguishes_static_and_dynamic() {
+        assert!(!CatalogPlan::new(false, false, || true, || true).refresh);
+        assert!(CatalogPlan::new(false, false, || false, || true).capture);
+        assert!(CatalogPlan::new(true, true, || true, || false).measure_pinned);
+        assert!(CatalogPlan::new(false, true, || true, || false).refresh);
+    }
+}

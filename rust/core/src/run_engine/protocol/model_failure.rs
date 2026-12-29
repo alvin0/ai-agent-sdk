@@ -193,9 +193,6 @@ impl ModelFailure {
 impl ModelFailure {
     pub(in crate::run_engine) fn to_error(&self) -> crate::run_engine::agent::Error {
         use crate::run_engine::agent::Error;
-        if self.code == Self::OVER_LEDGER {
-            return Error::limit(&self.code, &self.message);
-        }
         Error::Model {
             code: self.code.clone(),
             message: self.message.clone(),

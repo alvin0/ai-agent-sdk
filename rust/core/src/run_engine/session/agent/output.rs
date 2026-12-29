@@ -84,7 +84,10 @@ impl EndReason {
         }
     }
 
-    fn from_engine(reason: &Reason) -> Result<Self, Error> {
+    fn from_engine(reason: &Reason, fault: Option<&response::TerminalFault<'_>>) -> Result<Self, Error> {
+        if let Some(fault) = fault {
+            return Err(fault.error());
+        }
         match reason {
             Reason::Completed => Ok(Self::Completed),
             Reason::MaxTokens => Ok(Self::MaxTokens),
@@ -101,10 +104,10 @@ impl EndReason {
             Reason::Aborted => Err(Error::Cancelled {
                 reason: "aborted".into(),
             }),
-            Reason::HistoryLimit { message } => Err(Error::limit("HISTORY_LIMIT", message)),
-            Reason::EventBufferOverflow => Err(Error::limit("LEDGER_LIMIT_EXCEEDED", "event buffer exceeded")),
             Reason::Error { failure } => Err(failure.to_error()),
-            Reason::HostFailure { .. } => Err(Error::host("host failed during the run")),
+            Reason::HistoryLimit { .. } | Reason::EventBufferOverflow | Reason::HostFailure { .. } => {
+                Err(Error::host("missing terminal diagnosis"))
+            }
         }
     }
 }
@@ -161,7 +164,10 @@ pub struct End {
 }
 
 impl End {
-    pub(in crate::run_engine::session) fn capture(response: response::Response<'_>) -> Self {
+    pub(in crate::run_engine::session) fn capture(
+        response: response::Response<'_>,
+        fault: Option<&response::TerminalFault<'_>>,
+    ) -> Self {
         let outcome = response.outcome.turn.facts;
         let report = response.report;
         let report = Arc::new(Report {
@@ -174,7 +180,7 @@ impl End {
             tool_calls: outcome.tool_calls,
             usage: Usage::from(&outcome.evidence.reported),
         });
-        let result = EndReason::from_engine(&outcome.reason).map(|reason| Response {
+        let result = EndReason::from_engine(&outcome.reason, fault).map(|reason| Response {
             text: outcome.text.to_string(),
             reason,
             steps: report.steps,

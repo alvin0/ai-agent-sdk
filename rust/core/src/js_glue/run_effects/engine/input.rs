@@ -45,27 +45,21 @@ impl<J: Js> Run<J> {
     fn lead_schemas(&self, fixed: J::Value, tools: J::Value, layout: &J::Value) -> JsResult<J> {
         let j = self.js;
         let [after, skills, eager] = j.read_slots(layout, ["after", "skills", "eager"])?;
-        let mut fixed = j.elements(&fixed)?;
+        let fixed = j.elements(&fixed)?;
         let tools = j.elements(&tools)?;
-        let mut split = 0;
-        for tool in &tools {
-            match j.text(&j.get_static(tool, "name")?).as_deref() {
-                Some("spawn_agent" | "spawn_agents") => split += 1,
-                Some("close_agent") if j.truthy(&eager) || split == 0 => split += 1,
-                _ => break,
-            }
-        }
         let count = |v| {
             j.numeric(v)
                 .and_then(|n| n.to_string().parse::<usize>().ok())
                 .unwrap_or_default()
         };
-        let tail = fixed.len().saturating_sub(count(&after));
-        let start = tail.saturating_sub(count(&skills));
-        let mut first = tools.into_iter();
-        let leading = first.by_ref().take(split).collect::<Vec<_>>();
-        fixed.splice(tail..tail, first);
-        fixed.splice(start..start, leading);
+        let layout = crate::run_engine::stage_request::LeadLayout {
+            after: count(&after),
+            skills: count(&skills),
+            eager: j.truthy(&eager),
+        };
+        let fixed = layout.merge(fixed, tools, |tool| {
+            j.get_static(tool, "name").map(|name| j.text(&name))
+        })?;
         j.array(&fixed)
     }
     fn stage_input(&self, input: J::Value, stage: Option<&str>) -> JsResult<J> {

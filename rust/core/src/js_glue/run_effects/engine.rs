@@ -2,7 +2,7 @@
 //! Bound functions retain their receiver through JS so cycles stay traceable.
 //! No callback captures a native strong reference to the state it serves.
 use super::{Js, JsResult, TEARDOWN_MS};
-use crate::run_engine::host_plan::{EffectProfile, effect_entry, model_entry};
+use crate::run_engine::host_plan::{EffectProfile, effect_entry};
 use std::cell::OnceCell;
 // Private callbacks with up to two arguments share one carrier function
 // per method. Only the JS bind retains this run, so abandoned cycles stay
@@ -180,18 +180,6 @@ impl<J: Js> Run<J> {
 fn progress<J: Js>(j: J, p: &EffectProfile) -> J::Value {
     p.progress
         .map_or_else(|| j.boolean(false), |value| j.number(f64::from(value)))
-}
-fn route<J: Js>(j: J, [direct, adapter, transport]: [bool; 3], context: &J::Value) -> JsResult<J, u32> {
-    let mut bits = u32::from(direct) | u32::from(adapter) << 1 | u32::from(transport) << 2;
-    for (key, flag) in [("observation", 8), ("scope", 16)] {
-        if model_entry(bits) & 2 == 0 {
-            break;
-        }
-        if j.truthy(&j.opt_get_static(context, key)?) {
-            bits |= flag
-        }
-    }
-    Ok(model_entry(bits))
 }
 /// What can add tools or context to a turn after its start.
 pub(in crate::js_glue) fn sources<J: Js>(

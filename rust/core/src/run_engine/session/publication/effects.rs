@@ -1,3 +1,4 @@
+pub(super) use crate::run_engine::host_plan::Plan;
 use crate::run_engine::{AgentRun, Effect, EffectId, Event, ModelStage, TerminalHook, session_stream::Surface};
 use serde::{Serialize, Serializer};
 
@@ -299,20 +300,6 @@ impl Serialize for Effects<'_> {
             .serialize(serializer)
         }
     }
-}
-
-/// These are properties of the issued batch, independent of the identities
-/// of the JS functions. In particular the commit receipt survives abort.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum Plan {
-    Commit,
-    Cleanup,
-    /// The abort came first, and the callback still hears about it.
-    Late,
-    Adapter,
-    Transport,
-    AdapterOrTransport,
 }
 
 impl Plan {

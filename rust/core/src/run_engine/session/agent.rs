@@ -3,6 +3,7 @@
 mod chunk;
 mod definition;
 mod error;
+pub(crate) mod options;
 mod output;
 mod ports;
 mod tools;

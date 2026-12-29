@@ -1,5 +1,6 @@
 //! Attach an adapter, transport or registry stream and start the first pull.
-use super::{Args, Js, JsResult, Run, route};
+use super::{Args, Js, JsResult, Run};
+use crate::run_engine::host_plan::{ModelRoute, Plan};
 
 // Only the attached stream escapes dispatch. Retain the opening handles on
 // the Rust stack, including the initial identity consumed by either route.
@@ -25,10 +26,14 @@ impl<J: Js> Run<J> {
         if !j.is_undefined(&self.direct("usagePolicy")?) {
             self.put("lastRequest", &call)?;
         }
-        let port = j.text(&plan);
+        let port = j.text(&plan).and_then(|name| {
+            use serde::{Deserialize, de::value};
+            Plan::deserialize(value::StrDeserializer::<value::Error>::new(&name)).ok()
+        });
         // The registry has to refuse a request without the name of a model.
         let named = j.truthy(&j.get_static(&input, "model")?);
-        let adapter = if named && matches!(port.as_deref(), Some("adapter" | "adapterOrTransport")) {
+        let [lookup, fallback] = Plan::sources(port, named);
+        let adapter = if lookup {
             self.host(
                 "runEngineAdapter",
                 &[self.get("registry")?, j.get_static(&input, "provider")?],
@@ -36,17 +41,12 @@ impl<J: Js> Run<J> {
         } else {
             j.undefined()
         };
-        let bits = route(
-            j,
-            [
-                !j.is_undefined(&self.parent("direct")?),
-                j.truthy(&adapter),
-                matches!(port.as_deref(), Some("transport" | "adapterOrTransport")),
-            ],
-            &self.get("context")?,
-        )?;
+        let direct = !j.is_undefined(&self.parent("direct")?);
+        let choices = [direct, j.truthy(&adapter), fallback];
+        let context = self.get("context")?;
+        let route = ModelRoute::select(choices, || self.observed_context(&context))?;
         let initial = self.take("first")?;
-        let transport = if bits & 2 != 0 {
+        let transport = if route == ModelRoute::Transport {
             self.host(
                 "transportRegistration",
                 &[self.get("registry")?, j.get_static(&input, "provider")?],
@@ -61,7 +61,7 @@ impl<J: Js> Run<J> {
             request: input,
             call,
         };
-        if bits & 1 == 0 && !j.truthy(&transport) {
+        if route.resolve(|| j.truthy(&transport)) == ModelRoute::Registry {
             if let Err(e) = self.registry_stream(&opening) {
                 j.call_static(&opening.scope, "dispose", &[])?;
                 return Err(e);
@@ -74,6 +74,10 @@ impl<J: Js> Run<J> {
             }
         }
         self.call("pull", &[id, ms])
+    }
+    fn observed_context(&self, context: &J::Value) -> JsResult<J, bool> {
+        let j = self.js;
+        Ok(j.truthy(&j.opt_get_static(context, "observation")?) || j.truthy(&j.opt_get_static(context, "scope")?))
     }
     pub(super) fn direct_timing(&self, initial: J::Value) -> JsResult<J> {
         let j = self.js;

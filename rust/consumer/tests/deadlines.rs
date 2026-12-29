@@ -17,7 +17,7 @@ fn helper() -> ai_agent_sdk::AgentBuilder {
     Agent::builder("helper").model("mock", "m-1").instructions("Be short.")
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn run_deadline_interrupts_pending_model() -> Test {
     let mut session = helper()
         .build()?
@@ -34,7 +34,7 @@ async fn run_deadline_interrupts_pending_model() -> Test {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn idle_deadline_after_a_chunk() -> Test {
     let mut session = helper()
         .build()?

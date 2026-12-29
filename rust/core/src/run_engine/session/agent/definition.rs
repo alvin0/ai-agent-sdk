@@ -164,16 +164,8 @@ impl Definition {
     pub fn resolve(&self, limits: Limits, memory: Option<bool>) -> Result<Self, Error> {
         limits.check()?;
         Ok(Self {
-            memory: memory.or(self.memory),
-            limits: Limits {
-                steps: limits.steps.or(self.limits.steps),
-                parallel: limits.parallel.or(self.limits.parallel),
-                tool_calls: limits.tool_calls.or(self.limits.tool_calls),
-                total_tokens: limits.total_tokens.or(self.limits.total_tokens),
-                model_timeout: limits.model_timeout.or(self.limits.model_timeout),
-                model_idle: limits.model_idle.or(self.limits.model_idle),
-                timeout: limits.timeout.or(self.limits.timeout),
-            },
+            memory: super::options::MemorySelection::select(memory).enabled(self.memory),
+            limits: limits.resolve(self.limits),
             ..self.clone()
         })
     }

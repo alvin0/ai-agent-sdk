@@ -97,3 +97,31 @@ impl ContentBlock {
         })
     }
 }
+
+impl Role<'_> {
+    /// Stable role name for logs, including an unrecognized provider role.
+    pub const fn kind(&self) -> &str {
+        match self {
+            Self::System => "system",
+            Self::User => "user",
+            Self::Assistant => "assistant",
+            Self::Tool => "tool",
+            Self::Other(role) => role,
+        }
+    }
+}
+
+impl Content<'_> {
+    /// Stable block name for logs, including an extension's original name.
+    pub fn kind(&self) -> &str {
+        match self {
+            Self::Text(_) => "text",
+            Self::Reasoning(_) => "reasoning",
+            Self::Image(_) => "image",
+            Self::Document(_) => "document",
+            Self::ToolCall { .. } => "tool-call",
+            Self::ToolResult { .. } => "tool-result",
+            Self::Other(block) => &block.kind,
+        }
+    }
+}

@@ -1,4 +1,5 @@
 use crate::js_glue::{Js, JsResult, callback::bind_callback, session::freeze};
+use crate::run_engine::agent::options::{MemorySelection, WorkLimit};
 
 pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     Configuration {
@@ -39,7 +40,7 @@ impl<J: Js> Configuration<J> {
         let (sources, ids) = self.sources(&options)?;
         let limits = js.get(&options, "runtimeLimits")?;
         let rest = js.object()?;
-        js.copy_except(&rest, &limits, &["maxSteps", "maxToolCalls"])?;
+        js.copy_except(&rest, &limits, &WorkLimit::ORDER.map(option_key))?;
         let selected = select(js, &legacy, &limits)?;
         let shared = self.shared(&options, ids)?;
         self.apply_limits(&shared, (&options, &rest), team)?;
@@ -55,12 +56,12 @@ impl<J: Js> Configuration<J> {
     fn memory(&self, options: &J::Value, snapshot: &J::Value) -> JsResult<J> {
         let js = self.js;
         let memory = js.get(options, "memory")?;
-        let memory = if js.equal(&memory, &js.boolean(false)) {
-            js.undefined()
-        } else if js.nullish(&memory) {
-            js.get(&self.definition, "memory")?
-        } else {
-            memory
+        let enabled = !js.equal(&memory, &js.boolean(false));
+        let setting = (!js.nullish(&memory)).then_some(enabled);
+        let memory = match MemorySelection::select(setting) {
+            MemorySelection::Disabled => js.undefined(),
+            MemorySelection::Definition => js.get(&self.definition, "memory")?,
+            MemorySelection::Session => memory,
         };
         if !js.is_undefined(snapshot) {
             hook(
@@ -271,18 +272,37 @@ impl<J: Js> Configuration<J> {
     }
 }
 
+fn option_key(limit: WorkLimit) -> &'static str {
+    match limit {
+        WorkLimit::Steps => "maxSteps",
+        WorkLimit::ToolCalls => "maxToolCalls",
+    }
+}
+
 fn select<J: Js>(js: J, legacy: &J::Value, limits: &J::Value) -> JsResult<J> {
-    if js.is_undefined(&js.opt_get(limits, "maxSteps")?) && js.is_undefined(&js.opt_get(limits, "maxToolCalls")?) {
-        return Ok(legacy.clone());
+    // The first present override selects a derived agent. Its getters are read again in order.
+    for limit in WorkLimit::ORDER {
+        if !js.is_undefined(&js.opt_get(limits, option_key(limit))?) {
+            let overrides = work_overrides(js, limits)?;
+            return js.call(legacy, "with", &[overrides]);
+        }
     }
+    Ok(legacy.clone())
+}
+
+fn work_overrides<J: Js>(js: J, limits: &J::Value) -> JsResult<J> {
     let overrides = js.object()?;
-    if !js.is_undefined(&js.get(limits, "maxSteps")?) {
-        js.define(&overrides, "maxTurns", &js.get(limits, "maxSteps")?)?;
+    for limit in WorkLimit::ORDER {
+        let key = option_key(limit);
+        if !js.is_undefined(&js.get(limits, key)?) {
+            let field = match limit {
+                WorkLimit::Steps => "maxTurns",
+                WorkLimit::ToolCalls => "maxToolCalls",
+            };
+            js.define(&overrides, field, &js.get(limits, key)?)?;
+        }
     }
-    if !js.is_undefined(&js.get(limits, "maxToolCalls")?) {
-        js.define(&overrides, "maxToolCalls", &js.get(limits, "maxToolCalls")?)?;
-    }
-    js.call(legacy, "with", &[overrides])
+    Ok(overrides)
 }
 
 pub(super) fn assert_identity<J: Js>(
