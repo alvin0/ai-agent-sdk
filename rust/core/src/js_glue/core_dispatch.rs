@@ -3,9 +3,9 @@ use super::{
     compaction_summary, compaction_windows, compactor, composition, context_estimator, context_observations,
     context_optimizer, core_leaf, definition_host, event_buffer, failover, history_host, history_journal,
     history_metadata, history_validation, hook_adapters, host_effects, identity, image_host, internal, ledger,
-    ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, observation_port,
-    registry_plugin, registry_prepared, registry_routes, retry_adapter, runtime_selection, session, session_seal,
-    skill_catalog, skill_catalog_discovery, skill_catalog_entries, skill_definition, skill_provider_definition,
+    ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, registry_plugin,
+    registry_prepared, registry_routes, retry_adapter, runtime_selection, session, session_seal, skill_catalog,
+    skill_catalog_discovery, skill_catalog_entries, skill_definition, skill_provider_definition,
     skill_provider_snapshot, skill_revision, skill_tools, surface_compaction, terminal, tool_pairing,
 };
 
@@ -64,7 +64,6 @@ fn general<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
         "ledgerUsage" => ledger_usage::dispatch,
         "terminalAccounting" => terminal::dispatch,
         "identityConflict" => return identity::conflict(js, &js.get_static(&args, "0")?),
-        "observationPort" => observation_port::dispatch,
         _ => return family_glue(js, method, &args),
     };
     dispatch(js, &args)
@@ -145,7 +144,6 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "idleTimer" => super::idle_timer::create,
         "projectBlockKinds" => super::block_projection::project,
         "observationExporter" => super::observation_exporter::create,
-        "observationContext" => super::observation_context::dispatch,
         "observationProjection" => super::observation_projection::project,
         "newBusLogger" => bus_logger::create,
         "newBlockAssembler" => assembler::create,

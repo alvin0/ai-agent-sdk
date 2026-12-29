@@ -6,7 +6,7 @@ import type { ObservationResource } from '../../observation/event.ts'
 import { type ObservationPort, createCoreSpan, NOOP_OBSERVATION_PORT } from '../../observation/port.ts'
 import { isInactiveObservationPort, captureEmbeddingEvent } from './observation-capability.ts'
 import { hostBatch } from '../../internal/rust-host/host-batch.ts'
-import { snapshotPlain } from '../../internal/rust-host/plain.ts'
+import { snapshotObservationSpan } from '../../observation/port.ts'
 import { deepFreeze } from '../../primitives/freeze.ts'
 import { SDK_VERSION } from '../../primitives/version.ts'
 import { safeEmbeddingFailure } from './observation-channel.ts'
@@ -27,7 +27,7 @@ const anonymous: ObservationResource = Object.freeze({
   'sdkVersion': SDK_VERSION,
   'runtime': 'unknown',
 })
-const hooks = { anonymous, sampleSpan, sampleEvent, createObservationRunScope, createOperationId, createCoreSpan, NOOP_OBSERVATION_PORT, isInactiveObservationPort, hostBatch, snapshotPlain, deepFreeze, safeEmbeddingFailure }
+const hooks = { anonymous, sampleSpan, sampleEvent, createObservationRunScope, createOperationId, createCoreSpan, NOOP_OBSERVATION_PORT, isInactiveObservationPort, hostBatch, snapshotObservationSpan, deepFreeze, safeEmbeddingFailure }
 export function observeEmbeddingCall(facts: EmbeddingCallObservationFacts, dependencies: EmbeddingObservationDependencies, state: ReturnType<typeof embeddingState> = embeddingState()): EmbeddingCallObservation {
   return bindObservation(facts, dependencies, state, hooks)
 }

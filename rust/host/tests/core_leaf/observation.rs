@@ -21,15 +21,12 @@ fn observation_leaf_recordings() -> TestResult {
         let input = field(&case, "input");
         let input_type = if input.is_string() { "string" } else { "object" };
         let actual = if field(&case, "operation") == "spanSnapshot" {
-            observation::dispatch("spanSnapshot", &Value::Null, &mut |kind, key| {
-                Ok(match kind {
-                    "hasCorrelation" => json!(field(input, "correlation").is_object()),
-                    "field" => field(field(input, "correlation"), text(&key)).clone(),
-                    "traceparent" => field(input, "traceparent").clone(),
-                    "hasEnd" => json!(field(input, "endMissing") != &Value::Bool(true)),
-                    _ => return Err(Fault::invalid(kind)),
-                })
-            })?
+            let packet = json!({
+                "correlation":field(input, "correlation"),
+                "traceparent":field(input, "traceparent"),
+                "hasEnd":field(input, "endMissing") != &Value::Bool(true),
+            });
+            observation::dispatch("spanPacket", &packet, &mut |kind, _| Err(Fault::invalid(kind)))?
         } else {
             observation::dispatch("safeErrorFromHost", &json!({ "source": 0 }), &mut |kind, key| {
                 Ok(match kind {

@@ -1,6 +1,6 @@
 use super::super::{Module, named};
 
-use super::super::{Parameter, Type, quote};
+use super::super::{Parameter, Type};
 use super::forward::Slot;
 
 pub(super) enum FrozenField {
@@ -15,11 +15,6 @@ pub(super) enum FrozenField {
 
 pub(super) enum FrozenBody {
     Constant(Slot),
-    Glue {
-        accessor: &'static str,
-        family: &'static str,
-        slots: Vec<Slot>,
-    },
 }
 
 pub(super) fn frozen(module: &mut Module, name: &str, ty: &str, entries: Vec<FrozenField>) {
@@ -40,15 +35,6 @@ pub(super) fn frozen(module: &mut Module, name: &str, ty: &str, entries: Vec<Fro
                     .map_or_else(|| " => ".to_owned(), |ty| format!(": {ty} => "));
                 let value = match body {
                     FrozenBody::Constant(slot) => slot.render(),
-                    FrozenBody::Glue {
-                        accessor,
-                        family,
-                        slots,
-                    } => {
-                        let args = slots.into_iter().map(Slot::render).collect::<Vec<_>>().join(", ");
-                        let call = format!("{accessor}().coreJsGlue({}, [{args}])", quote(family));
-                        result.map_or_else(|| call.clone(), |ty| format!("{call} as {ty}"))
-                    }
                 };
                 module.line(&format!("  {name}: ({params}){arrow}{value},"));
             }

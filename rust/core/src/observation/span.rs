@@ -1,56 +1,31 @@
-use super::validation::{OPTIONAL_CORRELATION, valid_id};
-use crate::io::bridge::sync_policy::{Fault, Host};
-use serde_json::{Map, Value, json};
+use super::validation::{OPTIONAL_CORRELATION, traceparent_matches, valid_id};
+use serde_json::{Value, json};
 
-pub(super) fn snapshot(host: &mut Host<'_>) -> Result<Value, Fault> {
-    if host("hasCorrelation", Value::Null)? != Value::Bool(true) {
-        return Ok(Value::Null);
-    }
-    let trace = read(host, "traceId")?;
-    let span = read(host, "spanId")?;
-    let parent = read(host, "parentSpanId")?;
-    let run = read(host, "runId")?;
-    if !valid_id(&trace, 32) || !valid_id(&span, 16) || !(parent.is_null() || valid_id(&parent, 16)) || !nonempty(&run)
-    {
-        return Ok(Value::Null);
-    }
-    let mut correlation = Map::from_iter([
-        ("traceId".into(), trace.clone()),
-        ("spanId".into(), span.clone()),
-        ("parentSpanId".into(), parent),
-        ("runId".into(), run),
-    ]);
-    for field in OPTIONAL_CORRELATION {
-        let value = read(host, field)?;
-        if value.is_null() {
-            continue;
-        }
-        if !nonempty(&value) {
-            return Ok(Value::Null);
-        }
-        correlation.insert(field.into(), value);
-    }
-    let header = host("traceparent", Value::Null)?;
-    let has_end = host("hasEnd", Value::Null)?;
-    if has_end != Value::Bool(true) || !super::validation::traceparent_matches(&json!([header, trace, span])) {
-        return Ok(Value::Null);
-    }
-    Ok(json!({ "correlation": correlation, "traceparent": header }))
+pub(super) fn identity(fields: &Value) -> bool {
+    let Some(parent) = fields.get("parentSpanId") else {
+        return false;
+    };
+    fields.get("traceId").is_some_and(|id| valid_id(id, 32))
+        && fields.get("spanId").is_some_and(|id| valid_id(id, 16))
+        && (parent.is_null() || valid_id(parent, 16))
+        && fields.get("runId").is_some_and(nonempty)
 }
 
-pub(super) fn correlation(host: &mut Host<'_>) -> Result<Value, Fault> {
-    let mut trace = host("parentTraceId", Value::Null)?;
-    if trace.is_null() {
-        trace = host("newTraceId", Value::Null)?;
+pub(super) fn packet(input: &Value) -> Option<Value> {
+    let fields = input.get("correlation")?;
+    if !identity(fields) || input.get("hasEnd")? != true {
+        return None;
     }
-    let span = host("newSpanId", Value::Null)?;
-    let parent = host("parentSpanId", Value::Null)?;
-    let run = host("runId", Value::Null)?;
-    Ok(json!({ "traceId": trace, "spanId": span, "parentSpanId": parent, "runId": run }))
-}
-
-fn read(host: &mut Host<'_>, field: &str) -> Result<Value, Fault> {
-    host("field", json!(field))
+    let header = input.get("traceparent")?;
+    if !traceparent_matches(&json!([header, fields.get("traceId")?, fields.get("spanId")?])) {
+        return None;
+    }
+    for key in OPTIONAL_CORRELATION {
+        if fields.get(key).is_some_and(|value| !nonempty(value)) {
+            return None;
+        }
+    }
+    Some(json!({"correlation": fields, "traceparent": header}))
 }
 
 fn nonempty(value: &Value) -> bool {

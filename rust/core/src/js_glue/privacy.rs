@@ -6,87 +6,27 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.text(&js.get(args, "0")?).unwrap_or_default();
     let source = js.get(args, "1")?;
     let options = js.get(args, "2")?;
-    let state = js.get(args, "3")?;
-    match action.as_str() {
-        "usesDefaultSerializer" => Ok(js.boolean(default_serializer(js, &state)?)),
-        "stableDelivery" => {
-            let stable = js.get_static(&state, "stable")?;
-            let content = js.call_static(&stable, "get", &[source])?;
-            Ok(js.boolean(js.equal(&content, &options) && default_serializer(js, &state)?))
-        }
-        "serializedBytes" => effect::decode(js, &json!(bytes(js, source)?)),
-        "sanitizeData" | "sanitizeEvent" | "sanitizeDeliveryEvent" => {
-            let content = js.get_static(&options, "content")?;
-            let redactors = js.get_static(&options, "redactors")?;
-            let mut sanitizer = Sanitizer {
-                js,
-                options,
-                redactors,
-                error_record: js.get(args, "4")?,
-                handles: Handles::new(js)?,
-                path: js.array(&[])?,
-            };
-            let facts = json!({
-                "source": sanitizer.handles.put(source)?,
-                "content": effect::encode(js, content.clone())?,
-                "redactors": effect::encode(js, js.get_static(&sanitizer.redactors, "length")?)?,
-            });
-            let result = effect::observation(js, &action, &facts, |kind, value| sanitizer.effect(kind, &value))?;
-            let output = effect::decode(js, &result)?;
-            if action == "sanitizeData" {
-                return deep_freeze(js, output, false);
-            }
-            if action == "sanitizeDeliveryEvent" {
-                let event = freeze_event(js, js.get_static(&output, "event")?)?;
-                if js.truthy(&js.get_static(&output, "stable")?) {
-                    js.call_static(&js.get_static(&state, "stable")?, "set", &[event.clone(), content])?;
-                }
-                return Ok(event);
-            }
-            freeze_event(js, output)
-        }
-        _ => Err(js.error("TypeError", "Unknown observation privacy operation")),
-    }
+    let content = js.get(args, "3")?;
+    let mut sanitizer = Sanitizer {
+        js,
+        options,
+        redactors: js.get(args, "5")?,
+        error_record: js.get(args, "4")?,
+        handles: Handles::new(js)?,
+        path: js.array(&[])?,
+    };
+    let facts = json!({
+        "source": sanitizer.handles.put(source)?,
+        "content": effect::encode(js, content)?,
+        "redactors": effect::encode(js, js.get(args, "6")?)?,
+    });
+    let result = effect::observation(js, &action, &facts, |kind, value| sanitizer.effect(kind, &value))?;
+    effect::decode(js, &result)
 }
 
 fn bytes<J: Js>(js: J, source: J::Value) -> JsResult<J, usize> {
     let value = js.call_static(&js.global_value("JSON")?, "stringify", &[source])?;
     Ok(js.text(&value).map_or(0, |text| text.len()))
-}
-
-fn default_serializer<J: Js>(js: J, state: &J::Value) -> JsResult<J, bool> {
-    let stringify = js.get_static(&js.global_value("JSON")?, "stringify")?;
-    if !js.equal(&stringify, &js.get_static(state, "stringify")?) {
-        return Ok(false);
-    }
-    for constructor in ["Object", "Array"] {
-        if js.has(&js.get_static(&js.global_value(constructor)?, "prototype")?, "toJSON")? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-fn freeze_event<J: Js>(js: J, event: J::Value) -> JsResult<J> {
-    deep_freeze(js, js.get_static(&event, "correlation")?, true)?;
-    deep_freeze(js, js.get_static(&event, "data")?, false)?;
-    effect::freeze(js, js.get_static(&event, "resource")?)?;
-    effect::freeze(js, event)
-}
-
-fn deep_freeze<J: Js>(js: J, value: J::Value, null_prototype: bool) -> JsResult<J> {
-    if js.type_of(&value) != Type::Object {
-        return Ok(value);
-    }
-    let object = js.global_value("Object")?;
-    if null_prototype && !js.is_array(&value)? {
-        js.call_static(&object, "setPrototypeOf", &[value.clone(), js.null()])?;
-    }
-    let children = js.call_static(&object, "values", std::slice::from_ref(&value))?;
-    for child in js.elements(&children)? {
-        deep_freeze(js, child, null_prototype)?;
-    }
-    effect::freeze(js, value)
 }
 
 struct Sanitizer<J: Js> {

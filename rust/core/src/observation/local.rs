@@ -117,6 +117,16 @@ pub(crate) fn bytes(value: &Value) -> usize {
     crate::run_engine::encoded_bytes(&js_json_utf16::decode_with(value.to_string(), true))
 }
 
+// A miss leaves the original host value untouched. For example, extended-year
+// timestamps require the caller's Date implementation.
+pub(super) fn packet(input: &Value) -> Option<Value> {
+    let operation = input.get("operation")?.as_str()?;
+    let source = input.get("source")?;
+    let content = input.get("content")?.as_str()?;
+    let value = sanitize(source, content, operation).ok()?;
+    Some(json!({"value":value}))
+}
+
 pub(crate) fn sanitize(event: &Value, content: &str, operation: &str) -> Result<Value, Fault> {
     let mut tree = Tree(vec![Some(event)]);
     super::privacy::sanitize(operation, &json!({"content":content,"source":0}), &mut |op, input| {

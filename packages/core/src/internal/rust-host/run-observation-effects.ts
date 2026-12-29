@@ -1,8 +1,8 @@
 import { attemptStart, attemptEnd, attemptReport, retryEvent } from "../../runtime/model-call-attempts.ts"
-import { validateCaptureReceipt, createCoreSpan, disabledDeliverySummary, NOOP_OBSERVATION_PORT,
+import { snapshotObservationSpan, validateCaptureReceipt, createCoreSpan, disabledDeliverySummary,
+  NOOP_OBSERVATION_PORT,
   type CaptureReceipt, type DeliveryMode, type ObservationDeliverySummary } from "../../observation/port.ts"
 import type { DeliveryTracker } from "../../agent/accounting/ledger-support.ts"
-import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { AgentSdkError } from "../../errors/agent-sdk-error.ts"
 import { createOperationId } from "../../observation/context.ts"
 import type { ProviderAttemptHandle, EndProviderAttemptInput } from "../../observation/report.ts"
@@ -312,13 +312,11 @@ export function deliverySummary(port: ObservationPort, mode: DeliveryMode, track
   return lastFailure === undefined ? summary : { ...summary, lastFailure }
 }
 
-const spanHooks = { deepFreeze }
 export function openContainedSpan(port: ObservationPort, input: Parameters<ObservationPort["openSpan"]>[0],
   { tracker, mismatch }: Plan) {
   try {
     const raw = port.openSpan(input)
-    const span = requireRustRuntime().coreJsGlue("observationPort", ["spanSnapshot", spanHooks, raw]) as
-      ObservationSpan | undefined
+    const span = snapshotObservationSpan(raw)
     if (span && span.correlation.runId === input.runId
       && span.correlation.modelCallId === input.correlation?.modelCallId) {
       let ended = false

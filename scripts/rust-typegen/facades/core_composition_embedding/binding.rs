@@ -163,7 +163,7 @@ pub(in crate::facades) fn emit_composition_embedding_observation_host(module: &m
             "NOOP_OBSERVATION_PORT",
             "isInactiveObservationPort",
             "hostBatch",
-            "snapshotPlain",
+            "snapshotObservationSpan",
             "deepFreeze",
             "safeEmbeddingFailure",
         ],
@@ -203,8 +203,8 @@ fn observation_imports(module: &mut Module) {
     link(
         module,
         false,
-        &[Val("snapshotPlain")],
-        "../../internal/rust-host/plain.ts",
+        &[Val("snapshotObservationSpan")],
+        "../../observation/port.ts",
     );
     link(module, false, &[Val("deepFreeze")], "../../primitives/freeze.ts");
     link(module, false, &[Val("SDK_VERSION")], "../../primitives/version.ts");

@@ -3,7 +3,7 @@
 import type { JsonObject } from '../primitives/index.ts'
 import { utf16StringFromWords, utf16Units } from '../primitives/utf16.ts'
 import { requireObservationRuntime } from '../internal/rust-host/observation.ts'
-import { safeErrorRecord, type ObservationEvent } from './event.ts'
+import type { ObservationEvent } from './event.ts'
 import type { ContentRedactor, ObservationContentPolicy } from './telemetry-types.ts'
 export { isSecretKey } from './privacy-keys.ts'
 export const MAX_EVENT_BYTES = 65536
@@ -20,23 +20,24 @@ export function redactInlineSecrets(value: string): string {
   return result.length === 0 ? value : utf16StringFromWords(result)
 }
 const state = { stable: new WeakMap<ObservationEvent, 'none' | 'metadata'>(), stringify: JSON.stringify }
+import { privacy } from './privacy-host.ts'
 export function sanitizeObservationData(value: unknown, options: PrivacyOptions): JsonObject {
-  return requireObservationRuntime().coreJsGlue('observationPrivacy', ['sanitizeData', value, options, state, safeErrorRecord]) as JsonObject
+  return privacy('sanitizeData', value, options, state)
 }
 export function sanitizeObservationEvent(event: unknown, options: PrivacyOptions): ObservationEvent {
-  return requireObservationRuntime().coreJsGlue('observationPrivacy', ['sanitizeEvent', event, options, state, safeErrorRecord]) as ObservationEvent
+  return privacy('sanitizeEvent', event, options, state)
 }
 export function usesDefaultEventSerializer(): boolean {
-  return requireObservationRuntime().coreJsGlue('observationPrivacy', ['usesDefaultSerializer', undefined, undefined, state, safeErrorRecord]) as boolean
+  return privacy('usesDefaultSerializer', undefined, undefined, state)
 }
 export function sanitizeForDelivery(event: ObservationEvent, options: PrivacyOptions & {
   content: 'none' | 'metadata';
 }): ObservationEvent {
-  return requireObservationRuntime().coreJsGlue('observationPrivacy', ['sanitizeDeliveryEvent', event, options, state, safeErrorRecord]) as ObservationEvent
+  return privacy('sanitizeDeliveryEvent', event, options, state)
 }
 export function hasStableDeliveryPrivacy(event: ObservationEvent, content: 'none' | 'metadata'): boolean {
-  return requireObservationRuntime().coreJsGlue('observationPrivacy', ['stableDelivery', event, content, state, safeErrorRecord]) as boolean
+  return privacy('stableDelivery', event, content, state)
 }
 export function serializedEventBytes(event: ObservationEvent): number {
-  return requireObservationRuntime().coreJsGlue('observationPrivacy', ['serializedBytes', event, undefined, state, safeErrorRecord]) as number
+  return privacy('serializedBytes', event, undefined, state)
 }

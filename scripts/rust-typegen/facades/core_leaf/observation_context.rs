@@ -2,7 +2,7 @@ use super::super::{Binding::Value, Module, Parameter, Type, applied, link, named
 use super::forward::{
     Forward,
     Slot::{Ref, Text},
-    Target::Glue,
+    Target::Call,
     required,
 };
 use crate::render::literal;
@@ -11,8 +11,13 @@ pub(super) fn context(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
+        &[
+            Value("runScope"),
+            Value("checkedId"),
+            Value("header"),
+            Value("copyCorrelation"),
+        ],
+        "./context-host.ts",
     );
     link(
         module,
@@ -21,13 +26,12 @@ pub(super) fn context(module: &mut Module) {
         "../platform/adapter.ts",
     );
     crate::contracts::observation::context::emit(module);
-    let target = Glue("requireRustRuntime", "observationContext");
     Forward::new(
         "createObservationRunScope",
         vec![],
         named("ObservationRunScope"),
-        target,
-        vec![Text("scope"), Ref("systemMonotonicNow")],
+        Call("runScope"),
+        vec![Ref("systemMonotonicNow")],
     )
     .emit(module);
     for (name, ty, width) in [
@@ -35,14 +39,16 @@ pub(super) fn context(module: &mut Module) {
         ("createSpanId", "SpanId", 8),
         ("createOperationId", "string", 16),
     ] {
-        module.line(&format!("export function {name}(): {ty} {{ return systemRandomHex({width}) as {ty} }}"));
+        module.line(&format!(
+            "export function {name}(): {ty} {{ return systemRandomHex({width}) as {ty} }}"
+        ));
     }
     for (name, action, ty) in [("isTraceId", "traceId", "TraceId"), ("isSpanId", "spanId", "SpanId")] {
         let mut check = Forward::new(
             name,
             vec![required("value", "unknown")],
             named(ty),
-            target,
+            Call("checkedId"),
             vec![Text(action), Ref("value")],
         );
         check.predicate = Some("value");
@@ -59,16 +65,16 @@ pub(super) fn context(module: &mut Module) {
         "traceparent",
         vec![Parameter::required("context", context)],
         named("string"),
-        target,
-        vec![Text("traceparent"), Ref("context")],
+        Call("header"),
+        vec![Ref("context")],
     )
     .emit(module);
     Forward::new(
         "freezeCorrelation",
         vec![required("context", "CorrelationContext")],
         named("CorrelationContext"),
-        target,
-        vec![Text("freezeCorrelation"), Ref("context")],
+        Call("copyCorrelation"),
+        vec![Ref("context")],
     )
     .emit(module);
 }

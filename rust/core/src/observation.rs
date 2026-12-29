@@ -26,6 +26,7 @@ pub fn binding(
 
 pub fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     match operation {
+        "privacyPacket" => Ok(local::packet(input).unwrap_or_default()),
         "sanitizeData" | "sanitizeEvent" | "sanitizeDeliveryEvent" => privacy::sanitize(operation, input, host),
         "usageCoverage" | "billedWithoutUsage" => usage::dispatch(operation, input, host),
         "clockOrigin" | "wallTimestamp" | "randomId" => host(operation, input.clone()),
@@ -44,8 +45,8 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<V
         "secretKey" => Ok(json!(
             observation_key_flags(&normalize_observation_key(string(Some(input)))) & SECRET != 0
         )),
-        "spanSnapshot" => span::snapshot(host),
-        "coreCorrelation" => span::correlation(host),
+        "spanIdentity" => Ok(json!(span::identity(input))),
+        "spanPacket" => Ok(span::packet(input).unwrap_or_default()),
         "safeErrorFromHost" => error_host::record(input, host),
         "disabledDelivery" => Ok(json!({
             "mode": "operational", "requiredBoundary": "none", "reachedBoundary": "none",

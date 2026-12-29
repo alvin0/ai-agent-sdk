@@ -15,7 +15,7 @@ function proxyDetector() {
 }
 export const isProxy = proxyDetector()
 
-type Walk = { seen: Set<object>; json?: boolean; nested?: string | null | undefined }
+type Walk = { dictionaries?: boolean; seen: Set<object>; json?: boolean; nested?: string | null | undefined }
 const refused = Symbol()
 
 function plainScalar(value: unknown): boolean {
@@ -23,10 +23,11 @@ function plainScalar(value: unknown): boolean {
   return typeof value === 'string' || typeof value === 'boolean'
 }
 
-function plainPrototype(value: object, array: boolean, flat: boolean): boolean {
+function plainPrototype(value: object, array: boolean, flat: boolean, dictionaries?: boolean): boolean {
   if (array && flat) return false
   const prototype: unknown = Object.getPrototypeOf(value)
-  if (prototype !== (array ? Array.prototype : Object.prototype) && !(flat && prototype === null)) return false
+  const dictionary = (flat || dictionaries) && prototype === null
+  if (prototype !== (array ? Array.prototype : Object.prototype) && !dictionary) return false
   return !('toJSON' in value)
 }
 
@@ -51,7 +52,7 @@ function plain(value: unknown, depth: number, walk: Walk): boolean {
   if (!value || !readable(value) || seen.has(value) || depth > 32) return false
   seen.add(value)
   const array = Array.isArray(value)
-  return plainPrototype(value, array, nested !== undefined)
+  return plainPrototype(value, array, nested !== undefined, walk.dictionaries)
     && (array ? plainArray(value, depth, walk) : plainFields(value, depth, walk))
 }
 
@@ -91,6 +92,11 @@ export function snapshotPlain(value: unknown, fields?: string[]): string | undef
 }
 
 const { stringify } = JSON
+
+/** Only inert JSON values can share a single synchronous privacy packet. */
+export function observationTree(value: unknown): boolean {
+  return value !== undefined && plain(value, 0, { seen: new Set(), json: true, dictionaries: true })
+}
 
 export function observationPacket(value: unknown): string | undefined {
   if (stringify !== JSON.stringify) return

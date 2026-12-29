@@ -151,53 +151,29 @@ pub(super) fn usage(module: &mut Module) {
     }
 }
 
-// Consecutive observable reads and literal spread are a single host
-// capability. Parent selection and identifier policy run before this point.
-fn span_packets(module: &mut Module) {
-    let packets: [(&str, &str, &str, &[(&str, &str)]); 2] = [
-        ("spanCorrelation", "traceId: string, spanId: string, parentSpanId: string | null, input: OpenObservationSpanInput",
-         "deepFreeze", &[("traceId", "traceId"), ("spanId", "spanId"), ("parentSpanId", "parentSpanId"),
-                         ("runId", "input.runId"), ("...", "input.correlation")]),
-        ("spanHandle", "correlation: CorrelationContext, traceparent: string, end: ObservationSpan['end']",
-         "Object.freeze", &[("correlation", "correlation"), ("traceparent", "traceparent"), ("end", "end.bind(undefined)")]),
-    ];
-    for (name, params, publish, fields) in packets {
-        module.line(&format!("function {name}({params}) {{"));
-        module.line(&format!("  return {publish}({{"));
-        for &(key, source) in fields {
-            if key == "..." {
-                module.line(&format!("    ...{source},"));
-            } else {
-                module.line(&format!("    {key}: {source},"));
-            }
-        }
-        module.line("  })");
-        module.line("}");
-    }
-}
-
 pub(super) fn port(module: &mut Module) {
     link(
         module,
         false,
         &[
-            Value("requireObservationRuntime"),
+            Value("checkedReceipt"),
+            Value("openCoreSpan"),
+            Value("copySpan"),
+            Value("checkedSpan"),
+            Value("noDelivery"),
+            Value("capture"),
+            Value("checkpoint"),
         ],
-        OBSERVATION_HOST,
+        "./port-host.ts",
     );
-    link(module, false, &[Value("deepFreeze")], "../primitives/freeze.ts");
     link(module, false, &[ImportType("CorrelationContext")], "./context.ts");
-    link(module, false, &[Value("entropySource")], "../internal/rust-host/platform-effects.ts");
     crate::contracts::observation::port::emit(module);
-    span_packets(module);
-    super::super::hooks(module, "hooks", &["deepFreeze", "entropySource", "spanCorrelation", "spanHandle"]);
-    let target = Glue("requireObservationRuntime", "observationPort");
     let mut receipt = Forward::new(
         "validateCaptureReceipt",
         vec![required("value", "unknown"), required("eventId", "string")],
         named("CaptureReceipt"),
-        target,
-        vec![Text("receipt"), Ref("hooks"), Ref("value"), Ref("eventId")],
+        Call("checkedReceipt"),
+        vec![Ref("value"), Ref("eventId")],
     );
     receipt.comments = &["Validate an observation receipt against its originating event."];
     receipt.emit(module);
@@ -206,8 +182,8 @@ pub(super) fn port(module: &mut Module) {
         "createCoreSpan",
         vec![required("input", "OpenObservationSpanInput")],
         named("ObservationSpan"),
-        target,
-        vec![Text("coreSpan"), Ref("hooks"), Ref("input")],
+        Call("openCoreSpan"),
+        vec![Ref("input")],
     )
     .emit(module);
     crate::contracts::observation::port::emit_snapshot(module);
@@ -215,16 +191,16 @@ pub(super) fn port(module: &mut Module) {
         "snapshotObservationSpan",
         vec![required("value", "unknown")],
         super::forward::union(&["ObservationSpanSnapshot", "undefined"]),
-        target,
-        vec![Text("snapshot"), Ref("hooks"), Ref("value")],
+        Call("copySpan"),
+        vec![Ref("value")],
     )
     .emit(module);
     let mut valid = Forward::new(
         "validObservationSpan",
         vec![required("value", "unknown")],
         named("ObservationSpan"),
-        target,
-        vec![Text("valid"), Ref("hooks"), Ref("value")],
+        Call("checkedSpan"),
+        vec![Ref("value")],
     );
     valid.predicate = Some("value");
     valid.emit(module);
@@ -232,30 +208,17 @@ pub(super) fn port(module: &mut Module) {
         "disabledDeliverySummary",
         vec![],
         named("ObservationDeliverySummary"),
-        target,
-        vec![Text("disabledSummary"), Ref("hooks")],
+        Call("noDelivery"),
+        vec![],
     )
     .emit(module);
-    use super::records::{self, FrozenBody, FrozenField};
-    let mut fields = vec![
+    use super::records::{self, FrozenField};
+    let fields = vec![
         FrozenField::Slot("mode", Text("operational")),
         FrozenField::Slot("openSpan", Ref("createCoreSpan")),
+        FrozenField::Slot("capture", Ref("capture")),
+        FrozenField::Slot("checkpoint", Ref("checkpoint")),
     ];
-    for (name, result) in [
-        ("capture", named("CaptureReceipt")),
-        ("checkpoint", applied("Promise", vec![named("CaptureReceipt")])),
-    ] {
-        fields.push(FrozenField::Method {
-            name,
-            params: vec![required("event", "ObservationEvent")],
-            result: Some(result),
-            body: FrozenBody::Glue {
-                accessor: "requireObservationRuntime",
-                family: "observationPort",
-                slots: vec![Text(name), Ref("hooks"), Ref("event")],
-            },
-        });
-    }
     records::frozen(module, "NOOP_OBSERVATION_PORT", "ObservationPort", fields);
 }
 
@@ -290,12 +253,7 @@ pub(super) fn privacy(module: &mut Module) {
         "../primitives/utf16.ts",
     );
     link(module, false, &[Value("requireObservationRuntime")], OBSERVATION_HOST);
-    link(
-        module,
-        false,
-        &[Value("safeErrorRecord"), ImportType("ObservationEvent")],
-        "./event.ts",
-    );
+    link(module, false, &[ImportType("ObservationEvent")], "./event.ts");
     link(
         module,
         false,
@@ -322,14 +280,15 @@ pub(super) fn privacy(module: &mut Module) {
         ("stringify", "JSON.stringify"),
     );
 
-    let target = Glue("requireObservationRuntime", "observationPrivacy");
+    link(module, false, &[Value("privacy")], "./privacy-host.ts");
+    let target = Call("privacy");
     let bind = |name, operation, params, result, value, options| {
         Forward::new(
             name,
             params,
             named(result),
             target,
-            vec![Text(operation), value, options, Ref("state"), Ref("safeErrorRecord")],
+            vec![Text(operation), value, options, Ref("state")],
         )
     };
     bind(
